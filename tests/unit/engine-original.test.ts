@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { checksum, createSession, PUBLISHED_RULES, restore, save, worldFromOriginal } from '../../resources/game/engine'
+import { audit, checksum, createSession, PUBLISHED_RULES, restore, save, worldFromOriginal } from '../../resources/game/engine'
 import { decodeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, loadDemoMaps } from '../../scripts/maps'
 import { conserved, rules, run } from '../fixtures/engine'
@@ -41,14 +41,14 @@ describe('worlds from original maps', () => {
     const world = worldFromOriginal(rules, {
       area,
       players: [{ index: 0, civilization: 3, startX: 5, startY: 5, name: 'Amazons' }, { index: 1, civilization: 0, startX: 20, startY: 20, name: 'Rome' }],
-      settlers: [{ player: 1, referenceName: 'BEARER', x: 20, y: 21 }, { player: 1, referenceName: 'SWORDSMAN_L3', x: 20, y: 22 }, { player: 1, referenceName: 'MAGE', x: 20, y: 23 }, { player: 0, referenceName: 'BEARER', x: 5, y: 6 }],
-      buildings: [{ player: 1, referenceName: 'TOWER', x: 20, y: 20, soldiers: { archer2: 1, sword1: 0 } }, { player: 1, referenceName: 'WINEGROWER', x: 10, y: 10 }],
-      stacks: [{ x: 22, y: 24, referenceName: 'PLANK', amount: 8 }, { x: 22, y: 25, referenceName: 'WINE', amount: 2 }],
+      settlers: [{ player: 1, referenceName: 'BEARER', x: 20, y: 21 }, { player: 1, referenceName: 'SWORDSMAN_L3', x: 20, y: 22 }, { player: 1, referenceName: 'DONKEY', x: 20, y: 23 }, { player: 0, referenceName: 'BEARER', x: 5, y: 6 }],
+      buildings: [{ player: 1, referenceName: 'TOWER', x: 20, y: 20, soldiers: { archer2: 1, sword1: 0 } }, { player: 1, referenceName: 'HARBOR', x: 10, y: 10 }],
+      stacks: [{ x: 22, y: 24, referenceName: 'PLANK', amount: 8 }, { x: 22, y: 25, referenceName: 'Schiesspulver', amount: 2 }],
     })
     expect(world.players).toHaveLength(1)
     // Soldiers keep their class and rank, including those the map stations in a building.
     expect(world.players[0]!.scenario).toEqual({ buildings: [{ type: 'small-tower', x: 20, y: 20 }], settlers: [{ profession: 'bowman', x: 20, y: 20, rank: 2 }, { profession: 'carrier', x: 20, y: 21 }, { profession: 'swordsman', x: 20, y: 22, rank: 3 }] })
-    expect(world.diagnostics).toMatchObject({ 'object 40 unclassified': 1, 'player 0 civilization 3 not implemented': 1, 'settler MAGE not represented': 1, 'settlers of unsupported players': 1, 'building WINEGROWER not in the roman-engineering profile': 1, 'pile WINE not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
+    expect(world.diagnostics).toMatchObject({ 'object 40 unclassified': 1, 'player 0 civilization 3 not implemented': 1, 'settler DONKEY not represented': 1, 'settlers of unsupported players': 1, 'building HARBOR not in the roman-engineering profile': 1, 'pile Schiesspulver not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
     expect(world.map.elevation[0]).toBe(Math.round(90 * 127 / 225))
     // Object 120 is the reference's RES_STONE_06, seven cuts from exhaustion.
     expect(world.map.objectAmount[8]).toBe(7)
@@ -62,6 +62,64 @@ describe('worlds from original maps', () => {
     // Profiles without soldiers report them instead of approximating them as civilians.
     const older = worldFromOriginal(PUBLISHED_RULES.find(r => !r.military)!, { area, players: [{ index: 1, civilization: 0, startX: 20, startY: 20, name: 'Rome' }], settlers: [{ player: 1, referenceName: 'SWORDSMAN_L1', x: 20, y: 22 }], buildings: [{ player: 1, referenceName: 'TOWER', x: 20, y: 20, soldiers: { spear1: 2 } }], stacks: [] })
     expect(older.diagnostics).toMatchObject({ 'settler SWORDSMAN_L1 not represented': 1, 'garrisoned pikeman not in the roman-engineering profile': 2 })
+  })
+
+  test('every building, settler and good the profile has is placed from its original record', () => {
+    const size = 96, flat = (fill = 0) => new Uint8Array(size * size).fill(fill)
+    const area = { size, elevation: flat(), landscape: flat(16), objects: flat(), resourceType: flat(), resourceAmount: flat() }
+    // Open ground around the castle, far enough apart for the largest footprints.
+    const spots = [[34, 28], [48, 26], [62, 28], [28, 44], [68, 44], [30, 60], [66, 60], [40, 70], [56, 70]]
+    const input = (buildings: string[], settlers: string[], stacks: string[]) => ({
+      area, players: [{ index: 0, civilization: 0, startX: 48, startY: 48, name: 'Rome' }],
+      buildings: [{ player: 0, referenceName: 'CASTLE', x: 48, y: 48 }, ...buildings.map((referenceName, i) => ({ player: 0, referenceName, x: spots[i]![0]!, y: spots[i]![1]! }))],
+      settlers: settlers.map((referenceName, i) => ({ player: 0, referenceName, x: 44 + i, y: 56 })),
+      stacks: stacks.map((referenceName, i) => ({ x: 44 + i, y: 58, referenceName, amount: 3 })),
+    })
+    const world = worldFromOriginal(rules, input(
+      ['TOWER_BIG', 'LOOKOUT_TOWER', 'BARRACK', 'LIVINGHOUSE_BIG', 'WINEGROWER', 'CHARCOAL_BURNER', 'HOSPITAL', 'TEMPLE', 'BIG_TEMPLE'],
+      ['WINEGROWER', 'CHARCOAL_BURNER', 'HEALER', 'THIEF', 'MAGE'], ['WINE']))
+    expect(world.diagnostics).toEqual({})
+    const scenario = world.players[0]!.scenario!
+    expect(scenario.buildings.map(b => b.type)).toEqual(['castle', 'large-tower', 'lookout-tower', 'barracks', 'large-residence', 'winery', 'charcoal-maker', 'healers-hut', 'small-temple', 'large-temple'])
+    expect(scenario.settlers.map(s => s.profession)).toEqual(['winegrower', 'charcoal-burner', 'healer', 'thief', 'priest'])
+    expect(world.piles).toEqual([{ good: 'wine', x: 44, y: 58, amount: 3 }])
+    // Every mapped id exists in the profile it was placed under, so nothing is invented.
+    for (const b of scenario.buildings) expect(rules.buildings.some(r => r.id === b.type)).toBe(true)
+    for (const s of scenario.settlers) expect(rules.professions.some(r => r.id === s.profession)).toBe(true)
+    const session = createSession({ rules, map: world.map, seed: 3, players: world.players, piles: world.piles })
+    expect(session.skipped).toEqual({})
+    expect([...session.state.buildings.values()].map(b => b.type).sort()).toEqual(scenario.buildings.map(b => b.type).sort())
+    expect(session.state.ledger[1]!.created.wine).toBe(3)
+    run(session, 300)
+    expect(conserved(session, 1)).toBe(true)
+    expect(audit(session.context)).toEqual([])
+    const copy = restore(JSON.parse(JSON.stringify(save(session))), rules)
+    copy.advance(40); session.advance(40)
+    expect(checksum(copy.state)).toBe(checksum(session.state))
+  })
+
+  test('each race profile places its own buildings, settlers and goods, and reports the others', () => {
+    const size = 64, flat = (fill = 0) => new Uint8Array(size * size).fill(fill)
+    const area = { size, elevation: flat(), landscape: flat(16), objects: flat(), resourceType: flat(), resourceAmount: flat() }
+    const records = {
+      buildings: ['Destille', 'Reisfarm', 'SULFURMINE', 'SULFURMINE_AMAZON', 'GEMSMINE', 'Brauerei', 'BEEKEEPING', 'Metwinzerei', 'Labortorium', 'Sphinx', 'Pyramide', 'kleine_Pagode', 'grosse_Pagode', 'kleiner_Tempel', 'grosser_Tempel'],
+      settlers: ['DISTILLER', 'BREWER', 'Reisbauer', 'BEEKEEPER', 'Metwinzer', 'Alchemist'],
+      stacks: ['SULFUR', 'GEMS', 'HONEY', 'RICE', 'KEG', 'Met', 'Reisschnaps'],
+    }
+    const built = (id: string) => {
+      const profile = PUBLISHED_RULES.find(r => r.id === id)!
+      const world = worldFromOriginal(profile, { area, players: [{ index: 0, civilization: 0, startX: 32, startY: 32, name: 'Player' }],
+        buildings: records.buildings.map((referenceName, i) => ({ player: 0, referenceName, x: 8 + i * 3, y: 8 })),
+        settlers: records.settlers.map((referenceName, i) => ({ player: 0, referenceName, x: 8 + i, y: 20 })),
+        stacks: records.stacks.map((referenceName, i) => ({ x: 8 + i, y: 22, referenceName, amount: 1 })) })
+      return { buildings: [...new Set(world.players[0]!.scenario!.buildings.map(b => b.type))].sort(), settlers: world.players[0]!.scenario!.settlers.map(s => s.profession).sort(), goods: world.piles.map(p => p.good).sort(), diagnostics: world.diagnostics }
+    }
+    expect(built('egyptian-engineering')).toMatchObject({ buildings: ['brewery', 'gem-mine', 'large-temple', 'small-temple'], settlers: ['brewer'], goods: ['gems', 'keg'] })
+    expect(built('asian-engineering')).toMatchObject({ buildings: ['distillery', 'large-temple', 'rice-farm', 'small-temple', 'sulfur-mine'], settlers: ['distiller', 'rice-farmer'], goods: ['liquor', 'rice', 'sulfur'] })
+    expect(built('amazon-engineering')).toMatchObject({ buildings: ['alchemist', 'beekeeper', 'gem-mine', 'large-temple', 'mead-brewery', 'small-temple', 'sulfur-mine'], settlers: ['alchemist', 'beekeeper', 'mead-brewer'], goods: ['gems', 'honey', 'mead', 'sulfur'] })
+    // The Roman profile has none of the other races' records and says so for each one.
+    const roman = worldFromOriginal(rules, { area, players: [{ index: 0, civilization: 0, startX: 32, startY: 32, name: 'Rome' }], buildings: [{ player: 0, referenceName: 'Brauerei', x: 8, y: 8 }], settlers: [{ player: 0, referenceName: 'BREWER', x: 8, y: 20 }], stacks: [{ x: 8, y: 22, referenceName: 'KEG', amount: 1 }] })
+    expect(roman.diagnostics).toMatchObject({ 'building Brauerei not in the roman-engineering profile': 1, 'settler BREWER not in the roman-engineering profile': 1, 'pile KEG not in the roman-engineering profile': 1 })
   })
 
   test('original stone objects keep the remaining stone the reference reads from them', () => {

@@ -42,13 +42,21 @@ const BUILDINGS: Record<string, string> = {
   STOCK: 'storage', LUMBERJACK: 'woodcutter', STONECUTTER: 'stonecutter', SAWMILL: 'sawmill', FORESTER: 'forester', COALMINE: 'coal-mine', GOLDMINE: 'gold-mine', IRONMINE: 'iron-mine',
   GOLDMELT: 'gold-smelter', Eisenschmelze: 'iron-smelter', TOOLSMITH: 'toolsmith', WEAPONSMITH: 'weaponsmith', TOWER: 'small-tower', Muehle: 'mill', CASTLE: 'castle', BAKER: 'bakery',
   Metzger: 'slaughterhouse', PIG_FARM: 'pig-farm', FARM: 'grain-farm', FISHER: 'fisher', LIVINGHOUSE_SMALL: 'small-residence', LIVINGHOUSE_MEDIUM: 'medium-residence', WATERWORKS: 'waterworks',
+  LOOKOUT_TOWER: 'lookout-tower', TOWER_BIG: 'large-tower', BARRACK: 'barracks', LIVINGHOUSE_BIG: 'large-residence', WINEGROWER: 'winery', CHARCOAL_BURNER: 'charcoal-maker', HOSPITAL: 'healers-hut',
+  // Each race names its own temples; the reference reads them all as the small and the large temple.
+  TEMPLE: 'small-temple', BIG_TEMPLE: 'large-temple', Sphinx: 'small-temple', Pyramide: 'large-temple', kleine_Pagode: 'small-temple', grosse_Pagode: 'large-temple', kleiner_Tempel: 'small-temple', grosser_Tempel: 'large-temple',
+  Brauerei: 'brewery', GEMSMINE: 'gem-mine', Destille: 'distillery', Reisfarm: 'rice-farm', SULFURMINE: 'sulfur-mine', SULFURMINE_AMAZON: 'sulfur-mine', BEEKEEPING: 'beekeeper', Metwinzerei: 'mead-brewery', Labortorium: 'alchemist',
 }
 const PROFESSIONS: Record<string, string> = {
   BEARER: 'carrier', DIGGER: 'digger', BRICKLAYER: 'builder', LUMBERJACK: 'woodcutter', STONECUTTER: 'stonecutter', SAWMILLER: 'sawyer', FORESTER: 'forester', MELTER: 'smelter', MINER: 'miner',
   MILLER: 'miller', BAKER: 'baker', BUTCHER: 'butcher', FARMER: 'farmer', FISHERMAN: 'fisher', WATERWORKER: 'waterworker', GEOLOGIST: 'geologist', PIG_FARMER: 'pigfarmer', PIONEER: 'pioneer',
   // The original distinguishes no tool smith from weapon smith settler; the reference names both SMITH.
   SMITH: 'toolsmith',
+  WINEGROWER: 'winegrower', CHARCOAL_BURNER: 'charcoal-burner', HEALER: 'healer', THIEF: 'thief', MAGE: 'priest',
+  BREWER: 'brewer', DISTILLER: 'distiller', Reisbauer: 'rice-farmer', BEEKEEPER: 'beekeeper', Metwinzer: 'mead-brewer', Alchemist: 'alchemist',
 }
+/** Settlers every profile since the first has had; later additions are placed only where the profile defines them. */
+const LATER_PROFESSIONS = new Set(['WINEGROWER', 'CHARCOAL_BURNER', 'HEALER', 'THIEF', 'MAGE', 'BREWER', 'DISTILLER', 'Reisbauer', 'BEEKEEPER', 'Metwinzer', 'Alchemist'])
 const SOLDIERS: Record<string, [string, number]> = {
   SWORDSMAN_L1: ['swordsman', 1], SWORDSMAN_L2: ['swordsman', 2], SWORDSMAN_L3: ['swordsman', 3], PIKEMAN_L1: ['pikeman', 1], PIKEMAN_L2: ['pikeman', 2], PIKEMAN_L3: ['pikeman', 3],
   BOWMAN_L1: ['bowman', 1], BOWMAN_L2: ['bowman', 2], BOWMAN_L3: ['bowman', 3],
@@ -57,6 +65,7 @@ const GARRISON: Record<string, string> = { sword: 'swordsman', archer: 'bowman',
 const GOODS: Record<string, string> = {
   PLANK: 'plank', STONE: 'stone', TRUNK: 'log', BREAD: 'bread', COAL: 'coal', GOLDORE: 'goldore', IRONORE: 'ironore', FISH: 'fish', CROP: 'grain', GOLD: 'gold', IRON: 'iron',
   SPADE: 'shovel', HAMMER: 'hammer', AXE: 'axe', PICK: 'pickaxe', SAW: 'saw', FISHINGROD: 'fishingrod', SWORD: 'sword', BOW: 'bow', SPEAR: 'spear', FLOUR: 'flour', PIG: 'pig', MEAT: 'meat', WATER: 'water', SCYTHE: 'scythe',
+  WINE: 'wine', SULFUR: 'sulfur', GEMS: 'gems', HONEY: 'honey', RICE: 'rice', KEG: 'keg', Met: 'mead', Reisschnaps: 'liquor',
 }
 
 export class OriginalLandscapeError extends Error {
@@ -128,6 +137,7 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     const profession = soldier && rules.military && rules.professions.some(p => p.id === soldier[0] && p.soldier) ? soldier[0] : PROFESSIONS[settler.referenceName ?? '']
     if (!s) { note('settlers of unsupported players'); continue }
     if (!profession) { note(`settler ${settler.referenceName} not represented`); continue }
+    if (LATER_PROFESSIONS.has(settler.referenceName ?? '') && !rules.professions.some(p => p.id === profession)) { note(`settler ${settler.referenceName} not in the ${rules.id} profile`); continue }
     s.settlers.push({ profession, x: settler.x, y: settler.y, ...(soldier && profession === soldier[0] ? { rank: soldier[1] } : {}) })
   }
   // Map piles belong to whoever owns their tile once the scenario's buildings stand.
