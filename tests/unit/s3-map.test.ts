@@ -166,6 +166,13 @@ test.skipIf(!existsSync(DEMO_ARCHIVE))(`original demo maps decode to recorded fa
   for (const kind of ['PLANT_SMALL', 'MUSHROOM', 'FLOWER', 'STRUB_SMALL', 'STRUB', 'TREE_STUMP', 'BONES', 'WRECK', 'STONE', 'SMALL_STONE']) expect([kind, blocked(kind)]).toEqual([kind, [false]])
   // A stone block with stone left blocks its tile; the spent one (id 127) does not.
   for (const row of census.filter(row => row.referenceName === 'RES_STONE')) expect([row.id, row.blockedTiles]).toEqual([row.id, row.id === 127 ? 0 : row.tiles])
+  // Garrison evidence for issue 190. Byte 6 of a building record, which the reference skips, is set on exactly the towers whose
+  // counts make a full reference tower (one infantry, two bowmen). The tutorial's towers leave it clear, and their counts both
+  // overflow the tower and use the nibble the reference leaves unlabeled, so they do not read as a garrison the same way.
+  const towers = maps.flatMap(map => decodeOriginalMap(map.bytes).buildings.filter(b => b.referenceName === 'TOWER').map(b => ({ map: map.path, flags: b.flags, infantry: b.soldiers.sword1 + b.soldiers.sword2 + b.soldiers.sword3 + b.soldiers.spear1 + b.soldiers.spear2 + b.soldiers.spear3, bowmen: b.soldiers.archer1 + b.soldiers.archer2 + b.soldiers.archer3, unlabeled: b.soldierNibbles[7]! })))
+  expect(towers.filter(t => t.flags).map(t => [t.map, t.infantry, t.bowmen, t.unlabeled])).toEqual(Array.from({ length: 3 }, () => ['Map/SINGLE/demo.map', 1, 2, 0]))
+  expect(towers.filter(t => !t.flags && t.map === 'Map/SINGLE/demo.map').map(t => t.infantry + t.bowmen + t.unlabeled)).toEqual(Array.from({ length: 11 }, () => 0))
+  expect(towers.filter(t => t.map === 'Map/TUTORIAL/T1.MAP')).toEqual(Array.from({ length: 2 }, () => ({ map: 'Map/TUTORIAL/T1.MAP', flags: 0, infantry: 0, bowmen: 3, unlabeled: 2 })))
   const receipt = resolve(import.meta.dir, '../../docs/content/map-decode-receipt.json')
   if (existsSync(receipt)) expect(await Bun.file(receipt).json()).toEqual(JSON.parse(JSON.stringify(mapReceipt(archive, maps))))
 }, 60_000)
