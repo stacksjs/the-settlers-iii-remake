@@ -3,6 +3,7 @@ import type { PlayerScenario, PlayerSetup, ScenarioPile } from './session'
 import type { MapState } from './state'
 import { holdsResource } from './landscapes'
 import { emptyMap } from './map'
+import { originalObjectKind } from './original-objects'
 
 // Turns a decoded original map into an engine world. Class mappings follow the
 // pinned reference remake's OriginalLandscape, EOriginalMapObjectType and
@@ -13,7 +14,7 @@ import { emptyMap } from './map'
 
 /** The decoded fields this builder reads; scripts/lib/s3-map.ts produces a superset. */
 export interface OriginalMapInput {
-  area: { size: number, elevation: ArrayLike<number>, landscape: ArrayLike<number>, objects: ArrayLike<number>, resourceType: ArrayLike<number>, resourceAmount: ArrayLike<number> }
+  area: { size: number, elevation: ArrayLike<number>, landscape: ArrayLike<number>, objects: ArrayLike<number>, accessibility?: ArrayLike<number>, resourceType: ArrayLike<number>, resourceAmount: ArrayLike<number> }
   players: { index: number, civilization: number, startX: number, startY: number, name: string }[]
   settlers: { player: number, referenceName: string | null, x: number, y: number }[]
   /** Garrison counts by class and rank, as the original stores them per building. */
@@ -101,8 +102,11 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     // RES_STONE_01 (115) holds the reference's full 12 stone and each later id one less; RES_STONE_13 (127) is spent.
     else if (object >= 115 && object <= 126) { map.object[t] = stone; map.objectAmount[t] = 127 - object }
     else if (object === 127) note('spent stone not represented')
-    else if (object >= 1 && object <= 8) note('decorative objects not represented')
-    else if (object) note(`object ${object} unclassified`)
+    else if (object) {
+      // The engine has no scenery yet. Each kind is counted by the reference's name, apart where the map marks its tile blocked.
+      const kind = originalObjectKind(object)
+      note(kind ? `${input.area.accessibility?.[t] ? 'blocking ' : ''}scenery ${kind} not represented` : `object ${object} unclassified`)
+    }
     const amount = input.area.resourceAmount[t]!
     if (amount) {
       const good = RESOURCES[input.area.resourceType[t]!]

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { decodeOriginalMap, MAP_REFERENCE, summarizeOriginalMap } from './lib/s3-map'
+import { decodeOriginalMap, MAP_REFERENCE, objectCensus, summarizeOriginalMap } from './lib/s3-map'
 
 const root = resolve(import.meta.dir, '..')
 export const DEMO_ARCHIVE = resolve(root, 'storage/reference/s3a_demo_us.exe')
@@ -69,6 +69,7 @@ export function mapReceipt(archive: InventoryFile, maps: DemoMap[]): Record<stri
         parts: decoded.parts.length,
         unsupportedParts: decoded.parts.filter(part => !part.decoded).length,
         counts: summarizeOriginalMap(decoded),
+        objects: objectCensus(decoded),
         diagnostics: decoded.diagnostics,
       }
     }),
@@ -76,6 +77,7 @@ export function mapReceipt(archive: InventoryFile, maps: DemoMap[]): Record<stri
       'Decoded from original map bytes without running the original game; no runtime behavior is admitted.',
       'Version and type names are reference-remake labels, not original identifiers.',
       'Tree, stone and decoration counts use the reference remake object classes.',
+      'Object names are the reference remake labels for each id. Tile counts, blocked tiles and the landscape codes beneath are read from the map bytes; a tile is counted blocked when its accessibility byte is not zero, which is an interpretation of that byte.',
       'Mission objective semantics, team set bytes and unsupported part types remain unverified.',
       'The file checksum matches all three maps, but its OR step can absorb a changed bit, so it is not a full integrity check; SHA-256 identity is.',
     ],

@@ -2,7 +2,7 @@ import type { EncodedMapPart, MapDecodeErrorCode } from '../../scripts/lib/s3-ma
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
-import { cryptMapPart, decodeOriginalMap, encodeOriginalMap, MAP_PART, MapDecodeError, mapChecksum, summarizeOriginalMap } from '../../scripts/lib/s3-map'
+import { cryptMapPart, decodeOriginalMap, encodeOriginalMap, MAP_PART, MapDecodeError, mapChecksum, objectCensus, summarizeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, DEMO_INVENTORY, inspectDemoMap, loadDemoMaps, mapReceipt, sha256 } from '../../scripts/maps'
 
 const words = (size: 2 | 4, ...values: number[]): number[] => values.flatMap(value => Array.from({ length: size }, (_, i) => (value >>> (i * 8)) & 255))
@@ -76,8 +76,14 @@ test('a synthetic map round-trips geometry, entities, goods, players, teams and 
   expect(map.victory!.produceGoods).toEqual({ enabled: true, goals: [{ amount: 50, good: 1 }, { amount: 0, good: 0 }, { amount: 0, good: 0 }] })
   expect([map.questText, map.questTip]).toEqual(['Win.', 'Tip'])
   expect(summarizeOriginalMap(map)).toMatchObject({ referenceTreeTiles: 1, referenceStoneTiles: 1, objectTiles: 3, resourceTiles: 1, settlers: 1, buildings: 1, stacks: 1 })
-  expect(map.diagnostics.map(item => [item.code, item.partType])).toEqual([['unsupported-part', 66], ['unnamed-id', MAP_PART.area], ['uninterpreted-bytes', MAP_PART.teamInfo], ['interpretation', MAP_PART.victory]])
+  expect(map.diagnostics.map(item => [item.code, item.partType])).toEqual([['unsupported-part', 66], ['unclassed-object', MAP_PART.area], ['uninterpreted-bytes', MAP_PART.teamInfo], ['interpretation', MAP_PART.victory]])
   expect(map.diagnostics[0]).toMatchObject({ offset: 8, length: 12 })
+  // Every object id is counted with the reference's name and class, the terrain beneath and the tile's own blocked flag.
+  expect(objectCensus(map)).toEqual([
+    { id: 9, referenceName: 'STONE', referenceClass: null, tiles: 1, blockedTiles: 1, landscapes: { 2: 1 } },
+    { id: 68, referenceName: 'TREE_BIRCH', referenceClass: 'tree', tiles: 1, blockedTiles: 1, landscapes: { 0: 1 } },
+    { id: 115, referenceName: 'RES_STONE', referenceClass: 'stone', tiles: 1, blockedTiles: 1, landscapes: { 1: 1 } },
+  ])
   expect(decodeOriginalMap(encodeOriginalMap(10, parts())).format.versionReferenceName).toBe('DEFAULT')
 })
 
@@ -141,9 +147,25 @@ test.skipIf(!existsSync(DEMO_ARCHIVE))(`original demo maps decode to recorded fa
     counts: { size: 256, tiles: 65536, players: 2, teamSets: 1, elevatedTiles: 31250, nonzeroLandscapeTiles: 60936, distinctLandscapeIds: 23, objectTiles: 504, referenceTreeTiles: 208, referenceStoneTiles: 114, referenceDecorationTiles: 24, resourceTiles: 1653, settlers: 54, buildings: 2, stacks: 31, questTextCharacters: 0, questTipCharacters: 0 },
   })
   const codes = (report: Record<string, unknown>): string[] => (report.diagnostics as { code: string }[]).map(item => item.code)
-  expect(codes(multi!)).toEqual([...Array.from<string>({ length: 7 }).fill('unsupported-part'), 'unnamed-id', 'uninterpreted-bytes'])
-  expect(codes(single!)).toEqual([...Array.from<string>({ length: 7 }).fill('unsupported-part'), 'unnamed-id', 'uninterpreted-bytes', 'uninterpreted-bytes', 'uninterpreted-bytes', 'interpretation'])
-  expect(codes(tutorial!)).toEqual([...Array.from<string>({ length: 6 }).fill('unsupported-part'), 'unnamed-id', 'uninterpreted-bytes', 'uninterpreted-bytes', 'uninterpreted-bytes', 'uninterpreted-bytes', 'interpretation'])
+  expect(codes(multi!)).toEqual([...Array.from<string>({ length: 7 }).fill('unsupported-part'), 'unclassed-object', 'uninterpreted-bytes'])
+  expect(codes(single!)).toEqual([...Array.from<string>({ length: 7 }).fill('unsupported-part'), 'unclassed-object', 'uninterpreted-bytes', 'uninterpreted-bytes', 'uninterpreted-bytes', 'interpretation'])
+  expect(codes(tutorial!)).toEqual([...Array.from<string>({ length: 6 }).fill('unsupported-part'), 'unclassed-object', 'uninterpreted-bytes', 'uninterpreted-bytes', 'uninterpreted-bytes', 'uninterpreted-bytes', 'interpretation'])
+  // The maps' own data agrees with the names the reference gives: each kind lies only on the ground it belongs to.
+  const census = maps.flatMap(map => objectCensus(decodeOriginalMap(map.bytes)))
+  const ground = (kind: string): number[] => [...new Set(census.filter(row => row.referenceName === kind).flatMap(row => Object.keys(row.landscapes).map(Number)))].sort((a, b) => a - b)
+  expect(census.every(row => row.referenceName)).toBe(true)
+  // Landscape codes as the reference's OriginalLandscape classes them: desert 20, 64, 65; moor 21, 80, 81; beach sand 48; sea 0 to 7.
+  const only = (kind: string, codes: number[]): void => { const found = ground(kind); expect([kind, found.length > 0, found.filter(code => !codes.includes(code))]).toEqual([kind, true, []]) }
+  only('CACTUS', [20, 64, 65])
+  only('REED_BEDS', [21, 80, 81])
+  only('WRECK', [48])
+  only('REEF', [0, 1, 2, 3, 4, 5, 6, 7])
+  // The blocked flag separates what stands in the way from what is walked over.
+  const blocked = (kind: string): boolean[] => [...new Set(census.filter(row => row.referenceName === kind).map(row => row.blockedTiles === row.tiles ? true : row.blockedTiles === 0 ? false : null))] as boolean[]
+  for (const kind of ['TREE_BIRCH', 'TREE_ELM', 'TREE_OAK', 'REED_BEDS', 'REEF', 'GRAVE', 'TREE_DEAD', 'BOUNDERY_STONE']) expect([kind, blocked(kind)]).toEqual([kind, [true]])
+  for (const kind of ['PLANT_SMALL', 'MUSHROOM', 'FLOWER', 'STRUB_SMALL', 'STRUB', 'TREE_STUMP', 'BONES', 'WRECK', 'STONE', 'SMALL_STONE']) expect([kind, blocked(kind)]).toEqual([kind, [false]])
+  // A stone block with stone left blocks its tile; the spent one (id 127) does not.
+  for (const row of census.filter(row => row.referenceName === 'RES_STONE')) expect([row.id, row.blockedTiles]).toEqual([row.id, row.id === 127 ? 0 : row.tiles])
   const receipt = resolve(import.meta.dir, '../../docs/content/map-decode-receipt.json')
   if (existsSync(receipt)) expect(await Bun.file(receipt).json()).toEqual(JSON.parse(JSON.stringify(mapReceipt(archive, maps))))
 }, 60_000)

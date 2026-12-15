@@ -48,7 +48,7 @@ describe('worlds from original maps', () => {
     expect(world.players).toHaveLength(1)
     // Soldiers keep their class and rank, including those the map stations in a building.
     expect(world.players[0]!.scenario).toEqual({ buildings: [{ type: 'small-tower', x: 20, y: 20 }], settlers: [{ profession: 'bowman', x: 20, y: 20, rank: 2 }, { profession: 'carrier', x: 20, y: 21 }, { profession: 'swordsman', x: 20, y: 22, rank: 3 }] })
-    expect(world.diagnostics).toMatchObject({ 'object 40 unclassified': 1, 'player 0 civilization 3 not implemented': 1, 'settler DONKEY not represented': 1, 'settlers of unsupported players': 1, 'building HARBOR not in the roman-engineering profile': 1, 'pile Schiesspulver not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
+    expect(world.diagnostics).toMatchObject({ 'scenery MUSHROOM not represented': 1, 'player 0 civilization 3 not implemented': 1, 'settler DONKEY not represented': 1, 'settlers of unsupported players': 1, 'building HARBOR not in the roman-engineering profile': 1, 'pile Schiesspulver not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
     expect(world.map.elevation[0]).toBe(Math.round(90 * 127 / 225))
     // Object 120 is the reference's RES_STONE_06, seven cuts from exhaustion.
     expect(world.map.objectAmount[8]).toBe(7)
@@ -120,6 +120,16 @@ describe('worlds from original maps', () => {
     // The Roman profile has none of the other races' records and says so for each one.
     const roman = worldFromOriginal(rules, { area, players: [{ index: 0, civilization: 0, startX: 32, startY: 32, name: 'Rome' }], buildings: [{ player: 0, referenceName: 'Brauerei', x: 8, y: 8 }], settlers: [{ player: 0, referenceName: 'BREWER', x: 8, y: 20 }], stacks: [{ x: 8, y: 22, referenceName: 'KEG', amount: 1 }] })
     expect(roman.diagnostics).toMatchObject({ 'building Brauerei not in the roman-engineering profile': 1, 'settler BREWER not in the roman-engineering profile': 1, 'pile KEG not in the roman-engineering profile': 1 })
+  })
+
+  test('scenery is reported by the name the reference gives it, and by whether the map says it blocks', () => {
+    const size = 16, flat = (fill = 0) => new Uint8Array(size * size).fill(fill)
+    const area = { size, elevation: flat(), landscape: flat(16), objects: flat(), accessibility: flat(), resourceType: flat(), resourceAmount: flat() }
+    // A cactus the map marks blocked, two walked-over flowers, a big stone of each kind, and an id nobody names.
+    area.objects.set([45, 50, 51, 1, 2, 90]); area.accessibility.set([1, 0, 0, 1, 0, 0])
+    const world = worldFromOriginal(rules, { area, players: [], settlers: [], buildings: [], stacks: [] })
+    expect(world.diagnostics).toEqual({ 'blocking scenery CACTUS not represented': 1, 'scenery FLOWER not represented': 2, 'blocking scenery BIG_STONE not represented': 1, 'scenery BIG_STONE not represented': 1, 'object 90 unclassified': 1 })
+    expect(world.map.object.some(Boolean)).toBe(false)
   })
 
   test('original stone objects keep the remaining stone the reference reads from them', () => {

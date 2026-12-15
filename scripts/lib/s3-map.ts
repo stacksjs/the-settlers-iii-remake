@@ -2,6 +2,7 @@
 // OriginalMapFileContentReader and original map data enums (2015-2017).
 // See third-party/settlers-remake-LICENSE.txt.
 
+import { originalObjectKind } from '../../resources/game/engine/original-objects'
 export const MAP_REFERENCE = { repository: 'paulwedeck/settlers-remake', revision: '6ad8c4230a4aa4cd21840f8cb59a38344e41c3e0', evidence: 'reference-remake' } as const
 export const MAP_LIMITS = { maxBytes: 16 * 1024 * 1024, maxDimension: 1024, maxParts: 1024, maxPlayers: 20 } as const
 export const MAP_PART = { eof: 0, mapInfo: 1, playerInfo: 2, teamInfo: 3, preview: 4, unknown5: 5, area: 6, settlers: 7, buildings: 8, stacks: 9, victory: 10, questText: 11, questTip: 12 } as const
@@ -31,7 +32,7 @@ export class MapDecodeError extends Error {
     this.name = 'MapDecodeError'
   }
 }
-export type MapDiagnosticCode = 'checksum-mismatch' | 'unsupported-part' | 'uninterpreted-bytes' | 'unnamed-id' | 'unterminated-text' | 'interpretation'
+export type MapDiagnosticCode = 'checksum-mismatch' | 'unsupported-part' | 'uninterpreted-bytes' | 'unnamed-id' | 'unclassed-object' | 'unterminated-text' | 'interpretation'
 export interface MapDiagnostic { code: MapDiagnosticCode, partType: number | null, offset: number | null, length: number | null, message: string }
 export interface MapPart { type: number, sub: number, offset: number, length: number, referenceName: string | null, decoded: boolean }
 export interface MapPlayer { index: number, civilization: number, civilizationReferenceName: string | null, startX: number, startY: number, name: string }
@@ -202,13 +203,14 @@ export function decodeOriginalMap(bytes: Uint8Array, options: MapDecodeOptions =
     area.resourceType[i] = d[p + 5]! >> 4; area.resourceAmount[i] = d[p + 5]! & 15
   }
   residue(areaPart, 4 + tiles * 6, 'the tile records')
-  const objectIds: number[] = [], resourceIds: number[] = []
+  const objectIds: number[] = [], namelessIds: number[] = [], resourceIds: number[] = []
   for (let i = 0; i < tiles; i++) {
-    if (area.objects[i] && !referenceObjectClass(area.objects[i]!)) objectIds.push(area.objects[i]!)
+    if (area.objects[i] && !referenceObjectClass(area.objects[i]!)) (originalObjectKind(area.objects[i]!) ? objectIds : namelessIds).push(area.objects[i]!)
     if (area.resourceAmount[i] && area.resourceType[i]! >= REFERENCE_NAMES.resources.length) resourceIds.push(area.resourceType[i]!)
   }
   const distinctObjects = [...new Set(objectIds)].sort((a, b) => a - b)
-  if (distinctObjects.length) note('unnamed-id', MAP_PART.area, areaPart.offset, areaPart.data.length, `${objectIds.length} object tiles use ${distinctObjects.length} ids the reference gives no tree, stone or decoration class: ${distinctObjects.join(', ')}`)
+  if (distinctObjects.length) note('unclassed-object', MAP_PART.area, areaPart.offset, areaPart.data.length, `${objectIds.length} object tiles use ${distinctObjects.length} ids the reference names but gives no tree, stone or decoration class: ${distinctObjects.map(id => `${id} ${originalObjectKind(id)}`).join(', ')}`)
+  unnamed(areaPart, namelessIds, 'Object')
   unnamed(areaPart, resourceIds, 'Resource type')
   const inside = (part: Part, x: number, y: number, at: number, what: string): void => { if (x >= size || y >= size) throw part.fail(`${what} position ${x},${y} lies outside the ${size}x${size} area`, at) }
 
@@ -331,6 +333,26 @@ export function decodeOriginalMap(bytes: Uint8Array, options: MapDecodeOptions =
     diagnostics,
     evidence: { reference: MAP_REFERENCE, names: 'Reference names and object classes come from the reference remake and are not original facts' },
   }
+}
+
+export interface ObjectUse { id: number, referenceName: string | null, referenceClass: 'decoration' | 'tree' | 'stone' | null, tiles: number, blockedTiles: number, landscapes: Record<number, number> }
+/**
+ * Every object id a map uses, with what the map itself says about it: how many
+ * tiles carry it, how many of those the map marks blocked, and the landscape
+ * codes beneath. The name and class are the reference's.
+ */
+export function objectCensus(map: OriginalMap): ObjectUse[] {
+  const { area } = map, uses = new Map<number, ObjectUse>()
+  for (let i = 0; i < area.size * area.size; i++) {
+    const id = area.objects[i]!
+    if (!id) continue
+    const use = uses.get(id) ?? { id, referenceName: originalObjectKind(id), referenceClass: referenceObjectClass(id), tiles: 0, blockedTiles: 0, landscapes: {} }
+    use.tiles++
+    if (area.accessibility[i]) use.blockedTiles++
+    use.landscapes[area.landscape[i]!] = (use.landscapes[area.landscape[i]!] ?? 0) + 1
+    uses.set(id, use)
+  }
+  return [...uses.values()].sort((a, b) => a.id - b.id)
 }
 
 export function summarizeOriginalMap(map: OriginalMap): Record<string, number> {

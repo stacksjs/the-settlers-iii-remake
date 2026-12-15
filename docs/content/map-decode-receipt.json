@@ -47,6 +47,810 @@
         "questTextCharacters": 0,
         "questTipCharacters": 0
       },
+      "objects": [
+        {
+          "id": 1,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 30,
+          "blockedTiles": 30,
+          "landscapes": {
+            "16": 22,
+            "20": 1,
+            "64": 6,
+            "65": 1
+          }
+        },
+        {
+          "id": 2,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 65,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 49,
+            "20": 2,
+            "64": 10,
+            "65": 4
+          }
+        },
+        {
+          "id": 3,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 46,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 32,
+            "20": 3,
+            "64": 9,
+            "65": 2
+          }
+        },
+        {
+          "id": 4,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 69,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 57,
+            "20": 1,
+            "64": 8,
+            "65": 3
+          }
+        },
+        {
+          "id": 5,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 54,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 43,
+            "20": 2,
+            "64": 9
+          }
+        },
+        {
+          "id": 6,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 67,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 51,
+            "20": 1,
+            "64": 12,
+            "65": 3
+          }
+        },
+        {
+          "id": 7,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 76,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 60,
+            "20": 1,
+            "64": 11,
+            "65": 4
+          }
+        },
+        {
+          "id": 8,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 68,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 55,
+            "20": 1,
+            "64": 10,
+            "65": 2
+          }
+        },
+        {
+          "id": 9,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 65,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 50,
+            "20": 3,
+            "64": 9,
+            "65": 3
+          }
+        },
+        {
+          "id": 10,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 76,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 58,
+            "20": 1,
+            "64": 14,
+            "65": 3
+          }
+        },
+        {
+          "id": 11,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 63,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 49,
+            "20": 1,
+            "64": 10,
+            "65": 3
+          }
+        },
+        {
+          "id": 12,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 61,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 52,
+            "20": 1,
+            "64": 5,
+            "65": 3
+          }
+        },
+        {
+          "id": 29,
+          "referenceName": "WRECK",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "48": 1
+          }
+        },
+        {
+          "id": 30,
+          "referenceName": "WRECK",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 0,
+          "landscapes": {
+            "48": 2
+          }
+        },
+        {
+          "id": 31,
+          "referenceName": "WRECK",
+          "referenceClass": null,
+          "tiles": 13,
+          "blockedTiles": 0,
+          "landscapes": {
+            "48": 13
+          }
+        },
+        {
+          "id": 32,
+          "referenceName": "WRECK",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 0,
+          "landscapes": {
+            "48": 5
+          }
+        },
+        {
+          "id": 33,
+          "referenceName": "WRECK",
+          "referenceClass": null,
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "48": 3
+          }
+        },
+        {
+          "id": 34,
+          "referenceName": "GRAVE",
+          "referenceClass": null,
+          "tiles": 12,
+          "blockedTiles": 12,
+          "landscapes": {
+            "16": 12
+          }
+        },
+        {
+          "id": 35,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 106,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 106
+          }
+        },
+        {
+          "id": 36,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 117,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 117
+          }
+        },
+        {
+          "id": 37,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 113,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 113
+          }
+        },
+        {
+          "id": 38,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 127,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 127
+          }
+        },
+        {
+          "id": 39,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 98,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 98
+          }
+        },
+        {
+          "id": 40,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 118,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 118
+          }
+        },
+        {
+          "id": 43,
+          "referenceName": "TREE_DEAD",
+          "referenceClass": null,
+          "tiles": 10,
+          "blockedTiles": 10,
+          "landscapes": {
+            "16": 10
+          }
+        },
+        {
+          "id": 44,
+          "referenceName": "TREE_DEAD",
+          "referenceClass": null,
+          "tiles": 18,
+          "blockedTiles": 18,
+          "landscapes": {
+            "16": 18
+          }
+        },
+        {
+          "id": 45,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 27,
+          "blockedTiles": 27,
+          "landscapes": {
+            "64": 26,
+            "65": 1
+          }
+        },
+        {
+          "id": 46,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 32,
+          "blockedTiles": 32,
+          "landscapes": {
+            "64": 29,
+            "65": 3
+          }
+        },
+        {
+          "id": 47,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 29,
+          "blockedTiles": 29,
+          "landscapes": {
+            "64": 27,
+            "65": 2
+          }
+        },
+        {
+          "id": 48,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 27,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 25,
+            "65": 2
+          }
+        },
+        {
+          "id": 49,
+          "referenceName": "BONES",
+          "referenceClass": null,
+          "tiles": 9,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 7,
+            "65": 2
+          }
+        },
+        {
+          "id": 50,
+          "referenceName": "FLOWER",
+          "referenceClass": null,
+          "tiles": 116,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 116
+          }
+        },
+        {
+          "id": 51,
+          "referenceName": "FLOWER",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 2
+          }
+        },
+        {
+          "id": 53,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 192,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 188,
+            "20": 3,
+            "64": 1
+          }
+        },
+        {
+          "id": 54,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 208,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 207,
+            "65": 1
+          }
+        },
+        {
+          "id": 55,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 200,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 198,
+            "20": 2
+          }
+        },
+        {
+          "id": 56,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 207,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 202,
+            "20": 1,
+            "64": 2,
+            "65": 2
+          }
+        },
+        {
+          "id": 57,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 272,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 272
+          }
+        },
+        {
+          "id": 58,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 52,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 52
+          }
+        },
+        {
+          "id": 59,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 63,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 63
+          }
+        },
+        {
+          "id": 60,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 68,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 68
+          }
+        },
+        {
+          "id": 61,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 54,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 54
+          }
+        },
+        {
+          "id": 62,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 25,
+          "blockedTiles": 25,
+          "landscapes": {
+            "80": 22,
+            "81": 3
+          }
+        },
+        {
+          "id": 63,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 28,
+          "blockedTiles": 28,
+          "landscapes": {
+            "80": 26,
+            "81": 2
+          }
+        },
+        {
+          "id": 64,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 28,
+          "blockedTiles": 28,
+          "landscapes": {
+            "80": 21,
+            "81": 7
+          }
+        },
+        {
+          "id": 65,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 25,
+          "blockedTiles": 25,
+          "landscapes": {
+            "80": 21,
+            "81": 4
+          }
+        },
+        {
+          "id": 66,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 22,
+          "blockedTiles": 22,
+          "landscapes": {
+            "80": 20,
+            "81": 2
+          }
+        },
+        {
+          "id": 67,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 29,
+          "blockedTiles": 29,
+          "landscapes": {
+            "80": 28,
+            "81": 1
+          }
+        },
+        {
+          "id": 68,
+          "referenceName": "TREE_BIRCH",
+          "referenceClass": "tree",
+          "tiles": 370,
+          "blockedTiles": 370,
+          "landscapes": {
+            "16": 370
+          }
+        },
+        {
+          "id": 69,
+          "referenceName": "TREE_BIRCH",
+          "referenceClass": "tree",
+          "tiles": 378,
+          "blockedTiles": 378,
+          "landscapes": {
+            "16": 378
+          }
+        },
+        {
+          "id": 70,
+          "referenceName": "TREE_ELM",
+          "referenceClass": "tree",
+          "tiles": 418,
+          "blockedTiles": 418,
+          "landscapes": {
+            "16": 418
+          }
+        },
+        {
+          "id": 71,
+          "referenceName": "TREE_ELM",
+          "referenceClass": "tree",
+          "tiles": 378,
+          "blockedTiles": 378,
+          "landscapes": {
+            "16": 378
+          }
+        },
+        {
+          "id": 72,
+          "referenceName": "TREE_OAK",
+          "referenceClass": "tree",
+          "tiles": 400,
+          "blockedTiles": 400,
+          "landscapes": {
+            "16": 400
+          }
+        },
+        {
+          "id": 78,
+          "referenceName": "TREE_ARECACEAE",
+          "referenceClass": "tree",
+          "tiles": 146,
+          "blockedTiles": 124,
+          "landscapes": {
+            "16": 52,
+            "20": 15,
+            "48": 22,
+            "64": 36,
+            "65": 21
+          }
+        },
+        {
+          "id": 79,
+          "referenceName": "TREE_ARECACEAE",
+          "referenceClass": "tree",
+          "tiles": 99,
+          "blockedTiles": 86,
+          "landscapes": {
+            "16": 31,
+            "20": 6,
+            "48": 13,
+            "64": 37,
+            "65": 12
+          }
+        },
+        {
+          "id": 111,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 28,
+          "blockedTiles": 28,
+          "landscapes": {
+            "1": 2,
+            "2": 5,
+            "3": 5,
+            "4": 1,
+            "5": 3,
+            "6": 3,
+            "7": 9
+          }
+        },
+        {
+          "id": 112,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 4,
+          "blockedTiles": 4,
+          "landscapes": {
+            "3": 1,
+            "4": 1,
+            "6": 2
+          }
+        },
+        {
+          "id": 113,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 21,
+          "blockedTiles": 21,
+          "landscapes": {
+            "1": 5,
+            "2": 3,
+            "3": 2,
+            "4": 1,
+            "5": 3,
+            "6": 2,
+            "7": 5
+          }
+        },
+        {
+          "id": 114,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 26,
+          "blockedTiles": 26,
+          "landscapes": {
+            "1": 1,
+            "2": 1,
+            "3": 2,
+            "4": 5,
+            "5": 6,
+            "6": 2,
+            "7": 9
+          }
+        },
+        {
+          "id": 115,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 162,
+          "blockedTiles": 162,
+          "landscapes": {
+            "16": 161,
+            "20": 1
+          }
+        },
+        {
+          "id": 116,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 48,
+          "blockedTiles": 48,
+          "landscapes": {
+            "16": 48
+          }
+        },
+        {
+          "id": 117,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 47,
+          "blockedTiles": 47,
+          "landscapes": {
+            "16": 47
+          }
+        },
+        {
+          "id": 118,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 52,
+          "blockedTiles": 52,
+          "landscapes": {
+            "16": 52
+          }
+        },
+        {
+          "id": 119,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 49,
+          "blockedTiles": 49,
+          "landscapes": {
+            "16": 49
+          }
+        },
+        {
+          "id": 120,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 51,
+          "blockedTiles": 51,
+          "landscapes": {
+            "16": 51
+          }
+        },
+        {
+          "id": 121,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 53,
+          "blockedTiles": 53,
+          "landscapes": {
+            "16": 53
+          }
+        },
+        {
+          "id": 122,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 37,
+          "blockedTiles": 37,
+          "landscapes": {
+            "16": 37
+          }
+        },
+        {
+          "id": 123,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 38,
+          "blockedTiles": 38,
+          "landscapes": {
+            "16": 38
+          }
+        },
+        {
+          "id": 124,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 41,
+          "blockedTiles": 41,
+          "landscapes": {
+            "16": 41
+          }
+        },
+        {
+          "id": 125,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 40,
+          "blockedTiles": 40,
+          "landscapes": {
+            "16": 40
+          }
+        },
+        {
+          "id": 126,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 38,
+          "blockedTiles": 38,
+          "landscapes": {
+            "16": 38
+          }
+        },
+        {
+          "id": 127,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 115,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 115
+          }
+        }
+      ],
       "diagnostics": [
         {
           "code": "unsupported-part",
@@ -98,11 +902,11 @@
           "message": "Part type 1020 (sub 489) at file offset 2596839, 1030 payload bytes: not a reference part type; contents not decoded"
         },
         {
-          "code": "unnamed-id",
+          "code": "unclassed-object",
           "partType": 6,
           "offset": 136356,
           "length": 2457604,
-          "message": "2802 object tiles use 44 ids the reference gives no tree, stone or decoration class: 9, 10, 11, 12, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 111, 112, 113, 114"
+          "message": "2802 object tiles use 44 ids the reference names but gives no tree, stone or decoration class: 9 STONE, 10 STONE, 11 STONE, 12 STONE, 29 WRECK, 30 WRECK, 31 WRECK, 32 WRECK, 33 WRECK, 34 GRAVE, 35 PLANT_SMALL, 36 PLANT_SMALL, 37 PLANT_SMALL, 38 MUSHROOM, 39 MUSHROOM, 40 MUSHROOM, 43 TREE_DEAD, 44 TREE_DEAD, 45 CACTUS, 46 CACTUS, 47 CACTUS, 48 CACTUS, 49 BONES, 50 FLOWER, 51 FLOWER, 53 STRUB_SMALL, 54 STRUB_SMALL, 55 STRUB_SMALL, 56 STRUB_SMALL, 57 STRUB, 58 STRUB, 59 STRUB, 60 STRUB, 61 STRUB, 62 REED_BEDS, 63 REED_BEDS, 64 REED_BEDS, 65 REED_BEDS, 66 REED_BEDS, 67 REED_BEDS, 111 REEF, 112 REEF, 113 REEF, 114 REEF"
         },
         {
           "code": "uninterpreted-bytes",
@@ -143,6 +947,749 @@
         "questTextCharacters": 303,
         "questTipCharacters": 209
       },
+      "objects": [
+        {
+          "id": 1,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "64": 1
+          }
+        },
+        {
+          "id": 2,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 3,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 4,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 6,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 2,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 2
+          }
+        },
+        {
+          "id": 7,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 8,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 3
+          }
+        },
+        {
+          "id": 9,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 9,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3,
+            "64": 6
+          }
+        },
+        {
+          "id": 10,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 2,
+            "65": 1
+          }
+        },
+        {
+          "id": 13,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 14,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 15,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 16,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 17,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 18,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 19,
+          "referenceName": "BOUNDERY_STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 21,
+          "referenceName": "SMALL_STONE",
+          "referenceClass": null,
+          "tiles": 15,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 15
+          }
+        },
+        {
+          "id": 27,
+          "referenceName": "SMALL_STONE",
+          "referenceClass": null,
+          "tiles": 6,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 2,
+            "64": 3,
+            "65": 1
+          }
+        },
+        {
+          "id": 34,
+          "referenceName": "GRAVE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 35,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 23,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 23
+          }
+        },
+        {
+          "id": 36,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 31,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 31
+          }
+        },
+        {
+          "id": 37,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 36,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 36
+          }
+        },
+        {
+          "id": 38,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 25,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 25
+          }
+        },
+        {
+          "id": 39,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 27,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 27
+          }
+        },
+        {
+          "id": 40,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 24,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 24
+          }
+        },
+        {
+          "id": 43,
+          "referenceName": "TREE_DEAD",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 44,
+          "referenceName": "TREE_DEAD",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 45,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 3,
+          "blockedTiles": 3,
+          "landscapes": {
+            "64": 3
+          }
+        },
+        {
+          "id": 46,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 5,
+          "landscapes": {
+            "64": 5
+          }
+        },
+        {
+          "id": 47,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 5,
+          "landscapes": {
+            "64": 5
+          }
+        },
+        {
+          "id": 48,
+          "referenceName": "CACTUS",
+          "referenceClass": null,
+          "tiles": 7,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 7
+          }
+        },
+        {
+          "id": 49,
+          "referenceName": "BONES",
+          "referenceClass": null,
+          "tiles": 4,
+          "blockedTiles": 0,
+          "landscapes": {
+            "64": 4
+          }
+        },
+        {
+          "id": 53,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 71,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 71
+          }
+        },
+        {
+          "id": 54,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 52,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 47,
+            "20": 1,
+            "65": 4
+          }
+        },
+        {
+          "id": 55,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 50,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 46,
+            "20": 3,
+            "65": 1
+          }
+        },
+        {
+          "id": 56,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 56,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 54,
+            "20": 2
+          }
+        },
+        {
+          "id": 57,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 28,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 28
+          }
+        },
+        {
+          "id": 58,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 25,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 25
+          }
+        },
+        {
+          "id": 59,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 27,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 27
+          }
+        },
+        {
+          "id": 60,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 26,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 26
+          }
+        },
+        {
+          "id": 61,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 25,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 25
+          }
+        },
+        {
+          "id": 62,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 4,
+          "blockedTiles": 4,
+          "landscapes": {
+            "80": 3,
+            "81": 1
+          }
+        },
+        {
+          "id": 63,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 3,
+          "blockedTiles": 3,
+          "landscapes": {
+            "80": 2,
+            "81": 1
+          }
+        },
+        {
+          "id": 64,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 3,
+          "blockedTiles": 3,
+          "landscapes": {
+            "80": 3
+          }
+        },
+        {
+          "id": 65,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 5,
+          "landscapes": {
+            "80": 3,
+            "81": 2
+          }
+        },
+        {
+          "id": 66,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 2,
+          "landscapes": {
+            "80": 1,
+            "81": 1
+          }
+        },
+        {
+          "id": 68,
+          "referenceName": "TREE_BIRCH",
+          "referenceClass": "tree",
+          "tiles": 84,
+          "blockedTiles": 84,
+          "landscapes": {
+            "16": 84
+          }
+        },
+        {
+          "id": 69,
+          "referenceName": "TREE_BIRCH",
+          "referenceClass": "tree",
+          "tiles": 89,
+          "blockedTiles": 89,
+          "landscapes": {
+            "16": 89
+          }
+        },
+        {
+          "id": 70,
+          "referenceName": "TREE_ELM",
+          "referenceClass": "tree",
+          "tiles": 84,
+          "blockedTiles": 84,
+          "landscapes": {
+            "16": 84
+          }
+        },
+        {
+          "id": 71,
+          "referenceName": "TREE_ELM",
+          "referenceClass": "tree",
+          "tiles": 98,
+          "blockedTiles": 98,
+          "landscapes": {
+            "16": 98
+          }
+        },
+        {
+          "id": 72,
+          "referenceName": "TREE_OAK",
+          "referenceClass": "tree",
+          "tiles": 70,
+          "blockedTiles": 70,
+          "landscapes": {
+            "16": 70
+          }
+        },
+        {
+          "id": 78,
+          "referenceName": "TREE_ARECACEAE",
+          "referenceClass": "tree",
+          "tiles": 14,
+          "blockedTiles": 13,
+          "landscapes": {
+            "16": 13,
+            "48": 1
+          }
+        },
+        {
+          "id": 79,
+          "referenceName": "TREE_ARECACEAE",
+          "referenceClass": "tree",
+          "tiles": 10,
+          "blockedTiles": 10,
+          "landscapes": {
+            "16": 10
+          }
+        },
+        {
+          "id": 111,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 20,
+          "blockedTiles": 20,
+          "landscapes": {
+            "0": 5,
+            "1": 11,
+            "2": 2,
+            "5": 1,
+            "6": 1
+          }
+        },
+        {
+          "id": 112,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 4,
+          "blockedTiles": 4,
+          "landscapes": {
+            "1": 4
+          }
+        },
+        {
+          "id": 113,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 2,
+          "landscapes": {
+            "0": 2
+          }
+        },
+        {
+          "id": 114,
+          "referenceName": "REEF",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 2,
+          "landscapes": {
+            "0": 1,
+            "2": 1
+          }
+        },
+        {
+          "id": 115,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 6,
+          "blockedTiles": 6,
+          "landscapes": {
+            "16": 5,
+            "64": 1
+          }
+        },
+        {
+          "id": 116,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 13,
+          "blockedTiles": 13,
+          "landscapes": {
+            "16": 11,
+            "64": 2
+          }
+        },
+        {
+          "id": 117,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 19,
+          "blockedTiles": 19,
+          "landscapes": {
+            "16": 15,
+            "20": 2,
+            "64": 1,
+            "65": 1
+          }
+        },
+        {
+          "id": 118,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 19,
+          "blockedTiles": 19,
+          "landscapes": {
+            "16": 19
+          }
+        },
+        {
+          "id": 119,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 11,
+          "blockedTiles": 11,
+          "landscapes": {
+            "16": 9,
+            "64": 1,
+            "65": 1
+          }
+        },
+        {
+          "id": 120,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 18,
+          "blockedTiles": 18,
+          "landscapes": {
+            "16": 14,
+            "64": 3,
+            "65": 1
+          }
+        },
+        {
+          "id": 121,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 22,
+          "blockedTiles": 22,
+          "landscapes": {
+            "16": 16,
+            "20": 3,
+            "64": 3
+          }
+        },
+        {
+          "id": 122,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 16,
+          "blockedTiles": 16,
+          "landscapes": {
+            "16": 14,
+            "64": 2
+          }
+        },
+        {
+          "id": 123,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 25,
+          "blockedTiles": 25,
+          "landscapes": {
+            "16": 18,
+            "20": 1,
+            "64": 5,
+            "65": 1
+          }
+        },
+        {
+          "id": 124,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 15,
+          "blockedTiles": 15,
+          "landscapes": {
+            "16": 15
+          }
+        },
+        {
+          "id": 125,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 21,
+          "blockedTiles": 21,
+          "landscapes": {
+            "16": 18,
+            "64": 1,
+            "65": 2
+          }
+        },
+        {
+          "id": 126,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 18,
+          "blockedTiles": 18,
+          "landscapes": {
+            "16": 15,
+            "64": 2,
+            "65": 1
+          }
+        },
+        {
+          "id": 127,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 155,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 141,
+            "20": 3,
+            "64": 9,
+            "65": 2
+          }
+        }
+      ],
       "diagnostics": [
         {
           "code": "unsupported-part",
@@ -194,11 +1741,11 @@
           "message": "Part type 1020 (sub 489) at file offset 1345279, 1030 payload bytes: not a reference part type; contents not decoded"
         },
         {
-          "code": "unnamed-id",
+          "code": "unclassed-object",
           "partType": 6,
           "offset": 136115,
           "length": 1204228,
-          "message": "638 object tiles use 43 ids the reference gives no tree, stone or decoration class: 9, 10, 13, 14, 15, 16, 17, 18, 19, 21, 27, 34, 35, 36, 37, 38, 39, 40, 43, 44, 45, 46, 47, 48, 49, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 111, 112, 113, 114"
+          "message": "638 object tiles use 43 ids the reference names but gives no tree, stone or decoration class: 9 STONE, 10 STONE, 13 BOUNDERY_STONE, 14 BOUNDERY_STONE, 15 BOUNDERY_STONE, 16 BOUNDERY_STONE, 17 BOUNDERY_STONE, 18 BOUNDERY_STONE, 19 BOUNDERY_STONE, 21 SMALL_STONE, 27 SMALL_STONE, 34 GRAVE, 35 PLANT_SMALL, 36 PLANT_SMALL, 37 PLANT_SMALL, 38 MUSHROOM, 39 MUSHROOM, 40 MUSHROOM, 43 TREE_DEAD, 44 TREE_DEAD, 45 CACTUS, 46 CACTUS, 47 CACTUS, 48 CACTUS, 49 BONES, 53 STRUB_SMALL, 54 STRUB_SMALL, 55 STRUB_SMALL, 56 STRUB_SMALL, 57 STRUB, 58 STRUB, 59 STRUB, 60 STRUB, 61 STRUB, 62 REED_BEDS, 63 REED_BEDS, 64 REED_BEDS, 65 REED_BEDS, 66 REED_BEDS, 111 REEF, 112 REEF, 113 REEF, 114 REEF"
         },
         {
           "code": "uninterpreted-bytes",
@@ -260,6 +1807,568 @@
         "questTextCharacters": 0,
         "questTipCharacters": 0
       },
+      "objects": [
+        {
+          "id": 1,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 2,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 3,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 2,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 2
+          }
+        },
+        {
+          "id": 4,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 5,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 4,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 4
+          }
+        },
+        {
+          "id": 6,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 7,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 8,
+          "referenceName": "BIG_STONE",
+          "referenceClass": "decoration",
+          "tiles": 5,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 5
+          }
+        },
+        {
+          "id": 9,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 10,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 5
+          }
+        },
+        {
+          "id": 11,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 12,
+          "referenceName": "STONE",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 5
+          }
+        },
+        {
+          "id": 29,
+          "referenceName": "WRECK",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "48": 1
+          }
+        },
+        {
+          "id": 35,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 25,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 25
+          }
+        },
+        {
+          "id": 36,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 5,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 5
+          }
+        },
+        {
+          "id": 37,
+          "referenceName": "PLANT_SMALL",
+          "referenceClass": null,
+          "tiles": 7,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 7
+          }
+        },
+        {
+          "id": 38,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 24,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 24
+          }
+        },
+        {
+          "id": 39,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 7,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 7
+          }
+        },
+        {
+          "id": 40,
+          "referenceName": "MUSHROOM",
+          "referenceClass": null,
+          "tiles": 12,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 12
+          }
+        },
+        {
+          "id": 41,
+          "referenceName": "TREE_STUMP",
+          "referenceClass": null,
+          "tiles": 12,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 12
+          }
+        },
+        {
+          "id": 42,
+          "referenceName": "TREE_STUMP",
+          "referenceClass": null,
+          "tiles": 4,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 4
+          }
+        },
+        {
+          "id": 43,
+          "referenceName": "TREE_DEAD",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 50,
+          "referenceName": "FLOWER",
+          "referenceClass": null,
+          "tiles": 3,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 51,
+          "referenceName": "FLOWER",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 2
+          }
+        },
+        {
+          "id": 52,
+          "referenceName": "FLOWER",
+          "referenceClass": null,
+          "tiles": 4,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 4
+          }
+        },
+        {
+          "id": 53,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 6,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 6
+          }
+        },
+        {
+          "id": 54,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 12,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 12
+          }
+        },
+        {
+          "id": 55,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 7,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 7
+          }
+        },
+        {
+          "id": 56,
+          "referenceName": "STRUB_SMALL",
+          "referenceClass": null,
+          "tiles": 8,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 8
+          }
+        },
+        {
+          "id": 57,
+          "referenceName": "STRUB",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 1
+          }
+        },
+        {
+          "id": 62,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 2,
+          "landscapes": {
+            "80": 2
+          }
+        },
+        {
+          "id": 64,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 2,
+          "blockedTiles": 2,
+          "landscapes": {
+            "80": 2
+          }
+        },
+        {
+          "id": 66,
+          "referenceName": "REED_BEDS",
+          "referenceClass": null,
+          "tiles": 1,
+          "blockedTiles": 1,
+          "landscapes": {
+            "80": 1
+          }
+        },
+        {
+          "id": 68,
+          "referenceName": "TREE_BIRCH",
+          "referenceClass": "tree",
+          "tiles": 59,
+          "blockedTiles": 59,
+          "landscapes": {
+            "16": 59
+          }
+        },
+        {
+          "id": 69,
+          "referenceName": "TREE_BIRCH",
+          "referenceClass": "tree",
+          "tiles": 14,
+          "blockedTiles": 14,
+          "landscapes": {
+            "16": 14
+          }
+        },
+        {
+          "id": 70,
+          "referenceName": "TREE_ELM",
+          "referenceClass": "tree",
+          "tiles": 32,
+          "blockedTiles": 32,
+          "landscapes": {
+            "16": 32
+          }
+        },
+        {
+          "id": 71,
+          "referenceName": "TREE_ELM",
+          "referenceClass": "tree",
+          "tiles": 13,
+          "blockedTiles": 13,
+          "landscapes": {
+            "16": 13
+          }
+        },
+        {
+          "id": 72,
+          "referenceName": "TREE_OAK",
+          "referenceClass": "tree",
+          "tiles": 21,
+          "blockedTiles": 21,
+          "landscapes": {
+            "16": 21
+          }
+        },
+        {
+          "id": 73,
+          "referenceName": "TREE_UNKNOWN",
+          "referenceClass": "tree",
+          "tiles": 18,
+          "blockedTiles": 18,
+          "landscapes": {
+            "16": 18
+          }
+        },
+        {
+          "id": 74,
+          "referenceName": "TREE_UNKNOWN",
+          "referenceClass": "tree",
+          "tiles": 7,
+          "blockedTiles": 7,
+          "landscapes": {
+            "16": 7
+          }
+        },
+        {
+          "id": 75,
+          "referenceName": "TREE_UNKNOWN",
+          "referenceClass": "tree",
+          "tiles": 13,
+          "blockedTiles": 13,
+          "landscapes": {
+            "16": 13
+          }
+        },
+        {
+          "id": 76,
+          "referenceName": "TREE_UNKNOWN",
+          "referenceClass": "tree",
+          "tiles": 13,
+          "blockedTiles": 13,
+          "landscapes": {
+            "16": 13
+          }
+        },
+        {
+          "id": 84,
+          "referenceName": "TREE_SMALL",
+          "referenceClass": "tree",
+          "tiles": 18,
+          "blockedTiles": 18,
+          "landscapes": {
+            "16": 18
+          }
+        },
+        {
+          "id": 115,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 6,
+          "blockedTiles": 6,
+          "landscapes": {
+            "16": 6
+          }
+        },
+        {
+          "id": 116,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 6,
+          "blockedTiles": 6,
+          "landscapes": {
+            "16": 6
+          }
+        },
+        {
+          "id": 117,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 5,
+          "blockedTiles": 5,
+          "landscapes": {
+            "16": 5
+          }
+        },
+        {
+          "id": 118,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 6,
+          "blockedTiles": 6,
+          "landscapes": {
+            "16": 6
+          }
+        },
+        {
+          "id": 119,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 5,
+          "blockedTiles": 5,
+          "landscapes": {
+            "16": 5
+          }
+        },
+        {
+          "id": 120,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 3,
+          "blockedTiles": 3,
+          "landscapes": {
+            "16": 3
+          }
+        },
+        {
+          "id": 121,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 4,
+          "blockedTiles": 4,
+          "landscapes": {
+            "16": 4
+          }
+        },
+        {
+          "id": 122,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 6,
+          "blockedTiles": 6,
+          "landscapes": {
+            "16": 6
+          }
+        },
+        {
+          "id": 123,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 10,
+          "blockedTiles": 10,
+          "landscapes": {
+            "16": 10
+          }
+        },
+        {
+          "id": 124,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 6,
+          "blockedTiles": 6,
+          "landscapes": {
+            "16": 6
+          }
+        },
+        {
+          "id": 125,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 8,
+          "blockedTiles": 8,
+          "landscapes": {
+            "16": 8
+          }
+        },
+        {
+          "id": 126,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 4,
+          "blockedTiles": 4,
+          "landscapes": {
+            "16": 4
+          }
+        },
+        {
+          "id": 127,
+          "referenceName": "RES_STONE",
+          "referenceClass": "stone",
+          "tiles": 45,
+          "blockedTiles": 0,
+          "landscapes": {
+            "16": 45
+          }
+        }
+      ],
       "diagnostics": [
         {
           "code": "unsupported-part",
@@ -304,11 +2413,11 @@
           "message": "Part type 571 (sub 2802) at file offset 533430, 1973 payload bytes: not a reference part type; contents not decoded"
         },
         {
-          "code": "unnamed-id",
+          "code": "unclassed-object",
           "partType": 6,
           "offset": 137688,
           "length": 393220,
-          "message": "158 object tiles use 25 ids the reference gives no tree, stone or decoration class: 9, 10, 11, 12, 29, 35, 36, 37, 38, 39, 40, 41, 42, 43, 50, 51, 52, 53, 54, 55, 56, 57, 62, 64, 66"
+          "message": "158 object tiles use 25 ids the reference names but gives no tree, stone or decoration class: 9 STONE, 10 STONE, 11 STONE, 12 STONE, 29 WRECK, 35 PLANT_SMALL, 36 PLANT_SMALL, 37 PLANT_SMALL, 38 MUSHROOM, 39 MUSHROOM, 40 MUSHROOM, 41 TREE_STUMP, 42 TREE_STUMP, 43 TREE_DEAD, 50 FLOWER, 51 FLOWER, 52 FLOWER, 53 STRUB_SMALL, 54 STRUB_SMALL, 55 STRUB_SMALL, 56 STRUB_SMALL, 57 STRUB, 62 REED_BEDS, 64 REED_BEDS, 66 REED_BEDS"
         },
         {
           "code": "uninterpreted-bytes",
@@ -352,6 +2461,7 @@
     "Decoded from original map bytes without running the original game; no runtime behavior is admitted.",
     "Version and type names are reference-remake labels, not original identifiers.",
     "Tree, stone and decoration counts use the reference remake object classes.",
+    "Object names are the reference remake labels for each id. Tile counts, blocked tiles and the landscape codes beneath are read from the map bytes; a tile is counted blocked when its accessibility byte is not zero, which is an interpretation of that byte.",
     "Mission objective semantics, team set bytes and unsupported part types remain unverified.",
     "The file checksum matches all three maps, but its OR step can absorb a changed bit, so it is not a full integrity check; SHA-256 identity is."
   ]
