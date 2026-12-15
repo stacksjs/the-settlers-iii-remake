@@ -50,7 +50,8 @@ describe('worlds from original maps', () => {
     expect(world.players[0]!.scenario).toEqual({ buildings: [{ type: 'small-tower', x: 20, y: 20 }], settlers: [{ profession: 'bowman', x: 20, y: 20, rank: 2 }, { profession: 'carrier', x: 20, y: 21 }, { profession: 'swordsman', x: 20, y: 22, rank: 3 }] })
     expect(world.diagnostics).toMatchObject({ 'object 40 unclassified': 1, 'player 0 civilization 3 not implemented': 1, 'settler MAGE not represented': 1, 'settlers of unsupported players': 1, 'building WINEGROWER not in the roman-engineering profile': 1, 'pile WINE not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
     expect(world.map.elevation[0]).toBe(Math.round(90 * 127 / 225))
-    expect(world.map.objectAmount[8]).toBe(6)
+    // Object 120 is the reference's RES_STONE_06, seven cuts from exhaustion.
+    expect(world.map.objectAmount[8]).toBe(7)
     expect(world.map.object[7]).toBe(rules.objects.findIndex(o => o.id === 'tree') + 1)
     const session = createSession({ rules, map: world.map, seed: 2, players: world.players, piles: world.piles })
     expect([...session.state.buildings.values()].map(b => b.type)).toEqual(['small-tower'])
@@ -61,5 +62,24 @@ describe('worlds from original maps', () => {
     // Profiles without soldiers report them instead of approximating them as civilians.
     const older = worldFromOriginal(PUBLISHED_RULES.find(r => !r.military)!, { area, players: [{ index: 1, civilization: 0, startX: 20, startY: 20, name: 'Rome' }], settlers: [{ player: 1, referenceName: 'SWORDSMAN_L1', x: 20, y: 22 }], buildings: [{ player: 1, referenceName: 'TOWER', x: 20, y: 20, soldiers: { spear1: 2 } }], stacks: [] })
     expect(older.diagnostics).toMatchObject({ 'settler SWORDSMAN_L1 not represented': 1, 'garrisoned pikeman not in the roman-engineering profile': 2 })
+  })
+
+  test('original stone objects keep the remaining stone the reference reads from them', () => {
+    // EOriginalMapObjectType: RES_STONE_01 (115) holds 12 stone, each next id one less, RES_STONE_13 (127) none.
+    const size = 32, area = { size, elevation: new Uint8Array(size * size), landscape: new Uint8Array(size * size).fill(16), objects: new Uint8Array(size * size), resourceType: new Uint8Array(size * size), resourceAmount: new Uint8Array(size * size) }
+    for (let id = 115; id <= 127; id++) area.objects[(id - 110) * size + 4] = id
+    const world = worldFromOriginal(rules, { area, players: [], settlers: [], buildings: [], stacks: [] })
+    const stone = rules.objects.findIndex(o => o.id === 'stone') + 1, full = rules.objects[stone - 1]!.amount
+    expect(full).toBe(12)
+    for (let id = 115; id <= 126; id++) {
+      const tile = (id - 110) * size + 4
+      expect([id, world.map.object[tile], world.map.objectAmount[tile]]).toEqual([id, stone, 127 - id])
+    }
+    expect(world.map.objectAmount[5 * size + 4]).toBe(full)
+    // The last id is a spent block: nothing is left to cut, so no quarry can depend on it.
+    const spent = 17 * size + 4
+    expect([world.map.object[spent], world.map.objectAmount[spent]]).toEqual([0, 0])
+    expect(world.diagnostics).toEqual({ 'spent stone not represented': 1 })
+    expect(Math.max(...world.map.objectAmount)).toBeLessThanOrEqual(full)
   })
 })

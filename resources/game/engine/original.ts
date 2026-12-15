@@ -89,7 +89,9 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     map.elevation[t] = Math.max(0, Math.min(255, Math.round(input.area.elevation[t]! * HEIGHT_SCALE)))
     const object = input.area.objects[t]!
     if ((object >= 68 && object <= 80) || object === 84) { map.object[t] = tree; map.objectAmount[t] = 1 }
-    else if (object >= 115 && object <= 127) { map.object[t] = stone; map.objectAmount[t] = object - 114 }
+    // RES_STONE_01 (115) holds the reference's full 12 stone and each later id one less; RES_STONE_13 (127) is spent.
+    else if (object >= 115 && object <= 126) { map.object[t] = stone; map.objectAmount[t] = 127 - object }
+    else if (object === 127) note('spent stone not represented')
     else if (object >= 1 && object <= 8) note('decorative objects not represented')
     else if (object) note(`object ${object} unclassified`)
     const amount = input.area.resourceAmount[t]!
