@@ -163,3 +163,101 @@ test('persistent inactivity stops after three attempts and cannot publish partia
   }
   finally { server.stop(true) }
 })
+
+// Acquisition receipts (#249). Every transfer below is real loopback HTTP; the
+// receipt is read back from the file the failed run wrote.
+interface ReceiptAttempt { ordinal: number, reason: string, attempt: { attempt: number, requestedOrigin: string | null } | null, response: { status: number, contentLength: number | null, responseOrigin: string | null } | null, bytesReceived: number, chunksReceived: number, headersElapsedMs: number | null, firstByteElapsedMs: number | null, maxInterChunkGapMs: number, buckets: unknown[] }
+interface Receipt { schema: number, outcome: string, policy: { totalDeadlineMs: number, idleTimeoutMs: number, maxAttempts: number, backoffMs: number[] }, expectedSha256: string, attempts: ReceiptAttempt[] }
+
+test('persistent server errors retain three bounded origin-only receipts and publish nothing', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'settlers-verified-download-'))
+  directories.push(directory)
+  const path = join(directory, 'demo.exe'), receiptPath = join(directory, 'receipt.json')
+  const server = Bun.serve({ port: 0, fetch: () => new Response('Unavailable', { status: 503, headers: { 'x-secret': 'never-retained' } }) })
+  try {
+    const url = `http://user:pass@127.0.0.1:${server.port}/private/path/demo.exe?token=secret#fragment`
+    await expect(verifiedDownload(path, url, '0'.repeat(64), { receiptPath })).rejects.toThrow('Demo download failed: 503')
+    expect(await Bun.file(path).exists()).toBe(false)
+    const text = await readFile(receiptPath, 'utf8'), receipt = JSON.parse(text) as Receipt
+    expect(receipt.schema).toBe(1)
+    expect(receipt.outcome).toBe('failed')
+    expect(receipt.policy).toEqual({ totalDeadlineMs: 120000, idleTimeoutMs: 30000, maxAttempts: 3, backoffMs: [1000, 2000] })
+    expect(receipt.expectedSha256).toBe('0'.repeat(64))
+    expect(receipt.attempts.map(attempt => attempt.reason)).toEqual(['http-status', 'http-status', 'http-status'])
+    for (const attempt of receipt.attempts) {
+      expect(attempt.attempt?.requestedOrigin).toBe(`http://127.0.0.1:${server.port}`)
+      expect(attempt.response?.responseOrigin).toBe(`http://127.0.0.1:${server.port}`)
+      expect(attempt.response?.status).toBe(503)
+      expect(attempt.response?.contentLength).toBe(11)
+      expect(attempt.headersElapsedMs).not.toBeNull()
+      expect(attempt.bytesReceived).toBe(0)
+      expect(attempt.buckets).toHaveLength(12)
+    }
+    for (const secret of ['user', 'pass', 'private', 'token', 'secret', 'fragment', 'Unavailable', 'never-retained']) expect(text).not.toContain(secret)
+  }
+  finally { server.stop(true) }
+})
+
+test('a stalled body is retained as an idle receipt, and the later success as a recovery that still publishes', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'settlers-verified-download-'))
+  directories.push(directory)
+  const path = join(directory, 'demo.exe'), receiptPath = join(directory, 'receipt.json'), body = 'complete original fixture'
+  let requests = 0
+  const server = Bun.serve({ port: 0, fetch: () => ++requests > 1 ? new Response(body) : new Response(new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('partial')) } })) })
+  try {
+    await verifiedDownload(path, server.url.href, Bun.SHA256.hash(body, 'hex'), { idleTimeoutMs: 100, receiptPath })
+    expect(await readFile(path, 'utf8')).toBe(body)
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8')) as Receipt
+    expect(receipt.outcome).toBe('recovered')
+    expect(receipt.policy.idleTimeoutMs).toBe(100)
+    expect(receipt.attempts).toHaveLength(1)
+    const [stalled] = receipt.attempts
+    expect(stalled!.reason).toBe('idle')
+    expect(stalled!.ordinal).toBe(1)
+    expect(stalled!.attempt?.attempt).toBe(1)
+    expect(stalled!.response?.status).toBe(200)
+    expect(stalled!.response?.contentLength).toBeNull()
+    expect(stalled!.bytesReceived).toBe(7)
+    expect(stalled!.chunksReceived).toBe(1)
+    expect(stalled!.firstByteElapsedMs).not.toBeNull()
+  }
+  finally { server.stop(true) }
+})
+
+test('stalled headers and a checksum mismatch are told apart, and a clean or cached acquisition writes no receipt', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'settlers-verified-download-'))
+  directories.push(directory)
+  const receiptPath = join(directory, 'receipt.json'), body = 'verified demo fixture'
+  let requests = 0
+  const stalled = Bun.serve({ port: 0, fetch: () => { requests++; return new Promise<Response>(() => {}) } })
+  try {
+    await expect(verifiedDownload(join(directory, 'stalled.exe'), stalled.url.href, '0'.repeat(64), { idleTimeoutMs: 50, receiptPath })).rejects.toThrow('stalled awaiting response headers')
+    expect(requests).toBe(3)
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8')) as Receipt
+    expect(receipt.attempts.map(attempt => attempt.reason)).toEqual(['idle', 'idle', 'idle'])
+    expect(receipt.attempts.map(attempt => attempt.ordinal)).toEqual([1, 2, 3])
+    for (const attempt of receipt.attempts) { expect(attempt.response).toBeNull(); expect(attempt.headersElapsedMs).toBeNull() }
+  }
+  finally { stalled.stop(true) }
+  await rm(receiptPath)
+  const server = Bun.serve({ port: 0, fetch: () => new Response(body) })
+  try {
+    const path = join(directory, 'demo.exe')
+    await expect(verifiedDownload(path, server.url.href, '0'.repeat(64), { receiptPath })).rejects.toThrow('Demo checksum')
+    expect(await Bun.file(path).exists()).toBe(false)
+    const mismatch = JSON.parse(await readFile(receiptPath, 'utf8')) as Receipt
+    expect(mismatch.outcome).toBe('failed')
+    expect(mismatch.attempts).toHaveLength(1)
+    expect(mismatch.attempts[0]!.reason).toBe('checksum')
+    expect(mismatch.attempts[0]!.ordinal).toBe(1)
+    expect(mismatch.attempts[0]!.bytesReceived).toBe(body.length)
+    expect(mismatch.attempts[0]!.response?.contentLength).toBe(body.length)
+    await rm(receiptPath)
+    await verifiedDownload(path, server.url.href, Bun.SHA256.hash(body, 'hex'), { receiptPath })
+    await verifiedDownload(path, server.url.href, Bun.SHA256.hash(body, 'hex'), { receiptPath })
+    expect(await Bun.file(receiptPath).exists()).toBe(false)
+    // An unwritable receipt location never changes the acquisition's own outcome.
+    await expect(verifiedDownload(join(directory, 'other.exe'), server.url.href, '0'.repeat(64), { receiptPath: join(directory, 'demo.exe', 'receipt.json') })).rejects.toThrow('Demo checksum')
+  }
+  finally { server.stop(true) }
+})

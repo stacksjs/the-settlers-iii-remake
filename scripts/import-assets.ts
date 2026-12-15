@@ -52,7 +52,8 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   // Conversion and extraction use this invocation's private owned workspace.
   const archivePath = resolve(reference, 's3a_demo_us.exe')
   console.log('Verifying the original Amazons demo, downloading it if needed...')
-  await verifiedDownload(archivePath, download, sha256)
+  // A failed or recovered acquisition leaves its bounded receipt beside the other run diagnostics.
+  await verifiedDownload(archivePath, download, sha256, { receiptPath: resolve(root, 'storage/framework/runtime/original-acquisition-receipt.json') })
   const extraction = Bun.spawnSync(['unzip', '-q', '-o', archivePath, 'Gfx/*', 'Snd/*', 'Map/TUTORIAL/T1.MAP', 'Readme.txt', '-d', source], { stdout: 'inherit', stderr: 'inherit' })
   if (extraction.exitCode !== 0) throw new Error('Could not extract the demo data')
   addInput('demo:Readme.txt', 'original-file', 'Readme.txt', await readFile(resolve(source, 'Readme.txt')))

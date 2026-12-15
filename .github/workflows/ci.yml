@@ -80,6 +80,7 @@ jobs:
         with:
           name: campaign-browser-check
           path: |
+            storage/framework/runtime/original-acquisition-receipt.json
             storage/framework/runtime/shots/campaign.json
             storage/framework/runtime/shots/campaign-media.json
             storage/framework/runtime/shots/home.json
