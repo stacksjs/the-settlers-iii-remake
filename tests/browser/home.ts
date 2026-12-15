@@ -216,8 +216,12 @@ try {
 
   // 3. A new visitor creates an account from the real form and lands in the game.
   if (!await navigate(cdp, at('register?redirect=/play'))) throw new Error('The register page did not settle')
-  await check('the register form is complete', `document.querySelectorAll('form input').length === 5 && !!document.querySelector('form button[type=submit]')`)
-  await type('form input[type=text]', account.name)
+  // Five fields are the visitor's. The framework's spam trap (`website`) is a
+  // sixth input that must stay hidden, unfocusable and empty: a filled trap is
+  // how the server tells a script from a person, so it is never typed into.
+  await check('the register form is complete', `[...document.querySelectorAll('form input')].filter(input => input.name !== 'website').length === 5 && !!document.querySelector('form button[type=submit]')`)
+  await check('the spam trap stays out of a visitor\'s way', `[...document.querySelectorAll('form input[name=website]')].every(input => input.tabIndex === -1 && input.getAttribute('aria-hidden') === 'true' && getComputedStyle(input).display === 'none' && input.value === '')`)
+  await type('form input[type=text]:not([name=website])', account.name)
   await type('form input[type=email]', account.email)
   await cdp.evaluate(`document.querySelectorAll('form input[type=password]')[1].setAttribute('data-check', 'confirm')`)
   await type('form input[type=password]:not([data-check])', account.password)
