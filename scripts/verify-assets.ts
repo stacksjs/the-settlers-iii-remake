@@ -42,6 +42,9 @@ for (const expected of geologistImages) {
   if (images.length !== expected.frames || images.some((frame, index) => frame.frame !== index)) throw new Error(`Invalid original geologist frames ${expected.key}`)
 }
 for (const key of required) if (!frames.get(key)?.some(frame => frame.width && frame.height)) throw new Error(`Missing asset ${key}`)
+// A stone block has one original frame for each amount it can hold, and never grows as it is cut.
+const blocks = frames.get('stone-deposit') ?? []
+if (blocks.length !== 12 || blocks.some((frame, index) => frame.frame !== index || !frame.width || (index > 0 && frame.height > blocks[index - 1]!.height))) throw new Error('Invalid original stone block frames')
 for (const key of ['worker', ...goods.map(id => `carry:${id}`)]) if (frames.get(key)?.length !== 72) throw new Error(`Carrier ${key} needs twelve frames in each of six directions`)
 for (const id of buildings) if (!(await Bun.file(resolve(directory, `${id}.png`)).exists())) throw new Error(`Missing building composite ${id}`)
 for (const id of amazonBuildings) if (!(await Bun.file(resolve(directory, `amazon/${id}.png`)).exists())) throw new Error(`Missing Amazon building composite ${id}`)

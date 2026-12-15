@@ -179,7 +179,8 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   for (const path of arrowReferencePaths) await getReference(path)
   for (const image of arrowImages) await sequence(image.key, image.file, image.sequence, [0, 1, 2], arrowReferencePaths.map(path => `reference:${path}`))
   for (const [i, seq] of [1, 2, 4, 7, 8, 16, 17].entries()) await sequence(`tree-${i}`, 1, seq, [0])
-  await sequence('stone-deposit', 1, 31, [0, 4, 8])
+  // One frame for each amount a block can hold, largest first (reference MapObjectDrawer.drawStones, objects file sequence 31).
+  await sequence('stone-deposit', 1, 31, Array.from({ length: 12 }, (_, frame) => frame))
   for (const path of surveyReferencePaths) await getReference(path)
   const surveyReferences = surveyReferencePaths.map(path => `reference:${path}`)
   for (const image of surveySigns) await sequence(image.key, image.file, image.sequence, Array.from({ length: image.frames }, (_, frame) => frame), surveyReferences)

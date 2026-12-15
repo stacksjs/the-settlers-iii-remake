@@ -50,6 +50,18 @@ describe('render scene', () => {
     expect(scene(s, { player: 1 }).find(i => i.kind === 'building' && i.entity === id)).toMatchObject({ kind: 'building', sprite: 'building:sawmill' })
   }, 30_000)
 
+  test('a stone block is drawn with the original frame for the stone left in it', () => {
+    // Reference MapObjectDrawer.drawStones: frame = frames - available - 1 over the 13 original frames, so a full block of 12 is frame 0.
+    const s = session(), map = s.state.map, stone = rules.objects.findIndex(o => o.id === 'stone') + 1
+    const tile = map.object.findIndex(o => o === stone)
+    expect(tile).toBeGreaterThanOrEqual(0)
+    const frameAt = (amount: number): number => { map.objectAmount[tile] = amount; return scene(s, { player: 1 }).find(i => i.kind === 'stone' && i.tile === tile)!.frame }
+    expect(Array.from({ length: 12 }, (_, i) => frameAt(12 - i))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    // An amount beyond a full block never asks for a frame the atlas lacks.
+    expect(frameAt(40)).toBe(0)
+    expect(scene(s, { player: 1 }).find(i => i.kind === 'stone' && i.tile === tile)!.sprite).toBe('stone-deposit')
+  })
+
   test('a paused simulation draws the same scene: nothing moves or works on its own', () => {
     const s = session()
     place(s, 'woodcutter', anchors.forest)

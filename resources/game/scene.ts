@@ -41,6 +41,8 @@ export interface SceneOptions { player: number, rows?: [number, number], columns
  */
 /** Sprite key of a building or site: the Romans' art is keyed by building, any other civilization's by civilization and building. */
 export const buildingArt = (kind: 'building' | 'site', civilization: string, type: string): string => civilization === 'roman' ? `${kind}:${type}` : `${kind}:${civilization}/${type}`
+/** The original draws a stone block smaller with every cut: frame 0 is a full block of 12, frame 11 the last stone. */
+export const stoneFrame = (amount: number): number => Math.max(0, Math.min(11, 12 - amount))
 export const spriteDirection = (direction: number): number => (direction + 3) % 6
 
 export function scene(session: Session, options: SceneOptions): SceneItem[] {
@@ -65,7 +67,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       if (rule.id === 'tree') items.push({ ...base, kind: 'tree', sprite: `tree-${variety}`, frame: 0 })
       // The painter maps growth onto however many sapling frames the atlas holds.
       else if (rule.id === 'sapling') items.push({ ...base, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
-      else if (rule.id === 'stone') { const amount = perceivedAmount(map, viewer, t); items.push({ ...base, kind: 'stone', sprite: 'stone-deposit', frame: amount > 8 ? 0 : amount > 4 ? 1 : 2, amount }) }
+      else if (rule.id === 'stone') { const amount = perceivedAmount(map, viewer, t); items.push({ ...base, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount }) }
       else if (rule.id === 'field') items.push({ ...base, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
       else if (rule.id === 'ripe-grain') items.push({ ...base, kind: 'crop', sprite: 'crop', frame: 7 })
       else if (rule.id === 'vine') items.push({ ...base, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
