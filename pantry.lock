@@ -11,24 +11,24 @@
         "@stacksjs/http": "0.75.840",
         "@stacksjs/path": "0.75.840",
         "@stacksjs/storage": "0.75.840",
-        "@stacksjs/stx": "0.2.1036",
+        "@stacksjs/stx": "0.2.1038",
         "craft-native": "0.0.594",
         "stacks": "0.75.840",
         "ts-pantry": "0.11.231"
       },
       "devDependencies": {
-        "@stacksjs/components": "0.2.1036",
+        "@stacksjs/components": "0.2.1038",
         "@stacksjs/testing": "0.75.840",
         "@stacksjs/ts-png": "0.1.10",
         "@stacksjs/ts-webp": "0.1.7",
         "better-dx": "^0.2.38",
-        "bun-plugin-stx": "0.2.1036"
+        "bun-plugin-stx": "0.2.1038"
       },
       "system": {
         "bun.sh": "1.4.4",
         "curl.se": "^8.22.0",
         "git-scm.org": "^2.47.0",
-        "github.com/mail-os/mail": "^0.3.2",
+        "github.com/mail-os/mail": "^0.3.10",
         "sqlite.org": "^3.47.2"
       }
     },
