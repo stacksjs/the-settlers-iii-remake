@@ -216,6 +216,7 @@ try {
 
   // 3. A new visitor creates an account from the real form and lands in the game.
   if (!await navigate(cdp, at('register?redirect=/play'))) throw new Error('The register page did not settle')
+  const formOpened = performance.now()
   // Five fields are the visitor's. The framework's spam trap (`website`) is a
   // sixth input that must stay hidden, unfocusable and empty: a filled trap is
   // how the server tells a script from a person, so it is never typed into.
@@ -228,6 +229,11 @@ try {
   await type('[data-check=confirm]', account.password)
   await click('form input[type=checkbox]')
   await check('the form is filled and terms accepted', `document.querySelector('form input[type=checkbox]').checked`)
+  // The framework refuses a signup sent within three seconds of the form
+  // opening (its `honeypot` middleware, 429). Real input events here finish
+  // sooner than a person reads the form, so wait out the rest of that window
+  // instead of turning the rule off for the app.
+  await Bun.sleep(Math.max(0, 3500 - (performance.now() - formOpened)))
   await click('form button[type=submit]')
   await check('registration lands the new account in the game', `location.pathname === '/play'`, 30000)
   await check('the signed-in game boots its settlement', `!!document.querySelector('.new-island:not(:disabled)')`, 60000)
