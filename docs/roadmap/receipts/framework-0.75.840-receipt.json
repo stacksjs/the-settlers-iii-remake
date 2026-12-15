@@ -1,0 +1,1134 @@
+{
+  "schemaVersion": 1,
+  "verifiedAt": "2026-12-15T03:21:12.228Z",
+  "sources": [
+    {
+      "repository": "stacksjs/stacks",
+      "commit": "cb4808fefaed1cfe9cc02d8f29a298c9242cfff5",
+      "tag": "v0.75.840",
+      "gates": [
+        {
+          "runId": 49328946782,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "Release evidence (macos-arm64)",
+            "compile",
+            "scaffold-smoke",
+            "scaffold-smoke-desktop",
+            "waf",
+            "lint",
+            "test (app-1)",
+            "Release evidence (ubuntu-latest)",
+            "typecheck",
+            "browser-device-scale",
+            "Release evidence (windows-latest)",
+            "deployment-target",
+            "artifact-freshness",
+            "test (auth-2)",
+            "test (buddy-2)",
+            "test (core-3)",
+            "test (core-1)",
+            "test (auth-1)",
+            "test (buddy-1)",
+            "test (app-2)",
+            "test (core-media)",
+            "test (core-2)",
+            "deploy"
+          ]
+        },
+        {
+          "runId": 49328943740,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "wait for earlier releases",
+            "accept exact release source CI",
+            "release gate",
+            "publish dummy libraries",
+            "build buddy binaries",
+            "publish",
+            "publish VS Code extension",
+            "create GitHub release",
+            "homebrew"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "@stacksjs/action-runner",
+          "version": "0.75.840",
+          "integrity": "sha512-Sf9Ynr4p8jlc8rRNHsHlPtJhPRkGKglCi3Q0QOyCkxABJQ0O1nzKSVxBE2Pd32de3cY0ILdabiPZpGT71qNchQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/action-runner/-/action-runner-0.75.840.tgz",
+          "bytes": 2982,
+          "filesSha256": "2e8857701171dfe87fda60c0fc9ec3c79a63d6ee11a32c97b600dc96ccda153a"
+        },
+        {
+          "name": "@stacksjs/actions",
+          "version": "0.75.840",
+          "integrity": "sha512-w0BlST4+IrSrdv8otIyY6Uz6Tq3EbFQFhVVgokoXPpAasLy4oMB1aYuPBebVDyZdfh9Q67CzRTNJyVsNbbGlbA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/actions/-/actions-0.75.840.tgz",
+          "bytes": 396525,
+          "filesSha256": "c60cee5c02e1ca3908edbdb53a7c1e08300e80cd119c524f206ff02e6a7436a5"
+        },
+        {
+          "name": "@stacksjs/ai",
+          "version": "0.75.840",
+          "integrity": "sha512-/hI2n99pd1zZQjg1MkhDibtVWYrfaQNI5WI0OWaFP/Xe4su2Mm19Jg1RQbINzMO/z+L4biGnUvFfD5OMSzEyIA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/ai/-/ai-0.75.840.tgz",
+          "bytes": 115568,
+          "filesSha256": "baaa73e0ecb614f354ffc085f72f9d8c2e8d7c19b9b16437ff22692f715ad4bd"
+        },
+        {
+          "name": "@stacksjs/alias",
+          "version": "0.75.840",
+          "integrity": "sha512-GtVJdnpISnAhfCga9glrLqqHFuL4J3bxRlEsEX9yfo7XXfm2spgfmkt23cIO0sCkCENBBtvZgkcmYZV/U3LLoQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/alias/-/alias-0.75.840.tgz",
+          "bytes": 6884,
+          "filesSha256": "617ec6d37798441c9005da7036ac3f035a862ff6e11e66fcb1f224e453b10e7b"
+        },
+        {
+          "name": "@stacksjs/analytics",
+          "version": "0.75.840",
+          "integrity": "sha512-MgCHquaFLsXxdEExhjLQynglUu7BUK3NelJ5DZgm6eTjrVKWnq3B4RBt8H8TX6FuXAULbk9WIJTelOyzD2YryQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/analytics/-/analytics-0.75.840.tgz",
+          "bytes": 19626,
+          "filesSha256": "1579b3f3df69d39c60d82dcfc81f305e09dcaf909bedb74fc1509bcd02ec0d31"
+        },
+        {
+          "name": "@stacksjs/api",
+          "version": "0.75.840",
+          "integrity": "sha512-R2TSyQ3ldUIFC8IhuNJncuaU1YorYo3mLdWE0/AvbS/vEbKEfNv74uJygzZSiMfs4fwezA16gDJ3Mh6KbGZS+g==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/api/-/api-0.75.840.tgz",
+          "bytes": 44634,
+          "filesSha256": "e2fa534b26ae276a16188cf0b5977160978255c8006c6e9d3e280b34b80eadf3"
+        },
+        {
+          "name": "@stacksjs/arrays",
+          "version": "0.75.840",
+          "integrity": "sha512-npEcRBohxIcilcQ5mKAJ5oOALu8xSUeKjuywQNVdQQ7cYZZcxH+ga8KnTMxEjH4nIpa7wBSFP0hKyxx/cTSjcQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/arrays/-/arrays-0.75.840.tgz",
+          "bytes": 14607,
+          "filesSha256": "b2475ce16adae7136f839ae2198b185654b419820acf8df1898f250126fcb9b5"
+        },
+        {
+          "name": "@stacksjs/audio",
+          "version": "0.75.840",
+          "integrity": "sha512-nQ4YZLtvdgAYT6XporoJLN2QyS/EDN4OMXV9btA0r6fnAfpBnbVkqzzT2c5BwbtAnLXcmskGLJL3sCcL7Hg08Q==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/audio/-/audio-0.75.840.tgz",
+          "bytes": 17002,
+          "filesSha256": "10b4aef9d06de3832a3f2c14d42c3ac832cc636f45e478d82f46d9f1a85b75cb"
+        },
+        {
+          "name": "@stacksjs/auth",
+          "version": "0.75.840",
+          "integrity": "sha512-wVYfVzp9o8WaVkIMTumnryU1eur7Kz5LKLLI7CDyOawOkoF/6mLwonGVaqGnxlGUY64gg5oujsTrxvsYqcLerg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/auth/-/auth-0.75.840.tgz",
+          "bytes": 206434,
+          "filesSha256": "a395cb9b8f2d7850bd4f2c884bcbaa3706911a2925dda25243f28fcb11e10dcd"
+        },
+        {
+          "name": "@stacksjs/browser",
+          "version": "0.75.840",
+          "integrity": "sha512-r5tCUrwh3QNRMAbBNNIlDuoOzLyWHw9lBU55p4ECuB/5wZSRu9k/jvWP1Stai7wHADVFXJuNCOY4ky4tzcnvlg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/browser/-/browser-0.75.840.tgz",
+          "bytes": 40399,
+          "filesSha256": "87b7937a0acc692a10d4651a1d3b73005f5ea8a721ea8535ad871420d79aaa91"
+        },
+        {
+          "name": "@stacksjs/browser-extension",
+          "version": "0.75.840",
+          "integrity": "sha512-VSGBY1ru6micBkRvQoCaFJj0Bi6FXJKfxIT0337T7BiBLy7IPNKfwHgC7aCrB9rKVYVi6PZpS75Mtgf4NPZdZg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/browser-extension/-/browser-extension-0.75.840.tgz",
+          "bytes": 57811,
+          "filesSha256": "ca48a293a70c1ee11010721d7a239c375e510f36718c3e00bdb980e5f4952fa2"
+        },
+        {
+          "name": "@stacksjs/buddy",
+          "version": "0.75.840",
+          "integrity": "sha512-KC9NxItfrWFP38bxVuRAo0WTQROJp/Uzw56T4qKYXeTpZ6n+61g74dXUWohG+id6CI8Mu8xHWLZHddqRYS+IeA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/buddy/-/buddy-0.75.840.tgz",
+          "bytes": 701473,
+          "filesSha256": "63c6ad935c625b15433ae4b0f5aa0e201aad51ca3d265c4fb18b5c1cd1622c61"
+        },
+        {
+          "name": "@stacksjs/build",
+          "version": "0.75.840",
+          "integrity": "sha512-3T022FdY38GkXy6rahzw0ma4hr+vF8+8p9OXzxI7v9y0ich44lC2t98X87JmoCaEQ7xzE/rxG1Z62y3qlQ6klA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/build/-/build-0.75.840.tgz",
+          "bytes": 8330,
+          "filesSha256": "53882dd122771b42e95b83a94d4a6b40b19192653ef98b7b037193dbaef5ebd2"
+        },
+        {
+          "name": "@stacksjs/cache",
+          "version": "0.75.840",
+          "integrity": "sha512-61w7zNlgMDdl+UKecu4Fujcl1SOabfvw3dDYY2MSIkQRlMXlnKQt132ExG1zrICk42NnfHfMGfmEcJTsz8OHLw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/cache/-/cache-0.75.840.tgz",
+          "bytes": 24882,
+          "filesSha256": "157189bcd4d409c93aae8fe26de0d286fba48e1e5da7130a47dd9848828b85f1"
+        },
+        {
+          "name": "@stacksjs/calendar-api",
+          "version": "0.75.840",
+          "integrity": "sha512-GOX9eYGCRTCSA/WFlSfC/gzfNX2UtPEwc5tAPGXIzqJrKNRgGLNC0bAGBTQao5y+AyTusGh4pyOo10vp/FdTYQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/calendar-api/-/calendar-api-0.75.840.tgz",
+          "bytes": 9722,
+          "filesSha256": "0be37cdcb549b03a97426348b6b9bab5442a5a916030a2c1c46ff297cc2794be"
+        },
+        {
+          "name": "@stacksjs/charts",
+          "version": "0.75.840",
+          "integrity": "sha512-6OcK57SQvDE6aMl3SgAGwNh20GToJ2fIyxzlBE3jAyR2iWSFe2S76jhnSNrcQiGNs9NVLIy4uTNa6HT/x7jm3A==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/charts/-/charts-0.75.840.tgz",
+          "bytes": 11061,
+          "filesSha256": "82a01cdcaeeb09552bb78c4117fa38e670573f318a1966943423247c492fb9f3"
+        },
+        {
+          "name": "@stacksjs/chat",
+          "version": "0.75.840",
+          "integrity": "sha512-EHe2zxreztZFGGe5Iy2mVALKuRoUXJyqLi2MVHesd5ZNtue1KTGXx0koH2deA27i73Zcck0eIxvYwY+AoJbXsA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/chat/-/chat-0.75.840.tgz",
+          "bytes": 48386,
+          "filesSha256": "af5c17c494b0999258ff41e7b2a2efed0b5893c54c065f683c01dde7a269f221"
+        },
+        {
+          "name": "@stacksjs/cli",
+          "version": "0.75.840",
+          "integrity": "sha512-BXVy6LtkYooBCIeaaiqqCRbAeb8bFBKrkjADyMLZ8Pw7okrv48Z9MODhckKHNde+KI61vDv+6YYzkoxcX13k5g==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/cli/-/cli-0.75.840.tgz",
+          "bytes": 40366,
+          "filesSha256": "69f54760bc83912a63317a7a5f47b823e5eb4cff3c25b5a62ac74e608ab7e1a3"
+        },
+        {
+          "name": "@stacksjs/cloud",
+          "version": "0.75.840",
+          "integrity": "sha512-rzdxwwyOr7ZQf9twFZBbqA7x/oFTynk1YkDGBF4lAqai+sPbrAjybKBPXs+ETIxxetSOgLhTZINfljK1MstfGw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/cloud/-/cloud-0.75.840.tgz",
+          "bytes": 61059,
+          "filesSha256": "8ef106841427e4552f8c68180179fdd52336cbc01994ccb45e564e71dc407fa4"
+        },
+        {
+          "name": "@stacksjs/cms",
+          "version": "0.75.840",
+          "integrity": "sha512-38cthvZf9SLZAq6AE06gAoGdJnHQqy624PNvLXFcWeZxhnIhypc2zNZvruSXmUlLATLsQXuCi9RChdAIx+C7cg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/cms/-/cms-0.75.840.tgz",
+          "bytes": 63044,
+          "filesSha256": "08af7ea202ba3feba0d5782b7c17207ebbfc149bf8a411e5e71a6e158ce69273"
+        },
+        {
+          "name": "@stacksjs/collections",
+          "version": "0.75.840",
+          "integrity": "sha512-UoGI7VENAX18GGo5iVElMMvhVJ8B8rcZ8xEzqG6/hlv3FAOwN0FWsFgDTfcqg43MuaiyAJ9WkZzxmcPMRMVmYg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/collections/-/collections-0.75.840.tgz",
+          "bytes": 11184,
+          "filesSha256": "3b1250e7fe78490bee63249b9241c48a19a5c68539266029c8153c6f289946e7"
+        },
+        {
+          "name": "@stacksjs/commerce",
+          "version": "0.75.840",
+          "integrity": "sha512-3f+17N+XXClET47FoMcC6QBnuGIeHbRhkqIfgg9oODu98V99uI8s3NL5CjnmWT66j4O3mYYFCcElmb+pkq6v6w==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/commerce/-/commerce-0.75.840.tgz",
+          "bytes": 268894,
+          "filesSha256": "dc47e9fa434d0453d3e3558e6cce3507d7f9f4d8b38090d4c60e463b45f4cce5"
+        },
+        {
+          "name": "@stacksjs/compliance",
+          "version": "0.75.840",
+          "integrity": "sha512-cJbOXMsETfO7TnsgmMStD/UKPChtwCK94glLcmvCdvXGmUYtcEv2/X2NwOgbBilZl6wO8e/Qlmmg9GGbaKwh9g==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/compliance/-/compliance-0.75.840.tgz",
+          "bytes": 27327,
+          "filesSha256": "4aef8932164fcd50978e2a9ed80166e248f97c35567c46ccc2f0dfc17c0e48cb"
+        },
+        {
+          "name": "@stacksjs/composables",
+          "version": "0.75.840",
+          "integrity": "sha512-AIz6MNL3k2gWREcpVNC6wiATlCXr3YgGv2YOy137rPcbFin0v4AdiymvZzwyF4bSW6WILhgDD4ScYfQh5jb1RQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/composables/-/composables-0.75.840.tgz",
+          "bytes": 95652,
+          "filesSha256": "21afe8f2d794e4bba85b005bcac82eb56ab5f0f9e7ed68e73b8dc4483bf33a22"
+        },
+        {
+          "name": "@stacksjs/config",
+          "version": "0.75.840",
+          "integrity": "sha512-ghA/vlnzxy6qD/K6kTprb3vLzkJ2MlCU5kQ0M6R6BlqV6unyTAnLNxfhAYhOhxRecuRNNcUn3IEiYvkH2Cg4vg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/config/-/config-0.75.840.tgz",
+          "bytes": 48347,
+          "filesSha256": "fb03df0be90a443c9247a795689696a5ea3140eb3e5a4469d117c4275e0350ef"
+        },
+        {
+          "name": "@stacksjs/cron",
+          "version": "0.75.840",
+          "integrity": "sha512-xsfdpPL9u7+0bBZUtxpHRmRPOfjGursKMqm7R9sMlmVgwBFELjhpCHczl1KRXhKpWx4eT8w2CDSRXhn1kJC8Iw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/cron/-/cron-0.75.840.tgz",
+          "bytes": 5918,
+          "filesSha256": "321167312cd56a08f85ad6a7b19680b9c70a6a40ddd1b9d527ed47939a16e170"
+        },
+        {
+          "name": "@stacksjs/database",
+          "version": "0.75.840",
+          "integrity": "sha512-R68n7tBhZHuBQqR/Z41TMvGlCm85L+TDQlKvfSDXVwNAqi5MruHO6weGhHn8aRtkCvhJ+UbtBdLgbAtg/jmZMA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/database/-/database-0.75.840.tgz",
+          "bytes": 330107,
+          "filesSha256": "ab625f515c8027a444e6296038505cc0b65799f8daafd82edfdd436bbc2871b7"
+        },
+        {
+          "name": "@stacksjs/datetime",
+          "version": "0.75.840",
+          "integrity": "sha512-ilKsMaQ69K39u9DgCW4VphZDftvRySlK6s2rnw7mhiY9P0X+w5ucZZRPF+GZjZYj+krPpUy/DX7St28aZLpuJQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/datetime/-/datetime-0.75.840.tgz",
+          "bytes": 22642,
+          "filesSha256": "da6f952d4e88d96611c1ed1354e15fa19665f7089376e275df044d4e46bd984e"
+        },
+        {
+          "name": "@stacksjs/debugbar",
+          "version": "0.75.840",
+          "integrity": "sha512-L3jTzn5f5AFPldYyA4KkTIjqYsdx/A144W42cVu8OsZBANkPQIPSfUWs5HcKwYlgx79cxicjR4iy5vAKXejJzg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/debugbar/-/debugbar-0.75.840.tgz",
+          "bytes": 62491,
+          "filesSha256": "1cedfd7bd2953a5cc2fa089ddbabdda02b15cea43dd9caa9a2d7cf3fd56e7ebe"
+        },
+        {
+          "name": "@stacksjs/defaults",
+          "version": "0.75.840",
+          "integrity": "sha512-roW1WSx3aypaI30Dz60QjTHChtuP2MG48ul++ek+s8dja5wo6SrEpjt2U5cLH43jxRlXc/F2i5o7wGYWuQeoZg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/defaults/-/defaults-0.75.840.tgz",
+          "bytes": 10944003,
+          "filesSha256": "f897e0a3c549c5b732611bdd0982159706ecf2e5dffff88c1ab1d6e39d9b81ab"
+        },
+        {
+          "name": "@stacksjs/desktop-build",
+          "version": "0.75.840",
+          "integrity": "sha512-80CZjvWQ0zunNSGC/3+j5+wgL4kHhL1wGfU+OvF9jqcskeDZ6t9byRmioSXic/gHgPwZFs/mh/A87+YNHwvH2g==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/desktop-build/-/desktop-build-0.75.840.tgz",
+          "bytes": 100835,
+          "filesSha256": "dc9a10c0ea6ac363b9451f284f936ec49fec7b77ba936030a257d6287f9af950"
+        },
+        {
+          "name": "@stacksjs/dns",
+          "version": "0.75.840",
+          "integrity": "sha512-bXp0CmNeYSJ47suvOyNKMp/ywbmP3PFwuvOl0LGDwx70kdNuAZwtDmVQgW3uvadGvDi/wH29aqLds9YNcjMf2A==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/dns/-/dns-0.75.840.tgz",
+          "bytes": 9829,
+          "filesSha256": "671f8d9f936ca31a67104ee6f9082048f528db2a19597bd744827ece1ec8f4e9"
+        },
+        {
+          "name": "@stacksjs/docs",
+          "version": "0.75.840",
+          "integrity": "sha512-kus9EXe7oYBfzZAvnV6bBw5lZg4a5Z0H9n2TKilP+ZZy2W8S0RkuERdMyY1C8dgDnqhVsG3URuO34z5nx5dbPQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/docs/-/docs-0.75.840.tgz",
+          "bytes": 66311,
+          "filesSha256": "eac6df5f72114006b9ab9ef4bc8dfd2011aea658d509a89b4c0a94a1990e393a"
+        },
+        {
+          "name": "@stacksjs/email",
+          "version": "0.75.840",
+          "integrity": "sha512-OkWIpmrv0LYgAuPDtlaYZVoxrnxXh92opPD62MTlcSTU63fXA1Gz1FylBqvD60dianVRZV6JB6hRkDLX0QYDfg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/email/-/email-0.75.840.tgz",
+          "bytes": 77070,
+          "filesSha256": "acfe5a3bf8db5b7be271ae9211ae856440180039dfa854da59f84d561e81d717"
+        },
+        {
+          "name": "@stacksjs/enums",
+          "version": "0.75.840",
+          "integrity": "sha512-5QI5TzPKBacecmnyaVctFdsJLTiw1dFP8680UKtgIclt1kL+bXkqhKuQd+Pb4LiL1pGR/DIcU5JU/D3w9XZ0Mw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/enums/-/enums-0.75.840.tgz",
+          "bytes": 5879,
+          "filesSha256": "ed29b9d8ddfdfac20dd36b26f6a7cd8d2479f810f9ed2c0682357b640eede24a"
+        },
+        {
+          "name": "@stacksjs/env",
+          "version": "0.75.840",
+          "integrity": "sha512-mVaCQQv86LsQ0IFfnNrjpgeLt7j1VmKX5dG15kRZhhFdMPuO7otBQaUBu0FxkWsvK+OR9bk5NwHfweowvxsMYw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/env/-/env-0.75.840.tgz",
+          "bytes": 40275,
+          "filesSha256": "28f87082f1a92afb0d2211c209549f9c277afe3a3e0e1e4ce72d49a49da01baa"
+        },
+        {
+          "name": "@stacksjs/error-handling",
+          "version": "0.75.840",
+          "integrity": "sha512-v9k+0ymFcusodCtk4YKTZQkW85JOcRKVLHg5ImJOox4I4aDWwrnno4Pwopzv/NczqpxtXPqiruu9QI5l6N7w5w==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/error-handling/-/error-handling-0.75.840.tgz",
+          "bytes": 49696,
+          "filesSha256": "bfd8e1bf3c9a591fd3d9d77414734dd4dce90cecba665c309c46f380d4e9d037"
+        },
+        {
+          "name": "@stacksjs/events",
+          "version": "0.75.840",
+          "integrity": "sha512-/lUMLoVyo/mVSSKvTmgt/uA+eq7BEb4yCh/St2wLSByANg0VLVrPG7ygMkMNEAuTApBCNj6ReRZnC1yH01/dGw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/events/-/events-0.75.840.tgz",
+          "bytes": 16740,
+          "filesSha256": "a59e5504fb3dfde8f2ab5c8c50b40e67501f142933b89ccb5e3e38ac74f5a98e"
+        },
+        {
+          "name": "@stacksjs/faker",
+          "version": "0.75.840",
+          "integrity": "sha512-vOFfPKabJLHpb47uqETh75i0vIorcJuFfb1KvhI+d4R8YrpzuDE27XTf5tljZd4WW85yWpQURQ9sp4Cv9LUEZQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/faker/-/faker-0.75.840.tgz",
+          "bytes": 5699,
+          "filesSha256": "f1e21c9eac10eb8c5091b653d246fd3ae01b9272239ecbb82709205c7b2c19c2"
+        },
+        {
+          "name": "@stacksjs/feature-flags",
+          "version": "0.75.840",
+          "integrity": "sha512-cuYqNhjAk2AUzK2wU8skHmQVrV2gXw8ytM/kkbpNbjUysGJX706+XtvR06u8Io4065FgpQ420bae6q8JE8XLkg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/feature-flags/-/feature-flags-0.75.840.tgz",
+          "bytes": 17910,
+          "filesSha256": "dd130f4bf13799639c68f7bd43d993b1ce1001f8f295728af4ad53df13ca6aee"
+        },
+        {
+          "name": "@stacksjs/features",
+          "version": "0.75.840",
+          "integrity": "sha512-v6HiyAqEX4RcfwzYIHdImsM3SlTU5lakQ5UvTdbFQqXg9xtyyCWq1PV4GnTzTxITaSnq435CTsGbMzD/yvAPLg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/features/-/features-0.75.840.tgz",
+          "bytes": 7236,
+          "filesSha256": "cc1c32c9f2936762d08297a8d207305df5dbee3ebef96a18417d9abd80dc9bc1"
+        },
+        {
+          "name": "@stacksjs/forms",
+          "version": "0.75.840",
+          "integrity": "sha512-M+he7ltq7qpe8i0tVrkfS7tJUbkR/D7kRld875h/AYB688Ua5nweLOQ7mmyZw/hxJPyN7nN+ShwPLJS2DQA2dg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/forms/-/forms-0.75.840.tgz",
+          "bytes": 28075,
+          "filesSha256": "9ab8f7c5376c91759e149070f1601295cabb685a593484aecca6d414ba34fc5a"
+        },
+        {
+          "name": "@stacksjs/git",
+          "version": "0.75.840",
+          "integrity": "sha512-Cu5SLuuY6jaqvoK5PyMIOj0NQZ59374Xn0acS0OirkpQJZZmuo+dtHczTcRRFc0EGMPXTITzeSCyuDtfza0vXA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/git/-/git-0.75.840.tgz",
+          "bytes": 4039,
+          "filesSha256": "fb563d554448647b46f6a8a09f1f7dc7f11a034f51fcf68612d0c7c896f6a8db"
+        },
+        {
+          "name": "@stacksjs/github",
+          "version": "0.75.840",
+          "integrity": "sha512-3O47JlqUbbbyTx955+Ijuc6O947hQpAuexSbjGBFKHjvv5kEJR66nRIHiM6trHShb5PPv6EecQSoIzZCzRWOmg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/github/-/github-0.75.840.tgz",
+          "bytes": 17566,
+          "filesSha256": "dd3ecc6e011c19f970dd646f487f24e2d4354ad8243d10bb472cf4e59b459629"
+        },
+        {
+          "name": "@stacksjs/health",
+          "version": "0.75.840",
+          "integrity": "sha512-jiKME6VCPk7/hcX+p74tXCBzcRfEYG36fVK93f0gETLsScTd/V2AXiR4nWM6oJJM45SkpiCAgg8gq8HnKDZjIA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/health/-/health-0.75.840.tgz",
+          "bytes": 12646,
+          "filesSha256": "c51060851bc8fbb3adf68cf3c22bb5db388f01c9acd149fb5099dd6fa65baa7f"
+        },
+        {
+          "name": "@stacksjs/hq",
+          "version": "0.75.840",
+          "integrity": "sha512-hRzKvSHZX0mk2xdEoMJa7fgc1jDqjEo7GaHTHa23Uh8wF2TkpN4FEjJFAmyfVpV8oQmUZKx5jAKutKEPlnatVg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/hq/-/hq-0.75.840.tgz",
+          "bytes": 46329,
+          "filesSha256": "2d3e6f432e83ba8017fdcc6ad7f00eea6db9c5748803ea1dbe32635ccd0dace7"
+        },
+        {
+          "name": "@stacksjs/http",
+          "version": "0.75.840",
+          "integrity": "sha512-g6HDODgmkelTKYlkzdukYH6h597aUbFidaZ0bzPxtGs/gKqznXE4XQqWwc55MYHb8CBW0qG5pfZLfO7jW73o2w==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/http/-/http-0.75.840.tgz",
+          "bytes": 21500,
+          "filesSha256": "9276abf074c91be2453fa3306322b7518f3e863e4639245118f73c04cef92778"
+        },
+        {
+          "name": "@stacksjs/i18n",
+          "version": "0.75.840",
+          "integrity": "sha512-SYg+yMk/PLcVzQh1lVxPELIhT+TKrOy91nLtfq/Ri3+CZK/4qwt022n1EF7m8eSD3Hq1i/3iJ+63RbHfw5HQuQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/i18n/-/i18n-0.75.840.tgz",
+          "bytes": 26764,
+          "filesSha256": "f39265a763fadc3c1642c5192e68e5a6137aa9169cc494b491580015aa587b5a"
+        },
+        {
+          "name": "@stacksjs/image",
+          "version": "0.75.840",
+          "integrity": "sha512-aC8lUfTULwd1a39fnTcoG8mfG/vPesPHimhW2gJeRmKJ731WXDwqiSjqoQcOeeoG/HJ2408Ud1h6DBfbvEEsJA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/image/-/image-0.75.840.tgz",
+          "bytes": 27944,
+          "filesSha256": "d7c2d87049274752fbf56cda940fa839a5c43a9805d483e84f0eb9907523e42b"
+        },
+        {
+          "name": "@stacksjs/lint",
+          "version": "0.75.840",
+          "integrity": "sha512-bWM5GRXeg2Grq9FsUjgoS9DCo+eZAyNV5XJ9w2we2+xzEGx0z7hX4oKRjoUTxGu5/J01dR089FdYlu/ZIUXpNA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/lint/-/lint-0.75.840.tgz",
+          "bytes": 2836,
+          "filesSha256": "964ef06e10450d41e0404defa17551dc829d0b28f4204acf728796451148f22b"
+        },
+        {
+          "name": "@stacksjs/logging",
+          "version": "0.75.840",
+          "integrity": "sha512-X4yq8Sa1by1HjNP1ux34MdrP2fjvAkPe/aOBw8dHG5o6Ee1bAsVjoGNoz4zaGjZyul2GsX3RgboG72z90GNjSw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/logging/-/logging-0.75.840.tgz",
+          "bytes": 29433,
+          "filesSha256": "c976b5687f74fe17f99084c1f375f12e021390d6ecbd3295e82bd8f606ecbe38"
+        },
+        {
+          "name": "@stacksjs/malware",
+          "version": "0.75.840",
+          "integrity": "sha512-p35U0eg22gJfweYvCCGms3X+xkI0/iizt1mfBYTzCgnJ8WsiWg+7/mY5iMjFP3oT9Kt0anxQgxuBOTvBWfs2Jg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/malware/-/malware-0.75.840.tgz",
+          "bytes": 24084,
+          "filesSha256": "95e49b308d4b4b48eb37dbcf60b44344e52f7abc2770a3f557f53bac15a9a78e"
+        },
+        {
+          "name": "@stacksjs/maps",
+          "version": "0.75.840",
+          "integrity": "sha512-WCNJkeQQ1PGx6fLeD0txIMHXponOM1RsCW2aWnTVepXIKqHxGBvgZvI35IU7nTyBtBf96h53s8PjrJ2tjM8RFA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/maps/-/maps-0.75.840.tgz",
+          "bytes": 12850,
+          "filesSha256": "47c0dacc2bd282b33e7530bf63351a013f20d0cdcf40c602b1708c551e3533ad"
+        },
+        {
+          "name": "@stacksjs/mobile",
+          "version": "0.75.840",
+          "integrity": "sha512-m+Wv5+5MburwCo9jYF9wcYlFV+mZ/EBhJOeIzitzmSuTIxfjTyOahf1IzeOuxnYsNB6pIHs4ApHB0k9Wcpz1aQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/mobile/-/mobile-0.75.840.tgz",
+          "bytes": 90877,
+          "filesSha256": "562a287d81747bf467284512439f97533e4906c58fc920d41e22c4933566273c"
+        },
+        {
+          "name": "@stacksjs/model-meta",
+          "version": "0.75.840",
+          "integrity": "sha512-0iZDqT3hMFZPd2Z4QhxTGW2KuEZarQPeWr9+GXd3Y2EKsaQpj4B2Fvfd2KMJim1O/X1KL3ngFLLkwWf4ud+9Lw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/model-meta/-/model-meta-0.75.840.tgz",
+          "bytes": 6307,
+          "filesSha256": "ec984097dfb1f66d9a349031b72351b1d5c276d74c0076aed404f6f96450086c"
+        },
+        {
+          "name": "@stacksjs/newsletter",
+          "version": "0.75.840",
+          "integrity": "sha512-eA2BZ+G0zV8++vtaUb3OTIUticSBeCgVd9DGWflufxHvPYqey8zesG5VwYOYzIbO9iR/vz2CNqy34nhA7ymysg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/newsletter/-/newsletter-0.75.840.tgz",
+          "bytes": 29892,
+          "filesSha256": "5385bdebb946ebd43a2847160b3938fc38a3e42853779627d3d80b64c8d08e26"
+        },
+        {
+          "name": "@stacksjs/notifications",
+          "version": "0.75.840",
+          "integrity": "sha512-sQR/S/4RLdE3qvQsT0SR/CCU3zCd4upPNRtLhh/1ZYX/TFHovTWSPYDjvl4LTEFtHilC831Be/4F647zwTDqbA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/notifications/-/notifications-0.75.840.tgz",
+          "bytes": 51728,
+          "filesSha256": "2eca8c559e104db78e70838495fc1bc8f23c61e6f4b2ef251bf9dfa3d0fcd436"
+        },
+        {
+          "name": "@stacksjs/objects",
+          "version": "0.75.840",
+          "integrity": "sha512-e7U6jcwL2fY4RnGtuD71zw3A0GBhJnPisfZo2G0PR0Z5RHupGRoFpQgwsfBrTIIAy20fusRWfja7dB3hZozy/A==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/objects/-/objects-0.75.840.tgz",
+          "bytes": 11063,
+          "filesSha256": "3909ecad9d5a08e818c721f8d1ed44a5c1436177a4a58af81f81f274af4a9dd2"
+        },
+        {
+          "name": "@stacksjs/orm",
+          "version": "0.75.840",
+          "integrity": "sha512-KEyqGQTP6YH6Qx6gE+x5Wxus4E1P6BwgJhZjtm8ThcCDLOB3QoJXttJ+U03dDLNnQRsvP3qRwT//HeDEBrktbg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/orm/-/orm-0.75.840.tgz",
+          "bytes": 269942,
+          "filesSha256": "f31cbbdb6d390eebcfc19d429766d0d384e60169a5309f70a1bedc4072990ed9"
+        },
+        {
+          "name": "@stacksjs/pagination",
+          "version": "0.75.840",
+          "integrity": "sha512-bdP9U3Txcw3/5DY3BP68t3+xJ+GRyB5ctAj+vWTjzqzbdWXEFAsjWLZW/fM6d3AIYhqSjc1FpAli3/L69n4Ztg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/pagination/-/pagination-0.75.840.tgz",
+          "bytes": 6471,
+          "filesSha256": "cae504b5a0cf4e1c0501e2bf59e6279c0f9fc7c40a7c8dca21e5649949fec778"
+        },
+        {
+          "name": "@stacksjs/path",
+          "version": "0.75.840",
+          "integrity": "sha512-WcrSz14OEEjJP4ggQbOObwYlCyCuFhyXyuyjEfY2bPc9EDwRgt7tvXplRoYwFonYWIfdaZ3nd+Pop/MGm45Qsg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/path/-/path-0.75.840.tgz",
+          "bytes": 26990,
+          "filesSha256": "71326f0b1fc51c81fbba2f129da5a22b69db44bb481333abe44c351c2caef6be"
+        },
+        {
+          "name": "@stacksjs/payments",
+          "version": "0.75.840",
+          "integrity": "sha512-PIjrwr6nRQ60PwircZmzKKsoVBa+4BLQtlJ7RQ/YUvI3F4WB+411kVVgRQNMD8mSrAs+G6EM/rTHvsuYVMvXPQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/payments/-/payments-0.75.840.tgz",
+          "bytes": 118303,
+          "filesSha256": "93b83509c55ec4c469e6a2090e7bd4403e1308882a2ae9c8ac95b6e058f2b9d0"
+        },
+        {
+          "name": "@stacksjs/push",
+          "version": "0.75.840",
+          "integrity": "sha512-cB5eMhfXpvMdRVRKPA09dMvIvLalsSSwCML65daiTTrzEmvtbkM0KcTlZ7o6WWhZ7UTCtRM3kdKx6iPMhzOzbA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/push/-/push-0.75.840.tgz",
+          "bytes": 18830,
+          "filesSha256": "6348a394f5b168e7baae2c0c3cc4a74b964c52e78c7d029bfd74cfec0ee91906"
+        },
+        {
+          "name": "@stacksjs/query-builder",
+          "version": "0.75.840",
+          "integrity": "sha512-oMYyz5ltJkcPIUihYfKW+rBJMS3CXYV8ShaYf+lfpWuTvcqEQNPmr4rI6kq9VtZ+PYj/dxnOgacaudBWo4Aacg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/query-builder/-/query-builder-0.75.840.tgz",
+          "bytes": 13277,
+          "filesSha256": "595dcaa074b6c0b3bde1db1f3e8e36cfb054f732ccb7b611a26b730c24b39cce"
+        },
+        {
+          "name": "@stacksjs/queue",
+          "version": "0.75.840",
+          "integrity": "sha512-4sdnqFVgE0CQR7CNUVHOLeZ6YkwRl2yAzUSdonZyWKKc/vSMS7fxxKuqV1i/URMJd3iwXKtHG+1kwVSyhKONxg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/queue/-/queue-0.75.840.tgz",
+          "bytes": 108587,
+          "filesSha256": "16e4c5a2ae4bf19410f13f60482fd260094820b2bc0c490f46e955f5cc56afb1"
+        },
+        {
+          "name": "@stacksjs/realtime",
+          "version": "0.75.840",
+          "integrity": "sha512-/QZLPbD3WgPBsZhMlcFNTIwsJDNw9mhgdXSjJqMsnUvAbWCX2P18EOm5OJTId3FUCC3XpDWMJDTjcWNpvs27uA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/realtime/-/realtime-0.75.840.tgz",
+          "bytes": 31502,
+          "filesSha256": "1130b5154f5432eda206fbcca3c62b66385f5dde569873eaae38bda356f584b9"
+        },
+        {
+          "name": "@stacksjs/registry",
+          "version": "0.75.840",
+          "integrity": "sha512-tjaFrM34QO2VDKYdha6ZIxilgzYoOfN+eq6ziRHySkMq89qR6mCabhl7KH+m15+TxRKIkU0P95agUNIGNh8LMA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/registry/-/registry-0.75.840.tgz",
+          "bytes": 2204,
+          "filesSha256": "f28565d530ab334563348e1758b05f12e6f9a75f88ea4e2046c405294247732a"
+        },
+        {
+          "name": "@stacksjs/repl",
+          "version": "0.75.840",
+          "integrity": "sha512-4FHnE7zdCRyGRq8HL9JnnlzHYqdgy7vnYp2iVfzkxM8D+EDw49aZs4f3DCs9P9OiavHec2btcr6IUD80ouxb9g==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/repl/-/repl-0.75.840.tgz",
+          "bytes": 3403,
+          "filesSha256": "c16a9b1b78d4f35a8fe8ccc3792c5a20687578b3e50080daa5ef9c918555b55a"
+        },
+        {
+          "name": "@stacksjs/router",
+          "version": "0.75.840",
+          "integrity": "sha512-mj0jxpuQKEbftIpO0aAAo4OYeAYe9s7dLfycaqI0Y9ypvuYnROCCR4PxZGN10h5L6iKPXqxE088x23rPYufQ+Q==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/router/-/router-0.75.840.tgz",
+          "bytes": 164498,
+          "filesSha256": "c9fe55655d03c2e15668d99da458fa312a23c86288ae26d3bd540f94f281b9be"
+        },
+        {
+          "name": "@stacksjs/scheduler",
+          "version": "0.75.840",
+          "integrity": "sha512-hK+D7M8mTCNXx0hijE0kmsxB9hgD7LE23XxpizIryHX64Yv057yUGGKSsdEM2nn1z/ZOELYWz61/9d22M1uKEw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/scheduler/-/scheduler-0.75.840.tgz",
+          "bytes": 27635,
+          "filesSha256": "5b2dddbe086391d1d245a63d79c0750c7a1979eaee6835336b8da5157d241805"
+        },
+        {
+          "name": "@stacksjs/search-engine",
+          "version": "0.75.840",
+          "integrity": "sha512-T1ElaX1hER+X0LkXOKp7YJ0XP7RQfn/iuLM5BjBZGB1E5oZtPqI14+P4kyZV7QUopUmL1ROcbqIDTqUwnrGaKg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/search-engine/-/search-engine-0.75.840.tgz",
+          "bytes": 56038,
+          "filesSha256": "23e700b8554647d8a9f1bbac0febe9c0e058a4c6dd301e661c5295208dafa563"
+        },
+        {
+          "name": "@stacksjs/security",
+          "version": "0.75.840",
+          "integrity": "sha512-tUa3chtWfc5nr/hhnzq3y0+J5YXFY/jXvyteoH4pbq1hhdsLf8p0pnF9E4k2M86+g/IyHTAXPtaRc7zLhrZ2bA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/security/-/security-0.75.840.tgz",
+          "bytes": 42590,
+          "filesSha256": "45254c9052ca522ba0f0758098bda51ff9cb38fb5472c41b92ad514caf9ca25b"
+        },
+        {
+          "name": "@stacksjs/server",
+          "version": "0.75.840",
+          "integrity": "sha512-7Hi3usXkD1nz3FU8NlH1lQR/pq48zovPgGsyi7JghXsSgZKQ+WwHAX/TJ75kMzvb1hC+z5zOSw1OEIwixP14QA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/server/-/server-0.75.840.tgz",
+          "bytes": 45136,
+          "filesSha256": "a1810c04184c601515e0d490f853fe0f53f02edaf1854a9093a3c9a82c545b50"
+        },
+        {
+          "name": "@stacksjs/shell",
+          "version": "0.75.840",
+          "integrity": "sha512-zFdHR0kNbskkJ4yyu9FISC0qcO9kD86ee6QgJB3wcm1PPAyozr5KbaRxrW1aegTtiFErqkh1PbFvGic2WLtcjA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/shell/-/shell-0.75.840.tgz",
+          "bytes": 3632,
+          "filesSha256": "1dc68d16dc5208f4110763eabe634a5fb5f0e7f83d0a2cf285c77db822efd180"
+        },
+        {
+          "name": "@stacksjs/sites",
+          "version": "0.75.840",
+          "integrity": "sha512-LwKl2RvK7hBsbK3mx9WWK2Sb/LQBJ/WbjyFaSNbZZkg/cKeaRu1e/ZKDzAEMht5KVVffg/kt1Ai+sipsEZU0tg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/sites/-/sites-0.75.840.tgz",
+          "bytes": 10432,
+          "filesSha256": "feb3ef63abf330767eae5c83c470ea722522756e7895a1ed5473486d0ceb2bde"
+        },
+        {
+          "name": "@stacksjs/skills",
+          "version": "0.75.840",
+          "integrity": "sha512-r7sUZLghb/K9w0c2KqWXgCtW6qbGVMJIF1Z9BdiyxcWQN+R066ifpu3Ri5fZQLRDMdR3Evxtbng2USkUl6e8gw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/skills/-/skills-0.75.840.tgz",
+          "bytes": 12216,
+          "filesSha256": "57c8ddff1faf2d3e9ec8b17ce6127b61b983e17e78f1dbf8c0b57231e17fca38"
+        },
+        {
+          "name": "@stacksjs/slug",
+          "version": "0.75.840",
+          "integrity": "sha512-tgUHlr0/h7CSR6+z13tXTP4pY9EteS+PvQ9XCFFrnzjjjz6xYj13DuLZwyhVZS6oTK+l65phKg0wIUngY/EP9Q==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/slug/-/slug-0.75.840.tgz",
+          "bytes": 3035,
+          "filesSha256": "07f96ffb12919ca655a74776e1547f5ee6f9eca9c55e29067e3b0d4c22fd88ca"
+        },
+        {
+          "name": "@stacksjs/sms",
+          "version": "0.75.840",
+          "integrity": "sha512-8xDdtpKwxhLu9JIZfiBwZI+4/UIwfzQ3ZzTg7FIviJa+/s35iX5Qs7ZbzK6cVHOaOSFsKJPPAyY3jFDEjIdblg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/sms/-/sms-0.75.840.tgz",
+          "bytes": 23957,
+          "filesSha256": "2d619064b8bde049928c56db695345ebd9387bd90f8d8b813b5451455578cdea"
+        },
+        {
+          "name": "@stacksjs/socials",
+          "version": "0.75.840",
+          "integrity": "sha512-IiOv6ZjLQQpjYocNfw1nKI3YLpZf44WwDVIUlt/HtngNs+w51rbuLmyQ3+c4WQsIXKIadrRx57WbD+xpW6krkw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/socials/-/socials-0.75.840.tgz",
+          "bytes": 62471,
+          "filesSha256": "ef8091e405d45fc3c5b9b9bb526059b817ce126bbca36cd35d4c9ced3afbd274"
+        },
+        {
+          "name": "@stacksjs/storage",
+          "version": "0.75.840",
+          "integrity": "sha512-aBDJ2Iv2YtHBszLMo0Si0tKNFfPSMr3SG3Uwwu1xBbUwst0yH/zuewojv56y47gdlooPpr51GNdln6rwi0Wnug==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/storage/-/storage-0.75.840.tgz",
+          "bytes": 116195,
+          "filesSha256": "180e8674dbc812be548d61a3bb521a57a1a022f38b4bba2f41bffad594bc448b"
+        },
+        {
+          "name": "@stacksjs/strings",
+          "version": "0.75.840",
+          "integrity": "sha512-/bzHq6AuuqHnIhu8tBef214VwbHva5IPXwJjYJq8EgWau8ipvcsjmsrVA201yV8kl4k4EmY+2J19O3u2iHf6Jw==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/strings/-/strings-0.75.840.tgz",
+          "bytes": 36103,
+          "filesSha256": "ea73fcef9747c8de879b8a98a5260b08382c7196793bec252d2bde921dcffa15"
+        },
+        {
+          "name": "@stacksjs/support",
+          "version": "0.75.840",
+          "integrity": "sha512-9hJeLmpOucrRbSR2zIV0zdLixZ3cK4G0VEMJ2HHSMHHm18yL69N6Dn8O7me7MYMU7dweZbHdrMLKZoXihkqJjQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/support/-/support-0.75.840.tgz",
+          "bytes": 12682,
+          "filesSha256": "84670cf5b4a2f44bce1620e1a222a4fe11f586b1bbde59f8aea93158209112db"
+        },
+        {
+          "name": "@stacksjs/telephony",
+          "version": "0.75.840",
+          "integrity": "sha512-pNM0xb7FgJw0GjXTyOUmfIo8/d4Cewh0539GnUpEcEwIb/JWTgIc3kSc/VGC63rB3OnyDIPRz8BdLOJuYJEmjQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/telephony/-/telephony-0.75.840.tgz",
+          "bytes": 21252,
+          "filesSha256": "967b0c85478f9816bd0ebe06cd71b3f1936001e2ed20957e002b0a241042c12d"
+        },
+        {
+          "name": "@stacksjs/testing",
+          "version": "0.75.840",
+          "integrity": "sha512-xXdKJ/A88Z8yUw7rX14QYo9iSKhi0sUjCvezVYfQuRtcMOowdT87j2sIspcGTn9/yaeqg8T0eBwU1JTeeksM2w==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/testing/-/testing-0.75.840.tgz",
+          "bytes": 94470,
+          "filesSha256": "0a412029e9ae84a346a16a3a35ec7f5ff0950e1439aa02221aec58cc6f338218"
+        },
+        {
+          "name": "@stacksjs/tinker",
+          "version": "0.75.840",
+          "integrity": "sha512-JyrUavygDGYefvrwfQl5+f/v9Z8DrBBJZnbwUFv+3fGADHOXWmec9+N+ifuk4qi0Wa3qydKxdHlzQWMQ7r6E/A==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/tinker/-/tinker-0.75.840.tgz",
+          "bytes": 40868,
+          "filesSha256": "a544fc7949b91d424cf37750ece1682933a8c06e4129053c79e3bdd5539c7b7c"
+        },
+        {
+          "name": "@stacksjs/tunnel",
+          "version": "0.75.840",
+          "integrity": "sha512-N5AI00lU93MYTrUrcoiHB6ZKEGuef2B0loEl7Em8siqzgLzEA38IiA/mNH7TeEUuUJXmDK221BBwbqIPRhi87Q==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/tunnel/-/tunnel-0.75.840.tgz",
+          "bytes": 4283,
+          "filesSha256": "ff7f94e2e4cb1e2c876b9a6b42da0abb41e5709e5777a7e2e26e2e0953eff4d6"
+        },
+        {
+          "name": "@stacksjs/types",
+          "version": "0.75.840",
+          "integrity": "sha512-Oeh1WwYiN6rU2uO86lIJiAlhSX887AP4dCfKCiWnEBJdKPhrmQDDvaZC48GIbn6x2QuqqcyWbKC+j0dgNL2jiQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/types/-/types-0.75.840.tgz",
+          "bytes": 91688,
+          "filesSha256": "da1454d7f75013710293d311ea62898e893d3183965bac28c353e3c5bca652f6"
+        },
+        {
+          "name": "@stacksjs/ui",
+          "version": "0.75.840",
+          "integrity": "sha512-NNyllQF1TyjKfcxcVUjTvNKb5p/rxsiDRgpjnryZOykw/BUbXawqxUyOjEwae4FW6o+rNg5VaRRpg7CjpcBvGA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/ui/-/ui-0.75.840.tgz",
+          "bytes": 8262,
+          "filesSha256": "4239f870895923572387d7fd73dec68ac34b1e04e6ac3b0bda4f34f188b33a1a"
+        },
+        {
+          "name": "@stacksjs/utils",
+          "version": "0.75.840",
+          "integrity": "sha512-IdS84gfhJMmNApFpIYgZgSzJjlSOl67/Rtd1RetUNcWV+3AzRSp7Qp++XgjDiRZNU/X51YtL4ql1zamlKiOaIA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/utils/-/utils-0.75.840.tgz",
+          "bytes": 50256,
+          "filesSha256": "670b846485a19868d892db9e0446fb6eced855700e7216b780d56243a4c8b000"
+        },
+        {
+          "name": "@stacksjs/validation",
+          "version": "0.75.840",
+          "integrity": "sha512-wz5iUP92ULEAiPkBZfvTvs36aXabnBN3HmpQNaGicrXbTsmDG825t/e+/CG7TPR2/xPzaBiF6QHEDOu0zV1liA==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/validation/-/validation-0.75.840.tgz",
+          "bytes": 34995,
+          "filesSha256": "fa268e0c92ed0c76dbe8ebe926ad4d7e52248c6e2ff6de14b60c7cd89cd48961"
+        },
+        {
+          "name": "@stacksjs/video",
+          "version": "0.75.840",
+          "integrity": "sha512-9AH2D2TynOAqAuCUNfUJvRFI8QMAdatWHq3+lZkOEa3SwhFoR6zcbKoOeKGTTVHxVkJvC5T/mz5KkHEWpfBrSg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/video/-/video-0.75.840.tgz",
+          "bytes": 16763,
+          "filesSha256": "68f56a39633074660c074aa9079bde22f2e42ebcc5a4949e4b2de5371dccc320"
+        },
+        {
+          "name": "@stacksjs/waf",
+          "version": "0.75.840",
+          "integrity": "sha512-FfDJCYlTb5NvzrbwENxUeg5KBcteECDg5Ry0eLIOw9VpWWAlMkDK86hh8PouQRmYsawnqoVNwKO3DIJxGjF2Eg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/waf/-/waf-0.75.840.tgz",
+          "bytes": 9372,
+          "filesSha256": "5e0fa04c765e5b3b845f3735838b05e21361a84f83aeeb8e642da0f80970fdc8"
+        },
+        {
+          "name": "@stacksjs/whois",
+          "version": "0.75.840",
+          "integrity": "sha512-syVsSTDlCoTSIkjMlq0SDmBAECYbu6JUDfNiJONg0Xv5//89jG6yrs0eBl85jY/TGugh2OuajSHrgNYtfobMtQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/whois/-/whois-0.75.840.tgz",
+          "bytes": 15462,
+          "filesSha256": "3cafe8aa530fc7b19b7d5ca7fdb4d60fa199969e9927e70a51d1e4a29f9e6166"
+        },
+        {
+          "name": "stacks",
+          "version": "0.75.840",
+          "integrity": "sha512-IA4nFEc5XQ331bCXsaUHo191FRK9a4okK8d7KJBHcrFxMDEwWnOC4jGlMh1pREAtDO08RKB22JQ25nazAQHECg==",
+          "tarball": "https://registry.npmjs.org/stacks/-/stacks-0.75.840.tgz",
+          "bytes": 62445,
+          "filesSha256": "13b0a0b40efd9643290de71323f81dc05d40f63ace0d3d97c79b144c837a6947"
+        }
+      ],
+      "releaseCommand": "bun run release:patch",
+      "releaseScript": "./buddy release --bump patch"
+    },
+    {
+      "repository": "pantry-pm/pantry",
+      "commit": "b6c0496a304b5adadcefe6b1244b2b66e65af9ee",
+      "tag": "v0.11.231",
+      "gates": [
+        {
+          "runId": 45651814219,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "action-redis-service",
+            "test",
+            "lint",
+            "sdk-consumers",
+            "windows-source-build",
+            "action-native-tools",
+            "zig-tests",
+            "windows-git",
+            "source-cli-integrations",
+            "native-browser",
+            "Explicit native toolchain pins (ubuntu-latest)",
+            "typecheck",
+            "Package runtime environments (Linux arm64)",
+            "Explicit native toolchain pins (macos-latest)",
+            "action-native-services (26.7.0)",
+            "action-native-services (8.4.11)",
+            "windows-native-runtime",
+            "native-publication",
+            "continuous-release"
+          ]
+        },
+        {
+          "runId": 45651815050,
+          "workflow": ".github/workflows/deploy-registry.yml",
+          "requiredJobs": [
+            "verify / Registry checks (Bun 1.4.4)",
+            "verify / Registry checks (Bun 1.4.3)",
+            "source-ci / verify exact full source CI",
+            "hetzner",
+            "discord-notification"
+          ]
+        },
+        {
+          "runId": 45651814533,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "source-ci / verify exact full source CI",
+            "pantry",
+            "npm",
+            "discord-notification"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "ts-pantry",
+          "version": "0.11.231",
+          "integrity": "sha512-nN2FsMW6svdfCYYVsFUhUTOj2xBm+oCvqyEJSZ2trx183pi9+z3bFaZQOVqvL5VSYz6y/VraQjMkJvY1WCWhUA==",
+          "tarball": "https://registry.npmjs.org/ts-pantry/-/ts-pantry-0.11.231.tgz",
+          "bytes": 1770564,
+          "filesSha256": "399fb8eb57e9e13174e5b9f35d29fc4c539147c39ca7b27a60e8b6a746a2d9a2"
+        }
+      ],
+      "releaseCommand": "bun run release:patch",
+      "releaseScript": "bun x --bun @stacksjs/bumpx patch --recursive --execute 'bun .github/scripts/build-release-action.ts' --commit --tag --push --yes"
+    },
+    {
+      "repository": "pickier/pickier",
+      "commit": "aa730d3c41ba1b861325ba96298f1ddc7b1dd55a",
+      "tag": "v0.1.81",
+      "gates": [
+        {
+          "runId": 40933444925,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "npm"
+          ]
+        },
+        {
+          "runId": 40933443338,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "test",
+            "native",
+            "typecheck",
+            "lint"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "pickier",
+          "version": "0.1.81",
+          "integrity": "sha512-tX3Uig7nv7GlUrS4woJ17aZlTCQZcxsqusz1YW2NGZJHo9pB5JtqZByEvDXfxyYqNROeFN86U092OFxfhsdHhA==",
+          "tarball": "https://registry.npmjs.org/pickier/-/pickier-0.1.81.tgz",
+          "bytes": 2215262,
+          "filesSha256": "4e84a511ede2f895e8c3971a38310c249ec3aeb2790105bc2308718561df9a3c"
+        }
+      ],
+      "releaseCommand": "bun run release:patch",
+      "releaseScript": "./packages/pickier/pickier run CHANGELOG.md --mode lint --fix && bunx --bun @stacksjs/bumpx patch --recursive --yes"
+    },
+    {
+      "repository": "stacksjs/stx",
+      "commit": "a0e8660fede169a476e55ca6e17d984176581a66",
+      "tag": "v0.2.1036",
+      "gates": [
+        {
+          "runId": 49195394218,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "typecheck",
+            "windows-client-bundling",
+            "lint",
+            "native-signing",
+            "test",
+            "publish-commit"
+          ]
+        },
+        {
+          "runId": 49195394658,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "Verify the exact release source",
+            "Verify native signing on macOS 15",
+            "npm",
+            "icons"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "@stacksjs/desktop",
+          "version": "0.2.1036",
+          "integrity": "sha512-19H0jWE5jZCTD6K6MOfCX9OuCBwMNLPfDxGA1UagVnEIjHz3pxfD6fUeZHYSykSHMkF2HVL0Cy3UcTwTXaLbJQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/desktop/-/desktop-0.2.1036.tgz",
+          "bytes": 130756,
+          "filesSha256": "0ac8d6d8392f1434381f3c3f7e9ac6a873ff07a08c4c41f569ddc7320dba1aee"
+        },
+        {
+          "name": "@stacksjs/sanitizer",
+          "version": "0.2.1036",
+          "integrity": "sha512-TV52nnSXtWcjSCeMVsEMtAdcLURPRs/9dl+uhnq4KJ9M84aQKD1uL0uqwIeLDZd6P1wbL+uX0blN38hNkMk4zg==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/sanitizer/-/sanitizer-0.2.1036.tgz",
+          "bytes": 4891,
+          "filesSha256": "4c8995f7d4eaaf9c2ceb032da62fcdccbc686dca41d03fcd2920c38a3b3444ff"
+        },
+        {
+          "name": "stx-router",
+          "version": "0.2.1036",
+          "integrity": "sha512-hnqXeIoOWRS2tmvA2b5/KT+0aKNxKCBe6rQFsldLSIcwg2uEILzBWekwXKhKjtGjPjXc1LjHZ++gZsdgQfkq0g==",
+          "tarball": "https://registry.npmjs.org/stx-router/-/stx-router-0.2.1036.tgz",
+          "bytes": 93623,
+          "filesSha256": "16859bdc1a6ed977291bb0efdfb924d20e2082b94bf7877ca8ec56b37cec664a"
+        },
+        {
+          "name": "bun-plugin-stx",
+          "version": "0.2.1036",
+          "integrity": "sha512-d9cCwfyj7QQnB4v3VvKAE6e7Ce7z/1OGB5Q6h89ZXC0+/gwa3Kz61Zwd57Mb7S9h6bTq6pfQQu6hCx5LoX6LBQ==",
+          "tarball": "https://registry.npmjs.org/bun-plugin-stx/-/bun-plugin-stx-0.2.1036.tgz",
+          "bytes": 139826,
+          "filesSha256": "26a9442f2f6d4e0c6b8de2a2e2d3f542337a73d8596bace22d4e6cacc8e3c1ac"
+        },
+        {
+          "name": "@stacksjs/stx",
+          "version": "0.2.1036",
+          "integrity": "sha512-9G14kn2g+Vl0a0O8AUtPQFWEXh3mlQOfHtth3rEhzuJVE4uUIXg9RA0rxW61W3UFZfA1EIm7x4Xive1RLc6wZQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/stx/-/stx-0.2.1036.tgz",
+          "bytes": 2789568,
+          "filesSha256": "dde8968542a5602b55ec76089d1d698fe47361044e04e382352fe1a34a31cc26"
+        },
+        {
+          "name": "@stacksjs/components",
+          "version": "0.2.1036",
+          "integrity": "sha512-k39xFyIH3NcRIyVmH3NNlDeyX8IStc2lgTFVLxfX+iPAfWsW0KakcaMq2ixqdZwDdbj3gN8UeNbR2CroOBQitQ==",
+          "tarball": "https://registry.npmjs.org/@stacksjs/components/-/components-0.2.1036.tgz",
+          "bytes": 1267641,
+          "filesSha256": "144fb8381ce423b11aaf804622339db298e968f065fd666b2b45fd214de60107"
+        }
+      ],
+      "releaseCommand": "bun run release:patch",
+      "releaseScript": "bun x --bun @stacksjs/bumpx patch --recursive --commit --tag --push --yes"
+    },
+    {
+      "repository": "craft-native/craft",
+      "commit": "a096e9aeaef738035f183a283be30f61f760c024",
+      "tag": "v0.0.594",
+      "gates": [
+        {
+          "runId": 49004085394,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "Android SDK emulator",
+            "ios-native-templates",
+            "TypeScript SDK (macOS)",
+            "android-builder",
+            "browser-checkpoints (chromium)",
+            "lint",
+            "Vulkan SDK ABI (macos-latest)",
+            "AppKit compiler compatibility (Xcode 16.4)",
+            "integration",
+            "browser-checkpoints (firefox)",
+            "Vulkan SDK ABI (ubuntu-latest)",
+            "windows-multi-window",
+            "browser-checkpoints (webkit)",
+            "ts-maps",
+            "typescript-sdk",
+            "ios-builder",
+            "windows-native-vulkan",
+            "zig-core (macos-latest)",
+            "create-craft",
+            "zig-core (ubuntu-latest)",
+            "Vulkan SDK ABI (windows-latest)",
+            "publish-commit"
+          ]
+        },
+        {
+          "runId": 49004085814,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "accept exact native runtimes",
+            "accept exact release source",
+            "validate release identity",
+            "release-sbom / vulnerability-scan",
+            "release-sbom / generate",
+            "verify downloaded windows-x64",
+            "pantry (darwin-arm64)",
+            "attach and verify release SBOMs",
+            "verify and stage npm packages",
+            "verify downloaded darwin-arm64",
+            "pantry (linux-x86-64)",
+            "verify downloaded linux-x64",
+            "verify release assets",
+            "verify downloaded darwin-x64",
+            "publish complete verified release",
+            "npm",
+            "publish verified Zig package to pantry",
+            "notify registry and channel after publication"
+          ]
+        },
+        {
+          "runId": 49004085391,
+          "workflow": ".github/workflows/mobile-e2e.yml",
+          "requiredJobs": [
+            "iOS native UI (navigation-ui-controls-2)",
+            "android-navigation (35)",
+            "iOS native UI (navigation-ui-core-2)",
+            "media-cache / android",
+            "media-cache / sdk",
+            "android-navigation (34)",
+            "iOS native UI (navigation-ui-controls-1)",
+            "iOS native UI (uikit)",
+            "iOS native Metal surface",
+            "media-cache / ios",
+            "Android native Vulkan surface",
+            "iOS Zig runtime slice",
+            "iOS hybrid navigation",
+            "Android emulator",
+            "Harness unit tests",
+            "iOS native UI (navigation-unit)",
+            "iOS simulator",
+            "iOS native UI (navigation-ui-core-1)",
+            "Android checkpoint process interruption",
+            "Mobile E2E summary"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "craft-native",
+          "version": "0.0.594",
+          "integrity": "sha512-ac1D413KIIItEx+p2n8o9dUWhuVDtja2Iqd8IbxyPXvaBJIzWqlyq9zUCSQ6Qxg+4RlKuBIqKRSGbQNZEIxNMQ==",
+          "tarball": "https://registry.npmjs.org/craft-native/-/craft-native-0.0.594.tgz",
+          "bytes": 2049795,
+          "filesSha256": "6d8ce8868853acfc881cc076da505421f63736b2e6a64ea534d1bd29f791e772"
+        }
+      ],
+      "releaseCommand": "bun run release:patch",
+      "releaseScript": "bun scripts/release-cli.ts patch"
+    }
+  ],
+  "consumer": {
+    "lockfile": "bun.lock",
+    "sha256": "f2e7d0f52d42d33024216a798157e357e72e3fa6e0b72513f2b23dbb63c09a2d",
+    "bunVersion": "1.4.4",
+    "checks": [
+      {
+        "script": "typecheck",
+        "exitCode": 0,
+        "outputSha256": "8688e705a3a6690f5cd37a2bf778f368d0a9f16bd927d248fc50762113b2000d"
+      },
+      {
+        "script": "lint",
+        "exitCode": 0,
+        "outputSha256": "007bfd783d3b39b904e0e4de57edea6181b45874c3ef1e80f0c483f2ae4e61d7"
+      },
+      {
+        "script": "test",
+        "exitCode": 0,
+        "outputSha256": "a32cba03e8091b1bb84a9e44f09a7cea62c8d38aedc2bf34699a06a1b7201d5a"
+      },
+      {
+        "script": "assets:verify",
+        "exitCode": 0,
+        "outputSha256": "d4677f2676e077df1c1c594b9799abc68b83aec246654dc35ab554ac6c7f5f24"
+      },
+      {
+        "script": "fidelity:check",
+        "exitCode": 0,
+        "outputSha256": "0695af4f95efe2a074696321a4c3e97bc37412273d2182cf622df0e52ec08384"
+      },
+      {
+        "script": "roadmap:check",
+        "exitCode": 0,
+        "outputSha256": "30156dc3f33bc4dc8f9a5fbafaccd2af34baf86afc5cbbf081c725898bbec4af"
+      },
+      {
+        "script": "test:browser",
+        "exitCode": 0,
+        "outputSha256": "464c7010fba83497f90a65af0605d85b5d9c08f8f335cd1adda9464809f05735"
+      }
+    ]
+  }
+}
