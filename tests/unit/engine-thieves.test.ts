@@ -91,6 +91,20 @@ describe('thieves', () => {
     tampered.state.settlers.find(p => p.id === t.id)!.thief!.health = 500
     expect(() => restore(tampered, rules)).toThrow('thief state is invalid')
   })
+
+  test('a thief a scenario places is a real thief: disguised, orderable and restorable', () => {
+    const session = createSession({ rules, seed: 4, map: landscape(), players: [{ name: 'Rome', civilization: 'roman', start: anchors.castle, scenario: { buildings: [{ type: 'castle', ...anchors.castle }], settlers: [{ profession: 'thief', x: anchors.castle.x + 6, y: anchors.castle.y + 8 }] } }] })
+    expect(session.skipped).toEqual({})
+    const thief = [...session.state.settlers.values()].find(s => s.profession === 'thief')!
+    const here = thief.y * session.state.map.width + thief.x
+    expect(thief.thief).toEqual({ health: rules.thieves!.health, uncovered: [], target: here, home: here, steal: false })
+    order(session, 'thief', { thief: thief.id, x: thief.x + 3, y: thief.y, steal: false })
+    run(session, 60)
+    expect(audit(session.context)).toEqual([])
+    const copy = restore(JSON.parse(JSON.stringify(save(session))), rules)
+    copy.advance(30); session.advance(30)
+    expect(checksum(copy.state)).toBe(checksum(session.state))
+  })
 })
 
 describe('healers', () => {

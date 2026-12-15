@@ -15,6 +15,12 @@ import { population } from './workforce'
 const rules = (ctx: Context) => ctx.rules.thieves!
 export const isThief = (ctx: Context, s: Settler): boolean => !!s.thief && s.profession === ctx.rules.thieves?.profession
 
+/** Gives a new thief his health and disguise, at rest where he stands. */
+export function disguise(ctx: Context, s: Settler): void {
+  const here = tileOf(ctx, s)
+  s.thief = { health: rules(ctx).health, uncovered: [], target: here, home: here, steal: false }
+}
+
 /** Converts idle carriers into thieves, keeping the carrier ratio. Returns how many were converted. */
 export function recruitThieves(ctx: Context, owner: number, count: number): number {
   if (!ctx.rules.thieves) return 0
@@ -25,8 +31,7 @@ export function recruitThieves(ctx: Context, owner: number, count: number): numb
     if (!carriers.length || carriers.length - 1 < Math.ceil(people.length * player.settings.carrierRatio / 100)) break
     const s = carriers[0]!
     changeProfession(ctx, s, rules(ctx).profession)
-    const here = tileOf(ctx, s)
-    s.thief = { health: rules(ctx).health, uncovered: [], target: here, home: here, steal: false }
+    disguise(ctx, s)
     made++
   }
   return made

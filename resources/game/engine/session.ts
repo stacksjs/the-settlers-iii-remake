@@ -8,7 +8,7 @@ import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
 import { arm, command as militaryCommand, garrisonCount, wage } from './military'
 import { intervene, interventionCost, orderCast } from './interventions'
-import { orderThief, recruitThieves, sneak } from './thieves'
+import { disguise, orderThief, recruitThieves, sneak } from './thieves'
 import { promote, promotionCost, templeLost, worship } from './religion'
 import { advanceMission, startMission, validateMission } from './mission'
 import type { MissionDefinition } from './mission'
@@ -123,6 +123,8 @@ function equipArrival(ctx: Context, s: Settler, profession: string, rank = 1): v
   const rule = ctx.profession.get(profession)
   if (rule?.soldier && ctx.rules.military) arm(ctx, s, profession, Math.max(1, Math.min(ctx.rules.military.ranks, Math.floor(rank) || 1)))
   else s.tool = rule?.tool ?? null
+  // A thief placed by a scenario is the same unit a recruited one is.
+  if (ctx.rules.thieves?.profession === profession) disguise(ctx, s)
 }
 
 function createBuilding(ctx: Context, owner: number, type: string, x: number, y: number): Building {
