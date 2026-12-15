@@ -5,9 +5,9 @@
 // resolves. Values are paths rather than import thunks on purpose: thunks
 // would make every compilation that touches a name resolve every module.
 export const middleware = {
-  'Auth': '../../../app/Middleware/Auth.ts',
   'Abilities': '@stacksjs/defaults/app/Middleware/Abilities.ts',
   'Api': '@stacksjs/defaults/app/Middleware/Api.ts',
+  'Auth': '@stacksjs/defaults/app/Middleware/Auth.ts',
   'Can': '@stacksjs/defaults/app/Middleware/Can.ts',
   'Compress': '@stacksjs/defaults/app/Middleware/Compress.ts',
   'ConvertEmptyStringsToNull': '@stacksjs/defaults/app/Middleware/ConvertEmptyStringsToNull.ts',
