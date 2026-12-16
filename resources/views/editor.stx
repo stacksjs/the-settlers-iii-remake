@@ -1,0 +1,136 @@
+<script server>
+const terrains = [
+  { id: 'grass', label: 'Grass' },
+  { id: 'water', label: 'Water' },
+  { id: 'river-1', label: 'River' },
+  { id: 'mountain', label: 'Mountain' },
+  { id: 'sand', label: 'Sand' },
+  { id: 'desert', label: 'Desert' },
+]
+</script>
+<script client>
+import { createEditorController } from '../game/editor-ui'
+import type { EditorViewState } from '../game/editor-ui'
+
+const controller = createEditorController()
+const view = state<EditorViewState>(controller.snapshot())
+const jsonText = state('')
+const canvasRef = useRef<HTMLCanvasElement>('canvasRef')
+
+function sync(next: EditorViewState): void {
+  view.set(next)
+  const canvas = canvasRef()
+  if (canvas) controller.renderPreview(canvas)
+}
+
+function onCanvasClick(event: MouseEvent): void {
+  const canvas = canvasRef()
+  if (!canvas) return
+  const tile = controller.tileFromPoint(canvas, event.clientX, event.clientY)
+  if (tile) sync(controller.applyAt(tile.x, tile.y))
+}
+
+function chooseTerrain(id: string): void { sync(controller.setTerrain(id)) }
+function raiseTerrain(): void { sync(controller.setElevationDelta(2)) }
+function lowerTerrain(): void { sync(controller.setElevationDelta(-2)) }
+function chooseObject(id: string | null): void { sync(controller.setObject(id)) }
+function chooseDeposit(good: string): void { sync(controller.setDeposit(good)) }
+function choosePlayer(id: number): void { sync(controller.setActivePlayer(id)) }
+function undoEdit(): void { sync(controller.undo()) }
+function redoEdit(): void { sync(controller.redo()) }
+
+function exportScenario(): void {
+  const res = controller.exportJson()
+  if (res.ok) jsonText.set(res.json)
+  sync(res.state)
+}
+
+function importScenarioJson(): void {
+  const res = controller.importJson(jsonText())
+  sync(res.state)
+}
+
+function verifyPlayable(): void {
+  const res = controller.testPlay(1)
+  sync(res.state)
+}
+
+onMount(() => {
+  const canvas = canvasRef()
+  if (canvas) controller.renderPreview(canvas)
+})
+</script>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Map &amp; Scenario Editor | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950">
+  <SiteShell>
+    <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-6xl" aria-labelledby="editor-title">
+      <p class="m-0 mb-2 font-semibold text-amber-800 text-xs tracking-widest uppercase dark:text-amber-400">Scenario Editor</p>
+      <h1 id="editor-title" class="m-0 mb-3 font-bold text-4xl tracking-tight">Map and scenario editor</h1>
+      <p class="m-0 mb-8 max-w-3xl text-lg text-stone-600 dark:text-stone-400">Sculpt terrain, elevation, forests, deposits, and player starts with full undo/redo, live validation, JSON round-trip export/import, and deterministic simulation verification.</p>
+
+      <div class="grid gap-6 lg:grid-cols-12">
+        <div class="flex flex-col gap-4 lg:col-span-4 p-5 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
+          <div>
+            <h2 class="m-0 mb-2 font-semibold text-base">Terrain brushes</h2>
+            <div class="flex flex-wrap gap-2">
+              <button :for="item in terrains" type="button" class="px-3 py-1.5 font-medium text-sm bg-amber-50 dark:bg-stone-950 hover:bg-amber-100 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseTerrain(item.id)">{{ item.label }}</button>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="m-0 mb-2 font-semibold text-base">Elevation, objects &amp; deposits</h2>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="raiseTerrain()">Raise +2</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="lowerTerrain()">Lower -2</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseObject('tree')">Tree</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseObject('stone')">Stone</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseDeposit('coal')">Coal</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseDeposit('ironore')">Iron ore</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseDeposit('goldore')">Gold ore</button>
+            </div>
+          </div>
+
+          <div>
+            <h2 class="m-0 mb-2 font-semibold text-base">Player starts &amp; history</h2>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="choosePlayer(1)">Player 1 Start</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="choosePlayer(2)">Player 2 Start</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-white dark:bg-stone-900 border border-stone-300 rounded-lg dark:border-stone-700 disabled:opacity-40" :disabled="!view().canUndo" @click="undoEdit()">Undo</button>
+              <button type="button" class="px-3 py-1.5 text-sm bg-white dark:bg-stone-900 border border-stone-300 rounded-lg dark:border-stone-700 disabled:opacity-40" :disabled="!view().canRedo" @click="redoEdit()">Redo</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button type="button" id="verify-scenario" class="px-4 py-2 font-semibold text-sm text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl" @click="verifyPlayable()">Verify playable</button>
+            <button type="button" id="export-scenario" class="px-4 py-2 font-medium text-sm bg-white dark:bg-stone-950 border border-amber-300 rounded-xl dark:border-stone-700" @click="exportScenario()">Export JSON</button>
+            <button type="button" id="import-scenario" class="px-4 py-2 font-medium text-sm bg-white dark:bg-stone-950 border border-amber-300 rounded-xl dark:border-stone-700" @click="importScenarioJson()">Import JSON</button>
+          </div>
+
+          <p class="m-0 text-sm text-stone-600 dark:text-stone-400" role="status">{{ view().status }}</p>
+          <ul :if="view().issues.length > 0" class="m-0 p-3 list-disc list-inside text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 rounded-xl">
+            <li :for="issue in view().issues">{{ issue.message }}</li>
+          </ul>
+        </div>
+
+        <div class="flex flex-col gap-4 lg:col-span-8">
+          <div class="p-4 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
+            <canvas ref="canvasRef" width="384" height="384" class="mx-auto max-w-md w-full border border-stone-300 rounded-xl dark:border-stone-700 cursor-crosshair" aria-label="Scenario map canvas" @click="onCanvasClick($event)"></canvas>
+          </div>
+          <div class="p-4 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
+            <label for="scenario-json" class="block mb-2 font-medium text-sm">Scenario JSON payload</label>
+            <textarea id="scenario-json" rows="5" class="p-3 w-full font-mono text-xs bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-xl dark:border-stone-700" :value="jsonText()" @input="jsonText.set($event.target.value)" placeholder="Export or paste scenario JSON here..."></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+  </SiteShell>
+</body>
+</html>
