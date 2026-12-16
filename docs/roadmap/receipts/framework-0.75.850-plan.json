@@ -1,0 +1,781 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "repository": "stacksjs/stacks",
+      "commit": "35e42ba9a293766c1c4ca83967d825382cc89f8d",
+      "tag": "v0.75.850",
+      "gates": [
+        {
+          "runId": 49641817879,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "Release evidence (macos-arm64)",
+            "compile",
+            "scaffold-smoke",
+            "scaffold-smoke-desktop",
+            "waf",
+            "lint",
+            "test (app-1)",
+            "Release evidence (ubuntu-latest)",
+            "typecheck",
+            "browser-device-scale",
+            "Release evidence (windows-latest)",
+            "deployment-target",
+            "artifact-freshness",
+            "test (auth-2)",
+            "test (buddy-2)",
+            "test (core-3)",
+            "test (core-1)",
+            "test (auth-1)",
+            "test (buddy-1)",
+            "test (app-2)",
+            "test (core-media)",
+            "test (core-2)",
+            "deploy"
+          ]
+        },
+        {
+          "runId": 49641818445,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "wait for earlier releases",
+            "accept exact release source CI",
+            "release gate",
+            "publish dummy libraries",
+            "build buddy binaries",
+            "publish",
+            "publish VS Code extension",
+            "create GitHub release",
+            "homebrew"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "@stacksjs/action-runner",
+          "version": "0.75.850",
+          "integrity": "sha512-1jwX0aGxel1NIfFuk6DTNNrRdA7I0Py4QYOE0ZVs7QRlGWLfKIdHF5qw8pv/ul9pVivUGJxFQefqDiXkgFXPbQ=="
+        },
+        {
+          "name": "@stacksjs/actions",
+          "version": "0.75.850",
+          "integrity": "sha512-quIaKBHujkN3bNc0okvUyhcR33gUTguey27WiyxdoeVOvzT/Xyi11tYUiY1QcTjWD81yilzj5DtTfo41YzuyXA=="
+        },
+        {
+          "name": "@stacksjs/ai",
+          "version": "0.75.850",
+          "integrity": "sha512-KRld4IUY8TCWl9+nYfjvfPHiVQySGiFF+IW85BrHySWCyMZczzCMq0tkSldM+pnM1GcvmcR6T4VMjDwNSiJlbw=="
+        },
+        {
+          "name": "@stacksjs/alias",
+          "version": "0.75.850",
+          "integrity": "sha512-oThdAEzqUt1uU1phQGBss0ixf9VI1UEFjTTtYqDMw/rgcraUq0PkJouTVU0/AsE/lucGDZ8TqFCw8spKmbB4tw=="
+        },
+        {
+          "name": "@stacksjs/analytics",
+          "version": "0.75.850",
+          "integrity": "sha512-UE2tyhHB9rGcLfyUem+Ex0cpzpGxecSLbOTMb7gOlBMDPDTVrqEUBMxwyTWQzbXJUv6iczI8XBYECbiO552jAQ=="
+        },
+        {
+          "name": "@stacksjs/api",
+          "version": "0.75.850",
+          "integrity": "sha512-1QOKhxNt+8NabzzRFWxCa6ZV6B8LutaL+HWasL+Vn9MHzJAZGtdEJYCjMB3CuDSAeNgaba1/ghHfKHPMF8XjAg=="
+        },
+        {
+          "name": "@stacksjs/arrays",
+          "version": "0.75.850",
+          "integrity": "sha512-cGbdFzMVZsFR8LJHYh00v5pIIZd6GPIS+zCC9MCn4M1fS/qYD3I0Mo4RaUvKFx4HDDvGSC/TertcOP/map6mbw=="
+        },
+        {
+          "name": "@stacksjs/audio",
+          "version": "0.75.850",
+          "integrity": "sha512-cyMwp7sbOdcqQL2LOy4TlsRh7mS3tISXw7ikV0b/+57Y0f+PCNfjGmRl1n986Fw6O0SQ9jaGEksidPefbRWxkA=="
+        },
+        {
+          "name": "@stacksjs/auth",
+          "version": "0.75.850",
+          "integrity": "sha512-JmVmjKupTwEemB92sJdhGJc5BRbayrcyL0LDcVLq5m9ZwNWhJ0f5Vfg8AsZKUCqN0sxUbh+TaqMLS0IVi/PE4g=="
+        },
+        {
+          "name": "@stacksjs/browser",
+          "version": "0.75.850",
+          "integrity": "sha512-os8vGW+HSykH/pvAMvCMGHjIj/SlYnxfOrXSqH1DkqYcrrODPA2XlrdC44lZeKBMOXnKZUM9R+12kwjggzHYKA=="
+        },
+        {
+          "name": "@stacksjs/browser-extension",
+          "version": "0.75.850",
+          "integrity": "sha512-D60Wp6LfMiBntp4j42u8xSZPIaRWHqqKQkewVBYiCA0J3964J/P0smZmXXeE1+OMJcVpSPPLKLzHliigrqYs1Q=="
+        },
+        {
+          "name": "@stacksjs/buddy",
+          "version": "0.75.850",
+          "integrity": "sha512-I8JxyygCS/2UCTJOv8NteZymbZxLWYdxPXoqSW6xtpKldMM9ercwyyolvkKl9RtR0GOFDqAFDJoGAfeU9vEiJg=="
+        },
+        {
+          "name": "@stacksjs/build",
+          "version": "0.75.850",
+          "integrity": "sha512-qdKm3S14IxmsBn/8RnH1uL9rJEhwBk+BLW6E9E4Yaa6qEPUt5eG1capEB3n0dONy2Sl/4REd5thc5EuPtIs+Qw=="
+        },
+        {
+          "name": "@stacksjs/cache",
+          "version": "0.75.850",
+          "integrity": "sha512-NVBBBM/ZdTUw78wDpaSjzZfNiPBX+VXmgy236xVv304KNUu7Hn8tihlRHFdNgIrWipAQ4QfSVd/+qKkSMoj8MQ=="
+        },
+        {
+          "name": "@stacksjs/calendar-api",
+          "version": "0.75.850",
+          "integrity": "sha512-uslrIQlTcNkqCX16ntmTzvri/HvTzzzfKEWBBUtatT3s53T0/WqzTRkqmCron+2n9d0ExHuOhyHIGPB8Sgrovg=="
+        },
+        {
+          "name": "@stacksjs/charts",
+          "version": "0.75.850",
+          "integrity": "sha512-iEP+88NVD24je+rWrBfDAiruEnsVtW6yuP5Umqvrg9SKcxOJKewe6RIz+s1/tFEDGbH3N7D8IuvTflMlKlDOFQ=="
+        },
+        {
+          "name": "@stacksjs/chat",
+          "version": "0.75.850",
+          "integrity": "sha512-7MCHvjEBfW5kzQ3iGYyQQ0XXluGA1ixjNU6Wr0Hq7y3olVhYRFsgsVoHJtRNN8+L31y1zwvGRZjWcCbvP+obgQ=="
+        },
+        {
+          "name": "@stacksjs/cli",
+          "version": "0.75.850",
+          "integrity": "sha512-jOIAcEq/0nAkomRK4NXD6SXRLFhJnxB3GIi6we7IeWSdQwe8l4K5GT0TMbaVBjBLGHtUCEfhdinxWu5lKAjsOg=="
+        },
+        {
+          "name": "@stacksjs/cloud",
+          "version": "0.75.850",
+          "integrity": "sha512-1mou2Lsu2rvFQXdy+WXH/t+dQqfXNR2wOVKztGMetKTAaWMs6GbBJim9hP4mv87B4gncwhjScWGDOWkDmIoE7g=="
+        },
+        {
+          "name": "@stacksjs/cms",
+          "version": "0.75.850",
+          "integrity": "sha512-mAoPbjS55JuTI6n3JWGvl1DCQUuUAJpDHuAV0XzWfj82oD8BTYOFeXW31enK00Mu/P7ReKYWsAS65IFouSXqtQ=="
+        },
+        {
+          "name": "@stacksjs/collections",
+          "version": "0.75.850",
+          "integrity": "sha512-nObOV1MRIdAMBsFE38qGvp8XSblkZcMZ2NX3jB+T9Kf/FGRwmzCbon012sCTiY3pvul1XIN3mlNuCg7SLxhOSA=="
+        },
+        {
+          "name": "@stacksjs/commerce",
+          "version": "0.75.850",
+          "integrity": "sha512-9TCcWzWnWCWqGH7blDfjWrmrB5xWuLpBpSAsufRXusyXJvotZsGekCN1D5LDFoBKK9FPS9C/PFHul8jutSIOSQ=="
+        },
+        {
+          "name": "@stacksjs/compliance",
+          "version": "0.75.850",
+          "integrity": "sha512-6kPx78r6lipnU2+JqpRLioMAt8I37gZKRhrhqs1/pzTdgc9cdblrMSJ/2sEvRGBJY5y4dEqU7HS3gtPp2vR6Fw=="
+        },
+        {
+          "name": "@stacksjs/composables",
+          "version": "0.75.850",
+          "integrity": "sha512-kaoBsQJ2MtP8gq9EPrUTWwub3hav+fpZdd7NKenwKf2hxHvluyONsoT13fIHhF136DD8pc2Y8ZHwJMOwFfZ0ZQ=="
+        },
+        {
+          "name": "@stacksjs/config",
+          "version": "0.75.850",
+          "integrity": "sha512-qdv1H9XVQMBZq/eoBWfVJJE5r/YrTh9wED7KKqWRyTDMPyliEVLU3j1JaFBH4fncIe0+QV6VeQdzh0f9Mhgypg=="
+        },
+        {
+          "name": "@stacksjs/cron",
+          "version": "0.75.850",
+          "integrity": "sha512-BOivNIUhewFpzBc1X8TE9Ott5CJqz1yFZNS0cdx3vRcFOPMQG1yMnQzp8OC+Z225TEnLBFPDMPEICT1yE+6GEQ=="
+        },
+        {
+          "name": "@stacksjs/database",
+          "version": "0.75.850",
+          "integrity": "sha512-1bd0iWCXZLrj4qGL5/CbsoCs42pYOTjITegBjUROuWhxKozNFdjdvKtVHkzYwlSTeRAOgGhisTE/F8GSH1zwDQ=="
+        },
+        {
+          "name": "@stacksjs/datetime",
+          "version": "0.75.850",
+          "integrity": "sha512-tKe/wC3XeC/Xq2QxMupjVN48SeWxmWpuFZrzXABuWdfbb37qR3z5V7cngmin8+3gccv8z6DiEaiQgH6wIJNqDg=="
+        },
+        {
+          "name": "@stacksjs/debugbar",
+          "version": "0.75.850",
+          "integrity": "sha512-17+WN74/HH4+o0/fufJKyPAtS2etspA1D+fTnxoara5QxfuIR6S2OC/iZFktfPHbXEIUQp+i8TAiqqnQobx47g=="
+        },
+        {
+          "name": "@stacksjs/defaults",
+          "version": "0.75.850",
+          "integrity": "sha512-rXqQgeIP46pV/a7vu9Hilj6hM6Hwxxtg0f8qY2QDtFmZYq/gZiGjGyOK8QeRdT4T9Sycx4AN6DK67xasVS/i6Q=="
+        },
+        {
+          "name": "@stacksjs/desktop-build",
+          "version": "0.75.850",
+          "integrity": "sha512-m+RT3Y+16iicX1OernIsELRF2lHmycvxEhnDrGKZUbjkeWBx6QkoRL0QiyBnGq1Q9EzplaY9UtdtRS8AuUEh5Q=="
+        },
+        {
+          "name": "@stacksjs/dns",
+          "version": "0.75.850",
+          "integrity": "sha512-OQ17gtRg0FI1Kk731T5xnue3v51fBeMU0TEZWruZGf8awBkU12i/L3tomty+uPjB8BwzENtqaBi/TG7t3H0CIA=="
+        },
+        {
+          "name": "@stacksjs/docs",
+          "version": "0.75.850",
+          "integrity": "sha512-J9FjMuXooGzK7XO8Ryhyg3Lx6fBesP74DFIG2BlmuOemUsaFApA1iryftqxMBiQKM0Nl3f4y86KspNCr+BaS8Q=="
+        },
+        {
+          "name": "@stacksjs/email",
+          "version": "0.75.850",
+          "integrity": "sha512-umfAt0pqbHt9Ivub9x34rBU0hqW66PaOW1LIYKU3SEgG7Lc6/S0+ez6D/lnRiBt8s4unUWJNQDiMIzgQC/QJZQ=="
+        },
+        {
+          "name": "@stacksjs/enums",
+          "version": "0.75.850",
+          "integrity": "sha512-0tueOXOUq3d6RuTX+gFBCh8oAaxIbNAnOXunLFJBGnnJTsfYAD6D5IernkjFheYtB6nl7oBmMmORB6O7lsElkg=="
+        },
+        {
+          "name": "@stacksjs/env",
+          "version": "0.75.850",
+          "integrity": "sha512-Ndvg2gkAdzwlqP9cxSITPAkgxNnErU7Y+z9dIK8tY/HbZd0WQu4a+hccj6eqELqGBWhJzzXn5+CaYPcGwiFv8Q=="
+        },
+        {
+          "name": "@stacksjs/error-handling",
+          "version": "0.75.850",
+          "integrity": "sha512-t2osSjy0iMZAHXtsXXuxl5pXpUn+aDHkVUCRhVj+DRZz5yIFcQRFcUoBpQQUykTnhi7aDO4lLUquYomRZdkluA=="
+        },
+        {
+          "name": "@stacksjs/events",
+          "version": "0.75.850",
+          "integrity": "sha512-/GEztbFDOEW/uhY+STaIEJbC4fK1+3CmnzEjBT0jS9Oo2CPhkuosaCz4Y8DFbBZOMJ+5MLAEVD0bukthbGGGiQ=="
+        },
+        {
+          "name": "@stacksjs/faker",
+          "version": "0.75.850",
+          "integrity": "sha512-wAdmh5Z71QYBUxIdjmPbjzCAbBYnTKID0cqku+F7yX1djzuPn0ktnVqDI4kU5Tt4SmIV2cqOs3nASx4clmkogw=="
+        },
+        {
+          "name": "@stacksjs/feature-flags",
+          "version": "0.75.850",
+          "integrity": "sha512-rJ7iWqbhQzdRacoIszDL7SHBCcQJZqErphVOYSzDwKZI/wTVhEMsTSwHPOqeu5vay+vrMUMm7WHCV22L8I1+iQ=="
+        },
+        {
+          "name": "@stacksjs/features",
+          "version": "0.75.850",
+          "integrity": "sha512-hVFUieaQFwg7A2DrGtXCuNAGVV8lBPNfrANPlNTf4vmgiNrKEYktFIFOiUNlNbTZHKueCBCiP10oTFd+6eBXOA=="
+        },
+        {
+          "name": "@stacksjs/forms",
+          "version": "0.75.850",
+          "integrity": "sha512-VG7OvHwoxnXXm3UnmPpZmh9AidvEYRB2V4c9Vo+bJb1ZOuJwj6/I3ASmNKlll1FXGDbO7dW6OfH7B3dMCkjW0w=="
+        },
+        {
+          "name": "@stacksjs/git",
+          "version": "0.75.850",
+          "integrity": "sha512-8Lr9n1grmHQkGv4AEO9LmHnn6Ea6H4s2+QbblRX3Tib8HzHGwDLnXeaPLH+ZvSAfEHKwpgun1iTKfgTR0rMzSQ=="
+        },
+        {
+          "name": "@stacksjs/github",
+          "version": "0.75.850",
+          "integrity": "sha512-76MaXIquIhH+QBHQu1GzwA0jwzjTK5PHQkEPfIrNzT+ZeYIUCORSvCHdfUyYYDMTD3fxlFlohJbgxgYx/kgKVw=="
+        },
+        {
+          "name": "@stacksjs/health",
+          "version": "0.75.850",
+          "integrity": "sha512-6fm000PQ4gU1Q7yr5z+vhJ0H5cnah7CsuDt2i8YLT+VqlNyvZv0FDJZ1Aa3Em0B+DvR20gWShVcrZSif5tivxw=="
+        },
+        {
+          "name": "@stacksjs/hq",
+          "version": "0.75.850",
+          "integrity": "sha512-7xk+J5zTCAmKNxZUtJvmxqnq0cAOn8IFGhttPfLLMsojwbe9A49KAGrAV3MYvgBEZ+cKeTIaKgMhxMdSbRASgg=="
+        },
+        {
+          "name": "@stacksjs/http",
+          "version": "0.75.850",
+          "integrity": "sha512-CCRE2XKPC5RT0/2znU7+U6PKGIddLnxnXYG6evsBt+CfEZV0JrpGkQPp4/D51tksip21NMPqLXXZePpFoHkb7w=="
+        },
+        {
+          "name": "@stacksjs/i18n",
+          "version": "0.75.850",
+          "integrity": "sha512-eNdY5J6V+tGrkR+1UsOLxn9apz3NX57VbvjuI/lEw1mQN19ASKbjwnkJP9lJDNLNds4uWiOco1/chF/lqF2ksA=="
+        },
+        {
+          "name": "@stacksjs/image",
+          "version": "0.75.850",
+          "integrity": "sha512-lIfaJTyB5AB/2tfND257TY19C6T4UaMs3imFR6JeZiESyV5dD5xIFt6qrsJnSODQClzUXizcS/GdQaAMnLB11Q=="
+        },
+        {
+          "name": "@stacksjs/lint",
+          "version": "0.75.850",
+          "integrity": "sha512-b4LVMWYARxs5nmB0oeaDlzyGDRwurXXR7I4n1KK5r7L+8FjgfuJhBRq/p7YJ9yFd3oBrOdWaR3/UfSFBrRr3wg=="
+        },
+        {
+          "name": "@stacksjs/logging",
+          "version": "0.75.850",
+          "integrity": "sha512-Q3Nn6lgHID0GOxBFkWZ2W6PKLvai9gUBqer4rJAewgPT8EbU7iUJQff5APaAKGqrc/ZsZT1aKgYuTGF+vj4aEQ=="
+        },
+        {
+          "name": "@stacksjs/malware",
+          "version": "0.75.850",
+          "integrity": "sha512-/8uI+knpu+9Q/DE+DN++6miBAbvGHNT3knhEfT6e8GGITKofxcxx/kz2flL8TWRabDrGAkyvKhQ4/BFiQo+RJg=="
+        },
+        {
+          "name": "@stacksjs/maps",
+          "version": "0.75.850",
+          "integrity": "sha512-j5ZsoWSu2EJwqNuU+/7z+dPZu1n7TAQuTpO7qt9UJfRDnouYBWIwgvX6cKxbuRtsWBzquPj8tN5JhMYRSWQnyQ=="
+        },
+        {
+          "name": "@stacksjs/mobile",
+          "version": "0.75.850",
+          "integrity": "sha512-vgUZfNtAkigtZlfXu0OOLMq4KlaO1q5ZGl+TZ0DsFboNGozHZH2clUELiY1XxGDRPKSqm/RQneYL7q3FeCYVXw=="
+        },
+        {
+          "name": "@stacksjs/model-meta",
+          "version": "0.75.850",
+          "integrity": "sha512-i/Av7WKt2NIzGneNHAnVVlP9vHFDYNbAGpA8HHFabCSK1wm4gdYM3i1RPL+XWqI+R6bh5e/suQU/8mkzL9/GZg=="
+        },
+        {
+          "name": "@stacksjs/newsletter",
+          "version": "0.75.850",
+          "integrity": "sha512-oyr3/bDQrONUPoKmG3piIVsYQc1qiPVoPHfQb9J3cqUg0pxrumBUHk9/BzeEYsD+wCq2pIZEzuq31P3orOEW9w=="
+        },
+        {
+          "name": "@stacksjs/notifications",
+          "version": "0.75.850",
+          "integrity": "sha512-aQdsLYtExgh0hJ6gppdW8S7S6mro3gbHrJcBkXirfkzk4qY5B8Qj9kd1D8mejLCH6RDFQeWnyMGUJnu2JomV7A=="
+        },
+        {
+          "name": "@stacksjs/objects",
+          "version": "0.75.850",
+          "integrity": "sha512-1Z5alcuLSQ5YMbB92Ml44CCbiiG4ldp1Wiu4hM1xRh/Zohr0++pNH9EfygwnSwARQ+qomtAmVcWAecXHelamPw=="
+        },
+        {
+          "name": "@stacksjs/orm",
+          "version": "0.75.850",
+          "integrity": "sha512-ZdZvDjht+kbs/0CZCaLVXRlzwFt2cQolgwUIss/vrRLJuf7REk/NegludwiueaBNN3gLPM//OhpbfbYfNS7eGQ=="
+        },
+        {
+          "name": "@stacksjs/pagination",
+          "version": "0.75.850",
+          "integrity": "sha512-WW24suPEu34k5JR80eJwQrWDBa9lGhdvnveuazOtxe9iZ5aWnkL0jkzzYuVWzixTrXWv7G2mt6XVZXmKc9eKvQ=="
+        },
+        {
+          "name": "@stacksjs/path",
+          "version": "0.75.850",
+          "integrity": "sha512-BVSFXGtyjJxGuLe5Nq/6sPP67lGqV5PenigUMhqb6DIUfimkPP60H1+GAU3ZWlWIZ5LRA+1atCkXaQdB/Wq7YA=="
+        },
+        {
+          "name": "@stacksjs/payments",
+          "version": "0.75.850",
+          "integrity": "sha512-t5d/d79K3xNPFzLPWtdZMU2bcYnUPbh8jNFwsyy3BHeP7eC+8P+R4LdYxMGvNzsjsZ/pgCtWsv7On8xR3bYCqQ=="
+        },
+        {
+          "name": "@stacksjs/push",
+          "version": "0.75.850",
+          "integrity": "sha512-5/bQ5BSFUTuV5CFs5JHCZrUDjipIDTtQNlTeL+aF80Qbe5AIVBtNvX1sCiUgjf7BdYpUJjb+V1OdR126lVpiTw=="
+        },
+        {
+          "name": "@stacksjs/query-builder",
+          "version": "0.75.850",
+          "integrity": "sha512-MUYfLbqkKSuqwcCgaiBfixmmBFOaRo3xcUENXCzb3TFCXBqlVpMpEpeAMsvDeHFiCBiWbxlA199XahBnZAoR6w=="
+        },
+        {
+          "name": "@stacksjs/queue",
+          "version": "0.75.850",
+          "integrity": "sha512-aB+Wg72ntsng5E0012MZ+dU/vgXQZ59/ve57rizrooha64RgBJH6wFD0l87M5+bCCIuMBYLsVMJ3zpzRiEcivA=="
+        },
+        {
+          "name": "@stacksjs/realtime",
+          "version": "0.75.850",
+          "integrity": "sha512-keVrrwpJbawslz9WUXLx9QgWghk8GV4x7UX8/uRDDsAKykUtyMbmIbXny+A0JWvRqeD/DSxpsXQwJbftXhTrug=="
+        },
+        {
+          "name": "@stacksjs/registry",
+          "version": "0.75.850",
+          "integrity": "sha512-JfZQZcd2bdEUUlc5GAYGsNZT3SRV1mtXsrQt2gviylX1jp4MCclLkSK0NxclyGx+ZPHCfy47POGYT52hBu2rKw=="
+        },
+        {
+          "name": "@stacksjs/repl",
+          "version": "0.75.850",
+          "integrity": "sha512-aIB1Ca04/mgekcp6i7krvAEdLxxxKfg5ZGPvRRB0sbvlQvwG6ISnBDT0Cf9TweQmXW0yuLKzDqpb6DGlIcUqAw=="
+        },
+        {
+          "name": "@stacksjs/router",
+          "version": "0.75.850",
+          "integrity": "sha512-ChhMhBoqnRSdBdfx3XnkmiOnCzgMujHfGYXfNnqrDgNobUOkRxFKrCQKKW6b8ZIw8KoHF6HZDWNmuSLQNnLv5g=="
+        },
+        {
+          "name": "@stacksjs/scheduler",
+          "version": "0.75.850",
+          "integrity": "sha512-7aeKkEeoWbUkDDKUjH1OWG3n8Dzw2zxwKTwGUvcMGcziyRknXgXoq9odbSipwYrJJ9kB/7kYi20Fs36tnRdj4A=="
+        },
+        {
+          "name": "@stacksjs/search-engine",
+          "version": "0.75.850",
+          "integrity": "sha512-7Z2fU/gPECLDOeW/KFqvdUNrXGX8JX0XIKcY4MqlrnHlKRFMFjSJ8NcuILGEyYYoqoF7EitnTsdWeS3tcYL3wg=="
+        },
+        {
+          "name": "@stacksjs/security",
+          "version": "0.75.850",
+          "integrity": "sha512-PeN6Po5k+POBXmlCXN6RuR0NsCn9fvqgXcYZ2f4zwY05P9MnNlF9e5RebM9Aw1N7gm2QeTNoGGWrbe8d9J2lNw=="
+        },
+        {
+          "name": "@stacksjs/server",
+          "version": "0.75.850",
+          "integrity": "sha512-qu1DyepxHxj3Zy69DvSYEkvQlr1H/vTkFO+NFlNXXEZO7xiVZYkPqPxk2qEilbw4r7jnqIwNtLle9kSEMeUkFw=="
+        },
+        {
+          "name": "@stacksjs/shell",
+          "version": "0.75.850",
+          "integrity": "sha512-UUAfwQe8L6MXJ2zabSyYoIEtokdCfPYeth2RtsiAJaAKuZBZ69+XapKNtH58riMMGadTuB8qPglwCjWulMs9eQ=="
+        },
+        {
+          "name": "@stacksjs/sites",
+          "version": "0.75.850",
+          "integrity": "sha512-Eo5l4Jvy2e24mfrIzu43zEhNw4ZZd2HHUafv/17UyTp+/sD5ptlKX8+0Jv8V+ieu0Fb4sJKXj0Mmep/gpT3iCA=="
+        },
+        {
+          "name": "@stacksjs/skills",
+          "version": "0.75.850",
+          "integrity": "sha512-U56JunZhcjOj9N0b2qV5ehEZl6bYtWp0uOzZBeM3ZhGwT/f1G1o0eIqpQBO5bf64qYgeYCYK5v+wA1ImuW3VCQ=="
+        },
+        {
+          "name": "@stacksjs/slug",
+          "version": "0.75.850",
+          "integrity": "sha512-D8lO21CbvWOy0fzDsV2vpx71ElSGpCC/Man2RTFSz7NGihrqbHdDDbLxWkd4IQh7ZyqBL4SjVRobM+n0M8N5tA=="
+        },
+        {
+          "name": "@stacksjs/sms",
+          "version": "0.75.850",
+          "integrity": "sha512-hR0yi2wpizu8x+sKLnetqzZod0fbkfwjzO0YeeUgcy+fsRGYZ1fyWiGb93aZEVGIOeX/XDuxJXLb6A5QgzNXDg=="
+        },
+        {
+          "name": "@stacksjs/socials",
+          "version": "0.75.850",
+          "integrity": "sha512-/QPfZNeVaFliyl1UNgKuChER+IPPrygCNP/TUJFGAUDAglSBAHEwwt9vVQTXnwIffGalU6lPhOchfi2j2iRqrw=="
+        },
+        {
+          "name": "@stacksjs/storage",
+          "version": "0.75.850",
+          "integrity": "sha512-GcKHRMkRgIBrjV+VoXYxzwkRgIoJQ0hl3h5p+sby0AHkUVZy6IKXM+lsII5xOm1mb8e9XI13El/EQYReKLdIxQ=="
+        },
+        {
+          "name": "@stacksjs/strings",
+          "version": "0.75.850",
+          "integrity": "sha512-3MqUmtbk3WwMJZz5I0rifX5hA8m6KzzoagbEfAWoCWOjWH+ruC9TRVZcYmJcgKRvRyxlAxUrROhL1H52IHKhRw=="
+        },
+        {
+          "name": "@stacksjs/support",
+          "version": "0.75.850",
+          "integrity": "sha512-D+mDqA/c5NDj1Vcf/C/FLBzExW1ahMIUv3becuVfTE10UYjVc981szCKnaN0J9ZhnvxZTlywh9YIrW7/1is50Q=="
+        },
+        {
+          "name": "@stacksjs/telephony",
+          "version": "0.75.850",
+          "integrity": "sha512-Euhl2/9LLDCTuH0bIuNb7TXn2IjjiqH81WXIAuUOgjyQT3aLzDZ8J9GVhYHAcRKt4cvny7mrTTgFgR1jofXLig=="
+        },
+        {
+          "name": "@stacksjs/testing",
+          "version": "0.75.850",
+          "integrity": "sha512-UocKvpziR1ZtqSigVlC9fNl0edLtZXye/XKEdH9U/M+Yzpf9sdHq3WJAXkKvRJMyvK0wOkxkbKvjanlqxEhLxQ=="
+        },
+        {
+          "name": "@stacksjs/tinker",
+          "version": "0.75.850",
+          "integrity": "sha512-Q+gtKPhDoTFL0s5cwtgv6wAT+bbjcdl0vY0D00QBwzSBgP0uQCjhvb25fMtDEKxrVzfBBY6FRFqfhtC+6GGmUQ=="
+        },
+        {
+          "name": "@stacksjs/tunnel",
+          "version": "0.75.850",
+          "integrity": "sha512-JIjE61RDmgCHkzS3KgUg1lq/crCE3YpeIzPkRwHkGKX9T4NXA8AwGVz4CY/FJNw/eNtdkEINy3Y0NGNjDFUpHQ=="
+        },
+        {
+          "name": "@stacksjs/types",
+          "version": "0.75.850",
+          "integrity": "sha512-OhrCZmai6N4FfFRzfYZJ4KMRtji12EaqfAzyfCFoRJjbIFaN0JCziHy8rIuCzThi8lT69l6xzPpgRlB1JAbMww=="
+        },
+        {
+          "name": "@stacksjs/ui",
+          "version": "0.75.850",
+          "integrity": "sha512-pnEGEZ/kn//1J9uKUNWtmRXx6YiV9AScwbgaSlrX+WnlL72sSsgKegmoZe+PrnGF4hMF56G6aaj0JscinZ/eUQ=="
+        },
+        {
+          "name": "@stacksjs/utils",
+          "version": "0.75.850",
+          "integrity": "sha512-tBcbGZb+tJFXCvA6wF5cdabO1KdDkztYjpWr0nArKy1YTMLBqAXRq4D8GdjBkxJZrYM428KlD0AjZw9bUKjs2w=="
+        },
+        {
+          "name": "@stacksjs/validation",
+          "version": "0.75.850",
+          "integrity": "sha512-SkCEkCcYH0TAu0R5/LEPfBfQhSp3gVFfCx1TQA7YB43V2076VtvChnOGlhCGpjswsjkl3V9dAmFMGGIW0vzl1g=="
+        },
+        {
+          "name": "@stacksjs/video",
+          "version": "0.75.850",
+          "integrity": "sha512-bwGwhXX3Lefw/D0T31iOCCK97r5CYgj0gfXldJWbxXg2wZZfVDc93oYMLdmLDcyuW7l6wCykppKjbZRDwmvy1w=="
+        },
+        {
+          "name": "@stacksjs/waf",
+          "version": "0.75.850",
+          "integrity": "sha512-PS9tKcynSgR7DQU5meeqzEBU6KcREUSU092dSs+SRuViHuN9FNAFKslhbx8ibsKMaqt/BYQmeRv3G93QRSvgTw=="
+        },
+        {
+          "name": "@stacksjs/whois",
+          "version": "0.75.850",
+          "integrity": "sha512-2m7It7N8tcm6O5waqMzfCJfanfm68CbfsgU6r8pAH5xIwktIZX4JIu66g5n+KL7fHcqfHboRSzgUhvGY7ka0xw=="
+        },
+        {
+          "name": "stacks",
+          "version": "0.75.850",
+          "integrity": "sha512-hq1tScl35U6xrtnRSBXoK2RDtOMYwqrKzkW8iIzekf58Dz11onPbxnfnfMFNbd89dw0PUGFkZD6Y4DFzbqx+Jg=="
+        }
+      ]
+    },
+    {
+      "repository": "pantry-pm/pantry",
+      "commit": "b6c0496a304b5adadcefe6b1244b2b66e65af9ee",
+      "tag": "v0.11.231",
+      "gates": [
+        {
+          "runId": 45651814219,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "action-redis-service",
+            "test",
+            "lint",
+            "sdk-consumers",
+            "windows-source-build",
+            "action-native-tools",
+            "zig-tests",
+            "windows-git",
+            "source-cli-integrations",
+            "native-browser",
+            "Explicit native toolchain pins (ubuntu-latest)",
+            "typecheck",
+            "Package runtime environments (Linux arm64)",
+            "Explicit native toolchain pins (macos-latest)",
+            "action-native-services (26.7.0)",
+            "action-native-services (8.4.11)",
+            "windows-native-runtime",
+            "native-publication",
+            "continuous-release"
+          ]
+        },
+        {
+          "runId": 45651815050,
+          "workflow": ".github/workflows/deploy-registry.yml",
+          "requiredJobs": [
+            "verify / Registry checks (Bun 1.4.4)",
+            "verify / Registry checks (Bun 1.4.3)",
+            "source-ci / verify exact full source CI",
+            "hetzner",
+            "discord-notification"
+          ]
+        },
+        {
+          "runId": 45651814533,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "source-ci / verify exact full source CI",
+            "pantry",
+            "npm",
+            "discord-notification"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "ts-pantry",
+          "version": "0.11.231",
+          "integrity": "sha512-nN2FsMW6svdfCYYVsFUhUTOj2xBm+oCvqyEJSZ2trx183pi9+z3bFaZQOVqvL5VSYz6y/VraQjMkJvY1WCWhUA=="
+        }
+      ]
+    },
+    {
+      "repository": "pickier/pickier",
+      "commit": "aa730d3c41ba1b861325ba96298f1ddc7b1dd55a",
+      "tag": "v0.1.81",
+      "gates": [
+        {
+          "runId": 40933444925,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "npm"
+          ]
+        },
+        {
+          "runId": 40933443338,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "test",
+            "native",
+            "typecheck",
+            "lint"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "pickier",
+          "version": "0.1.81",
+          "integrity": "sha512-tX3Uig7nv7GlUrS4woJ17aZlTCQZcxsqusz1YW2NGZJHo9pB5JtqZByEvDXfxyYqNROeFN86U092OFxfhsdHhA=="
+        }
+      ]
+    },
+    {
+      "repository": "stacksjs/stx",
+      "commit": "dbc8b4334692d41be878aaa1e6140e8bec07fef4",
+      "tag": "v0.2.1038",
+      "gates": [
+        {
+          "runId": 49432446129,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "typecheck",
+            "windows-client-bundling",
+            "lint",
+            "native-signing",
+            "test",
+            "publish-commit"
+          ]
+        },
+        {
+          "runId": 49432447369,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "Verify the exact release source",
+            "Verify native signing on macOS 15",
+            "npm",
+            "icons"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "@stacksjs/desktop",
+          "version": "0.2.1038",
+          "integrity": "sha512-DIUenuxUfqP8Dmc0PWOLVGAZHV5oC/PMEO2mXsLMXiUFYvhmGf6aGmCebfDVpYA9kFOtS9Egkjl1qNd+VyPbBw=="
+        },
+        {
+          "name": "@stacksjs/sanitizer",
+          "version": "0.2.1038",
+          "integrity": "sha512-AtRd/JNsMr7ACfrxBc6cVIog4P7S3bsKN63pNwqu924LqmClt+sMF7TKlTeyseblCGRw9P6NwnXrChZkIE1PFg=="
+        },
+        {
+          "name": "stx-router",
+          "version": "0.2.1038",
+          "integrity": "sha512-WdrRTWlHU5MjK5u42WE25ofd8YVkX/aeCvV/DINHStIw9l4S6lHdSAA59rPReoQd3XTyOJANQvfJRKvVlG6KEA=="
+        },
+        {
+          "name": "bun-plugin-stx",
+          "version": "0.2.1038",
+          "integrity": "sha512-Qgnc7SUIMhXNZ7N0CaNnQVRbGsB+qmaFqBo0rcoS+JTcCIVKnNA59pGWmeb01eeVHTj+pLOx2wJPH/ncdmbz5A=="
+        },
+        {
+          "name": "@stacksjs/stx",
+          "version": "0.2.1038",
+          "integrity": "sha512-ezttJVvhCK56VAaxaW1SzWXjiPD1GlmFZoSzvR2Q6JwQELg1LpXlPjvdasAET1PWnomqgwAdpRR/o8RPUzuvcg=="
+        },
+        {
+          "name": "@stacksjs/components",
+          "version": "0.2.1038",
+          "integrity": "sha512-qrnpjN6QmKYBwzFujAXwrOi5nf4nLH//RXcjTh8ZWpUYnUwVMw9gmBKfWTZy+72/b1jMDtNnyaom4scNld9mtg=="
+        }
+      ]
+    },
+    {
+      "repository": "craft-native/craft",
+      "commit": "a096e9aeaef738035f183a283be30f61f760c024",
+      "tag": "v0.0.594",
+      "gates": [
+        {
+          "runId": 49004085394,
+          "workflow": ".github/workflows/ci.yml",
+          "requiredJobs": [
+            "Android SDK emulator",
+            "ios-native-templates",
+            "TypeScript SDK (macOS)",
+            "android-builder",
+            "browser-checkpoints (chromium)",
+            "lint",
+            "Vulkan SDK ABI (macos-latest)",
+            "AppKit compiler compatibility (Xcode 16.4)",
+            "integration",
+            "browser-checkpoints (firefox)",
+            "Vulkan SDK ABI (ubuntu-latest)",
+            "windows-multi-window",
+            "browser-checkpoints (webkit)",
+            "ts-maps",
+            "typescript-sdk",
+            "ios-builder",
+            "windows-native-vulkan",
+            "zig-core (macos-latest)",
+            "create-craft",
+            "zig-core (ubuntu-latest)",
+            "Vulkan SDK ABI (windows-latest)",
+            "publish-commit"
+          ]
+        },
+        {
+          "runId": 49004085814,
+          "workflow": ".github/workflows/release.yml",
+          "requiredJobs": [
+            "accept exact native runtimes",
+            "accept exact release source",
+            "validate release identity",
+            "release-sbom / vulnerability-scan",
+            "release-sbom / generate",
+            "verify downloaded windows-x64",
+            "pantry (darwin-arm64)",
+            "attach and verify release SBOMs",
+            "verify and stage npm packages",
+            "verify downloaded darwin-arm64",
+            "pantry (linux-x86-64)",
+            "verify downloaded linux-x64",
+            "verify release assets",
+            "verify downloaded darwin-x64",
+            "publish complete verified release",
+            "npm",
+            "publish verified Zig package to pantry",
+            "notify registry and channel after publication"
+          ]
+        },
+        {
+          "runId": 49004085391,
+          "workflow": ".github/workflows/mobile-e2e.yml",
+          "requiredJobs": [
+            "iOS native UI (navigation-ui-controls-2)",
+            "android-navigation (35)",
+            "iOS native UI (navigation-ui-core-2)",
+            "media-cache / android",
+            "media-cache / sdk",
+            "android-navigation (34)",
+            "iOS native UI (navigation-ui-controls-1)",
+            "iOS native UI (uikit)",
+            "iOS native Metal surface",
+            "media-cache / ios",
+            "Android native Vulkan surface",
+            "iOS Zig runtime slice",
+            "iOS hybrid navigation",
+            "Android emulator",
+            "Harness unit tests",
+            "iOS native UI (navigation-unit)",
+            "iOS simulator",
+            "iOS native UI (navigation-ui-core-1)",
+            "Android checkpoint process interruption",
+            "Mobile E2E summary"
+          ]
+        }
+      ],
+      "packages": [
+        {
+          "name": "craft-native",
+          "version": "0.0.594",
+          "integrity": "sha512-ac1D413KIIItEx+p2n8o9dUWhuVDtja2Iqd8IbxyPXvaBJIzWqlyq9zUCSQ6Qxg+4RlKuBIqKRSGbQNZEIxNMQ=="
+        }
+      ]
+    }
+  ],
+  "checks": [
+    "typecheck",
+    "lint",
+    "test",
+    "assets:verify",
+    "fidelity:check",
+    "roadmap:check",
+    "test:browser"
+  ]
+}
