@@ -222,7 +222,7 @@ onDestroy(() => game?.dispose())
             <div class="flex items-center justify-between section-heading"><h2>{{ LABELS[menu().sub] }} buildings</h2><button type="button" class="text-button" @click="inspect()">Inspect</button></div>
             <div class="building-catalog">
               <button :for="item in options()" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :title="item.description" @click="choose(item.id)">
-                <img class="building-symbol" :src="item.image" width="42" height="42" alt=""><strong>{{ item.name }}</strong><small>{{ item.cost }}</small>
+                <img :if="item.image" class="building-symbol" :src="item.image" width="42" height="42" alt=""><strong>{{ item.name }}</strong><small>{{ item.cost }}</small>
               </button>
             </div>
           </div>

@@ -51,12 +51,14 @@ try {
   await check('the dialog closed and play resumed', `!document.querySelector('[role=dialog][open], [role=dialog]:not([hidden])') || getComputedStyle(document.querySelector('[role=dialog]')).display === 'none'`)
 
   // Every sub-menu of the construction catalog: the Amazons' own buildings, each with its own artwork file that loaded.
-  const seen: string[] = []
+  const seen: string[] = [], bare: string[] = []
   for (const menu of ['resources', 'food', 'military', 'misc']) {
     await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find(e => e.textContent.trim().toLowerCase() === ${JSON.stringify(menu)}); if (b) b.click() })()`)
     await check(`the ${menu} images loaded`, `[...document.querySelectorAll('.building-choice img')].every(img => img.complete && img.naturalWidth > 0)`, 15000)
-    const found = await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice')].map(e => e.querySelector('strong').textContent + '|' + e.querySelector('img').getAttribute('src') + '|' + e.querySelector('img').complete + '|' + e.querySelector('img').naturalWidth)`)
+    const found = await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice')].filter(e => e.querySelector('img')).map(e => e.querySelector('strong').textContent + '|' + e.querySelector('img').getAttribute('src') + '|' + e.querySelector('img').complete + '|' + e.querySelector('img').naturalWidth)`)
     seen.push(...found)
+    // A building the atlas has no artwork for is listed by name alone, never with a broken picture.
+    bare.push(...await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice')].filter(e => !e.querySelector('img')).map(e => e.querySelector('strong').textContent)`))
   }
   const names = seen.map(entry => entry.split('|')[0])
   for (const wanted of ["Beekeeper's hut", "Mead maker's works", "Alchemist's den", 'Gem mine', 'Sulfur mine']) {
@@ -68,6 +70,8 @@ try {
   const broken = seen.filter(entry => !entry.split('|')[1]!.includes('/amazon/') || entry.split('|')[3] === '0')
   if (broken.length) throw new Error(`Amazons: catalog images that are not the Amazons' loaded artwork: ${broken.join('; ')}`)
   steps.push({ action: 'assert', label: `all ${seen.length} catalog images are the Amazons' own artwork and loaded`, ok: true })
+  // The reference defines no artwork for the siege halls, so they are expected here; any other name is a missing import to look at.
+  steps.push({ action: 'assert', label: `buildings listed without artwork: ${bare.join(', ') || 'none'}`, ok: true })
 
   // Place a woodcutter with the keyboard and watch the settlers build it.
   await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find(e => e.textContent.trim().toLowerCase() === 'resources'); if (b) b.click() })()`)

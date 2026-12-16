@@ -13,7 +13,7 @@ import type { EconomicAI } from './engine'
 import { AMAZON_ENGINEERING, createSession, DEFAULT_START, economicAI, findBuildingSite, findStart, generateMap, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, SaveError, statistics, stepAI, surveyedMineForecast, worldFromOriginal } from './engine'
 import { loadOriginalMap } from './maps'
 import { createRenderer } from './renderer'
-import { scene } from './scene'
+import { buildingArt, scene } from './scene'
 import type { MinimapOptions } from './minimap'
 import { alertTarget, fromMinimap, minimapPixels, minimapSize, toMinimap } from './minimap'
 import { BUILDING_MENU } from './menus'
@@ -31,13 +31,14 @@ const PROTOTYPE_KEY = 'campaign'
 const MAP_SIZE = 96
 
 /** Building catalog for the control center, grouped as the manual groups the build menu. */
-export function catalogFor(profile: RulesProfile, civilization = 'roman') {
+export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt?: (sprite: string) => boolean) {
   return profile.buildings.filter(b => b.id !== 'castle').map(b => ({
     id: b.id, name: b.name, category: b.category, menu: BUILDING_MENU[b.id] ?? 'misc',
     cost: Object.entries(b.cost).map(([good, n]) => `${n} ${good}`).join(' + '),
     description: describe(b.id, profile),
     // The construction catalog shows the same original artwork as the map; a civilization's own is filed under its name.
-    image: `/assets/settlers-original/${civilization === 'roman' ? '' : `${civilization}/`}${b.id}.png`,
+    // Once the atlas is loaded, a building it has no artwork for is listed without a picture instead of a broken one.
+    image: hasArt && !hasArt(buildingArt('building', civilization, b.id)) ? null : `/assets/settlers-original/${civilization === 'roman' ? '' : `${civilization}/`}${b.id}.png` as string | null,
   }))
 }
 export const catalog = catalogFor(rules)
@@ -82,9 +83,12 @@ const catalogs = new Map<string, ReturnType<typeof catalogFor>>()
 /** The building catalog for the rules a session plays, built once per profile and civilization. */
 function catalogOf(session: Session) {
   const civilization = session.state.players[0]?.civilization ?? 'roman', key = `${session.rules.id}@${session.rules.version}/${civilization}`
-  if (!catalogs.has(key)) catalogs.set(key, catalogFor(session.rules, civilization))
+  if (!catalogs.has(key)) catalogs.set(key, catalogFor(session.rules, civilization, importedArt ? sprite => importedArt!.has(sprite) : undefined))
   return catalogs.get(key)!
 }
+/** Sprite keys of the loaded atlas; null until it has loaded. */
+let importedArt: ReadonlySet<string> | null = null
+function artLoaded(keys: Iterable<string>): void { importedArt = new Set(keys); catalogs.clear() }
 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
@@ -374,7 +378,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (ready && assetsReady && message.startsWith('Preparing')) message = 'Choose a building, then click open ground inside your border.'
     emit()
   }
-  const assetsLoaded = loadOriginalAssets().then(atlas => { if (disposed) return false; renderer.setAssets(atlas); playerCatalog = atlas.playerSlots; assetsReady = true; drawOverview(); finishBoot(); return true }).catch(error => { if (!disposed) { assetsReady = false; console.warn('Game graphics failed to load.', error); failBoot('The game graphics could not be loaded. Check your connection and try again.') }; return false })
+  const assetsLoaded = loadOriginalAssets().then(atlas => { if (disposed) return false; renderer.setAssets(atlas); artLoaded(atlas.frames.keys()); playerCatalog = atlas.playerSlots; assetsReady = true; drawOverview(); finishBoot(); return true }).catch(error => { if (!disposed) { assetsReady = false; console.warn('Game graphics failed to load.', error); failBoot('The game graphics could not be loaded. Check your connection and try again.') }; return false })
 
   const send = (type: string, fields: Record<string, unknown>): string | null => {
     if (!session) return 'The settlement is not ready.'
