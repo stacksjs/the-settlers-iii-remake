@@ -432,6 +432,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     seq = nextSeq(me)
     computers = next.state.players.filter(p => p.controller === 'computer').map(p => ({ ai: economicAI(p.id, { military: RIVAL_MILITARY }), sequence: { next: nextSeq(p.id) } }))
     renderer.invalidate(); center(); cursor = castle()
+    if (sound) {
+      const civ = (next.state.players[me - 1]?.civilization ?? 'roman') as 'roman' | 'egyptian' | 'asian' | 'amazon'
+      audioScheduler.startMusic(civ, next.state.tick)
+    }
   }
   const finishBoot = (): void => {
     if (ready && assetsReady && message.startsWith('Preparing')) message = 'Choose a building, then click open ground inside your border.'
@@ -875,8 +879,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!platform || !ready || soundPending || disposed) return
       soundPending = true
       try {
-        if (sound) { await platform.call('Audio', 'stopAll', [], lifetime.signal); sound = false }
-        else { await platform.call('Audio', 'play', ['ambient', '/assets/settlers-original/birds.wav', { loop: true, volume: 0.12 }], lifetime.signal); sound = true }
+        if (sound) {
+          await platform.call('Audio', 'stopAll', [], lifetime.signal)
+          audioScheduler.setMuted(true)
+          sound = false
+        }
+        else {
+          await platform.call('Audio', 'play', ['ambient', '/assets/settlers-original/birds.wav', { loop: true, volume: 0.12 }], lifetime.signal)
+          audioScheduler.setMuted(false)
+          const civ = (session?.state.players[me - 1]?.civilization ?? 'roman') as 'roman' | 'egyptian' | 'asian' | 'amazon'
+          audioScheduler.startMusic(civ, session?.state.tick ?? 0)
+          audioScheduler.startAmbience('meadow', session?.state.tick ?? 0)
+          sound = true
+        }
         if (!disposed) emit()
       }
       catch { if (!disposed) report('Your browser could not enable audio. You can continue playing.') }

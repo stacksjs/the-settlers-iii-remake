@@ -1,3 +1,4 @@
+import type { Race } from './engine/faction-names'
 import type { AudioBackend, AudioCue, AudioPlaybackHandle } from './audio-scheduler'
 
 interface SynthSpec {
@@ -25,6 +26,18 @@ const SYNTH_CUES: Record<string, SynthSpec> = {
   'voice.under-attack': { freq: 440, endFreq: 311.13, type: 'sawtooth', duration: 0.25, gain: 0.22 },
 }
 
+/** Modal plucked-instrument background scales per civilization (Hz). */
+export const FACTION_SCALES: Record<Race, readonly number[]> = {
+  // Roman: warm pastoral D Dorian / Lydian lute motif
+  roman: [293.66, 329.63, 369.99, 440.0, 493.88, 440.0, 369.99, 329.63],
+  // Egyptian: Phrygian dominant desert oud motif
+  egyptian: [293.66, 311.13, 369.99, 392.0, 440.0, 466.16, 440.0, 369.99],
+  // Asian: Yo pentatonic koto/flute motif
+  asian: [293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0],
+  // Amazon: Aeolian forest harp motif
+  amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
+}
+
 const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.hammer': 'build',
   'sfx.building-complete': 'complete',
@@ -32,14 +45,23 @@ const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.ui-reject': 'reject',
 }
 
+function factionFromMusicCue(id: string): Race {
+  if (id.includes('egyptian')) return 'egyptian'
+  if (id.includes('asian')) return 'asian'
+  if (id.includes('amazon')) return 'amazon'
+  return 'roman'
+}
+
 /**
  * Browser Web Audio backend for AudioScheduler.
  * Prefers extracted original PCM WAV samples from `/assets/settlers-original/sounds.json` when present,
- * and falls back cleanly to gentle Web Audio acoustic cues for Gold events absent from the free demo.
+ * plays gentle modal procedural background music per civilization + filtered meadow breeze ambience,
+ * and falls back cleanly to acoustic SFX cues for Gold events absent from the free demo.
  */
 export function createWebAudioBackend(): AudioBackend {
   let context: AudioContext | null = null
   const buffers = new Map<string, AudioBuffer>()
+  const activeHandles = new Set<AudioPlaybackHandle>()
   let loading: Promise<void> | null = null
   let disposed = false
 
@@ -67,18 +89,113 @@ export function createWebAudioBackend(): AudioBackend {
     return context
   }
 
+  function startMusicLoop(ctx: AudioContext, cue: AudioCue, handle: AudioPlaybackHandle): void {
+    const scale = FACTION_SCALES[factionFromMusicCue(cue.id)]
+    let step = 0
+    const playNote = (): void => {
+      if (handle.stopped || handle.suspended || disposed || !context) return
+      const freq = scale[step % scale.length]!
+      const bass = step % 4 === 0 ? scale[0]! / 2 : 0
+      step++
+      const now = ctx.currentTime
+      const osc = ctx.createOscillator()
+      const gainNode = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(freq, now)
+      const peak = Math.max(0.002, cue.gain * 0.07)
+      gainNode.gain.setValueAtTime(0.0001, now)
+      gainNode.gain.linearRampToValueAtTime(peak, now + 0.04)
+      gainNode.gain.exponentialRampToValueAtTime(0.0001, now + 0.78)
+      osc.connect(gainNode)
+      gainNode.connect(ctx.destination)
+      osc.start(now)
+      osc.stop(now + 0.82)
+      if (bass > 0) {
+        const drone = ctx.createOscillator()
+        const droneGain = ctx.createGain()
+        drone.type = 'sine'
+        drone.frequency.setValueAtTime(bass, now)
+        droneGain.gain.setValueAtTime(0.0001, now)
+        droneGain.gain.linearRampToValueAtTime(peak * 0.6, now + 0.08)
+        droneGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.4)
+        drone.connect(droneGain)
+        droneGain.connect(ctx.destination)
+        drone.start(now)
+        drone.stop(now + 1.45)
+      }
+    }
+    playNote()
+    const timer = setInterval(playNote, 920)
+    handle.stop = () => {
+      if (handle.stopped) return
+      handle.stopped = true
+      clearInterval(timer)
+      activeHandles.delete(handle)
+    }
+  }
+
+  function startAmbienceLoop(ctx: AudioContext, cue: AudioCue, handle: AudioPlaybackHandle): void {
+    const length = Math.max(1, Math.floor(ctx.sampleRate * 2))
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1
+      last = (last + 0.04 * white) / 1.04
+      data[i] = last * 1.8
+    }
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+    src.loop = true
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'lowpass'
+    filter.frequency.value = 380
+    const gainNode = ctx.createGain()
+    const level = Math.max(0.001, cue.gain * 0.03)
+    gainNode.gain.value = level
+    src.connect(filter)
+    filter.connect(gainNode)
+    gainNode.connect(ctx.destination)
+    src.start()
+    handle.suspend = () => {
+      handle.suspended = true
+      gainNode.gain.value = 0
+    }
+    handle.resume = () => {
+      handle.suspended = false
+      if (!handle.stopped) gainNode.gain.value = level
+    }
+    handle.stop = () => {
+      if (handle.stopped) return
+      handle.stopped = true
+      try { src.stop() } catch { /* already stopped */ }
+      try { src.disconnect(); filter.disconnect(); gainNode.disconnect() } catch { /* already disconnected */ }
+      activeHandles.delete(handle)
+    }
+  }
+
   return {
     play(cue: AudioCue): AudioPlaybackHandle {
       const handle: AudioPlaybackHandle = {
         cue,
         stopped: false,
         suspended: false,
-        stop: () => { handle.stopped = true },
+        stop: () => { handle.stopped = true; activeHandles.delete(handle) },
         suspend: () => { handle.suspended = true; if (context && context.state === 'running') void context.suspend().catch(() => {}) },
         resume: () => { handle.suspended = false; if (context && context.state === 'suspended') void context.resume().catch(() => {}) },
       }
+      activeHandles.add(handle)
       const ctx = ensureContext()
-      if (!ctx || cue.channel === 'music' || cue.channel === 'ambience') return handle
+      if (!ctx) return handle
+
+      if (cue.channel === 'music') {
+        startMusicLoop(ctx, cue, handle)
+        return handle
+      }
+      if (cue.channel === 'ambience') {
+        startAmbienceLoop(ctx, cue, handle)
+        return handle
+      }
 
       const demoKey = DEMO_WAV_MAP[cue.id]
       const decoded = demoKey ? buffers.get(demoKey) : undefined
@@ -89,14 +206,14 @@ export function createWebAudioBackend(): AudioBackend {
         gainNode.gain.value = Math.max(0, Math.min(1, cue.gain * 0.5))
         src.connect(gainNode)
         gainNode.connect(ctx.destination)
-        src.onended = () => { handle.stopped = true }
-        handle.stop = () => { if (!handle.stopped) { handle.stopped = true; try { src.stop() } catch { /* already stopped */ } } }
+        src.onended = () => { handle.stopped = true; activeHandles.delete(handle) }
+        handle.stop = () => { if (!handle.stopped) { handle.stopped = true; activeHandles.delete(handle); try { src.stop() } catch { /* already stopped */ } } }
         src.start()
         return handle
       }
 
       const spec = SYNTH_CUES[cue.id]
-      if (!spec) { handle.stopped = true; return handle }
+      if (!spec) { handle.stopped = true; activeHandles.delete(handle); return handle }
       const now = ctx.currentTime
       const osc = ctx.createOscillator()
       const gainNode = ctx.createGain()
@@ -107,14 +224,16 @@ export function createWebAudioBackend(): AudioBackend {
       gainNode.gain.exponentialRampToValueAtTime(0.0001, now + spec.duration)
       osc.connect(gainNode)
       gainNode.connect(ctx.destination)
-      osc.onended = () => { handle.stopped = true }
-      handle.stop = () => { if (!handle.stopped) { handle.stopped = true; try { osc.stop() } catch { /* already stopped */ } } }
+      osc.onended = () => { handle.stopped = true; activeHandles.delete(handle) }
+      handle.stop = () => { if (!handle.stopped) { handle.stopped = true; activeHandles.delete(handle); try { osc.stop() } catch { /* already stopped */ } } }
       osc.start(now)
       osc.stop(now + spec.duration + 0.02)
       return handle
     },
     dispose() {
       disposed = true
+      for (const h of [...activeHandles]) h.stop()
+      activeHandles.clear()
       buffers.clear()
       if (context) { void context.close().catch(() => {}); context = null }
     },
