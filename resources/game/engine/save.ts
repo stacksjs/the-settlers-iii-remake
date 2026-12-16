@@ -464,6 +464,7 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   if (!rules) throw new SaveError('incompatible-rules', `This save uses rules ${String(envelope.rules?.id)} ${String(envelope.rules?.version)}, which this build does not provide.`)
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules)
+  check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
   if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
   return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest })
 }
