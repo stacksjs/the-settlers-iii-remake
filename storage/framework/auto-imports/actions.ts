@@ -6,13 +6,18 @@
 // would make every compilation that touches a name resolve every module.
 export const actions = {
   'Actions/Multiplayer/CreateRoomAction': '../../../app/Actions/Multiplayer/CreateRoomAction.ts',
+  'Actions/Multiplayer/DisconnectRoomAction': '../../../app/Actions/Multiplayer/DisconnectRoomAction.ts',
   'Actions/Multiplayer/JoinRoomAction': '../../../app/Actions/Multiplayer/JoinRoomAction.ts',
   'Actions/Multiplayer/LeaveRoomAction': '../../../app/Actions/Multiplayer/LeaveRoomAction.ts',
+  'Actions/Multiplayer/ReconnectRoomAction': '../../../app/Actions/Multiplayer/ReconnectRoomAction.ts',
+  'Actions/Multiplayer/RestoreRoomAction': '../../../app/Actions/Multiplayer/RestoreRoomAction.ts',
+  'Actions/Multiplayer/SaveRoomAction': '../../../app/Actions/Multiplayer/SaveRoomAction.ts',
   'Actions/Multiplayer/SendOrderAction': '../../../app/Actions/Multiplayer/SendOrderAction.ts',
   'Actions/Multiplayer/ShowRoomAction': '../../../app/Actions/Multiplayer/ShowRoomAction.ts',
   'Actions/Multiplayer/SnapshotAction': '../../../app/Actions/Multiplayer/SnapshotAction.ts',
   'Actions/Multiplayer/StartRoomAction': '../../../app/Actions/Multiplayer/StartRoomAction.ts',
   'Actions/Multiplayer/StreamRoomAction': '../../../app/Actions/Multiplayer/StreamRoomAction.ts',
+  'Actions/Multiplayer/ViewRoomAction': '../../../app/Actions/Multiplayer/ViewRoomAction.ts',
   'Actions/NotifyUser': '../../../app/Actions/NotifyUser.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',
   'Actions/AI/AskAction': '@stacksjs/defaults/app/Actions/AI/AskAction.ts',

@@ -11,10 +11,12 @@ const BASE = '/api/multiplayer/rooms'
 interface Snapshot { turn: number, tick: number, seed: number, envelope: unknown, you: number }
 export interface RoomInfo {
   code: string
-  status: 'lobby' | 'running' | 'over'
+  status: 'lobby' | 'running' | 'paused' | 'over'
   seed: number
   turn: number
-  seats: { name: string, player: number, host: boolean }[]
+  maxPlayers?: number
+  rules?: { id: string, version: string, digest: string }
+  seats: { name: string, player: number, host: boolean, civilization?: string, team?: number, connected?: boolean }[]
   outcome: Record<string, 'playing' | 'won' | 'lost'>
   you: number
 }
@@ -49,11 +51,16 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T
 }
 
-export const createMatch = (): Promise<RoomInfo> => call('POST', '')
-export const joinMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`)
+export const createMatch = (options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', '', options)
+export const joinMatch = (code: string, options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`, options)
 export const startMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/start`)
 export const leaveMatch = (code: string): Promise<{ left: boolean }> => call('POST', `/${encodeURIComponent(code)}/leave`)
 export const showMatch = (code: string): Promise<RoomInfo> => call('GET', `/${encodeURIComponent(code)}`)
+export const disconnectMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/disconnect`)
+export const reconnectMatch = (code: string, lastSeenTurn = -1): Promise<{ mode: 'turns' | 'snapshot', turns?: MatchTurn[], snapshot?: Snapshot, currentTurn?: number, status: RoomInfo['status'], you: number }> => call('POST', `/${encodeURIComponent(code)}/reconnect`, { lastSeenTurn })
+export const saveMatch = (code: string): Promise<unknown> => call('GET', `/${encodeURIComponent(code)}/save`)
+export const restoreMatch = (saveEnvelope: unknown): Promise<RoomInfo> => call('POST', '/restore', { save: saveEnvelope })
+export const fetchMatchView = (code: string): Promise<unknown> => call('GET', `/${encodeURIComponent(code)}/view`)
 
 /**
  * The lobby as a live view: every change to who is seated, and the host's start,
@@ -92,6 +99,8 @@ export function matchLink(code: string, player: number): MatchLink {
         endpoint: `${BASE}/${id}/stream`,
         onMessage: frame => {
           if (frame.event === 'turn') { if (deliver) deliver(frame.data as MatchTurn); else buffered.push(frame.data as MatchTurn) }
+          else if (frame.event === 'paused') onNotice('Match paused while a player reconnects.')
+          else if (frame.event === 'resumed') onNotice('All players reconnected. Match resumed.')
           else if (frame.event === 'error') onNotice(String((frame.data as { message?: string }).message ?? 'The match stopped.'))
           else if (frame.event === 'over') onNotice('The match is over.')
         },

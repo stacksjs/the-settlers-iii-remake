@@ -1,5 +1,5 @@
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
-import type { Turn } from './Room'
+import type { JoinOptions, NetworkSaveEnvelope, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Room, RoomError, TURN_TICKS } from './Room'
 
 /** Real time between turns: the turn's ticks at the rules' 20 ticks a second. */
@@ -26,13 +26,13 @@ export class Rooms {
 
   constructor(private readonly publish: (code: string, event: string, data: unknown) => void = defaultPublish) {}
 
-  create(host: { id: number, name: string }, seed?: number): Room {
+  create(host: { id: number, name: string }, seed?: number, options?: RoomOptions): Room {
     this.reap()
     if (this.rooms.size >= MAX_ROOMS) throw new RoomError('The server is full of matches. Try again shortly.', 503)
     for (const existing of this.rooms.values()) if (existing.status === 'lobby' && existing.host.userId === host.id) { this.drop(existing.code); break }
     let code = ''
     do { code = Array.from(crypto.getRandomValues(new Uint8Array(5)), byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('') } while (this.rooms.has(code))
-    const room = new Room(code, host, seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!)
+    const room = new Room(code, host, seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!, options)
     this.rooms.set(code, room)
     this.watch()
     return room
@@ -44,9 +44,9 @@ export class Rooms {
     return room
   }
 
-  join(code: string, user: { id: number, name: string }): Room {
+  join(code: string, user: { id: number, name: string }, options?: JoinOptions): Room {
     const room = this.get(code)
-    room.join(user)
+    room.join(user, options)
     this.publish(room.code, 'lobby', room.describe())
     return room
   }
@@ -67,8 +67,64 @@ export class Rooms {
     const room = this.get(code)
     room.start(userId)
     this.publish(room.code, 'start', room.describe())
-    this.timers.set(room.code, setInterval(() => this.tick(room), TURN_MS))
+    this.startClock(room)
     return room
+  }
+
+  /** Pauses an active match when a seated player disconnects or backgrounds the app. */
+  disconnect(code: string, userId: number): Room {
+    const room = this.get(code)
+    room.markDisconnected(userId)
+    this.stopClock(room.code)
+    this.publish(room.code, 'paused', room.describe())
+    return room
+  }
+
+  /** Reconnects a seated player, resuming the match clock when all seats are connected again. */
+  reconnect(code: string, userId: number, lastSeenTurn = -1): { payload: ReconnectPayload, room: Room } {
+    const room = this.get(code)
+    const wasPaused = room.status === 'paused'
+    const payload = room.reconnect(userId, lastSeenTurn)
+    if (wasPaused && room.status === 'running') {
+      this.startClock(room)
+      this.publish(room.code, 'resumed', room.describe())
+    }
+    return { payload, room }
+  }
+
+  /** Exports a verified authoritative network save for a seated player. */
+  networkSave(code: string, userId: number): NetworkSaveEnvelope {
+    const room = this.get(code)
+    if (!room.seatOf(userId)) throw new RoomError('You are not in this match.', 403)
+    return room.networkSave()
+  }
+
+  /** Restores a previously exported network save back into the live registry for a seated player. */
+  restoreMatch(user: { id: number, name: string }, rawSave: unknown): Room {
+    this.reap()
+    if (this.rooms.size >= MAX_ROOMS) throw new RoomError('The server is full of matches. Try again shortly.', 503)
+    const room = Room.fromNetworkSave(rawSave)
+    if (!room.seatOf(user.id)) {
+      room.close()
+      throw new RoomError('You are not seated in this saved match.', 403)
+    }
+    if (this.rooms.has(room.code)) this.drop(room.code)
+    this.rooms.set(room.code, room)
+    this.watch()
+    if (room.status === 'running') this.startClock(room)
+    this.publish(room.code, 'resumed', room.describe())
+    return room
+  }
+
+  private startClock(room: Room): void {
+    this.stopClock(room.code)
+    this.timers.set(room.code, setInterval(() => this.tick(room), TURN_MS))
+  }
+
+  private stopClock(code: string): void {
+    const timer = this.timers.get(code)
+    if (timer) clearInterval(timer)
+    this.timers.delete(code)
   }
 
   /** One turn of one match, published to its channel. A failing simulation ends the match instead of the process. */
