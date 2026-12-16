@@ -285,7 +285,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     const thief = s.thief
     check(thief === undefined ? s.profession !== rules.thieves?.profession : (s.profession === rules.thieves?.profession && isObject(thief) && int(thief.health, 1, rules.thieves.health) && Array.isArray(thief.uncovered) && thief.uncovered.length <= players.length && thief.uncovered.every(owner) && new Set(thief.uncovered).size === thief.uncovered.length && tile(thief.target) && tile(thief.home) && typeof thief.steal === 'boolean'), `settler ${s.id} thief state is invalid`)
     check(s.soldier?.treatment === undefined || (int(s.soldier.treatment, 1, e.nextId) && buildings.some(b => b.id === s.soldier!.treatment)), `settler ${s.id} treatment is invalid`)
-    check(s.effects === undefined || (Array.isArray(s.effects) && s.effects.length <= 8 && s.effects.every(e => isObject(e) && ['growth', 'fear'].includes(e.kind) && int(e.until, 0, 0xFFFFFFFF) && owner(e.caster))), `settler ${s.id} effects are invalid`)
+    check(s.effects === undefined || (Array.isArray(s.effects) && s.effects.length <= 8 && s.effects.every(e => isObject(e) && ['growth', 'fear', 'morale', 'shield', 'motivate', 'frozen', 'no-arrows'].includes(e.kind) && int(e.until, 0, 0xFFFFFFFF) && owner(e.caster))), `settler ${s.id} effects are invalid`)
     check(s.cast === undefined || (isObject(s.cast) && s.profession === rules.religion?.priest && !!rules.religion.interventions?.some(i => i.id === s.cast!.spell) && tile(s.cast.tile)), `settler ${s.id} intervention order is invalid`)
     if (s.holding) { const t = s.y * width + s.x; check(!standing.has(t), `two settlers rest on tile ${t}`); standing.add(t) }
   }
@@ -335,7 +335,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
   let eyes: Eye[] | undefined
   if (e.eyes !== undefined) {
     eyes = list<Eye>(e.eyes, 1000, 'eye')
-    check(eyes.every(eye => isObject(eye) && owner(eye.player) && tile(eye.tile) && int(eye.radius, 1, 64) && int(eye.until, 0, 0xFFFFFFFF)), 'eyes are invalid')
+    check(eyes.every(eye => isObject(eye) && owner(eye.player) && tile(eye.tile) && int(eye.radius, 1, 1024) && int(eye.until, 0, 0xFFFFFFFF)), 'eyes are invalid')
   }
   let mission: MissionState | null = null
   if (e.mission !== null) {

@@ -59,7 +59,11 @@ export interface BuildingRule {
  * effect says; from and to name goods or terrain it converts.
  */
 export interface InterventionRule {
-  id: 'magic-eye' | 'grassland-galore' | 'gorgeous-growth' | 'festering-fear' | 'heavenly-presents' | 'midas-touch' | 'vanishing-resources' | 'conversion'
+  id:
+    | 'magic-eye' | 'grassland-galore' | 'gorgeous-growth' | 'festering-fear' | 'heavenly-presents' | 'midas-touch' | 'vanishing-resources' | 'conversion'
+    | 'horus-heat' | 'siphon-swamp' | 'fish-to-meat' | 'forest-fire' | 'strengthen-soldiers' | 'banning-foes' | 'bowmen-to-bordermen'
+    | 'melting-snow' | 'stone-curse' | 'flood-of-fish' | 'stone-to-iron' | 'chih-yus-shield' | 'motivate-swordsmen' | 'rushed-reinforcements'
+    | 'disperse-fog' | 'forest-favor' | 'freeze-foes' | 'send-goods' | 'gold-to-stone' | 'call-goods' | 'destroy-arrows'
   name: string, manna: number, presence: boolean, radius: number
   limit?: number, seconds?: number, percent?: number, amount?: number, from?: string, to?: string
 }
@@ -240,8 +244,8 @@ export function validateRules(rules: RulesProfile): RulesProfile {
       for (const i of r.interventions) {
         for (const key of ['manna', 'radius'] as const) positive(i[key], `intervention ${i.id} ${key}`)
         for (const key of ['limit', 'seconds', 'percent', 'amount'] as const) if (i[key] !== undefined) positive(i[key], `intervention ${i.id} ${key}`)
-        if (i.id === 'midas-touch') { good(i.from ?? '', `intervention ${i.id}`); good(i.to ?? '', `intervention ${i.id}`) }
-        if (i.id === 'grassland-galore' && (!terrain.has(i.from ?? '') || !terrain.has(i.to ?? ''))) problems.push(`intervention ${i.id} converts unknown terrain`)
+        if (['midas-touch', 'fish-to-meat', 'stone-to-iron', 'gold-to-stone'].includes(i.id)) { good(i.from ?? '', `intervention ${i.id}`); good(i.to ?? '', `intervention ${i.id}`) }
+        if (['grassland-galore', 'horus-heat', 'siphon-swamp', 'melting-snow'].includes(i.id) && (!terrain.has(i.from ?? '') || !terrain.has(i.to ?? ''))) problems.push(`intervention ${i.id} converts unknown terrain`)
       }
     }
   }

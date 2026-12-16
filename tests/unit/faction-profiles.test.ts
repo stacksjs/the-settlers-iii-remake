@@ -13,12 +13,12 @@ import { conserved, run, site, until } from '../fixtures/engine'
 // unobserved (class U). These tests check that it is what the generator says it
 // is, that it differs from the Roman one where the Egyptians do, and that the
 // Egyptian economy really runs in the simulation.
-const frozen = JSON.parse(readFileSync(join(import.meta.dir, '../../resources/game/engine/profiles/egyptian-engineering-0.2.0.json'), 'utf8'))
+const frozen = JSON.parse(readFileSync(join(import.meta.dir, '../../resources/game/engine/profiles/egyptian-engineering-0.3.0.json'), 'utf8'))
 
 describe('the Egyptian engineering profile', () => {
   test('is exactly what the generator produces, and is published', () => {
     expect(frozen).toEqual(JSON.parse(JSON.stringify(egyptianProfile())))
-    expect(PUBLISHED_RULES.filter(rules => rules.id === 'egyptian-engineering').map(rules => rules.version)).toEqual(['0.1.0', '0.2.0'])
+    expect(PUBLISHED_RULES.filter(rules => rules.id === 'egyptian-engineering').map(rules => rules.version)).toEqual(['0.1.0', '0.2.0', '0.3.0'])
     expect(egyptian.fidelity).toBe('engineering')
     expect(rulesIdentity(egyptian).id).toBe('egyptian-engineering')
     expect(rulesIdentity(egyptian).digest).not.toBe(rulesIdentity(ROMAN_ENGINEERING).digest)
@@ -37,7 +37,7 @@ describe('the Egyptian engineering profile', () => {
     expect(egyptian.goods).not.toContain('wine')
     expect(egyptian.goods).toEqual(expect.arrayContaining(['keg', 'gems']))
     expect(egyptian.religion?.offering).toBe('keg')
-    expect(egyptian.religion?.interventions).toBeUndefined()
+    expect(egyptian.religion?.interventions?.length).toBe(8)
     expect(egyptian.buildings.find(b => b.id === 'small-temple')).toMatchObject({ name: 'Sphinx', inputs: { keg: 8 } })
     expect(egyptian.buildings.find(b => b.id === 'large-temple')?.name).toBe('Pyramid')
   })
@@ -117,24 +117,24 @@ describe('the Egyptian economy in the simulation', () => {
 })
 
 // The same checks, for the profiles whose differences are not the Egyptians'.
-const stored = (id: string): unknown => JSON.parse(readFileSync(join(import.meta.dir, `../../resources/game/engine/profiles/${id}-engineering-0.2.0.json`), 'utf8'))
+const stored = (id: string): unknown => JSON.parse(readFileSync(join(import.meta.dir, `../../resources/game/engine/profiles/${id}-engineering-0.3.0.json`), 'utf8'))
 const manualFor = (race: 'asian' | 'amazon') => MANUAL_CONSTRUCTION as unknown as { common: Record<string, Record<string, [number, number]>>, specific: Record<string, Record<string, [number, number]>> } & { race?: typeof race }
 
 describe.each([
-  ['asian', asian, asianProfile, { has: ['rice-farm', 'distillery', 'sulfur-mine'], goods: ['rice', 'liquor', 'sulfur'], offering: 'liquor', small: 'Small pagoda', large: 'Large pagoda' }],
+  ['asian', asian, asianProfile, { has: ['rice-farm', 'distillery', 'gunpowder-maker', 'sulfur-mine'], goods: ['rice', 'liquor', 'sulfur', 'gunpowder'], offering: 'liquor', small: 'Small pagoda', large: 'Large pagoda' }],
   ['amazon', amazon, amazonProfile, { has: ['beekeeper', 'mead-brewery', 'alchemist', 'gem-mine', 'sulfur-mine'], goods: ['honey', 'mead', 'sulfur', 'gems'], offering: 'mead', small: 'Small temple', large: 'Large temple' }],
 ] as const)('the %s engineering profile', (race, profile: RulesProfile, build, expected) => {
   test('is exactly what the generator produces, and is published beside its earlier version', () => {
     expect(stored(race)).toEqual(JSON.parse(JSON.stringify(build())))
-    expect(PUBLISHED_RULES.filter(rules => rules.id === `${race}-engineering`).map(rules => rules.version)).toEqual(['0.1.0', '0.2.0'])
+    expect(PUBLISHED_RULES.filter(rules => rules.id === `${race}-engineering`).map(rules => rules.version)).toEqual(['0.1.0', '0.2.0', '0.3.0'])
     expect(profile.fidelity).toBe('engineering')
     expect(rulesIdentity(profile).digest).not.toBe(rulesIdentity(ROMAN_ENGINEERING).digest)
   })
 
-  test('never qualifies a release and has no divine interventions yet', () => {
+  test('never qualifies a release and defines all eight divine interventions', () => {
     expect(qualificationGaps(profile).length).toBeGreaterThan(50)
     expect(Object.values(profile.evidence).some(item => item.class === 'O')).toBe(false)
-    expect(profile.religion?.interventions).toBeUndefined()
+    expect(profile.religion?.interventions?.length).toBe(8)
   })
 
   test('lacks wine and charcoal, and has its own buildings, goods and offering', () => {

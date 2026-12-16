@@ -61,7 +61,7 @@ export interface Religion {
   casts?: Record<string, number>
 }
 /** A timed effect an intervention left on a settler, cast by a player. */
-export interface Effect { kind: 'growth' | 'fear', until: number, caster: number }
+export interface Effect { kind: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', until: number, caster: number }
 /** Land a Magic Eye keeps visible to a player until a tick. */
 export interface Eye { player: number, tile: number, radius: number, until: number }
 

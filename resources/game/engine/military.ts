@@ -230,11 +230,17 @@ function strike(ctx: Context, attacker: Settler, target: Settler, from: number):
   const rule = soldierRule(ctx, attacker)!
   attacker.dir = facing(pointAt(ctx, from), target)
   // Damage is the rank's strength scaled by the player's fighting strength where the soldier stands, at least one point.
-  // Festering Fear halves the blows of an enemy fighting on the caster's land.
+  // Festering Fear halves the blows of an enemy fighting on the caster's land; Horus strengthens soldiers; Ch'ih-Yu motivates swordsmen.
+  const interventions = ctx.rules.religion?.interventions
   const fear = attacker.effects?.find(e => e.kind === 'fear' && e.until > ctx.state.tick && ctx.state.map.owner[from] === e.caster)
-  const percent = fear ? ctx.rules.religion?.interventions?.find(i => i.id === 'festering-fear')?.percent ?? 100 : 100
+  const morale = attacker.effects?.find(e => e.kind === 'morale' && e.until > ctx.state.tick)
+  const motivate = attacker.effects?.find(e => e.kind === 'motivate' && e.until > ctx.state.tick)
+  let percent = 100
+  if (fear) percent = Math.round(percent * (interventions?.find(i => i.id === 'festering-fear')?.percent ?? 50) / 100)
+  if (morale) percent = Math.round(percent * (interventions?.find(i => i.id === 'strengthen-soldiers')?.percent ?? 200) / 100)
+  if (motivate) percent = Math.round(percent * (interventions?.find(i => i.id === 'motivate-swordsmen')?.percent ?? 133) / 100)
   const damage = Math.max(1, Math.round(rule.strength[attacker.soldier!.rank - 1]! * strength(ctx, attacker.owner, tileOf(ctx, attacker)) * percent / 100000))
-  attacker.soldier!.cooldown = rule.attackTicks
+  attacker.soldier!.cooldown = motivate ? Math.max(1, Math.floor(rule.attackTicks / 2)) : rule.attackTicks
   if (!rule.ranged) { hurt(ctx, target, damage); return }
   const projectile: Projectile = { id: nextId(ctx), owner: attacker.owner, from, to: tileOf(ctx, target), target: target.id, damage, fired: ctx.state.tick, arrives: ctx.state.tick + 4 + distance(pointAt(ctx, from), target) * 2 }
   ;(ctx.state.projectiles ??= []).push(projectile)
@@ -243,7 +249,9 @@ function strike(ctx: Context, attacker: Settler, target: Settler, from: number):
 function hurt(ctx: Context, target: Settler, damage: number): void {
   const life = target.soldier ?? target.thief
   if (!life || !ctx.state.settlers.has(target.id)) return
-  life.health = Math.max(0, life.health - damage)
+  const shield = target.effects?.find(e => e.kind === 'shield' && e.until > ctx.state.tick)
+  const applied = shield ? Math.max(1, Math.round(damage * (ctx.rules.religion?.interventions?.find(i => i.id === 'chih-yus-shield')?.percent ?? 66) / 100)) : damage
+  life.health = Math.max(0, life.health - applied)
   if (life.health > 0) return
   // A fallen soldier leaves the world with the weapon, which was equipment rather than goods.
   // A fallen thief drops what he carried; it stays with his player.
@@ -267,14 +275,16 @@ function fly(ctx: Context): void {
 
 /** One decision for a soldier outside: fight what is in reach, close in on what is seen, then follow orders. */
 function act(ctx: Context, s: Settler): void {
+  if (s.effects?.some(e => e.kind === 'frozen' && e.until > ctx.state.tick)) return
   const soldier = s.soldier!, rule = soldierRule(ctx, s)!
   if (soldier.cooldown > 0 && --soldier.cooldown > 0) return
   if (s.action === 'working' && !s.program) s.action = 'idle'
   if (s.program && !['march', 'chase', 'settle'].includes(s.program.kind)) return
   // Marching soldiers only answer enemies within reach; others look as far as they search.
   const marching = s.program?.kind === 'march' && soldier.order >= 0
+  const disarmed = rule.ranged && s.effects?.some(e => e.kind === 'no-arrows' && e.until > ctx.state.tick)
   // A forced move ignores every enemy until it arrives (manual: "Ignoring the Opponent").
-  const target = soldier.forced && soldier.order >= 0 ? undefined : enemiesNear(ctx, s, s, marching ? rule.range[1] : military(ctx).searchRadius)[0]
+  const target = (soldier.forced && soldier.order >= 0) || disarmed ? undefined : enemiesNear(ctx, s, s, marching ? rule.range[1] : military(ctx).searchRadius)[0]
   if (s.action === 'walking') {
     // A step cannot be interrupted: stop on the tile being entered once the target is in reach from there,
     // or turn toward a newly seen enemy after this step.
@@ -397,7 +407,7 @@ function walls(ctx: Context): void {
     if (b.phase !== 'active' || !ruleOf(ctx, b).garrison) continue
     const door = doorOf(ctx, b)
     for (const archer of garrisonOf(ctx, b)) {
-      if (!ranged(ctx, archer)) continue
+      if (!ranged(ctx, archer) || archer.effects?.some(e => (e.kind === 'frozen' || e.kind === 'no-arrows') && e.until > ctx.state.tick)) continue
       if (archer.soldier!.cooldown > 0 && --archer.soldier!.cooldown > 0) continue
       const target = enemiesNear(ctx, archer, pointAt(ctx, door), military(ctx).towerRange)[0]
       if (target) strike(ctx, archer, target, door)

@@ -1,17 +1,18 @@
 import type { Context } from './context'
 import type { InterventionRule } from './rules'
 import type { Effect, Player, Settler } from './state'
-import { changed, emit, ledger, passable, pointAt, prune, record, tileOf } from './context'
+import { changed, emit, ledger, objectAt, occupy, passable, pointAt, prune, record, terrainAt, tileOf, vacate } from './context'
 import { terrainIs } from './landscapes'
 import { area, distance } from './geometry'
-import { dropToGround } from './logistics'
+import { dropToGround, groundStackAt } from './logistics'
 import { NO_ORDER } from './military'
+import { scheduleGrowth } from './production'
 import { randomInt } from './random'
 import { religionOf } from './religion'
-import { finishers, halt, start } from './settlers'
+import { finishers, freeTileNear, halt, start } from './settlers'
 
-// Divine interventions (manual: Jupiter's Acts of Divine Intervention). A
-// priest is ordered to cast at a tile; those that need him present walk until
+// Divine interventions across all four civilizations (Jupiter, Horus, Ch'ih-Yu, Q'nqüra).
+// A priest is ordered to cast at a tile; those that need him present walk until
 // he is within casting distance. Manna is checked and spent when the spell is
 // cast, and each use raises the next cost by a tenth of the base.
 
@@ -72,6 +73,66 @@ export function intervene(ctx: Context): void {
   }
 }
 
+function teleportSoldiers(ctx: Context, soldiers: Settler[], destination: number): number {
+  let moved = 0
+  for (const s of soldiers) {
+    const dest = freeTileNear(ctx, destination)
+    if (dest === null) break
+    if (s.holding) vacate(ctx, s, tileOf(ctx, s))
+    s.program = null; halt(s)
+    const p = pointAt(ctx, dest)
+    s.x = p.x; s.y = p.y
+    occupy(ctx, s, dest)
+    const soldier = s.soldier!
+    soldier.order = NO_ORDER; soldier.attack = 0; soldier.garrison = 0
+    delete soldier.route; delete soldier.patrol; delete soldier.forced; delete soldier.treatment
+    moved++
+  }
+  return moved
+}
+
+function transmuteGoods(ctx: Context, ownerFilter: (owner: number) => boolean, tiles: number[], from: string, to: string, limit: number, dropTile?: number): number {
+  const { state } = ctx
+  let converted = 0
+  for (const t of tiles) {
+    if (converted >= limit) break
+    for (const st of [...state.stacks.values()].filter(st => st.tile === t && ownerFilter(st.owner) && st.good === from && st.role !== 'input' && st.role !== 'construction')) {
+      const want = Math.min(st.amount - st.reservedOut, limit - converted)
+      if (want <= 0) continue
+      const left = dropToGround(ctx, st.owner, dropTile ?? st.tile, to, want)
+      const actual = want - left
+      if (actual <= 0) continue
+      st.amount -= actual
+      record(ctx, st.owner, 'consumed', from, actual)
+      record(ctx, st.owner, 'produced', to, actual)
+      prune(ctx, st)
+      converted += actual
+      if (converted >= limit) break
+    }
+  }
+  return converted
+}
+
+function relocateGoods(ctx: Context, owner: number, tiles: number[], toTile: number, limit: number): number {
+  const { state } = ctx
+  let moved = 0
+  for (const t of tiles) {
+    if (moved >= limit) break
+    for (const st of [...state.stacks.values()].filter(st => st.tile === t && st.owner === owner && st.role !== 'input' && st.role !== 'construction')) {
+      const want = Math.min(st.amount - st.reservedOut, limit - moved)
+      if (want <= 0) continue
+      const left = dropToGround(ctx, owner, toTile, st.good, want)
+      const actual = want - left
+      if (actual <= 0) continue
+      st.amount -= actual
+      prune(ctx, st)
+      moved += actual
+      if (moved >= limit) break
+    }
+  }
+  return moved
+}
+
 function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: number): void {
   const { state } = ctx, player = state.players.find(p => p.id === priest.owner)!
   const faith = religionOf(player), cost = interventionCost(ctx, player, rule.id)!
@@ -81,27 +142,79 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
   const target = pointAt(ctx, tile), seconds = (rule.seconds ?? 0) * ctx.rules.tickRate
   // Area effects reach the nearest first, measured from the priest, as the reference sorts them.
   const near = (tiles: number[]): number[] => tiles.sort((a, b) => distance(pointAt(ctx, a), priest) - distance(pointAt(ctx, b), priest) || a - b)
-  const people = (test: (s: Settler) => boolean): Settler[] => [...state.settlers.values()].filter(s => !s.inside && distance(s, target) <= rule.radius && test(s))
+  const people = (test: (s: Settler) => boolean, origin: { x: number, y: number } = target): Settler[] => [...state.settlers.values()].filter(s => !s.inside && distance(s, origin) <= rule.radius && test(s))
     .sort((a, b) => distance(a, priest) - distance(b, priest) || a.id - b.id).slice(0, rule.limit ?? Infinity)
   let detail = ''
   switch (rule.id) {
     case 'magic-eye':
+    case 'disperse-fog':
       (state.eyes ??= []).push({ player: player.id, tile, radius: rule.radius, until: state.tick + seconds })
       break
-    case 'grassland-galore': {
+    case 'grassland-galore':
+    case 'horus-heat':
+    case 'siphon-swamp':
+    case 'melting-snow': {
       const to = ctx.terrain.findIndex(t => t.id === rule.to)
+      const matches = (t: number): boolean => {
+        const cur = ctx.terrain[state.map.terrain[t]!]!
+        if (rule.id === 'siphon-swamp') return cur.id === 'swamp' || cur.id === 'moor'
+        if (rule.id === 'melting-snow') return cur.id === 'snow'
+        return terrainIs(cur, rule.from!)
+      }
       let n = 0
-      for (const t of area(state.map, target, rule.radius)) if (terrainIs(ctx.terrain[state.map.terrain[t]!]!, rule.from!)) { state.map.terrain[t] = to; changed(ctx, t); n++ }
+      for (const t of area(state.map, target, rule.radius)) {
+        if (!matches(t)) continue
+        state.map.terrain[t] = to
+        if (rule.id === 'horus-heat') {
+          const obj = objectAt(ctx, t)
+          if (obj && ['field', 'ripe-grain', 'vine', 'ripe-vine', 'rice-field', 'ripe-rice'].includes(obj.id)) {
+            state.map.object[t] = 0; state.map.objectAmount[t] = 0; state.map.objectSince[t] = state.tick
+            state.growth = state.growth.filter(([, gt]) => gt !== t)
+            state.claims.delete(t)
+          }
+        }
+        changed(ctx, t); n++
+      }
       if (n) state.navigation++
-      detail = `${n} tiles of desert became grassland`
+      detail = `${n} tiles of ${rule.from} became ${rule.to}`
       break
     }
     case 'gorgeous-growth':
-      for (const s of people(s => s.owner === player.id && ['farmer', 'winegrower', 'forester'].includes(s.profession))) (s.effects ??= []).push({ kind: 'growth', until: state.tick + seconds, caster: player.id })
+      for (const s of people(s => s.owner === player.id && ['farmer', 'winegrower', 'forester', 'rice-farmer'].includes(s.profession))) (s.effects ??= []).push({ kind: 'growth', until: state.tick + seconds, caster: player.id })
       break
     case 'festering-fear':
       for (const s of people(s => s.owner !== player.id && !!s.soldier)) (s.effects ??= []).push({ kind: 'fear', until: state.tick + seconds, caster: player.id })
       break
+    case 'strengthen-soldiers': {
+      const boosted = people(s => s.owner === player.id && !!s.soldier)
+      for (const s of boosted) (s.effects ??= []).push({ kind: 'morale', until: state.tick + seconds, caster: player.id })
+      detail = `${boosted.length} soldiers were strengthened`
+      break
+    }
+    case 'chih-yus-shield': {
+      const shielded = people(s => s.owner === player.id && !!s.soldier)
+      for (const s of shielded) (s.effects ??= []).push({ kind: 'shield', until: state.tick + seconds, caster: player.id })
+      detail = `${shielded.length} soldiers were shielded`
+      break
+    }
+    case 'motivate-swordsmen': {
+      const motivated = people(s => s.owner === player.id && s.profession === 'swordsman' && !!s.soldier)
+      for (const s of motivated) (s.effects ??= []).push({ kind: 'motivate', until: state.tick + seconds, caster: player.id })
+      detail = `${motivated.length} swordsmen were motivated`
+      break
+    }
+    case 'freeze-foes': {
+      const frozen = people(s => s.owner !== player.id && !!s.soldier)
+      for (const s of frozen) (s.effects ??= []).push({ kind: 'frozen', until: state.tick + seconds, caster: player.id })
+      detail = `${frozen.length} enemy soldiers were frozen`
+      break
+    }
+    case 'destroy-arrows': {
+      const disarmed = people(s => s.owner !== player.id && s.profession === 'bowman' && !!s.soldier)
+      for (const s of disarmed) (s.effects ??= []).push({ kind: 'no-arrows', until: state.tick + seconds, caster: player.id })
+      detail = `${disarmed.length} enemy bowmen lost their arrows`
+      break
+    }
     case 'heavenly-presents': {
       const piles = randomInt(state.random, rule.limit! + 1)
       const spots = area(state.map, target, rule.radius).filter(t => passable(ctx, t) && ctx.index.protectedAt[t] === 0 && (state.map.owner[t] === 0 || state.map.owner[t] === player.id))
@@ -115,20 +228,117 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       detail = n ? `${n} goods fell from the sky` : 'the sky stayed empty this time'
       break
     }
-    case 'midas-touch': {
-      let taken = 0
+    case 'midas-touch':
+    case 'fish-to-meat':
+    case 'stone-to-iron': {
+      const taken = transmuteGoods(ctx, owner => owner === player.id, near(area(state.map, target, rule.radius)), rule.from!, rule.to!, rule.limit!, tile)
+      detail = `${taken} ${rule.from} became ${rule.to}`
+      break
+    }
+    case 'gold-to-stone': {
+      const taken = transmuteGoods(ctx, owner => owner !== player.id, near(area(state.map, target, rule.radius)), rule.from!, rule.to!, rule.limit!)
+      detail = `${taken} enemy ${rule.from} became ${rule.to}`
+      break
+    }
+    case 'send-goods': {
+      const moved = relocateGoods(ctx, player.id, near(area(state.map, priest, rule.radius)), tile, rule.limit!)
+      detail = `${moved} goods were sent`
+      break
+    }
+    case 'call-goods': {
+      const moved = relocateGoods(ctx, player.id, near(area(state.map, target, rule.radius)), tileOf(ctx, priest), rule.limit!)
+      detail = `${moved} goods were brought`
+      break
+    }
+    case 'forest-fire': {
+      let burned = 0
       for (const t of near(area(state.map, target, rule.radius))) {
-        for (const st of [...state.stacks.values()].filter(st => st.tile === t && st.owner === player.id && st.good === rule.from && st.role !== 'input' && st.role !== 'construction')) {
-          const n = Math.min(st.amount - st.reservedOut, rule.limit! - taken)
-          if (n > 0) { st.amount -= n; taken += n; prune(ctx, st) }
+        if (burned >= rule.limit!) break
+        const obj = objectAt(ctx, t)
+        if (!obj || (obj.id !== 'tree' && obj.id !== 'sapling')) continue
+        state.map.object[t] = 0; state.map.objectAmount[t] = 0; state.map.objectSince[t] = state.tick
+        state.growth = state.growth.filter(([, gt]) => gt !== t)
+        state.claims.delete(t)
+        changed(ctx, t); burned++
+      }
+      if (burned) state.navigation++
+      detail = `${burned} trees burned`
+      break
+    }
+    case 'forest-favor': {
+      const sapling = ctx.objectIndex.get('sapling')
+      const saplingRule = sapling ? ctx.objects[sapling - 1] : undefined
+      let planted = 0
+      if (sapling && saplingRule) {
+        for (const t of near(area(state.map, target, rule.radius))) {
+          if (planted >= rule.limit!) break
+          if (!passable(ctx, t) || !terrainAt(ctx, t).buildable || state.map.object[t] || ctx.index.settlerAt[t] || ctx.index.protectedAt[t] || groundStackAt(ctx, t)) continue
+          state.map.object[t] = sapling; state.map.objectAmount[t] = saplingRule.amount; state.map.objectSince[t] = state.tick
+          if (saplingRule.grows) scheduleGrowth(ctx, t, saplingRule.grows.ticks)
+          changed(ctx, t); planted++
+        }
+        if (planted) state.navigation++
+      }
+      detail = `${planted} saplings sprouted`
+      break
+    }
+    case 'stone-curse': {
+      const stone = ctx.objectIndex.get('stone')
+      const stoneRule = stone ? ctx.objects[stone - 1] : undefined
+      const placed: { x: number, y: number }[] = []
+      if (stone && stoneRule) {
+        for (const t of near(area(state.map, target, rule.radius))) {
+          if (placed.length >= rule.limit!) break
+          const p = pointAt(ctx, t)
+          if (!passable(ctx, t) || !terrainAt(ctx, t).buildable || state.map.object[t] || ctx.index.settlerAt[t] || ctx.index.protectedAt[t] || groundStackAt(ctx, t)) continue
+          if (placed.some(other => distance(other, p) < 2)) continue
+          state.map.object[t] = stone; state.map.objectAmount[t] = stoneRule.amount; state.map.objectSince[t] = state.tick
+          changed(ctx, t); placed.push(p)
+        }
+        if (placed.length) state.navigation++
+      }
+      detail = `${placed.length} stone blocks appeared`
+      break
+    }
+    case 'flood-of-fish': {
+      const fish = ctx.goodIndex.get('fish')
+      let added = 0
+      if (fish) {
+        for (const t of area(state.map, target, rule.radius)) {
+          if (!terrainAt(ctx, t).water) continue
+          const prev = state.map.resource[t] === fish ? state.map.resourceAmount[t]! : 0
+          const next = Math.min(16, prev + (rule.amount ?? 4))
+          if (next > prev) { state.map.resource[t] = fish; state.map.resourceAmount[t] = next; changed(ctx, t); added += next - prev }
         }
       }
-      if (taken) {
-        record(ctx, player.id, 'consumed', rule.from!, taken)
-        const left = dropToGround(ctx, player.id, tile, rule.to!, taken)
-        record(ctx, player.id, 'produced', rule.to!, taken - left)
+      detail = `${added} fish filled the waters`
+      break
+    }
+    case 'banning-foes': {
+      const foes = people(s => s.owner !== player.id && !!s.soldier, priest)
+      const moved = teleportSoldiers(ctx, foes, tile)
+      detail = `${moved} enemy soldiers were banished`
+      break
+    }
+    case 'rushed-reinforcements': {
+      const allies = people(s => s.owner === player.id && !!s.soldier, target)
+      const moved = teleportSoldiers(ctx, allies, tileOf(ctx, priest))
+      detail = `${moved} soldiers arrived`
+      break
+    }
+    case 'bowmen-to-bordermen': {
+      const cursed = people(s => s.owner !== player.id && s.profession === 'bowman' && !!s.soldier)
+      const tool = ctx.profession.get('pioneer')?.tool ?? null
+      for (const s of cursed) {
+        s.profession = 'pioneer'
+        s.tool = tool
+        delete s.soldier
+        delete s.effects
+        s.program = null; halt(s)
+        ledger(ctx, s.owner).transitions++
+        emit(ctx, { player: s.owner, type: 'cursed', text: 'A bowman was turned into a pioneer', entity: s.id })
       }
-      detail = `${taken} iron became gold`
+      detail = `${cursed.length} enemy bowmen became pioneers`
       break
     }
     case 'vanishing-resources': {

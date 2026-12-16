@@ -85,6 +85,7 @@ function arrived(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boole
 
 /** Advances one settler by one tick: movement first, then its program, then resting placement. */
 export function tickSettler(ctx: Context, s: Settler): void {
+  if (s.effects?.some(e => e.kind === 'frozen' && e.until > ctx.state.tick)) return
   if (s.action === 'walking') {
     if (++s.step < s.stepTicks) return
     const p = pointOf(ctx.state.map, s.next)

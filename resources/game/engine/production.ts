@@ -63,9 +63,9 @@ export function harvestableSite(ctx: Context, owner: number, type: string, x: nu
     && route(ctx, from, tile, { adjacent: true, territory: owner, limit: 4000, allowed, surface }).ok)
 }
 
-function plantable(ctx: Context, tile: number, owner: number): boolean {
+function plantable(ctx: Context, tile: number, owner: number, allowNonBuildable = false): boolean {
   // Buildings keep their protected ring, door and pile tiles free of new growth.
-  return passable(ctx, tile) && terrainAt(ctx, tile).buildable && !ctx.state.map.object[tile] && ctx.state.map.owner[tile] === owner && !ctx.state.claims.has(tile) && ctx.index.settlerAt[tile] === 0 && ctx.index.protectedAt[tile] === 0 && !groundStackAt(ctx, tile)
+  return passable(ctx, tile) && (allowNonBuildable || terrainAt(ctx, tile).buildable) && !ctx.state.map.object[tile] && ctx.state.map.owner[tile] === owner && !ctx.state.claims.has(tile) && ctx.index.settlerAt[tile] === 0 && ctx.index.protectedAt[tile] === 0 && !groundStackAt(ctx, tile)
 }
 
 /**
@@ -105,7 +105,7 @@ function outdoor(ctx: Context, b: Building, s: Settler, w: Workflow): string | n
     const object = w.kind === 'plant' ? w.object : w.plant
     const routed = ctx.rules.plantingRouting === 'reachable', candidates: number[] = []
     for (const tile of within(ctx, b, w.radius)) {
-      if (!plantable(ctx, tile, b.owner) || !(w.kind === 'cultivate' ? sowable(ctx, tile, w) : !terrainAt(ctx, tile).landscape || terrainIs(terrainAt(ctx, tile), 'grass'))) continue
+      if (!plantable(ctx, tile, b.owner, w.kind === 'cultivate' && !!w.ground) || !(w.kind === 'cultivate' ? sowable(ctx, tile, w) : !terrainAt(ctx, tile).landscape || terrainIs(terrainAt(ctx, tile), 'grass'))) continue
       if (routed && !reachable(ctx, s, door, tile, false)) continue
       candidates.push(tile)
       if (candidates.length === 8) break
