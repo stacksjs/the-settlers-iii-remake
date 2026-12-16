@@ -352,7 +352,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     for (const p of projectiles) {
       check(isObject(p), 'projectile is malformed')
       id(p.id, 'projectile')
-      check(owner(p.owner) && tile(p.from) && tile(p.to) && int(p.target, 1, e.nextId) && int(p.damage, 0, 1e6) && int(p.fired, 0, e.tick) && int(p.arrives, e.tick, 0xFFFFFFFF), `projectile ${p.id} is invalid`)
+      check(owner(p.owner) && tile(p.from) && tile(p.to) && int(p.target, 1, e.nextId) && int(p.damage, 0, 1e6) && int(p.fired, 0, e.tick) && int(p.arrives, e.tick, 0xFFFFFFFF) && (p.kind === undefined || ['arrow', 'boulder', 'bolt', 'cannonball', 'wave'].includes(p.kind)), `projectile ${p.id} is invalid`)
     }
   }
   let eyes: Eye[] | undefined

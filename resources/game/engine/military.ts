@@ -309,6 +309,7 @@ function fly(ctx: Context): void {
   if (!list?.some(p => p.arrives <= ctx.state.tick)) return
   ctx.state.projectiles = list.filter(p => p.arrives > ctx.state.tick)
   for (const p of list.filter(p => p.arrives <= ctx.state.tick)) {
+    if (p.kind && p.kind !== 'arrow') continue
     const target = ctx.state.settlers.get(p.target)
     if (target && !target.inside && distance(target, pointAt(ctx, p.to)) <= 1) hurt(ctx, target, p.damage)
   }

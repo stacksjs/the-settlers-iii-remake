@@ -5,13 +5,19 @@ import { surveyMarker } from './survey-signs'
 import { SHADOW_ROW_OFFSET } from './shadow-images'
 import { borderPostAt, borderPostImage } from './border-posts'
 import { perceivedAge, perceivedAmount, perceivedHeight, perceivedObject } from './engine/perception'
+import { maxBuildingHealth } from './engine/siege'
 import { arrowImage, arrowLift } from './arrow-images'
+
+const SMOKY_BUILDINGS = new Set([
+  'iron-smelter', 'gold-smelter', 'bakery', 'charcoal-maker', 'toolsmith', 'weaponsmith',
+  'gunpowder-maker', 'alchemist', 'brewery', 'distillery', 'mead-brewery',
+])
 
 // The scene is everything a player's screen shows, derived only from the
 // session and that player's sight. The canvas painter draws it; tests compare it
 // with the simulation. Each item is a live entity or a retained observation.
 export interface SceneItem {
-  kind: 'tree' | 'sapling' | 'stone' | 'scenery' | 'crop' | 'pile' | 'building' | 'site' | 'settler' | 'siege' | 'ship' | 'donkey' | 'shadow' | 'sign' | 'arrow' | 'border'
+  kind: 'tree' | 'sapling' | 'stone' | 'scenery' | 'crop' | 'pile' | 'building' | 'site' | 'settler' | 'siege' | 'ship' | 'donkey' | 'shadow' | 'sign' | 'arrow' | 'border' | 'effect'
   /** Sprite key and frame in the original atlas. */
   sprite: string, frame: number
   /** Projection and map-row depth are independent, as in MapObjectDrawer.getZ. */
@@ -29,6 +35,8 @@ export interface SceneItem {
   rank?: number, health?: number
   /** Siege/ship/donkey metadata for presentation and verification. */
   ammo?: number, passengers?: number, cargoCount?: number, variant?: string
+  /** True when an active workshop is mid-production cycle (chimney smoke cue). */
+  working?: boolean
   /** Share of a strike or shot completed; the frame is then the direction, and the painter picks the step within it. */
   progress?: number
   /** Where an arrow flies from and to, in view coordinates. */
@@ -100,7 +108,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const view = toView(b.x, b.y, remembered ? b.elevation : map.elevation[b.y * map.width + b.x]!)
     const total = Object.values(rule.cost).reduce((a, n) => a + n, 0) || 1
     const suspended = !remembered && b.owner === options.player && b.suspended
-    if (b.phase === 'active') items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * map.width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended })
+    const working = !remembered && b.phase === 'active' && !b.suspended && b.cycle > 0 && SMOKY_BUILDINGS.has(b.type)
+    const health = !remembered && b.health !== undefined ? Math.max(0, Math.min(1, b.health / maxBuildingHealth(session.context, b))) : undefined
+    if (b.phase === 'active') items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * map.width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(health !== undefined ? { health } : {}) })
     else items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * map.width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal: b.phase === 'building' ? (total - b.workRemaining) / total : 0, suspended })
   }
   for (const s of state.settlers.values()) {
@@ -165,9 +175,17 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const at = (t: number): Point => toView(t % map.width, Math.floor(t / map.width), map.elevation[t]!)
     const from = at(p.from), to = at(p.to), share = Math.min(1, Math.max(0, (state.tick - p.fired) / Math.max(1, p.arrives - p.fired)))
     const image = arrowImage({ x: p.from % map.width, y: Math.floor(p.from / map.width) }, { x: p.to % map.width, y: Math.floor(p.to / map.width) }, share)
-    const view = { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share - arrowLift(share) }
-    const body: SceneItem = { kind: 'arrow', ...image, view, depth: Math.floor(p.from / map.width) + (Math.floor(p.to / map.width) - Math.floor(p.from / map.width)) * share, tile: p.from, entity: p.id, owner: p.owner, from, to }
+    const lift = p.kind === 'boulder' || p.kind === 'cannonball' ? arrowLift(share) * 1.65 : p.kind === 'wave' ? 6 : arrowLift(share)
+    const view = { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share - lift }
+    const body: SceneItem = { kind: 'arrow', ...image, view, depth: Math.floor(p.from / map.width) + (Math.floor(p.to / map.width) - Math.floor(p.from / map.width)) * share, tile: p.from, entity: p.id, owner: p.owner, from, to, ...(p.kind ? { variant: p.kind } : {}) }
     items.push({ kind: 'shadow', ...image, view, depth: body.depth - SHADOW_ROW_OFFSET, tile: p.from, entity: p.id, owner: p.owner }, body)
+  }
+  for (const eye of state.eyes ?? []) {
+    if (eye.until <= state.tick || eye.player !== options.player) continue
+    const x = eye.tile % map.width, y = Math.floor(eye.tile / map.width)
+    if (y < yMin - 2 || y > yMax + 2) continue
+    const total = (rules.religion?.interventions?.find(i => i.id === 'magic-eye')?.seconds ?? 30) * rules.tickRate
+    items.push({ kind: 'effect', sprite: 'effect:eye', frame: 0, view: toView(x, y, map.elevation[eye.tile]!), depth: y + 0.5, tile: eye.tile, entity: eye.tile, owner: eye.player, variant: 'magic-eye', progress: Math.max(0, Math.min(1, (eye.until - state.tick) / Math.max(1, total))) })
   }
   for (const sign of [...viewer.signs.filter(sign => sign.until > state.tick && (!viewer.memory || seen(sign.tile))), ...(viewer.memory?.signs ?? [])]) {
     const x = sign.tile % map.width, y = Math.floor(sign.tile / map.width), view = toView(x, y, 'elevation' in sign ? sign.elevation : map.elevation[sign.tile]!)

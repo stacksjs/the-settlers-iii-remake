@@ -268,6 +268,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (selected && b.owner === options.player && 'radius' in rule.workflow) ring(session, options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea, rule.workflow.radius)
     }
     marked = options.marked ?? null
+    frameTime = options.time
+    frameReduceMotion = options.reduceMotion
     for (const item of items) paint(item, options.player)
     if (options.band) {
       const { x0, y0, x1, y1 } = options.band
@@ -286,7 +288,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  let marked: ReadonlySet<number> | null = null
+  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false
   function posedIndex(item: SceneItem): number {
     const per = Math.max(1, Math.floor((atlas!.frames.get(item.sprite)?.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
@@ -300,6 +302,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const layers = atlas!.frames.get(item.sprite)?.length ?? 0
         if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i)
         else drawFallbackBuilding(item, z, p, 1)
+        if (item.working && !frameReduceMotion) drawChimneySmoke(p, z, item.entity, frameTime)
+        if (item.health !== undefined && item.health < 1) {
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 14 * z, p.y - 44 * z, 28 * z, 3 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
+          ctx!.fillRect(p.x - 14 * z, p.y - 44 * z, 28 * z * item.health, 3 * z)
+        }
         break
       }
       case 'site': {
@@ -369,10 +377,55 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         return
       }
+      case 'arrow': {
+        if (item.variant === 'boulder') {
+          ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(p.x, p.y, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(p.x - 1.2 * z, p.y - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
+        }
+        else if (item.variant === 'cannonball') {
+          ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(p.x, p.y, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(p.x + 1.5 * z, p.y + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
+        }
+        else if (item.variant === 'wave') {
+          ctx!.strokeStyle = '#f2df9ccc'; ctx!.lineWidth = Math.max(1.5, 2 * z)
+          ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 8 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+        }
+        else if (item.variant === 'bolt') {
+          ctx!.strokeStyle = '#d9b56c'; ctx!.lineWidth = Math.max(1.5, 2 * z)
+          ctx!.beginPath(); ctx!.moveTo(p.x - 4 * z, p.y - 2 * z); ctx!.lineTo(p.x + 4 * z, p.y + 2 * z); ctx!.stroke()
+        }
+        else sprite(item.sprite, item.view, item.frame)
+        return
+      }
+      case 'effect': {
+        if (item.variant === 'magic-eye') {
+          const pulse = frameReduceMotion ? 1 : 0.92 + 0.14 * Math.sin(frameTime * 0.005)
+          ctx!.save()
+          ctx!.strokeStyle = '#f2df9cbb'; ctx!.lineWidth = Math.max(1.2, 1.8 * z)
+          ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 26 * z * pulse, 14 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.strokeStyle = '#a7e2f599'; ctx!.lineWidth = Math.max(1, 1.2 * z)
+          ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 16 * z * pulse, 8.5 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.restore()
+        }
+        return
+      }
       default: sprite(item.sprite, item.view, item.frame)
     }
     if ((item.kind === 'building' || item.kind === 'site') && item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
     if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
+  }
+  /** Subtle rising chimney smoke wisps for active workshops. */
+  function drawChimneySmoke(p: Point, z: number, seed: number, time: number): void {
+    ctx!.save()
+    for (let i = 0; i < 3; i++) {
+      const phase = ((time * 0.00045 + seed * 0.17 + i / 3) % 1 + 1) % 1
+      const sx = p.x + (2 + Math.sin(phase * Math.PI * 2 + seed) * 4 + phase * 6) * z
+      const sy = p.y - (34 + phase * 24) * z
+      const radius = (2.2 + phase * 4.2) * z
+      ctx!.fillStyle = `rgba(225, 222, 210, ${(0.34 * (1 - phase)).toFixed(3)})`
+      ctx!.beginPath(); ctx!.arc(sx, sy, radius, 0, Math.PI * 2); ctx!.fill()
+    }
+    ctx!.restore()
   }
   /** Isometric architectural fallback when a civilization/Gold building has no extracted demo sprite yet. */
   function drawFallbackBuilding(item: SceneItem, z: number, p: Point, reveal: number): void {

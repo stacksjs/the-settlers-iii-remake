@@ -92,8 +92,8 @@ export interface Soldier {
  * loot back to, and whether to pilfer there or only go.
  */
 export interface Thief { health: number, uncovered: number[], target: number, home: number, steal: boolean }
-/** An arrow in flight: it lands on a tile at a tick and hurts whoever it was aimed at if they are still there. */
-export interface Projectile { id: number, owner: number, from: number, to: number, target: number, damage: number, fired: number, arrives: number }
+/** An arrow or siege shot in flight: arrows hurt their target on landing; siege shots visualize bombardment arcs. */
+export interface Projectile { id: number, owner: number, from: number, to: number, target: number, damage: number, fired: number, arrives: number, kind?: 'arrow' | 'boulder' | 'bolt' | 'cannonball' | 'wave' }
 /** A siege engine (catapult, ballista, cannon, or war gong). Moves on open ground only and consumes physical ammunition. */
 export interface SiegeEngine {
   id: number, owner: number, kind: 'catapult' | 'ballista' | 'cannon' | 'war-gong'

@@ -314,6 +314,11 @@ export function tickSiege(ctx: Context): void {
           e.dir = facing(e, b)
           e.ammo -= 1
           e.cooldown = rule.reloadTicks
+          const shotKind = e.kind === 'catapult' ? 'boulder' : e.kind === 'ballista' ? 'bolt' : e.kind === 'cannon' ? 'cannonball' : 'wave'
+          ;(ctx.state.projectiles ??= []).push({
+            id: nextId(ctx), owner: e.owner, from: tileOf(ctx, e), to: doorOf(ctx, b), target: b.id, damage: 0,
+            fired: ctx.state.tick, arrives: ctx.state.tick + 4 + Math.max(2, d) * 2, kind: shotKind,
+          })
           const current = b.health ?? maxBuildingHealth(ctx, b)
           b.health = Math.max(0, current - rule.damage)
           emit(ctx, { player: e.owner, type: 'siege-hit', text: `${e.kind} hit enemy ${ruleOf(ctx, b).name}`, entity: b.id, tile: doorOf(ctx, b) })
