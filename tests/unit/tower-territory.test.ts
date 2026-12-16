@@ -42,7 +42,9 @@ test('the published 0.19 profile keeps its smaller six-sided tower land', () => 
 test('the other races hold the same tower land, and a reach must be a whole positive number with evidence', () => {
   for (const id of ['egyptian-engineering', 'asian-engineering', 'amazon-engineering']) {
     const current = PUBLISHED_RULES.filter(rules => rules.id === id).at(-1)!
-    expect([id, current.version, current.buildings.find(b => b.id === 'small-tower')!.territoryReach]).toEqual([id, '0.2.0', 966])
+    // Every version from 0.2.0 on carries the reach; 0.1.0 keeps the six-sided area.
+    expect([id, current.buildings.find(b => b.id === 'small-tower')!.territoryReach]).toEqual([id, 966])
+    expect(PUBLISHED_RULES.find(rules => rules.id === id && rules.version === '0.1.0')!.buildings.find(b => b.id === 'small-tower')!.territoryReach).toBeUndefined()
   }
   expect(ROMAN_ENGINEERING.evidence['buildings.small-tower.territory']).toMatchObject({ class: 'E' })
   const broken = structuredClone(ROMAN_ENGINEERING) as RulesProfile

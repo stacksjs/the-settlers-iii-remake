@@ -5,7 +5,7 @@ author: The Remake Team
 description: You can now settle an island as the Amazons, with the original Amazon artwork. Here is what that means, what is still placeholder, and why the Egyptians and Asians have to wait.
 ---
 
-You can now play the Amazons. Sign in, open the new-settlement dialog on the play page and choose "Play the Amazons". You get a generated island and 35 Amazon building types, drawn with the original Amazon artwork that comes with the Amazons demo: the beekeeper's hut, the mead maker's works, the alchemist's den, the gem and sulfur mines, and the rest of the set.
+You can now play the Amazons. Sign in, open the new-settlement dialog on the play page and choose "Play the Amazons". You get a generated island and 36 Amazon building types, drawn with the original Amazon artwork that comes with the Amazons demo: the beekeeper's hut, the mead maker's works, the alchemist's den, the gem and sulfur mines, and the rest of the set.
 
 We are fans, so we will say the plain thing first: this is a milestone, not a finished faction. Please read the next section before you judge it.
 
@@ -21,7 +21,7 @@ We priced every building for all four civilizations twice, once from the manual 
 
 ## The Egyptians and the Asians
 
-Both exist as rules now: 32 Egyptian building types, with a brewery for kegs and a gem mine, and 33 Asian ones, with rice, liquor and a sulfur mine. Their economies run in our tests. But you cannot play them yet, and that is on purpose. The Amazons demo has the Amazon and Roman graphics and none of the Egyptian or Asian ones: 0 of the 36 Egyptian buildings and 0 of the 37 Asian ones. We will not draw Roman buildings and call them Egyptian. Those civilizations need the original game files for their art, and until we have them they stay in the tests.
+Both exist as rules now: 33 Egyptian building types, with a brewery for kegs and a gem mine, and 35 Asian ones, with rice, liquor and a sulfur mine. Their economies run in our tests. But you cannot play them yet, and that is on purpose. The Amazons demo has the Amazon and Roman graphics and none of the Egyptian or Asian ones: 0 of the 36 Egyptian buildings and 0 of the 37 Asian ones. We will not draw Roman buildings and call them Egyptian. Those civilizations need the original game files for their art, and until we have them they stay in the tests.
 
 ## What is next
 
