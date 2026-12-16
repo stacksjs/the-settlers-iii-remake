@@ -13,6 +13,15 @@ import type { EconomicAI } from './engine'
 import { AMAZON_ENGINEERING, createSession, DEFAULT_START, economicAI, findBuildingSite, findStart, generateMap, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, SaveError, statistics, stepAI, surveyedMineForecast, worldFromOriginal } from './engine'
 import { loadOriginalMap } from './maps'
 import { createRenderer } from './renderer'
+import type { AccessibilityPreferences } from './i18n'
+import type { ScenarioDocument } from './editor'
+import type { SkirmishConfig } from './skirmish-generator'
+import { AudioScheduler, RecordingAudioBackend } from './audio-scheduler'
+import { createCampaignSession } from './campaigns'
+import { createScenarioEditor } from './editor'
+import { createFullAI } from './engine/ai-advanced'
+import { DEFAULT_ACCESSIBILITY, normalizeAccessibility } from './i18n'
+import { createSkirmishSession } from './skirmish-generator'
 import { buildingArt, scene } from './scene'
 import type { MinimapOptions } from './minimap'
 import { alertTarget, fromMinimap, minimapPixels, minimapSize, toMinimap } from './minimap'
@@ -52,8 +61,20 @@ function describe(id: string, profile = rules): string {
   if (b.garrison) return `Claims land within ${b.territory} tiles and holds ${b.garrison.infantry} infantry and ${b.garrison.bowmen} bowmen.`
   if (!b.military && !b.territory && b.vision > 24) return `Watches over the land within ${b.vision} tiles; it claims none.`
   if (b.id === 'barracks') return 'Turns carriers into soldiers with the swords, spears and bows delivered here.'
-  if (b.temple === 'small') return 'Turns each delivered wine into manna, one offering at a time. Manna buys promotions.'
-  if (b.temple === 'large') return 'Pleases Jupiter once with manna when completed and brings a priest every five minutes.'
+  if (b.id === 'healers-hut') return 'Calls nearby idle wounded soldiers and restores their health.'
+  if (b.id === 'catapult-hall') return 'Builds catapults that roll on open ground and hurl stones at enemy buildings.'
+  if (b.id === 'ballista-hall') return 'Builds ballistas that roll on open ground and launch iron bolts at enemy buildings.'
+  if (b.id === 'cannon-hall') return 'Builds cannons that roll on open ground and fire gunpowder charges at enemy buildings.'
+  if (b.id === 'gong-hall') return 'Builds war gongs that roll on open ground and shatter enemy buildings with gem charges.'
+  if (b.id === 'shipyard') return 'Builds coastal ferries for settlers and cargo ships for sea trade routes.'
+  if (b.id === 'harbor') return 'Loads and unloads physical goods carried by cargo ships between coastlines.'
+  if (b.id === 'donkey-farm') return 'Breeds pack donkeys from grain and water to supply marketplaces.'
+  if (b.id === 'marketplace') return 'Dispatches donkeys carrying goods along overland trade routes, even across borders.'
+  if (b.id === 'gunpowder-maker') return 'Refines sulfur and coal into gunpowder for Asian cannons.'
+  const offering = profile.religion?.offering ?? 'wine'
+  const deity = profile.id.startsWith('egyptian') ? 'Horus' : profile.id.startsWith('asian') ? 'Ch\'ih-Yu' : profile.id.startsWith('amazon') ? 'Q\'nqüra' : 'Jupiter'
+  if (b.temple === 'small') return `Turns each delivered ${offering} into manna, one offering at a time. Manna buys promotions.`
+  if (b.temple === 'large') return `Pleases ${deity} once with manna when completed and brings a priest every five minutes.`
   if (w.kind === 'cultivate' && w.slope) return `A ${b.worker} plants vines on slopes within ${w.radius} tiles and presses ripe grapes into ${w.output}.`
   if (b.territory) return `Claims land within ${b.territory} tiles once completed.`
   if (w.kind === 'harvest') return `A ${b.worker} fetches ${w.object === 'tree' ? 'trees' : 'stone'} within ${w.radius} tiles and returns ${w.output}.`
@@ -93,9 +114,16 @@ function artLoaded(keys: Iterable<string>): void { importedArt = new Set(keys); 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
 export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, marked = 0, me = PLAYER) {
-  if (!session) return { match: null as MatchStatus | null, catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false }
+  if (!session) return { match: null as MatchStatus | null, catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false, siege: [] as { id: number, kind: string, x: number, y: number, health: number, ammo: number }[], ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as { player: number, name: string, civilization: string, status: string }[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, accessibility: DEFAULT_ACCESSIBILITY }
   const view = session.view(me), player = session.state.players[me - 1]!
   const seconds = Math.floor(session.state.tick / session.rules.tickRate)
+  const ownSiege = (session.state.siege ?? []).filter(e => e.owner === me).map(e => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, health: e.health, ammo: e.ammo }))
+  const ownShips = (session.state.ships ?? []).filter(s => s.owner === me).map(s => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, health: s.health, passengers: s.passengers.length, cargoCount: s.cargo.length }))
+  const ownDonkeys = (session.state.donkeys ?? []).filter(d => d.owner === me).map(d => ({ id: d.id, x: d.x, y: d.y, cargo: d.cargo, leg: d.leg }))
+  const diplomacy = session.state.players.filter(p => p.id !== me).map(p => {
+    const key = me < p.id ? `${me}:${p.id}` : `${p.id}:${me}`
+    return { player: p.id, name: p.name, civilization: p.civilization, status: session.state.diplomacy?.[key] ?? 'war' }
+  })
   return {
     ready, bootError: false, message, speed, tool, sound, marked, minimap: DEFAULT_MINIMAP, catalog: catalogOf(session),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle',
@@ -114,6 +142,12 @@ export function snapshot(session: Session | null, selected: number | null, messa
     seed: generatedSeed(session),
     objectives: view.mission?.objectives ?? [],
     outcome: view.mission?.outcome ?? 'playing',
+    siege: ownSiege,
+    ships: ownShips,
+    donkeys: ownDonkeys,
+    diplomacy,
+    fleet: { siege: ownSiege.length, ferries: ownShips.filter(s => s.kind === 'ferry').length, cargoShips: ownShips.filter(s => s.kind === 'cargo').length, donkeys: ownDonkeys.length },
+    accessibility: DEFAULT_ACCESSIBILITY,
     ...economy(session, me),
     army: army(session, me),
     ...controls(session, me),
@@ -190,6 +224,10 @@ function inspect(session: Session, id: number, me: number) {
   const rule = session.rules.buildings.find(r => r.id === b.type)!
   const total = Object.values(rule.cost).reduce((a, n) => a + n, 0) || 1
   const worker = session.state.settlers.get(b.worker)
+  const route = b.tradeRoute ? { target: b.tradeRoute.target, orders: b.tradeRoute.orders.map(o => ({ ...o })), donkeys: (session.state.donkeys ?? []).filter(d => d.marketplace === b.id).length } : null
+  const dockedShips = b.type === 'shipyard' || b.type === 'harbor'
+    ? (session.state.ships ?? []).filter(s => s.owner === me && Math.abs(s.x - b.x) <= 6 && Math.abs(s.y - b.y) <= 6).length
+    : null
   return {
     id: b.id, type: b.type, name: rule.name, phase: b.phase, suspended: b.suspended, castle: b.type === 'castle',
     status: status(b.phase, b.shortage, b.suspended, !!worker, !!rule.worker),
@@ -198,6 +236,9 @@ function inspect(session: Session, id: number, me: number) {
     stocks: [...session.state.stacks.values()].filter(s => s.building === b.id).map(s => ({ role: s.role, good: s.good, amount: s.amount, capacity: s.capacity })),
     garrison: rule.garrison ? `${session.view(me).buildings.find(v => v.id === b.id)?.garrison ?? 0} of ${rule.garrison.infantry + rule.garrison.bowmen} soldiers inside` : null,
     workArea: 'radius' in rule.workflow ? { ...b.workArea, radius: rule.workflow.radius } : null,
+    tradeRoute: route,
+    dockedShips,
+    health: b.health ?? null,
     description: describe(b.type, session.rules),
   }
 }
@@ -292,6 +333,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let troops = createTroops(() => session, me), band: { x0: number, y0: number, x1: number, y1: number } | null = null
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
+  let accessibility: AccessibilityPreferences = { ...DEFAULT_ACCESSIBILITY }
+  const audioScheduler = new AudioScheduler(new RecordingAudioBackend(), { locale: accessibility.locale })
+  let lastEventTick = -1
   const mapInstruction = (): string => {
     if (tool?.startsWith('work-area:')) return 'Press Enter to set the working area. Escape cancels.'
     if (tool === 'pioneer' || tool === 'geologist') return `Press Enter to send a ${tool}. Escape cancels.`
@@ -306,7 +350,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label)
     }
     const value = snapshot(session, selected, message, speed, tool, sound, ready && assetsReady, troops.selected().length, me)
-    value.bootError = bootError; value.prototypeKept = prototypeKept; value.minimap = minimap
+    value.bootError = bootError; value.prototypeKept = prototypeKept; value.minimap = minimap; value.accessibility = accessibility
+    if (session && sound) {
+      const fresh = session.state.events.filter(e => e.player === me && e.tick > lastEventTick)
+      if (fresh.length) {
+        audioScheduler.ingestEvents(fresh)
+        lastEventTick = fresh[fresh.length - 1]!.tick
+      }
+    }
     if (link && session) value.match = { turn: lastTurn, verified, resyncs, buildings: session.state.buildings.size, connected: online }
     update(value)
   }
@@ -859,11 +910,70 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const value = Math.max(0, Math.min(100, session.state.players[me - 1]!.settings.carrierRatio + delta))
       report(send('settings', { settings: { carrierRatio: value } }) ?? `At least ${value}% of settlers stay carriers.`)
     },
+    /** Siege, naval, trade, diplomacy, skirmish, campaign, scenario, and accessibility controls. */
+    buildSiege(building: number) { if (!session) return; report(send('build-siege', { building }) ?? 'Siege engine construction ordered.') },
+    resupplySiege(siege: number) { if (!session) return; report(send('resupply-siege', { siege }) ?? 'Siege resupply ordered.') },
+    attackSiege(siege: number, building: number) { if (!session) return; report(send('attack-siege', { siege, building }) ?? 'Siege bombardment ordered.') },
+    buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? `${kind === 'ferry' ? 'Ferry' : 'Cargo ship'} construction ordered.`) },
+    moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? `Vessel sailing to (${x}, ${y}).`) },
+    embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? 'Embarkation ordered.') },
+    disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? `Disembarking near (${x}, ${y}).`) },
+    seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? 'Sea cargo route assigned.') },
+    setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', { building, target, orders, ...(waypoints ? { waypoints } : {}) }) ?? 'Overland trade route assigned.') },
+    cancelDonkey(donkey: number) { if (!session) return; report(send('cancel-donkey', { donkey }) ?? 'Donkey cargo order cancelled.') },
+    setDiplomacy(target: number, nextStatus: 'war' | 'peace' | 'ally') { if (!session) return; report(send('diplomacy', { target, status: nextStatus }) ?? `Diplomacy with player ${target} set to ${nextStatus}.`) },
+    setAccessibility(change: Partial<AccessibilityPreferences>) {
+      accessibility = normalizeAccessibility({ ...accessibility, ...change })
+      audioScheduler.setLocale(accessibility.locale)
+      emit()
+    },
+    startSkirmish(config: SkirmishConfig) {
+      if (!ready || link) return
+      try {
+        const next = createSkirmishSession(config)
+        adopt(next)
+        computers = next.state.players.filter(p => p.controller === 'computer').map((p, idx) => ({
+          ai: createFullAI(p.id, { difficulty: config.players[idx + 1]?.difficulty ?? 'normal' }),
+          sequence: { next: 1 },
+        }))
+        speed = 1
+        report(`Skirmish started on ${config.template} (${config.size}, seed ${config.seed}).`)
+        void persist()
+      }
+      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not start skirmish.') }
+    },
+    startCampaign(slot: string) {
+      if (!ready || link) return
+      try {
+        const { spec, session: next } = createCampaignSession(slot)
+        adopt(next)
+        computers = next.state.players.filter(p => p.controller === 'computer').map((p, idx) => ({
+          ai: createFullAI(p.id, { difficulty: spec.opponents[idx]?.difficulty ?? 'normal' }),
+          sequence: { next: 1 },
+        }))
+        speed = 1
+        report(`${spec.title} started (${spec.civilization}).`)
+        void persist()
+      }
+      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not open campaign mission.') }
+    },
+    loadScenario(doc: ScenarioDocument, seed = 1) {
+      if (!ready || link) return
+      try {
+        const next = createScenarioEditor(rules, doc).compileToSession(seed)
+        adopt(next)
+        computers = next.state.players.filter(p => p.controller === 'computer').map(p => ({ ai: createFullAI(p.id), sequence: { next: 1 } }))
+        speed = 1
+        report(`Custom scenario "${doc.name}" loaded.`)
+        void persist()
+      }
+      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not load scenario.') }
+    },
     dispose() {
       if (disposed) return
       // A last checkpoint is written before storage is released; the session itself stops now.
       const final = checkpoints && session && ready ? checkpoints.save(JSON.stringify(save(session))) : Promise.resolve()
-      disposed = true; link?.close(); clock.stop(); resize.disconnect(); session?.dispose(); renderer.dispose()
+      disposed = true; audioScheduler.dispose(); link?.close(); clock.stop(); resize.disconnect(); session?.dispose(); renderer.dispose()
       void final.finally(() => { checkpoints?.dispose(); lifetime.abort(); platform?.dispose() })
     },
   }
