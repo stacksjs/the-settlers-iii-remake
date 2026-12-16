@@ -39,7 +39,7 @@ export interface BuildingRule {
   /** Tiles the building blocks, tiles kept free around it, its entrance, pile positions and builder spots. */
   footprint: Offset[], protected: Offset[], door: Offset, piles: Pile[], builders: Offset[]
   levelWork: number, buildWork: number, worker: string | null, inputs: Goods, outputs: Goods, workflow: Workflow
-  storage?: { piles: number, capacity: number }, residents?: { count: number, interval: number }, territory?: number, vision: number, military?: boolean
+  storage?: { piles: number, capacity: number }, residents?: { count: number, interval: number }, territory?: number, territoryReach?: number, vision: number, military?: boolean
   /** Required origin ground. Older profiles also use it to admit nonbuildable footprint tiles. */
   ground?: string[]
   /** General site and protected-border ground; absent in older profiles. Mines constrain their origin separately. */
@@ -213,6 +213,8 @@ export function validateRules(rules: RulesProfile): RulesProfile {
     if (b.storage) { positive(b.storage.piles, `${label} storage piles`); positive(b.storage.capacity, `${label} storage capacity`) }
     if (b.residents) { positive(b.residents.count, `${label} residents`); positive(b.residents.interval, `${label} resident interval`) }
     if (b.territory !== undefined) positive(b.territory, `${label} territory`)
+    // A reach makes the land a disc on the lattice: every tile whose squared distance dx*dx - dx*dy + dy*dy is within it. Earlier profiles held a six-sided area of `territory` steps.
+    if (b.territoryReach !== undefined && (!Number.isInteger(b.territoryReach) || b.territoryReach < 1 || b.territory === undefined)) problems.push(`${label} territory reach must be a whole positive number beside a territory radius`)
     if (b.garrison && (!b.military || !Number.isInteger(b.garrison.infantry) || !Number.isInteger(b.garrison.bowmen) || b.garrison.infantry < 1 || b.garrison.bowmen < 0)) problems.push(`${label} garrison needs a military building with at least one infantry place`)
     for (const id of [...b.ground ?? [], ...b.footprintGround ?? []]) if (!terrain.has(id)) problems.push(`${label} requires unknown terrain ${id}`)
   }
@@ -352,7 +354,7 @@ const meal = (preferred: string): MineFood => ({ preferred, accepted: ['bread', 
  */
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.19.0',
+  version: '0.20.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -390,7 +392,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     define({ id: 'storage', name: 'Storage area', category: 'Misc', cost: cost(2, 2), worker: null, storage: { piles: 6, capacity: 8 } }),
     define({ id: 'small-residence', name: 'Small residence', category: 'Misc', cost: cost(2, 3), worker: null, residents: { count: 6, interval: 200 } }),
     define({ id: 'medium-residence', name: 'Medium residence', category: 'Misc', cost: cost(5, 8), worker: null, residents: { count: 15, interval: 120 } }),
-    define({ id: 'small-tower', name: 'Small guard tower', category: 'Military', cost: cost(2, 3), worker: null, territory: 16, vision: 16, military: true, garrison: { infantry: 1, bowmen: 2 } }),
+    define({ id: 'small-tower', name: 'Small guard tower', category: 'Military', cost: cost(2, 3), worker: null, territory: 31, territoryReach: 966, vision: 16, military: true, garrison: { infantry: 1, bowmen: 2 } }),
     define({ id: 'large-tower', name: 'Large guard tower', category: 'Military', cost: cost(5, 5), worker: null, territory: 20, vision: 20, military: true, garrison: { infantry: 3, bowmen: 3 } }),
     define({ id: 'lookout-tower', name: 'Lookout tower', category: 'Military', cost: cost(2, 4), worker: null, vision: 30 }),
     define({ id: 'large-residence', name: 'Large residence', category: 'Misc', cost: cost(15, 24), worker: null, residents: { count: 30, interval: 80 } }),
@@ -491,7 +493,8 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'population': M(sources.economy, 'Minimum carrier ratio applies to newly added settlers; builder and digger ratios are player controls.', 'S3-035'),
     'population.values': U('Default ratios and limits are placeholders.', 'S3-035'),
     'demolition': M(sources.demolish, 'Half of the materials needed for construction become available after demolition.', 'S3-033'),
-    'territory': U('Territory radii and pioneer work rate are unobserved.', 'S3-038'),
+    'territory': U('Castle and large tower radii and the pioneer work rate are unobserved.', 'S3-038'),
+    'buildings.small-tower.territory': E('https://github.com/stacksjs/the-settlers-iii-remake/blob/main/docs/content/map-decode-receipt.json', 'The Amazons demo maps Map/TUTORIAL/T1.MAP and Map/SINGLE/demo.map store tile ownership as the union of discs around their sixteen small towers: a tile is held when dx*dx - dx*dy + dy*dy from the tower is at most 966, with the tiles at exactly 967 held in some cases and not others. Decoded map bytes checked in tests/unit/engine-original.test.ts, not an observation of a tower completed in play.'),
     'visibility': U('Vision radii and refresh cadence are placeholders.', 'S3-036'),
     'survey': U('Geologist survey radius, timing and sign lifetime are unobserved.', 'S3-037'),
     'professions.soldiers': E(`${sources.reference}/jsettlers.common/src/main/java/jsettlers/common/movable/EMovableType.java and jsettlers.logic/src/main/java/jsettlers/logic/constants/Constants.java`, 'Soldier health and strength by rank, melee and pike reach, bow range 7 to 15 and 25 from towers, and one second between blows (1.2 for bows) follow the reference remake; not original observations.'),

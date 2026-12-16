@@ -81,6 +81,13 @@ in their map. Scenario building sites are cleared first; saved growth deadlines
 are retained on restore. This lifecycle behavior does not verify original Gold
 growth timing or object classifications.
 
+A completed small guard tower holds a round area: every tile whose squared
+lattice distance `dx*dx - dx*dy + dy*dy` from it is at most 966, a radius just
+over 31 tiles. That is the land the Amazons demo maps store around their small
+towers. It is decoded map data, not an observation of a tower completed in
+play, and the castle and large tower radii remain unobserved. Saves and replays
+made with earlier profiles keep the smaller six-sided area.
+
 Building footprints, doors, pile positions and builder spots come from the pinned
 reference remake's Roman definitions (`bun scripts/reference-geometry.ts`). Its
 Egyptian, Asian and Amazon definitions are generated the same way

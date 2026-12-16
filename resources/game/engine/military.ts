@@ -3,10 +3,11 @@ import type { SoldierRule } from './rules'
 import type { Building, Job, Projectile, Settler } from './state'
 import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, vacate } from './context'
 import type { Direction, Point } from './geometry'
-import { area, DIRECTIONS, distance, neighbours } from './geometry'
+import { DIRECTIONS, distance, neighbours } from './geometry'
 import { cancelJob, cancelJobsFor, dropCargo, moveStackGoodsToGround, slot } from './logistics'
 import { changeProfession, effects, finishers, freeTileNear, start } from './settlers'
 import { templeLost } from './religion'
+import { held, holds } from './territory'
 import { carriersToSpare, release } from './workforce'
 
 // Soldiers are settlers who took a weapon at a barracks. Swordsmen strike
@@ -368,9 +369,9 @@ function transfer(ctx: Context, from: number, to: number, good: string, amount: 
 function redraw(ctx: Context, captured: Building): void {
   const { state } = ctx, map = state.map
   const holders = [...state.buildings.values()].filter(b => b.phase === 'active' && ruleOf(ctx, b).territory)
-  for (const t of area(map, captured, ruleOf(ctx, captured).territory ?? 0)) {
+  for (const t of held(ctx, captured)) {
     const p = pointAt(ctx, t)
-    const nearest = holders.filter(b => distance(b, p) <= ruleOf(ctx, b).territory!).sort((a, c) => distance(a, p) - distance(c, p) || a.id - c.id)[0]
+    const nearest = holders.filter(b => holds(ruleOf(ctx, b), b, p)).sort((a, c) => distance(a, p) - distance(c, p) || a.id - c.id)[0]
     map.owner[t] = nearest?.owner ?? 0
     changed(ctx, t)
   }

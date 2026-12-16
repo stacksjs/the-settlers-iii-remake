@@ -11,14 +11,32 @@ import { rememberWorld } from './perception'
 
 /** Claims land for a military building. Tiles already owned by another player are never taken here; capture belongs to combat. */
 export function claim(ctx: Context, b: Building): void {
-  const radius = ruleOf(ctx, b).territory
-  if (!radius) return
+  if (!ruleOf(ctx, b).territory) return
   const map = ctx.state.map
   let claimed = 0
-  for (const t of area(map, b, radius)) if (map.owner[t] === 0) { map.owner[t] = b.owner; changed(ctx, t); claimed++ }
+  for (const t of held(ctx, b)) if (map.owner[t] === 0) { map.owner[t] = b.owner; changed(ctx, t); claimed++ }
   if (claimed) emit(ctx, { player: b.owner, type: 'territory', text: `${ruleOf(ctx, b).name} claimed ${claimed} tiles`, entity: b.id })
 }
 completions.push(claim)
+
+/** How far a tile is from a building in the terms its rule holds land by: squared lattice distance for a reach, steps otherwise. */
+export function landDistance(rule: { territoryReach?: number }, from: { x: number, y: number }, to: { x: number, y: number }): number {
+  if (rule.territoryReach === undefined) return distance(from, to)
+  const dx = to.x - from.x, dy = to.y - from.y
+  return dx * dx - dx * dy + dy * dy
+}
+/** Whether a building's rule gives it the land at a tile. */
+export const holds = (rule: { territory?: number, territoryReach?: number }, from: { x: number, y: number }, to: { x: number, y: number }): boolean => !!rule.territory && landDistance(rule, from, to) <= (rule.territoryReach ?? rule.territory)
+/** Every tile a building's rule gives it: a disc on the lattice where the rule has a reach, the six-sided area of earlier profiles otherwise. */
+export function held(ctx: Context, b: Building): number[] {
+  const rule = ruleOf(ctx, b), map = ctx.state.map
+  if (!rule.territory) return []
+  if (rule.territoryReach === undefined) return area(map, b, rule.territory)
+  // A disc of squared reach q spans at most sqrt(4q/3) rows and columns either way.
+  const bound = Math.ceil(Math.sqrt(rule.territoryReach * 4 / 3)), tiles: number[] = []
+  for (let y = Math.max(0, b.y - bound); y <= Math.min(map.height - 1, b.y + bound); y++) for (let x = Math.max(0, b.x - bound); x <= Math.min(map.width - 1, b.x + bound); x++) if (holds(rule, b, { x, y })) tiles.push(y * map.width + x)
+  return tiles
+}
 
 /** A tile is part of the player's land when owned and connected to it; pioneers extend only from owned border tiles. */
 export const borders = (ctx: Context, owner: number, tile: number): boolean => ctx.state.map.owner[tile] === 0 && neighbours(ctx.state.map, tile).some(t => ctx.state.map.owner[t] === owner)

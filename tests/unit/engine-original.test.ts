@@ -125,16 +125,16 @@ describe('worlds from original maps', () => {
   test('the land an original map gives a player is his from the start, and his goods on it are kept', () => {
     const size = 64, flat = (fill = 0) => new Uint8Array(size * size).fill(fill)
     const area = { size, elevation: flat(), landscape: flat(16), objects: flat(), owner: flat(255), resourceType: flat(), resourceAmount: flat() }
-    // Rome (map player 1) holds a wide strip, far beyond his tower's reach; an unsupported player (0) holds a corner.
+    // Rome (map player 1) holds a wide strip, far beyond his tower's reach; an unsupported player (0) holds a far corner.
     for (let y = 20; y < 44; y++) for (let x = 2; x < 62; x++) area.owner[y * size + x] = 1
-    for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) area.owner[y * size + x] = 0
-    const input = { area, players: [{ index: 0, civilization: 3, startX: 3, startY: 3, name: 'Amazons' }, { index: 1, civilization: 0, startX: 12, startY: 32, name: 'Rome' }],
-      settlers: [], buildings: [{ player: 1, referenceName: 'TOWER', x: 12, y: 32 }], stacks: [{ x: 58, y: 30, referenceName: 'PLANK', amount: 5 }, { x: 3, y: 3, referenceName: 'STONE', amount: 4 }, { x: 40, y: 60, referenceName: 'STONE', amount: 2 }] }
+    for (let y = 0; y < 6; y++) for (let x = 58; x < 64; x++) area.owner[y * size + x] = 0
+    const input = { area, players: [{ index: 0, civilization: 3, startX: 60, startY: 3, name: 'Amazons' }, { index: 1, civilization: 0, startX: 12, startY: 32, name: 'Rome' }],
+      settlers: [], buildings: [{ player: 1, referenceName: 'TOWER', x: 12, y: 32 }], stacks: [{ x: 58, y: 30, referenceName: 'PLANK', amount: 5 }, { x: 60, y: 3, referenceName: 'STONE', amount: 4 }, { x: 62, y: 62, referenceName: 'STONE', amount: 2 }] }
     const world = worldFromOriginal(rules, input)
     const owned = (map: { owner: ArrayLike<number> }): number => Array.from(map.owner).filter(o => o === 1).length
     expect(owned(world.map)).toBe(24 * 60)
     // Land of a player the engine does not play stays neutral: nobody is invented to hold it.
-    expect(world.map.owner[3 * size + 3]).toBe(0)
+    expect(world.map.owner[3 * size + 60]).toBe(0)
     const session = createSession({ rules, map: world.map, seed: 2, players: world.players, piles: world.piles })
     // The far pile lies on Rome's stored land, well outside the tower's own reach, and is kept; the other two are on nobody's land.
     expect(session.skipped).toEqual({ 'pile on unowned land': 2 })
