@@ -1,5 +1,7 @@
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import process from 'node:process'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
-import type { JoinOptions, NetworkSaveEnvelope, ReconnectPayload, RoomOptions, Turn } from './Room'
+import type { JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Room, RoomError, TURN_TICKS } from './Room'
 
 /** Real time between turns: the turn's ticks at the rules' 20 ticks a second. */
@@ -9,6 +11,38 @@ const MAX_ROOMS = 200
 const LOBBY_TTL_MS = 30 * 60_000
 const OVER_TTL_MS = 10 * 60_000
 const IDLE_TTL_MS = 6 * 60 * 60_000
+/** How long a match waits for a player who left before it goes on without them. An engineering value. */
+export const PAUSE_LIMIT_MS = 2 * 60_000
+/** A sealed save is the whole world, encrypted and base64 encoded; anything longer is refused unread. */
+const MAX_SEALED_CHARS = 24 * 1024 * 1024
+
+/**
+ * A network save as it leaves the server. The match itself is sealed with a
+ * key only the server holds (AES-256-GCM), so a save can be kept by a player
+ * and handed back, but not read for what the fog hides and not altered or
+ * made up. Without an APP_KEY the key lasts for this process only.
+ */
+export interface SealedNetworkSave { version: 1, code: string, turn: number, sealed: string }
+const SEAL_KEY = createHash('sha256').update('settlers:network-save:').update(process.env.APP_KEY || randomBytes(32)).digest()
+
+function seal(save: unknown): string {
+  const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', SEAL_KEY, iv)
+  return Buffer.concat([iv, cipher.update(JSON.stringify(save), 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64')
+}
+function unseal(raw: unknown): unknown {
+  const refused = new RoomError('This saved match was not issued by this server, or it has been altered.', 422)
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw refused
+  const sealed = (raw as Record<string, unknown>).sealed
+  if ((raw as Record<string, unknown>).version !== 1 || typeof sealed !== 'string' || sealed.length > MAX_SEALED_CHARS || !/^[A-Za-z0-9+/]+={0,2}$/.test(sealed)) throw refused
+  const bytes = Buffer.from(sealed, 'base64')
+  if (bytes.length < 12 + 16 + 2) throw refused
+  try {
+    const decipher = createDecipheriv('aes-256-gcm', SEAL_KEY, bytes.subarray(0, 12))
+    decipher.setAuthTag(bytes.subarray(bytes.length - 16))
+    return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(12, bytes.length - 16)), decipher.final()]).toString('utf8'))
+  }
+  catch { throw refused }
+}
 
 /** The private channel every message of one match travels on. Only seated players may subscribe. */
 export const roomChannel = (code: string): string => `private-room.${code}`
@@ -22,6 +56,7 @@ export const roomChannel = (code: string): string => `private-room.${code}`
 export class Rooms {
   private rooms = new Map<string, Room>()
   private timers = new Map<string, ReturnType<typeof setInterval>>()
+  private pauses = new Map<string, ReturnType<typeof setTimeout>>()
   private reaper: ReturnType<typeof setInterval> | null = null
 
   constructor(private readonly publish: (code: string, event: string, data: unknown) => void = defaultPublish) {}
@@ -75,9 +110,32 @@ export class Rooms {
   disconnect(code: string, userId: number): Room {
     const room = this.get(code)
     room.markDisconnected(userId)
+    if (room.status !== 'paused') return room
     this.stopClock(room.code)
+    // One player cannot hold a match for good: after the limit it goes on without whoever is still away.
+    if (!this.pauses.has(room.code)) {
+      const limit = setTimeout(() => this.expirePause(room.code), PAUSE_LIMIT_MS)
+      ;(limit as { unref?: () => void }).unref?.()
+      this.pauses.set(room.code, limit)
+    }
     this.publish(room.code, 'paused', room.describe())
     return room
+  }
+
+  /** Ends a pause that has run its limit. Players still away stay seated and can come back at any time. */
+  expirePause(code: string): boolean {
+    this.clearPause(code)
+    const room = this.rooms.get(code)
+    if (!room?.endPause()) return false
+    this.startClock(room)
+    this.publish(room.code, 'resumed', room.describe())
+    return true
+  }
+
+  private clearPause(code: string): void {
+    const limit = this.pauses.get(code)
+    if (limit) clearTimeout(limit)
+    this.pauses.delete(code)
   }
 
   /** Reconnects a seated player, resuming the match clock when all seats are connected again. */
@@ -86,29 +144,39 @@ export class Rooms {
     const wasPaused = room.status === 'paused'
     const payload = room.reconnect(userId, lastSeenTurn)
     if (wasPaused && room.status === 'running') {
+      this.clearPause(room.code)
       this.startClock(room)
       this.publish(room.code, 'resumed', room.describe())
     }
     return { payload, room }
   }
 
-  /** Exports a verified authoritative network save for a seated player. */
-  networkSave(code: string, userId: number): NetworkSaveEnvelope {
+  /** Exports the match for a seated player, sealed so that only this server can open it. */
+  networkSave(code: string, userId: number): SealedNetworkSave {
     const room = this.get(code)
     if (!room.seatOf(userId)) throw new RoomError('You are not in this match.', 403)
-    return room.networkSave()
+    const save = room.networkSave()
+    return { version: 1, code: save.code, turn: save.turn, sealed: seal(save) }
   }
 
-  /** Restores a previously exported network save back into the live registry for a seated player. */
+  /**
+   * Puts a match this server exported back into play for one of its players.
+   * Only a save this server sealed is accepted, so the world, the seats and
+   * the code are the server's own, and a match that is still held here is
+   * never replaced by an older copy of itself.
+   */
   restoreMatch(user: { id: number, name: string }, rawSave: unknown): Room {
     this.reap()
     if (this.rooms.size >= MAX_ROOMS) throw new RoomError('The server is full of matches. Try again shortly.', 503)
-    const room = Room.fromNetworkSave(rawSave)
+    const room = Room.fromNetworkSave(unseal(rawSave))
     if (!room.seatOf(user.id)) {
       room.close()
       throw new RoomError('You are not seated in this saved match.', 403)
     }
-    if (this.rooms.has(room.code)) this.drop(room.code)
+    if (this.rooms.has(room.code)) {
+      room.close()
+      throw new RoomError('This match is still held by the server. Rejoin it instead of restoring a save.', 409)
+    }
     this.rooms.set(room.code, room)
     this.watch()
     if (room.status === 'running') this.startClock(room)
@@ -150,6 +218,7 @@ export class Rooms {
   }
 
   private drop(code: string): void {
+    this.clearPause(code)
     const timer = this.timers.get(code)
     if (timer) clearInterval(timer)
     this.timers.delete(code)

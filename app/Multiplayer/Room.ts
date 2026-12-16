@@ -198,8 +198,27 @@ export class Room {
     this.history.push(turn)
     if (this.history.length > 240) this.history.shift()
     this.touched = Date.now()
-    if (this.seats.some(seat => this.outcomeOf(seat.player) !== 'playing')) this.status = 'over'
+    if (this.decided()) this.status = 'over'
     return turn
+  }
+
+  /**
+   * Whether the match is settled: somebody has won, or fewer than two teams
+   * still have a player in it. One player's defeat does not end a match that
+   * other teams are still contesting.
+   */
+  decided(): boolean {
+    if (this.seats.some(seat => this.outcomeOf(seat.player) === 'won')) return true
+    return new Set(this.seats.filter(seat => this.outcomeOf(seat.player) === 'playing').map(seat => seat.team ?? seat.player)).size < 2
+  }
+
+  /** Ends a pause without the players who are still away. They keep their seats and can reconnect later. */
+  endPause(): boolean {
+    if (this.status !== 'paused') return false
+    this.disconnected.clear()
+    this.status = 'running'
+    this.touched = Date.now()
+    return true
   }
 
   /** How the match stands for a player, from the mission the engine itself evaluates. */
@@ -292,7 +311,7 @@ export class Room {
     for (const s of seats.slice(1)) room.seats.push({ ...s })
     room.session = session
     room.n = data.turn as number
-    room.status = room.seats.some(seat => room.outcomeOf(seat.player) !== 'playing') ? 'over' : 'running'
+    room.status = room.decided() ? 'over' : 'running'
     if (data.next && typeof data.next === 'object' && !Array.isArray(data.next)) {
       for (const [k, v] of Object.entries(data.next as Record<string, unknown>)) {
         const player = Number(k)

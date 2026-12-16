@@ -31,7 +31,19 @@ Authority: the seat decides whose order it is; `player`, `tick`, `seq` and `type
 - `tests/unit/multiplayer-room.test.ts`: authority, determinism against a replaying mirror, refusals, flooding, history, the registry's publishing, leaving, rules mismatch and the end of a match.
 - `tests/browser/multiplayer.ts`: two signed-in browsers host, join (and leave and rejoin), start, build, verify at least 20 turns each with no resync, recover from a dropped connection, reload, and end in victory and defeat.
 
+## Saved matches and pauses
+
+- `GET /rooms/:code/save` gives a seated player the match sealed with a key only the server holds (AES-256-GCM, derived from `APP_KEY`). The player can keep it and hand it back, but cannot read the world in it or change it.
+- `POST /rooms/restore` accepts only such a save, from one of its seated players, and only when the server no longer holds that match. A save a client wrote or altered is refused, and a live match is never replaced by a copy of itself.
+- Without an `APP_KEY` the key lasts for one server process, so saves do not survive a restart.
+- `POST /rooms/:code/disconnect` pauses a running match. If the player has not reconnected after two minutes (`PAUSE_LIMIT_MS`, an engineering value) the match goes on without them; they keep their seat and can reconnect at any time.
+- A match ends when somebody has won or fewer than two teams still have a player in it. One defeat does not end a match that other teams still contest.
+- `tests/unit/multiplayer-sealed-saves.test.ts` covers these.
+
 ## Limits
+
+- The browser does not call disconnect, reconnect, save or restore yet. The routes exist and are tested at the registry; the play page still resyncs through the snapshot route.
+- A dropped connection is not detected by the server. Only an explicit disconnect pauses a match.
 
 - Both clients hold the whole world, so a modified client could read the map beyond its fog. Visibility-filtered updates (issue S3-094) are not done.
 - Matches live in one server process, which is the Stacks realtime contract; a restart ends them. Scaling out needs an application-provided fan-out.
