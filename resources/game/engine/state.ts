@@ -14,6 +14,8 @@ export interface MapState {
   object: Uint8Array, objectAmount: Uint16Array, objectSince: Uint32Array
   /** 0 for unowned, otherwise the owning player id. */
   owner: Uint8Array
+  /** Original map object id of drawn-only scenery, 0 for none. The simulation and its checksums never read it. */
+  scenery?: Uint8Array
 }
 
 export interface PlayerSettings {

@@ -48,7 +48,7 @@ describe('worlds from original maps', () => {
     expect(world.players).toHaveLength(1)
     // Soldiers keep their class and rank, including those the map stations in a building.
     expect(world.players[0]!.scenario).toEqual({ buildings: [{ type: 'small-tower', x: 20, y: 20 }], settlers: [{ profession: 'bowman', x: 20, y: 20, rank: 2 }, { profession: 'carrier', x: 20, y: 21 }, { profession: 'swordsman', x: 20, y: 22, rank: 3 }] })
-    expect(world.diagnostics).toMatchObject({ 'scenery MUSHROOM not represented': 1, 'player 0 civilization 3 not implemented': 1, 'settler DONKEY not represented': 1, 'settlers of unsupported players': 1, 'building HARBOR not in the roman-engineering profile': 1, 'pile Schiesspulver not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
+    expect(world.diagnostics).toMatchObject({ 'scenery MUSHROOM drawn only': 1, 'player 0 civilization 3 not implemented': 1, 'settler DONKEY not represented': 1, 'settlers of unsupported players': 1, 'building HARBOR not in the roman-engineering profile': 1, 'pile Schiesspulver not in the roman-engineering profile': 1, 'resource gems not in the roman-engineering profile': 1 })
     expect(world.map.elevation[0]).toBe(Math.round(90 * 127 / 225))
     // Object 120 is the reference's RES_STONE_06, seven cuts from exhaustion.
     expect(world.map.objectAmount[8]).toBe(7)
@@ -186,7 +186,7 @@ describe('worlds from original maps', () => {
     // A cactus the map marks blocked, two walked-over flowers, a big stone of each kind, and an id nobody names.
     area.objects.set([45, 50, 51, 1, 2, 90]); area.accessibility.set([1, 0, 0, 1, 0, 0])
     const world = worldFromOriginal(rules, { area, players: [], settlers: [], buildings: [], stacks: [] })
-    expect(world.diagnostics).toEqual({ 'blocking scenery CACTUS not represented': 1, 'scenery FLOWER not represented': 2, 'blocking scenery BIG_STONE not represented': 1, 'scenery BIG_STONE not represented': 1, 'object 90 unclassified': 1 })
+    expect(world.diagnostics).toEqual({ 'blocking scenery CACTUS drawn only': 1, 'scenery FLOWER drawn only': 2, 'blocking scenery BIG_STONE not represented': 1, 'scenery BIG_STONE not represented': 1, 'object 90 unclassified': 1 })
     expect(world.map.object.some(Boolean)).toBe(false)
   })
 

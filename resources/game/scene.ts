@@ -1,5 +1,5 @@
 import type { Point, Session } from './engine'
-import { toView } from './engine'
+import { originalScenery, toView } from './engine'
 import { geologistSurveyImage } from './geologist-images'
 import { surveyMarker } from './survey-signs'
 import { SHADOW_ROW_OFFSET } from './shadow-images'
@@ -11,7 +11,7 @@ import { arrowImage, arrowLift } from './arrow-images'
 // session and that player's sight. The canvas painter draws it; tests compare it
 // with the simulation. Each item is a live entity or a retained observation.
 export interface SceneItem {
-  kind: 'tree' | 'sapling' | 'stone' | 'crop' | 'pile' | 'building' | 'site' | 'settler' | 'shadow' | 'sign' | 'arrow' | 'border'
+  kind: 'tree' | 'sapling' | 'stone' | 'scenery' | 'crop' | 'pile' | 'building' | 'site' | 'settler' | 'shadow' | 'sign' | 'arrow' | 'border'
   /** Sprite key and frame in the original atlas. */
   sprite: string, frame: number
   /** Projection and map-row depth are independent, as in MapObjectDrawer.getZ. */
@@ -59,6 +59,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         // places these behind every ordinary map object, not inside terrain.
         items.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: toView(x, y, map.elevation[t]!), depth: y - map.height * 10, tile: t, entity: t, owner: map.owner[t]! })
       }
+      // Scenery from an original map is drawn where the land is known and nothing stands on it.
+      const art = !object && viewer.explored[t] && !session.context.index.buildingAt[t] ? originalScenery(map.scenery?.[t] ?? 0) : null
+      if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: toView(x, y, perceivedHeight(map, viewer, t)), depth: y, tile: t, entity: t, owner: 0 })
       if (!object || !viewer.explored[t]) continue
       const rule = rules.objects[object - 1]!, view = toView(x, y, perceivedHeight(map, viewer, t))
       const age = perceivedAge(map, viewer, t, state.tick), growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1

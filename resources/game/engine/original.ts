@@ -3,7 +3,7 @@ import type { PlayerScenario, PlayerSetup, ScenarioPile } from './session'
 import type { MapState } from './state'
 import { holdsResource } from './landscapes'
 import { emptyMap } from './map'
-import { originalObjectKind } from './original-objects'
+import { originalObjectKind, originalScenery } from './original-objects'
 
 // Turns a decoded original map into an engine world. Class mappings follow the
 // pinned reference remake's OriginalLandscape, EOriginalMapObjectType and
@@ -103,9 +103,11 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     else if (object >= 115 && object <= 126) { map.object[t] = stone; map.objectAmount[t] = 127 - object }
     else if (object === 127) note('spent stone not represented')
     else if (object) {
-      // The engine has no scenery yet. Each kind is counted by the reference's name, apart where the map marks its tile blocked.
-      const kind = originalObjectKind(object)
-      note(kind ? `${input.area.accessibility?.[t] ? 'blocking ' : ''}scenery ${kind} not represented` : `object ${object} unclassified`)
+      // Scenery with an established sprite is kept for drawing only: the simulation never reads it, so it blocks nothing, even where
+      // the map marks its tile blocked. Each kind is counted by the reference's name, apart where the map marks its tile blocked.
+      const kind = originalObjectKind(object), drawn = !!originalScenery(object)
+      if (drawn) (map.scenery ??= new Uint8Array(size * size))[t] = object
+      note(kind ? `${input.area.accessibility?.[t] ? 'blocking ' : ''}scenery ${kind} ${drawn ? 'drawn only' : 'not represented'}` : `object ${object} unclassified`)
     }
     const amount = input.area.resourceAmount[t]!
     if (amount) {

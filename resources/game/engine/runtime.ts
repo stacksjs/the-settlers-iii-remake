@@ -14,6 +14,7 @@ export { createSession, DEFAULT_START, openSession, placementError, view } from 
 export type { PlayerSetup, PlayerView, Session, SessionSetup } from './session'
 export { describeMap, findStart, generateMap, pick } from './map'
 export { OriginalLandscapeError, originalPlayerSlots, worldFromOriginal } from './original'
+export { originalObjectKind, originalScenery } from './original-objects'
 export { missionFromVictory, MissionError, validateMission } from './mission'
 export type { Action, Condition, MissionDefinition } from './mission'
 export type { OriginalMapInput, OriginalWorld } from './original'

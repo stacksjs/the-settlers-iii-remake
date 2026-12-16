@@ -22,7 +22,7 @@ type EncodedMemory = Pick<WorldMemory, 'buildings' | 'stacks' | 'signs'> & Recor
 
 export interface EncodedState {
   schema: 1, tick: number, random: number[], nextId: number, navigation: number
-  map: { width: number, height: number, layers: Record<LayerName, string> }
+  map: { width: number, height: number, layers: Record<LayerName, string> & { scenery?: string } }
   players: (Omit<Player, 'explored' | 'visible' | 'memory'> & { explored: string, visible: string, memory?: EncodedMemory })[]
   settlers: Settler[], buildings: Building[], stacks: Stack[], jobs: Job[]
   claims: [number, number][], growth: [number, number][], cooldowns: [string, number][]
@@ -130,7 +130,7 @@ export function encodeState(state: State): EncodedState {
   const map = state.map
   return structuredClone({
     ...encodeEntities(state),
-    map: { width: map.width, height: map.height, layers: Object.fromEntries((Object.keys(LAYERS) as LayerName[]).map(name => [name, encodeLayer(map[name], LAYERS[name])])) as Record<LayerName, string> },
+    map: { width: map.width, height: map.height, layers: { ...Object.fromEntries((Object.keys(LAYERS) as LayerName[]).map(name => [name, encodeLayer(map[name], LAYERS[name])])) as Record<LayerName, string>, ...(map.scenery ? { scenery: encodeLayer(map.scenery, 1) } : {}) } },
     players: state.players.map(p => ({ ...playerEntities(p), explored: encodeLayer(p.explored, 1), visible: encodeLayer(p.visible, 1), ...(p.memory ? { memory: { buildings: p.memory.buildings, stacks: p.memory.stacks, signs: p.memory.signs, ...Object.fromEntries(Object.entries(MEMORY_LAYERS).map(([name, width]) => [name, encodeLayer(p.memory![name as keyof typeof MEMORY_LAYERS], width)])) } } : {}) })) as EncodedState['players'],
   })
 }
@@ -184,7 +184,8 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
   check(isObject(e.map) && int(e.map.width, 8, MAX_MAP_SIZE) && int(e.map.height, 8, MAX_MAP_SIZE) && isObject(e.map.layers), 'map header is invalid')
   const width = e.map.width, height = e.map.height, size = width * height
   const layers = Object.fromEntries((Object.keys(LAYERS) as LayerName[]).map(name => [name, decodeLayer(e.map.layers[name], size, LAYERS[name], name)])) as unknown as Omit<MapState, 'width' | 'height'>
-  const map: MapState = { width, height, ...layers }
+  check(onlyKeys(e.map.layers, [...Object.keys(LAYERS), 'scenery']), 'map has unknown layers')
+  const map: MapState = { width, height, ...layers, ...(e.map.layers.scenery === undefined ? {} : { scenery: decodeLayer(e.map.layers.scenery, size, 1, 'scenery') as Uint8Array }) }
   const players = list<EncodedState['players'][number]>(e.players, 20, 'player')
   check(players.length >= 1, 'no players')
   for (let t = 0; t < size; t++) {

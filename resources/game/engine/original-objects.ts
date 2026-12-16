@@ -22,3 +22,20 @@ export function originalObjectKind(id: number): string | null {
   for (const [from, to, name] of KINDS) if (id >= from && id <= to) return name
   return null
 }
+
+/**
+ * The original's own sprite for a piece of scenery, where decoded graphics
+ * establish it. In the Amazons demo's landscape file (Gfx file 1) sequence 28
+ * holds six frames, five wrecks and a grave, and sequence 27 holds 33: three
+ * small plants, three mushrooms, two stumps, two dead trees, four cacti, bones,
+ * three flowers, four small shrubs, five shrubs and six reed beds. That is the
+ * count and order of object ids 29 to 34 and 35 to 67 under the names above, so
+ * the frame is the id's place in its run. Decoded original graphics, read by
+ * eye against the reference's names; not an observation of the original drawing
+ * a map. Stones (1 to 28) and reefs (111 to 114) have no such one-to-one run.
+ */
+export function originalScenery(id: number): { sprite: 'scenery-wreck' | 'scenery-plant', frame: number } | null {
+  if (id >= 29 && id <= 34) return { sprite: 'scenery-wreck', frame: id - 29 }
+  if (id >= 35 && id <= 67) return { sprite: 'scenery-plant', frame: id - 35 }
+  return null
+}

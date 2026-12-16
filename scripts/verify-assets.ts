@@ -45,6 +45,11 @@ for (const key of required) if (!frames.get(key)?.some(frame => frame.width && f
 // A stone block has one original frame for each amount it can hold, and never grows as it is cut.
 const blocks = frames.get('stone-deposit') ?? []
 if (blocks.length !== 12 || blocks.some((frame, index) => frame.frame !== index || !frame.width || (index > 0 && frame.height > blocks[index - 1]!.height))) throw new Error('Invalid original stone block frames')
+// Original map scenery has one frame per object id: five wrecks and a grave, and 33 plants.
+for (const [key, count] of [['scenery-wreck', 6], ['scenery-plant', 33]] as const) {
+  const scenery = frames.get(key) ?? []
+  if (scenery.length !== count || scenery.some((frame, index) => frame.frame !== index || !frame.width || !frame.height)) throw new Error(`Invalid original scenery frames ${key}`)
+}
 for (const key of ['worker', ...goods.map(id => `carry:${id}`)]) if (frames.get(key)?.length !== 72) throw new Error(`Carrier ${key} needs twelve frames in each of six directions`)
 for (const id of buildings) if (!(await Bun.file(resolve(directory, `${id}.png`)).exists())) throw new Error(`Missing building composite ${id}`)
 for (const id of amazonBuildings) if (!(await Bun.file(resolve(directory, `amazon/${id}.png`)).exists())) throw new Error(`Missing Amazon building composite ${id}`)
