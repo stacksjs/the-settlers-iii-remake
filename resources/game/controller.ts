@@ -214,6 +214,14 @@ function economy(session: Session, me: number): { carried: number, needs: string
 export const SHORE_LANDING_AMOUNT = 8
 
 /**
+ * The order that sends a marketplace's donkeys to a tile. The engine reads the destination as `x` and `y` on
+ * the order itself, so a nested target is refused as a missing tile.
+ */
+export function tradeRouteOrder(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]): Record<string, unknown> {
+  return { building, x: target.x, y: target.y, orders, ...(waypoints ? { waypoints: waypoints.map(point => ({ x: point.x, y: point.y })) } : {}) }
+}
+
+/**
  * The order that lands goods from a landing dock on the player's own shore: it picks the player's cargo ship
  * with no route that is nearest the dock. `goods` names the goods in loading order, joined by `+`.
  */
@@ -682,7 +690,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (tool?.startsWith('trade-target:')) {
       const [, rawId, good] = tool.split(':')
       const buildingId = Number(rawId)
-      const error = send('trade-route', { building: buildingId, target: { x: cursor.x, y: cursor.y }, orders: [{ good: good ?? 'plank', amount: -1 }] })
+      const error = send('trade-route', tradeRouteOrder(buildingId, cursor, [{ good: good ?? 'plank', amount: -1 }]))
       if (!error) tool = null
       report(error ?? `Overland ${good ?? 'plank'} trade route set to (${cursor.x}, ${cursor.y}).`)
       return
@@ -1057,7 +1065,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     /** Sends a cargo ship to unload on the player's own shore, for land that has no landing dock yet. */
     seaLanding(ship: number, fromHarbor: number, x: number, y: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, x, y, orders }) ?? `Sea cargo will be landed near (${x}, ${y}).`) },
     seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? 'Sea cargo route assigned.') },
-    setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', { building, target, orders, ...(waypoints ? { waypoints } : {}) }) ?? 'Overland trade route assigned.') },
+    setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', tradeRouteOrder(building, target, orders, waypoints)) ?? 'Overland trade route assigned.') },
     cancelDonkey(donkey: number) { if (!session) return; report(send('cancel-donkey', { donkey }) ?? 'Donkey cargo order cancelled.') },
     setDiplomacy(target: number, nextStatus: 'war' | 'peace' | 'ally') { if (!session) return
       // Under rules where relations need consent, a step toward peace or alliance is an offer until the other player answers.

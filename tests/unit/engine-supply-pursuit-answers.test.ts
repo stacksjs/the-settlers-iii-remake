@@ -6,7 +6,7 @@ import { diplomacyOrders, economicAI, militaryOrders, observe, stepAI } from '..
 import { tileOf } from '../../resources/game/engine/context'
 import { relation } from '../../resources/game/engine/diplomacy'
 import { distance } from '../../resources/game/engine/geometry'
-import { SHORE_LANDING_AMOUNT, shoreLandingOrder } from '../../resources/game/controller'
+import { SHORE_LANDING_AMOUNT, shoreLandingOrder, tradeRouteOrder } from '../../resources/game/controller'
 import { order, run, site, until } from '../fixtures/engine'
 
 // The profile before these rules.
@@ -206,6 +206,18 @@ describe('land across the water can be supplied', () => {
     until(s, () => building(s, 'woodcutter')?.phase === 'active', 20_000, false)
     expect(audit(s.context)).toEqual([])
   }, 30_000)
+
+  test('the play page\'s marketplace order is one the engine accepts', () => {
+    const spot = site(world(rules), 'marketplace', { x: 30, y: 40 })
+    const s = world(rules, { buildings: [{ type: 'marketplace', ...spot }] })
+    const market = building(s, 'marketplace')
+    const fields = tradeRouteOrder(market.id, { x: spot.x + 8, y: spot.y + 3 }, [{ good: 'plank', amount: -1 }])
+    expect(fields).toEqual({ building: market.id, x: spot.x + 8, y: spot.y + 3, orders: [{ good: 'plank', amount: -1 }] })
+    expect(answer(s, 'trade-route', fields)).toMatchObject({ ok: true })
+    expect(market.tradeRoute?.target).toBe((spot.y + 3) * s.state.map.width + spot.x + 8)
+    // The shape the page sent before: the engine finds no tile on the order.
+    expect(answer(s, 'trade-route', { building: market.id, target: { x: spot.x + 8, y: spot.y + 3 }, orders: [{ good: 'plank', amount: -1 }] })).toMatchObject({ ok: false, reason: 'Choose a target tile on the map.' })
+  })
 
   test('the play page\'s landing order picks a free cargo ship and is one the engine accepts', () => {
     const { s, ship, dock } = expedition(rules)
