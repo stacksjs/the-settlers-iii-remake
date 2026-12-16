@@ -22,7 +22,7 @@ That loop of build, notice, fix and watch it breathe is as good now as it was wh
 
 The game runs in your browser, and you can try a small settlement right on the home page without an account.
 
-- **A real economy.** Every settler, tool and good is a real object. Carriers fetch each plank and stone, diggers level the site, builders build from what was delivered, and a workplace without its tool tells you so instead of hiring a phantom worker. There are 33 Roman building types and 26 goods in the simulation.
+- **A real economy.** Every settler, tool and good is a real object. Carriers fetch each plank and stone, diggers level the site, builders build from what was delivered, and a workplace without its tool tells you so instead of hiring a phantom worker. There are 37 Roman building types and 26 goods in the simulation.
 - **The original tutorial map.** Decoded from the free Amazons demo, with its own terrain, tower and starting goods.
 - **A computer rival.** It surveys, expands, builds an economy and attacks using the same commands you do. Capture every enemy castle and tower to win.
 - **Online duels.** Host a match, share a five-letter code and face a friend on one landscape. The server runs the match and both screens stay in step.
