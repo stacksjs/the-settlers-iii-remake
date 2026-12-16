@@ -34,6 +34,12 @@ export type Workflow =
   | { kind: 'extract', resource: string, output: string, work: number, radius: number, food?: MineFood }
   | { kind: 'craft', inputs: Goods, choices: string[], work: number }
 export interface Pile { role: 'construction' | 'input' | 'output' | 'storage', good: string | null, at: Offset }
+export interface SiegeRule {
+  kind: 'catapult' | 'ballista' | 'cannon' | 'war-gong'
+  buildInputs: Goods, buildWork: number
+  ammoGood: string, ammoPerGood: number, maxAmmo: number
+  health: number, damage: number, range: [number, number], reloadTicks: number, stepTicks: number
+}
 export interface BuildingRule {
   id: string, name: string, category: string, cost: Goods
   /** Tiles the building blocks, tiles kept free around it, its entrance, pile positions and builder spots. */
@@ -52,6 +58,8 @@ export interface BuildingRule {
   temple?: 'small' | 'large'
   /** A healer calls wounded soldiers within radius of the work area to the heal spot and treats one every ticks. */
   heal?: { radius: number, spot: Offset, ticks: number }
+  /** A siege hall builds physical siege engines from delivered inputs. */
+  siege?: SiegeRule
 }
 /**
  * A divine intervention. Its manna cost rises by a tenth of the base for each
@@ -211,6 +219,15 @@ export function validateRules(rules: RulesProfile): RulesProfile {
     if (w.kind === 'cultivate') { if (w.groundRadius !== undefined) positive(w.groundRadius, `${label} ground radius`); if (w.slope !== undefined) positive(w.slope, `${label} slope`); for (const id of w.ground ?? []) if (!terrain.has(id)) problems.push(`${label} requires unknown terrain ${id}`) }
     if (b.temple === 'small' && !b.inputs[rules.religion?.offering ?? '']) problems.push(`${label} needs a religion and an offering input`)
     if (b.heal) { positive(b.heal.radius, `${label} heal radius`); positive(b.heal.ticks, `${label} heal time`); if (cells.has(`${b.heal.spot[0]},${b.heal.spot[1]}`)) problems.push(`${label} heal spot lies in the footprint`) }
+    if (b.siege) {
+      const sg = b.siege
+      if (!['catapult', 'ballista', 'cannon', 'war-gong'].includes(sg.kind)) problems.push(`${label} has unknown siege kind`)
+      amounts(sg.buildInputs, `${label} siege build inputs`)
+      for (const id of Object.keys(sg.buildInputs)) if (!b.inputs[id]) problems.push(`${label} has no input capacity for siege input ${id}`)
+      good(sg.ammoGood, `${label} siege ammo`)
+      for (const key of ['buildWork', 'ammoPerGood', 'maxAmmo', 'health', 'damage', 'reloadTicks', 'stepTicks'] as const) positive(sg[key], `${label} siege ${key}`)
+      if (!Number.isInteger(sg.range[0]) || !Number.isInteger(sg.range[1]) || sg.range[0] < 1 || sg.range[1] < sg.range[0]) problems.push(`${label} siege has invalid range`)
+    }
     if ((w.kind === 'harvest' || w.kind === 'cultivate' || w.kind === 'extract') && !b.outputs[w.output]) problems.push(`${label} cannot store ${w.output}`)
     if (w.kind === 'extract') { if (!goods.has(w.resource) && w.resource !== 'water') problems.push(`${label} extracts unknown ${w.resource}`); if (w.food) { good(w.food.preferred, label); w.food.accepted.forEach(id => good(id, label)); positive(w.food.preferredCycles, `${label} meal`); positive(w.food.otherCycles, `${label} meal`); if (![w.food.preferred, ...w.food.accepted].every(id => b.inputs[id])) problems.push(`${label} has no input capacity for its food`) } }
     if (w.kind !== 'none') positive(w.work, `${label} work`)
@@ -356,9 +373,24 @@ const meal = (preferred: string): MineFood => ({ preferred, accepted: ['bread', 
  * explicit engineering placeholder (U) owned by the issue that must observe it.
  * This profile never qualifies a release; see qualificationGaps().
  */
+/** Compact 2x2 workshop footprint for buildings present in the original manual but absent from JSettlers XMLs. */
+export const workshopSource = (inputs: string[], output?: string): ReferenceSource => ({
+  blocked: [[0, 0], [1, 0], [0, 1], [1, 1]],
+  protected: [[-1, -1], [0, -1], [1, -1], [2, -1], [-1, 0], [2, 0], [-1, 1], [2, 1], [-1, 2], [0, 2], [1, 2], [2, 2]],
+  door: [1, 2],
+  construction: [{ good: 'plank', at: [-1, 2] }, { good: 'stone', at: [0, 2] }],
+  piles: [
+    ...inputs.map((good, i) => ({ good, at: [2, i] as const, role: 'request' })),
+    ...(output ? [{ good: output, at: [2, 2] as const, role: 'offer' }] : []),
+  ],
+  builders: [[-1, 1], [0, 2], [2, 1]],
+  ground: ['GRASS', 'EARTH', 'FLATTENED'],
+  mine: false,
+})
+
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.20.0',
+  version: '0.21.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -424,6 +456,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     define({ id: 'small-temple', name: 'Small temple', category: 'Roman', cost: cost(5, 8), worker: null, inputs: doorstep('wine'), temple: 'small', door: [7, 5] }),
     define({ id: 'large-temple', name: 'Large temple', category: 'Roman', cost: cost(8, 14), worker: null, temple: 'large' }),
     define({ id: 'healers-hut', name: "Healer's hut", category: 'Military', cost: cost(3, 3), worker: 'healer', heal: { radius: 20, spot: [4, 4], ticks: 80 } }),
+    defineFrom({ id: 'catapult-hall', name: 'Catapult hall', category: 'Military', cost: cost(5, 7), worker: null, inputs: { plank: 8, iron: 8 }, siege: { kind: 'catapult', buildInputs: { plank: 4, iron: 2 }, buildWork: 160, ammoGood: 'stone', ammoPerGood: 1, maxAmmo: 10, health: 160, damage: 35, range: [4, 14], reloadTicks: 60, stepTicks: 14 } }, workshopSource(['plank', 'iron'])),
   ],
   movement: { ticksPerStep: 8, slopeTicks: 1, maxClimb: 4, searchLimit: 40000, waitTicks: 6, retries: 4 },
   logistics: { carrierCapacity: 1, groundPileCapacity: 8, assignmentInterval: 4, assignmentsPerPass: 16 },
@@ -535,5 +568,8 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.medium-residence.residents': U('Resident counts and arrival intervals are unobserved.', 'S3-035'),
     'buildings.mines.food': M(sources.jobs, 'Preferred meals: iron miners meat, coal miners bread, gold miners fish; the economy page cites ten versus two descents for a gold miner.', 'S3-043'),
     'buildings.recipes': M(sources.economy, 'Production chains: farm, mill, waterworks, bakery; farm, pig farm, slaughterhouse; iron and coal mines, smelting, tool and weapon smiths. Quantities per cycle are unobserved.', 'S3-042'),
+    'buildings.catapult-hall.cost': M(sources.table, 'Roman Catapult Hall manual construction cost: 5 planks, 7 stone.', 'S3-062'),
+    'buildings.catapult-hall.geometry': U('The reference remake omits siege halls; engineering 2x2 workshop geometry is used until observed.', 'S3-062'),
+    'buildings.catapult-hall.siege': M(sources.military, 'Catapults are built from delivered goods, fire stone ammunition, cannot cross forests, stone fields or mountains, and destroy enemy buildings; exact build costs, health, damage and timings are engineering placeholders.', 'S3-062'),
   },
 })

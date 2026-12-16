@@ -94,6 +94,14 @@ export interface Soldier {
 export interface Thief { health: number, uncovered: number[], target: number, home: number, steal: boolean }
 /** An arrow in flight: it lands on a tile at a tick and hurts whoever it was aimed at if they are still there. */
 export interface Projectile { id: number, owner: number, from: number, to: number, target: number, damage: number, fired: number, arrives: number }
+/** A siege engine (catapult, ballista, cannon, or war gong). Moves on open ground only and consumes physical ammunition. */
+export interface SiegeEngine {
+  id: number, owner: number, kind: 'catapult' | 'ballista' | 'cannon' | 'war-gong'
+  x: number, y: number, dir: Direction
+  health: number, ammo: number, cooldown: number
+  next: number, path: number[], step: number, stepTicks: number
+  order: number, attack: number, resupply?: boolean, outOfAmmoReported?: boolean
+}
 export interface Settler {
   id: number, owner: number, profession: string, tool: string | null
   x: number, y: number, dir: Direction
@@ -133,6 +141,10 @@ export interface Building {
   residents: number
   /** Arrival deadline, or remaining ticks while a pause-arrivals residence is suspended. */
   nextResident: number
+  /** Remaining structural health once damaged by siege fire. */
+  health?: number
+  /** Queued siege engines waiting to be constructed at a siege hall. */
+  siegeQueue?: number
 }
 
 export type Job =
@@ -180,6 +192,8 @@ export interface State {
   projectiles?: Projectile[]
   /** Magic Eyes still open. */
   eyes?: Eye[]
+  /** Active siege engines on the map. Absent until the first siege engine is constructed. */
+  siege?: SiegeEngine[]
   /** Increments whenever static traversal changes, so cached paths can be revalidated. */
   navigation: number
 }

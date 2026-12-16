@@ -1,12 +1,13 @@
 import type { Context } from './context'
 import type { Point } from './geometry'
 import type { Goods, RulesProfile } from './rules'
-import type { Building, Command, CommandResult, GameEvent, MapState, Player, PlayerSettings, Settler, Stack, State } from './state'
+import type { Building, Command, CommandResult, GameEvent, MapState, Player, PlayerSettings, Settler, SiegeEngine, Stack, State } from './state'
 import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, objectAt, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
 import { arm, command as militaryCommand, garrisonCount, wage } from './military'
+import { orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { intervene, interventionCost, orderCast } from './interventions'
 import { disguise, orderThief, recruitThieves, sneak } from './thieves'
 import { promote, promotionCost, templeLost, worship } from './religion'
@@ -356,11 +357,24 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = militaryCommand(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'build-siege': {
+      const error = orderBuildSiege(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'move-siege':
+    case 'attack-siege': {
+      const error = orderSiege(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'resupply-siege': {
+      const error = orderResupplySiege(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
     default: return result(false, 'Unknown command.')
   }
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'suspend', 'work-area', 'settings', 'urgent-tool', 'specialists', 'recruit', 'cancel-recruit', 'move-soldiers', 'attack', 'promote', 'cast', 'thieves', 'thief', 'dismiss'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'suspend', 'work-area', 'settings', 'urgent-tool', 'specialists', 'recruit', 'cancel-recruit', 'move-soldiers', 'attack', 'promote', 'cast', 'thieves', 'thief', 'dismiss', 'build-siege', 'move-siege', 'attack-siege', 'resupply-siege'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number
@@ -372,6 +386,8 @@ export interface PlayerView {
   buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number })[]
   /** Arrows in flight where the player can see them. */
   projectiles: { from: number, to: number, fired: number, arrives: number }[]
+  /** Visible siege engines on the map. */
+  siege?: Pick<SiegeEngine, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'ammo' | 'next' | 'step' | 'stepTicks'>[]
   stacks: (Pick<Stack, 'id' | 'owner' | 'tile' | 'building' | 'role' | 'good' | 'amount' | 'capacity'> & { available?: number })[]
   goods: Goods, professions: Record<string, number>, population: number
   signs: Player['signs'], events: GameEvent[], results: CommandResult[]
@@ -414,6 +430,7 @@ export function openSession(rules: RulesProfile, state: State, content: { id: st
     for (const s of [...state.settlers.values()]) tickSettler(context, s)
     sneak(context)
     wage(context)
+    tickSiege(context)
     worship(context)
     intervene(context)
     work(context)
@@ -484,6 +501,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     stacks: [...state.stacks.values()].filter(s => s.amount > 0 && (seen(s.tile) || (!player.memory && own(s.owner)))).map(s => ({ id: s.id, owner: s.owner, tile: s.tile, building: s.building, role: s.role, good: s.good, amount: s.amount, capacity: s.capacity, ...(own(s.owner) ? { available: available(s) } : {}) })),
     ...(player.memory ? { remembered: structuredClone({ buildings: player.memory.buildings, stacks: player.memory.stacks, signs: player.memory.signs }) } : {}),
     projectiles: (state.projectiles ?? []).filter(p => seen(p.from) || seen(p.to)).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
+    ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || seen(tileOf(ctx, eng))).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks })) } : {}),
     goods, professions, population: people,
     signs: player.signs.filter(sign => sign.until > state.tick).map(sign => ({ ...sign })),
     events: state.events.filter(e => e.player === playerId).slice(-32).map(e => ({ ...e })),

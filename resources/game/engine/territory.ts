@@ -168,6 +168,7 @@ export function updateVisibility(ctx: Context): void {
     const visible = new Uint8Array(player.visible.length)
     const mark = (center: { x: number, y: number }, radius: number): void => { for (const t of area(map, center, radius)) visible[t] = 1 }
     for (const s of ctx.state.settlers.values()) if (s.owner === player.id) mark(s, ctx.rules.visibility.settler)
+    for (const eng of ctx.state.siege ?? []) if (eng.owner === player.id) mark(eng, ctx.rules.visibility.settler)
     for (const b of ctx.state.buildings.values()) if (b.owner === player.id) mark(b, ruleOf(ctx, b).vision)
     // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
     for (const eye of ctx.state.eyes ?? []) {

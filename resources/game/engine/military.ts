@@ -376,7 +376,7 @@ function transfer(ctx: Context, from: number, to: number, good: string, amount: 
  * lost are destroyed without refund: their goods drop where they stood and
  * their people are released.
  */
-function redraw(ctx: Context, captured: Building): void {
+export function redraw(ctx: Context, captured: Building): void {
   const { state } = ctx, map = state.map
   const holders = [...state.buildings.values()].filter(b => b.phase === 'active' && ruleOf(ctx, b).territory)
   for (const t of held(ctx, captured)) {

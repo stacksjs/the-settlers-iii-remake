@@ -78,6 +78,7 @@ export function entities(state: State) {
     events: state.events, results: state.results, pending: state.pending, mission: state.mission,
     ...(state.projectiles ? { projectiles: state.projectiles } : {}),
     ...(state.eyes ? { eyes: state.eyes } : {}),
+    ...(state.siege ? { siege: state.siege } : {}),
   }
 }
 

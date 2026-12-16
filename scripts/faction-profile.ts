@@ -119,9 +119,9 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
   } as RulesProfile)
 }
 
-export const EGYPTIAN_VERSION = '0.3.0'
-export const ASIAN_VERSION = '0.3.0'
-export const AMAZON_VERSION = '0.3.0'
+export const EGYPTIAN_VERSION = '0.4.0'
+export const ASIAN_VERSION = '0.4.0'
+export const AMAZON_VERSION = '0.4.0'
 
 const at = (race: Race, file: string): string => `https://github.com/paulwedeck/settlers-remake/blob/${REVISION}/jsettlers.common/src/main/resources/jsettlers/common/buildings/${race}/${file}.xml`
 const E = (source: string, note: string): Evidence => ({ class: 'E', source, note })
@@ -131,7 +131,7 @@ const mine = (id: string, name: string, file: string, output: string, food: stri
   inputs: { bread: 8, meat: 8, fish: 8 }, outputs: doorstep(output),
   workflow: { kind: 'extract' as const, resource: output, output, work: 70, radius: 2, food: { preferred: food[0]!, accepted: ['bread', 'meat', 'fish'].filter(g => g !== food[0]), preferredCycles: 10, otherCycles: 2 } },
 } })
-const noWine = /^(buildings\.(winery|charcoal-maker|small-temple\.door|barracks\.cost-discrepancy)|objects\.vine|religion\.interventions)/
+const noWine = /^(buildings\.(winery|charcoal-maker|catapult-hall|small-temple\.door|barracks\.cost-discrepancy)|objects\.vine|religion\.interventions)/
 
 const EGYPTIAN_INTERVENTIONS: InterventionRule[] = [
   { id: 'horus-heat', name: "Horus' Heat", manna: 10, presence: true, radius: 7, from: 'grass', to: 'desert' },
@@ -167,31 +167,34 @@ const AMAZON_INTERVENTIONS: InterventionRule[] = [
 ]
 
 /** Compact 2x2 workshop footprint for buildings present in the original manual but absent from JSettlers XMLs. */
-const workshopSource = (inputs: string[], output: string): ReferenceSource => ({
+const workshopSource = (inputs: string[], output?: string): ReferenceSource => ({
   blocked: [[0, 0], [1, 0], [0, 1], [1, 1]],
   protected: [[-1, -1], [0, -1], [1, -1], [2, -1], [-1, 0], [2, 0], [-1, 1], [2, 1], [-1, 2], [0, 2], [1, 2], [2, 2]],
   door: [1, 2],
   construction: [{ good: 'plank', at: [-1, 2] }, { good: 'stone', at: [0, 2] }],
   piles: [
     ...inputs.map((good, i) => ({ good, at: [2, i] as const, role: 'request' })),
-    { good: output, at: [2, 2], role: 'offer' },
+    ...(output ? [{ good: output, at: [2, 2] as const, role: 'offer' }] : []),
   ],
   builders: [[-1, 1], [0, 2], [2, 1]],
   ground: ['GRASS', 'EARTH', 'FLATTENED'],
   mine: false,
 })
 
-/** The Egyptian engineering profile: no wine or charcoal; a brewery for kegs (the Sphinx's offering), gem mine, and Horus's eight interventions. */
+/** The Egyptian engineering profile: brewery, gem mine, Ballista Hall, and Horus's eight interventions. */
 export function egyptianProfile(): RulesProfile {
   const brewery: Own = { id: 'brewery', name: 'Brewery', category: 'Egyptian', file: 'brewery', worker: 'brewer', rest: {
     inputs: { grain: 8, water: 8 }, outputs: doorstep('keg'), workflow: { kind: 'process' as const, inputs: { grain: 1, water: 1 }, outputs: { keg: 1 }, work: 60 },
   } }
+  const ballistaHall: Own = { id: 'ballista-hall', name: 'Ballista hall', category: 'Military', manualName: 'Ballista Hall', source: workshopSource(['plank', 'iron']), worker: null, rest: {
+    inputs: { plank: 8, iron: 8 }, siege: { kind: 'ballista', buildInputs: { plank: 4, iron: 2 }, buildWork: 160, ammoGood: 'iron', ammoPerGood: 2, maxAmmo: 10, health: 150, damage: 30, range: [4, 16], reloadTicks: 50, stepTicks: 14 },
+  } }
   return factionProfile('egyptian', {
     version: EGYPTIAN_VERSION,
-    description: 'Egyptian economy and Horus interventions: manual-candidate costs, reference geometry and Roman engineering placeholders for unobserved values.',
-    drop: ['winery', 'charcoal-maker'], dropObjects: ['vine', 'ripe-vine'], dropProfessions: ['winegrower', 'charcoal-burner'], dropGoods: ['wine'],
+    description: 'Egyptian economy, Ballista siege and Horus interventions: manual-candidate costs, reference geometry and Roman engineering placeholders for unobserved values.',
+    drop: ['winery', 'charcoal-maker', 'catapult-hall'], dropObjects: ['vine', 'ripe-vine'], dropProfessions: ['winegrower', 'charcoal-burner'], dropGoods: ['wine'],
     addGoods: ['keg', 'gems'], addObjects: [], addProfessions: [{ id: 'brewer', tool: null, specialist: false }],
-    own: [brewery, mine('gem-mine', 'Gem mine', 'gemsmine', 'gems', ['meat'])],
+    own: [brewery, mine('gem-mine', 'Gem mine', 'gemsmine', 'gems', ['meat']), ballistaHall],
     goods: { 'reference:KEG': 'keg', 'reference:GEMS': 'gems' }, offering: 'keg',
     interventions: EGYPTIAN_INTERVENTIONS,
     rename: { 'small-temple': 'Sphinx', 'large-temple': 'Pyramid' }, dropEvidence: noWine,
@@ -202,11 +205,12 @@ export function egyptianProfile(): RulesProfile {
       ['religion.offerings', E(at('egyptian', 'temple'), 'The Sphinx takes kegs as its offering, as the reference defines; the manual names the Egyptian small temple and its offering only in general terms.')],
       ['buildings.brewery.recipe', E(at('egyptian', 'brewery'), 'The brewery requests grain and water and offers kegs; quantities per cycle are unobserved.')],
       ['buildings.gem-mine.recipe', E(at('egyptian', 'gemsmine'), 'The gem mine requests fish, meat and bread and offers gems, as the reference defines; preferred meal and cycles are unobserved.')],
+      ['buildings.ballista-hall.siege', M(MILITARY_MANUAL, 'Egyptian Ballista Hall builds ballistas (manual cost 3 planks, 9 stone); build inputs, iron bolts, damage and timing are engineering placeholders.', 'S3-062')],
     ]),
   })
 }
 
-/** The Asian engineering profile: rice (including swamp), liquor, sulfur, gunpowder maker, pagodas, and Ch'ih-Yu's eight interventions. */
+/** The Asian engineering profile: rice (including swamp), liquor, sulfur, gunpowder maker, Cannon Hall, pagodas, and Ch'ih-Yu's eight interventions. */
 export function asianProfile(): RulesProfile {
   const grain = ROMAN_ENGINEERING.buildings.find(b => b.id === 'grain-farm')!.workflow
   if (grain.kind !== 'cultivate') throw new RangeError('The Roman grain farm is expected to cultivate')
@@ -219,14 +223,17 @@ export function asianProfile(): RulesProfile {
   const gunpowderMaker: Own = { id: 'gunpowder-maker', name: "Gunpowder maker's hut", category: 'Asian', manualName: "Gunpowder Maker's Hut", source: workshopSource(['sulfur', 'coal'], 'gunpowder'), worker: 'gunpowder-maker', rest: {
     inputs: { sulfur: 8, coal: 8 }, outputs: doorstep('gunpowder'), workflow: { kind: 'process' as const, inputs: { sulfur: 1, coal: 1 }, outputs: { gunpowder: 1 }, work: 80 },
   } }
+  const cannonHall: Own = { id: 'cannon-hall', name: 'Cannon hall', category: 'Military', manualName: 'Cannon Hall', source: workshopSource(['iron', 'coal']), worker: null, rest: {
+    inputs: { iron: 8, coal: 8 }, siege: { kind: 'cannon', buildInputs: { iron: 4, coal: 2 }, buildWork: 180, ammoGood: 'gunpowder', ammoPerGood: 1, maxAmmo: 10, health: 170, damage: 45, range: [4, 15], reloadTicks: 65, stepTicks: 16 },
+  } }
   return factionProfile('asian', {
     version: ASIAN_VERSION,
-    description: 'Asian economy, gunpowder chain and Ch\'ih-Yu interventions: manual-candidate costs, reference geometry and engineering placeholders for unobserved values.',
-    drop: ['winery', 'charcoal-maker'], dropObjects: ['vine', 'ripe-vine'], dropProfessions: ['winegrower', 'charcoal-burner'], dropGoods: ['wine'],
+    description: 'Asian economy, gunpowder/cannon chain and Ch\'ih-Yu interventions: manual-candidate costs, reference geometry and engineering placeholders for unobserved values.',
+    drop: ['winery', 'charcoal-maker', 'catapult-hall'], dropObjects: ['vine', 'ripe-vine'], dropProfessions: ['winegrower', 'charcoal-burner'], dropGoods: ['wine'],
     addGoods: ['rice', 'liquor', 'sulfur', 'gunpowder'],
     addObjects: [{ id: 'rice-field', blocks: false, amount: 1, grows: { into: 'ripe-rice', ticks: 1600 } }, { id: 'ripe-rice', blocks: false, amount: 1 }],
     addProfessions: [{ id: 'rice-farmer', tool: 'scythe', specialist: false }, { id: 'distiller', tool: null, specialist: false }, { id: 'gunpowder-maker', tool: null, specialist: false }],
-    own: [riceFarm, distillery, gunpowderMaker, mine('sulfur-mine', 'Sulfur mine', 'sulfurmine', 'sulfur', ['bread'])],
+    own: [riceFarm, distillery, gunpowderMaker, cannonHall, mine('sulfur-mine', 'Sulfur mine', 'sulfurmine', 'sulfur', ['bread'])],
     goods: { 'reference:RICE': 'rice', 'reference:LIQUOR': 'liquor', 'reference:SULFUR': 'sulfur' }, offering: 'liquor',
     interventions: ASIAN_INTERVENTIONS,
     rename: { 'small-temple': 'Small pagoda', 'large-temple': 'Large pagoda' }, dropEvidence: noWine,
@@ -239,12 +246,13 @@ export function asianProfile(): RulesProfile {
       ['buildings.rice-farm.recipe', E(at('asian', 'rice_farm'), 'The rice farm offers rice; cultivation admits swamp/moor/grass ground with grain farm placeholders.')],
       ['buildings.distillery.recipe', E(at('asian', 'distillery'), 'The distillery requests rice and coal and offers liquor; quantities per cycle are unobserved.')],
       ['buildings.gunpowder-maker.recipe', M('docs/roadmap/evidence.md (building.htm)', 'The gunpowder maker turns sulfur and coal into gunpowder; cycle duration and exact ratios are unobserved.', 'S3-060')],
+      ['buildings.cannon-hall.siege', M(MILITARY_MANUAL, 'Asian Cannon Hall builds cannons from iron and coal and fires gunpowder (manual cost 9 planks, 3 stone); quantities, damage and timing are engineering placeholders.', 'S3-062')],
       ['buildings.sulfur-mine.recipe', E(at('asian', 'sulfurmine'), 'The sulfur mine offers sulfur for the gunpowder maker; the reference also lists rice among its requests, which this profile does not require.')],
     ]),
   })
 }
 
-/** The Amazon engineering profile: honey and mead in place of wine, an alchemist's den, gem and sulfur mines, and Q'nqüra's eight interventions. */
+/** The Amazon engineering profile: honey, mead, alchemist's den, gem/sulfur mines, Gong Hall, and Q'nqüra's eight interventions. */
 export function amazonProfile(): RulesProfile {
   const beekeeper: Own = { id: 'beekeeper', name: "Beekeeper's hut", category: 'Amazon', file: 'beekeeping', worker: 'beekeeper', rest: {
     outputs: doorstep('honey'), workflow: { kind: 'process' as const, inputs: {}, outputs: { honey: 1 }, work: 200 },
@@ -255,13 +263,16 @@ export function amazonProfile(): RulesProfile {
   const alchemist: Own = { id: 'alchemist', name: "Alchemist's den", category: 'Amazon', file: 'laboratory', worker: 'alchemist', rest: {
     inputs: { sulfur: 8, gems: 8 }, outputs: { iron: 8, gold: 8 }, workflow: { kind: 'craft' as const, inputs: { sulfur: 1, gems: 1 }, choices: ['iron', 'gold'], work: 120 },
   } }
+  const gongHall: Own = { id: 'gong-hall', name: 'Gong hall', category: 'Military', manualName: 'Gong Hall', source: workshopSource(['plank', 'iron', 'gold']), worker: null, rest: {
+    inputs: { plank: 8, iron: 8, gold: 8 }, siege: { kind: 'war-gong', buildInputs: { plank: 3, iron: 2, gold: 1 }, buildWork: 180, ammoGood: 'gems', ammoPerGood: 1, maxAmmo: 6, health: 160, damage: 60, range: [3, 12], reloadTicks: 70, stepTicks: 14 },
+  } }
   return factionProfile('amazon', {
     version: AMAZON_VERSION,
-    description: 'Amazon economy and Q\'nqüra interventions: manual-candidate costs, reference geometry and Roman engineering placeholders for unobserved values.',
-    drop: ['winery', 'charcoal-maker'], dropObjects: ['vine', 'ripe-vine'], dropProfessions: ['winegrower', 'charcoal-burner'], dropGoods: ['wine'],
+    description: 'Amazon economy, War Gong siege and Q\'nqüra interventions: manual-candidate costs, reference geometry and Roman engineering placeholders for unobserved values.',
+    drop: ['winery', 'charcoal-maker', 'catapult-hall'], dropObjects: ['vine', 'ripe-vine'], dropProfessions: ['winegrower', 'charcoal-burner'], dropGoods: ['wine'],
     addGoods: ['honey', 'mead', 'sulfur', 'gems'], addObjects: [],
     addProfessions: [{ id: 'beekeeper', tool: null, specialist: false }, { id: 'mead-brewer', tool: null, specialist: false }, { id: 'alchemist', tool: null, specialist: false }],
-    own: [beekeeper, meadBrewery, alchemist, mine('gem-mine', 'Gem mine', 'gemsmine', 'gems', ['meat']), mine('sulfur-mine', 'Sulfur mine', 'sulfurmine', 'sulfur', ['bread'])],
+    own: [beekeeper, meadBrewery, alchemist, gongHall, mine('gem-mine', 'Gem mine', 'gemsmine', 'gems', ['meat']), mine('sulfur-mine', 'Sulfur mine', 'sulfurmine', 'sulfur', ['bread'])],
     goods: { 'reference:HONEY': 'honey', 'reference:MEAD': 'mead', 'reference:SULFUR': 'sulfur', 'reference:GEMS': 'gems' }, offering: 'mead',
     interventions: AMAZON_INTERVENTIONS,
     rename: {}, dropEvidence: noWine,
@@ -273,6 +284,7 @@ export function amazonProfile(): RulesProfile {
       ['buildings.beekeeper.recipe', E(at('amazon', 'beekeeping'), 'The beekeeper offers honey with no input; the cycle time is a placeholder.')],
       ['buildings.mead-brewery.recipe', E(at('amazon', 'mead_brewery'), 'The mead maker requests water and honey and offers mead; quantities per cycle are unobserved.')],
       ['buildings.alchemist.recipe', E(at('amazon', 'laboratory'), 'The alchemist requests sulfur and gems and offers iron and gold, as the reference defines; the exchange rate is unobserved. The manual calls the building the Alchemist\'s Den.')],
+      ['buildings.gong-hall.siege', M(MILITARY_MANUAL, 'Amazon Gong Hall builds war gongs (manual cost 8 planks, 10 stone); build inputs, gem charges, damage and timing are engineering placeholders.', 'S3-062')],
       ['buildings.gem-mine.recipe', E(at('amazon', 'gemsmine'), 'The gem mine requests fish, meat and bread and offers gems, as the reference defines; preferred meal and cycles are unobserved.')],
       ['buildings.sulfur-mine.recipe', E(at('amazon', 'sulfurmine'), 'The sulfur mine requests bread and offers sulfur; the reference also lists honey among its requests, which this profile does not require.')],
     ]),

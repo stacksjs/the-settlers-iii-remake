@@ -1,6 +1,6 @@
 import type { RulesProfile } from './rules'
 import type { Session } from './session'
-import type { Building, Command, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, Stack, State, WorldMemory } from './state'
+import type { Building, Command, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, SiegeEngine, Stack, State, WorldMemory } from './state'
 import { canonical } from './hash'
 import { fullChecksum } from './digest'
 import { MAX_MAP_SIZE } from './map'
@@ -32,6 +32,8 @@ export interface EncodedState {
   projectiles?: Projectile[]
   /** Present once a Magic Eye was cast. */
   eyes?: Eye[]
+  /** Present once a siege engine exists. */
+  siege?: SiegeEngine[]
 }
 export interface SaveEnvelope {
   format: typeof SAVE_FORMAT, version: number
@@ -123,6 +125,7 @@ function encodeEntities(state: State) {
     events: state.events, results: state.results, pending: state.pending, mission: state.mission,
     ...(state.projectiles ? { projectiles: state.projectiles } : {}),
     ...(state.eyes ? { eyes: state.eyes } : {}),
+    ...(state.siege ? { siege: state.siege } : {}),
   }
 }
 
@@ -262,6 +265,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     goodsMap(b.used, rules, `building ${b.id} used`); goodsMap(b.cycleGoods, rules, `building ${b.id} cycle`)
     check(isObject(b.workArea) && int(b.workArea.x, 0, width - 1) && int(b.workArea.y, 0, height - 1) && (b.shortage === null || str(b.shortage)), `building ${b.id} state is invalid`)
     check(int(b.worker, 0, e.nextId) && Array.isArray(b.workers) && b.workers.length <= 16 && b.workers.every(w => int(w, 1, e.nextId)), `building ${b.id} workers are invalid`)
+    check((b.health === undefined || int(b.health, 1, 10_000)) && (b.siegeQueue === undefined || (!!rule.siege && int(b.siegeQueue, 1, 20))), `building ${b.id} siege or health state is invalid`)
     for (const [dx, dy] of [...rule.footprint, rule.door]) check(int(b.x + dx, 0, width - 1) && int(b.y + dy, 0, height - 1), `building ${b.id} lies outside the map`)
     for (const [dx, dy] of rule.footprint) { const t = (b.y + dy) * width + b.x + dx; check(!covered.has(t), `buildings overlap at tile ${t}`); covered.add(t) }
   }
@@ -337,6 +341,19 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     eyes = list<Eye>(e.eyes, 1000, 'eye')
     check(eyes.every(eye => isObject(eye) && owner(eye.player) && tile(eye.tile) && int(eye.radius, 1, 1024) && int(eye.until, 0, 0xFFFFFFFF)), 'eyes are invalid')
   }
+  let siege: SiegeEngine[] | undefined
+  if (e.siege !== undefined) {
+    siege = list<SiegeEngine>(e.siege, 10_000, 'siege')
+    for (const eng of siege) {
+      check(isObject(eng), 'siege engine is malformed')
+      id(eng.id, 'siege')
+      const rule = rules.buildings.find(b => b.siege?.kind === eng.kind)?.siege
+      check(rule && owner(eng.owner) && int(eng.x, 0, width - 1) && int(eng.y, 0, height - 1) && int(eng.dir, 0, 5), `siege ${eng.id} header is invalid`)
+      check(int(eng.health, 1, rule.health) && int(eng.ammo, 0, rule.maxAmmo) && int(eng.cooldown, 0, rule.reloadTicks), `siege ${eng.id} combat state is invalid`)
+      check((eng.next === -1 || tile(eng.next)) && Array.isArray(eng.path) && eng.path.length <= size && eng.path.every(tile) && int(eng.step, 0, 1e6) && int(eng.stepTicks, 0, 1e6), `siege ${eng.id} motion is invalid`)
+      check(int(eng.order, -1, size - 1) && (eng.attack === 0 || buildingIds.has(eng.attack)) && (eng.resupply === undefined || typeof eng.resupply === 'boolean') && (eng.outOfAmmoReported === undefined || typeof eng.outOfAmmoReported === 'boolean'), `siege ${eng.id} orders are invalid`)
+    }
+  }
   let mission: MissionState | null = null
   if (e.mission !== null) {
     check(isObject(e.mission), 'mission is malformed')
@@ -353,6 +370,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     mission,
     ...(projectiles ? { projectiles: structuredClone(projectiles) } : {}),
     ...(eyes ? { eyes: structuredClone(eyes) } : {}),
+    ...(siege ? { siege: structuredClone(siege) } : {}),
     schema: 1, tick: e.tick, random: [...e.random] as State['random'], nextId: e.nextId, navigation: e.navigation, map, players: decodedPlayers,
     settlers: new Map(settlers.map(s => [s.id, structuredClone(s)])), buildings: new Map(buildings.map(b => [b.id, structuredClone(b)])), stacks: new Map(stacks.map(s => [s.id, structuredClone(s)])), jobs: new Map(jobs.map(j => [j.id, structuredClone(j)])),
     claims: new Map(claims), growth: structuredClone(growth), cooldowns: new Map(cooldowns), ledger: structuredClone(e.ledger) as Record<number, Ledger>, events: structuredClone(events), results: structuredClone(results), pending: structuredClone(pending),
