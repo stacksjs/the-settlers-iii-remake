@@ -20,7 +20,7 @@ describe('mixed-civilization 4-faction Gold match on a single map (Romans vs Egy
     })
 
     expect(session.rules.id).toBe('gold-engineering')
-    expect(session.rules.version).toBe('0.1.0')
+    expect(session.rules.version).toBe(GOLD_ENGINEERING.version)
 
     // Each player's view shows ONLY their own deity's 8 interventions.
     const romanSpells = session.view(1).religion!.interventions.map(i => i.id)

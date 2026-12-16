@@ -1026,6 +1026,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `Ordering ${candidates.length} settlers aboard ferry #${shipId}.`)
     },
     disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? `Disembarking near (${x}, ${y}).`) },
+    /** Sends a cargo ship to unload on the player's own shore, for land that has no landing dock yet. */
+    seaLanding(ship: number, fromHarbor: number, x: number, y: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, x, y, orders }) ?? `Sea cargo will be landed near (${x}, ${y}).`) },
     seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? 'Sea cargo route assigned.') },
     setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', { building, target, orders, ...(waypoints ? { waypoints } : {}) }) ?? 'Overland trade route assigned.') },
     cancelDonkey(donkey: number) { if (!session) return; report(send('cancel-donkey', { donkey }) ?? 'Donkey cargo order cancelled.') },

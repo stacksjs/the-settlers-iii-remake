@@ -382,10 +382,10 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       check(owner(sh.owner) && (sh.kind === 'ferry' || sh.kind === 'cargo') && int(sh.x, 0, width - 1) && int(sh.y, 0, height - 1) && int(sh.dir, 0, 5) && int(sh.health, 1, 10_000), `ship ${sh.id} header is invalid`)
       check((sh.next === -1 || tile(sh.next)) && Array.isArray(sh.path) && sh.path.length <= size && sh.path.every(tile) && int(sh.step, 0, 1e6) && int(sh.stepTicks, 0, 1e6) && int(sh.order, -1, size - 1), `ship ${sh.id} motion is invalid`)
       check(Array.isArray(sh.passengers) && sh.passengers.length <= 64 && sh.passengers.every(sid => settlerIds.has(sid)), `ship ${sh.id} passengers are invalid`)
-      check(Array.isArray(sh.cargo) && sh.cargo.length <= 64 && sh.cargo.every(c => isObject(c) && good(c.good) && owner(c.owner)), `ship ${sh.id} cargo is invalid`)
+      check(Array.isArray(sh.cargo) && sh.cargo.length <= 64 && sh.cargo.every(c => isObject(c) && good(c.good) && owner(c.owner) && (c.counted === undefined || (c.counted === true && rules.tradeOrders === 'restore-undelivered'))), `ship ${sh.id} cargo is invalid`)
       if (sh.route !== undefined) {
         const sr = sh.route
-        check(isObject(sr) && buildingIds.has(sr.fromHarbor) && int(sr.toHarbor, 1, e.nextId) && ['load', 'to-dest', 'unload', 'to-origin'].includes(sr.leg) && Array.isArray(sr.orders) && sr.orders.length <= 32 && sr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `ship ${sh.id} route is invalid`)
+        check(isObject(sr) && buildingIds.has(sr.fromHarbor) && (sr.toTile === undefined ? int(sr.toHarbor, 1, e.nextId) : sr.toHarbor === 0 && tile(sr.toTile) && rules.seaLanding === 'own-shore') && ['load', 'to-dest', 'unload', 'to-origin'].includes(sr.leg) && Array.isArray(sr.orders) && sr.orders.length <= 32 && sr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `ship ${sh.id} route is invalid`)
       }
     }
   }
@@ -397,7 +397,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       id(d.id, 'donkey')
       check(owner(d.owner) && int(d.x, 0, width - 1) && int(d.y, 0, height - 1) && int(d.dir, 0, 5) && int(d.health, 1, 10_000), `donkey ${d.id} header is invalid`)
       check((d.next === -1 || tile(d.next)) && Array.isArray(d.path) && d.path.length <= size && d.path.every(tile) && int(d.step, 0, 1e6) && int(d.stepTicks, 0, 1e6), `donkey ${d.id} motion is invalid`)
-      check((d.cargo === null || good(d.cargo)) && (d.cargoOwner === undefined || owner(d.cargoOwner)) && (d.marketplace === 0 || buildingIds.has(d.marketplace)) && ['idle', 'to-load', 'to-dest', 'to-home'].includes(d.leg) && (d.waypointIndex === undefined || int(d.waypointIndex, 0, 16)), `donkey ${d.id} trade state is invalid`)
+      check((d.cargo === null || good(d.cargo)) && (d.cargoOwner === undefined || owner(d.cargoOwner)) && (d.counted === undefined || (d.counted === true && d.cargo !== null && rules.tradeOrders === 'restore-undelivered')) && (d.marketplace === 0 || buildingIds.has(d.marketplace)) && ['idle', 'to-load', 'to-dest', 'to-home'].includes(d.leg) && (d.waypointIndex === undefined || int(d.waypointIndex, 0, 16)), `donkey ${d.id} trade state is invalid`)
     }
   }
   let diplomacy: Record<string, DiplomaticStatus> | undefined

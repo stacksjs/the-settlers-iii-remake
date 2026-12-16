@@ -65,9 +65,43 @@ export function orderTradeRoute(ctx: Context, player: number, value: Record<stri
     orders.push({ good, remaining: amount as number })
   }
 
+  // Goods on the way were counted against the route this one replaces.
+  for (const d of ctx.state.donkeys ?? []) if (d.marketplace === b.id) delete d.counted
   const nextRoute: TradeRoute = { target, orders, ...(targetBuilding ? { targetBuilding } : {}), ...(waypoints?.length ? { waypoints } : {}) }
   b.tradeRoute = nextRoute
   return null
+}
+
+/**
+ * A carried good left the donkey without reaching its destination. Where the rules restore orders, a good
+ * that was counted against a quantity order when it was loaded counts toward that order again.
+ */
+function undelivered(ctx: Context, d: Donkey, good: string): void {
+  if (!d.counted) return
+  delete d.counted
+  const order = ctx.state.buildings.get(d.marketplace)?.tradeRoute?.orders.find(o => o.good === good && o.remaining >= 0)
+  if (order) order.remaining += 1
+}
+
+const openOrders = (b: Building): boolean => !!b.tradeRoute && !b.tradeRoute.paused && b.tradeRoute.orders.some(o => o.remaining === -1 || o.remaining > 0)
+
+/**
+ * Where donkeys follow open orders, an unladen donkey whose marketplace has nothing for it moves to the own
+ * marketplace with open orders that has the fewest donkeys, so one finished route does not idle the herd.
+ */
+function marketWithWork(ctx: Context, d: Donkey): Building | undefined {
+  const herd = (id: number): number => ctx.state.donkeys!.filter(o => o.owner === d.owner && o.marketplace === id).length
+  return [...ctx.state.buildings.values()]
+    .filter(b => b.id !== d.marketplace && b.owner === d.owner && b.phase === 'active' && !b.suspended && openOrders(b))
+    .sort((a, b) => herd(a.id) - herd(b.id) || a.order - b.order || a.id - b.id)[0]
+}
+
+function redispatch(ctx: Context, d: Donkey): boolean {
+  if (ctx.rules.donkeyDispatch !== 'open-orders' || d.cargo) return false
+  const next = marketWithWork(ctx, d)
+  if (!next) return false
+  d.marketplace = next.id; d.leg = 'to-load'; d.path = []; delete d.waypointIndex
+  return true
 }
 
 /** Kills or cancels a donkey cleanly, dropping any carried physical good onto the ground with preserved ownership. */
@@ -81,6 +115,7 @@ export function removeDonkey(ctx: Context, donkey: Donkey, reason = 'donkey lost
     const owner = donkey.cargoOwner ?? donkey.owner
     const left = dropToGround(ctx, owner, tileOf(ctx, donkey), donkey.cargo, 1)
     if (left > 0) record(ctx, owner, 'destroyed', donkey.cargo, left)
+    undelivered(ctx, donkey, donkey.cargo)
   }
   emit(ctx, { player: donkey.owner, type: 'donkey-lost', text: `A transport donkey was lost (${reason})`, entity: donkey.id, tile: tileOf(ctx, donkey) })
 }
@@ -172,10 +207,10 @@ export function tickTrade(ctx: Context): void {
       if (d.cargo) {
         const owner = d.cargoOwner ?? d.owner
         const left = dropToGround(ctx, owner, tileOf(ctx, d), d.cargo, 1)
-        if (left === 0) { d.cargo = null; delete d.cargoOwner }
+        if (left === 0) { d.cargo = null; delete d.cargoOwner; delete d.counted }
       }
       d.marketplace = 0; d.leg = 'idle'; d.path = []; delete d.waypointIndex
-      const replacement = findMarketplaceFor(ctx, d.owner)
+      const replacement = ctx.rules.donkeyDispatch === 'open-orders' ? marketWithWork(ctx, d) : findMarketplaceFor(ctx, d.owner)
       if (replacement) { d.marketplace = replacement.id; d.leg = 'to-load' }
       continue
     }
@@ -183,11 +218,12 @@ export function tickTrade(ctx: Context): void {
     const r = market.tradeRoute
     if (!r || r.paused) {
       if (d.cargo && d.leg !== 'to-home') { d.leg = 'to-home'; d.path = []; delete d.waypointIndex }
-      if (!d.cargo) { d.leg = 'idle'; d.path = []; continue }
+      if (!d.cargo) { if (!redispatch(ctx, d)) { d.leg = 'idle'; d.path = [] } continue }
     }
 
     if (d.leg === 'idle') {
       if (r && !r.paused && r.orders.some(o => o.remaining === -1 || o.remaining > 0)) d.leg = 'to-load'
+      else redispatch(ctx, d)
       continue
     }
 
@@ -214,7 +250,8 @@ export function tickTrade(ctx: Context): void {
         prune(ctx, stack)
         d.cargo = order.good
         d.cargoOwner = d.owner
-        if (order.remaining > 0) order.remaining -= 1
+        delete d.counted
+        if (order.remaining > 0) { order.remaining -= 1; if (ctx.rules.tradeOrders === 'restore-undelivered') d.counted = true }
         d.leg = 'to-dest'
         d.waypointIndex = 0
         d.path = []
@@ -251,6 +288,7 @@ export function tickTrade(ctx: Context): void {
             transferGoods(ctx, cargoOwner, recipient, d.cargo, 1)
             d.cargo = null
             delete d.cargoOwner
+            delete d.counted
           }
         }
         d.leg = 'to-home'; d.path = []; delete d.waypointIndex
@@ -280,7 +318,7 @@ export function tickTrade(ctx: Context): void {
         if (d.cargo) {
           const owner = d.cargoOwner ?? d.owner
           const left = dropToGround(ctx, owner, door, d.cargo, 1)
-          if (left === 0) { d.cargo = null; delete d.cargoOwner }
+          if (left === 0) { undelivered(ctx, d, d.cargo); d.cargo = null; delete d.cargoOwner }
         }
         d.leg = r && !r.paused && r.orders.some(o => o.remaining === -1 || o.remaining > 0) ? 'to-load' : 'idle'
         d.path = []
@@ -294,7 +332,7 @@ export function tickTrade(ctx: Context): void {
           if (d.cargo) {
             const owner = d.cargoOwner ?? d.owner
             const left = dropToGround(ctx, owner, tileOf(ctx, d), d.cargo, 1)
-            if (left === 0) { d.cargo = null; delete d.cargoOwner }
+            if (left === 0) { undelivered(ctx, d, d.cargo); d.cargo = null; delete d.cargoOwner }
           }
           d.leg = 'idle'
         }

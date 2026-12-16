@@ -113,15 +113,18 @@ export interface Ship {
   /** Settler ids physically embarked aboard a ferry. */
   passengers: number[]
   /** Goods physically carried aboard a cargo ship. */
-  cargo: { good: string, owner: number }[]
+  cargo: { good: string, owner: number, counted?: true }[]
   /** Assigned sea cargo route between two harbors. */
-  route?: { fromHarbor: number, toHarbor: number, orders: { good: string, remaining: number }[], leg: 'load' | 'to-dest' | 'unload' | 'to-origin' }
+  /** With `toTile`, the ship unloads on its owner's shore at that land tile and `toHarbor` is 0. */
+  route?: { fromHarbor: number, toHarbor: number, toTile?: number, orders: { good: string, remaining: number }[], leg: 'load' | 'to-dest' | 'unload' | 'to-origin' }
 }
 /** A bred transport animal carrying physical goods along overland marketplace routes, including outside borders. */
 export interface Donkey {
   id: number, owner: number, x: number, y: number, dir: Direction, health: number
   next: number, path: number[], step: number, stepTicks: number
   cargo: string | null, cargoOwner?: number
+  /** The carried good was counted against a quantity order when it was loaded, and counts again if it comes home undelivered. */
+  counted?: true
   marketplace: number, leg: 'idle' | 'to-load' | 'to-dest' | 'to-home', waypointIndex?: number
 }
 /** One overland trade route managed by a marketplace (manual: one route per marketplace). */

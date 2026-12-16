@@ -9,7 +9,7 @@ const ALL_RACES = ['roman', 'egyptian', 'asian', 'amazon'] as const
  * simultaneously on one map, each with their own exclusive buildings, offerings,
  * siege engines, and eight divine interventions.
  */
-export function buildGoldProfile(factions: Record<typeof ALL_RACES[number], RulesProfile>): RulesProfile {
+export function buildGoldProfile(factions: Record<typeof ALL_RACES[number], RulesProfile>, version = '0.1.0'): RulesProfile {
   const base = structuredClone(factions.roman)
   const goods = [...base.goods]
   const objects = [...base.objects]
@@ -64,7 +64,7 @@ export function buildGoldProfile(factions: Record<typeof ALL_RACES[number], Rule
   const gold: RulesProfile = {
     ...base,
     id: 'gold-engineering',
-    version: '0.1.0',
+    version,
     description: 'Unified Settlers III Gold multi-civilization profile supporting Romans, Egyptians, Asians, and Amazons simultaneously on one map with per-faction buildings, offerings, siege engines, and 32 divine interventions.',
     goods,
     objects: objects as ObjectRule[],

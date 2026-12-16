@@ -9,6 +9,8 @@ import { freeTileNear, halt } from './settlers'
 import { release } from './workforce'
 
 const NO_ORDER = -1
+/** How far from the water a cargo ship puts goods ashore. */
+const LANDING_REACH = 3
 
 /** Navigable water tile: water terrain with no building or blocking object. */
 export function waterPassable(ctx: Context, tile: number): boolean {
@@ -20,7 +22,28 @@ export function coastalWaterNear(ctx: Context, origin: { x: number, y: number },
   const candidates = area(ctx.state.map, origin, radius)
     .filter(t => waterPassable(ctx, t))
     .sort((a, b) => distance(pointAt(ctx, a), origin) - distance(pointAt(ctx, b), origin) || a - b)
-  return candidates[0] ?? null
+  const least = ctx.rules.coastalWater
+  if (!least) return candidates[0] ?? null
+  // A pond is not a coast: the water must be part of a body of at least the profile's size.
+  const known = new Map<number, boolean>()
+  return candidates.find(t => openWater(ctx, t, least, known)) ?? null
+}
+
+/** Whether at least `least` connected water tiles include this one. `known` carries answers between calls of one search. */
+function openWater(ctx: Context, tile: number, least: number, known: Map<number, boolean>): boolean {
+  const cached = known.get(tile)
+  if (cached !== undefined) return cached
+  const seen = new Set([tile]), queue = [tile]
+  for (let i = 0; i < queue.length && queue.length < least; i++) {
+    for (const next of neighbours(ctx.state.map, queue[i]!)) {
+      if (seen.has(next) || !terrainAt(ctx, next).water) continue
+      seen.add(next); queue.push(next)
+      if (known.get(next)) { for (const t of queue) known.set(t, true); return true }
+    }
+  }
+  const open = queue.length >= least
+  for (const t of queue) known.set(t, open)
+  return open
 }
 
 /** Nearest walkable shore tile adjacent to or near a water tile. */
@@ -197,12 +220,23 @@ export function orderSeaRoute(ctx: Context, player: number, value: Record<string
   if (!ship || ship.owner !== player) return 'Choose one of your ships.'
   if (ship.kind !== 'cargo') return 'Only cargo ships run harbor trade routes.'
   const from = ctx.state.buildings.get(value.fromHarbor as number)
-  const to = ctx.state.buildings.get(value.toHarbor as number)
+  const landing = value.toHarbor === undefined && ctx.rules.seaLanding === 'own-shore'
+  const to = landing ? undefined : ctx.state.buildings.get(value.toHarbor as number)
   if (!from || from.owner !== player || from.phase !== 'active' || !ruleOf(ctx, from).harbor) return 'Choose one of your active landing docks as origin.'
-  if (!to || to.phase !== 'active' || !ruleOf(ctx, to).harbor || to.id === from.id) return 'Choose another active landing dock as destination.'
-  const destPlayer = ctx.state.players.find(p => p.id === to.owner)!
-  if (to.owner !== player && destPlayer.controller !== 'human') return 'Trading with a computer opponent is not possible.'
-  if (to.owner !== player && hostile(ctx.state, player, to.owner)) return 'You are at war with that harbor owner.'
+  let toTile: number | undefined
+  if (landing) {
+    // Without a dock at the far end the ship unloads on its owner's own shore, which is how a new island gets its first goods.
+    const { x, y } = value
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inside(ctx.state.map, x as number, y as number)) return 'Choose a landing place on the map.'
+    toTile = tileOf(ctx, { x: x as number, y: y as number })
+    if (ctx.state.map.owner[toTile] !== player || terrainAt(ctx, toTile).water || !passable(ctx, toTile)) return 'Choose open land of your own to unload on.'
+  }
+  else {
+    if (!to || to.phase !== 'active' || !ruleOf(ctx, to).harbor || to.id === from.id) return 'Choose another active landing dock as destination.'
+    const destPlayer = ctx.state.players.find(p => p.id === to.owner)!
+    if (to.owner !== player && destPlayer.controller !== 'human') return 'Trading with a computer opponent is not possible.'
+    if (to.owner !== player && hostile(ctx.state, player, to.owner)) return 'You are at war with that harbor owner.'
+  }
   const rawOrders = value.orders
   if (!Array.isArray(rawOrders) || !rawOrders.length || rawOrders.length > 32) return 'Provide at least one cargo order.'
   const orders: { good: string, remaining: number }[] = []
@@ -214,9 +248,11 @@ export function orderSeaRoute(ctx: Context, player: number, value: Record<string
     if (!Number.isInteger(amount) || ((amount as number) < 1 && amount !== -1) || (amount as number) > 10_000) return 'Order quantity must be positive or -1 for recurring.'
     orders.push({ good, remaining: amount as number })
   }
-  const fromWater = coastalWaterNear(ctx, from, ruleOf(ctx, from).coast ?? 8), toWater = coastalWaterNear(ctx, to, ruleOf(ctx, to).coast ?? 8)
-  if (fromWater === null || toWater === null || !waterRoute(ctx, fromWater, toWater, 0)) return 'Those harbors are not connected by water.'
-  ship.route = { fromHarbor: from.id, toHarbor: to.id, orders, leg: 'load' }
+  const fromWater = coastalWaterNear(ctx, from, ruleOf(ctx, from).coast ?? 8)
+  const toWater = toTile !== undefined ? coastalWaterNear(ctx, pointAt(ctx, toTile), LANDING_REACH) : coastalWaterNear(ctx, to!, ruleOf(ctx, to!).coast ?? 8)
+  if (toTile !== undefined && toWater === null) return 'Choose a landing place on the shore.'
+  if (fromWater === null || toWater === null || !waterRoute(ctx, fromWater, toWater, 0)) return toTile !== undefined ? 'That shore is not connected to the landing dock by water.' : 'Those harbors are not connected by water.'
+  ship.route = toTile !== undefined ? { fromHarbor: from.id, toHarbor: 0, toTile, orders, leg: 'load' } : { fromHarbor: from.id, toHarbor: to!.id, orders, leg: 'load' }
   ship.order = NO_ORDER
   ship.path = []
   return null
@@ -321,6 +357,9 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
           const item = ship.cargo[0]!
           const left = dropToGround(ctx, item.owner, doorOf(ctx, from), item.good, 1)
           if (left > 0) break
+          // Brought back undelivered, it counts toward its order again where the rules restore orders.
+          const order = item.counted ? route.orders.find(o => o.good === item.good && o.remaining >= 0) : undefined
+          if (order) order.remaining += 1
           ship.cargo.shift()
         }
       }
@@ -335,7 +374,8 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
     return
   }
 
-  if (!to || to.phase !== 'active' || (to.owner !== ship.owner && hostile(ctx.state, ship.owner, to.owner))) {
+  const landing = route.toTile
+  if (landing !== undefined ? ctx.state.map.owner[landing] !== ship.owner : (!to || to.phase !== 'active' || (to.owner !== ship.owner && hostile(ctx.state, ship.owner, to.owner)))) {
     // Destination harbor demolished/captured or war broke out: return home safely with cargo intact!
     if (ship.cargo.length) route.leg = 'to-origin'
     else delete ship.route
@@ -343,7 +383,7 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
     emit(ctx, { player: ship.owner, type: 'trade-interrupted', text: 'Sea route interrupted; returning cargo safely', entity: ship.id })
     return
   }
-  const toWater = coastalWaterNear(ctx, to, ruleOf(ctx, to).coast ?? 8)
+  const toWater = landing !== undefined ? coastalWaterNear(ctx, pointAt(ctx, landing), LANDING_REACH) : coastalWaterNear(ctx, to!, ruleOf(ctx, to!).coast ?? 8)
   if (toWater === null) { route.leg = 'to-origin'; ship.path = []; return }
 
   if (route.leg === 'load') {
@@ -353,15 +393,19 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
     }
     // Load physical unreserved goods near the origin harbor in priority order.
     while (ship.cargo.length < capacity) {
-      const order = route.orders.find(o => o.remaining === -1 || o.remaining > 0)
-      if (!order) break
-      const stack = [...ctx.state.stacks.values()]
-        .filter(st => st.owner === ship.owner && st.good === order.good && st.role !== 'input' && st.role !== 'construction' && st.amount - st.reservedOut > 0 && distance(pointAt(ctx, st.tile), from) <= 12)
+      const stock = (good: string) => [...ctx.state.stacks.values()]
+        .filter(st => st.owner === ship.owner && st.good === good && st.role !== 'input' && st.role !== 'construction' && st.amount - st.reservedOut > 0 && distance(pointAt(ctx, st.tile), from) <= 12)
         .sort((a, b) => distance(pointAt(ctx, a.tile), from) - distance(pointAt(ctx, b.tile), from) || a.id - b.id)[0]
+      const open = route.orders.filter(o => o.remaining === -1 || o.remaining > 0)
+      // Earlier profiles waited on the first open order, so a good that had run out held back every order behind it.
+      const order = ctx.rules.cargoLoading === 'any-open-order' ? open.find(o => stock(o.good)) : open[0]
+      if (!order) break
+      const stack = stock(order.good)
       if (!stack) break
       stack.amount -= 1
       prune(ctx, stack)
-      ship.cargo.push({ good: order.good, owner: ship.owner })
+      const counted = order.remaining > 0 && ctx.rules.tradeOrders === 'restore-undelivered'
+      ship.cargo.push({ good: order.good, owner: ship.owner, ...(counted ? { counted: true as const } : {}) })
       if (order.remaining > 0) order.remaining -= 1
     }
     if (ship.cargo.length > 0) {
@@ -382,10 +426,10 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
   }
 
   if (route.leg === 'unload') {
-    const destOwner = to.owner
+    const destOwner = landing !== undefined ? ship.owner : to!.owner
     while (ship.cargo.length) {
       const item = ship.cargo[0]!
-      const left = dropToGround(ctx, destOwner, doorOf(ctx, to), item.good, 1)
+      const left = dropToGround(ctx, destOwner, landing !== undefined ? landing : doorOf(ctx, to!), item.good, 1)
       if (left > 0) break
       transferGoods(ctx, item.owner, destOwner, item.good, 1)
       ship.cargo.shift()

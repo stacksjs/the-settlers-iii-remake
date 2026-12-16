@@ -235,17 +235,24 @@ type Vehicle = { kind: 'siege', it: SiegeEngine } | { kind: 'donkey', it: Donkey
  * vehicles be harmed. A blade reaches what stands beside it, so only a bowman reaches a ship on the water. Like
  * any enemy, a vehicle must be at war with the soldier's player and in his player's sight.
  */
-function vehicleInReach(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
-  if (ctx.rules.vehicleDamage !== 'soldiers') return undefined
+function vehiclesSeen(ctx: Context, s: Settler, rule: SoldierRule, radius: number): Vehicle[] {
+  if (!ctx.rules.vehicleDamage) return []
   const seen = ctx.state.players.find(p => p.id === s.owner)!.visible, found: Vehicle[] = []
-  const reach = (it: { owner: number, x: number, y: number, health: number }): boolean => {
-    const d = distance(s, it)
-    return it.health > 0 && hostile(ctx.state, s.owner, it.owner) && d >= rule.range[0] && d <= rule.range[1] && seen[tileOf(ctx, it)] === 1
-  }
-  for (const it of ctx.state.siege ?? []) if (reach(it)) found.push({ kind: 'siege', it })
-  for (const it of ctx.state.donkeys ?? []) if (reach(it)) found.push({ kind: 'donkey', it })
-  if (rule.ranged) for (const it of ctx.state.ships ?? []) if (reach(it)) found.push({ kind: 'ship', it })
-  return found.sort((a, b) => distance(s, a.it) - distance(s, b.it) || a.it.id - b.it.id)[0]
+  const near = (it: { owner: number, x: number, y: number, health: number }): boolean => it.health > 0 && hostile(ctx.state, s.owner, it.owner) && distance(s, it) <= radius && seen[tileOf(ctx, it)] === 1
+  for (const it of ctx.state.siege ?? []) if (near(it)) found.push({ kind: 'siege', it })
+  for (const it of ctx.state.donkeys ?? []) if (near(it)) found.push({ kind: 'donkey', it })
+  if (rule.ranged) for (const it of ctx.state.ships ?? []) if (near(it)) found.push({ kind: 'ship', it })
+  return found.sort((a, b) => distance(s, a.it) - distance(s, b.it) || a.it.id - b.it.id)
+}
+
+function vehicleInReach(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
+  return vehiclesSeen(ctx, s, rule, rule.range[1]).find(v => distance(s, v.it) >= rule.range[0])
+}
+
+/** The nearest enemy siege engine or donkey a soldier sees and may go to. Ships are left to bowmen who have them in range. */
+function vehicleToPursue(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
+  if (ctx.rules.vehicleDamage !== 'soldiers-pursue') return undefined
+  return vehiclesSeen(ctx, s, rule, military(ctx).searchRadius).find(v => v.kind !== 'ship')
 }
 
 /** A blow or a shot at a vehicle. It lands at once: a vehicle is too slow to step out from under an arrow. */
@@ -332,6 +339,12 @@ function act(ctx: Context, s: Settler): void {
     // or turn toward a newly seen enemy after this step.
     const reach = target ? distance(pointAt(ctx, s.next), target) : -1
     if (target && ((reach >= rule.range[0] && reach <= rule.range[1]) || s.program?.kind !== 'chase')) { s.path = []; s.program = { kind: 'chase', ref: target.id, steps: [{ op: 'go', tile: s.next }], pc: 0 } }
+    // Going after a vehicle, he stops on the tile being entered once it is in reach from there.
+    if (!target && s.program?.kind === 'chase' && !disarmed) {
+      const ref = s.program.ref, quarry = [...(ctx.state.siege ?? []), ...(ctx.state.donkeys ?? [])].find(v => v.id === ref)
+      const d = quarry ? distance(pointAt(ctx, s.next), quarry) : -1
+      if (quarry && d >= rule.range[0] && d <= rule.range[1]) { s.path = []; s.program = { kind: 'chase', ref, steps: [{ op: 'go', tile: s.next }], pc: 0 } }
+    }
     return
   }
   if (target) {
@@ -352,13 +365,24 @@ function act(ctx: Context, s: Settler): void {
     if (s.program?.kind !== 'chase' || s.program.ref !== target.id) start(ctx, s, 'chase', target.id, [{ op: 'go', tile: tileOf(ctx, target), adjacent: true }])
     return
   }
-  // With no enemy soldier to answer, an enemy vehicle in reach is struck where it stands. Soldiers do not go after one.
+  // With no enemy soldier to answer, an enemy vehicle in reach is struck where it stands.
   const vehicle = (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleInReach(ctx, s, rule)
   if (vehicle) {
     s.program = null; s.path = []
     strikeVehicle(ctx, s, vehicle)
     s.action = 'working'; s.step = 0
     occupy(ctx, s, tileOf(ctx, s))
+    return
+  }
+  // Where the rules send soldiers after vehicles, one with no orders in hand goes to the nearest he sees.
+  const quarry = marching || soldier.attack || soldier.garrison || (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleToPursue(ctx, s, rule)
+  if (quarry) {
+    const d = distance(s, quarry.it)
+    if (d < rule.range[0]) {
+      const away = neighbours(ctx.state.map, tileOf(ctx, s)).filter(t => passable(ctx, t)).sort((a, b) => distance(pointAt(ctx, b), quarry.it) - distance(pointAt(ctx, a), quarry.it) || a - b)[0]
+      if (away !== undefined && distance(pointAt(ctx, away), quarry.it) > d) start(ctx, s, 'chase', quarry.it.id, [{ op: 'go', tile: away }])
+    }
+    else if (s.program?.kind !== 'chase' || s.program.ref !== quarry.it.id) start(ctx, s, 'chase', quarry.it.id, [{ op: 'go', tile: tileOf(ctx, quarry.it), adjacent: true }])
     return
   }
   if (s.program?.kind === 'chase') s.program = null

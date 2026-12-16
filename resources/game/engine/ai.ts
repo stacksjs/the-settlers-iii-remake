@@ -274,6 +274,28 @@ const MILITARY_STORED = ['spear', 'bow']
  * unexplored land, and attack the nearest enemy military building it can see
  * once its army is large enough. Every decision is an ordinary command.
  */
+const relation = (o: Observation, other: number): 'war' | 'peace' | 'ally' => o.view.diplomacy?.[o.player < other ? `${o.player}:${other}` : `${other}:${o.player}`] ?? 'war'
+/** Only a player at war is fought: the engine refuses an attack on anyone else. */
+const atWar = (o: Observation, other: number): boolean => other !== o.player && relation(o, other) === 'war'
+
+/**
+ * Answers the peace and alliance offers a computer player has received. It makes peace while it is not strong
+ * enough to attack, and joins an alliance only with a player it is already at peace with while it sees another
+ * player it is still at war with. It never offers first. An engineering policy: the original's computer players are not observed.
+ */
+export function diplomacyOrders(o: Observation, policy?: MilitaryPolicy): Order[] {
+  const orders: Order[] = [], received = o.view.diplomacyOffers?.received ?? {}
+  const soldiers = o.view.settlers.filter(s => s.owner === o.player && s.rank !== undefined).length
+  // The players it knows of are those whose buildings or settlers it sees.
+  const known = [...new Set([...o.view.buildings.map(b => b.owner), ...o.view.settlers.map(s => s.owner)])]
+  for (const from of Object.keys(received).map(Number).sort((a, b) => a - b)) {
+    const now = relation(o, from)
+    if (now === 'war' && (!policy || soldiers < policy.attackAt)) orders.push({ type: 'diplomacy', target: from, status: 'peace' })
+    else if (now === 'peace' && received[from] === 'ally' && known.some(p => p !== from && atWar(o, p))) orders.push({ type: 'diplomacy', target: from, status: 'ally' })
+  }
+  return orders
+}
+
 export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] {
   const orders: Order[] = [], { view } = o
   const at = (p: Point): number => indexOf(o, p.x, p.y)
@@ -291,13 +313,13 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
   const outside = movable.filter(s => !s.inside), ready = outside.filter(s => s.action !== 'walking')
   const center = home(o)[0] ?? { x: mine[0]!.x, y: mine[0]!.y }
   // Defence: enemy soldiers seen on its own land are met where they stand.
-  const intruders = view.settlers.filter(s => s.owner !== o.player && s.rank !== undefined && !s.inside && view.owner[at(s)] === o.player)
+  const intruders = view.settlers.filter(s => atWar(o, s.owner) && s.rank !== undefined && !s.inside && view.owner[at(s)] === o.player)
     .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)
   // Soldiers standing ready go first; otherwise garrisons send all but their last soldier.
   if (intruders.length) { orders.push({ type: 'move-soldiers', soldiers: (ready.length ? ready : movable).map(s => s.id), x: intruders[0]!.x, y: intruders[0]!.y }); return orders }
   // Attack: only buildings the player currently sees are in its view at all.
   const rules = new Map(o.rules.buildings.map(b => [b.id, b]))
-  const targets = view.buildings.filter(b => b.owner !== o.player && b.phase === 'active' && rules.get(b.type)?.garrison)
+  const targets = view.buildings.filter(b => atWar(o, b.owner) && b.phase === 'active' && rules.get(b.type)?.garrison)
     .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)
   if (targets.length && mine.length >= policy.attackAt) { orders.push({ type: 'attack', soldiers: movable.map(s => s.id), building: targets[0]!.id }); return orders }
   // Scouting: the declared party approaches reachable explored frontier in a direction that turns with time.
@@ -347,7 +369,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
   const ai: EconomicAI = {
     player, interval, results: [], diagnosis: [],
     decide(o) {
-      const orders: Order[] = []
+      const orders: Order[] = diplomacyOrders(o, options.military)
       // Deadlock recovery comes first: each diagnosis gives at most one ordinary command.
       const diagnosis = diagnose(o)
       ai.diagnosis = diagnosis
