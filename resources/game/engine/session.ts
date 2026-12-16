@@ -159,7 +159,7 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   const buildable = ctx.terrain.filter(t => t.buildable).map(t => t.id)
   // Mines stand with their origin on the mountain; the rest of the site may reach onto open land.
   if (rule.ground && !rule.ground.includes(terrainAt(ctx, tileOf(ctx, { x, y })).id)) return `This building needs ${rule.ground.join(' or ')} ground.`
-  if (rule.coastal && coastalWaterNear(ctx, { x, y }) === null) return 'This building must be placed on the coast.'
+  if (rule.coastal && coastalWaterNear(ctx, { x, y }, rule.coast ?? 12) === null) return 'This building must be placed on the coast.'
   const elevations: number[] = []
   for (const p of tiles) {
     const t = tileOf(ctx, p), kind = terrainAt(ctx, t).id
@@ -414,6 +414,17 @@ function execute(ctx: Context, command: Command): CommandResult {
   }
 }
 
+/** The offers one player may know of: their own, and those addressed to them. */
+function offersFor(state: State, player: number): { diplomacyOffers?: { made: Record<string, 'peace' | 'ally'>, received: Record<string, 'peace' | 'ally'> } } {
+  const made: Record<string, 'peace' | 'ally'> = {}, received: Record<string, 'peace' | 'ally'> = {}
+  for (const [key, status] of Object.entries(state.diplomacyOffers ?? {})) {
+    const [from, to] = key.split('>').map(Number)
+    if (from === player) made[String(to)] = status
+    else if (to === player) received[String(from)] = status
+  }
+  return Object.keys(made).length || Object.keys(received).length ? { diplomacyOffers: { made, received } } : {}
+}
+
 const COMMAND_TYPES = new Set(['build', 'demolish', 'suspend', 'work-area', 'settings', 'urgent-tool', 'specialists', 'recruit', 'cancel-recruit', 'move-soldiers', 'attack', 'promote', 'cast', 'thieves', 'thief', 'dismiss', 'build-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'embark-ship', 'disembark-ship', 'sea-route', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy'])
 
 export interface PlayerView {
@@ -434,6 +445,8 @@ export interface PlayerView {
   donkeys?: Pick<Donkey, 'id' | 'owner' | 'x' | 'y' | 'dir' | 'cargo'>[]
   /** Diplomatic status with other players. */
   diplomacy?: Record<string, DiplomaticStatus>
+  /** Offers of peace or alliance this player has made (`made`) or been sent (`received`), by the other player's id. */
+  diplomacyOffers?: { made: Record<string, 'peace' | 'ally'>, received: Record<string, 'peace' | 'ally'> }
   stacks: (Pick<Stack, 'id' | 'owner' | 'tile' | 'building' | 'role' | 'good' | 'amount' | 'capacity'> & { available?: number })[]
   goods: Goods, professions: Record<string, number>, population: number
   signs: Player['signs'], events: GameEvent[], results: CommandResult[]
@@ -553,6 +566,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || seen(tileOf(ctx, sh))).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [] })) } : {}),
     ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || seen(tileOf(ctx, d))).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
+    ...(offersFor(state, playerId)),
     goods, professions, population: people,
     signs: player.signs.filter(sign => sign.until > state.tick).map(sign => ({ ...sign })),
     events: state.events.filter(e => e.player === playerId).slice(-32).map(e => ({ ...e })),

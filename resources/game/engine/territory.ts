@@ -52,12 +52,12 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
   const goal = pointAt(ctx, target)
   const routing = ctx.rules.specialistDispatch === 'reachable'
   const reachesDuty = (from: number): boolean => !routing || route(ctx, from, target).ok
-  const ready = population(ctx, owner).filter(s => s.profession === profession && !s.program && !s.inside && !s.workplace && reachesDuty(tileOf(ctx, s))).sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id)
+  const ready = population(ctx, owner).filter(s => s.profession === profession && !s.program && !s.inside && !s.aboard && !s.workplace && reachesDuty(tileOf(ctx, s))).sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id)
   for (const s of ready.slice(0, count)) { start(ctx, s, 'duty', target, duty(ctx, s, target)); sent++ }
   if (sent >= count) return sent
   const people = population(ctx, owner), player = ctx.state.players.find(p => p.id === owner)!
   for (let i = sent; i < count; i++) {
-    const carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.cargo && !s.workplace)
+    const carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace)
     if (carriers.length - 1 < Math.ceil(people.length * player.settings.carrierRatio / 100)) break
     if (rule.tool === null) {
       const s = carriers.sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id).find(s => reachesDuty(tileOf(ctx, s)))
@@ -84,7 +84,7 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
  * Returns how many were turned back.
  */
 export function dismiss(ctx: Context, owner: number, profession: string, count: number): number {
-  const idle = population(ctx, owner).filter(s => s.profession === profession && !s.inside && !s.cargo && s.action !== 'walking' && (!s.program || s.diagnostic === 'duty complete')).sort((a, b) => a.id - b.id)
+  const idle = population(ctx, owner).filter(s => s.profession === profession && !s.inside && !s.aboard && !s.cargo && s.action !== 'walking' && (!s.program || s.diagnostic === 'duty complete')).sort((a, b) => a.id - b.id)
   let done = 0
   for (const s of idle.slice(0, count)) {
     s.program = null

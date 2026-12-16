@@ -40,6 +40,7 @@ export interface EncodedState {
   donkeys?: Donkey[]
   /** Present once diplomatic relations are set. */
   diplomacy?: Record<string, DiplomaticStatus>
+  diplomacyOffers?: Record<string, 'peace' | 'ally'>
 }
 export interface SaveEnvelope {
   format: typeof SAVE_FORMAT, version: number
@@ -135,6 +136,7 @@ function encodeEntities(state: State) {
     ...(state.ships ? { ships: state.ships } : {}),
     ...(state.donkeys ? { donkeys: state.donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: state.diplomacy } : {}),
+    ...(state.diplomacyOffers ? { diplomacyOffers: state.diplomacyOffers } : {}),
   }
 }
 
@@ -409,6 +411,20 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     }
     diplomacy = structuredClone(e.diplomacy) as Record<string, DiplomaticStatus>
   }
+  let diplomacyOffers: Record<string, 'peace' | 'ally'> | undefined
+  if (e.diplomacyOffers !== undefined) {
+    check(isObject(e.diplomacyOffers) && rules.diplomacyConsent === 'mutual', 'diplomacy offers are malformed')
+    const entries = Object.entries(e.diplomacyOffers)
+    check(entries.length > 0 && entries.length <= 400, 'diplomacy offers have the wrong number of entries')
+    const rank = { war: 0, peace: 1, ally: 2 }
+    for (const [k, v] of entries) {
+      const m = /^(\d+)>(\d+)$/.exec(k), from = Number(m?.[1]), to = Number(m?.[2])
+      check(!!m && owner(from) && owner(to) && from !== to && (v === 'peace' || v === 'ally'), `diplomacy offer ${k} is invalid`)
+      // An offer always asks for more than the two players have.
+      check(rank[v as 'peace' | 'ally'] > rank[diplomacy?.[from < to ? `${from}:${to}` : `${to}:${from}`] ?? 'war'], `diplomacy offer ${k} asks for nothing new`)
+    }
+    diplomacyOffers = structuredClone(e.diplomacyOffers) as Record<string, 'peace' | 'ally'>
+  }
   let mission: MissionState | null = null
   if (e.mission !== null) {
     check(isObject(e.mission), 'mission is malformed')
@@ -429,6 +445,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     ...(ships ? { ships: structuredClone(ships) } : {}),
     ...(donkeys ? { donkeys: structuredClone(donkeys) } : {}),
     ...(diplomacy ? { diplomacy } : {}),
+    ...(diplomacyOffers ? { diplomacyOffers } : {}),
     schema: 1, tick: e.tick, random: [...e.random] as State['random'], nextId: e.nextId, navigation: e.navigation, map, players: decodedPlayers,
     settlers: new Map(settlers.map(s => [s.id, structuredClone(s)])), buildings: new Map(buildings.map(b => [b.id, structuredClone(b)])), stacks: new Map(stacks.map(s => [s.id, structuredClone(s)])), jobs: new Map(jobs.map(j => [j.id, structuredClone(j)])),
     claims: new Map(claims), growth: structuredClone(growth), cooldowns: new Map(cooldowns), ledger: structuredClone(e.ledger) as Record<number, Ledger>, events: structuredClone(events), results: structuredClone(results), pending: structuredClone(pending),

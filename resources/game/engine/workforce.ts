@@ -9,7 +9,8 @@ import { route } from './routing'
 const SITE_CREW = { digger: 2, builder: 2 }
 
 export const population = (ctx: Context, owner: number): Settler[] => [...ctx.state.settlers.values()].filter(s => s.owner === owner)
-const free = (s: Settler): boolean => !s.program && !s.workplace && !s.inside && !s.cargo
+// A settler aboard a ferry is at sea: no work reaches him until he lands.
+const free = (s: Settler): boolean => !s.program && !s.workplace && !s.inside && !s.aboard && !s.cargo
 
 /** Releases a settler from its workplace or site without losing anything it holds. */
 export function release(ctx: Context, s: Settler, reason: string): void {

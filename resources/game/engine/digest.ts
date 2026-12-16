@@ -82,6 +82,7 @@ export function entities(state: State) {
     ...(state.ships ? { ships: state.ships } : {}),
     ...(state.donkeys ? { donkeys: state.donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: state.diplomacy } : {}),
+    ...(state.diplomacyOffers ? { diplomacyOffers: state.diplomacyOffers } : {}),
   }
 }
 

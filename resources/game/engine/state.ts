@@ -236,6 +236,8 @@ export interface State {
   donkeys?: Donkey[]
   /** Diplomatic relations keyed by "minId:maxId". Absent pairs default to 'war'. */
   diplomacy?: Record<string, DiplomaticStatus>
+  /** Standing offers of peace or alliance keyed by "from>to", where the rules ask for mutual consent. */
+  diplomacyOffers?: Record<string, 'peace' | 'ally'>
   /** Increments whenever static traversal changes, so cached paths can be revalidated. */
   navigation: number
 }

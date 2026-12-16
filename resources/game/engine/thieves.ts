@@ -27,7 +27,7 @@ export function recruitThieves(ctx: Context, owner: number, count: number): numb
   const player = ctx.state.players.find(p => p.id === owner)!
   let made = 0
   for (let i = 0; i < count; i++) {
-    const people = population(ctx, owner), carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.cargo && !s.workplace).sort((a, b) => a.id - b.id)
+    const people = population(ctx, owner), carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace).sort((a, b) => a.id - b.id)
     if (!carriers.length || carriers.length - 1 < Math.ceil(people.length * player.settings.carrierRatio / 100)) break
     const s = carriers[0]!
     changeProfession(ctx, s, rules(ctx).profession)
@@ -71,10 +71,10 @@ export function sneak(ctx: Context): void {
   if (!ctx.rules.thieves) return
   const { state } = ctx
   for (const s of [...state.settlers.values()].sort((a, c) => a.id - c.id)) {
-    if (!isThief(ctx, s) || s.inside) continue
+    if (!isThief(ctx, s) || s.inside || s.aboard) continue
     const thief = s.thief!
     for (const other of state.settlers.values()) {
-      if (other.owner === s.owner || !other.soldier || other.inside || thief.uncovered.includes(other.owner)) continue
+      if (other.owner === s.owner || !other.soldier || other.inside || other.aboard || thief.uncovered.includes(other.owner)) continue
       if (distance(other, s) <= rules(ctx).uncover) { thief.uncovered.push(other.owner); thief.uncovered.sort((a, b) => a - b); emit(ctx, { player: s.owner, type: 'thief-seen', text: 'Your thief has been seen', entity: s.id }) }
     }
     if (s.action === 'walking') continue

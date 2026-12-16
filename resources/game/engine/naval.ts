@@ -4,7 +4,9 @@ import { doorOf, emit, ledger, nextId, objectAt, occupy, passable, pointAt, prun
 import { area, directionBetween, distance, inside, neighbours, pointOf } from './geometry'
 import { hostile } from './diplomacy'
 import { dropCargo, dropToGround, slot } from './logistics'
+import { route } from './routing'
 import { freeTileNear, halt } from './settlers'
+import { release } from './workforce'
 
 const NO_ORDER = -1
 
@@ -144,8 +146,13 @@ export function orderEmbarkShip(ctx: Context, player: number, value: Record<stri
   }
   if (ship.passengers.length + candidates.length > cap) return `This ferry holds at most ${cap} settlers.`
   for (const s of candidates) {
+    // Boarding ends whatever he was doing the way any other interruption would: his job is cancelled with its
+    // reservations, his workplace is freed, and a soldier's standing orders are dropped.
+    release(ctx, s, 'embarked')
+    if (s.soldier) { s.soldier.order = NO_ORDER; s.soldier.attack = 0; s.soldier.garrison = 0; delete s.soldier.forced }
+    delete s.cast
     if (s.holding) vacate(ctx, s, tileOf(ctx, s))
-    s.program = null; halt(s)
+    halt(s)
     s.action = 'inside'
     s.aboard = ship.id
     s.x = ship.x; s.y = ship.y
@@ -171,7 +178,8 @@ export function orderDisembarkShip(ctx: Context, player: number, value: Record<s
     const s = ctx.state.settlers.get(sid)
     if (!s) continue
     const spot = freeTileNear(ctx, anchor, 0, 200)
-    if (spot === null || terrainAt(ctx, spot).water) { remaining.push(sid); continue }
+    // The search spreads over water too, so a free tile only counts if it can be walked to from the landing place.
+    if (spot === null || terrainAt(ctx, spot).water || (spot !== anchor && !route(ctx, anchor, spot, { territory: 0, limit: 600 }).ok)) { remaining.push(sid); continue }
     const p = pointAt(ctx, spot)
     s.x = p.x; s.y = p.y; s.action = 'idle'; delete s.aboard
     occupy(ctx, s, spot)
@@ -206,7 +214,7 @@ export function orderSeaRoute(ctx: Context, player: number, value: Record<string
     if (!Number.isInteger(amount) || ((amount as number) < 1 && amount !== -1) || (amount as number) > 10_000) return 'Order quantity must be positive or -1 for recurring.'
     orders.push({ good, remaining: amount as number })
   }
-  const fromWater = coastalWaterNear(ctx, from, 8), toWater = coastalWaterNear(ctx, to, 8)
+  const fromWater = coastalWaterNear(ctx, from, ruleOf(ctx, from).coast ?? 8), toWater = coastalWaterNear(ctx, to, ruleOf(ctx, to).coast ?? 8)
   if (fromWater === null || toWater === null || !waterRoute(ctx, fromWater, toWater, 0)) return 'Those harbors are not connected by water.'
   ship.route = { fromHarbor: from.id, toHarbor: to.id, orders, leg: 'load' }
   ship.order = NO_ORDER
@@ -246,7 +254,7 @@ function tickShipyards(ctx: Context): void {
     const nextKind = b.shipQueue[0]!
     if (b.cycle > 0) {
       if (--b.cycle === 0) {
-        const launch = coastalWaterNear(ctx, b, 8)
+        const launch = coastalWaterNear(ctx, b, ruleOf(ctx, b).coast ?? 8)
         if (launch === null) { b.cycle = 20; b.shortage = 'no-water'; continue }
         const p = pointAt(ctx, launch)
         const ship: Ship = {
@@ -302,7 +310,7 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
     emit(ctx, { player: ship.owner, type: 'trade-interrupted', text: 'Sea route cancelled because the origin harbor is gone', entity: ship.id })
     return
   }
-  const fromWater = coastalWaterNear(ctx, from, 8)
+  const fromWater = coastalWaterNear(ctx, from, ruleOf(ctx, from).coast ?? 8)
   if (fromWater === null) { delete ship.route; return }
 
   if (route.leg === 'to-origin') {
@@ -335,7 +343,7 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
     emit(ctx, { player: ship.owner, type: 'trade-interrupted', text: 'Sea route interrupted; returning cargo safely', entity: ship.id })
     return
   }
-  const toWater = coastalWaterNear(ctx, to, 8)
+  const toWater = coastalWaterNear(ctx, to, ruleOf(ctx, to).coast ?? 8)
   if (toWater === null) { route.leg = 'to-origin'; ship.path = []; return }
 
   if (route.leg === 'load') {

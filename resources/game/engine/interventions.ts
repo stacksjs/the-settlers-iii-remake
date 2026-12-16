@@ -58,7 +58,7 @@ export function intervene(ctx: Context): void {
   if (state.eyes?.length) state.eyes = state.eyes.filter(e => e.until > state.tick)
   for (const s of [...state.settlers.values()].sort((a, c) => a.id - c.id)) {
     if (s.effects) { s.effects = s.effects.filter(e => e.until > state.tick); if (!s.effects.length) delete s.effects }
-    if (!s.cast || s.inside) continue
+    if (!s.cast || s.inside || s.aboard) continue
     const rule = intervention(ctx, s.cast.spell)
     if (!rule) { delete s.cast; continue }
     const target = pointAt(ctx, s.cast.tile)
@@ -142,7 +142,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
   const target = pointAt(ctx, tile), seconds = (rule.seconds ?? 0) * ctx.rules.tickRate
   // Area effects reach the nearest first, measured from the priest, as the reference sorts them.
   const near = (tiles: number[]): number[] => tiles.sort((a, b) => distance(pointAt(ctx, a), priest) - distance(pointAt(ctx, b), priest) || a - b)
-  const people = (test: (s: Settler) => boolean, origin: { x: number, y: number } = target): Settler[] => [...state.settlers.values()].filter(s => !s.inside && distance(s, origin) <= rule.radius && test(s))
+  const people = (test: (s: Settler) => boolean, origin: { x: number, y: number } = target): Settler[] => [...state.settlers.values()].filter(s => !s.inside && !s.aboard && distance(s, origin) <= rule.radius && test(s))
     .sort((a, b) => distance(a, priest) - distance(b, priest) || a.id - b.id).slice(0, rule.limit ?? Infinity)
   let detail = ''
   switch (rule.id) {

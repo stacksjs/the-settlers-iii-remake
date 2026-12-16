@@ -179,7 +179,7 @@ export function assignDeliveries(ctx: Context): void {
   let budget = ctx.rules.logistics.assignmentsPerPass
   for (const player of state.players) {
     if (player.controller === 'observer') continue
-    const carriers = [...state.settlers.values()].filter(s => s.owner === player.id && s.profession === 'carrier' && !s.program && !s.inside && !s.cargo)
+    const carriers = [...state.settlers.values()].filter(s => s.owner === player.id && s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo)
     if (!carriers.length) continue
     const offers = [...state.stacks.values()].filter(s => s.owner === player.id && (s.role === 'output' || s.role === 'ground' || s.role === 'storage') && available(s) > 0)
     for (const request of requests(ctx, player.id)) {
@@ -229,4 +229,4 @@ export function moveStackGoodsToGround(ctx: Context, building: Building, role: S
   }
 }
 
-export const isIdleCarrier = (s: Settler): boolean => s.profession === 'carrier' && !s.program && !s.inside && !s.cargo
+export const isIdleCarrier = (s: Settler): boolean => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo

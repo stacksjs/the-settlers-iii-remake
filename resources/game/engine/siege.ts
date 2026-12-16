@@ -5,6 +5,7 @@ import type { Building, SiegeEngine } from './state'
 import { changed, doorOf, emit, footprint, markFootprint, nextId, objectAt, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf } from './context'
 import { DIRECTIONS, directionBetween, distance, inside, neighbours, pointOf } from './geometry'
 import { terrainIs } from './landscapes'
+import { hostile } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
 import { redraw } from './military'
 import { templeLost } from './religion'
@@ -153,7 +154,8 @@ export function orderSiege(ctx: Context, player: number, value: Record<string, u
   if (value.type === 'attack-siege') {
     const b = ctx.state.buildings.get(value.building as number)
     const seen = ctx.state.players.find(p => p.id === player)!.visible
-    if (!b || b.owner === player || !footprint(ruleOf(ctx, b), b).some(p => seen[tileOf(ctx, p)] === 1)) return 'Choose a visible enemy building.'
+    // Where relations need consent they also bind siege: only a building of a player at war may be bombarded.
+    if (!b || b.owner === player || (ctx.rules.diplomacyConsent === 'mutual' && !hostile(ctx.state, player, b.owner)) || !footprint(ruleOf(ctx, b), b).some(p => seen[tileOf(ctx, p)] === 1)) return 'Choose a visible enemy building.'
     for (const e of engines) {
       e.attack = b.id; e.order = NO_ORDER; e.path = []; delete e.resupply; delete e.outOfAmmoReported
     }
@@ -296,7 +298,7 @@ export function tickSiege(ctx: Context): void {
 
     if (e.attack) {
       const b = ctx.state.buildings.get(e.attack)
-      if (!b || b.owner === e.owner) { e.attack = 0; e.path = []; continue }
+      if (!b || b.owner === e.owner || (ctx.rules.diplomacyConsent === 'mutual' && !hostile(ctx.state, e.owner, b.owner))) { e.attack = 0; e.path = []; continue }
       if (e.ammo <= 0) {
         if (!e.outOfAmmoReported) {
           e.outOfAmmoReported = true
@@ -320,6 +322,17 @@ export function tickSiege(ctx: Context): void {
             e.attack = 0
           }
         }
+        continue
+      }
+      if (d < rule.range[0]) {
+        // Too close to fire: back away one tile at a time, and say so when there is nowhere to go.
+        if (e.path.length) continue
+        const away = neighbours(ctx.state.map, tileOf(ctx, e)).filter(t => siegePassable(ctx, t) && distance(pointAt(ctx, t), b) > d).sort((x, y) => distance(pointAt(ctx, y), b) - distance(pointAt(ctx, x), b) || x - y)[0]
+        if (away === undefined) {
+          e.attack = 0
+          emit(ctx, { player: e.owner, type: 'siege-blocked', text: `${e.kind} is too close to enemy ${ruleOf(ctx, b).name} and cannot back away`, entity: e.id })
+        }
+        else e.path = [away]
         continue
       }
       if (!e.path.length) {

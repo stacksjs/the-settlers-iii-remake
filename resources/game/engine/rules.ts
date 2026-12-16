@@ -70,6 +70,12 @@ export interface BuildingRule {
   siege?: SiegeRule
   /** Requires coastal water nearby. */
   coastal?: boolean
+  /**
+   * How many tiles away that water may be, for placing the building and for
+   * launching or docking at it alike. Earlier profiles placed within 12 tiles
+   * but launched and docked within 8, so a building could stand where it never worked.
+   */
+  coast?: number
   /** A shipyard builds ferries and cargo ships from delivered materials. */
   shipyard?: ShipyardRule
   /** A landing dock stages sea cargo loading and unloading. */
@@ -112,6 +118,10 @@ export interface RulesProfile {
   specialistDispatch?: 'reachable'
   /** Earlier profiles let an in-progress site operation finish after suspension. */
   constructionSuspension?: 'pause-program'
+  /** Earlier profiles let one player's order set any relation, alliance included, without the other's consent. */
+  diplomacyConsent?: 'mutual'
+  /** Earlier profiles let nothing harm a siege engine, ship or donkey. */
+  vehicleDamage?: 'soldiers'
   /** Earlier profiles continued residence arrivals while the building was suspended. */
   residenceSuspension?: 'pause-arrivals'
   /** Earlier profiles only checked the resting occupancy index when placing a site. */
@@ -309,6 +319,9 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   if (rules.specialistDispatch !== undefined && rules.specialistDispatch !== 'reachable') problems.push('Unknown specialist dispatch policy')
   if (rules.constructionSuspension !== undefined && rules.constructionSuspension !== 'pause-program') problems.push('Unknown construction suspension policy')
   if (rules.residenceSuspension !== undefined && rules.residenceSuspension !== 'pause-arrivals') problems.push('Unknown residence suspension policy')
+  if (rules.diplomacyConsent !== undefined && rules.diplomacyConsent !== 'mutual') problems.push('Unknown diplomacy consent policy')
+  if (rules.vehicleDamage !== undefined && rules.vehicleDamage !== 'soldiers') problems.push('Unknown vehicle damage policy')
+  for (const b of rules.buildings) if (b.coast !== undefined && (!b.coastal || !Number.isInteger(b.coast) || b.coast < 1 || b.coast > 12)) problems.push(`Building ${b.id} needs a coast distance from 1 to 12 and must be coastal`)
   if (rules.constructionOccupancy !== undefined && rules.constructionOccupancy !== 'current-and-next') problems.push('Unknown construction occupancy policy')
   if (rules.restingRouting !== undefined && rules.restingRouting !== 'reachable') problems.push('Unknown resting routing policy')
   if (rules.constructionReassignment !== undefined && rules.constructionReassignment !== 'surplus-idle') problems.push('Unknown construction reassignment policy')
@@ -322,7 +335,7 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   const [refund, of] = rules.demolition.refundFraction
   if (!Number.isInteger(refund) || !Number.isInteger(of) || of < 1 || refund < 0 || refund > of) problems.push('Demolition refund must be a fraction between 0 and 1')
   const paths = Object.keys(rules.evidence)
-  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
+  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
   for (const [path, item] of Object.entries(rules.evidence)) {
     if (!['M', 'O', 'E', 'U'].includes(item.class) || !item.source || !item.note) problems.push(`evidence ${path} is incomplete`)
     if (item.class === 'U' && !item.owner) problems.push(`unverified ${path} must name its owning issue`)
@@ -422,7 +435,7 @@ export const workshopSource = (inputs: string[], output?: string): ReferenceSour
 
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.22.0',
+  version: '0.23.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -489,8 +502,8 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     define({ id: 'large-temple', name: 'Large temple', category: 'Roman', cost: cost(8, 14), worker: null, temple: 'large' }),
     define({ id: 'healers-hut', name: "Healer's hut", category: 'Military', cost: cost(3, 3), worker: 'healer', heal: { radius: 20, spot: [4, 4], ticks: 80 } }),
     defineFrom({ id: 'catapult-hall', name: 'Catapult hall', category: 'Military', cost: cost(5, 7), worker: null, inputs: { plank: 8, iron: 8 }, siege: { kind: 'catapult', buildInputs: { plank: 4, iron: 2 }, buildWork: 160, ammoGood: 'stone', ammoPerGood: 1, maxAmmo: 10, health: 160, damage: 35, range: [4, 14], reloadTicks: 60, stepTicks: 14 } }, workshopSource(['plank', 'iron'])),
-    defineFrom({ id: 'shipyard', name: 'Shipyard', category: 'Misc', cost: cost(3, 5), worker: null, coastal: true, inputs: { plank: 8, iron: 8 }, shipyard: { ferryInputs: { plank: 4, iron: 2 }, cargoInputs: { plank: 6, iron: 2 }, buildWork: 160, ferryCapacity: 15, cargoCapacity: 8, health: 200, stepTicks: 10 } }, REFERENCE_FACTIONS.roman.dockyard as unknown as ReferenceSource),
-    defineFrom({ id: 'harbor', name: 'Landing dock', category: 'Misc', cost: cost(2, 4), worker: null, coastal: true, harbor: { capacity: 8 } }, REFERENCE_FACTIONS.roman.harbor as unknown as ReferenceSource),
+    defineFrom({ id: 'shipyard', name: 'Shipyard', category: 'Misc', cost: cost(3, 5), worker: null, coastal: true, coast: 8, inputs: { plank: 8, iron: 8 }, shipyard: { ferryInputs: { plank: 4, iron: 2 }, cargoInputs: { plank: 6, iron: 2 }, buildWork: 160, ferryCapacity: 15, cargoCapacity: 8, health: 200, stepTicks: 10 } }, REFERENCE_FACTIONS.roman.dockyard as unknown as ReferenceSource),
+    defineFrom({ id: 'harbor', name: 'Landing dock', category: 'Misc', cost: cost(2, 4), worker: null, coastal: true, coast: 8, harbor: { capacity: 8 } }, REFERENCE_FACTIONS.roman.harbor as unknown as ReferenceSource),
     defineFrom({ id: 'donkey-farm', name: 'Donkey farm', category: 'Food', cost: cost(6, 6), worker: 'donkey-breeder', inputs: { grain: 8, water: 8 }, donkeyBreed: { inputs: { grain: 1, water: 1 }, work: 120 } }, REFERENCE_FACTIONS.roman.donkey_farm as unknown as ReferenceSource),
     defineFrom({ id: 'marketplace', name: 'Marketplace', category: 'Misc', cost: cost(1, 5), worker: null, door: [2, 1], marketplace: { capacity: 8 } }, REFERENCE_FACTIONS.roman.market_place as unknown as ReferenceSource),
   ],
@@ -506,6 +519,8 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   specialistDispatch: 'reachable',
   constructionSuspension: 'pause-program',
   residenceSuspension: 'pause-arrivals',
+  diplomacyConsent: 'mutual',
+  vehicleDamage: 'soldiers',
   constructionOccupancy: 'current-and-next',
   restingRouting: 'reachable',
   constructionReassignment: 'surplus-idle',
@@ -609,6 +624,10 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.catapult-hall.siege': M(sources.military, 'Catapults are built from delivered goods, fire stone ammunition, cannot cross forests, stone fields or mountains, and destroy enemy buildings; exact build costs, health, damage and timings are engineering placeholders.', 'S3-062'),
     'buildings.shipyard.cost': M(sources.table, 'Roman Shipyard manual construction cost: 3 planks, 5 stone.', 'S3-065'),
     'buildings.shipyard.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/dockyard.xml (sha256 ${REFERENCE_FACTIONS.roman.dockyard.sha256})`, 'Coastal shipyard footprint, door, piles and builder spots from the pinned reference remake.'),
+    'diplomacyConsent': U('Peace and alliance take both players: one side offers and the other answers; war needs one. The manual describes alliances between players but not how they are agreed.', 'S3-069'),
+    'vehicleDamage': U('Soldiers strike enemy siege engines and donkeys beside them, and bowmen also ships in range, with their ordinary blows. Whether and how the original lets these be destroyed is not observed.', 'S3-062'),
+    'buildings.shipyard.coast': U('Water within 8 tiles, the distance at which ships are launched and dock; an engineering value.', 'S3-065'),
+    'buildings.harbor.coast': U('Water within 8 tiles, the distance at which ships dock; an engineering value.', 'S3-068'),
     'buildings.shipyard.rules': M(`${MANUAL}/ec_trade/trade.htm`, 'Shipyards stand on coasts and construct ferries and cargo vessels from delivered planks and iron; exact quantities, capacities and timings are engineering placeholders.', 'S3-065'),
     'buildings.harbor.cost': M(sources.table, 'Roman Landing Dock manual construction cost: 2 planks, 4 stone.', 'S3-068'),
     'buildings.harbor.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/harbor.xml (sha256 ${REFERENCE_FACTIONS.roman.harbor.sha256})`, 'Landing dock footprint, door, piles and builder spots from the pinned reference remake.'),

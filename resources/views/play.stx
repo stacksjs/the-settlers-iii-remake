@@ -441,7 +441,7 @@ onDestroy(() => game?.dispose())
           </div>
           <div :if="view().diplomacy.length" class="mt-3" aria-label="Diplomacy">
             <h3>Diplomacy</h3>
-            <ul class="profession-list"><li :for="rel in view().diplomacy"><span>{{ rel.name }} ({{ rel.status }})</span><span class="flex gap-2"><button type="button" class="text-button" :aria-pressed="rel.status === 'war'" @click="game?.setDiplomacy(rel.player, 'war')">War</button><button type="button" class="text-button" :aria-pressed="rel.status === 'peace'" @click="game?.setDiplomacy(rel.player, 'peace')">Peace</button><button type="button" class="text-button" :aria-pressed="rel.status === 'ally'" @click="game?.setDiplomacy(rel.player, 'ally')">Ally</button></span></li></ul>
+            <ul class="profession-list"><li :for="rel in view().diplomacy"><span>{{ rel.name }} ({{ rel.status }})<span :if="rel.offered">, you offered {{ rel.offered === 'ally' ? 'an alliance' : 'peace' }}</span><span :if="rel.offer">, offers you {{ rel.offer === 'ally' ? 'an alliance' : 'peace' }}</span></span><span class="flex gap-2"><button type="button" class="text-button" :aria-pressed="rel.status === 'war'" @click="game?.setDiplomacy(rel.player, 'war')">War</button><button type="button" class="text-button" :aria-pressed="rel.status === 'peace'" @click="game?.setDiplomacy(rel.player, 'peace')">Peace</button><button type="button" class="text-button" :aria-pressed="rel.status === 'ally'" @click="game?.setDiplomacy(rel.player, 'ally')">Ally</button></span></li></ul>
           </div>
           </div>
         </section>

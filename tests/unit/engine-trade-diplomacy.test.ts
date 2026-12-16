@@ -74,7 +74,10 @@ describe('donkey breeding, overland marketplace routes, diplomacy, and interrupt
     const m2 = [...s.state.buildings.values()].find(b => b.owner === 2 && b.type === 'marketplace')!
 
     // Ally Human A and Human B: soldiers stop fighting and vision is shared!
+    // An alliance takes both: Human A's offer changes nothing until Human B answers it.
     order(s, 'diplomacy', { target: 2, status: 'ally' }, 1)
+    expect(relation(s.state, 1, 2)).toBe('war')
+    order(s, 'diplomacy', { target: 1, status: 'ally' }, 2)
     expect(relation(s.state, 1, 2)).toBe('ally')
     run(s, 40, false)
     const p1Soldier = [...s.state.settlers.values()].find(p => p.owner === 1 && p.soldier)!

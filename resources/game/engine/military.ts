@@ -1,10 +1,12 @@
 import type { Context } from './context'
 import type { SoldierRule } from './rules'
-import type { Building, Job, Projectile, Settler } from './state'
+import type { Building, Donkey, Job, Projectile, Settler, Ship, SiegeEngine } from './state'
 import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, vacate } from './context'
 import type { Direction, Point } from './geometry'
 import { DIRECTIONS, distance, neighbours } from './geometry'
 import { hostile } from './diplomacy'
+import { sinkShip } from './naval'
+import { removeDonkey } from './trade'
 import { cancelJob, cancelJobsFor, dropCargo, moveStackGoodsToGround, slot } from './logistics'
 import { changeProfession, effects, finishers, freeTileNear, start } from './settlers'
 import { templeLost } from './religion'
@@ -51,7 +53,7 @@ function enlist(ctx: Context): void {
         if (stack.amount - stack.reservedOut < 1) continue
         // Recruits come from idle carriers and keep the carrier ratio, like any other profession.
         const people = [...state.settlers.values()].filter(s => s.owner === player.id)
-        const carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.cargo && !s.workplace)
+        const carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace)
         if (!carriers.length || carriersToSpare(ctx, player.id) < 1) continue
         const door = pointAt(ctx, doorOf(ctx, b))
         const carrier = carriers.sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)[0]!
@@ -102,7 +104,7 @@ function station(ctx: Context): void {
   for (const b of [...state.buildings.values()].filter(b => b.phase === 'active' && ruleOf(ctx, b).garrison).sort((a, c) => a.id - c.id)) {
     const places = ruleOf(ctx, b).garrison!, there = assigned(ctx, b)
     const door = pointAt(ctx, doorOf(ctx, b))
-    const free = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.program && s.soldier.order === NO_ORDER && !s.soldier.attack && !s.soldier.garrison)
+    const free = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.aboard && !s.program && s.soldier.order === NO_ORDER && !s.soldier.attack && !s.soldier.garrison)
       .sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)
     for (const bow of [false, true]) {
       let open = (bow ? places.bowmen : places.infantry) - there.filter(s => ranged(ctx, s) === bow).length
@@ -150,7 +152,7 @@ function treat(ctx: Context): void {
     if (!heal || b.phase !== 'active' || b.suspended || !b.worker || state.settlers.get(b.worker)?.inside !== b.id) continue
     if (b.cycle > 0) { b.cycle--; continue }
     const spot = offsetTile(ctx, b, heal.spot), around = new Set([spot, ...neighbours(map, spot)])
-    const own = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && s.soldier.health < full(s)).sort((a, c) => a.id - c.id)
+    const own = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.aboard && s.soldier.health < full(s)).sort((a, c) => a.id - c.id)
     const patient = own.find(s => s.action !== 'walking' && around.has(tileOf(ctx, s)))
     if (patient) {
       patient.soldier!.health = full(patient)
@@ -226,8 +228,48 @@ function facing(from: Point, to: Point): Direction {
   return best as Direction
 }
 
+type Vehicle = { kind: 'siege', it: SiegeEngine } | { kind: 'donkey', it: Donkey } | { kind: 'ship', it: Ship }
+
+/**
+ * The nearest enemy siege engine, donkey or ship a soldier can strike from where he stands, where the rules let
+ * vehicles be harmed. A blade reaches what stands beside it, so only a bowman reaches a ship on the water. Like
+ * any enemy, a vehicle must be at war with the soldier's player and in his player's sight.
+ */
+function vehicleInReach(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
+  if (ctx.rules.vehicleDamage !== 'soldiers') return undefined
+  const seen = ctx.state.players.find(p => p.id === s.owner)!.visible, found: Vehicle[] = []
+  const reach = (it: { owner: number, x: number, y: number, health: number }): boolean => {
+    const d = distance(s, it)
+    return it.health > 0 && hostile(ctx.state, s.owner, it.owner) && d >= rule.range[0] && d <= rule.range[1] && seen[tileOf(ctx, it)] === 1
+  }
+  for (const it of ctx.state.siege ?? []) if (reach(it)) found.push({ kind: 'siege', it })
+  for (const it of ctx.state.donkeys ?? []) if (reach(it)) found.push({ kind: 'donkey', it })
+  if (rule.ranged) for (const it of ctx.state.ships ?? []) if (reach(it)) found.push({ kind: 'ship', it })
+  return found.sort((a, b) => distance(s, a.it) - distance(s, b.it) || a.it.id - b.it.id)[0]
+}
+
+/** A blow or a shot at a vehicle. It lands at once: a vehicle is too slow to step out from under an arrow. */
+function strikeVehicle(ctx: Context, attacker: Settler, target: Vehicle): void {
+  const damage = blow(ctx, attacker, tileOf(ctx, attacker), target.it), it = target.it
+  it.health = Math.max(0, it.health - damage)
+  if (it.health > 0) return
+  if (target.kind === 'donkey') { removeDonkey(ctx, target.it, 'killed by the enemy'); return }
+  if (target.kind === 'ship') { sinkShip(ctx, target.it, 'sunk by the enemy'); return }
+  ctx.state.siege = ctx.state.siege!.filter(e => e.id !== it.id)
+  emit(ctx, { player: it.owner, type: 'siege-lost', text: `Your ${target.it.kind} was destroyed`, entity: it.id, tile: tileOf(ctx, it) })
+}
+
 /** A blow or a shot. Arrows fly two ticks per step plus a release time and are resolved when they land. */
 function strike(ctx: Context, attacker: Settler, target: Settler, from: number): void {
+  const rule = soldierRule(ctx, attacker)!
+  const damage = blow(ctx, attacker, from, target)
+  if (!rule.ranged) { hurt(ctx, target, damage); return }
+  const projectile: Projectile = { id: nextId(ctx), owner: attacker.owner, from, to: tileOf(ctx, target), target: target.id, damage, fired: ctx.state.tick, arrives: ctx.state.tick + 4 + distance(pointAt(ctx, from), target) * 2 }
+  ;(ctx.state.projectiles ??= []).push(projectile)
+}
+
+/** Turns the attacker to his target, starts his recovery and gives the damage of this blow. */
+function blow(ctx: Context, attacker: Settler, from: number, target: Point): number {
   const rule = soldierRule(ctx, attacker)!
   attacker.dir = facing(pointAt(ctx, from), target)
   // Damage is the rank's strength scaled by the player's fighting strength where the soldier stands, at least one point.
@@ -242,9 +284,7 @@ function strike(ctx: Context, attacker: Settler, target: Settler, from: number):
   if (motivate) percent = Math.round(percent * (interventions?.find(i => i.id === 'motivate-swordsmen')?.percent ?? 133) / 100)
   const damage = Math.max(1, Math.round(rule.strength[attacker.soldier!.rank - 1]! * strength(ctx, attacker.owner, tileOf(ctx, attacker)) * percent / 100000))
   attacker.soldier!.cooldown = motivate ? Math.max(1, Math.floor(rule.attackTicks / 2)) : rule.attackTicks
-  if (!rule.ranged) { hurt(ctx, target, damage); return }
-  const projectile: Projectile = { id: nextId(ctx), owner: attacker.owner, from, to: tileOf(ctx, target), target: target.id, damage, fired: ctx.state.tick, arrives: ctx.state.tick + 4 + distance(pointAt(ctx, from), target) * 2 }
-  ;(ctx.state.projectiles ??= []).push(projectile)
+  return damage
 }
 
 function hurt(ctx: Context, target: Settler, damage: number): void {
@@ -309,6 +349,15 @@ function act(ctx: Context, s: Settler): void {
       return
     }
     if (s.program?.kind !== 'chase' || s.program.ref !== target.id) start(ctx, s, 'chase', target.id, [{ op: 'go', tile: tileOf(ctx, target), adjacent: true }])
+    return
+  }
+  // With no enemy soldier to answer, an enemy vehicle in reach is struck where it stands. Soldiers do not go after one.
+  const vehicle = (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleInReach(ctx, s, rule)
+  if (vehicle) {
+    s.program = null; s.path = []
+    strikeVehicle(ctx, s, vehicle)
+    s.action = 'working'; s.step = 0
+    occupy(ctx, s, tileOf(ctx, s))
     return
   }
   if (s.program?.kind === 'chase') s.program = null
@@ -420,7 +469,7 @@ function walls(ctx: Context): void {
 function regroup(ctx: Context): void {
   for (const s of [...ctx.state.settlers.values()].sort((a, c) => a.id - c.id)) {
     const soldier = s.soldier
-    if (!soldier?.garrison || s.inside || s.program || soldier.cooldown > 0) continue
+    if (!soldier?.garrison || s.inside || s.aboard || s.program || soldier.cooldown > 0) continue
     const b = ctx.state.buildings.get(soldier.garrison)
     if (!b || b.owner !== s.owner) { soldier.garrison = 0; continue }
     if (!enemiesNear(ctx, s, s, military(ctx).searchRadius).length) start(ctx, s, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
@@ -434,7 +483,7 @@ export function wage(ctx: Context): void {
   if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx) }
   treat(ctx)
   walls(ctx)
-  for (const s of [...ctx.state.settlers.values()].sort((a, c) => a.id - c.id)) if (s.soldier && !s.inside && ctx.state.settlers.has(s.id)) act(ctx, s)
+  for (const s of [...ctx.state.settlers.values()].sort((a, c) => a.id - c.id)) if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s)
   regroup(ctx)
 }
 

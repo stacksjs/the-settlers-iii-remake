@@ -65,7 +65,8 @@ describe('complete building descriptions, faction temple offerings, and fleet/di
     expect(snap.siege[0]!.ammo).toBe(5)
     expect(snap.ships.find(s => s.kind === 'cargo')!.cargoCount).toBe(1)
     expect(snap.donkeys[0]!.cargo).toBe('gold')
-    expect(snap.diplomacy).toEqual([{ player: 2, name: 'Egypt', civilization: 'egyptian', status: 'peace' }])
+    // Peace takes both players: until Egypt answers, the snapshot shows the offer and the relation as it stands.
+    expect(snap.diplomacy).toEqual([{ player: 2, name: 'Egypt', civilization: 'egyptian', status: 'war', offered: 'peace', offer: null }])
     expect(snap.selected?.id).toBe(castle.id)
 
     session.dispose()
