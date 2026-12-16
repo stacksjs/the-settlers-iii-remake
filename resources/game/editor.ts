@@ -1,0 +1,504 @@
+import type { Point } from './engine/geometry'
+import type { MissionDefinition } from './engine/mission'
+import type { RulesProfile } from './engine/rules'
+import type { Session, SessionSetup } from './engine/session'
+import type { Race as Civilization } from './engine/faction-names'
+import type { MapState } from './engine/state'
+import { diplomacyKey } from './engine/diplomacy'
+import { distance, indexOf, inside } from './engine/geometry'
+import { emptyMap, MAX_MAP_SIZE } from './engine/map'
+import { validateMission } from './engine/mission'
+import { createSession } from './engine/session'
+
+export const SCENARIO_VERSION = 1 as const
+export const MAX_EDITOR_DIMENSION = 256
+export const MAX_ELEVATION = 15
+
+export interface ScenarioDeposit {
+  x: number
+  y: number
+  good: string
+  amount: number
+}
+
+export interface ScenarioPlayer {
+  id: number
+  name: string
+  civilization: Civilization
+  controller: 'human' | 'computer'
+  team: number
+  start: Point
+  settlers: Record<string, number>
+  goods: Record<string, number>
+}
+
+export interface ScenarioBuilding {
+  owner: number
+  type: string
+  x: number
+  y: number
+}
+
+export interface ScenarioDocument {
+  version: typeof SCENARIO_VERSION
+  id: string
+  name: string
+  author: string
+  width: number
+  height: number
+  terrain: string[]
+  elevation: number[]
+  objects: (string | null)[]
+  deposits: ScenarioDeposit[]
+  players: ScenarioPlayer[]
+  buildings: ScenarioBuilding[]
+  mission: MissionDefinition | null
+}
+
+export interface EditorValidationIssue {
+  code: string
+  message: string
+}
+
+interface TileDelta {
+  tile: number
+  prevTerrain: string
+  nextTerrain: string
+  prevElevation: number
+  nextElevation: number
+  prevObject: string | null
+  nextObject: string | null
+}
+
+interface EditorTransaction {
+  label: string
+  tiles?: TileDelta[]
+  prevDeposits?: ScenarioDeposit[]
+  nextDeposits?: ScenarioDeposit[]
+  prevPlayers?: ScenarioPlayer[]
+  nextPlayers?: ScenarioPlayer[]
+  prevBuildings?: ScenarioBuilding[]
+  nextBuildings?: ScenarioBuilding[]
+  prevMission?: MissionDefinition | null
+  nextMission?: MissionDefinition | null
+}
+
+const VALID_CIVS = new Set<Civilization>(['roman', 'egyptian', 'asian', 'amazon'])
+
+function assertSafeKey(key: string): void {
+  if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+    throw new Error(`Forbidden property key: ${key}`)
+  }
+}
+
+function defaultPlayers(width: number, height: number): ScenarioPlayer[] {
+  const m = Math.min(12, Math.floor(Math.min(width, height) / 4))
+  return [
+    {
+      id: 1, name: 'Player 1', civilization: 'roman', controller: 'human', team: 1,
+      start: { x: m, y: m },
+      settlers: { carrier: 24, builder: 4, digger: 2, swordsman: 6, bowman: 4 },
+      goods: { plank: 24, stone: 20, hammer: 4, axe: 3, saw: 2, pickaxe: 2, shovel: 2, scythe: 1 },
+    },
+    {
+      id: 2, name: 'Player 2', civilization: 'egyptian', controller: 'computer', team: 2,
+      start: { x: width - m - 1, y: height - m - 1 },
+      settlers: { carrier: 24, builder: 4, digger: 2, swordsman: 6, bowman: 4 },
+      goods: { plank: 24, stone: 20, hammer: 4, axe: 3, saw: 2, pickaxe: 2, shovel: 2, scythe: 1 },
+    },
+  ]
+}
+
+/** Validates an untrusted scenario JSON object against the ruleset and strict size/schema limits. */
+export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { doc?: ScenarioDocument, issues: EditorValidationIssue[] } {
+  const issues: EditorValidationIssue[] = []
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { issues: [{ code: 'invalid-root', message: 'Scenario must be a JSON object.' }] }
+  }
+  const obj = raw as Record<string, unknown>
+  for (const key of Object.keys(obj)) assertSafeKey(key)
+  if (obj.version !== SCENARIO_VERSION) issues.push({ code: 'version', message: `Unsupported scenario version: ${String(obj.version)}` })
+  if (typeof obj.id !== 'string' || !/^[\w-]{1,64}$/.test(obj.id)) issues.push({ code: 'id', message: 'Scenario id must match /^[\\w-]{1,64}$/.' })
+  if (typeof obj.name !== 'string' || obj.name.trim().length === 0 || obj.name.length > 120) issues.push({ code: 'name', message: 'Scenario name must be 1-120 characters.' })
+  if (typeof obj.author !== 'string' || obj.author.length > 120) issues.push({ code: 'author', message: 'Scenario author must be a string up to 120 characters.' })
+  const width = obj.width, height = obj.height
+  if (typeof width !== 'number' || typeof height !== 'number' || !Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16 || width > Math.min(MAX_MAP_SIZE, MAX_EDITOR_DIMENSION) || height > Math.min(MAX_MAP_SIZE, MAX_EDITOR_DIMENSION)) {
+    issues.push({ code: 'dimensions', message: `Scenario dimensions must be integers between 16 and ${MAX_EDITOR_DIMENSION}.` })
+    return { issues }
+  }
+  const tileCount = width * height
+  const validTerrains = new Set(rules.terrain.map(t => t.id))
+  const validObjects = new Set(rules.objects.map(o => o.id))
+  const validGoods = new Set(rules.goods)
+  const validBuildings = new Set(rules.buildings.map(b => b.id))
+
+  if (!Array.isArray(obj.terrain) || obj.terrain.length !== tileCount) {
+    issues.push({ code: 'terrain-length', message: `Terrain array must have length ${tileCount}.` })
+  }
+  else {
+    for (let i = 0; i < tileCount; i++) {
+      if (typeof obj.terrain[i] !== 'string' || !validTerrains.has(obj.terrain[i] as string)) {
+        issues.push({ code: 'unknown-terrain', message: `Invalid terrain at tile ${i}: ${String(obj.terrain[i])}` })
+        break
+      }
+    }
+  }
+  if (!Array.isArray(obj.elevation) || obj.elevation.length !== tileCount) {
+    issues.push({ code: 'elevation-length', message: `Elevation array must have length ${tileCount}.` })
+  }
+  else {
+    for (let i = 0; i < tileCount; i++) {
+      const e = obj.elevation[i]
+      if (typeof e !== 'number' || !Number.isInteger(e) || e < 0 || e > MAX_ELEVATION) {
+        issues.push({ code: 'invalid-elevation', message: `Invalid elevation at tile ${i}: ${String(e)}` })
+        break
+      }
+    }
+  }
+  if (!Array.isArray(obj.objects) || obj.objects.length !== tileCount) {
+    issues.push({ code: 'objects-length', message: `Objects array must have length ${tileCount}.` })
+  }
+  else {
+    for (let i = 0; i < tileCount; i++) {
+      const o = obj.objects[i]
+      if (o !== null && (typeof o !== 'string' || !validObjects.has(o))) {
+        issues.push({ code: 'unknown-object', message: `Invalid object at tile ${i}: ${String(o)}` })
+        break
+      }
+    }
+  }
+
+  if (!Array.isArray(obj.deposits) || obj.deposits.length > tileCount) {
+    issues.push({ code: 'deposits', message: 'Deposits must be an array.' })
+  }
+  else {
+    for (const d of obj.deposits as unknown[]) {
+      if (!d || typeof d !== 'object' || Array.isArray(d)) { issues.push({ code: 'deposit-item', message: 'Malformed deposit entry.' }); break }
+      const dep = d as Record<string, unknown>
+      if (!Number.isInteger(dep.x) || !Number.isInteger(dep.y) || (dep.x as number) < 0 || (dep.x as number) >= width || (dep.y as number) < 0 || (dep.y as number) >= height) {
+        issues.push({ code: 'deposit-bounds', message: 'Deposit coordinate out of bounds.' }); break
+      }
+      if (typeof dep.good !== 'string' || !validGoods.has(dep.good) || !Number.isInteger(dep.amount) || (dep.amount as number) < 1 || (dep.amount as number) > 65535) {
+        issues.push({ code: 'deposit-good', message: `Invalid deposit good or amount: ${String(dep.good)}` }); break
+      }
+    }
+  }
+
+  if (!Array.isArray(obj.players) || obj.players.length < 1 || obj.players.length > 8) {
+    issues.push({ code: 'players', message: 'Scenario must define between 1 and 8 players.' })
+  }
+  else {
+    const starts: Point[] = []
+    for (let i = 0; i < obj.players.length; i++) {
+      const p = obj.players[i] as Record<string, unknown>
+      if (!p || typeof p !== 'object' || Array.isArray(p) || p.id !== i + 1 || typeof p.name !== 'string' || !VALID_CIVS.has(p.civilization as Civilization) || (p.controller !== 'human' && p.controller !== 'computer') || !Number.isInteger(p.team)) {
+        issues.push({ code: 'player-entry', message: `Malformed player entry at index ${i}.` }); break
+      }
+      const start = p.start as Record<string, unknown> | undefined
+      if (!start || !Number.isInteger(start.x) || !Number.isInteger(start.y) || (start.x as number) < 4 || (start.x as number) >= width - 4 || (start.y as number) < 4 || (start.y as number) >= height - 4) {
+        issues.push({ code: 'player-start-bounds', message: `Player ${i + 1} start must be at least 4 tiles inside the map.` }); continue
+      }
+      const pt = { x: start.x as number, y: start.y as number }
+      if (Array.isArray(obj.terrain) && obj.terrain.length === tileCount) {
+        const terrainId = obj.terrain[pt.y * width + pt.x] as string
+        const rule = rules.terrain.find(t => t.id === terrainId)
+        if (!rule?.buildable) issues.push({ code: 'player-start-terrain', message: `Player ${i + 1} start is on non-buildable terrain (${terrainId}).` })
+      }
+      for (const prev of starts) {
+        if (distance(prev, pt) < 8) issues.push({ code: 'player-start-overlap', message: `Player ${i + 1} start is too close to another start.` })
+      }
+      starts.push(pt)
+    }
+  }
+
+  if (!Array.isArray(obj.buildings) || obj.buildings.length > 512) {
+    issues.push({ code: 'buildings', message: 'Buildings must be an array of at most 512 entries.' })
+  }
+  else {
+    const playerCount = Array.isArray(obj.players) ? obj.players.length : 0
+    for (const b of obj.buildings as unknown[]) {
+      if (!b || typeof b !== 'object' || Array.isArray(b)) { issues.push({ code: 'building-entry', message: 'Malformed building entry.' }); break }
+      const bld = b as Record<string, unknown>
+      if (!Number.isInteger(bld.owner) || (bld.owner as number) < 1 || (bld.owner as number) > playerCount || typeof bld.type !== 'string' || !validBuildings.has(bld.type) || !Number.isInteger(bld.x) || !Number.isInteger(bld.y) || (bld.x as number) < 0 || (bld.x as number) >= width || (bld.y as number) < 0 || (bld.y as number) >= height) {
+        issues.push({ code: 'building-invalid', message: `Invalid building placement ${String(bld.type)} at (${String(bld.x)}, ${String(bld.y)}).` }); break
+      }
+    }
+  }
+
+  if (obj.mission !== null && obj.mission !== undefined) {
+    try {
+      validateMission(obj.mission, {
+        players: Array.isArray(obj.players) ? obj.players.length : 1,
+        width, height,
+        goods: rules.goods,
+        buildings: rules.buildings.map(b => b.id),
+      })
+    }
+    catch (err) {
+      issues.push({ code: 'mission', message: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
+  if (issues.length > 0) return { issues }
+  return { doc: structuredClone(obj) as unknown as ScenarioDocument, issues: [] }
+}
+
+/** Parses and validates untrusted JSON text into a ScenarioDocument. */
+export function importScenario(jsonText: string, rules: RulesProfile): ScenarioDocument {
+  if (typeof jsonText !== 'string' || jsonText.length > 4_000_000) throw new Error('Scenario payload exceeds size limit or is not a string')
+  let parsed: unknown
+  try { parsed = JSON.parse(jsonText) }
+  catch { throw new Error('Scenario JSON is malformed') }
+  const { doc, issues } = validateScenarioDocument(parsed, rules)
+  if (!doc || issues.length > 0) throw new Error(`Invalid scenario: ${issues.map(i => i.message).join('; ')}`)
+  return doc
+}
+
+/** Builds a simulation MapState directly from a validated ScenarioDocument. */
+export function scenarioToMapState(doc: ScenarioDocument, rules: RulesProfile): MapState {
+  const map = emptyMap(doc.width, doc.height)
+  const terrainIndex = new Map(rules.terrain.map((t, i) => [t.id, i]))
+  const objectIndex = new Map(rules.objects.map((o, i) => [o.id, i + 1]))
+  const goodIndex = new Map(rules.goods.map((g, i) => [g, i + 1]))
+  for (let i = 0; i < doc.terrain.length; i++) {
+    map.terrain[i] = terrainIndex.get(doc.terrain[i]!) ?? 0
+    map.elevation[i] = doc.elevation[i]!
+    const objId = doc.objects[i]
+    if (objId) {
+      const idx = objectIndex.get(objId) ?? 0
+      map.object[i] = idx
+      map.objectAmount[i] = idx > 0 ? rules.objects[idx - 1]!.amount : 0
+    }
+  }
+  for (const dep of doc.deposits) {
+    const t = indexOf(map, dep.x, dep.y)
+    map.resource[t] = goodIndex.get(dep.good) ?? 0
+    map.resourceAmount[t] = dep.amount
+  }
+  return map
+}
+
+export class ScenarioEditor {
+  readonly rules: RulesProfile
+  readonly doc: ScenarioDocument
+  private undoStack: EditorTransaction[] = []
+  private redoStack: EditorTransaction[] = []
+
+  constructor(rules: RulesProfile, initial?: Partial<Pick<ScenarioDocument, 'id' | 'name' | 'author' | 'width' | 'height'>> | ScenarioDocument) {
+    this.rules = rules
+    if (initial && 'version' in initial && initial.version === SCENARIO_VERSION) {
+      const { doc, issues } = validateScenarioDocument(initial, rules)
+      if (!doc) throw new Error(`Invalid initial scenario: ${issues.map(i => i.message).join('; ')}`)
+      this.doc = doc
+    }
+    else {
+      const width = initial?.width ?? 48
+      const height = initial?.height ?? 48
+      if (width < 16 || height < 16 || width > MAX_EDITOR_DIMENSION || height > MAX_EDITOR_DIMENSION) {
+        throw new RangeError(`Editor dimensions must be between 16 and ${MAX_EDITOR_DIMENSION}`)
+      }
+      const n = width * height
+      this.doc = {
+        version: SCENARIO_VERSION,
+        id: initial?.id ?? 'custom-scenario',
+        name: initial?.name ?? 'Untitled Scenario',
+        author: initial?.author ?? 'Author',
+        width, height,
+        terrain: Array.from({ length: n }, () => 'grass'),
+        elevation: Array.from({ length: n }, () => 0),
+        objects: Array.from({ length: n }, () => null),
+        deposits: [],
+        players: defaultPlayers(width, height),
+        buildings: [],
+        mission: null,
+      }
+    }
+  }
+
+  get canUndo(): boolean { return this.undoStack.length > 0 }
+  get canRedo(): boolean { return this.redoStack.length > 0 }
+
+  private commit(tx: EditorTransaction): void {
+    this.applyTransaction(tx, 'forward')
+    this.undoStack.push(tx)
+    this.redoStack.length = 0
+  }
+
+  private applyTransaction(tx: EditorTransaction, dir: 'forward' | 'backward'): void {
+    const forward = dir === 'forward'
+    if (tx.tiles) {
+      for (const delta of tx.tiles) {
+        this.doc.terrain[delta.tile] = forward ? delta.nextTerrain : delta.prevTerrain
+        this.doc.elevation[delta.tile] = forward ? delta.nextElevation : delta.prevElevation
+        this.doc.objects[delta.tile] = forward ? delta.nextObject : delta.prevObject
+      }
+    }
+    if (tx.nextDeposits && tx.prevDeposits) this.doc.deposits = structuredClone(forward ? tx.nextDeposits : tx.prevDeposits)
+    if (tx.nextPlayers && tx.prevPlayers) this.doc.players = structuredClone(forward ? tx.nextPlayers : tx.prevPlayers)
+    if (tx.nextBuildings && tx.prevBuildings) this.doc.buildings = structuredClone(forward ? tx.nextBuildings : tx.prevBuildings)
+    if ('nextMission' in tx && 'prevMission' in tx) this.doc.mission = structuredClone(forward ? tx.nextMission ?? null : tx.prevMission ?? null)
+  }
+
+  undo(): boolean {
+    const tx = this.undoStack.pop()
+    if (!tx) return false
+    this.applyTransaction(tx, 'backward')
+    this.redoStack.push(tx)
+    return true
+  }
+
+  redo(): boolean {
+    const tx = this.redoStack.pop()
+    if (!tx) return false
+    this.applyTransaction(tx, 'forward')
+    this.undoStack.push(tx)
+    return true
+  }
+
+  paintTerrain(cx: number, cy: number, radius: number, terrainId: string): void {
+    if (!this.rules.terrain.some(t => t.id === terrainId)) throw new Error(`Unknown terrain: ${terrainId}`)
+    const terrainRule = this.rules.terrain.find(t => t.id === terrainId)!
+    const tiles: TileDelta[] = []
+    for (let y = Math.max(0, cy - radius); y <= Math.min(this.doc.height - 1, cy + radius); y++) {
+      for (let x = Math.max(0, cx - radius); x <= Math.min(this.doc.width - 1, cx + radius); x++) {
+        if (distance({ x: cx, y: cy }, { x, y }) > radius) continue
+        const tile = y * this.doc.width + x
+        const prevTerrain = this.doc.terrain[tile]!
+        const prevObject = this.doc.objects[tile]!
+        const nextObject = terrainRule.water || !terrainRule.walkable ? null : prevObject
+        if (prevTerrain !== terrainId || prevObject !== nextObject) {
+          tiles.push({ tile, prevTerrain, nextTerrain: terrainId, prevElevation: this.doc.elevation[tile]!, nextElevation: this.doc.elevation[tile]!, prevObject, nextObject })
+        }
+      }
+    }
+    if (tiles.length) this.commit({ label: `paint:${terrainId}`, tiles })
+  }
+
+  sculptElevation(cx: number, cy: number, radius: number, delta: number): void {
+    const tiles: TileDelta[] = []
+    for (let y = Math.max(0, cy - radius); y <= Math.min(this.doc.height - 1, cy + radius); y++) {
+      for (let x = Math.max(0, cx - radius); x <= Math.min(this.doc.width - 1, cx + radius); x++) {
+        const d = distance({ x: cx, y: cy }, { x, y })
+        if (d > radius) continue
+        const tile = y * this.doc.width + x
+        const prevElevation = this.doc.elevation[tile]!
+        const step = Math.round(delta * (1 - d / (radius + 1)))
+        const nextElevation = Math.max(0, Math.min(MAX_ELEVATION, prevElevation + step))
+        if (prevElevation !== nextElevation) {
+          tiles.push({ tile, prevTerrain: this.doc.terrain[tile]!, nextTerrain: this.doc.terrain[tile]!, prevElevation, nextElevation, prevObject: this.doc.objects[tile]!, nextObject: this.doc.objects[tile]! })
+        }
+      }
+    }
+    if (tiles.length) this.commit({ label: `elevate:${delta}`, tiles })
+  }
+
+  placeObject(x: number, y: number, objectId: string | null): void {
+    if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
+    if (objectId !== null && !this.rules.objects.some(o => o.id === objectId)) throw new Error(`Unknown object: ${objectId}`)
+    const tile = y * this.doc.width + x
+    const prevObject = this.doc.objects[tile]!
+    if (prevObject === objectId) return
+    this.commit({
+      label: `object:${objectId ?? 'clear'}`,
+      tiles: [{ tile, prevTerrain: this.doc.terrain[tile]!, nextTerrain: this.doc.terrain[tile]!, prevElevation: this.doc.elevation[tile]!, nextElevation: this.doc.elevation[tile]!, prevObject, nextObject: objectId }],
+    })
+  }
+
+  setDeposit(x: number, y: number, good: string, amount: number): void {
+    if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
+    if (!this.rules.goods.includes(good)) throw new Error(`Unknown deposit good: ${good}`)
+    const prevDeposits = structuredClone(this.doc.deposits)
+    const nextDeposits = prevDeposits.filter(d => d.x !== x || d.y !== y)
+    if (amount > 0) nextDeposits.push({ x, y, good, amount: Math.min(65535, Math.floor(amount)) })
+    this.commit({ label: `deposit:${good}`, prevDeposits, nextDeposits })
+  }
+
+  setPlayerStart(playerId: number, x: number, y: number): void {
+    if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
+    const prevPlayers = structuredClone(this.doc.players)
+    const nextPlayers = structuredClone(this.doc.players)
+    const p = nextPlayers.find(pl => pl.id === playerId)
+    if (!p) throw new Error(`Unknown player: ${playerId}`)
+    p.start = { x, y }
+    this.commit({ label: `start:${playerId}`, prevPlayers, nextPlayers })
+  }
+
+  addBuilding(owner: number, type: string, x: number, y: number): void {
+    if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
+    if (!this.rules.buildings.some(b => b.id === type)) throw new Error(`Unknown building: ${type}`)
+    if (!this.doc.players.some(p => p.id === owner)) throw new Error(`Unknown player: ${owner}`)
+    const prevBuildings = structuredClone(this.doc.buildings)
+    const nextBuildings = [...prevBuildings.filter(b => b.x !== x || b.y !== y), { owner, type, x, y }]
+    this.commit({ label: `building:${type}`, prevBuildings, nextBuildings })
+  }
+
+  removeBuilding(x: number, y: number): void {
+    const prevBuildings = structuredClone(this.doc.buildings)
+    const nextBuildings = prevBuildings.filter(b => b.x !== x || b.y !== y)
+    if (nextBuildings.length === prevBuildings.length) return
+    this.commit({ label: 'building:remove', prevBuildings, nextBuildings })
+  }
+
+  setMission(mission: MissionDefinition | null): void {
+    if (mission !== null) {
+      validateMission(mission, {
+        players: this.doc.players.length,
+        width: this.doc.width,
+        height: this.doc.height,
+        goods: this.rules.goods,
+        buildings: this.rules.buildings.map(b => b.id),
+      })
+    }
+    this.commit({ label: 'mission', prevMission: structuredClone(this.doc.mission), nextMission: structuredClone(mission) })
+  }
+
+  validate(): EditorValidationIssue[] {
+    return validateScenarioDocument(this.doc, this.rules).issues
+  }
+
+  exportScenario(): string {
+    const issues = this.validate()
+    if (issues.length > 0) throw new Error(`Cannot export invalid scenario: ${issues.map(i => i.message).join('; ')}`)
+    return JSON.stringify(this.doc)
+  }
+
+  compileToSession(seed = 1): Session {
+    const issues = this.validate()
+    if (issues.length > 0) throw new Error(`Cannot play invalid scenario: ${issues.map(i => i.message).join('; ')}`)
+    const map = scenarioToMapState(this.doc, this.rules)
+    const setup: SessionSetup = {
+      rules: this.rules,
+      map,
+      seed,
+      mission: this.doc.mission ?? undefined,
+      players: this.doc.players.map(p => ({
+        name: p.name,
+        civilization: p.civilization,
+        controller: p.controller,
+        start: { ...p.start },
+        settlers: { ...p.settlers },
+        goods: { ...p.goods },
+      })),
+    }
+    const session = createSession(setup)
+    for (let i = 0; i < this.doc.players.length; i++) {
+      for (let j = i + 1; j < this.doc.players.length; j++) {
+        const a = this.doc.players[i]!, b = this.doc.players[j]!
+        ;(session.state.diplomacy ??= {})[diplomacyKey(a.id, b.id)] = a.team === b.team ? 'ally' : 'war'
+      }
+    }
+    let seq = 1
+    for (const b of this.doc.buildings) {
+      session.enqueue({ type: 'place', building: b.type, x: b.x, y: b.y, tick: 0, player: b.owner, seq: seq++ })
+    }
+    if (this.doc.buildings.length > 0) session.advance(1)
+    return session
+  }
+}
+
+export function createScenarioEditor(
+  rules: RulesProfile,
+  initial?: Partial<Pick<ScenarioDocument, 'id' | 'name' | 'author' | 'width' | 'height'>> | ScenarioDocument,
+): ScenarioEditor {
+  return new ScenarioEditor(rules, initial)
+}

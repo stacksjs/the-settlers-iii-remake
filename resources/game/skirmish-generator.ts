@@ -131,6 +131,27 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   }
 
   const map = describeMap(rules, { width: dim, height: dim, base: 'grass', seed: config.seed, features })
+  const grassIdx = rules.terrain.findIndex(t => t.id === 'grass')
+  const castleRule = rules.buildings.find(b => b.id === 'castle')
+  const clearTile = (px: number, py: number): void => {
+    if (px < 0 || py < 0 || px >= dim || py >= dim) return
+    const tile = py * dim + px
+    map.terrain[tile] = grassIdx >= 0 ? grassIdx : 0
+    map.elevation[tile] = 0
+    map.object[tile] = 0
+    map.objectAmount[tile] = 0
+  }
+  // Guarantee a clean, level, object-free buildable grass pad around every player start.
+  for (const st of starts) {
+    for (let dy = -8; dy <= 8; dy++) {
+      for (let dx = -8; dx <= 8; dx++) {
+        if (dx * dx + dy * dy <= 64) clearTile(st.x + dx, st.y + dy)
+      }
+    }
+    if (castleRule) {
+      for (const [dx, dy] of [...castleRule.footprint, ...castleRule.protected, castleRule.door]) clearTile(st.x + dx, st.y + dy)
+    }
+  }
   return { map, starts }
 }
 
