@@ -17,6 +17,10 @@ const draft = state('')
 const busy = state(false)
 const problem = state('')
 const copied = state(false)
+const hostCiv = state<'roman' | 'egyptian' | 'asian' | 'amazon'>('roman')
+const hostMaxPlayers = state<2 | 3 | 4>(2)
+const hostTemplate = state<'' | 'continent' | 'archipelago' | 'riverlands' | 'highlands'>('')
+const joinCiv = state<'roman' | 'egyptian' | 'asian' | 'amazon'>('roman')
 let stop: (() => void) | null = null
 let entered = false
 
@@ -38,11 +42,18 @@ async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
   catch (error) { problem.set(error instanceof Error ? error.message : 'That did not work.') }
   finally { busy.set(false) }
 }
-function host(): void { void attempt(createMatch) }
+function host(): void {
+  const custom = hostCiv() !== 'roman' || hostMaxPlayers() !== 2 || hostTemplate() !== ''
+  const opts = custom
+    ? { maxPlayers: hostMaxPlayers(), civilization: hostCiv(), ...(hostTemplate() ? { template: hostTemplate() } : {}) }
+    : undefined
+  void attempt(() => createMatch(opts))
+}
 function join(): void {
   const code = draft().trim().toUpperCase()
   if (code.length !== 5) { problem.set('A match code is five letters and numbers.'); return }
-  void attempt(() => joinMatch(code))
+  const opts = joinCiv() !== 'roman' ? { civilization: joinCiv() } : undefined
+  void attempt(() => joinMatch(code, opts))
 }
 function begin(): void { const code = room()?.code; if (code) void attempt(() => startMatch(code)) }
 async function copyInvite(): Promise<void> {
@@ -84,7 +95,24 @@ onDestroy(() => stop?.())
             <div class="flex flex-col gap-3 p-6 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
               <span class="inline-flex items-center justify-center h-11 w-11 text-white bg-gradient-to-br from-amber-500 to-amber-700 rounded-xl shadow-md"><span class="h-6 w-6 i-hugeicons-castle-01" aria-hidden="true"></span></span>
               <h2 class="m-0 font-semibold text-xl">Host a match</h2>
-              <p class="m-0 text-sm text-stone-600 dark:text-stone-400">You get a code to share. The match starts when your opponent is seated and you press start.</p>
+              <p class="m-0 text-sm text-stone-600 dark:text-stone-400">You get a code to share. The match starts when your opponents are seated and you press start.</p>
+              <div class="grid gap-2 grid-cols-2 text-xs">
+                <label class="text-stone-600 dark:text-stone-400">Civilization
+                  <select class="block mt-1 p-1.5 w-full bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" :value="hostCiv()" @change="hostCiv.set($event.target.value as 'roman' | 'egyptian' | 'asian' | 'amazon')">
+                    <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
+                  </select>
+                </label>
+                <label class="text-stone-600 dark:text-stone-400">Players
+                  <select class="block mt-1 p-1.5 w-full bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" :value="String(hostMaxPlayers())" @change="hostMaxPlayers.set(Number($event.target.value) as 2 | 3 | 4)">
+                    <option value="2">2 Players</option><option value="3">3 Players</option><option value="4">4 Players</option>
+                  </select>
+                </label>
+              </div>
+              <label class="text-stone-600 text-xs dark:text-stone-400">Landscape
+                <select class="block mt-1 p-1.5 w-full bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" :value="hostTemplate()" @change="hostTemplate.set($event.target.value as '' | 'continent' | 'archipelago' | 'riverlands' | 'highlands')">
+                  <option value="">Classic Duel</option><option value="continent">Continent</option><option value="archipelago">Archipelago (Naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
+                </select>
+              </label>
               <button type="button" id="host-match" class="mt-auto px-4 py-2.5 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-50" :disabled="busy()" @click="host()">Host a match</button>
             </div>
             <div class="flex flex-col gap-3 p-6 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
@@ -92,6 +120,11 @@ onDestroy(() => stop?.())
               <h2 class="m-0 font-semibold text-xl">Join with a code</h2>
               <label for="match-code" class="text-sm text-stone-600 dark:text-stone-400">Match code</label>
               <input id="match-code" type="text" inputmode="text" autocomplete="off" maxlength="5" placeholder="ABCDE" class="px-3 py-2 font-mono text-lg tracking-widest uppercase bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-xl dark:border-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-500" :value="draft()" @input="draft.set($event.target.value)" @keydown.enter="join()">
+              <label class="text-stone-600 text-xs dark:text-stone-400">Your civilization
+                <select class="block mt-1 p-1.5 w-full bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" :value="joinCiv()" @change="joinCiv.set($event.target.value as 'roman' | 'egyptian' | 'asian' | 'amazon')">
+                  <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
+                </select>
+              </label>
               <button type="button" id="join-match" class="mt-auto px-4 py-2.5 font-semibold text-stone-900 dark:text-stone-100 bg-white dark:bg-stone-900 hover:bg-amber-50 border border-amber-300 rounded-xl dark:border-stone-700 disabled:opacity-50" :disabled="busy()" @click="join()">Join</button>
             </div>
           </div>
