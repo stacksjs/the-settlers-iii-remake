@@ -195,8 +195,6 @@ onDestroy(() => game?.dispose())
         <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.save()" title="Save settlement on this device"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>Save</span></button>
         <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.load()" title="Restore the last saved settlement">Load</button>
         <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().sound" @click="game?.toggleSound()">{{ view().sound ? 'Sound on' : 'Sound off' }}</button>
-        <a :if="!online" href="/editor" class="quiet-button" title="Open the map and scenario editor">Editor</a>
-        <a :if="!online" href="/multiplayer" class="quiet-button" title="Host or join an online match">Online</a>
         <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()">Guide</button>
          <a :if="online" href="/multiplayer" class="leave-match quiet-button" title="Leave the match and return to the lobby">Leave match</a>
         <button :if="!online" type="button" class="new-island quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="confirmRestart()" @click="confirmRestart.set(!confirmRestart())">New settlement</button>
@@ -251,6 +249,8 @@ onDestroy(() => game?.dispose())
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.locale === 'de'" @click="game?.setAccessibility({ locale: 'de' })">DE</button>
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.locale === 'fr'" @click="game?.setAccessibility({ locale: 'fr' })">FR</button>
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.reduceMotion" @click="game?.setAccessibility({ reduceMotion: !view().accessibility.reduceMotion })">Reduce motion</button>
+            <a :if="!online" href="/editor" class="quiet-button">Map Editor</a>
+            <a :if="!online" href="/multiplayer" class="quiet-button">Online Multiplayer</a>
           </div>
           <button type="button" class="primary-button" @click="closeGuide()">Back to the settlement</button>
         </div>
