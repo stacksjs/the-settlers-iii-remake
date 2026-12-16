@@ -555,6 +555,14 @@ onDestroy(() => game?.dispose())
             <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':iron')">Send iron</button>
             <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':gold')">Send gold</button>
           </div>
+          <div :if="view().canLandOnShore && view().selected?.phase === 'active' && view().selected?.type === 'harbor'" class="mt-2" aria-label="Land goods on your own shore">
+            <p class="worker-line">Land goods on your own shore, for land that has no landing dock yet. Choose the goods, then click the shore.</p>
+            <div class="flex flex-wrap gap-2 mt-2">
+              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected!.id + ':plank+stone'" @click="choose('sea-landing:' + view().selected!.id + ':plank+stone')">Land planks and stone</button>
+              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected!.id + ':plank'" @click="choose('sea-landing:' + view().selected!.id + ':plank')">Land planks</button>
+              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected!.id + ':stone'" @click="choose('sea-landing:' + view().selected!.id + ':stone')">Land stone</button>
+            </div>
+          </div>
           <p class="worker-line" :if="view().selected?.dockedShips !== null && view().selected?.dockedShips !== undefined">Docked vessels nearby: {{ view().selected?.dockedShips }}</p>
           <p class="worker-line" :if="view().selected?.tradeRoute">Active caravan donkeys: {{ view().selected?.tradeRoute?.donkeys }}</p>
           <div class="flex gap-3 mt-2" :if="!view().selected?.castle"><button type="button" class="text-button" @click="game?.toggle()">{{ view().selected?.suspended ? 'Resume work' : 'Pause work' }}</button><button ref="tearDownButton" type="button" class="text-button tear-down" aria-haspopup="dialog" :aria-expanded="demolition() !== null" @click="requestDemolition()">Tear down</button></div>

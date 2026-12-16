@@ -6,6 +6,7 @@ import { diplomacyOrders, economicAI, militaryOrders, observe, stepAI } from '..
 import { tileOf } from '../../resources/game/engine/context'
 import { relation } from '../../resources/game/engine/diplomacy'
 import { distance } from '../../resources/game/engine/geometry'
+import { SHORE_LANDING_AMOUNT, shoreLandingOrder } from '../../resources/game/controller'
 import { order, run, site, until } from '../fixtures/engine'
 
 // The profile before these rules.
@@ -203,6 +204,21 @@ describe('land across the water can be supplied', () => {
     expect(spot.x).toBeGreaterThanOrEqual(55)
     order(s, 'build', { building: 'woodcutter', ...spot })
     until(s, () => building(s, 'woodcutter')?.phase === 'active', 20_000, false)
+    expect(audit(s.context)).toEqual([])
+  }, 30_000)
+
+  test('the play page\'s landing order picks a free cargo ship and is one the engine accepts', () => {
+    const { s, ship, dock } = expedition(rules)
+    expect(shoreLandingOrder(s, 1, dock.id, 'plank+stone', { x: 57, y: 45 })).toEqual({ ship: ship.id, fields: { ship: ship.id, fromHarbor: dock.id, x: 57, y: 45, orders: [{ good: 'plank', amount: SHORE_LANDING_AMOUNT }, { good: 'stone', amount: SHORE_LANDING_AMOUNT }] } })
+    expect(shoreLandingOrder(s, 2, dock.id, 'plank', { x: 57, y: 45 })).toEqual({ error: 'Select one of your landing docks first.' })
+    expect(shoreLandingOrder(s, 1, dock.id, 'nothing', { x: 57, y: 45 })).toEqual({ error: 'Choose goods to land.' })
+    const landing = shoreLandingOrder(s, 1, dock.id, 'plank+stone', { x: 57, y: 45 }) as { fields: Record<string, unknown> }
+    expect(answer(s, 'sea-route', landing.fields).ok).toBe(true)
+    expect(ship.route).toMatchObject({ toHarbor: 0, toTile: tileOf(s.context, { x: 57, y: 45 }) })
+    // The only cargo ship is now on a route.
+    expect(shoreLandingOrder(s, 1, dock.id, 'plank', { x: 57, y: 45 })).toEqual({ error: 'No cargo ship is free. Build one at a shipyard, or wait for one to finish its route.' })
+    // All four planks and all four stones at the dock reach the far shore, though the order asked for more.
+    until(s, () => groundAt(s, 1, 'plank', { x: 57, y: 45 }, 5) + groundAt(s, 1, 'stone', { x: 57, y: 45 }, 5) === 8, 20_000, false)
     expect(audit(s.context)).toEqual([])
   }, 30_000)
 

@@ -116,7 +116,7 @@ function artLoaded(keys: Iterable<string>): void { importedArt = new Set(keys); 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
 export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, marked = 0, me = PLAYER) {
-  if (!session) return { match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false, siege: [] as { id: number, kind: string, x: number, y: number, health: number, ammo: number }[], ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as { player: number, name: string, civilization: string, status: string, offered: 'peace' | 'ally' | null, offer: 'peace' | 'ally' | null }[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, accessibility: DEFAULT_ACCESSIBILITY }
+  if (!session) return { match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false, siege: [] as { id: number, kind: string, x: number, y: number, health: number, ammo: number }[], ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as { player: number, name: string, civilization: string, status: string, offered: 'peace' | 'ally' | null, offer: 'peace' | 'ally' | null }[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, accessibility: DEFAULT_ACCESSIBILITY }
   const view = session.view(me), player = session.state.players[me - 1]!
   const seconds = Math.floor(session.state.tick / session.rules.tickRate)
   const ownSiege = (session.state.siege ?? []).filter(e => e.owner === me).map(e => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, health: e.health, ammo: e.ammo }))
@@ -129,7 +129,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   })
   return {
     ready, bootError: false, message, speed, tool, sound, marked, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me),
-    rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle',
+    rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
     population: view.population,
     professions: Object.entries(view.professions).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
@@ -210,6 +210,24 @@ function economy(session: Session, me: number): { carried: number, needs: string
  * The reference indexes the whole protected building area for selection,
  * separately from blocked movement tiles. Storage centers remain passable.
  */
+/** How many of each good one shore landing order asks for: one load of the landing dock. */
+export const SHORE_LANDING_AMOUNT = 8
+
+/**
+ * The order that lands goods from a landing dock on the player's own shore: it picks the player's cargo ship
+ * with no route that is nearest the dock. `goods` names the goods in loading order, joined by `+`.
+ */
+export function shoreLandingOrder(session: Session, player: number, harbor: number, goods: string, at: Point): { ship: number, fields: Record<string, unknown> } | { error: string } {
+  const dock = session.state.buildings.get(harbor)
+  if (!dock || dock.owner !== player) return { error: 'Select one of your landing docks first.' }
+  const ship = (session.state.ships ?? []).filter(s => s.owner === player && s.kind === 'cargo' && !s.route)
+    .sort((a, b) => Math.hypot(a.x - dock.x, a.y - dock.y) - Math.hypot(b.x - dock.x, b.y - dock.y) || a.id - b.id)[0]
+  if (!ship) return { error: 'No cargo ship is free. Build one at a shipyard, or wait for one to finish its route.' }
+  const orders = goods.split('+').filter(good => session.rules.goods.includes(good)).map(good => ({ good, amount: SHORE_LANDING_AMOUNT }))
+  if (!orders.length) return { error: 'Choose goods to land.' }
+  return { ship: ship.id, fields: { ship: ship.id, fromHarbor: dock.id, x: at.x, y: at.y, orders } }
+}
+
 export function inspectBuildingAt(session: Session, player: number, point: Point): number | null {
   const { width, height } = session.state.map
   if (!Number.isInteger(point.x) || !Number.isInteger(point.y) || point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return null
@@ -348,6 +366,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (tool?.startsWith('work-area:')) return 'Press Enter to set the working area. Escape cancels.'
     if (tool === 'pioneer' || tool === 'geologist') return `Press Enter to send a ${tool}. Escape cancels.`
     if (tool === 'march') return 'Press Enter to send soldiers. Escape cancels.'
+    if (tool?.startsWith('sea-landing:')) return 'Press Enter to land the goods on this shore. Escape cancels.'
     if (tool?.startsWith('spell:')) return 'Press Enter to use the intervention here. Escape cancels.'
     if (tool) return `Press Enter to place ${session?.rules.buildings.find(b => b.id === tool)?.name ?? tool}.`
     return 'Press Enter to inspect.'
@@ -652,6 +671,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(error ?? `Ferry #${shipId} disembarking near (${cursor.x}, ${cursor.y}).`)
       return
     }
+    if (tool?.startsWith('sea-landing:')) {
+      const [, rawId, goods] = tool.split(':')
+      const landing = shoreLandingOrder(session, me, Number(rawId), goods ?? 'plank', cursor)
+      const error = 'error' in landing ? landing.error : send('sea-route', landing.fields)
+      if (!error) tool = null
+      report(error ?? `Cargo ship #${'ship' in landing ? landing.ship : 0} will land ${(goods ?? 'plank').split('+').map(good => `${SHORE_LANDING_AMOUNT} ${good}`).join(' and ')} near (${cursor.x}, ${cursor.y}).`)
+      return
+    }
     if (tool?.startsWith('trade-target:')) {
       const [, rawId, good] = tool.split(':')
       const buildingId = Number(rawId)
@@ -871,6 +898,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       else if (kind === 'march') report('Click open ground to send your soldiers there, or an enemy tower or castle to attack it.')
       else if (kind?.startsWith('spell:')) report('Click where the intervention should fall. A priest walks within reach first, except for the Magic Eye.')
+      else if (kind?.startsWith('sea-landing:')) report('Click open land of your own beside the water. A free cargo ship carries the goods there from this landing dock.')
       else if (kind) report(`Choose where the ${kind} should go.`)
       else report('Select a building to inspect it.')
       canvas.focus()
