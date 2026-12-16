@@ -70,6 +70,7 @@
     "maps:inventory": "bun scripts/maps.ts --inventory",
     "content:verify": "bun scripts/content.ts --verify",
     "publication:check": "bun scripts/content.ts --publication",
+    "security:check": "bun scripts/security-audit.ts",
     "env:verify:production": "bun scripts/verify-production-env.ts"
   },
   "dependencies": {
