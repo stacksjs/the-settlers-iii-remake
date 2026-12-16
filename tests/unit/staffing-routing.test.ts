@@ -50,7 +50,8 @@ test('the current staffing correction survives save and replay while legacy prof
   expect(copy.checksum()).toBe(s.checksum())
   expect(verify(recorder.replay(), PUBLISHED_RULES)).toMatchObject({ ok: true, checksum: s.checksum() })
   expect(audit(copy.context)).toEqual([])
-})
+// Three sessions of 5000 ticks each: about 3 seconds here, and past the 5 second default on a slower hosted runner.
+}, 20_000)
 
 test('staffing routing is a validated evidenced rule', () => {
   const unknown = structuredClone(rules)
