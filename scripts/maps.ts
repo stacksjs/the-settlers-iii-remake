@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { decodeOriginalMap, MAP_REFERENCE, objectCensus, summarizeOriginalMap } from './lib/s3-map'
+import { buildingGround, decodeOriginalMap, MAP_REFERENCE, objectCensus, summarizeOriginalMap } from './lib/s3-map'
 
 const root = resolve(import.meta.dir, '..')
 export const DEMO_ARCHIVE = resolve(root, 'storage/reference/s3a_demo_us.exe')
@@ -70,6 +70,20 @@ export function mapReceipt(archive: InventoryFile, maps: DemoMap[]): Record<stri
         unsupportedParts: decoded.parts.filter(part => !part.decoded).length,
         counts: summarizeOriginalMap(decoded),
         objects: objectCensus(decoded),
+        // One entry per kind and race: every placed building of a kind stores the same ground, so the count is how often it was seen.
+        buildingGround: (() => {
+          const kinds = new Map<string, { referenceName: string | null, civilizationReferenceName: string | null, seen: number, shapes: number, blocked: number[][], open: number[][] }>(), shapes = new Map<string, Set<string>>()
+          for (const building of decoded.buildings) {
+            const civilizationReferenceName = decoded.players.find(player => player.index === building.player)?.civilizationReferenceName ?? null
+            const key = `${civilizationReferenceName}:${building.referenceName}`, ground = buildingGround(decoded, building)
+            const known = shapes.get(key) ?? new Set<string>()
+            known.add(JSON.stringify(ground)); shapes.set(key, known)
+            const kind = kinds.get(key) ?? { referenceName: building.referenceName, civilizationReferenceName, seen: 0, shapes: 0, blocked: ground.blocked, open: ground.open }
+            kind.seen++; kind.shapes = known.size
+            kinds.set(key, kind)
+          }
+          return [...kinds.values()]
+        })(),
         diagnostics: decoded.diagnostics,
       }
     }),
@@ -77,6 +91,7 @@ export function mapReceipt(archive: InventoryFile, maps: DemoMap[]): Record<stri
       'Decoded from original map bytes without running the original game; no runtime behavior is admitted.',
       'Version and type names are reference-remake labels, not original identifiers.',
       'Tree, stone and decoration counts use the reference remake object classes.',
+      'Building ground is the area joined to a placed building whose accessibility byte has bit 3 set, split by bit 0 into blocked and open tiles, as offsets from the building position. The bits are read from the map bytes; their meaning is an interpretation.',
       'Object names are the reference remake labels for each id. Tile counts, blocked tiles and the landscape codes beneath are read from the map bytes; a tile is counted blocked when its accessibility byte is not zero, which is an interpretation of that byte.',
       'Mission objective semantics, team set bytes and unsupported part types remain unverified.',
       'The file checksum matches all three maps, but its OR step can absorb a changed bit, so it is not a full integrity check; SHA-256 identity is.',

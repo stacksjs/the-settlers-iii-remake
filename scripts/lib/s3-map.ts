@@ -355,6 +355,30 @@ export function objectCensus(map: OriginalMap): ObjectUse[] {
   return [...uses.values()].sort((a, b) => a.id - b.id)
 }
 
+export interface BuildingGround { blocked: [dx: number, dy: number][], open: [dx: number, dy: number][] }
+/**
+ * The ground a map marks as belonging to a placed building: the tiles joined to
+ * its position whose accessibility byte has bit 3 set. Those with bit 0 set as
+ * well are blocked; the rest are the open ring around the walls. The two bits
+ * are read from the map bytes; what they mean is an interpretation, borne out
+ * by every building of one kind and race storing the same shape.
+ */
+export function buildingGround(map: OriginalMap, building: { x: number, y: number }): BuildingGround {
+  const { area } = map, seen = new Set<number>(), ground: BuildingGround = { blocked: [], open: [] }, queue: [number, number][] = [[0, 0]]
+  while (queue.length) {
+    const [dx, dy] = queue.pop()!, x = building.x + dx, y = building.y + dy
+    if (x < 0 || y < 0 || x >= area.size || y >= area.size || Math.abs(dx) > 16 || Math.abs(dy) > 16) continue
+    const tile = y * area.size + x, flags = area.accessibility[tile]!
+    if (seen.has(tile) || !(flags & 8)) continue
+    seen.add(tile)
+    ;(flags & 1 ? ground.blocked : ground.open).push([dx, dy])
+    for (const [nx, ny] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]) queue.push([dx + nx!, dy + ny!])
+  }
+  const order = (a: [number, number], b: [number, number]): number => a[1] - b[1] || a[0] - b[0]
+  ground.blocked.sort(order); ground.open.sort(order)
+  return ground
+}
+
 export function summarizeOriginalMap(map: OriginalMap): Record<string, number> {
   const { area } = map, tiles = area.size * area.size
   let elevated = 0, landscaped = 0, objects = 0, trees = 0, stones = 0, decorations = 0, resources = 0

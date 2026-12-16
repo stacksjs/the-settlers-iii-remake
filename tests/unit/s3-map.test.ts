@@ -2,7 +2,8 @@ import type { EncodedMapPart, MapDecodeErrorCode } from '../../scripts/lib/s3-ma
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
-import { cryptMapPart, decodeOriginalMap, encodeOriginalMap, MAP_PART, MapDecodeError, mapChecksum, objectCensus, summarizeOriginalMap } from '../../scripts/lib/s3-map'
+import { ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { buildingGround, cryptMapPart, decodeOriginalMap, encodeOriginalMap, MAP_PART, MapDecodeError, mapChecksum, objectCensus, summarizeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, DEMO_INVENTORY, inspectDemoMap, loadDemoMaps, mapReceipt, sha256 } from '../../scripts/maps'
 
 const words = (size: 2 | 4, ...values: number[]): number[] => values.flatMap(value => Array.from({ length: size }, (_, i) => (value >>> (i * 8)) & 255))
@@ -173,6 +174,16 @@ test.skipIf(!existsSync(DEMO_ARCHIVE))(`original demo maps decode to recorded fa
   expect(towers.filter(t => t.flags).map(t => [t.map, t.infantry, t.bowmen, t.unlabeled])).toEqual(Array.from({ length: 3 }, () => ['Map/SINGLE/demo.map', 1, 2, 0]))
   expect(towers.filter(t => !t.flags && t.map === 'Map/SINGLE/demo.map').map(t => t.infantry + t.bowmen + t.unlabeled)).toEqual(Array.from({ length: 11 }, () => 0))
   expect(towers.filter(t => t.map === 'Map/TUTORIAL/T1.MAP')).toEqual(Array.from({ length: 2 }, () => ({ map: 'Map/TUTORIAL/T1.MAP', flags: 0, infantry: 0, bowmen: 3, unlabeled: 2 })))
+  // Every placed building stores its own ground. All twelve Roman small towers on the two maps store one shape: 15 blocked
+  // tiles and an open ring of 18. The reference geometry the engine uses blocks 13 of those 15 and nothing else.
+  const romanTowers = maps.flatMap((map) => { const decoded = decodeOriginalMap(map.bytes); return decoded.buildings.filter(b => b.referenceName === 'TOWER' && decoded.players.find(p => p.index === b.player)?.civilization === 0).map(b => buildingGround(decoded, b)) })
+  expect(romanTowers).toHaveLength(12)
+  expect(new Set(romanTowers.map(ground => JSON.stringify(ground))).size).toBe(1)
+  expect([romanTowers[0]!.blocked.length, romanTowers[0]!.open.length]).toEqual([15, 18])
+  const at = (tiles: readonly (readonly number[])[]): Set<string> => new Set(tiles.map(([dx, dy]) => `${dx},${dy}`))
+  const stored = at(romanTowers[0]!.blocked), reference = at(ROMAN_ENGINEERING.buildings.find(b => b.id === 'small-tower')!.footprint)
+  expect([...reference].filter(tile => !stored.has(tile))).toEqual([])
+  expect([...stored].filter(tile => !reference.has(tile)).sort()).toEqual(['2,1', '2,3'])
   const receipt = resolve(import.meta.dir, '../../docs/content/map-decode-receipt.json')
   if (existsSync(receipt)) expect(await Bun.file(receipt).json()).toEqual(JSON.parse(JSON.stringify(mapReceipt(archive, maps))))
 }, 60_000)
