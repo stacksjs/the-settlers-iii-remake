@@ -118,6 +118,20 @@ function launchCustomScenario(): void {
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid scenario JSON.') }
 }
+async function onOriginalMapUpload(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement | null
+  const file = input?.files?.[0]
+  if (!file) return
+  try {
+    seedError.set('')
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    game?.loadOriginalMap(bytes, file.name, 1)
+    confirmRestart.set(false); selectedTool.set('')
+    if (input) input.value = ''
+    void nextTick(() => map.current?.focus())
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not read map file.') }
+}
 // An online match is addressed by its code in the URL; its absence is the ordinary single-player game.
 const room = String(useRoute().query.room ?? '').trim().toUpperCase()
 const online = room !== ''
@@ -320,8 +334,11 @@ onDestroy(() => game?.dispose())
             <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchCampaign()">Start Mission</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>
           </div>
           <div :if="setupTab() === 'custom'" class="flex flex-col gap-2">
-            <p class="guide-note">Design a custom map in the <a href="/editor">Map &amp; Scenario Editor</a>, export its JSON, and paste it below to play immediately.</p>
-            <textarea rows="4" class="p-2 w-full font-mono text-xs bg-transparent border border-white/20 rounded" :value="customScenarioText()" @input="customScenarioText.set($event.target.value)" placeholder="Paste exported scenario JSON..."></textarea>
+            <label class="text-xs">Load original Settlers III <code>.map</code> / <code>.s3m</code> file from your computer
+              <input type="file" accept=".map,.s3m" class="block mt-1 p-1.5 w-full text-xs bg-stone-900 border border-white/20 rounded" @change="onOriginalMapUpload($event)">
+            </label>
+            <p class="guide-note">Or design a custom map in the <a href="/editor">Map &amp; Scenario Editor</a>, export its JSON, and paste it below.</p>
+            <textarea rows="3" class="p-2 w-full font-mono text-xs bg-transparent border border-white/20 rounded" :value="customScenarioText()" @input="customScenarioText.set($event.target.value)" placeholder="Paste exported scenario JSON..."></textarea>
             <div class="flex flex-wrap gap-2 mt-1"><button type="button" class="primary-button" @click="launchCustomScenario()">Play Custom Scenario</button><a href="/editor" class="quiet-button">Open Editor</a><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>
           </div>
           <p id="map-seed-error" :if="seedError()" role="alert">{{ seedError() }}</p>

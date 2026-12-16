@@ -29,8 +29,12 @@ const LANDSCAPE: Record<string, number[]> = {
 // Original heights run 0..225; the reference scales them to 0..127 before projecting.
 const HEIGHT_SCALE = 127 / 225
 const RESOURCES = ['fish', 'coal', 'ironore', 'goldore', 'gems', 'sulfur']
-const ROMAN = 0, FREE_CHOICE = 255
-const supportedOriginalCivilization = (civilization: number): boolean => civilization === ROMAN || civilization === FREE_CHOICE
+const ROMAN = 0, EGYPTIAN = 1, ASIAN = 2, AMAZON = 3, FREE_CHOICE = 255
+const supportedOriginalCivilization = (civilization: number, allowAll = false): boolean => allowAll
+  ? civilization === ROMAN || civilization === EGYPTIAN || civilization === ASIAN || civilization === AMAZON || civilization === FREE_CHOICE
+  : civilization === ROMAN || civilization === FREE_CHOICE
+const mapOriginalCivilization = (civilization: number): 'roman' | 'egyptian' | 'asian' | 'amazon' =>
+  civilization === EGYPTIAN ? 'egyptian' : civilization === ASIAN ? 'asian' : civilization === AMAZON ? 'amazon' : 'roman'
 
 /** Roman v1 presentation slots keep source indices after unsupported players are omitted. */
 export function originalPlayerSlots(players: OriginalMapInput['players']): number[] {
@@ -48,6 +52,12 @@ const BUILDINGS: Record<string, string> = {
   TEMPLE: 'small-temple', BIG_TEMPLE: 'large-temple', Sphinx: 'small-temple', Pyramide: 'large-temple', kleine_Pagode: 'small-temple', grosse_Pagode: 'large-temple', kleiner_Tempel: 'small-temple', grosser_Tempel: 'large-temple',
   Brauerei: 'brewery', GEMSMINE: 'gem-mine', Destille: 'distillery', Reisfarm: 'rice-farm', SULFURMINE: 'sulfur-mine', SULFURMINE_AMAZON: 'sulfur-mine', BEEKEEPING: 'beekeeper', Metwinzerei: 'mead-brewery', Labortorium: 'alchemist',
 }
+const GOLD_BUILDINGS: Record<string, string> = {
+  Katapultwerk: 'catapult-hall', Ballistenwerkstatt: 'ballista-hall', Kanonenwerkstatt: 'cannon-hall', grosser_Gong: 'gong-hall',
+  DOCKYARD: 'shipyard', HARBOR: 'harbor', Marktplatz: 'marketplace', DONKEY_FARM: 'donkey-farm', Pulvermacherei: 'gunpowder-maker',
+}
+const GOLD_PROFESSIONS: Record<string, string> = { Pulvermacher: 'gunpowder-maker' }
+const GOLD_GOODS: Record<string, string> = { Schiesspulver: 'gunpowder' }
 const PROFESSIONS: Record<string, string> = {
   BEARER: 'carrier', DIGGER: 'digger', BRICKLAYER: 'builder', LUMBERJACK: 'woodcutter', STONECUTTER: 'stonecutter', SAWMILLER: 'sawyer', FORESTER: 'forester', MELTER: 'smelter', MINER: 'miner',
   MILLER: 'miller', BAKER: 'baker', BUTCHER: 'butcher', FARMER: 'farmer', FISHERMAN: 'fisher', WATERWORKER: 'waterworker', GEOLOGIST: 'geologist', PIG_FARMER: 'pigfarmer', PIONEER: 'pioneer',
@@ -118,18 +128,20 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
       else note(`resource ${good} on mismatched terrain`)
     }
   }
+  const allowAll = rules.id === 'gold-engineering'
   const players: PlayerSetup[] = [], numbering = new Map<number, number>()
   for (const p of input.players) {
-    if (!supportedOriginalCivilization(p.civilization)) { note(`player ${p.index} civilization ${p.civilization} not implemented`); continue }
+    if (!supportedOriginalCivilization(p.civilization, allowAll)) { note(`player ${p.index} civilization ${p.civilization} not implemented`); continue }
     numbering.set(p.index, players.length + 1)
-    players.push({ name: p.name || `Player ${players.length + 1}`, civilization: 'roman', start: { x: p.startX, y: p.startY }, scenario: { buildings: [], settlers: [] } })
+    players.push({ name: p.name || `Player ${players.length + 1}`, civilization: allowAll ? mapOriginalCivilization(p.civilization) : 'roman', start: { x: p.startX, y: p.startY }, scenario: { buildings: [], settlers: [] } })
   }
   // The map stores who holds each tile. A played player starts with exactly that land, which reaches further than
   // his buildings claim on their own; land of players the engine does not play stays neutral.
   if (input.area.owner) for (let t = 0; t < size * size; t++) { const holder = numbering.get(input.area.owner[t]!); if (holder) map.owner[t] = holder }
   const scenarioOf = (player: number): PlayerScenario | null => { const n = numbering.get(player); return n ? players[n - 1]!.scenario! : null }
   for (const b of input.buildings) {
-    const s = scenarioOf(b.player), type = BUILDINGS[b.referenceName ?? '']
+    const ref = b.referenceName ?? ''
+    const s = scenarioOf(b.player), type = BUILDINGS[ref] ?? (allowAll ? GOLD_BUILDINGS[ref] : undefined)
     if (!s) { note('buildings of unsupported players'); continue }
     if (!type || !rules.buildings.some(r => r.id === type)) { note(`building ${b.referenceName} not in the ${rules.id} profile`); continue }
     s.buildings.push({ type, x: b.x, y: b.y })
@@ -142,17 +154,19 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     }
   }
   for (const settler of input.settlers) {
-    const s = scenarioOf(settler.player), soldier = SOLDIERS[settler.referenceName ?? '']
-    const profession = soldier && rules.military && rules.professions.some(p => p.id === soldier[0] && p.soldier) ? soldier[0] : PROFESSIONS[settler.referenceName ?? '']
+    const ref = settler.referenceName ?? ''
+    const s = scenarioOf(settler.player), soldier = SOLDIERS[ref]
+    const profession = soldier && rules.military && rules.professions.some(p => p.id === soldier[0] && p.soldier) ? soldier[0] : (PROFESSIONS[ref] ?? (allowAll ? GOLD_PROFESSIONS[ref] : undefined))
     if (!s) { note('settlers of unsupported players'); continue }
     if (!profession) { note(`settler ${settler.referenceName} not represented`); continue }
-    if (LATER_PROFESSIONS.has(settler.referenceName ?? '') && !rules.professions.some(p => p.id === profession)) { note(`settler ${settler.referenceName} not in the ${rules.id} profile`); continue }
+    if (LATER_PROFESSIONS.has(ref) && !rules.professions.some(p => p.id === profession)) { note(`settler ${settler.referenceName} not in the ${rules.id} profile`); continue }
     s.settlers.push({ profession, x: settler.x, y: settler.y, ...(soldier && profession === soldier[0] ? { rank: soldier[1] } : {}) })
   }
   // Map piles belong to whoever owns their tile once the scenario's buildings stand.
   const piles: ScenarioPile[] = []
   for (const stack of input.stacks) {
-    const good = GOODS[stack.referenceName ?? '']
+    const ref = stack.referenceName ?? ''
+    const good = GOODS[ref] ?? (allowAll ? GOLD_GOODS[ref] : undefined)
     if (!good || !rules.goods.includes(good)) { note(`pile ${stack.referenceName} not in the ${rules.id} profile`); continue }
     piles.push({ good, x: stack.x, y: stack.y, amount: stack.amount })
   }

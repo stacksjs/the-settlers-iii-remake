@@ -20,6 +20,7 @@ import { AudioScheduler, RecordingAudioBackend } from './audio-scheduler'
 import { createWebAudioBackend } from './audio-web'
 import { createCampaignSession } from './campaigns'
 import { createScenarioEditor } from './editor'
+import { loadUserS3Map } from './original-map-loader'
 import { createFullAI } from './engine/ai-advanced'
 import { DEFAULT_ACCESSIBILITY, normalizeAccessibility } from './i18n'
 import { createSkirmishSession } from './skirmish-generator'
@@ -1028,6 +1029,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         void persist()
       }
       catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not load scenario.') }
+    },
+    loadOriginalMap(bytes: Uint8Array, filename: string, seed = 1) {
+      if (!ready || link) return
+      try {
+        const loaded = loadUserS3Map(bytes, filename, seed)
+        adopt(loaded.session)
+        computers = loaded.session.state.players.filter(p => p.controller === 'computer').map(p => ({ ai: createFullAI(p.id), sequence: { next: 1 } }))
+        speed = 1
+        const note = loaded.questText ? ` ${loaded.questText.slice(0, 140)}` : ''
+        report(`Loaded original ${loaded.version} map "${loaded.mapName}" (${loaded.playerCount} players).${note}`)
+        void persist()
+      }
+      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not decode original Settlers III map.') }
     },
     dispose() {
       if (disposed) return
