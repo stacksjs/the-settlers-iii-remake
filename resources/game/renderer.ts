@@ -316,6 +316,38 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'; ctx!.fillRect(p.x - 5 * z, p.y - 39 * z, 10 * z * item.health, 2 * z)
         }
         return
+      case 'siege': {
+        if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
+        else {
+          ctx!.fillStyle = '#6f5539'; ctx!.fillRect(p.x - 8 * z, p.y - 10 * z, 16 * z, 8 * z)
+          ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 5 * z, p.y - 13 * z, 10 * z, 4 * z)
+        }
+        if (item.health !== undefined) {
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 7 * z, p.y - 18 * z, 14 * z, 2 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 7 * z, p.y - 18 * z, 14 * z * item.health, 2 * z)
+        }
+        return
+      }
+      case 'ship': {
+        if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
+        else {
+          ctx!.fillStyle = '#7a4d2b'; ctx!.beginPath(); ctx!.ellipse(p.x, p.y - 3 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 2 * z, p.y - 16 * z, 8 * z, 10 * z)
+        }
+        if (item.health !== undefined) {
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 8 * z, p.y - 21 * z, 16 * z, 2 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 8 * z, p.y - 21 * z, 16 * z * item.health, 2 * z)
+        }
+        return
+      }
+      case 'donkey': {
+        if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
+        else {
+          ctx!.fillStyle = '#8b7b6b'; ctx!.fillRect(p.x - 5 * z, p.y - 8 * z, 10 * z, 6 * z)
+          if (item.good) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 11 * z, 6 * z, 3 * z) }
+        }
+        return
+      }
       default: sprite(item.sprite, item.view, item.frame)
     }
     if ((item.kind === 'building' || item.kind === 'site') && item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }

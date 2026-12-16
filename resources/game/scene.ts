@@ -11,7 +11,7 @@ import { arrowImage, arrowLift } from './arrow-images'
 // session and that player's sight. The canvas painter draws it; tests compare it
 // with the simulation. Each item is a live entity or a retained observation.
 export interface SceneItem {
-  kind: 'tree' | 'sapling' | 'stone' | 'scenery' | 'crop' | 'pile' | 'building' | 'site' | 'settler' | 'shadow' | 'sign' | 'arrow' | 'border'
+  kind: 'tree' | 'sapling' | 'stone' | 'scenery' | 'crop' | 'pile' | 'building' | 'site' | 'settler' | 'siege' | 'ship' | 'donkey' | 'shadow' | 'sign' | 'arrow' | 'border'
   /** Sprite key and frame in the original atlas. */
   sprite: string, frame: number
   /** Projection and map-row depth are independent, as in MapObjectDrawer.getZ. */
@@ -27,6 +27,8 @@ export interface SceneItem {
   good?: string, amount?: number, action?: string, phase?: string, suspended?: boolean
   /** Soldier rank and remaining health share. */
   rank?: number, health?: number
+  /** Siege/ship/donkey metadata for presentation and verification. */
+  ammo?: number, passengers?: number, cargoCount?: number, variant?: string
   /** Share of a strike or shot completed; the frame is then the direction, and the painter picks the step within it. */
   progress?: number
   /** Where an arrow flies from and to, in view coordinates. */
@@ -102,7 +104,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     else items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * map.width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal: b.phase === 'building' ? (total - b.workRemaining) / total : 0, suspended })
   }
   for (const s of state.settlers.values()) {
-    if (s.inside) continue
+    if (s.inside || s.aboard !== undefined) continue
     const t = s.y * map.width + s.x
     if (s.owner !== options.player && !seen(t)) continue
     if (s.y < yMin - 1 || s.y > yMax + 1) continue
@@ -129,6 +131,34 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
     items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
+  }
+  for (const eng of state.siege ?? []) {
+    const t = eng.y * map.width + eng.x
+    if (eng.owner !== options.player && !seen(t)) continue
+    if (eng.y < yMin - 1 || eng.y > yMax + 1) continue
+    let view = toView(eng.x, eng.y, map.elevation[t]!)
+    const walking = eng.next >= 0 && eng.stepTicks > 0
+    if (walking) {
+      const to = toView(eng.next % map.width, Math.floor(eng.next / map.width), map.elevation[eng.next]!)
+      const share = eng.step / eng.stepTicks
+      view = { x: view.x + (to.x - view.x) * share, y: view.y + (to.y - view.y) * share }
+    }
+    items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / 100)), ammo: eng.ammo, variant: eng.kind })
+  }
+  for (const sh of state.ships ?? []) {
+    const t = sh.y * map.width + sh.x
+    if (sh.owner !== options.player && !seen(t)) continue
+    if (sh.y < yMin - 2 || sh.y > yMax + 2) continue
+    const view = toView(sh.x, sh.y, map.elevation[t]!)
+    const cargoCount = sh.cargo.length
+    items.push({ kind: 'ship', sprite: `ship:${sh.kind}`, frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
+  }
+  for (const d of state.donkeys ?? []) {
+    const t = d.y * map.width + d.x
+    if (d.owner !== options.player && !seen(t)) continue
+    if (d.y < yMin - 1 || d.y > yMax + 1) continue
+    const view = toView(d.x, d.y, map.elevation[t]!)
+    items.push({ kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner, ...(d.cargo ? { good: d.cargo } : {}) })
   }
   for (const p of state.projectiles ?? []) {
     if (!seen(p.from) && !seen(p.to)) continue
