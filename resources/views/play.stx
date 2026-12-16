@@ -10,7 +10,7 @@ import type { Game, Landscape } from '../game/controller'
 import type { AIDifficulty } from '../game/engine/ai-advanced'
 import type { Race } from '../game/engine/faction-names'
 import type { SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
-import { CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS } from '../game/campaigns'
+import { CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress, type CampaignProgressSnapshot } from '../game/campaigns'
 import { importScenario } from '../game/editor'
 import { ROMAN_ENGINEERING } from '../game/engine'
 import { parseMapSeed } from '../game/setup'
@@ -60,6 +60,30 @@ const skirmishDifficulty = state<AIDifficulty>('normal')
 const skirmishOpponents = state(1)
 const campaignGroup = state(CAMPAIGN_GROUPS[0]!.id)
 const campaignSlot = state(CAMPAIGN_MISSIONS[0]!.slot)
+const activeCampaignSlot = state<string | null>(null)
+const outcomeDismissed = state(false)
+const savedCampaign = useLocalStorage<CampaignProgressSnapshot | null>('settlers-gold-campaign-progress', null)
+const campaignProgress = derived(() => {
+  const raw = savedCampaign()
+  if (!raw) return new CampaignProgress()
+  try { return CampaignProgress.restore(raw) }
+  catch { return new CampaignProgress() }
+})
+const completedCampaignCount = derived(() => campaignProgress().completed.size)
+const nextCampaignSlot = derived(() => {
+  const active = activeCampaignSlot()
+  if (!active) return null
+  const idx = CAMPAIGN_MISSIONS.findIndex(m => m.slot === active)
+  if (idx < 0 || idx + 1 >= CAMPAIGN_MISSIONS.length) return null
+  const current = CAMPAIGN_MISSIONS[idx]!
+  const next = CAMPAIGN_MISSIONS[idx + 1]!
+  return next.campaign === current.campaign ? next.slot : null
+})
+function missionOptionLabel(slot: string, title: string, archetype: string): string {
+  const progress = campaignProgress()
+  const prefix = progress.completed.has(slot) ? '✓ ' : progress.isUnlocked(slot) ? '• ' : '🔒 '
+  return `${prefix}${title} — ${archetype}`
+}
 const customScenarioText = state('')
 const groupMissions = derived(() => CAMPAIGN_MISSIONS.filter(m => m.campaign === campaignGroup()))
 const SIEGE_HALLS = new Set(['catapult-hall', 'ballista-hall', 'cannon-hall', 'gong-hall'])
@@ -94,19 +118,33 @@ function launchSkirmish(): void {
       victory: skirmishVictory(),
       players,
     })
+    activeCampaignSlot.set(null); outcomeDismissed.set(false)
     confirmRestart.set(false); selectedTool.set('')
     void nextTick(() => map.current?.focus())
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start skirmish.') }
 }
-function launchCampaign(): void {
+function launchCampaign(slotOverride?: string): void {
   try {
+    const slot = slotOverride ?? campaignSlot()
     seedError.set('')
-    game?.startCampaign(campaignSlot())
+    game?.startCampaign(slot)
+    activeCampaignSlot.set(slot); outcomeDismissed.set(false)
     confirmRestart.set(false); selectedTool.set('')
     void nextTick(() => map.current?.focus())
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start campaign mission.') }
+}
+function playNextMission(): void {
+  const next = nextCampaignSlot()
+  if (!next) return
+  campaignSlot.set(next)
+  launchCampaign(next)
+}
+function replayCurrentMission(): void {
+  const active = activeCampaignSlot()
+  if (active) { launchCampaign(active); return }
+  confirmRestart.set(true)
 }
 function launchCustomScenario(): void {
   try {
@@ -159,12 +197,31 @@ async function restart(landscape: Landscape): Promise<void> {
 }
 function update(value: Parameters<typeof view.set>[0]): void {
   const previous = view().selected?.id
+  const prevOutcome = view().outcome
   view.set(value); selectedTool.set(value.tool ?? '')
+  if (!online && prevOutcome === 'playing' && (value.outcome === 'won' || value.outcome === 'lost')) {
+    outcomeDismissed.set(false)
+    const active = activeCampaignSlot()
+    if (active) {
+      const progress = CampaignProgress.restore(campaignProgress().snapshot())
+      progress.recordOutcome(active, value.outcome)
+      savedCampaign.set(progress.snapshot())
+    }
+  }
   const selected = value.selected?.id
   if (selected !== undefined && selected !== previous) void nextTick(() => {
     if (view().selected?.id === selected && inspectedBuilding.current) settlementDetails.current?.scrollTo({ top: inspectedBuilding.current.offsetTop, behavior: 'instant' })
   })
 }
+useEventListener('keydown', (event: KeyboardEvent) => {
+  const tag = (event.target as HTMLElement | null)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (event.key === 'F1') { event.preventDefault(); menu.set(openMenu(menu(), 'buildings')) }
+  else if (event.key === 'F2') { event.preventDefault(); menu.set(openMenu(menu(), 'goods')) }
+  else if (event.key === 'F3') { event.preventDefault(); menu.set(openMenu(menu(), 'settlers')) }
+  else if (event.key === '+' || event.key === '=') { game?.zoom(1.15) }
+  else if (event.key === '-' || event.key === '_') { game?.zoom(1 / 1.15) }
+})
 onMount(() => {
   if (!map.current) return
   const canvas = map.current
@@ -202,7 +259,7 @@ onDestroy(() => game?.dispose())
     <header class="flex gap-4 items-center justify-between px-5 masthead">
       <a href="/" class="flex gap-3 items-center brand" aria-label="The Settlers III Remake home">
         <span class="brand-mark i-hugeicons-castle-01" aria-hidden="true"></span>
-        <span><strong>The Settlers <span class="roman">III</span></strong><small>ROMAN SETTLEMENT</small></span>
+        <span><strong>The Settlers <span class="roman">III</span></strong><small>{{ view().civilization.toUpperCase() }} SETTLEMENT</small></span>
       </a>
       <div class="flex gap-5 items-center campaign"><span class="campaign-name">{{ view().map }}</span><span :if="online" id="match-sync" class="online-badge" title="Online match" :data-turn="view().match?.turn" :data-verified="view().match?.verified" :data-resyncs="view().match?.resyncs" :data-buildings="view().match?.buildings" :data-connected="view().match?.connected"><span class="i-hugeicons-user-multiple" aria-hidden="true"></span><span class="room-code">{{ room }}</span><span :if="opponent()" class="opponent">vs {{ opponent() }}</span><span class="sync-dot" :class="view().match?.connected === false ? 'is-down' : ''" :title="view().match?.connected === false ? 'Reconnecting' : 'In step with the server'"></span></span><span class="day">{{ view().time }}</span></div>
       <nav class="flex gap-2 items-center" aria-label="Settlement controls">
@@ -234,6 +291,17 @@ onDestroy(() => game?.dispose())
           <strong>{{ view().outcome === 'won' ? 'Victory' : 'Defeat' }}</strong>
           <p>{{ view().outcome === 'won' ? 'Your opponent holds no castle or tower. The land is yours.' : 'You hold no castle or tower. The land has fallen.' }}</p>
           <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
+        </div>
+        <div :if="!online && view().outcome !== 'playing' && !outcomeDismissed()" id="mission-over" class="match-over" role="status" :data-outcome="view().outcome">
+          <span class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
+          <strong>{{ view().outcome === 'won' ? 'Victory' : 'Defeat' }}</strong>
+          <p>{{ view().outcome === 'won' ? 'All mission objectives have been fulfilled.' : 'Your settlement has fallen.' }}</p>
+          <p class="guide-note">Time {{ view().time }} · {{ view().population }} settlers · {{ view().buildings }} buildings</p>
+          <div class="flex flex-wrap gap-2 justify-center mt-2">
+            <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">Next Mission</button>
+            <button type="button" class="quiet-button" @click="replayCurrentMission()">Play Again</button>
+            <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">Continue Playing</button>
+          </div>
         </div>
         <div class="map-caption"><span class="map-location">{{ view().map }}</span><span>{{ view().map === 'Original tutorial map' ? 'Original T1 tutorial map from the Amazons demo' : view().map === 'Computer rival' ? 'A computer economy and army grow to the east by the same rules' : 'A generated landscape, not an original map' }}</span><span class="map-seed" :if="view().seed !== null">Map seed {{ view().seed }}</span></div>
         <div class="flex gap-1 map-controls" aria-label="Simulation speed">
@@ -321,6 +389,7 @@ onDestroy(() => game?.dispose())
             <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>
           </div>
           <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2">
+            <p class="guide-note">Campaign progress: {{ completedCampaignCount() }} / 73 missions completed on this device.</p>
             <label class="text-xs">Campaign
               <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value as typeof CAMPAIGN_GROUPS[number]['id'])">
                 <option :for="g in CAMPAIGN_GROUPS" :value="g.id">{{ g.name }} ({{ g.count }})</option>
@@ -328,7 +397,7 @@ onDestroy(() => game?.dispose())
             </label>
             <label class="text-xs">Mission
               <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
-                <option :for="m in groupMissions()" :value="m.slot">{{ m.title }} — {{ m.archetype }}</option>
+                <option :for="m in groupMissions()" :value="m.slot">{{ missionOptionLabel(m.slot, m.title, m.archetype) }}</option>
               </select>
             </label>
             <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchCampaign()">Start Mission</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>

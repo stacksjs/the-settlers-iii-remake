@@ -104,8 +104,8 @@ export function status(phase: string, shortage: string | null, suspended: boolea
 
 const catalogs = new Map<string, ReturnType<typeof catalogFor>>()
 /** The building catalog for the rules a session plays, built once per profile and civilization. */
-function catalogOf(session: Session) {
-  const civilization = session.state.players[0]?.civilization ?? 'roman', key = `${session.rules.id}@${session.rules.version}/${civilization}`
+function catalogOf(session: Session, me = PLAYER) {
+  const civilization = session.state.players[me - 1]?.civilization ?? 'roman', key = `${session.rules.id}@${session.rules.version}/${civilization}`
   if (!catalogs.has(key)) catalogs.set(key, catalogFor(session.rules, civilization, importedArt ? sprite => importedArt!.has(sprite) : undefined))
   return catalogs.get(key)!
 }
@@ -116,7 +116,7 @@ function artLoaded(keys: Iterable<string>): void { importedArt = new Set(keys); 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
 export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, marked = 0, me = PLAYER) {
-  if (!session) return { match: null as MatchStatus | null, catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false, siege: [] as { id: number, kind: string, x: number, y: number, health: number, ammo: number }[], ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as { player: number, name: string, civilization: string, status: string, offered: 'peace' | 'ally' | null, offer: 'peace' | 'ally' | null }[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, accessibility: DEFAULT_ACCESSIBILITY }
+  if (!session) return { match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false, siege: [] as { id: number, kind: string, x: number, y: number, health: number, ammo: number }[], ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as { player: number, name: string, civilization: string, status: string, offered: 'peace' | 'ally' | null, offer: 'peace' | 'ally' | null }[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, accessibility: DEFAULT_ACCESSIBILITY }
   const view = session.view(me), player = session.state.players[me - 1]!
   const seconds = Math.floor(session.state.tick / session.rules.tickRate)
   const ownSiege = (session.state.siege ?? []).filter(e => e.owner === me).map(e => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, health: e.health, ammo: e.ammo }))
@@ -128,7 +128,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
     return { player: p.id, name: p.name, civilization: p.civilization, status: session.state.diplomacy?.[key] ?? 'war', offered: session.state.diplomacyOffers?.[`${me}>${p.id}`] ?? null, offer: session.state.diplomacyOffers?.[`${p.id}>${me}`] ?? null }
   })
   return {
-    ready, bootError: false, message, speed, tool, sound, marked, minimap: DEFAULT_MINIMAP, catalog: catalogOf(session),
+    ready, bootError: false, message, speed, tool, sound, marked, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle',
     time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
     population: view.population,
@@ -609,12 +609,27 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(error ?? 'Working area moved. The worker finishes the current trip before using the new area.')
       return
     }
+    if (tool?.startsWith('siege-move:')) {
+      const siegeId = Number(tool.slice(11))
+      const map = session.state.map
+      const target = session.state.buildings.get(session.context.index.buildingAt[cursor.y * map.width + cursor.x]!)
+      if (target && target.owner !== me) {
+        const error = send('attack-siege', { siege: [siegeId], building: target.id })
+        if (!error) tool = null
+        report(error ?? `Siege engine #${siegeId} targeting enemy ${target.type}.`)
+        return
+      }
+      const error = send('move-siege', { siege: [siegeId], x: cursor.x, y: cursor.y })
+      if (!error) tool = null
+      report(error ?? `Siege engine #${siegeId} rolling to (${cursor.x}, ${cursor.y}).`)
+      return
+    }
     if (tool?.startsWith('siege-attack:')) {
       const siegeId = Number(tool.slice(13))
       const map = session.state.map
       const target = session.state.buildings.get(session.context.index.buildingAt[cursor.y * map.width + cursor.x]!)
       if (!target || target.owner === me) { report('Click an enemy building to bombard it.'); return }
-      const error = send('attack-siege', { siege: siegeId, building: target.id })
+      const error = send('attack-siege', { siege: [siegeId], building: target.id })
       if (!error) tool = null
       report(error ?? `Siege engine #${siegeId} targeting enemy ${target.type}.`)
       return
@@ -648,7 +663,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         .sort((a, b) => Number(!!a.cast) - Number(!!b.cast) || Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y) || a.id - b.id)
       if (!priests.length) { report('You have no priests. A large temple brings one every five minutes.'); return }
       const name = session.view(me).religion?.interventions.find(i => i.id === spell)?.name ?? spell
-      report(send('cast', { priest: priests[0]!.id, spell, x: at.x, y: at.y }) ?? `A priest goes to call on Jupiter: ${name}.`)
+      const civ = session.state.players[me - 1]?.civilization ?? 'roman'
+      const deity = civ === 'egyptian' ? 'Horus' : civ === 'asian' ? 'Ch\'ih-Yu' : civ === 'amazon' ? 'Q\'nqüra' : 'Jupiter'
+      report(send('cast', { priest: priests[0]!.id, spell, x: at.x, y: at.y }) ?? `A priest goes to call on ${deity}: ${name}.`)
       tool = null
       return
     }
@@ -685,6 +702,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   /** Own soldiers on the map with their canvas positions, as the scene draws them. */
   const soldiersOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me }).filter(i => i.kind === 'settler' && i.rank && i.owner === me).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
   const thievesOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me }).filter(i => i.kind === 'settler' && i.owner === me && session!.state.settlers.get(i.entity)?.thief).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
+  const vehiclesOnScreen = (): { id: number, kind: 'siege' | 'ship', at: Point }[] => session
+    ? scene(session, { player: me }).filter(i => (i.kind === 'siege' || i.kind === 'ship') && i.owner === me).map(i => ({ id: i.entity, kind: i.kind as 'siege' | 'ship', at: renderer.screen(i.view) }))
+    : []
+  const vehicleAt = (point: Point): { id: number, kind: 'siege' | 'ship' } | null => {
+    const z = renderer.camera.zoom
+    const hits = vehiclesOnScreen().filter(({ at }) => Math.abs(point.x - at.x) <= 14 * z && point.y >= at.y - 24 * z && point.y <= at.y + 8 * z)
+    return hits.sort((a, b) => Math.hypot(point.x - a.at.x, point.y - a.at.y + 8 * z) - Math.hypot(point.x - b.at.x, point.y - b.at.y + 8 * z) || a.id - b.id)[0] ?? null
+  }
   const local = (event: MouseEvent): Point => { const rect = canvas.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top } }
   const soldierAt = (point: Point, people = soldiersOnScreen()): number | null => {
     const z = renderer.camera.zoom
@@ -725,17 +750,26 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       cursor = renderer.pick(session!, event.clientX, event.clientY)
       // A marked thief goes where he is sent; with ALT he pilfers there (manual: Moving and Using Thieves).
       if (cursor && thief !== null && session!.state.settlers.has(thief)) report(send('thief', { thief, x: cursor.x, y: cursor.y, steal: event.altKey }) ?? (event.altKey ? 'Your thief sets out to pilfer.' : 'Your thief is on his way.'))
+      else if (cursor && (tool?.startsWith('siege-move:') || tool?.startsWith('siege-attack:') || tool?.startsWith('ship-move:') || tool?.startsWith('ship-disembark:'))) act()
       else if (cursor) command(cursor, modifiers(event))
     }
     else if (pointer && !pointer.moved && ready_ && pointer.button === 0) {
       cursor = renderer.pick(session!, event.clientX, event.clientY)
       const hit = tool ? null : soldierAt(local(event)), sneak = tool || hit !== null ? null : soldierAt(local(event), thievesOnScreen())
+      const vehicle = tool || hit !== null || sneak !== null ? null : vehicleAt(local(event))
       thief = sneak
       if (sneak !== null) { troops.clear(); report('Thief marked. Right-click to send him; hold Alt to have him pilfer there.') }
       else if (hit !== null) {
         troops.click(hit, modifiers(event))
         const count = troops.selected().length
         report(`${count} ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click where they should go.`)
+      }
+      else if (vehicle !== null) {
+        troops.clear()
+        tool = vehicle.kind === 'siege' ? `siege-move:${vehicle.id}` : `ship-move:${vehicle.id}`
+        report(vehicle.kind === 'siege'
+          ? `Siege engine #${vehicle.id} selected. Click or right-click open ground to move, or an enemy building to bombard.`
+          : `Vessel #${vehicle.id} selected. Click or right-click water to sail there.`)
       }
       else {
         if (!tool && !event.shiftKey) troops.clear()
@@ -785,6 +819,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (event.key === 'Escape') { tool = null; selected = null; thief = null; troops.clear() }
     if (event.key.toLowerCase() === 'h') center()
     if (event.key.toLowerCase() === 's') void persist()
+    if (event.key === '+' || event.key === '=') renderer.camera.zoom = Math.max(0.5, Math.min(3, renderer.camera.zoom * 1.15))
+    if (event.key === '-' || event.key === '_') renderer.camera.zoom = Math.max(0.5, Math.min(3, renderer.camera.zoom / 1.15))
     emit()
   })
   const resize = new ResizeObserver(() => { renderer.resize() }); resize.observe(canvas)
@@ -957,7 +993,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     /** Siege, naval, trade, diplomacy, skirmish, campaign, scenario, and accessibility controls. */
     buildSiege(building: number) { if (!session) return; report(send('build-siege', { building }) ?? 'Siege engine construction ordered.') },
     resupplySiege(siege: number) { if (!session) return; report(send('resupply-siege', { siege }) ?? 'Siege resupply ordered.') },
-    attackSiege(siege: number, building: number) { if (!session) return; report(send('attack-siege', { siege, building }) ?? 'Siege bombardment ordered.') },
+    attackSiege(siege: number, building: number) { if (!session) return; report(send('attack-siege', { siege: [siege], building }) ?? 'Siege bombardment ordered.') },
+    zoom(factor: number) { renderer.camera.zoom = Math.max(0.5, Math.min(3, renderer.camera.zoom * factor)) },
     buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? `${kind === 'ferry' ? 'Ferry' : 'Cargo ship'} construction ordered.`) },
     moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? `Vessel sailing to (${x}, ${y}).`) },
     embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? 'Embarkation ordered.') },
