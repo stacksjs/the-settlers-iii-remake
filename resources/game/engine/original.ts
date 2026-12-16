@@ -14,7 +14,7 @@ import { originalObjectKind } from './original-objects'
 
 /** The decoded fields this builder reads; scripts/lib/s3-map.ts produces a superset. */
 export interface OriginalMapInput {
-  area: { size: number, elevation: ArrayLike<number>, landscape: ArrayLike<number>, objects: ArrayLike<number>, accessibility?: ArrayLike<number>, resourceType: ArrayLike<number>, resourceAmount: ArrayLike<number> }
+  area: { size: number, elevation: ArrayLike<number>, landscape: ArrayLike<number>, objects: ArrayLike<number>, accessibility?: ArrayLike<number>, owner?: ArrayLike<number>, resourceType: ArrayLike<number>, resourceAmount: ArrayLike<number> }
   players: { index: number, civilization: number, startX: number, startY: number, name: string }[]
   settlers: { player: number, referenceName: string | null, x: number, y: number }[]
   /** Garrison counts by class and rank, as the original stores them per building. */
@@ -122,6 +122,9 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     numbering.set(p.index, players.length + 1)
     players.push({ name: p.name || `Player ${players.length + 1}`, civilization: 'roman', start: { x: p.startX, y: p.startY }, scenario: { buildings: [], settlers: [] } })
   }
+  // The map stores who holds each tile. A played player starts with exactly that land, which reaches further than
+  // his buildings claim on their own; land of players the engine does not play stays neutral.
+  if (input.area.owner) for (let t = 0; t < size * size; t++) { const holder = numbering.get(input.area.owner[t]!); if (holder) map.owner[t] = holder }
   const scenarioOf = (player: number): PlayerScenario | null => { const n = numbering.get(player); return n ? players[n - 1]!.scenario! : null }
   for (const b of input.buildings) {
     const s = scenarioOf(b.player), type = BUILDINGS[b.referenceName ?? '']

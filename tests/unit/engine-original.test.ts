@@ -122,6 +122,64 @@ describe('worlds from original maps', () => {
     expect(roman.diagnostics).toMatchObject({ 'building Brauerei not in the roman-engineering profile': 1, 'settler BREWER not in the roman-engineering profile': 1, 'pile KEG not in the roman-engineering profile': 1 })
   })
 
+  test('the land an original map gives a player is his from the start, and his goods on it are kept', () => {
+    const size = 64, flat = (fill = 0) => new Uint8Array(size * size).fill(fill)
+    const area = { size, elevation: flat(), landscape: flat(16), objects: flat(), owner: flat(255), resourceType: flat(), resourceAmount: flat() }
+    // Rome (map player 1) holds a wide strip, far beyond his tower's reach; an unsupported player (0) holds a corner.
+    for (let y = 20; y < 44; y++) for (let x = 2; x < 62; x++) area.owner[y * size + x] = 1
+    for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) area.owner[y * size + x] = 0
+    const input = { area, players: [{ index: 0, civilization: 3, startX: 3, startY: 3, name: 'Amazons' }, { index: 1, civilization: 0, startX: 12, startY: 32, name: 'Rome' }],
+      settlers: [], buildings: [{ player: 1, referenceName: 'TOWER', x: 12, y: 32 }], stacks: [{ x: 58, y: 30, referenceName: 'PLANK', amount: 5 }, { x: 3, y: 3, referenceName: 'STONE', amount: 4 }, { x: 40, y: 60, referenceName: 'STONE', amount: 2 }] }
+    const world = worldFromOriginal(rules, input)
+    const owned = (map: { owner: ArrayLike<number> }): number => Array.from(map.owner).filter(o => o === 1).length
+    expect(owned(world.map)).toBe(24 * 60)
+    // Land of a player the engine does not play stays neutral: nobody is invented to hold it.
+    expect(world.map.owner[3 * size + 3]).toBe(0)
+    const session = createSession({ rules, map: world.map, seed: 2, players: world.players, piles: world.piles })
+    // The far pile lies on Rome's stored land, well outside the tower's own reach, and is kept; the other two are on nobody's land.
+    expect(session.skipped).toEqual({ 'pile on unowned land': 2 })
+    expect(session.state.ledger[1]!.created).toEqual({ plank: 5 })
+    expect(session.state.map.owner[30 * size + 58]).toBe(1)
+    expect(owned(session.state.map)).toBeGreaterThanOrEqual(24 * 60)
+    run(session, 200)
+    expect(audit(session.context)).toEqual([])
+    const copy = restore(JSON.parse(JSON.stringify(save(session))), rules)
+    copy.advance(20); session.advance(20)
+    expect(checksum(copy.state)).toBe(checksum(session.state))
+    // Without the layer the builder behaves as before: land comes from buildings alone.
+    const { owner: _owner, ...bare } = area
+    expect(owned(worldFromOriginal(rules, { ...input, area: bare }).map)).toBe(0)
+  })
+
+  test.skipIf(!archive)('the demo maps store each small tower a round territory, and every pile on a played player\'s land is kept', async () => {
+    const { maps } = await loadDemoMaps()
+    for (const demo of maps.slice(1)) {
+      const decoded = decodeOriginalMap(demo.bytes), n = decoded.area.size
+      // Stored ownership is the union of discs around the towers, measured on the hex lattice: a tile is held when
+      // dx*dx - dx*dy + dy*dy (its squared distance) is at most 966, a radius just over 31 tiles, and never beyond 967.
+      // Tiles at exactly 967 go either way, which reads as rounding in the original. No other building holds land.
+      const towers = decoded.buildings.filter(b => b.referenceName === 'TOWER')
+      let held = 0, rim = 0
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const nearest = towers.map(t => ({ player: t.player, q: (x - t.x) ** 2 - (x - t.x) * (y - t.y) + (y - t.y) ** 2 })).sort((a, b) => a.q - b.q)[0]!
+        const stored = decoded.area.owner[y * n + x]!
+        if (nearest.q <= 966) { held++; if (stored !== nearest.player) throw new Error(`${demo.path}: tile ${x},${y} inside a tower's reach is held by ${stored}`) }
+        else if (nearest.q === 967) { rim++; if (stored !== 255 && stored !== nearest.player) throw new Error(`${demo.path}: rim tile ${x},${y} is held by ${stored}`) }
+        else if (stored !== 255) throw new Error(`${demo.path}: tile ${x},${y} beyond every tower is held by ${stored}`)
+      }
+      expect(held).toBeGreaterThan(3000)
+      expect(rim).toBeGreaterThan(0)
+      const world = worldFromOriginal(rules, decoded)
+      const session = createSession({ rules, map: world.map, seed: 1, players: world.players, piles: world.piles })
+      const roman = decoded.players.find(p => p.civilization === 0)!.index
+      const stored = Array.from(decoded.area.owner).filter(o => o === roman).length
+      expect(Array.from(session.state.map.owner).filter(o => o === 1).length).toBe(stored)
+      // Only piles the map itself leaves on nobody's or an unplayed player's land are skipped.
+      const offLand = decoded.stacks.filter(s => decoded.area.owner[s.y * n + s.x] !== roman && world.piles.some(p => p.x === s.x && p.y === s.y)).length
+      expect(session.skipped['pile on unowned land'] ?? 0).toBe(offLand)
+    }
+  }, 120_000)
+
   test('scenery is reported by the name the reference gives it, and by whether the map says it blocks', () => {
     const size = 16, flat = (fill = 0) => new Uint8Array(size * size).fill(fill)
     const area = { size, elevation: flat(), landscape: flat(16), objects: flat(), accessibility: flat(), resourceType: flat(), resourceAmount: flat() }

@@ -21,7 +21,7 @@ export async function loadOriginalMap(name: string): Promise<OriginalMapAsset> {
   return {
     source: { path: String(raw.source.path), sha256: raw.source.sha256 },
     input: {
-      area: { size, elevation: decode(layers.elevation), landscape: decode(layers.landscape), objects: decode(layers.objects), resourceType: decode(layers.resourceType), resourceAmount: decode(layers.resourceAmount) },
+      area: { size, elevation: decode(layers.elevation), landscape: decode(layers.landscape), objects: decode(layers.objects), resourceType: decode(layers.resourceType), resourceAmount: decode(layers.resourceAmount), ...(layers.owner === undefined ? {} : { owner: decode(layers.owner) }) },
       players: list(raw.players), settlers: list(raw.settlers), buildings: list(raw.buildings), stacks: list(raw.stacks),
     },
   }
