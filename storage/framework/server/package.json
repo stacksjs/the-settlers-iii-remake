@@ -34,10 +34,10 @@
   },
   "devDependencies": {
     "better-dx": "^0.2.47",
-    "@stacksjs/logging": "0.75.840",
-    "@stacksjs/path": "0.75.840",
-    "@stacksjs/router": "0.75.840",
-    "@stacksjs/storage": "0.75.840",
-    "@stacksjs/utils": "0.75.840"
+    "@stacksjs/logging": "0.75.850",
+    "@stacksjs/path": "0.75.850",
+    "@stacksjs/router": "0.75.850",
+    "@stacksjs/storage": "0.75.850",
+    "@stacksjs/utils": "0.75.850"
   }
 }
