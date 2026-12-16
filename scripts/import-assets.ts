@@ -130,6 +130,7 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     'iron-smelter': 'ironmelt', 'gold-smelter': 'goldmelt', 'toolsmith': 'toolsmith', 'weaponsmith': 'weaponsmith',
     'winery': 'winegrower', 'charcoal-maker': 'charcoal_burner', 'small-temple': 'temple', 'large-temple': 'big_temple', 'healers-hut': 'hospital',
     'large-tower': 'big_tower', 'lookout-tower': 'lookout_tower', 'large-residence': 'big_livinghouse',
+    'donkey-farm': 'donkey_farm', 'shipyard': 'dockyard', 'harbor': 'harbor', 'marketplace': 'market_place',
   }
   // The Amazons' buildings: the demo carries their graphics too. Buildings both civilizations have use the same
   // reference definition file name; the Amazons' own buildings have their own. Their sprites are keyed
