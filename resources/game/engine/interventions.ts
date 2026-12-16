@@ -36,6 +36,7 @@ export function orderCast(ctx: Context, player: Player, value: Record<string, un
   if (!priest || priest.owner !== player.id || priest.profession !== religion.priest) return 'Choose one of your priests.'
   const rule = intervention(ctx, value.spell as string)
   if (!rule) return 'Unknown intervention.'
+  if (rule.civilizations && !rule.civilizations.includes(player.civilization)) return 'Your deity does not grant this intervention.'
   const { x, y } = value
   if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= ctx.state.map.width || (y as number) >= ctx.state.map.height) return 'Choose a tile on the map.'
   priest.cast = { spell: rule.id, tile: tileOf(ctx, { x: x as number, y: y as number }) }

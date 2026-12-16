@@ -12,15 +12,19 @@ import { completions } from './workforce'
 
 export const religionOf = (player: Player): Religion => player.religion ??= { manna: 0, produced: 0, promotions: 0, levels: {}, templeLost: false }
 
+const DEITY_BY_CIV: Record<string, string> = { roman: 'Jupiter', egyptian: 'Horus', asian: 'Ch\'ih-Yu', amazon: 'Q\'nqüra' }
+
 /** A completed large temple gives its manna once per player, unless one was lost after completion before. */
 completions.push((ctx, b) => {
   const r = ctx.rules.religion
   if (!r || ruleOf(ctx, b).temple !== 'large') return
-  const religion = religionOf(ctx.state.players.find(p => p.id === b.owner)!)
+  const player = ctx.state.players.find(p => p.id === b.owner)!
+  const religion = religionOf(player)
   if (religion.templeLost) return
   religion.manna += r.completionManna; religion.produced += r.completionManna
   b.nextResident = ctx.state.tick + r.priestTicks
-  emit(ctx, { player: b.owner, type: 'manna', text: `The large temple pleased Jupiter: ${r.completionManna} manna`, entity: b.id })
+  const deity = DEITY_BY_CIV[player.civilization] ?? 'Jupiter'
+  emit(ctx, { player: b.owner, type: 'manna', text: `The large temple pleased ${deity}: ${r.completionManna} manna`, entity: b.id })
 })
 
 /** Losing a completed large temple ends what further large temples give, so building and razing them earns nothing. */
@@ -38,11 +42,15 @@ export function worship(ctx: Context): void {
     if (temple === 'small') {
       // The cycle counter holds the ticks until the next offering may be taken.
       if (b.cycle > 0) { b.cycle--; continue }
-      const stack = slot(ctx, b, 'input', r.offering, ruleOf(ctx, b).inputs[r.offering]!)
+      const player = ctx.state.players.find(p => p.id === b.owner)!
+      const offering = r.offerings?.[player.civilization] ?? r.offering
+      const cap = ruleOf(ctx, b).inputs[offering]
+      if (!cap) continue
+      const stack = slot(ctx, b, 'input', offering, cap)
       if (stack.amount - stack.reservedOut < 1) continue
       stack.amount--
-      record(ctx, b.owner, 'consumed', r.offering, 1)
-      const religion = religionOf(ctx.state.players.find(p => p.id === b.owner)!)
+      record(ctx, b.owner, 'consumed', offering, 1)
+      const religion = religionOf(player)
       religion.manna++; religion.produced++
       b.cycle = r.offerTicks
       continue

@@ -152,6 +152,8 @@ function createBuilding(ctx: Context, owner: number, type: string, x: number, y:
 export function placementError(ctx: Context, owner: number, type: string, x: number, y: number): string | null {
   const rule = ctx.building.get(type), map = ctx.state.map
   if (!rule) return 'Unknown building.'
+  const civ = ctx.state.players[owner - 1]?.civilization ?? 'roman'
+  if (rule.civilizations && !rule.civilizations.includes(civ)) return 'Your civilization cannot construct this building.'
   if (!inside(map, x, y)) return 'Choose a tile on the map.'
   const tiles = footprint(rule, { x, y }), kept = [...rule.protected, rule.door].map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
   if (![...tiles, ...kept].every(p => inside(map, p.x, p.y))) return 'The building does not fit here.'
@@ -571,7 +573,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     signs: player.signs.filter(sign => sign.until > state.tick).map(sign => ({ ...sign })),
     events: state.events.filter(e => e.player === playerId).slice(-32).map(e => ({ ...e })),
     results: state.results.filter(r => r.player === playerId).slice(-32).map(r => ({ ...r })),
-    religion: ctx.rules.religion ? { manna: player.religion?.manna ?? 0, produced: player.religion?.produced ?? 0, next: promotionCost(ctx, player), ranks: Object.fromEntries(ctx.rules.professions.filter(p => p.soldier).map(p => [p.id, 1 + (player.religion?.levels[p.id] ?? 0)])), interventions: (ctx.rules.religion.interventions ?? []).map(i => ({ id: i.id, name: i.name, cost: interventionCost(ctx, player, i.id)! })) } : null,
+    religion: ctx.rules.religion ? { manna: player.religion?.manna ?? 0, produced: player.religion?.produced ?? 0, next: promotionCost(ctx, player), ranks: Object.fromEntries(ctx.rules.professions.filter(p => p.soldier).map(p => [p.id, 1 + (player.religion?.levels[p.id] ?? 0)])), interventions: (ctx.rules.religion.interventions ?? []).filter(i => !i.civilizations || i.civilizations.includes(player.civilization)).map(i => ({ id: i.id, name: i.name, cost: interventionCost(ctx, player, i.id)! })) } : null,
     mission: state.mission ? { objectives: state.mission.definition.objectives.filter(o => o.player === playerId).map(o => ({ id: o.id, text: o.text, status: state.mission!.objectives[o.id]! })), outcome: state.mission.outcome[String(playerId)] ?? 'playing' } : null,
   }
 }

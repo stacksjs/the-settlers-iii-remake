@@ -42,7 +42,7 @@ const MAP_SIZE = 96
 
 /** Building catalog for the control center, grouped as the manual groups the build menu. */
 export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt?: (sprite: string) => boolean) {
-  return profile.buildings.filter(b => b.id !== 'castle').map(b => ({
+  return profile.buildings.filter(b => b.id !== 'castle' && (!b.civilizations || b.civilizations.includes(civilization))).map(b => ({
     id: b.id, name: b.name, category: b.category, menu: BUILDING_MENU[b.id] ?? 'misc',
     cost: Object.entries(b.cost).map(([good, n]) => `${n} ${good}`).join(' + '),
     description: describe(b.id, profile),

@@ -84,6 +84,8 @@ export interface BuildingRule {
   donkeyBreed?: DonkeyBreedRule
   /** A marketplace manages one overland trade route. */
   marketplace?: MarketplaceRule
+  /** Optional civilization restriction for mixed-faction profiles (e.g. gold-engineering). */
+  civilizations?: string[]
 }
 /**
  * A divine intervention. Its manna cost rises by a tenth of the base for each
@@ -98,6 +100,8 @@ export interface InterventionRule {
     | 'disperse-fog' | 'forest-favor' | 'freeze-foes' | 'send-goods' | 'gold-to-stone' | 'call-goods' | 'destroy-arrows'
   name: string, manna: number, presence: boolean, radius: number
   limit?: number, seconds?: number, percent?: number, amount?: number, from?: string, to?: string
+  /** Optional civilization restriction for mixed-faction profiles. */
+  civilizations?: string[]
 }
 export interface RulesProfile {
   id: string, version: string, fidelity: 'engineering' | 'original', description: string
@@ -166,6 +170,8 @@ export interface RulesProfile {
   thieves?: { profession: string, health: number, uncover: number, search: number, slowdown: number }
   religion?: {
     offering: string, offerTicks: number, promotions: number[], completionManna: number, priestTicks: number, priestLimit: number, priest: string
+    /** Per-civilization offerings in mixed-faction profiles (roman: wine, egyptian: keg, asian: liquor, amazon: mead). */
+    offerings?: Record<string, string>
     /** Divine interventions and how near a priest must stand to cast those that need him present. Absent before 0.6.0. */
     interventions?: InterventionRule[], castDistance?: number
   }

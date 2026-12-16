@@ -2,7 +2,7 @@ import type { AIDifficulty } from './engine/ai-advanced'
 import type { MapState, MissionDefinition, RulesProfile, Session, SessionSetup } from './engine'
 import type { MapFeature } from './engine/map'
 import type { Race } from './engine/faction-names'
-import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, ROMAN_ENGINEERING } from './engine'
+import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING } from './engine'
 import { diplomacyKey } from './engine/diplomacy'
 import { randomInt, seedRandom } from './engine/random'
 import { validateMapSeed } from './setup'
@@ -219,7 +219,8 @@ export function buildSkirmishMission(config: SkirmishConfig): MissionDefinition 
 /** Creates a complete, validated, seeded skirmish Session with teams wired into diplomacy. */
 export function createSkirmishSession(config: SkirmishConfig): Session {
   validateSkirmishConfig(config)
-  const rules = profileForCivilization(config.players[0]!.civilization)
+  const distinctCivs = new Set(config.players.map(p => p.civilization))
+  const rules = distinctCivs.size > 1 ? GOLD_ENGINEERING : profileForCivilization(config.players[0]!.civilization)
   const { map, starts } = generateSkirmishMap(rules, config)
   const preset = RESOURCE_PRESETS[config.resources]
   const mission = buildSkirmishMission(config)

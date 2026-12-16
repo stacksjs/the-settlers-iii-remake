@@ -38,6 +38,7 @@ import egyptian030 from './profiles/egyptian-engineering-0.3.0.json'
 import egyptian040 from './profiles/egyptian-engineering-0.4.0.json'
 import egyptian050 from './profiles/egyptian-engineering-0.5.0.json'
 import egyptian060 from './profiles/egyptian-engineering-0.6.0.json'
+import { buildGoldProfile } from './gold-profile'
 import { ROMAN_ENGINEERING, rulesIdentity, validateRules } from './rules'
 
 /**
@@ -45,16 +46,25 @@ import { ROMAN_ENGINEERING, rulesIdentity, validateRules } from './rules'
  * they were made with; earlier published profiles stay here, frozen as data, so
  * those games keep their rules instead of being refused or reinterpreted.
  */
-export const PUBLISHED_RULES: readonly RulesProfile[] = [validateRules(roman020 as unknown as RulesProfile), validateRules(roman030 as unknown as RulesProfile), validateRules(roman040 as unknown as RulesProfile), validateRules(roman050 as unknown as RulesProfile), validateRules(roman060 as unknown as RulesProfile), validateRules(roman070 as unknown as RulesProfile), validateRules(roman080 as unknown as RulesProfile), validateRules(roman090 as unknown as RulesProfile), validateRules(roman0100 as unknown as RulesProfile), validateRules(roman0110 as unknown as RulesProfile), validateRules(roman0120 as unknown as RulesProfile), validateRules(roman0130 as unknown as RulesProfile), validateRules(roman0140 as unknown as RulesProfile), validateRules(roman0150 as unknown as RulesProfile), validateRules(roman0160 as unknown as RulesProfile), validateRules(roman0170 as unknown as RulesProfile), validateRules(roman0180 as unknown as RulesProfile), validateRules(roman0190 as unknown as RulesProfile), validateRules(roman0200 as unknown as RulesProfile), validateRules(roman0210 as unknown as RulesProfile), validateRules(roman0220 as unknown as RulesProfile), ROMAN_ENGINEERING, validateRules(egyptian010 as unknown as RulesProfile), validateRules(egyptian020 as unknown as RulesProfile), validateRules(egyptian030 as unknown as RulesProfile), validateRules(egyptian040 as unknown as RulesProfile), validateRules(egyptian050 as unknown as RulesProfile), validateRules(egyptian060 as unknown as RulesProfile), validateRules(asian010 as unknown as RulesProfile), validateRules(asian020 as unknown as RulesProfile), validateRules(asian030 as unknown as RulesProfile), validateRules(asian040 as unknown as RulesProfile), validateRules(asian050 as unknown as RulesProfile), validateRules(asian060 as unknown as RulesProfile), validateRules(amazon010 as unknown as RulesProfile), validateRules(amazon020 as unknown as RulesProfile), validateRules(amazon030 as unknown as RulesProfile), validateRules(amazon040 as unknown as RulesProfile), validateRules(amazon050 as unknown as RulesProfile), validateRules(amazon060 as unknown as RulesProfile)]
-
-export function rulesFor(identity: { id: string, version: string, digest: string }): RulesProfile | null {
-  return PUBLISHED_RULES.find(rules => { const own = rulesIdentity(rules); return own.id === identity.id && own.version === identity.version && own.digest === identity.digest }) ?? null
-}
+const BASE_PUBLISHED: readonly RulesProfile[] = [validateRules(roman020 as unknown as RulesProfile), validateRules(roman030 as unknown as RulesProfile), validateRules(roman040 as unknown as RulesProfile), validateRules(roman050 as unknown as RulesProfile), validateRules(roman060 as unknown as RulesProfile), validateRules(roman070 as unknown as RulesProfile), validateRules(roman080 as unknown as RulesProfile), validateRules(roman090 as unknown as RulesProfile), validateRules(roman0100 as unknown as RulesProfile), validateRules(roman0110 as unknown as RulesProfile), validateRules(roman0120 as unknown as RulesProfile), validateRules(roman0130 as unknown as RulesProfile), validateRules(roman0140 as unknown as RulesProfile), validateRules(roman0150 as unknown as RulesProfile), validateRules(roman0160 as unknown as RulesProfile), validateRules(roman0170 as unknown as RulesProfile), validateRules(roman0180 as unknown as RulesProfile), validateRules(roman0190 as unknown as RulesProfile), validateRules(roman0200 as unknown as RulesProfile), validateRules(roman0210 as unknown as RulesProfile), validateRules(roman0220 as unknown as RulesProfile), ROMAN_ENGINEERING, validateRules(egyptian010 as unknown as RulesProfile), validateRules(egyptian020 as unknown as RulesProfile), validateRules(egyptian030 as unknown as RulesProfile), validateRules(egyptian040 as unknown as RulesProfile), validateRules(egyptian050 as unknown as RulesProfile), validateRules(egyptian060 as unknown as RulesProfile), validateRules(asian010 as unknown as RulesProfile), validateRules(asian020 as unknown as RulesProfile), validateRules(asian030 as unknown as RulesProfile), validateRules(asian040 as unknown as RulesProfile), validateRules(asian050 as unknown as RulesProfile), validateRules(asian060 as unknown as RulesProfile), validateRules(amazon010 as unknown as RulesProfile), validateRules(amazon020 as unknown as RulesProfile), validateRules(amazon030 as unknown as RulesProfile), validateRules(amazon040 as unknown as RulesProfile), validateRules(amazon050 as unknown as RulesProfile), validateRules(amazon060 as unknown as RulesProfile)]
 
 /** The Egyptian engineering profile: manual costs, reference geometry, brewery/gem mine, Ballista Hall, naval/trade buildings, and Horus's eight interventions. */
-const published = (id: string): RulesProfile => PUBLISHED_RULES.find(rules => rules.id === id && rules.version === '0.6.0')!
+const published = (id: string): RulesProfile => BASE_PUBLISHED.find(rules => rules.id === id && rules.version === '0.6.0')!
 export const EGYPTIAN_ENGINEERING: RulesProfile = published('egyptian-engineering')
 /** The Asian engineering profile: rice and liquor, a sulfur mine, the small and large pagoda. */
 export const ASIAN_ENGINEERING: RulesProfile = published('asian-engineering')
 /** The Amazon engineering profile: honey and mead, an alchemist's den, gem and sulfur mines. */
 export const AMAZON_ENGINEERING: RulesProfile = published('amazon-engineering')
+/** Unified Settlers III Gold multi-civilization profile supporting all four factions simultaneously on one map. */
+export const GOLD_ENGINEERING: RulesProfile = buildGoldProfile({
+  roman: ROMAN_ENGINEERING,
+  egyptian: EGYPTIAN_ENGINEERING,
+  asian: ASIAN_ENGINEERING,
+  amazon: AMAZON_ENGINEERING,
+})
+
+export const PUBLISHED_RULES: readonly RulesProfile[] = [...BASE_PUBLISHED, GOLD_ENGINEERING]
+
+export function rulesFor(identity: { id: string, version: string, digest: string }): RulesProfile | null {
+  return PUBLISHED_RULES.find(rules => { const own = rulesIdentity(rules); return own.id === identity.id && own.version === identity.version && own.digest === identity.digest }) ?? null
+}
