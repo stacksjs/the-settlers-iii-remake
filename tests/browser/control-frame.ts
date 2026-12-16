@@ -104,7 +104,7 @@ for (const [width, height, profile] of [[812, 375, 480], [1024, 600, 480], [1280
       const panel = document.querySelector('.guide-panel'), start = performance.now();
       const needsScroll = panel.scrollHeight > panel.clientHeight;
       while (needsScroll && panel.scrollTop + panel.clientHeight < panel.scrollHeight - 2 && performance.now() - start < 1000) await new Promise(resolve => requestAnimationFrame(resolve));
-      const button = panel.querySelector('button'), box = panel.getBoundingClientRect(), close = button.getBoundingClientRect();
+      const button = panel.querySelector('button.primary-button'), box = panel.getBoundingClientRect(), close = button.getBoundingClientRect();
       if (document.activeElement !== panel || close.top < box.top || close.bottom > box.bottom) throw new Error('Keyboard guide scrolling did not reveal its close button');
       if (needsScroll && panel.scrollTop === 0) throw new Error('Gameplay guide did not scroll with the keyboard');
       const x = close.left + close.width / 2, y = close.top + close.height / 2;
