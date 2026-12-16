@@ -1,6 +1,7 @@
 import type { Point } from './geometry'
 import type { RulesProfile } from './rules'
 import type { PlayerView, Session } from './session'
+import { footprint } from './context'
 import { area, inside } from './geometry'
 import { harvestableSite } from './production'
 
@@ -15,7 +16,12 @@ export function surveyedMineForecast(view: Pick<PlayerView, 'player' | 'width' |
   return site => inside(view, site.x, site.y) && area(view, site, work.radius).some(tile => deposits.has(tile))
 }
 
-/** Prefer known resources, then legal ground, in the keyboard control's nearest-ring order. */
+/**
+ * Prefer known resources, then legal ground, in the keyboard control's nearest-ring order.
+ * A site on the way of a settler who is already walking is passed over while a clear one
+ * exists: it is legal now, but an order placed there is refused once he steps onto it,
+ * which an online match decides a turn or two after the player chose.
+ */
 export function findBuildingSite(session: Session, player: number, type: string, origin: Point): Point | null {
   const map = session.state.map
   const rule = session.rules.buildings.find(b => b.id === type)
@@ -23,12 +29,24 @@ export function findBuildingSite(session: Session, player: number, type: string,
   const known = session.state.players.find(p => p.id === player)?.explored
   const mine = rule.workflow.kind === 'extract' && !!rule.workflow.food
   const forecast = mine && known ? surveyedMineForecast(session.view(player), session.rules, type) : null
-  let fallback: Point | null = null
+  // Every tile a walking settler stands on, is entering or still has ahead of him.
+  const walked = new Set<number>()
+  for (const settler of session.state.settlers.values()) {
+    if (settler.inside || (settler.next < 0 && !settler.path.length)) continue
+    walked.add(settler.y * map.width + settler.x)
+    if (settler.next >= 0) walked.add(settler.next)
+    for (const tile of settler.path) walked.add(tile)
+  }
+  const clear = (x: number, y: number): boolean => !walked.size || footprint(rule, { x, y }).every(p => !walked.has(p.y * map.width + p.x))
+  let fallback: Point | null = null, crossed: Point | null = null, clearFallback: Point | null = null
   const preferred = (x: number, y: number): boolean => {
     if (!inside(map, x, y) || map.owner[y * map.width + x] !== player || session.placement(player, type, x, y)) return false
+    const open = clear(x, y)
     fallback ??= { x, y }
-    if (mine) return forecast?.({ x, y }) ?? false
-    return rule.workflow.kind !== 'harvest' || (!!known && harvestableSite(session.context, player, type, x, y, tile => known[tile] === 1))
+    if (open) clearFallback ??= { x, y }
+    const wanted = mine ? forecast?.({ x, y }) ?? false : rule.workflow.kind !== 'harvest' || (!!known && harvestableSite(session.context, player, type, x, y, tile => known[tile] === 1))
+    if (wanted && !open) crossed ??= { x, y }
+    return wanted && open
   }
   const limit = Math.max(origin.x, map.width - 1 - origin.x, origin.y, map.height - 1 - origin.y)
   for (let radius = 0; radius <= limit; radius++) {
@@ -43,5 +61,6 @@ export function findBuildingSite(session: Session, player: number, type: string,
       }
     }
   }
-  return fallback
+  // No wanted site is clear of traffic: the nearest wanted one, then clear legal ground, then any legal ground.
+  return crossed ?? clearFallback ?? fallback
 }
