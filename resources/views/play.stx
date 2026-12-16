@@ -6,7 +6,13 @@ definePageMeta({ middleware: ['auth'] })
 import { mountGame, snapshot } from '../game/controller'
 import { controlLayout } from '../game/control-layout'
 import { chooseMenu, initialMenu, LABELS, menuImage, MENUS, openMenu } from '../game/menus'
-import type { Game } from '../game/controller'
+import type { Game, Landscape } from '../game/controller'
+import type { AIDifficulty } from '../game/engine/ai-advanced'
+import type { Race } from '../game/engine/faction-names'
+import type { SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
+import { CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS } from '../game/campaigns'
+import { importScenario } from '../game/editor'
+import { ROMAN_ENGINEERING } from '../game/engine'
 import { parseMapSeed } from '../game/setup'
 import { goodIcon, goodName } from '../game/good-icons'
 import { matchLink, showMatch } from '../game/multiplayer'
@@ -44,6 +50,74 @@ function confirmDemolition(): void {
 }
 const seedDraft = state('')
 const seedError = state('')
+const setupTab = state<'quick' | 'skirmish' | 'campaigns' | 'custom'>('quick')
+const skirmishCiv = state<Race>('roman')
+const skirmishTemplate = state<SkirmishTemplate>('continent')
+const skirmishSize = state<SkirmishSize>('small')
+const skirmishResources = state<SkirmishResources>('medium')
+const skirmishVictory = state<SkirmishVictory>('elimination')
+const skirmishDifficulty = state<AIDifficulty>('normal')
+const skirmishOpponents = state(1)
+const campaignGroup = state(CAMPAIGN_GROUPS[0]!.id)
+const campaignSlot = state(CAMPAIGN_MISSIONS[0]!.slot)
+const customScenarioText = state('')
+const groupMissions = derived(() => CAMPAIGN_MISSIONS.filter(m => m.campaign === campaignGroup()))
+const SIEGE_HALLS = new Set(['catapult-hall', 'ballista-hall', 'cannon-hall', 'gong-hall'])
+function selectCampaignGroup(id: typeof CAMPAIGN_GROUPS[number]['id']): void {
+  campaignGroup.set(id)
+  const first = CAMPAIGN_MISSIONS.find(m => m.campaign === id)
+  if (first) campaignSlot.set(first.slot)
+}
+function launchSkirmish(): void {
+  try {
+    const seed = parseMapSeed(seedDraft()) ?? (1 + Math.floor(Math.random() * 1_000_000))
+    seedError.set('')
+    const civs: Race[] = ['roman', 'egyptian', 'asian', 'amazon']
+    const playerCiv = skirmishCiv()
+    const others = civs.filter(c => c !== playerCiv)
+    const count = Math.max(1, Math.min(3, skirmishOpponents()))
+    const players = [
+      { name: 'You', civilization: playerCiv, controller: 'human' as const, team: 1 },
+      ...Array.from({ length: count }, (_, i) => ({
+        name: `Rival ${i + 1}`,
+        civilization: others[i % others.length]!,
+        controller: 'computer' as const,
+        team: i + 2,
+        difficulty: skirmishDifficulty(),
+      })),
+    ]
+    game?.startSkirmish({
+      seed,
+      template: skirmishTemplate(),
+      size: skirmishSize(),
+      resources: skirmishResources(),
+      victory: skirmishVictory(),
+      players,
+    })
+    confirmRestart.set(false); selectedTool.set('')
+    void nextTick(() => map.current?.focus())
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start skirmish.') }
+}
+function launchCampaign(): void {
+  try {
+    seedError.set('')
+    game?.startCampaign(campaignSlot())
+    confirmRestart.set(false); selectedTool.set('')
+    void nextTick(() => map.current?.focus())
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start campaign mission.') }
+}
+function launchCustomScenario(): void {
+  try {
+    seedError.set('')
+    const doc = importScenario(customScenarioText(), ROMAN_ENGINEERING)
+    game?.loadScenario(doc, 1)
+    confirmRestart.set(false); selectedTool.set('')
+    void nextTick(() => map.current?.focus())
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid scenario JSON.') }
+}
 // An online match is addressed by its code in the URL; its absence is the ordinary single-player game.
 const room = String(useRoute().query.room ?? '').trim().toUpperCase()
 const online = room !== ''
@@ -59,7 +133,7 @@ const options = derived(() => view().catalog.filter(item => item.menu === menu()
 const stocked = derived(() => view().goods.filter(item => item.amount > 0))
 function choose(kind: string): void { selectedTool.set(kind); game?.choose(kind) }
 function inspect(): void { selectedTool.set(''); game?.choose(null) }
-async function restart(landscape: 'generated' | 'tutorial' | 'rival' | 'amazons'): Promise<void> {
+async function restart(landscape: Landscape): Promise<void> {
   try {
     const seed = landscape === 'tutorial' ? undefined : parseMapSeed(seedDraft())
     seedError.set('')
@@ -121,6 +195,8 @@ onDestroy(() => game?.dispose())
         <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.save()" title="Save settlement on this device"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>Save</span></button>
         <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.load()" title="Restore the last saved settlement">Load</button>
         <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().sound" @click="game?.toggleSound()">{{ view().sound ? 'Sound on' : 'Sound off' }}</button>
+        <a :if="!online" href="/editor" class="quiet-button" title="Open the map and scenario editor">Editor</a>
+        <a :if="!online" href="/multiplayer" class="quiet-button" title="Host or join an online match">Online</a>
         <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()">Guide</button>
          <a :if="online" href="/multiplayer" class="leave-match quiet-button" title="Leave the match and return to the lobby">Leave match</a>
         <button :if="!online" type="button" class="new-island quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="confirmRestart()" @click="confirmRestart.set(!confirmRestart())">New settlement</button>
@@ -169,18 +245,86 @@ onDestroy(() => game?.dispose())
           <p class="guide-note">Costs, doorstep and storage capacities follow the original manual. Timings, radii and population values are placeholders until original observations are recorded.</p>
           <p class="guide-note">Settlement rules: {{ view().rulesVersion }}. Saved settlements keep their original rules. Start a new settlement for the latest rules.</p>
           <p class="guide-note">Credit: The Settlers III is a game by Blue Byte, published by Ubisoft. Its original graphics and sound, from the free Amazons demo, are shown here by an unofficial, non-commercial fan project and belong to their owners. See the <a href="/credits">credits</a>; rights holders can reach chris@stacksjs.com.</p>
+          <div class="flex flex-wrap gap-2 items-center my-3" aria-label="Language and accessibility">
+            <span class="guide-note">Language:</span>
+            <button type="button" class="quiet-button" :aria-pressed="view().accessibility.locale === 'en'" @click="game?.setAccessibility({ locale: 'en' })">EN</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().accessibility.locale === 'de'" @click="game?.setAccessibility({ locale: 'de' })">DE</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().accessibility.locale === 'fr'" @click="game?.setAccessibility({ locale: 'fr' })">FR</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().accessibility.reduceMotion" @click="game?.setAccessibility({ reduceMotion: !view().accessibility.reduceMotion })">Reduce motion</button>
+          </div>
           <button type="button" class="primary-button" @click="closeGuide()">Back to the settlement</button>
         </div>
         <Dialog :open="confirmRestart()" @close="confirmRestart.set(false)" className="restart-dialog">
           <DialogBackdrop />
           <DialogPanel :flush="true" variant="center" className="restart-panel">
           <DialogTitle as="h2">Start a new settlement?</DialogTitle><p>This replaces the settlement saved on this device. {{ view().prototypeKept ? 'Your Riverlands prototype save stays untouched.' : '' }}</p>
-          <p>The original tutorial map brings its own Roman tower, settlers and goods. Its tutorial script and rival are not played yet. A computer rival builds its own economy and army with the same commands you use, scouts your land and attacks the towers it finds. Capture all enemy castles and towers to win. Losing your last castle or tower ends the match in defeat.</p>
-          <label for="map-seed" class="block mt-4 text-sm">Map seed (optional)</label>
-          <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="mt-2 px-3 py-2 w-full bg-transparent border border-white/20 rounded">
-          <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
+          <div class="flex flex-wrap gap-2 my-3" role="tablist" aria-label="Game modes">
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'quick'" @click="setupTab.set('quick')">Quick play</button>
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'skirmish'" @click="setupTab.set('skirmish')">Skirmish</button>
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'campaigns'" @click="setupTab.set('campaigns')">Campaigns (73)</button>
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'custom'" @click="setupTab.set('custom')">Custom map</button>
+          </div>
+          <div :if="setupTab() === 'quick'">
+            <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a same-rules computer rival.</p>
+            <label for="map-seed" class="block mt-3 text-sm">Map seed (optional)</label>
+            <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="mt-2 px-3 py-2 w-full bg-transparent border border-white/20 rounded">
+            <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
+            <div class="flex flex-wrap gap-2"><button type="button" class="primary-button" @click="restart('generated')">Generated landscape</button><button type="button" class="primary-button" @click="restart('tutorial')">Original tutorial map</button><button type="button" class="primary-button" @click="restart('rival')">Computer rival</button><button type="button" class="primary-button" @click="restart('amazons')">Play the Amazons</button><button type="button" class="primary-button" @click="restart('egyptians')">Play Egyptians</button><button type="button" class="primary-button" @click="restart('asians')">Play Asians</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Keep playing</button></div>
+          </div>
+          <div :if="setupTab() === 'skirmish'" class="flex flex-col gap-2">
+            <div class="grid gap-2 grid-cols-2">
+              <label class="text-xs">Civilization
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishCiv()" @change="skirmishCiv.set($event.target.value as Race)">
+                  <option value="roman">Romans (Jupiter)</option><option value="egyptian">Egyptians (Horus)</option><option value="asian">Asians (Ch'ih-Yu)</option><option value="amazon">Amazons (Q'nqüra)</option>
+                </select>
+              </label>
+              <label class="text-xs">Map template
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishTemplate()" @change="skirmishTemplate.set($event.target.value as SkirmishTemplate)">
+                  <option value="continent">Continent</option><option value="archipelago">Archipelago (Naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
+                </select>
+              </label>
+              <label class="text-xs">Victory mode
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishVictory()" @change="skirmishVictory.set($event.target.value as SkirmishVictory)">
+                  <option value="elimination">Elimination</option><option value="economic-gold">Stockpile 20 Gold</option><option value="territory">Territory Control</option>
+                </select>
+              </label>
+              <label class="text-xs">AI Difficulty
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishDifficulty()" @change="skirmishDifficulty.set($event.target.value as AIDifficulty)">
+                  <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
+                </select>
+              </label>
+              <label class="text-xs">Resources
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishResources()" @change="skirmishResources.set($event.target.value as SkirmishResources)">
+                  <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                </select>
+              </label>
+              <label class="text-xs">Opponents
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="String(skirmishOpponents())" @change="skirmishOpponents.set(Number($event.target.value))">
+                  <option value="1">1 Rival (1v1)</option><option value="2">2 Rivals (3P)</option><option value="3">3 Rivals (4P)</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>
+          </div>
+          <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2">
+            <label class="text-xs">Campaign
+              <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value as typeof CAMPAIGN_GROUPS[number]['id'])">
+                <option :for="g in CAMPAIGN_GROUPS" :value="g.id">{{ g.name }} ({{ g.count }})</option>
+              </select>
+            </label>
+            <label class="text-xs">Mission
+              <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
+                <option :for="m in groupMissions()" :value="m.slot">{{ m.title }} — {{ m.archetype }}</option>
+              </select>
+            </label>
+            <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchCampaign()">Start Mission</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>
+          </div>
+          <div :if="setupTab() === 'custom'" class="flex flex-col gap-2">
+            <p class="guide-note">Design a custom map in the <a href="/editor">Map &amp; Scenario Editor</a>, export its JSON, and paste it below to play immediately.</p>
+            <textarea rows="4" class="p-2 w-full font-mono text-xs bg-transparent border border-white/20 rounded" :value="customScenarioText()" @input="customScenarioText.set($event.target.value)" placeholder="Paste exported scenario JSON..."></textarea>
+            <div class="flex flex-wrap gap-2 mt-1"><button type="button" class="primary-button" @click="launchCustomScenario()">Play Custom Scenario</button><a href="/editor" class="quiet-button">Open Editor</a><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Cancel</button></div>
+          </div>
           <p id="map-seed-error" :if="seedError()" role="alert">{{ seedError() }}</p>
-          <div class="flex flex-wrap gap-2"><button type="button" class="primary-button" @click="restart('generated')">Generated landscape</button><button type="button" class="primary-button" @click="restart('tutorial')">Original tutorial map</button><button type="button" class="primary-button" @click="restart('rival')">Computer rival</button><button type="button" class="primary-button" @click="restart('amazons')">Play the Amazons</button><button type="button" class="quiet-button" @click="confirmRestart.set(false)">Keep playing</button></div>
           </DialogPanel>
         </Dialog>
         <Dialog :open="demolition() !== null" @close="cancelDemolition()" className="demolition-dialog restart-dialog">
@@ -287,6 +431,18 @@ onDestroy(() => game?.dispose())
             <div class="goods-grid"><button :for="item in view().army.interventions" type="button" class="good-toggle" :disabled="!view().ready || !view().army.priests || view().army.manna < item.cost" :aria-pressed="selectedTool() === 'spell:' + item.id" @click="choose('spell:' + item.id)" :title="item.name"><span>{{ item.name }}</span><strong>{{ item.cost }}</strong></button></div>
           </div>
           <p class="carried">{{ view().army.outside }} {{ view().army.outside === 1 ? 'soldier stands' : 'soldiers stand' }} outside the garrisons.{{ view().marked ? ' ' + view().marked + ' marked.' : '' }}</p>
+          <div :if="view().siege.length" class="mt-3" aria-label="Siege engines">
+            <h3>Siege engines ({{ view().siege.length }})</h3>
+            <ul class="profession-list"><li :for="eng in view().siege"><span>{{ eng.kind }} #{{ eng.id }} (ammo {{ eng.ammo }})</span><span class="flex gap-2"><button type="button" class="text-button" @click="game?.resupplySiege(eng.id)">Resupply</button><button type="button" class="text-button" :aria-pressed="selectedTool() === 'siege-attack:' + eng.id" @click="choose('siege-attack:' + eng.id)">Bombard</button></span></li></ul>
+          </div>
+          <div :if="view().ships.length" class="mt-3" aria-label="Fleet">
+            <h3>Fleet ({{ view().ships.length }})</h3>
+            <ul class="profession-list"><li :for="sh in view().ships"><span>{{ sh.kind }} #{{ sh.id }} ({{ sh.kind === 'ferry' ? sh.passengers + ' aboard' : sh.cargoCount + ' cargo' }})</span><span class="flex gap-2"><button type="button" class="text-button" :aria-pressed="selectedTool() === 'ship-move:' + sh.id" @click="choose('ship-move:' + sh.id)">Sail</button><button :if="sh.kind === 'ferry'" type="button" class="text-button" @click="game?.embarkNearby(sh.id)">Embark</button><button :if="sh.kind === 'ferry'" type="button" class="text-button" :aria-pressed="selectedTool() === 'ship-disembark:' + sh.id" @click="choose('ship-disembark:' + sh.id)">Land</button></span></li></ul>
+          </div>
+          <div :if="view().diplomacy.length" class="mt-3" aria-label="Diplomacy">
+            <h3>Diplomacy</h3>
+            <ul class="profession-list"><li :for="rel in view().diplomacy"><span>{{ rel.name }} ({{ rel.status }})</span><span class="flex gap-2"><button type="button" class="text-button" :aria-pressed="rel.status === 'war'" @click="game?.setDiplomacy(rel.player, 'war')">War</button><button type="button" class="text-button" :aria-pressed="rel.status === 'peace'" @click="game?.setDiplomacy(rel.player, 'peace')">Peace</button><button type="button" class="text-button" :aria-pressed="rel.status === 'ally'" @click="game?.setDiplomacy(rel.player, 'ally')">Ally</button></span></li></ul>
+          </div>
           </div>
         </section>
         <section ref="inspectedBuilding" class="inspector" :if="view().selected" aria-label="Selected building">
@@ -300,6 +456,21 @@ onDestroy(() => game?.dispose())
             <button type="button" class="text-button" :aria-pressed="selectedTool() === 'work-area:' + view().selected?.id" @click="game?.workArea()">Set working area</button>
           </div>
           <ul class="stock-list" :if="view().selected?.stocks.length"><li :for="stock in view().selected?.stocks"><span>{{ stock.role }} {{ stock.good }}</span><strong>{{ stock.amount }}/{{ stock.capacity }}</strong></li></ul>
+          <div :if="view().selected?.phase === 'active' && SIEGE_HALLS.has(view().selected?.type ?? '')" class="flex flex-wrap gap-2 mt-2">
+            <button type="button" class="quiet-button" @click="game?.buildSiege(view().selected!.id)">Build siege engine</button>
+          </div>
+          <div :if="view().selected?.phase === 'active' && view().selected?.type === 'shipyard'" class="flex flex-wrap gap-2 mt-2">
+            <button type="button" class="quiet-button" @click="game?.buildShip(view().selected!.id, 'ferry')">Build ferry</button>
+            <button type="button" class="quiet-button" @click="game?.buildShip(view().selected!.id, 'cargo')">Build cargo ship</button>
+          </div>
+          <div :if="view().selected?.phase === 'active' && view().selected?.type === 'marketplace'" class="flex flex-wrap gap-2 mt-2">
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':plank')">Send planks</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':stone')">Send stone</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':iron')">Send iron</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':gold')">Send gold</button>
+          </div>
+          <p class="worker-line" :if="view().selected?.dockedShips !== null && view().selected?.dockedShips !== undefined">Docked vessels nearby: {{ view().selected?.dockedShips }}</p>
+          <p class="worker-line" :if="view().selected?.tradeRoute">Active caravan donkeys: {{ view().selected?.tradeRoute?.donkeys }}</p>
           <div class="flex gap-3 mt-2" :if="!view().selected?.castle"><button type="button" class="text-button" @click="game?.toggle()">{{ view().selected?.suspended ? 'Resume work' : 'Pause work' }}</button><button ref="tearDownButton" type="button" class="text-button tear-down" aria-haspopup="dialog" :aria-expanded="demolition() !== null" @click="requestDemolition()">Tear down</button></div>
         </section>
         <section class="objectives" :if="view().objectives.length" aria-label="Mission objectives" aria-live="polite" :data-outcome="view().outcome"><h2>{{ view().outcome === 'won' ? 'Mission won' : view().outcome === 'lost' ? 'Mission lost' : 'Objectives' }}</h2><ol><li :for="goal in view().objectives" :class="goal.status === 'complete' ? 'complete' : ''"><span :class="goal.status === 'complete' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-circle'" aria-hidden="true"></span><span>{{ goal.text }}</span><span class="sr-only">{{ goal.status }}</span></li></ol></section>

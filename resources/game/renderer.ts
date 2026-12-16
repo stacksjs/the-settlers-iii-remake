@@ -296,8 +296,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     switch (item.kind) {
       case 'border': playerSprite(item, item.frame); break
       case 'sapling': sprite(item.sprite, item.view, Math.floor((item.growth ?? 0) * (atlas!.frames.get('sapling')?.length ?? 1))); break
-      case 'building': for (let i = 0; i < (atlas!.frames.get(item.sprite)?.length ?? 0); i++) sprite(item.sprite, item.view, i); break
-      case 'site': if (item.phase === 'building') for (let i = 0; i < (atlas!.frames.get(item.sprite)?.length ?? 0); i++) sprite(item.sprite, item.view, i, 1, Math.max(0.08, item.reveal ?? 0)); break
+      case 'building': {
+        const layers = atlas!.frames.get(item.sprite)?.length ?? 0
+        if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i)
+        else drawFallbackBuilding(item, z, p, 1)
+        break
+      }
+      case 'site': {
+        if (item.phase === 'building') {
+          const layers = atlas!.frames.get(item.sprite)?.length ?? 0
+          if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i, 1, Math.max(0.08, item.reveal ?? 0))
+          else drawFallbackBuilding(item, z, p, Math.max(0.15, item.reveal ?? 0.15))
+        }
+        break
+      }
       case 'shadow': {
         const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? atlas!.frames.get(body.shadow)?.find(layer => layer.frame === body.frame) : null
         if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
@@ -326,6 +338,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 7 * z, p.y - 18 * z, 14 * z, 2 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 7 * z, p.y - 18 * z, 14 * z * item.health, 2 * z)
         }
+        if (item.ammo !== undefined && item.ammo > 0) {
+          ctx!.fillStyle = '#f2df9c'
+          for (let a = 0; a < Math.min(6, item.ammo); a++) ctx!.fillRect(p.x - 6 * z + a * 2.4 * z, p.y - 15 * z, 1.6 * z, 1.6 * z)
+        }
         return
       }
       case 'ship': {
@@ -337,6 +353,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.health !== undefined) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 8 * z, p.y - 21 * z, 16 * z, 2 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 8 * z, p.y - 21 * z, 16 * z * item.health, 2 * z)
+        }
+        const load = (item.passengers ?? 0) + (item.cargoCount ?? 0)
+        if (load > 0) {
+          ctx!.fillStyle = '#f2df9c'; ctx!.font = `${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'
+          ctx!.fillText(String(load), p.x, p.y - 2 * z)
         }
         return
       }
@@ -352,6 +373,39 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     if ((item.kind === 'building' || item.kind === 'site') && item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
     if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
+  }
+  /** Isometric architectural fallback when a civilization/Gold building has no extracted demo sprite yet. */
+  function drawFallbackBuilding(item: SceneItem, z: number, p: Point, reveal: number): void {
+    const isEgyptian = item.sprite.includes('egyptian/'), isAsian = item.sprite.includes('asian/'), isAmazon = item.sprite.includes('amazon/')
+    const wallLeft = isEgyptian ? '#d8bd84' : isAsian ? '#d8d2c0' : isAmazon ? '#a88a68' : '#c8bca6'
+    const wallRight = isEgyptian ? '#b79960' : isAsian ? '#b7b09d' : isAmazon ? '#84694a' : '#a2957e'
+    const roof = isEgyptian ? '#c59c3f' : isAsian ? '#2e6b58' : isAmazon ? '#356a49' : '#a84e38'
+    const h = 18 * z * reveal, w = 20 * z, d = 10 * z
+    ctx!.save()
+    // Base shadow diamond
+    ctx!.fillStyle = '#00000033'
+    ctx!.beginPath(); ctx!.moveTo(p.x, p.y + d + 2 * z); ctx!.lineTo(p.x + w + 2 * z, p.y + 2 * z); ctx!.lineTo(p.x, p.y - d + 2 * z); ctx!.lineTo(p.x - w - 2 * z, p.y + 2 * z); ctx!.closePath(); ctx!.fill()
+    // Left wall face
+    ctx!.fillStyle = wallLeft
+    ctx!.beginPath(); ctx!.moveTo(p.x - w, p.y); ctx!.lineTo(p.x, p.y + d); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x - w, p.y - h); ctx!.closePath(); ctx!.fill()
+    // Right wall face
+    ctx!.fillStyle = wallRight
+    ctx!.beginPath(); ctx!.moveTo(p.x + w, p.y); ctx!.lineTo(p.x, p.y + d); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x + w, p.y - h); ctx!.closePath(); ctx!.fill()
+    // Roof peak
+    ctx!.fillStyle = roof
+    ctx!.beginPath(); ctx!.moveTo(p.x, p.y - d - h - 6 * z * reveal); ctx!.lineTo(p.x + w + 2 * z, p.y - h); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x - w - 2 * z, p.y - h); ctx!.closePath(); ctx!.fill()
+    // Player pennant flag
+    ctx!.fillStyle = playerCSS(playerSlots, item.owner)
+    ctx!.fillRect(p.x - 1 * z, p.y - d - h - 14 * z * reveal, 8 * z, 5 * z)
+    // Short readable label on completed buildings
+    if (reveal >= 0.99 && z >= 0.65) {
+      const raw = item.sprite.split('/').pop()?.replace(/^building:|^site:/, '') ?? ''
+      const label = raw.replace(/-/g, ' ')
+      ctx!.fillStyle = '#141a16cc'; ctx!.fillRect(p.x - 24 * z, p.y + d - 2 * z, 48 * z, 11 * z)
+      ctx!.fillStyle = '#f2e8cc'; ctx!.font = `${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'
+      ctx!.fillText(label.slice(0, 12), p.x, p.y + d + 6 * z)
+    }
+    ctx!.restore()
   }
   function outline(session: Session, tiles: Point[], color: string, alpha: number): void {
     const { map } = session.state, z = camera.zoom

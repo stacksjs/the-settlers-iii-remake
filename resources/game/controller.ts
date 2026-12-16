@@ -10,13 +10,14 @@ import { loadOriginalAssets } from './assets'
 import type { Checkpoints } from './checkpoint'
 import { createCheckpoints } from './checkpoint'
 import type { EconomicAI } from './engine'
-import { AMAZON_ENGINEERING, createSession, DEFAULT_START, economicAI, findBuildingSite, findStart, generateMap, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, SaveError, statistics, stepAI, surveyedMineForecast, worldFromOriginal } from './engine'
+import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, economicAI, EGYPTIAN_ENGINEERING, findBuildingSite, findStart, generateMap, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, SaveError, statistics, stepAI, surveyedMineForecast, worldFromOriginal } from './engine'
 import { loadOriginalMap } from './maps'
 import { createRenderer } from './renderer'
 import type { AccessibilityPreferences } from './i18n'
 import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
 import { AudioScheduler, RecordingAudioBackend } from './audio-scheduler'
+import { createWebAudioBackend } from './audio-web'
 import { createCampaignSession } from './campaigns'
 import { createScenarioEditor } from './editor'
 import { createFullAI } from './engine/ai-advanced'
@@ -245,8 +246,8 @@ function inspect(session: Session, id: number, me: number) {
 export type Snapshot = ReturnType<typeof snapshot>
 export type Game = ReturnType<typeof mountGame>
 
-export type Landscape = 'generated' | 'tutorial' | 'rival' | 'amazons'
-export const mapName = (session: Session | null): string => session?.identity.content.id.startsWith('demo:') ? 'Original tutorial map' : session?.identity.content.id.startsWith('rival') ? 'Computer rival' : session?.identity.content.id.startsWith('duel') ? 'Online duel' : 'Generated landscape'
+export type Landscape = 'generated' | 'tutorial' | 'rival' | 'amazons' | 'egyptians' | 'asians'
+export const mapName = (session: Session | null): string => session?.identity.content.id.startsWith('demo:') ? 'Original tutorial map' : session?.identity.content.id.startsWith('rival') ? 'Computer rival' : session?.identity.content.id.startsWith('duel') ? 'Online duel' : session?.state.mission?.definition.id.startsWith('campaign-') ? `Campaign: ${session.state.mission.definition.id.slice(9)}` : session?.state.mission?.definition.id.startsWith('skirmish-') ? 'Skirmish match' : 'Generated landscape'
 
 function generatedSeed(session: Session): number | null {
   const { id, digest } = session.identity.content
@@ -277,7 +278,12 @@ export async function tutorialSession(seed: number): Promise<Session> {
 }
 
 /** The civilizations a generated settlement can be played as, and the engineering profile each plays under. */
-export const FACTIONS = { roman: { name: 'Rome', profile: ROMAN_ENGINEERING }, amazon: { name: 'The Amazons', profile: AMAZON_ENGINEERING } } as const
+export const FACTIONS = {
+  roman: { name: 'Rome', profile: ROMAN_ENGINEERING },
+  egyptian: { name: 'Egypt', profile: EGYPTIAN_ENGINEERING },
+  asian: { name: 'Asia', profile: ASIAN_ENGINEERING },
+  amazon: { name: 'The Amazons', profile: AMAZON_ENGINEERING },
+} as const
 export type Faction = keyof typeof FACTIONS
 
 /** A fresh development settlement on a generated landscape. Not an original map or campaign. */
@@ -334,7 +340,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
   let accessibility: AccessibilityPreferences = { ...DEFAULT_ACCESSIBILITY }
-  const audioScheduler = new AudioScheduler(new RecordingAudioBackend(), { locale: accessibility.locale })
+  const audioScheduler = new AudioScheduler(typeof AudioContext !== 'undefined' ? createWebAudioBackend() : new RecordingAudioBackend(), { locale: accessibility.locale })
   let lastEventTick = -1
   const mapInstruction = (): string => {
     if (tool?.startsWith('work-area:')) return 'Press Enter to set the working area. Escape cancels.'
@@ -601,6 +607,38 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(error ?? 'Working area moved. The worker finishes the current trip before using the new area.')
       return
     }
+    if (tool?.startsWith('siege-attack:')) {
+      const siegeId = Number(tool.slice(13))
+      const map = session.state.map
+      const target = session.state.buildings.get(session.context.index.buildingAt[cursor.y * map.width + cursor.x]!)
+      if (!target || target.owner === me) { report('Click an enemy building to bombard it.'); return }
+      const error = send('attack-siege', { siege: siegeId, building: target.id })
+      if (!error) tool = null
+      report(error ?? `Siege engine #${siegeId} targeting enemy ${target.type}.`)
+      return
+    }
+    if (tool?.startsWith('ship-move:')) {
+      const shipId = Number(tool.slice(10))
+      const error = send('move-ship', { ship: shipId, x: cursor.x, y: cursor.y })
+      if (!error) tool = null
+      report(error ?? `Vessel #${shipId} sailing to (${cursor.x}, ${cursor.y}).`)
+      return
+    }
+    if (tool?.startsWith('ship-disembark:')) {
+      const shipId = Number(tool.slice(15))
+      const error = send('disembark-ship', { ship: shipId, x: cursor.x, y: cursor.y })
+      if (!error) tool = null
+      report(error ?? `Ferry #${shipId} disembarking near (${cursor.x}, ${cursor.y}).`)
+      return
+    }
+    if (tool?.startsWith('trade-target:')) {
+      const [, rawId, good] = tool.split(':')
+      const buildingId = Number(rawId)
+      const error = send('trade-route', { building: buildingId, target: { x: cursor.x, y: cursor.y }, orders: [{ good: good ?? 'plank', amount: -1 }] })
+      if (!error) tool = null
+      report(error ?? `Overland ${good ?? 'plank'} trade route set to (${cursor.x}, ${cursor.y}).`)
+      return
+    }
     if (tool?.startsWith('spell:')) {
       // The nearest free priest answers; a busy priest keeps his current order.
       const spell = tool.slice(6), at = cursor
@@ -826,10 +864,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (link) { report('An online match cannot be restarted from here. Leave it to start another.'); return }
       try {
         const seed = requestedSeed === undefined ? 1 + Math.floor(Math.random() * 1_000_000) : validateMapSeed(requestedSeed)
-        const next = landscape === 'tutorial' ? await tutorialSession(seed) : landscape === 'rival' ? rivalSession(seed) : newSession(seed, landscape === 'amazons' ? 'amazon' : 'roman')
+        const next = landscape === 'tutorial'
+          ? await tutorialSession(seed)
+          : landscape === 'rival'
+            ? rivalSession(seed)
+            : newSession(seed, landscape === 'amazons' ? 'amazon' : landscape === 'egyptians' ? 'egyptian' : landscape === 'asians' ? 'asian' : 'roman')
         if (disposed) return
         adopt(next); speed = 1
-        report(landscape === 'amazons' ? 'The Amazons settle a generated island. Their buildings use the original Amazon artwork; every timing is still an engineering placeholder.' : landscape === 'tutorial' ? 'The original tutorial map. Your Roman settlers and their tower are ready.' : landscape === 'rival' ? 'A computer settlement grows to the east, building and fighting by the same rules. It scouts, raises an army and attacks the towers it finds. You only see it where your settlers can.' : 'A new landscape. Your settlers have arrived.')
+        report(landscape === 'amazons' ? 'The Amazons settle a generated island. Their buildings use the original Amazon artwork; every timing is still an engineering placeholder.' : landscape === 'egyptians' ? 'Egypt settles a generated landscape with Horus interventions, breweries, gem mines and ballistas.' : landscape === 'asians' ? 'Asia settles a generated landscape with Ch\'ih-Yu interventions, swamp rice, gunpowder and cannons.' : landscape === 'tutorial' ? 'The original tutorial map. Your Roman settlers and their tower are ready.' : landscape === 'rival' ? 'A computer settlement grows to the east, building and fighting by the same rules. It scouts, raises an army and attacks the towers it finds. You only see it where your settlers can.' : 'A new landscape. Your settlers have arrived.')
         void persist()
       }
       catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not open that map.') }
@@ -917,6 +959,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? `${kind === 'ferry' ? 'Ferry' : 'Cargo ship'} construction ordered.`) },
     moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? `Vessel sailing to (${x}, ${y}).`) },
     embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? 'Embarkation ordered.') },
+    embarkNearby(shipId: number) {
+      if (!session) return
+      const ship = (session.state.ships ?? []).find(s => s.id === shipId && s.owner === me)
+      if (!ship) { report('Vessel not found.'); return }
+      const candidates = [...session.state.settlers.values()]
+        .filter(s => s.owner === me && !s.inside && s.aboard === undefined && (s.profession === 'pioneer' || !!s.soldier || s.profession === 'geologist'))
+        .sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))
+        .slice(0, 6)
+        .map(s => s.id)
+      if (!candidates.length) { report('No free pioneers, geologists, or soldiers outside to embark.'); return }
+      report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `Ordering ${candidates.length} settlers aboard ferry #${shipId}.`)
+    },
     disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? `Disembarking near (${x}, ${y}).`) },
     seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? 'Sea cargo route assigned.') },
     setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', { building, target, orders, ...(waypoints ? { waypoints } : {}) }) ?? 'Overland trade route assigned.') },
