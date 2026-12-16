@@ -356,27 +356,27 @@ onDestroy(() => game?.dispose())
           <div :if="setupTab() === 'skirmish'" class="flex flex-col gap-2">
             <div class="grid gap-2 grid-cols-2">
               <label class="text-xs">Civilization
-                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishCiv()" @change="skirmishCiv.set($event.target.value as Race)">
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishCiv()" @change="skirmishCiv.set($event.target.value)">
                   <option value="roman">Romans (Jupiter)</option><option value="egyptian">Egyptians (Horus)</option><option value="asian">Asians (Ch'ih-Yu)</option><option value="amazon">Amazons (Q'nqüra)</option>
                 </select>
               </label>
               <label class="text-xs">Map template
-                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishTemplate()" @change="skirmishTemplate.set($event.target.value as SkirmishTemplate)">
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishTemplate()" @change="skirmishTemplate.set($event.target.value)">
                   <option value="continent">Continent</option><option value="archipelago">Archipelago (Naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
                 </select>
               </label>
               <label class="text-xs">Victory mode
-                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishVictory()" @change="skirmishVictory.set($event.target.value as SkirmishVictory)">
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishVictory()" @change="skirmishVictory.set($event.target.value)">
                   <option value="elimination">Elimination</option><option value="economic-gold">Stockpile 20 Gold</option><option value="territory">Territory Control</option>
                 </select>
               </label>
               <label class="text-xs">AI Difficulty
-                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishDifficulty()" @change="skirmishDifficulty.set($event.target.value as AIDifficulty)">
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishDifficulty()" @change="skirmishDifficulty.set($event.target.value)">
                   <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
                 </select>
               </label>
               <label class="text-xs">Resources
-                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishResources()" @change="skirmishResources.set($event.target.value as SkirmishResources)">
+                <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="skirmishResources()" @change="skirmishResources.set($event.target.value)">
                   <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
                 </select>
               </label>
@@ -391,7 +391,7 @@ onDestroy(() => game?.dispose())
           <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2">
             <p class="guide-note">Campaign progress: {{ completedCampaignCount() }} / 73 missions completed on this device.</p>
             <label class="text-xs">Campaign
-              <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value as typeof CAMPAIGN_GROUPS[number]['id'])">
+              <select class="block mt-1 p-1.5 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
                 <option :for="g in CAMPAIGN_GROUPS" :value="g.id">{{ g.name }} ({{ g.count }})</option>
               </select>
             </label>
@@ -543,24 +543,24 @@ onDestroy(() => game?.dispose())
           </div>
           <ul class="stock-list" :if="view().selected?.stocks.length"><li :for="stock in view().selected?.stocks"><span>{{ stock.role }} {{ stock.good }}</span><strong>{{ stock.amount }}/{{ stock.capacity }}</strong></li></ul>
           <div :if="view().selected?.phase === 'active' && SIEGE_HALLS.has(view().selected?.type ?? '')" class="flex flex-wrap gap-2 mt-2">
-            <button type="button" class="quiet-button" @click="game?.buildSiege(view().selected!.id)">Build siege engine</button>
+            <button type="button" class="quiet-button" @click="game?.buildSiege(view().selected?.id ?? 0)">Build siege engine</button>
           </div>
           <div :if="view().selected?.phase === 'active' && view().selected?.type === 'shipyard'" class="flex flex-wrap gap-2 mt-2">
-            <button type="button" class="quiet-button" @click="game?.buildShip(view().selected!.id, 'ferry')">Build ferry</button>
-            <button type="button" class="quiet-button" @click="game?.buildShip(view().selected!.id, 'cargo')">Build cargo ship</button>
+            <button type="button" class="quiet-button" @click="game?.buildShip(view().selected?.id ?? 0, 'ferry')">Build ferry</button>
+            <button type="button" class="quiet-button" @click="game?.buildShip(view().selected?.id ?? 0, 'cargo')">Build cargo ship</button>
           </div>
           <div :if="view().selected?.phase === 'active' && view().selected?.type === 'marketplace'" class="flex flex-wrap gap-2 mt-2">
-            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':plank')">Send planks</button>
-            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':stone')">Send stone</button>
-            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':iron')">Send iron</button>
-            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected!.id + ':gold')">Send gold</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':plank')">Send planks</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':stone')">Send stone</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':iron')">Send iron</button>
+            <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':gold')">Send gold</button>
           </div>
           <div :if="view().canLandOnShore && view().selected?.phase === 'active' && view().selected?.type === 'harbor'" class="mt-2" aria-label="Land goods on your own shore">
             <p class="worker-line">Land goods on your own shore, for land that has no landing dock yet. Choose the goods, then click the shore.</p>
             <div class="flex flex-wrap gap-2 mt-2">
-              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected!.id + ':plank+stone'" @click="choose('sea-landing:' + view().selected!.id + ':plank+stone')">Land planks and stone</button>
-              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected!.id + ':plank'" @click="choose('sea-landing:' + view().selected!.id + ':plank')">Land planks</button>
-              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected!.id + ':stone'" @click="choose('sea-landing:' + view().selected!.id + ':stone')">Land stone</button>
+              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected?.id + ':plank+stone'" @click="choose('sea-landing:' + view().selected?.id + ':plank+stone')">Land planks and stone</button>
+              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected?.id + ':plank'" @click="choose('sea-landing:' + view().selected?.id + ':plank')">Land planks</button>
+              <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected?.id + ':stone'" @click="choose('sea-landing:' + view().selected?.id + ':stone')">Land stone</button>
             </div>
           </div>
           <p class="worker-line" :if="view().selected?.dockedShips !== null && view().selected?.dockedShips !== undefined">Docked vessels nearby: {{ view().selected?.dockedShips }}</p>
