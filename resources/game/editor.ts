@@ -13,6 +13,9 @@ import { createSession } from './engine/session'
 export const SCENARIO_VERSION = 1 as const
 export const MAX_EDITOR_DIMENSION = 256
 export const MAX_ELEVATION = 15
+/** Bounds on what a player starts with. Engineering limits that keep an imported scenario from asking for unbounded work. */
+export const MAX_START_SETTLERS = 1000
+export const MAX_START_GOODS = 9999
 
 export interface ScenarioDeposit {
   x: number
@@ -130,6 +133,7 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
   const validTerrains = new Set(rules.terrain.map(t => t.id))
   const validObjects = new Set(rules.objects.map(o => o.id))
   const validGoods = new Set(rules.goods)
+  const validProfessions = new Set(rules.professions.map(profession => profession.id))
   const validBuildings = new Set(rules.buildings.map(b => b.id))
 
   if (!Array.isArray(obj.terrain) || obj.terrain.length !== tileCount) {
@@ -193,6 +197,16 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
       const p = obj.players[i] as Record<string, unknown>
       if (!p || typeof p !== 'object' || Array.isArray(p) || p.id !== i + 1 || typeof p.name !== 'string' || !VALID_CIVS.has(p.civilization as Civilization) || (p.controller !== 'human' && p.controller !== 'computer') || !Number.isInteger(p.team)) {
         issues.push({ code: 'player-entry', message: `Malformed player entry at index ${i}.` }); break
+      }
+      // Start settlers and goods are created one by one, so their names and numbers are checked before anything is built.
+      let people = 0
+      const counts = (value: unknown): [string, unknown][] | null => value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value as Record<string, unknown>) : null
+      const settlers = counts(p.settlers), goods = counts(p.goods)
+      if (!settlers || settlers.length > validProfessions.size || settlers.some(([id, n]) => !validProfessions.has(id) || !Number.isInteger(n) || (n as number) < 0 || (people += n as number) > MAX_START_SETTLERS)) {
+        issues.push({ code: 'player-settlers', message: `Player ${i + 1} must start with known professions and at most ${MAX_START_SETTLERS} settlers.` }); break
+      }
+      if (!goods || goods.length > validGoods.size || goods.some(([id, n]) => !validGoods.has(id) || !Number.isInteger(n) || (n as number) < 0 || (n as number) > MAX_START_GOODS)) {
+        issues.push({ code: 'player-goods', message: `Player ${i + 1} must start with known goods, at most ${MAX_START_GOODS} of each.` }); break
       }
       const start = p.start as Record<string, unknown> | undefined
       if (!start || !Number.isInteger(start.x) || !Number.isInteger(start.y) || (start.x as number) < 4 || (start.x as number) >= width - 4 || (start.y as number) < 4 || (start.y as number) >= height - 4) {
@@ -487,11 +501,19 @@ export class ScenarioEditor {
         ;(session.state.diplomacy ??= {})[diplomacyKey(a.id, b.id)] = a.team === b.team ? 'ally' : 'war'
       }
     }
+    // A scenario building is ordered like any other, so it starts as a site under the usual placement rules.
+    // One the rules refuse is counted in the session's skipped records instead of vanishing unseen.
+    const standing = new Set(session.state.buildings.keys())
     let seq = 1
-    for (const b of this.doc.buildings) {
-      session.enqueue({ type: 'place', building: b.type, x: b.x, y: b.y, tick: 0, player: b.owner, seq: seq++ })
+    for (const b of this.doc.buildings) session.enqueue({ type: 'build', building: b.type, x: b.x, y: b.y, tick: 0, player: b.owner, seq: seq++ })
+    if (this.doc.buildings.length > 0) {
+      session.advance(1)
+      const placed = new Map<string, number>()
+      for (const [id, b] of session.state.buildings) if (!standing.has(id)) placed.set(b.type, (placed.get(b.type) ?? 0) + 1)
+      const asked = new Map<string, number>()
+      for (const b of this.doc.buildings) asked.set(b.type, (asked.get(b.type) ?? 0) + 1)
+      for (const [type, n] of asked) if (n > (placed.get(type) ?? 0)) session.skipped[`building ${type}`] = n - (placed.get(type) ?? 0)
     }
-    if (this.doc.buildings.length > 0) session.advance(1)
     return session
   }
 }
