@@ -347,7 +347,7 @@ onDestroy(() => game?.dispose())
             <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'custom'" @click="setupTab.set('custom')">Custom map</button>
           </div>
           <div :if="setupTab() === 'quick'">
-            <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a same-rules computer rival.</p>
+            <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a computer rival that builds its own economy and army with the same commands you use. Capture all enemy castles and towers to win. Losing your last castle or tower ends the match.</p>
             <label for="map-seed" class="block mt-3 text-sm">Map seed (optional)</label>
             <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="mt-2 px-3 py-2 w-full bg-transparent border border-white/20 rounded">
             <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>

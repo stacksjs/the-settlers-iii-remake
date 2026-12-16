@@ -54,10 +54,15 @@ try {
       await click('.new-island')
       await check('named modal dialog', `(${shown}) && (() => { const d=document.querySelector('[role="dialog"]'); return document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim() === 'Start a new settlement?'; })()`)
       await check('seed receives initial focus', focused('#map-seed'))
-      await key('Tab', 'Tab', 9, 8)
-      await check('Shift+Tab wraps to cancel', focused('.restart-panel .quiet-button'))
+      // The mode tabs come before the seed field, so going backward passes them and then wraps to the last
+      // control, which is the button that keeps the current settlement.
+      const controls = `[...document.querySelector('[role="dialog"]').querySelectorAll('input:not([disabled]), button:not([disabled])')]`
+      const before = await cdp.evaluate<number>(`${controls}.indexOf(document.querySelector('#map-seed'))`)
+      const onCancel = `(() => { const all=${controls}; return document.activeElement === all.at(-1) && all.at(-1).classList.contains('quiet-button') && all.at(-1).textContent.trim() === 'Keep playing'; })()`
+      for (let n = 0; n <= before; n++) await key('Tab', 'Tab', 9, 8)
+      await check('Shift+Tab wraps to cancel', onCancel)
       await check('focused cancel is visible on short screens', `(() => { const r=document.activeElement.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight+1 && r.left >= 0 && r.right <= innerWidth+1; })()`)
-      await key('Tab', 'Tab', 9)
+      for (let n = 0; n <= before; n++) await key('Tab', 'Tab', 9)
       await check('Tab wraps back to seed', focused('#map-seed'))
       // One full turn through every control in the dialog (the seed field and each button) returns to the seed.
       const stops = await cdp.evaluate<number>(`document.querySelector('[role="dialog"]').querySelectorAll('input:not([disabled]), button:not([disabled])').length`)
@@ -94,7 +99,8 @@ try {
       if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.readUInt32BE(16) !== viewport.width * viewport.scale || bytes.readUInt32BE(20) !== viewport.height * viewport.scale) throw new Error('Confirmation capture has invalid dimensions')
       await writeFile(resolve(directory, `${viewport.width}x${viewport.height}.png`), bytes)
       capture = { sha256: Bun.SHA256.hash(bytes, 'hex'), bytes: bytes.length, width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }
-      await key('Tab', 'Tab', 9, 8)
+      for (let n = 0; n <= before; n++) await key('Tab', 'Tab', 9, 8)
+      await check('Shift+Tab reaches cancel again', onCancel)
       await key('Enter', 'Enter', 13, 0, '\r')
       await check('cancel button closes and restores the opener', `(${closed}) && (${focused('.new-island')})`)
       await click('.new-island')
