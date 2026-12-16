@@ -13,6 +13,8 @@ export function audit(ctx: Context): string[] {
     const present: Record<string, number> = {}, expected: Record<string, number> = {}
     for (const s of state.stacks.values()) if (s.owner === player.id) present[s.good] = (present[s.good] ?? 0) + s.amount
     for (const s of state.settlers.values()) if (s.owner === player.id && s.cargo) present[s.cargo] = (present[s.cargo] ?? 0) + 1
+    for (const ship of state.ships ?? []) for (const item of ship.cargo) if (item.owner === player.id) present[item.good] = (present[item.good] ?? 0) + 1
+    for (const d of state.donkeys ?? []) if (d.cargo && (d.cargoOwner ?? d.owner) === player.id) present[d.cargo] = (present[d.cargo] ?? 0) + 1
     const l = state.ledger[player.id]
     if (l) for (const [kind, sign] of [['created', 1], ['produced', 1], ['recovered', 1], ['gained', 1], ['consumed', -1], ['destroyed', -1], ['equipped', -1], ['lost', -1]] as const) for (const [g, n] of Object.entries(l[kind] ?? {})) expected[g] = (expected[g] ?? 0) + n * sign
     for (const g of new Set([...Object.keys(present), ...Object.keys(expected)])) if ((present[g] ?? 0) !== (expected[g] ?? 0)) problems.push(`player ${player.id} has ${present[g] ?? 0} ${g}, ledger expects ${expected[g] ?? 0}`)
@@ -54,7 +56,11 @@ export function audit(ctx: Context): string[] {
     const tool = ctx.profession.get(s.profession)?.tool ?? null
     if (tool && s.tool !== tool) problems.push(`settler ${s.id} is a ${s.profession} without a ${tool}`)
     if (s.workplace && !state.buildings.has(s.workplace)) problems.push(`settler ${s.id} works at a missing building`)
-    if (s.holding && (s.inside || state.settlers.get(ctx.index.settlerAt[tileOf(ctx, s)]!) !== s)) problems.push(`settler ${s.id} occupancy is out of step`)
+    if (s.holding && (s.inside || s.aboard || state.settlers.get(ctx.index.settlerAt[tileOf(ctx, s)]!) !== s)) problems.push(`settler ${s.id} occupancy is out of step`)
+    if (s.aboard && !state.ships?.some(ship => ship.id === s.aboard && ship.passengers.includes(s.id))) problems.push(`settler ${s.id} is aboard missing ship ${s.aboard}`)
+  }
+  for (const ship of state.ships ?? []) {
+    for (const sid of ship.passengers) if (state.settlers.get(sid)?.aboard !== ship.id) problems.push(`ship ${ship.id} lists passenger ${sid} not aboard it`)
   }
   // Buildings: each worker exists and works there; doors stay open.
   for (const b of state.buildings.values()) {

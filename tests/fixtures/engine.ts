@@ -46,11 +46,13 @@ export function order(s: Session, type: string, fields: Record<string, unknown>,
   if (!result?.ok) throw new Error(`${type} failed: ${result?.reason}`)
 }
 
-/** Goods physically present for a player: every stack plus every carried good. */
+/** Goods physically present for a player: every stack plus every carried good (settlers, ships, donkeys). */
 export function present(s: Session, owner: number): Goods {
   const goods: Goods = {}
   for (const st of s.state.stacks.values()) if (st.owner === owner && st.amount) goods[st.good] = (goods[st.good] ?? 0) + st.amount
   for (const p of s.state.settlers.values()) if (p.owner === owner && p.cargo) goods[p.cargo] = (goods[p.cargo] ?? 0) + 1
+  for (const sh of s.state.ships ?? []) for (const c of sh.cargo) if (c.owner === owner) goods[c.good] = (goods[c.good] ?? 0) + 1
+  for (const d of s.state.donkeys ?? []) if (d.cargo && (d.cargoOwner ?? d.owner) === owner) goods[d.cargo] = (goods[d.cargo] ?? 0) + 1
   return goods
 }
 

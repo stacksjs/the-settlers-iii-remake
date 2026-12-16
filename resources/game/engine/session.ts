@@ -1,13 +1,16 @@
 import type { Context } from './context'
 import type { Point } from './geometry'
 import type { Goods, RulesProfile } from './rules'
-import type { Building, Command, CommandResult, GameEvent, MapState, Player, PlayerSettings, Settler, SiegeEngine, Stack, State } from './state'
+import type { Building, Command, CommandResult, DiplomaticStatus, Donkey, GameEvent, MapState, Player, PlayerSettings, Settler, Ship, SiegeEngine, Stack, State } from './state'
 import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, objectAt, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
 import { arm, command as militaryCommand, garrisonCount, wage } from './military'
 import { orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
+import { coastalWaterNear, orderBuildShip, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
+import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
+import { setDiplomacy } from './diplomacy'
 import { intervene, interventionCost, orderCast } from './interventions'
 import { disguise, orderThief, recruitThieves, sneak } from './thieves'
 import { promote, promotionCost, templeLost, worship } from './religion'
@@ -156,6 +159,7 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   const buildable = ctx.terrain.filter(t => t.buildable).map(t => t.id)
   // Mines stand with their origin on the mountain; the rest of the site may reach onto open land.
   if (rule.ground && !rule.ground.includes(terrainAt(ctx, tileOf(ctx, { x, y })).id)) return `This building needs ${rule.ground.join(' or ')} ground.`
+  if (rule.coastal && coastalWaterNear(ctx, { x, y }) === null) return 'This building must be placed on the coast.'
   const elevations: number[] = []
   for (const p of tiles) {
     const t = tileOf(ctx, p), kind = terrainAt(ctx, t).id
@@ -370,11 +374,47 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = orderResupplySiege(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'build-ship': {
+      const error = orderBuildShip(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'move-ship': {
+      const error = orderMoveShip(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'embark-ship': {
+      const error = orderEmbarkShip(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'disembark-ship': {
+      const error = orderDisembarkShip(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'sea-route': {
+      const error = orderSeaRoute(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'sink-ship': {
+      const error = orderSinkShip(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'trade-route': {
+      const error = orderTradeRoute(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'cancel-donkey': {
+      const error = orderCancelDonkey(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'diplomacy': {
+      const error = setDiplomacy(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
     default: return result(false, 'Unknown command.')
   }
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'suspend', 'work-area', 'settings', 'urgent-tool', 'specialists', 'recruit', 'cancel-recruit', 'move-soldiers', 'attack', 'promote', 'cast', 'thieves', 'thief', 'dismiss', 'build-siege', 'move-siege', 'attack-siege', 'resupply-siege'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'suspend', 'work-area', 'settings', 'urgent-tool', 'specialists', 'recruit', 'cancel-recruit', 'move-soldiers', 'attack', 'promote', 'cast', 'thieves', 'thief', 'dismiss', 'build-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'embark-ship', 'disembark-ship', 'sea-route', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number
@@ -388,6 +428,12 @@ export interface PlayerView {
   projectiles: { from: number, to: number, fired: number, arrives: number }[]
   /** Visible siege engines on the map. */
   siege?: Pick<SiegeEngine, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'ammo' | 'next' | 'step' | 'stepTicks'>[]
+  /** Visible vessels on water. */
+  ships?: Pick<Ship, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'passengers' | 'cargo'>[]
+  /** Visible transport donkeys. */
+  donkeys?: Pick<Donkey, 'id' | 'owner' | 'x' | 'y' | 'dir' | 'cargo'>[]
+  /** Diplomatic status with other players. */
+  diplomacy?: Record<string, DiplomaticStatus>
   stacks: (Pick<Stack, 'id' | 'owner' | 'tile' | 'building' | 'role' | 'good' | 'amount' | 'capacity'> & { available?: number })[]
   goods: Goods, professions: Record<string, number>, population: number
   signs: Player['signs'], events: GameEvent[], results: CommandResult[]
@@ -431,6 +477,8 @@ export function openSession(rules: RulesProfile, state: State, content: { id: st
     sneak(context)
     wage(context)
     tickSiege(context)
+    tickNaval(context)
+    tickTrade(context)
     worship(context)
     intervene(context)
     work(context)
@@ -502,6 +550,9 @@ export function view(ctx: Context, playerId: number): PlayerView {
     ...(player.memory ? { remembered: structuredClone({ buildings: player.memory.buildings, stacks: player.memory.stacks, signs: player.memory.signs }) } : {}),
     projectiles: (state.projectiles ?? []).filter(p => seen(p.from) || seen(p.to)).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
     ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || seen(tileOf(ctx, eng))).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks })) } : {}),
+    ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || seen(tileOf(ctx, sh))).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [] })) } : {}),
+    ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || seen(tileOf(ctx, d))).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
+    ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
     goods, professions, population: people,
     signs: player.signs.filter(sign => sign.until > state.tick).map(sign => ({ ...sign })),
     events: state.events.filter(e => e.player === playerId).slice(-32).map(e => ({ ...e })),

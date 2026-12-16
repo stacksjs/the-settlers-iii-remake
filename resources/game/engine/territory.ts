@@ -3,6 +3,7 @@ import type { Building, Job, Op, Settler } from './state'
 import { available, changed, emit, nextId, pointAt, record, ruleOf, terrainAt, tileOf } from './context'
 import { terrainIs } from './landscapes'
 import { area, distance, neighbours } from './geometry'
+import { allied } from './diplomacy'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finishers, start } from './settlers'
 import { completions, population } from './workforce'
@@ -136,9 +137,19 @@ effects.set('survey', (ctx, s) => {
   return true
 })
 
+/** True when a pioneer stands on unowned land separated from the player's existing land (founding a new island colony). */
+function canFoundColony(ctx: Context, owner: number, tile: number): boolean {
+  if (ctx.state.map.owner[tile] !== 0 || !ctx.rules.buildings.some(b => b.shipyard)) return false
+  if (area(ctx.state.map, pointAt(ctx, tile), 8).some(t => ctx.state.map.owner[t] === owner)) return false
+  // Check whether any existing building of this player is reachable on foot; if not, this is a separate landmass.
+  const anyOwn = [...ctx.state.buildings.values()].find(b => b.owner === owner)
+  if (!anyOwn) return true
+  return !route(ctx, tile, tileOf(ctx, anyOwn), { adjacent: true, limit: 8000 }).ok
+}
+
 effects.set('pioneer', (ctx, s) => {
   const tile = tileOf(ctx, s)
-  if (borders(ctx, s.owner, tile)) {
+  if (borders(ctx, s.owner, tile) || canFoundColony(ctx, s.owner, tile)) {
     ctx.state.map.owner[tile] = s.owner
     changed(ctx, tile)
     emit(ctx, { player: s.owner, type: 'territory', text: 'A pioneer claimed new land', tile })
@@ -167,9 +178,11 @@ export function updateVisibility(ctx: Context): void {
     // Sight is rebuilt from scratch, then only tiles whose fog actually changed mark their chunk.
     const visible = new Uint8Array(player.visible.length)
     const mark = (center: { x: number, y: number }, radius: number): void => { for (const t of area(map, center, radius)) visible[t] = 1 }
-    for (const s of ctx.state.settlers.values()) if (s.owner === player.id) mark(s, ctx.rules.visibility.settler)
-    for (const eng of ctx.state.siege ?? []) if (eng.owner === player.id) mark(eng, ctx.rules.visibility.settler)
-    for (const b of ctx.state.buildings.values()) if (b.owner === player.id) mark(b, ruleOf(ctx, b).vision)
+    for (const s of ctx.state.settlers.values()) if (allied(ctx.state, player.id, s.owner) && !s.aboard) mark(s, ctx.rules.visibility.settler)
+    for (const eng of ctx.state.siege ?? []) if (allied(ctx.state, player.id, eng.owner)) mark(eng, ctx.rules.visibility.settler)
+    for (const ship of ctx.state.ships ?? []) if (allied(ctx.state, player.id, ship.owner)) mark(ship, ctx.rules.visibility.settler + 2)
+    for (const d of ctx.state.donkeys ?? []) if (allied(ctx.state, player.id, d.owner)) mark(d, ctx.rules.visibility.settler)
+    for (const b of ctx.state.buildings.values()) if (allied(ctx.state, player.id, b.owner)) mark(b, ruleOf(ctx, b).vision)
     // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
     for (const eye of ctx.state.eyes ?? []) {
       if (eye.player !== player.id || eye.until <= ctx.state.tick) continue

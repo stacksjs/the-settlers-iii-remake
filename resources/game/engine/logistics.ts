@@ -121,6 +121,7 @@ function requests(ctx: Context, owner: number): Request[] {
     if (b.phase !== 'active') continue
     const rule = ruleOf(ctx, b), door = doorOf(ctx, b)
     if (rule.siege && (b.suspended || !(b.siegeQueue ?? 0))) continue
+    if (rule.shipyard && (b.suspended || !b.shipQueue?.length)) continue
     for (const [good, capacity] of Object.entries(rule.inputs)) {
       if ((player.settings.distribution?.[good]?.[b.type] ?? 1) === 0) continue
       const stack = slot(ctx, b, 'input', good, capacity)

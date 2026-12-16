@@ -1,5 +1,6 @@
 import { landscapeId, referenceTerrain } from './landscapes'
 import { DIRECTIONS } from './geometry'
+import { REFERENCE_FACTIONS } from './reference-factions'
 import { REFERENCE_GEOMETRY } from './reference-geometry'
 import { digest } from './hash'
 
@@ -40,6 +41,13 @@ export interface SiegeRule {
   ammoGood: string, ammoPerGood: number, maxAmmo: number
   health: number, damage: number, range: [number, number], reloadTicks: number, stepTicks: number
 }
+export interface ShipyardRule {
+  ferryInputs: Goods, cargoInputs: Goods, buildWork: number
+  ferryCapacity: number, cargoCapacity: number, health: number, stepTicks: number
+}
+export interface HarborRule { capacity: number }
+export interface DonkeyBreedRule { inputs: Goods, work: number }
+export interface MarketplaceRule { capacity: number }
 export interface BuildingRule {
   id: string, name: string, category: string, cost: Goods
   /** Tiles the building blocks, tiles kept free around it, its entrance, pile positions and builder spots. */
@@ -60,6 +68,16 @@ export interface BuildingRule {
   heal?: { radius: number, spot: Offset, ticks: number }
   /** A siege hall builds physical siege engines from delivered inputs. */
   siege?: SiegeRule
+  /** Requires coastal water nearby. */
+  coastal?: boolean
+  /** A shipyard builds ferries and cargo ships from delivered materials. */
+  shipyard?: ShipyardRule
+  /** A landing dock stages sea cargo loading and unloading. */
+  harbor?: HarborRule
+  /** A donkey farm breeds transport donkeys from delivered grain and water. */
+  donkeyBreed?: DonkeyBreedRule
+  /** A marketplace manages one overland trade route. */
+  marketplace?: MarketplaceRule
 }
 /**
  * A divine intervention. Its manna cost rises by a tenth of the base for each
@@ -228,6 +246,20 @@ export function validateRules(rules: RulesProfile): RulesProfile {
       for (const key of ['buildWork', 'ammoPerGood', 'maxAmmo', 'health', 'damage', 'reloadTicks', 'stepTicks'] as const) positive(sg[key], `${label} siege ${key}`)
       if (!Number.isInteger(sg.range[0]) || !Number.isInteger(sg.range[1]) || sg.range[0] < 1 || sg.range[1] < sg.range[0]) problems.push(`${label} siege has invalid range`)
     }
+    if (b.shipyard) {
+      const sy = b.shipyard
+      amounts(sy.ferryInputs, `${label} ferry inputs`)
+      amounts(sy.cargoInputs, `${label} cargo inputs`)
+      for (const id of [...Object.keys(sy.ferryInputs), ...Object.keys(sy.cargoInputs)]) if (!b.inputs[id]) problems.push(`${label} has no input capacity for shipyard input ${id}`)
+      for (const key of ['buildWork', 'ferryCapacity', 'cargoCapacity', 'health', 'stepTicks'] as const) positive(sy[key], `${label} shipyard ${key}`)
+    }
+    if (b.harbor) positive(b.harbor.capacity, `${label} harbor capacity`)
+    if (b.donkeyBreed) {
+      amounts(b.donkeyBreed.inputs, `${label} donkey inputs`)
+      for (const id of Object.keys(b.donkeyBreed.inputs)) if (!b.inputs[id]) problems.push(`${label} has no input capacity for donkey input ${id}`)
+      positive(b.donkeyBreed.work, `${label} donkey work`)
+    }
+    if (b.marketplace) positive(b.marketplace.capacity, `${label} marketplace capacity`)
     if ((w.kind === 'harvest' || w.kind === 'cultivate' || w.kind === 'extract') && !b.outputs[w.output]) problems.push(`${label} cannot store ${w.output}`)
     if (w.kind === 'extract') { if (!goods.has(w.resource) && w.resource !== 'water') problems.push(`${label} extracts unknown ${w.resource}`); if (w.food) { good(w.food.preferred, label); w.food.accepted.forEach(id => good(id, label)); positive(w.food.preferredCycles, `${label} meal`); positive(w.food.otherCycles, `${label} meal`); if (![w.food.preferred, ...w.food.accepted].every(id => b.inputs[id])) problems.push(`${label} has no input capacity for its food`) } }
     if (w.kind !== 'none') positive(w.work, `${label} work`)
@@ -390,7 +422,7 @@ export const workshopSource = (inputs: string[], output?: string): ReferenceSour
 
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.21.0',
+  version: '0.22.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -421,7 +453,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     { id: 'pikeman', tool: null, specialist: true, soldier: { weapon: 'spear', health: [200, 240, 300], strength: [4, 5, 6], range: [0, 2], attackTicks: 20, ranged: false } },
     { id: 'bowman', tool: null, specialist: true, soldier: { weapon: 'bow', health: [100, 120, 150], strength: [5, 6, 7], range: [7, 15], attackTicks: 24, ranged: true } },
     { id: 'winegrower', tool: null, specialist: false }, { id: 'charcoal-burner', tool: null, specialist: false }, { id: 'priest', tool: null, specialist: true },
-    { id: 'thief', tool: null, specialist: true }, { id: 'healer', tool: null, specialist: false },
+    { id: 'thief', tool: null, specialist: true }, { id: 'healer', tool: null, specialist: false }, { id: 'donkey-breeder', tool: null, specialist: false },
   ],
   buildings: [
     define({ id: 'castle', name: 'Castle', category: 'Military', cost: cost(8, 12), worker: null, storage: { piles: 6, capacity: 8 }, territory: 24, vision: 24, military: true, garrison: { infantry: 5, bowmen: 6 } }),
@@ -457,6 +489,10 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     define({ id: 'large-temple', name: 'Large temple', category: 'Roman', cost: cost(8, 14), worker: null, temple: 'large' }),
     define({ id: 'healers-hut', name: "Healer's hut", category: 'Military', cost: cost(3, 3), worker: 'healer', heal: { radius: 20, spot: [4, 4], ticks: 80 } }),
     defineFrom({ id: 'catapult-hall', name: 'Catapult hall', category: 'Military', cost: cost(5, 7), worker: null, inputs: { plank: 8, iron: 8 }, siege: { kind: 'catapult', buildInputs: { plank: 4, iron: 2 }, buildWork: 160, ammoGood: 'stone', ammoPerGood: 1, maxAmmo: 10, health: 160, damage: 35, range: [4, 14], reloadTicks: 60, stepTicks: 14 } }, workshopSource(['plank', 'iron'])),
+    defineFrom({ id: 'shipyard', name: 'Shipyard', category: 'Misc', cost: cost(3, 5), worker: null, coastal: true, inputs: { plank: 8, iron: 8 }, shipyard: { ferryInputs: { plank: 4, iron: 2 }, cargoInputs: { plank: 6, iron: 2 }, buildWork: 160, ferryCapacity: 15, cargoCapacity: 8, health: 200, stepTicks: 10 } }, REFERENCE_FACTIONS.roman.dockyard as unknown as ReferenceSource),
+    defineFrom({ id: 'harbor', name: 'Landing dock', category: 'Misc', cost: cost(2, 4), worker: null, coastal: true, harbor: { capacity: 8 } }, REFERENCE_FACTIONS.roman.harbor as unknown as ReferenceSource),
+    defineFrom({ id: 'donkey-farm', name: 'Donkey farm', category: 'Food', cost: cost(6, 6), worker: 'donkey-breeder', inputs: { grain: 8, water: 8 }, donkeyBreed: { inputs: { grain: 1, water: 1 }, work: 120 } }, REFERENCE_FACTIONS.roman.donkey_farm as unknown as ReferenceSource),
+    defineFrom({ id: 'marketplace', name: 'Marketplace', category: 'Misc', cost: cost(1, 5), worker: null, door: [2, 1], marketplace: { capacity: 8 } }, REFERENCE_FACTIONS.roman.market_place as unknown as ReferenceSource),
   ],
   movement: { ticksPerStep: 8, slopeTicks: 1, maxClimb: 4, searchLimit: 40000, waitTicks: 6, retries: 4 },
   logistics: { carrierCapacity: 1, groundPileCapacity: 8, assignmentInterval: 4, assignmentsPerPass: 16 },
@@ -571,5 +607,15 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.catapult-hall.cost': M(sources.table, 'Roman Catapult Hall manual construction cost: 5 planks, 7 stone.', 'S3-062'),
     'buildings.catapult-hall.geometry': U('The reference remake omits siege halls; engineering 2x2 workshop geometry is used until observed.', 'S3-062'),
     'buildings.catapult-hall.siege': M(sources.military, 'Catapults are built from delivered goods, fire stone ammunition, cannot cross forests, stone fields or mountains, and destroy enemy buildings; exact build costs, health, damage and timings are engineering placeholders.', 'S3-062'),
+    'buildings.shipyard.cost': M(sources.table, 'Roman Shipyard manual construction cost: 3 planks, 5 stone.', 'S3-065'),
+    'buildings.shipyard.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/dockyard.xml (sha256 ${REFERENCE_FACTIONS.roman.dockyard.sha256})`, 'Coastal shipyard footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.shipyard.rules': M(`${MANUAL}/ec_trade/trade.htm`, 'Shipyards stand on coasts and construct ferries and cargo vessels from delivered planks and iron; exact quantities, capacities and timings are engineering placeholders.', 'S3-065'),
+    'buildings.harbor.cost': M(sources.table, 'Roman Landing Dock manual construction cost: 2 planks, 4 stone.', 'S3-068'),
+    'buildings.harbor.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/harbor.xml (sha256 ${REFERENCE_FACTIONS.roman.harbor.sha256})`, 'Landing dock footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.donkey-farm.cost': U('Donkey farm construction cost uses the pig farm manual cost placeholder until observed.', 'S3-067'),
+    'buildings.donkey-farm.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/donkey_farm.xml (sha256 ${REFERENCE_FACTIONS.roman.donkey_farm.sha256})`, 'Donkey farm footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.donkey-farm.recipe': M(`${MANUAL}/ec_trade/trade.htm#Goods Transport by Land`, 'Donkey farmers feed grain and water to breed physical transport donkeys that can cross outside borders; cycle timing is an engineering placeholder.', 'S3-067'),
+    'buildings.marketplace.cost': M(sources.table, 'Roman Marketplace manual construction cost: 1 plank, 5 stone.', 'S3-067'),
+    'buildings.marketplace.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/market_place.xml (sha256 ${REFERENCE_FACTIONS.roman.market_place.sha256})`, 'Marketplace footprint, door, piles and builder spots from the pinned reference remake.'),
   },
 })

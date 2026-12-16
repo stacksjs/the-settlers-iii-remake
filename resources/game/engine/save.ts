@@ -1,6 +1,6 @@
 import type { RulesProfile } from './rules'
 import type { Session } from './session'
-import type { Building, Command, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, SiegeEngine, Stack, State, WorldMemory } from './state'
+import type { Building, Command, DiplomaticStatus, Donkey, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, Ship, SiegeEngine, Stack, State, WorldMemory } from './state'
 import { canonical } from './hash'
 import { fullChecksum } from './digest'
 import { MAX_MAP_SIZE } from './map'
@@ -34,6 +34,12 @@ export interface EncodedState {
   eyes?: Eye[]
   /** Present once a siege engine exists. */
   siege?: SiegeEngine[]
+  /** Present once a ship exists. */
+  ships?: Ship[]
+  /** Present once a donkey exists. */
+  donkeys?: Donkey[]
+  /** Present once diplomatic relations are set. */
+  diplomacy?: Record<string, DiplomaticStatus>
 }
 export interface SaveEnvelope {
   format: typeof SAVE_FORMAT, version: number
@@ -126,6 +132,9 @@ function encodeEntities(state: State) {
     ...(state.projectiles ? { projectiles: state.projectiles } : {}),
     ...(state.eyes ? { eyes: state.eyes } : {}),
     ...(state.siege ? { siege: state.siege } : {}),
+    ...(state.ships ? { ships: state.ships } : {}),
+    ...(state.donkeys ? { donkeys: state.donkeys } : {}),
+    ...(state.diplomacy ? { diplomacy: state.diplomacy } : {}),
   }
 }
 
@@ -266,6 +275,13 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     check(isObject(b.workArea) && int(b.workArea.x, 0, width - 1) && int(b.workArea.y, 0, height - 1) && (b.shortage === null || str(b.shortage)), `building ${b.id} state is invalid`)
     check(int(b.worker, 0, e.nextId) && Array.isArray(b.workers) && b.workers.length <= 16 && b.workers.every(w => int(w, 1, e.nextId)), `building ${b.id} workers are invalid`)
     check((b.health === undefined || int(b.health, 1, 10_000)) && (b.siegeQueue === undefined || (!!rule.siege && int(b.siegeQueue, 1, 20))), `building ${b.id} siege or health state is invalid`)
+    check(b.shipQueue === undefined || (!!rule.shipyard && Array.isArray(b.shipQueue) && b.shipQueue.length <= 20 && b.shipQueue.every(k => k === 'ferry' || k === 'cargo')), `building ${b.id} ship queue is invalid`)
+    if (b.tradeRoute !== undefined) {
+      const tr = b.tradeRoute
+      check(!!rule.marketplace && isObject(tr) && tile(tr.target) && (tr.targetBuilding === undefined || int(tr.targetBuilding, 1, e.nextId)) && (tr.paused === undefined || typeof tr.paused === 'boolean'), `building ${b.id} trade route header is invalid`)
+      check(tr.waypoints === undefined || (Array.isArray(tr.waypoints) && tr.waypoints.length <= 8 && tr.waypoints.every(tile)), `building ${b.id} trade waypoints are invalid`)
+      check(Array.isArray(tr.orders) && tr.orders.length <= 32 && tr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `building ${b.id} trade orders are invalid`)
+    }
     for (const [dx, dy] of [...rule.footprint, rule.door]) check(int(b.x + dx, 0, width - 1) && int(b.y + dy, 0, height - 1), `building ${b.id} lies outside the map`)
     for (const [dx, dy] of rule.footprint) { const t = (b.y + dy) * width + b.x + dx; check(!covered.has(t), `buildings overlap at tile ${t}`); covered.add(t) }
   }
@@ -278,7 +294,8 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     check(['idle', 'walking', 'waiting', 'working', 'inside'].includes(s.action) && (s.next === -1 || tile(s.next)) && int(s.step, 0, 1e6) && int(s.stepTicks, 0, 1e6) && int(s.waited, 0, 1e6) && int(s.retries, 0, 1000), `settler ${s.id} motion is invalid`)
     check(Array.isArray(s.path) && s.path.length <= size && s.path.every(tile) && (s.cargo === null || good(s.cargo)) && (s.diagnostic === null || str(s.diagnostic)), `settler ${s.id} path or cargo is invalid`)
     check((s.workplace === 0 || buildingIds.has(s.workplace)) && (s.inside === 0 || buildingIds.has(s.inside)), `settler ${s.id} workplace is invalid`)
-    check((s.action === 'walking') === (s.next !== -1) && typeof s.holding === 'boolean' && !(s.holding && (s.inside || s.action === 'walking')), `settler ${s.id} walking state is inconsistent`)
+    check((s.action === 'walking') === (s.next !== -1) && typeof s.holding === 'boolean' && !(s.holding && (s.inside || s.aboard || s.action === 'walking')), `settler ${s.id} walking state is inconsistent`)
+    check(s.aboard === undefined || int(s.aboard, 1, e.nextId), `settler ${s.id} embarked ship id is invalid`)
     if (s.program !== null) validateProgram(s.program, size, e.nextId, `settler ${s.id}`)
     if (s.soldier !== undefined) {
       const rule = rules.professions.find(p => p.id === s.profession)?.soldier, x = s.soldier
@@ -354,6 +371,44 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       check(int(eng.order, -1, size - 1) && (eng.attack === 0 || buildingIds.has(eng.attack)) && (eng.resupply === undefined || typeof eng.resupply === 'boolean') && (eng.outOfAmmoReported === undefined || typeof eng.outOfAmmoReported === 'boolean'), `siege ${eng.id} orders are invalid`)
     }
   }
+  let ships: Ship[] | undefined
+  if (e.ships !== undefined) {
+    ships = list<Ship>(e.ships, 10_000, 'ship')
+    for (const sh of ships) {
+      check(isObject(sh), 'ship is malformed')
+      id(sh.id, 'ship')
+      check(owner(sh.owner) && (sh.kind === 'ferry' || sh.kind === 'cargo') && int(sh.x, 0, width - 1) && int(sh.y, 0, height - 1) && int(sh.dir, 0, 5) && int(sh.health, 1, 10_000), `ship ${sh.id} header is invalid`)
+      check((sh.next === -1 || tile(sh.next)) && Array.isArray(sh.path) && sh.path.length <= size && sh.path.every(tile) && int(sh.step, 0, 1e6) && int(sh.stepTicks, 0, 1e6) && int(sh.order, -1, size - 1), `ship ${sh.id} motion is invalid`)
+      check(Array.isArray(sh.passengers) && sh.passengers.length <= 64 && sh.passengers.every(sid => settlerIds.has(sid)), `ship ${sh.id} passengers are invalid`)
+      check(Array.isArray(sh.cargo) && sh.cargo.length <= 64 && sh.cargo.every(c => isObject(c) && good(c.good) && owner(c.owner)), `ship ${sh.id} cargo is invalid`)
+      if (sh.route !== undefined) {
+        const sr = sh.route
+        check(isObject(sr) && buildingIds.has(sr.fromHarbor) && int(sr.toHarbor, 1, e.nextId) && ['load', 'to-dest', 'unload', 'to-origin'].includes(sr.leg) && Array.isArray(sr.orders) && sr.orders.length <= 32 && sr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `ship ${sh.id} route is invalid`)
+      }
+    }
+  }
+  let donkeys: Donkey[] | undefined
+  if (e.donkeys !== undefined) {
+    donkeys = list<Donkey>(e.donkeys, 10_000, 'donkey')
+    for (const d of donkeys) {
+      check(isObject(d), 'donkey is malformed')
+      id(d.id, 'donkey')
+      check(owner(d.owner) && int(d.x, 0, width - 1) && int(d.y, 0, height - 1) && int(d.dir, 0, 5) && int(d.health, 1, 10_000), `donkey ${d.id} header is invalid`)
+      check((d.next === -1 || tile(d.next)) && Array.isArray(d.path) && d.path.length <= size && d.path.every(tile) && int(d.step, 0, 1e6) && int(d.stepTicks, 0, 1e6), `donkey ${d.id} motion is invalid`)
+      check((d.cargo === null || good(d.cargo)) && (d.cargoOwner === undefined || owner(d.cargoOwner)) && (d.marketplace === 0 || buildingIds.has(d.marketplace)) && ['idle', 'to-load', 'to-dest', 'to-home'].includes(d.leg) && (d.waypointIndex === undefined || int(d.waypointIndex, 0, 16)), `donkey ${d.id} trade state is invalid`)
+    }
+  }
+  let diplomacy: Record<string, DiplomaticStatus> | undefined
+  if (e.diplomacy !== undefined) {
+    check(isObject(e.diplomacy), 'diplomacy is malformed')
+    const entries = Object.entries(e.diplomacy)
+    check(entries.length <= 400, 'diplomacy has too many entries')
+    for (const [k, v] of entries) {
+      const m = /^(\d+):(\d+)$/.exec(k)
+      check(!!m && owner(Number(m[1])) && owner(Number(m[2])) && Number(m[1]) < Number(m[2]) && (v === 'war' || v === 'peace' || v === 'ally'), `diplomacy entry ${k} is invalid`)
+    }
+    diplomacy = structuredClone(e.diplomacy) as Record<string, DiplomaticStatus>
+  }
   let mission: MissionState | null = null
   if (e.mission !== null) {
     check(isObject(e.mission), 'mission is malformed')
@@ -371,6 +426,9 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     ...(projectiles ? { projectiles: structuredClone(projectiles) } : {}),
     ...(eyes ? { eyes: structuredClone(eyes) } : {}),
     ...(siege ? { siege: structuredClone(siege) } : {}),
+    ...(ships ? { ships: structuredClone(ships) } : {}),
+    ...(donkeys ? { donkeys: structuredClone(donkeys) } : {}),
+    ...(diplomacy ? { diplomacy } : {}),
     schema: 1, tick: e.tick, random: [...e.random] as State['random'], nextId: e.nextId, navigation: e.navigation, map, players: decodedPlayers,
     settlers: new Map(settlers.map(s => [s.id, structuredClone(s)])), buildings: new Map(buildings.map(b => [b.id, structuredClone(b)])), stacks: new Map(stacks.map(s => [s.id, structuredClone(s)])), jobs: new Map(jobs.map(j => [j.id, structuredClone(j)])),
     claims: new Map(claims), growth: structuredClone(growth), cooldowns: new Map(cooldowns), ledger: structuredClone(e.ledger) as Record<number, Ledger>, events: structuredClone(events), results: structuredClone(results), pending: structuredClone(pending),

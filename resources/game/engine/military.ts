@@ -4,6 +4,7 @@ import type { Building, Job, Projectile, Settler } from './state'
 import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, vacate } from './context'
 import type { Direction, Point } from './geometry'
 import { DIRECTIONS, distance, neighbours } from './geometry'
+import { hostile } from './diplomacy'
 import { cancelJob, cancelJobsFor, dropCargo, moveStackGoodsToGround, slot } from './logistics'
 import { changeProfession, effects, finishers, freeTileNear, start } from './settlers'
 import { templeLost } from './religion'
@@ -188,7 +189,7 @@ function enemiesNear(ctx: Context, s: Settler, from: { x: number, y: number }, r
   for (const other of ctx.state.settlers.values()) {
     // Soldiers fight soldiers, and pursue thieves whose disguise they have seen through.
     const foe = !!other.soldier || !!other.thief?.uncovered.includes(s.owner)
-    if (other.owner === s.owner || !foe || other.inside || distance(from, other) > radius) continue
+    if (!hostile(ctx.state, s.owner, other.owner) || !foe || other.inside || other.aboard || distance(from, other) > radius) continue
     // Soldiers fight only what their player can see.
     if (player.visible[tileOf(ctx, other)] === 1) found.push(other)
   }
@@ -316,7 +317,7 @@ function act(ctx: Context, s: Settler): void {
   if (soldier.order >= 0 && !s.program) start(ctx, s, 'march', soldier.order, [{ op: 'go', tile: soldier.order, adjacent: !passable(ctx, soldier.order) }])
 }
 
-const attackable = (ctx: Context, b: Building | undefined, owner: number): b is Building => !!b && b.owner !== owner && b.phase === 'active' && !!ruleOf(ctx, b).garrison
+const attackable = (ctx: Context, b: Building | undefined, owner: number): b is Building => !!b && hostile(ctx.state, owner, b.owner) && b.phase === 'active' && !!ruleOf(ctx, b).garrison
 
 /** At an enemy military building: its soldiers come out one at a time to fight; with none left inside, it is taken. */
 function assault(ctx: Context, s: Settler): void {

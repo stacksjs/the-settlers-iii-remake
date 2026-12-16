@@ -1,0 +1,304 @@
+import type { Context } from './context'
+import type { Building, Donkey, TradeRoute } from './state'
+import { doorOf, emit, ledger, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
+import { directionBetween, distance, inside } from './geometry'
+import { hostile } from './diplomacy'
+import { dropToGround, slot } from './logistics'
+import { route } from './routing'
+import { freeTileNear } from './settlers'
+
+function transferGoods(ctx: Context, from: number, to: number, good: string, amount: number): void {
+  if (from === to || amount <= 0) return
+  const lost = ledger(ctx, from).lost ??= {}, gained = ledger(ctx, to).gained ??= {}
+  lost[good] = (lost[good] ?? 0) + amount
+  gained[good] = (gained[good] ?? 0) + amount
+}
+
+/** Configures a marketplace's single overland trade route (manual: one route per marketplace). */
+export function orderTradeRoute(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  const b = ctx.state.buildings.get(value.building as number)
+  if (!b || b.owner !== player) return 'That building is not yours.'
+  const rule = ruleOf(ctx, b)
+  if (!rule.marketplace) return 'This building is not a marketplace.'
+  if (b.phase !== 'active') return 'Wait until the marketplace is completed.'
+  if (value.cancel === true) { delete b.tradeRoute; return null }
+  if (typeof value.paused === 'boolean' && b.tradeRoute && value.orders === undefined) { b.tradeRoute.paused = value.paused; return null }
+
+  let target: number
+  let targetBuilding: number | undefined
+  if (value.targetBuilding !== undefined) {
+    const dest = ctx.state.buildings.get(value.targetBuilding as number)
+    if (!dest || dest.phase !== 'active' || !ruleOf(ctx, dest).marketplace || dest.id === b.id) return 'Choose another active marketplace.'
+    const destPlayer = ctx.state.players.find(p => p.id === dest.owner)!
+    if (dest.owner !== player && destPlayer.controller !== 'human') return 'Trading with a computer opponent is not possible.'
+    if (dest.owner !== player && hostile(ctx.state, player, dest.owner)) return 'You are at war with that player.'
+    target = doorOf(ctx, dest)
+    targetBuilding = dest.id
+  }
+  else {
+    const { x, y } = value
+    if (!Number.isInteger(x) || !Number.isInteger(y) || !inside(ctx.state.map, x as number, y as number)) return 'Choose a target tile on the map.'
+    target = tileOf(ctx, { x: x as number, y: y as number })
+  }
+
+  let waypoints: number[] | undefined
+  if (value.waypoints !== undefined) {
+    if (!Array.isArray(value.waypoints) || value.waypoints.length > 8) return 'Provide up to 8 waypoints.'
+    waypoints = []
+    for (const wp of value.waypoints) {
+      if (!wp || typeof wp !== 'object') return 'Malformed waypoint.'
+      const { x, y } = wp as { x?: unknown, y?: unknown }
+      if (!Number.isInteger(x) || !Number.isInteger(y) || !inside(ctx.state.map, x as number, y as number)) return 'Waypoint is outside the map.'
+      waypoints.push(tileOf(ctx, { x: x as number, y: y as number }))
+    }
+  }
+
+  const rawOrders = value.orders
+  if (!Array.isArray(rawOrders) || !rawOrders.length || rawOrders.length > 32) return 'Provide at least one trade order.'
+  const orders: { good: string, remaining: number }[] = []
+  for (const item of rawOrders) {
+    if (!item || typeof item !== 'object') return 'Malformed trade order.'
+    const good = (item as { good?: unknown }).good
+    const amount = (item as { amount?: unknown }).amount
+    if (typeof good !== 'string' || !ctx.rules.goods.includes(good)) return `Unknown trade good ${String(good)}.`
+    if (!Number.isInteger(amount) || ((amount as number) < 1 && amount !== -1) || (amount as number) > 10_000) return 'Order quantity must be positive or -1 for recurring.'
+    orders.push({ good, remaining: amount as number })
+  }
+
+  const nextRoute: TradeRoute = { target, orders, ...(targetBuilding ? { targetBuilding } : {}), ...(waypoints?.length ? { waypoints } : {}) }
+  b.tradeRoute = nextRoute
+  return null
+}
+
+/** Kills or cancels a donkey cleanly, dropping any carried physical good onto the ground with preserved ownership. */
+export function removeDonkey(ctx: Context, donkey: Donkey, reason = 'donkey lost'): void {
+  const list = ctx.state.donkeys
+  if (!list) return
+  const idx = list.findIndex(d => d.id === donkey.id)
+  if (idx < 0) return
+  list.splice(idx, 1)
+  if (donkey.cargo) {
+    const owner = donkey.cargoOwner ?? donkey.owner
+    const left = dropToGround(ctx, owner, tileOf(ctx, donkey), donkey.cargo, 1)
+    if (left > 0) record(ctx, owner, 'destroyed', donkey.cargo, left)
+  }
+  emit(ctx, { player: donkey.owner, type: 'donkey-lost', text: `A transport donkey was lost (${reason})`, entity: donkey.id, tile: tileOf(ctx, donkey) })
+}
+
+export function orderCancelDonkey(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  const d = ctx.state.donkeys?.find(x => x.id === value.donkey)
+  if (!d || d.owner !== player) return 'Choose one of your donkeys.'
+  removeDonkey(ctx, d, 'dismissed')
+  return null
+}
+
+/** Breeds physical donkeys at active donkey farms from delivered grain and water. */
+function tickDonkeyFarms(ctx: Context): void {
+  for (const b of [...ctx.state.buildings.values()].sort((a, c) => a.id - c.id)) {
+    const breed = ruleOf(ctx, b).donkeyBreed
+    if (!breed || b.phase !== 'active' || b.suspended) continue
+    if (b.worker && ctx.state.settlers.get(b.worker)?.inside !== b.id) continue
+    const ownDonkeys = (ctx.state.donkeys ?? []).filter(d => d.owner === b.owner).length
+    if (ownDonkeys >= 50) { b.shortage = 'output-full'; continue }
+    if (b.cycle > 0) {
+      if (--b.cycle === 0) {
+        const spot = freeTileNear(ctx, doorOf(ctx, b), b.owner)
+        if (spot === null) { b.cycle = 20; b.shortage = 'no-space'; continue }
+        const p = pointAt(ctx, spot)
+        const donkey: Donkey = {
+          id: nextId(ctx), owner: b.owner, x: p.x, y: p.y, dir: 3, health: 80,
+          next: -1, path: [], step: 0, stepTicks: 0, cargo: null, marketplace: 0, leg: 'idle',
+        }
+        ;(ctx.state.donkeys ??= []).push(donkey)
+        b.shortage = null
+        emit(ctx, { player: b.owner, type: 'donkey-bred', text: 'A transport donkey was bred at the donkey farm', tile: spot, entity: donkey.id })
+      }
+      continue
+    }
+    const ready = Object.entries(breed.inputs).every(([g, n]) => slot(ctx, b, 'input', g, ruleOf(ctx, b).inputs[g]!).amount >= n)
+    if (!ready) { b.shortage = 'inputs'; continue }
+    for (const [g, n] of Object.entries(breed.inputs)) {
+      slot(ctx, b, 'input', g, ruleOf(ctx, b).inputs[g]!).amount -= n
+      record(ctx, b.owner, 'consumed', g, n)
+    }
+    b.cycle = breed.work
+    b.shortage = null
+  }
+}
+
+function moveDonkey(ctx: Context, d: Donkey): void {
+  if (d.next >= 0) {
+    if (++d.step < d.stepTicks) return
+    const p = pointAt(ctx, d.next)
+    d.x = p.x; d.y = p.y; d.next = -1; d.step = 0; d.stepTicks = 0
+  }
+  if (!d.path.length) return
+  const from = tileOf(ctx, d), next = d.path[0]!
+  // Donkeys walk across open land outside borders (territory: 0).
+  const check = route(ctx, from, next, { territory: 0, limit: 16 })
+  if (!check.ok || check.path[0] !== next) { d.path = []; return }
+  d.path.shift()
+  d.next = next; d.step = 0
+  d.stepTicks = Math.max(4, ctx.rules.movement.ticksPerStep - 1)
+  d.dir = directionBetween(pointAt(ctx, from), pointAt(ctx, next)) ?? d.dir
+}
+
+function findMarketplaceFor(ctx: Context, owner: number): Building | undefined {
+  return [...ctx.state.buildings.values()]
+    .filter(b => b.owner === owner && b.phase === 'active' && !b.suspended && !!b.tradeRoute && !b.tradeRoute.paused && b.tradeRoute.orders.some(o => o.remaining === -1 || o.remaining > 0))
+    .sort((a, b) => a.order - b.order || a.id - b.id)[0]
+}
+
+function destinationOwner(ctx: Context, market: Building, r: TradeRoute): number {
+  if (r.targetBuilding) {
+    const dest = ctx.state.buildings.get(r.targetBuilding)
+    if (dest && dest.phase === 'active') return dest.owner
+  }
+  return ctx.state.map.owner[r.target] || market.owner
+}
+
+/** The overland trade pass for one tick: breed donkeys and run marketplace caravans with recovery. */
+export function tickTrade(ctx: Context): void {
+  tickDonkeyFarms(ctx)
+  const list = ctx.state.donkeys
+  if (!list?.length) return
+  for (const d of [...list].sort((a, c) => a.id - c.id)) {
+    moveDonkey(ctx, d)
+    if (d.next >= 0) continue
+
+    const market = d.marketplace ? ctx.state.buildings.get(d.marketplace) : undefined
+    if (!market || market.owner !== d.owner || market.phase !== 'active') {
+      // Home marketplace demolished or captured: drop carried cargo safely with preserved owner.
+      if (d.cargo) {
+        const owner = d.cargoOwner ?? d.owner
+        const left = dropToGround(ctx, owner, tileOf(ctx, d), d.cargo, 1)
+        if (left === 0) { d.cargo = null; delete d.cargoOwner }
+      }
+      d.marketplace = 0; d.leg = 'idle'; d.path = []; delete d.waypointIndex
+      const replacement = findMarketplaceFor(ctx, d.owner)
+      if (replacement) { d.marketplace = replacement.id; d.leg = 'to-load' }
+      continue
+    }
+
+    const r = market.tradeRoute
+    if (!r || r.paused) {
+      if (d.cargo && d.leg !== 'to-home') { d.leg = 'to-home'; d.path = []; delete d.waypointIndex }
+      if (!d.cargo) { d.leg = 'idle'; d.path = []; continue }
+    }
+
+    if (d.leg === 'idle') {
+      if (r && !r.paused && r.orders.some(o => o.remaining === -1 || o.remaining > 0)) d.leg = 'to-load'
+      continue
+    }
+
+    if (d.leg === 'to-load') {
+      const door = doorOf(ctx, market)
+      if (distance(d, pointAt(ctx, door)) > 3) {
+        if (!d.path.length) {
+          const found = route(ctx, tileOf(ctx, d), door, { territory: 0, adjacent: true, limit: 12_000 })
+          if (found.ok) d.path = found.path
+          else { d.leg = 'idle'; emit(ctx, { player: d.owner, type: 'trade-blocked', text: 'Donkey could not reach its marketplace', entity: d.id }) }
+        }
+        continue
+      }
+      // Pick up highest-priority open order from available stacks near marketplace.
+      if (!r || r.paused) { d.leg = 'idle'; continue }
+      let loaded = false
+      for (const order of r.orders) {
+        if (order.remaining === 0) continue
+        const stack = [...ctx.state.stacks.values()]
+          .filter(st => st.owner === d.owner && st.good === order.good && st.role !== 'input' && st.role !== 'construction' && st.amount - st.reservedOut > 0 && distance(pointAt(ctx, st.tile), market) <= 14)
+          .sort((a, b) => distance(pointAt(ctx, a.tile), market) - distance(pointAt(ctx, b.tile), market) || a.id - b.id)[0]
+        if (!stack) continue
+        stack.amount -= 1
+        prune(ctx, stack)
+        d.cargo = order.good
+        d.cargoOwner = d.owner
+        if (order.remaining > 0) order.remaining -= 1
+        d.leg = 'to-dest'
+        d.waypointIndex = 0
+        d.path = []
+        loaded = true
+        break
+      }
+      if (!loaded) d.leg = 'idle'
+      continue
+    }
+
+    if (d.leg === 'to-dest') {
+      // Check if human target became hostile or vanished mid-trip!
+      if (!r || r.paused || (r.targetBuilding && (!ctx.state.buildings.has(r.targetBuilding) || hostile(ctx.state, d.owner, ctx.state.buildings.get(r.targetBuilding)!.owner)))) {
+        d.leg = 'to-home'; d.path = []; delete d.waypointIndex
+        continue
+      }
+      const waypoints = r.waypoints ?? []
+      const wpIdx = d.waypointIndex ?? 0
+      const goal = wpIdx < waypoints.length ? waypoints[wpIdx]! : r.target
+      if (distance(d, pointAt(ctx, goal)) <= 1) {
+        if (wpIdx < waypoints.length) { d.waypointIndex = wpIdx + 1; d.path = []; continue }
+        // Unload at destination!
+        const recipient = destinationOwner(ctx, market, r)
+        if (recipient !== d.owner && hostile(ctx.state, d.owner, recipient)) {
+          // Land was captured by an enemy while in transit — return cargo safely home!
+          d.leg = 'to-home'; d.path = []; delete d.waypointIndex
+          emit(ctx, { player: d.owner, type: 'trade-interrupted', text: 'Destination land became hostile; donkey returning with cargo', entity: d.id })
+          continue
+        }
+        if (d.cargo) {
+          const cargoOwner = d.cargoOwner ?? d.owner
+          const left = dropToGround(ctx, recipient, r.target, d.cargo, 1)
+          if (left === 0) {
+            transferGoods(ctx, cargoOwner, recipient, d.cargo, 1)
+            d.cargo = null
+            delete d.cargoOwner
+          }
+        }
+        d.leg = 'to-home'; d.path = []; delete d.waypointIndex
+        continue
+      }
+      if (!d.path.length) {
+        const found = route(ctx, tileOf(ctx, d), goal, { territory: 0, adjacent: true, limit: 15_000 })
+        if (found.ok) d.path = found.path
+        else if (wpIdx < waypoints.length) {
+          // Blocked waypoint: skip blocked waypoint and attempt direct route to target, or return safely home!
+          const fallback = route(ctx, tileOf(ctx, d), r.target, { territory: 0, adjacent: true, limit: 15_000 })
+          if (fallback.ok) { d.waypointIndex = waypoints.length; d.path = fallback.path }
+          else { d.leg = 'to-home'; delete d.waypointIndex; emit(ctx, { player: d.owner, type: 'trade-blocked', text: 'Trade route blocked; donkey returning home with cargo', entity: d.id }) }
+        }
+        else {
+          d.leg = 'to-home'; delete d.waypointIndex
+          emit(ctx, { player: d.owner, type: 'trade-blocked', text: 'Trade destination blocked; donkey returning home with cargo', entity: d.id })
+        }
+      }
+      continue
+    }
+
+    if (d.leg === 'to-home') {
+      const door = doorOf(ctx, market)
+      if (distance(d, pointAt(ctx, door)) <= 2) {
+        // Return any carried goods safely to owner at home marketplace.
+        if (d.cargo) {
+          const owner = d.cargoOwner ?? d.owner
+          const left = dropToGround(ctx, owner, door, d.cargo, 1)
+          if (left === 0) { d.cargo = null; delete d.cargoOwner }
+        }
+        d.leg = r && !r.paused && r.orders.some(o => o.remaining === -1 || o.remaining > 0) ? 'to-load' : 'idle'
+        d.path = []
+        continue
+      }
+      if (!d.path.length) {
+        const found = route(ctx, tileOf(ctx, d), door, { territory: 0, adjacent: true, limit: 15_000 })
+        if (found.ok) d.path = found.path
+        else {
+          // Stranded far from home: drop cargo safely at current tile with owner preserved.
+          if (d.cargo) {
+            const owner = d.cargoOwner ?? d.owner
+            const left = dropToGround(ctx, owner, tileOf(ctx, d), d.cargo, 1)
+            if (left === 0) { d.cargo = null; delete d.cargoOwner }
+          }
+          d.leg = 'idle'
+        }
+      }
+    }
+  }
+}

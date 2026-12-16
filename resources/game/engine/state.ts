@@ -102,6 +102,36 @@ export interface SiegeEngine {
   next: number, path: number[], step: number, stepTicks: number
   order: number, attack: number, resupply?: boolean, outOfAmmoReported?: boolean
 }
+/** Diplomatic standing between two players. Absent entries default to 'war'. */
+export type DiplomaticStatus = 'war' | 'peace' | 'ally'
+/** A vessel built at a shipyard: ferries transport settlers; cargo ships haul physical goods between harbors. */
+export interface Ship {
+  id: number, owner: number, kind: 'ferry' | 'cargo'
+  x: number, y: number, dir: Direction, health: number
+  next: number, path: number[], step: number, stepTicks: number
+  order: number
+  /** Settler ids physically embarked aboard a ferry. */
+  passengers: number[]
+  /** Goods physically carried aboard a cargo ship. */
+  cargo: { good: string, owner: number }[]
+  /** Assigned sea cargo route between two harbors. */
+  route?: { fromHarbor: number, toHarbor: number, orders: { good: string, remaining: number }[], leg: 'load' | 'to-dest' | 'unload' | 'to-origin' }
+}
+/** A bred transport animal carrying physical goods along overland marketplace routes, including outside borders. */
+export interface Donkey {
+  id: number, owner: number, x: number, y: number, dir: Direction, health: number
+  next: number, path: number[], step: number, stepTicks: number
+  cargo: string | null, cargoOwner?: number
+  marketplace: number, leg: 'idle' | 'to-load' | 'to-dest' | 'to-home', waypointIndex?: number
+}
+/** One overland trade route managed by a marketplace (manual: one route per marketplace). */
+export interface TradeRoute {
+  target: number
+  targetBuilding?: number
+  waypoints?: number[]
+  orders: { good: string, remaining: number }[]
+  paused?: boolean
+}
 export interface Settler {
   id: number, owner: number, profession: string, tool: string | null
   x: number, y: number, dir: Direction
@@ -121,6 +151,8 @@ export interface Settler {
   effects?: Effect[]
   /** A priest's ordered intervention and its target tile. */
   cast?: { spell: string, tile: number }
+  /** Ship id while embarked aboard a ferry. */
+  aboard?: number
 }
 
 export type StackRole = 'ground' | 'input' | 'output' | 'construction' | 'storage'
@@ -145,6 +177,10 @@ export interface Building {
   health?: number
   /** Queued siege engines waiting to be constructed at a siege hall. */
   siegeQueue?: number
+  /** Queued vessels waiting to be constructed at a shipyard. */
+  shipQueue?: ('ferry' | 'cargo')[]
+  /** Active overland trade route configured on a marketplace. */
+  tradeRoute?: TradeRoute
 }
 
 export type Job =
@@ -194,6 +230,12 @@ export interface State {
   eyes?: Eye[]
   /** Active siege engines on the map. Absent until the first siege engine is constructed. */
   siege?: SiegeEngine[]
+  /** Active ships on water. Absent until the first ship is constructed. */
+  ships?: Ship[]
+  /** Active transport donkeys. Absent until the first donkey is bred. */
+  donkeys?: Donkey[]
+  /** Diplomatic relations keyed by "minId:maxId". Absent pairs default to 'war'. */
+  diplomacy?: Record<string, DiplomaticStatus>
   /** Increments whenever static traversal changes, so cached paths can be revalidated. */
   navigation: number
 }

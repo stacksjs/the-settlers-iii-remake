@@ -27,8 +27,15 @@ const reference = REFERENCE_FACTIONS as unknown as Record<Race, Record<string, R
 const manual = MANUAL_CONSTRUCTION as unknown as { common: Record<string, Record<Race, Cost>>, specific: Record<Race, Record<string, Cost>> }
 const doorstep = (good: string): Goods => ({ [good]: 8 })
 
+const EXTRA_FILES: Record<string, string> = { shipyard: 'dockyard', harbor: 'harbor', 'donkey-farm': 'donkey_farm', marketplace: 'market_place' }
+const DONKEY_COSTS: Record<Race, Cost> = { roman: [6, 6], egyptian: [3, 9], asian: [9, 3], amazon: [7, 2] }
+
 /** Wood (planks) and stone the manual prices the civilization's building at, from the reference file that names it. */
 export function manualCost(race: Race, file: string): Goods {
+  if (file === 'donkey_farm') {
+    const cost = DONKEY_COSTS[race]
+    return Object.fromEntries(Object.entries({ plank: cost[0], stone: cost[1] }).filter(([, n]) => n > 0))
+  }
   const common = COMMON[file], name = common ?? SPECIFIC[race][file]
   const cost = name ? (common ? manual.common[name]?.[race] : manual.specific[race][name]) : undefined
   if (!cost) throw new RangeError(`The manual has no ${race} price for ${file}`)
@@ -48,7 +55,7 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
   rename: Record<string, string>, evidence: Record<string, Evidence>, dropEvidence: RegExp
 }): RulesProfile {
   const files = reference[race]
-  const romanFile = (id: string): string | undefined => (REFERENCE_GEOMETRY as Record<string, { file: string }>)[id]?.file
+  const romanFile = (id: string): string | undefined => EXTRA_FILES[id] ?? (REFERENCE_GEOMETRY as Record<string, { file: string }>)[id]?.file
   const buildings: BuildingRule[] = []
   let doorOverride = false
   for (const roman of ROMAN_ENGINEERING.buildings) {
@@ -60,21 +67,20 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
     const { footprint: _f, protected: _p, door: _d, piles: _i, builders: _b, groundBorder: _g, ground: _r, footprintGround: _o, cost: _c, ...spec } = roman
     const built = { ...defineFrom({ ...spec, name: options.rename[roman.id] ?? roman.name, cost: manualCost(race, file) } as never, source, options.goods),
       ...(roman.id === 'small-temple' ? { inputs: doorstep(options.offering) } : {}) } as BuildingRule
-    // Some reference temples put the door inside the footprint, where it only marks the offering bowl. As for the Roman small temple, the engine uses a tile at the offering bowl as the entrance.
-    if (roman.id === 'small-temple' && built.footprint.some(([x, y]) => x === built.door[0] && y === built.door[1])) {
-      const bowl = built.piles.find(pile => pile.role === 'input')
-      if (!bowl) throw new RangeError(`${race} temple has neither a usable door nor an offering pile`)
-      // The nearest tile that borders the footprint, to the bowl; ties go to the lower coordinates so the result is stable.
-      const cells = new Set(built.footprint.map(([x, y]) => `${x},${y}`))
+    // Snap non-adjacent reference doors (such as small-temple bowls or outer marketplace markers) to the nearest tile bordering the footprint.
+    const cells = new Set(built.footprint.map(([x, y]) => `${x},${y}`))
+    const doorTouches = !cells.has(`${built.door[0]},${built.door[1]}`) && built.footprint.some(([fx, fy]) => DIRECTIONS.some(([dx, dy]) => fx + dx === built.door[0] && fy + dy === built.door[1]))
+    if (!doorTouches) {
+      const anchor = built.piles.find(pile => pile.role === 'input')?.at ?? built.door
       const borders = (x: number, y: number): boolean => !cells.has(`${x},${y}`) && built.footprint.some(([fx, fy]) => DIRECTIONS.some(([dx, dy]) => fx + dx === x && fy + dy === y))
       const candidates: [number, number, number][] = []
       for (const [fx, fy] of built.footprint) for (const [dx, dy] of DIRECTIONS) {
         const x = fx + dx, y = fy + dy
-        if (borders(x, y)) candidates.push([x, y, Math.abs(x - bowl.at[0]) + Math.abs(y - bowl.at[1])])
+        if (borders(x, y)) candidates.push([x, y, Math.abs(x - anchor[0]) + Math.abs(y - anchor[1])])
       }
       candidates.sort((a, b) => a[2] - b[2] || a[0] - b[0] || a[1] - b[1])
       built.door = [candidates[0]![0], candidates[0]![1]]
-      doorOverride = true
+      if (roman.id === 'small-temple') doorOverride = true
     }
     buildings.push(built)
   }
@@ -119,9 +125,9 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
   } as RulesProfile)
 }
 
-export const EGYPTIAN_VERSION = '0.4.0'
-export const ASIAN_VERSION = '0.4.0'
-export const AMAZON_VERSION = '0.4.0'
+export const EGYPTIAN_VERSION = '0.5.0'
+export const ASIAN_VERSION = '0.5.0'
+export const AMAZON_VERSION = '0.5.0'
 
 const at = (race: Race, file: string): string => `https://github.com/paulwedeck/settlers-remake/blob/${REVISION}/jsettlers.common/src/main/resources/jsettlers/common/buildings/${race}/${file}.xml`
 const E = (source: string, note: string): Evidence => ({ class: 'E', source, note })

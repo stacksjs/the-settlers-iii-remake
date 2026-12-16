@@ -18,18 +18,22 @@ import roman0170 from './profiles/roman-engineering-0.17.0.json'
 import roman0180 from './profiles/roman-engineering-0.18.0.json'
 import roman0190 from './profiles/roman-engineering-0.19.0.json'
 import roman0200 from './profiles/roman-engineering-0.20.0.json'
+import roman0210 from './profiles/roman-engineering-0.21.0.json'
 import amazon010 from './profiles/amazon-engineering-0.1.0.json'
 import amazon020 from './profiles/amazon-engineering-0.2.0.json'
 import amazon030 from './profiles/amazon-engineering-0.3.0.json'
 import amazon040 from './profiles/amazon-engineering-0.4.0.json'
+import amazon050 from './profiles/amazon-engineering-0.5.0.json'
 import asian010 from './profiles/asian-engineering-0.1.0.json'
 import asian020 from './profiles/asian-engineering-0.2.0.json'
 import asian030 from './profiles/asian-engineering-0.3.0.json'
 import asian040 from './profiles/asian-engineering-0.4.0.json'
+import asian050 from './profiles/asian-engineering-0.5.0.json'
 import egyptian010 from './profiles/egyptian-engineering-0.1.0.json'
 import egyptian020 from './profiles/egyptian-engineering-0.2.0.json'
 import egyptian030 from './profiles/egyptian-engineering-0.3.0.json'
 import egyptian040 from './profiles/egyptian-engineering-0.4.0.json'
+import egyptian050 from './profiles/egyptian-engineering-0.5.0.json'
 import { ROMAN_ENGINEERING, rulesIdentity, validateRules } from './rules'
 
 /**
@@ -37,14 +41,14 @@ import { ROMAN_ENGINEERING, rulesIdentity, validateRules } from './rules'
  * they were made with; earlier published profiles stay here, frozen as data, so
  * those games keep their rules instead of being refused or reinterpreted.
  */
-export const PUBLISHED_RULES: readonly RulesProfile[] = [validateRules(roman020 as unknown as RulesProfile), validateRules(roman030 as unknown as RulesProfile), validateRules(roman040 as unknown as RulesProfile), validateRules(roman050 as unknown as RulesProfile), validateRules(roman060 as unknown as RulesProfile), validateRules(roman070 as unknown as RulesProfile), validateRules(roman080 as unknown as RulesProfile), validateRules(roman090 as unknown as RulesProfile), validateRules(roman0100 as unknown as RulesProfile), validateRules(roman0110 as unknown as RulesProfile), validateRules(roman0120 as unknown as RulesProfile), validateRules(roman0130 as unknown as RulesProfile), validateRules(roman0140 as unknown as RulesProfile), validateRules(roman0150 as unknown as RulesProfile), validateRules(roman0160 as unknown as RulesProfile), validateRules(roman0170 as unknown as RulesProfile), validateRules(roman0180 as unknown as RulesProfile), validateRules(roman0190 as unknown as RulesProfile), validateRules(roman0200 as unknown as RulesProfile), ROMAN_ENGINEERING, validateRules(egyptian010 as unknown as RulesProfile), validateRules(egyptian020 as unknown as RulesProfile), validateRules(egyptian030 as unknown as RulesProfile), validateRules(egyptian040 as unknown as RulesProfile), validateRules(asian010 as unknown as RulesProfile), validateRules(asian020 as unknown as RulesProfile), validateRules(asian030 as unknown as RulesProfile), validateRules(asian040 as unknown as RulesProfile), validateRules(amazon010 as unknown as RulesProfile), validateRules(amazon020 as unknown as RulesProfile), validateRules(amazon030 as unknown as RulesProfile), validateRules(amazon040 as unknown as RulesProfile)]
+export const PUBLISHED_RULES: readonly RulesProfile[] = [validateRules(roman020 as unknown as RulesProfile), validateRules(roman030 as unknown as RulesProfile), validateRules(roman040 as unknown as RulesProfile), validateRules(roman050 as unknown as RulesProfile), validateRules(roman060 as unknown as RulesProfile), validateRules(roman070 as unknown as RulesProfile), validateRules(roman080 as unknown as RulesProfile), validateRules(roman090 as unknown as RulesProfile), validateRules(roman0100 as unknown as RulesProfile), validateRules(roman0110 as unknown as RulesProfile), validateRules(roman0120 as unknown as RulesProfile), validateRules(roman0130 as unknown as RulesProfile), validateRules(roman0140 as unknown as RulesProfile), validateRules(roman0150 as unknown as RulesProfile), validateRules(roman0160 as unknown as RulesProfile), validateRules(roman0170 as unknown as RulesProfile), validateRules(roman0180 as unknown as RulesProfile), validateRules(roman0190 as unknown as RulesProfile), validateRules(roman0200 as unknown as RulesProfile), validateRules(roman0210 as unknown as RulesProfile), ROMAN_ENGINEERING, validateRules(egyptian010 as unknown as RulesProfile), validateRules(egyptian020 as unknown as RulesProfile), validateRules(egyptian030 as unknown as RulesProfile), validateRules(egyptian040 as unknown as RulesProfile), validateRules(egyptian050 as unknown as RulesProfile), validateRules(asian010 as unknown as RulesProfile), validateRules(asian020 as unknown as RulesProfile), validateRules(asian030 as unknown as RulesProfile), validateRules(asian040 as unknown as RulesProfile), validateRules(asian050 as unknown as RulesProfile), validateRules(amazon010 as unknown as RulesProfile), validateRules(amazon020 as unknown as RulesProfile), validateRules(amazon030 as unknown as RulesProfile), validateRules(amazon040 as unknown as RulesProfile), validateRules(amazon050 as unknown as RulesProfile)]
 
 export function rulesFor(identity: { id: string, version: string, digest: string }): RulesProfile | null {
   return PUBLISHED_RULES.find(rules => { const own = rulesIdentity(rules); return own.id === identity.id && own.version === identity.version && own.digest === identity.digest }) ?? null
 }
 
-/** The Egyptian engineering profile: manual costs, reference geometry, brewery/gem mine, Ballista Hall, and Horus's eight interventions. */
-const published = (id: string): RulesProfile => PUBLISHED_RULES.find(rules => rules.id === id && rules.version === '0.4.0')!
+/** The Egyptian engineering profile: manual costs, reference geometry, brewery/gem mine, Ballista Hall, naval/trade buildings, and Horus's eight interventions. */
+const published = (id: string): RulesProfile => PUBLISHED_RULES.find(rules => rules.id === id && rules.version === '0.5.0')!
 export const EGYPTIAN_ENGINEERING: RulesProfile = published('egyptian-engineering')
 /** The Asian engineering profile: rice and liquor, a sulfur mine, the small and large pagoda. */
 export const ASIAN_ENGINEERING: RulesProfile = published('asian-engineering')
