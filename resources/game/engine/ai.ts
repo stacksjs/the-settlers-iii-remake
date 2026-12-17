@@ -437,10 +437,11 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       if (!diagnosis.some(d => d.recovery?.type === 'dismiss') && missing && own(o, 'sawmill') > 0 && o.view.buildings.some(b => b.owner === o.player && b.type === 'sawmill' && b.phase === 'active') && (geologists.length === 0 ? offered(o, 'hammer') > awaited : idle)) {
         const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
         const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
-        const mountainTerrain = terrainPredicate(o, 'mountain')
-        const mountain = find(o, t => mountainTerrain(t) && !surveyedTiles.has(t) && !occupied.has(t) && !blocked.has(o.object(t) ?? ''), 1, { near: readyGeologist, neutral: true })[0]
+        // Only on land joined to the castle: a survey ordered across water took a colony's settler and its hammer.
+        const mountainTerrain = terrainPredicate(o, 'mountain'), joined = mainland(o)
+        const mountain = find(o, t => joined.has(t) && mountainTerrain(t) && !surveyedTiles.has(t) && !occupied.has(t) && !blocked.has(o.object(t) ?? ''), 1, { near: readyGeologist, neutral: true })[0]
         const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
-        const edge = find(o, t => walkable.has(o.terrain(t) ?? '') && !occupied.has(t) && !blocked.has(o.object(t) ?? '') && neighbours(o, t).some(next => !o.explored(next)), 1, { near: readyGeologist, neutral: true })[0]
+        const edge = find(o, t => joined.has(t) && walkable.has(o.terrain(t) ?? '') && !occupied.has(t) && !blocked.has(o.object(t) ?? '') && neighbours(o, t).some(next => !o.explored(next)), 1, { near: readyGeologist, neutral: true })[0]
         // Survey nearby mountains first, then reveal new land instead of cycling through distant expired signs.
         const target = mountain && (!readyGeologist || !edge || o.view.signs.length === 0 || distance(mountain, readyGeologist) <= o.rules.visibility.settler) ? mountain : edge
         if (target) orders.push({ type: 'specialists', profession: 'geologist', ...target, count: 1 })
@@ -557,7 +558,7 @@ function resourceFrontier(o: Observation, policy: Want[]): Point | null {
       const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
       const candidates: Point[] = []
       for (let tile = 0; tile < o.width * o.height; tile++) {
-        if (o.view.owner[tile] !== 0 || !o.explored(tile) || !walkable.has(o.terrain(tile) ?? '') || blocked.has(o.object(tile) ?? '') || occupied.has(tile)) continue
+        if (o.view.owner[tile] !== 0 || !o.explored(tile) || !walkable.has(o.terrain(tile) ?? '') || blocked.has(o.object(tile) ?? '') || occupied.has(tile) || !mainland(o).has(tile)) continue
         if (neighbours(o, tile).some(next => o.view.owner[next] === o.player)) candidates.push({ x: tile % o.width, y: Math.floor(tile / o.width) })
       }
       const frontier = candidates.sort((a, b) => distance(a, target) - distance(b, target) || a.y - b.y || a.x - b.x)[0]
@@ -567,7 +568,25 @@ function resourceFrontier(o: Observation, policy: Want[]): Point | null {
   return null
 }
 
+const mainlands = new WeakMap<object, ReadonlySet<number>>()
+/**
+ * The known land joined to the player's castle. Ground of the player's own across water is not part of it: nobody
+ * can walk there to build, so a site ordered there stood unbuilt for the rest of the game.
+ */
+function mainland(o: Observation): ReadonlySet<number> {
+  const known = mainlands.get(o.view)
+  if (known) return known
+  const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
+  const keep = o.view.buildings.find(b => b.owner === o.player && b.type === 'castle') ?? o.view.buildings.find(b => b.owner === o.player)
+  const joined = new Set<number>(), open: number[] = []
+  if (keep) { joined.add(indexOf(o, keep.x, keep.y)); open.push(indexOf(o, keep.x, keep.y)) }
+  while (open.length) for (const next of neighbours(o, open.pop()!)) if (!joined.has(next) && o.explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
+  mainlands.set(o.view, joined)
+  return joined
+}
+
 function placeNear(o: Observation, type: string, anchors: Point[]): Point | null {
+  const joined = mainland(o)
   // Nearby resource anchors share most candidate tiles. Keep their first
   // occurrence so the same pure placement check runs once per search.
   const checked = new Set<number>()
@@ -593,6 +612,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
           const tile = indexOf(o, x, y)
           if (!o.explored(tile) || checked.has(tile)) continue
           checked.add(tile)
+          if (!joined.has(tile)) continue
           // Ground requirements are a necessary public precondition. Mines
           // need not ask the full footprint validator about every grass tile.
           if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
@@ -607,7 +627,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   // whole map. Nearby choices above keep their established preference.
   const distant: (Point & { rank: number })[] = []
   for (let tile = 0; tile < o.width * o.height; tile++) {
-    if (checked.has(tile) || !o.explored(tile) || o.view.owner[tile] !== o.player) continue
+    if (checked.has(tile) || !o.explored(tile) || o.view.owner[tile] !== o.player || !joined.has(tile)) continue
     if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
     const x = tile % o.width, y = Math.floor(tile / o.width)
     let rank = Infinity
