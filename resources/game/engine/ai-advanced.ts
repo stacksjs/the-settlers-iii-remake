@@ -1,7 +1,7 @@
 import type { EconomicAI, Observation } from './ai'
 import type { Point } from './geometry'
 import type { Command } from './state'
-import { economicAI, homeKeep } from './ai'
+import { economicAI, homeKeep, residenceForCarriers } from './ai'
 import { DIRECTIONS, distance, indexOf, neighbours } from './geometry'
 
 export type AIDifficulty = 'easy' | 'normal' | 'hard'
@@ -185,7 +185,7 @@ function findCoastalSite(o: Observation, building: string): Point | null {
  * Decides legal shipyard construction, ferry colonization, cargo harbor routes,
  * and automatic replacement if a transport vessel is lost.
  */
-export function decideNavalAndColony(o: Observation, profile: DifficultyProfile, pioneerOrdered = false): Order[] {
+export function decideNavalAndColony(o: Observation, profile: DifficultyProfile, pioneerOrdered = false, claims: { pioneers: boolean } = { pioneers: false }): Order[] {
   if (!profile.useNaval || !o.rules.buildings.some(b => b.shipyard)) return []
   const orders: Order[] = []
   const view = o.view
@@ -225,7 +225,7 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile,
 
   // 3. Operate ferries. Pioneers used to be taken aboard and set down again on the nearest unowned shore, which
   // was the home shore: the ferry never sailed and was never free. Ferries now carry soldiers across the water.
-  orders.push(...decideInvasion(o, profile, ferries, cargoShips))
+  orders.push(...decideInvasion(o, profile, ferries, cargoShips, claims))
 
   // 4. Operate cargo ships between owned harbors (mainland -> colony supply).
   if (harbors.length >= 2) {
@@ -253,7 +253,7 @@ const COLONY_PLAN = ['small-residence', 'woodcutter', 'sawmill', 'forester', 'st
  * what the player has seen: the ferry gathers a party, sails along a turning heading through water it knows until
  * it finds foreign shore, lands there, and comes back for more.
  */
-function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: NonNullable<Observation['view']['ships']>, cargoShips: NonNullable<Observation['view']['ships']> = []): Order[] {
+function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: NonNullable<Observation['view']['ships']>, cargoShips: NonNullable<Observation['view']['ships']> = [], claims: { pioneers: boolean } = { pioneers: false }): Order[] {
   const { view } = o, orders: Order[] = []
   if (!ferries.length && !cargoShips.length) return orders
   const relations = Object.entries(view.diplomacy ?? {}).filter(([pair]) => pair.split(':').includes(String(o.player))).map(([, status]) => status)
@@ -354,7 +354,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     }
     const dock = docks.find(b => b.phase === 'active')
     const landed = (good: string): number => view.stacks.filter(st => st.owner === o.player && st.good === good && !st.building && colonySet.has(st.tile)).reduce((n, st) => n + st.amount, 0)
-    const shore = [...settled].filter(t => neighbours(o, t).some(n => o.explored(n) && water.has(o.terrain(n) ?? ''))).sort(nearest)[0]
+    // Sea, not a pond: a cargo ship is refused a landing place it cannot reach.
+    const sea = seaTiles(o)
+    const shore = [...settled].filter(t => neighbours(o, t).some(n => sea.has(n))).sort(nearest)[0]
     if (dock && shore !== undefined && !colonyBuildings.some(b => b.phase === 'active') && landed('plank') < 4) {
       const ship = cargoShips.find(sh => !sh.routed && !sh.sailing && !sh.cargo.length)
       // A hammer for the builder and an axe for the woodcutter the colony builds first.
@@ -445,6 +447,8 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     }
     const muster = [...home].map(point).filter(p => distance(p, ferry) <= 3).sort((a, b) => distance(a, ferry) - distance(b, ferry) || at(a) - at(b))[0]
     if (settling) {
+      // The pioneers at home are wanted at the ferry: an order to the home frontier would call them away again.
+      claims.pioneers = true
       // Pioneers are called to the ferry and cross together, with whatever soldiers stand beside it in wartime.
       const ready = pioneersHome.filter(s => resting(s) && distance(s, ferry) <= 6).sort((a, b) => a.id - b.id)
       if (ready.length >= COLONY_PIONEERS) {
@@ -457,6 +461,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       const missing = COLONY_PIONEERS - free, shovels = view.goods.shovel ?? 0
       if (muster && coming < COLONY_PIONEERS && (missing <= 0 || shovels >= missing)) {
         orders.push({ type: 'specialists', profession: 'pioneer', ...muster, count: COLONY_PIONEERS })
+        // With shovels ready and every carrier held by the carrier quota, the party waits on people.
+        const lodging = missing > 0 ? residenceForCarriers(o) : null
+        if (lodging) orders.push(lodging)
         continue
       }
       // Short of shovels: a working toolsmith is asked for them, one order at a time.
@@ -510,8 +517,12 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
     decide(o) {
       const econ = base.decide(o)
       const war = decideWarfareAndReligion(o, profile)
-      const naval = decideNavalAndColony(o, profile, econ.some(order => order.type === 'specialists' && order.profession === 'pioneer'))
-      return [...econ, ...war, ...naval]
+      const frontier = (order: Order): boolean => order.type === 'specialists' && order.profession === 'pioneer'
+      const claims = { pioneers: false }
+      const naval = decideNavalAndColony(o, profile, econ.some(frontier), claims)
+      // While a colony party musters, the home frontier waits: the two orders sent the same pioneers back and
+      // forth between the border and the ferry, and no party ever stood ready.
+      return [...(claims.pioneers ? econ.filter(order => !frontier(order)) : econ), ...war, ...naval]
     },
   }
 }

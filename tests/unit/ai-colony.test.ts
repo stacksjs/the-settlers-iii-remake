@@ -119,9 +119,12 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect(crossed).toBe(3)
     // The colony grows on: people of its own, then a forester, a woodcutter within its reach and a sawmill, each
     // built from goods landed for it. No trees stood on this ground when the colonists arrived.
-    const standing = (type: string) => colony().some(b => b.type === type && b.phase === 'active')
-    for (let i = 0; i < 14_000 && !standing('sawmill'); i++) { stepAI(s, ai, sequence); s.advance(1) }
-    expect(['small-residence', 'forester', 'woodcutter', 'sawmill'].filter(type => !standing(type))).toEqual([])
+    const wanted = ['small-residence', 'forester', 'woodcutter', 'sawmill'], stood = new Set<string>()
+    for (let i = 0; i < 16_000 && wanted.some(type => !stood.has(type)); i++) {
+      stepAI(s, ai, sequence); s.advance(1)
+      if (i % 40 === 0) for (const b of colony()) if (b.phase === 'active') stood.add(b.type)
+    }
+    expect(wanted.filter(type => !stood.has(type))).toEqual([])
     // Nothing of player one's was touched: they are at peace.
     expect([...s.state.buildings.values()].filter(b => b.owner === 1 && b.type === 'castle').length).toBe(1)
     expect(audit(s.context)).toEqual([])

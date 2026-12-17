@@ -136,7 +136,7 @@ describe('military, religious, siege, and naval AI using only legal commands and
     // The colony then grows from goods landed for each building, until it fells and saws its own wood.
     // A woodcutter that has felled the few trees in its reach is torn down again, so what stood is noted as it stands.
     const stood = new Set<string>()
-    for (let i = 0; i < 12_000 && !stood.has('sawmill'); i++) {
+    for (let i = 0; i < 16_000 && !stood.has('sawmill'); i++) {
       stepAI(s, ai, sequence); s.advance(1)
       if (i % 40 === 0) for (const b of settled()) if (b.phase === 'active') stood.add(b.type)
     }

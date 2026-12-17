@@ -434,8 +434,11 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       for (const b of o.view.buildings.filter(b => b.owner === o.player && b.phase === 'active' && !demolishing.has(b.id))) {
         const work = o.rules.buildings.find(rule => rule.id === b.type)?.workflow
         if (work?.kind !== 'process' || !((work.inputs.plank ?? 0) > 0) || !((work.outputs.coal ?? 0) > 0)) continue
-        if (!b.suspended && freePlanks < PLANK_RESERVE) orders.push({ type: 'suspend', building: b.id, suspended: true })
-        else if (b.suspended && freePlanks >= PLANK_RESERVE * 2) orders.push({ type: 'suspend', building: b.id, suspended: false })
+        // A sawmill with a full doorstep has planks nobody else is taking: waiting for a larger stock then would
+        // be waiting for ever, with every woodcutter and the sawmill standing still.
+        const unwanted = o.view.buildings.some(mill => mill.owner === o.player && mill.phase === 'active' && mill.shortage === 'output-full' && (o.rules.buildings.find(rule => rule.id === mill.type)?.outputs.plank ?? 0) > 0)
+        if (!b.suspended && freePlanks < PLANK_RESERVE && !unwanted) orders.push({ type: 'suspend', building: b.id, suspended: true })
+        else if (b.suspended && (freePlanks >= PLANK_RESERVE * 2 || unwanted)) orders.push({ type: 'suspend', building: b.id, suspended: false })
       }
       // Extraction may use a shifted working area, just as the player's
       // ordinary control allows. A legal site need not sit on the river bank.
@@ -591,6 +594,25 @@ function resourceFrontier(o: Observation, policy: Want[]): Point | null {
     }
   }
   return null
+}
+
+/** Residences a computer player builds at most to free carriers for a colony party. An engineering choice. */
+const MAX_RESIDENCES = 8
+/**
+ * A further small residence at home, for a player whose every carrier is held by the carrier quota: no specialist
+ * can then be equipped, however many tools lie ready. Null while one is being built, at the cap, or without a site
+ * or the materials.
+ */
+export function residenceForCarriers(o: Observation): Order | null {
+  const rule = o.rules.buildings.find(b => b.id === 'small-residence')
+  if (!rule) return null
+  const carriers = o.view.professions.carrier ?? 0
+  if (carriers - 1 >= Math.ceil(o.view.population * o.settings.carrierRatio / 100)) return null
+  const homes = o.view.buildings.filter(b => b.owner === o.player && rule.residents && o.rules.buildings.find(r => r.id === b.type)?.residents)
+  if (homes.length >= MAX_RESIDENCES || homes.some(b => b.phase !== 'active')) return null
+  if (Object.entries(rule.cost).some(([good, n]) => free(o, good) < n)) return null
+  const at = placeNear(o, 'small-residence', holdings(o))
+  return at ? { type: 'build', building: 'small-residence', ...at } : null
 }
 
 const mainlands = new WeakMap<object, ReadonlySet<number>>()
