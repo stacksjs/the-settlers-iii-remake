@@ -128,10 +128,19 @@ describe('military, religious, siege, and naval AI using only legal commands and
     const military = new Set(s.rules.buildings.filter(b => b.military).map(b => b.id))
     const settled = () => [...s.state.buildings.values()].filter(b => b.owner === 2 && !military.has(b.type) && island.has(b.y * map.width + b.x))
     for (let i = 0; i < 6000 && !settled().some(b => b.phase === 'active'); i++) { stepAI(s, ai, sequence); s.advance(1) }
-    expect(settled().map(b => b.phase)).toEqual(['active'])
-    expect(['woodcutter', 'storage']).toContain(settled()[0]!.type)
+    expect(settled().filter(b => b.phase === 'active').length).toBe(1)
+    expect(['woodcutter', 'storage']).toContain(settled().find(b => b.phase === 'active')!.type)
     expect([...s.state.settlers.values()].filter(p => p.owner === 2 && !p.soldier && !p.aboard && island.has(p.y * map.width + p.x)).length).toBeGreaterThanOrEqual(3)
     expect([...s.state.buildings.values()].filter(b => b.owner === 2 && b.type === 'castle').length).toBe(2)
+
+    // The colony then grows from goods landed for each building, until it fells and saws its own wood.
+    // A woodcutter that has felled the few trees in its reach is torn down again, so what stood is noted as it stands.
+    const stood = new Set<string>()
+    for (let i = 0; i < 12_000 && !stood.has('sawmill'); i++) {
+      stepAI(s, ai, sequence); s.advance(1)
+      if (i % 40 === 0) for (const b of settled()) if (b.phase === 'active') stood.add(b.type)
+    }
+    expect(['small-residence', 'woodcutter', 'sawmill'].filter(type => !stood.has(type))).toEqual([])
     expect(audit(s.context)).toEqual([])
-  }, 300_000)
+  }, 400_000)
 })

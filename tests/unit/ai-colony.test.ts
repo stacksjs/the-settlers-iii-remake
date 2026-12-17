@@ -64,7 +64,9 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect([ships(s, 'ferry').length, ships(s, 'cargo').length]).toEqual([1, 1])
     // Three crossed, as pioneers, and nobody else: there is no other way over.
     expect(seen.crossed).toBe(3)
-    expect(mine(s).filter(p => p.aboard === undefined && far(p)).map(p => p.profession).sort()).toEqual(['builder', 'carrier', 'carrier'])
+    // One builds; the others carry, or still claim ground: a pioneer at work is not called off.
+    const colonists = mine(s).filter(p => p.aboard === undefined && far(p)).map(p => p.profession).sort()
+    expect([colonists.length, colonists[0], colonists.slice(1).every(profession => ['carrier', 'pioneer'].includes(profession))]).toEqual([3, 'builder', true])
     expect(seen.ground).toBeGreaterThanOrEqual(30)
     expect(seen.landedPlanks).toBeGreaterThanOrEqual(4)
     // A building of its own stands finished on the far side: a woodcutter where trees are in reach, else a storage area.
@@ -115,10 +117,15 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect(colony().map(b => b.phase)).toEqual(['active'])
     expect(['woodcutter', 'storage']).toContain(colony()[0]!.type)
     expect(crossed).toBe(3)
+    // The colony grows on: people of its own, then a forester, a woodcutter within its reach and a sawmill, each
+    // built from goods landed for it. No trees stood on this ground when the colonists arrived.
+    const standing = (type: string) => colony().some(b => b.type === type && b.phase === 'active')
+    for (let i = 0; i < 14_000 && !standing('sawmill'); i++) { stepAI(s, ai, sequence); s.advance(1) }
+    expect(['small-residence', 'forester', 'woodcutter', 'sawmill'].filter(type => !standing(type))).toEqual([])
     // Nothing of player one's was touched: they are at peace.
     expect([...s.state.buildings.values()].filter(b => b.owner === 1 && b.type === 'castle').length).toBe(1)
     expect(audit(s.context)).toEqual([])
-  }, 300_000)
+  }, 400_000)
 
   test('it orders no building on ground of its own that it cannot walk to', () => {
     // A castle this close to the water claims the far shore from the first tick.

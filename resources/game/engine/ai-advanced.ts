@@ -244,7 +244,9 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile,
 /** Soldiers a ferry waits for before it sails: a landing of fewer does not hold a beach. */
 const LANDING_PARTY = 5
 /** Pioneers who found a colony, the ground they claim before most of them turn to carrying, and what is built first. */
-const COLONY_PIONEERS = 3, COLONY_TILES = 30
+const COLONY_PIONEERS = 3, COLONY_TILES = 150
+/** What a colony builds after its first building, in order. An engineering choice. */
+const COLONY_PLAN = ['small-residence', 'woodcutter', 'sawmill', 'forester', 'stonecutter']
 
 /**
  * Carries soldiers across water once the home island holds nothing left to find. An engineering policy, with only
@@ -320,7 +322,7 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const nearest = (a: number, b: number): number => centre ? distance(point(a), centre) - distance(point(b), centre) || a - b : a - b
     // Ground enough: a first building fits on it, or the pioneers have claimed all they were sent for.
     const fits = (type: string): Point | undefined => [...settled].sort(nearest).map(point).find(p => !o.placement(type, p.x, p.y))
-    const roomy = settled.size >= COLONY_TILES && (settled.size >= COLONY_TILES * 20 || !!fits('woodcutter'))
+    const roomy = settled.size >= COLONY_TILES && (settled.size >= COLONY_TILES * 4 || !!fits('woodcutter'))
     if (idle.length && !roomy) {
       // Toward the middle of what is held, so the ground grows round and deep enough to build on, not as a strip
       // along the water.
@@ -368,6 +370,33 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       const store = wood || !rules.has('storage') ? undefined : open.find(p => !o.placement('storage', p.x, p.y))
       if (wood) out.push({ type: 'build', building: 'woodcutter', ...wood })
       else if (store) out.push({ type: 'build', building: 'storage', ...store })
+    }
+    // After the first building the colony grows one building at a time, each from goods landed for it: a residence
+    // for people of its own, then wood, planks and stone of its own. With a sawmill it no longer waits on the ship.
+    // The sawmill takes its site before the forester, whose plantings fill the open ground.
+    if (dock && colonyBuildings.some(b => b.phase === 'active') && colonyBuildings.every(b => b.phase === 'active')) {
+      const held = (good: string): number => view.stacks.filter(st => st.owner === o.player && st.good === good && colonySet.has(st.tile) && (!st.building || st.role === 'storage' || st.role === 'output')).reduce((n, st) => n + st.amount, 0)
+      const open = [...settled].sort(nearest).map(point)
+      for (const type of COLONY_PLAN) {
+        const rule = rules.get(type)
+        if (!rule || colonyBuildings.some(b => b.type === type)) continue
+        const harvest = rule.workflow?.kind === 'harvest'
+        // A woodcutter with no trees it knows of stands within reach of the colony's forester: the plantings fill
+        // the ground right beside the forester, and the player does not see trees grow on ground nobody watches.
+        const nursery = type === 'woodcutter' ? colonyBuildings.find(b => b.type === 'forester') : undefined
+        const spot = open.find(p => !o.placement(type, p.x, p.y) && (!harvest || o.harvestable(type, p.x, p.y)))
+          ?? (nursery ? open.filter(p => distance(p, nursery) <= 12).sort((a, b) => distance(a, nursery) - distance(b, nursery) || at(a) - at(b)).find(p => !o.placement(type, p.x, p.y)) : undefined)
+        if (!spot) continue
+        const tool = rule.worker ? o.rules.professions.find(p => p.id === rule.worker)?.tool ?? null : null
+        const lacking = Object.entries(rule.cost).map(([good, n]) => ({ good, amount: n - held(good) })).filter(order => order.amount > 0)
+        if (tool && !held(tool) && !people.some(s => s.tool === tool && across(s))) lacking.push({ good: tool, amount: 1 })
+        if (!lacking.length) out.push({ type: 'build', building: type, ...spot })
+        else {
+          const ship = cargoShips.find(sh => !sh.routed && !sh.sailing && !sh.cargo.length)
+          if (ship && shore !== undefined) out.push({ type: 'sea-route', ship: ship.id, fromHarbor: dock.id, ...point(shore), orders: lacking })
+        }
+        break
+      }
     }
     return out
   }
