@@ -15,7 +15,7 @@ import { importScenario } from '../game/editor'
 import { ROMAN_ENGINEERING } from '../game/engine'
 import { parseMapSeed } from '../game/setup'
 import { goodIcon, goodName } from '../game/good-icons'
-import { matchLink, showMatch } from '../game/multiplayer'
+import { keepMatchSave, matchLink, showMatch } from '../game/multiplayer'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -240,6 +240,17 @@ onMount(() => {
     catch (error) { view.update(value => ({ ...value, message: error instanceof Error ? error.message : 'Could not start the game.' })) }
   })()
 })
+const savingMatch = state(false)
+async function saveOnlineMatch(): Promise<void> {
+  if (!online || savingMatch()) return
+  savingMatch.set(true)
+  try {
+    const save = await keepMatchSave(room)
+    game?.notify(`Match ${save.code} saved on this device at turn ${save.turn}. Restore it from the lobby if the server loses the match.`)
+  }
+  catch (error) { game?.notify(error instanceof Error ? error.message : 'The match could not be saved.') }
+  finally { savingMatch.set(false) }
+}
 onDestroy(() => game?.dispose())
 </script>
 
@@ -267,6 +278,7 @@ onDestroy(() => game?.dispose())
         <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.load()" title="Restore the last saved settlement">Load</button>
         <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().sound" @click="game?.toggleSound()">{{ view().sound ? 'Sound on' : 'Sound off' }}</button>
         <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()">Guide</button>
+        <button :if="online" type="button" id="save-match" class="quiet-button" :disabled="!view().ready || savingMatch()" title="Keep this match on this device, to restore from the lobby if the server loses it" @click="saveOnlineMatch()"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>Save match</span></button>
          <a :if="online" href="/multiplayer" class="leave-match quiet-button" title="Leave the match and return to the lobby">Leave match</a>
         <button :if="!online" type="button" class="new-island quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="confirmRestart()" @click="confirmRestart.set(!confirmRestart())">New settlement</button>
       </nav>

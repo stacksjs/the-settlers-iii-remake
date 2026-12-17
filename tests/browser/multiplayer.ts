@@ -130,6 +130,12 @@ try {
   const resumed = (await sync(guest)).verified
   await check(guest, 'and the resumed match plays on', `Number(document.querySelector('#match-sync').dataset.verified) >= ${resumed + 10}`, 30000)
 
+  // 9b. A player keeps the match on their device with the header button.
+  const KEPT = 'the-settlers-iii-remake:match-save'
+  await click(host, '#save-match')
+  await check(host, 'saving the match says where it is kept and at which turn', `/^Match ${code} saved on this device at turn \\d+\\. Restore it from the lobby if the server loses the match\\.$/.test(document.querySelector('.advisor [role="status"]')?.textContent.trim() ?? '')`, 10000)
+  await check(host, 'the device holds the sealed save and nothing readable of the world', `(() => { const raw = localStorage.getItem(${JSON.stringify(KEPT)}); if (!raw) return false; const save = JSON.parse(raw); return save.version === 1 && save.code === ${JSON.stringify(code)} && save.turn > 0 && typeof save.sealed === 'string' && save.sealed.length > 1000 && !raw.includes('seats') && Object.keys(save).length === 4; })()`)
+
   // 10. When one side loses its last castle the match ends: victory for one screen, defeat for the other.
   const csrf = async (cookie: string) => {
     const response = await fetch(at('login'), { redirect: 'manual' })
@@ -147,6 +153,16 @@ try {
   await check(host, 'the host sees victory when the opponent has no castle left', `document.querySelector('#match-over')?.dataset.outcome === 'won' && document.querySelector('#match-over').innerText.includes('Victory')`, 30000)
   await snap(host, 'mp-over-host')
   await check(guest, 'the guest sees defeat', `document.querySelector('#match-over')?.dataset.outcome === 'lost' && document.querySelector('#match-over').innerText.includes('Defeat')`, 30000)
+
+  // 11. The lobby offers the kept match. The server still holds it, so an older copy is refused and the kept
+  // save stays; the player can discard it.
+  if (!await navigate(host.cdp, at('multiplayer'))) throw new Error('The lobby did not settle')
+  await check(host, 'the lobby offers the kept match by its code', `document.querySelector('#kept-match h2')?.textContent.trim() === 'Saved match ${code}'`, 15000)
+  await click(host, '#restore-match')
+  await check(host, 'restoring a match the server still holds is refused in words', `document.querySelector('#mp-problem')?.textContent.trim() === 'This match is still held by the server. Rejoin it instead of restoring a save.'`, 10000)
+  await check(host, 'and the kept save stays', `!!document.querySelector('#kept-match') && !!localStorage.getItem(${JSON.stringify(KEPT)})`)
+  await click(host, '#discard-match')
+  await check(host, 'discarding removes it from the lobby and the device', `!document.querySelector('#kept-match') && localStorage.getItem(${JSON.stringify(KEPT)}) === null`)
 
   await writeFile(resolve(shots, 'multiplayer.json'), `${JSON.stringify({ code, host: h, guest: g, steps }, null, 2)}\n`)
   console.log(`An online match passed in two browsers: ${h.verified}/${g.verified} turns verified against the server, no resync, both settlements visible to both players, a dropped connection recovered, a reload rejoined, and the match ended in victory and defeat.`)

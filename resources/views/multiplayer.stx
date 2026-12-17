@@ -9,14 +9,15 @@ const steps = [
 ]
 </script>
 <script client>
-import { copyText, createMatch, enterMatch, inviteLink, joinMatch, leaveMatch, startMatch, watchLobby } from '../game/multiplayer'
-import type { RoomInfo } from '../game/multiplayer'
+import { copyText, createMatch, enterMatch, forgetMatchSave, inviteLink, joinMatch, keptMatchSave, leaveMatch, restoreMatch, startMatch, watchLobby } from '../game/multiplayer'
+import type { RoomInfo, SealedMatchSave } from '../game/multiplayer'
 
 const room = state<RoomInfo | null>(null)
 const draft = state('')
 const busy = state(false)
 const problem = state('')
 const copied = state(false)
+const kept = state<SealedMatchSave | null>(null)
 const hostCiv = state<'roman' | 'egyptian' | 'asian' | 'amazon'>('roman')
 const hostMaxPlayers = state<2 | 3 | 4>(2)
 const hostTemplate = state<'' | 'continent' | 'archipelago' | 'riverlands' | 'highlands'>('')
@@ -55,6 +56,14 @@ function join(): void {
   const opts = joinCiv() !== 'roman' ? { civilization: joinCiv() } : undefined
   void attempt(() => joinMatch(code, opts))
 }
+async function restoreKept(): Promise<void> {
+  const save = kept()
+  if (!save) return
+  await attempt(() => restoreMatch(save))
+  // Once the server holds the match again the copy here is older than the match and is let go.
+  if (room()?.code === save.code) { forgetMatchSave(); kept.set(null) }
+}
+function discardKept(): void { forgetMatchSave(); kept.set(null) }
 function begin(): void { const code = room()?.code; if (code) void attempt(() => startMatch(code)) }
 async function copyInvite(): Promise<void> {
   const code = room()?.code
@@ -68,6 +77,7 @@ function leave(): void {
   if (code) void leaveMatch(code).catch(() => {})
 }
 onMount(() => {
+  kept.set(keptMatchSave())
   const wanted = String(useRoute().query.join ?? '').trim().toUpperCase()
   if (wanted) { draft.set(wanted); join() }
 })
@@ -151,6 +161,17 @@ onDestroy(() => stop?.())
               <button :if="isHost()" type="button" id="start-match" class="flex gap-2 items-center px-5 py-2.5 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-50" :disabled="!full() || busy()" @click="begin()"><span class="h-5 w-5 i-hugeicons-play" aria-hidden="true"></span>Start the match</button>
               <p :if="!isHost()" id="waiting-host" class="m-0 text-stone-600 dark:text-stone-400">Waiting for the host to start the match...</p>
               <button type="button" class="px-4 py-2.5 text-sm text-stone-700 dark:text-stone-300 hover:bg-amber-100 dark:hover:bg-stone-800 rounded-xl" @click="leave()">Leave</button>
+            </div>
+          </div>
+
+          <div :if="!room() && kept()" id="kept-match" class="flex flex-wrap gap-3 items-center justify-between mt-5 p-5 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
+            <div>
+              <h2 class="m-0 font-semibold text-lg">Saved match {{ kept()?.code }}</h2>
+              <p class="m-0 mt-1 text-sm text-stone-600 dark:text-stone-400">Kept on this device at turn {{ kept()?.turn }}. Restore it if the server no longer holds the match.</p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="restore-match" class="px-4 py-2.5 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-50" :disabled="busy()" @click="restoreKept()">Restore match</button>
+              <button type="button" id="discard-match" class="px-4 py-2.5 text-sm text-stone-700 dark:text-stone-300 hover:bg-amber-100 dark:hover:bg-stone-800 rounded-xl" :disabled="busy()" @click="discardKept()">Discard</button>
             </div>
           </div>
 

@@ -58,8 +58,36 @@ export const leaveMatch = (code: string): Promise<{ left: boolean }> => call('PO
 export const showMatch = (code: string): Promise<RoomInfo> => call('GET', `/${encodeURIComponent(code)}`)
 export const disconnectMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/disconnect`)
 export const reconnectMatch = (code: string, lastSeenTurn = -1): Promise<{ mode: 'turns' | 'snapshot', turns?: MatchTurn[], snapshot?: Snapshot, currentTurn?: number, status: RoomInfo['status'], you: number }> => call('POST', `/${encodeURIComponent(code)}/reconnect`, { lastSeenTurn })
-export const saveMatch = (code: string): Promise<unknown> => call('GET', `/${encodeURIComponent(code)}/save`)
+/** A match as the server hands it to one of its players: sealed, so only that server can open it. */
+export interface SealedMatchSave { version: 1, code: string, turn: number, sealed: string }
+export const saveMatch = (code: string): Promise<SealedMatchSave> => call('GET', `/${encodeURIComponent(code)}/save`)
 export const restoreMatch = (saveEnvelope: unknown): Promise<RoomInfo> => call('POST', '/restore', { save: saveEnvelope })
+
+const KEPT_SAVE = 'the-settlers-iii-remake:match-save'
+type Shelf = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+const sealedSave = (value: unknown): SealedMatchSave | null => {
+  const save = value as Partial<SealedMatchSave> | null
+  return save && typeof save === 'object' && save.version === 1 && typeof save.code === 'string' && /^[A-Z0-9]{5}$/.test(save.code) && Number.isSafeInteger(save.turn) && save.turn! >= 0 && typeof save.sealed === 'string' && save.sealed.length > 0
+    ? { version: 1, code: save.code, turn: save.turn!, sealed: save.sealed }
+    : null
+}
+/** The saved match kept on this device, if there is a readable one. */
+export function keptMatchSave(shelf: Shelf = localStorage): SealedMatchSave | null {
+  try { return sealedSave(JSON.parse(shelf.getItem(KEPT_SAVE) ?? 'null')) }
+  catch { return null }
+}
+/** Asks the server for the match as it stands and keeps it on this device, replacing an earlier one. */
+export async function keepMatchSave(code: string, shelf: Shelf = localStorage, fetchSave: (code: string) => Promise<unknown> = saveMatch): Promise<SealedMatchSave> {
+  const save = sealedSave(await fetchSave(code))
+  if (!save) throw new Error('The server did not send a save of this match.')
+  try { shelf.setItem(KEPT_SAVE, JSON.stringify(save)) }
+  catch { throw new Error('This device has no room to keep the match. The earlier save, if any, is unchanged.') }
+  return save
+}
+export function forgetMatchSave(shelf: Shelf = localStorage): void {
+  try { shelf.removeItem(KEPT_SAVE) }
+  catch { /* Nothing was kept. */ }
+}
 export const fetchMatchView = (code: string): Promise<unknown> => call('GET', `/${encodeURIComponent(code)}/view`)
 
 /**
