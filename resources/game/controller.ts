@@ -906,6 +906,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       else if (kind === 'march') report('Click open ground to send your soldiers there, or an enemy tower or castle to attack it.')
       else if (kind?.startsWith('spell:')) report('Click where the intervention should fall. A priest walks within reach first, except for the Magic Eye.')
+      else if (kind?.startsWith('trade-target:')) report(`Click where the marketplace's donkeys should carry the ${kind.split(':')[2] ?? 'plank'}.`)
       else if (kind?.startsWith('sea-landing:')) report('Click open land of your own beside the water. A free cargo ship carries the goods there from this landing dock.')
       else if (kind) report(`Choose where the ${kind} should go.`)
       else report('Select a building to inspect it.')
