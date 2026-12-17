@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { audit, checksum } from '../../resources/game/engine'
 import { relation } from '../../resources/game/engine/diplomacy'
+import { neighbours } from '../../resources/game/engine/geometry'
 import { createSkirmishSession, RESOURCE_PRESETS, validateSkirmishConfig } from '../../resources/game/skirmish-generator'
 import type { SkirmishConfig } from '../../resources/game/skirmish-generator'
 
@@ -87,6 +88,20 @@ describe('skirmish setup, difficulty, teams, victory modes, and seeded random ma
           expect([template, size, player, sites('iron-mine', 'ironore').length > 0]).toEqual([template, size, player, true])
         }
       }
+    }
+  })
+
+  test('an archipelago parts the two players by water from edge to edge', () => {
+    for (const size of ['small', 'medium'] as const) {
+      const s = createSkirmishSession({ seed: 31, template: 'archipelago', size, resources: 'medium', victory: 'elimination', players: [
+        { name: 'Rome', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Egypt', civilization: 'egyptian', controller: 'computer', team: 2, difficulty: 'normal' },
+      ] })
+      const { map } = s.state, walkable = new Set(s.rules.terrain.flatMap((t, i) => t.walkable ? [i] : []))
+      const castle = (player: number) => { const b = [...s.state.buildings.values()].find(b => b.owner === player && b.type === 'castle')!; return b.y * map.width + b.x }
+      const reached = new Set([castle(1)]), open = [castle(1)]
+      while (open.length) for (const next of neighbours(map, open.pop()!)) if (!reached.has(next) && walkable.has(map.terrain[next]!)) { reached.add(next); open.push(next) }
+      expect([size, reached.has(castle(2))]).toEqual([size, false])
     }
   })
 

@@ -93,9 +93,10 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
 
   // Template geography.
   if (config.template === 'archipelago') {
-    // Central ocean channel dividing the map into islands while preserving each start landmass.
+    // Central ocean channel dividing the map into islands while preserving each start landmass. It runs from edge
+    // to edge: stopping four tiles short left a strip of land along the bottom, and no island was an island.
     const mid = Math.floor(dim / 2)
-    for (let y = 4; y < dim - 4; y += 6) features.push({ kind: 'terrain', id: 'water', x: mid, y, radius: 5 })
+    for (let y = 0; y < dim + 5; y += 5) features.push({ kind: 'terrain', id: 'water', x: mid, y: Math.min(y, dim - 1), radius: 5 })
   }
   else if (config.template === 'riverlands') {
     const mid = Math.floor(dim / 2)
