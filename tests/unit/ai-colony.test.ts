@@ -130,6 +130,35 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect(audit(s.context)).toEqual([])
   }, 400_000)
 
+  test('a colony with no site left for its next building claims more ground and builds on', () => {
+    // The campaign's second island mission at peace. The ground its pioneers first claim holds a storage area, a
+    // residence, a forester and a woodcutter and then no sawmill: the colony stopped there until a pioneer claimed more.
+    const spec = CAMPAIGN_BY_SLOT.get('base-roman-04')!
+    const s = createSkirmishSession({ seed: spec.seed, template: spec.template, size: spec.size, resources: spec.resources, victory: 'elimination', players: [
+      { name: 'Player', civilization: spec.civilization, controller: 'human', team: 1 },
+      { name: spec.opponents[0]!.name, civilization: spec.opponents[0]!.civilization, controller: 'computer', team: 2, difficulty: spec.opponents[0]!.difficulty },
+    ] })
+    s.state.diplomacy = { ...s.state.diplomacy, '1:2': 'peace' }
+    const { map } = s.state, walkable = new Set(s.rules.terrain.flatMap((t, i) => t.walkable ? [i] : []))
+    const home = new Set([...map.owner.keys()].filter(t => map.owner[t] === 2 && walkable.has(map.terrain[t]!))), open = [...home]
+    while (open.length) for (const next of neighbours(map, open.pop()!)) if (!home.has(next) && walkable.has(map.terrain[next]!)) { home.add(next); open.push(next) }
+    const away = (p: { x: number, y: number }): boolean => walkable.has(map.terrain[p.y * map.width + p.x]!) && !home.has(p.y * map.width + p.x)
+    const ai = createFullAI(2, { difficulty: spec.opponents[0]!.difficulty }), sequence = { next: 1 }
+    const stood = new Set<string>()
+    let claimedAgain = false
+    for (let i = 0; i < 40_000 && !stood.has('sawmill'); i++) {
+      stepAI(s, ai, sequence); s.advance(1)
+      if (i % 40 !== 0) continue
+      for (const b of s.state.buildings.values()) if (b.owner === 2 && away(b) && b.phase === 'active') stood.add(b.type)
+      // A pioneer at work across the water after the colony's first buildings stand.
+      if (stood.size >= 2 && [...s.state.settlers.values()].some(p => p.owner === 2 && p.profession === 'pioneer' && away(p) && p.program)) claimedAgain = true
+    }
+    expect([...stood].sort()).toEqual(['forester', 'sawmill', 'small-residence', 'storage', 'woodcutter'])
+    expect(claimedAgain).toBe(true)
+    expect([...s.state.buildings.values()].filter(b => b.owner === 1 && b.type === 'castle').length).toBe(1)
+    expect(audit(s.context)).toEqual([])
+  }, 400_000)
+
   test('it orders no building on ground of its own that it cannot walk to', () => {
     // A castle this close to the water claims the far shore from the first tick.
     const s = world({ x: 24, y: 44 })

@@ -322,13 +322,31 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const nearest = (a: number, b: number): number => centre ? distance(point(a), centre) - distance(point(b), centre) || a - b : a - b
     // Ground enough: a first building fits on it, or the pioneers have claimed all they were sent for.
     const fits = (type: string): Point | undefined => [...settled].sort(nearest).map(point).find(p => !o.placement(type, p.x, p.y))
-    const roomy = settled.size >= COLONY_TILES && (settled.size >= COLONY_TILES * 4 || !!fits('woodcutter'))
-    if (idle.length && !roomy) {
+    // Room for the building the colony will actually start with: a woodcutter among trees, or else a storage area.
+    // Ground that held a woodcutter's hut but neither trees nor a storage area left the pioneers idle for good.
+    const first = (): boolean => [...settled].map(point).some(p => !o.placement('woodcutter', p.x, p.y) && o.harvestable('woodcutter', p.x, p.y)) || (rules.has('storage') ? !!fits('storage') : !!fits('woodcutter'))
+    let sorted: Point[] | undefined
+    const sites = (): Point[] => sorted ??= [...settled].sort(nearest).map(point)
+    /** Where the colony would put a building of this type on the ground it holds. */
+    const siteOf = (type: string): Point | undefined => {
+      const harvest = rules.get(type)?.workflow?.kind === 'harvest'
+      // A woodcutter with no trees it knows of stands within reach of the colony's forester: the plantings fill
+      // the ground right beside the forester, and the player does not see trees grow on ground nobody watches.
+      const nursery = type === 'woodcutter' ? colonyBuildings.find(b => b.type === 'forester') : undefined
+      return sites().find(p => !o.placement(type, p.x, p.y) && (!harvest || o.harvestable(type, p.x, p.y)))
+        ?? (nursery ? sites().filter(p => distance(p, nursery) <= 12).sort((a, b) => distance(a, nursery) - distance(b, nursery) || at(a) - at(b)).find(p => !o.placement(type, p.x, p.y)) : undefined)
+    }
+    const wanted = COLONY_PLAN.filter(type => rules.has(type) && !colonyBuildings.some(b => b.type === type))
+    // A colony that stands, still has buildings to come and has no site for any of them needs more ground: a
+    // pioneer goes on claiming, or one of its carriers takes up a shovel again.
+    const cramped = colonyBuildings.some(b => b.phase === 'active') && colonyBuildings.every(b => b.phase === 'active') && wanted.length > 0 && !wanted.some(siteOf)
+    const roomy = settled.size >= COLONY_TILES && (settled.size >= COLONY_TILES * 4 || first()) && !cramped
+    if ((idle.length || cramped) && !roomy) {
       // Toward the middle of what is held, so the ground grows round and deep enough to build on, not as a strip
       // along the water.
       let cx = 0, cy = 0
       for (const t of settled) { cx += t % o.width; cy += Math.floor(t / o.width) }
-      const middle = settled.size ? { x: Math.round(cx / settled.size), y: Math.round(cy / settled.size) } : idle[0]!
+      const middle = settled.size ? { x: Math.round(cx / settled.size), y: Math.round(cy / settled.size) } : idle[0] ?? centre!
       let spot: Point | null = null
       for (let t = 0; t < o.width * o.height; t++) {
         // A tree or a rock cannot be walked to: an order to one equips nobody.
@@ -336,9 +354,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
         // With ground of its own on this land a pioneer only extends it: a tile apart from it cannot be claimed.
         if (settled.size && !neighbours(o, t).some(n => settled.has(n))) continue
         const p = point(t)
-        if ((settled.size > 0 || distance(p, idle[0]!) <= 24) && (!spot || distance(p, middle) < distance(spot, middle))) spot = p
+        if ((settled.size > 0 || distance(p, middle) <= 24) && (!spot || distance(p, middle) < distance(spot, middle))) spot = p
       }
-      if (spot) out.push({ type: 'specialists', profession: 'pioneer', ...spot, count: idle.length })
+      if (spot) out.push({ type: 'specialists', profession: 'pioneer', ...spot, count: Math.max(1, idle.length) })
     }
     // Enough ground: the pioneers lay down their shovels and carry. They are the colony's first people.
     // The order names no one, so it is given for every idle pioneer: those at home go back to carrying as well.
@@ -378,16 +396,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     // The sawmill takes its site before the forester, whose plantings fill the open ground.
     if (dock && colonyBuildings.some(b => b.phase === 'active') && colonyBuildings.every(b => b.phase === 'active')) {
       const held = (good: string): number => view.stacks.filter(st => st.owner === o.player && st.good === good && colonySet.has(st.tile) && (!st.building || st.role === 'storage' || st.role === 'output')).reduce((n, st) => n + st.amount, 0)
-      const open = [...settled].sort(nearest).map(point)
-      for (const type of COLONY_PLAN) {
-        const rule = rules.get(type)
-        if (!rule || colonyBuildings.some(b => b.type === type)) continue
-        const harvest = rule.workflow?.kind === 'harvest'
-        // A woodcutter with no trees it knows of stands within reach of the colony's forester: the plantings fill
-        // the ground right beside the forester, and the player does not see trees grow on ground nobody watches.
-        const nursery = type === 'woodcutter' ? colonyBuildings.find(b => b.type === 'forester') : undefined
-        const spot = open.find(p => !o.placement(type, p.x, p.y) && (!harvest || o.harvestable(type, p.x, p.y)))
-          ?? (nursery ? open.filter(p => distance(p, nursery) <= 12).sort((a, b) => distance(a, nursery) - distance(b, nursery) || at(a) - at(b)).find(p => !o.placement(type, p.x, p.y)) : undefined)
+      for (const type of wanted) {
+        const rule = rules.get(type)!
+        const spot = siteOf(type)
         if (!spot) continue
         const tool = rule.worker ? o.rules.professions.find(p => p.id === rule.worker)?.tool ?? null : null
         const lacking = Object.entries(rule.cost).map(([good, n]) => ({ good, amount: n - held(good) })).filter(order => order.amount > 0)
