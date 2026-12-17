@@ -286,6 +286,23 @@ function generatedSeed(session: Session): number | null {
 }
 const RIVAL_SIZE = 128
 const RIVAL_GUARD: Record<string, number> = { swordsman: 4, bowman: 2 }
+/** Tiles from a docked ferry within which a settler can board, as the engine requires. */
+export const BOARDING_REACH = 6
+/**
+ * The settlers a ferry's Embark button takes aboard: free soldiers, pioneers and geologists of the player standing
+ * within boarding reach, nearest first, as many as the ferry still holds. The button used to name the six nearest
+ * anywhere on the map, and the engine refuses a whole party if one of them stands too far away.
+ */
+export function embarkCandidates(session: Session, player: number, ship: { x: number, y: number, passengers: number[] }): number[] {
+  const room = (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15) - ship.passengers.length
+  const reach = (s: { x: number, y: number }): number => { const dx = ship.x - s.x, dy = ship.y - s.y; return (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy) }
+  return [...session.state.settlers.values()]
+    .filter(s => s.owner === player && !s.inside && s.aboard === undefined && !s.cargo && (s.profession === 'pioneer' || !!s.soldier || s.profession === 'geologist') && reach(s) <= BOARDING_REACH)
+    .sort((a, b) => reach(a) - reach(b) || a.id - b.id)
+    .slice(0, Math.max(0, room))
+    .map(s => s.id)
+}
+
 /** The rival's declared military difficulty. */
 export const RIVAL_MILITARY = { attackAt: 8, scoutEvery: 1600, scoutParty: 3 }
 
@@ -1079,13 +1096,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!session) return
       const ship = (session.state.ships ?? []).find(s => s.id === shipId && s.owner === me)
       if (!ship) { report('Vessel not found.'); return }
-      const candidates = [...session.state.settlers.values()]
-        .filter(s => s.owner === me && !s.inside && s.aboard === undefined && (s.profession === 'pioneer' || !!s.soldier || s.profession === 'geologist'))
-        .sort((a, b) => Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y))
-        .slice(0, 6)
-        .map(s => s.id)
-      if (!candidates.length) { report('No free pioneers, geologists, or soldiers outside to embark.'); return }
-      report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `Ordering ${candidates.length} settlers aboard ferry #${shipId}.`)
+      const candidates = embarkCandidates(session, me, ship)
+      const full = ship.passengers.length >= (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15)
+      if (!candidates.length) { report(full ? `Ferry #${shipId} is full.` : 'Bring soldiers, pioneers or geologists to the shore beside the ferry first.'); return }
+      report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `${candidates.length} settlers boarded ferry #${shipId}.`)
     },
     disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? `Disembarking near (${x}, ${y}).`) },
     /** Sends a cargo ship to unload on the player's own shore, for land that has no landing dock yet. */
