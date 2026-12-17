@@ -4,8 +4,11 @@ import type { Session } from './session'
 import { add } from './state'
 
 export interface Statistics {
-  /** Goods by where they are: lying loose, at doorsteps, waiting as inputs, on sites, stored, or carried. */
-  stock: Record<'ground' | 'doorstep' | 'input' | 'construction' | 'storage' | 'transit', Goods>
+  /**
+   * Goods by where they are: lying loose, at doorsteps, waiting as inputs, on sites, stored, in a carrier's hands,
+   * aboard a cargo ship or on a donkey. A good belongs to whoever owned it when it was loaded, whoever's vessel carries it.
+   */
+  stock: Record<'ground' | 'doorstep' | 'input' | 'construction' | 'storage' | 'transit' | 'ship' | 'donkey', Goods>
   total: Goods
   produced: Goods, consumed: Goods
   occupations: Record<string, { total: number, working: number }>
@@ -21,7 +24,7 @@ export interface Statistics {
  */
 export function statistics(session: Session, player: number): Statistics {
   const { state } = session
-  const stock: Statistics['stock'] = { ground: {}, doorstep: {}, input: {}, construction: {}, storage: {}, transit: {} }, total: Goods = {}
+  const stock: Statistics['stock'] = { ground: {}, doorstep: {}, input: {}, construction: {}, storage: {}, transit: {}, ship: {}, donkey: {} }, total: Goods = {}
   for (const s of state.stacks.values()) {
     if (s.owner !== player || !s.amount) continue
     add(stock[s.role === 'output' ? 'doorstep' : s.role], s.good, s.amount); add(total, s.good, s.amount)
@@ -34,12 +37,16 @@ export function statistics(session: Session, player: number): Statistics {
     o.total++
     if (s.program || s.workplace) o.working++
   }
+  for (const ship of state.ships ?? []) for (const item of ship.cargo) if (item.owner === player) { add(stock.ship, item.good, 1); add(total, item.good, 1) }
+  for (const d of state.donkeys ?? []) if (d.cargo && (d.cargoOwner ?? d.owner) === player) { add(stock.donkey, d.cargo, 1); add(total, d.cargo, 1) }
+  // A mission counts what is on land or in a carrier's hands: goods at sea or on a donkey are not yet delivered.
+  const delivered = (good: string): number => (total[good] ?? 0) - (stock.ship[good] ?? 0) - (stock.donkey[good] ?? 0)
   const shortages = [...state.buildings.values()].filter(b => b.owner === player && b.shortage && b.shortage !== 'suspended').map(b => ({ building: b.id, type: b.type, shortage: b.shortage! }))
   const goals: Statistics['goals'] = []
   const mission = state.mission
   if (mission) {
     const visit = (c: Condition, objective: string): void => {
-      if (c.kind === 'goods-at-least' && c.player === player) goals.push({ objective, good: c.good, have: total[c.good] ?? 0, need: c.amount })
+      if (c.kind === 'goods-at-least' && c.player === player) goals.push({ objective, good: c.good, have: delivered(c.good), need: c.amount })
       if (c.kind === 'all' || c.kind === 'any') c.of.forEach(child => visit(child, objective))
     }
     for (const t of mission.definition.triggers) {

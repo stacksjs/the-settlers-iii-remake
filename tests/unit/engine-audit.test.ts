@@ -75,4 +75,37 @@ describe('statistics', () => {
     expect(stats.goals).toEqual([{ objective: 'planks', good: 'plank', have: stats.total.plank ?? 0, need: 60 }])
     expect(statistics(s, 1).produced).toEqual(s.state.ledger[1]!.produced)
   })
+
+  test('goods aboard a cargo ship and on a donkey stay in their owner\'s totals, and do not count as delivered', () => {
+    const s = createSession({
+      rules, map: landscape(), seed: 2, players: [{ name: 'Rome', civilization: 'roman', start: anchors.castle }],
+      mission: { id: 'stock', version: 1, objectives: [{ id: 'planks', player: 1, text: 'Stock 60 planks' }], triggers: [{ id: 'planks', when: { kind: 'goods-at-least', player: 1, good: 'plank', amount: 60 }, then: [{ kind: 'complete-objective', objective: 'planks' }] }] },
+    })
+    const before = statistics(s, 1)
+    const vessel = { x: 0, y: 0, dir: 0 as const, health: 200, next: -1, path: [], step: 0, stepTicks: 0 }
+    // The player's own cargo ship carries two of its planks and one good of another player's; another player's ship
+    // carries one of the player's stones.
+    s.state.ships = [
+      { ...vessel, id: 9001, owner: 1, kind: 'cargo', order: -1, passengers: [], cargo: [{ good: 'plank', owner: 1 }, { good: 'plank', owner: 1 }, { good: 'iron', owner: 2 }] },
+      { ...vessel, id: 9002, owner: 2, kind: 'cargo', order: -1, passengers: [], cargo: [{ good: 'stone', owner: 1 }] },
+    ] as never
+    // One donkey carries the player's own coal; a second, also the player's, carries a good that belongs to another.
+    s.state.donkeys = [
+      { ...vessel, id: 9003, owner: 1, cargo: 'coal', marketplace: 0, leg: 'to-dest' },
+      { ...vessel, id: 9004, owner: 1, cargo: 'bread', cargoOwner: 2, marketplace: 0, leg: 'to-dest' },
+    ] as never
+    const stats = statistics(s, 1)
+    expect(stats.stock.ship).toEqual({ plank: 2, stone: 1 })
+    expect(stats.stock.donkey).toEqual({ coal: 1 })
+    expect(stats.total.plank).toBe((before.total.plank ?? 0) + 2)
+    expect(stats.total.stone).toBe((before.total.stone ?? 0) + 1)
+    expect(stats.total.coal).toBe((before.total.coal ?? 0) + 1)
+    expect(stats.total.iron ?? 0).toBe(before.total.iron ?? 0)
+    expect(stats.total.bread ?? 0).toBe(before.total.bread ?? 0)
+    const summed: Record<string, number> = {}
+    for (const place of Object.values(stats.stock)) for (const [g, n] of Object.entries(place)) summed[g] = (summed[g] ?? 0) + n
+    expect(summed).toEqual(stats.total)
+    // The mission asks for planks on land: the two at sea are held but not yet delivered.
+    expect(stats.goals).toEqual([{ objective: 'planks', good: 'plank', have: before.total.plank ?? 0, need: 60 }])
+  })
 })

@@ -198,12 +198,12 @@ function army(session: Session | null, me: number) {
   }
 }
 
-/** Figures derived from the world: goods in carriers' hands and the shortages holding buildings back. */
+/** Figures derived from the world: goods in carriers' hands, aboard cargo ships and on donkeys, and the shortages holding buildings back. */
 function economy(session: Session, me: number): { carried: number, needs: string[], production: { key: string, stock: number, produced: number, consumed: number }[] } {
   const stats = statistics(session, me)
   return {
     production: session.rules.goods.map(key => ({ key, stock: stats.total[key] ?? 0, produced: stats.produced[key] ?? 0, consumed: stats.consumed[key] ?? 0 })),
-    carried: Object.values(stats.stock.transit).reduce((a, n) => a + n, 0),
+    carried: [stats.stock.transit, stats.stock.ship, stats.stock.donkey].reduce((sum, place) => sum + Object.values(place).reduce((a, n) => a + n, 0), 0),
     needs: stats.shortages.map(s => `${session.rules.buildings.find(b => b.id === s.type)!.name}: ${status('active', s.shortage, false, true, true).toLowerCase()}`).slice(0, 6),
   }
 }
