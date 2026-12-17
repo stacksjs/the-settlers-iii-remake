@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import {
   CAMPAIGN_BY_SLOT,
   CAMPAIGN_GROUPS,
-  CAMPAIGN_MEDIA_MANIFEST,
+  CAMPAIGN_MEDIA_AVAILABLE,
+  CAMPAIGN_MEDIA_REFERENCES,
   CAMPAIGN_MISSIONS,
   CampaignProgress,
   campaignStart,
@@ -15,23 +16,32 @@ import { audit } from '../../resources/game/engine/audit'
 import { restore, save } from '../../resources/game/engine/save'
 
 describe('Settlers III Gold campaign catalog, mission progression, and inventory validation (S3-076..S3-080, S3-082)', () => {
-  test('catalog covers all 73 canonical Gold slots with acyclic unlock progression and resolved media', () => {
+  test('catalog covers all 73 canonical Gold slots with acyclic unlock progression, and reports the media it lacks', () => {
     expect(CAMPAIGN_GROUPS.length).toBe(9)
     expect(CAMPAIGN_MISSIONS.length).toBe(73)
 
-    const result = validateCampaignInventory(CAMPAIGN_MISSIONS, CAMPAIGN_MEDIA_MANIFEST)
-    expect(result.valid).toBe(true)
-    expect(result.errors).toEqual([])
+    // Checked against the media the project holds, which is none: the structure stands and every reference is missing.
+    const result = validateCampaignInventory()
+    expect(result.structureValid).toBe(true)
+    expect(result.valid).toBe(false)
     expect(result.missionCount).toBe(73)
+    expect(CAMPAIGN_MEDIA_AVAILABLE.size).toBe(0)
+    expect(new Set(result.missingMedia)).toEqual(new Set(CAMPAIGN_MEDIA_REFERENCES))
+    expect(result.errors.length).toBe(result.missingMedia.length)
+    expect(result.errors.filter(e => e.startsWith('Unresolved briefing media')).length).toBe(73)
 
-    // Missing mission or unresolved media must be rejected explicitly (S3-082 test matrix).
-    const missing = validateCampaignInventory(CAMPAIGN_MISSIONS.slice(1), CAMPAIGN_MEDIA_MANIFEST)
+    // A manifest that holds everything the missions name resolves; one that lacks a single briefing names it.
+    expect(validateCampaignInventory(CAMPAIGN_MISSIONS, CAMPAIGN_MEDIA_REFERENCES)).toMatchObject({ valid: true, structureValid: true, errors: [], missingMedia: [] })
+    const briefing = CAMPAIGN_MISSIONS[3]!.media.briefing
+    const lacking = validateCampaignInventory(CAMPAIGN_MISSIONS, new Set([...CAMPAIGN_MEDIA_REFERENCES].filter(key => key !== briefing)))
+    expect(lacking).toMatchObject({ valid: false, structureValid: true, missingMedia: [briefing] })
+    expect(lacking.errors).toEqual([`Unresolved briefing media for ${CAMPAIGN_MISSIONS[3]!.slot}: ${briefing}`])
+
+    // A missing mission is a fault of structure, whatever the media (S3-082 test matrix).
+    const missing = validateCampaignInventory(CAMPAIGN_MISSIONS.slice(1), CAMPAIGN_MEDIA_REFERENCES)
     expect(missing.valid).toBe(false)
+    expect(missing.structureValid).toBe(false)
     expect(missing.errors.some(e => e.includes('tutorial'))).toBe(true)
-
-    const emptyMedia = validateCampaignInventory(CAMPAIGN_MISSIONS, new Set())
-    expect(emptyMedia.valid).toBe(false)
-    expect(emptyMedia.errors.some(e => e.includes('Unresolved briefing media'))).toBe(true)
   })
 
   test('every campaign group boots playable sessions with valid declarative missions, save/restore parity, and victory/defeat evaluation', () => {

@@ -201,10 +201,15 @@ export const CAMPAIGN_MISSIONS: readonly CampaignMissionSpec[] = [
 
 export const CAMPAIGN_BY_SLOT: ReadonlyMap<string, CampaignMissionSpec> = new Map(CAMPAIGN_MISSIONS.map(m => [m.slot, m]))
 
-/** Default media manifest listing every referenced briefing and cinematic asset key. */
-export const CAMPAIGN_MEDIA_MANIFEST: ReadonlySet<string> = new Set(
+/** Every briefing and cinematic the missions name. A list of what is asked for, not of what exists. */
+export const CAMPAIGN_MEDIA_REFERENCES: ReadonlySet<string> = new Set(
   CAMPAIGN_MISSIONS.flatMap(m => [m.media.briefing, ...(m.media.introCinematic ? [m.media.introCinematic] : []), ...(m.media.victoryCinematic ? [m.media.victoryCinematic] : [])]),
 )
+/**
+ * The briefings and cinematics this project actually holds. None has been imported: the demo data carries no
+ * campaign media, so every mission's media is reported missing until a key is added here with its file.
+ */
+export const CAMPAIGN_MEDIA_AVAILABLE: ReadonlySet<string> = new Set()
 
 /** What the player holds when a mission begins. Goals are set beyond it, so none is met before anything is done. */
 export interface CampaignStart { planks: number, tiles: number }
@@ -472,25 +477,29 @@ export class CampaignProgress {
 }
 
 export interface InventoryValidationResult {
+  /** Slots, unlocks and media all hold. */
   valid: boolean
+  /** Slots and unlocks hold, whatever the state of the media. */
+  structureValid: boolean
   errors: string[]
+  /** Media the missions name that the manifest does not hold. */
+  missingMedia: string[]
   missionCount: number
 }
 
-/** Validates a campaign catalog against expected canonical slots, acyclic unlocks, and a media manifest. */
+/** Validates a campaign catalog against expected canonical slots, acyclic unlocks, and the media that exist. */
 export function validateCampaignInventory(
   missions: readonly CampaignMissionSpec[] = CAMPAIGN_MISSIONS,
-  mediaManifest: ReadonlySet<string> = CAMPAIGN_MEDIA_MANIFEST,
+  mediaManifest: ReadonlySet<string> = CAMPAIGN_MEDIA_AVAILABLE,
 ): InventoryValidationResult {
-  const errors: string[] = []
+  const errors: string[] = [], missingMedia: string[] = []
   const bySlot = new Map<string, CampaignMissionSpec>()
   for (const m of missions) {
     if (bySlot.has(m.slot)) errors.push(`Duplicate mission slot: ${m.slot}`)
     bySlot.set(m.slot, m)
-    if (!mediaManifest.has(m.media.briefing)) errors.push(`Unresolved briefing media for ${m.slot}: ${m.media.briefing}`)
-    if (m.media.introCinematic && !mediaManifest.has(m.media.introCinematic)) errors.push(`Unresolved intro cinematic for ${m.slot}: ${m.media.introCinematic}`)
-    if (m.media.victoryCinematic && !mediaManifest.has(m.media.victoryCinematic)) errors.push(`Unresolved victory cinematic for ${m.slot}: ${m.media.victoryCinematic}`)
   }
+  const structural = (): number => errors.length
+  const absent = (slot: string, what: string, key: string): void => { missingMedia.push(key); errors.push(`Unresolved ${what} for ${slot}: ${key}`) }
   // Check expected canonical slots from CAMPAIGN_GROUPS.
   for (const group of CAMPAIGN_GROUPS) {
     if (group.id === 'tutorial') {
@@ -518,5 +527,11 @@ export function validateCampaignInventory(
     state.set(slot, 'done')
   }
   for (const slot of bySlot.keys()) visit(slot)
-  return { valid: errors.length === 0, errors, missionCount: missions.length }
+  const structureValid = structural() === 0
+  for (const m of missions) {
+    if (!mediaManifest.has(m.media.briefing)) absent(m.slot, 'briefing media', m.media.briefing)
+    if (m.media.introCinematic && !mediaManifest.has(m.media.introCinematic)) absent(m.slot, 'intro cinematic', m.media.introCinematic)
+    if (m.media.victoryCinematic && !mediaManifest.has(m.media.victoryCinematic)) absent(m.slot, 'victory cinematic', m.media.victoryCinematic)
+  }
+  return { valid: errors.length === 0, structureValid, errors, missingMedia, missionCount: missions.length }
 }
