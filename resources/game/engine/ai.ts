@@ -146,6 +146,8 @@ export interface Diagnosis {
   recoverable: boolean
 }
 
+/** Free planks below which plank-burning charcoal makers are stood down; they work again at twice this. An engineering choice. */
+export const PLANK_RESERVE = 10
 const HARVESTERS = new Set(['woodcutter', 'stonecutter', 'fisher', 'coal-mine', 'iron-mine', 'gold-mine'])
 /** Goods any player can hand out: loose piles, doorsteps and storage, not what sites and inputs already hold. */
 const free = (o: Observation, good: string): number => o.view.stacks.filter(st => st.owner === o.player && st.good === good && (st.role === 'ground' || st.role === 'output' || st.role === 'storage')).reduce((n, st) => n + st.amount, 0)
@@ -424,6 +426,16 @@ export function economicAI(player: number, options: { interval?: number, maxSite
           demolishing.add(recovery.building)
         }
         orders.push(recovery)
+      }
+      // A charcoal maker burns five planks a piece and takes them as fast as the sawmill makes them: a yard, a
+      // landing dock and every new site then wait on planks for the rest of the game. It is stood down while few
+      // planks are free and set to work again once a stock has built up, as a player would pause it.
+      const freePlanks = free(o, 'plank')
+      for (const b of o.view.buildings.filter(b => b.owner === o.player && b.phase === 'active' && !demolishing.has(b.id))) {
+        const work = o.rules.buildings.find(rule => rule.id === b.type)?.workflow
+        if (work?.kind !== 'process' || !((work.inputs.plank ?? 0) > 0) || !((work.outputs.coal ?? 0) > 0)) continue
+        if (!b.suspended && freePlanks < PLANK_RESERVE) orders.push({ type: 'suspend', building: b.id, suspended: true })
+        else if (b.suspended && freePlanks >= PLANK_RESERVE * 2) orders.push({ type: 'suspend', building: b.id, suspended: false })
       }
       // Extraction may use a shifted working area, just as the player's
       // ordinary control allows. A legal site need not sit on the river bank.
