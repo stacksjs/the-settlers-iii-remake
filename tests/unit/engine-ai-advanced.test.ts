@@ -122,6 +122,16 @@ describe('military, religious, siege, and naval AI using only legal commands and
     expect(landing).toBeGreaterThan(0)
     expect([...s.state.buildings.values()].some(b => b.owner === 1 && b.type === 'castle')).toBe(false)
     expect(s.state.results.filter(r => r.player === 2 && !r.ok && ['build-ship', 'embark-ship', 'move-ship', 'disembark-ship', 'move-soldiers', 'attack'].includes(r.type))).toEqual([])
+
+    // The island it took is settled as well: pioneers cross behind the soldiers, planks are landed for them, and
+    // what stands there is built by people who are there. Its home stays the island it started on.
+    const military = new Set(s.rules.buildings.filter(b => b.military).map(b => b.id))
+    const settled = () => [...s.state.buildings.values()].filter(b => b.owner === 2 && !military.has(b.type) && island.has(b.y * map.width + b.x))
+    for (let i = 0; i < 6000 && !settled().some(b => b.phase === 'active'); i++) { stepAI(s, ai, sequence); s.advance(1) }
+    expect(settled().map(b => b.phase)).toEqual(['active'])
+    expect(['woodcutter', 'storage']).toContain(settled()[0]!.type)
+    expect([...s.state.settlers.values()].filter(p => p.owner === 2 && !p.soldier && !p.aboard && island.has(p.y * map.width + p.x)).length).toBeGreaterThanOrEqual(3)
+    expect([...s.state.buildings.values()].filter(b => b.owner === 2 && b.type === 'castle').length).toBe(2)
     expect(audit(s.context)).toEqual([])
-  }, 240_000)
+  }, 300_000)
 })

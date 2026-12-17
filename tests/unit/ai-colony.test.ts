@@ -3,7 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import { audit, createSession, DEFAULT_START, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
 import { stepAI } from '../../resources/game/engine/ai'
 import { createFullAI } from '../../resources/game/engine/ai-advanced'
+import { neighbours } from '../../resources/game/engine/geometry'
 import { sinkShip } from '../../resources/game/engine/naval'
+import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
+import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 import { conserved } from '../fixtures/engine'
 
 const W = 96, FAR = 43
@@ -88,6 +91,34 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect(mine(s).filter(p => p.aboard === undefined && far(p)).length).toBe(3)
     expect(audit(s.context)).toEqual([])
   }, 240_000)
+
+  test('on a generated island map it settles the other island from its ordinary starting stock', () => {
+    // The campaign's first island mission at peace: two shovels in stock, so the third pioneer waits on a toolsmith.
+    const spec = CAMPAIGN_BY_SLOT.get('base-roman-03')!
+    const s = createSkirmishSession({ seed: spec.seed, template: spec.template, size: spec.size, resources: spec.resources, victory: 'elimination', players: [
+      { name: 'Player', civilization: spec.civilization, controller: 'human', team: 1 },
+      { name: spec.opponents[0]!.name, civilization: spec.opponents[0]!.civilization, controller: 'computer', team: 2, difficulty: spec.opponents[0]!.difficulty },
+    ] })
+    s.state.diplomacy = { ...s.state.diplomacy, '1:2': 'peace' }
+    expect(s.view(2).goods.shovel).toBe(2)
+    const { map } = s.state, walkable = new Set(s.rules.terrain.flatMap((t, i) => t.walkable ? [i] : []))
+    const home = new Set([...map.owner.keys()].filter(t => map.owner[t] === 2 && walkable.has(map.terrain[t]!))), open = [...home]
+    while (open.length) for (const next of neighbours(map, open.pop()!)) if (!home.has(next) && walkable.has(map.terrain[next]!)) { home.add(next); open.push(next) }
+    const away = (p: { x: number, y: number }): boolean => walkable.has(map.terrain[p.y * map.width + p.x]!) && !home.has(p.y * map.width + p.x)
+    const colony = () => [...s.state.buildings.values()].filter(b => b.owner === 2 && away(b))
+    const ai = createFullAI(2, { difficulty: spec.opponents[0]!.difficulty }), sequence = { next: 1 }
+    let crossed = 0
+    for (let i = 0; i < 40_000 && !colony().some(b => b.phase === 'active'); i++) {
+      stepAI(s, ai, sequence); s.advance(1)
+      if (i % 40 === 0) crossed = Math.max(crossed, [...s.state.settlers.values()].filter(p => p.owner === 2 && p.aboard === undefined && away(p)).length)
+    }
+    expect(colony().map(b => b.phase)).toEqual(['active'])
+    expect(['woodcutter', 'storage']).toContain(colony()[0]!.type)
+    expect(crossed).toBe(3)
+    // Nothing of player one's was touched: they are at peace.
+    expect([...s.state.buildings.values()].filter(b => b.owner === 1 && b.type === 'castle').length).toBe(1)
+    expect(audit(s.context)).toEqual([])
+  }, 300_000)
 
   test('it orders no building on ground of its own that it cannot walk to', () => {
     // A castle this close to the water claims the far shore from the first tick.

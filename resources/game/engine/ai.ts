@@ -65,8 +65,21 @@ interface Want { building: string, count: number, near: (o: Observation) => Poin
 
 const own = (o: Observation, type: string): number => o.view.buildings.filter(b => b.owner === o.player && b.type === type).length
 const home = (o: Observation): Point[] => {
-  const b = o.view.buildings.find(b => b.owner === o.player && (b.type === 'castle' || b.type === 'small-tower'))
+  const castles = o.view.buildings.filter(b => b.owner === o.player && b.type === 'castle')
+  const b = castles.length > 1 ? homeKeep(o) : o.view.buildings.find(b => b.owner === o.player && (b.type === 'castle' || b.type === 'small-tower'))
   return b ? [{ x: b.x, y: b.y }] : []
+}
+/**
+ * The castle the player lives around. A castle taken from an enemy across the water has a lower number than the
+ * player's own may have, and no settlers: home is the castle with the most of the player's working people near it.
+ */
+export function homeKeep(o: Observation): Observation['view']['buildings'][number] | undefined {
+  const own = o.view.buildings.filter(b => b.owner === o.player)
+  const castles = own.filter(b => b.type === 'castle')
+  if (castles.length < 2) return castles[0] ?? own[0]
+  const workers = o.view.settlers.filter(s => s.owner === o.player && s.rank === undefined && !s.inside)
+  const near = (c: Point): number => workers.filter(s => distance(s, c) <= 30).length
+  return castles.map(c => ({ c, n: near(c) })).sort((a, b) => b.n - a.n || a.c.id - b.c.id)[0]!.c
 }
 /** Every owned military building, castle first: large buildings search for room around each. */
 const holdings = (o: Observation): Point[] => o.view.buildings.filter(b => b.owner === o.player && (b.type === 'castle' || b.type === 'small-tower')).map(b => ({ x: b.x, y: b.y }))
@@ -577,7 +590,7 @@ function mainland(o: Observation): ReadonlySet<number> {
   const known = mainlands.get(o.view)
   if (known) return known
   const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
-  const keep = o.view.buildings.find(b => b.owner === o.player && b.type === 'castle') ?? o.view.buildings.find(b => b.owner === o.player)
+  const keep = homeKeep(o)
   const joined = new Set<number>(), open: number[] = []
   if (keep) { joined.add(indexOf(o, keep.x, keep.y)); open.push(indexOf(o, keep.x, keep.y)) }
   while (open.length) for (const next of neighbours(o, open.pop()!)) if (!joined.has(next) && o.explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
