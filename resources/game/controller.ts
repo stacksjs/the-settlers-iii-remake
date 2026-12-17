@@ -9,6 +9,8 @@ import { createBrowserPlatform } from 'craft-native/browser'
 import { loadOriginalAssets } from './assets'
 import type { Checkpoints } from './checkpoint'
 import { createCheckpoints } from './checkpoint'
+import type { CaughtUp, Presence } from './match-presence'
+import { createPresence } from './match-presence'
 import type { EconomicAI } from './engine'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, economicAI, EGYPTIAN_ENGINEERING, findBuildingSite, findStart, generateMap, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, SaveError, statistics, stepAI, surveyedMineForecast, worldFromOriginal } from './engine'
 import { loadOriginalMap } from './maps'
@@ -340,6 +342,10 @@ export interface MatchLink {
   resync: () => Promise<{ envelope: unknown, turn: number }>
   /** Sends one order. The server stamps whose it is and when it runs. */
   order: (type: string, fields: Record<string, unknown>) => Promise<void>
+  /** Tells the server this player has left the page. */
+  away?: () => Promise<void>
+  /** Tells the server this player is back; resolves with the turns missed after the given one, or the whole world. */
+  back?: (lastSeenTurn: number) => Promise<CaughtUp<MatchTurn>>
   close: () => void
 }
 
@@ -520,16 +526,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (turn.n > expected) { void resync('A turn was missed.'); return }
     expected = turn.n + 1; turns.push(turn)
   }
+  /** Replaces this copy of the world with the server's, keeping the player's view of the map. */
+  const adoptWorld = (fresh: { envelope: unknown, turn: number }): void => {
+    const view = { x: renderer.camera.x, y: renderer.camera.y, zoom: renderer.camera.zoom }
+    adopt(restore(fresh.envelope, PUBLISHED_RULES))
+    Object.assign(renderer.camera, view)
+    turns.length = 0; running = null; expected = fresh.turn + 1
+  }
+  let presence: Presence | null = null
   const resync = async (why: string): Promise<void> => {
     if (!link || resyncing || disposed) return
     resyncing = true; resyncs++; report(`${why} Catching up with the match...`)
-    const view = { x: renderer.camera.x, y: renderer.camera.y, zoom: renderer.camera.zoom }
     try {
       const fresh = await link.resync()
       if (disposed) return
-      adopt(restore(fresh.envelope, PUBLISHED_RULES))
-      Object.assign(renderer.camera, view)
-      turns.length = 0; running = null; expected = fresh.turn + 1
+      adoptWorld(fresh)
       report('Back in step with the match.')
     }
     catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not rejoin the match.') }
@@ -541,12 +552,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const joinMatch = async (): Promise<void> => {
     if (!link) return
     try {
-      const first = await link.open(stage, connected => { online = connected; if (!disposed) report(connected ? 'Connected to the match.' : 'Connection lost. Reconnecting...') }, text => { if (!disposed) report(text) })
+      const first = await link.open(stage, (connected) => {
+        online = connected
+        if (disposed) return
+        report(connected ? 'Connected to the match.' : 'Connection lost. Reconnecting...')
+        // The turns sent while the stream was down are asked for, instead of waiting for the next one to show the gap.
+        if (connected) void presence?.reconnected()
+      }, text => { if (!disposed) report(text) })
       if (!await assetsLoaded || disposed) return
       adopt(restore(first.envelope, PUBLISHED_RULES))
       expected = first.turn + 1
       for (const turn of early.splice(0).sort((a, b) => a.n - b.n)) stage(turn)
       ready = true
+      // The server holds the match for a player who leaves the page, and hands back what they missed.
+      const here = presence = createPresence(link, { seen: () => expected - 1, stage, adopt: (world) => { if (!disposed) adoptWorld(world) }, report: (text) => { if (!disposed) report(text) } })
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') here.hidden(); else void here.shown() }, { signal: lifetime.signal })
+      // A page that was reloaded or closed told the server it left. This one says it is here, so the match is not
+      // held for a player who is already back.
+      void here.reconnected()
       message = `The match has started. You hold the ${me === 1 ? 'west' : 'east'} castle.`
       emit()
     }

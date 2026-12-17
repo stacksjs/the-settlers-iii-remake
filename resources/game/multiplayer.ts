@@ -37,10 +37,10 @@ async function csrf(): Promise<string> {
   return token
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (method !== 'GET') { headers['Content-Type'] = 'application/json'; headers['X-CSRF-Token'] = await csrf() }
-  const response = await fetch(`${BASE}${path}`, { method, credentials: 'same-origin', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  const response = await fetch(`${BASE}${path}`, { method, credentials: 'same-origin', headers, keepalive, body: body === undefined ? undefined : JSON.stringify(body) })
   const text = await response.text()
   let data: unknown = null
   try { data = text ? JSON.parse(text) : null } catch { /* not JSON */ }
@@ -119,6 +119,14 @@ export function matchLink(code: string, player: number): MatchLink {
       return { envelope: world.envelope, turn: world.turn }
     },
     async order(type, fields) { await call('POST', `/${id}/orders`, { type, fields }) },
+    // Sent as the page is hidden or closed, so the request must outlive the page.
+    async away() { await call('POST', `/${id}/disconnect`, undefined, true) },
+    async back(lastSeenTurn) {
+      const answer = await reconnectMatch(code, lastSeenTurn)
+      if (answer.mode === 'turns') return { turns: answer.turns ?? [] }
+      if (!answer.snapshot) throw new Error('The server did not send the match.')
+      return { envelope: answer.snapshot.envelope, turn: answer.snapshot.turn }
+    },
     close() { stream?.close(); stream = null },
   }
 }

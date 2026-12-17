@@ -125,6 +125,10 @@ try {
   // 9. A reload resumes the same match from the server.
   await host.cdp.evaluate(`location.reload(); true`)
   await check(host, 'a reloaded host rejoins the running match', `!!document.querySelector('#match-sync') && Number(document.querySelector('#match-sync').dataset.buildings) === 5`, 60000)
+  // The leaving page told the server, which held the match; the returning page said it was back, which resumed it.
+  await check(guest, 'the guest is told the match resumed once the host is back', `document.querySelector('[role=status]')?.textContent.trim() === 'All players reconnected. Match resumed.'`, 30000)
+  const resumed = (await sync(guest)).verified
+  await check(guest, 'and the resumed match plays on', `Number(document.querySelector('#match-sync').dataset.verified) >= ${resumed + 10}`, 30000)
 
   // 10. When one side loses its last castle the match ends: victory for one screen, defeat for the other.
   const csrf = async (cookie: string) => {
