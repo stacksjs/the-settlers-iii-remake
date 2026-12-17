@@ -212,11 +212,17 @@ export const CAMPAIGN_MEDIA_REFERENCES: ReadonlySet<string> = new Set(
 export const CAMPAIGN_MEDIA_AVAILABLE: ReadonlySet<string> = new Set()
 
 /** What the player holds when a mission begins. Goals are set beyond it, so none is met before anything is done. */
-export interface CampaignStart { planks: number, tiles: number }
+export interface CampaignStart { planks: number, tiles: number, tickRate?: number }
 /** Planks the tutorial asks the player to add to what they start with. */
 export const TUTORIAL_PLANKS = 12
 /** A territory mission asks for this many times the land the player starts with, and at least the stated floor. */
 export const TERRITORY_GROWTH = 1.5
+/**
+ * Minutes a defense mission must be held. Measured, not observed from the original: against a player who does
+ * nothing, the computer opponent took the castle after 18 to 30 minutes in five of six of these missions, so a
+ * shorter wait was won unopposed. In the sixth it ran out of wood and never armed.
+ */
+export const DEFENSE_MINUTES = 35
 
 /** What player 1 holds in a session, counted the way mission conditions count it. */
 export function campaignStart(session: Session): CampaignStart {
@@ -224,7 +230,7 @@ export function campaignStart(session: Session): CampaignStart {
   for (const stack of session.state.stacks.values()) if (stack.owner === 1 && stack.good === 'plank') planks += stack.amount
   for (const settler of session.state.settlers.values()) if (settler.owner === 1 && settler.cargo === 'plank') planks++
   for (const owner of session.state.map.owner) if (owner === 1) tiles++
-  return { planks, tiles }
+  return { planks, tiles, tickRate: session.rules.tickRate }
 }
 
 /** Compiles a CampaignMissionSpec into a declarative MissionDefinition validated by mission.ts. */
@@ -323,12 +329,12 @@ export function buildCampaignMissionDefinition(spec: CampaignMissionSpec, start:
   }
 
   if (spec.archetype === 'timed-defense') {
-    const surviveTicks = 600 + spec.index * 120
+    const surviveTicks = DEFENSE_MINUTES * 60 * (start.tickRate ?? 20)
     return {
       id: `campaign-${spec.slot}`,
       version: 1,
       objectives: [
-        { id: 'primary', player: 1, text: `Hold your settlement until tick ${surviveTicks} or defeat every invader.` },
+        { id: 'primary', player: 1, text: `Hold your settlement for ${DEFENSE_MINUTES} minutes or defeat every invader.` },
       ],
       triggers: [
         {

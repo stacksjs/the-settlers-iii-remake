@@ -57,6 +57,39 @@ describe('skirmish setup, difficulty, teams, victory modes, and seeded random ma
     expect(territoryMatch.state.mission?.definition.triggers[0]!.when.kind).toBe('territory-at-least')
   })
 
+  test('every homeland holds a coal mine and an iron mine together', () => {
+    for (const template of ['continent', 'archipelago', 'riverlands', 'highlands'] as const) {
+      for (const size of ['small', 'medium'] as const) {
+        const s = createSkirmishSession({ seed: 77, template, size, resources: 'medium', victory: 'elimination', players: [
+          { name: 'Rome', civilization: 'roman', controller: 'human', team: 1 },
+          { name: 'Egypt', civilization: 'egyptian', controller: 'computer', team: 2, difficulty: 'normal' },
+        ] })
+        const { map } = s.state, w = map.width
+        for (const player of [1, 2]) {
+          // Sites of a mine whose work reaches ore of its kind, on the player's own land.
+          const sites = (mine: string, ore: string): number[] => {
+            const good = s.rules.goods.indexOf(ore) + 1, rule = s.rules.buildings.find(b => b.id === mine)!
+            const radius = (rule.workflow as { radius: number }).radius
+            const field = [...map.resource.keys()].filter(t => map.resource[t] === good)
+            return [...map.owner.keys()].filter(t => map.owner[t] === player && !s.placement(player, mine, t % w, Math.floor(t / w))
+              && field.some(o => Math.max(Math.abs(o % w - t % w), Math.abs(Math.floor(o / w) - Math.floor(t / w))) <= radius))
+          }
+          const coal = sites('coal-mine', 'coal')
+          expect([template, size, player, coal.length > 0]).toEqual([template, size, player, true])
+          // Wherever the coal mine goes, even on the site nearest the iron, an iron mine still fits by its ore.
+          const iron = sites('iron-mine', 'ironore')
+          expect(iron.length).toBeGreaterThan(0)
+          const centre = iron[Math.floor(iron.length / 2)]!
+          const nearest = coal.toSorted((a, b) => Math.hypot(a % w - centre % w, Math.floor(a / w) - Math.floor(centre / w)) - Math.hypot(b % w - centre % w, Math.floor(b / w) - Math.floor(centre / w)))[0]!
+          expect(s.enqueue({ tick: s.state.tick, player, seq: 1, type: 'build', building: 'coal-mine', x: nearest % w, y: Math.floor(nearest / w) })).toBeNull()
+          s.advance(1)
+          expect([...s.state.buildings.values()].some(b => b.owner === player && b.type === 'coal-mine')).toBe(true)
+          expect([template, size, player, sites('iron-mine', 'ironore').length > 0]).toEqual([template, size, player, true])
+        }
+      }
+    }
+  })
+
   test('rejects invalid skirmish configurations cleanly', () => {
     expect(() => validateSkirmishConfig({
       seed: 1, template: 'continent', size: 'small', resources: 'low', victory: 'elimination',

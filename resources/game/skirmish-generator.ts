@@ -113,15 +113,18 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
     const dy = st.y < dim / 2 ? 1 : -1
     const forest = { x: st.x + dx * 12, y: st.y + dy * 6 }
     const granite = { x: st.x - dx * 9, y: st.y + dy * 9 }
-    const mtn = { x: st.x + dx * 6, y: st.y - dy * 11 }
+    // Room for a coal mine and an iron mine wherever the first is put: one mine's site is five tiles wide, and
+    // a mountain of radius three with both ores at its middle held only one, so no settlement could smelt iron.
+    // It lies where the starting border reaches furthest, so both ore fields are the player's from the start.
+    const mtn = { x: st.x - dy * 5, y: st.y - dy * 15 }
     const river = { x: st.x + dx * 10, y: st.y + dy * 12 }
     const sea = { x: st.x - dx * 10, y: st.y - dy * 8 }
 
     features.push(
       { kind: 'terrain', id: 'grass', x: st.x, y: st.y, radius: 9 },
-      { kind: 'terrain', id: 'mountain', ...mtn, radius: 3 },
-      { kind: 'resource', id: 'coal', ...mtn, radius: 3, amount: 4 },
-      { kind: 'resource', id: 'ironore', x: mtn.x + dx * 2, y: mtn.y, radius: 2, amount: 4 },
+      { kind: 'terrain', id: 'mountain', ...mtn, radius: 6 },
+      { kind: 'resource', id: 'coal', x: mtn.x - 4, y: mtn.y, radius: 2, amount: 4 },
+      { kind: 'resource', id: 'ironore', x: mtn.x + 4, y: mtn.y, radius: 2, amount: 4 },
       { kind: 'terrain', id: 'river-1', ...river, radius: 1 },
       { kind: 'terrain', id: 'water', ...sea, radius: 2 },
       { kind: 'resource', id: 'fish', ...sea, radius: 2, amount: 4 },

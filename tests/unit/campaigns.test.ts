@@ -8,10 +8,13 @@ import {
   CampaignProgress,
   campaignStart,
   createCampaignSession,
+  DEFENSE_MINUTES,
   TERRITORY_GROWTH,
   TUTORIAL_PLANKS,
   validateCampaignInventory,
 } from '../../resources/game/campaigns'
+import { stepAI } from '../../resources/game/engine/ai'
+import { createFullAI } from '../../resources/game/engine/ai-advanced'
 import { audit } from '../../resources/game/engine/audit'
 import { restore, save } from '../../resources/game/engine/save'
 
@@ -128,6 +131,23 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
       session.dispose()
     }
   }, 120_000)
+
+  test('a defense mission is not won by waiting: the computer opponent takes an undefended castle first', () => {
+    const { spec, session } = createCampaignSession('mission-roman-06')
+    const limit = DEFENSE_MINUTES * 60 * session.rules.tickRate
+    expect(session.state.mission!.definition.objectives[0]!.text).toBe(`Hold your settlement for ${DEFENSE_MINUTES} minutes or defeat every invader.`)
+    expect(JSON.stringify(session.state.mission!.definition.triggers)).toContain(`"tick":${limit}`)
+    // Driven as the play page drives it: every computer player decides, then the world advances one tick.
+    const computers = session.state.players.filter(p => p.controller === 'computer').map((p, i) => ({ ai: createFullAI(p.id, { difficulty: spec.opponents[i]?.difficulty ?? 'normal' }), sequence: { next: 1 } }))
+    while (session.state.tick < limit && session.state.mission!.outcome['1'] === 'playing') {
+      for (const c of computers) stepAI(session, c.ai, c.sequence)
+      session.advance(1)
+    }
+    expect(session.state.mission!.outcome['1']).toBe('lost')
+    expect(session.state.tick).toBeLessThan(limit)
+    expect([...session.state.settlers.values()].some(p => p.owner === 2 && p.soldier)).toBe(true)
+    session.dispose()
+  }, 180_000)
 
   test('campaign progression enforces unlock prerequisites, persists across serialization, and rejects malformed snapshots', () => {
     const progress = new CampaignProgress()
