@@ -219,8 +219,8 @@ export const TUTORIAL_PLANKS = 12
 export const TERRITORY_GROWTH = 1.5
 /**
  * Minutes a defense mission must be held. Measured, not observed from the original: against a player who does
- * nothing, the computer opponent took the castle after 18 to 30 minutes in five of six of these missions, so a
- * shorter wait was won unopposed. In the sixth it ran out of wood and never armed.
+ * nothing, the computer opponent took the castle after 18 to 30 minutes in the six of these missions that were
+ * played, so a shorter wait was won unopposed.
  */
 export const DEFENSE_MINUTES = 35
 

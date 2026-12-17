@@ -373,6 +373,23 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       // Deadlock recovery comes first: each diagnosis gives at most one ordinary command.
       const diagnosis = diagnose(o)
       ai.diagnosis = diagnosis
+      const turned = new Set<number>()
+      // A forester can plant beyond its woodcutter's reach. Then one has no room left to plant and the other has
+      // nothing to fell, for good, and no planks come to build anything else. The woodcutter is turned toward the
+      // trees that forester has grown, as a player would move its working area.
+      const foresters = o.view.buildings.filter(f => f.owner === o.player && f.phase === 'active' && !f.suspended && f.type === 'forester' && o.rules.buildings.find(rule => rule.id === f.type)?.workflow.kind === 'plant')
+      for (const b of o.view.buildings.filter(b => b.owner === o.player && !b.suspended && b.phase === 'active' && ['no-resources', 'exhausted'].includes(b.shortage ?? ''))) {
+        const work = o.rules.buildings.find(rule => rule.id === b.type)?.workflow
+        if (work?.kind !== 'harvest' || !foresters.length) continue
+        const stands = (t: number): boolean => o.object(t) === work.object && o.view.owner[t] === o.player
+        if (area(o, b.workArea, work.radius).some(stands)) continue
+        const grown = new Set(foresters.flatMap((f) => {
+          const planting = o.rules.buildings.find(rule => rule.id === f.type)!.workflow
+          return planting.kind === 'plant' ? area(o, f.workArea, planting.radius).filter(stands) : []
+        }))
+        const target = find(o, t => grown.has(t) && distance({ x: t % o.width, y: Math.floor(t / o.width) }, b) <= work.radius * 3, 1, { near: b })[0]
+        if (target) { orders.push({ type: 'work-area', building: b.id, ...target }); turned.add(b.id) }
+      }
       const demolishing = new Set<number>()
       for (const d of diagnosis) {
         const recovery = d.recovery
@@ -380,7 +397,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
         // Multiple shortages can be solved by the same real refund. Keep
         // every diagnosis, but tear each building down only once per batch.
         if (recovery.type === 'demolish') {
-          if (demolishing.has(recovery.building)) continue
+          if (demolishing.has(recovery.building) || turned.has(recovery.building)) continue
           demolishing.add(recovery.building)
         }
         orders.push(recovery)
