@@ -120,7 +120,8 @@ function buildSeries(
     const prev = i > 1 ? [`${prefix}-${String(i - 1).padStart(2, '0')}`] : []
     const civ = civFn(i)
     const archetype = campaign === 'three-gods' && i === count ? 'three-gods-showdown' : ARCHETYPES[(i - 1) % ARCHETYPES.length]!
-    const template: SkirmishTemplate = archetype === 'island-conquest' ? 'archipelago' : TEMPLATES[(seedBase + i) % TEMPLATES.length]!
+    // A gold mission needs a map that has gold ore, which only the highlands carry.
+    const template: SkirmishTemplate = archetype === 'island-conquest' ? 'archipelago' : archetype === 'economy-gold' ? 'highlands' : TEMPLATES[(seedBase + i) % TEMPLATES.length]!
     const size: SkirmishSize = i <= 3 ? 'small' : 'medium'
     const resources: SkirmishResources = i <= 2 ? 'high' : i >= count - 1 ? 'low' : 'medium'
     const diff: AIDifficulty = DIFFICULTIES[Math.min(2, Math.floor((i - 1) / Math.max(1, Math.floor(count / 3))))]!
@@ -205,8 +206,24 @@ export const CAMPAIGN_MEDIA_MANIFEST: ReadonlySet<string> = new Set(
   CAMPAIGN_MISSIONS.flatMap(m => [m.media.briefing, ...(m.media.introCinematic ? [m.media.introCinematic] : []), ...(m.media.victoryCinematic ? [m.media.victoryCinematic] : [])]),
 )
 
+/** What the player holds when a mission begins. Goals are set beyond it, so none is met before anything is done. */
+export interface CampaignStart { planks: number, tiles: number }
+/** Planks the tutorial asks the player to add to what they start with. */
+export const TUTORIAL_PLANKS = 12
+/** A territory mission asks for this many times the land the player starts with, and at least the stated floor. */
+export const TERRITORY_GROWTH = 1.5
+
+/** What player 1 holds in a session, counted the way mission conditions count it. */
+export function campaignStart(session: Session): CampaignStart {
+  let planks = 0, tiles = 0
+  for (const stack of session.state.stacks.values()) if (stack.owner === 1 && stack.good === 'plank') planks += stack.amount
+  for (const settler of session.state.settlers.values()) if (settler.owner === 1 && settler.cargo === 'plank') planks++
+  for (const owner of session.state.map.owner) if (owner === 1) tiles++
+  return { planks, tiles }
+}
+
 /** Compiles a CampaignMissionSpec into a declarative MissionDefinition validated by mission.ts. */
-export function buildCampaignMissionDefinition(spec: CampaignMissionSpec): MissionDefinition {
+export function buildCampaignMissionDefinition(spec: CampaignMissionSpec, start: CampaignStart = { planks: 0, tiles: 0 }): MissionDefinition {
   const foes = spec.opponents.map((o, i) => ({ ...o, player: i + 2 })).filter(o => o.team !== 1)
   const defeatTrigger = {
     id: 'human-defeated',
@@ -219,31 +236,31 @@ export function buildCampaignMissionDefinition(spec: CampaignMissionSpec): Missi
   }
 
   if (spec.archetype === 'tutorial-economy') {
+    const plankTarget = start.planks + TUTORIAL_PLANKS
+    const timber = [
+      { kind: 'buildings-at-least' as const, player: 1, building: 'woodcutter', count: 1 },
+      { kind: 'buildings-at-least' as const, player: 1, building: 'sawmill', count: 1 },
+    ]
     return {
       id: `campaign-${spec.slot}`,
       version: 1,
       objectives: [
         { id: 'build-wood', player: 1, text: 'Construct a woodcutter hut and sawmill to establish timber flow.' },
-        { id: 'primary', player: 1, text: 'Stockpile at least 12 planks to complete the tutorial settlement.' },
+        { id: 'primary', player: 1, text: `Run your timber works until you hold ${plankTarget} planks.` },
       ],
       triggers: [
         {
           id: 'wood-ready',
-          when: {
-            kind: 'all',
-            of: [
-              { kind: 'buildings-at-least', player: 1, building: 'woodcutter', count: 1 },
-              { kind: 'buildings-at-least', player: 1, building: 'sawmill', count: 1 },
-            ],
-          },
+          when: { kind: 'all', of: timber },
           then: [
             { kind: 'complete-objective', objective: 'build-wood' },
-            { kind: 'message', player: 1, text: 'Timber production is running. Gather planks to finish.' },
+            { kind: 'message', player: 1, text: `Timber production is running. Hold ${plankTarget} planks to finish.` },
           ],
         },
         {
           id: 'tutorial-victory',
-          when: { kind: 'goods-at-least', player: 1, good: 'plank', amount: 12 },
+          // The starting planks alone never reach the goal, and building the works spends some of them.
+          when: { kind: 'all', of: [...timber, { kind: 'goods-at-least', player: 1, good: 'plank', amount: plankTarget }] },
           then: [
             { kind: 'complete-objective', objective: 'primary' },
             { kind: 'victory', player: 1 },
@@ -278,7 +295,7 @@ export function buildCampaignMissionDefinition(spec: CampaignMissionSpec): Missi
   }
 
   if (spec.archetype === 'territory-expansion') {
-    const targetTiles = spec.size === 'small' ? 500 : 900
+    const targetTiles = Math.max(spec.size === 'small' ? 500 : 900, Math.ceil(start.tiles * TERRITORY_GROWTH))
     return {
       id: `campaign-${spec.slot}`,
       version: 1,
@@ -380,7 +397,7 @@ export function createCampaignSession(slot: string): { spec: CampaignMissionSpec
   }
   const session = createSkirmishSession(skirmishConfig)
   // Attach the campaign's tailored declarative mission definition (replacing the generic skirmish one).
-  const missionDef = buildCampaignMissionDefinition(spec)
+  const missionDef = buildCampaignMissionDefinition(spec, campaignStart(session))
   const validated = validateMission(missionDef, {
     players: session.state.players.length,
     width: session.state.map.width,

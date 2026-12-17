@@ -5,7 +5,10 @@ import {
   CAMPAIGN_MEDIA_MANIFEST,
   CAMPAIGN_MISSIONS,
   CampaignProgress,
+  campaignStart,
   createCampaignSession,
+  TERRITORY_GROWTH,
+  TUTORIAL_PLANKS,
   validateCampaignInventory,
 } from '../../resources/game/campaigns'
 import { audit } from '../../resources/game/engine/audit'
@@ -64,8 +67,20 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
 
   test('tutorial mission triggers actual victory and defeat paths cleanly', () => {
     const { session } = createCampaignSession('tutorial')
-    // Tutorial starts with high resource stock (36 planks >= 12), so advancing past trigger cadence (20 ticks) wins.
+    const goal = campaignStart(session).planks + TUTORIAL_PLANKS
+    expect(session.state.mission!.definition.objectives.find(o => o.id === 'primary')!.text).toBe(`Run your timber works until you hold ${goal} planks.`)
+    // What the player starts with wins nothing, however long they wait.
+    session.advance(200)
+    expect(session.state.mission?.outcome['1']).toBe('playing')
+    // Planks alone are not enough either: the timber works must stand.
+    const stack = [...session.state.stacks.values()].find(st => st.owner === 1 && st.good === 'plank')!
+    stack.amount += TUTORIAL_PLANKS + 40
     session.advance(25)
+    expect(session.state.mission?.outcome['1']).toBe('playing')
+    const castle = [...session.state.buildings.values()].find(b => b.owner === 1 && b.type === 'castle')!
+    for (const type of ['woodcutter', 'sawmill']) session.state.buildings.set(session.state.nextId, { ...castle, id: session.state.nextId++, type, phase: 'active' })
+    session.advance(25)
+    expect(session.state.mission?.objectives['build-wood']).toBe('complete')
     expect(session.state.mission?.outcome['1']).toBe('won')
     expect(session.state.mission?.objectives.primary).toBe('complete')
 
@@ -78,6 +93,31 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
     expect(roman3.state.mission?.outcome['1']).toBe('lost')
     expect(roman3.state.mission?.objectives.primary).toBe('failed')
   })
+
+  test('no mission is decided before the player has done anything, and every goal can be reached on its map', () => {
+    for (const spec of CAMPAIGN_MISSIONS) {
+      const { session } = createCampaignSession(spec.slot)
+      const start = campaignStart(session), { map } = session.state
+      const goal = session.state.mission!.definition.triggers.map(t => JSON.stringify(t.when)).join(' ')
+      if (spec.archetype === 'territory-expansion') {
+        const tiles = Number(/"territory-at-least","player":1,"tiles":(\d+)/.exec(goal)![1])
+        expect(tiles).toBeGreaterThanOrEqual(Math.ceil(start.tiles * TERRITORY_GROWTH))
+        // There is that much land to take: the goal is under half of what is not water.
+        const water = session.rules.terrain.findIndex(t => t.id === 'water')
+        expect(tiles).toBeLessThan(map.terrain.filter(t => t !== water).length / 2)
+      }
+      if (spec.archetype === 'economy-gold') {
+        const ore = session.rules.goods.indexOf('goldore') + 1, mountain = session.rules.terrain.findIndex(t => t.id === 'mountain')
+        const tiles = [...map.resource.keys()].filter(i => map.resource[i] === ore && map.resourceAmount[i]! > 0)
+        expect(tiles.length).toBeGreaterThan(0)
+        // Ore a gold mine can stand on.
+        expect(tiles.some(i => map.terrain[i] === mountain)).toBe(true)
+      }
+      session.advance(60)
+      expect([spec.slot, session.state.mission!.outcome['1']]).toEqual([spec.slot, 'playing'])
+      session.dispose()
+    }
+  }, 120_000)
 
   test('campaign progression enforces unlock prerequisites, persists across serialization, and rejects malformed snapshots', () => {
     const progress = new CampaignProgress()
