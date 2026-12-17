@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test'
 import { audit, createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
 import { stepAI } from '../../resources/game/engine/ai'
 import { createFullAI, DIFFICULTY_PROFILES } from '../../resources/game/engine/ai-advanced'
+import { neighbours } from '../../resources/game/engine/geometry'
+import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
+import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 import { conserved, order, run, site } from '../fixtures/engine'
 
 describe('military, religious, siege, and naval AI using only legal commands and allowed visibility (S3-072, S3-073)', () => {
@@ -88,4 +91,37 @@ describe('military, religious, siege, and naval AI using only legal commands and
     expect(audit(s.context)).toEqual([])
     void run
   })
+
+  test('with water between them, the computer player ferries a landing party across and takes an undefended castle', () => {
+    // The map and opponent of the campaign's first island mission, played as an elimination match.
+    const spec = CAMPAIGN_BY_SLOT.get('base-roman-03')!
+    expect([spec.template, spec.opponents.length]).toEqual(['archipelago', 1])
+    const s = createSkirmishSession({ seed: spec.seed, template: spec.template, size: spec.size, resources: spec.resources, victory: 'elimination', players: [
+      { name: 'Player', civilization: spec.civilization, controller: 'human', team: 1 },
+      { name: spec.opponents[0]!.name, civilization: spec.opponents[0]!.civilization, controller: 'computer', team: 2, difficulty: spec.opponents[0]!.difficulty },
+    ] })
+    const { map } = s.state, walkable = new Set(s.rules.terrain.flatMap((t, i) => t.walkable ? [i] : []))
+    const castle = [...s.state.buildings.values()].find(b => b.owner === 1 && b.type === 'castle')!
+    const island = new Set([...map.owner.keys()].filter(t => map.owner[t] === 1 && walkable.has(map.terrain[t]!))), open = [...island]
+    while (open.length) for (const next of neighbours(map, open.pop()!)) if (!island.has(next) && walkable.has(map.terrain[next]!)) { island.add(next); open.push(next) }
+    const rival = [...s.state.buildings.values()].find(b => b.owner === 2 && b.type === 'castle')!
+    expect([...map.owner.keys()].some(t => map.owner[t] === 2 && island.has(t))).toBe(false)
+    expect(castle.id).not.toBe(rival.id)
+
+    const ai = createFullAI(2, { difficulty: spec.opponents[0]!.difficulty }), sequence = { next: 1 }
+    const landed = () => [...s.state.settlers.values()].some(p => p.owner === 2 && p.soldier && !p.aboard && island.has(p.y * map.width + p.x))
+    let landing = -1
+    for (let i = 0; i < 60_000 && [...s.state.buildings.values()].some(b => b.owner === 1 && b.type === 'castle'); i++) {
+      stepAI(s, ai, sequence); s.advance(1)
+      if (landing < 0 && i % 20 === 0 && landed()) landing = s.state.tick
+    }
+    const ok = (type: string) => s.state.results.some(r => r.player === 2 && r.type === type && r.ok)
+    // Only recent results are kept, so the ferry itself stands for the order that built it.
+    expect(s.state.ships?.some(ship => ship.owner === 2 && ship.kind === 'ferry')).toBe(true)
+    expect(['embark-ship', 'move-ship', 'disembark-ship', 'attack'].filter(type => !ok(type))).toEqual([])
+    expect(landing).toBeGreaterThan(0)
+    expect([...s.state.buildings.values()].some(b => b.owner === 1 && b.type === 'castle')).toBe(false)
+    expect(s.state.results.filter(r => r.player === 2 && !r.ok && ['build-ship', 'embark-ship', 'move-ship', 'disembark-ship', 'move-soldiers', 'attack'].includes(r.type))).toEqual([])
+    expect(audit(s.context)).toEqual([])
+  }, 240_000)
 })

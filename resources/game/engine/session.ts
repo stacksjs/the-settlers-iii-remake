@@ -442,7 +442,8 @@ export interface PlayerView {
   /** Visible siege engines on the map. */
   siege?: Pick<SiegeEngine, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'ammo' | 'next' | 'step' | 'stepTicks'>[]
   /** Visible vessels on water. */
-  ships?: Pick<Ship, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'passengers' | 'cargo'>[]
+  /** `sailing` is told of the player's own ships only: whether the ship is under way. */
+  ships?: (Pick<Ship, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'passengers' | 'cargo'> & { sailing?: boolean })[]
   /** Visible transport donkeys. */
   donkeys?: Pick<Donkey, 'id' | 'owner' | 'x' | 'y' | 'dir' | 'cargo'>[]
   /** Diplomatic status with other players. */
@@ -565,7 +566,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     ...(player.memory ? { remembered: structuredClone({ buildings: player.memory.buildings, stacks: player.memory.stacks, signs: player.memory.signs }) } : {}),
     projectiles: (state.projectiles ?? []).filter(p => seen(p.from) || seen(p.to)).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
     ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || seen(tileOf(ctx, eng))).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks })) } : {}),
-    ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || seen(tileOf(ctx, sh))).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [] })) } : {}),
+    ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || seen(tileOf(ctx, sh))).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [], ...(own(sh.owner) ? { sailing: sh.next >= 0 || sh.path.length > 0 } : {}) })) } : {}),
     ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || seen(tileOf(ctx, d))).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
     ...(offersFor(state, playerId)),
