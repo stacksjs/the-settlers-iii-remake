@@ -394,7 +394,7 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
     // Load physical unreserved goods near the origin harbor in priority order.
     while (ship.cargo.length < capacity) {
       const stock = (good: string) => [...ctx.state.stacks.values()]
-        .filter(st => st.owner === ship.owner && st.good === good && st.role !== 'input' && st.role !== 'construction' && st.amount - st.reservedOut > 0 && distance(pointAt(ctx, st.tile), from) <= 12)
+        .filter(st => st.owner === ship.owner && st.good === good && (st.role !== 'input' || (ctx.rules.dockSupply === 'route-orders' && st.building === route.fromHarbor)) && st.role !== 'construction' && st.amount - st.reservedOut > 0 && distance(pointAt(ctx, st.tile), from) <= 12)
         .sort((a, b) => distance(pointAt(ctx, a.tile), from) - distance(pointAt(ctx, b.tile), from) || a.id - b.id)[0]
       const open = route.orders.filter(o => o.remaining === -1 || o.remaining > 0)
       // Earlier profiles waited on the first open order, so a good that had run out held back every order behind it.

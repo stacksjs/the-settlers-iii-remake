@@ -145,6 +145,28 @@ function requests(ctx: Context, owner: number): Request[] {
     planned.set(`${next.good}:${next.building.type}`, (planned.get(`${next.good}:${next.building.type}`) ?? 0) + 1)
   }
   list.push(...units)
+  if (ctx.rules.dockSupply === 'route-orders') {
+    // A landing dock asks for what the cargo ships loading at it still have on order.
+    for (const b of buildings) {
+      const rule = ruleOf(ctx, b)
+      if (b.phase !== 'active' || !rule.harbor) continue
+      const wanted = new Map<string, number>()
+      for (const ship of ctx.state.ships ?? []) {
+        if (ship.owner !== owner || ship.route?.fromHarbor !== b.id) continue
+        for (const order of ship.route.orders) if (order.remaining !== 0) wanted.set(order.good, Math.min(rule.harbor.capacity, (wanted.get(order.good) ?? 0) + (order.remaining < 0 ? rule.harbor.capacity : order.remaining)))
+      }
+      for (const [good, capacity] of wanted) {
+        const stack = slot(ctx, b, 'input', good, capacity)
+        if (room(stack) > 0) list.push({ building: b, good, need: room(stack), rank: 3000 + rank(good), tile: doorOf(ctx, b), storage: false })
+      }
+      // What a finished or changed route left at the dock is put down for anyone to use.
+      for (const stack of [...ctx.state.stacks.values()]) {
+        if (stack.building !== b.id || stack.role !== 'input' || wanted.has(stack.good) || stack.amount <= 0 || stack.reservedIn || stack.reservedOut) continue
+        stack.amount = dropToGround(ctx, owner, stack.tile, stack.good, stack.amount)
+        prune(ctx, stack)
+      }
+    }
+  }
   for (const b of buildings) {
     const rule = ruleOf(ctx, b)
     if (b.phase !== 'active' || !rule.storage) continue
@@ -169,7 +191,7 @@ function target(ctx: Context, request: Request): Stack {
     return createStack(ctx, { owner: request.building.owner, tile: pile ?? request.tile, building: request.building.id, role: 'storage', good: request.good, amount: 0, capacity: rule.storage!.capacity })
   }
   if (request.building.phase !== 'active') return slot(ctx, request.building, 'construction', request.good, rule.cost[request.good]! - (request.building.used[request.good] ?? 0))
-  return slot(ctx, request.building, 'input', request.good, rule.inputs[request.good]!)
+  return slot(ctx, request.building, 'input', request.good, rule.inputs[request.good] ?? rule.harbor?.capacity ?? 1)
 }
 
 /** One bounded matching pass: requests in priority order take the nearest offer and the nearest idle carrier. */
