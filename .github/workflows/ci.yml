@@ -65,6 +65,7 @@ jobs:
           bun tests/browser/rival-battle.ts http://127.0.0.1:3450/
           bun tests/browser/shore-landing.ts http://127.0.0.1:3450/
           bun tests/browser/vehicle-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/ferry-crossing.ts http://127.0.0.1:3450/
           bun tests/browser/checkpoints.ts
           bun tests/browser/player-colors.ts
           bun tests/browser/shadows.ts
@@ -92,6 +93,7 @@ jobs:
             storage/framework/runtime/shots/control-frame.json
             storage/framework/runtime/shots/shore-landing.json
             storage/framework/runtime/shots/vehicle-orders.json
+            storage/framework/runtime/shots/ferry-crossing.json
             storage/framework/runtime/shots/control-frame-media.json
             storage/framework/runtime/shots/resize.json
             storage/framework/runtime/shots/resize-media.json
