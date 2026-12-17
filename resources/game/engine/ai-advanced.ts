@@ -201,6 +201,12 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile)
 }
 
 /** Creates a complete same-rules AI combining economy, military, religion, siege, and naval colonization. */
+/**
+ * Ticks a scouting party keeps one heading. It was three decisions (9 to 36 seconds), which turned the scouts to a
+ * new direction before they had left home: on a medium map an armed opponent never found the player in 36 minutes.
+ */
+export const SCOUT_EVERY = 1600
+
 export function createFullAI(player: number, options: { difficulty?: AIDifficulty, military?: boolean, naval?: boolean, attackThreshold?: number } = {}): EconomicAI & { difficulty: DifficultyProfile } {
   const baseProfile = DIFFICULTY_PROFILES[options.difficulty ?? 'normal']
   const profile: DifficultyProfile = {
@@ -210,7 +216,7 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
   }
   const base = economicAI(player, {
     interval: profile.interval,
-    military: (options.military ?? true) ? { attackAt: profile.attackThreshold, scoutEvery: profile.interval * 3 } : undefined,
+    military: (options.military ?? true) ? { attackAt: profile.attackThreshold, scoutEvery: SCOUT_EVERY, scoutParty: 3, march: true } : undefined,
   })
   return {
     player,

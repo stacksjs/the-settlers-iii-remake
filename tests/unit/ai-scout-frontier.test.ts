@@ -133,3 +133,34 @@ test('a failed ray march resumes at an observed reachable frontier without repea
   expect(audit(s.context)).toEqual([])
   s.dispose(); copy.dispose()
 })
+
+test('a marching party keeps its heading past the first edge and reveals more than one that waits for the next turn', async () => {
+  const { stepAI } = await import('../../resources/game/engine')
+  const play = async (march: boolean, untilAfield = false) => {
+    const s = await captured(), ai = economicAI(1, { military: { ...RIVAL_MILITARY, march } })
+    const sequence = { next: 1 + Math.max(-1, ...s.state.results.filter(r => r.player === 1).map(r => r.seq), ...s.state.pending.filter(r => r.player === 1).map(r => r.seq)) }
+    const first = sequence.next
+    // One heading lasts scoutEvery ticks: stop just short of the turn.
+    const width = s.state.map.width
+    const standsAfield = () => [...s.state.settlers.values()].some(t => t.owner === 1 && t.soldier && !t.inside && t.action !== 'walking' && s.state.map.owner[t.y * width + t.x] !== 1)
+    for (let i = 0; i < RIVAL_MILITARY.scoutEvery - 20 && !(untilAfield && i > 0 && standsAfield()); i++) { stepAI(s, ai, sequence); s.advance(1) }
+    if (untilAfield) expect(standsAfield()).toBe(true)
+    const marches = s.state.results.filter(r => r.player === 1 && r.seq >= first && r.type === 'move-soldiers' && r.ok).length
+    expect(audit(s.context)).toEqual([])
+    return { unseen: observe(s, 1).view.explored.filter(v => !v).length, marches, s }
+  }
+  const waiting = await play(false), marching = await play(true)
+  expect(waiting.marches).toBe(1)
+  expect(marching.marches).toBeGreaterThan(1)
+  expect(marching.unseen).toBeLessThan(waiting.unseen)
+
+  // A party standing out in the field is sent on, unless every relation it knows of is peaceful: then there is nobody to find.
+  const { s } = await play(true, true)
+  const policy = { ...RIVAL_MILITARY, march: true, scoutEvery: 1_000_000 }
+  const sentOn = () => economicAI(1, { military: policy }).decide(observe(s, 1)).filter(c => c.type === 'move-soldiers')
+  expect(sentOn().length).toBe(1)
+  s.state.diplomacy = { '1:2': 'peace' }
+  expect(sentOn()).toEqual([])
+  s.state.diplomacy = { '1:2': 'peace', '1:3': 'war' }
+  expect(sentOn().length).toBe(1)
+}, 120_000)

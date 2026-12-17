@@ -259,7 +259,11 @@ const constructionPlanks = (o: Observation, building: number): number => o.view.
  * attacks a military building it can see, and how often it sends a scout toward
  * land it has not explored. Engineering choices, not the original AI (S3-072).
  */
-export interface MilitaryPolicy { attackAt: number, scoutEvery: number, scoutParty?: number }
+export interface MilitaryPolicy {
+  attackAt: number, scoutEvery: number, scoutParty?: number
+  /** A party that has reached the edge it was sent to marches on along the same heading until the heading turns. */
+  march?: boolean
+}
 
 /** Weapons, a barracks and storage for the new goods, after the economy that feeds them. */
 const ARMS: Want[] = [
@@ -323,9 +327,15 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
     .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)
   if (targets.length && mine.length >= policy.attackAt) { orders.push({ type: 'attack', soldiers: movable.map(s => s.id), building: targets[0]!.id }); return orders }
   // Scouting: the declared party approaches reachable explored frontier in a direction that turns with time.
-  if (!targets.length && view.tick % policy.scoutEvery < (o.interval ?? 1)) {
+  // A party that has reached the edge it was sent to marches on along the same heading, instead of standing there
+  // until the heading turns: one leg only reveals a soldier's sight, and a rival across a large map was never found.
+  // It marches for a player that has someone to find: relations it knows of that are all peaceful leave it at home.
+  const relations = Object.entries(view.diplomacy ?? {}).filter(([pair]) => pair.split(':').includes(String(o.player))).map(([, status]) => status)
+  const seeking = policy.march === true && (!relations.length || relations.includes('war'))
+  const afield = new Set(seeking ? ready.filter(s => view.owner[at(s)] !== o.player).map(s => s.id) : [])
+  if (!targets.length && (view.tick % policy.scoutEvery < (o.interval ?? 1) || afield.size > 0)) {
     const readyIds = new Set(ready.map(s => s.id))
-    const available = movable.slice().sort((a, b) => Number(!readyIds.has(a.id)) - Number(!readyIds.has(b.id)) || a.id - b.id)
+    const available = movable.slice().sort((a, b) => Number(!afield.has(a.id)) - Number(!afield.has(b.id)) || Number(!readyIds.has(a.id)) - Number(!readyIds.has(b.id)) || a.id - b.id)
     const party = available.slice(0, mine.length >= policy.attackAt ? Math.max(1, Math.min(available.length, policy.scoutParty ?? 1)) : 1)
     const unknownOnRay = ([dx, dy]: readonly [number, number]): Point | null => {
       for (let step = 1; step < Math.max(o.width, o.height); step++) {
