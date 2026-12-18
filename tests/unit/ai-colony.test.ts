@@ -150,6 +150,33 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect(audit(s.context)).toEqual([])
   }, 300_000)
 
+  test('on an islet with less ground than a colony asks for, its pioneers still settle and build', () => {
+    // The only land across the water is an islet of 11 by 13 tiles with three trees in one corner. A tree's tile is
+    // not claimed, so 140 tiles are all there is to hold, where a colony asks for 150 before its pioneers carry.
+    const map = strait(rules), water = rules.terrain.findIndex(t => t.id === 'water'), tree = rules.objects.findIndex(object => object.id === 'tree') + 1
+    const islet = (p: { x: number, y: number }): boolean => p.x >= FAR && p.x <= 53 && p.y >= 38 && p.y <= 50
+    const wood = (x: number, y: number): boolean => (x === 53 && y >= 49) || (x === 52 && y === 50)
+    for (let y = 0; y < W; y++) for (let x = FAR; x < W; x++) {
+      const t = y * W + x
+      if (!islet({ x, y })) map.terrain[t] = water
+      map.object[t] = islet({ x, y }) && wood(x, y) ? tree : 0
+      map.objectAmount[t] = map.object[t] ? rules.objects[tree - 1]!.amount : 0
+    }
+    const s = createSession({ rules, seed: 5, map, players: [
+      { name: 'West', civilization: 'roman', controller: 'computer', start: { x: 14, y: 44 }, goods: { ...DEFAULT_START.goods, shovel: 6, iron: 16 } },
+      { name: 'East', civilization: 'roman', controller: 'human', start: { x: 18, y: 84 } },
+    ] })
+    s.state.diplomacy = { ...s.state.diplomacy, '1:2': 'peace' }
+    const held = (): number => s.state.map.owner.reduce((n: number, owner: number, t: number) => n + Number(owner === 1 && islet({ x: t % W, y: Math.floor(t / W) })), 0)
+    const colonyBuilding = () => [...s.state.buildings.values()].find(b => b.owner === 1 && islet(b))
+    let most = 0
+    play(s, () => colonyBuilding()?.phase === 'active', 70_000, () => { most = Math.max(most, held()) })
+    // All it could hold is less than a colony asks for, and it settled all the same.
+    expect(most).toBeLessThan(150)
+    expect(`${colonyBuilding()?.type ?? 'no building'} ${colonyBuilding()?.phase ?? ''} on ${most} tiles`).toMatch(/^(woodcutter|storage) active on 1[34]\d tiles$/)
+    expect(audit(s.context)).toEqual([])
+  }, 400_000)
+
   test('a colony with no site left for its next building claims more ground and builds on', () => {
     // The campaign's second island mission at peace. The ground its pioneers first claim holds a storage area, a
     // residence, a forester and a woodcutter and then no sawmill: the colony stopped there until a pioneer claimed more.
