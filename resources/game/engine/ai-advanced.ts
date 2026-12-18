@@ -356,6 +356,13 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
         const p = point(t)
         if ((settled.size > 0 || distance(p, middle) <= 24) && (!spot || distance(p, middle) < distance(spot, middle))) spot = p
       }
+      // Nothing it knows of is left to claim, and there may be more land in the dark beside its own: a pioneer is
+      // sent to a tile there, as a player clicks into the unknown. Water refuses him, so the tile changes with time.
+      if (!spot && settled.size) {
+        const dark: number[] = []
+        for (const t of settled) for (const n of neighbours(o, t)) if (!o.explored(n) && !dark.includes(n)) dark.push(n)
+        if (dark.length) spot = point(dark.sort((a, b) => a - b)[Math.floor(view.tick / 40) % dark.length]!)
+      }
       if (spot) out.push({ type: 'specialists', profession: 'pioneer', ...spot, count: Math.max(1, idle.length) })
     }
     // Enough ground: the pioneers lay down their shovels and carry. They are the colony's first people.

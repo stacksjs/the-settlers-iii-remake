@@ -130,6 +130,26 @@ describe('a computer player settles land across the water (S3-073)', () => {
     expect(audit(s.context)).toEqual([])
   }, 400_000)
 
+  test('pioneers landed on ground already their own claim on into land nobody has seen', () => {
+    // Beyond the strait only an islet of 11 by 13 tiles is left. The other player lives on the near side, so the
+    // islet is the only land across the water. A tower at home reaches over the strait and holds the islet's near
+    // edge, which is all of it the player has seen: the pioneers stood there, with nothing known left to claim.
+    const map = strait(rules), water = rules.terrain.findIndex(t => t.id === 'water')
+    for (let y = 0; y < W; y++) for (let x = FAR; x < W; x++) if (x > 53 || y < 38 || y > 50) { map.terrain[y * W + x] = water; map.object[y * W + x] = 0 }
+    const s = createSession({ rules, seed: 5, map, players: [
+      { name: 'West', civilization: 'roman', controller: 'computer', start: { x: 14, y: 44 }, goods: { ...DEFAULT_START.goods, shovel: 6, iron: 16 } },
+      { name: 'East', civilization: 'roman', controller: 'human', start: { x: 18, y: 84 } },
+    ] })
+    s.state.diplomacy = { ...s.state.diplomacy, '1:2': 'peace' }
+    const islet = (p: { x: number, y: number }): boolean => p.x >= FAR && p.x <= 53 && p.y >= 38 && p.y <= 50
+    const held = (): number => s.state.map.owner.reduce((n: number, owner: number, t: number) => n + Number(owner === 1 && islet({ x: t % W, y: Math.floor(t / W) })), 0)
+    let crossed = 0
+    play(s, () => held() === 143, 40_000, () => { crossed = Math.max(crossed, mine(s).filter(p => p.aboard === undefined && islet(p)).length) })
+    expect(crossed).toBe(3)
+    expect(held()).toBe(143)
+    expect(audit(s.context)).toEqual([])
+  }, 300_000)
+
   test('a colony with no site left for its next building claims more ground and builds on', () => {
     // The campaign's second island mission at peace. The ground its pioneers first claim holds a storage area, a
     // residence, a forester and a woodcutter and then no sawmill: the colony stopped there until a pioneer claimed more.
