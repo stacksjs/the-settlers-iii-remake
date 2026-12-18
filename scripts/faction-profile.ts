@@ -125,9 +125,9 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
   } as RulesProfile)
 }
 
-export const EGYPTIAN_VERSION = '0.8.0'
-export const ASIAN_VERSION = '0.8.0'
-export const AMAZON_VERSION = '0.8.0'
+export const EGYPTIAN_VERSION = '0.9.0'
+export const ASIAN_VERSION = '0.9.0'
+export const AMAZON_VERSION = '0.9.0'
 
 const at = (race: Race, file: string): string => `https://github.com/paulwedeck/settlers-remake/blob/${REVISION}/jsettlers.common/src/main/resources/jsettlers/common/buildings/${race}/${file}.xml`
 const E = (source: string, note: string): Evidence => ({ class: 'E', source, note })

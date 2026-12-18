@@ -141,6 +141,8 @@ export interface RulesProfile {
   seaLanding?: 'own-shore'
   /** Earlier profiles had nothing carried to a landing dock: a cargo ship loaded only what happened to lie within its reach. */
   dockSupply?: 'route-orders'
+  /** Earlier profiles left a player's survey sign showing ore after their own mine had dug the last of it. */
+  spentSigns?: 'cleared-by-own-mine'
   /** Earlier profiles continued residence arrivals while the building was suspended. */
   residenceSuspension?: 'pause-arrivals'
   /** Earlier profiles only checked the resting occupancy index when placing a site. */
@@ -348,6 +350,7 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   if (rules.cargoLoading !== undefined && rules.cargoLoading !== 'any-open-order') problems.push('Unknown cargo loading policy')
   if (rules.seaLanding !== undefined && rules.seaLanding !== 'own-shore') problems.push('Unknown sea landing policy')
   if (rules.dockSupply !== undefined && rules.dockSupply !== 'route-orders') problems.push('Unknown dock supply policy')
+  if (rules.spentSigns !== undefined && rules.spentSigns !== 'cleared-by-own-mine') problems.push('Unknown spent survey sign policy')
   for (const b of rules.buildings) if (b.coast !== undefined && (!b.coastal || !Number.isInteger(b.coast) || b.coast < 1 || b.coast > 12)) problems.push(`Building ${b.id} needs a coast distance from 1 to 12 and must be coastal`)
   if (rules.constructionOccupancy !== undefined && rules.constructionOccupancy !== 'current-and-next') problems.push('Unknown construction occupancy policy')
   if (rules.restingRouting !== undefined && rules.restingRouting !== 'reachable') problems.push('Unknown resting routing policy')
@@ -362,7 +365,7 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   const [refund, of] = rules.demolition.refundFraction
   if (!Number.isInteger(refund) || !Number.isInteger(of) || of < 1 || refund < 0 || refund > of) problems.push('Demolition refund must be a fraction between 0 and 1')
   const paths = Object.keys(rules.evidence)
-  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.tradeOrders ? ['tradeOrders'] : []), ...(rules.donkeyDispatch ? ['donkeyDispatch'] : []), ...(rules.coastalWater ? ['coastalWater'] : []), ...(rules.seaLanding ? ['seaLanding'] : []), ...(rules.dockSupply ? ['dockSupply'] : []), ...(rules.cargoLoading ? ['cargoLoading'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
+  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.tradeOrders ? ['tradeOrders'] : []), ...(rules.donkeyDispatch ? ['donkeyDispatch'] : []), ...(rules.coastalWater ? ['coastalWater'] : []), ...(rules.seaLanding ? ['seaLanding'] : []), ...(rules.dockSupply ? ['dockSupply'] : []), ...(rules.spentSigns ? ['spentSigns'] : []), ...(rules.cargoLoading ? ['cargoLoading'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
   for (const [path, item] of Object.entries(rules.evidence)) {
     if (!['M', 'O', 'E', 'U'].includes(item.class) || !item.source || !item.note) problems.push(`evidence ${path} is incomplete`)
     if (item.class === 'U' && !item.owner) problems.push(`unverified ${path} must name its owning issue`)
@@ -462,7 +465,7 @@ export const workshopSource = (inputs: string[], output?: string): ReferenceSour
 
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.25.0',
+  version: '0.26.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -553,6 +556,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   coastalWater: 24,
   seaLanding: 'own-shore',
   dockSupply: 'route-orders',
+  spentSigns: 'cleared-by-own-mine',
   cargoLoading: 'any-open-order',
   constructionOccupancy: 'current-and-next',
   restingRouting: 'reachable',
@@ -662,6 +666,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'tradeOrders': U('A good that comes home undelivered counts toward its order again. How the original accounts for an interrupted delivery is not observed.', 'S3-069'),
     'donkeyDispatch': U('A donkey whose marketplace has no open order goes to the own marketplace with open orders and the fewest donkeys. How the original shares donkeys between marketplaces is not observed.', 'S3-067'),
     'coastalWater': U('Water counts as coast when at least 24 tiles of it are connected; an engineering value that excludes ponds.', 'S3-065'),
+    'spentSigns': U('A player whose own mine digs the last ore from under one of their survey signs sees that sign read empty. The player watched the deposit run out, so nothing hidden is told; whether the original updates a sign this way is not observed.', 'S3-045'),
     'dockSupply': U('Carriers bring a landing dock the goods its cargo ships still have on order, up to the dock\'s capacity of each, after every consumer and before storage. The manual has goods brought to the landing dock for shipping; amounts and priority are not observed.', 'S3-068'),
     'cargoLoading': U('A cargo ship loads the first open order that has goods waiting, as donkeys do. How the original orders its loading is not observed.', 'S3-068'),
     'seaLanding': U('A cargo ship may unload on its owner\'s own shore, which is how land across the water receives its first goods. The manual describes trade ships sailing to a set destination; the exact rule is not observed.', 'S3-068'),

@@ -164,6 +164,9 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
       b.meals--
       map.resourceAmount[deposit] = map.resourceAmount[deposit]! - 1
       if (map.resourceAmount[deposit] === 0) map.resource[deposit] = 0
+      // The owner watched their own mine dig the last of it: their sign on that tile no longer promises ore.
+      const miner = ctx.rules.spentSigns === 'cleared-by-own-mine' ? ctx.state.players.find(p => p.id === b.owner) : undefined
+      if (miner && map.resourceAmount[deposit] === 0) for (const sign of miner.signs) if (sign.tile === deposit) sign.amount = 0
       changed(ctx, deposit)
       // The ore is now in the worker's hands inside the mine until the cycle ends.
       b.cycleGoods = { [w.output]: 1 }

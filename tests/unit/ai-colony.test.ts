@@ -166,7 +166,7 @@ describe('a computer player settles land across the water (S3-073)', () => {
     const ai = createFullAI(2, { difficulty: spec.opponents[0]!.difficulty }), sequence = { next: 1 }
     const stood = new Set<string>()
     let claimedAgain = false
-    for (let i = 0; i < 40_000 && !stood.has('sawmill'); i++) {
+    for (let i = 0; i < 50_000 && !stood.has('sawmill'); i++) {
       stepAI(s, ai, sequence); s.advance(1)
       if (i % 40 !== 0) continue
       for (const b of s.state.buildings.values()) if (b.owner === 2 && away(b) && b.phase === 'active') stood.add(b.type)

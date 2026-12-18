@@ -317,7 +317,12 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const ground = new Set<number>()
     for (const s of [...workersAcross, ...pioneersAcross]) if (!ground.has(at(s))) { ground.add(at(s)); reach.push(at(s)) }
     while (reach.length) for (const n of neighbours(o, reach.pop()!)) if (land(n) && !ground.has(n)) { ground.add(n); reach.push(n) }
-    for (const t of ground) if (colonySet.has(t)) settled.add(t)
+    // Of that ground, only what joins the tiles its people stand on through the player's own land: carriers do not
+    // leave their own territory, so a site or a landing place on a detached stretch is one they never reach.
+    const folk = [...workersAcross, ...pioneersAcross]
+    const joined = new Set<number>(colony.filter(t => ground.has(t) && folk.some(s => distance(point(t), s) <= 2))), walk = [...joined]
+    while (walk.length) for (const n of neighbours(o, walk.pop()!)) if (colonySet.has(n) && !joined.has(n)) { joined.add(n); walk.push(n) }
+    for (const t of ground) if (colonySet.has(t) && (!joined.size || joined.has(t))) settled.add(t)
     const centre = workersAcross[0] ?? pioneersAcross[0]
     const nearest = (a: number, b: number): number => centre ? distance(point(a), centre) - distance(point(b), centre) || a - b : a - b
     // Ground enough: a first building fits on it, or the pioneers have claimed all they were sent for.
