@@ -11,18 +11,18 @@
         "@stacksjs/http": "0.75.852",
         "@stacksjs/path": "0.75.852",
         "@stacksjs/storage": "0.75.852",
-        "@stacksjs/stx": "0.2.1038",
-        "craft-native": "0.0.594",
+        "@stacksjs/stx": "0.2.1050",
+        "craft-native": "0.0.596",
         "stacks": "0.75.852",
         "ts-pantry": "0.11.231"
       },
       "devDependencies": {
-        "@stacksjs/components": "0.2.1038",
+        "@stacksjs/components": "0.2.1050",
         "@stacksjs/testing": "0.75.852",
-        "@stacksjs/ts-png": "0.1.10",
+        "@stacksjs/ts-png": "0.1.11",
         "@stacksjs/ts-webp": "0.1.7",
-        "better-dx": "^0.2.38",
-        "bun-plugin-stx": "0.2.1038"
+        "better-dx": "^0.2.47",
+        "bun-plugin-stx": "0.2.1050"
       },
       "system": {
         "bun.sh": "1.4.4",
