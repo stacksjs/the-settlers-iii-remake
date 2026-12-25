@@ -16,19 +16,32 @@ function growsLutFor(rules: RulesProfile): Uint8Array {
 function keyInvolves(key: string, sep: string, playerStr: string): boolean {
   const idx = key.indexOf(sep)
   if (idx < 0) return false
-  return key.slice(0, idx) === playerStr || key.slice(idx + 1) === playerStr
+  const pLen = playerStr.length
+  return (idx === pLen && key.startsWith(playerStr))
+    || (key.length - idx - 1 === pLen && key.endsWith(playerStr))
 }
 
 /** Foreign entities are built from the public fields individually. In
  * particular, a visible carrier does not disclose its destination or job. */
 function visibleSettler(s: Settler, player: number, vis: Uint8Array): Settler {
   const disguised = s.thief && !s.thief.uncovered.includes(player)
+  let visibleEffects: Settler['effects']
+  if (s.effects?.length) {
+    for (let i = 0; i < s.effects.length; i++) {
+      const e = s.effects[i]!
+      if (e.caster === player && e.until > 0) (visibleEffects ??= []).push(e)
+    }
+    visibleEffects ??= []
+  }
+  else if (s.effects) {
+    visibleEffects = []
+  }
   return {
     id: s.id, owner: s.owner, x: s.x, y: s.y, dir: s.dir, action: s.action, cargo: s.cargo,
     profession: disguised ? 'carrier' : s.profession, tool: disguised ? null : s.tool,
     step: s.step, stepTicks: s.stepTicks, next: s.next >= 0 && vis[s.next] === 1 ? s.next : -1,
     soldier: s.soldier && { health: s.soldier.health, rank: s.soldier.rank, cooldown: s.soldier.cooldown, order: -1, garrison: 0, attack: 0 },
-    effects: s.effects?.filter(e => e.caster === player && e.until > 0),
+    effects: visibleEffects,
     path: [], waited: 0, retries: 0, holding: false, program: null, workplace: 0, inside: 0, diagnostic: null,
   }
 }
