@@ -60,56 +60,55 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
   const { state } = session, { map } = state, width = map.width, elevation = map.elevation
   const activeMotion = reduceMotion ? undefined : motion
   const previous = activeMotion?.previous
-  const blend = (from: Point, to: Point, fraction: number): Point => ({
-    x: from.x + (to.x - from.x) * fraction,
-    y: from.y + (to.y - from.y) * fraction,
-  })
+  const prevElevation = previous?.map.elevation
+  const frac = activeMotion?.fraction ?? 0
   type Moving = Point & { owner: number, next: number, step: number, stepTicks: number, action?: string }
-  const smooth = (current: Moving, prior: Moving | undefined, view: Point, walking: boolean): Point => {
-    if (!activeMotion || !previous || !prior || prior.owner !== current.owner
-      || Math.abs(current.x - prior.x) > 2 || Math.abs(current.y - prior.y) > 2) return view
-    const t = prior.y * width + prior.x
-    let from = toView(prior.x, prior.y, previous.map.elevation[t]!)
-    if (walking && (!prior.action || prior.action === 'walking') && prior.next >= 0 && prior.stepTicks > 0) {
-      const next = toView(prior.next % width, Math.floor(prior.next / width), previous.map.elevation[prior.next]!)
-      from = blend(from, next, prior.step / prior.stepTicks)
+  const resolveView = (current: Moving, prior: Moving | undefined, walking: boolean, curWalking: boolean): Point => {
+    const t = current.y * width + current.x
+    let vx = current.x * 16 - current.y * 8
+    let vy = current.y * 9 - elevation[t]! * 2
+    if (curWalking && current.next >= 0 && current.stepTicks > 0) {
+      const nx = current.next % width, ny = (current.next - nx) / width
+      const share = current.step / current.stepTicks
+      vx += ((nx * 16 - ny * 8) - vx) * share
+      vy += ((ny * 9 - elevation[current.next]! * 2) - vy) * share
     }
-    return blend(from, view, activeMotion.fraction)
+    if (activeMotion && prevElevation && prior && prior.owner === current.owner
+      && Math.abs(current.x - prior.x) <= 2 && Math.abs(current.y - prior.y) <= 2) {
+      const pt = prior.y * width + prior.x
+      let fx = prior.x * 16 - prior.y * 8
+      let fy = prior.y * 9 - prevElevation[pt]! * 2
+      if (walking && (!prior.action || prior.action === 'walking') && prior.next >= 0 && prior.stepTicks > 0) {
+        const pnx = prior.next % width, pny = (prior.next - pnx) / width
+        const pshare = prior.step / prior.stepTicks
+        fx += ((pnx * 16 - pny * 8) - fx) * pshare
+        fy += ((pny * 9 - prevElevation[prior.next]! * 2) - fy) * pshare
+      }
+      vx = fx + (vx - fx) * frac
+      vy = fy + (vy - fy) * frac
+    }
+    return { x: vx, y: vy }
   }
   const soldiers: { id: number, view: Point }[] = []
   const thieves: { id: number, view: Point }[] = []
   const vehicles: { id: number, kind: 'siege' | 'ship', view: Point }[] = []
   for (const s of state.settlers.values()) {
     if (s.owner !== player || s.inside || s.aboard !== undefined || (!s.soldier && !s.thief)) continue
-    let view = toView(s.x, s.y, elevation[s.y * width + s.x]!)
-    const walking = s.action === 'walking' && s.next >= 0, step = walking && s.stepTicks ? s.step / s.stepTicks : 0
-    if (walking) {
-      const to = toView(s.next % width, Math.floor(s.next / width), elevation[s.next]!)
-      view = { x: view.x + (to.x - view.x) * step, y: view.y + (to.y - view.y) * step }
-    }
-    if (activeMotion) {
-      const prior = previous?.settlers.get(s.id)
-      if (prior && !prior.inside && prior.aboard === undefined) view = smooth(s, prior, view, true)
-    }
+    const prior = activeMotion ? previous?.settlers.get(s.id) : undefined
+    const validPrior = prior && !prior.inside && prior.aboard === undefined ? prior : undefined
+    const view = resolveView(s, validPrior, true, s.action === 'walking')
     if (s.soldier) soldiers.push({ id: s.id, view })
     if (s.thief) thieves.push({ id: s.id, view })
   }
   for (const eng of state.siege ?? []) {
     if (eng.owner !== player) continue
-    let view = toView(eng.x, eng.y, elevation[eng.y * width + eng.x]!)
-    if (eng.next >= 0 && eng.stepTicks > 0) {
-      const to = toView(eng.next % width, Math.floor(eng.next / width), elevation[eng.next]!)
-      const share = eng.step / eng.stepTicks
-      view = { x: view.x + (to.x - view.x) * share, y: view.y + (to.y - view.y) * share }
-    }
-    if (previous) view = smooth(eng, previous.siege?.find(old => old.id === eng.id), view, true)
-    vehicles.push({ id: eng.id, kind: 'siege', view })
+    const prior = previous?.siege?.find(old => old.id === eng.id)
+    vehicles.push({ id: eng.id, kind: 'siege', view: resolveView(eng, prior, true, true) })
   }
   for (const sh of state.ships ?? []) {
     if (sh.owner !== player) continue
-    let view = toView(sh.x, sh.y, elevation[sh.y * width + sh.x]!)
-    if (previous) view = smooth(sh, previous.ships?.find(old => old.id === sh.id), view, false)
-    vehicles.push({ id: sh.id, kind: 'ship', view })
+    const prior = previous?.ships?.find(old => old.id === sh.id)
+    vehicles.push({ id: sh.id, kind: 'ship', view: resolveView(sh, prior, false, false) })
   }
   return { soldiers, thieves, vehicles }
 }
@@ -120,28 +119,44 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const [yMin, yMax] = options.rows ?? [0, height - 1]
   const visible = viewer.visible, explored = viewer.explored, elevation = map.elevation, ownerArr = map.owner
   const buildingAt = context.index.buildingAt, scenery = map.scenery
+  const buildingMap = context.building, professionMap = context.profession
   const seen = (t: number): boolean => visible[t] === 1
   const items: SceneItem[] = []
   // Only move bodies present in the new observation. Never extrapolate an
   // order or keep a sprite on screen once its tile is hidden.
   const motion = options.reduceMotion ? undefined : options.motion
   const previous = motion?.previous
-  const blend = (from: Point, to: Point, fraction: number) => ({
-    x: from.x + (to.x - from.x) * fraction,
-    y: from.y + (to.y - from.y) * fraction,
-  })
+  const prevElevation = previous?.map.elevation
+  const prevVisible = previous?.players[options.player - 1]?.visible
+  const frac = motion?.fraction ?? 0
   type Moving = Point & { owner: number, next: number, step: number, stepTicks: number, action?: string }
-  const smooth = (current: Moving, prior: Moving | undefined, view: Point, walking: boolean): Point => {
-    if (!motion || !previous || !prior || prior.owner !== current.owner
-      || Math.abs(current.x - prior.x) > 2 || Math.abs(current.y - prior.y) > 2) return view
-    const t = prior.y * width + prior.x
-    if (prior.owner !== options.player && (!seen(t) || !previous.players[options.player - 1]?.visible[t])) return view
-    let from = toView(prior.x, prior.y, previous.map.elevation[t]!)
-    if (walking && (!prior.action || prior.action === 'walking') && prior.next >= 0 && prior.stepTicks > 0) {
-      const next = toView(prior.next % width, Math.floor(prior.next / width), previous.map.elevation[prior.next]!)
-      from = blend(from, next, prior.step / prior.stepTicks)
+  const resolveView = (current: Moving, prior: Moving | undefined, walking: boolean, curWalking: boolean): Point => {
+    const t = current.y * width + current.x
+    let vx = current.x * 16 - current.y * 8
+    let vy = current.y * 9 - elevation[t]! * 2
+    if (curWalking && current.next >= 0 && current.stepTicks > 0 && (!options.shared || visible[current.next] === 1)) {
+      const nx = current.next % width, ny = (current.next - nx) / width
+      const share = current.step / current.stepTicks
+      vx += ((nx * 16 - ny * 8) - vx) * share
+      vy += ((ny * 9 - elevation[current.next]! * 2) - vy) * share
     }
-    return blend(from, view, motion.fraction)
+    if (motion && prevElevation && prior && prior.owner === current.owner
+      && Math.abs(current.x - prior.x) <= 2 && Math.abs(current.y - prior.y) <= 2) {
+      const pt = prior.y * width + prior.x
+      if (prior.owner === options.player || (visible[pt] === 1 && prevVisible?.[pt] === 1)) {
+        let fx = prior.x * 16 - prior.y * 8
+        let fy = prior.y * 9 - prevElevation[pt]! * 2
+        if (walking && (!prior.action || prior.action === 'walking') && prior.next >= 0 && prior.stepTicks > 0) {
+          const pnx = prior.next % width, pny = (prior.next - pnx) / width
+          const pshare = prior.step / prior.stepTicks
+          fx += ((pnx * 16 - pny * 8) - fx) * pshare
+          fy += ((pny * 9 - prevElevation[prior.next]! * 2) - fy) * pshare
+        }
+        vx = fx + (vx - fx) * frac
+        vy = fy + (vy - fy) * frac
+      }
+    }
+    return { x: vx, y: vy }
   }
   const sharedSight = options.shared ? visible : undefined
   const mem = viewer.memory
@@ -209,7 +224,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const civilization = (owner: number): string => state.players[owner - 1]?.civilization ?? 'roman'
   const pushBuilding = (b: { id: number, owner: number, type: string, x: number, y: number, phase: string, workRemaining: number, elevation?: number, suspended?: boolean, cycle?: number, health?: number }, remembered: boolean): void => {
     if (b.y < yMin - 10 || b.y > yMax + 10) return
-    const rule = context.building.get(b.type)!
+    const rule = buildingMap.get(b.type)!
     if (!remembered && b.owner !== options.player) {
       let anySeen = false
       const fp = rule.footprint
@@ -242,32 +257,28 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (s.y < yMin - 1 || s.y > yMax + 1) continue
     const t = s.y * width + s.x
     if (s.owner !== options.player && !seen(t)) continue
-    let view = toView(s.x, s.y, elevation[t]!)
-    const walking = s.action === 'walking' && s.next >= 0, step = walking && s.stepTicks ? s.step / s.stepTicks : 0
-    if (walking && (!options.shared || seen(s.next))) {
-      // Interpolation only affects drawing; the simulation keeps whole tiles.
-      const to = toView(s.next % width, Math.floor(s.next / width), elevation[s.next]!)
-      view = { x: view.x + (to.x - view.x) * step, y: view.y + (to.y - view.y) * step }
-    }
-    const prior = previous?.settlers.get(s.id)
+    const walking = s.action === 'walking' && s.next >= 0
+    const step = walking && s.stepTicks ? s.step / s.stepTicks : 0
+    const prior = motion ? previous?.settlers.get(s.id) : undefined
+    const validPrior = prior && !prior.inside && prior.aboard === undefined ? prior : undefined
+    const view = resolveView(s, validPrior, true, walking)
     let stride = step
-    if (motion && prior && !prior.inside && prior.aboard === undefined) {
-      view = smooth(s, prior, view, true)
-      if (walking && prior.action === 'walking' && prior.stepTicks && prior.next >= 0) {
-        const start = prior.step / prior.stepTicks
-        stride = start + (step - start + (step < start ? 1 : 0)) * motion.fraction
-      }
+    if (validPrior && walking && validPrior.action === 'walking' && validPrior.stepTicks && validPrior.next >= 0) {
+      const start = validPrior.step / validPrior.stepTicks
+      stride = start + (step - start + (step < start ? 1 : 0)) * frac
     }
     let frame = spriteDirection(s.dir) * 12 + (walking && !options.reduceMotion ? 1 + Math.floor(stride * 11) % 11 : 0)
     // Soldiers wear their rank's original sequence; health is shown as a share of the rank's maximum.
-    const soldier = s.soldier ? context.profession.get(s.profession)?.soldier : undefined
+    const soldier = s.soldier ? professionMap.get(s.profession)?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
     const striking = !!soldier && s.action === 'working' && s.soldier!.cooldown > 0
     let sprite = soldier ? `${striking ? 'strike' : 'soldier'}:${s.profession}-${s.soldier!.rank}` : s.cargo ? `carry:${s.cargo}` : s.profession === priestProfession ? 'priest' : s.profession === 'geologist' ? 'geologist' : 'worker'
-    const work = s.program?.steps[s.program.pc]
-    if (!s.cargo && s.profession === 'geologist' && s.action === 'working' && s.program?.kind === 'duty' && work?.op === 'work') {
-      const image = geologistSurveyImage(options.reduceMotion ? 0 : (s.step - 1) / Math.max(1, work.ticks - 1))
-      sprite = image.sprite; frame = image.frame
+    if (!s.cargo && s.profession === 'geologist' && s.action === 'working' && s.program?.kind === 'duty') {
+      const work = s.program.steps[s.program.pc]
+      if (work?.op === 'work') {
+        const image = geologistSurveyImage(options.reduceMotion ? 0 : (s.step - 1) / Math.max(1, work.ticks - 1))
+        sprite = image.sprite; frame = image.frame
+      }
     }
     const exposed = s.thief && (s.owner === options.player || s.thief.uncovered.includes(options.player))
     const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
@@ -280,22 +291,16 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (eng.y < yMin - 1 || eng.y > yMax + 1) continue
     const t = eng.y * width + eng.x
     if (eng.owner !== options.player && !seen(t)) continue
-    let view = toView(eng.x, eng.y, elevation[t]!)
-    const walking = eng.next >= 0 && eng.stepTicks > 0
-    if (walking && (!options.shared || seen(eng.next))) {
-      const to = toView(eng.next % width, Math.floor(eng.next / width), elevation[eng.next]!)
-      const share = eng.step / eng.stepTicks
-      view = { x: view.x + (to.x - view.x) * share, y: view.y + (to.y - view.y) * share }
-    }
-    if (previous) view = smooth(eng, previous.siege?.find(old => old.id === eng.id), view, true)
+    const prior = previous?.siege?.find(old => old.id === eng.id)
+    const view = resolveView(eng, prior, true, true)
     items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (siegeRuleFor(context, eng.kind)?.health ?? 100))), ammo: eng.ammo, variant: eng.kind })
   }
   for (const sh of state.ships ?? []) {
     if (sh.y < yMin - 2 || sh.y > yMax + 2) continue
     const t = sh.y * width + sh.x
     if (sh.owner !== options.player && !seen(t)) continue
-    let view = toView(sh.x, sh.y, elevation[t]!)
-    if (previous) view = smooth(sh, previous.ships?.find(old => old.id === sh.id), view, false)
+    const prior = previous?.ships?.find(old => old.id === sh.id)
+    const view = resolveView(sh, prior, false, false)
     const cargoCount = sh.cargo.length
     items.push({ kind: 'ship', sprite: `ship:${sh.kind}`, frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
   }
@@ -303,8 +308,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (d.y < yMin - 1 || d.y > yMax + 1) continue
     const t = d.y * width + d.x
     if (d.owner !== options.player && !seen(t)) continue
-    let view = toView(d.x, d.y, elevation[t]!)
-    if (previous) view = smooth(d, previous.donkeys?.find(old => old.id === d.id), view, false)
+    const prior = previous?.donkeys?.find(old => old.id === d.id)
+    const view = resolveView(d, prior, false, false)
     items.push({ kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner, ...(d.cargo ? { good: d.cargo } : {}) })
   }
   for (const p of state.projectiles ?? []) {

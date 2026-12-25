@@ -64,6 +64,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   let materials: ReturnType<typeof createTerrainMaterials> | null = null
   let playerSlots: readonly number[] = DEFAULT_PLAYER_SLOTS
+  let ownerColors: (string | undefined)[] = []
+  const ownerColor = (owner: number): string => ownerColors[owner] ?? (ownerColors[owner] = playerCSS(playerSlots, owner))
   const tinted = new Map<string, HTMLCanvasElement>(), tintLimit = 512
   const clearTinted = (): void => { for (const surface of tinted.values()) { surface.width = 0; surface.height = 0 }; tinted.clear() }
   function clothing(frame: AtlasFrame, slot: number): HTMLCanvasElement | null {
@@ -198,9 +200,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (!frames?.length) return null
     return frames[((index % frames.length) + frames.length) % frames.length]!
   }
-  function sprite(key: string, view: Point, index = 0, alpha = 1, reveal = 1): void {
-    const f = frame(key, index)
-    if (!f?.width || !atlas) return
+  function drawFrame(f: AtlasFrame, view: Point, alpha = 1, reveal = 1): void {
+    if (!f.width || !atlas) return
     const z = camera.zoom, x = camera.x + (view.x + f.offsetX) * z, y = camera.y + (view.y + f.offsetY) * z
     if (alpha !== 1) ctx!.globalAlpha = alpha
     if (reveal < 1) {
@@ -211,6 +212,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     else ctx!.drawImage(atlas.image, f.x, f.y, f.width, f.height, x, y, f.width * z, f.height * z)
     if (alpha !== 1) ctx!.globalAlpha = 1
   }
+  function sprite(key: string, view: Point, index = 0, alpha = 1, reveal = 1): void {
+    const f = frame(key, index)
+    if (f) drawFrame(f, view, alpha, reveal)
+  }
   function frameByNumber(key: string, number: number): AtlasFrame | null {
     const group = atlas!.frames.get(key)
     if (!group?.length) return null
@@ -219,13 +224,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   function playerSprite(item: PaintItem, index: number): void {
     const body = frame(item.sprite, index)
-    const mask = body?.torso ? frameByNumber(body.torso, body.frame) : null
+    if (!body) return
+    const mask = body.torso ? frameByNumber(body.torso, body.frame) : null
     if (mask) {
       const source = clothing(mask, playerSlots[item.owner - 1]!)
       if (source) ctx!.drawImage(source, camera.x + (item.view.x + mask.offsetX) * camera.zoom, camera.y + (item.view.y + mask.offsetY) * camera.zoom, mask.width * camera.zoom, mask.height * camera.zoom)
     }
     // The reference gives opaque body pixels precedence over the mask.
-    sprite(item.sprite, item.view, index)
+    drawFrame(body, item.view)
   }
   const toScreen = (view: Point): Point => ({ x: camera.x + view.x * camera.zoom, y: camera.y + view.y * camera.zoom })
 
@@ -383,7 +389,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (allowed) {
           const key = buildingArt('building', viewer.civilization, options.tool)
           const view = toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x))
-          if (frame(key, 0)) sprite(key, view, 0, 0.55)
+          const ghost = frame(key, 0)
+          if (ghost) drawFrame(ghost, view, 0.55)
           else paintLocalArt(key, 0, options.player, toScreen(view), 1, 0.55)
         }
       }
@@ -423,127 +430,137 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     switch (item.kind) {
       case 'border': playerSprite(item, item.frame); return
-      case 'sapling': sprite(item.sprite, item.view, Math.floor((item.growth ?? 0) * (atlas!.frames.get('sapling')?.length ?? 1))); return
+      case 'sapling': {
+        const frames = atlas!.frames.get(item.sprite)
+        if (frames?.length) drawFrame(frames[Math.floor((item.growth ?? 0) * frames.length) % frames.length]!, item.view)
+        return
+      }
       case 'shadow': {
         const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? frameByNumber(body.shadow, body.frame) : null
         if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
         return
       }
       case 'building': {
-        const p = toScreen(item.view)
-        const layers = atlas!.frames.get(item.sprite)?.length ?? 0
-        if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i)
-        else drawFallbackBuilding(item, z, p, 1)
-        if (item.working && !frameReduceMotion) drawChimneySmoke(p, z, item.entity ?? item.view.x, frameTime)
+        const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+        const frames = atlas!.frames.get(item.sprite)
+        if (frames?.length) for (let i = 0; i < frames.length; i++) drawFrame(frames[i]!, item.view)
+        else drawFallbackBuilding(item, z, { x: px, y: py }, 1)
+        if (item.working && !frameReduceMotion) drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
         if (item.health !== undefined && item.health < 1) {
-          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 14 * z, p.y - 44 * z, 28 * z, 3 * z)
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
-          ctx!.fillRect(p.x - 14 * z, p.y - 44 * z, 28 * z * item.health, 3 * z)
+          ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z * item.health, 3 * z)
         }
-        if (item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
-        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
+        if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
+        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         return
       }
       case 'site': {
-        const p = toScreen(item.view)
+        const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         if (item.phase === 'building') {
-          const layers = atlas!.frames.get(item.sprite)?.length ?? 0
-          if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i, 1, Math.max(0.08, item.reveal ?? 0))
-          else drawFallbackBuilding(item, z, p, Math.max(0.15, item.reveal ?? 0.15))
+          const frames = atlas!.frames.get(item.sprite)
+          if (frames?.length) {
+            const reveal = Math.max(0.08, item.reveal ?? 0)
+            for (let i = 0; i < frames.length; i++) drawFrame(frames[i]!, item.view, 1, reveal)
+          }
+          else drawFallbackBuilding(item, z, { x: px, y: py }, Math.max(0.15, item.reveal ?? 0.15))
         }
-        if (item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
-        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
+        if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
+        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         return
       }
       case 'settler': {
-        const p = toScreen(item.view)
-        if (item.entity !== undefined && marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
+        const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+        if (item.entity !== undefined && marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(px, py, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
         playerSprite(item, posedIndex(item))
-        if (item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 2 * z, p.y - 34 * z, 4 * z, 2 * z) }
-        else if (item.action === 'working' && item.health === undefined) { ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(p.x - 0.5 * z, p.y - 36 * z, z, 3 * z) }
+        if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
+        else if (item.action === 'working' && item.health === undefined) { ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z) }
         if (item.health !== undefined) {
           // Soldiers show remaining health above their heads.
-          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 5 * z, p.y - 39 * z, 10 * z, 2 * z)
-          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'; ctx!.fillRect(p.x - 5 * z, p.y - 39 * z, 10 * z * item.health, 2 * z)
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z, 2 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z * item.health, 2 * z)
         }
         return
       }
       case 'siege': {
-        const p = toScreen(item.view)
-        if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
-        else paintLocalArt(item.sprite, item.frame, item.owner, p)
+        const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+        const f = frame(item.sprite, item.frame)
+        if (f) drawFrame(f, item.view)
+        else paintLocalArt(item.sprite, item.frame, item.owner, { x: px, y: py })
         if (item.health !== undefined) {
-          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 7 * z, p.y - 30 * z, 14 * z, 2 * z)
-          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 7 * z, p.y - 30 * z, 14 * z * item.health, 2 * z)
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z, 2 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z * item.health, 2 * z)
         }
         if (item.ammo !== undefined && item.ammo > 0) {
           ctx!.fillStyle = '#f2df9c'
-          for (let a = 0; a < Math.min(6, item.ammo); a++) ctx!.fillRect(p.x - 6 * z + a * 2.4 * z, p.y - 27 * z, 1.6 * z, 1.6 * z)
+          for (let a = 0; a < Math.min(6, item.ammo); a++) ctx!.fillRect(px - 6 * z + a * 2.4 * z, py - 27 * z, 1.6 * z, 1.6 * z)
         }
         return
       }
       case 'ship': {
-        const p = toScreen(item.view)
-        if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
+        const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+        const f = frame(item.sprite, item.frame)
+        if (f) drawFrame(f, item.view)
         else {
-          ctx!.fillStyle = '#7a4d2b'; ctx!.beginPath(); ctx!.ellipse(p.x, p.y - 3 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 2 * z, p.y - 16 * z, 8 * z, 10 * z)
+          ctx!.fillStyle = '#7a4d2b'; ctx!.beginPath(); ctx!.ellipse(px, py - 3 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 16 * z, 8 * z, 10 * z)
         }
         if (item.health !== undefined) {
-          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 8 * z, p.y - 21 * z, 16 * z, 2 * z)
-          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 8 * z, p.y - 21 * z, 16 * z * item.health, 2 * z)
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 8 * z, py - 21 * z, 16 * z, 2 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(px - 8 * z, py - 21 * z, 16 * z * item.health, 2 * z)
         }
         const load = (item.passengers ?? 0) + (item.cargoCount ?? 0)
         if (load > 0) {
           ctx!.fillStyle = '#f2df9c'; ctx!.font = `${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'
-          ctx!.fillText(String(load), p.x, p.y - 2 * z)
+          ctx!.fillText(String(load), px, py - 2 * z)
         }
         return
       }
       case 'donkey': {
-        const p = toScreen(item.view)
-        if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
+        const f = frame(item.sprite, item.frame)
+        if (f) drawFrame(f, item.view)
         else {
-          ctx!.fillStyle = '#8b7b6b'; ctx!.fillRect(p.x - 5 * z, p.y - 8 * z, 10 * z, 6 * z)
-          if (item.good) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 11 * z, 6 * z, 3 * z) }
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          ctx!.fillStyle = '#8b7b6b'; ctx!.fillRect(px - 5 * z, py - 8 * z, 10 * z, 6 * z)
+          if (item.good) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 11 * z, 6 * z, 3 * z) }
         }
         return
       }
       case 'arrow': {
         if (item.variant === 'boulder') {
-          const p = toScreen(item.view)
-          ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(p.x, p.y, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(p.x - 1.2 * z, p.y - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(px, py, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(px - 1.2 * z, py - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
         }
         else if (item.variant === 'cannonball') {
-          const p = toScreen(item.view)
-          ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(p.x, p.y, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(p.x + 1.5 * z, p.y + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(px, py, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(px + 1.5 * z, py + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
         }
         else if (item.variant === 'wave') {
-          const p = toScreen(item.view)
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
           ctx!.strokeStyle = '#f2df9ccc'; ctx!.lineWidth = Math.max(1.5, 2 * z)
-          ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 8 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.beginPath(); ctx!.ellipse(px, py, 8 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
         }
         else if (item.variant === 'bolt') {
-          const p = toScreen(item.view)
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
           ctx!.strokeStyle = '#d9b56c'; ctx!.lineWidth = Math.max(1.5, 2 * z)
-          ctx!.beginPath(); ctx!.moveTo(p.x - 4 * z, p.y - 2 * z); ctx!.lineTo(p.x + 4 * z, p.y + 2 * z); ctx!.stroke()
+          ctx!.beginPath(); ctx!.moveTo(px - 4 * z, py - 2 * z); ctx!.lineTo(px + 4 * z, py + 2 * z); ctx!.stroke()
         }
         else sprite(item.sprite, item.view, item.frame)
         return
       }
       case 'effect': {
         if (item.variant === 'magic-eye') {
-          const p = toScreen(item.view)
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
           const pulse = frameReduceMotion ? 1 : 0.92 + 0.14 * Math.sin(frameTime * 0.005)
           ctx!.save()
           ctx!.strokeStyle = '#f2df9cbb'; ctx!.lineWidth = Math.max(1.2, 1.8 * z)
-          ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 26 * z * pulse, 14 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.beginPath(); ctx!.ellipse(px, py, 26 * z * pulse, 14 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.strokeStyle = '#a7e2f599'; ctx!.lineWidth = Math.max(1, 1.2 * z)
-          ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 16 * z * pulse, 8.5 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.beginPath(); ctx!.ellipse(px, py, 16 * z * pulse, 8.5 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.restore()
         }
         return
@@ -552,12 +569,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
   /** Subtle rising chimney smoke wisps for active workshops. */
-  function drawChimneySmoke(p: Point, z: number, seed: number, time: number): void {
+  function drawChimneySmoke(px: number, py: number, z: number, seed: number, time: number): void {
     ctx!.fillStyle = '#e1ded2'
     for (let i = 0; i < 3; i++) {
       const phase = ((time * 0.00045 + seed * 0.17 + i / 3) % 1 + 1) % 1
-      const sx = p.x + (2 + Math.sin(phase * Math.PI * 2 + seed) * 4 + phase * 6) * z
-      const sy = p.y - (34 + phase * 24) * z
+      const sx = px + (2 + Math.sin(phase * Math.PI * 2 + seed) * 4 + phase * 6) * z
+      const sy = py - (34 + phase * 24) * z
       const radius = (2.2 + phase * 4.2) * z
       ctx!.globalAlpha = 0.34 * (1 - phase)
       ctx!.beginPath(); ctx!.arc(sx, sy, radius, 0, Math.PI * 2); ctx!.fill()
@@ -566,7 +583,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   /** Draw local artwork only for keys absent from the loaded atlas. */
   function paintLocalArt(key: string, index: number, owner: number, p: Point, reveal = 1, alpha = 1): boolean {
-    const color = playerCSS(playerSlots, owner)
+    const color = ownerColor(owner)
     const surface = siegeArt.surface(key, index, color) ?? settlementArt.surface(key, color)
     if (!surface) return false
     const { image, offsetX, offsetY } = surface, z = camera.zoom
@@ -599,7 +616,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx!.fillStyle = roof
     ctx!.beginPath(); ctx!.moveTo(p.x, p.y - d - h - 6 * z * reveal); ctx!.lineTo(p.x + w + 2 * z, p.y - h); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x - w - 2 * z, p.y - h); ctx!.closePath(); ctx!.fill()
     // Player pennant flag
-    ctx!.fillStyle = playerCSS(playerSlots, item.owner)
+    ctx!.fillStyle = ownerColor(item.owner)
     ctx!.fillRect(p.x - 1 * z, p.y - d - h - 14 * z * reveal, 8 * z, 5 * z)
     // Short readable label on completed buildings
     if (reveal >= 0.99 && z >= 0.65) {
@@ -630,8 +647,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   function outline(session: Session, tiles: Point[], color: string, alpha: number): void {
     if (!tiles.length) return
-    const { map } = session.state, { width: mapW, height: mapH } = map, z = camera.zoom, camX = camera.x, camY = camera.y
-    const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored
+    const { map } = session.state, { width: mapW, height: mapH, elevation: mapElev } = map, z = camera.zoom, camX = camera.x, camY = camera.y
+    const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation
     const hw = 8 * z, hh = 4.5 * z
     ctx!.fillStyle = color; ctx!.strokeStyle = color; ctx!.lineWidth = Math.max(1, z * 0.8)
     ctx!.beginPath()
@@ -640,7 +657,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const t = tiles[i]!
       if (t.x < 0 || t.y < 0 || t.x >= mapW || t.y >= mapH) continue
       const tile = t.y * mapW + t.x
-      const elev = exp[tile] ? perceivedHeight(map, viewer, tile) : 0
+      const elev = exp[tile] ? (memElev && vis[tile] === 0 ? memElev[tile]! : mapElev[tile]!) : 0
       const px = camX + (t.x * 16 - t.y * 8) * z, py = camY + (t.y * 9 - elev * 2) * z
       ctx!.moveTo(px - hw, py); ctx!.lineTo(px, py - hh); ctx!.lineTo(px + hw, py); ctx!.lineTo(px, py + hh); ctx!.closePath()
       any = true
@@ -653,14 +670,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const RING_STEP_X = [1, 0, -1, -1, 0, 1] as const
   const RING_STEP_Y = [1, 1, 0, -1, -1, 0] as const
   function ring(session: Session, center: Point, radius: number): void {
-    const { map } = session.state, { width: mapW, height: mapH } = map, z = camera.zoom, camX = camera.x, camY = camera.y
-    const viewer = session.state.players[terrainPlayer - 1]!, dotR = 1.6 * z
+    const { map } = session.state, { width: mapW, height: mapH, elevation: mapElev } = map, z = camera.zoom, camX = camera.x, camY = camera.y
+    const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation, dotR = 1.6 * z
     ctx!.fillStyle = '#f2df9c'
     ctx!.beginPath()
     let any = false
     const plotDot = (x: number, y: number): void => {
       if (x < 0 || y < 0 || x >= mapW || y >= mapH) return
-      const elev = perceivedHeight(map, viewer, y * mapW + x)
+      const tile = y * mapW + x
+      const elev = memElev && exp[tile] === 1 && vis[tile] === 0 ? memElev[tile]! : mapElev[tile]!
       const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - elev * 2) * z
       ctx!.moveTo(px + dotR, py); ctx!.arc(px, py, dotR, 0, Math.PI * 2)
       any = true
@@ -689,7 +707,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     siegeIcons: siegeArt.icons,
     settlementIcon: settlementArt.icon,
     setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
-    setPlayerSlots(slots: readonly number[]) { playerSlots = slots; clearChunks() },
+    setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
     terrainCacheMemory: () => ({ entries: chunks.size, bytes: terrainBytes, inputBytes: terrainInputBytes, frameBytes: terrainFrameBytes, rebuiltChunks: terrainFrameBuilds, limit: TERRAIN_CACHE_BYTES }),
