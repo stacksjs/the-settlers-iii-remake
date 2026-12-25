@@ -1,6 +1,6 @@
 import type { Context } from './context'
-import type { Settler } from './state'
-import { emit, pointAt, prune, tileOf, transferGoods } from './context'
+import type { Settler, Stack } from './state'
+import { emit, prune, tileOf, transferGoods } from './context'
 import { hostile } from './diplomacy'
 import { route } from './routing'
 import { distance } from './geometry'
@@ -98,21 +98,26 @@ finishers.set('flee', (ctx, s, _program, ok) => {
   if (!headHome(ctx, s)) stranded(ctx, s)
 })
 
-/** Loose supplies on neutral land and enemy piles or doorsteps outside the thief's land. */
-function stealable(ctx: Context, s: Settler): number[] {
-  const map = ctx.state.map, target = pointAt(ctx, s.thief!.target)
+/** Nearest stealable loose supply on neutral land or enemy pile/doorstep outside the thief's land. */
+function bestStealable(ctx: Context, s: Settler): Stack | undefined {
+  const map = ctx.state.map, width = map.width, ownerLayer = map.owner
+  const targetTile = s.thief!.target, tx = targetTile % width, ty = (targetTile - tx) / width
   const visible = ctx.state.players[s.owner - 1]!.visible
-  return [...ctx.state.stacks.values()]
-    .filter(st => {
-      if (st.owner === s.owner || (st.role !== 'ground' && st.role !== 'output') || st.amount <= st.reservedOut || map.owner[st.tile] === s.owner) return false
-      const at = pointAt(ctx, st.tile)
-      if (distance(at, target) > rules(ctx).search) return false
-      // Between visibility updates the thief can still see the immediate area.
-      return !ctx.rules.thiefOrders || ((st.owner === 0 || hostile(ctx.state, s.owner, st.owner))
-        && (visible[st.tile] === 1 || distance(at, s) <= ctx.rules.visibility.settler))
-    })
-    .sort((a, b) => distance(pointAt(ctx, a.tile), s) - distance(pointAt(ctx, b.tile), s) || a.id - b.id)
-    .map(st => st.id)
+  const searchRadius = rules(ctx).search, thiefOrders = !!ctx.rules.thiefOrders, settlerVis = ctx.rules.visibility.settler
+  let best: Stack | undefined, bestDist = Infinity
+  for (const st of ctx.state.stacks.values()) {
+    if (st.owner === s.owner || (st.role !== 'ground' && st.role !== 'output') || st.amount <= st.reservedOut || ownerLayer[st.tile] === s.owner) continue
+    const sx = st.tile % width, sy = (st.tile - sx) / width
+    const tdx = sx - tx, tdy = sy - ty
+    const distTarget = (tdx >= 0) === (tdy >= 0) ? Math.max(Math.abs(tdx), Math.abs(tdy)) : Math.abs(tdx) + Math.abs(tdy)
+    if (distTarget > searchRadius) continue
+    const sdx = sx - s.x, sdy = sy - s.y
+    const distThief = (sdx >= 0) === (sdy >= 0) ? Math.max(Math.abs(sdx), Math.abs(sdy)) : Math.abs(sdx) + Math.abs(sdy)
+    // Between visibility updates the thief can still see the immediate area.
+    if (thiefOrders && !((st.owner === 0 || hostile(ctx.state, s.owner, st.owner)) && (visible[st.tile] === 1 || distThief <= settlerVis))) continue
+    if (!best || distThief < bestDist || (distThief === bestDist && st.id < best.id)) { best = st; bestDist = distThief }
+  }
+  return best
 }
 
 /** The thieves pass for one tick: disguises fall near enemy soldiers, loot is taken and brought home. */
@@ -153,8 +158,7 @@ export function sneak(ctx: Context): void {
     }
     if (s.cargo) { start(ctx, s, 'flee', thief.home, [{ op: 'go', tile: thief.home }]); continue }
     if (!thief.steal) continue
-    const id = stealable(ctx, s)[0]
-    const pile = id === undefined ? undefined : state.stacks.get(id)
+    const pile = bestStealable(ctx, s)
     if (!pile) { thief.steal = false; emit(ctx, { player: s.owner, type: 'thief-empty', text: 'Your thief found nothing to take', entity: s.id, ...(ctx.rules.thiefOrders ? { tile: tileOf(ctx, s) } : {}) }); continue }
     if (tileOf(ctx, s) !== pile.tile) { start(ctx, s, 'loot', pile.id, [{ op: 'go', tile: pile.tile }]); continue }
     // The good changes hands as it is taken.

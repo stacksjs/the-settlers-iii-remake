@@ -1,5 +1,5 @@
 import type { Context } from './context'
-import type { Building, Settler, Ship } from './state'
+import type { Building, Settler, Ship, Stack } from './state'
 import { doorOf, emit, ledger, nextId, occupy, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf, transferGoods, vacate } from './context'
 import { area, directionBetween, distance, inside } from './geometry'
 import { hostile } from './diplomacy'
@@ -654,16 +654,35 @@ function handleCargoRoute(ctx: Context, ship: Ship, capacity: number): void {
       return
     }
     // Load physical unreserved goods near the origin harbor in priority order.
+    const width = ctx.state.map.width, fx = from.x, fy = from.y
+    const stock = (good: string): Stack | undefined => {
+      let best: Stack | undefined, bestDist = Infinity
+      for (const st of ctx.state.stacks.values()) {
+        if (st.good !== good || availableToLoad(ctx, from, st) <= 0) continue
+        const sx = st.tile % width, sy = (st.tile - sx) / width
+        const d = hexDist(sx, sy, fx, fy)
+        if (!best || d < bestDist || (d === bestDist && st.id < best.id)) { best = st; bestDist = d }
+      }
+      return best
+    }
     while (ship.cargo.length < capacity) {
-      const stock = (good: string) => [...ctx.state.stacks.values()]
-        .filter(st => st.good === good && availableToLoad(ctx, from, st) > 0)
-        .sort((a, b) => distance(pointAt(ctx, a.tile), from) - distance(pointAt(ctx, b.tile), from) || a.id - b.id)[0]
-      const open = route.orders.filter(o => o.remaining === -1 || o.remaining > 0)
-      // Earlier profiles waited on the first open order, so a good that had run out held back every order behind it.
-      const order = ctx.rules.cargoLoading === 'any-open-order' ? open.find(o => stock(o.good)) : open[0]
-      if (!order) break
-      const stack = stock(order.good)
-      if (!stack) break
+      let order: typeof route.orders[number] | undefined, stack: Stack | undefined
+      if (ctx.rules.cargoLoading === 'any-open-order') {
+        for (let oi = 0; oi < route.orders.length; oi++) {
+          const o = route.orders[oi]!
+          if (o.remaining !== -1 && o.remaining <= 0) continue
+          const found = stock(o.good)
+          if (found) { order = o; stack = found; break }
+        }
+      }
+      else {
+        for (let oi = 0; oi < route.orders.length; oi++) {
+          const o = route.orders[oi]!
+          if (o.remaining === -1 || o.remaining > 0) { order = o; break }
+        }
+        if (order) stack = stock(order.good)
+      }
+      if (!order || !stack) break
       stack.amount -= 1
       prune(ctx, stack)
       const counted = order.remaining > 0 && ctx.rules.tradeOrders === 'restore-undelivered'

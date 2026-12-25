@@ -1,10 +1,10 @@
 import type { Context } from './context'
-import type { Building, Donkey, TradeRoute } from './state'
-import { doorOf, emit, nextId, pointAt, prune, record, ruleOf, tileOf, transferGoods } from './context'
+import type { Building, Donkey, Stack, TradeRoute } from './state'
+import { doorOf, emit, nextId, passable, pointAt, prune, record, ruleOf, tileOf, transferGoods } from './context'
 import { directionBetween, distance, inside } from './geometry'
 import { hostile } from './diplomacy'
 import { availableToLoad, dropToGround, slot } from './logistics'
-import { route } from './routing'
+import { route, stepCost } from './routing'
 import { freeTileNear } from './settlers'
 
 /** Configures a marketplace's single overland trade route (manual: one route per marketplace). */
@@ -105,10 +105,20 @@ const openOrders = (b: Building): boolean => !!b.tradeRoute && !b.tradeRoute.pau
  * marketplace with open orders that has the fewest donkeys, so one finished route does not idle the herd.
  */
 function marketWithWork(ctx: Context, d: Donkey): Building | undefined {
-  const herd = (id: number): number => ctx.state.donkeys!.filter(o => o.owner === d.owner && o.marketplace === id).length
-  return [...ctx.state.buildings.values()]
-    .filter(b => b.id !== d.marketplace && b.owner === d.owner && b.phase === 'active' && !b.suspended && openOrders(b))
-    .sort((a, b) => herd(a.id) - herd(b.id) || a.order - b.order || a.id - b.id)[0]
+  const donkeys = ctx.state.donkeys!
+  let best: Building | undefined, bestHerd = Infinity
+  for (const b of ctx.state.buildings.values()) {
+    if (b.id === d.marketplace || b.owner !== d.owner || b.phase !== 'active' || b.suspended || !openOrders(b)) continue
+    let herd = 0
+    for (let i = 0; i < donkeys.length; i++) {
+      const o = donkeys[i]!
+      if (o.owner === d.owner && o.marketplace === b.id) herd++
+    }
+    if (!best || herd < bestHerd || (herd === bestHerd && (b.order < best.order || (b.order === best.order && b.id < best.id)))) {
+      best = b; bestHerd = herd
+    }
+  }
+  return best
 }
 
 function redispatch(ctx: Context, d: Donkey): boolean {
@@ -155,7 +165,11 @@ function tickDonkeyFarms(ctx: Context): void {
   for (const b of farms) {
     const breed = ruleOf(ctx, b).donkeyBreed!
     if (b.worker && ctx.state.settlers.get(b.worker)?.inside !== b.id) continue
-    const ownDonkeys = (ctx.state.donkeys ?? []).filter(d => d.owner === b.owner).length
+    let ownDonkeys = 0
+    const donkeys = ctx.state.donkeys
+    if (donkeys) {
+      for (let i = 0; i < donkeys.length; i++) if (donkeys[i]!.owner === b.owner) ownDonkeys++
+    }
     if (ownDonkeys >= 50) { b.shortage = 'output-full'; continue }
     if (b.cycle > 0) {
       if (--b.cycle === 0) {
@@ -190,10 +204,19 @@ function moveDonkey(ctx: Context, d: Donkey): void {
     d.x = p.x; d.y = p.y; d.next = -1; d.step = 0; d.stepTicks = 0
   }
   if (!d.path.length) return
-  const from = tileOf(ctx, d), next = d.path[0]!
+  const width = ctx.state.map.width
+  const from = d.y * width + d.x, next = d.path[0]!
   // Donkeys walk across open land outside borders (territory: 0).
-  const check = route(ctx, from, next, { territory: 0, limit: 16 })
-  if (!check.ok || check.path[0] !== next) { d.path = []; return }
+  const nx = next % width, ny = (next - nx) / width
+  const dx = nx - d.x, dy = ny - d.y
+  const adj = ((dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)) === 1
+  if (adj) {
+    if (!passable(ctx, next) || !Number.isFinite(stepCost(ctx, from, next))) { d.path = []; return }
+  }
+  else {
+    const check = route(ctx, from, next, { territory: 0, limit: 16 })
+    if (!check.ok || check.path[0] !== next) { d.path = []; return }
+  }
   d.path.shift()
   d.next = next; d.step = 0
   d.stepTicks = Math.max(4, ctx.rules.movement.ticksPerStep - 1)
@@ -201,9 +224,25 @@ function moveDonkey(ctx: Context, d: Donkey): void {
 }
 
 function findMarketplaceFor(ctx: Context, owner: number): Building | undefined {
-  return [...ctx.state.buildings.values()]
-    .filter(b => b.owner === owner && b.phase === 'active' && !b.suspended && !!b.tradeRoute && !b.tradeRoute.paused && b.tradeRoute.orders.some(o => o.remaining === -1 || o.remaining > 0))
-    .sort((a, b) => a.order - b.order || a.id - b.id)[0]
+  let best: Building | undefined
+  for (const b of ctx.state.buildings.values()) {
+    if (b.owner !== owner || b.phase !== 'active' || b.suspended || !openOrders(b)) continue
+    if (!best || b.order < best.order || (b.order === best.order && b.id < best.id)) best = b
+  }
+  return best
+}
+
+function bestLoadStack(ctx: Context, market: Building, good: string): Stack | undefined {
+  const width = ctx.state.map.width, mx = market.x, my = market.y
+  let best: Stack | undefined, bestDist = Infinity
+  for (const st of ctx.state.stacks.values()) {
+    if (st.good !== good || availableToLoad(ctx, market, st) <= 0) continue
+    const sx = st.tile % width, sy = (st.tile - sx) / width
+    const dx = mx - sx, dy = my - sy
+    const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+    if (!best || d < bestDist || (d === bestDist && st.id < best.id)) { best = st; bestDist = d }
+  }
+  return best
 }
 
 function canReceive(ctx: Context, from: number, to: number): boolean {
@@ -268,9 +307,7 @@ export function tickTrade(ctx: Context): void {
       let loaded = false
       for (const order of r.orders) {
         if (order.remaining === 0) continue
-        const stack = [...ctx.state.stacks.values()]
-          .filter(st => st.good === order.good && availableToLoad(ctx, market, st) > 0)
-          .sort((a, b) => distance(pointAt(ctx, a.tile), market) - distance(pointAt(ctx, b.tile), market) || a.id - b.id)[0]
+        const stack = bestLoadStack(ctx, market, order.good)
         if (!stack) continue
         stack.amount -= 1
         prune(ctx, stack)

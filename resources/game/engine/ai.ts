@@ -110,10 +110,46 @@ export function observe(session: Session, player: number): Observation {
 type Order = Pick<Command, 'type'> & Record<string, unknown>
 interface Want { building: string, count: number, near: (o: Observation) => Point[], when?: (o: Observation, have: (type: string) => number) => boolean }
 
-const own = (o: Observation, type: string): number => o.view.buildings.filter(b => b.owner === o.player && b.type === type).length
-const home = (o: Observation): Point[] => {
-  const castles = o.view.buildings.filter(b => b.owner === o.player && b.type === 'castle')
-  const b = castles.length > 1 ? homeKeep(o) : o.view.buildings.find(b => b.owner === o.player && (b.type === 'castle' || b.type === 'small-tower'))
+const buildingRuleMaps = new WeakMap<RulesProfile, Map<string, BuildingRule>>()
+function ruleById(rules: RulesProfile, id: string): BuildingRule | undefined {
+  let map = buildingRuleMaps.get(rules)
+  if (!map) {
+    map = new Map()
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const b = rules.buildings[i]!
+      map.set(b.id, b)
+    }
+    buildingRuleMaps.set(rules, map)
+  }
+  return map.get(id)
+}
+
+function own(o: Observation, type: string): number {
+  let count = 0
+  const buildings = o.view.buildings, player = o.player
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner === player && b.type === type) count++
+  }
+  return count
+}
+function home(o: Observation): Point[] {
+  const buildings = o.view.buildings, player = o.player
+  let castles = 0, firstCastle: Observation['view']['buildings'][number] | undefined
+  let firstFort: Observation['view']['buildings'][number] | undefined
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner !== player) continue
+    if (b.type === 'castle') {
+      castles++
+      if (!firstCastle) firstCastle = b
+      if (!firstFort) firstFort = b
+    }
+    else if (b.type === 'small-tower' && !firstFort) {
+      firstFort = b
+    }
+  }
+  const b = castles > 1 ? homeKeep(o) : firstFort
   return b ? [{ x: b.x, y: b.y }] : []
 }
 /**
@@ -121,19 +157,46 @@ const home = (o: Observation): Point[] => {
  * player's own may have, and no settlers: home is the castle with the most of the player's working people near it.
  */
 export function homeKeep(o: Observation): Observation['view']['buildings'][number] | undefined {
-  const own = o.view.buildings.filter(b => b.owner === o.player)
-  const castles = own.filter(b => b.type === 'castle')
-  if (castles.length < 2) return castles[0] ?? own[0]
-  const workers = o.view.settlers.filter(s => s.owner === o.player && s.rank === undefined && !s.inside)
-  const near = (c: Point): number => workers.filter(s => distance(s, c) <= 30).length
-  return castles.map(c => ({ c, n: near(c) })).sort((a, b) => b.n - a.n || a.c.id - b.c.id)[0]!.c
+  const buildings = o.view.buildings, player = o.player
+  const castles: Observation['view']['buildings'][number][] = []
+  let firstOwn: Observation['view']['buildings'][number] | undefined
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner !== player) continue
+    if (!firstOwn) firstOwn = b
+    if (b.type === 'castle') castles.push(b)
+  }
+  if (castles.length < 2) return castles[0] ?? firstOwn
+  const settlers = o.view.settlers
+  const workers: Observation['view']['settlers'][number][] = []
+  for (let i = 0; i < settlers.length; i++) {
+    const s = settlers[i]!
+    if (s.owner === player && s.rank === undefined && !s.inside) workers.push(s)
+  }
+  let best = castles[0]!, bestN = -1
+  for (let ci = 0; ci < castles.length; ci++) {
+    const c = castles[ci]!
+    let n = 0
+    for (let wi = 0; wi < workers.length; wi++) {
+      if (distance(workers[wi]!, c) <= 30) n++
+    }
+    if (n > bestN || (n === bestN && c.id < best.id)) { best = c; bestN = n }
+  }
+  return best
 }
 /** Every owned military building, castle first: large buildings search for room around each. */
-const holdings = (o: Observation): Point[] => o.view.buildings.filter(b => b.owner === o.player && (b.type === 'castle' || b.type === 'small-tower')).map(b => ({ x: b.x, y: b.y }))
+function holdings(o: Observation): Point[] {
+  const out: Point[] = [], buildings = o.view.buildings, player = o.player
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner === player && (b.type === 'castle' || b.type === 'small-tower')) out.push({ x: b.x, y: b.y })
+  }
+  return out
+}
 /** Known matching tiles, nearest the worker or settlement first. Neutral land is opt-in. */
 function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean } = {}): Point[] {
   const center = options.near ?? home(o)[0]
-  if (!center) return []
+  if (!center || limit <= 0) return []
   const { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner
   const player = o.player, neutral = !!options.neutral, preferOwned = !!options.preferOwned
   const cx = center.x, cy = center.y
@@ -155,29 +218,97 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
         bestOwned = ownedRank; bestDist = d; bestTile = t
       }
     }
-    return bestTile >= 0 ? [{ x: bestTile % width, y: Math.floor(bestTile / width) }] : []
+    return bestTile >= 0 ? [{ x: bestTile % width, y: (bestTile - (bestTile % width)) / width }] : []
   }
-  const found: Point[] = []
+  if (limit <= 16) {
+    const topTiles: number[] = []
+    const topKeys: number[] = []
+    for (let t = 0; t < size; t++) {
+      if (!explored(t)) continue
+      const ownVal = ownerLayer[t]!
+      if (ownVal !== player && (!neutral || ownVal !== 0)) continue
+      if (!test(t)) continue
+      const ownedRank = preferOwned && ownVal !== player ? 1 : 0
+      const x = t % width, y = (t - x) / width
+      const dx = cx - x, dy = cy - y
+      const d = (dx >= 0) === (dy >= 0)
+        ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
+        : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+      const key = (ownedRank << 20) | d
+      const len = topKeys.length
+      if (len === limit && key >= topKeys[len - 1]!) continue
+      let pos = len < limit ? len : len - 1
+      while (pos > 0 && key < topKeys[pos - 1]!) {
+        topKeys[pos] = topKeys[pos - 1]!
+        topTiles[pos] = topTiles[pos - 1]!
+        pos--
+      }
+      topKeys[pos] = key
+      topTiles[pos] = t
+    }
+    const out: Point[] = []
+    for (let i = 0; i < topTiles.length; i++) {
+      const t = topTiles[i]!, x = t % width
+      out.push({ x, y: (t - x) / width })
+    }
+    return out
+  }
+  const tiles: number[] = []
+  const keys: number[] = []
   for (let t = 0; t < size; t++) {
     if (!explored(t)) continue
     const ownVal = ownerLayer[t]!
-    if ((ownVal === player || (neutral && ownVal === 0)) && test(t)) found.push({ x: t % width, y: (t - (t % width)) / width })
+    if (ownVal !== player && (!neutral || ownVal !== 0)) continue
+    if (!test(t)) continue
+    const ownedRank = preferOwned && ownVal !== player ? 1 : 0
+    const x = t % width, y = (t - x) / width
+    const dx = cx - x, dy = cy - y
+    const d = (dx >= 0) === (dy >= 0)
+      ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
+      : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+    tiles.push(t)
+    keys.push((ownedRank << 20) | d)
   }
-  if (found.length <= 1) return found
-  return found.sort((a, b) => {
-    if (preferOwned) {
-      const oa = ownerLayer[a.y * width + a.x] !== player ? 1 : 0
-      const ob = ownerLayer[b.y * width + b.x] !== player ? 1 : 0
-      if (oa !== ob) return oa - ob
-    }
-    return distance(a, center) - distance(b, center) || a.y - b.y || a.x - b.x
-  }).slice(0, limit)
+  const count = tiles.length
+  if (count === 0) return []
+  if (count === 1) {
+    const t = tiles[0]!, x = t % width
+    return [{ x, y: (t - x) / width }]
+  }
+  const order = new Array<number>(count)
+  for (let i = 0; i < count; i++) order[i] = i
+  order.sort((a, b) => keys[a]! - keys[b]! || tiles[a]! - tiles[b]!)
+  const take = Math.min(limit, count)
+  const out = new Array<Point>(take)
+  for (let i = 0; i < take; i++) {
+    const t = tiles[order[i]!]!, x = t % width
+    out[i] = { x, y: (t - x) / width }
+  }
+  return out
 }
-const signs = (o: Observation, good: string): Point[] => o.view.signs.filter(s => s.good === good && s.amount > 0 && o.view.owner[s.tile] === o.player).map(s => ({ x: s.tile % o.width, y: Math.floor(s.tile / o.width) }))
+function signs(o: Observation, good: string): Point[] {
+  const out: Point[] = [], list = o.view.signs, ownerLayer = o.view.owner, player = o.player, width = o.width
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i]!
+    if (s.good === good && s.amount > 0 && ownerLayer[s.tile] === player) {
+      const x = s.tile % width
+      out.push({ x, y: (s.tile - x) / width })
+    }
+  }
+  return out
+}
 
 /** Existing and planned producers can supply a chain without naming one building type. */
-const hasProducer = (o: Observation, good: string, phase?: 'active'): boolean => o.view.buildings.some(b => b.owner === o.player && !b.suspended && (!phase || b.phase === phase)
-  && !['no-resources', 'exhausted'].includes(b.shortage ?? '') && (o.rules.buildings.find(rule => rule.id === b.type)?.outputs[good] ?? 0) > 0)
+function hasProducer(o: Observation, good: string, phase?: 'active'): boolean {
+  const buildings = o.view.buildings, player = o.player, rules = o.rules
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner !== player || b.suspended || (phase && b.phase !== phase)) continue
+    if (b.shortage === 'no-resources' || b.shortage === 'exhausted') continue
+    if ((ruleById(rules, b.type)?.outputs[good] ?? 0) > 0) return true
+  }
+  return false
+}
 
 const BAKING: Want[] = [
   { building: 'grain-farm', count: 1, near: holdings, when: (_o, have) => have('waterworks') > 0 },
