@@ -215,6 +215,7 @@ export class Room {
     this.pinned.delete(userId)
     this.seats.splice(at, 1)
     this.seats.forEach((seat, index) => { seat.player = index + 1 })
+    this.touched = Date.now()
   }
 
   start(userId: number): void {

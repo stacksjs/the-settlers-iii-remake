@@ -241,3 +241,24 @@ test('the server and clients agree on a changed site order and reject a rival ch
   }
   finally { mirror.dispose(); room.close() }
 })
+
+test('a failing simulation tick marks the room over and publishes over with status over', () => {
+  const events: { event: string, status?: string }[] = []
+  const registry = new Rooms((_code, event, data) => {
+    events.push({ event, status: (data as { status?: string } | undefined)?.status })
+  })
+  registries.push(registry)
+  const room = registry.create(host, 9)
+  registry.join(room.code, guest)
+  registry.start(room.code, host.id)
+  const originalStep = room.step.bind(room)
+  room.step = () => { throw new Error('Simulated tick failure') }
+  try {
+    expect(registry.tick(room)).toBeNull()
+    expect(room.status).toBe('over')
+    expect(events.some(e => e.event === 'error')).toBe(true)
+    expect(events.some(e => e.event === 'over' && e.status === 'over')).toBe(true)
+    expect(() => room.submit(host.id, 'settings', {})).toThrow('not running')
+  }
+  finally { room.step = originalStep }
+})

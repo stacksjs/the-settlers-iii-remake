@@ -247,6 +247,8 @@ export class Rooms {
       return turn
     }
     catch (error) {
+      room.status = 'over'
+      room.touched = this.now()
       this.publish(room.code, 'error', { message: error instanceof Error ? error.message : 'The match stopped.' })
       this.finish(room)
       return null
@@ -254,6 +256,7 @@ export class Rooms {
   }
 
   private finish(room: Room): void {
+    this.clearPause(room.code)
     const timer = this.timers.get(room.code)
     if (timer) clearInterval(timer)
     this.timers.delete(room.code)

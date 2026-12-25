@@ -41,6 +41,8 @@ const custom = derived(() => hostCiv() !== 'roman' || hostMaxPlayers() !== '2' |
 const joinCiv = state<Race>('roman')
 let stop: (() => void) | null = null
 let entered = false
+let copyTimer: ReturnType<typeof setTimeout> | undefined
+let copyWatchTimer: ReturnType<typeof setTimeout> | undefined
 
 const isHost = derived(() => room()?.you === 1)
 const own = derived(() => room()?.seats.find(seat => seat.player === room()?.you))
@@ -68,8 +70,8 @@ async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
     const next = await action()
     const alreadyWatching = room()?.code === next.code && !!stop
     room.set(next)
+    if (next.status !== 'lobby' && !entered) { entered = true; enterMatch(next.code); return }
     if (!alreadyWatching) watch(next.code)
-    if (next.status !== 'lobby' && !entered) { entered = true; enterMatch(next.code) }
   }
   catch (error) { problem.set(error instanceof Error ? error.message : 'That did not work.') }
   finally { busy.set(false) }
@@ -115,15 +117,18 @@ function spectate(): void {
 async function copyWatch(): Promise<void> {
   const code = room()?.code
   if (!code) return
+  clearTimeout(copyWatchTimer)
   copiedWatch.set(await copyText(spectatorLink(code)))
   if (!copiedWatch()) problem.set('Could not copy the link. Share the code and ask your friend to choose Watch.')
-  setTimeout(() => copiedWatch.set(false), 2500)
+  else copyWatchTimer = setTimeout(() => copiedWatch.set(false), 2500)
 }
 async function copyInvite(): Promise<void> {
   const code = room()?.code
   if (!code) return
+  clearTimeout(copyTimer)
   copied.set(await copyText(inviteLink(code)))
-  setTimeout(() => copied.set(false), 2500)
+  if (!copied()) problem.set('Could not copy the invite link. Share the five-character match code directly.')
+  else copyTimer = setTimeout(() => copied.set(false), 2500)
 }
 async function leave(): Promise<void> {
   const code = room()?.code
@@ -141,7 +146,7 @@ onMount(() => {
   const wanted = String(useRoute().query.join ?? '').trim().toUpperCase()
   if (wanted) { draft.set(wanted); join() }
 })
-onDestroy(() => stop?.())
+onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.() })
 </script>
 
 <!doctype html>

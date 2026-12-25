@@ -90,7 +90,7 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
         }
         const map = decodeTerrain(frame.map)
         layer = {
-          source: lifetime, revision: String(frame.turn), rules,
+          source: lifetime, revision: `${frame.player}:${frame.turn}`, rules,
           width: map.width, height: map.height, explored: map.explored, visible: map.visible,
           heightAt: tile => map.elevation[tile]!, kindAt: tile => map.terrain[tile]!,
         }

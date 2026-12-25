@@ -30,7 +30,10 @@ export interface RoomInfo {
 
 const cookie = (name: string): string | null => {
   const hit = document.cookie.split('; ').find(part => part.startsWith(`${name}=`))
-  return hit ? decodeURIComponent(hit.slice(name.length + 1)) : null
+  if (!hit) return null
+  const raw = hit.slice(name.length + 1)
+  try { return decodeURIComponent(raw) }
+  catch { return raw }
 }
 
 /** Every state-changing request carries the CSRF token the server issued; a first visit fetches one. */
@@ -160,8 +163,14 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
         onStatus: up => { if (!up && !first) onStatus(false) },
       })
       // Listening first and reading the seat snapshot second means no turn can fall between the two.
-      await Promise.race([connected, new Promise<void>(resolve => setTimeout(resolve, 8000))])
-      const world = await snapshot()
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        await Promise.race([connected, new Promise<void>(resolve => { timer = setTimeout(resolve, 8000) })])
+      }
+      finally { clearTimeout(timer) }
+      let world: Snapshot
+      try { world = await snapshot() }
+      catch (error) { stream?.close(); stream = null; throw error }
       deliver = onTurn
       for (const turn of buffered.splice(0)) if (turn.n > world.turn) onTurn(turn)
       return { envelope: world.envelope, turn: world.turn }
