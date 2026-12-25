@@ -60,8 +60,8 @@ const demoCanvas = useRef<HTMLCanvasElement>('demoMap')
 const started = state(false)
 const demo = state(snapshot(null, null, 'Preparing the original graphics and your settlement...', 1))
 const tool = state('')
-const stockText = derived(() => demo().goods.filter(item => item.amount > 0).slice(0, 6).map(item => `${item.key} ${item.amount}`).join(', ') || 'none yet')
 const shown = derived(() => demo().goods.filter(item => item.amount > 0).slice(0, 8))
+const stockText = derived(() => shown().slice(0, 6).map(item => `${item.key} ${item.amount}`).join(', ') || 'none yet')
 useColorMode()
 const reduceMotion = usePreferredReducedMotion()
 let demoGame: Game | null = null
@@ -74,7 +74,7 @@ function startDemo(): void {
   tool.set('')
   started.set(true)
   try {
-    demoGame = mountGame(demoCanvas.current, value => { demo.set(value); tool.set(value.tool ?? '') }, () => reduceMotion(), undefined, { guest: true })
+    demoGame = mountGame(demoCanvas.current, value => { batch(() => { demo.set(value); tool.set(value.tool ?? '') }) }, () => reduceMotion(), undefined, { guest: true })
   }
   catch (error) { demo.update(value => ({ ...value, bootError: true, message: error instanceof Error ? error.message : 'Could not start the demo. Please try again.' })) }
 }

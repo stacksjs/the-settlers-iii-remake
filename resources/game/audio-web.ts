@@ -58,6 +58,7 @@ interface WebAudioBackend extends AudioBackend {
 
 export function createWebAudioBackend(): WebAudioBackend {
   let context: AudioContext | null = null
+  let breezeBuffer: AudioBuffer | null = null
   const buffers = new Map<string, AudioBuffer>()
   const active = new Set<AudioPlaybackHandle>()
   const lifetime = new AbortController()
@@ -110,7 +111,8 @@ export function createWebAudioBackend(): WebAudioBackend {
     cleanup.push(() => {
       for (const source of sources) {
         source.onended = null
-        source.stop()
+        try { source.stop() }
+        catch { /* Already stopped or ended. */ }
         source.disconnect()
       }
       sources.clear()
@@ -169,14 +171,17 @@ export function createWebAudioBackend(): WebAudioBackend {
     if (cue.channel === 'ambience') {
       if (decoded && cue.id === 'ambience.coast') sample(decoded, 0.22, true)
       else {
-        const breeze = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-        const data = breeze.getChannelData(0)
-        let last = 0
-        for (let i = 0; i < data.length; i++) {
-          last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04
-          data[i] = last * 1.8
+        if (!breezeBuffer) {
+          const breeze = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+          const data = breeze.getChannelData(0)
+          let last = 0
+          for (let i = 0; i < data.length; i++) {
+            last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.04
+            data[i] = last * 1.8
+          }
+          breezeBuffer = breeze
         }
-        sample(breeze, cue.id === 'ambience.mountain' ? 0.056 : 0.03, true)
+        sample(breezeBuffer, cue.id === 'ambience.mountain' ? 0.056 : 0.03, true)
         if (decoded) repeat(() => sample(decoded, 0.28), 12500)
       }
       return handle
@@ -263,6 +268,7 @@ export function createWebAudioBackend(): WebAudioBackend {
       lifetime.abort()
       for (const handle of active) handle.stop()
       buffers.clear()
+      breezeBuffer = null
       if (context) { void context.close().catch(() => {}); context = null }
     },
   }

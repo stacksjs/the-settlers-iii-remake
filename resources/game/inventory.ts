@@ -22,6 +22,7 @@ export function storageAreas(session: Session | null, me: number): Store[] | nul
       limit: storage.piles, capacity: storage.capacity, piles: [],
     })
   }
+  if (!areas.size) return []
   for (const p of session.state.stacks.values()) {
     if (p.owner === me && p.role === 'storage')
       areas.get(p.building)?.piles.push({ good: p.good, amount: p.amount, incoming: p.reservedIn })
@@ -55,18 +56,35 @@ export function storageWarning(stores: ReturnType<typeof storageFor>) {
 export function economy(session: Session | null, me: number) {
   const stats = session ? statistics(session, me) : null
   const stock: Statistics['stock'] = stats?.stock ?? { ground: {}, doorstep: {}, input: {}, construction: {}, storage: {}, transit: {}, ship: {}, donkey: {} }
-  const stored = session?.state.players[me - 1]?.settings.stored ?? []
-  const goods = (session?.rules.goods ?? []).map(key => ({
-    key, amount: stats?.total[key] ?? 0, stored: stored.includes(key),
-    free: stats?.free[key] ?? 0, reserved: stats?.reserved[key] ?? 0,
-  }))
-  const professions = Object.entries(stats?.occupations ?? {}).map(([name, job]) => ({
-    name, count: job.total, working: job.working,
-  })).sort((a, b) => b.count - a.count)
+  const storedList = session?.state.players[me - 1]?.settings.stored
+  const stored = storedList?.length ? new Set(storedList) : null
+  const ruleGoods = session?.rules.goods ?? []
+  const goods: { key: string, amount: number, stored: boolean, free: number, reserved: number }[] = []
+  const production: { key: string, stock: number, produced: number, consumed: number }[] = []
+  for (let i = 0; i < ruleGoods.length; i++) {
+    const key = ruleGoods[i]!
+    const amount = stats?.total[key] ?? 0
+    goods.push({
+      key, amount, stored: stored !== null && stored.has(key),
+      free: stats?.free[key] ?? 0, reserved: stats?.reserved[key] ?? 0,
+    })
+    production.push({ key, stock: amount, produced: stats?.produced[key] ?? 0, consumed: stats?.consumed[key] ?? 0 })
+  }
+  const professions: { name: string, count: number, working: number }[] = []
+  if (stats) {
+    for (const name in stats.occupations) {
+      const job = stats.occupations[name]!
+      professions.push({ name, count: job.total, working: job.working })
+    }
+    if (professions.length > 1) professions.sort((a, b) => b.count - a.count)
+  }
+  let carried = 0
+  for (const k in stock.transit) carried += stock.transit[k]!
+  for (const k in stock.ship) carried += stock.ship[k]!
+  for (const k in stock.donkey) carried += stock.donkey[k]!
   return {
     goods, professions, stock, stores: storageAreas(session, me), stockGoals: stats?.goals ?? [],
-    production: goods.map(({ key, amount }) => ({ key, stock: amount, produced: stats?.produced[key] ?? 0, consumed: stats?.consumed[key] ?? 0 })),
-    carried: [stock.transit, stock.ship, stock.donkey].reduce((sum, place) => sum + Object.values(place).reduce((a, n) => a + n, 0), 0),
+    production, carried,
   }
 }
 

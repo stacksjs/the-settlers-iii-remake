@@ -10,32 +10,67 @@ const timed: Record<Effect['kind'], string> = {
 /** The player sees their own priest orders and ongoing effects on visible subjects only. */
 export function priestPanel(view?: PlayerView, rules?: RulesProfile, civilization = 'roman') {
   const religion = rules?.religion
+  const ruleInterventions = religion?.interventions
+  type InterventionRule = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
+  let ruleById: Map<string, InterventionRule> | null = null
+  if (ruleInterventions?.length) {
+    ruleById = new Map<string, InterventionRule>()
+    for (let i = 0; i < ruleInterventions.length; i++) {
+      const rule = ruleInterventions[i]!
+      ruleById.set(rule.id, rule)
+    }
+  }
   const spells = (view?.religion?.interventions ?? []).map(entry => {
-    const rule = religion!.interventions!.find(i => i.id === entry.id)!
+    const rule = ruleById!.get(entry.id)!
     return { ...entry, radius: rule.radius, presence: rule.presence, limit: rule.limit ?? 0, seconds: rule.seconds ?? 0 }
   })
-  const point = (t: number) => ({ x: t % view!.width, y: Math.floor(t / view!.width) })
-  const priests = (view?.settlers ?? []).filter(p => p.owner === view!.player && p.profession === religion?.priest)
-    .map(p => ({
-      id: p.id, x: p.x, y: p.y, ready: !p.aboard && !p.inside && !p.cast,
-      order: p.cast ? { spell: p.cast.spell, ...point(p.cast.tile), name: spells.find(i => i.id === p.cast!.spell)?.name ?? p.cast.spell } : null,
-    }))
-  const active = new Map<string, { id: string, name: string, count: number, seconds: number, x: number, y: number }>()
-  function track(id: string, until: number, x: number, y: number) {
-    const seconds = Math.ceil((until - view!.tick) / rules!.tickRate)
+  const priests: { id: number, x: number, y: number, ready: boolean, order: { spell: string, x: number, y: number, name: string } | null }[] = []
+  const effects: { id: string, name: string, count: number, seconds: number, x: number, y: number }[] = []
+  let active: Map<string, typeof effects[number]> | undefined
+  const width = view?.width ?? 1
+  const tick = view?.tick ?? 0
+  const tickRate = rules?.tickRate ?? 1
+  const track = (id: string, until: number, x: number, y: number) => {
+    const seconds = Math.ceil((until - tick) / tickRate)
     const key = `${id}/${until}`
+    active ??= new Map()
     const group = active.get(key)
     if (group) group.count++
-    else active.set(key, { id, name: religion?.interventions?.find(i => i.id === id)?.name ?? id, count: 1, seconds, x, y })
+    else {
+      const entry = { id, name: ruleById?.get(id)?.name ?? id, count: 1, seconds, x, y }
+      active.set(key, entry)
+      effects.push(entry)
+    }
   }
-  for (const eye of view?.eyes ?? []) {
-    const { x, y } = point(eye.tile)
-    track(civilization === 'amazon' ? 'disperse-fog' : 'magic-eye', eye.until, x, y)
+  if (view) {
+    if (view.eyes?.length) {
+      const eyeId = civilization === 'amazon' ? 'disperse-fog' : 'magic-eye'
+      for (let i = 0; i < view.eyes.length; i++) {
+        const eye = view.eyes[i]!
+        track(eyeId, eye.until, eye.tile % width, Math.floor(eye.tile / width))
+      }
+    }
+    const priestProf = religion?.priest
+    for (let i = 0; i < view.settlers.length; i++) {
+      const p = view.settlers[i]!
+      if (priestProf && p.owner === view.player && p.profession === priestProf) {
+        const cast = p.cast
+        priests.push({
+          id: p.id, x: p.x, y: p.y, ready: !p.aboard && !p.inside && !cast,
+          order: cast ? { spell: cast.spell, x: cast.tile % width, y: Math.floor(cast.tile / width), name: ruleById?.get(cast.spell)?.name ?? cast.spell } : null,
+        })
+      }
+      if (p.effects?.length) {
+        for (let j = 0; j < p.effects.length; j++) {
+          const effect = p.effects[j]!
+          track(timed[effect.kind], effect.until, p.x, p.y)
+        }
+      }
+    }
   }
-  for (const p of view?.settlers ?? []) for (const effect of p.effects ?? []) track(timed[effect.kind], effect.until, p.x, p.y)
   const result = view?.events.findLast(e => e.type === 'intervention' || e.type === 'spell-failed')
   return {
-    priests, spells, effects: [...active.values()], deity: DEITY_BY_CIV[civilization] ?? '',
+    priests, spells, effects, deity: DEITY_BY_CIV[civilization] ?? '',
     offering: religion?.offerings?.[civilization] ?? religion?.offering ?? '',
     distance: religion?.castDistance ?? 0, result: result?.text ?? '',
   }

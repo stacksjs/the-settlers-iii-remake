@@ -21,12 +21,32 @@ export function siegeTargetAt(view: PlayerView, rules: RulesProfile, cursor: Poi
 }
 
 export function siegePanel(view: PlayerView, rules: RulesProfile) {
-  const engines = (view.siege ?? []).filter(e => e.owner === view.player)
-  const targets = engines.length ? siegeTargets(view, rules) : []
+  if (!view.siege?.length) return { siege: [], siegeTargets: [] }
+  const engines: NonNullable<PlayerView['siege']> = []
+  for (let i = 0; i < view.siege.length; i++) {
+    const e = view.siege[i]!
+    if (e.owner === view.player) engines.push(e)
+  }
+  if (!engines.length) return { siege: [], siegeTargets: [] }
+  const targets = siegeTargets(view, rules)
+  const targetById = new Map(targets.map(t => [t.id, t]))
+  const ammoStock = new Map<string, number>()
+  const stockFor = (good: string): number => {
+    let total = ammoStock.get(good)
+    if (total === undefined) {
+      total = 0
+      for (let i = 0; i < view.stacks.length; i++) {
+        const s = view.stacks[i]!
+        if (s.owner === view.player && s.good === good && s.role !== 'input' && s.role !== 'construction') total += s.available ?? 0
+      }
+      ammoStock.set(good, total)
+    }
+    return total
+  }
   const siege = engines.map(e => {
     const rule = rules.buildings.find(b => b.siege?.kind === e.kind)!.siege!
-    const stock = view.stacks.reduce((sum, s) => sum + (s.owner === view.player && s.good === rule.ammoGood && s.role !== 'input' && s.role !== 'construction' ? s.available ?? 0 : 0), 0)
-    const target = targets.find(t => t.id === e.attack)
+    const stock = stockFor(rule.ammoGood)
+    const target = e.attack ? targetById.get(e.attack) : undefined
     const [min, max] = rule.range
     const range = target ? distance(e, target) : 0
     const moving = e.next >= 0 || (e.order ?? -1) >= 0
