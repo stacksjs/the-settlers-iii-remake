@@ -144,9 +144,16 @@ export function orderCancelDonkey(ctx: Context, player: number, value: Record<st
 
 /** Breeds physical donkeys at active donkey farms from delivered grain and water. */
 function tickDonkeyFarms(ctx: Context): void {
-  for (const b of [...ctx.state.buildings.values()].sort((a, c) => a.id - c.id)) {
-    const breed = ruleOf(ctx, b).donkeyBreed
-    if (!breed || b.phase !== 'active' || b.suspended) continue
+  let farms: Building[] | null = null
+  for (const b of ctx.state.buildings.values()) {
+    if (b.phase !== 'active' || b.suspended || !ruleOf(ctx, b).donkeyBreed) continue
+    if (!farms) farms = [b]
+    else farms.push(b)
+  }
+  if (!farms) return
+  if (farms.length > 1) farms.sort((a, c) => a.id - c.id)
+  for (const b of farms) {
+    const breed = ruleOf(ctx, b).donkeyBreed!
     if (b.worker && ctx.state.settlers.get(b.worker)?.inside !== b.id) continue
     const ownDonkeys = (ctx.state.donkeys ?? []).filter(d => d.owner === b.owner).length
     if (ownDonkeys >= 50) { b.shortage = 'output-full'; continue }

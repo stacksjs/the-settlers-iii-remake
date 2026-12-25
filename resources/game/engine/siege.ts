@@ -236,9 +236,16 @@ function destroyBuildingBySiege(ctx: Context, b: Building, attacker: number): vo
 }
 
 function tickSiegeHalls(ctx: Context): void {
-  for (const b of [...ctx.state.buildings.values()].sort((a, c) => a.id - c.id)) {
-    const siege = ruleOf(ctx, b).siege
-    if (!siege || b.phase !== 'active' || b.suspended || !(b.siegeQueue ?? 0)) continue
+  let halls: Building[] | null = null
+  for (const b of ctx.state.buildings.values()) {
+    if (b.phase !== 'active' || b.suspended || !(b.siegeQueue ?? 0) || !ruleOf(ctx, b).siege) continue
+    if (!halls) halls = [b]
+    else halls.push(b)
+  }
+  if (!halls) return
+  if (halls.length > 1) halls.sort((a, c) => a.id - c.id)
+  for (const b of halls) {
+    const siege = ruleOf(ctx, b).siege!
     if (b.cycle > 0) {
       if (--b.cycle === 0) {
         const spot = freeSiegeTileNear(ctx, doorOf(ctx, b))

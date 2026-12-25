@@ -119,8 +119,15 @@ function stealable(ctx: Context, s: Settler): number[] {
 export function sneak(ctx: Context): void {
   if (!ctx.rules.thieves) return
   const { state } = ctx
-  for (const s of [...state.settlers.values()].sort((a, c) => a.id - c.id)) {
+  let activeThieves: Settler[] | null = null
+  for (const s of state.settlers.values()) {
     if (!isThief(ctx, s) || s.inside || s.aboard) continue
+    if (!activeThieves) activeThieves = [s]
+    else activeThieves.push(s)
+  }
+  if (!activeThieves) return
+  if (activeThieves.length > 1) activeThieves.sort((a, c) => a.id - c.id)
+  for (const s of activeThieves) {
     const thief = s.thief!
     for (const other of state.settlers.values()) {
       if (other.owner === s.owner || !other.soldier || other.inside || other.aboard || thief.uncovered.includes(other.owner)) continue

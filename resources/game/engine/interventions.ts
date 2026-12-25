@@ -66,22 +66,41 @@ finishers.set('pilgrimage', (ctx, s, _program, ok, reason) => {
 export function intervene(ctx: Context): void {
   const religion = ctx.rules.religion
   if (!religion?.interventions) return
-  const { state } = ctx
-  if (state.eyes?.length) state.eyes = state.eyes.filter(e => e.until > state.tick)
-  for (const s of [...state.settlers.values()].sort((a, c) => a.id - c.id)) {
-    if (s.effects) { s.effects = s.effects.filter(e => e.until > state.tick); if (!s.effects.length) delete s.effects }
-    if (!s.cast || s.inside || s.aboard) continue
-    const rule = intervention(ctx, s.cast.spell)
+  const { state } = ctx, tick = state.tick
+  if (state.eyes?.length) {
+    let anyExpired = false
+    for (let i = 0; i < state.eyes.length; i++) if (state.eyes[i]!.until <= tick) { anyExpired = true; break }
+    if (anyExpired) state.eyes = state.eyes.filter(e => e.until > tick)
+  }
+  let casters: Settler[] | null = null
+  for (const s of state.settlers.values()) {
+    if (s.effects) {
+      let anyExpired = false
+      for (let i = 0; i < s.effects.length; i++) if (s.effects[i]!.until <= tick) { anyExpired = true; break }
+      if (anyExpired) {
+        s.effects = s.effects.filter(e => e.until > tick)
+        if (!s.effects.length) delete s.effects
+      }
+    }
+    if (s.cast && !s.inside && !s.aboard) {
+      if (!casters) casters = [s]
+      else casters.push(s)
+    }
+  }
+  if (!casters) return
+  if (casters.length > 1) casters.sort((a, c) => a.id - c.id)
+  for (const s of casters) {
+    const rule = intervention(ctx, s.cast!.spell)
     if (!rule) { delete s.cast; continue }
-    const target = pointAt(ctx, s.cast.tile)
+    const target = pointAt(ctx, s.cast!.tile)
     if (!rule.presence || distance(s, target) <= religion.castDistance!) {
       if (s.action === 'walking') { s.path = []; continue }
       s.program = null; halt(s)
-      cast(ctx, s, rule, s.cast.tile)
+      cast(ctx, s, rule, s.cast!.tile)
       delete s.cast
       continue
     }
-    if (!s.program) start(ctx, s, 'pilgrimage', s.cast.tile, [{ op: 'go', tile: s.cast.tile, adjacent: !passable(ctx, s.cast.tile) }])
+    if (!s.program) start(ctx, s, 'pilgrimage', s.cast!.tile, [{ op: 'go', tile: s.cast!.tile, adjacent: !passable(ctx, s.cast!.tile) }])
   }
 }
 

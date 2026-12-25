@@ -143,17 +143,43 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
       for (const s of state.settlers.values()) if (s.owner === c.player && s.cargo === c.good) n++
       return n >= c.amount
     }
-    case 'buildings-at-least': return [...state.buildings.values()].filter(b => b.owner === c.player && b.type === c.building && b.phase === 'active').length >= c.count
-    case 'population-at-least': return [...state.settlers.values()].filter(s => s.owner === c.player).length >= c.count
+    case 'buildings-at-least': {
+      let n = 0
+      for (const b of state.buildings.values()) {
+        if (b.owner === c.player && b.type === c.building && b.phase === 'active' && ++n >= c.count) return true
+      }
+      return n >= c.count
+    }
+    case 'population-at-least': {
+      let n = 0
+      for (const s of state.settlers.values()) {
+        if (s.owner === c.player && ++n >= c.count) return true
+      }
+      return n >= c.count
+    }
     case 'surveyed': return state.players[c.player - 1]!.signs.some(s => s.good === c.good && s.amount > 0 && s.until > state.tick)
-    case 'thief-near': return [...state.settlers.values()].some(s => s.owner === c.player && s.thief && !s.aboard && !s.inside && distance(s, c) <= c.radius)
-    case 'geologists-at-least': return [...state.settlers.values()].filter(s => s.owner === c.player && s.profession === 'geologist').length >= c.count
+    case 'thief-near': {
+      for (const s of state.settlers.values()) {
+        if (s.owner === c.player && s.thief && !s.aboard && !s.inside && distance(s, c) <= c.radius) return true
+      }
+      return false
+    }
+    case 'geologists-at-least': {
+      let n = 0
+      for (const s of state.settlers.values()) {
+        if (s.owner === c.player && s.profession === 'geologist' && ++n >= c.count) return true
+      }
+      return n >= c.count
+    }
     case 'guarded-forts': {
       const forts = new Set<number>()
       for (const unit of state.settlers.values()) {
         if (unit.owner !== c.player || !unit.inside || unit.soldier?.garrison !== unit.inside) continue
         const fort = state.buildings.get(unit.inside)
-        if (fort?.owner === c.player && fort.phase === 'active' && ctx.building.get(fort.type)?.military) forts.add(fort.id)
+        if (fort?.owner === c.player && fort.phase === 'active' && ctx.building.get(fort.type)?.military) {
+          forts.add(fort.id)
+          if (forts.size >= c.count) return true
+        }
       }
       return forts.size >= c.count
     }
@@ -166,9 +192,21 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
       for (const weapon of weapons) n += equipped[weapon] ?? 0
       return n >= c.count
     }
-    case 'territory-at-least': { let n = 0; for (const o of state.map.owner) if (o === c.player) n++; return n >= c.tiles }
+    case 'territory-at-least': {
+      const owner = state.map.owner, len = owner.length, target = c.tiles, player = c.player
+      let n = 0
+      for (let i = 0; i < len; i++) {
+        if (owner[i] === player && ++n >= target) return true
+      }
+      return n >= target
+    }
     case 'tile-owned': return state.map.owner[c.y * state.map.width + c.x] === c.player
-    case 'player-defeated': return ![...state.buildings.values()].some(b => b.owner === c.player && ctx.building.get(b.type)?.military && b.phase === 'active')
+    case 'player-defeated': {
+      for (const b of state.buildings.values()) {
+        if (b.owner === c.player && b.phase === 'active' && ctx.building.get(b.type)?.military) return false
+      }
+      return true
+    }
     case 'trigger-fired': return mission.fired.includes(c.trigger)
     case 'objective-complete': return mission.objectives[c.objective] === 'complete'
     case 'all': return c.of.every(child => holds(ctx, mission, child))

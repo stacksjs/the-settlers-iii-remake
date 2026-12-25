@@ -36,15 +36,22 @@ export function templeLost(ctx: Context, b: Building): void {
 export function worship(ctx: Context): void {
   const r = ctx.rules.religion
   if (!r) return
-  for (const b of [...ctx.state.buildings.values()].sort((a, c) => a.id - c.id)) {
-    const temple = ruleOf(ctx, b).temple
-    if (b.phase !== 'active' || !temple || b.suspended) continue
+  let temples: Building[] | null = null
+  for (const b of ctx.state.buildings.values()) {
+    if (b.phase !== 'active' || b.suspended || !ruleOf(ctx, b).temple) continue
+    if (!temples) temples = [b]
+    else temples.push(b)
+  }
+  if (!temples) return
+  if (temples.length > 1) temples.sort((a, c) => a.id - c.id)
+  for (const b of temples) {
+    const rule = ruleOf(ctx, b), temple = rule.temple!
     if (temple === 'small') {
       // The cycle counter holds the ticks until the next offering may be taken.
       if (b.cycle > 0) { b.cycle--; continue }
-      const player = ctx.state.players.find(p => p.id === b.owner)!
+      const player = ctx.state.players[b.owner - 1]!
       const offering = r.offerings?.[player.civilization] ?? r.offering
-      const cap = ruleOf(ctx, b).inputs[offering]
+      const cap = rule.inputs[offering]
       if (!cap) continue
       const stack = slot(ctx, b, 'input', offering, cap)
       if (stack.amount - stack.reservedOut < 1) continue
