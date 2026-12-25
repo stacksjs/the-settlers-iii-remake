@@ -146,6 +146,7 @@ function vehicle(ctx: CanvasRenderingContext2D, id: string, frame: number, color
 
 export function createSiegeArt(doc: Document) {
   const cache = new Map<string, HTMLCanvasElement>()
+  let cachedIcons: Record<string, string> | null = null
   function retire(key: string) {
     const canvas = cache.get(key)!
     canvas.width = canvas.height = 0
@@ -158,7 +159,11 @@ export function createSiegeArt(doc: Document) {
     const direction = hall ? 0 : frame % 6
     const name = `${id}:${direction}:${color}`
     let image = cache.get(name)
-    if (!image) {
+    if (image) {
+      cache.delete(name)
+      cache.set(name, image)
+    }
+    else {
       if (cache.size >= 96) retire(cache.keys().next().value!)
       image = doc.createElement('canvas')
       image.width = hall ? 64 : 40
@@ -172,7 +177,7 @@ export function createSiegeArt(doc: Document) {
   }
   return {
     surface,
-    icons: () => Object.fromEntries(halls.map(id => [id, surface('building:' + id, 0, brass)!.image.toDataURL()])),
-    dispose() { for (const key of cache.keys()) retire(key) },
+    icons: () => cachedIcons ??= Object.fromEntries(halls.map(id => [id, surface('building:' + id, 0, brass)!.image.toDataURL()])),
+    dispose() { for (const key of cache.keys()) retire(key); cachedIcons = null },
   }
 }

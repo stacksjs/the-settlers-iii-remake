@@ -136,13 +136,17 @@ export function workplaces(session: Session, me: number, selected: number | null
   const offering = religion?.offerings?.[player.civilization] ?? religion?.offering
   const queue = constructionQueue(context, me)
   const positions = new Map(queue.map((b, i) => [b.id, i + 1]))
-  const offers: Stack[] = []
+  const offersByGood = new Map<string, Stack[]>()
   const stock = new Map<number, Stack[]>(), unreserved = new Map<string, number>()
   for (const pile of state.stacks.values()) {
     if (pile.owner !== me) continue
     if (pile.role === 'ground' || pile.role === 'output' || pile.role === 'storage') {
       const avail = available(pile)
-      if (avail) offers.push(pile)
+      if (avail) {
+        let list = offersByGood.get(pile.good)
+        if (!list) { list = []; offersByGood.set(pile.good, list) }
+        list.push(pile)
+      }
       unreserved.set(pile.good, (unreserved.get(pile.good) ?? 0) + avail)
     }
     if (!pile.building) continue
@@ -207,11 +211,14 @@ export function workplaces(session: Session, me: number, selected: number | null
   let reachable: ReturnType<typeof deliveryReach> | undefined
   let carriers: Settler[] | undefined
   function obstacle(b: Building, role: 'construction' | 'input', good: string, pile?: Stack): string | null {
+    const sources = offersByGood.get(good)
+    if (!sources?.length) return t('work.noRoute', locale, { good: named(good) })
     reachable ??= deliveryReach(context, me)
     const to = pile?.tile ?? slotTile(context, b, role, good)
     let local = false
-    for (const source of offers) {
-      if (source.good !== good || source.building === b.id || !reachable(source.tile, to)) continue
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i]!
+      if (source.building === b.id || !reachable(source.tile, to)) continue
       local = true
       if (!carriers) {
         carriers = []

@@ -13,6 +13,7 @@ import { createSession } from './engine/session'
 export const SCENARIO_VERSION = 1 as const
 export const MAX_EDITOR_DIMENSION = 256
 export const MAX_ELEVATION = 15
+export const MAX_UNDO_STEPS = 200
 /** Bounds on what a player starts with. Engineering limits that keep an imported scenario from asking for unbounded work. */
 export const MAX_START_SETTLERS = 1000
 export const MAX_START_GOODS = 9999
@@ -386,6 +387,7 @@ export class ScenarioEditor {
   private commit(tx: EditorTransaction): void {
     this.applyTransaction(tx, 'forward')
     this.undoStack.push(tx)
+    if (this.undoStack.length > MAX_UNDO_STEPS) this.undoStack.shift()
     this.redoStack.length = 0
   }
 
@@ -423,7 +425,7 @@ export class ScenarioEditor {
   }
 
   paintTerrain(cx: number, cy: number, radius: number, terrainId: string): void {
-    const terrainRule = this.rules.terrain.find(t => t.id === terrainId)
+    const terrainRule = validationSets(this.rules).terrainById.get(terrainId)
     if (!terrainRule) throw new Error(`Unknown terrain: ${terrainId}`)
     const clearsObject = terrainRule.water || !terrainRule.walkable
     const tiles: TileDelta[] = []
@@ -471,7 +473,7 @@ export class ScenarioEditor {
 
   placeObject(x: number, y: number, objectId: string | null): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
-    if (objectId !== null && !this.rules.objects.some(o => o.id === objectId)) throw new Error(`Unknown object: ${objectId}`)
+    if (objectId !== null && !validationSets(this.rules).objects.has(objectId)) throw new Error(`Unknown object: ${objectId}`)
     const tile = y * this.doc.width + x
     const prevObject = this.doc.objects[tile]!
     if (prevObject === objectId) return
@@ -483,7 +485,7 @@ export class ScenarioEditor {
 
   setDeposit(x: number, y: number, good: string, amount: number): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
-    if (!this.rules.goods.includes(good)) throw new Error(`Unknown deposit good: ${good}`)
+    if (!validationSets(this.rules).goods.has(good)) throw new Error(`Unknown deposit good: ${good}`)
     const prevDeposits = structuredClone(this.doc.deposits)
     const nextDeposits = prevDeposits.filter(d => d.x !== x || d.y !== y)
     if (amount > 0) nextDeposits.push({ x, y, good, amount: Math.min(65535, Math.floor(amount)) })
@@ -519,7 +521,7 @@ export class ScenarioEditor {
 
   addBuilding(owner: number, type: string, x: number, y: number): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
-    if (!this.rules.buildings.some(b => b.id === type)) throw new Error(`Unknown building: ${type}`)
+    if (!validationSets(this.rules).buildings.has(type)) throw new Error(`Unknown building: ${type}`)
     if (!this.doc.players.some(p => p.id === owner)) throw new Error(`Unknown player: ${owner}`)
     const prevBuildings = structuredClone(this.doc.buildings)
     const nextBuildings = [...prevBuildings.filter(b => b.x !== x || b.y !== y), { owner, type, x, y }]

@@ -380,20 +380,24 @@ function paint(ctx: CanvasRenderingContext2D, id: string, asian: boolean, team: 
 // Crop once around the ground anchor so even low buildings fill their menu tile.
 function draw(doc: Document, id: string, asian: boolean, color: string) {
   const image = doc.createElement('canvas')
-  image.width = 112
-  image.height = 124
+  const w = 112, h = 124
+  image.width = w
+  image.height = h
   const ctx = image.getContext('2d')!
   paint(ctx, id, asian, color)
-  const data = ctx.getImageData(0, 0, image.width, image.height)
-  let left = image.width, right = 0, top = image.height, bottom = 0
-  for (let i = 0; i < data.data.length; i += 4) {
-    if (!data.data[i + 3]) continue
-    const x = (i / 4) % image.width, y = Math.floor(i / 4 / image.width)
-    left = Math.min(left, x)
-    right = Math.max(right, x)
-    top = Math.min(top, y)
-    bottom = Math.max(bottom, y)
+  const data = ctx.getImageData(0, 0, w, h)
+  const bytes = data.data
+  let left = w, right = -1, top = h, bottom = -1
+  for (let y = 0, idx = 3; y < h; y++) {
+    for (let x = 0; x < w; x++, idx += 4) {
+      if (!bytes[idx]) continue
+      if (x < left) left = x
+      if (x > right) right = x
+      if (y < top) top = y
+      if (y > bottom) bottom = y
+    }
   }
+  if (right < left) return { image, offsetX: -55, offsetY: -94 }
   image.width = right + 1 - left
   image.height = bottom + 1 - top
   ctx.putImageData(data, -left, -top)
@@ -402,6 +406,7 @@ function draw(doc: Document, id: string, asian: boolean, color: string) {
 
 export function createSettlementArt(doc: Document) {
   const cache = new Map<string, ReturnType<typeof draw>>()
+  const iconUrls = new Map<string, string | null>()
   function retire(key: string) {
     const { image } = cache.get(key)!
     image.width = image.height = 0
@@ -414,7 +419,11 @@ export function createSettlementArt(doc: Document) {
     if (!common.has(id) && !regional[civ].has(id)) return null
     const name = civ + '/' + id + ':' + color
     let art = cache.get(name)
-    if (!art) {
+    if (art) {
+      cache.delete(name)
+      cache.set(name, art)
+    }
+    else {
       if (cache.size >= 128) retire(cache.keys().next().value!)
       art = draw(doc, id, civ === 'asian', color)
       cache.set(name, art)
@@ -423,7 +432,13 @@ export function createSettlementArt(doc: Document) {
   }
   return {
     surface,
-    icon: (key: string) => surface(key, brass)?.image.toDataURL() ?? null,
-    dispose() { for (const key of cache.keys()) retire(key) },
+    icon(key: string): string | null {
+      const cached = iconUrls.get(key)
+      if (cached !== undefined) return cached
+      const url = surface(key, brass)?.image.toDataURL() ?? null
+      iconUrls.set(key, url)
+      return url
+    },
+    dispose() { for (const key of cache.keys()) retire(key); iconUrls.clear() },
   }
 }
