@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { AudioScheduler, cueForEvent, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
+import { createWebAudioBackend } from '../../resources/game/audio-web'
 
 describe('music, effects, ambience, and localized voice scheduling (S3-087)', () => {
   test('triggers audio from real simulation events, enforces cooldowns, concurrency caps, and voice preemption', () => {
@@ -81,5 +82,19 @@ describe('music, effects, ambience, and localized voice scheduling (S3-087)', ()
     expect(scheduler.isDisposed).toBe(true)
     expect(backend.disposed).toBe(true)
     expect(backend.active.size).toBe(0)
+  })
+
+  test('web audio backend marks handles stopped before unlock so future cues are never shadowed', () => {
+    const backend = createWebAudioBackend()
+    const scheduler = new AudioScheduler(backend, { maxConcurrentSfx: 1 })
+    const music = scheduler.startMusic('roman', 0)
+    expect(music?.stopped).toBe(true)
+    const sfx = scheduler.ingestEvents([{ tick: 5, player: 1, type: 'building-complete', text: 'Done.' }])
+    expect(sfx[0]?.stopped).toBe(true)
+    // Repeated startMusic after a pre-unlock call must not return a stale unstopped handle.
+    const retry = scheduler.startMusic('roman', 10)
+    expect(retry).not.toBe(music)
+    expect(retry?.stopped).toBe(true)
+    scheduler.dispose()
   })
 })

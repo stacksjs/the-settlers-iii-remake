@@ -71,7 +71,7 @@ export function createWebAudioBackend(): WebAudioBackend {
       const response = await fetch('/assets/settlers-original/sounds.json', { signal })
       if (!response.ok) return
       const files = await response.json() as Record<string, string>
-      await Promise.allSettled(Object.values(DEMO_WAV_MAP).map(async key => {
+      await Promise.allSettled([...new Set(Object.values(DEMO_WAV_MAP))].map(async key => {
         if (files[key] !== key + '.wav') return
         const wav = await fetch('/assets/settlers-original/' + files[key], { signal })
         if (!wav.ok) return
@@ -84,8 +84,9 @@ export function createWebAudioBackend(): WebAudioBackend {
 
   function play(cue: AudioCue): AudioPlaybackHandle {
     const cleanup: Array<() => void> = []
+    const ctx = context
     const handle: AudioPlaybackHandle = {
-      cue, stopped: disposed, suspended,
+      cue, stopped: disposed || !ctx, suspended,
       stop() {
         if (handle.stopped) return
         handle.stopped = true
@@ -95,10 +96,8 @@ export function createWebAudioBackend(): WebAudioBackend {
       suspend() { handle.suspended = true },
       resume() { handle.suspended = false },
     }
-    if (disposed) return handle
+    if (disposed || !ctx) return handle
     active.add(handle)
-    const ctx = context
-    if (!ctx) return handle
     const output = ctx.createGain()
     output.gain.value = cue.gain
     output.connect(ctx.destination)
@@ -107,20 +106,21 @@ export function createWebAudioBackend(): WebAudioBackend {
 
     // Each handle owns all of its currently sounding notes. Stopping a
     // loop also cuts its tails, even when the next note is already queued.
-    const sources = new Set<AudioScheduledSourceNode>()
+    const sources = new Map<AudioScheduledSourceNode, GainNode>()
     cleanup.push(() => {
-      for (const source of sources) {
+      for (const [source, level] of sources) {
         source.onended = null
         try { source.stop() }
         catch { /* Already stopped or ended. */ }
         source.disconnect()
+        level.disconnect()
       }
       sources.clear()
     })
     const start = (source: AudioScheduledSourceNode, level: GainNode, duration?: number) => {
       source.connect(level)
       level.connect(output)
-      sources.add(source)
+      sources.set(source, level)
       source.onended = () => {
         sources.delete(source)
         source.disconnect()
