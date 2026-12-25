@@ -250,10 +250,29 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (ctx.rules.constructionOccupancy === 'current-and-next') {
     // Walkers vacate the resting index before a step. Their current tile and
     // committed destination still need room until the step actually finishes.
-    const site = new Set<number>()
-    for (let i = 0; i < fp.length; i++) site.add((y + fp[i]![1]) * width + x + fp[i]![0])
+    let minX = width, maxX = -1, minY = height, maxY = -1
+    for (let i = 0; i < fp.length; i++) {
+      const px = x + fp[i]![0], py = y + fp[i]![1]
+      if (px < minX) minX = px
+      if (px > maxX) maxX = px
+      if (py < minY) minY = py
+      if (py > maxY) maxY = py
+    }
     for (const s of ctx.state.settlers.values()) {
-      if (!s.inside && (site.has(s.y * width + s.x) || (s.next >= 0 && site.has(s.next)))) return 'Settlers are crossing this site.'
+      if (s.inside) continue
+      if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
+        for (let i = 0; i < fp.length; i++) {
+          if (s.x === x + fp[i]![0] && s.y === y + fp[i]![1]) return 'Settlers are crossing this site.'
+        }
+      }
+      if (s.next >= 0) {
+        const nx = s.next % width, ny = (s.next - nx) / width
+        if (nx >= minX && nx <= maxX && ny >= minY && ny <= maxY) {
+          for (let i = 0; i < fp.length; i++) {
+            if (nx === x + fp[i]![0] && ny === y + fp[i]![1]) return 'Settlers are crossing this site.'
+          }
+        }
+      }
     }
   }
   return null
@@ -310,7 +329,7 @@ function settings(player: Player, value: Record<string, unknown>, rules: RulesPr
 function demolish(ctx: Context, b: Building): void {
   const rule = ruleOf(ctx, b), door = doorOf(ctx, b), [num, den] = ctx.rules.demolition.refundFraction
   cancelJobsFor(ctx, b, 'building demolished')
-  for (const s of [...ctx.state.settlers.values()]) if (s.workplace === b.id || s.inside === b.id) release(ctx, s, 'building demolished')
+  for (const s of ctx.state.settlers.values()) if (s.workplace === b.id || s.inside === b.id) release(ctx, s, 'building demolished')
   if (ctx.rules.garrisonOrders && rule.garrison) {
     for (const s of ctx.state.settlers.values()) {
       if (s.soldier?.garrison !== b.id) continue
@@ -575,13 +594,17 @@ function execute(ctx: Context, command: Command): CommandResult {
 
 /** The offers one player may know of: their own, and those addressed to them. */
 function offersFor(state: State, player: number): { diplomacyOffers?: { made: Record<string, 'peace' | 'ally'>, received: Record<string, 'peace' | 'ally'> } } {
+  const offers = state.diplomacyOffers
+  if (!offers) return {}
   const made: Record<string, 'peace' | 'ally'> = {}, received: Record<string, 'peace' | 'ally'> = {}
-  for (const [key, status] of Object.entries(state.diplomacyOffers ?? {})) {
-    const [from, to] = key.split('>').map(Number)
-    if (from === player) made[String(to)] = status
-    else if (to === player) received[String(from)] = status
+  let any = false
+  for (const key in offers) {
+    const sep = key.indexOf('>')
+    const from = Number(key.slice(0, sep)), to = Number(key.slice(sep + 1))
+    if (from === player) { made[String(to)] = offers[key]!; any = true }
+    else if (to === player) { received[String(from)] = offers[key]!; any = true }
   }
-  return Object.keys(made).length || Object.keys(received).length ? { diplomacyOffers: { made, received } } : {}
+  return any ? { diplomacyOffers: { made, received } } : {}
 }
 
 const COMMAND_TYPES = new Set(['build', 'demolish', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate'])
@@ -781,23 +804,115 @@ export function view(ctx: Context, playerId: number): PlayerView {
   }
   const owner = mapOwner.slice()
   for (let t = 0; t < owner.length; t++) if (exp[t] === 0) owner[t] = 0
-  const eyes = state.eyes?.filter(e => e.player === playerId && e.until > state.tick).map(e => ({ tile: e.tile, until: e.until }))
+  const tick = state.tick
+  let eyes: { tile: number, until: number }[] | undefined
+  if (state.eyes?.length) {
+    for (let i = 0; i < state.eyes.length; i++) {
+      const e = state.eyes[i]!
+      if (e.player === playerId && e.until > tick) (eyes ??= []).push({ tile: e.tile, until: e.until })
+    }
+  }
+  const projectiles: PlayerView['projectiles'] = []
+  if (state.projectiles?.length) {
+    for (let i = 0; i < state.projectiles.length; i++) {
+      const p = state.projectiles[i]!
+      if (vis[p.from] === 1 || vis[p.to] === 1) projectiles.push({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })
+    }
+  }
+  let siege: PlayerView['siege']
+  if (state.siege?.length) {
+    siege = []
+    for (let i = 0; i < state.siege.length; i++) {
+      const eng = state.siege[i]!
+      const isOwn = own(eng.owner)
+      if (!isOwn && vis[eng.y * width + eng.x] !== 1) continue
+      siege.push({
+        id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks,
+        ...(isOwn ? { order: eng.order, attack: eng.attack, cooldown: eng.cooldown, resupply: !!eng.resupply } : {}),
+      })
+    }
+  }
+  let ships: PlayerView['ships']
+  if (state.ships?.length) {
+    ships = []
+    for (let i = 0; i < state.ships.length; i++) {
+      const sh = state.ships[i]!
+      const isOwn = own(sh.owner)
+      if (!isOwn && vis[sh.y * width + sh.x] !== 1) continue
+      ships.push({
+        id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health,
+        passengers: isOwn ? [...sh.passengers] : [],
+        cargo: isOwn ? sh.cargo.map(c => ({ ...c })) : [],
+        ...(isOwn ? { sailing: sh.next >= 0 || sh.path.length > 0, routed: !!sh.route } : {}),
+      })
+    }
+  }
+  let donkeys: PlayerView['donkeys']
+  if (state.donkeys?.length) {
+    donkeys = []
+    for (let i = 0; i < state.donkeys.length; i++) {
+      const d = state.donkeys[i]!
+      if (!own(d.owner) && vis[d.y * width + d.x] !== 1) continue
+      donkeys.push({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })
+    }
+  }
+  const signs: Player['signs'] = []
+  for (let i = 0; i < player.signs.length; i++) {
+    const sign = player.signs[i]!
+    if (sign.until > tick) signs.push({ ...sign })
+  }
+  const events: GameEvent[] = []
+  for (let i = state.events.length - 1; i >= 0 && events.length < 32; i--) {
+    const ev = state.events[i]!
+    if (ev.player === playerId) events.push({ ...ev })
+  }
+  if (events.length > 1) events.reverse()
+  const results: CommandResult[] = []
+  for (let i = state.results.length - 1; i >= 0 && results.length < 32; i--) {
+    const res = state.results[i]!
+    if (res.player === playerId) results.push({ ...res })
+  }
+  if (results.length > 1) results.reverse()
+  let religion: PlayerView['religion'] = null
+  if (ctx.rules.religion) {
+    const ranks: Record<string, number> = {}
+    for (let i = 0; i < ctx.rules.professions.length; i++) {
+      const p = ctx.rules.professions[i]!
+      if (p.soldier) ranks[p.id] = 1 + (player.religion?.levels[p.id] ?? 0)
+    }
+    const interventions: { id: string, name: string, cost: number }[] = []
+    const rulesInterventions = ctx.rules.religion.interventions
+    if (rulesInterventions) {
+      for (let i = 0; i < rulesInterventions.length; i++) {
+        const it = rulesInterventions[i]!
+        if (!it.civilizations || it.civilizations.includes(player.civilization))
+          interventions.push({ id: it.id, name: it.name, cost: interventionCost(ctx, player, it.id)! })
+      }
+    }
+    religion = { manna: player.religion?.manna ?? 0, produced: player.religion?.produced ?? 0, next: promotionCost(ctx, player), ranks, interventions }
+  }
+  let mission: PlayerView['mission'] = null
+  if (state.mission) {
+    const objectives: { id: string, text: string, status: 'open' | 'complete' | 'failed' }[] = []
+    const defs = state.mission.definition.objectives
+    for (let i = 0; i < defs.length; i++) {
+      const o = defs[i]!
+      if (o.player === playerId) objectives.push({ id: o.id, text: o.text, status: state.mission.objectives[o.id]! })
+    }
+    mission = { objectives, outcome: state.mission.outcome[String(playerId)] ?? 'playing' }
+  }
   return {
-    tick: state.tick, player: playerId, width, height, explored: exp.slice(), visible: vis.slice(), owner,
+    tick, player: playerId, width, height, explored: exp.slice(), visible: vis.slice(), owner,
     settlers, buildings, stacks,
     ...(player.memory ? { remembered: { buildings: player.memory.buildings.map(b => ({ ...b })), stacks: player.memory.stacks.map(st => ({ ...st })), signs: player.memory.signs.map(sign => ({ ...sign })) } } : {}),
-    ...(eyes?.length ? { eyes } : {}),
-    projectiles: (state.projectiles ?? []).filter(p => vis[p.from] === 1 || vis[p.to] === 1).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
-    ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || vis[eng.y * width + eng.x] === 1).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks, ...(own(eng.owner) ? { order: eng.order, attack: eng.attack, cooldown: eng.cooldown, resupply: !!eng.resupply } : {}) })) } : {}),
-    ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || vis[sh.y * width + sh.x] === 1).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [], ...(own(sh.owner) ? { sailing: sh.next >= 0 || sh.path.length > 0, routed: !!sh.route } : {}) })) } : {}),
-    ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || vis[d.y * width + d.x] === 1).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
+    ...(eyes ? { eyes } : {}),
+    projectiles,
+    ...(siege ? { siege } : {}),
+    ...(ships ? { ships } : {}),
+    ...(donkeys ? { donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
     ...(offersFor(state, playerId)),
     goods, professions, population: people,
-    signs: player.signs.filter(sign => sign.until > state.tick).map(sign => ({ ...sign })),
-    events: state.events.filter(e => e.player === playerId).slice(-32).map(e => ({ ...e })),
-    results: state.results.filter(r => r.player === playerId).slice(-32).map(r => ({ ...r })),
-    religion: ctx.rules.religion ? { manna: player.religion?.manna ?? 0, produced: player.religion?.produced ?? 0, next: promotionCost(ctx, player), ranks: Object.fromEntries(ctx.rules.professions.filter(p => p.soldier).map(p => [p.id, 1 + (player.religion?.levels[p.id] ?? 0)])), interventions: (ctx.rules.religion.interventions ?? []).filter(i => !i.civilizations || i.civilizations.includes(player.civilization)).map(i => ({ id: i.id, name: i.name, cost: interventionCost(ctx, player, i.id)! })) } : null,
-    mission: state.mission ? { objectives: state.mission.definition.objectives.filter(o => o.player === playerId).map(o => ({ id: o.id, text: o.text, status: state.mission!.objectives[o.id]! })), outcome: state.mission.outcome[String(playerId)] ?? 'playing' } : null,
+    signs, events, results, religion, mission,
   }
 }

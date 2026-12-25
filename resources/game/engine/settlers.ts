@@ -14,6 +14,11 @@ export const finishers = new Map<string, Finish>()
 const DIR_DX = [0, 1, 1, 0, -1, -1] as const
 const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
 
+let freeStamp = 0
+let freeSeen = new Uint32Array(0)
+let freeQueue = new Int32Array(400)
+let freeBusy = false
+
 function dirBetweenTiles(from: number, to: number, width: number, fallback: Direction): Direction {
   const fx = from % width, fy = (from - fx) / width
   const tx = to % width, ty = (to - tx) / width
@@ -34,21 +39,47 @@ function dirBetweenTiles(from: number, to: number, width: number, fallback: Dire
 
 /** Nearest free passable tile around a point, searched breadth-first for a stable result. */
 export function freeTileNear(ctx: Context, tile: number, owner = 0, limit = 400, allowed?: ReadonlySet<number>): number | null {
-  const map = ctx.state.map, { width, height, owner: ownerLayer } = map
-  const settlerAt = ctx.index.settlerAt
-  const seen = new Set([tile]), queue = [tile]
-  for (let i = 0; i < queue.length && i < limit; i++) {
-    const at = queue[i]!
-    if ((!allowed || allowed.has(at)) && settlerAt[at] === 0 && (!owner || ownerLayer[at] === owner || ownerLayer[at] === 0) && passable(ctx, at)) return at
-    const x = at % width, y = (at - x) / width
-    for (let d = 0; d < 6; d++) {
-      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-      const next = ny * width + nx
-      if (!seen.has(next)) { seen.add(next); queue.push(next) }
-    }
+  const map = ctx.state.map, { width, height, owner: ownerLayer, terrain: terrainLayer, object: objectLayer } = map
+  const size = width * height
+  const settlerAt = ctx.index.settlerAt, bldAt = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects
+  const reuse = !freeBusy
+  let seen: Uint32Array, queue: Int32Array, stamp: number
+  if (reuse) {
+    freeBusy = true
+    if (freeSeen.length < size) { freeSeen = new Uint32Array(size); freeStamp = 0 }
+    if (freeQueue.length < limit) freeQueue = new Int32Array(limit)
+    if (++freeStamp === 0xFFFFFFFF) { freeSeen.fill(0); freeStamp = 1 }
+    seen = freeSeen; queue = freeQueue; stamp = freeStamp
   }
-  return null
+  else {
+    seen = new Uint32Array(size); queue = new Int32Array(limit); stamp = 1
+  }
+  try {
+    seen[tile] = stamp
+    queue[0] = tile
+    let tail = 1
+    for (let i = 0; i < tail && i < limit; i++) {
+      const at = queue[i]!
+      if ((!allowed || allowed.has(at)) && settlerAt[at] === 0 && (!owner || ownerLayer[at] === owner || ownerLayer[at] === 0)
+        && bldAt[at] === 0 && terrains[terrainLayer[at]!]!.walkable && !(objects[objectLayer[at]! - 1]?.blocks)) return at
+      if (tail >= limit) continue
+      const x = at % width, y = (at - x) / width
+      for (let d = 0; d < 6; d++) {
+        const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const next = ny * width + nx
+        if (seen[next] !== stamp) {
+          seen[next] = stamp
+          queue[tail++] = next
+          if (tail >= limit) break
+        }
+      }
+    }
+    return null
+  }
+  finally {
+    if (reuse) freeBusy = false
+  }
 }
 
 export function spawn(ctx: Context, owner: number, profession: string, near: number, reason: 'birth' | 'scenario'): Settler | null {
@@ -144,12 +175,38 @@ export function tickSettler(ctx: Context, s: Settler): void {
 }
 
 function rest(ctx: Context, s: Settler): void {
-  const tile = s.y * ctx.state.map.width + s.x, holder = ctx.index.settlerAt[tile]!
+  const map = ctx.state.map, { width, height, owner: ownerLayer, elevation: elevLayer, terrain: terrainLayer, object: objectLayer } = map
+  const tile = s.y * width + s.x, holder = ctx.index.settlerAt[tile]!
   if (holder === s.id) return
   if (holder === 0 && passable(ctx, tile)) { occupy(ctx, s, tile); return }
   const owner = civilian(ctx, s) ? s.owner : 0
-  const allowed = ctx.rules.restingRouting === 'reachable' ? reachableTiles(ctx, tile, { territory: owner }) : undefined
-  const free = freeTileNear(ctx, tile, owner, 400, allowed)
+  let free: number | null = null
+  if (ctx.rules.restingRouting === 'reachable') {
+    const maxClimb = ctx.rules.movement.maxClimb, fromH = elevLayer[tile]!
+    const settlerAt = ctx.index.settlerAt, bldAt = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects
+    let fallback = true
+    for (let d = 0; d < 6; d++) {
+      const nx = s.x + DIR_DX[d]!, ny = s.y + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (settlerAt[next] !== 0) continue
+      if (owner && ownerLayer[next] !== owner) continue
+      if (bldAt[next] !== 0 || !terrains[terrainLayer[next]!]!.walkable) continue
+      const obj = objectLayer[next]!
+      if (obj !== 0 && objects[obj - 1]!.blocks) continue
+      let diff = elevLayer[next]! - fromH
+      if (diff < 0) diff = -diff
+      if (diff <= maxClimb) { free = next; fallback = false }
+      break
+    }
+    if (fallback) {
+      const allowed = reachableTiles(ctx, tile, { territory: owner })
+      free = freeTileNear(ctx, tile, owner, 400, allowed)
+    }
+  }
+  else {
+    free = freeTileNear(ctx, tile, owner)
+  }
   if (free !== null) start(ctx, s, 'settle', 0, [{ op: 'go', tile: free }])
 }
 
