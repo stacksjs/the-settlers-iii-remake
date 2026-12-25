@@ -5,6 +5,7 @@ import type { Race } from './engine/faction-names'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING } from './engine'
 import { diplomacyKey } from './engine/diplomacy'
 import { randomInt, seedRandom } from './engine/random'
+import { updateVisibility } from './engine/territory'
 import { validateMapSeed } from './setup'
 
 export type SkirmishTemplate = 'continent' | 'archipelago' | 'riverlands' | 'highlands'
@@ -288,11 +289,14 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
   }
   const session = createSession(setup)
   // Wire team diplomacy cleanly into initial state.
+  let hasAlly = false
   for (let i = 0; i < config.players.length; i++) {
     for (let j = i + 1; j < config.players.length; j++) {
       const status = config.players[i]!.team === config.players[j]!.team ? 'ally' : 'war'
+      if (status === 'ally') hasAlly = true
       ;(session.state.diplomacy ??= {})[diplomacyKey(i + 1, j + 1)] = status
     }
   }
+  if (hasAlly) updateVisibility(session.context)
   return session
 }

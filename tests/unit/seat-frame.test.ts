@@ -232,3 +232,20 @@ test('automatic landscapes keep the seed private across the lobby and restoratio
   try { expect(copy.describe().seed).toBeNull() }
   finally { copy.close() }
 })
+
+test('allied teams share sight immediately on the turn-zero opening snapshot', () => {
+  const room = new Room('ALLY0', host, 42, { maxPlayers: 4, template: 'continent', size: 'small' })
+  try {
+    room.join(guest, { team: 1, civilization: 'egyptian' })
+    room.join({ id: 333, name: 'North' }, { team: 2, civilization: 'asian' })
+    room.join({ id: 444, name: 'South' }, { team: 2, civilization: 'amazon' })
+    room.start(host.id)
+    const snap = new SeatReader(1).open(room.snapshotFor(host.id).envelope)
+    try {
+      expect([...snap.state.buildings.values()].some(b => b.owner === 2)).toBe(true)
+      expect([...snap.state.buildings.values()].some(b => b.owner === 3 || b.owner === 4)).toBe(false)
+    }
+    finally { snap.dispose() }
+  }
+  finally { room.close() }
+})
