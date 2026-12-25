@@ -50,13 +50,20 @@ export function perceivedRouting(ctx: Context, player: Player): RoutingSurface |
 export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array): void {
   const memory = player.memory
   if (!memory) return
-  const { map } = ctx.state
-  for (let t = 0; t < visible.length; t++) {
-    if (player.visible[t] === 1 && visible[t] === 0) {
-      recordObservation(ctx, player, t)
+  const { map } = ctx.state, prev = player.visible, { terrain, elevation, object, amount, age } = memory
+  for (let t = 0, len = visible.length; t < len; t++) {
+    const was = prev[t]!, now = visible[t]!
+    if (was === now) continue
+    if (was === 1) {
+      terrain[t] = map.terrain[t]!
+      elevation[t] = map.elevation[t]!
+      const obj = map.object[t]!
+      object[t] = obj
+      amount[t] = map.objectAmount[t]!
+      age[t] = obj ? Math.max(0, ctx.state.tick - map.objectSince[t]!) : 0
     }
-    else if (visible[t] && !player.visible[t]) {
-      memory.terrain[t] = memory.elevation[t] = memory.object[t] = memory.amount[t] = memory.age[t] = 0
+    else {
+      terrain[t] = elevation[t] = object[t] = amount[t] = age[t] = 0
     }
   }
   const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => ctx.building.get(b.type)!.footprint.some(([dx, dy]) => sight[(b.y + dy) * map.width + b.x + dx] === 1)

@@ -268,30 +268,52 @@ finishers.set('duty', (ctx, s, program, ok) => {
   start(ctx, s, 'duty', program.ref, [{ op: 'go', tile: next }, { op: 'work', ticks: s.profession === 'geologist' ? ctx.rules.survey.work : ctx.rules.territory.pioneerWork }, { op: 'do', effect: s.profession === 'geologist' ? 'survey' : 'pioneer', args: { center: program.ref } }])
 })
 
+let visibilityScratch = new Uint8Array(0)
+
 /** Recomputes what each player can currently see and permanently records what it has explored. */
 export function updateVisibility(ctx: Context): void {
-  const map = ctx.state.map
+  const map = ctx.state.map, { width, height } = map, size = width * height
+  if (visibilityScratch.length < size) visibilityScratch = new Uint8Array(size)
+  const visible = visibilityScratch.subarray(0, size)
+  const settlerVision = ctx.rules.visibility.settler
+  const maxDim = Math.max(width, height)
+  const mark = (cx: number, cy: number, radius: number): void => {
+    const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy
+      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+      if (x0 <= x1) visible.fill(1, y * width + x0, y * width + x1 + 1)
+    }
+  }
   for (const player of ctx.state.players) {
     // Sight is rebuilt from scratch, then only tiles whose fog actually changed mark their chunk.
-    const visible = new Uint8Array(player.visible.length)
-    const mark = (center: { x: number, y: number }, radius: number): void => { for (const t of area(map, center, radius)) visible[t] = 1 }
-    for (const s of ctx.state.settlers.values()) if (allied(ctx.state, player.id, s.owner) && !s.aboard) mark(s, ctx.rules.visibility.settler)
-    for (const eng of ctx.state.siege ?? []) if (allied(ctx.state, player.id, eng.owner)) mark(eng, ctx.rules.visibility.settler)
-    for (const ship of ctx.state.ships ?? []) if (allied(ctx.state, player.id, ship.owner)) mark(ship, ctx.rules.visibility.settler + 2)
-    for (const d of ctx.state.donkeys ?? []) if (allied(ctx.state, player.id, d.owner)) mark(d, ctx.rules.visibility.settler)
-    for (const b of ctx.state.buildings.values()) if (allied(ctx.state, player.id, b.owner)) mark(b, ruleOf(ctx, b).vision)
-    // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
-    for (const eye of ctx.state.eyes ?? []) {
-      if (eye.player !== player.id || eye.until <= ctx.state.tick) continue
-      if (eye.radius >= Math.max(map.width, map.height)) visible.fill(1)
-      else mark(pointAt(ctx, eye.tile), eye.radius)
+    visible.fill(0)
+    if (player.controller === 'observer') {
+      visible.fill(1)
     }
-    if (player.controller === 'observer') visible.fill(1)
+    else {
+      let allyMask = 1 << player.id
+      for (const other of ctx.state.players) if (other.id !== player.id && allied(ctx.state, player.id, other.id)) allyMask |= 1 << other.id
+      for (const s of ctx.state.settlers.values()) if (!s.aboard && (allyMask & (1 << s.owner)) !== 0) mark(s.x, s.y, settlerVision)
+      for (const eng of ctx.state.siege ?? []) if ((allyMask & (1 << eng.owner)) !== 0) mark(eng.x, eng.y, settlerVision)
+      for (const ship of ctx.state.ships ?? []) if ((allyMask & (1 << ship.owner)) !== 0) mark(ship.x, ship.y, settlerVision + 2)
+      for (const d of ctx.state.donkeys ?? []) if ((allyMask & (1 << d.owner)) !== 0) mark(d.x, d.y, settlerVision)
+      for (const b of ctx.state.buildings.values()) if ((allyMask & (1 << b.owner)) !== 0) mark(b.x, b.y, ruleOf(ctx, b).vision)
+      // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
+      for (const eye of ctx.state.eyes ?? []) {
+        if (eye.player !== player.id || eye.until <= ctx.state.tick) continue
+        if (eye.radius >= maxDim) visible.fill(1)
+        else mark(eye.tile % width, Math.floor(eye.tile / width), eye.radius)
+      }
+    }
     rememberWorld(ctx, player, visible)
-    for (let t = 0; t < visible.length; t++) {
-      if (visible[t] === player.visible[t] && (!visible[t] || player.explored[t])) continue
-      player.visible[t] = visible[t]!
-      if (visible[t]) player.explored[t] = 1
+    const prevVis = player.visible, prevExp = player.explored
+    for (let t = 0; t < size; t++) {
+      const v = visible[t]!
+      if (v === prevVis[t]! && (v === 0 || prevExp[t]! === 1)) continue
+      prevVis[t] = v
+      if (v) prevExp[t] = 1
       changed(ctx, t)
     }
   }

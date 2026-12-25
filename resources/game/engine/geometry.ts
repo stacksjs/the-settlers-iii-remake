@@ -38,8 +38,14 @@ export function neighbours(bounds: Bounds, index: number): number[] {
 /** Tiles within a lattice radius, in stable row-major order. */
 export function area(bounds: Bounds, center: Point, radius: number): number[] {
   const result: number[] = []
-  for (let y = Math.max(0, center.y - radius); y <= Math.min(bounds.height - 1, center.y + radius); y++) {
-    for (let x = Math.max(0, center.x - radius); x <= Math.min(bounds.width - 1, center.x + radius); x++) if (distance(center, { x, y }) <= radius) result.push(indexOf(bounds, x, y))
+  const { width, height } = bounds, cx = center.x, cy = center.y
+  const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy
+    const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+    const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+    const row = y * width
+    for (let x = x0; x <= x1; x++) result.push(row + x)
   }
   return result
 }
