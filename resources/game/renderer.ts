@@ -183,14 +183,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const f = frame(key, index)
     if (!f?.width || !atlas) return
     const z = camera.zoom, x = camera.x + (view.x + f.offsetX) * z, y = camera.y + (view.y + f.offsetY) * z
-    ctx!.globalAlpha = alpha
+    if (alpha !== 1) ctx!.globalAlpha = alpha
     if (reveal < 1) {
       // Construction stages rise from the ground as material is built in.
       const visible = Math.max(1, Math.round(f.height * reveal))
       ctx!.drawImage(atlas.image, f.x, f.y + f.height - visible, f.width, visible, x, y + (f.height - visible) * z, f.width * z, visible * z)
     }
     else ctx!.drawImage(atlas.image, f.x, f.y, f.width, f.height, x, y, f.width * z, f.height * z)
-    ctx!.globalAlpha = 1
+    if (alpha !== 1) ctx!.globalAlpha = 1
   }
   function frameByNumber(key: string, number: number): AtlasFrame | null {
     const group = atlas!.frames.get(key)
@@ -317,7 +317,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
 
   function draw(session: Session, options: DrawOptions): void {
-    const { state, rules } = session, { map } = state, viewer = state.players.find(p => p.id === options.player)!
+    const { state, rules } = session, { map } = state, viewer = state.players[options.player - 1]!
     drawTerrain({
       source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor(state.tick / rules.visibility.interval)}`, rules,
       width: map.width, height: map.height, owner: map.owner, visible: viewer.visible, explored: viewer.explored,
@@ -399,11 +399,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
   }
   function paint(item: PaintItem, player: number): void {
-    const z = camera.zoom, p = toScreen(item.view)
+    const z = camera.zoom
     switch (item.kind) {
-      case 'border': playerSprite(item, item.frame); break
-      case 'sapling': sprite(item.sprite, item.view, Math.floor((item.growth ?? 0) * (atlas!.frames.get('sapling')?.length ?? 1))); break
+      case 'border': playerSprite(item, item.frame); return
+      case 'sapling': sprite(item.sprite, item.view, Math.floor((item.growth ?? 0) * (atlas!.frames.get('sapling')?.length ?? 1))); return
+      case 'shadow': {
+        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? frameByNumber(body.shadow, body.frame) : null
+        if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
+        return
+      }
       case 'building': {
+        const p = toScreen(item.view)
         const layers = atlas!.frames.get(item.sprite)?.length ?? 0
         if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i)
         else drawFallbackBuilding(item, z, p, 1)
@@ -413,22 +419,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
           ctx!.fillRect(p.x - 14 * z, p.y - 44 * z, 28 * z * item.health, 3 * z)
         }
-        break
+        if (item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
+        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
+        return
       }
       case 'site': {
+        const p = toScreen(item.view)
         if (item.phase === 'building') {
           const layers = atlas!.frames.get(item.sprite)?.length ?? 0
           if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i, 1, Math.max(0.08, item.reveal ?? 0))
           else drawFallbackBuilding(item, z, p, Math.max(0.15, item.reveal ?? 0.15))
         }
-        break
+        if (item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
+        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
+        return
       }
-      case 'shadow': {
-        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? frameByNumber(body.shadow, body.frame) : null
-        if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
-        break
-      }
-      case 'settler':
+      case 'settler': {
+        const p = toScreen(item.view)
         if (item.entity !== undefined && marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
@@ -441,7 +448,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'; ctx!.fillRect(p.x - 5 * z, p.y - 39 * z, 10 * z * item.health, 2 * z)
         }
         return
+      }
       case 'siege': {
+        const p = toScreen(item.view)
         if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
         else paintLocalArt(item.sprite, item.frame, item.owner, p)
         if (item.health !== undefined) {
@@ -455,6 +464,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'ship': {
+        const p = toScreen(item.view)
         if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
         else {
           ctx!.fillStyle = '#7a4d2b'; ctx!.beginPath(); ctx!.ellipse(p.x, p.y - 3 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); ctx!.fill()
@@ -472,6 +482,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'donkey': {
+        const p = toScreen(item.view)
         if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
         else {
           ctx!.fillStyle = '#8b7b6b'; ctx!.fillRect(p.x - 5 * z, p.y - 8 * z, 10 * z, 6 * z)
@@ -481,18 +492,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'arrow': {
         if (item.variant === 'boulder') {
+          const p = toScreen(item.view)
           ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(p.x, p.y, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(p.x - 1.2 * z, p.y - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
         }
         else if (item.variant === 'cannonball') {
+          const p = toScreen(item.view)
           ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(p.x, p.y, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(p.x + 1.5 * z, p.y + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
         }
         else if (item.variant === 'wave') {
+          const p = toScreen(item.view)
           ctx!.strokeStyle = '#f2df9ccc'; ctx!.lineWidth = Math.max(1.5, 2 * z)
           ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 8 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
         }
         else if (item.variant === 'bolt') {
+          const p = toScreen(item.view)
           ctx!.strokeStyle = '#d9b56c'; ctx!.lineWidth = Math.max(1.5, 2 * z)
           ctx!.beginPath(); ctx!.moveTo(p.x - 4 * z, p.y - 2 * z); ctx!.lineTo(p.x + 4 * z, p.y + 2 * z); ctx!.stroke()
         }
@@ -501,6 +516,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'effect': {
         if (item.variant === 'magic-eye') {
+          const p = toScreen(item.view)
           const pulse = frameReduceMotion ? 1 : 0.92 + 0.14 * Math.sin(frameTime * 0.005)
           ctx!.save()
           ctx!.strokeStyle = '#f2df9cbb'; ctx!.lineWidth = Math.max(1.2, 1.8 * z)
@@ -513,21 +529,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       default: sprite(item.sprite, item.view, item.frame)
     }
-    if ((item.kind === 'building' || item.kind === 'site') && item.owner !== player) { ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 3 * z, p.y - 46 * z, 6 * z, 4 * z) }
-    if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', p.x, p.y - 30 * z) }
   }
   /** Subtle rising chimney smoke wisps for active workshops. */
   function drawChimneySmoke(p: Point, z: number, seed: number, time: number): void {
-    ctx!.save()
+    ctx!.fillStyle = '#e1ded2'
     for (let i = 0; i < 3; i++) {
       const phase = ((time * 0.00045 + seed * 0.17 + i / 3) % 1 + 1) % 1
       const sx = p.x + (2 + Math.sin(phase * Math.PI * 2 + seed) * 4 + phase * 6) * z
       const sy = p.y - (34 + phase * 24) * z
       const radius = (2.2 + phase * 4.2) * z
-      ctx!.fillStyle = `rgba(225, 222, 210, ${(0.34 * (1 - phase)).toFixed(3)})`
+      ctx!.globalAlpha = 0.34 * (1 - phase)
       ctx!.beginPath(); ctx!.arc(sx, sy, radius, 0, Math.PI * 2); ctx!.fill()
     }
-    ctx!.restore()
+    ctx!.globalAlpha = 1
   }
   /** Draw local artwork only for keys absent from the loaded atlas. */
   function paintLocalArt(key: string, index: number, owner: number, p: Point, reveal = 1, alpha = 1): boolean {
@@ -594,30 +608,56 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     outline(session, [center], '#fff6dc', 0.66)
   }
   function outline(session: Session, tiles: Point[], color: string, alpha: number): void {
-    const { map } = session.state, z = camera.zoom
-    const viewer = session.state.players.find(p => p.id === terrainPlayer)!
+    if (!tiles.length) return
+    const { map } = session.state, { width: mapW, height: mapH } = map, z = camera.zoom, camX = camera.x, camY = camera.y
+    const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored
+    const hw = 8 * z, hh = 4.5 * z
     ctx!.fillStyle = color; ctx!.strokeStyle = color; ctx!.lineWidth = Math.max(1, z * 0.8)
-    for (const t of tiles) {
-      if (t.x < 0 || t.y < 0 || t.x >= map.width || t.y >= map.height) continue
-      const tile = t.y * map.width + t.x
-      const p = toScreen(toView(t.x, t.y, viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0))
-      ctx!.beginPath(); ctx!.moveTo(p.x - 8 * z, p.y); ctx!.lineTo(p.x, p.y - 4.5 * z); ctx!.lineTo(p.x + 8 * z, p.y); ctx!.lineTo(p.x, p.y + 4.5 * z); ctx!.closePath()
-      ctx!.globalAlpha = alpha; ctx!.fill(); ctx!.globalAlpha = Math.min(1, alpha * 3); ctx!.stroke(); ctx!.globalAlpha = 1
+    ctx!.beginPath()
+    let any = false
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i]!
+      if (t.x < 0 || t.y < 0 || t.x >= mapW || t.y >= mapH) continue
+      const tile = t.y * mapW + t.x
+      const elev = exp[tile] ? perceivedHeight(map, viewer, tile) : 0
+      const px = camX + (t.x * 16 - t.y * 8) * z, py = camY + (t.y * 9 - elev * 2) * z
+      ctx!.moveTo(px - hw, py); ctx!.lineTo(px, py - hh); ctx!.lineTo(px + hw, py); ctx!.lineTo(px, py + hh); ctx!.closePath()
+      any = true
     }
+    if (!any) return
+    ctx!.globalAlpha = alpha; ctx!.fill()
+    ctx!.globalAlpha = Math.min(1, alpha * 3); ctx!.stroke()
+    ctx!.globalAlpha = 1
   }
+  const RING_STEP_X = [1, 0, -1, -1, 0, 1] as const
+  const RING_STEP_Y = [1, 1, 0, -1, -1, 0] as const
   function ring(session: Session, center: Point, radius: number): void {
-    const { map } = session.state, z = camera.zoom
-    const viewer = session.state.players.find(p => p.id === terrainPlayer)!
+    const { map } = session.state, { width: mapW, height: mapH } = map, z = camera.zoom, camX = camera.x, camY = camera.y
+    const viewer = session.state.players[terrainPlayer - 1]!, dotR = 1.6 * z
     ctx!.fillStyle = '#f2df9c'
-    for (let y = center.y - radius; y <= center.y + radius; y++) {
-      for (let x = center.x - radius; x <= center.x + radius; x++) {
-        if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue
-        const dx = x - center.x, dy = y - center.y, d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
-        if (d !== radius) continue
-        const p = toScreen(toView(x, y, perceivedHeight(map, viewer, y * map.width + x)))
-        ctx!.beginPath(); ctx!.arc(p.x, p.y, 1.6 * z, 0, Math.PI * 2); ctx!.fill()
+    ctx!.beginPath()
+    let any = false
+    const plotDot = (x: number, y: number): void => {
+      if (x < 0 || y < 0 || x >= mapW || y >= mapH) return
+      const elev = perceivedHeight(map, viewer, y * mapW + x)
+      const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - elev * 2) * z
+      ctx!.moveTo(px + dotR, py); ctx!.arc(px, py, dotR, 0, Math.PI * 2)
+      any = true
+    }
+    if (radius <= 0) {
+      plotDot(center.x, center.y)
+    }
+    else {
+      let x = center.x, y = center.y - radius
+      for (let edge = 0; edge < 6; edge++) {
+        const dx = RING_STEP_X[edge]!, dy = RING_STEP_Y[edge]!
+        for (let step = 0; step < radius; step++) {
+          plotDot(x, y)
+          x += dx; y += dy
+        }
       }
     }
+    if (any) ctx!.fill()
   }
 
   resize()
@@ -642,7 +682,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       return toScreen(toView(tile.x, tile.y, perceivedHeight(map, viewer, tile.y * map.width + tile.x)))
     },
     pick(session: Session, clientX: number, clientY: number, rect = canvas.getBoundingClientRect()): Point | null {
-      const viewer = session.state.players.find(p => p.id === terrainPlayer) ?? session.state.players[0]!
+      const viewer = session.state.players[terrainPlayer - 1] ?? session.state.players[0]!
       return pick(session.state.map, (clientX - rect.left - camera.x) / camera.zoom, (clientY - rect.top - camera.y) / camera.zoom, tile => perceivedHeight(session.state.map, viewer, tile))
     },
   }
