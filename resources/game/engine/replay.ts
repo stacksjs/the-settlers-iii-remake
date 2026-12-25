@@ -65,25 +65,27 @@ export function createReplayPlayer(input: Replay, rules: RulesProfile | readonly
 function runReplay(input: Replay, rules: RulesProfile | readonly RulesProfile[], retain: boolean): ReplayVerifier & { world: () => Session } {
   if (input?.format !== REPLAY_FORMAT || ![1, 2].includes(input.version) || !Array.isArray(input.checksums)
     || (input.version === 1 ? !Array.isArray(input.commands) : !Array.isArray(input.submissions))) throw new TypeError('Not a replay')
-  const replay = structuredClone(input)
-  let session: Session | null = restore(replay.start, rules, { copyRules: true })
+  // restore() decodes input.start synchronously into fresh state without mutating
+  // or retaining input.start, so only the mutable timeline arrays need copying.
+  let session: Session | null = restore(input.start, rules, { copyRules: true })
   try {
-    const first = session.state.tick, total = replay.checksums.length
-    let checksums = replay.checksums
-    const finalChecksum = replay.version === 2 ? replay.checksum : null
-    if (!Number.isSafeInteger(replay.end) || replay.end < first || replay.end - first !== total)
+    const first = session.state.tick, total = input.checksums.length
+    let checksums = [...input.checksums]
+    const end = input.end
+    const finalChecksum = input.version === 2 ? input.checksum : null
+    if (!Number.isSafeInteger(end) || end < first || end - first !== total)
       throw new TypeError('Replay interval does not match the recorded checksums')
     const isChecksum = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}$/.test(value)
-    for (const expected of replay.checksums) if (!isChecksum(expected)) throw new TypeError('Replay checksum is invalid')
-    if (replay.version === 2 && !isChecksum(replay.checksum)) throw new TypeError('Replay checksum is invalid')
+    for (const expected of checksums) if (!isChecksum(expected)) throw new TypeError('Replay checksum is invalid')
+    if (input.version === 2 && !isChecksum(finalChecksum)) throw new TypeError('Replay checksum is invalid')
     // Format 1 had no arrival times and interpreted a command's execution
     // tick as its arrival tick. Retain that interpretation for old recordings.
-    let submissions = replay.version === 1
-      ? replay.commands.map(command => ({ at: command?.tick, command })).sort((a, b) => a.at - b.at)
-      : replay.submissions
+    let submissions: Submission[] = input.version === 1
+      ? structuredClone(input.commands).map(command => ({ at: command?.tick, command })).sort((a, b) => a.at - b.at)
+      : structuredClone(input.submissions)
     let previous = first
     for (const submission of submissions) {
-      if (!submission || !Number.isSafeInteger(submission.at) || submission.at < previous || submission.at > replay.end
+      if (!submission || !Number.isSafeInteger(submission.at) || submission.at < previous || submission.at > end
         || !submission.command || typeof submission.command !== 'object' || Array.isArray(submission.command))
         throw new TypeError('Replay submission timeline is invalid')
       previous = submission.at

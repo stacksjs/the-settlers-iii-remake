@@ -4,7 +4,11 @@ import type { Building, Stack } from './state'
 /** A reserved pile counts even while its carrier is still approaching the source. */
 export function storageProblems(rules: RulesProfile, buildings: Iterable<Building>, stacks: Iterable<Stack>): string[] {
   if (!rules.storageOrders) return []
-  const limits = new Map(rules.buildings.map(rule => [rule.id, rule.storage]))
+  const limits = new Map<string, NonNullable<RulesProfile['buildings'][number]['storage']>>()
+  for (let i = 0; i < rules.buildings.length; i++) {
+    const rule = rules.buildings[i]!
+    if (rule.storage) limits.set(rule.id, rule.storage)
+  }
   const areas = new Map<number, { owner: number, capacity: number, piles: number, used: number }>()
   for (const building of buildings) {
     const limit = limits.get(building.type)

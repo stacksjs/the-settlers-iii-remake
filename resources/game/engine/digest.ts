@@ -1,4 +1,4 @@
-import type { Player, State } from './state'
+import type { Building, Job, Player, Settler, Stack, State } from './state'
 import { playerEntities } from './perception'
 
 // The state checksum (save format 3 onward). Map and fog layers are hashed in
@@ -25,6 +25,7 @@ export function touch(digest: ChunkDigest, width: number, tile: number): void {
 
 const PRIME = 0x01000193, OFFSET = 0x811C9DC5
 const PRIME_SQUARED = Math.imul(PRIME, PRIME) >>> 0
+const DIGIT_BUF = new Uint8Array(24)
 
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
   const map = state.map, width = map.width, height = map.height
@@ -88,89 +89,283 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
 
 // Stream FNV-1a over UTF-16 code units of canonical(value) without building a
 // large intermediate JSON string. Matches canonical() + UTF-16 FNV-1a bit-for-bit.
-function combine(state: State, hashes: Uint32Array): string {
-  let h = OFFSET
-  const word = (n: number): void => {
-    h = Math.imul(h ^ (n & 255), PRIME) >>> 0
-    h = Math.imul(h ^ ((n >>> 8) & 255), PRIME) >>> 0
-    h = Math.imul(h ^ ((n >>> 16) & 255), PRIME) >>> 0
-    h = Math.imul(h ^ ((n >>> 24) & 255), PRIME) >>> 0
-  }
-  // ASCII code unit (high UTF-16 byte is 0, so two PRIME multiplications combine).
-  const ascii = (code: number): void => { h = Math.imul(h ^ code, PRIME_SQUARED) >>> 0 }
-  const text = (s: string): void => {
-    for (let i = 0; i < s.length; i++) {
-      const c = s.charCodeAt(i)
-      if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
-      else {
-        h = Math.imul(h ^ (c & 255), PRIME) >>> 0
-        h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
-      }
-    }
-  }
-  const quoted = (s: string): void => {
-    let plain = true
-    for (let i = 0; i < s.length; i++) {
-      const c = s.charCodeAt(i)
-      if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) { plain = false; break }
-    }
-    if (plain) {
-      ascii(0x22)
-      text(s)
-      ascii(0x22)
-    }
-    else text(JSON.stringify(s))
-  }
-  const visit = (value: unknown): void => {
-    if (value === null) { text('null'); return }
-    const kind = typeof value
-    if (kind === 'number') {
-      if (!Number.isFinite(value as number)) throw new TypeError('Canonical values must be finite')
-      text(String(value))
-      return
-    }
-    if (kind === 'string') { quoted(value as string); return }
-    if (kind === 'boolean') { text(value ? 'true' : 'false'); return }
-    if (kind !== 'object') { text('null'); return }
-    if (ArrayBuffer.isView(value)) {
-      const view = value as unknown as ArrayLike<number>
-      ascii(0x5B)
-      for (let i = 0; i < view.length; i++) {
-        if (i > 0) ascii(0x2C)
-        text(String(view[i]!))
-      }
-      ascii(0x5D)
-      return
-    }
-    if (Array.isArray(value)) {
-      ascii(0x5B)
-      for (let i = 0; i < value.length; i++) {
-        if (i > 0) ascii(0x2C)
-        visit(value[i])
-      }
-      ascii(0x5D)
-      return
-    }
-    const obj = value as Record<string, unknown>
-    const keys = Object.keys(obj)
-    if (keys.length > 1) keys.sort()
-    ascii(0x7B)
-    let first = true
-    for (let i = 0; i < keys.length; i++) {
-      const key = keys[i]!, member = obj[key]
-      if (member === undefined) continue
-      if (!first) ascii(0x2C)
-      first = false
-      quoted(key)
-      ascii(0x3A)
-      visit(member)
-    }
-    ascii(0x7D)
-  }
+// Module-level functions avoid per-call closure allocations and keep the hash
+// accumulator out of a heap-captured lexical environment.
+let h = OFFSET
 
+function word(n: number): void {
+  h = Math.imul(h ^ (n & 255), PRIME) >>> 0
+  h = Math.imul(h ^ ((n >>> 8) & 255), PRIME) >>> 0
+  h = Math.imul(h ^ ((n >>> 16) & 255), PRIME) >>> 0
+  h = Math.imul(h ^ ((n >>> 24) & 255), PRIME) >>> 0
+}
+
+// ASCII code unit (high UTF-16 byte is 0, so two PRIME multiplications combine).
+function ascii(code: number): void {
+  h = Math.imul(h ^ code, PRIME_SQUARED) >>> 0
+}
+
+function text(s: string): void {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
+    else {
+      h = Math.imul(h ^ (c & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
+    }
+  }
+}
+
+function quoted(s: string): void {
+  const saved = h
+  h = Math.imul(h ^ 0x22, PRIME_SQUARED) >>> 0
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) {
+      h = saved
+      text(JSON.stringify(s))
+      return
+    }
+    if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
+    else {
+      h = Math.imul(h ^ (c & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
+    }
+  }
+  h = Math.imul(h ^ 0x22, PRIME_SQUARED) >>> 0
+}
+
+function int(n: number): void {
+  if (n === 0) { h = Math.imul(h ^ 0x30, PRIME_SQUARED) >>> 0; return }
+  let v = n
+  if (v < 0) { h = Math.imul(h ^ 0x2D, PRIME_SQUARED) >>> 0; v = -v }
+  let len = 0
+  if (v <= 0x7FFFFFFF) {
+    while (v > 0) {
+      DIGIT_BUF[len++] = 0x30 + (v % 10)
+      v = (v / 10) | 0
+    }
+  }
+  else {
+    while (v > 0) {
+      DIGIT_BUF[len++] = 0x30 + (v % 10)
+      v = Math.floor(v / 10)
+    }
+  }
+  for (let i = len - 1; i >= 0; i--) h = Math.imul(h ^ DIGIT_BUF[i]!, PRIME_SQUARED) >>> 0
+}
+
+function visit(value: unknown): void {
+  if (value === null) { text('null'); return }
+  const kind = typeof value
+  if (kind === 'number') {
+    const n = value as number
+    if (!Number.isFinite(n)) throw new TypeError('Canonical values must be finite')
+    if (Number.isInteger(n) && n >= -0x1FFFFFFFFFFFFF && n <= 0x1FFFFFFFFFFFFF) { int(n); return }
+    text(String(n))
+    return
+  }
+  if (kind === 'string') { quoted(value as string); return }
+  if (kind === 'boolean') { text(value ? 'true' : 'false'); return }
+  if (kind !== 'object') { text('null'); return }
+  if (Array.isArray(value)) {
+    ascii(0x5B)
+    for (let i = 0; i < value.length; i++) {
+      if (i > 0) ascii(0x2C)
+      visit(value[i])
+    }
+    ascii(0x5D)
+    return
+  }
+  if (ArrayBuffer.isView(value)) {
+    const view = value as unknown as ArrayLike<number>
+    ascii(0x5B)
+    for (let i = 0; i < view.length; i++) {
+      if (i > 0) ascii(0x2C)
+      int(view[i]!)
+    }
+    ascii(0x5D)
+    return
+  }
+  const obj = value as Record<string, unknown>
+  const keys = Object.keys(obj)
+  if (keys.length > 1) keys.sort()
+  ascii(0x7B)
+  let first = true
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!, member = obj[key]
+    if (member === undefined) continue
+    if (!first) ascii(0x2C)
+    first = false
+    quoted(key)
+    ascii(0x3A)
+    visit(member)
+  }
+  ascii(0x7D)
+}
+
+function strOrNull(s: string | null): void {
+  if (s === null) text('null')
+  else quoted(s)
+}
+
+function intArray(arr: readonly number[]): void {
+  ascii(0x5B)
+  for (let i = 0; i < arr.length; i++) {
+    if (i > 0) ascii(0x2C)
+    int(arr[i]!)
+  }
+  ascii(0x5D)
+}
+
+function visitStack(st: Stack): void {
+  text('{"amount":'); int(st.amount)
+  text(',"building":'); int(st.building)
+  text(',"capacity":'); int(st.capacity)
+  text(',"good":'); quoted(st.good)
+  text(',"id":'); int(st.id)
+  text(',"owner":'); int(st.owner)
+  text(',"reservedIn":'); int(st.reservedIn)
+  text(',"reservedOut":'); int(st.reservedOut)
+  text(',"role":'); quoted(st.role)
+  text(',"tile":'); int(st.tile)
+  ascii(0x7D)
+}
+
+function visitSettler(s: Settler): void {
+  ascii(0x7B)
+  if (s.aboard !== undefined) { text('"aboard":'); int(s.aboard); text(',"action":') }
+  else text('"action":')
+  quoted(s.action)
+  text(',"cargo":'); strOrNull(s.cargo)
+  if (s.cast !== undefined) { text(',"cast":'); visit(s.cast) }
+  text(',"diagnostic":'); strOrNull(s.diagnostic)
+  text(',"dir":'); int(s.dir)
+  if (s.effects !== undefined) { text(',"effects":'); visit(s.effects) }
+  text(',"holding":'); text(s.holding ? 'true' : 'false')
+  text(',"id":'); int(s.id)
+  text(',"inside":'); int(s.inside)
+  text(',"next":'); int(s.next)
+  text(',"owner":'); int(s.owner)
+  text(',"path":'); intArray(s.path)
+  if (s.plot !== undefined) { text(',"plot":'); visit(s.plot) }
+  text(',"profession":'); quoted(s.profession)
+  text(',"program":'); if (s.program === null) text('null'); else visit(s.program)
+  text(',"retries":'); int(s.retries)
+  if (s.soldier !== undefined) { text(',"soldier":'); visit(s.soldier) }
+  text(',"step":'); int(s.step)
+  text(',"stepTicks":'); int(s.stepTicks)
+  if (s.thief !== undefined) { text(',"thief":'); visit(s.thief) }
+  text(',"tool":'); strOrNull(s.tool)
+  text(',"waited":'); int(s.waited)
+  text(',"workplace":'); int(s.workplace)
+  text(',"x":'); int(s.x)
+  text(',"y":'); int(s.y)
+  ascii(0x7D)
+}
+
+function visitBuilding(b: Building): void {
+  text('{"cycle":'); int(b.cycle)
+  text(',"cycleGoods":'); visit(b.cycleGoods)
+  if (b.health !== undefined) { text(',"health":'); int(b.health) }
+  text(',"id":'); int(b.id)
+  text(',"levelRemaining":'); int(b.levelRemaining)
+  text(',"meals":'); int(b.meals)
+  text(',"nextResident":'); int(b.nextResident)
+  text(',"order":'); int(b.order)
+  text(',"owner":'); int(b.owner)
+  text(',"phase":'); quoted(b.phase)
+  text(',"residents":'); int(b.residents)
+  if (b.shipQueue !== undefined) { text(',"shipQueue":'); visit(b.shipQueue) }
+  text(',"shortage":'); strOrNull(b.shortage)
+  if (b.siegeQueue !== undefined) { text(',"siegeQueue":'); int(b.siegeQueue) }
+  text(',"suspended":'); text(b.suspended ? 'true' : 'false')
+  text(',"target":'); int(b.target)
+  if (b.tradeRoute !== undefined) { text(',"tradeRoute":'); visit(b.tradeRoute) }
+  text(',"type":'); quoted(b.type)
+  text(',"used":'); visit(b.used)
+  text(',"workArea":{"x":'); int(b.workArea.x); text(',"y":'); int(b.workArea.y); ascii(0x7D)
+  text(',"workRemaining":'); int(b.workRemaining)
+  text(',"worker":'); int(b.worker)
+  text(',"workers":'); intArray(b.workers)
+  text(',"x":'); int(b.x)
+  text(',"y":'); int(b.y)
+  ascii(0x7D)
+}
+
+function visitJob(j: Job): void {
+  if (j.kind === 'deliver') {
+    text('{"carrier":'); int(j.carrier)
+    text(',"good":'); quoted(j.good)
+    text(',"id":'); int(j.id)
+    text(',"kind":"deliver","owner":'); int(j.owner)
+    text(',"picked":'); text(j.picked ? 'true' : 'false')
+    text(',"source":'); int(j.source)
+    text(',"target":'); int(j.target)
+    ascii(0x7D)
+    return
+  }
+  text('{"building":'); int(j.building)
+  text(',"id":'); int(j.id)
+  text(',"kind":"equip","owner":'); int(j.owner)
+  text(',"picked":'); text(j.picked ? 'true' : 'false')
+  text(',"profession":'); quoted(j.profession)
+  text(',"settler":'); int(j.settler)
+  text(',"source":'); int(j.source)
+  text(',"tool":'); strOrNull(j.tool)
+  ascii(0x7D)
+}
+
+function combine(state: State, hashes: Uint32Array): string {
+  h = OFFSET
   word(state.map.width); word(state.map.height); word(hashes.length)
   for (let i = 0; i < hashes.length; i++) word(hashes[i]!)
-  visit(entities(state))
+
+  // Stream entities(state) in exact alphabetical key order without intermediate array copies.
+  ascii(0x7B)
+  text('"buildings":['); let first = true
+  for (const b of state.buildings.values()) { if (!first) ascii(0x2C); first = false; visitBuilding(b) }
+  text('],"claims":['); first = true
+  for (const [k, v] of state.claims) {
+    if (!first) ascii(0x2C)
+    first = false
+    ascii(0x5B); int(k); ascii(0x2C); int(v); ascii(0x5D)
+  }
+  text('],"cooldowns":['); first = true
+  for (const [k, v] of state.cooldowns) {
+    if (!first) ascii(0x2C)
+    first = false
+    ascii(0x5B); quoted(k); ascii(0x2C); int(v); ascii(0x5D)
+  }
+  ascii(0x5D)
+  if (state.diplomacy) { text(',"diplomacy":'); visit(state.diplomacy) }
+  if (state.diplomacyOffers) { text(',"diplomacyOffers":'); visit(state.diplomacyOffers) }
+  if (state.donkeys) { text(',"donkeys":'); visit(state.donkeys) }
+  text(',"events":'); visit(state.events)
+  if (state.eyes) { text(',"eyes":'); visit(state.eyes) }
+  text(',"growth":'); visit(state.growth)
+  text(',"jobs":['); first = true
+  for (const j of state.jobs.values()) { if (!first) ascii(0x2C); first = false; visitJob(j) }
+  text('],"ledger":'); visit(state.ledger)
+  text(',"mission":'); visit(state.mission)
+  text(',"navigation":'); int(state.navigation)
+  text(',"nextId":'); int(state.nextId)
+  text(',"pending":'); visit(state.pending)
+  text(',"players":['); for (let i = 0; i < state.players.length; i++) { if (i > 0) ascii(0x2C); visit(playerEntities(state.players[i]!)) }
+  ascii(0x5D)
+  if (state.projectiles) { text(',"projectiles":'); visit(state.projectiles) }
+  text(',"random":'); intArray(state.random)
+  text(',"results":'); visit(state.results)
+  text(',"schema":'); int(state.schema)
+  text(',"settlers":['); first = true
+  for (const s of state.settlers.values()) { if (!first) ascii(0x2C); first = false; visitSettler(s) }
+  ascii(0x5D)
+  if (state.ships) { text(',"ships":'); visit(state.ships) }
+  if (state.siege) { text(',"siege":'); visit(state.siege) }
+  text(',"stacks":['); first = true
+  for (const st of state.stacks.values()) { if (!first) ascii(0x2C); first = false; visitStack(st) }
+  text('],"tick":'); int(state.tick)
+  ascii(0x7D)
   return h.toString(16).padStart(8, '0')
 }
 
