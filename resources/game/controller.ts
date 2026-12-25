@@ -777,13 +777,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const { map } = session.state, size = minimapSize(map.width, map.height)
     if (refresh) {
       const image = new ImageData(minimapPixels(observe(session, me), minimap, playerSlots), size.width, size.height)
-      scratch.width = size.width; scratch.height = size.height
+      if (scratch.width !== size.width || scratch.height !== size.height) {
+        scratch.width = size.width; scratch.height = size.height
+      }
       scratch.getContext('2d')!.putImageData(image, 0, 0)
       overviewTick = session.state.tick
     }
     const camera = renderer.camera
     lastX = camera.x; lastY = camera.y; lastZoom = camera.zoom
-    overview.width = overview.clientWidth * 2 || size.width * 2; overview.height = overview.clientHeight * 2 || size.height * 2
+    const nextW = overview.clientWidth * 2 || size.width * 2, nextH = overview.clientHeight * 2 || size.height * 2
+    if (overview.width !== nextW || overview.height !== nextH) {
+      overview.width = nextW; overview.height = nextH
+    }
     target.imageSmoothingEnabled = false
     target.drawImage(scratch, 0, 0, overview.width, overview.height)
     // The white frame is the playing area currently on screen.
@@ -796,7 +801,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       target.strokeStyle = '#17241a'; target.lineWidth = 2; target.stroke()
     }
     // Project off-map corners too. Let the canvas clip the outline at the edge.
-    const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, rect.left + x, rect.top + y)
+    const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, rect.left + x, rect.top + y, rect)
       ?? fromView((x - camera.x) / camera.zoom, (y - camera.y) / camera.zoom), map.height)
     const corners = [corner(0, 0), corner(rect.width, 0), corner(rect.width, rect.height), corner(0, rect.height)]
     target.strokeStyle = '#ffffff'; target.lineWidth = 2; target.beginPath()

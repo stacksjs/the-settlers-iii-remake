@@ -640,8 +640,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const viewer = session.state.players[player - 1]!
       return toScreen(toView(tile.x, tile.y, perceivedHeight(map, viewer, tile.y * map.width + tile.x)))
     },
-    pick(session: Session, clientX: number, clientY: number): Point | null {
-      const rect = canvas.getBoundingClientRect()
+    pick(session: Session, clientX: number, clientY: number, rect = canvas.getBoundingClientRect()): Point | null {
       const viewer = session.state.players.find(p => p.id === terrainPlayer) ?? session.state.players[0]!
       return pick(session.state.map, (clientX - rect.left - camera.x) / camera.zoom, (clientY - rect.top - camera.y) / camera.zoom, tile => perceivedHeight(session.state.map, viewer, tile))
     },

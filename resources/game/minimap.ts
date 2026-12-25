@@ -24,47 +24,104 @@ export const minimapSize = (width: number, height: number): { width: number, hei
 export const toMinimap = (p: Point, height: number): Point => ({ x: p.x - Math.floor(p.y / 2) + Math.ceil(height / 2), y: p.y })
 export const fromMinimap = (p: Point, height: number): Point => ({ x: p.x + Math.floor(p.y / 2) - Math.ceil(height / 2), y: p.y })
 
+interface TerrainPalette {
+  water: Set<string>
+  topo: Map<string, RGB>
+}
+const PALETTES = new WeakMap<Observation['rules'], TerrainPalette>()
+function terrainPalette(rules: Observation['rules']): TerrainPalette {
+  let cached = PALETTES.get(rules)
+  if (cached) return cached
+  const water = new Set<string>()
+  const topo = new Map<string, RGB>()
+  for (const t of rules.terrain) {
+    if (t.water) water.add(t.id)
+    if (t.landscape) {
+      const hex = t.landscape.color
+      topo.set(t.id, [
+        Number.parseInt(hex.slice(1, 3), 16),
+        Number.parseInt(hex.slice(3, 5), 16),
+        Number.parseInt(hex.slice(5, 7), 16),
+      ])
+    }
+    else topo.set(t.id, TERRAIN[t.id] ?? LAND)
+  }
+  cached = { water, topo }
+  PALETTES.set(rules, cached)
+  return cached
+}
+
 /** RGBA pixels of the overview map for one player's observation. */
 export function minimapPixels(o: Observation, options: MinimapOptions, slots: readonly number[] = DEFAULT_PLAYER_SLOTS): Uint8ClampedArray<ArrayBuffer> {
-  const size = minimapSize(o.width, o.height), pixels = new Uint8ClampedArray(size.width * size.height * 4)
-  const put = (p: Point, rgb: RGB, alpha = 255): void => {
-    const at = toMinimap(p, o.height)
-    if (at.x < 0 || at.y < 0 || at.x >= size.width || at.y >= size.height) return
-    const i = (at.y * size.width + at.x) * 4
-    if (alpha === 255) { pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2] }
-    else for (let c = 0; c < 3; c++) pixels[i + c] = Math.round((pixels[i + c]! * (255 - alpha) + rgb[c]! * alpha) / 255)
-    pixels[i + 3] = 255
-  }
-  const kinds = new Map(o.rules.terrain.map(t => [t.id, t]))
-  const colors = new Map(o.rules.terrain.filter(t => t.landscape).map(t => [t.id, t.landscape!.color.slice(1).match(/../g)!.map(c => Number.parseInt(c, 16)) as unknown as RGB]))
-  for (let y = 0; y < o.height; y++) {
-    for (let x = 0; x < o.width; x++) {
-      const t = y * o.width + x, terrain = o.terrain(t)
-      if (terrain === null) { put({ x, y }, UNKNOWN); continue }
-      const water = kinds.get(terrain)?.water ?? false
-      put({ x, y }, options.territory === 'topographic' ? colors.get(terrain) ?? TERRAIN[terrain] ?? LAND : water ? SEA : LAND)
+  const width = o.width, height = o.height
+  const halfHeight = Math.ceil(height / 2)
+  const outWidth = width + halfHeight
+  const pixels = new Uint8ClampedArray(outWidth * height * 4)
+  const { water, topo } = terrainPalette(o.rules)
+  const ownerArr = o.view.owner, visibleArr = o.view.visible
+  const isTopo = options.territory === 'topographic', isPlayers = options.territory === 'players'
+  const me = o.player
+  const ownerColors: (RGB | undefined)[] = []
+  const rgbFor = (owner: number): RGB => ownerColors[owner] ?? (ownerColors[owner] = playerRGB(slots, owner))
+
+  for (let y = 0; y < height; y++) {
+    const tileRow = y * width
+    const pixelRow = y * outWidth - (y >> 1) + halfHeight
+    for (let x = 0; x < width; x++) {
+      const t = tileRow + x
+      const i = (pixelRow + x) * 4
+      const terrain = o.terrain(t)
+      if (terrain === null) {
+        pixels[i] = UNKNOWN[0]; pixels[i + 1] = UNKNOWN[1]; pixels[i + 2] = UNKNOWN[2]; pixels[i + 3] = 255
+        continue
+      }
+      const isWater = water.has(terrain)
+      const base = isTopo ? (topo.get(terrain) ?? LAND) : (isWater ? SEA : LAND)
+      let r = base[0], g = base[1], b = base[2]
       // The view tracks current ownership even under fog. Avoid showing a
       // rival's new territory before a scout can see it.
-      const owner = o.view.owner[t]!
-      if (options.territory === 'players' && owner && !water && (owner === o.player || o.view.visible[t] === 1))
-        put({ x, y }, playerRGB(slots, owner), 150)
+      const owner = ownerArr[t]!
+      const vis = visibleArr[t] === 1
+      if (isPlayers && owner && !isWater && (owner === me || vis)) {
+        const pr = rgbFor(owner)
+        r = Math.round((r * 105 + pr[0] * 150) / 255)
+        g = Math.round((g * 105 + pr[1] * 150) / 255)
+        b = Math.round((b * 105 + pr[2] * 150) / 255)
+      }
       // Fog: explored but not currently seen land is drawn darker.
-      if (o.view.visible[t] !== 1) put({ x, y }, UNKNOWN, 90)
+      if (!vis) {
+        r = Math.round((r * 165 + 900) / 255)
+        g = Math.round((g * 165 + 1440) / 255)
+        b = Math.round((b * 165 + 1260) / 255)
+      }
+      pixels[i] = r; pixels[i + 1] = g; pixels[i + 2] = b; pixels[i + 3] = 255
     }
   }
+  const putOpaque = (x: number, y: number, rgb: RGB): void => {
+    const mx = x - (y >> 1) + halfHeight
+    if (mx < 0 || y < 0 || mx >= outWidth || y >= height) return
+    const i = (y * outWidth + mx) * 4
+    pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]; pixels[i + 3] = 255
+  }
   if (options.buildings) {
-    for (const b of [...(o.view.remembered?.buildings ?? []), ...o.view.buildings]) {
-      for (let y = b.y; y <= b.y + 1 && y < o.height; y++) {
-        for (let x = b.x; x <= b.x + 1 && x < o.width; x++) {
-          if (o.explored(y * o.width + x)) put({ x, y }, playerRGB(slots, b.owner))
+    const drawBuilding = (b: { x: number, y: number, owner: number }): void => {
+      const rgb = rgbFor(b.owner)
+      const maxY = b.y + 1 < height ? b.y + 1 : height - 1
+      const maxX = b.x + 1 < width ? b.x + 1 : width - 1
+      for (let y = b.y; y <= maxY; y++) {
+        for (let x = b.x; x <= maxX; x++) {
+          if (o.explored(y * width + x)) putOpaque(x, y, rgb)
         }
       }
     }
+    if (o.view.remembered) for (const b of o.view.remembered.buildings) drawBuilding(b)
+    for (const b of o.view.buildings) drawBuilding(b)
   }
   if (options.settlers !== 'none') {
+    const militaryOnly = options.settlers === 'military'
     for (const s of o.view.settlers) {
-      if (s.inside || (options.settlers === 'military' && s.rank === undefined)) continue
-      put({ x: s.x, y: s.y }, playerRGB(slots, s.owner))
+      if (s.inside || (militaryOnly && s.rank === undefined)) continue
+      putOpaque(s.x, s.y, rgbFor(s.owner))
     }
   }
   return pixels
