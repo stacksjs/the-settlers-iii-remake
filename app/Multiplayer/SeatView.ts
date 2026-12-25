@@ -1,6 +1,23 @@
-import type { Session, Command } from '../../resources/game/engine'
-import type { Building, Donkey, Job, Settler, Ship, SiegeEngine, Stack } from '../../resources/game/engine/state'
+import type { RulesProfile, Session, Command } from '../../resources/game/engine'
+import type { Building, DiplomaticStatus, Donkey, Eye, GameEvent, Job, Projectile, Settler, Ship, SiegeEngine, Stack } from '../../resources/game/engine/state'
 import type { SeatLayers } from '../../resources/game/seat-frame'
+
+const growsLuts = new WeakMap<RulesProfile, Uint8Array>()
+function growsLutFor(rules: RulesProfile): Uint8Array {
+  let lut = growsLuts.get(rules)
+  if (!lut) {
+    lut = new Uint8Array(rules.objects.length + 1)
+    for (let i = 0; i < rules.objects.length; i++) if (rules.objects[i]!.grows) lut[i + 1] = 1
+    growsLuts.set(rules, lut)
+  }
+  return lut
+}
+
+function keyInvolves(key: string, sep: string, playerStr: string): boolean {
+  const idx = key.indexOf(sep)
+  if (idx < 0) return false
+  return key.slice(0, idx) === playerStr || key.slice(idx + 1) === playerStr
+}
 
 /** Foreign entities are built from the public fields individually. In
  * particular, a visible carrier does not disclose its destination or job. */
@@ -36,7 +53,7 @@ export function projectSeat(session: Session, player: number, commands: Command[
   const mapOwner = map.owner, mapElev = map.elevation, mapTerr = map.terrain
   const mapObj = map.object, mapObjAmt = map.objectAmount, mapObjSince = map.objectSince
   const memElev = mem?.elevation, memTerr = mem?.terrain, memObj = mem?.object, memAmt = mem?.amount, memAge = mem?.age
-  const ruleObjects = rules.objects
+  const growsLut = growsLutFor(rules)
   const land: number[][] = []
   const objects: SeatLayers['objects'] = []
   let strip: number[] | undefined
@@ -52,7 +69,7 @@ export function projectSeat(session: Session, player: number, commands: Command[
     const object = useMem ? memObj![t]! : mapObj[t]!
     if (object) {
       const amount = useMem ? memAmt![t]! : mapObjAmt[t]!
-      const age = ruleObjects[object - 1]!.grows ? (useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)) : 0
+      const age = growsLut[object] ? (useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)) : 0
       objects.push([t, object, amount, age])
     }
   }
@@ -125,37 +142,93 @@ export function projectSeat(session: Session, player: number, commands: Command[
   const { settings, religion, signs, memory } = viewer
   const mission = state.mission
   const playerStr = String(player)
-  const involves = (key: string) => key.split(/[:>]/).includes(playerStr)
+  const eyes: Eye[] = []
+  if (state.eyes?.length) {
+    for (let i = 0; i < state.eyes.length; i++) {
+      const e = state.eyes[i]!
+      if (e.player === player && e.until > tick) eyes.push(e)
+    }
+  }
+  const projectiles: Projectile[] = []
+  if (state.projectiles?.length) {
+    for (let i = 0; i < state.projectiles.length; i++) {
+      const p = state.projectiles[i]!
+      if (vis[p.from] === 1 && vis[p.to] === 1) {
+        projectiles.push({ id: p.id, owner: p.owner, from: p.from, to: p.to, fired: p.fired, arrives: p.arrives, kind: p.kind, target: 0, damage: 0 })
+      }
+    }
+  }
+  const events: GameEvent[] = []
+  for (let i = state.events.length - 1; i >= 0 && events.length < 32; i--) {
+    const ev = state.events[i]!
+    if (ev.player === player) events.push(ev)
+  }
+  if (events.length > 1) events.reverse()
+  const results: SeatLayers['results'] = []
+  for (let i = state.results.length - 1; i >= 0 && results.length < 32; i--) {
+    const r = state.results[i]!
+    if (r.player !== player) continue
+    let building: unknown
+    if (!r.ok && commands.length) {
+      for (let ci = 0; ci < commands.length; ci++) {
+        const c = commands[ci]!
+        if (c.player === player && c.seq === r.seq) { building = c.building; break }
+      }
+    }
+    results.push(typeof building === 'number' ? { ...r, building } : r)
+  }
+  if (results.length > 1) results.reverse()
+  const diplomacy: Record<string, DiplomaticStatus> = {}
+  if (state.diplomacy) {
+    for (const key in state.diplomacy) {
+      if (keyInvolves(key, ':', playerStr)) diplomacy[key] = state.diplomacy[key]!
+    }
+  }
+  const diplomacyOffers: Record<string, 'peace' | 'ally'> = {}
+  if (state.diplomacyOffers) {
+    for (const key in state.diplomacyOffers) {
+      if (keyInvolves(key, '>', playerStr)) diplomacyOffers[key] = state.diplomacyOffers[key]!
+    }
+  }
+  let seatMission: SeatLayers['politics']['mission'] = null
+  if (mission) {
+    const objectives: Record<string, 'open' | 'complete' | 'failed'> = {}
+    const defs = mission.definition.objectives
+    for (let i = 0; i < defs.length; i++) {
+      const o = defs[i]!
+      if (o.player === player) objectives[o.id] = mission.objectives[o.id]!
+    }
+    const fired: string[] = []
+    for (let i = 0; i < mission.fired.length; i++) {
+      const id = mission.fired[i]!
+      const trigger = mission.definition.triggers.find(t => t.id === id)
+      if (trigger?.then.some(a => (a.kind === 'victory' || a.kind === 'defeat') && a.player === player)) fired.push(id)
+    }
+    seatMission = {
+      definition: { ...mission.definition, id: mission.definition.id.replace(/^(skirmish-\w+)-\d+$/, '$1-online') },
+      objectives,
+      fired,
+      outcome: { [player]: mission.outcome[player] ?? 'playing' },
+    }
+  }
+  const players: SeatLayers['world']['players'] = new Array(state.players.length)
+  for (let i = 0; i < state.players.length; i++) {
+    const p = state.players[i]!
+    players[i] = { name: p.name, civilization: p.civilization }
+  }
   return {
     world: {
       width: map.width, height: map.height, duel: session.identity.content.id.startsWith('duel-') ? session.identity.content.id.endsWith('-v2') ? 2 : 1 : null,
-      rules: session.identity.rules, players: state.players.map(({ name, civilization }) => ({ name, civilization })),
+      rules: session.identity.rules, players,
     },
     land, objects, settlers, buildings,
     self: { settings, religion, signs, memory: memory && { buildings: memory.buildings, stacks: memory.stacks, signs: memory.signs } },
     stacks,
     jobs,
-    effects: {
-      eyes: (state.eyes ?? []).filter(e => e.player === player && e.until > tick),
-      projectiles: (state.projectiles ?? []).filter(p => vis[p.from] === 1 && vis[p.to] === 1).map(p => ({
-        id: p.id, owner: p.owner, from: p.from, to: p.to, fired: p.fired, arrives: p.arrives, kind: p.kind, target: 0, damage: 0,
-      })),
-    },
+    effects: { eyes, projectiles },
     vehicles: { siege, ships, donkeys },
-    events: state.events.filter(e => e.player === player).slice(-32),
-    results: state.results.filter(r => r.player === player).slice(-32).map(r => {
-      const building = !r.ok && commands.find(c => c.player === player && c.seq === r.seq)?.building
-      return typeof building === 'number' ? { ...r, building } : r
-    }),
-    politics: {
-      diplomacy: Object.fromEntries(Object.entries(state.diplomacy ?? {}).filter(([key]) => involves(key))),
-      diplomacyOffers: Object.fromEntries(Object.entries(state.diplomacyOffers ?? {}).filter(([key]) => involves(key))),
-      mission: mission && {
-        definition: { ...mission.definition, id: mission.definition.id.replace(/^(skirmish-\w+)-\d+$/, '$1-online') },
-        objectives: Object.fromEntries(mission.definition.objectives.filter(o => o.player === player).map(o => [o.id, mission.objectives[o.id]!])),
-        fired: mission.fired.filter(id => mission.definition.triggers.find(t => t.id === id)?.then.some(a => (a.kind === 'victory' || a.kind === 'defeat') && a.player === player)),
-        outcome: { [player]: mission.outcome[player] ?? 'playing' },
-      },
-    },
+    events,
+    results,
+    politics: { diplomacy, diplomacyOffers, mission: seatMission },
   }
 }
