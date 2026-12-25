@@ -1,7 +1,7 @@
 import type { Context } from './context'
-import type { Settler, Ship } from './state'
-import { doorOf, emit, ledger, nextId, objectAt, occupy, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf, transferGoods, vacate } from './context'
-import { area, directionBetween, distance, inside, neighbours, pointOf } from './geometry'
+import type { Building, Settler, Ship } from './state'
+import { doorOf, emit, ledger, nextId, occupy, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf, transferGoods, vacate } from './context'
+import { area, directionBetween, distance, inside } from './geometry'
 import { hostile } from './diplomacy'
 import { availableToLoad, dropCargo, dropToGround, slot } from './logistics'
 import { reachableTiles, route } from './routing'
@@ -12,101 +12,257 @@ const NO_ORDER = -1
 /** How far from the water a cargo ship puts goods ashore. */
 const LANDING_REACH = 3
 
+const DIR_DX = [0, 1, 1, 0, -1, -1] as const
+const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
+
+// Generation-stamped scratch buffers for water A* and openWater BFS.
+let waterBufSize = 0
+let waterGen = 0
+let waterGStamp = new Uint32Array(0)
+let waterClosedStamp = new Uint32Array(0)
+let waterGScore = new Int32Array(0)
+let waterCame = new Int32Array(0)
+let waterHeapCap = 0
+let waterHeapF = new Int32Array(0)
+let waterHeapTile = new Int32Array(0)
+
+let openBufSize = 0
+let openGen = 0
+let openSeenStamp = new Uint32Array(0)
+let openQueue = new Int32Array(0)
+
+function ensureWaterBuf(size: number): number {
+  if (waterBufSize < size) {
+    waterBufSize = size
+    waterGStamp = new Uint32Array(size)
+    waterClosedStamp = new Uint32Array(size)
+    waterGScore = new Int32Array(size)
+    waterCame = new Int32Array(size)
+    waterGen = 0
+  }
+  waterGen++
+  if (waterGen === 0xFFFFFFFF) {
+    waterGStamp.fill(0)
+    waterClosedStamp.fill(0)
+    waterGen = 1
+  }
+  return waterGen
+}
+
+function ensureOpenBuf(size: number): number {
+  if (openBufSize < size) {
+    openBufSize = size
+    openSeenStamp = new Uint32Array(size)
+    openQueue = new Int32Array(size)
+    openGen = 0
+  }
+  openGen++
+  if (openGen === 0xFFFFFFFF) {
+    openSeenStamp.fill(0)
+    openGen = 1
+  }
+  return openGen
+}
+
+function ensureWaterHeap(needed: number): void {
+  if (waterHeapCap >= needed) return
+  const nextCap = Math.max(256, waterHeapCap * 2, needed)
+  const nextF = new Int32Array(nextCap)
+  const nextT = new Int32Array(nextCap)
+  if (waterHeapCap > 0) {
+    nextF.set(waterHeapF)
+    nextT.set(waterHeapTile)
+  }
+  waterHeapF = nextF
+  waterHeapTile = nextT
+  waterHeapCap = nextCap
+}
+
+function hexDist(ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay
+  return (dx >= 0) === (dy >= 0)
+    ? (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy)
+    : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+}
+
 /** Navigable water tile: water terrain with no building or blocking object. */
 export function waterPassable(ctx: Context, tile: number): boolean {
-  return terrainAt(ctx, tile).water && ctx.index.buildingAt[tile] === 0 && !objectAt(ctx, tile)?.blocks
+  const terrain = ctx.terrain[ctx.state.map.terrain[tile]!]!
+  if (!terrain.water || ctx.index.buildingAt[tile] !== 0) return false
+  const obj = ctx.state.map.object[tile]!
+  return obj === 0 || !ctx.objects[obj - 1]!.blocks
 }
 
 /** Nearest navigable water tile within coastal reach of a point, or null if inland. */
 export function coastalWaterNear(ctx: Context, origin: { x: number, y: number }, radius = 12): number | null {
-  const candidates = area(ctx.state.map, origin, radius)
-    .filter(t => waterPassable(ctx, t))
-    .sort((a, b) => distance(pointAt(ctx, a), origin) - distance(pointAt(ctx, b), origin) || a - b)
+  const map = ctx.state.map, { width, height } = map, cx = origin.x, cy = origin.y
+  const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
   const least = ctx.rules.coastalWater
-  if (!least) return candidates[0] ?? null
+  if (!least) {
+    let best = -1, bestDist = 0x7FFFFFFF
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy
+      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+      const row = y * width
+      for (let x = x0; x <= x1; x++) {
+        const t = row + x
+        if (!waterPassable(ctx, t)) continue
+        const d = hexDist(x, y, cx, cy)
+        if (d < bestDist || (d === bestDist && t < best)) { bestDist = d; best = t }
+      }
+    }
+    return best >= 0 ? best : null
+  }
+  const candidates: number[] = []
+  const dists: number[] = []
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy
+    const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+    const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+    const row = y * width
+    for (let x = x0; x <= x1; x++) {
+      const t = row + x
+      if (!waterPassable(ctx, t)) continue
+      candidates.push(t)
+      dists.push(hexDist(x, y, cx, cy))
+    }
+  }
+  if (!candidates.length) return null
+  const order = Array.from({ length: candidates.length }, (_, i) => i)
+    .sort((a, b) => dists[a]! - dists[b]! || candidates[a]! - candidates[b]!)
   // A pond is not a coast: the water must be part of a body of at least the profile's size.
   const known = new Map<number, boolean>()
-  return candidates.find(t => openWater(ctx, t, least, known)) ?? null
+  for (let i = 0; i < order.length; i++) {
+    const t = candidates[order[i]!]!
+    if (openWater(ctx, t, least, known)) return t
+  }
+  return null
 }
 
 /** Whether at least `least` connected water tiles include this one. `known` carries answers between calls of one search. */
 function openWater(ctx: Context, tile: number, least: number, known: Map<number, boolean>): boolean {
   const cached = known.get(tile)
   if (cached !== undefined) return cached
-  const seen = new Set([tile]), queue = [tile]
-  for (let i = 0; i < queue.length && queue.length < least; i++) {
-    for (const next of neighbours(ctx.state.map, queue[i]!)) {
-      if (seen.has(next) || !terrainAt(ctx, next).water) continue
-      seen.add(next); queue.push(next)
-      if (known.get(next)) { for (const t of queue) known.set(t, true); return true }
+  const map = ctx.state.map, { width, height, terrain: terrainLayer } = map
+  const terrainRules = ctx.terrain
+  const gen = ensureOpenBuf(width * height)
+  openSeenStamp[tile] = gen
+  openQueue[0] = tile
+  let qLen = 1
+  for (let i = 0; i < qLen && qLen < least; i++) {
+    const cur = openQueue[i]!
+    const cx = cur % width, cy = (cur - cx) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = cx + DIR_DX[d]!, ny = cy + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (openSeenStamp[next] === gen || !terrainRules[terrainLayer[next]!]!.water) continue
+      openSeenStamp[next] = gen
+      openQueue[qLen++] = next
+      if (known.get(next)) {
+        for (let k = 0; k < qLen; k++) known.set(openQueue[k]!, true)
+        return true
+      }
     }
   }
-  const open = queue.length >= least
-  for (const t of queue) known.set(t, open)
+  const open = qLen >= least
+  for (let k = 0; k < qLen; k++) known.set(openQueue[k]!, open)
   return open
 }
 
 /** Nearest walkable shore tile adjacent to or near a water tile. */
 export function shoreNear(ctx: Context, waterTile: number, radius = 3): number | null {
-  const origin = pointAt(ctx, waterTile)
-  const candidates = area(ctx.state.map, origin, radius)
-    .filter(t => passable(ctx, t) && !terrainAt(ctx, t).water && ctx.index.settlerAt[t] === 0)
-    .sort((a, b) => distance(pointAt(ctx, a), origin) - distance(pointAt(ctx, b), origin) || a - b)
-  return candidates[0] ?? null
+  const map = ctx.state.map, { width, height } = map
+  const cx = waterTile % width, cy = (waterTile - cx) / width
+  const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+  let best = -1, bestDist = 0x7FFFFFFF
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy
+    const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+    const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+    const row = y * width
+    for (let x = x0; x <= x1; x++) {
+      const t = row + x
+      if (!passable(ctx, t) || ctx.terrain[map.terrain[t]!]!.water || ctx.index.settlerAt[t] !== 0) continue
+      const d = hexDist(x, y, cx, cy)
+      if (d < bestDist || (d === bestDist && t < best)) { bestDist = d; best = t }
+    }
+  }
+  return best >= 0 ? best : null
 }
 
 /** Bounded A* over connected navigable water tiles. */
 export function waterRoute(ctx: Context, from: number, goal: number, stopWithin = 0, limit = 15_000): number[] | null {
-  const map = ctx.state.map
-  const goalPoint = pointOf(map, goal)
-  if (distance(pointOf(map, from), goalPoint) <= stopWithin && waterPassable(ctx, from)) return []
+  const map = ctx.state.map, { width, height, terrain: terrainLayer, object: objectLayer } = map
+  const gx = goal % width, gy = (goal - gx) / width
+  const fx = from % width, fy = (from - fx) / width
+  const startDist = hexDist(fx, fy, gx, gy)
+  if (startDist <= stopWithin && waterPassable(ctx, from)) return []
   if (stopWithin === 0 && !waterPassable(ctx, goal)) return null
-  const gScore = new Map<number, number>([[from, 0]])
-  const came = new Map<number, number>()
-  const closed = new Set<number>()
-  const heap: [number, number][] = [[distance(pointOf(map, from), goalPoint), from]]
+  const gen = ensureWaterBuf(width * height)
+  ensureWaterHeap(256)
+  waterGStamp[from] = gen
+  waterGScore[from] = 0
+  let heapLen = 1
+  waterHeapF[0] = startDist
+  waterHeapTile[0] = from
   let expanded = 0
-  const push = (item: [number, number]): void => {
-    heap.push(item)
-    for (let i = heap.length - 1; i > 0;) {
-      const p = (i - 1) >> 1
-      if (heap[p]![0] <= heap[i]![0]) break
-      ;[heap[p], heap[i]] = [heap[i]!, heap[p]!]; i = p
-    }
-  }
-  const pop = (): [number, number] => {
-    const top = heap[0]!, last = heap.pop()!
-    if (heap.length) {
-      heap[0] = last
-      for (let i = 0;;) {
-        const l = i * 2 + 1, r = l + 1
-        let s = i
-        if (l < heap.length && heap[l]![0] < heap[s]![0]) s = l
-        if (r < heap.length && heap[r]![0] < heap[s]![0]) s = r
+  const terrainRules = ctx.terrain, objectRules = ctx.objects, buildingAt = ctx.index.buildingAt
+  while (heapLen > 0 && expanded < limit) {
+    const cur: number = waterHeapTile[0]!
+    heapLen--
+    if (heapLen > 0) {
+      const lastF = waterHeapF[heapLen]!, lastT = waterHeapTile[heapLen]!
+      let i = 0
+      for (;;) {
+        const l = (i << 1) + 1, r = l + 1
+        let s = i, sf = lastF
+        if (l < heapLen && waterHeapF[l]! < sf) { s = l; sf = waterHeapF[l]! }
+        if (r < heapLen && waterHeapF[r]! < sf) { s = r }
         if (s === i) break
-        ;[heap[i], heap[s]] = [heap[s]!, heap[i]!]; i = s
+        waterHeapF[i] = waterHeapF[s]!
+        waterHeapTile[i] = waterHeapTile[s]!
+        i = s
       }
+      waterHeapF[i] = lastF
+      waterHeapTile[i] = lastT
     }
-    return top
-  }
-  while (heap.length && expanded < limit) {
-    const [, cur] = pop()
-    if (closed.has(cur)) continue
-    closed.add(cur); expanded++
-    if (distance(pointOf(map, cur), goalPoint) <= stopWithin) {
+    if (waterClosedStamp[cur] === gen) continue
+    waterClosedStamp[cur] = gen
+    expanded++
+    const cx = cur % width, cy: number = (cur - cx) / width
+    if (hexDist(cx, cy, gx, gy) <= stopWithin) {
       const path: number[] = []
-      for (let t = cur; t !== from; t = came.get(t)!) path.push(t)
+      for (let t = cur; t !== from; t = waterCame[t]!) path.push(t)
       path.reverse()
       return path
     }
-    const baseG = gScore.get(cur)!
-    for (const next of neighbours(map, cur)) {
-      if (closed.has(next) || !waterPassable(ctx, next)) continue
-      const g = baseG + 1
-      if (g < (gScore.get(next) ?? Infinity)) {
-        gScore.set(next, g); came.set(next, cur)
-        push([g + distance(pointOf(map, next), goalPoint), next])
+    const nextG = waterGScore[cur]! + 1
+    for (let d = 0; d < 6; d++) {
+      const nx = cx + DIR_DX[d]!, ny: number = cy + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (waterClosedStamp[next] === gen) continue
+      if (!terrainRules[terrainLayer[next]!]!.water || buildingAt[next] !== 0) continue
+      const obj = objectLayer[next]!
+      if (obj !== 0 && objectRules[obj - 1]!.blocks) continue
+      if (waterGStamp[next] === gen && nextG >= waterGScore[next]!) continue
+      waterGStamp[next] = gen
+      waterGScore[next] = nextG
+      waterCame[next] = cur
+      const f = nextG + hexDist(nx, ny, gx, gy)
+      if (heapLen >= waterHeapCap) ensureWaterHeap(heapLen + 1)
+      let i = heapLen++
+      while (i > 0) {
+        const p = (i - 1) >> 1
+        if (waterHeapF[p]! <= f) break
+        waterHeapF[i] = waterHeapF[p]!
+        waterHeapTile[i] = waterHeapTile[p]!
+        i = p
       }
+      waterHeapF[i] = f
+      waterHeapTile[i] = next
     }
   }
   return null
@@ -380,17 +536,25 @@ export function launchShip(ctx: Context, owner: number, kind: Ship['kind'], tile
 }
 
 function tickShipyards(ctx: Context): void {
-  for (const b of [...ctx.state.buildings.values()].sort((a, c) => a.id - c.id)) {
-    const yard = ruleOf(ctx, b).shipyard
-    if (!yard || b.phase !== 'active' || b.suspended || !b.shipQueue?.length) continue
-    const nextKind = b.shipQueue[0]!
+  let yards: Building[] | null = null
+  for (const b of ctx.state.buildings.values()) {
+    if (b.phase !== 'active' || b.suspended || !b.shipQueue?.length || !ruleOf(ctx, b).shipyard) continue
+    if (!yards) yards = [b]
+    else yards.push(b)
+  }
+  if (!yards) return
+  if (yards.length > 1) yards.sort((a, c) => a.id - c.id)
+  for (const b of yards) {
+    const yard = ruleOf(ctx, b).shipyard!
+    const queue = b.shipQueue!
+    const nextKind = queue[0]!
     if (b.cycle > 0) {
       if (--b.cycle === 0) {
         const launch = coastalWaterNear(ctx, b, ruleOf(ctx, b).coast ?? 8)
         if (launch === null) { b.cycle = 20; b.shortage = 'no-water'; continue }
         const ship = launchShip(ctx, b.owner, nextKind, launch, yard.health)
-        b.shipQueue.shift()
-        if (!b.shipQueue.length) delete b.shipQueue
+        queue.shift()
+        if (!queue.length) delete b.shipQueue
         b.shortage = null
         emit(ctx, { player: b.owner, type: 'ship-built', text: `A ${nextKind} was launched from the shipyard`, tile: launch, entity: ship.id })
       }
