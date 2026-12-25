@@ -62,6 +62,7 @@ export class Rooms {
   private rooms = new Map<string, Room>()
   private timers = new Map<string, ReturnType<typeof setInterval>>()
   private pauses = new Map<string, ReturnType<typeof setTimeout>>()
+  private ticking = new Set<string>()
   private reaper: ReturnType<typeof setInterval> | null = null
 
   private conversations = new WeakMap<Room, Chat>()
@@ -224,6 +225,11 @@ export class Rooms {
     this.rooms.set(room.code, room)
     this.watch()
     if (room.status === 'running') this.startClock(room)
+    else if (room.status === 'paused' && !this.pauses.has(room.code)) {
+      const limit = setTimeout(() => this.expirePause(room.code), PAUSE_LIMIT_MS)
+      ;(limit as { unref?: () => void }).unref?.()
+      this.pauses.set(room.code, limit)
+    }
     this.publish(room.code, 'resumed', room.describe())
     return room
   }
@@ -241,6 +247,8 @@ export class Rooms {
 
   /** One turn of one match, published to its channel. A failing simulation ends the match instead of the process. */
   tick(room: Room): Turn | null {
+    if (this.ticking.has(room.code)) return null
+    this.ticking.add(room.code)
     try {
       const turn = room.step()
       for (const seat of room.seats)
@@ -254,6 +262,9 @@ export class Rooms {
       this.publish(room.code, 'error', { message: error instanceof Error ? error.message : 'The match stopped.' })
       this.finish(room)
       return null
+    }
+    finally {
+      this.ticking.delete(room.code)
     }
   }
 

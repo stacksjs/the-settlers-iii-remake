@@ -38,8 +38,8 @@ const cookie = (name: string): string | null => {
 
 /** Every state-changing request carries the CSRF token the server issued; a first visit fetches one. */
 let csrfRequest: Promise<void> | null = null
-async function csrf(): Promise<string> {
-  let token = cookie('X-CSRF-Token')
+async function csrf(forceRefresh = false): Promise<string> {
+  let token = forceRefresh ? null : cookie('X-CSRF-Token')
   if (!token) {
     csrfRequest ??= fetch('/login', { credentials: 'same-origin' }).then(() => {}, () => {}).finally(() => { csrfRequest = null })
     await csrfRequest
@@ -50,9 +50,20 @@ async function csrf(): Promise<string> {
 }
 
 async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (method !== 'GET') { headers['Content-Type'] = 'application/json'; headers['X-CSRF-Token'] = await csrf() }
-  const response = await fetch(`${BASE}${path}`, { method, credentials: 'same-origin', headers, keepalive, body: body === undefined ? undefined : JSON.stringify(body) })
+  const payload = body === undefined ? undefined : JSON.stringify(body)
+  const send = async (forceCsrf: boolean): Promise<Response> => {
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (method !== 'GET') {
+      headers['Content-Type'] = 'application/json'
+      headers['X-CSRF-Token'] = keepalive && !forceCsrf
+        ? (cookie('X-CSRF-Token') ?? await csrf())
+        : await csrf(forceCsrf)
+    }
+    return fetch(`${BASE}${path}`, { method, credentials: 'same-origin', headers, keepalive, body: payload })
+  }
+  let response = await send(false)
+  // A rotated or expired CSRF token during a long match refreshes once transparently.
+  if (response.status === 419 && method !== 'GET' && !keepalive) response = await send(true)
   const text = await response.text()
   let data: unknown = null
   try { data = text ? JSON.parse(text) : null } catch { /* not JSON */ }
@@ -142,6 +153,8 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
   const id = encodeURIComponent(code)
   let stream: { close: () => void } | null = null
   let closed = false
+  // Serialize player orders so rapid clicks always reach the server in FIFO order.
+  let orderQueue: Promise<unknown> = Promise.resolve()
   const snapshot = (): Promise<Snapshot> => call('GET', `/${id}/snapshot`)
   return {
     player,
@@ -186,7 +199,14 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
       const world = await snapshot()
       return { envelope: world.envelope, turn: world.turn }
     },
-    async order(type, fields) { await call('POST', `/${id}/orders`, { type, fields }) },
+    order(type, fields) {
+      const next = orderQueue.then(() => {
+        if (closed) throw new Error('Match connection closed.')
+        return call('POST', `/${id}/orders`, { type, fields })
+      })
+      orderQueue = next.then(() => {}, () => {})
+      return next.then(() => {})
+    },
     // Sent as the page is hidden or closed, so the request must outlive the page.
     async away() { await call('POST', `/${id}/disconnect`, undefined, true) },
     async back(lastSeenTurn) {
