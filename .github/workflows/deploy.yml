@@ -1,7 +1,18 @@
 name: Deploy
 
-# Configure the host and environment secrets before manually deploying.
+# Push to deploy.
+#
+# Gated on CI rather than firing on the push itself: `buddy deploy` activates a
+# release atomically, so the failure mode of deploying an untested commit is a
+# live site running it, not a red check somebody notices later.
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+  # Ship a specific commit without pushing, and reach environments that no
+  # branch maps to.
   workflow_dispatch:
     inputs:
       environment:
@@ -17,17 +28,61 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Is the commit CI passed still the tip of main?
+  #
+  # Deploys queue one at a time, and each checks out the commit its CI run
+  # was for. CI runs are not ordered: when two pushes land close together the
+  # older one can finish CI last, and its deploy then replaces the newer
+  # release with both deploys green. Checked here, when the deploy's turn
+  # comes: if main has moved on, the newer commit's own CI run deploys it.
+  current:
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      latest: ${{ steps.tip.outputs.latest }}
+    steps:
+      - id: tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          tip=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
+          if [ "$tip" = "$SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping ${SHA:0:8}: main is at ${tip:0:8}, whose CI run deploys it."
+          fi
+
   deploy:
+    needs: current
+    # `workflow_run` fires for failed runs too — that is the point of the
+    # gate, so check the conclusion.
+    #
+    # And check what CI ran on. CI also runs for pull requests, and
+    # `branches: [main]` matches the head branch name, so a fork's PR from a
+    # branch called `main` that passed CI would deploy the fork's commit with
+    # the production secrets. Only a push to this repository ships.
+    #
+    # `always()` because `current` is skipped for a manual dispatch, which
+    # ships whatever it was pointed at.
+    if: >-
+      always() && (
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      needs.current.outputs.latest == 'true'))
     runs-on: ubuntu-latest
     # Attach a GitHub Environment to get required reviewers and to scope these
     # secrets to it.
     environment: ${{ github.event.inputs.environment || 'production' }}
 
     steps:
-      # A fresh app has nowhere to deploy to, and a red X on day one is worse
-      # than no deploy, so every step below is gated on the two secrets that
-      # cannot be defaulted. Without them this finishes green with a notice
-      # saying exactly what to add.
+      # This app is live, so a deploy with no credentials has to fail rather
+      # than finish green.
       #
       # Checked here rather than in `if:` on the job, because a job-level
       # condition cannot read `secrets`.
@@ -41,15 +96,16 @@ jobs:
             echo 'configured=true' >> "$GITHUB_OUTPUT"
           else
             echo 'configured=false' >> "$GITHUB_OUTPUT"
-            echo '::notice::Deployment is not configured, so this run did nothing. Add DEPLOY_SSH_KEY (a private key the target server trusts) and DOTENV_PRIVATE_KEY_PRODUCTION (from .env.keys) then run this manual workflow to deploy.'
+            echo '::error::Deployment is not configured, so nothing was deployed. Add DEPLOY_SSH_KEY (a private key the target server trusts) and DOTENV_PRIVATE_KEY_PRODUCTION (from .env.keys) to deploy on every green push to main.'
+            exit 1
           fi
 
       - name: Checkout
         if: steps.check.outputs.configured == 'true'
         uses: actions/checkout@v6
         with:
-          # Deploy the ref selected when this manual workflow was started.
-          ref: ${{ github.ref }}
+          # The exact commit CI approved, or the ref a manual run was started on.
+          ref: ${{ github.event.workflow_run.head_sha || github.ref }}
 
       - name: Setup Bun
         if: steps.check.outputs.configured == 'true'
