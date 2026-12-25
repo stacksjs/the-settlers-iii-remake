@@ -1,4 +1,5 @@
 import type { Context } from './context'
+import type { BuildingRule, RulesProfile } from './rules'
 import type { Building, Settler, Ship, Stack } from './state'
 import { doorOf, emit, ledger, nextId, occupy, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf, transferGoods, vacate } from './context'
 import { area, directionBetween, distance, inside } from './geometry'
@@ -301,9 +302,23 @@ export function orderMoveShip(ctx: Context, player: number, value: Record<string
   return null
 }
 
+const shipyardRuleCache = new WeakMap<RulesProfile, BuildingRule['shipyard'] | null>()
+function shipyardRuleOf(rules: RulesProfile): BuildingRule['shipyard'] {
+  let cached = shipyardRuleCache.get(rules)
+  if (cached === undefined) {
+    cached = rules.buildings.find(b => b.shipyard)?.shipyard ?? null
+    shipyardRuleCache.set(rules, cached)
+  }
+  return cached ?? undefined
+}
+
 export function boardingParty(ctx: Context, ship: Ship): Settler[] {
   if (!ctx.rules.ferryCrews || ship.kind !== 'ferry') return []
-  return [...ctx.state.settlers.values()].filter(s => s.owner === ship.owner && s.program?.kind === 'boarding' && s.program.ref === ship.id)
+  const party: Settler[] = []
+  for (const s of ctx.state.settlers.values()) {
+    if (s.owner === ship.owner && s.program?.kind === 'boarding' && s.program.ref === ship.id) party.push(s)
+  }
+  return party
 }
 
 function releaseBoardingParty(ctx: Context, ship: Ship): number {
@@ -318,7 +333,7 @@ export function orderCarrier(ctx: Context, player: number, value: Record<string,
   if (!ship) return 'Choose one of your ferries.'
   if (cancel) return releaseBoardingParty(ctx, ship) ? null : 'No carriers are walking to this ferry.'
   if (ship.next >= 0 || ship.path.length) return 'Wait for the ferry to stop before boarding.'
-  const capacity = ctx.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
+  const capacity = shipyardRuleOf(ctx.rules)?.ferryCapacity ?? 15
   if (ship.passengers.length + boardingParty(ctx, ship).length >= capacity) return 'All seats are taken.'
   if (!area(ctx.state.map, ship, 6).some(tile => ctx.state.map.owner[tile] === player && passable(ctx, tile))) return 'Bring the ferry closer to your shore.'
   const available = [...ctx.state.settlers.values()].filter(s => s.owner === player && s.profession === 'carrier'
@@ -561,10 +576,15 @@ function tickShipyards(ctx: Context): void {
       continue
     }
     const need = nextKind === 'ferry' ? yard.ferryInputs : yard.cargoInputs
-    const ready = Object.entries(need).every(([g, n]) => slot(ctx, b, 'input', g, ruleOf(ctx, b).inputs[g]!).amount >= n)
+    const inputs = ruleOf(ctx, b).inputs
+    let ready = true
+    for (const g in need) {
+      if (slot(ctx, b, 'input', g, inputs[g]!).amount < need[g]!) { ready = false; break }
+    }
     if (!ready) { b.shortage = 'inputs'; continue }
-    for (const [g, n] of Object.entries(need)) {
-      slot(ctx, b, 'input', g, ruleOf(ctx, b).inputs[g]!).amount -= n
+    for (const g in need) {
+      const n = need[g]!
+      slot(ctx, b, 'input', g, inputs[g]!).amount -= n
       record(ctx, b.owner, 'consumed', g, n)
     }
     b.cycle = yard.buildWork
@@ -728,10 +748,12 @@ export function tickNaval(ctx: Context): void {
   tickShipyards(ctx)
   const list = ctx.state.ships
   if (!list?.length) return
-  const yard = ctx.rules.buildings.find(b => b.shipyard)?.shipyard
+  const yard = shipyardRuleOf(ctx.rules)
   const stepTicks = yard?.stepTicks ?? 10
   const capacity = yard?.cargoCapacity ?? 8
-  for (const ship of [...list].sort((a, c) => a.id - c.id)) {
+  const ordered = list.length > 1 ? [...list].sort((a, c) => a.id - c.id) : list
+  for (let i = 0; i < ordered.length; i++) {
+    const ship = ordered[i]!
     moveShip(ctx, ship, stepTicks)
     if (ship.next >= 0) continue
     if (ship.kind === 'cargo' && ship.route) { handleCargoRoute(ctx, ship, capacity); continue }

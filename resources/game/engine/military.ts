@@ -1,5 +1,5 @@
 import type { Context } from './context'
-import type { SoldierRule } from './rules'
+import type { RulesProfile, SoldierRule } from './rules'
 import type { Building, Donkey, Job, Projectile, Settler, Ship, SiegeEngine } from './state'
 import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, transferGoods, vacate } from './context'
 import type { Direction, Point } from './geometry'
@@ -27,8 +27,34 @@ export const soldierRule = (ctx: Context, s: Settler): SoldierRule | undefined =
 const military = (ctx: Context) => ctx.rules.military!
 const ranged = (ctx: Context, s: Settler): boolean => !!soldierRule(ctx, s)?.ranged
 
+const recruitsCache = new WeakMap<RulesProfile, { profession: string, weapon: string }[]>()
+const combatSpellPercentCache = new WeakMap<RulesProfile, Map<string, number>>()
+
+function combatSpellPercent(rules: RulesProfile, id: string, fallback: number): number {
+  let map = combatSpellPercentCache.get(rules)
+  if (!map) {
+    map = new Map()
+    const list = rules.religion?.interventions
+    if (list) {
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i]!
+        if (item.percent !== undefined && !map.has(item.id)) map.set(item.id, item.percent)
+      }
+    }
+    combatSpellPercentCache.set(rules, map)
+  }
+  return map.get(id) ?? fallback
+}
+
 /** Professions recruited at a barracks, with the weapon each takes. */
-export const recruits = (ctx: Context): { profession: string, weapon: string }[] => ctx.rules.professions.filter(p => p.soldier).map(p => ({ profession: p.id, weapon: p.soldier!.weapon }))
+export const recruits = (ctx: Context): { profession: string, weapon: string }[] => {
+  let list = recruitsCache.get(ctx.rules)
+  if (!list) {
+    list = ctx.rules.professions.filter(p => p.soldier).map(p => ({ profession: p.id, weapon: p.soldier!.weapon }))
+    recruitsCache.set(ctx.rules, list)
+  }
+  return list
+}
 
 /** Makes a settler a soldier of a rank. The weapon is equipment from now on, outside goods accounting. */
 export function arm(ctx: Context, s: Settler, profession: string, rank: number): void {
@@ -90,7 +116,7 @@ function enlist(ctx: Context): void {
 effects.set('enlist', (ctx, s, args) => {
   const job = ctx.state.jobs.get(Number(args.job))
   if (!job || job.kind !== 'equip' || !job.picked || s.cargo !== job.tool) return false
-  const player = ctx.state.players.find(p => p.id === s.owner)!
+  const player = ctx.state.players[s.owner - 1]!
   // The rank is fixed at recruitment and never raised afterwards. With religion it comes from promotions bought with manna.
   const level = ctx.rules.religion ? 1 + (player.religion?.levels[job.profession] ?? 0) : player.settings.rank ?? 1
   const rank = Math.max(1, Math.min(military(ctx).ranks, level))
@@ -110,13 +136,22 @@ finishers.set('enlist', (ctx, s, program, ok, reason) => {
   // An interrupted recruitment returns to the queue, so a manual order is never silently lost.
   const step = program.steps.find(op => op.op === 'do' && op.effect === 'enlist')
   const profession = step?.op === 'do' ? String(step.args?.profession ?? '') : ''
-  const orders = ctx.state.players.find(p => p.id === s.owner)?.settings.recruit
+  const orders = ctx.state.players[s.owner - 1]?.settings.recruit
   if (orders && !orders.automatic && ctx.profession.get(profession)?.soldier) orders.queue[profession] = Math.min(1000, (orders.queue[profession] ?? 0) + 1)
 })
 
-const garrisonOf = (ctx: Context, b: Building): Settler[] => [...ctx.state.settlers.values()].filter(s => s.soldier?.garrison === b.id && s.inside === b.id).sort((a, c) => a.id - c.id)
+const garrisonOf = (ctx: Context, b: Building): Settler[] => {
+  const list: Settler[] = []
+  for (const s of ctx.state.settlers.values()) if (s.soldier?.garrison === b.id && s.inside === b.id) list.push(s)
+  if (list.length > 1) list.sort((a, c) => a.id - c.id)
+  return list
+}
 /** Soldiers assigned to a building, inside or on their way. */
-const assigned = (ctx: Context, b: Building): Settler[] => [...ctx.state.settlers.values()].filter(s => s.soldier?.garrison === b.id)
+const assigned = (ctx: Context, b: Building): Settler[] => {
+  const list: Settler[] = []
+  for (const s of ctx.state.settlers.values()) if (s.soldier?.garrison === b.id) list.push(s)
+  return list
+}
 
 function sendGuard(ctx: Context, soldier: Settler, fort: Building): void {
   soldier.soldier!.garrison = fort.id
@@ -511,14 +546,21 @@ function blow(ctx: Context, attacker: Settler, from: number, target: Point): num
   attacker.dir = facing(pointAt(ctx, from), target)
   // Damage is the rank's strength scaled by the player's fighting strength where the soldier stands, at least one point.
   // Festering Fear halves the blows of an enemy fighting on the caster's land; Horus strengthens soldiers; Ch'ih-Yu motivates swordsmen.
-  const interventions = ctx.rules.religion?.interventions
-  const fear = attacker.effects?.find(e => e.kind === 'fear' && e.until > ctx.state.tick && ctx.state.map.owner[from] === e.caster)
-  const morale = attacker.effects?.find(e => e.kind === 'morale' && e.until > ctx.state.tick)
-  const motivate = attacker.effects?.find(e => e.kind === 'motivate' && e.until > ctx.state.tick)
+  let fear = false, morale = false, motivate = false
+  if (attacker.effects?.length) {
+    const tick = ctx.state.tick, landOwner = ctx.state.map.owner[from]
+    for (let i = 0; i < attacker.effects.length; i++) {
+      const e = attacker.effects[i]!
+      if (e.until <= tick) continue
+      if (e.kind === 'fear' && landOwner === e.caster) fear = true
+      else if (e.kind === 'morale') morale = true
+      else if (e.kind === 'motivate') motivate = true
+    }
+  }
   let percent = 100
-  if (fear) percent = Math.round(percent * (interventions?.find(i => i.id === 'festering-fear')?.percent ?? 50) / 100)
-  if (morale) percent = Math.round(percent * (interventions?.find(i => i.id === 'strengthen-soldiers')?.percent ?? 200) / 100)
-  if (motivate) percent = Math.round(percent * (interventions?.find(i => i.id === 'motivate-swordsmen')?.percent ?? 133) / 100)
+  if (fear) percent = Math.round(percent * combatSpellPercent(ctx.rules, 'festering-fear', 50) / 100)
+  if (morale) percent = Math.round(percent * combatSpellPercent(ctx.rules, 'strengthen-soldiers', 200) / 100)
+  if (motivate) percent = Math.round(percent * combatSpellPercent(ctx.rules, 'motivate-swordsmen', 133) / 100)
   const damage = Math.max(1, Math.round(rule.strength[attacker.soldier!.rank - 1]! * strength(ctx, attacker.owner, tileOf(ctx, attacker)) * percent / 100000))
   attacker.soldier!.cooldown = motivate ? Math.max(1, Math.floor(rule.attackTicks / 2)) : rule.attackTicks
   return damage
@@ -527,8 +569,15 @@ function blow(ctx: Context, attacker: Settler, from: number, target: Point): num
 function hurt(ctx: Context, target: Settler, damage: number): void {
   const life = target.soldier ?? target.thief
   if (!life || !ctx.state.settlers.has(target.id)) return
-  const shield = target.effects?.find(e => e.kind === 'shield' && e.until > ctx.state.tick)
-  const applied = shield ? Math.max(1, Math.round(damage * (ctx.rules.religion?.interventions?.find(i => i.id === 'chih-yus-shield')?.percent ?? 66) / 100)) : damage
+  let shield = false
+  if (target.effects?.length) {
+    const tick = ctx.state.tick
+    for (let i = 0; i < target.effects.length; i++) {
+      const e = target.effects[i]!
+      if (e.kind === 'shield' && e.until > tick) { shield = true; break }
+    }
+  }
+  const applied = shield ? Math.max(1, Math.round(damage * combatSpellPercent(ctx.rules, 'chih-yus-shield', 66) / 100)) : damage
   life.health = Math.max(0, life.health - applied)
   if (life.health > 0) return
   // A fallen soldier leaves the world with the weapon, which was equipment rather than goods.
@@ -582,11 +631,31 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
     if (target && ((reach >= rule.range[0] && reach <= rule.range[1]) || s.program?.kind !== 'chase')) { s.path = []; s.program = { kind: 'chase', ref: target.id, steps: [{ op: 'go', tile: s.next }], pc: 0 } }
     // Going after a vehicle, he stops on the tile being entered once it is in reach from there.
     if (!target && s.program?.kind === 'chase' && !disarmed) {
-      const ref = s.program.ref, quarry = [...(ctx.state.siege ?? []), ...(ctx.state.donkeys ?? [])].find(v => v.id === ref)
+      const ref = s.program.ref
+      let quarry: Point | undefined
+      const siege = ctx.state.siege
+      if (siege) {
+        for (let i = 0; i < siege.length; i++) if (siege[i]!.id === ref) { quarry = siege[i]!; break }
+      }
+      if (!quarry && ctx.state.donkeys) {
+        const donkeys = ctx.state.donkeys
+        for (let i = 0; i < donkeys.length; i++) if (donkeys[i]!.id === ref) { quarry = donkeys[i]!; break }
+      }
       const d = quarry ? distance(pointAt(ctx, s.next), quarry) : -1
       if (quarry && d >= rule.range[0] && d <= rule.range[1]) { s.path = []; s.program = { kind: 'chase', ref, steps: [{ op: 'go', tile: s.next }], pc: 0 } }
     }
     return
+  }
+  const farthestStep = (fromTile: number, threat: Point): number | undefined => {
+    const around = neighbours(ctx.state.map, fromTile)
+    let bestTile: number | undefined, bestDist = -1
+    for (let i = 0; i < around.length; i++) {
+      const t = around[i]!
+      if (!passable(ctx, t)) continue
+      const td = distance(pointAt(ctx, t), threat)
+      if (td > bestDist || (td === bestDist && t < bestTile!)) { bestDist = td; bestTile = t }
+    }
+    return bestTile
   }
   if (target) {
     const d = distance(s, target)
@@ -599,7 +668,7 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
     }
     if (d < rule.range[0]) {
       // Too close to shoot: step away from the enemy.
-      const away = neighbours(ctx.state.map, tileOf(ctx, s)).filter(t => passable(ctx, t)).sort((a, b) => distance(pointAt(ctx, b), target) - distance(pointAt(ctx, a), target) || a - b)[0]
+      const away = farthestStep(tileOf(ctx, s), target)
       if (away !== undefined && distance(pointAt(ctx, away), target) > d) start(ctx, s, 'chase', target.id, [{ op: 'go', tile: away }])
       return
     }
@@ -620,7 +689,7 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
   if (quarry) {
     const d = distance(s, quarry.it)
     if (d < rule.range[0]) {
-      const away = neighbours(ctx.state.map, tileOf(ctx, s)).filter(t => passable(ctx, t)).sort((a, b) => distance(pointAt(ctx, b), quarry.it) - distance(pointAt(ctx, a), quarry.it) || a - b)[0]
+      const away = farthestStep(tileOf(ctx, s), quarry.it)
       if (away !== undefined && distance(pointAt(ctx, away), quarry.it) > d) start(ctx, s, 'chase', quarry.it.id, [{ op: 'go', tile: away }])
     }
     else if (s.program?.kind !== 'chase' || s.program.ref !== quarry.it.id) start(ctx, s, 'chase', quarry.it.id, [{ op: 'go', tile: tileOf(ctx, quarry.it), adjacent: true }])
@@ -638,7 +707,7 @@ const attackable = (ctx: Context, b: Building | undefined, owner: number): b is 
 export function visibleAttackTarget(ctx: Context, player: number, id: number): Building | undefined {
   const b = ctx.state.buildings.get(id)
   if (!attackable(ctx, b, player)) return
-  const seen = ctx.state.players.find(p => p.id === player)?.visible
+  const seen = ctx.state.players[player - 1]?.visible
   if (seen && ruleOf(ctx, b).footprint.some(([dx, dy]) => seen[tileOf(ctx, { x: b.x + dx, y: b.y + dy })] === 1)) return b
 }
 

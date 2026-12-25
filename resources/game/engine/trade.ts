@@ -35,7 +35,7 @@ export function orderTradeRoute(ctx: Context, player: number, value: Record<stri
   if (value.targetBuilding !== undefined) {
     const dest = ctx.state.buildings.get(value.targetBuilding as number)
     if (!dest || dest.phase !== 'active' || !ruleOf(ctx, dest).marketplace || dest.id === b.id) return 'Choose another active marketplace.'
-    const destPlayer = ctx.state.players.find(p => p.id === dest.owner)!
+    const destPlayer = ctx.state.players[dest.owner - 1]!
     if (dest.owner !== player && destPlayer.controller !== 'human') return 'Trading with a computer opponent is not possible.'
     if (dest.owner !== player && hostile(ctx.state, player, dest.owner)) return 'You are at war with that player.'
     target = doorOf(ctx, dest)
@@ -186,10 +186,15 @@ function tickDonkeyFarms(ctx: Context): void {
       }
       continue
     }
-    const ready = Object.entries(breed.inputs).every(([g, n]) => slot(ctx, b, 'input', g, ruleOf(ctx, b).inputs[g]!).amount >= n)
+    const inputs = ruleOf(ctx, b).inputs
+    let ready = true
+    for (const g in breed.inputs) {
+      if (slot(ctx, b, 'input', g, inputs[g]!).amount < breed.inputs[g]!) { ready = false; break }
+    }
     if (!ready) { b.shortage = 'inputs'; continue }
-    for (const [g, n] of Object.entries(breed.inputs)) {
-      slot(ctx, b, 'input', g, ruleOf(ctx, b).inputs[g]!).amount -= n
+    for (const g in breed.inputs) {
+      const n = breed.inputs[g]!
+      slot(ctx, b, 'input', g, inputs[g]!).amount -= n
       record(ctx, b.owner, 'consumed', g, n)
     }
     b.cycle = breed.work

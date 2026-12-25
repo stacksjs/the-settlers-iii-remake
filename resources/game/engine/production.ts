@@ -1,5 +1,5 @@
 import type { Context } from './context'
-import type { Goods, Workflow } from './rules'
+import type { Goods, RulesProfile, Workflow } from './rules'
 import type { Building, Settler, Stack } from './state'
 import { changed, doorOf, emit, footprint, objectAt, passable, pointAt, record, room, ruleOf, terrainAt } from './context'
 import { holdsResource, suppliesWater, terrainIs } from './landscapes'
@@ -30,12 +30,22 @@ function produce(ctx: Context, b: Building, goods: Goods): void {
   for (const g in goods) { const n = goods[g]!; output(ctx, b, g).amount += n; record(ctx, b.owner, 'produced', g, n) }
 }
 
+const growthPercentCache = new WeakMap<RulesProfile, number>()
+function growthPercentOf(rules: RulesProfile): number {
+  let pct = growthPercentCache.get(rules)
+  if (pct === undefined) {
+    pct = rules.religion?.interventions?.find(i => i.id === 'gorgeous-growth')?.percent ?? 100
+    growthPercentCache.set(rules, pct)
+  }
+  return pct
+}
+
 /**
  * Chooses the next crafted good: urgent orders first, then a weighted rotation, skipping full doorsteps.
  * Nothing is consumed until commit() runs, so waiting for inputs never loses an order or a turn.
  */
 function craftChoice(ctx: Context, b: Building, choices: string[]): { good: string, commit: () => void } | null {
-  const player = ctx.state.players.find(p => p.id === b.owner)!
+  const player = ctx.state.players[b.owner - 1]!
   const urgent = player.settings.urgentTools.findIndex(t => choices.includes(t) && room(output(ctx, b, t)) > 0)
   if (urgent >= 0) return { good: player.settings.urgentTools[urgent]!, commit: () => { player.settings.urgentTools.splice(urgent, 1) } }
   const rotation = choices.flatMap(c => Array.from({ length: Math.max(0, Math.min(10, player.settings.toolWeights[c] ?? 1)) }, () => c))
@@ -55,14 +65,32 @@ function craftChoice(ctx: Context, b: Building, choices: string[]): { good: stri
 }
 
 function within(ctx: Context, b: Building, radius: number): number[] {
-  const map = ctx.state.map, width = map.width, wx = b.workArea.x, wy = b.workArea.y
-  const tiles = area(map, b.workArea, radius)
-  const dist = (tile: number): number => {
-    const x = tile % width, y = (tile - x) / width
-    const dx = wx - x, dy = wy - y
-    return (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+  const map = ctx.state.map, { width, height } = map, wx = b.workArea.x, wy = b.workArea.y
+  // Row-major scan naturally visits tiles in ascending tile index order, so
+  // bucketing by integer hex distance produces the exact (dist, tile) order in O(N).
+  const buckets: number[][] = Array.from({ length: radius + 1 }, () => [])
+  const y0 = Math.max(0, wy - radius), y1 = Math.min(height - 1, wy + radius)
+  let count = 0
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - wy
+    const x0 = Math.max(0, wx + (dy >= 0 ? dy - radius : -radius))
+    const x1 = Math.min(width - 1, wx + (dy >= 0 ? radius : radius + dy))
+    const row = y * width
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - wx
+      const adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy
+      const d = (dx >= 0) === (dy >= 0) ? (adx > ady ? adx : ady) : adx + ady
+      buckets[d]!.push(row + x)
+      count++
+    }
   }
-  return tiles.sort((a, c) => dist(a) - dist(c) || a - c)
+  const out = new Array<number>(count)
+  let pos = 0
+  for (let d = 0; d <= radius; d++) {
+    const bucket = buckets[d]!
+    for (let i = 0; i < bucket.length; i++) out[pos++] = bucket[i]!
+  }
+  return out
 }
 
 function reachable(ctx: Context, s: Settler, from: number, tile: number, adjacent: boolean): boolean {
@@ -218,7 +246,7 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
       mapResAmt[deposit] = mapResAmt[deposit]! - 1
       if (mapResAmt[deposit] === 0) mapRes[deposit] = 0
       // The owner watched their own mine dig the last of it: their sign on that tile no longer promises ore.
-      const miner = ctx.rules.spentSigns === 'cleared-by-own-mine' ? ctx.state.players.find(p => p.id === b.owner) : undefined
+      const miner = ctx.rules.spentSigns === 'cleared-by-own-mine' ? ctx.state.players[b.owner - 1] : undefined
       if (miner && mapResAmt[deposit] === 0) for (const sign of miner.signs) if (sign.tile === deposit) sign.amount = 0
       changed(ctx, deposit)
       // The ore is now in the worker's hands inside the mine until the cycle ends.
@@ -310,7 +338,7 @@ effects.set('plant', (ctx, s, args) => {
   map.object[tile] = id; map.objectAmount[tile] = rule.amount; map.objectSince[tile] = ctx.state.tick
   changed(ctx, tile)
   // Gorgeous Growth shortens what its planter sows while it lasts.
-  const growth = s.effects?.some(e => e.kind === 'growth' && e.until > ctx.state.tick) ? ctx.rules.religion?.interventions?.find(i => i.id === 'gorgeous-growth')?.percent ?? 100 : 100
+  const growth = s.effects?.some(e => e.kind === 'growth' && e.until > ctx.state.tick) ? growthPercentOf(ctx.rules) : 100
   if (rule.grows) scheduleGrowth(ctx, tile, Math.max(1, Math.floor(rule.grows.ticks * growth / 100)))
   if (rule.blocks) ctx.state.navigation++
   return true

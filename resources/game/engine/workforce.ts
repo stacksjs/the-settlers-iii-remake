@@ -95,7 +95,7 @@ export function assignedProfession(ctx: Context, s: Settler): string {
 }
 
 export function carrierReserve(ctx: Context, owner: number, people?: readonly Settler[]) {
-  const player = ctx.state.players.find(p => p.id === owner)!
+  const player = ctx.state.players[owner - 1]!
   let total = 0, remaining = 0
   if (people) {
     total = people.length
@@ -149,7 +149,7 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
   const skilled = people.filter(s => s.profession === profession && freeForWork(s)).sort(byDistance).find(s => !routing || reachesWork(s))
   if (skilled) { assign(b, skilled, profession); start(ctx, skilled, kind, b.id, steps(skilled)); return null }
   if (routing && (profession === 'builder' || profession === 'digger')) {
-    const player = ctx.state.players.find(p => p.id === owner)!
+    const player = ctx.state.players[owner - 1]!
     const limit = profession === 'builder' ? player.settings.builderLimit : player.settings.diggerLimit
     let assignedCount = 0
     for (let i = 0; i < people.length; i++) if (assignedProfession(ctx, people[i]!) === profession) assignedCount++
@@ -218,17 +218,41 @@ finishers.set('commute', (ctx, s, _program, ok, reason) => {
 
 /** Work spots around a site: free passable tiles bordering the footprint, in stable order. */
 export function workSpots(ctx: Context, b: Building): number[] {
-  const rule = ruleOf(ctx, b)
-  const defined = rule.builders.map(at => offsetTile(ctx, b, at)).filter(t => passable(ctx, t) && ctx.state.map.owner[t] === b.owner)
+  const rule = ruleOf(ctx, b), owners = ctx.state.map.owner
+  const defined: number[] = []
+  for (let i = 0; i < rule.builders.length; i++) {
+    const t = offsetTile(ctx, b, rule.builders[i]!)
+    if (passable(ctx, t) && owners[t] === b.owner) defined.push(t)
+  }
   if (defined.length) return defined
-  const tiles = new Set(footprint(rule, b).map(p => tileOf(ctx, p))), spots = new Set<number>()
-  for (const t of tiles) for (const n of neighbours(ctx.state.map, t)) if (!tiles.has(n) && passable(ctx, n) && ctx.state.map.owner[n] === b.owner) spots.add(n)
+  const fp = footprint(rule, b)
+  const tiles = new Set<number>()
+  for (let i = 0; i < fp.length; i++) tiles.add(tileOf(ctx, fp[i]!))
+  const spots = new Set<number>()
+  for (const t of tiles) {
+    const around = neighbours(ctx.state.map, t)
+    for (let i = 0; i < around.length; i++) {
+      const n = around[i]!
+      if (!tiles.has(n) && passable(ctx, n) && owners[n] === b.owner) spots.add(n)
+    }
+  }
   return [...spots].sort((a, c) => a - c)
 }
 
 function siteSteps(ctx: Context, b: Building, s: Settler): Op[] {
-  const spots = workSpots(ctx, b), taken = new Set(b.workers.filter(id => id !== s.id).map(id => ctx.state.settlers.get(id)?.program?.steps[0]).flatMap(op => op?.op === 'go' ? [op.tile] : []))
-  const spot = spots.find(t => !taken.has(t)) ?? doorOf(ctx, b)
+  const spots = workSpots(ctx, b)
+  let spot = doorOf(ctx, b)
+  for (let i = 0; i < spots.length; i++) {
+    const candidate = spots[i]!
+    let taken = false
+    for (let j = 0; j < b.workers.length; j++) {
+      const id = b.workers[j]!
+      if (id === s.id) continue
+      const op = ctx.state.settlers.get(id)?.program?.steps[0]
+      if (op?.op === 'go' && op.tile === candidate) { taken = true; break }
+    }
+    if (!taken) { spot = candidate; break }
+  }
   const rule = ruleOf(ctx, b)
   return s.profession === 'digger'
     ? [{ op: 'go', tile: spot }, { op: 'work', ticks: rule.levelWork }, { op: 'do', effect: 'level', args: { building: b.id } }]
@@ -358,7 +382,11 @@ export function staff(ctx: Context): void {
     if (b.phase !== 'active') {
       const profession = b.phase === 'leveling' ? 'digger' : 'builder'
       if (profession === 'builder' && !materials(ctx, b)) continue
-      const crew = b.workers.filter(id => { const person = state.settlers.get(id); return person && assignedProfession(ctx, person) === profession }).length
+      let crew = 0
+      for (let i = 0; i < b.workers.length; i++) {
+        const person = state.settlers.get(b.workers[i]!)
+        if (person && assignedProfession(ctx, person) === profession) crew++
+      }
       let total = 0, hasFree = false
       for (const s of state.settlers.values()) {
         if (s.owner !== b.owner) continue

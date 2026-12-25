@@ -1,4 +1,5 @@
 import type { Context } from './context'
+import type { BuildingRule } from './rules'
 import type { Building, Job, Settler, Stack } from './state'
 import { available, createStack, deleteStack, doorOf, emit, nextId, offsetTile, pointAt, prune, record, room, ruleOf, tileOf } from './context'
 import { distance } from './geometry'
@@ -29,9 +30,22 @@ export function slot(ctx: Context, b: Building, role: Stack['role'], good: strin
   return createStack(ctx, { owner: b.owner, tile: slotTile(ctx, b, role, good), building: b.id, role, good, amount: 0, capacity })
 }
 
+const pileOffsetCache = new WeakMap<BuildingRule, Map<string, readonly [number, number]>>()
+
 export function slotTile(ctx: Context, b: Building, role: Stack['role'], good: string): number {
-  const pile = ruleOf(ctx, b).piles.find(p => p.role === role && p.good === good)
-  return pile ? offsetTile(ctx, b, pile.at) : doorOf(ctx, b)
+  const rule = ruleOf(ctx, b)
+  let byKey = pileOffsetCache.get(rule)
+  if (!byKey) {
+    byKey = new Map()
+    for (let i = 0; i < rule.piles.length; i++) {
+      const p = rule.piles[i]!
+      const key = `${p.role}:${p.good}`
+      if (!byKey.has(key)) byKey.set(key, p.at)
+    }
+    pileOffsetCache.set(rule, byKey)
+  }
+  const at = byKey.get(`${role}:${good}`)
+  return at ? offsetTile(ctx, b, at) : doorOf(ctx, b)
 }
 
 export function groundStackAt(ctx: Context, tile: number): Stack | null {
