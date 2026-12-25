@@ -5,28 +5,67 @@ const FAMILIES = REFERENCE_TERRAIN.families
 const POSITIONS = REFERENCE_TERRAIN.positions
 const ORIENTATIONS = REFERENCE_TERRAIN.orientations
 
+// Precompute flat position tables and integer landscape name IDs so mixed-terrain
+// triangles resolve in O(1) after the first encounter of each (left, apex, right) triple.
+const POS_COUNT = POSITIONS.length
+const POS_U0 = new Int16Array(POS_COUNT)
+const POS_V0 = new Int16Array(POS_COUNT)
+const POS_PERIOD = new Int16Array(POS_COUNT)
+for (let i = 0; i < POS_COUNT; i++) {
+  const pos = POSITIONS[i]!
+  POS_U0[i] = pos[0] * 32
+  POS_V0[i] = pos[1] * 32
+  POS_PERIOD[i] = (pos[2] - 1) * 32
+}
+
+const NAME_ID = new Map<string, number>()
+{
+  let next = 1
+  for (let i = 0; i < FAMILIES.length; i++) {
+    const f = FAMILIES[i]!
+    if (!NAME_ID.has(f.type1)) NAME_ID.set(f.type1, next++)
+    if (f.type1alt && !NAME_ID.has(f.type1alt)) NAME_ID.set(f.type1alt, next++)
+    if (!NAME_ID.has(f.type2)) NAME_ID.set(f.type2, next++)
+  }
+}
+const TRANSITION_CACHE = new Map<number, number>()
+
+function lookupTransitionBase(ln: string, an: string, rn: string): number {
+  const li = NAME_ID.get(ln) ?? 0
+  const ai = NAME_ID.get(an) ?? 0
+  const ri = NAME_ID.get(rn) ?? 0
+  if (li === 0 || ai === 0 || ri === 0) return -1
+  const key = (li << 14) | (ai << 7) | ri
+  const cached = TRANSITION_CACHE.get(key)
+  if (cached !== undefined) return cached
+  let resolved = -1
+  for (let i = 0; i < FAMILIES.length; i++) {
+    const family = FAMILIES[i]!
+    let first = 0, alternate = 0, second = 0
+    const t1 = family.type1, t1a = family.type1alt, t2 = family.type2
+    if (ln === t1) first++; else if (ln === t1a) alternate++; if (ln === t2) second++
+    if (an === t1) first++; else if (an === t1a) alternate++; if (an === t2) second++
+    if (rn === t1) first++; else if (rn === t1a) alternate++; if (rn === t2) second++
+    if (first + alternate + second !== 3 || alternate === 2 || second === 0) continue
+    resolved = family.base + (second === 2 ? 2 : 0)
+    break
+  }
+  TRANSITION_CACHE.set(key, resolved)
+  return resolved
+}
+
 function resolveFace(left: LandscapeRule, apex: LandscapeRule, right: LandscapeRule, x: number, y: number, up: boolean) {
   let image = left.image
   let orientation: keyof typeof ORIENTATIONS = 'CONTINUOS'
   const ln = left.name, an = apex.name, rn = right.name
   if (ln !== an || ln !== rn) {
-    for (let i = 0; i < FAMILIES.length; i++) {
-      const family = FAMILIES[i]!
-      let first = 0, alternate = 0, second = 0
-      const t1 = family.type1, t1a = family.type1alt, t2 = family.type2
-      if (ln === t1) first++; else if (ln === t1a) alternate++; if (ln === t2) second++
-      if (an === t1) first++; else if (an === t1a) alternate++; if (an === t2) second++
-      if (rn === t1) first++; else if (rn === t1a) alternate++; if (rn === t2) second++
-      if (first + alternate + second !== 3 || alternate === 2 || second === 0) continue
-      image = family.base + (second === 2 ? 2 : 0) + ((up ? x * 37 + y * 17 : x) & 1)
-      break
-    }
+    const base = lookupTransitionBase(ln, an, rn)
+    if (base >= 0) image = base + ((up ? x * 37 + y * 17 : x) & 1)
     orientation = ln === rn ? 'ORIENTATION' : ln === an ? 'LEFT' : 'RIGHT'
   }
-  const position = POSITIONS[image]
-  if (!position) throw new RangeError('Unknown source terrain image')
-  const period = (position[2] - 1) * 32
-  let u = position[0] * 32, v = position[1] * 32
+  if (image < 0 || image >= POS_COUNT) throw new RangeError('Unknown source terrain image')
+  const period = POS_PERIOD[image]!
+  let u = POS_U0[image]!, v = POS_V0[image]!
   if (period) {
     const rawU = (x * 16 - y * 8) % period
     const rawV = (y * 16) % period
@@ -61,23 +100,13 @@ export function applySourceTerrainFace(
   let orientation: keyof typeof ORIENTATIONS = 'CONTINUOS'
   const ln = left.name, an = apex.name, rn = right.name
   if (ln !== an || ln !== rn) {
-    for (let i = 0; i < FAMILIES.length; i++) {
-      const family = FAMILIES[i]!
-      let first = 0, alternate = 0, second = 0
-      const t1 = family.type1, t1a = family.type1alt, t2 = family.type2
-      if (ln === t1) first++; else if (ln === t1a) alternate++; if (ln === t2) second++
-      if (an === t1) first++; else if (an === t1a) alternate++; if (an === t2) second++
-      if (rn === t1) first++; else if (rn === t1a) alternate++; if (rn === t2) second++
-      if (first + alternate + second !== 3 || alternate === 2 || second === 0) continue
-      image = family.base + (second === 2 ? 2 : 0) + ((up ? x * 37 + y * 17 : x) & 1)
-      break
-    }
+    const base = lookupTransitionBase(ln, an, rn)
+    if (base >= 0) image = base + ((up ? x * 37 + y * 17 : x) & 1)
     orientation = ln === rn ? 'ORIENTATION' : ln === an ? 'LEFT' : 'RIGHT'
   }
-  const position = POSITIONS[image]
-  if (!position) throw new RangeError('Unknown source terrain image')
-  const period = (position[2] - 1) * 32
-  let u = position[0] * 32, v = position[1] * 32
+  if (image < 0 || image >= POS_COUNT) throw new RangeError('Unknown source terrain image')
+  const period = POS_PERIOD[image]!
+  let u = POS_U0[image]!, v = POS_V0[image]!
   if (period) {
     const rawU = (x * 16 - y * 8) % period
     const rawV = (y * 16) % period

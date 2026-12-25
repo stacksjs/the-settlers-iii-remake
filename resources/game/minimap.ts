@@ -2,7 +2,6 @@ import { DEFAULT_PLAYER_SLOTS, NEUTRAL_RGB, PLAYER_PALETTE, playerRGB } from './
 import type { RGB } from './player-colors'
 import type { Observation, PlayerView, Point, Session } from './engine'
 import { hostile } from './engine/diplomacy'
-import { perceivedTerrain } from './engine/perception'
 
 // The overview map (manual: Menus in the Game, The Overview Map). It is drawn
 // only from what the player may know: explored terrain, visible borders,
@@ -151,9 +150,10 @@ export function minimapPixelsForSession(
   const outWidth = width + halfHeight
   const byteLen = outWidth * height * 4
   const pixels = reuse && reuse.length === byteLen ? reuse : new Uint8ClampedArray(byteLen)
-  if (reuse && reuse.length === byteLen) pixels.fill(0)
+  if (reuse && reuse.length === byteLen) new Uint32Array(pixels.buffer, pixels.byteOffset, outWidth * height).fill(0)
   const { waterByIndex, topoByIndex } = terrainPalette(rules)
   const explored = viewer.explored, visible = viewer.visible, ownerArr = map.owner
+  const mapTerrain = map.terrain, memTerrain = viewer.memory?.terrain
   const isTopo = options.territory === 'topographic', isPlayers = options.territory === 'players'
   const isObserver = viewer.controller === 'observer'
   const ownerColors: (RGB | undefined)[] = []
@@ -169,12 +169,12 @@ export function minimapPixelsForSession(
         pixels[i] = UNKNOWN[0]; pixels[i + 1] = UNKNOWN[1]; pixels[i + 2] = UNKNOWN[2]; pixels[i + 3] = 255
         continue
       }
-      const kind = perceivedTerrain(map, viewer, t)
+      const vis = visible[t] === 1
+      const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
       const isWater = waterByIndex[kind] === 1
       const base = isTopo ? (topoByIndex[kind] ?? LAND) : (isWater ? SEA : LAND)
       let r = base[0], g = base[1], b = base[2]
       const owner = ownerArr[t]!
-      const vis = visible[t] === 1
       if (isPlayers && owner && !isWater && (owner === playerId || vis)) {
         const pr = rgbFor(owner)
         r = Math.round((r * 105 + pr[0] * 150) / 255)
@@ -208,8 +208,11 @@ export function minimapPixelsForSession(
     }
     if (viewer.memory) for (const b of viewer.memory.buildings) drawBuilding(b)
     for (const b of state.buildings.values()) {
-      if (b.owner === playerId || isObserver || context.building.get(b.type)!.footprint.some(([dx, dy]) => visible[(b.y + dy) * width + b.x + dx] === 1))
-        drawBuilding(b)
+      if (b.owner === playerId || isObserver) { drawBuilding(b); continue }
+      const fp = context.building.get(b.type)!.footprint
+      for (let i = 0; i < fp.length; i++) {
+        if (visible[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) { drawBuilding(b); break }
+      }
     }
   }
   if (options.settlers !== 'none') {

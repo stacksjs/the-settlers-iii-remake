@@ -11,7 +11,7 @@ import { hasWorkingArea } from './engine/rules'
 import { buildingArt, scene, type SeatMotion } from './scene'
 import { plotTiles } from './engine/site-claim'
 import { pointOf } from './engine/geometry'
-import { perceivedHeight, perceivedTerrain } from './engine/perception'
+import { perceivedHeight } from './engine/perception'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -29,6 +29,14 @@ export interface TerrainLayer {
 }
 const CHUNK = 32
 const TERRAIN_CACHE_BYTES = 64 * 1024 * 1024
+const CHUNK_STRIDE = CHUNK + 1
+const CHUNK_VERTS = CHUNK_STRIDE * CHUNK_STRIDE
+const chunkX = new Float64Array(CHUNK_VERTS)
+const chunkY = new Float64Array(CHUNK_VERTS)
+const chunkU = new Float64Array(CHUNK_VERTS)
+const chunkV = new Float64Array(CHUNK_VERTS)
+const chunkLight = new Float64Array(CHUNK_VERTS)
+const chunkKind = new Uint8Array(CHUNK_VERTS)
 
 
 export function createRenderer(canvas: HTMLCanvasElement) {
@@ -137,36 +145,47 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const va = { x: 0, y: 0, u: 0, v: 0, light: 0 }
       const vb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
       const vc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
-      // Background/ETextureOrientation continuous UVs follow the land grid,
-      // independently of the height-deformed projected geometry.
-      const fillVertex = (out: { x: number, y: number, u: number, v: number, light: number }, x: number, y: number): void => {
-        const t = y * mapWidth + x, h = heightAt(t)
-        const vx = x * 16 - y * 8, vy = y * 9 - h * 2
-        // Background.addPointToGeometry uses a north-height gradient and an
-        // explicit interior guard. Current sight provides steady-state 100/50/0
-        // reference weights; temporal fog dimming remains separate work.
-        out.x = (vx - left) * chunkScale
-        out.y = (vy - realTop) * chunkScale
-        out.u = vx + 8
-        out.v = y * 16
-        out.light = x > 0 && x < maxInteriorX && y > 0 && y < maxInteriorY && explored[t]
-          ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
-      }
-      const triangle = (ax: number, ay: number, bx: number, by: number, cx2: number, cy2: number): void => {
-        if (ax >= mapWidth || bx >= mapWidth || cx2 >= mapWidth || ay >= mapHeight || by >= mapHeight || cy2 >= mapHeight) return
-        const kind = terrains[kindAt(ay * mapWidth + ax)]!
-        fillVertex(va, ax, ay); fillVertex(vb, bx, by); fillVertex(vc, cx2, cy2)
-        let image: number | undefined
-        const up = by !== ay
-        const cKind = terrains[kindAt(cy2 * mapWidth + cx2)]!, bKind = terrains[kindAt(by * mapWidth + bx)]!
-        const leftKind = up ? cKind : kind, apexKind = up ? kind : cKind, rightKind = bKind
-        if (leftKind.landscape && apexKind.landscape && rightKind.landscape) {
-          image = applySourceTerrainFace(leftKind.landscape, apexKind.landscape, rightKind.landscape, ax, ay, up, va, vb, vc)
+      const cols = x1 - x0 + 1
+      // Precompute each vertex once per chunk instead of six times across shared triangles.
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y - y0) * cols, row = y * mapWidth
+        const interiorY = y > 0 && y < maxInteriorY
+        const vyBase = y * 9, vCoord = y * 16
+        for (let x = x0; x <= x1; x++) {
+          const vi = dy + (x - x0), t = row + x, h = heightAt(t)
+          const vx = x * 16 - y * 8, vy = vyBase - h * 2
+          chunkX[vi] = (vx - left) * chunkScale
+          chunkY[vi] = (vy - realTop) * chunkScale
+          chunkU[vi] = vx + 8
+          chunkV[vi] = vCoord
+          chunkKind[vi] = kindAt(t)
+          chunkLight[vi] = interiorY && x > 0 && x < maxInteriorX && explored[t]
+            ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
         }
-        materials!.paint(pixels, surfaceWidth, surfaceHeight, image === undefined ? kind : leftKind, va, vb, vc, image)
+      }
+      const paint = materials!.paint
+      const emitTri = (ai: number, bi: number, ci: number, ax: number, ay: number, up: boolean): void => {
+        const aKind = terrains[chunkKind[ai]!]!, bKind = terrains[chunkKind[bi]!]!, cKind = terrains[chunkKind[ci]!]!
+        va.x = chunkX[ai]!; va.y = chunkY[ai]!; va.u = chunkU[ai]!; va.v = chunkV[ai]!; va.light = chunkLight[ai]!
+        vb.x = chunkX[bi]!; vb.y = chunkY[bi]!; vb.u = chunkU[bi]!; vb.v = chunkV[bi]!; vb.light = chunkLight[bi]!
+        vc.x = chunkX[ci]!; vc.y = chunkY[ci]!; vc.u = chunkU[ci]!; vc.v = chunkV[ci]!; vc.light = chunkLight[ci]!
+        const leftKind = up ? cKind : aKind, apexKind = up ? aKind : cKind
+        let image: number | undefined
+        if (leftKind.landscape && apexKind.landscape && bKind.landscape) {
+          image = applySourceTerrainFace(leftKind.landscape, apexKind.landscape, bKind.landscape, ax, ay, up, va, vb, vc)
+        }
+        paint(pixels, surfaceWidth, surfaceHeight, image === undefined ? aKind : leftKind, va, vb, vc, image)
       }
       // Background.addTrianglesToGeometry emits the upward face first.
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { triangle(x, y, x + 1, y + 1, x, y + 1); triangle(x, y, x + 1, y, x + 1, y + 1) }
+      for (let y = y0; y < y1; y++) {
+        const r0 = (y - y0) * cols, r1 = r0 + cols
+        for (let x = x0; x < x1; x++) {
+          const dx = x - x0
+          const tl = r0 + dx, tr = tl + 1, bl = r1 + dx, br = bl + 1
+          emitTri(tl, br, bl, x, y, true)
+          emitTri(tl, tr, br, x, y, false)
+        }
+      }
       g.putImageData(raster, 0, 0)
       complete = true
       return { canvas: surface, left, top: realTop }
@@ -318,10 +337,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
   function draw(session: Session, options: DrawOptions): void {
     const { state, rules } = session, { map } = state, viewer = state.players[options.player - 1]!
+    const mem = viewer.memory, vis = viewer.visible, exp = viewer.explored, elev = map.elevation, terr = map.terrain
     drawTerrain({
       source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor(state.tick / rules.visibility.interval)}`, rules,
-      width: map.width, height: map.height, owner: map.owner, visible: viewer.visible, explored: viewer.explored,
-      heightAt: tile => perceivedHeight(map, viewer, tile), kindAt: tile => perceivedTerrain(map, viewer, tile),
+      width: map.width, height: map.height, owner: map.owner, visible: vis, explored: exp,
+      heightAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.elevation[tile]! : elev[tile]!) : tile => elev[tile]!,
+      kindAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.terrain[tile]! : terr[tile]!) : tile => terr[tile]!,
     }, options.player)
     if (!atlas) return
     const z = camera.zoom

@@ -4,7 +4,6 @@ import { geologistSurveyImage } from './geologist-images'
 import { surveyMarker } from './survey-signs'
 import { SHADOW_ROW_OFFSET } from './shadow-images'
 import { borderPostAt, borderPostImage } from './border-posts'
-import { perceivedAge, perceivedAmount, perceivedHeight, perceivedObject } from './engine/perception'
 import { maxBuildingHealth, siegeRuleFor } from './engine/siege'
 import { arrowImage, arrowLift } from './arrow-images'
 
@@ -145,6 +144,10 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     return blend(from, view, motion.fraction)
   }
   const sharedSight = options.shared ? visible : undefined
+  const mem = viewer.memory
+  const memObj = mem?.object, memElev = mem?.elevation, memAmt = mem?.amount, memAge = mem?.age
+  const mapObj = map.object, mapObjAmt = map.objectAmount, mapObjSince = map.objectSince
+  const tick = state.tick
   const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
   for (let y = rowStart; y <= rowEnd; y++) {
     const [xMin, xMax] = options.columns?.(y) ?? [0, width - 1]
@@ -159,25 +162,27 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         // places these behind every ordinary map object, not inside terrain.
         items.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: toView(x, y, elevation[t]!), depth: y - height * 10, tile: t, entity: t, owner: ownerArr[t]! })
       }
-      const object = perceivedObject(map, viewer, t)
+      const useMem = !isSeen && mem !== undefined
+      const object = useMem ? memObj![t]! : mapObj[t]!
       if (!object) {
         // Scenery from an original map is drawn where the land is known and nothing stands on it.
         const sceneryCode = scenery?.[t] ?? 0
         if (sceneryCode && (!options.shared || isSeen) && !buildingAt[t]) {
           const art = originalScenery(sceneryCode)
-          if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: toView(x, y, perceivedHeight(map, viewer, t)), depth: y, tile: t, entity: t, owner: 0 })
+          if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: toView(x, y, useMem ? memElev![t]! : elevation[t]!), depth: y, tile: t, entity: t, owner: 0 })
         }
         continue
       }
-      const rule = rules.objects[object - 1]!, view = toView(x, y, perceivedHeight(map, viewer, t))
-      const age = perceivedAge(map, viewer, t, state.tick), growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
+      const rule = rules.objects[object - 1]!, view = toView(x, y, useMem ? memElev![t]! : elevation[t]!)
+      const age = useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)
+      const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
       if (rule.id === 'tree') {
         const variety = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 7
         items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: `tree-${variety}`, frame: 0 })
       }
       // The painter maps growth onto however many sapling frames the atlas holds.
       else if (rule.id === 'sapling') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
-      else if (rule.id === 'stone') { const amount = perceivedAmount(map, viewer, t); items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount }) }
+      else if (rule.id === 'stone') { const amount = useMem ? memAmt![t]! : mapObjAmt[t]!; items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount }) }
       else if (rule.id === 'field') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
       else if (rule.id === 'ripe-grain') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: 7 })
       else if (rule.id === 'vine') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
@@ -205,7 +210,12 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const pushBuilding = (b: { id: number, owner: number, type: string, x: number, y: number, phase: string, workRemaining: number, elevation?: number, suspended?: boolean, cycle?: number, health?: number }, remembered: boolean): void => {
     if (b.y < yMin - 10 || b.y > yMax + 10) return
     const rule = context.building.get(b.type)!
-    if (!remembered && b.owner !== options.player && !rule.footprint.some(([dx, dy]) => seen((b.y + dy) * width + b.x + dx))) return
+    if (!remembered && b.owner !== options.player) {
+      let anySeen = false
+      const fp = rule.footprint
+      for (let i = 0; i < fp.length; i++) if (visible[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) { anySeen = true; break }
+      if (!anySeen) return
+    }
     const view = toView(b.x, b.y, remembered ? b.elevation! : elevation[b.y * width + b.x]!)
     const suspended = !remembered && b.owner === options.player && !!b.suspended
     if (b.phase === 'active') {
@@ -217,7 +227,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       let reveal = 0
       if (b.phase === 'building') {
         let total = 0
-        for (const n of Object.values(rule.cost)) total += n
+        for (const k in rule.cost) total += rule.cost[k]!
         reveal = (total - b.workRemaining) / (total || 1)
       }
       items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended })
@@ -309,12 +319,15 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const body: SceneItem = { kind: 'arrow', ...image, view, depth: Math.floor(p.from / width) + (Math.floor(p.to / width) - Math.floor(p.from / width)) * share, tile: p.from, entity: p.id, owner: p.owner, from, to, ...(p.kind ? { variant: p.kind } : {}) }
     items.push({ kind: 'shadow', ...image, view, depth: body.depth - SHADOW_ROW_OFFSET, tile: p.from, entity: p.id, owner: p.owner }, body)
   }
-  for (const eye of state.eyes ?? []) {
-    if (eye.until <= state.tick || eye.player !== options.player) continue
-    const x = eye.tile % width, y = (eye.tile - x) / width
-    if (y < yMin - 2 || y > yMax + 2) continue
+  if (state.eyes?.length) {
     const total = (rules.religion?.interventions?.find(i => i.id === 'magic-eye')?.seconds ?? 30) * rules.tickRate
-    items.push({ kind: 'effect', sprite: 'effect:eye', frame: 0, view: toView(x, y, elevation[eye.tile]!), depth: y + 0.5, tile: eye.tile, entity: eye.tile, owner: eye.player, variant: 'magic-eye', progress: Math.max(0, Math.min(1, (eye.until - state.tick) / Math.max(1, total))) })
+    const denom = Math.max(1, total)
+    for (const eye of state.eyes) {
+      if (eye.until <= tick || eye.player !== options.player) continue
+      const x = eye.tile % width, y = (eye.tile - x) / width
+      if (y < yMin - 2 || y > yMax + 2) continue
+      items.push({ kind: 'effect', sprite: 'effect:eye', frame: 0, view: toView(x, y, elevation[eye.tile]!), depth: y + 0.5, tile: eye.tile, entity: eye.tile, owner: eye.player, variant: 'magic-eye', progress: Math.max(0, Math.min(1, (eye.until - tick) / denom)) })
+    }
   }
   const pushSign = (sign: { tile: number, good: string | null, amount: number, elevation?: number }): void => {
     const x = sign.tile % width, y = (sign.tile - x) / width
