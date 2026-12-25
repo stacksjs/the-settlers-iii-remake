@@ -90,6 +90,46 @@ interface EditorTransaction {
 
 const VALID_CIVS = new Set<Civilization>(['roman', 'egyptian', 'asian', 'amazon'])
 
+interface RulesValidationSets {
+  terrains: Set<string>
+  terrainById: Map<string, RulesProfile['terrain'][number]>
+  objects: Set<string>
+  goods: Set<string>
+  professions: Set<string>
+  buildings: Set<string>
+  buildingIds: string[]
+}
+
+const RULES_VALIDATION_CACHE = new WeakMap<RulesProfile, RulesValidationSets>()
+
+function validationSets(rules: RulesProfile): RulesValidationSets {
+  let cached = RULES_VALIDATION_CACHE.get(rules)
+  if (!cached) {
+    const terrains = new Set<string>()
+    const terrainById = new Map<string, RulesProfile['terrain'][number]>()
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const t = rules.terrain[i]!
+      terrains.add(t.id)
+      terrainById.set(t.id, t)
+    }
+    const objects = new Set<string>()
+    for (let i = 0; i < rules.objects.length; i++) objects.add(rules.objects[i]!.id)
+    const goods = new Set(rules.goods)
+    const professions = new Set<string>()
+    for (let i = 0; i < rules.professions.length; i++) professions.add(rules.professions[i]!.id)
+    const buildings = new Set<string>()
+    const buildingIds: string[] = []
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const id = rules.buildings[i]!.id
+      buildings.add(id)
+      buildingIds.push(id)
+    }
+    cached = { terrains, terrainById, objects, goods, professions, buildings, buildingIds }
+    RULES_VALIDATION_CACHE.set(rules, cached)
+  }
+  return cached
+}
+
 function assertSafeKey(key: string): void {
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
     throw new Error(`Forbidden property key: ${key}`)
@@ -114,11 +154,10 @@ function defaultPlayers(width: number, height: number): ScenarioPlayer[] {
   ]
 }
 
-/** Validates an untrusted scenario JSON object against the ruleset and strict size/schema limits. */
-export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { doc?: ScenarioDocument, issues: EditorValidationIssue[] } {
+function validateScenarioIssues(raw: unknown, rules: RulesProfile): EditorValidationIssue[] {
   const issues: EditorValidationIssue[] = []
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { issues: [{ code: 'invalid-root', message: 'Scenario must be a JSON object.' }] }
+    return [{ code: 'invalid-root', message: 'Scenario must be a JSON object.' }]
   }
   const obj = raw as Record<string, unknown>
   for (const key of Object.keys(obj)) assertSafeKey(key)
@@ -129,14 +168,10 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
   const width = obj.width, height = obj.height
   if (typeof width !== 'number' || typeof height !== 'number' || !Number.isInteger(width) || !Number.isInteger(height) || width < 16 || height < 16 || width > Math.min(MAX_MAP_SIZE, MAX_EDITOR_DIMENSION) || height > Math.min(MAX_MAP_SIZE, MAX_EDITOR_DIMENSION)) {
     issues.push({ code: 'dimensions', message: `Scenario dimensions must be integers between 16 and ${MAX_EDITOR_DIMENSION}.` })
-    return { issues }
+    return issues
   }
   const tileCount = width * height
-  const validTerrains = new Set(rules.terrain.map(t => t.id))
-  const validObjects = new Set(rules.objects.map(o => o.id))
-  const validGoods = new Set(rules.goods)
-  const validProfessions = new Set(rules.professions.map(profession => profession.id))
-  const validBuildings = new Set(rules.buildings.map(b => b.id))
+  const { terrains: validTerrains, terrainById, objects: validObjects, goods: validGoods, professions: validProfessions, buildings: validBuildings, buildingIds } = validationSets(rules)
 
   if (!Array.isArray(obj.terrain) || obj.terrain.length !== tileCount) {
     issues.push({ code: 'terrain-length', message: `Terrain array must have length ${tileCount}.` })
@@ -223,7 +258,7 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
       const pt = { x: start.x as number, y: start.y as number }
       if (Array.isArray(obj.terrain) && obj.terrain.length === tileCount) {
         const terrainId = obj.terrain[pt.y * width + pt.x] as string
-        const rule = rules.terrain.find(t => t.id === terrainId)
+        const rule = terrainById.get(terrainId)
         if (!rule?.buildable) issues.push({ code: 'player-start-terrain', message: `Player ${i + 1} start is on non-buildable terrain (${terrainId}).` })
       }
       for (const prev of starts) {
@@ -253,7 +288,7 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
         players: Array.isArray(obj.players) ? obj.players.length : 1,
         width, height,
         goods: rules.goods,
-        buildings: rules.buildings.map(b => b.id),
+        buildings: buildingIds,
       })
     }
     catch (err) {
@@ -261,8 +296,14 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
     }
   }
 
+  return issues
+}
+
+/** Validates an untrusted scenario JSON object against the ruleset and strict size/schema limits. */
+export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { doc?: ScenarioDocument, issues: EditorValidationIssue[] } {
+  const issues = validateScenarioIssues(raw, rules)
   if (issues.length > 0) return { issues }
-  return { doc: structuredClone(obj) as unknown as ScenarioDocument, issues: [] }
+  return { doc: structuredClone(raw) as unknown as ScenarioDocument, issues: [] }
 }
 
 /** Parses and validates untrusted JSON text into a ScenarioDocument. */
@@ -305,6 +346,7 @@ export class ScenarioEditor {
   readonly doc: ScenarioDocument
   private undoStack: EditorTransaction[] = []
   private redoStack: EditorTransaction[] = []
+  private _revision = 0
 
   constructor(rules: RulesProfile, initial?: Partial<Pick<ScenarioDocument, 'id' | 'name' | 'author' | 'width' | 'height'>> | ScenarioDocument) {
     this.rules = rules
@@ -339,6 +381,7 @@ export class ScenarioEditor {
 
   get canUndo(): boolean { return this.undoStack.length > 0 }
   get canRedo(): boolean { return this.redoStack.length > 0 }
+  get revision(): number { return this._revision }
 
   private commit(tx: EditorTransaction): void {
     this.applyTransaction(tx, 'forward')
@@ -348,6 +391,7 @@ export class ScenarioEditor {
 
   private applyTransaction(tx: EditorTransaction, dir: 'forward' | 'backward'): void {
     const forward = dir === 'forward'
+    this._revision++
     if (tx.tiles) {
       for (const delta of tx.tiles) {
         this.doc.terrain[delta.tile] = forward ? delta.nextTerrain : delta.prevTerrain
@@ -379,18 +423,23 @@ export class ScenarioEditor {
   }
 
   paintTerrain(cx: number, cy: number, radius: number, terrainId: string): void {
-    if (!this.rules.terrain.some(t => t.id === terrainId)) throw new Error(`Unknown terrain: ${terrainId}`)
-    const terrainRule = this.rules.terrain.find(t => t.id === terrainId)!
+    const terrainRule = this.rules.terrain.find(t => t.id === terrainId)
+    if (!terrainRule) throw new Error(`Unknown terrain: ${terrainId}`)
+    const clearsObject = terrainRule.water || !terrainRule.walkable
     const tiles: TileDelta[] = []
-    for (let y = Math.max(0, cy - radius); y <= Math.min(this.doc.height - 1, cy + radius); y++) {
-      for (let x = Math.max(0, cx - radius); x <= Math.min(this.doc.width - 1, cx + radius); x++) {
-        if (distance({ x: cx, y: cy }, { x, y }) > radius) continue
-        const tile = y * this.doc.width + x
-        const prevTerrain = this.doc.terrain[tile]!
-        const prevObject = this.doc.objects[tile]!
-        const nextObject = terrainRule.water || !terrainRule.walkable ? null : prevObject
+    const { width, height, terrain, elevation, objects } = this.doc
+    const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy, row = y * width
+      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+      for (let x = x0; x <= x1; x++) {
+        const tile = row + x
+        const prevTerrain = terrain[tile]!
+        const prevObject = objects[tile]!
+        const nextObject = clearsObject ? null : prevObject
         if (prevTerrain !== terrainId || prevObject !== nextObject) {
-          tiles.push({ tile, prevTerrain, nextTerrain: terrainId, prevElevation: this.doc.elevation[tile]!, nextElevation: this.doc.elevation[tile]!, prevObject, nextObject })
+          tiles.push({ tile, prevTerrain, nextTerrain: terrainId, prevElevation: elevation[tile]!, nextElevation: elevation[tile]!, prevObject, nextObject })
         }
       }
     }
@@ -399,16 +448,21 @@ export class ScenarioEditor {
 
   sculptElevation(cx: number, cy: number, radius: number, delta: number): void {
     const tiles: TileDelta[] = []
-    for (let y = Math.max(0, cy - radius); y <= Math.min(this.doc.height - 1, cy + radius); y++) {
-      for (let x = Math.max(0, cx - radius); x <= Math.min(this.doc.width - 1, cx + radius); x++) {
-        const d = distance({ x: cx, y: cy }, { x, y })
-        if (d > radius) continue
-        const tile = y * this.doc.width + x
-        const prevElevation = this.doc.elevation[tile]!
+    const { width, height, terrain, elevation, objects } = this.doc
+    const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy, row = y * width
+      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx
+        const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+        const tile = row + x
+        const prevElevation = elevation[tile]!
         const step = Math.round(delta * (1 - d / (radius + 1)))
         const nextElevation = Math.max(0, Math.min(MAX_ELEVATION, prevElevation + step))
         if (prevElevation !== nextElevation) {
-          tiles.push({ tile, prevTerrain: this.doc.terrain[tile]!, nextTerrain: this.doc.terrain[tile]!, prevElevation, nextElevation, prevObject: this.doc.objects[tile]!, nextObject: this.doc.objects[tile]! })
+          tiles.push({ tile, prevTerrain: terrain[tile]!, nextTerrain: terrain[tile]!, prevElevation, nextElevation, prevObject: objects[tile]!, nextObject: objects[tile]! })
         }
       }
     }
@@ -447,7 +501,7 @@ export class ScenarioEditor {
     const player = nextPlayers.find(p => p.id === id)
     if (!player) throw new Error(`Unknown player: ${id}`)
     Object.assign(player, structuredClone(patch))
-    const problem = validateScenarioDocument({ ...this.doc, players: nextPlayers }, this.rules).issues.find(i => ['player-entry', 'player-goods', 'player-settlers'].includes(i.code))
+    const problem = validateScenarioIssues({ ...this.doc, players: nextPlayers }, this.rules).find(i => ['player-entry', 'player-goods', 'player-settlers'].includes(i.code))
     if (problem) throw new Error(problem.message)
     if (JSON.stringify(nextPlayers) !== JSON.stringify(this.doc.players))
       this.commit({ label: 'player', prevPlayers: structuredClone(this.doc.players), nextPlayers })
@@ -493,7 +547,7 @@ export class ScenarioEditor {
   }
 
   validate(): EditorValidationIssue[] {
-    return validateScenarioDocument(this.doc, this.rules).issues
+    return validateScenarioIssues(this.doc, this.rules)
   }
 
   exportScenario(): string {

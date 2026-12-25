@@ -157,6 +157,8 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   let brushRadius = 2
   let activePlayer = 1
   let status = 'Select a brush and click the map preview to edit.'
+  let previewCache: { canvas: HTMLCanvasElement, doc: ScenarioDocument, revision: number, size: number } | null = null
+  const buildingsById = new Map(GOLD_ENGINEERING.buildings.map(b => [b.id, b]))
 
   function snapshot(): EditorViewState {
     const { goals, advanced, deadline } = readGoals(editor.doc.mission)
@@ -368,58 +370,94 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       // CSS scales the square preview to the available space.
       const side = Math.max(width, height)
       const cell = Math.max(4, Math.ceil(864 / side))
-      if (canvas.width !== side * cell) canvas.width = side * cell
-      if (canvas.height !== side * cell) canvas.height = side * cell
-      ctx.clearRect(0, 0, canvas.width, canvas.height)
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const t = y * width + x
-          const id = terrain[t]!
-          ctx.fillStyle = TERRAIN_COLORS[id] ?? TERRAIN_COLORS[id.split('-')[0]!] ?? (id.startsWith('river') ? '#3d7be6' : '#847a51')
-          ctx.fillRect(x * cell, y * cell, cell, cell)
-          if (elevation[t]! > 0) {
-            ctx.fillStyle = `rgba(255,255,255,${Math.min(0.35, elevation[t]! * 0.025)})`
-            ctx.fillRect(x * cell, y * cell, cell, cell)
-          }
-          if (cell > 12) {
-            ctx.fillStyle = 'rgba(15,36,24,.11)'
-            ctx.fillRect(x * cell, y * cell, cell, 1)
-            ctx.fillRect(x * cell, y * cell, 1, cell)
-          }
-          if (objects[t] === 'tree' || objects[t] === 'sapling') {
-            ctx.fillStyle = '#1b4720'
-            ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2))
-          }
-          else if (objects[t]) {
-            ctx.fillStyle = objects[t] === 'stone' ? '#b9bcc2' : '#c9b950'
-            ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2))
+      const px = side * cell
+      if (canvas.width !== px) canvas.width = px
+      if (canvas.height !== px) canvas.height = px
+
+      const drawBase = (target: CanvasRenderingContext2D): void => {
+        target.clearRect(0, 0, px, px)
+        let lastFill = ''
+        const setFill = (color: string): void => {
+          if (lastFill !== color) { target.fillStyle = color; lastFill = color }
+        }
+        for (let y = 0; y < height; y++) {
+          const row = y * width, py = y * cell
+          for (let x = 0; x < width; x++) {
+            const t = row + x, id = terrain[t]!
+            setFill(TERRAIN_COLORS[id] ?? TERRAIN_COLORS[id.split('-')[0]!] ?? (id.startsWith('river') ? '#3d7be6' : '#847a51'))
+            target.fillRect(x * cell, py, cell, cell)
           }
         }
+        for (let y = 0; y < height; y++) {
+          const row = y * width, py = y * cell
+          for (let x = 0; x < width; x++) {
+            const e = elevation[row + x]!
+            if (e > 0) {
+              setFill(`rgba(255,255,255,${Math.min(0.35, e * 0.025)})`)
+              target.fillRect(x * cell, py, cell, cell)
+            }
+          }
+        }
+        if (cell > 12) {
+          setFill('rgba(15,36,24,.11)')
+          const gridW = width * cell, gridH = height * cell
+          for (let y = 0; y < height; y++) target.fillRect(0, y * cell, gridW, 1)
+          for (let x = 0; x < width; x++) target.fillRect(x * cell, 0, 1, gridH)
+        }
+        const objSize = Math.max(2, cell - 2)
+        for (let y = 0; y < height; y++) {
+          const row = y * width, py = y * cell + 1
+          for (let x = 0; x < width; x++) {
+            const obj = objects[row + x]
+            if (!obj) continue
+            setFill(obj === 'tree' || obj === 'sapling' ? '#1b4720' : obj === 'stone' ? '#b9bcc2' : '#c9b950')
+            target.fillRect(x * cell + 1, py, objSize, objSize)
+          }
+        }
+        for (const dep of deposits) {
+          setFill(dep.good === 'goldore' ? '#f0c43c' : dep.good === 'ironore' ? '#d4795a' : '#262626')
+          target.fillRect(dep.x * cell, dep.y * cell, cell, cell)
+        }
+        const plot = (name: string, owner: number, x: number, y: number) => {
+          const rule = buildingsById.get(name)!
+          const rgb = paletteRGB(owner - 1).join(',')
+          setFill(`rgba(${rgb},0.32)`)
+          for (const [dx, dy] of rule.footprint) target.fillRect((x + dx) * cell, (y + dy) * cell, cell, cell)
+          const size = name === 'castle' ? 40 : 25
+          const cx = (x + 0.5) * cell, cy = (y + 0.5) * cell
+          setFill('#142b23')
+          target.fillRect(cx - size / 2, cy - size / 2, size, size)
+          target.lineWidth = 4
+          target.strokeStyle = `rgb(${rgb})`
+          target.strokeRect(cx - size / 2, cy - size / 2, size, size)
+          target.font = `bold ${size * 0.72}px sans-serif`
+          target.textAlign = 'center'
+          target.textBaseline = 'middle'
+          setFill('#fff7da')
+          target.fillText(name === 'castle' ? String(owner) : name[0]!.toUpperCase(), cx, cy + 1)
+        }
+        for (const p of players) plot('castle', p.id, p.start.x, p.start.y)
+        for (const b of buildings) plot(b.type, b.owner, b.x, b.y)
       }
-      for (const dep of deposits) {
-        ctx.fillStyle = dep.good === 'goldore' ? '#f0c43c' : dep.good === 'ironore' ? '#d4795a' : '#262626'
-        ctx.fillRect(dep.x * cell, dep.y * cell, cell, cell)
+
+      if (typeof document !== 'undefined') {
+        if (!previewCache || previewCache.doc !== editor.doc || previewCache.revision !== editor.revision || previewCache.size !== px) {
+          const offscreen = previewCache?.canvas ?? document.createElement('canvas')
+          if (offscreen.width !== px) offscreen.width = px
+          if (offscreen.height !== px) offscreen.height = px
+          const bctx = offscreen.getContext('2d')
+          if (bctx) {
+            drawBase(bctx)
+            previewCache = { canvas: offscreen, doc: editor.doc, revision: editor.revision, size: px }
+          }
+          else previewCache = null
+        }
       }
-      const plot = (name: string, owner: number, x: number, y: number) => {
-        const rule = GOLD_ENGINEERING.buildings.find(b => b.id === name)!
-        const rgb = paletteRGB(owner - 1).join(',')
-        ctx.fillStyle = `rgba(${rgb},0.32)`
-        for (const [dx, dy] of rule.footprint) ctx.fillRect((x + dx) * cell, (y + dy) * cell, cell, cell)
-        const size = name === 'castle' ? 40 : 25
-        const cx = (x + 0.5) * cell, cy = (y + 0.5) * cell
-        ctx.fillStyle = '#142b23'
-        ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
-        ctx.lineWidth = 4
-        ctx.strokeStyle = `rgb(${rgb})`
-        ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
-        ctx.font = `bold ${size * 0.72}px sans-serif`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillStyle = '#fff7da'
-        ctx.fillText(name === 'castle' ? String(owner) : name[0]!.toUpperCase(), cx, cy + 1)
+      if (previewCache && previewCache.doc === editor.doc && previewCache.revision === editor.revision && previewCache.size === px) {
+        ctx.clearRect(0, 0, px, px)
+        ctx.drawImage(previewCache.canvas, 0, 0)
       }
-      for (const p of players) plot('castle', p.id, p.start.x, p.start.y)
-      for (const b of buildings) plot(b.type, b.owner, b.x, b.y)
+      else drawBase(ctx)
       if (cursor) {
         ctx.lineWidth = 3
         ctx.strokeStyle = '#ffdf86'
