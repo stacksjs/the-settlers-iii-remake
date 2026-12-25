@@ -1,7 +1,7 @@
 {
   "name": "the-settlers-iii-remake",
   "type": "module",
-  "version": "0.0.2",
+  "version": "0.1.0",
   "private": true,
   "description": "The Settlers III Remake: deterministic web, desktop, and mobile settlement strategy game built with Stacks, stx, and Craft",
   "engines": {

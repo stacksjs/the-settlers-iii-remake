@@ -1,5 +1,239 @@
 # The Settlers III Remake Changelog
 
+[Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.0.2...v0.1.0)
+
+## ✨ Features
+
+- **config**: wire native tabs, Apple team metadata, and release config ([553ce59](https://github.com/stacksjs/the-settlers-iii-remake/commit/553ce59)) _(by Chris)_
+- **native**: add multi-screen STX app for all four civilizations ([6434076](https://github.com/stacksjs/the-settlers-iii-remake/commit/6434076)) _(by Chris)_
+- **native**: configure standalone macOS, iOS, and Android native game targets ([31ed114](https://github.com/stacksjs/the-settlers-iii-remake/commit/31ed114)) _(by Chris)_
+- **native**: add shared STX native settlement screen with RenderSurface and offline tests ([42d4f0f](https://github.com/stacksjs/the-settlers-iii-remake/commit/42d4f0f)) _(by Chris)_
+- **replays**: add keyboard order-jump shortcuts, cut per-frame camera churn, and sanitize save filenames ([3a14273](https://github.com/stacksjs/the-settlers-iii-remake/commit/3a14273)) _(by Chris)_
+- **desktop**: bundle all site pages and redirect web-only routes so no link 404s offline ([d191ef3](https://github.com/stacksjs/the-settlers-iii-remake/commit/d191ef3)) _(by Chris)_
+- **editor**: add drag-painting, undo/redo shortcuts, and Settlers III triad workbench styling ([405ef06](https://github.com/stacksjs/the-settlers-iii-remake/commit/405ef06)) _(by Chris)_
+- **desktop**: remember recent multiplayer servers, harden IPv6 probe filter, and complete app metadata ([6b34cc5](https://github.com/stacksjs/the-settlers-iii-remake/commit/6b34cc5)) _(by Chris)_
+- **ui**: unify auth, blog, legal, multiplayer, editor, and spectator pages with triad branding ([60b135f](https://github.com/stacksjs/the-settlers-iii-remake/commit/60b135f)) _(by Chris)_
+- **marketing**: align homepage, shared chrome, and desktop lobby with Settlers III triad logo aesthetic ([b7be6c0](https://github.com/stacksjs/the-settlers-iii-remake/commit/b7be6c0)) _(by Chris)_
+- **desktop**: add pre-flight server probe and latency feedback for online multiplayer ([19b5e17](https://github.com/stacksjs/the-settlers-iii-remake/commit/19b5e17)) _(by Chris)_
+- **brand**: add custom triad app icon, brand logo, and favicons ([41c4866](https://github.com/stacksjs/the-settlers-iii-remake/commit/41c4866)) _(by Chris)_
+- **desktop**: add native macOS webview desktop app with embedded offline views ([34c34d7](https://github.com/stacksjs/the-settlers-iii-remake/commit/34c34d7)) _(by Chris)_
+- **ai**: grow a colony until it makes its own planks ([9fdcc2e](https://github.com/stacksjs/the-settlers-iii-remake/commit/9fdcc2e)) _(by Chris)_
+- **ai**: found and supply a colony across water ([af14c17](https://github.com/stacksjs/the-settlers-iii-remake/commit/af14c17)) _(by Chris)_
+- **ai**: ferry a landing party across water ([9f4b19c](https://github.com/stacksjs/the-settlers-iii-remake/commit/9f4b19c)) _(by Chris)_
+- **multiplayer**: save an online match on the device and restore it from the lobby ([afabfbd](https://github.com/stacksjs/the-settlers-iii-remake/commit/afabfbd)) _(by Chris)_
+- **multiplayer**: tell the server when a player leaves the page and returns ([5fb0d5c](https://github.com/stacksjs/the-settlers-iii-remake/commit/5fb0d5c)) _(by Chris)_
+- **play**: land cargo on your own shore from a landing dock ([e519ca6](https://github.com/stacksjs/the-settlers-iii-remake/commit/e519ca6)) _(by Chris)_
+- **audio**: add procedural modal faction music and filtered meadow ambience ([3edbe5a](https://github.com/stacksjs/the-settlers-iii-remake/commit/3edbe5a)) _(by Chris)_
+- **play**: add victory/defeat overlay, persistent campaign progress, F1-F3 hotkeys, and vehicle click-to-command ([5a017fe](https://github.com/stacksjs/the-settlers-iii-remake/commit/5a017fe)) _(by Chris)_
+- **play**: add browser original Settlers III .map/.s3m file importer with 4-faction Gold support ([503792d](https://github.com/stacksjs/the-settlers-iii-remake/commit/503792d)) _(by Chris)_
+- **renderer**: add siege projectile arcs, chimney smoke, building damage bars, and Magic Eye aura FX ([364ea35](https://github.com/stacksjs/the-settlers-iii-remake/commit/364ea35)) _(by Chris)_
+- **gold**: add unified GOLD_ENGINEERING multi-civilization rules profile for simultaneous 4-faction play ([ea6a095](https://github.com/stacksjs/the-settlers-iii-remake/commit/ea6a095)) _(by Chris)_
+- **multiplayer**: expose 2-4 player, civilization and landscape options in /multiplayer lobby ([96c5e25](https://github.com/stacksjs/the-settlers-iii-remake/commit/96c5e25)) _(by Chris)_
+- **play**: make all 4 civilizations, 73 campaigns, skirmishes, siege, ships, trade, diplomacy and Web Audio playable in /play ([f62bed6](https://github.com/stacksjs/the-settlers-iii-remake/commit/f62bed6)) _(by Chris)_
+- **security**: add release secret scanner and published rules provenance audit ([0a1ff98](https://github.com/stacksjs/the-settlers-iii-remake/commit/0a1ff98)) _(by Chris)_
+- **editor**: build browser /editor stx page and canvas scenario editor controller ([6789ca7](https://github.com/stacksjs/the-settlers-iii-remake/commit/6789ca7)) _(by Chris)_
+- **controller,inspection**: wire siege, naval, trade, diplomacy, campaigns, audio, accessibility and full building descriptions ([bc923d0](https://github.com/stacksjs/the-settlers-iii-remake/commit/bc923d0)) _(by Chris)_
+- **multiplayer**: wire rules negotiation, multi-faction lobbies, reconnect and network save HTTP APIs ([1df58c1](https://github.com/stacksjs/the-settlers-iii-remake/commit/1df58c1)) _(by Chris)_
+- **assets**: extract original Roman and Amazon sprites for donkey farm, shipyard, harbor and marketplace ([6753d49](https://github.com/stacksjs/the-settlers-iii-remake/commit/6753d49)) _(by Chris)_
+- **multiplayer,security**: add reconnect catch-up, network saves, perf budgets, and input fuzzing ([d724c18](https://github.com/stacksjs/the-settlers-iii-remake/commit/d724c18)) _(by Chris)_
+- **presentation,audio,i18n**: render siege/ships/donkeys, add event audio scheduler and trilingual localization ([bf02e40](https://github.com/stacksjs/the-settlers-iii-remake/commit/bf02e40)) _(by Chris)_
+- **campaigns,editor**: add 73-mission Gold campaign catalog, progression, and map/scenario editor ([d5761e8](https://github.com/stacksjs/the-settlers-iii-remake/commit/d5761e8)) _(by Chris)_
+- **ai,skirmish**: implement military, religious, siege and naval AI plus seeded skirmish generator ([0960c17](https://github.com/stacksjs/the-settlers-iii-remake/commit/0960c17)) _(by Chris)_
+- **naval,trade,diplomacy**: implement shipyards, ferries, colonies, donkeys, marketplaces, docks and diplomacy ([eab7076](https://github.com/stacksjs/the-settlers-iii-remake/commit/eab7076)) _(by Chris)_
+- **siege**: implement faction siege production, terrain routing, ammo, and warfare proofs ([24da5ad](https://github.com/stacksjs/the-settlers-iii-remake/commit/24da5ad)) _(by Chris)_
+- **factions**: add Egyptian, Asian and Amazon interventions plus Asian gunpowder and swamp rice ([82c526f](https://github.com/stacksjs/the-settlers-iii-remake/commit/82c526f)) _(by Chris)_
+- **maps**: draw the wrecks, graves and plants an original map places ([a2e954e](https://github.com/stacksjs/the-settlers-iii-remake/commit/a2e954e)) _(by Chris)_ ([#105](https://github.com/stacksjs/the-settlers-iii-remake/issues/105))
+- **engine**: give a small tower the round land the original maps store ([8a9cdce](https://github.com/stacksjs/the-settlers-iii-remake/commit/8a9cdce)) _(by Chris)_ ([#40](https://github.com/stacksjs/the-settlers-iii-remake/issues/40))
+- **maps**: record the ground each placed building stores in an original map ([bcff4b2](https://github.com/stacksjs/the-settlers-iii-remake/commit/bcff4b2)) _(by Chris)_ ([#28](https://github.com/stacksjs/the-settlers-iii-remake/issues/28))
+- **maps**: start an original map with the land the map gives each player ([adc42a4](https://github.com/stacksjs/the-settlers-iii-remake/commit/adc42a4)) _(by Chris)_ ([#40](https://github.com/stacksjs/the-settlers-iii-remake/issues/40), [#28](https://github.com/stacksjs/the-settlers-iii-remake/issues/28))
+- **maps**: name every original map object and record what the maps say of it ([1f23180](https://github.com/stacksjs/the-settlers-iii-remake/commit/1f23180)) _(by Chris)_ ([#105](https://github.com/stacksjs/the-settlers-iii-remake/issues/105))
+- **world**: draw a stone block with the original frame for each stone left ([2ae659e](https://github.com/stacksjs/the-settlers-iii-remake/commit/2ae659e)) _(by Chris)_ ([#43](https://github.com/stacksjs/the-settlers-iii-remake/issues/43))
+- **maps**: place every original building, settler and good a profile has ([83366da](https://github.com/stacksjs/the-settlers-iii-remake/commit/83366da)) _(by Chris)_ ([#28](https://github.com/stacksjs/the-settlers-iii-remake/issues/28), [#22](https://github.com/stacksjs/the-settlers-iii-remake/issues/22))
+- **content**: retain bounded original acquisition failure receipts ([bd4aa6e](https://github.com/stacksjs/the-settlers-iii-remake/commit/bd4aa6e)) _(by Chris)_ ([#249](https://github.com/stacksjs/the-settlers-iii-remake/issues/249))
+- verify replays across bounded host callbacks ([c4f0f3a](https://github.com/stacksjs/the-settlers-iii-remake/commit/c4f0f3a)) _(by Chris)_ ([#244](https://github.com/stacksjs/the-settlers-iii-remake/issues/244), [#94](https://github.com/stacksjs/the-settlers-iii-remake/issues/94), [#26](https://github.com/stacksjs/the-settlers-iii-remake/issues/26))
+- **game**: play the Amazons, with the demo's original Amazon artwork ([ebcb866](https://github.com/stacksjs/the-settlers-iii-remake/commit/ebcb866)) _(by Chris)_
+- **engine**: add the Asian and Amazon engineering rules profiles ([c641697](https://github.com/stacksjs/the-settlers-iii-remake/commit/c641697)) _(by Chris)_
+- **engine**: add the Egyptian engineering rules profile ([cc9b592](https://github.com/stacksjs/the-settlers-iii-remake/commit/cc9b592)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **assets**: prefer local pinned git blobs and harden HTTP retries ([68a3362](https://github.com/stacksjs/the-settlers-iii-remake/commit/68a3362)) _(by Chris)_
+- **engine**: let a defender brought out by an assault act the same tick ([ec49f8a](https://github.com/stacksjs/the-settlers-iii-remake/commit/ec49f8a)) _(by Chris Breuer)_
+- **assets**: allow slow demo downloads and retry reference server errors ([24f3344](https://github.com/stacksjs/the-settlers-iii-remake/commit/24f3344)) _(by Chris Breuer)_
+- **views**: remove em-dashes from homepage copy to satisfy public page style test ([0e76201](https://github.com/stacksjs/the-settlers-iii-remake/commit/0e76201)) _(by Chris)_
+- **blog**: add getStaticPaths so blog articles pre-generate cleanly in SSG builds ([f41c9ca](https://github.com/stacksjs/the-settlers-iii-remake/commit/f41c9ca)) _(by Chris)_
+- **tests**: align native engine pile-ownership probe with geologist territory rule ([01cade2](https://github.com/stacksjs/the-settlers-iii-remake/commit/01cade2)) _(by Chris)_
+- **multiplayer**: drain sequential queued turns when animation frames are throttled ([2578a85](https://github.com/stacksjs/the-settlers-iii-remake/commit/2578a85)) _(by Chris)_
+- **multiplayer**: serialize order delivery, auto-refresh stale CSRF, and guard restored pause/tick clocks ([df5f6fe](https://github.com/stacksjs/the-settlers-iii-remake/commit/df5f6fe)) _(by Chris)_
+- **audio**: keep headless loop handles controllable while retiring pre-unlock one-shots and clearing on prepare ([7c1b3bf](https://github.com/stacksjs/the-settlers-iii-remake/commit/7c1b3bf)) _(by Chris)_
+- **engine**: bind local entity array references in updateVisibility ([402ad9d](https://github.com/stacksjs/the-settlers-iii-remake/commit/402ad9d)) _(by Chris)_
+- **multiplayer**: harden spectator atlas/reconnect and matchLink close lifecycle, and optimize goldTip/send ([0e8622b](https://github.com/stacksjs/the-settlers-iii-remake/commit/0e8622b)) _(by Chris)_
+- **editor**: guard shortcut modifiers, dispose preview canvas, and cache editor lookups ([182e377](https://github.com/stacksjs/the-settlers-iii-remake/commit/182e377)) _(by Chris)_
+- **audio**: prevent silent dead handles before unlock and disconnect per-note gain nodes ([16e579b](https://github.com/stacksjs/the-settlers-iii-remake/commit/16e579b)) _(by Chris)_
+- **ui**: order setup dialog first and keep cancel last for modal focus wrapping ([8ea76be](https://github.com/stacksjs/the-settlers-iii-remake/commit/8ea76be)) _(by Chris)_
+- **ui**: wrap open-places button inside narrow HUD panels to prevent horizontal overflow ([8a43fd2](https://github.com/stacksjs/the-settlers-iii-remake/commit/8a43fd2)) _(by Chris)_
+- **ui**: ignore modifier combos in replay keys, guard pinch/pointer capture, and handle IndexedDB blocked/error ([bcce89e](https://github.com/stacksjs/the-settlers-iii-remake/commit/bcce89e)) _(by Chris)_
+- **skirmish**: refresh ally shared visibility immediately on Turn 0 for teamed matches ([a979901](https://github.com/stacksjs/the-settlers-iii-remake/commit/a979901)) _(by Chris)_
+- **multiplayer**: harden resync/pagehide lifecycle, stop idle reaper, and clear lobby disconnect on start ([11a48d2](https://github.com/stacksjs/the-settlers-iii-remake/commit/11a48d2)) _(by Chris)_
+- **ui**: block play shortcuts behind open dialogs, gate hidden deriveds, and fast-path i18n lookup ([5a291e8](https://github.com/stacksjs/the-settlers-iii-remake/commit/5a291e8)) _(by Chris)_
+- **multiplayer**: settle room on tick error, isolate spectator fog cache, and guard stream/timer leaks ([b561f26](https://github.com/stacksjs/the-settlers-iii-remake/commit/b561f26)) _(by Chris)_
+- **controller**: ignore modifier-combo/unhandled keys, use session tickRate, and streamline snapshot ([c4cc4e3](https://github.com/stacksjs/the-settlers-iii-remake/commit/c4cc4e3)) _(by Chris)_
+- **engine**: keep restored chunk digest dirty and honor Observation.explored ([a97e1cb](https://github.com/stacksjs/the-settlers-iii-remake/commit/a97e1cb)) _(by Chris)_
+- **ai**: march ready attack force to re-sight remembered enemy forts under fog ([72d0849](https://github.com/stacksjs/the-settlers-iii-remake/commit/72d0849)) _(by Chris)_
+- **ai**: let a colony settle small land, reach its shore and get its supplies ([450b314](https://github.com/stacksjs/the-settlers-iii-remake/commit/450b314)) _(by Chris)_
+- **engine**: clear a survey sign over ore the player's own mine has dug out ([bd5e874](https://github.com/stacksjs/the-settlers-iii-remake/commit/bd5e874)) _(by Chris)_
+- **ai**: send a colony's pioneers on into unexplored land ([0b30a98](https://github.com/stacksjs/the-settlers-iii-remake/commit/0b30a98)) _(by Chris)_
+- **ai**: have a colony claim more ground when its next building has no site ([795dedc](https://github.com/stacksjs/the-settlers-iii-remake/commit/795dedc)) _(by Chris)_
+- **statistics**: count goods aboard cargo ships and on donkeys ([da4b486](https://github.com/stacksjs/the-settlers-iii-remake/commit/da4b486)) _(by Chris)_
+- **ai**: restart a paused charcoal maker when planks go unused ([d657fdc](https://github.com/stacksjs/the-settlers-iii-remake/commit/d657fdc)) _(by Chris)_
+- **ai**: stand a charcoal maker down while planks are short ([69818a9](https://github.com/stacksjs/the-settlers-iii-remake/commit/69818a9)) _(by Chris)_
+- **ai**: settle a conquered island and keep home after a conquest ([42bc687](https://github.com/stacksjs/the-settlers-iii-remake/commit/42bc687)) _(by Chris)_
+- **ai**: keep buildings and specialists on land joined to the castle ([fcdce9a](https://github.com/stacksjs/the-settlers-iii-remake/commit/fcdce9a)) _(by Chris)_
+- **engine**: bring a landing dock what its cargo ships have on order ([6fc39e2](https://github.com/stacksjs/the-settlers-iii-remake/commit/6fc39e2)) _(by Chris)_
+- **play**: take aboard the settlers beside the ferry ([542412e](https://github.com/stacksjs/the-settlers-iii-remake/commit/542412e)) _(by Chris)_
+- **maps**: run the archipelago's channel from edge to edge ([470205e](https://github.com/stacksjs/the-settlers-iii-remake/commit/470205e)) _(by Chris)_
+- **ai**: keep a scouting party marching until it finds the rival ([72e9bbe](https://github.com/stacksjs/the-settlers-iii-remake/commit/72e9bbe)) _(by Chris)_
+- **ai**: turn a woodcutter toward trees its forester grew out of reach ([a71faf3](https://github.com/stacksjs/the-settlers-iii-remake/commit/a71faf3)) _(by Chris)_
+- **maps**: give every homeland room for a coal mine and an iron mine ([95e2641](https://github.com/stacksjs/the-settlers-iii-remake/commit/95e2641)) _(by Chris)_
+- **campaigns**: check mission media against the media that exist ([0d2798a](https://github.com/stacksjs/the-settlers-iii-remake/commit/0d2798a)) _(by Chris)_
+- **campaigns**: set mission goals beyond the start and give gold missions gold ore ([5860b75](https://github.com/stacksjs/the-settlers-iii-remake/commit/5860b75)) _(by Chris)_
+- **play**: tell the player what to click after choosing a marketplace order ([69ad396](https://github.com/stacksjs/the-settlers-iii-remake/commit/69ad396)) _(by Chris)_
+- **play**: make the siege, ship, trade and landing buttons run in the browser ([63a5248](https://github.com/stacksjs/the-settlers-iii-remake/commit/63a5248)) _(by Chris)_
+- **play**: send a marketplace's trade route in the shape the engine reads ([5e4877f](https://github.com/stacksjs/the-settlers-iii-remake/commit/5e4877f)) _(by Chris)_
+- **play**: say how a rival match is won, and follow the tabs in the dialog check ([a61bac5](https://github.com/stacksjs/the-settlers-iii-remake/commit/a61bac5)) _(by Chris)_
+- **engine**: restore undelivered trade orders, supply new islands, and send soldiers and computer players after what they ignored ([97fc348](https://github.com/stacksjs/the-settlers-iii-remake/commit/97fc348)) _(by Chris)_
+- **play**: move Editor and Online links into Guide panel to prevent 320px masthead overflow ([eebf48f](https://github.com/stacksjs/the-settlers-iii-remake/commit/eebf48f)) _(by Chris)_
+- **engine**: require consent for alliances, keep passengers out of work, and let soldiers destroy vehicles ([4b1cdb2](https://github.com/stacksjs/the-settlers-iii-remake/commit/4b1cdb2)) _(by Chris)_
+- **editor**: bound scenario start counts and order scenario buildings as real sites ([2afe616](https://github.com/stacksjs/the-settlers-iii-remake/commit/2afe616)) _(by Chris)_
+- **multiplayer**: seal network saves and bound pauses ([f3f8798](https://github.com/stacksjs/the-settlers-iii-remake/commit/f3f8798)) _(by Chris)_
+- **catalog**: list a building without imported artwork by name alone ([f4535e7](https://github.com/stacksjs/the-settlers-iii-remake/commit/f4535e7)) _(by Chris)_
+
+## ⚡ Performance Improvements
+
+- **engine**: inline routing passability checks and remove siege facing object allocations ([dd49dcf](https://github.com/stacksjs/the-settlers-iii-remake/commit/dd49dcf)) _(by Chris)_
+- **hud**: cache ferry capacity and cut troops and minimap per-snapshot allocations ([f701e76](https://github.com/stacksjs/the-settlers-iii-remake/commit/f701e76)) _(by Chris)_
+- **engine**: specialize settler program/soldier checksum streaming and cache context rule maps ([aa74373](https://github.com/stacksjs/the-settlers-iii-remake/commit/aa74373)) _(by Chris)_
+- **diplomacy**: cache player pair keys and short-circuit absent diplomacy lookups ([42c06eb](https://github.com/stacksjs/the-settlers-iii-remake/commit/42c06eb)) _(by Chris)_
+- **engine**: skip unchanged fog-memory passes and cut mission, intervention, and religion allocations ([662555e](https://github.com/stacksjs/the-settlers-iii-remake/commit/662555e)) _(by Chris)_
+- **renderer**: index atlas frames in O(1), cache font state, and avoid per-tile LRU and tuple churn ([ab43a5e](https://github.com/stacksjs/the-settlers-iii-remake/commit/ab43a5e)) _(by Chris)_
+- **multiplayer**: reuse SeatReader settlerAt and ping-pong objSince buffers across turns ([5071dba](https://github.com/stacksjs/the-settlers-iii-remake/commit/5071dba)) _(by Chris)_
+- **hud**: hoist workplace lookups and cache shipyard capacity across snapshot ticks ([fbaab39](https://github.com/stacksjs/the-settlers-iii-remake/commit/fbaab39)) _(by Chris)_
+- **spectator**: reuse decoded terrain buffers and keep chunk revision stable across unchanged frames ([157571f](https://github.com/stacksjs/the-settlers-iii-remake/commit/157571f)) _(by Chris)_
+- **engine**: eliminate settler op allocations and scan thieves against field soldiers in one pass ([8b8553d](https://github.com/stacksjs/the-settlers-iii-remake/commit/8b8553d)) _(by Chris)_
+- **multiplayer**: avoid slice and empty effect allocations in server SeatView projection ([f9525e3](https://github.com/stacksjs/the-settlers-iii-remake/commit/f9525e3)) _(by Chris)_
+- **multiplayer**: cache decoded SeatReader layers and keep terrain revision stable across unchanged turns ([5671bf8](https://github.com/stacksjs/the-settlers-iii-remake/commit/5671bf8)) _(by Chris)_
+- **session**: count garrisons in single settler pass inside session.view ([b809399](https://github.com/stacksjs/the-settlers-iii-remake/commit/b809399)) _(by Chris)_
+- **logistics**: cache transport priority ranks and hoist per-request offer sorting ([1bee2d0](https://github.com/stacksjs/the-settlers-iii-remake/commit/1bee2d0)) _(by Chris)_
+- **terrain**: use cached 256-byte flat-light lookup tables in triangle rasterizer ([80371da](https://github.com/stacksjs/the-settlers-iii-remake/commit/80371da)) _(by Chris)_
+- **scene**: index interpolated vehicle lookups, cache placement workflows, and remove createBuilding allocations ([3e32e33](https://github.com/stacksjs/the-settlers-iii-remake/commit/3e32e33)) _(by Chris)_
+- **renderer**: eliminate per-frame footprint/cursor allocations and cache spell rule lookups ([942b0eb](https://github.com/stacksjs/the-settlers-iii-remake/commit/942b0eb)) _(by Chris)_
+- **ai**: cache terrain/rule lookups and remove per-decision filter/reduce allocations ([e49953c](https://github.com/stacksjs/the-settlers-iii-remake/commit/e49953c)) _(by Chris)_
+- **engine**: remove Set/array allocations from adjacent A* routing and snapshot decoding ([aa4def7](https://github.com/stacksjs/the-settlers-iii-remake/commit/aa4def7)) _(by Chris)_
+- **engine**: bucket harvest scans in O(N), cache rule lookups, and remove per-tick allocations ([cb3dba1](https://github.com/stacksjs/the-settlers-iii-remake/commit/cb3dba1)) _(by Chris)_
+- **hud**: eliminate pan-frame layout reflows, cache panel rules, and close lobby stream on entry ([9adda2e](https://github.com/stacksjs/the-settlers-iii-remake/commit/9adda2e)) _(by Chris)_
+- **controller**: cut per-frame troop/set allocations, harden online selection, and optimize Room ticks ([e302038](https://github.com/stacksjs/the-settlers-iii-remake/commit/e302038)) _(by Chris)_
+- **engine**: cache siege and intervention rules, index spell stacks, and fast-path tick scans ([66da395](https://github.com/stacksjs/the-settlers-iii-remake/commit/66da395)) _(by Chris)_
+- **engine**: deduplicate visibility origins and compact fog memory in place ([9502787](https://github.com/stacksjs/the-settlers-iii-remake/commit/9502787)) _(by Chris)_
+- **game**: bound editor undo history, bucket workplace offers, and cache procedural art icons ([95e70ae](https://github.com/stacksjs/the-settlers-iii-remake/commit/95e70ae)) _(by Chris)_
+- **render**: eliminate per-entity view/screen allocations and cache player colors and atlas frames ([2eb6b49](https://github.com/stacksjs/the-settlers-iii-remake/commit/2eb6b49)) _(by Chris)_
+- **engine**: cache AI rule lookups, inline BFS neighbors, and cut audio-scheduler allocations ([c34b95b](https://github.com/stacksjs/the-settlers-iii-remake/commit/c34b95b)) _(by Chris)_
+- **minimap**: use packed Uint32 color LUTs and O(1) history entity lookup ([005b68d](https://github.com/stacksjs/the-settlers-iii-remake/commit/005b68d)) _(by Chris)_
+- **multiplayer**: cache parsed seat layers, share read-only land/zero buffers, and streamline SeatView ([c273db0](https://github.com/stacksjs/the-settlers-iii-remake/commit/c273db0)) _(by Chris)_
+- **saves**: use native Uint8Array.toBase64 fast path and LUT-accelerate original map decoding ([c260226](https://github.com/stacksjs/the-settlers-iii-remake/commit/c260226)) _(by Chris)_
+- **engine**: optimize AI tile search, donkey step check, and single-pass cargo/thief/trade scans ([065fe9f](https://github.com/stacksjs/the-settlers-iii-remake/commit/065fe9f)) _(by Chris)_
+- **engine**: add O(1) adjacent rest fast path, stamped freeTileNear, and AABB placement/single-pass view ([0f6c397](https://github.com/stacksjs/the-settlers-iii-remake/commit/0f6c397)) _(by Chris)_
+- **logistics**: reuse buildingStacks index, stamp dropToGround BFS, and inline distance checks ([3d8d46e](https://github.com/stacksjs/the-settlers-iii-remake/commit/3d8d46e)) _(by Chris)_
+- **render**: specialize terrain-materials scanline loops, cache material lookup, and speed up save decompression ([19cabe2](https://github.com/stacksjs/the-settlers-iii-remake/commit/19cabe2)) _(by Chris)_
+- **logistics**: index stacks per building for O(1) slot and materials lookup ([1195ed1](https://github.com/stacksjs/the-settlers-iii-remake/commit/1195ed1)) _(by Chris)_
+- **engine**: remove per-tick allocations in production, workforce, and workplace ([b177514](https://github.com/stacksjs/the-settlers-iii-remake/commit/b177514)) _(by Chris)_
+- **military**: eliminate per-tick allocations in treat, enlist, walls, vehicles, and garrisonCount ([e98bfe8](https://github.com/stacksjs/the-settlers-iii-remake/commit/e98bfe8)) _(by Chris)_
+- **engine**: optimize map generation, tile picking, start search, and world audit ([434f580](https://github.com/stacksjs/the-settlers-iii-remake/commit/434f580)) _(by Chris)_
+- **multiplayer**: cache unchanged decoded seat layers and hoist fog lookups in SeatView/Watch ([620ba9b](https://github.com/stacksjs/the-settlers-iii-remake/commit/620ba9b)) _(by Chris)_
+- **render**: cache terrain transitions, precompute chunk vertices, and hoist fog lookups ([81da454](https://github.com/stacksjs/the-settlers-iii-remake/commit/81da454)) _(by Chris)_
+- **ui**: avoid snapshot panel allocations, cache audio breeze buffer, and batch demo updates ([d5c43a7](https://github.com/stacksjs/the-settlers-iii-remake/commit/d5c43a7)) _(by Chris)_
+- **editor**: skip deep-cloning on validate and cache preview terrain layer ([2d2f514](https://github.com/stacksjs/the-settlers-iii-remake/commit/2d2f514)) _(by Chris)_
+- **saves**: stream entity checksums directly and skip cloning replay start ([55e1ef2](https://github.com/stacksjs/the-settlers-iii-remake/commit/55e1ef2)) _(by Chris)_
+- **engine**: inline territory/placement scans and skip unchanged fog memory sweeps ([19c4c44](https://github.com/stacksjs/the-settlers-iii-remake/commit/19c4c44)) _(by Chris)_
+- **ui**: avoid spread allocations in snapshot helpers, clinic, and statistics ([d8b85c2](https://github.com/stacksjs/the-settlers-iii-remake/commit/d8b85c2)) _(by Chris)_
+- **ui**: batch snapshot signals, gate closed-dialog deriveds, and cache drag rect ([d691711](https://github.com/stacksjs/the-settlers-iii-remake/commit/d691711)) _(by Chris)_
+- **render**: batch outline and ring paths, skip default alpha and unused screen transforms ([8f39564](https://github.com/stacksjs/the-settlers-iii-remake/commit/8f39564)) _(by Chris)_
+- **siege**: use flat typed-array A* and inline siegePassable neighbor checks ([ebf750e](https://github.com/stacksjs/the-settlers-iii-remake/commit/ebf750e)) _(by Chris)_
+- **settlers**: inline tile stepping, arrival check, and BFS neighbors ([c3da4f7](https://github.com/stacksjs/the-settlers-iii-remake/commit/c3da4f7)) _(by Chris)_
+- **engine**: skip per-tick full-world sorts in thieves, religion, trade, siege, and missions ([6a878dc](https://github.com/stacksjs/the-settlers-iii-remake/commit/6a878dc)) _(by Chris)_
+
+## 📝 Documentation
+
+- **receipts**: record Craft 0.0.605, Bun 1.4.4, and browser shared engine parity receipt ([292b702](https://github.com/stacksjs/the-settlers-iii-remake/commit/292b702)) _(by Chris)_
+- **roadmap**: record the verified Stacks 0.75.852 adoption ([cd4687a](https://github.com/stacksjs/the-settlers-iii-remake/commit/cd4687a)) _(by Chris)_
+- **roadmap**: record the verified adoption of stacks 0.75.850 ([c10bf23](https://github.com/stacksjs/the-settlers-iii-remake/commit/c10bf23)) _(by Chris)_ ([#25](https://github.com/stacksjs/the-settlers-iii-remake/issues/25))
+- **roadmap**: retain the verified Stacks 0.75.840 adoption receipt ([b3ab241](https://github.com/stacksjs/the-settlers-iii-remake/commit/b3ab241)) _(by Chris)_ ([#25](https://github.com/stacksjs/the-settlers-iii-remake/issues/25))
+- **content**: align publication summary with recorded channels ([3072edc](https://github.com/stacksjs/the-settlers-iii-remake/commit/3072edc)) _(by Chris)_
+- retain Craft 0.0.490 hosted acceptance ([976c1b4](https://github.com/stacksjs/the-settlers-iii-remake/commit/976c1b4)) _(by Chris)_
+- require current Craft through Pantry ([09a13ad](https://github.com/stacksjs/the-settlers-iii-remake/commit/09a13ad)) _(by Chris)_
+- retain incremental replay checks and native load failure ([257abe5](https://github.com/stacksjs/the-settlers-iii-remake/commit/257abe5)) _(by Chris)_
+- **blog**: the Amazons are playable, and what that took ([0dcabfb](https://github.com/stacksjs/the-settlers-iii-remake/commit/0dcabfb)) _(by Chris)_
+- retain native replay budget failure evidence ([5f9b612](https://github.com/stacksjs/the-settlers-iii-remake/commit/5f9b612)) _(by Chris)_ ([#26](https://github.com/stacksjs/the-settlers-iii-remake/issues/26), [#94](https://github.com/stacksjs/the-settlers-iii-remake/issues/94))
+
+## 💄 Styles
+
+- **native**: sort ts-css utility classes in native Game screen ([8959394](https://github.com/stacksjs/the-settlers-iii-remake/commit/8959394)) _(by Chris)_
+
+## ✅ Tests
+
+- **engine**: align ground-pile and full-island setup with current rules ([1ad168d](https://github.com/stacksjs/the-settlers-iii-remake/commit/1ad168d)) _(by Chris)_
+- **browser**: cross the water by ferry with the mouse ([a2183c2](https://github.com/stacksjs/the-settlers-iii-remake/commit/a2183c2)) _(by Chris)_
+- **browser**: click the shipyard, catapult hall and marketplace orders ([b7732ca](https://github.com/stacksjs/the-settlers-iii-remake/commit/b7732ca)) _(by Chris)_
+- **browser**: click a landing dock's buttons and the far shore ([8b6423a](https://github.com/stacksjs/the-settlers-iii-remake/commit/8b6423a)) _(by Chris)_
+- **browser**: check the guide's close button, not its first button ([e224536](https://github.com/stacksjs/the-settlers-iii-remake/commit/e224536)) _(by Chris)_
+- **engine**: give the staffing replay test room on slow runners ([6ce1fc2](https://github.com/stacksjs/the-settlers-iii-remake/commit/6ce1fc2)) _(by Chris)_
+- **economy**: prove sustainable Roman food-to-metal economy and shortage recovery ([79acb4d](https://github.com/stacksjs/the-settlers-iii-remake/commit/79acb4d)) _(by Chris)_
+- **maps**: pin what the demo maps say about tower garrisons ([5baff90](https://github.com/stacksjs/the-settlers-iii-remake/commit/5baff90)) _(by Chris)_ ([#190](https://github.com/stacksjs/the-settlers-iii-remake/issues/190))
+- **engine**: cover rival pioneers and towers contesting neutral land ([315cefa](https://github.com/stacksjs/the-settlers-iii-remake/commit/315cefa)) _(by Chris)_ ([#40](https://github.com/stacksjs/the-settlers-iii-remake/issues/40))
+- **browser**: keep the acceptance signup open as long as a person would ([a554e09](https://github.com/stacksjs/the-settlers-iii-remake/commit/a554e09)) _(by Chris)_
+- **browser**: count visitor fields beside the register spam trap ([0559fd4](https://github.com/stacksjs/the-settlers-iii-remake/commit/0559fd4)) _(by Chris)_
+- retain authoritative multiplayer failure evidence ([584f159](https://github.com/stacksjs/the-settlers-iii-remake/commit/584f159)) _(by Chris)_ ([#246](https://github.com/stacksjs/the-settlers-iii-remake/issues/246))
+- model homepage touch pans without an unintended fling ([380fcd2](https://github.com/stacksjs/the-settlers-iii-remake/commit/380fcd2)) _(by Chris)_
+- trace the homepage drag-to-tap input transition ([90eb7fc](https://github.com/stacksjs/the-settlers-iii-remake/commit/90eb7fc)) _(by Chris)_
+- settle rendered touch targets and record capture transitions ([b4cac83](https://github.com/stacksjs/the-settlers-iii-remake/commit/b4cac83)) _(by Chris)_
+- use verified direct touch input for the homepage journey ([265dc11](https://github.com/stacksjs/the-settlers-iii-remake/commit/265dc11)) _(by Chris)_
+- isolate native touch protocol comparisons in fresh browsers ([effd97c](https://github.com/stacksjs/the-settlers-iii-remake/commit/effd97c)) _(by Chris)_
+- preserve hosted touch cancellation and focus evidence ([eebed35](https://github.com/stacksjs/the-settlers-iii-remake/commit/eebed35)) _(by Chris)_
+- complete touch gestures before asserting homepage controls ([855eba7](https://github.com/stacksjs/the-settlers-iii-remake/commit/855eba7)) _(by Chris)_
+- **browser**: await committed campaign checkpoints ([fb77ab1](https://github.com/stacksjs/the-settlers-iii-remake/commit/fb77ab1)) _(by Chris)_ ([#233](https://github.com/stacksjs/the-settlers-iii-remake/issues/233))
+- have the restart dialog check wait for the save acknowledgement before it reloads ([4a89e44](https://github.com/stacksjs/the-settlers-iii-remake/commit/4a89e44)) _(by Chris)_
+
+## 💚 Continuous Integration
+
+- **release**: adopt Pantry action for macOS, iOS TestFlight, and GH releases ([5124f32](https://github.com/stacksjs/the-settlers-iii-remake/commit/5124f32)) _(by Chris)_
+- **deploy**: deploy each push to main once CI passes ([5709e23](https://github.com/stacksjs/the-settlers-iii-remake/commit/5709e23)) _(by Chris Breuer)_
+
+## 🔧 Chores
+
+- **deps**: adopt stacks 0.76.11, craft-native 0.0.610, and align lint rules ([e77f641](https://github.com/stacksjs/the-settlers-iii-remake/commit/e77f641)) _(by Chris)_
+- **deps**: adopt @stacksjs/stx 0.2.1088 and @stacksjs/ts-css 0.3.35 ([73068e4](https://github.com/stacksjs/the-settlers-iii-remake/commit/73068e4)) _(by Chris)_
+- **deps**: upgrade stx to 0.2.1087 ([29cad56](https://github.com/stacksjs/the-settlers-iii-remake/commit/29cad56)) _(by Chris)_
+- wip ([1fd5097](https://github.com/stacksjs/the-settlers-iii-remake/commit/1fd5097)) _(by Chris)_
+- **deps**: adopt verified @stacksjs/stx 0.2.1039 ([d5bef95](https://github.com/stacksjs/the-settlers-iii-remake/commit/d5bef95)) _(by Chris)_
+- **deps**: stacks 0.75.852 ([51a8c64](https://github.com/stacksjs/the-settlers-iii-remake/commit/51a8c64)) _(by Chris)_
+- **deps**: stacks 0.75.850 ([f46778a](https://github.com/stacksjs/the-settlers-iii-remake/commit/f46778a)) _(by Chris)_ ([stacksjs/stacks#3691](https://github.com/stacksjs/stacks/issues/3691))
+- **deps**: stx 0.2.1038 ([9d78e51](https://github.com/stacksjs/the-settlers-iii-remake/commit/9d78e51)) _(by Chris)_
+- **deps**: stacks 0.75.840 ([34f9cf6](https://github.com/stacksjs/the-settlers-iii-remake/commit/34f9cf6)) _(by Chris)_
+- **deps**: stacks 0.75.628 ([4dca11d](https://github.com/stacksjs/the-settlers-iii-remake/commit/4dca11d)) _(by Chris Breuer)_
+- upgrade framework to verified 0.75.558 ([cd0644f](https://github.com/stacksjs/the-settlers-iii-remake/commit/cd0644f)) _(by Chris)_
+- **deps**: adopt verified Stacks 0.75.555 and Pantry 0.11.198 ([cf209cc](https://github.com/stacksjs/the-settlers-iii-remake/commit/cf209cc)) _(by Chris)_
+- **deps**: adopt verified Stacks 0.75.552 packages ([4fa2faa](https://github.com/stacksjs/the-settlers-iii-remake/commit/4fa2faa)) _(by Chris)_
+- **deps**: adopt Craft 0.0.490 through Pantry ([fccaf8e](https://github.com/stacksjs/the-settlers-iii-remake/commit/fccaf8e)) _(by Chris)_
+- **ci**: run every workflow on the same Pantry action pin ([13ccba9](https://github.com/stacksjs/the-settlers-iii-remake/commit/13ccba9)) _(by Chris)_
+- **deps**: update github actions ([ca3116f](https://github.com/stacksjs/the-settlers-iii-remake/commit/ca3116f)) _(by [github-actions[bot]](https://github.com/github-actions[bot]))_
+- **deps**: adopt stacks 0.75.445 and stx 0.2.789, start the home demo from onMount ([91a1be7](https://github.com/stacksjs/the-settlers-iii-remake/commit/91a1be7)) _(by Chris)_
+- **deps**: adopt stx 0.2.774 ([71de9ab](https://github.com/stacksjs/the-settlers-iii-remake/commit/71de9ab)) _(by Chris)_
+- **deps**: adopt stacks 0.75.390 and stx 0.2.762 ([ae6917e](https://github.com/stacksjs/the-settlers-iii-remake/commit/ae6917e)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 [Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.0.1...v0.0.2)
 
 ## ✨ Features
