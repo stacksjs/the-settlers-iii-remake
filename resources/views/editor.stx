@@ -46,24 +46,78 @@ function sync(next: EditorViewState): void {
   focusTile(x(), y())
 }
 
+let dragging = false
+let lastDragX = -1
+let lastDragY = -1
+let pointerHandled = false
+
 function paint(col: number, row: number): void {
   x.set(col)
   y.set(row)
   sync(editor.applyAt(col, row))
 }
 
+function canPaintOnPage(): boolean {
+  return page() === 'Land' || page() === 'Players'
+}
+
+function onCanvasDown(event: PointerEvent): void {
+  if (!canvasRef.current || event.button !== 0) return
+  const point = editor.tileFromPoint(canvasRef.current, event.clientX, event.clientY)
+  if (!point) return
+  pointerHandled = true
+  if (!canPaintOnPage() || event.shiftKey) {
+    dragging = false
+    focusTile(point.x, point.y)
+    return
+  }
+  dragging = true
+  lastDragX = point.x
+  lastDragY = point.y
+  paint(point.x, point.y)
+}
+
+function onCanvasMove(event: PointerEvent): void {
+  if (!dragging || !canvasRef.current || !canPaintOnPage()) return
+  const point = editor.tileFromPoint(canvasRef.current, event.clientX, event.clientY)
+  if (!point || (point.x === lastDragX && point.y === lastDragY)) return
+  lastDragX = point.x
+  lastDragY = point.y
+  paint(point.x, point.y)
+}
+
+function onCanvasUp(): void {
+  dragging = false
+  lastDragX = -1
+  lastDragY = -1
+}
+
 function onCanvasClick(event: MouseEvent): void {
+  if (pointerHandled) { pointerHandled = false; return }
   if (!canvasRef.current) return
   const point = editor.tileFromPoint(canvasRef.current, event.clientX, event.clientY)
   if (!point) return
-  if (page() === 'Goals' || page() === 'Files' || event.shiftKey) focusTile(point.x, point.y)
+  if (!canPaintOnPage() || event.shiftKey) focusTile(point.x, point.y)
   else paint(point.x, point.y)
 }
 
 function moveCursor(event: KeyboardEvent): void {
-  if (event.metaKey || event.ctrlKey || event.altKey) return
+  if ((event.metaKey || event.ctrlKey) && !event.altKey) {
+    const k = event.key.toLowerCase()
+    if (k === 'z') {
+      event.preventDefault()
+      if (event.shiftKey) { if (view().canRedo) sync(editor.redo()) }
+      else if (view().canUndo) sync(editor.undo())
+    }
+    else if (k === 'y') {
+      event.preventDefault()
+      if (view().canRedo) sync(editor.redo())
+    }
+    return
+  }
+  if (event.altKey) return
   if (event.key === 'Enter' || event.key === ' ') {
-    if (page() === 'Land' || page() === 'Players') paint(x(), y())
+    if (canPaintOnPage()) paint(x(), y())
   }
   else if (event.key === 'ArrowUp') focusTile(x(), y() - 1)
   else if (event.key === 'ArrowDown') focusTile(x(), y() + 1)
@@ -156,7 +210,10 @@ onDestroy(() => editor.dispose())
   <SiteShell>
     <section class="mx-auto pb-12 pt-6 px-4 sm:px-6 max-w-6xl workshop" aria-labelledby="editor-title">
       <div class="gap-3 justify-between mb-4 line">
-        <h1 id="editor-title" class="m-0">Map and scenario editor</h1>
+        <div class="flex gap-3 items-center">
+          <img src="/images/logo-512.png" alt="" width="44" height="44" class="object-cover shrink-0 h-11 w-11 ring-2 ring-amber-500/80 rounded-xl shadow-md">
+          <h1 id="editor-title" class="m-0 text-indigo-950 dark:text-amber-200">Map and scenario editor</h1>
+        </div>
         <div class="line">
           <button id="verify-scenario" @click="sync(editor.testPlay().state)">Check opening</button>
           <button id="play-scenario" class="gold" @click="reviewScenario()">Review in Play</button>
@@ -331,14 +388,14 @@ onDestroy(() => editor.dispose())
             <strong>{{ page() === 'Goals' || page() === 'Files' ? 'Inspect tile' : view().brush }}</strong>
             <span>{{ view().width }} × {{ view().height }} · {{ view().players.length }} players</span>
           </div>
-          <canvas ref="canvasRef" width="864" height="864" tabindex="0" class="block mx-auto w-full cursor-crosshair" aria-label="Scenario map canvas" aria-describedby="map-guide" @keydown="moveCursor($event)" @click="onCanvasClick($event)"></canvas>
+          <canvas ref="canvasRef" width="864" height="864" tabindex="0" class="block mx-auto w-full cursor-crosshair touch-none" aria-label="Scenario map canvas" aria-describedby="map-guide" @keydown="moveCursor($event)" @pointerdown="onCanvasDown($event)" @pointermove="onCanvasMove($event)" @pointerup="onCanvasUp()" @pointercancel="onCanvasUp()" @pointerleave="onCanvasUp()" @click="onCanvasClick($event)"></canvas>
           <div class="line">
             <label>X <input id="col" class="qty" type="number" min="0" :max="view().width - 1" :value="x()" @change="focusTile(Number($event.target.value), y())"></label>
             <label>Y <input id="row" class="qty" type="number" min="0" :max="view().height - 1" :value="y()" @change="focusTile(x(), Number($event.target.value))"></label>
             <button id="apply" :if="page() === 'Land' || page() === 'Players'" @click="paint(x(), y())">Apply</button>
             <span class="tile">{{ tile() }}</span>
           </div>
-          <p id="map-guide">{{ page() === 'Goals' || page() === 'Files' ? 'Tap or use arrow keys to inspect a tile without painting.' : 'Tap to apply a brush. Shift-click or use arrow keys to inspect. Press Enter to apply.' }}</p>
+          <p id="map-guide">{{ page() === 'Goals' || page() === 'Files' ? 'Tap or use arrow keys to inspect a tile without painting.' : 'Click or drag to paint. Shift-click or use arrow keys to inspect. Press Enter to apply, or Ctrl/Cmd+Z to undo.' }}</p>
         </div>
         <div class="feedback">
           <p role="status">{{ view().status }}</p>
@@ -352,36 +409,36 @@ onDestroy(() => editor.dispose())
 </html>
 
 <style>
-.workshop h1,.workshop h2 { font-family:Georgia,serif; letter-spacing:-.025em; font-weight:500 }
+.workshop h1,.workshop h2 { font-family:Georgia,serif; letter-spacing:-.025em; font-weight:600 }
 .workshop h1 { font-size:clamp(1.65rem,3vw,2.5rem) }
-.workshop h2 { margin:5px 0 0; font-size:1.27rem; color:#f4da9d }
+.workshop h2 { margin:5px 0 0; font-size:1.22rem; color:#f6ce82 }
 .workshop .line { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
-.workshop .bench { display:grid; grid-template-columns:minmax(355px,2fr) minmax(0,3fr); grid-template-rows:auto 1fr; grid-template-areas:"tools board" "feedback board"; background:#182d27; border:1px solid #796342; box-shadow:0 10px 26px #1a2e211c; border-radius:7px; color:#f6efdc; font-size:14px; line-height:1.45; overflow:hidden; color-scheme:dark }
+.workshop .bench { display:grid; grid-template-columns:minmax(355px,2fr) minmax(0,3fr); grid-template-rows:auto 1fr; grid-template-areas:"tools board" "feedback board"; background:#0f1b3f; border:2px solid #c98b2c88; box-shadow:0 18px 42px #09102438; border-radius:12px; color:#fff8e7; font-size:14px; line-height:1.45; overflow:hidden; color-scheme:dark }
 .workshop .tools { grid-area:tools; padding:18px; min-width:0 }
-.workshop .board { grid-area:board; min-width:0; padding:16px 22px; background:#10221f; border-left:1px solid #84755066; display:grid; align-content:start; gap:12px }
-.workshop canvas { aspect-ratio:1; max-width:min(100%,max(412px,61vh)); box-shadow:0 0 0 1px #bca674; background:#0a1915 }
-.workshop .board strong { text-transform:capitalize; color:#ffdd8f }
-.workshop .feedback { grid-area:feedback; padding:12px 18px; background:#213c32; overflow-wrap:anywhere; border-top:1px solid #466052 }
-.workshop .bench p { margin:0; color:#c6d4c6 }
-.workshop .feedback p { color:#ffdfa2 }
-.workshop .feedback .problem { color:#ffb4a1 }
+.workshop .board { grid-area:board; min-width:0; padding:16px 22px; background:#09112b; border-left:1px solid #c98b2c44; display:grid; align-content:start; gap:12px }
+.workshop canvas { aspect-ratio:1; max-width:min(100%,max(412px,61vh)); box-shadow:0 0 0 1px #d4973a99; border-radius:4px; background:#060c1f }
+.workshop .board strong { text-transform:capitalize; color:#f6ce82 }
+.workshop .feedback { grid-area:feedback; padding:12px 18px; background:#14234f; overflow-wrap:anywhere; border-top:1px solid #c98b2c44 }
+.workshop .bench p { margin:0; color:#cfd9ee }
+.workshop .feedback p { color:#fde68a }
+.workshop .feedback .problem { color:#fca5a5 }
 .workshop .stack { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
-.workshop .tabs { margin:16px 0 12px; border-bottom:1px solid #725e40 }
-.workshop button,.workshop input,.workshop textarea,.workshop select { min-width:0; max-width:100%; min-height:36px; border-radius:4px; padding:6px 10px; color:#f6efdc; background:#11231e; border:1px solid #607368; font:inherit; box-sizing:border-box }
+.workshop .tabs { margin:16px 0 12px; border-bottom:1px solid #c98b2c55 }
+.workshop button,.workshop input,.workshop textarea,.workshop select { min-width:0; max-width:100%; min-height:36px; border-radius:6px; padding:6px 10px; color:#fff8e7; background:#081028; border:1px solid #c98b2c55; font:inherit; box-sizing:border-box }
 .workshop .tabs button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; padding-inline:4px }
-.workshop button { background:#284339; cursor:pointer; font-weight:600; font-size:14px }
-.workshop button:hover:not(:disabled) { background:#405e50 }
+.workshop button { background:#182652; cursor:pointer; font-weight:600; font-size:14px }
+.workshop button:hover:not(:disabled) { background:#22346c; border-color:#f6ce8299 }
 .workshop button:disabled { opacity:.48; cursor:default }
-.workshop button.gold,.workshop button.gold:hover { background:#efbf62; color:#18291f; border-color:#f8d893 }
-.workshop button[aria-pressed="true"] { border-color:#ecc26c; color:#ffdf9a; background:#384734 }
-.workshop :focus-visible { outline:3px solid #f8d17e; outline-offset:2px }
+.workshop button.gold,.workshop button.gold:hover { background:linear-gradient(180deg,#f5b93d 0%,#de7c16 100%); color:#0d142b; border-color:#f6ce82 }
+.workshop button[aria-pressed="true"] { border-color:#f6ce82; color:#fde68a; background:#24356b }
+.workshop :focus-visible { outline:3px solid #f6ce82; outline-offset:2px }
 .workshop label { display:flex; gap:8px; align-items:center; min-width:0 }
 .workshop .title,.workshop select,.workshop label input { flex:1; width:0 }
 .workshop .stack > select { width:100% }
-.workshop input[type="range"] { accent-color:#edbb62; padding:0 }
+.workshop input[type="range"] { accent-color:#f5b93d; padding:0 }
 .workshop input.qty { width:76px; flex:none }
 .workshop textarea { font:12px/1.45 monospace }
-.workshop .goal { padding-top:8px; border-top:1px solid #556955 }
+.workshop .goal { padding-top:8px; border-top:1px solid #c98b2c44 }
 .workshop .terrain button,.workshop select,.workshop .tile { text-transform:capitalize }
 .workshop .terrain button { font-size:13px; padding:5px 3px }
 .workshop .terrain button:before { content:""; display:inline-block; width:10px; height:10px; margin-right:5px; background:#3c7a38; border:1px solid #ffffff40 }
