@@ -85,8 +85,9 @@ export function createWebAudioBackend(): WebAudioBackend {
   function play(cue: AudioCue): AudioPlaybackHandle {
     const cleanup: Array<() => void> = []
     const ctx = context
+    const silentOneShot = !ctx && !cue.loop
     const handle: AudioPlaybackHandle = {
-      cue, stopped: disposed || !ctx, suspended,
+      cue, stopped: disposed || silentOneShot, suspended,
       stop() {
         if (handle.stopped) return
         handle.stopped = true
@@ -96,8 +97,9 @@ export function createWebAudioBackend(): WebAudioBackend {
       suspend() { handle.suspended = true },
       resume() { handle.suspended = false },
     }
-    if (disposed || !ctx) return handle
+    if (disposed || silentOneShot) return handle
     active.add(handle)
+    if (!ctx) return handle
     const output = ctx.createGain()
     output.gain.value = cue.gain
     output.connect(ctx.destination)
@@ -239,7 +241,9 @@ export function createWebAudioBackend(): WebAudioBackend {
     // context and decoded samples across all channels and repeated toggles.
     async prepare() {
       if (disposed || typeof AudioContext === 'undefined') throw new Error('Audio unavailable')
+      const created = !context
       const ctx = context ??= new AudioContext()
+      if (created) for (const handle of [...active]) handle.stop()
       if (ctx.state !== 'running') await ctx.resume()
       if (disposed) return
       await (loading ??= loadSamples(ctx))
