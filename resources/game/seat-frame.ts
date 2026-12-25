@@ -53,9 +53,52 @@ export function encodeFrame(data: SeatLayers, player: number, n: number, tick: n
   return { full, delta }
 }
 
+interface DecodedLand {
+  visible: Uint8Array
+  explored: Uint8Array
+  owner: Uint8Array
+  elevation: Uint8Array
+  terrain: Uint8Array
+  memElevation?: Uint8Array
+  memTerrain?: Uint8Array
+}
+
+function decodeLand(size: number, strips: number[][], hasMemory: boolean): DecodedLand {
+  const visible = new Uint8Array(size)
+  const explored = new Uint8Array(size)
+  const owner = new Uint8Array(size)
+  const elevation = new Uint8Array(size)
+  const terrain = new Uint8Array(size)
+  const memElevation = hasMemory ? new Uint8Array(size) : undefined
+  const memTerrain = hasMemory ? new Uint8Array(size) : undefined
+  let end = 0
+  for (let s = 0; s < strips.length; s++) {
+    const strip = strips[s]!
+    let t = strip[0]!
+    if (!Number.isInteger(t) || t < end || strip.length < 2 || t + strip.length - 1 > size) throw new Error('Invalid map strip.')
+    for (let i = 1; i < strip.length; i++, t++) {
+      const cell = strip[i]!
+      const vis = cell >>> 24
+      const elev = (cell >>> 8) & 255
+      const terr = cell & 255
+      visible[t] = vis
+      explored[t] = 1
+      owner[t] = (cell >>> 16) & 255
+      elevation[t] = elev
+      terrain[t] = terr
+      if (!vis && memElevation && memTerrain) {
+        memElevation[t] = elev
+        memTerrain[t] = terr
+      }
+    }
+    end = t
+  }
+  return { visible, explored, owner, elevation, terrain, memElevation, memTerrain }
+}
+
 /** Hydrate the shared inspection, placement and drawing APIs on a seat's
  * observations only. No local tick, replay log or unpublished map is needed. */
-function presentation(rules: RulesProfile, data: SeatLayers, player: number, tick: number): Session {
+function presentation(rules: RulesProfile, data: SeatLayers, player: number, tick: number, cachedLand?: DecodedLand): { session: Session, land: DecodedLand } {
   const { world, self, vehicles, effects, politics } = data
   const { width, height } = world
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || width * height > 1024 * 1024)
@@ -75,33 +118,27 @@ function presentation(rules: RulesProfile, data: SeatLayers, player: number, tic
   viewer.religion = self.religion
   viewer.signs = self.signs
   if (viewer.memory && self.memory) Object.assign(viewer.memory, self.memory)
-  let end = 0
-  for (const strip of data.land) {
-    let t = strip[0]!
-    if (!Number.isInteger(t) || t < end || strip.length < 2 || t + strip.length - 1 > size) throw new Error('Invalid map strip.')
-    for (let i = 1; i < strip.length; i++, t++) {
-      const cell = strip[i]!
-      viewer.visible[t] = cell >>> 24
-      viewer.explored[t] = 1
-      map.owner[t] = (cell >>> 16) & 255
-      map.elevation[t] = (cell >>> 8) & 255
-      map.terrain[t] = cell & 255
-      if (!viewer.visible[t] && viewer.memory) {
-        viewer.memory.elevation[t] = map.elevation[t]!
-        viewer.memory.terrain[t] = map.terrain[t]!
-      }
-    }
-    end = t
+  const land = cachedLand ?? decodeLand(size, data.land, !!viewer.memory)
+  viewer.visible.set(land.visible)
+  viewer.explored.set(land.explored)
+  map.owner.set(land.owner)
+  map.elevation.set(land.elevation)
+  map.terrain.set(land.terrain)
+  if (viewer.memory && land.memElevation && land.memTerrain) {
+    viewer.memory.elevation.set(land.memElevation)
+    viewer.memory.terrain.set(land.memTerrain)
   }
-  for (const [t, kind, amount, age] of data.objects) {
-    if (!viewer.explored[t]) throw new Error('Unknown map object.')
+  const exp = viewer.explored, vis = viewer.visible, mem = viewer.memory
+  for (let i = 0; i < data.objects.length; i++) {
+    const [t, kind, amount, age] = data.objects[i]!
+    if (!exp[t]) throw new Error('Unknown map object.')
     map.object[t] = kind
     map.objectAmount[t] = amount
     map.objectSince[t] = tick - age
-    if (!viewer.visible[t] && viewer.memory) {
-      viewer.memory.object[t] = kind
-      viewer.memory.amount[t] = amount
-      viewer.memory.age[t] = age
+    if (!vis[t] && mem) {
+      mem.object[t] = kind
+      mem.amount[t] = amount
+      mem.age[t] = age
     }
   }
   for (const item of data.settlers) state.settlers.set(item.id, item)
@@ -118,18 +155,24 @@ function presentation(rules: RulesProfile, data: SeatLayers, player: number, tic
     if (disposed || seat !== player) throw new Error('This seat view is unavailable.')
   }
   return {
-    rules, state, context, skipped: {},
-    identity: { rules: world.rules, content: { id: world.duel ? `duel-${width}-v${world.duel}` : 'generated', digest: 'seat-view' } },
-    advance: readOnly, enqueue: readOnly,
-    placement(seat, type, x, y) { check(seat); return placementError(context, seat, type, x, y) },
-    view(seat) { check(seat); return view(context, seat) },
-    checksum() { check(player); return fullChecksum(state) },
-    dispose() { disposed = true },
+    land,
+    session: {
+      rules, state, context, skipped: {},
+      identity: { rules: world.rules, content: { id: world.duel ? `duel-${width}-v${world.duel}` : 'generated', digest: 'seat-view' } },
+      advance: readOnly, enqueue: readOnly,
+      placement(seat, type, x, y) { check(seat); return placementError(context, seat, type, x, y) },
+      view(seat) { check(seat); return view(context, seat) },
+      checksum() { check(player); return fullChecksum(state) },
+      dispose() { disposed = true },
+    },
   }
 }
 
 export class SeatReader {
-  private previous?: { n: number, tick: number, parts: Parts, rules: RulesProfile }
+  private previous?: {
+    n: number, tick: number, parts: Parts, rules: RulesProfile
+    world: SeatLayers['world'], objects: SeatLayers['objects'], land: DecodedLand
+  }
   constructor(private readonly player: number) {}
 
   open(raw: unknown): Session {
@@ -142,11 +185,30 @@ export class SeatReader {
     const parts = { ...(packet.base === null ? {} : prev!.parts), ...packet.parts } as Parts
     if (!layers.every(key => typeof parts[key] === 'string') || frameChecksum(this.player, packet.n, packet.tick, parts) !== packet.checksum)
       throw new Error('Player frame checksum mismatch.')
-    const data = Object.fromEntries(layers.map(key => [key, JSON.parse(parts[key])])) as unknown as SeatLayers
-    const rules = prev?.parts.world === parts.world ? prev.rules : rulesFor(data.world.rules)
+    const sameWorld = !!prev && prev.parts.world === parts.world
+    const sameLand = sameWorld && prev.parts.land === parts.land
+    const sameObjects = !!prev && prev.parts.objects === parts.objects
+    const world = sameWorld ? prev.world : JSON.parse(parts.world) as SeatLayers['world']
+    const rules = sameWorld ? prev.rules : rulesFor(world.rules)
     if (!rules) throw new Error('This browser needs the same game rules as the match server.')
-    const result = presentation(rules, data, this.player, packet.tick)
-    this.previous = { n: packet.n, tick: packet.tick, parts, rules }
-    return result
+    const objects = sameObjects ? prev.objects : JSON.parse(parts.objects) as SeatLayers['objects']
+    const data: SeatLayers = {
+      world,
+      land: sameLand ? [] : JSON.parse(parts.land) as SeatLayers['land'],
+      objects,
+      self: JSON.parse(parts.self) as SeatLayers['self'],
+      settlers: JSON.parse(parts.settlers) as SeatLayers['settlers'],
+      buildings: JSON.parse(parts.buildings) as SeatLayers['buildings'],
+      stacks: JSON.parse(parts.stacks) as SeatLayers['stacks'],
+      jobs: JSON.parse(parts.jobs) as SeatLayers['jobs'],
+      vehicles: JSON.parse(parts.vehicles) as SeatLayers['vehicles'],
+      effects: JSON.parse(parts.effects) as SeatLayers['effects'],
+      events: JSON.parse(parts.events) as SeatLayers['events'],
+      results: JSON.parse(parts.results) as SeatLayers['results'],
+      politics: JSON.parse(parts.politics) as SeatLayers['politics'],
+    }
+    const { session, land } = presentation(rules, data, this.player, packet.tick, sameLand ? prev.land : undefined)
+    this.previous = { n: packet.n, tick: packet.tick, parts, rules, world, objects, land }
+    return session
   }
 }
