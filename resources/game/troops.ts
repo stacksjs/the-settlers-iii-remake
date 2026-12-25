@@ -142,7 +142,20 @@ export function createTroops(session: () => Session | null, player: number, save
   const alive = (ids: number[]): number[] => {
     if (!ids.length) return ids
     const s = session()
-    return s ? ids.filter(id => { const p = s.state.settlers.get(id); return p?.owner === player && !!p.soldier }) : []
+    if (!s) return []
+    const settlers = s.state.settlers
+    let allAlive = true
+    for (let i = 0; i < ids.length; i++) {
+      const p = settlers.get(ids[i]!)
+      if (!p || p.owner !== player || !p.soldier) { allAlive = false; break }
+    }
+    if (allAlive) return ids
+    const next: number[] = []
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]!, p = settlers.get(id)
+      if (p && p.owner === player && p.soldier) next.push(id)
+    }
+    return next
   }
   function members(n: number): number[] {
     const ids = alive(groups.get(n) ?? [])

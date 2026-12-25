@@ -276,7 +276,7 @@ export class Room {
       // A refused order still consumes its sequence number.
       if (!session.enqueue(command)) commands.push(command)
     }
-    this.pending = []
+    this.pending.length = 0
     this.counts.clear()
     session.advance(TURN_TICKS)
     const turn: Turn = { n: ++this.n, from, ticks: TURN_TICKS, commands, checksum: session.checksum() }
@@ -293,8 +293,17 @@ export class Room {
    * other teams are still contesting.
    */
   decided(): boolean {
-    if (this.seats.some(seat => this.outcomeOf(seat.player) === 'won')) return true
-    return new Set(this.seats.filter(seat => this.outcomeOf(seat.player) === 'playing').map(seat => seat.team ?? seat.player)).size < 2
+    let firstTeam = -1, teams = 0
+    for (let i = 0; i < this.seats.length; i++) {
+      const seat = this.seats[i]!
+      const outcome = this.outcomeOf(seat.player)
+      if (outcome === 'won') return true
+      if (outcome !== 'playing') continue
+      const team = seat.team ?? seat.player
+      if (firstTeam < 0) { firstTeam = team; teams = 1 }
+      else if (team !== firstTeam) teams = 2
+    }
+    return teams < 2
   }
 
   /** Ends a pause without the players who are still away. They keep their seats and can reconnect later. */
@@ -343,7 +352,11 @@ export class Room {
     recent.push(delta)
     let bytes = 0
     for (let i = recent.length - 1; i >= 0; i--) {
-      for (const part of Object.values(recent[i]!.parts)) bytes += part.length
+      const parts = recent[i]!.parts as Record<string, string | undefined>
+      for (const key in parts) {
+        const part = parts[key]
+        if (part) bytes += part.length
+      }
       if (bytes > 524288) { recent.splice(0, i + 1); break }
     }
     const feed = { full, recent }

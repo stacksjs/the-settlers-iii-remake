@@ -268,8 +268,9 @@ function goalProgress(session: Session, view: PlayerView): { label: string, valu
     if (c.kind === 'tick-at-least')
       return { label: 'hud.holdOut', value: clockTime(Math.max(0, Math.ceil((c.tick - view.tick) / session.rules.tickRate))) }
     if (c.kind === 'territory-at-least' && c.player === view.player) {
+      const ownerArr = session.state.map.owner, targetPlayer = view.player
       let tiles = 0
-      for (const owner of session.state.map.owner) if (owner === view.player) tiles++
+      for (let i = 0, len = ownerArr.length; i < len; i++) if (ownerArr[i] === targetPlayer) tiles++
       return { label: 'hud.territory', value: `${tiles} / ${c.tiles}` }
     }
     if (c.kind === 'goods-at-least' && c.player === view.player && c.good === 'gold')
@@ -329,7 +330,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const ownShips: { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[] = []
   let ferryCount = 0, cargoShipCount = 0
   if (session.state.ships?.length) {
-    const capacity = session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
+    const capacity = craftedMeta(session.rules).ferryCapacity
     const selectedIds = Array.isArray(selection) ? selection : []
     for (let i = 0; i < session.state.ships.length; i++) {
       const s = session.state.ships[i]!
@@ -426,7 +427,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   }
 }
 
-const craftedCache = new WeakMap<RulesProfile, { list: string[], tools: Set<string>, soldiers: { name: string, weapon: string }[] }>()
+const craftedCache = new WeakMap<RulesProfile, { list: string[], tools: Set<string>, soldiers: { name: string, weapon: string }[], ferryCapacity: number }>()
 function craftedMeta(profile: RulesProfile) {
   let cached = craftedCache.get(profile)
   if (!cached) {
@@ -435,7 +436,12 @@ function craftedMeta(profile: RulesProfile) {
       const p = profile.professions[i]!
       if (p.soldier) soldiers.push({ name: p.id, weapon: p.soldier.weapon })
     }
-    cached = { list: crafted(profile), tools: new Set(profile.tools), soldiers }
+    let ferryCapacity = 15
+    for (let i = 0; i < profile.buildings.length; i++) {
+      const sy = profile.buildings[i]!.shipyard
+      if (sy) { ferryCapacity = sy.ferryCapacity ?? 15; break }
+    }
+    cached = { list: crafted(profile), tools: new Set(profile.tools), soldiers, ferryCapacity }
     craftedCache.set(profile, cached)
   }
   return cached
@@ -1100,7 +1106,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       : undefined
     session?.dispose()
     session = next
-    if (selected !== null && !next.state.buildings.has(selected)) selected = null
+    if (selected !== null && next.state.buildings.get(selected)?.owner !== me) selected = null
   }
   const adoptWorld = (fresh: { envelope: unknown, turn: number }): void => {
     if (fresh.turn < lastTurn) return
@@ -1572,7 +1578,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (!session) return
     const key = event.key
     const hasMod = event.ctrlKey || event.metaKey || event.altKey
-    if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight') {
+    if (!hasMod && (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight')) {
       event.preventDefault()
       const map = session.state.map
       cursor ??= castle() ?? { x: 0, y: 0 }
@@ -1644,6 +1650,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let drawnCamX = NaN, drawnCamY = NaN, drawnCamZoom = NaN, drawnW = -1, drawnH = -1
   let drawnCursorX = NaN, drawnCursorY = NaN, drawnTool: string | null = null, drawnSelected: number | null = null
   let drawnPrecise = false, drawnReduced = false, drawnHasBand = false, drawnAssets = false, drawnMarkedSig = ''
+  let drawnMarkedSet: ReadonlySet<number> = emptyMarked
   const resize = new ResizeObserver(() => { drawDirty = true; renderer.resize(); drawOverview() }); resize.observe(canvas)
   const clock = useAnimationFrame(delta => {
     if (viewer) {
@@ -1698,7 +1705,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const cx = cursor ? cursor.x : NaN, cy = cursor ? cursor.y : NaN
       const tick = session.state.tick
       if (
-        !drawDirty && !link && !band && !drawnHasBand && assetsReady === drawnAssets
+        !drawDirty && !transition && !band && !drawnHasBand && assetsReady === drawnAssets
         && session === drawnSession && tick === drawnTick && elapsed === drawnTime
         && x === drawnCamX && y === drawnCamY && zoom === drawnCamZoom
         && canvas.width === drawnW && canvas.height === drawnH
@@ -1707,13 +1714,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         && precise === drawnPrecise && reduced === drawnReduced && markedSig === drawnMarkedSig
       ) return
       drawDirty = false
+      if (markedSig !== drawnMarkedSig) drawnMarkedSet = markedIds.length ? new Set(markedIds) : emptyMarked
       drawnSession = session; drawnTick = tick; drawnTime = elapsed
       drawnCamX = x; drawnCamY = y; drawnCamZoom = zoom; drawnW = canvas.width; drawnH = canvas.height
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      const marked = markedIds.length ? new Set(markedIds) : emptyMarked
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked, band })
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band })
     }
   })
   emit()
@@ -2361,7 +2368,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!ship) { report('Vessel not found.'); return }
       const marked = troops.selected()
       const candidates = embarkCandidates(session, me, ship, marked)
-      const full = ship.passengers.length >= (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15)
+      const full = ship.passengers.length >= craftedMeta(session.rules).ferryCapacity
       if (!candidates.length) { report(full ? `Ferry #${shipId} is full.` : marked.length ? 'No marked soldiers are ready to board. Rally them or clear the selection.' : 'Bring soldiers, pioneers or geologists to the shore beside the ferry first.'); return }
       report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `${candidates.length} settlers boarded ferry #${shipId}.`)
     },
@@ -2449,6 +2456,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         settlementIcon = undefined
         catalogs.clear()
       }
+      if (scratch) { scratch.width = 0; scratch.height = 0 }
+      minimapImage = null
       disposed = true; audioScheduler.dispose(); link?.close(); clock.stop(); resize.disconnect(); session?.dispose(); renderer.dispose()
       void final.finally(() => { checkpoints?.dispose(); lifetime.abort(); platform?.dispose() })
     },
