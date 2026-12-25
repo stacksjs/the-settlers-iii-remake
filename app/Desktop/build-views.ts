@@ -39,6 +39,11 @@ try {
   writeFileSync(join(stagedPages, 'play.stx'), playSource)
   writeFileSync(join(stagedPages, 'editor.stx'), readFileSync(join(root, 'resources/views/editor.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'credits.stx'), readFileSync(join(root, 'resources/views/credits.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'terms.stx'), readFileSync(join(root, 'resources/views/terms.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'privacy.stx'), readFileSync(join(root, 'resources/views/privacy.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'blog.stx'), readFileSync(join(root, 'resources/views/blog.stx'), 'utf8'))
+  mkdirSync(join(stagedPages, 'blog'), { recursive: true })
+  writeFileSync(join(stagedPages, 'blog/[slug].stx'), readFileSync(join(root, 'resources/views/blog/[slug].stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'multiplayer.stx'), readFileSync(join(root, 'resources/desktop/multiplayer.stx'), 'utf8'))
 
   const built = Bun.spawnSync(

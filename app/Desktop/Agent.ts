@@ -71,5 +71,11 @@ export default {
     if (url.pathname === '/api/desktop/probe' && request.method === 'GET') {
       return probeServer(url.searchParams.get('url'))
     }
+    if (url.pathname === '/login' || url.pathname === '/register') {
+      return Response.redirect(new URL('/multiplayer', url.origin), 302)
+    }
+    if (url.pathname === '/blog/feed.xml') {
+      return Response.redirect(new URL('/blog', url.origin), 302)
+    }
   },
 } satisfies WebviewAgentModule
