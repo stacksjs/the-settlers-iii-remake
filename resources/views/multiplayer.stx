@@ -61,7 +61,7 @@ const summary = derived(() => {
 })
 function watch(code: string): void {
   stop?.()
-  stop = watchLobby(code, next => { if (next) room.set(next) }, () => { if (!entered) { entered = true; enterMatch(code) } }, () => { stop?.(); stop = null; room.set(null); problem.set('The host closed the match.') })
+  stop = watchLobby(code, next => { if (next) room.set(next) }, () => { if (!entered) { entered = true; stop?.(); stop = null; enterMatch(code) } }, () => { stop?.(); stop = null; room.set(null); problem.set('The host closed the match.') })
 }
 async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
   if (busy()) return
@@ -70,7 +70,7 @@ async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
     const next = await action()
     const alreadyWatching = room()?.code === next.code && !!stop
     room.set(next)
-    if (next.status !== 'lobby' && !entered) { entered = true; enterMatch(next.code); return }
+    if (next.status !== 'lobby' && !entered) { entered = true; stop?.(); stop = null; enterMatch(next.code); return }
     if (!alreadyWatching) watch(next.code)
   }
   catch (error) { problem.set(error instanceof Error ? error.message : 'That did not work.') }

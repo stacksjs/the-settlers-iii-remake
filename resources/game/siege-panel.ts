@@ -1,23 +1,59 @@
-import type { PlayerView, Point, RulesProfile } from './engine'
+import type { BuildingRule, PlayerView, Point, RulesProfile } from './engine'
 import { hostile } from './engine/diplomacy'
 import { distance } from './engine/geometry'
 import { structuralHealth } from './engine/siege'
 
+type SiegeRule = NonNullable<BuildingRule['siege']>
+interface SiegeRuleIndex {
+  byId: Map<string, BuildingRule>
+  bySiegeKind: Map<string, SiegeRule>
+}
+
+const ruleIndexCache = new WeakMap<RulesProfile, SiegeRuleIndex>()
+
+function siegeRuleIndex(rules: RulesProfile): SiegeRuleIndex {
+  let index = ruleIndexCache.get(rules)
+  if (!index) {
+    const byId = new Map<string, BuildingRule>()
+    const bySiegeKind = new Map<string, SiegeRule>()
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const rule = rules.buildings[i]!
+      byId.set(rule.id, rule)
+      if (rule.siege) bySiegeKind.set(rule.siege.kind, rule.siege)
+    }
+    index = { byId, bySiegeKind }
+    ruleIndexCache.set(rules, index)
+  }
+  return index
+}
+
 /** Targeting and health are derived from the live player view. Remembered structures are never actionable. */
 export function siegeTargets(view: PlayerView, rules: RulesProfile) {
-  return view.buildings.flatMap(b => {
-    if (!hostile(view, view.player, b.owner)) return []
-    const rule = rules.buildings.find(r => r.id === b.type)!
+  const { byId } = siegeRuleIndex(rules)
+  const out: { id: number, x: number, y: number, type: string, name: string, health: number, max: number, military: boolean }[] = []
+  for (let i = 0; i < view.buildings.length; i++) {
+    const b = view.buildings[i]!
+    if (!hostile(view, view.player, b.owner)) continue
+    const rule = byId.get(b.type)!
     const max = structuralHealth(rule)
-    return [{ id: b.id, x: b.x, y: b.y, type: b.type, name: rule.name, health: b.health ?? max, max, military: !!rule.military }]
-  })
+    out.push({ id: b.id, x: b.x, y: b.y, type: b.type, name: rule.name, health: b.health ?? max, max, military: !!rule.military })
+  }
+  return out
 }
 
 export function siegeTargetAt(view: PlayerView, rules: RulesProfile, cursor: Point) {
-  return siegeTargets(view, rules).find(b => {
-    const rule = rules.buildings.find(r => r.id === b.type)!
-    return (cursor.x === b.x && cursor.y === b.y) || rule.footprint.some(([dx, dy]) => cursor.x === b.x + dx && cursor.y === b.y + dy)
-  })
+  const { byId } = siegeRuleIndex(rules)
+  for (let i = 0; i < view.buildings.length; i++) {
+    const b = view.buildings[i]!
+    if (!hostile(view, view.player, b.owner)) continue
+    const rule = byId.get(b.type)!
+    const hit = (cursor.x === b.x && cursor.y === b.y)
+      || rule.footprint.some(([dx, dy]) => cursor.x === b.x + dx && cursor.y === b.y + dy)
+    if (!hit) continue
+    const max = structuralHealth(rule)
+    return { id: b.id, x: b.x, y: b.y, type: b.type, name: rule.name, health: b.health ?? max, max, military: !!rule.military }
+  }
+  return undefined
 }
 
 export function siegePanel(view: PlayerView, rules: RulesProfile) {
@@ -28,6 +64,7 @@ export function siegePanel(view: PlayerView, rules: RulesProfile) {
     if (e.owner === view.player) engines.push(e)
   }
   if (!engines.length) return { siege: [], siegeTargets: [] }
+  const { bySiegeKind } = siegeRuleIndex(rules)
   const targets = siegeTargets(view, rules)
   const targetById = new Map(targets.map(t => [t.id, t]))
   const ammoStock = new Map<string, number>()
@@ -44,7 +81,7 @@ export function siegePanel(view: PlayerView, rules: RulesProfile) {
     return total
   }
   const siege = engines.map(e => {
-    const rule = rules.buildings.find(b => b.siege?.kind === e.kind)!.siege!
+    const rule = bySiegeKind.get(e.kind)!
     const stock = stockFor(rule.ammoGood)
     const target = e.attack ? targetById.get(e.attack) : undefined
     const [min, max] = rule.range

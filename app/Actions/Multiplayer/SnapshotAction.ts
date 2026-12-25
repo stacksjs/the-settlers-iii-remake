@@ -11,8 +11,9 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const room = rooms.get(String(request.getParam('code') ?? ''))
-      if (!room.seatOf(player.id)) throw new RoomError('You are not in this match.', 403)
-      return Response.json({ ...room.snapshotFor(player.id), you: room.seatOf(player.id)!.player }, { headers: { 'Cache-Control': 'private, no-store' } })
+      const seat = room.seatOf(player.id)
+      if (!seat) throw new RoomError('You are not in this match.', 403)
+      return Response.json({ ...room.snapshotFor(player.id), you: seat.player }, { headers: { 'Cache-Control': 'private, no-store' } })
     })
   },
 })

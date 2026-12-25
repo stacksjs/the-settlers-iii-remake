@@ -762,12 +762,22 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       audioScheduler.setVolume(channel, volumes[channel] / 100)
     audio.setSpokenAlerts(spokenAlerts)
   }
+  let canvasW = 0, canvasH = 0, overviewW = 0, overviewH = 0
+  const canvasBox = { left: 0, top: 0, width: 0, height: 0 } as DOMRect
+  const measureCanvas = (): DOMRect => {
+    if (canvasW <= 0 || canvasH <= 0) {
+      const rect = canvas.getBoundingClientRect()
+      canvasW = rect.width; canvasH = rect.height
+    }
+    canvasBox.width = canvasW; canvasBox.height = canvasH
+    return canvasBox
+  }
   let sinceAmbience = 0
   const refreshAmbience = () => {
     sinceAmbience = 0
     if (!sound || !session || audioScheduler.isSuspended || !accessibility.volumes.ambience) return
-    const rect = canvas.getBoundingClientRect()
-    const at = renderer.pick(session, rect.left + rect.width / 2, rect.top + rect.height / 2)
+    const rect = measureCanvas()
+    const at = renderer.pick(session, rect.width / 2, rect.height / 2, rect)
     audioScheduler.startAmbience(ambienceAt(session, me, at), session.state.tick)
   }
   const startLoops = () => {
@@ -861,11 +871,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   // Keep the observed terrain separate from the camera outline. Panning and
   // zooming still move the outline when the simulation is paused.
   const scratch = overview ? document.createElement('canvas') : null
+  const overviewCtx = overview?.getContext('2d') ?? null
+  const scratchCtx = scratch?.getContext('2d') ?? null
   let minimapImage: ImageData | null = null
   let lastX = NaN, lastY = NaN, lastZoom = NaN, overviewTick = -1
   const drawOverview = (refresh = true): void => {
-    const target = overview?.getContext('2d')
-    if (!scratch || !overview || !target || !session || !assetsReady) return
+    if (!scratch || !overview || !overviewCtx || !scratchCtx || !session || !assetsReady) return
     const { map } = session.state, size = minimapSize(map.width, map.height)
     if (refresh) {
       if (!minimapImage || minimapImage.width !== size.width || minimapImage.height !== size.height)
@@ -874,33 +885,46 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (scratch.width !== size.width || scratch.height !== size.height) {
         scratch.width = size.width; scratch.height = size.height
       }
-      scratch.getContext('2d')!.putImageData(minimapImage, 0, 0)
+      scratchCtx.putImageData(minimapImage, 0, 0)
       overviewTick = session.state.tick
     }
     const camera = renderer.camera
     lastX = camera.x; lastY = camera.y; lastZoom = camera.zoom
-    const nextW = overview.clientWidth * 2 || size.width * 2, nextH = overview.clientHeight * 2 || size.height * 2
+    if (overviewW <= 0 || overviewH <= 0) {
+      overviewW = overview.clientWidth * 2
+      overviewH = overview.clientHeight * 2
+    }
+    const nextW = overviewW || size.width * 2, nextH = overviewH || size.height * 2
     if (overview.width !== nextW || overview.height !== nextH) {
       overview.width = nextW; overview.height = nextH
     }
-    target.imageSmoothingEnabled = false
-    target.drawImage(scratch, 0, 0, overview.width, overview.height)
+    overviewCtx.imageSmoothingEnabled = false
+    overviewCtx.drawImage(scratch, 0, 0, overview.width, overview.height)
     // The white frame is the playing area currently on screen.
-    const rect = canvas.getBoundingClientRect(), sx = overview.width / size.width, sy = overview.height / size.height
-    for (const place of places?.list() ?? []) {
-      const p = toMinimap(place, map.height)
-      target.beginPath()
-      target.arc(p.x * sx, p.y * sy, 6, 0, Math.PI * 2)
-      target.fillStyle = '#ffdf7a'; target.fill()
-      target.strokeStyle = '#17241a'; target.lineWidth = 2; target.stroke()
+    const rect = measureCanvas(), sx = overview.width / size.width, sy = overview.height / size.height
+    const savedPlaces = places?.list()
+    if (savedPlaces?.length) {
+      overviewCtx.fillStyle = '#ffdf7a'
+      overviewCtx.strokeStyle = '#17241a'
+      overviewCtx.lineWidth = 2
+      for (let i = 0; i < savedPlaces.length; i++) {
+        const p = toMinimap(savedPlaces[i]!, map.height)
+        overviewCtx.beginPath()
+        overviewCtx.arc(p.x * sx, p.y * sy, 6, 0, Math.PI * 2)
+        overviewCtx.fill()
+        overviewCtx.stroke()
+      }
     }
     // Project off-map corners too. Let the canvas clip the outline at the edge.
-    const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, rect.left + x, rect.top + y, rect)
+    const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, x, y, rect)
       ?? fromView((x - camera.x) / camera.zoom, (y - camera.y) / camera.zoom), map.height)
-    const corners = [corner(0, 0), corner(rect.width, 0), corner(rect.width, rect.height), corner(0, rect.height)]
-    target.strokeStyle = '#ffffff'; target.lineWidth = 2; target.beginPath()
-    corners.forEach((p, i) => i ? target.lineTo(p.x * sx, p.y * sy) : target.moveTo(p.x * sx, p.y * sy))
-    target.closePath(); target.stroke()
+    const c0 = corner(0, 0), c1 = corner(rect.width, 0), c2 = corner(rect.width, rect.height), c3 = corner(0, rect.height)
+    overviewCtx.strokeStyle = '#ffffff'; overviewCtx.lineWidth = 2; overviewCtx.beginPath()
+    overviewCtx.moveTo(c0.x * sx, c0.y * sy)
+    overviewCtx.lineTo(c1.x * sx, c1.y * sy)
+    overviewCtx.lineTo(c2.x * sx, c2.y * sy)
+    overviewCtx.lineTo(c3.x * sx, c3.y * sy)
+    overviewCtx.closePath(); overviewCtx.stroke()
   }
   function visit(tile: Point): void {
     if (!session || !ready || !assetsReady || viewer) return
@@ -1651,7 +1675,29 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let drawnCursorX = NaN, drawnCursorY = NaN, drawnTool: string | null = null, drawnSelected: number | null = null
   let drawnPrecise = false, drawnReduced = false, drawnHasBand = false, drawnAssets = false, drawnMarkedSig = ''
   let drawnMarkedSet: ReadonlySet<number> = emptyMarked
-  const resize = new ResizeObserver(() => { drawDirty = true; renderer.resize(); drawOverview() }); resize.observe(canvas)
+  const resize = new ResizeObserver(entries => {
+    if (entries?.length) {
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]!
+        if (entry.target === canvas) {
+          canvasW = entry.contentRect.width
+          canvasH = entry.contentRect.height
+        }
+        else if (entry.target === overview) {
+          overviewW = Math.round(entry.contentRect.width) * 2
+          overviewH = Math.round(entry.contentRect.height) * 2
+        }
+      }
+    }
+    else {
+      canvasW = 0; canvasH = 0; overviewW = 0; overviewH = 0
+    }
+    drawDirty = true
+    renderer.resize()
+    drawOverview()
+  })
+  resize.observe(canvas)
+  if (overview) resize.observe(overview)
   const clock = useAnimationFrame(delta => {
     if (viewer) {
       drawDirty = true
@@ -1750,8 +1796,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     mapPlaces() {
       if (!ready || !assetsReady || !session || !places || viewer) return null
       const { width, height } = session.state.map
-      const rect = canvas.getBoundingClientRect()
-      const centerTile = renderer.pick(session, rect.left + rect.width / 2, rect.top + rect.height / 2)
+      const rect = measureCanvas()
+      const centerTile = renderer.pick(session, rect.width / 2, rect.height / 2, rect)
       const tile = (preciseTool ? cursor : suggestion) ?? centerTile ?? cursor ?? castle()
       return { width, height, x: tile?.x ?? 0, y: tile?.y ?? 0, saved: [...places.list()] }
     },

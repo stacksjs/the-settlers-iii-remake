@@ -7,19 +7,28 @@ const timed: Record<Effect['kind'], string> = {
   shield: 'chih-yus-shield', motivate: 'motivate-swordsmen', frozen: 'freeze-foes', 'no-arrows': 'destroy-arrows',
 }
 
+type InterventionRule = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
+const interventionRuleCache = new WeakMap<RulesProfile, Map<string, InterventionRule>>()
+
+function interventionRulesOf(rules?: RulesProfile): Map<string, InterventionRule> | null {
+  if (!rules?.religion?.interventions?.length) return null
+  let map = interventionRuleCache.get(rules)
+  if (!map) {
+    map = new Map<string, InterventionRule>()
+    const list = rules.religion.interventions
+    for (let i = 0; i < list.length; i++) {
+      const rule = list[i]!
+      map.set(rule.id, rule)
+    }
+    interventionRuleCache.set(rules, map)
+  }
+  return map
+}
+
 /** The player sees their own priest orders and ongoing effects on visible subjects only. */
 export function priestPanel(view?: PlayerView, rules?: RulesProfile, civilization = 'roman') {
   const religion = rules?.religion
-  const ruleInterventions = religion?.interventions
-  type InterventionRule = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
-  let ruleById: Map<string, InterventionRule> | null = null
-  if (ruleInterventions?.length) {
-    ruleById = new Map<string, InterventionRule>()
-    for (let i = 0; i < ruleInterventions.length; i++) {
-      const rule = ruleInterventions[i]!
-      ruleById.set(rule.id, rule)
-    }
-  }
+  const ruleById = interventionRulesOf(rules)
   const spells = (view?.religion?.interventions ?? []).map(entry => {
     const rule = ruleById!.get(entry.id)!
     return { ...entry, radius: rule.radius, presence: rule.presence, limit: rule.limit ?? 0, seconds: rule.seconds ?? 0 }

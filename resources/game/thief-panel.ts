@@ -16,8 +16,8 @@ export function thiefPanel(view?: PlayerView, rules?: RulesProfile) {
       const atHome = owner[p.y * width + p.x] === player
       const away = !!p.aboard || !!p.inside
       const busy = !!p.busy || p.action === 'walking'
-      const last = events.findLast(e => e.entity === p.id && e.type.startsWith('thief-'))
-      const showResult = !busy && !p.cargo && last?.tile === p.y * width + p.x
+      const last = !busy && !p.cargo ? events.findLast(e => e.entity === p.id && e.type.startsWith('thief-')) : undefined
+      const showResult = last?.tile === p.y * width + p.x
       const mode = away ? 'away' : p.diagnostic ? 'blocked' : returning ? 'returning'
         : stealing ? 'raiding' : busy ? 'moving' : atHome ? 'home' : 'scouting'
       const tile = returning ? home : target
