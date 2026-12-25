@@ -179,12 +179,21 @@ finishers.set('deliver', (ctx, s, program, ok, reason) => {
   else if (!ok) dropCargo(ctx, s)
 })
 
+const priorityRankCache = new WeakMap<readonly string[], Map<string, number>>()
+function priorityRanksOf(priority: readonly string[]): Map<string, number> {
+  let map = priorityRankCache.get(priority)
+  if (!map) {
+    map = new Map()
+    for (let i = 0; i < priority.length; i++) map.set(priority[i]!, i)
+    priorityRankCache.set(priority, map)
+  }
+  return map
+}
+
 function requests(ctx: Context, owner: number): Request[] {
   const list: Request[] = [], player = ctx.state.players[owner - 1]!
   const byBuilding = ctx.index.buildingStacks
-  const rankMap = new Map<string, number>()
-  const priority = player.settings.transportPriority
-  for (let i = 0; i < priority.length; i++) rankMap.set(priority[i]!, i)
+  const rankMap = priorityRanksOf(player.settings.transportPriority)
   const rank = (good: string): number => rankMap.get(good) ?? 1000
   const buildings: Building[] = []
   for (const b of ctx.state.buildings.values()) if (b.owner === owner) buildings.push(b)
@@ -443,27 +452,28 @@ export function assignDeliveries(ctx: Context): void {
       const goodOffers = byGood.get(request.good)
       if (!goodOffers?.length) continue
       const doorX = request.tile % width, doorY = (request.tile - doorX) / width
+      // Filter and sort candidate supply piles once per request rather than per unit of need.
+      const options: Stack[] = []
+      for (let i = 0; i < goodOffers.length; i++) {
+        const o = goodOffers[i]!
+        if (available(o) > 0 && o.building !== request.building.id
+          && !(request.storage && o.role === 'storage') && !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`)) options.push(o)
+      }
+      if (!options.length) continue
+      if (options.length > 1) {
+        options.sort((a, b) => {
+          const ax = a.tile % width, bx = b.tile % width
+          return hexDistXY(ax, (a.tile - ax) / width, doorX, doorY) - hexDistXY(bx, (b.tile - bx) / width, doorX, doorY) || a.id - b.id
+        })
+      }
       while (need > 0 && budget > 0 && carriers.length) {
-        const options: Stack[] = []
-        for (let i = 0; i < goodOffers.length; i++) {
-          const o = goodOffers[i]!
-          if (available(o) > 0 && o.building !== request.building.id
-            && !(request.storage && o.role === 'storage') && !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`)) options.push(o)
-        }
-        if (!options.length) break
-        if (options.length > 1) {
-          options.sort((a, b) => {
-            const ax = a.tile % width, bx = b.tile % width
-            return hexDistXY(ax, (a.tile - ax) / width, doorX, doorY) - hexDistXY(bx, (b.tile - bx) / width, doorX, doorY) || a.id - b.id
-          })
-        }
         const slotOrTile = target(ctx, request)
         if (slotOrTile === null) break
         const to = typeof slotOrTile === 'number' ? slotOrTile : slotOrTile.tile
         let best: Stack | undefined, carrier: Settler | undefined, carrierIndex = -1
         for (let oi = 0; oi < options.length; oi++) {
           const offer = options[oi]!
-          if (!reachable(offer.tile, to)) continue
+          if (available(offer) <= 0 || !reachable(offer.tile, to)) continue
           const fromX = offer.tile % width, fromY = (offer.tile - fromX) / width
           // Fast path: check the closest carrier first before sorting the whole pool.
           let minIdx = 0
