@@ -378,13 +378,25 @@ export function snapshot(session: Session | null, selected: number | null, messa
   }
 }
 
+const craftedCache = new WeakMap<RulesProfile, { list: string[], tools: Set<string> }>()
+function craftedMeta(profile: RulesProfile) {
+  let cached = craftedCache.get(profile)
+  if (!cached) { cached = { list: crafted(profile), tools: new Set(profile.tools) }; craftedCache.set(profile, cached) }
+  return cached
+}
+
 /** The Goods and Settlers menus' settings: urgent orders and priorities for smiths, transport order, and occupation limits. */
 function controls(session: Session, me: number) {
-  const settings = session.state.players[me - 1]!.settings, rules = session.rules
-  const made = crafted(rules)
+  const settings = session.state.players[me - 1]!.settings, { list: made, tools } = craftedMeta(session.rules)
+  const urgentCounts = new Map<string, number>()
+  for (let i = 0; i < settings.urgentTools.length; i++) {
+    const key = settings.urgentTools[i]!
+    urgentCounts.set(key, (urgentCounts.get(key) ?? 0) + 1)
+  }
+  const stored = new Set(settings.stored)
   return {
-    crafts: made.map(key => ({ key, urgent: settings.urgentTools.filter(t => t === key).length, weight: settings.toolWeights[key] ?? 1, weapon: !rules.tools.includes(key) })),
-    transport: settings.transportPriority.map((key, rank) => ({ key, rank: rank + 1, stored: settings.stored.includes(key) })),
+    crafts: made.map(key => ({ key, urgent: urgentCounts.get(key) ?? 0, weight: settings.toolWeights[key] ?? 1, weapon: !tools.has(key) })),
+    transport: settings.transportPriority.map((key, rank) => ({ key, rank: rank + 1, stored: stored.has(key) })),
     limits: { builders: settings.builderLimit, diggers: settings.diggerLimit },
   }
 }
@@ -469,7 +481,7 @@ export function inspectBuildingAt(session: Session, player: number, point: Point
 function inspect(session: Session, id: number, me: number, locale: SupportedLocale, detail: NonNullable<ReturnType<typeof workplaces>['detail']>, fort?: ReturnType<typeof garrisons>[number], hut?: ReturnType<typeof healing>['huts'][number]) {
   const b = session.state.buildings.get(id)
   if (!b || b.owner !== me) return null
-  const rule = session.rules.buildings.find(r => r.id === b.type)!
+  const rule = session.context.building.get(b.type)!
   const entry = catalogOf(session, me, locale).find(item => item.id === b.type)
   const route = b.tradeRoute ? { target: b.tradeRoute.target, orders: b.tradeRoute.orders.map(o => ({ ...o })), donkeys: (session.state.donkeys ?? []).filter(d => d.marketplace === b.id).length } : null
   const dockedShips = b.type === 'shipyard' || b.type === 'harbor'
@@ -721,6 +733,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let healerRefusal = ''
   let guardRefusal: { id: number, text: string } | null = null
   const emit = (): void => {
+    drawDirty = true
     if (cursor) {
       const pile = session && unclaimedAt(session, me, cursor, accessibility.locale)
       const instruction = pile ? pile + ' ' + mapInstruction() : mapInstruction()
@@ -884,6 +897,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   const center = (): void => { const c = castle(); if (c && session) renderer.home(c, session.state.map.elevation[c.y * session.state.map.width + c.x]) }
   const syncPlayerColors = (next: Session): void => {
+    drawDirty = true
     playerSlots = playerSlotsForContent(next.identity.content, next.state.players.length, playerCatalog)
     renderer.setPlayerSlots(playerSlots)
   }
@@ -1510,9 +1524,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     emit()
   }, { signal: lifetime.signal })
   const emptyMarked: ReadonlySet<number> = new Set()
-  const resize = new ResizeObserver(() => { renderer.resize(); drawOverview() }); resize.observe(canvas)
+  let drawDirty = true
+  let drawnSession: Session | null = null, drawnTick = -1, drawnTime = -1
+  let drawnCamX = NaN, drawnCamY = NaN, drawnCamZoom = NaN, drawnW = -1, drawnH = -1
+  let drawnCursorX = NaN, drawnCursorY = NaN, drawnTool: string | null = null, drawnSelected: number | null = null
+  let drawnPrecise = false, drawnReduced = false, drawnHasBand = false, drawnAssets = false, drawnMarkedSig = ''
+  const resize = new ResizeObserver(() => { drawDirty = true; renderer.resize(); drawOverview() }); resize.observe(canvas)
   const clock = useAnimationFrame(delta => {
     if (viewer) {
+      drawDirty = true
       try { viewer.frame(delta, accessibility.reduceMotion || reduceMotion()) }
       catch (error) {
         const failed = viewerFailure
@@ -1554,10 +1574,30 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const { x, y, zoom } = renderer.camera
       if (overview && !speed && session.state.tick !== overviewTick) drawOverview()
       else if (overview && (x !== lastX || y !== lastY || zoom !== lastZoom)) drawOverview(false)
-      const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
+      const reduced = accessibility.reduceMotion || reduceMotion()
+      const precise = !!preciseTool || (!!jumpedTile && jumpedTile === cursor)
+      const band = gestures.band() ?? cornerBand()
       const markedIds = thief === null ? troops.selected() : [thief]
+      const markedSig = markedIds.length === 0 ? '' : markedIds.length === 1 ? String(markedIds[0]) : markedIds.join(',')
+      const cx = cursor ? cursor.x : NaN, cy = cursor ? cursor.y : NaN
+      const tick = session.state.tick
+      if (
+        !drawDirty && !link && !band && !drawnHasBand && assetsReady === drawnAssets
+        && session === drawnSession && tick === drawnTick && elapsed === drawnTime
+        && x === drawnCamX && y === drawnCamY && zoom === drawnCamZoom
+        && canvas.width === drawnW && canvas.height === drawnH
+        && Object.is(cx, drawnCursorX) && Object.is(cy, drawnCursorY)
+        && tool === drawnTool && selected === drawnSelected
+        && precise === drawnPrecise && reduced === drawnReduced && markedSig === drawnMarkedSig
+      ) return
+      drawDirty = false
+      drawnSession = session; drawnTick = tick; drawnTime = elapsed
+      drawnCamX = x; drawnCamY = y; drawnCamZoom = zoom; drawnW = canvas.width; drawnH = canvas.height
+      drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
+      drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
+      const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
       const marked = markedIds.length ? new Set(markedIds) : emptyMarked
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise: !!preciseTool || (!!jumpedTile && jumpedTile === cursor), selected, time: elapsed, reduceMotion: accessibility.reduceMotion || reduceMotion(), placement, marked, band: gestures.band() ?? cornerBand() })
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked, band })
     }
   })
   emit()

@@ -714,31 +714,83 @@ export function createSession(setup: SessionSetup): Session {
 
 /** Information this player may know. Foreign entities appear only where the player currently sees. */
 export function view(ctx: Context, playerId: number): PlayerView {
-  const { state } = ctx, player = state.players.find(p => p.id === playerId)
-  if (!player) throw new RangeError('Unknown player')
-  const seen = (tile: number): boolean => player.visible[tile] === 1
-  const own = (owner: number): boolean => owner === playerId || player.controller === 'observer'
+  const { state } = ctx, player = state.players[playerId - 1]
+  if (!player || player.id !== playerId) throw new RangeError('Unknown player')
+  const { width, height, owner: mapOwner } = state.map
+  const vis = player.visible, exp = player.explored, isObserver = player.controller === 'observer'
+  const own = (owner: number): boolean => owner === playerId || isObserver
   const goods: Goods = {}, professions: Record<string, number> = {}
-  for (const s of state.stacks.values()) if (s.owner === playerId && s.amount > 0) goods[s.good] = (goods[s.good] ?? 0) + s.amount
+  const stacks: PlayerView['stacks'] = []
+  const hasMemory = !!player.memory
+  for (const s of state.stacks.values()) {
+    if (s.amount <= 0) continue
+    if (s.owner === playerId) goods[s.good] = (goods[s.good] ?? 0) + s.amount
+    const isOwn = own(s.owner)
+    if (vis[s.tile] === 1 || (!hasMemory && isOwn)) {
+      stacks.push({ id: s.id, owner: s.owner, tile: s.tile, building: s.building, role: s.role, good: s.good, amount: s.amount, capacity: s.capacity, ...(isOwn ? { available: available(s) } : {}) })
+    }
+  }
   let people = 0
-  for (const s of state.settlers.values()) if (s.owner === playerId) { people++; professions[s.profession] = (professions[s.profession] ?? 0) + 1; if (s.cargo) goods[s.cargo] = (goods[s.cargo] ?? 0) + 1 }
-  const owner = state.map.owner.slice()
-  for (let t = 0; t < owner.length; t++) if (!player.explored[t]) owner[t] = 0
-  return {
-    tick: state.tick, player: playerId, width: state.map.width, height: state.map.height, explored: player.explored.slice(), visible: player.visible.slice(), owner,
-    // Other players' thieves pass for carriers until this player's soldiers have seen through them.
-    settlers: [...state.settlers.values()].filter(s => own(s.owner) || (!s.inside && seen(tileOf(ctx, s)))).map(s => ({ id: s.id, owner: s.owner, profession: s.thief && !own(s.owner) && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession, x: s.x, y: s.y, next: s.next, step: s.step, stepTicks: s.stepTicks, dir: s.dir, action: s.action, cargo: s.cargo, inside: s.inside, tool: s.tool, diagnostic: own(s.owner) ? s.diagnostic : null, ...(own(s.owner) ? { busy: !!s.program,
+  const settlers: PlayerView['settlers'] = []
+  for (const s of state.settlers.values()) {
+    if (s.owner === playerId) {
+      people++
+      professions[s.profession] = (professions[s.profession] ?? 0) + 1
+      if (s.cargo) goods[s.cargo] = (goods[s.cargo] ?? 0) + 1
+    }
+    const isOwn = own(s.owner)
+    if (!isOwn && (s.inside || vis[s.y * width + s.x] !== 1)) continue
+    settlers.push({
+      id: s.id, owner: s.owner,
+      profession: s.thief && !isOwn && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession,
+      x: s.x, y: s.y, next: s.next, step: s.step, stepTicks: s.stepTicks, dir: s.dir, action: s.action, cargo: s.cargo, inside: s.inside, tool: s.tool,
+      diagnostic: isOwn ? s.diagnostic : null,
+      ...(isOwn ? {
+        busy: !!s.program,
         ...(s.thief ? { thief: { health: s.thief.health, detected: s.thief.uncovered.length > 0, target: s.thief.target, home: s.thief.home, stealing: s.thief.steal, returning: s.program?.kind === 'flee' } } : {}),
-        ...(s.cast ? { cast: { ...s.cast } } : {}), ...(s.aboard ? { aboard: s.aboard } : {}) } : {}),
-      ...(s.effects ? { effects: s.effects.filter(e => e.until > state.tick && (s.owner === playerId || e.caster === playerId)).map(e => ({ ...e })) } : {}), ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health } : {}) })),
-    buildings: [...state.buildings.values()].filter(b => own(b.owner) || footprint(ruleOf(ctx, b), b).some(p => seen(tileOf(ctx, p)))).map(b => ({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, suspended: own(b.owner) && b.suspended, shortage: own(b.owner) ? b.shortage : null, worker: own(b.owner) ? b.worker : 0, levelRemaining: b.levelRemaining, workRemaining: b.workRemaining, workArea: own(b.owner) ? { ...b.workArea } : { x: b.x, y: b.y }, cycle: own(b.owner) ? b.cycle : 0, door: doorOf(ctx, b), ...(b.health !== undefined ? { health: b.health } : {}), ...(own(b.owner) && b.siegeQueue ? { siegeQueue: b.siegeQueue } : {}), ...(own(b.owner) && ruleOf(ctx, b).garrison ? { garrison: garrisonCount(ctx, b) } : {}), ...(own(b.owner) && ruleOf(ctx, b).residents ? { residentsRemaining: Math.max(0, ruleOf(ctx, b).residents!.count - b.residents) } : {}) })),
-    stacks: [...state.stacks.values()].filter(s => s.amount > 0 && (seen(s.tile) || (!player.memory && own(s.owner)))).map(s => ({ id: s.id, owner: s.owner, tile: s.tile, building: s.building, role: s.role, good: s.good, amount: s.amount, capacity: s.capacity, ...(own(s.owner) ? { available: available(s) } : {}) })),
+        ...(s.cast ? { cast: { ...s.cast } } : {}),
+        ...(s.aboard ? { aboard: s.aboard } : {}),
+      } : {}),
+      ...(s.effects ? { effects: s.effects.filter(e => e.until > state.tick && (s.owner === playerId || e.caster === playerId)).map(e => ({ ...e })) } : {}),
+      ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health } : {}),
+    })
+  }
+  const buildings: PlayerView['buildings'] = []
+  for (const b of state.buildings.values()) {
+    const isOwn = own(b.owner)
+    const rule = ruleOf(ctx, b)
+    if (!isOwn) {
+      let visibleFootprint = false
+      const fp = rule.footprint
+      for (let i = 0; i < fp.length; i++) {
+        if (vis[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) { visibleFootprint = true; break }
+      }
+      if (!visibleFootprint) continue
+    }
+    buildings.push({
+      id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase,
+      suspended: isOwn && b.suspended, shortage: isOwn ? b.shortage : null, worker: isOwn ? b.worker : 0,
+      levelRemaining: b.levelRemaining, workRemaining: b.workRemaining,
+      workArea: isOwn ? { ...b.workArea } : { x: b.x, y: b.y },
+      cycle: isOwn ? b.cycle : 0, door: doorOf(ctx, b),
+      ...(b.health !== undefined ? { health: b.health } : {}),
+      ...(isOwn && b.siegeQueue ? { siegeQueue: b.siegeQueue } : {}),
+      ...(isOwn && rule.garrison ? { garrison: garrisonCount(ctx, b) } : {}),
+      ...(isOwn && rule.residents ? { residentsRemaining: Math.max(0, rule.residents.count - b.residents) } : {}),
+    })
+  }
+  const owner = mapOwner.slice()
+  for (let t = 0; t < owner.length; t++) if (exp[t] === 0) owner[t] = 0
+  const eyes = state.eyes?.filter(e => e.player === playerId && e.until > state.tick).map(e => ({ tile: e.tile, until: e.until }))
+  return {
+    tick: state.tick, player: playerId, width, height, explored: exp.slice(), visible: vis.slice(), owner,
+    settlers, buildings, stacks,
     ...(player.memory ? { remembered: { buildings: player.memory.buildings.map(b => ({ ...b })), stacks: player.memory.stacks.map(st => ({ ...st })), signs: player.memory.signs.map(sign => ({ ...sign })) } } : {}),
-    ...(state.eyes?.some(e => e.player === playerId && e.until > state.tick) ? { eyes: state.eyes.filter(e => e.player === playerId && e.until > state.tick).map(e => ({ tile: e.tile, until: e.until })) } : {}),
-    projectiles: (state.projectiles ?? []).filter(p => seen(p.from) || seen(p.to)).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
-    ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || seen(tileOf(ctx, eng))).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks, ...(own(eng.owner) ? { order: eng.order, attack: eng.attack, cooldown: eng.cooldown, resupply: !!eng.resupply } : {}) })) } : {}),
-    ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || seen(tileOf(ctx, sh))).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [], ...(own(sh.owner) ? { sailing: sh.next >= 0 || sh.path.length > 0, routed: !!sh.route } : {}) })) } : {}),
-    ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || seen(tileOf(ctx, d))).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
+    ...(eyes?.length ? { eyes } : {}),
+    projectiles: (state.projectiles ?? []).filter(p => vis[p.from] === 1 || vis[p.to] === 1).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
+    ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || vis[eng.y * width + eng.x] === 1).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks, ...(own(eng.owner) ? { order: eng.order, attack: eng.attack, cooldown: eng.cooldown, resupply: !!eng.resupply } : {}) })) } : {}),
+    ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || vis[sh.y * width + sh.x] === 1).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [], ...(own(sh.owner) ? { sailing: sh.next >= 0 || sh.path.length > 0, routed: !!sh.route } : {}) })) } : {}),
+    ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || vis[d.y * width + d.x] === 1).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
     ...(offersFor(state, playerId)),
     goods, professions, population: people,

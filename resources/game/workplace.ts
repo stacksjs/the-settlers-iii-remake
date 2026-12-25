@@ -2,7 +2,7 @@ import type { Session } from './engine'
 import { available, ruleOf, tileOf } from './engine/context'
 import { distance, pointOf } from './engine/geometry'
 import { deliveryReach, slotTile } from './engine/logistics'
-import { CRAFT_QUEUE_LIMIT, type BuildingRule, type Goods } from './engine/rules'
+import { CRAFT_QUEUE_LIMIT, type BuildingRule, type Goods, type RulesProfile } from './engine/rules'
 import type { Building, Settler, Stack } from './engine/state'
 import { assignedProfession, carrierReserve, constructionQueue, freeForWork, population } from './engine/workforce'
 import { t, type SupportedLocale } from './i18n'
@@ -90,6 +90,33 @@ function cycleProgress(b: Building, rule: BuildingRule) {
   return null
 }
 
+type DistributionSchema = { good: string, types: { type: string, name: string, preferred: boolean }[] }[]
+const distributionSchemas = new WeakMap<RulesProfile, Map<string, DistributionSchema>>()
+
+function distributionSchemaFor(rules: RulesProfile, civilization: string): DistributionSchema {
+  let byCiv = distributionSchemas.get(rules)
+  if (!byCiv) { byCiv = new Map(); distributionSchemas.set(rules, byCiv) }
+  const cached = byCiv.get(civilization)
+  if (cached) return cached
+  const religion = rules.religion
+  const offering = religion?.offerings?.[civilization] ?? religion?.offering
+  const rows: DistributionSchema = []
+  for (const good of rules.goods) {
+    const types: { type: string, name: string, preferred: boolean }[] = []
+    for (const rule of rules.buildings) {
+      if (!rule.inputs[good] || (rule.civilizations && !rule.civilizations.includes(civilization))) continue
+      if (rules.priestOrders && offering && rule.temple === 'small' && good !== offering) continue
+      types.push({
+        type: rule.id, name: rule.name,
+        preferred: rule.workflow.kind === 'extract' && rule.workflow.food?.preferred === good,
+      })
+    }
+    if (types.length) rows.push({ good, types })
+  }
+  byCiv.set(civilization, rows)
+  return rows
+}
+
 /** All figures come from this player's current jobs and physical piles.
  * Reading a building must never allocate slots or reserve a delivery. */
 export function workplaces(session: Session, me: number, selected: number | null, locale: SupportedLocale = 'en') {
@@ -106,49 +133,53 @@ export function workplaces(session: Session, me: number, selected: number | null
   for (const pile of state.stacks.values()) {
     if (pile.owner !== me) continue
     if (pile.role === 'ground' || pile.role === 'output' || pile.role === 'storage') {
-      if (available(pile)) offers.push(pile)
-      unreserved.set(pile.good, (unreserved.get(pile.good) ?? 0) + available(pile))
+      const avail = available(pile)
+      if (avail) offers.push(pile)
+      unreserved.set(pile.good, (unreserved.get(pile.good) ?? 0) + avail)
     }
     if (!pile.building) continue
-    const piles = stock.get(pile.building) ?? []
+    let piles = stock.get(pile.building)
+    if (!piles) { piles = []; stock.set(pile.building, piles) }
     piles.push(pile)
-    stock.set(pile.building, piles)
   }
   const consumers = new Map<string, { count: number, inputs: Map<string, { here: number, incoming: number }> }>()
   for (const b of state.buildings.values()) {
     if (b.owner !== me || b.phase !== 'active') continue
-    const group = consumers.get(b.type) ?? { count: 0, inputs: new Map<string, { here: number, incoming: number }>() }
+    let group = consumers.get(b.type)
+    if (!group) { group = { count: 0, inputs: new Map() }; consumers.set(b.type, group) }
     group.count++
-    for (const pile of stock.get(b.id) ?? []) {
-      if (pile.role !== 'input') continue
-      const totals = group.inputs.get(pile.good) ?? { here: 0, incoming: 0 }
-      totals.here += pile.amount
-      totals.incoming += pile.reservedIn
-      group.inputs.set(pile.good, totals)
+    const bStock = stock.get(b.id)
+    if (bStock) {
+      for (let i = 0; i < bStock.length; i++) {
+        const pile = bStock[i]!
+        if (pile.role !== 'input') continue
+        let totals = group.inputs.get(pile.good)
+        if (!totals) { totals = { here: 0, incoming: 0 }; group.inputs.set(pile.good, totals) }
+        totals.here += pile.amount
+        totals.incoming += pile.reservedIn
+      }
     }
-    consumers.set(b.type, group)
   }
-  const distribution = session.rules.goods.map(good => {
-    const types = session.rules.buildings.flatMap(rule => {
-      if (!rule.inputs[good] || (rule.civilizations && !rule.civilizations.includes(player.civilization))) return []
-      if (session.rules.priestOrders && offering && rule.temple === 'small' && good !== offering) return []
-      const group = consumers.get(rule.id), totals = group?.inputs.get(good)
-      return [{
-        type: rule.id, name: rule.name, weight: settings.distribution?.[good]?.[rule.id] ?? 1,
+  const distSettings = settings.distribution
+  const distribution = distributionSchemaFor(session.rules, player.civilization).map(row => ({
+    good: row.good,
+    types: row.types.map(entry => {
+      const group = consumers.get(entry.type), totals = group?.inputs.get(row.good)
+      return {
+        type: entry.type, name: entry.name, weight: distSettings?.[row.good]?.[entry.type] ?? 1,
         count: group?.count ?? 0, here: totals?.here ?? 0, incoming: totals?.incoming ?? 0,
-        preferred: rule.workflow.kind === 'extract' && rule.workflow.food?.preferred === good,
-      }]
-    })
-    return { good, types }
-  }).filter(row => row.types.length)
+        preferred: entry.preferred,
+      }
+    }),
+  }))
   const carried = new Map<number, number>()
   const recruits = new Map<number, string[]>()
   for (const job of state.jobs.values()) {
     if (job.owner !== me) continue
     if (job.kind === 'equip' && context.profession.get(job.profession)?.soldier) {
-      const list = recruits.get(job.building) ?? []
+      let list = recruits.get(job.building)
+      if (!list) { list = []; recruits.set(job.building, list) }
       list.push(job.profession)
-      recruits.set(job.building, list)
     }
     if (job.kind === 'deliver' && job.picked)
       carried.set(job.target, (carried.get(job.target) ?? 0) + 1)
@@ -165,16 +196,17 @@ export function workplaces(session: Session, me: number, selected: number | null
 
   // Include busy carriers. Having to wait for one is different from being
   // on a shore where none of them can collect the available supplies.
-  const reachable = deliveryReach(context, me)
+  let reachable: ReturnType<typeof deliveryReach> | undefined
   let carriers: Settler[] | undefined
   function obstacle(b: Building, role: 'construction' | 'input', good: string, pile?: Stack): string | null {
+    reachable ??= deliveryReach(context, me)
     const to = pile?.tile ?? slotTile(context, b, role, good)
     let local = false
     for (const source of offers) {
       if (source.good !== good || source.building === b.id || !reachable(source.tile, to)) continue
       local = true
       carriers ??= [...state.settlers.values()].filter(s => s.owner === me && s.profession === 'carrier' && !s.aboard && !s.inside)
-      if (carriers.some(s => reachable(s.next >= 0 ? s.next : tileOf(context, s), source.tile))) return null
+      if (carriers.some(s => reachable!(s.next >= 0 ? s.next : tileOf(context, s), source.tile))) return null
     }
     return t(local ? 'work.noCarrier' : 'work.noRoute', locale, { good: named(good) })
   }
