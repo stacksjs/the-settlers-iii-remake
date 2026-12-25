@@ -19,6 +19,21 @@ function imageKey(image: number): string {
   return IMAGE_KEYS[image] ?? (IMAGE_KEYS[image] = materialKey(image))
 }
 
+const LIGHT_LUTS = new Map<number, Uint8Array>()
+function flatLightLut(light: number): Uint8Array {
+  let lut = LIGHT_LUTS.get(light)
+  if (!lut) {
+    lut = new Uint8Array(256)
+    for (let c = 0; c < 256; c++) {
+      const v = Math.round(c * light)
+      lut[c] = v > 255 ? 255 : v
+    }
+    if (LIGHT_LUTS.size >= 64) LIGHT_LUTS.delete(LIGHT_LUTS.keys().next().value!)
+    LIGHT_LUTS.set(light, lut)
+  }
+  return lut
+}
+
 /** Native Canvas supplies the unchanged source colors.
  * Mesh coverage is separate: source pixels never inherit path antialiasing.
  */
@@ -177,6 +192,7 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       let maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
       const dark = a.light === 0 && b.light === 0 && c.light === 0
       const flatLight = !dark && lx === 0 && ly === 0 ? Math.max(0, a.light) : -1
+      const flatLut = flatLight >= 0 && flatLight !== 1 ? flatLightLut(flatLight) : null
 
       for (let y = minY; y <= maxY; y++) {
         const yc = y + 0.5
@@ -238,10 +254,9 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
               const du = u - rx0, dv = v - ry0
               const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
               if (pixel === 0) continue
-              const r = Math.round((pixel >>> SHIFT0 & 255) * flatLight)
-              const g = Math.round((pixel >>> SHIFT1 & 255) * flatLight)
-              const bl = Math.round((pixel >>> SHIFT2 & 255) * flatLight)
-              data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+              data[index] = flatLut
+                ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
+                : pixel
             }
           }
           else {
@@ -288,10 +303,9 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
             if (pixel === 0) continue
-            const r = Math.round((pixel >>> SHIFT0 & 255) * flatLight)
-            const g = Math.round((pixel >>> SHIFT1 & 255) * flatLight)
-            const bl = Math.round((pixel >>> SHIFT2 & 255) * flatLight)
-            data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+            data[index] = flatLut
+              ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
+              : pixel
           }
         }
         else {
