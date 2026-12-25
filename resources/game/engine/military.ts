@@ -846,17 +846,16 @@ export function wage(ctx: Context): void {
   if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx) }
   treat(ctx)
   const combatants: Settler[] = []
-  const outsideSoldiers: Settler[] = []
+  const soldiers: Settler[] = []
   for (const s of ctx.state.settlers.values()) {
-    if (s.inside || s.aboard) continue
-    if (s.soldier) { combatants.push(s); outsideSoldiers.push(s) }
-    else if (s.thief) combatants.push(s)
+    if (s.soldier) soldiers.push(s)
+    if ((s.soldier || s.thief) && !s.inside && !s.aboard) combatants.push(s)
   }
   walls(ctx, combatants)
-  if (outsideSoldiers.length) {
-    outsideSoldiers.sort((a, c) => a.id - c.id)
-    for (const s of outsideSoldiers) if (ctx.state.settlers.has(s.id)) act(ctx, s, combatants)
-  }
+  // Who is outside is asked at each soldier's turn: an assault earlier in this
+  // pass can bring a defender out, and one with a higher id still acts this tick.
+  soldiers.sort((a, c) => a.id - c.id)
+  for (const s of soldiers) if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s, combatants)
   regroup(ctx, combatants)
 }
 
