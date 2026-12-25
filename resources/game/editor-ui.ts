@@ -138,6 +138,27 @@ export const TERRAIN_COLORS: Record<string, string> = {
   'river-1': '#3d7be6',
   'water': '#1f54b8',
 }
+const RESOLVED_TERRAIN_COLORS = new Map<string, string>()
+function terrainColor(id: string): string {
+  let color = RESOLVED_TERRAIN_COLORS.get(id)
+  if (!color) {
+    color = TERRAIN_COLORS[id] ?? TERRAIN_COLORS[id.split('-')[0]!] ?? (id.startsWith('river') ? '#3d7be6' : '#847a51')
+    RESOLVED_TERRAIN_COLORS.set(id, color)
+  }
+  return color
+}
+const ELEVATION_SHADES = Array.from({ length: 16 }, (_, e) => e > 0 ? `rgba(255,255,255,${Math.min(0.35, e * 0.025)})` : '')
+const SITES_BY_CIV = new Map<string, { id: string, name: string }[]>()
+function sitesForCiv(civ: string): { id: string, name: string }[] {
+  let list = SITES_BY_CIV.get(civ)
+  if (!list) {
+    list = GOLD_ENGINEERING.buildings
+      .filter(b => b.id !== 'castle' && (!b.civilizations || b.civilizations.includes(civ)))
+      .map(b => ({ id: b.id, name: b.name }))
+    SITES_BY_CIV.set(civ, list)
+  }
+  return list
+}
 
 export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 'id' | 'name' | 'author' | 'width' | 'height'>>) {
   let editor = createScenarioEditor(GOLD_ENGINEERING, {
@@ -163,10 +184,9 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   function snapshot(): EditorViewState {
     const { goals, advanced, deadline } = readGoals(editor.doc.mission)
     const players = structuredClone(editor.doc.players)
-    const sites = (id: number) => GOLD_ENGINEERING.buildings.filter(b => b.id !== 'castle' && (!b.civilizations || b.civilizations.includes(players[id - 1]!.civilization))).map(b => ({ id: b.id, name: b.name }))
     return {
-      sites: sites(activePlayer),
-      targets: sites(1),
+      sites: sitesForCiv(players[activePlayer - 1]!.civilization),
+      targets: sitesForCiv(players[0]!.civilization),
       player: players[activePlayer - 1]!,
       players,
       buildings: structuredClone(editor.doc.buildings),
@@ -383,8 +403,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         for (let y = 0; y < height; y++) {
           const row = y * width, py = y * cell
           for (let x = 0; x < width; x++) {
-            const t = row + x, id = terrain[t]!
-            setFill(TERRAIN_COLORS[id] ?? TERRAIN_COLORS[id.split('-')[0]!] ?? (id.startsWith('river') ? '#3d7be6' : '#847a51'))
+            setFill(terrainColor(terrain[row + x]!))
             target.fillRect(x * cell, py, cell, cell)
           }
         }
@@ -393,7 +412,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
           for (let x = 0; x < width; x++) {
             const e = elevation[row + x]!
             if (e > 0) {
-              setFill(`rgba(255,255,255,${Math.min(0.35, e * 0.025)})`)
+              setFill(ELEVATION_SHADES[e] ?? `rgba(255,255,255,${Math.min(0.35, e * 0.025)})`)
               target.fillRect(x * cell, py, cell, cell)
             }
           }
@@ -474,6 +493,14 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       const y = Math.floor((clientY - rect.top) * side / rect.height)
       if (x < 0 || y < 0 || x >= width || y >= height) return null
       return { x, y }
+    },
+
+    dispose(): void {
+      if (previewCache) {
+        previewCache.canvas.width = 0
+        previewCache.canvas.height = 0
+        previewCache = null
+      }
     },
   }
 }

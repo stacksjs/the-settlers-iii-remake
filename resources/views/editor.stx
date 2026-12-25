@@ -61,6 +61,7 @@ function onCanvasClick(event: MouseEvent): void {
 }
 
 function moveCursor(event: KeyboardEvent): void {
+  if (event.metaKey || event.ctrlKey || event.altKey) return
   if (event.key === 'Enter' || event.key === ' ') {
     if (page() === 'Land' || page() === 'Players') paint(x(), y())
   }
@@ -139,6 +140,7 @@ onMount(() => {
   previous.set(reviewedScenario() ?? '')
   focusTile(24, 24)
 })
+onDestroy(() => editor.dispose())
 </script>
 
 <!doctype html>
