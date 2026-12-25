@@ -41,28 +41,47 @@ export function arm(ctx: Context, s: Settler, profession: string, rank: number):
 /** Barracks turn carriers into soldiers with weapons delivered to them, by queue or automatically. */
 function enlist(ctx: Context): void {
   const { state } = ctx
+  let barracksByOwner: Map<number, Building[]> | null = null
+  for (const b of state.buildings.values()) {
+    if (b.type !== 'barracks' || b.phase !== 'active' || b.suspended) continue
+    const orders = state.players[b.owner - 1]?.settings.recruit
+    if (!orders || state.players[b.owner - 1]?.controller === 'observer') continue
+    barracksByOwner ??= new Map()
+    let list = barracksByOwner.get(b.owner)
+    if (!list) { list = []; barracksByOwner.set(b.owner, list) }
+    list.push(b)
+  }
+  if (!barracksByOwner) return
+  const recruitList = recruits(ctx)
   for (const player of state.players) {
-    const orders = player.settings.recruit
-    if (!orders || player.controller === 'observer') continue
-    const barracks = [...state.buildings.values()].filter(b => b.owner === player.id && b.type === 'barracks' && b.phase === 'active' && !b.suspended).sort((a, c) => a.id - c.id)
+    const barracks = barracksByOwner.get(player.id)
+    if (!barracks) continue
+    const orders = player.settings.recruit!
+    if (barracks.length > 1) barracks.sort((a, c) => a.id - c.id)
     for (const b of barracks) {
-      for (const { profession, weapon } of recruits(ctx)) {
+      const inputs = ruleOf(ctx, b).inputs
+      for (let ri = 0; ri < recruitList.length; ri++) {
+        const { profession, weapon } = recruitList[ri]!
         const wanted = orders.automatic ? Infinity : orders.queue[profession] ?? 0
-        const capacity = ruleOf(ctx, b).inputs[weapon]
+        const capacity = inputs[weapon]
         if (wanted < 1 || !capacity) continue
         const stack = slot(ctx, b, 'input', weapon, capacity)
         if (stack.amount - stack.reservedOut < 1) continue
         // Recruits come from idle carriers and keep the carrier ratio, like any other profession.
-        const people = [...state.settlers.values()].filter(s => s.owner === player.id)
-        const carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace)
-        if (!carriers.length || carriersToSpare(ctx, player.id) < 1) continue
-        const door = pointAt(ctx, doorOf(ctx, b))
-        const carrier = carriers.sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)[0]!
+        if (carriersToSpare(ctx, player.id) < 1) continue
+        const doorTile = doorOf(ctx, b), door = pointAt(ctx, doorTile)
+        let carrier: Settler | undefined, bestDist = Infinity
+        for (const s of state.settlers.values()) {
+          if (s.owner !== player.id || s.profession !== 'carrier' || s.program || s.inside || s.aboard || s.cargo || s.workplace) continue
+          const d = distance(s, door)
+          if (d < bestDist || (d === bestDist && s.id < carrier!.id)) { bestDist = d; carrier = s }
+        }
+        if (!carrier) continue
         const job: Job = { id: nextId(ctx), kind: 'equip', owner: player.id, tool: weapon, source: stack.id, settler: carrier.id, profession, building: b.id, picked: false }
         state.jobs.set(job.id, job)
         stack.reservedOut++
         if (!orders.automatic) { orders.queue[profession] = wanted - 1; if (!orders.queue[profession]) delete orders.queue[profession] }
-        start(ctx, carrier, 'enlist', job.id, [{ op: 'go', tile: stack.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'go', tile: doorOf(ctx, b) }, { op: 'work', ticks: military(ctx).recruitWork }, { op: 'do', effect: 'enlist', args: { job: job.id, profession } }])
+        start(ctx, carrier, 'enlist', job.id, [{ op: 'go', tile: stack.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'go', tile: doorTile }, { op: 'work', ticks: military(ctx).recruitWork }, { op: 'do', effect: 'enlist', args: { job: job.id, profession } }])
       }
     }
   }
@@ -288,28 +307,54 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
  * the most wounded soldier within reach of the work area is called there.
  */
 function treat(ctx: Context): void {
-  const { state } = ctx, map = state.map
+  const { state } = ctx
   const full = (s: Settler): number => soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!
+  const healerOrders = !!ctx.rules.healerOrders
+  let woundedByOwner: Map<number, Settler[]> | null = null
   for (const s of state.settlers.values()) {
-    const b = s.soldier?.treatment ? state.buildings.get(s.soldier.treatment) : undefined
-    if (ctx.rules.healerOrders && s.soldier?.treatment && (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal || !healerStaffed(ctx, b))) {
-      endTreatment(s)
-      continue
+    const soldier = s.soldier
+    if (!soldier) continue
+    if (soldier.treatment) {
+      const b = state.buildings.get(soldier.treatment)
+      if (healerOrders && (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal || !healerStaffed(ctx, b))) {
+        endTreatment(s)
+      }
+      else if (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal) {
+        delete soldier.treatment
+      }
     }
-    if (s.soldier?.treatment && (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal)) delete s.soldier.treatment
+    if (!s.inside && !s.aboard && soldier.health < full(s)) {
+      woundedByOwner ??= new Map()
+      let list = woundedByOwner.get(s.owner)
+      if (!list) { list = []; woundedByOwner.set(s.owner, list) }
+      list.push(s)
+    }
   }
   const huts: Building[] = []
   for (const b of state.buildings.values()) if (ruleOf(ctx, b).heal && healerStaffed(ctx, b)) huts.push(b)
   if (!huts.length) return
-  huts.sort((a, c) => a.id - c.id)
+  if (huts.length > 1) huts.sort((a, c) => a.id - c.id)
+  if (woundedByOwner) for (const list of woundedByOwner.values()) if (list.length > 1) list.sort((a, c) => a.id - c.id)
   for (const b of huts) {
     const heal = ruleOf(ctx, b).heal!
     if (b.cycle > 0) { b.cycle--; continue }
-    const spot = offsetTile(ctx, b, heal.spot), around = new Set([spot, ...neighbours(map, spot)])
-    const own = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.aboard && s.soldier.health < full(s)).sort((a, c) => a.id - c.id)
-    const reserved = ctx.rules.healerOrders && own.find(s => s.soldier!.treatment === b.id)
-    const patient = (reserved ? [reserved] : own).find(s => s.action !== 'walking' && around.has(tileOf(ctx, s))
-      && (!ctx.rules.healerOrders || s === reserved || (!s.soldier!.treatment && fieldSoldier(s) && !s.program && s.soldier!.order < 0 && !s.soldier!.attack)))
+    const own = woundedByOwner?.get(b.owner)
+    if (!own?.length) continue
+    const spot = offsetTile(ctx, b, heal.spot), spotPoint = pointAt(ctx, spot)
+    const reserved = healerOrders ? own.find(s => s.soldier!.treatment === b.id && s.soldier!.health < full(s)) : undefined
+    let patient: Settler | undefined
+    if (reserved) {
+      if (reserved.action !== 'walking' && distance(reserved, spotPoint) <= 1) patient = reserved
+    }
+    else {
+      for (let i = 0; i < own.length; i++) {
+        const s = own[i]!
+        if (s.soldier!.health >= full(s) || s.action === 'walking' || distance(s, spotPoint) > 1) continue
+        if (!healerOrders || (!s.soldier!.treatment && fieldSoldier(s) && !s.program && s.soldier!.order < 0 && !s.soldier!.attack)) {
+          patient = s; break
+        }
+      }
+    }
     if (patient) {
       patient.soldier!.health = full(patient)
       if (reserved) endTreatment(patient)
@@ -318,10 +363,17 @@ function treat(ctx: Context): void {
       emit(ctx, { player: b.owner, type: 'healed', text: `A ${patient.profession} was healed`, entity: patient.id })
       continue
     }
-    if (own.some(s => s.soldier!.treatment === b.id)) continue
+    if (own.some(s => s.soldier!.treatment === b.id && s.soldier!.health < full(s))) continue
     // Soldiers the player has sent somewhere keep their orders; only those standing idle are called.
-    const candidates = own.filter(s => (!ctx.rules.healerOrders || (fieldSoldier(s) && !s.program && s.action === 'idle' && !s.soldier!.cooldown)) && !s.soldier!.treatment && s.soldier!.order < 0 && !s.soldier!.attack && distance(s, b.workArea) <= heal.radius).sort((a, c) => a.soldier!.health - c.soldier!.health || a.id - c.id)
-    for (const called of candidates) if (dispatchPatient(ctx, called, b, spot)) break
+    const candidates: Settler[] = []
+    for (let i = 0; i < own.length; i++) {
+      const s = own[i]!, sol = s.soldier!
+      if (sol.health >= full(s) || sol.treatment || sol.order >= 0 || sol.attack) continue
+      if (healerOrders && (!fieldSoldier(s) || s.program || s.action !== 'idle' || sol.cooldown)) continue
+      if (distance(s, b.workArea) <= heal.radius) candidates.push(s)
+    }
+    if (candidates.length > 1) candidates.sort((a, c) => a.soldier!.health - c.soldier!.health || a.id - c.id)
+    for (let i = 0; i < candidates.length; i++) if (dispatchPatient(ctx, candidates[i]!, b, spot)) break
   }
 }
 finishers.set('chase', () => {})
@@ -385,8 +437,12 @@ export function strength(ctx: Context, owner: number, tile: number): number {
 
 /** The lattice direction that brings a step closest to a target, for facing it. */
 function facing(from: Point, to: Point): Direction {
-  let best = 0
-  for (let d = 1; d < 6; d++) if (distance({ x: from.x + DIRECTIONS[d]![0], y: from.y + DIRECTIONS[d]![1] }, to) < distance({ x: from.x + DIRECTIONS[best]![0], y: from.y + DIRECTIONS[best]![1] }, to)) best = d
+  let best = 0, bestD = Infinity
+  for (let d = 0; d < 6; d++) {
+    const dx = to.x - (from.x + DIRECTIONS[d]![0]), dy = to.y - (from.y + DIRECTIONS[d]![1])
+    const dist = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+    if (dist < bestD) { bestD = dist; best = d }
+  }
   return best as Direction
 }
 
@@ -397,24 +453,36 @@ type Vehicle = { kind: 'siege', it: SiegeEngine } | { kind: 'donkey', it: Donkey
  * vehicles be harmed. A blade reaches what stands beside it, so only a bowman reaches a ship on the water. Like
  * any enemy, a vehicle must be at war with the soldier's player and in his player's sight.
  */
-function vehiclesSeen(ctx: Context, s: Settler, rule: SoldierRule, radius: number): Vehicle[] {
-  if (!ctx.rules.vehicleDamage) return []
-  const seen = ctx.state.players.find(p => p.id === s.owner)!.visible, found: Vehicle[] = []
-  const near = (it: { owner: number, x: number, y: number, health: number }): boolean => it.health > 0 && hostile(ctx.state, s.owner, it.owner) && distance(s, it) <= radius && seen[tileOf(ctx, it)] === 1
-  for (const it of ctx.state.siege ?? []) if (near(it)) found.push({ kind: 'siege', it })
-  for (const it of ctx.state.donkeys ?? []) if (near(it)) found.push({ kind: 'donkey', it })
-  if (rule.ranged) for (const it of ctx.state.ships ?? []) if (near(it)) found.push({ kind: 'ship', it })
-  return found.sort((a, b) => distance(s, a.it) - distance(s, b.it) || a.it.id - b.it.id)
+function nearestVehicle(ctx: Context, s: Settler, minDist: number, maxDist: number, includeShips: boolean): Vehicle | undefined {
+  if (!ctx.rules.vehicleDamage) return undefined
+  const { siege, donkeys, ships } = ctx.state
+  if (!siege?.length && !donkeys?.length && (!includeShips || !ships?.length)) return undefined
+  const seen = ctx.state.players[s.owner - 1]!.visible, width = ctx.state.map.width
+  const sx = s.x, sy = s.y, owner = s.owner
+  let best: Vehicle | undefined, bestDist = maxDist + 1, bestId = Infinity
+  const consider = (kind: Vehicle['kind'], it: SiegeEngine | Donkey | Ship): void => {
+    if (it.health <= 0 || it.owner === owner) return
+    const dx = it.x - sx, dy = it.y - sy
+    if (dx > maxDist || dx < -maxDist || dy > maxDist || dy < -maxDist) return
+    const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+    if (d < minDist || d > maxDist || d > bestDist || (d === bestDist && it.id >= bestId)) return
+    if (!hostile(ctx.state, owner, it.owner) || seen[it.y * width + it.x] !== 1) return
+    bestDist = d; bestId = it.id; best = { kind, it } as Vehicle
+  }
+  if (siege) for (let i = 0; i < siege.length; i++) consider('siege', siege[i]!)
+  if (donkeys) for (let i = 0; i < donkeys.length; i++) consider('donkey', donkeys[i]!)
+  if (includeShips && ships) for (let i = 0; i < ships.length; i++) consider('ship', ships[i]!)
+  return best
 }
 
 function vehicleInReach(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
-  return vehiclesSeen(ctx, s, rule, rule.range[1]).find(v => distance(s, v.it) >= rule.range[0])
+  return nearestVehicle(ctx, s, rule.range[0], rule.range[1], !!rule.ranged)
 }
 
 /** The nearest enemy siege engine or donkey a soldier sees and may go to. Ships are left to bowmen who have them in range. */
-function vehicleToPursue(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
+function vehicleToPursue(ctx: Context, s: Settler): Vehicle | undefined {
   if (ctx.rules.vehicleDamage !== 'soldiers-pursue') return undefined
-  return vehiclesSeen(ctx, s, rule, military(ctx).searchRadius).find(v => v.kind !== 'ship')
+  return nearestVehicle(ctx, s, 0, military(ctx).searchRadius, false)
 }
 
 /** A blow or a shot at a vehicle. It lands at once: a vehicle is too slow to step out from under an arrow. */
@@ -475,9 +543,20 @@ function hurt(ctx: Context, target: Settler, damage: number): void {
 /** Arrows land at their tick and hurt their target only if it still stands within a step of where they were aimed. */
 function fly(ctx: Context): void {
   const list = ctx.state.projectiles
-  if (!list?.some(p => p.arrives <= ctx.state.tick)) return
-  ctx.state.projectiles = list.filter(p => p.arrives > ctx.state.tick)
-  for (const p of list.filter(p => p.arrives <= ctx.state.tick)) {
+  if (!list?.length) return
+  const tick = ctx.state.tick
+  let hasArrived = false
+  for (let i = 0; i < list.length; i++) if (list[i]!.arrives <= tick) { hasArrived = true; break }
+  if (!hasArrived) return
+  const kept: Projectile[] = [], landed: Projectile[] = []
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i]!
+    if (p.arrives > tick) kept.push(p)
+    else landed.push(p)
+  }
+  ctx.state.projectiles = kept
+  for (let i = 0; i < landed.length; i++) {
+    const p = landed[i]!
     if (p.kind && p.kind !== 'arrow') continue
     const target = ctx.state.settlers.get(p.target)
     if (target && !target.inside && distance(target, pointAt(ctx, p.to)) <= 1) hurt(ctx, target, p.damage)
@@ -537,7 +616,7 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
     return
   }
   // Where the rules send soldiers after vehicles, one with no orders in hand goes to the nearest he sees.
-  const quarry = marching || soldier.attack || soldier.garrison || (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleToPursue(ctx, s, rule)
+  const quarry = marching || soldier.attack || soldier.garrison || (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleToPursue(ctx, s)
   if (quarry) {
     const d = distance(s, quarry.it)
     if (d < rule.range[0]) {
@@ -667,6 +746,7 @@ function walls(ctx: Context, combatants: readonly Settler[]): void {
     for (const archer of archers) {
       if (archer.effects?.some(e => (e.kind === 'frozen' || e.kind === 'no-arrows') && e.until > ctx.state.tick)) continue
       if (archer.soldier!.cooldown > 0 && --archer.soldier!.cooldown > 0) continue
+      if (!combatants.length) continue
       const target = nearestEnemy(ctx, archer, doorPoint, towerRange, combatants)
       if (target) strike(ctx, archer, target, door)
     }
@@ -764,4 +844,8 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
   return full ? 'A move has at most three waypoints before its destination.' : 'Each garrison keeps its last soldier.'
 }
 
-export const garrisonCount = (ctx: Context, b: Building): number => garrisonOf(ctx, b).length
+export function garrisonCount(ctx: Context, b: Building): number {
+  let count = 0
+  for (const s of ctx.state.settlers.values()) if (s.inside === b.id && s.soldier?.garrison === b.id) count++
+  return count
+}
