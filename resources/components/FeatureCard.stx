@@ -7,10 +7,10 @@ interface FeatureCardProps {
 
 const { title, body, icon } = defineProps<FeatureCardProps>()
 </script>
-<article class="flex flex-col gap-3 p-5 h-full bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm hover:shadow-md transition group hover:-translate-y-0.5">
-  <span class="inline-flex items-center justify-center h-11 w-11 text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-400/10 rounded-xl">
+<article class="flex flex-col gap-3 p-5 h-full bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20 hover:border-amber-500/70 shadow-amber-950/5 shadow-sm hover:shadow-md transition group hover:-translate-y-0.5">
+  <span class="inline-flex items-center justify-center h-11 w-11 text-amber-300 bg-indigo-950 dark:bg-amber-500/15 ring-1 ring-amber-500/40 rounded-xl shadow-sm">
     <span class="h-6 w-6 {{ icon }}" aria-hidden="true"></span>
   </span>
-  <h3 class="m-0 font-semibold text-lg">{{ title }}</h3>
-  <p class="m-0 text-stone-600 dark:text-stone-400">{{ body }}</p>
+  <h3 class="m-0 font-bold font-serif text-indigo-950 text-lg dark:text-amber-100">{{ title }}</h3>
+  <p class="m-0 text-slate-700 dark:text-slate-300">{{ body }}</p>
 </article>

@@ -9,11 +9,11 @@ interface ShowcaseFigureProps {
 
 const { src, alt, title, caption, priority = false } = defineProps<ShowcaseFigureProps>()
 </script>
-<figure class="overflow-hidden m-0 bg-white dark:bg-stone-900 border border-stone-300 rounded-2xl dark:border-stone-700 shadow-lg">
-  <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block h-auto w-full">
+<figure class="overflow-hidden m-0 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-2xl dark:border-amber-500/25 shadow-amber-950/10 shadow-lg">
+  <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block h-auto w-full border-amber-500/30 border-b">
   <figcaption class="px-5 py-4">
-    <strong class="block text-base">{{ title }}</strong>
-    <span class="block text-sm text-stone-600 dark:text-stone-400">{{ caption }}</span>
-    <span class="block mt-2 text-stone-500 text-xs dark:text-stone-500">Screenshot of this remake running in a browser. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). <a href="/credits" class="text-amber-800 dark:text-amber-400">Credits</a></span>
+    <strong class="block font-serif text-base text-indigo-950 dark:text-amber-100">{{ title }}</strong>
+    <span class="block mt-1 text-slate-700 text-sm dark:text-slate-300">{{ caption }}</span>
+    <span class="block mt-2 text-slate-500 text-xs dark:text-slate-400">Screenshot of this remake running in a browser. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). <a href="/credits" class="text-red-800 dark:text-amber-400">Credits</a></span>
   </figcaption>
 </figure>
