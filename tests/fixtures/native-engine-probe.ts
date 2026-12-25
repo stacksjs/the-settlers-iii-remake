@@ -25,15 +25,26 @@ if (builderCount !== 2 || diggerCount !== 2 || hammers !== 6 || shovels !== 4 ||
 const crewRecovery = { ...checkpoint(crewRecord), builderCount, diggerCount, hammers, shovels, createdUnchanged: true }
 crew.dispose()
 
-const ownership = createSession({ rules, seed: 5, map: describeMap(rules, { width: 32, height: 32, base: 'grass', features: [] }), players: [
-  { name: 'One', civilization: 'roman', start: { x: 1, y: 1 }, scenario: { buildings: [], settlers: [{ profession: 'geologist', x: 10, y: 20 }] } },
-  { name: 'Two', civilization: 'roman', start: { x: 16, y: 16 }, settlers: {}, goods: {} },
-], piles: [{ x: 10, y: 20, good: 'hammer', amount: 3 }] })
+const ownership = createSession({ rules, seed: 5, map: describeMap(rules, { width: 96, height: 96, base: 'grass', features: [] }), players: [
+  { name: 'One', civilization: 'roman', start: { x: 10, y: 10 }, scenario: {
+    buildings: [{ type: 'castle', x: 10, y: 10 }, { type: 'small-tower', x: 40, y: 44 }],
+    settlers: [],
+  } },
+  { name: 'Two', civilization: 'roman', start: { x: 70, y: 70 }, scenario: {
+    buildings: [{ type: 'castle', x: 70, y: 70 }],
+    settlers: [{ profession: 'swordsman', x: 40, y: 48 }, { profession: 'geologist', x: 40, y: 50 }],
+  } },
+], piles: [{ x: 40, y: 50, good: 'hammer', amount: 3 }] })
 if (audit(ownership.context).length) throw new Error('Shared ownership setup is invalid')
 const ownershipRecord = record(ownership)
-if (ownershipRecord.enqueue({ tick: 0, player: 1, seq: 0, type: 'dismiss', profession: 'geologist', count: 1 })) throw new Error('Shared tool return rejected')
+const tower = [...ownership.state.buildings.values()].find(b => b.owner === 1 && b.type === 'small-tower')!
+const soldier = [...ownership.state.settlers.values()].find(u => u.owner === 2 && u.soldier)!
+if (ownershipRecord.enqueue({ tick: 0, player: 2, seq: 0, type: 'attack', soldiers: [soldier.id], building: tower.id })) throw new Error('Shared border capture rejected')
+for (let i = 0; i < 80 && ownership.state.map.owner[50 * 96 + 40] !== 2; i++) ownershipRecord.advance(1)
+if (ownership.state.map.owner[50 * 96 + 40] !== 2) throw new Error('Shared border tower was not captured')
+if (ownershipRecord.enqueue({ tick: ownership.state.tick, player: 2, seq: 1, type: 'dismiss', profession: 'geologist', count: 1 })) throw new Error('Shared tool return rejected')
 ownershipRecord.advance(5)
-const ownHammers = ownership.view(1).goods.hammer, foreignHammers = ownership.view(2).goods.hammer
+const ownHammers = ownership.view(2).goods.hammer, foreignHammers = ownership.view(1).goods.hammer
 if (ownHammers !== 1 || foreignHammers !== 3) throw new Error('Shared tool changed ownership')
 const pileOwnership = { ...checkpoint(ownershipRecord), ownHammers, foreignHammers }
 ownership.dispose()
