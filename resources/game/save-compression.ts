@@ -13,6 +13,8 @@ export async function compressSave(text: string, signal: AbortSignal): Promise<s
   const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
   signal.throwIfAborted()
   if (Math.ceil(bytes.length / 3) * 4 >= text.length) return null
+  if (typeof (bytes as Uint8Array & { toBase64?: () => string }).toBase64 === 'function')
+    return (bytes as Uint8Array & { toBase64: () => string }).toBase64()
   let binary = ''
   for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384))
   return btoa(binary)

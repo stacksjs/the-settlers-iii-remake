@@ -84,9 +84,12 @@ function decodeLayer(text: unknown, length: number, width: 1 | 2 | 4, label: str
   for (let i = 0; i < length; i++) out[i] = width === 2 ? view.getUint16(i * 2, true) : view.getUint32(i * 4, true)
   return out
 }
+type Base64Bytes = Uint8Array & { toBase64?: () => string }
+
 function toBase64(bytes: Uint8Array): string {
   const len = bytes.length
   if (len === 0) return ''
+  if (typeof (bytes as Base64Bytes).toBase64 === 'function') return (bytes as Base64Bytes).toBase64!()
   // Process in 8192-char chunks to stay well under call-stack limits while avoiding quadratic string concatenation.
   const chunks: string[] = []
   const buf = new Array<number>(8192)
