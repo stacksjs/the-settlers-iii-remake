@@ -17,6 +17,20 @@ function coordinate(order: Record<string, unknown>, key: string): number {
   return value
 }
 
+test('scouting and ferry planning share the search only during the current observation', async () => {
+  const s = await captured()
+  try {
+    const o = observe(s, 1)
+    const soldier = o.view.settlers.find(t => t.owner === 1 && t.rank !== undefined)!
+    const region = o.reachable(soldier.id)
+    expect(region.size).toBeGreaterThan(1)
+    expect(o.reachable(soldier.id)).toBe(region)
+    s.advance(1)
+    expect(observe(s, 1).reachable(soldier.id)).not.toBe(region)
+  }
+  finally { s.dispose() }
+})
+
 test('ordinary scouting continues at known frontier after all six home rays are explored', async () => {
   const s = await captured(), before = s.checksum(), o = observe(s, 1)
   expect(o.view.tick % RIVAL_MILITARY.scoutEvery).toBe(0)

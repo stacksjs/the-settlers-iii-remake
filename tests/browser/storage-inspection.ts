@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
+import { checkListRendering } from './render-check'
 import { playUrl, signInArgs } from './session'
 
 const base = Bun.argv[2] ?? 'http://127.0.0.1:3450/'
@@ -16,7 +17,11 @@ const showStorage = { action: 'click', selector: '.chronicle p button', text: 'S
 const panel = { action: 'assert', selector: '.inspector h2', text: 'Storage area' }
 const construction = { action: 'evaluate', expression: `(() => {
   const status = document.querySelector('.inspector .building-status').textContent;
-  if (!/Diggers are levelling|Builders are at work/.test(status)) throw new Error('Expected an actual construction site: ' + status);
+  const phase = document.querySelector('.inspector').dataset.phase;
+  const rows = document.querySelectorAll('.inspector .supply-row');
+  if (!['leveling','building'].includes(phase) || !status || rows.length !== 2 || !Array.from(rows).every(r => r.textContent.includes('On site')))
+    throw new Error('Missing site details for ' + phase + ' ' + status);
+  if (status === 'Builders assigned' && !document.querySelector('.crew-line')) throw new Error('No crew on this site');
   return { status, instruction: document.querySelector('.island-map').getAttribute('aria-label') };
 })()` }
 const steps: Record<string, unknown>[] = [
@@ -82,6 +87,7 @@ const [code, stdout, stderr] = await Promise.all([child.exited, new Response(chi
 await writeFile(resolve(shots, 'storage-inspection.json'), stdout)
 if (stderr) console.error(stderr)
 if (code !== 0) throw new Error(`Storage inspection failed. See ${shots}/storage-inspection.json`)
+checkListRendering(stdout)
 const bytes = await readFile(capture)
 if (bytes.length < 24 || bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' || bytes.toString('ascii', 12, 16) !== 'IHDR') throw new Error('Storage inspection did not produce a new PNG')
 await writeFile(resolve(shots, 'storage-inspection-media.json'), `${JSON.stringify({

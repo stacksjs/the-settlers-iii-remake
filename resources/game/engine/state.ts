@@ -50,9 +50,10 @@ export interface Player {
   memory?: WorldMemory
   signs: Sign[]
   craftCursor: number
+  craftCursors?: Record<string, number>
   /** Manna and promotion progress, once a rules profile has religion. Levels count promotions per soldier class. */
   religion?: Religion
-  /** Input deliveries started per good and building type, which the distribution shares are measured against. */
+  /** Input deliveries per good and type. Current rules count consumer assignments since the last change of shares for that good. */
   delivered?: Record<string, Record<string, number>>
 }
 export interface Religion {
@@ -92,7 +93,7 @@ export interface Soldier {
  * loot back to, and whether to pilfer there or only go.
  */
 export interface Thief { health: number, uncovered: number[], target: number, home: number, steal: boolean }
-/** An arrow or siege shot in flight: arrows hurt their target on landing; siege shots visualize bombardment arcs. */
+/** An arrow or siege shot in flight. Legacy siege arcs carry zero damage because their hit already resolved. */
 export interface Projectile { id: number, owner: number, from: number, to: number, target: number, damage: number, fired: number, arrives: number, kind?: 'arrow' | 'boulder' | 'bolt' | 'cannonball' | 'wave' }
 /** A siege engine (catapult, ballista, cannon, or war gong). Moves on open ground only and consumes physical ammunition. */
 export interface SiegeEngine {
@@ -116,7 +117,7 @@ export interface Ship {
   cargo: { good: string, owner: number, counted?: true }[]
   /** Assigned sea cargo route between two harbors. */
   /** With `toTile`, the ship unloads on its owner's shore at that land tile and `toHarbor` is 0. */
-  route?: { fromHarbor: number, toHarbor: number, toTile?: number, orders: { good: string, remaining: number }[], leg: 'load' | 'to-dest' | 'unload' | 'to-origin' }
+  route?: { fromHarbor: number, toHarbor: number, recipient?: number, toTile?: number, orders: { good: string, remaining: number }[], leg: 'load' | 'to-dest' | 'unload' | 'to-origin' }
 }
 /** A bred transport animal carrying physical goods along overland marketplace routes, including outside borders. */
 export interface Donkey {
@@ -131,10 +132,14 @@ export interface Donkey {
 export interface TradeRoute {
   target: number
   targetBuilding?: number
+  /** Intended owner of the delivered goods, including ground drops. */
+  recipient?: number
   waypoints?: number[]
   orders: { good: string, remaining: number }[]
   paused?: boolean
 }
+export interface PioneerPlot extends Point { building: string }
+
 export interface Settler {
   id: number, owner: number, profession: string, tool: string | null
   x: number, y: number, dir: Direction
@@ -148,6 +153,8 @@ export interface Settler {
   program: Program | null
   workplace: number, inside: number
   diagnostic: string | null
+  /** Remains a proposal after the border closes. Only a build command starts construction. */
+  plot?: PioneerPlot
   soldier?: Soldier
   thief?: Thief
   /** Interventions acting on this settler. */
@@ -218,6 +225,7 @@ export interface State {
   claims: Map<number, number>
   /** Scheduled object growth as [tick, tile], ordered by tick then tile. */
   growth: [number, number][]
+  /** Player accounts and, when present, account 0 for unclaimed supplies. */
   ledger: Record<number, Ledger>
   events: GameEvent[]
   results: CommandResult[]

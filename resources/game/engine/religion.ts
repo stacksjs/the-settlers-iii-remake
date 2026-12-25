@@ -12,7 +12,7 @@ import { completions } from './workforce'
 
 export const religionOf = (player: Player): Religion => player.religion ??= { manna: 0, produced: 0, promotions: 0, levels: {}, templeLost: false }
 
-const DEITY_BY_CIV: Record<string, string> = { roman: 'Jupiter', egyptian: 'Horus', asian: 'Ch\'ih-Yu', amazon: 'Q\'nqüra' }
+export const DEITY_BY_CIV: Record<string, string> = { roman: 'Jupiter', egyptian: 'Horus', asian: 'Ch\'ih-Yu', amazon: 'Q\'nqüra' }
 
 /** A completed large temple gives its manna once per player, unless one was lost after completion before. */
 completions.push((ctx, b) => {

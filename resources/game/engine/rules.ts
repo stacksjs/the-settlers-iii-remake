@@ -36,6 +36,8 @@ export type Workflow =
   | { kind: 'craft', inputs: Goods, choices: string[], work: number }
 export interface Pile { role: 'construction' | 'input' | 'output' | 'storage', good: string | null, at: Offset }
 export interface SiegeRule {
+  /** Maximum nodes examined per route search. Earlier profiles use 12,000. */
+  routeLimit?: number
   kind: 'catapult' | 'ballista' | 'cannon' | 'war-gong'
   buildInputs: Goods, buildWork: number
   ammoGood: string, ammoPerGood: number, maxAmmo: number
@@ -120,10 +122,16 @@ export interface RulesProfile {
   specialistRouting?: 'reachable'
   /** Earlier profiles accepted specialist orders before checking equipment and duty routes. */
   specialistDispatch?: 'reachable'
+  /** Verify the carrier can reach the pile and carry it to the receiving slot. */
+  deliveryRouting?: 'reachable'
   /** Earlier profiles let an in-progress site operation finish after suspension. */
   constructionSuspension?: 'pause-program'
   /** Earlier profiles let one player's order set any relation, alliance included, without the other's consent. */
   diplomacyConsent?: 'mutual'
+  diplomacyReplies?: 'explicit'
+  tradePartners?: 'fixed-recipient'
+  garrisonOrders?: 'reinforce'
+  healerOrders?: 'dispatch'
   /**
    * Earlier profiles let nothing harm a siege engine, ship or donkey. Under `soldiers` a soldier strikes one
    * that is already in his reach; under `soldiers-pursue` a soldier with nothing else to fight also goes to one he sees.
@@ -141,6 +149,19 @@ export interface RulesProfile {
   seaLanding?: 'own-shore'
   /** Earlier profiles had nothing carried to a landing dock: a cargo ship loaded only what happened to lie within its reach. */
   dockSupply?: 'route-orders'
+  /** Halls request materials only for outstanding orders. Engines can interrupt an order. */
+  siegeSupply?: 'queued'
+  /** Earlier engines damaged buildings immediately and left a cosmetic projectile. */
+  siegeDamage?: 'impact'
+  /** Earlier orders walked to the target itself and treated every other player as hostile. */
+  priestOrders?: 'diplomatic'
+  /** Site claims use normal pioneer work on the land a building needs. */
+  pioneerSites?: 'claim-footprint'
+  ferryCrews?: 'shore-parties'
+  /** Earlier thieves could raid allies and returned to the last order's starting point. */
+  thiefOrders?: 'hostile-raids'
+  /** Equipped geologists can change surveys and return to owned land before dismissal. */
+  geologistOrders?: 'recall'
   /** Earlier profiles left a player's survey sign showing ore after their own mine had dug the last of it. */
   spentSigns?: 'cleared-by-own-mine'
   /** Earlier profiles continued residence arrivals while the building was suspended. */
@@ -149,6 +170,16 @@ export interface RulesProfile {
   constructionOccupancy?: 'current-and-next'
   /** Earlier profiles chose nearby resting tiles without checking the movement route. */
   restingRouting?: 'reachable'
+  /** All conversions count pending tool assignments and leave active haulers on their routes. */
+  carrierReserve?: 'shared'
+  /** Reserve pile space at assignment time. Pausing stops new deposits. */
+  storageOrders?: 'bounded'
+  /** Mines sample the selected area between loads and pause requests when idle. */
+  mineOperations?: 'working-area'
+  /** Rebalance only future assignments when changing shares of a good. */
+  deliveryShares?: 'current-weights'
+  /** Independent weighted rotations for tools, weapons and alchemy. Older profiles shared one cursor. */
+  craftRotation?: 'by-workshop'
   /** Earlier profiles kept surplus construction professions after their caps fell. */
   constructionReassignment?: 'surplus-idle'
   /** Earlier profiles kept builders waiting at material-starved sites while other sites had work. */
@@ -277,6 +308,7 @@ export function validateRules(rules: RulesProfile): RulesProfile {
       for (const id of Object.keys(sg.buildInputs)) if (!b.inputs[id]) problems.push(`${label} has no input capacity for siege input ${id}`)
       good(sg.ammoGood, `${label} siege ammo`)
       for (const key of ['buildWork', 'ammoPerGood', 'maxAmmo', 'health', 'damage', 'reloadTicks', 'stepTicks'] as const) positive(sg[key], `${label} siege ${key}`)
+      if (sg.routeLimit !== undefined && (!Number.isInteger(sg.routeLimit) || sg.routeLimit < 1 || sg.routeLimit > 65_536)) problems.push(`${label} siege has invalid route limit`)
       if (!Number.isInteger(sg.range[0]) || !Number.isInteger(sg.range[1]) || sg.range[0] < 1 || sg.range[1] < sg.range[0]) problems.push(`${label} siege has invalid range`)
     }
     if (b.shipyard) {
@@ -339,9 +371,14 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   }
   if (rules.logistics.carrierCapacity !== 1) problems.push('Only single-good carrier loads are supported')
   if (rules.specialistRouting !== undefined && rules.specialistRouting !== 'reachable') problems.push('Unknown specialist routing policy')
+  if (rules.deliveryRouting !== undefined && rules.deliveryRouting !== 'reachable') problems.push('Unknown delivery routing policy')
   if (rules.specialistDispatch !== undefined && rules.specialistDispatch !== 'reachable') problems.push('Unknown specialist dispatch policy')
   if (rules.constructionSuspension !== undefined && rules.constructionSuspension !== 'pause-program') problems.push('Unknown construction suspension policy')
   if (rules.residenceSuspension !== undefined && rules.residenceSuspension !== 'pause-arrivals') problems.push('Unknown residence suspension policy')
+  if (rules.healerOrders !== undefined && (rules.healerOrders !== 'dispatch' || !rules.military)) problems.push('Healer orders require military rules')
+  if (rules.garrisonOrders !== undefined && (rules.garrisonOrders !== 'reinforce' || !rules.military)) problems.push('Garrison orders require military rules')
+  if (rules.tradePartners !== undefined && rules.tradePartners !== 'fixed-recipient') problems.push('Unknown trade partner policy')
+  if (rules.diplomacyReplies !== undefined && (rules.diplomacyReplies !== 'explicit' || rules.diplomacyConsent !== 'mutual')) problems.push('Explicit diplomacy replies require mutual consent')
   if (rules.diplomacyConsent !== undefined && rules.diplomacyConsent !== 'mutual') problems.push('Unknown diplomacy consent policy')
   if (rules.vehicleDamage !== undefined && rules.vehicleDamage !== 'soldiers' && rules.vehicleDamage !== 'soldiers-pursue') problems.push('Unknown vehicle damage policy')
   if (rules.tradeOrders !== undefined && rules.tradeOrders !== 'restore-undelivered') problems.push('Unknown trade order policy')
@@ -349,11 +386,23 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   if (rules.coastalWater !== undefined && (!Number.isInteger(rules.coastalWater) || rules.coastalWater < 2 || rules.coastalWater > 4096)) problems.push('Coastal water needs a whole number of tiles from 2 to 4096')
   if (rules.cargoLoading !== undefined && rules.cargoLoading !== 'any-open-order') problems.push('Unknown cargo loading policy')
   if (rules.seaLanding !== undefined && rules.seaLanding !== 'own-shore') problems.push('Unknown sea landing policy')
+  if (rules.pioneerSites !== undefined && rules.pioneerSites !== 'claim-footprint') problems.push('Unknown pioneer site policy')
+  if (rules.ferryCrews !== undefined && rules.ferryCrews !== 'shore-parties') problems.push('Unknown ferry crew policy')
+  if (rules.geologistOrders !== undefined && rules.geologistOrders !== 'recall') problems.push('Unknown geologist order policy')
+  if (rules.thiefOrders !== undefined && rules.thiefOrders !== 'hostile-raids') problems.push('Unknown thief order policy')
+  if (rules.priestOrders !== undefined && rules.priestOrders !== 'diplomatic') problems.push('Unknown priest order policy')
+  if (rules.siegeDamage !== undefined && rules.siegeDamage !== 'impact') problems.push('Unknown siege damage policy')
+  if (rules.siegeSupply !== undefined && rules.siegeSupply !== 'queued') problems.push('Unknown siege supply policy')
   if (rules.dockSupply !== undefined && rules.dockSupply !== 'route-orders') problems.push('Unknown dock supply policy')
   if (rules.spentSigns !== undefined && rules.spentSigns !== 'cleared-by-own-mine') problems.push('Unknown spent survey sign policy')
   for (const b of rules.buildings) if (b.coast !== undefined && (!b.coastal || !Number.isInteger(b.coast) || b.coast < 1 || b.coast > 12)) problems.push(`Building ${b.id} needs a coast distance from 1 to 12 and must be coastal`)
   if (rules.constructionOccupancy !== undefined && rules.constructionOccupancy !== 'current-and-next') problems.push('Unknown construction occupancy policy')
   if (rules.restingRouting !== undefined && rules.restingRouting !== 'reachable') problems.push('Unknown resting routing policy')
+  if (rules.storageOrders !== undefined && rules.storageOrders !== 'bounded') problems.push('Unknown storage policy')
+  if (rules.carrierReserve !== undefined && rules.carrierReserve !== 'shared') problems.push('Unknown carrier reserve policy')
+  if (rules.mineOperations !== undefined && rules.mineOperations !== 'working-area') problems.push('Unknown mine operations policy')
+  if (rules.deliveryShares !== undefined && rules.deliveryShares !== 'current-weights') problems.push('Unknown delivery share policy')
+  if (rules.craftRotation !== undefined && rules.craftRotation !== 'by-workshop') problems.push('Unknown craft rotation policy')
   if (rules.constructionReassignment !== undefined && rules.constructionReassignment !== 'surplus-idle') problems.push('Unknown construction reassignment policy')
   if (rules.constructionWaiting !== undefined && rules.constructionWaiting !== 'release-idle') problems.push('Unknown construction waiting policy')
   if (rules.groundPileMerging !== undefined && rules.groundPileMerging !== 'same-owner') problems.push('Unknown ground pile merging policy')
@@ -365,7 +414,7 @@ export function validateRules(rules: RulesProfile): RulesProfile {
   const [refund, of] = rules.demolition.refundFraction
   if (!Number.isInteger(refund) || !Number.isInteger(of) || of < 1 || refund < 0 || refund > of) problems.push('Demolition refund must be a fraction between 0 and 1')
   const paths = Object.keys(rules.evidence)
-  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.tradeOrders ? ['tradeOrders'] : []), ...(rules.donkeyDispatch ? ['donkeyDispatch'] : []), ...(rules.coastalWater ? ['coastalWater'] : []), ...(rules.seaLanding ? ['seaLanding'] : []), ...(rules.dockSupply ? ['dockSupply'] : []), ...(rules.spentSigns ? ['spentSigns'] : []), ...(rules.cargoLoading ? ['cargoLoading'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
+  for (const key of [...required, ...(rules.specialistRouting ? ['specialistRouting'] : []), ...(rules.deliveryRouting ? ['deliveryRouting'] : []), ...(rules.specialistDispatch ? ['specialistDispatch'] : []), ...(rules.constructionSuspension ? ['constructionSuspension'] : []), ...(rules.residenceSuspension ? ['residenceSuspension'] : []), ...(rules.diplomacyConsent ? ['diplomacyConsent'] : []), ...(rules.diplomacyReplies ? ['diplomacyReplies'] : []), ...(rules.tradePartners ? ['tradePartners'] : []), ...(rules.healerOrders ? ['healerOrders'] : []), ...(rules.garrisonOrders ? ['garrisonOrders'] : []), ...(rules.vehicleDamage ? ['vehicleDamage'] : []), ...(rules.tradeOrders ? ['tradeOrders'] : []), ...(rules.donkeyDispatch ? ['donkeyDispatch'] : []), ...(rules.coastalWater ? ['coastalWater'] : []), ...(rules.seaLanding ? ['seaLanding'] : []), ...(rules.pioneerSites ? ['pioneerSites'] : []), ...(rules.ferryCrews ? ['ferryCrews'] : []), ...(rules.thiefOrders ? ['thiefOrders'] : []), ...(rules.geologistOrders ? ['geologistOrders'] : []), ...(rules.priestOrders ? ['priestOrders'] : []), ...(rules.siegeDamage ? ['siegeDamage'] : []), ...(rules.siegeSupply ? ['siegeSupply'] : []), ...(rules.dockSupply ? ['dockSupply'] : []), ...(rules.spentSigns ? ['spentSigns'] : []), ...(rules.cargoLoading ? ['cargoLoading'] : []), ...(rules.constructionOccupancy ? ['constructionOccupancy'] : []), ...(rules.restingRouting ? ['restingRouting'] : []), ...(rules.storageOrders ? ['storageOrders'] : []), ...(rules.carrierReserve ? ['carrierReserve'] : []), ...(rules.mineOperations ? ['mineOperations'] : []), ...(rules.deliveryShares ? ['deliveryShares'] : []), ...(rules.craftRotation ? ['craftRotation'] : []), ...(rules.constructionReassignment ? ['constructionReassignment'] : []), ...(rules.constructionWaiting ? ['constructionWaiting'] : []), ...(rules.groundPileMerging ? ['groundPileMerging'] : []), ...(rules.staffingRouting ? ['staffingRouting'] : []), ...(rules.plantingRouting ? ['plantingRouting'] : []), ...(rules.initialGrowth ? ['initialGrowth'] : []), ...(rules.worldMemory ? ['worldMemory'] : []), ...(rules.military ? ['military'] : []), ...rules.buildings.map(b => `buildings.${b.id}`)]) if (!paths.some(path => path === key || path.startsWith(`${key}.`))) problems.push(`${key} has no evidence record`)
   for (const [path, item] of Object.entries(rules.evidence)) {
     if (!['M', 'O', 'E', 'U'].includes(item.class) || !item.source || !item.note) problems.push(`evidence ${path} is incomplete`)
     if (item.class === 'U' && !item.owner) problems.push(`unverified ${path} must name its owning issue`)
@@ -379,6 +428,11 @@ export const rulesDigest = (rules: RulesProfile): string => digest(rules)
 export const rulesIdentity = (rules: RulesProfile): { id: string, version: string, digest: string } => ({ id: rules.id, version: rules.version, digest: rulesDigest(rules) })
 export const building = (rules: RulesProfile, id: string): BuildingRule => { const found = rules.buildings.find(b => b.id === id); if (!found) throw new RangeError(`Unknown building ${id}`); return found }
 /** Goods a smith makes to order: tools, and the weapons soldiers carry (manual: Goods menu, Tools and Weapons). */
+export const CRAFT_QUEUE_LIMIT = 64
+export function hasWorkingArea(rules: RulesProfile, work: Workflow): work is Extract<Workflow, { radius: number }> {
+  return 'radius' in work && (work.kind !== 'extract' || !work.food || !!rules.mineOperations)
+}
+
 export const crafted = (rules: RulesProfile): string[] => [...rules.tools, ...rules.professions.flatMap(p => p.soldier ? [p.soldier.weapon] : [])]
 export const profession = (rules: RulesProfile, id: string): ProfessionRule => { const found = rules.professions.find(p => p.id === id); if (!found) throw new RangeError(`Unknown profession ${id}`); return found }
 
@@ -465,7 +519,7 @@ export const workshopSource = (inputs: string[], output?: string): ReferenceSour
 
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.26.0',
+  version: '0.39.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -547,19 +601,36 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   survey: { radius: 3, work: 30, signTicks: 6000 },
   specialistRouting: 'reachable',
   specialistDispatch: 'reachable',
+  deliveryRouting: 'reachable',
   constructionSuspension: 'pause-program',
   residenceSuspension: 'pause-arrivals',
   diplomacyConsent: 'mutual',
+  diplomacyReplies: 'explicit',
+  tradePartners: 'fixed-recipient',
+  healerOrders: 'dispatch',
+  garrisonOrders: 'reinforce',
   vehicleDamage: 'soldiers-pursue',
   tradeOrders: 'restore-undelivered',
   donkeyDispatch: 'open-orders',
   coastalWater: 24,
   seaLanding: 'own-shore',
+  siegeSupply: 'queued',
+  siegeDamage: 'impact',
+  priestOrders: 'diplomatic',
+  pioneerSites: 'claim-footprint',
+  ferryCrews: 'shore-parties',
+  thiefOrders: 'hostile-raids',
+  geologistOrders: 'recall',
   dockSupply: 'route-orders',
   spentSigns: 'cleared-by-own-mine',
   cargoLoading: 'any-open-order',
   constructionOccupancy: 'current-and-next',
   restingRouting: 'reachable',
+  carrierReserve: 'shared',
+  storageOrders: 'bounded',
+  mineOperations: 'working-area',
+  deliveryShares: 'current-weights',
+  craftRotation: 'by-workshop',
   constructionReassignment: 'surplus-idle',
   constructionWaiting: 'release-idle',
   groundPileMerging: 'same-owner',
@@ -588,11 +659,17 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'initialGrowth': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/234', 'New sessions schedule surviving immature map objects once, after scenario sites are cleared, using their declared growth intervals. Restored sessions retain their saved timer queues. Original Gold initial-object classifications and growth timing remain unobserved.'),
     'plantingRouting': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/233', 'Planting keeps the nearest eight eligible reachable tiles before seeded selection, using the ordinary worker router. This prevents disconnected nearby ground from hiding usable working-area tiles. Original Gold planting distribution and timing remain unobserved.'),
     'specialistRouting': E(sources.spec, 'Automatic specialist duties choose the nearest reachable candidate through the normal movement router. This is engineering recovery behavior, not a Gold executable observation.'),
+    'deliveryRouting': U('A carrier must have a route to the pile and a route from the pile to the receiving slot. Distance and entity ID determine priority among reachable options.', 'S3-030'),
     'specialistDispatch': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/230', 'Dispatch selects an idle specialist or a real carrier/tool pair with reachable equipment and duty routes before reserving tools. This is engineering recovery behavior, not a Gold executable observation.'),
     'constructionSuspension': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/35', 'Suspending a construction site pauses its current work program, retaining its progress until resumed. This is engineering pause behavior, not a Gold executable timing observation.'),
     'residenceSuspension': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/232', 'Paused residences retain their remaining arrival interval and add no settlers until resumed. This makes the authored pause control agree with population state; original Gold residence controls and timing remain unobserved.'),
     'constructionOccupancy': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/193', 'Construction rejects outside settlers on the footprint or already stepping onto it. This prevents physical enclosure during movement; original Gold construction behavior remains unobserved.'),
     'restingRouting': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/201', 'Resting settlers choose a free tile reachable through the ordinary movement edges and civilian territory constraints. This prevents impossible repeated resting orders; original Gold crowd behavior remains unobserved.'),
+    'storageOrders': U('Reserve a pile as soon as a delivery is assigned. Pausing a storage area blocks new deposits and permits existing trips and withdrawals.', 'S3-034'),
+    'carrierReserve': U('The reserve counts all carriers who will remain after current assignments. Haulers stay on their routes. A specialist collecting a tool has already left the reserve.', 'S3-035'),
+    'mineOperations': U('A shifted mining area selects owned deposits on the next descent. Suspended and depleted mines stop requesting food. Current loads and reservations finish.', 'S3-043'),
+    'deliveryShares': U('Changing a delivery weight starts a fresh split for that good among consumers. Previous assignments stand.', 'S3-047'),
+    'craftRotation': U('Per-owner rotations by workshop type prevent one smith from advancing another trade. Urgent batches and queue edits affect waiting goods only.', 'S3-045'),
     'constructionReassignment': E('https://github.com/paulwedeck/settlers-remake/blob/6ad8c4230a4aa4cd21840f8cb59a38344e41c3e0/jsettlers.logic/src/main/java/jsettlers/logic/map/grid/partition/manager/PartitionManager.java', 'Return surplus jobless builders and diggers to carriers through physical tool recovery. The pinned remake reconciles profession caps periodically and drops the real tool; this engineering profile uses its existing staffing cadence and absolute limits. Exact original Gold timing and percentage behavior remain unobserved. See issue204.'),
     'groundPileMerging': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/205', 'A physical ground drop merges only into a compatible pile owned by the dropping player. This protects per-player conservation without transferring or granting goods. Exact original Gold ground-pile behavior remains unobserved.'),
     'staffingRouting': E('https://github.com/stacksjs/the-settlers-iii-remake/issues/206', 'Choose idle skilled workers and real tool/carrier pairs whose routes to the actual work destination succeed through the ordinary movement router. Unreachable workers remain where they are. This is engineering staffing behavior, not an original Gold observation.'),
@@ -661,12 +738,23 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.catapult-hall.siege': M(sources.military, 'Catapults are built from delivered goods, fire stone ammunition, cannot cross forests, stone fields or mountains, and destroy enemy buildings; exact build costs, health, damage and timings are engineering placeholders.', 'S3-062'),
     'buildings.shipyard.cost': M(sources.table, 'Roman Shipyard manual construction cost: 3 planks, 5 stone.', 'S3-065'),
     'buildings.shipyard.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/dockyard.xml (sha256 ${REFERENCE_FACTIONS.roman.dockyard.sha256})`, 'Coastal shipyard footprint, door, piles and builder spots from the pinned reference remake.'),
+    'diplomacyReplies': U('Replies check the current relation and both offers. Exact negotiation rules are unobserved.', 'S3-069'),
+    'healerOrders': U('A wounded field soldier may withdraw to a reachable staffed hut. Automatic treatment respects other duties. Dispatch and interruption priorities are unobserved.', 'S3-055'),
+    'garrisonOrders': U('A fort can call reachable infantry or bowmen and release a spare defender to hold ground. The last guard stays inside. Dispatch priorities are unobserved.', 'S3-054'),
+    'tradePartners': U('Each route names its recipient. A change of owner or war pauses overland orders and cancels sea orders. Cargo returns to its sender. Exact return rules are unobserved.', 'S3-069'),
     'diplomacyConsent': U('Peace and alliance take both players: one side offers and the other answers; war needs one. The manual describes alliances between players but not how they are agreed.', 'S3-069'),
     'vehicleDamage': U('Soldiers strike enemy siege engines and donkeys beside them, and bowmen also ships in range, with their ordinary blows; a soldier with no enemy soldier to fight goes to one he sees. Whether and how the original lets these be destroyed is not observed.', 'S3-062'),
     'tradeOrders': U('A good that comes home undelivered counts toward its order again. How the original accounts for an interrupted delivery is not observed.', 'S3-069'),
     'donkeyDispatch': U('A donkey whose marketplace has no open order goes to the own marketplace with open orders and the fewest donkeys. How the original shares donkeys between marketplaces is not observed.', 'S3-067'),
     'coastalWater': U('Water counts as coast when at least 24 tiles of it are connected; an engineering value that excludes ponds.', 'S3-065'),
     'spentSigns': U('A player whose own mine digs the last ore from under one of their survey signs sees that sign read empty. The player watched the deposit run out, so nothing hidden is told; whether the original updates a sign this way is not observed.', 'S3-045'),
+    'pioneerSites': U('An assigned pioneer expands the existing border one tile at a time to cover a planned building. Site selection and order timing are unverified.', 'S3-038'),
+    'ferryCrews': U('Carriers walk to stationary ferries and pioneers can receive individual orders. Boarding and landing ranges remain unverified.', 'S3-066'),
+    'geologistOrders': U('An individual geologist can change surveys or walk back to reachable owned ground before returning to carrying. Recall destination and timing await original observations.', 'S3-048'),
+    'thiefOrders': U('Only hostile goods are eligible for theft. Thieves can be recalled and carry loot to reachable home territory. Exact diplomacy, detection and return behavior are unverified.', 'S3-055'),
+    'priestOrders': U('Walk within casting range, respect peace and alliances at cast time and refresh repeated effects. Exact intervention movement, cancellation and stacking behavior are unverified.', 'S3-057'),
+    'siegeDamage': U('A shot spends ammunition on launch and damages its target on arrival only if the building is still hostile. Exact timing and ceasefire behavior are unverified.', 'S3-062'),
+    'siegeSupply': U('Supply outstanding siege orders only, return unused goods, route to reachable ammunition and clear invalid targets before saving. Exact workshop, movement and cancellation behavior is unverified.', 'S3-062'),
     'dockSupply': U('Carriers bring a landing dock the goods its cargo ships still have on order, up to the dock\'s capacity of each, after every consumer and before storage. The manual has goods brought to the landing dock for shipping; amounts and priority are not observed.', 'S3-068'),
     'cargoLoading': U('A cargo ship loads the first open order that has goods waiting, as donkeys do. How the original orders its loading is not observed.', 'S3-068'),
     'seaLanding': U('A cargo ship may unload on its owner\'s own shore, which is how land across the water receives its first goods. The manual describes trade ships sailing to a set destination; the exact rule is not observed.', 'S3-068'),

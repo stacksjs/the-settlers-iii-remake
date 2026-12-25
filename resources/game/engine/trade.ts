@@ -1,18 +1,11 @@
 import type { Context } from './context'
 import type { Building, Donkey, TradeRoute } from './state'
-import { doorOf, emit, ledger, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
+import { doorOf, emit, nextId, pointAt, prune, record, ruleOf, tileOf, transferGoods } from './context'
 import { directionBetween, distance, inside } from './geometry'
 import { hostile } from './diplomacy'
-import { dropToGround, slot } from './logistics'
+import { availableToLoad, dropToGround, slot } from './logistics'
 import { route } from './routing'
 import { freeTileNear } from './settlers'
-
-function transferGoods(ctx: Context, from: number, to: number, good: string, amount: number): void {
-  if (from === to || amount <= 0) return
-  const lost = ledger(ctx, from).lost ??= {}, gained = ledger(ctx, to).gained ??= {}
-  lost[good] = (lost[good] ?? 0) + amount
-  gained[good] = (gained[good] ?? 0) + amount
-}
 
 /** Configures a marketplace's single overland trade route (manual: one route per marketplace). */
 export function orderTradeRoute(ctx: Context, player: number, value: Record<string, unknown>): string | null {
@@ -22,7 +15,20 @@ export function orderTradeRoute(ctx: Context, player: number, value: Record<stri
   if (!rule.marketplace) return 'This building is not a marketplace.'
   if (b.phase !== 'active') return 'Wait until the marketplace is completed.'
   if (value.cancel === true) { delete b.tradeRoute; return null }
-  if (typeof value.paused === 'boolean' && b.tradeRoute && value.orders === undefined) { b.tradeRoute.paused = value.paused; return null }
+  if (typeof value.paused === 'boolean' && b.tradeRoute && value.orders === undefined) {
+    if (!value.paused && b.tradeRoute.targetBuilding) {
+      const target = ctx.state.buildings.get(b.tradeRoute.targetBuilding)
+      if (!target || target.phase !== 'active' || hostile(ctx.state, player, target.owner)) return 'The destination market is no longer available.'
+    }
+    if (!value.paused && b.tradeRoute.recipient !== undefined) {
+      const recipient = destinationOwner(ctx, b, b.tradeRoute)
+      if (b.tradeRoute.recipient !== recipient || !canReceive(ctx, player, recipient))
+        return 'The recipient changed or cannot trade. Set a new destination.'
+    }
+    b.tradeRoute.paused = value.paused
+    return null
+  }
+  if (value.requireFree && (b.tradeRoute?.orders.some(o => o.remaining !== 0) || ctx.state.donkeys?.some(d => d.marketplace === b.id && d.cargo))) return 'This marketplace is already shipping goods.'
 
   let target: number
   let targetBuilding: number | undefined
@@ -65,9 +71,18 @@ export function orderTradeRoute(ctx: Context, player: number, value: Record<stri
     orders.push({ good, remaining: amount as number })
   }
 
+  const nextRoute: TradeRoute = { target, orders, ...(targetBuilding ? { targetBuilding } : {}), ...(waypoints?.length ? { waypoints } : {}) }
+  if (ctx.rules.tradePartners) {
+    // On unexplored ground the sender can only plan a drop of their own stock.
+    const known = targetBuilding || ctx.state.players[player - 1]!.explored[target]
+    const recipient = known ? destinationOwner(ctx, b, nextRoute) : player
+    if (value.expectedRecipient !== undefined && value.expectedRecipient !== recipient) return 'The recipient changed. Mark the destination again.'
+    if (!canReceive(ctx, player, recipient)) return 'Choose your own land, neutral ground or a human trading partner.'
+    nextRoute.recipient = recipient
+  }
+
   // Goods on the way were counted against the route this one replaces.
   for (const d of ctx.state.donkeys ?? []) if (d.marketplace === b.id) delete d.counted
-  const nextRoute: TradeRoute = { target, orders, ...(targetBuilding ? { targetBuilding } : {}), ...(waypoints?.length ? { waypoints } : {}) }
   b.tradeRoute = nextRoute
   return null
 }
@@ -184,6 +199,10 @@ function findMarketplaceFor(ctx: Context, owner: number): Building | undefined {
     .sort((a, b) => a.order - b.order || a.id - b.id)[0]
 }
 
+function canReceive(ctx: Context, from: number, to: number): boolean {
+  return from === to || (ctx.state.players[to - 1]?.controller === 'human' && !hostile(ctx.state, from, to))
+}
+
 function destinationOwner(ctx: Context, market: Building, r: TradeRoute): number {
   if (r.targetBuilding) {
     const dest = ctx.state.buildings.get(r.targetBuilding)
@@ -243,7 +262,7 @@ export function tickTrade(ctx: Context): void {
       for (const order of r.orders) {
         if (order.remaining === 0) continue
         const stack = [...ctx.state.stacks.values()]
-          .filter(st => st.owner === d.owner && st.good === order.good && st.role !== 'input' && st.role !== 'construction' && st.amount - st.reservedOut > 0 && distance(pointAt(ctx, st.tile), market) <= 14)
+          .filter(st => st.good === order.good && availableToLoad(ctx, market, st) > 0)
           .sort((a, b) => distance(pointAt(ctx, a.tile), market) - distance(pointAt(ctx, b.tile), market) || a.id - b.id)[0]
         if (!stack) continue
         stack.amount -= 1
@@ -263,6 +282,14 @@ export function tickTrade(ctx: Context): void {
     }
 
     if (d.leg === 'to-dest') {
+      if (r?.recipient !== undefined && !r.paused) {
+        const dest = r.targetBuilding && ctx.state.buildings.get(r.targetBuilding)
+        const known = r.targetBuilding || ctx.state.players[d.owner - 1]!.explored[r.target] || distance(d, pointAt(ctx, r.target)) <= 1
+        if ((r.targetBuilding && !dest) || (known && (destinationOwner(ctx, market, r) !== r.recipient || !canReceive(ctx, d.owner, r.recipient)))) {
+          r.paused = true
+          emit(ctx, { player: d.owner, type: 'trade-interrupted', text: 'The recipient changed. Route paused and cargo recalled.', entity: market.id, tile: r.target })
+        }
+      }
       // Check if human target became hostile or vanished mid-trip!
       if (!r || r.paused || (r.targetBuilding && (!ctx.state.buildings.has(r.targetBuilding) || hostile(ctx.state, d.owner, ctx.state.buildings.get(r.targetBuilding)!.owner)))) {
         d.leg = 'to-home'; d.path = []; delete d.waypointIndex

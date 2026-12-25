@@ -1,5 +1,9 @@
 import type { Point, Session } from './engine'
 import { distance } from './engine'
+import { doorOf, footprint, pointAt, ruleOf, tileOf } from './engine/context'
+import { inside } from './engine/geometry'
+import type { Settler } from './engine/state'
+import { fieldSoldier, soldierRule, visibleAttackTarget } from './engine/military'
 
 // Troop selection and orders as the original manual describes them
 // (military.htm, "How to Direct Soldiers"): click or drag a rectangle to mark
@@ -16,12 +20,104 @@ export type TroopOrder = { type: 'move-soldiers', soldiers: number[], x: number,
 /** How far ALT reaches when marking one type. The manual says only "a wider radius"; engineering choice, S3-052. */
 export const TYPE_RADIUS = 12
 
-export function createTroops(session: () => Session | null, player: number) {
+/** Center on a targetable tile even when only the far wall has been scouted. */
+export function visibleEnemyForts(session: Session, player: number): (Point & { id: number })[] {
+  const { state, context } = session
+  const seen = state.players[player - 1]?.visible
+  const targets: (Point & { id: number })[] = []
+  if (!seen) return targets
+  for (const id of state.buildings.keys()) {
+    const fort = visibleAttackTarget(context, player, id)
+    if (!fort) continue
+    const tiles = footprint(ruleOf(context, fort), fort)
+    const tile = tiles.find(p => p.x === fort.x && p.y === fort.y && seen[tileOf(context, p)])
+      ?? tiles.find(p => seen[tileOf(context, p)])
+    if (tile) targets.push({ id, x: tile.x, y: tile.y })
+  }
+  return targets
+}
+
+export function visibleFortAt(session: Session, player: number, point: Point) {
+  if (!inside(session.state.map, point.x, point.y)) return
+  const tile = point.y * session.state.map.width + point.x
+  return visibleAttackTarget(session.context, player, session.context.index.buildingAt[tile] ?? 0)
+}
+
+/** A click inside a known building means its door. Do not snap to hidden footprints. */
+export function marchDestination(session: Session, player: number, { x, y }: Point): Point {
+  const { state, context } = session
+  if (!inside(state.map, x, y)) return { x, y }
+  const tile = y * state.map.width + x
+  const b = state.buildings.get(context.index.buildingAt[tile]!)
+  if (!b || (b.owner !== player && !state.players[player - 1]?.visible[tile])) return { x, y }
+  return pointAt(context, doorOf(context, b))
+}
+
+/** Check the first routing result before idle troops return to garrison duty. */
+export function marchBlocked(session: Session, player: number, soldiers: number[]): boolean {
+  let blocked = false
+  for (const id of soldiers) {
+    const s = session.state.settlers.get(id)
+    if (s?.owner !== player || !s.soldier || s.inside || s.aboard) continue
+    if (s.action !== 'idle' || (s.diagnostic !== 'unreachable' && s.diagnostic !== 'search-limit')) return false
+    blocked = true
+  }
+  return blocked
+}
+
+/** Keep the same last defender the engine would retain, in selection order. */
+export function marchingParty(session: Session, player: number, ids: number[]): number[] {
+  const guards = new Map<number, number>()
+  for (const s of session.state.settlers.values()) {
+    if (s.owner === player && s.inside && s.soldier?.garrison === s.inside)
+      guards.set(s.inside, (guards.get(s.inside) ?? 0) + 1)
+  }
+  return [...new Set(ids)].filter(id => {
+    const s = session.state.settlers.get(id)
+    if (!s?.soldier || s.owner !== player || s.aboard) return false
+    if (!s.inside) return true
+    const remaining = (guards.get(s.inside) ?? 0) - 1
+    guards.set(s.inside, remaining)
+    return remaining > 0
+  })
+}
+
+function position(session: Session, s: Settler): Point {
+  const at = s.aboard ? session.state.ships?.find(ship => ship.id === s.aboard) ?? s : s
+  return { x: at.x, y: at.y }
+}
+
+/** Never reveal enemy orders, including the destinations of visible opponents. */
+export function troopRoster(session: Session, player: number, selected: number[]) {
+  const marked = new Set(selected), width = session.state.map.width
+  const coords = (tile: number) => `${tile % width}, ${Math.floor(tile / width)}`
+  return [...session.state.settlers.values()].flatMap(s => {
+    if (s.owner !== player || !s.soldier) return []
+    const { health, rank, attack, garrison, treatment, patrol, forced, order, route } = s.soldier
+    const duty = s.aboard ? 'aboard' : s.inside ? 'inside' : garrison ? 'guard'
+      : treatment ? 'healing' : attack ? 'attack' : patrol ? 'patrol' : forced ? 'forced'
+        : order >= 0 ? 'march' : s.program?.kind === 'chase' || s.soldier.cooldown ? 'combat' : 'ready'
+    const destination = order >= 0 ? [order, ...route ?? []].map(coords).join(' → ') : ''
+    return [{
+      id: s.id, profession: s.profession, rank, health, full: soldierRule(session.context, s)!.health[rank - 1]!,
+      ...position(session, s), duty, destination, marked: marked.has(s.id),
+      field: fieldSoldier(s) && !treatment,
+    }]
+  }).sort((a, b) => a.id - b.id)
+}
+
+export const GROUP_COUNT = 9
+export function createTroops(session: () => Session | null, player: number, saved: number[][] = []) {
   let marked: number[] = [], lastRecall = 0
-  const groups = new Map<number, number[]>()
+  const groups = new Map<number, number[]>(saved.map((ids, i) => [i + 1, [...ids]]))
   const alive = (ids: number[]): number[] => {
     const s = session()
     return s ? ids.filter(id => { const p = s.state.settlers.get(id); return p?.owner === player && !!p.soldier }) : []
+  }
+  function members(n: number): number[] {
+    const ids = alive(groups.get(n) ?? [])
+    groups.set(n, ids)
+    return ids
   }
   const mark = (ids: number[], mods: Modifiers): void => {
     marked = alive(mods.shift ? [...new Set([...marked, ...ids])] : [...new Set(ids)])
@@ -35,12 +131,26 @@ export function createTroops(session: () => Session | null, player: number) {
       const s = session(), hit = soldier === null ? undefined : s?.state.settlers.get(soldier)
       if (!s || !hit || hit.owner !== player || !hit.soldier) { if (!mods.shift) mark([], {}); return }
       if (!mods.alt) { mark([hit.id], mods); return }
-      const sameType = [...s.state.settlers.values()].filter(p => p.owner === player && p.soldier && !p.inside && p.profession === hit.profession && distance(p, hit) <= TYPE_RADIUS)
+      const sameType = [...s.state.settlers.values()].filter(p => p.owner === player && p.soldier && !p.inside && !p.aboard && p.profession === hit.profession && distance(p, hit) <= TYPE_RADIUS)
       mark(sameType.map(p => p.id), mods)
     },
     /** Soldiers enclosed by a dragged rectangle. */
     band(ids: number[], mods: Modifiers = {}): void { mark(ids, mods) },
     clear(): void { marked = []; lastRecall = 0 },
+    toggle(id: number): void {
+      const next = new Set(alive(marked))
+      if (!next.delete(id)) next.add(id)
+      mark([...next], {})
+    },
+    field(profession = ''): void {
+      const s = session()
+      if (s) mark(troopRoster(s, player, []).filter(row => row.field && (!profession || row.profession === profession)).map(row => row.id), {})
+    },
+    groupSizes: () => Array.from({ length: GROUP_COUNT }, (_, i) => members(i + 1).length),
+    savedGroups(): number[][] | undefined {
+      const slots = Array.from({ length: GROUP_COUNT }, (_, i) => [...members(i + 1)])
+      return slots.some(ids => ids.length) ? slots : undefined
+    },
     /** TAB keeps only the wounded marked, to send them to a healer (manual: Healers). */
     wounded(): void {
       const s = session()
@@ -56,25 +166,26 @@ export function createTroops(session: () => Session | null, player: number) {
      * it marks the group, and pressed again it returns where to center the view.
      */
     key(digit: number, mods: Modifiers = {}): Point | null {
-      if (!Number.isInteger(digit) || digit < 1 || digit > 9) return null
+      if (!Number.isInteger(digit) || digit < 1 || digit > GROUP_COUNT) return null
       if (mods.alt) { groups.set(digit, alive(marked)); lastRecall = 0; return null }
-      const group = alive(groups.get(digit) ?? [])
-      groups.set(digit, group)
+      const group = members(digit)
       const again = lastRecall === digit
       marked = group; lastRecall = digit
       const s = session()
       if (!again || !s || !group.length) return null
-      const people = group.map(id => s.state.settlers.get(id)!)
-      return { x: Math.round(people.reduce((a, p) => a + p.x, 0) / people.length), y: Math.round(people.reduce((a, p) => a + p.y, 0) / people.length) }
+      const people = group.map(id => position(s, s.state.settlers.get(id)!))
+      const center = { x: Math.round(people.reduce((a, p) => a + p.x, 0) / people.length), y: Math.round(people.reduce((a, p) => a + p.y, 0) / people.length) }
+      // A spread-out group can have its average in unexplored ground or water.
+      const closest = people.reduce((a, b) => distance(a, center) <= distance(b, center) ? a : b)
+      return distance(closest, center) <= 2 ? center : closest
     },
     /** A right click at a tile: the order it gives the marked soldiers, or null when none are marked. */
     order(target: Point, mods: Modifiers = {}): TroopOrder | null {
       const s = session(), soldiers = alive(marked)
       if (!s || !soldiers.length) return null
-      const map = s.state.map, building = s.state.buildings.get(s.context.index.buildingAt[target.y * map.width + target.x] ?? 0)
-      const enemy = building && building.owner !== player && s.context.building.get(building.type)?.garrison
-      if (enemy && !mods.ctrl && !mods.alt && !mods.shift) return { type: 'attack', soldiers, building: building.id }
-      return { type: 'move-soldiers', soldiers, x: target.x, y: target.y, ...(mods.ctrl ? { mode: 'forced' as const } : mods.alt ? { mode: 'patrol' as const } : {}), ...(mods.shift ? { append: true as const } : {}) }
+      const enemy = visibleFortAt(s, player, target)
+      if (enemy && !mods.ctrl && !mods.alt && !mods.shift) return { type: 'attack', soldiers, building: enemy.id }
+      return { type: 'move-soldiers', soldiers, ...marchDestination(s, player, target), ...(mods.ctrl ? { mode: 'forced' as const } : mods.alt ? { mode: 'patrol' as const } : {}), ...(mods.shift ? { append: true as const } : {}) }
     },
   }
 }

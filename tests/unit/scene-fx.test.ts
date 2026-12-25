@@ -84,22 +84,29 @@ describe('Scene visual FX (smoke, siege arcs, damage bars, Magic Eye)', () => {
 
     const proj = session.state.projectiles?.find(p => p.kind === 'boulder')
     expect(proj).toBeDefined()
-    expect(enemyTower.health).toBeLessThan(100)
+    expect(enemyTower.health ?? 100).toBe(100)
 
     const items = scene(session, { player: 1 })
     const shotItem = items.find(i => i.kind === 'arrow' && i.variant === 'boulder')
     expect(shotItem).toBeDefined()
     const towerItem = items.find(i => i.kind === 'building' && i.entity === enemyTower.id)
-    expect(towerItem?.health).toBeDefined()
-    expect(towerItem!.health!).toBeLessThan(1)
+    expect(towerItem).toBeDefined()
+    expect(towerItem!.health).toBeUndefined()
 
     const roundtrip = restore(save(session), GOLD_ENGINEERING)
     expect(roundtrip.state.projectiles?.some(p => p.kind === 'boulder')).toBe(true)
     expect(audit(roundtrip.context)).toEqual([])
 
-    // Advance until projectile arrives and is cleaned up
-    roundtrip.advance(30)
+    // The tower's owner can see the impact even after the shooter's sight changes.
+    roundtrip.advance(proj!.arrives - roundtrip.state.tick)
+    const tower = () => scene(roundtrip, { player: 2 }).find(i => i.kind === 'building' && i.entity === enemyTower.id)
+    expect(tower()!.health).toBeUndefined()
+    roundtrip.advance(1)
     expect(roundtrip.state.projectiles?.some(p => p.id === proj!.id)).toBeFalsy()
+    expect(tower()!.health).toBe(0.65)
+    expect(roundtrip.state.buildings.get(enemyTower.id)?.health).toBe(65)
+    roundtrip.dispose()
+    session.dispose()
   })
 
   test('Magic Eye emits an owner-only glowing effect ring in scene()', () => {

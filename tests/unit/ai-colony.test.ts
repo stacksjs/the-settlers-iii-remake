@@ -131,20 +131,31 @@ describe('a computer player settles land across the water (S3-073)', () => {
   }, 400_000)
 
   test('pioneers landed on ground already their own claim on into land nobody has seen', () => {
-    // Beyond the strait only an islet of 11 by 13 tiles is left. The other player lives on the near side, so the
-    // islet is the only land across the water. A tower at home reaches over the strait and holds the islet's near
-    // edge, which is all of it the player has seen: the pioneers stood there, with nothing known left to claim.
+    // Leave six more tiles of sea so the mainland tower cannot claim the entire
+    // 11 by 13 islet before the ferry arrives. East also lives on the mainland.
     const map = strait(rules), water = rules.terrain.findIndex(t => t.id === 'water')
-    for (let y = 0; y < W; y++) for (let x = FAR; x < W; x++) if (x > 53 || y < 38 || y > 50) { map.terrain[y * W + x] = water; map.object[y * W + x] = 0 }
+    const islet = (p: { x: number, y: number }): boolean => p.x >= FAR + 6 && p.x <= FAR + 16 && p.y >= 38 && p.y <= 50
+    for (let y = 0; y < W; y++) for (let x = FAR; x < W; x++) if (!islet({ x, y })) {
+      map.terrain[y * W + x] = water
+      map.object[y * W + x] = 0
+      map.objectAmount[y * W + x] = 0
+    }
     const s = createSession({ rules, seed: 5, map, players: [
       { name: 'West', civilization: 'roman', controller: 'computer', start: { x: 14, y: 44 }, goods: { ...DEFAULT_START.goods, shovel: 6, iron: 16 } },
       { name: 'East', civilization: 'roman', controller: 'human', start: { x: 18, y: 84 } },
     ] })
     s.state.diplomacy = { ...s.state.diplomacy, '1:2': 'peace' }
-    const islet = (p: { x: number, y: number }): boolean => p.x >= FAR && p.x <= 53 && p.y >= 38 && p.y <= 50
     const held = (): number => s.state.map.owner.reduce((n: number, owner: number, t: number) => n + Number(owner === 1 && islet({ x: t % W, y: Math.floor(t / W) })), 0)
     let crossed = 0
-    play(s, () => held() === 143, 40_000, () => { crossed = Math.max(crossed, mine(s).filter(p => p.aboard === undefined && islet(p)).length) })
+    play(s, () => held() === 143, 40_000, () => {
+      const crew = mine(s).filter(p => p.aboard === undefined && islet(p))
+      if (!crossed && crew.length) {
+        expect(crew.every(p => s.state.map.owner[p.y * W + p.x] === 1)).toBe(true)
+        expect(held()).toBeLessThan(143)
+        expect(s.state.players[0]!.explored.some((seen, t) => !seen && islet({ x: t % W, y: Math.floor(t / W) }))).toBe(true)
+      }
+      crossed = Math.max(crossed, crew.length)
+    })
     expect(crossed).toBe(3)
     expect(held()).toBe(143)
     expect(audit(s.context)).toEqual([])
@@ -178,8 +189,8 @@ describe('a computer player settles land across the water (S3-073)', () => {
   }, 400_000)
 
   test('a colony with no site left for its next building claims more ground and builds on', () => {
-    // The campaign's second island mission at peace. The ground its pioneers first claim holds a storage area, a
-    // residence, a forester and a woodcutter and then no sawmill: the colony stopped there until a pioneer claimed more.
+    // In the peaceful version of Roman 4, the pioneers can start the next
+    // expansion as soon as the storage area stands, before the residence.
     const spec = CAMPAIGN_BY_SLOT.get('base-roman-04')!
     const s = createSkirmishSession({ seed: spec.seed, template: spec.template, size: spec.size, resources: spec.resources, victory: 'elimination', players: [
       { name: 'Player', civilization: spec.civilization, controller: 'human', team: 1 },
@@ -192,16 +203,32 @@ describe('a computer player settles land across the water (S3-073)', () => {
     const away = (p: { x: number, y: number }): boolean => walkable.has(map.terrain[p.y * map.width + p.x]!) && !home.has(p.y * map.width + p.x)
     const ai = createFullAI(2, { difficulty: spec.opponents[0]!.difficulty }), sequence = { next: 1 }
     const stood = new Set<string>()
-    let claimedAgain = false
+    const islandLand = (): number => map.owner.reduce((n, owner, t) =>
+      n + Number(owner === 2 && !home.has(t) && walkable.has(map.terrain[t]!)), 0)
+    let landAtStorage: number | undefined
+    let leftWithoutHaulers = false
     for (let i = 0; i < 50_000 && !stood.has('sawmill'); i++) {
       stepAI(s, ai, sequence); s.advance(1)
       if (i % 40 !== 0) continue
       for (const b of s.state.buildings.values()) if (b.owner === 2 && away(b) && b.phase === 'active') stood.add(b.type)
-      // A pioneer at work across the water after the colony's first buildings stand.
-      if (stood.size >= 2 && [...s.state.settlers.values()].some(p => p.owner === 2 && p.profession === 'pioneer' && away(p) && p.program)) claimedAgain = true
+      if (stood.has('storage') && !stood.has('small-residence')) {
+        landAtStorage ??= islandLand()
+        const party = [...s.state.settlers.values()].filter(p => p.owner === 2 && away(p))
+        if (party.some(p => p.profession === 'pioneer') && !party.some(p => p.profession === 'carrier')) leftWithoutHaulers = true
+      }
     }
     expect([...stood].sort()).toEqual(['forester', 'sawmill', 'small-residence', 'storage', 'woodcutter'])
-    expect(claimedAgain).toBe(true)
+    // Count newly held ground even if the pioneers have already returned to carrying.
+    expect(landAtStorage).toBeGreaterThan(0)
+    expect(islandLand()).toBeGreaterThan(landAtStorage!)
+    expect(leftWithoutHaulers).toBe(false)
+    // Imported planks and the home mill cannot satisfy this check.
+    const mill = [...s.state.buildings.values()].find(b => b.owner === 2 && away(b) && b.type === 'sawmill')!
+    const sawn = () => [...s.state.stacks.values()].some(st => st.building === mill.id && st.role === 'output' && st.good === 'plank' && st.amount > 0)
+    for (let i = 0; i < 2_000 && !sawn(); i++) {
+      stepAI(s, ai, sequence); s.advance(1)
+    }
+    expect(sawn()).toBe(true)
     expect([...s.state.buildings.values()].filter(b => b.owner === 1 && b.type === 'castle').length).toBe(1)
     expect(audit(s.context)).toEqual([])
   }, 400_000)

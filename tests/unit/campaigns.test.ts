@@ -13,10 +13,14 @@ import {
   TUTORIAL_PLANKS,
   validateCampaignInventory,
 } from '../../resources/game/campaigns'
+import { snapshot } from '../../resources/game/controller'
+import { createScenarioEditor } from '../../resources/game/editor'
+import { PUBLISHED_RULES, ROMAN_ENGINEERING } from '../../resources/game/engine'
 import { stepAI } from '../../resources/game/engine/ai'
 import { createFullAI } from '../../resources/game/engine/ai-advanced'
 import { audit } from '../../resources/game/engine/audit'
 import { restore, save } from '../../resources/game/engine/save'
+import { playerSlotsForContent } from '../../resources/game/player-colors'
 
 describe('Settlers III Gold campaign catalog, mission progression, and inventory validation (S3-076..S3-080, S3-082)', () => {
   test('catalog covers all 73 canonical Gold slots with acyclic unlock progression, and reports the media it lacks', () => {
@@ -62,6 +66,7 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
     for (const slot of representativeSlots) {
       const { spec, session } = createCampaignSession(slot)
       expect(spec.slot).toBe(slot)
+      expect(playerSlotsForContent(session.identity.content, session.state.players.length, [])).toHaveLength(spec.opponents.length + 1)
       expect(spec.evidenceStatus).toBe('engineering-fixture')
       expect(session.state.mission).toBeDefined()
       expect(session.state.mission!.definition.objectives.length).toBeGreaterThanOrEqual(1)
@@ -76,6 +81,38 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
       expect(restored.checksum()).toBe(beforeChecksum)
       expect(restored.state.mission?.definition.id).toBe(`campaign-${slot}`)
     }
+  })
+
+  test('custom scenarios and imported user maps have local colors without weakening the demo catalog', () => {
+    expect(playerSlotsForContent({ id: 'custom-scenario', digest: 'seed:1' }, 2, [])).toEqual([0, 1])
+    expect(playerSlotsForContent({ id: 'user-map:four-realms', digest: 'a'.repeat(64) }, 4, [])).toEqual([0, 1, 2, 3])
+    expect(() => playerSlotsForContent({ id: 'user-map:four-realms', digest: 'unverified' }, 4, [])).toThrow('unavailable')
+    expect(() => playerSlotsForContent({ id: 'demo:unknown', digest: 'a'.repeat(64) }, 4, [])).toThrow('unavailable')
+  })
+
+  test('the HUD identifies a restored campaign and does not credit a custom victory with its mission ID', () => {
+    const { session } = createCampaignSession('base-egyptian-01')
+    session.advance(20)
+    const saved = save(session)
+    const restored = restore(saved, PUBLISHED_RULES)
+    expect(snapshot(restored, null, '', 1)).toMatchObject({ campaignSlot: 'base-egyptian-01', civilization: 'egyptian', outcome: 'playing' })
+    expect(snapshot(null, null, '', 1).campaignSlot).toBeNull()
+
+    // Campaigns created before content tagging shared the generated content ID with editor scenarios.
+    const legacy = restore({ ...saved, content: { id: 'generated', digest: 'unverified' } }, PUBLISHED_RULES)
+    expect(snapshot(legacy, null, '', 1).campaignSlot).toBe('base-egyptian-01')
+
+    const editor = createScenarioEditor(ROMAN_ENGINEERING)
+    editor.setMission({
+      id: 'campaign-base-egyptian-01', version: 1, objectives: [],
+      triggers: [{ id: 'win', when: { kind: 'tick-at-least', tick: 1 }, then: [{ kind: 'victory', player: 1 }] }],
+    })
+    const custom = editor.compileToSession()
+    custom.advance(40)
+    const view = snapshot(restore(save(custom), PUBLISHED_RULES), null, '', 1)
+    expect(view.outcome).toBe('won')
+    expect(view.campaignSlot).toBeNull()
+    expect(view.map).not.toContain('Campaign')
   })
 
   test('tutorial mission triggers actual victory and defeat paths cleanly', () => {
@@ -148,6 +185,41 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
     expect([...session.state.settlers.values()].some(p => p.owner === 2 && p.soldier)).toBe(true)
     session.dispose()
   }, 180_000)
+
+  test('launching a mission requires its predecessors and retrying never revokes an unlock', () => {
+    const progress = new CampaignProgress()
+    expect(() => progress.launch('base-roman-02')).toThrow('Base Roman 1')
+    const { session } = progress.launch('base-roman-01')
+    progress.recordOutcome('base-roman-01', 'lost')
+    expect(progress.nextSlot('base-roman-01')).toBeNull()
+    expect(() => progress.launch('base-roman-02', session)).toThrow('Base Roman 1')
+
+    progress.recordOutcome('base-roman-01', 'won')
+    const saved = CampaignProgress.restore(JSON.parse(JSON.stringify(progress.snapshot())))
+    expect(saved.nextSlot('base-roman-01')).toBe('base-roman-02')
+    const retry = saved.launch('base-roman-01', session)
+    expect(retry.session.state.tick).toBe(0)
+    saved.recordOutcome('base-roman-01', 'playing')
+    saved.recordOutcome('base-roman-01', 'lost')
+    expect(saved.nextSlot('base-roman-01')).toBeNull()
+    expect(saved.launch('base-roman-02').spec.index).toBe(2)
+    expect(saved.completed.size).toBe(1)
+    expect(saved.isUnlocked('base-egyptian-02')).toBe(false)
+  })
+
+  test('each campaign ends in its own group and each earned unlock survives reload', () => {
+    let progress = new CampaignProgress()
+    for (const group of CAMPAIGN_GROUPS) {
+      const missions = CAMPAIGN_MISSIONS.filter(m => m.campaign === group.id)
+      for (const [i, mission] of missions.entries()) {
+        expect(progress.isUnlocked(mission.slot)).toBe(true)
+        progress.recordOutcome(mission.slot, 'won')
+        progress = CampaignProgress.restore(progress.snapshot())
+        expect(progress.nextSlot(mission.slot)).toBe(missions[i + 1]?.slot ?? null)
+      }
+    }
+    expect(progress.completed.size).toBe(73)
+  })
 
   test('campaign progression enforces unlock prerequisites, persists across serialization, and rejects malformed snapshots', () => {
     const progress = new CampaignProgress()

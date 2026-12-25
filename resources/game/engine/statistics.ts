@@ -9,12 +9,14 @@ export interface Statistics {
    * aboard a cargo ship or on a donkey. A good belongs to whoever owned it when it was loaded, whoever's vessel carries it.
    */
   stock: Record<'ground' | 'doorstep' | 'input' | 'construction' | 'storage' | 'transit' | 'ship' | 'donkey', Goods>
+  /** Piles available for pickup, split by whether a job has claimed them. */
+  free: Goods, reserved: Goods
   total: Goods
   produced: Goods, consumed: Goods
   occupations: Record<string, { total: number, working: number }>
   shortages: { building: number, type: string, shortage: string }[]
   /** Progress toward goods goals of the current mission, as reached and required amounts. */
-  goals: { objective: string, good: string, have: number, need: number }[]
+  goals: { objective: string, good: string, have: number, need: number, production?: true }[]
 }
 
 /**
@@ -25,9 +27,15 @@ export interface Statistics {
 export function statistics(session: Session, player: number): Statistics {
   const { state } = session
   const stock: Statistics['stock'] = { ground: {}, doorstep: {}, input: {}, construction: {}, storage: {}, transit: {}, ship: {}, donkey: {} }, total: Goods = {}
+  const free: Goods = {}, reserved: Goods = {}
   for (const s of state.stacks.values()) {
     if (s.owner !== player || !s.amount) continue
-    add(stock[s.role === 'output' ? 'doorstep' : s.role], s.good, s.amount); add(total, s.good, s.amount)
+    add(stock[s.role === 'output' ? 'doorstep' : s.role], s.good, s.amount)
+    add(total, s.good, s.amount)
+    if (s.role === 'ground' || s.role === 'output' || s.role === 'storage') {
+      add(free, s.good, s.amount - s.reservedOut)
+      add(reserved, s.good, s.reservedOut)
+    }
   }
   const occupations: Statistics['occupations'] = {}
   for (const s of state.settlers.values()) {
@@ -43,17 +51,20 @@ export function statistics(session: Session, player: number): Statistics {
   const delivered = (good: string): number => (total[good] ?? 0) - (stock.ship[good] ?? 0) - (stock.donkey[good] ?? 0)
   const shortages = [...state.buildings.values()].filter(b => b.owner === player && b.shortage && b.shortage !== 'suspended').map(b => ({ building: b.id, type: b.type, shortage: b.shortage! }))
   const goals: Statistics['goals'] = []
+  const ledger = state.ledger[player]
   const mission = state.mission
   if (mission) {
     const visit = (c: Condition, objective: string): void => {
       if (c.kind === 'goods-at-least' && c.player === player) goals.push({ objective, good: c.good, have: delivered(c.good), need: c.amount })
+      if (c.kind === 'goods-produced' && c.player === player) goals.push({ objective, good: c.good, production: true, have: ledger?.produced[c.good] ?? 0, need: c.amount })
       if (c.kind === 'all' || c.kind === 'any') c.of.forEach(child => visit(child, objective))
     }
-    for (const t of mission.definition.triggers) {
-      const completes = t.then.find(a => a.kind === 'complete-objective')
-      if (completes && completes.kind === 'complete-objective' && mission.objectives[completes.objective] === 'open') visit(t.when, completes.objective)
+    const open = new Set(mission.definition.objectives.filter(o => o.player === player && mission.objectives[o.id] === 'open').map(o => o.id))
+    for (const trigger of mission.definition.triggers) {
+      for (const action of trigger.then) {
+        if (action.kind === 'complete-objective' && open.has(action.objective)) visit(trigger.when, action.objective)
+      }
     }
   }
-  const ledger = state.ledger[player]
-  return { stock, total, produced: { ...ledger?.produced }, consumed: { ...ledger?.consumed }, occupations, shortages, goals }
+  return { stock, free, reserved, total, produced: { ...ledger?.produced }, consumed: { ...ledger?.consumed }, occupations, shortages, goals }
 }

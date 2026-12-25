@@ -47,6 +47,22 @@ Completed results remain readable; another advance returns the terminal result.
 Disposal is idempotent and prevents later advances. A caller cancelling work
 should dispose in its own cleanup path.
 
+## Watching a recording
+
+The [single-player viewer](../README.md#record-and-watch-a-game) uses
+`createReplayPlayer(replay, rules)`. It runs the same verification loop and
+retains the final world for drawing on success or divergence. Read `world()`
+only for presentation. Sending commands or advancing that session directly
+would invalidate the comparison. Dispose the player when closing the viewer
+or replacing it during a backward seek.
+
+`resources/game/replay-viewer.ts` advances up to 32 ticks per animation
+frame, yielding after the first tick that reaches the 10 ms budget.
+Rewinding restores the initial snapshot and checks every intervening tick.
+Playback uses its own simulation, player-one visibility and camera.
+The live controller pauses and does not run the computer opponents during
+playback. Their recorded commands already appear in the submission log.
+
 ## Entrypoints
 
 `resources/game/engine/runtime.ts` exports simulation APIs without loading the

@@ -1,10 +1,12 @@
 import type { Context } from './context'
 import type { Settler } from './state'
-import { emit, ledger, pointAt, prune, tileOf } from './context'
+import { emit, pointAt, prune, tileOf, transferGoods } from './context'
+import { hostile } from './diplomacy'
+import { route } from './routing'
 import { distance } from './geometry'
 import { dropCargo } from './logistics'
 import { changeProfession, finishers, start } from './settlers'
-import { population } from './workforce'
+import { population, specialistCandidates } from './workforce'
 
 // Thieves (manual: Moving and Using Thieves). Carriers become thieves; to other
 // players they look like carriers until an enemy soldier comes near, who then
@@ -24,12 +26,11 @@ export function disguise(ctx: Context, s: Settler): void {
 /** Converts idle carriers into thieves, keeping the carrier ratio. Returns how many were converted. */
 export function recruitThieves(ctx: Context, owner: number, count: number): number {
   if (!ctx.rules.thieves) return 0
-  const player = ctx.state.players.find(p => p.id === owner)!
+  const people = population(ctx, owner)
   let made = 0
   for (let i = 0; i < count; i++) {
-    const people = population(ctx, owner), carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace).sort((a, b) => a.id - b.id)
-    if (!carriers.length || carriers.length - 1 < Math.ceil(people.length * player.settings.carrierRatio / 100)) break
-    const s = carriers[0]!
+    const s = specialistCandidates(ctx, owner, people).sort((a, b) => a.id - b.id)[0]
+    if (!s) break
     changeProfession(ctx, s, rules(ctx).profession)
     disguise(ctx, s)
     made++
@@ -42,26 +43,74 @@ export function orderThief(ctx: Context, owner: number, value: Record<string, un
   if (!ctx.rules.thieves) return 'These rules have no thieves.'
   const s = ctx.state.settlers.get(value.thief as number)
   if (!s || s.owner !== owner || !isThief(ctx, s)) return 'Choose one of your thieves.'
+  if (ctx.rules.thiefOrders) {
+    if (s.aboard || s.inside) return 'The thief must be on foot.'
+    if (value.type === 'recall-thief') {
+      if (!headHome(ctx, s)) return 'No route to your territory. Send the thief to reachable land.'
+      return null
+    }
+    if (s.cargo && value.steal === true) return 'Bring the first good home before stealing again.'
+  }
   const { x, y } = value
   if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= ctx.state.map.width || (y as number) >= ctx.state.map.height) return 'Choose a tile on the map.'
   if (value.steal !== undefined && typeof value.steal !== 'boolean') return 'Malformed thief order.'
   s.thief!.target = tileOf(ctx, { x: x as number, y: y as number })
-  s.thief!.home = tileOf(ctx, s)
+  if (!ctx.rules.thiefOrders || ctx.state.map.owner[tileOf(ctx, s)] === owner) s.thief!.home = tileOf(ctx, s)
+  if (ctx.rules.thiefOrders) {
+    s.path = []
+    s.diagnostic = null
+  }
   s.thief!.steal = value.steal === true
   if (s.program) s.program = null
   if (s.thief!.steal || s.thief!.target !== tileOf(ctx, s)) start(ctx, s, 'sneak', s.thief!.target, [{ op: 'go', tile: s.thief!.target }])
   return null
 }
 
-finishers.set('sneak', () => {})
-finishers.set('loot', (_ctx, s, _program, ok) => { if (!ok && s.thief) s.thief.steal = false })
-finishers.set('flee', () => {})
+/** Plan from the end of any step already in progress. The last owned position
+ * remains a fallback when a large map exhausts the local search budget. */
+function headHome(ctx: Context, s: Settler): boolean {
+  const from = s.next >= 0 ? s.next : tileOf(ctx, s), { owner } = ctx.state.map
+  const thief = s.thief!
+  let plan = route(ctx, from, from, { destinationOwner: s.owner })
+  if (!plan.ok && plan.reason === 'search-limit' && owner[thief.home] === s.owner)
+    plan = route(ctx, from, thief.home)
+  if (!plan.ok) return false
+  const first = plan.path.findIndex(t => owner[t] === s.owner)
+  const path = first < 0 ? plan.path : plan.path.slice(0, first + 1)
+  thief.home = path.at(-1) ?? from
+  thief.steal = false
+  start(ctx, s, 'flee', thief.home, [{ op: 'go', tile: thief.home }])
+  s.path = path
+  return true
+}
 
-/** Piles another player could lose: loose goods and doorsteps on land that is not the thief's. */
+function stranded(ctx: Context, s: Settler): void {
+  s.diagnostic = 'no route home'
+  emit(ctx, { player: s.owner, type: 'thief-stranded', text: 'Your thief cannot reach home', entity: s.id, tile: tileOf(ctx, s) })
+}
+
+finishers.set('sneak', (ctx, s, _program, ok) => {
+  if (!ok && ctx.rules.thiefOrders && s.thief) s.thief.steal = false
+})
+finishers.set('loot', (_ctx, s, _program, ok) => { if (!ok && s.thief) s.thief.steal = false })
+finishers.set('flee', (ctx, s, _program, ok) => {
+  if (!ctx.rules.thiefOrders || !s.thief || (ok && ctx.state.map.owner[tileOf(ctx, s)] === s.owner)) return
+  if (!headHome(ctx, s)) stranded(ctx, s)
+})
+
+/** Loose supplies on neutral land and enemy piles or doorsteps outside the thief's land. */
 function stealable(ctx: Context, s: Settler): number[] {
   const map = ctx.state.map, target = pointAt(ctx, s.thief!.target)
+  const visible = ctx.state.players[s.owner - 1]!.visible
   return [...ctx.state.stacks.values()]
-    .filter(st => st.owner !== s.owner && (st.role === 'ground' || st.role === 'output') && st.amount - st.reservedOut > 0 && map.owner[st.tile] !== s.owner && distance(pointAt(ctx, st.tile), target) <= rules(ctx).search)
+    .filter(st => {
+      if (st.owner === s.owner || (st.role !== 'ground' && st.role !== 'output') || st.amount <= st.reservedOut || map.owner[st.tile] === s.owner) return false
+      const at = pointAt(ctx, st.tile)
+      if (distance(at, target) > rules(ctx).search) return false
+      // Between visibility updates the thief can still see the immediate area.
+      return !ctx.rules.thiefOrders || ((st.owner === 0 || hostile(ctx.state, s.owner, st.owner))
+        && (visible[st.tile] === 1 || distance(at, s) <= ctx.rules.visibility.settler))
+    })
     .sort((a, b) => distance(pointAt(ctx, a.tile), s) - distance(pointAt(ctx, b.tile), s) || a.id - b.id)
     .map(st => st.id)
 }
@@ -75,25 +124,44 @@ export function sneak(ctx: Context): void {
     const thief = s.thief!
     for (const other of state.settlers.values()) {
       if (other.owner === s.owner || !other.soldier || other.inside || other.aboard || thief.uncovered.includes(other.owner)) continue
+      if (ctx.rules.thiefOrders && !hostile(state, s.owner, other.owner)) continue
       if (distance(other, s) <= rules(ctx).uncover) { thief.uncovered.push(other.owner); thief.uncovered.sort((a, b) => a - b); emit(ctx, { player: s.owner, type: 'thief-seen', text: 'Your thief has been seen', entity: s.id }) }
     }
     if (s.action === 'walking') continue
     // Loot is set down as soon as the thief is back on his own land.
-    if (s.cargo && state.map.owner[tileOf(ctx, s)] === s.owner) { dropCargo(ctx, s); thief.steal = false; continue }
+    if (s.cargo && state.map.owner[tileOf(ctx, s)] === s.owner) {
+      const good = s.cargo
+      dropCargo(ctx, s)
+      thief.steal = false
+      if (!s.cargo && ctx.rules.thiefOrders) {
+        s.diagnostic = null
+        emit(ctx, { player: s.owner, type: 'thief-delivered', text: `Your thief brought home ${good}`, entity: s.id, tile: tileOf(ctx, s) })
+      }
+      continue
+    }
     if (s.program) continue
+    if (s.cargo && ctx.rules.thiefOrders) {
+      if (s.diagnostic !== 'no route home' && !headHome(ctx, s)) stranded(ctx, s)
+      continue
+    }
     if (s.cargo) { start(ctx, s, 'flee', thief.home, [{ op: 'go', tile: thief.home }]); continue }
     if (!thief.steal) continue
     const id = stealable(ctx, s)[0]
     const pile = id === undefined ? undefined : state.stacks.get(id)
-    if (!pile) { thief.steal = false; emit(ctx, { player: s.owner, type: 'thief-empty', text: 'Your thief found nothing to take', entity: s.id }); continue }
+    if (!pile) { thief.steal = false; emit(ctx, { player: s.owner, type: 'thief-empty', text: 'Your thief found nothing to take', entity: s.id, ...(ctx.rules.thiefOrders ? { tile: tileOf(ctx, s) } : {}) }); continue }
     if (tileOf(ctx, s) !== pile.tile) { start(ctx, s, 'loot', pile.id, [{ op: 'go', tile: pile.tile }]); continue }
     // The good changes hands as it is taken.
     pile.amount--
     s.cargo = pile.good
-    ledger(ctx, pile.owner).lost = { ...ledger(ctx, pile.owner).lost, [pile.good]: (ledger(ctx, pile.owner).lost?.[pile.good] ?? 0) + 1 }
-    ledger(ctx, s.owner).gained = { ...ledger(ctx, s.owner).gained, [pile.good]: (ledger(ctx, s.owner).gained?.[pile.good] ?? 0) + 1 }
-    emit(ctx, { player: pile.owner, type: 'theft', text: `A thief took ${pile.good}`, tile: pile.tile })
+    transferGoods(ctx, pile.owner, s.owner, pile.good, 1)
+    if (pile.owner) emit(ctx, { player: pile.owner, type: 'theft', text: `A thief took ${pile.good}`, tile: pile.tile })
     prune(ctx, pile)
+    if (ctx.rules.thiefOrders) {
+      thief.steal = false
+      emit(ctx, { player: s.owner, type: 'thief-taken', text: `Your thief took ${pile.good}`, entity: s.id, tile: pile.tile })
+      if (!headHome(ctx, s)) stranded(ctx, s)
+      continue
+    }
     start(ctx, s, 'flee', thief.home, [{ op: 'go', tile: thief.home }])
   }
 }

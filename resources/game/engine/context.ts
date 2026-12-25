@@ -6,12 +6,14 @@ import { createDigest, touch } from './digest'
 import { indexOf, pointOf } from './geometry'
 import { add, emptyLedger } from './state'
 
-/** Derived lookups rebuilt from State; never saved. */
+/** Derived lookups rebuilt from State. protectedAt counts overlapping reservations. */
 export interface Index { buildingAt: Int32Array, protectedAt: Int32Array, settlerAt: Int32Array }
 export interface Context {
   rules: RulesProfile, state: State, index: Index
   /** Map and fog chunks written since the session last took its checksum. */
   digest: ChunkDigest
+  /** Derived from walkability and current borders, never persisted in a checkpoint. */
+  landPaths?: { navigation: number, players: Map<number, Map<number, boolean>> }
   building: Map<string, BuildingRule>, profession: Map<string, ProfessionRule>
   terrain: TerrainRule[], objects: ObjectRule[], objectIndex: Map<string, number>, goodIndex: Map<string, number>
 }
@@ -40,7 +42,12 @@ export function markFootprint(ctx: Context, b: Building, value: number): void {
   for (const p of footprint(rule, b)) ctx.index.buildingAt[tileOf(ctx, p)] = value
   for (const [dx, dy] of [...rule.protected, rule.door]) {
     const x = b.x + dx, y = b.y + dy
-    if (x >= 0 && y >= 0 && x < map.width && y < map.height && (value === 0 ? ctx.index.protectedAt[y * map.width + x] === b.id : true)) ctx.index.protectedAt[y * map.width + x] = value
+    // Two buildings can reserve the same verge. Clearing one must leave
+    // the other protected just as it would be after rebuilding the index.
+    if (x >= 0 && y >= 0 && x < map.width && y < map.height) {
+      const tile = y * map.width + x
+      ctx.index.protectedAt[tile] = ctx.index.protectedAt[tile]! + (value === 0 ? -1 : 1)
+    }
   }
 }
 /** Tile of a building-relative offset, or the door when the offset lies outside the map. */
@@ -62,6 +69,13 @@ export function nextId(ctx: Context): number { return ctx.state.nextId++ }
 export function changed(ctx: Context, tile: number): void { touch(ctx.digest, ctx.state.map.width, tile) }
 export function ledger(ctx: Context, player: number): Ledger { return ctx.state.ledger[player] ??= emptyLedger() }
 export function record(ctx: Context, player: number, kind: 'created' | 'produced' | 'recovered' | 'consumed' | 'destroyed' | 'equipped', good: string, amount: number): void { add(ledger(ctx, player)[kind], good, amount) }
+
+/** Move existing goods between accounts. Account 0 holds unclaimed map piles. */
+export function transferGoods(ctx: Context, from: number, to: number, good: string, amount: number): void {
+  if (from === to || amount <= 0) return
+  add(ledger(ctx, from).lost ??= {}, good, amount)
+  add(ledger(ctx, to).gained ??= {}, good, amount)
+}
 
 export function emit(ctx: Context, event: Omit<GameEvent, 'tick'>): void {
   ctx.state.events.push({ tick: ctx.state.tick, ...event })

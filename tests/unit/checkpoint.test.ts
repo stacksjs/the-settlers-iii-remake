@@ -1,6 +1,12 @@
 import type { CheckpointStore } from '../../resources/game/checkpoint'
+import { existsSync } from 'node:fs'
 import { describe, expect, test } from 'bun:test'
 import { createCheckpoints } from '../../resources/game/checkpoint'
+import { MAX_SAVE_BYTES } from '../../resources/game/engine/save'
+import { createLocalGame, restartLocalGame, restoreLocalGame } from '../../resources/game/local-game'
+import { loadUserS3Map } from '../../resources/game/original-map-loader'
+import { audit, checksum } from '../../resources/game/engine'
+import { DEMO_ARCHIVE, type DemoMap, loadDemoMaps } from '../../scripts/maps'
 
 /** Conditional commits model the public Storage contract; scheduling and failures are controlled. */
 function memory() {
@@ -30,6 +36,129 @@ function memory() {
 }
 
 describe('checkpoints', () => {
+  test.skipIf(!existsSync(DEMO_ARCHIVE))('each supplied map resumes its computer players through a fresh checkpoint reader', async () => {
+    async function checkMap({ path, bytes }: DemoMap) {
+      const { session, briefing } = loadUserS3Map(bytes, path)
+      const game = createLocalGame(session, undefined, briefing)
+      const { store, data } = memory()
+      const start = session.checksum()
+      await game.rememberOpening()
+      const writer = createCheckpoints(store, 'game')
+      game.advance(40)
+      expect(await writer.save(game.save())).toEqual({ ok: true, generation: 1 })
+      game.advance(20)
+      expect(await writer.save(game.save())).toEqual({ ok: true, generation: 2 })
+      writer.dispose()
+      expect(JSON.stringify(data.get('game:checkpoint')).length).toBeLessThan(2_000_000)
+      const reader = createCheckpoints(store, 'game')
+      const copy = restoreLocalGame((await reader.load())!)
+      const retry = await restartLocalGame(copy, new AbortController().signal)
+      expect(retry.session.checksum()).toBe(start)
+      expect(retry.briefing).toEqual(briefing)
+      retry.session.dispose()
+      game.advance(20)
+      copy.advance(20)
+      expect(session.state.mission?.outcome[1]).toBe('playing')
+      expect(audit(copy.session.context)).toEqual([])
+      expect(checksum(copy.session.state)).toBe(checksum(session.state))
+      reader.dispose()
+      session.dispose()
+      copy.session.dispose()
+    }
+    for (const map of (await loadDemoMaps()).maps) {
+      await checkMap(map)
+      // Release both worlds and their terrain snapshots before loading the next map.
+      Bun.gc(true)
+    }
+  }, 90000)
+
+  test('large maps fit two verified generations and recover from corrupt compressed data', async () => {
+    const m = memory(), c = createCheckpoints(m.store, 'game')
+    const map = '海岸'.repeat(1100000)
+    expect(await c.save(map)).toMatchObject({ ok: true })
+    expect(await c.save(map + 'B')).toMatchObject({ ok: true })
+    const record = m.data.get('game:checkpoint') as { version: number, current: { gzip: string }, previous: { gzip: string } }
+    expect(record.version).toBe(3)
+    expect(JSON.stringify(record).length).toBeLessThan(100000)
+    const reloaded = createCheckpoints(m.store, 'game')
+    expect(await reloaded.load()).toBe(map + 'B')
+    record.current.gzip = record.previous.gzip
+    expect(await reloaded.load()).toBe(map)
+    record.previous.gzip = 'broken'
+    await expect(reloaded.load()).rejects.toThrow(/verification/)
+    expect(await reloaded.save('background')).toMatchObject({ ok: false, reason: 'protected' })
+  })
+
+  test('large and small settlements can replace each other without losing the recovery generation', async () => {
+    const m = memory(), c = createCheckpoints(m.store, 'game')
+    const large = 'x'.repeat(2100000)
+    await c.save('opening')
+    await c.save(large)
+    expect(await c.load()).toBe(large)
+    await c.save('next')
+    expect(await c.load()).toBe('next')
+    const record = m.data.get('game:checkpoint') as { current: { text: string } }
+    record.current.text = 'broken'
+    expect(await c.load()).toBe(large)
+    await c.save('recovered')
+    await c.save('small again')
+    expect(m.data.get('game:checkpoint')).toMatchObject({ version: 2 })
+  })
+
+  test('a failed restore protects both saved generations until an explicit replacement', async () => {
+    const m = memory(), c = createCheckpoints(m.store, 'game')
+    await c.save('previous')
+    await c.save('incompatible settlement')
+    const before = structuredClone(m.data)
+    const loading = c.load(restoreLocalGame)
+    const background = c.save('background')
+    await expect(loading).rejects.toThrow(/readable/)
+    expect(await background).toMatchObject({ ok: false, reason: 'protected' })
+    expect(await c.save('closing')).toMatchObject({ ok: false, reason: 'protected' })
+    expect(m.data).toEqual(before)
+    c.allowReplacement()
+    expect(await c.save('new settlement')).toMatchObject({ ok: true })
+    expect(await c.load()).toBe('new settlement')
+  })
+
+  test('a transient read error protects storage until Load succeeds', async () => {
+    const m = memory()
+    await createCheckpoints(m.store, 'game').save('original')
+    let unavailable = true
+    const c = createCheckpoints({
+      ...m.store,
+      async get(key, signal) {
+        if (unavailable) throw new Error('Unavailable')
+        return m.store.get(key, signal)
+      },
+    }, 'game')
+    await expect(c.load()).rejects.toThrow('Unavailable')
+    unavailable = false
+    expect(await c.save('fallback')).toMatchObject({ ok: false, reason: 'protected' })
+    expect(await c.load()).toBe('original')
+    expect(await c.save('resumed')).toMatchObject({ ok: true })
+  })
+
+  test('replacement of an unreadable checkpoint respects concurrent changes', async () => {
+    const m = memory(), c = createCheckpoints(m.store, 'game')
+    m.data.set('game:checkpoint', { version: 99 })
+    await expect(c.load()).rejects.toThrow(/not supported/)
+    c.allowReplacement()
+    m.data.set('game:checkpoint', { version: 100 })
+    expect(await c.save('replacement')).toMatchObject({ ok: false, reason: 'superseded' })
+    await expect(c.load()).rejects.toThrow(/not supported/)
+    c.allowReplacement()
+    expect(await c.save('replacement')).toMatchObject({ ok: true })
+    expect(await c.load()).toBe('replacement')
+  })
+
+  test('a settlement beyond the restore limit cannot replace a readable checkpoint', async () => {
+    const m = memory(), c = createCheckpoints(m.store, 'game')
+    await c.save('original')
+    expect(await c.save('x'.repeat(MAX_SAVE_BYTES + 1))).toMatchObject({ ok: false, reason: 'verify' })
+    expect(await c.load()).toBe('original')
+  })
+
   test('save coalescing preserves a load between earlier and later progress', async () => {
     const m = memory(), c = createCheckpoints(m.store, 'game')
     m.slow(5)
@@ -184,6 +313,115 @@ describe('checkpoints', () => {
     expect(await c.load()).toBe('safe')
     m.failWith(null)
     expect(await c.save('later')).toEqual({ ok: true, generation: 2 })
+  })
+
+  test('a checkpoint can keep both generations when only the optional opening exceeds the device quota', async () => {
+    const m = memory()
+    const c = createCheckpoints({
+      ...m.store,
+      async compareAndSet(key, expected, value, signal) {
+        if (JSON.stringify(value).length > 600) throw new Error('Storage quota exceeded')
+        return m.store.compareAndSet(key, expected, value, signal)
+      },
+    }, 'game')
+    await c.save('previous')
+    const game = { tick: 321, local: { version: 1 } }
+    const restart = { sha256: 'a'.repeat(64), gzip: 'b'.repeat(700) }
+    const text = JSON.stringify({ ...game, local: { ...game.local, restart } })
+    expect(await c.save(text)).toEqual({ ok: true, generation: 2, restartOmitted: true })
+    expect(await c.load()).toBe(JSON.stringify(game))
+    expect(m.data.get('game:checkpoint')).toMatchObject({ previous: { text: 'previous' } })
+    c.dispose()
+  })
+
+  test('a quota retry compresses both generations without dropping the previous settlement', async () => {
+    const m = memory()
+    const older = 'previous'.repeat(12_000), latest = 'current'.repeat(15_000)
+    const c = createCheckpoints({
+      ...m.store,
+      async compareAndSet(key, expected, value, signal) {
+        if (JSON.stringify(value).length > 4096) throw new DOMException('Not enough room', 'QuotaExceededError')
+        return m.store.compareAndSet(key, expected, value, signal)
+      },
+    }, 'game')
+    expect(await c.save(older)).toEqual({ ok: true, generation: 1 })
+    expect(await c.save(latest)).toEqual({ ok: true, generation: 2 })
+    const record = m.data.get('game:checkpoint') as { current: { gzip: string }, previous: { gzip: string } }
+    expect(record.current.gzip.length).toBeLessThan(2048)
+    expect(record.previous.gzip.length).toBeLessThan(2048)
+    expect(await c.load()).toBe(latest)
+    record.current.gzip = 'damaged'
+    expect(await c.load()).toBe(older)
+    c.dispose()
+  })
+
+  test('exhausting the quota retry keeps both generations and permits a later save', async () => {
+    const m = memory()
+    let full = false, attempts = 0
+    const c = createCheckpoints({
+      ...m.store,
+      async compareAndSet(key, expected, value, signal) {
+        if (full) {
+          attempts++
+          throw new DOMException('Out of room', 'QuotaExceededError')
+        }
+        return m.store.compareAndSet(key, expected, value, signal)
+      },
+    }, 'game')
+    await c.save('first')
+    await c.save('second')
+    const before = structuredClone(m.data)
+    full = true
+    const text = 'current'.repeat(30_000)
+    expect(await c.save(text)).toMatchObject({ ok: false, reason: 'storage' })
+    expect(attempts).toBe(2)
+    expect(m.data).toEqual(before)
+    expect(await c.load()).toBe('second')
+    full = false
+    expect(await c.save(text)).toEqual({ ok: true, generation: 3 })
+    expect(await c.load()).toBe(text)
+    c.dispose()
+  })
+
+  test('closing during a quota failure cancels the retry before it can replace the checkpoint', async () => {
+    const m = memory()
+    let attempts = 0
+    const c = createCheckpoints({
+      ...m.store,
+      async compareAndSet() {
+        attempts++
+        queueMicrotask(() => c.dispose())
+        throw new DOMException('Out of room', 'QuotaExceededError')
+      },
+    }, 'game')
+    await c.save('first')
+    expect(await c.save('current'.repeat(30_000))).toMatchObject({ ok: false, reason: 'disposed' })
+    expect(attempts).toBe(1)
+    const reader = createCheckpoints(m.store, 'game')
+    expect(await reader.load()).toBe('first')
+    reader.dispose()
+  })
+
+  test('a competing write during a quota retry still wins over stale progress', async () => {
+    const m = memory(), winner = createCheckpoints(m.store, 'game')
+    await winner.save('base')
+    let attempts = 0
+    const older = createCheckpoints({
+      ...m.store,
+      async compareAndSet(key, expected, value, signal) {
+        if (++attempts === 1) {
+          await winner.save('newer progress')
+          throw new Error('Storage quota exceeded')
+        }
+        return m.store.compareAndSet(key, expected, value, signal)
+      },
+    }, 'game')
+    expect(await older.load()).toBe('base')
+    expect(await older.save('older'.repeat(12_000))).toMatchObject({ ok: false, reason: 'superseded' })
+    expect(attempts).toBe(2)
+    expect(await older.load()).toBe('newer progress')
+    older.dispose()
+    winner.dispose()
   })
 
   test('a damaged current payload recovers the previous verified value', async () => {

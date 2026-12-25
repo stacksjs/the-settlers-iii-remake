@@ -1,0 +1,777 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-21",
+  "command": "bun --smol scripts/imported-map-economy.ts --resume",
+  "sourceHashes": {
+    "scripts/imported-map-economy.ts": "30cabcf852aa0419b4fa4d7bd36fd872138ce58bbb9037dafa9b4910d91ea34c",
+    "resources/game/engine/ai.ts": "8cfa966c7827b7272b9267e12a1ded95ea66ea12e45760f0c3975280ff6da74a",
+    "resources/game/engine/ai-advanced.ts": "febe8fe9872cdf21675397b6e23bf7d8727cb12f9b4153bb18e073ebcafe0ffd",
+    "tests/unit/engine-ai-recovery.test.ts": "8dd245e588fc9a4c290933581f0e53ac9969c45193b990bb14e888a5579fa392"
+  },
+  "map": "aa0ce0c87b172657bbd8fdb627b23d6f1884900bd01caaad7af8a9724689fe08",
+  "seed": 1,
+  "teams": "Crosswise",
+  "measurements": [
+    {
+      "tick": 4800,
+      "checksum": "fd810e19",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 23,
+            "log": 19,
+            "stone": 19
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 0
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 20,
+            "log": 12,
+            "stone": 13
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 0
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 19,
+            "log": 12,
+            "stone": 7
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 0
+          },
+          "soldiers": 0
+        }
+      ]
+    },
+    {
+      "tick": 12000,
+      "checksum": "62baa52f",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 70,
+            "log": 67,
+            "stone": 49,
+            "coal": 24,
+            "ironore": 23,
+            "water": 8,
+            "iron": 8,
+            "hammer": 1,
+            "sword": 2,
+            "shovel": 1,
+            "axe": 1,
+            "spear": 1,
+            "bow": 1,
+            "saw": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 41,
+            "log": 49,
+            "stone": 31,
+            "coal": 8
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 1
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 31,
+            "log": 23,
+            "stone": 25,
+            "ironore": 8
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 1
+          },
+          "soldiers": 0
+        }
+      ]
+    },
+    {
+      "tick": 18000,
+      "checksum": "2bbb2833",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 110,
+            "log": 107,
+            "stone": 59,
+            "coal": 33,
+            "ironore": 37,
+            "water": 23,
+            "iron": 12,
+            "hammer": 1,
+            "sword": 2,
+            "shovel": 1,
+            "axe": 1,
+            "spear": 2,
+            "bow": 2,
+            "saw": 1,
+            "grain": 9,
+            "flour": 7,
+            "bread": 7,
+            "pickaxe": 1,
+            "scythe": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 6
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 41,
+            "log": 57,
+            "stone": 31,
+            "coal": 8
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 1
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 40,
+            "log": 32,
+            "stone": 32,
+            "ironore": 14,
+            "water": 4
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 1
+          },
+          "soldiers": 0
+        }
+      ]
+    },
+    {
+      "tick": 24000,
+      "checksum": "d1660ca5",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 150,
+            "log": 147,
+            "stone": 59,
+            "coal": 41,
+            "ironore": 40,
+            "water": 29,
+            "iron": 15,
+            "hammer": 2,
+            "sword": 3,
+            "shovel": 1,
+            "axe": 1,
+            "spear": 2,
+            "bow": 2,
+            "saw": 1,
+            "grain": 18,
+            "flour": 16,
+            "bread": 13,
+            "pickaxe": 1,
+            "scythe": 1,
+            "fishingrod": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 7
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 64,
+            "log": 78,
+            "stone": 44,
+            "coal": 32
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 4
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 46,
+            "log": 40,
+            "stone": 58,
+            "ironore": 32,
+            "water": 21,
+            "grain": 6,
+            "flour": 6,
+            "bread": 6,
+            "coal": 20,
+            "iron": 7
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 4
+          },
+          "soldiers": 0
+        }
+      ]
+    },
+    {
+      "tick": 30000,
+      "checksum": "ded99767",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 191,
+            "log": 188,
+            "stone": 59,
+            "coal": 49,
+            "ironore": 40,
+            "water": 29,
+            "iron": 17,
+            "hammer": 2,
+            "sword": 3,
+            "shovel": 2,
+            "axe": 1,
+            "spear": 3,
+            "bow": 2,
+            "saw": 1,
+            "grain": 26,
+            "flour": 25,
+            "bread": 13,
+            "pickaxe": 1,
+            "scythe": 1,
+            "fishingrod": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 8
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 64,
+            "log": 88,
+            "stone": 52,
+            "coal": 32
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 4
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 69,
+            "log": 65,
+            "stone": 82,
+            "ironore": 64,
+            "water": 28,
+            "grain": 12,
+            "flour": 12,
+            "bread": 12,
+            "coal": 56,
+            "iron": 16,
+            "hammer": 2,
+            "shovel": 2,
+            "axe": 2,
+            "saw": 2,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2,
+            "sword": 1,
+            "spear": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 8
+          },
+          "soldiers": 2
+        }
+      ]
+    },
+    {
+      "tick": 36000,
+      "checksum": "891c7c55",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 231,
+            "log": 227,
+            "stone": 59,
+            "coal": 57,
+            "ironore": 40,
+            "water": 29,
+            "iron": 21,
+            "hammer": 2,
+            "sword": 4,
+            "shovel": 2,
+            "axe": 2,
+            "spear": 3,
+            "bow": 3,
+            "saw": 2,
+            "grain": 35,
+            "flour": 29,
+            "bread": 13,
+            "pickaxe": 1,
+            "scythe": 1,
+            "fishingrod": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 10
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 64,
+            "log": 88,
+            "stone": 52,
+            "coal": 32
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 4
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 69,
+            "log": 85,
+            "stone": 86,
+            "ironore": 72,
+            "water": 36,
+            "grain": 20,
+            "flour": 20,
+            "bread": 20,
+            "coal": 56,
+            "iron": 24,
+            "hammer": 2,
+            "shovel": 2,
+            "axe": 2,
+            "saw": 2,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2,
+            "sword": 4,
+            "spear": 3,
+            "bow": 3
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 8
+          },
+          "soldiers": 10
+        }
+      ]
+    },
+    {
+      "tick": 42000,
+      "checksum": "094bcd9d",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 270,
+            "log": 267,
+            "stone": 59,
+            "coal": 65,
+            "ironore": 40,
+            "water": 29,
+            "iron": 25,
+            "hammer": 2,
+            "sword": 4,
+            "shovel": 2,
+            "axe": 2,
+            "spear": 4,
+            "bow": 4,
+            "saw": 2,
+            "grain": 43,
+            "flour": 29,
+            "bread": 13,
+            "pickaxe": 2,
+            "scythe": 1,
+            "fishingrod": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 12
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 87,
+            "log": 110,
+            "stone": 69,
+            "coal": 32,
+            "water": 16,
+            "grain": 3,
+            "flour": 2,
+            "bread": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 4
+          },
+          "soldiers": 0
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 69,
+            "log": 85,
+            "stone": 86,
+            "ironore": 72,
+            "water": 36,
+            "grain": 30,
+            "flour": 28,
+            "bread": 20,
+            "coal": 56,
+            "iron": 24,
+            "hammer": 2,
+            "shovel": 2,
+            "axe": 2,
+            "saw": 2,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2,
+            "sword": 4,
+            "spear": 3,
+            "bow": 3
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 8
+          },
+          "soldiers": 10
+        }
+      ]
+    },
+    {
+      "tick": 48000,
+      "checksum": "f6c5092e",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 310,
+            "log": 307,
+            "stone": 59,
+            "coal": 71,
+            "ironore": 40,
+            "water": 29,
+            "iron": 28,
+            "hammer": 2,
+            "sword": 5,
+            "shovel": 2,
+            "axe": 2,
+            "spear": 5,
+            "bow": 4,
+            "saw": 2,
+            "grain": 45,
+            "flour": 29,
+            "bread": 13,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 14
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 87,
+            "log": 119,
+            "stone": 73,
+            "coal": 48,
+            "water": 28,
+            "grain": 12,
+            "flour": 12,
+            "bread": 12,
+            "ironore": 8,
+            "iron": 8,
+            "hammer": 1,
+            "sword": 2,
+            "shovel": 1,
+            "spear": 1,
+            "axe": 1,
+            "bow": 1,
+            "saw": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 9
+          },
+          "soldiers": 4
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 69,
+            "log": 85,
+            "stone": 86,
+            "ironore": 72,
+            "water": 36,
+            "grain": 38,
+            "flour": 36,
+            "bread": 20,
+            "coal": 56,
+            "iron": 24,
+            "hammer": 2,
+            "shovel": 2,
+            "axe": 2,
+            "saw": 2,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2,
+            "sword": 4,
+            "spear": 3,
+            "bow": 3
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 8
+          },
+          "soldiers": 10
+        }
+      ]
+    },
+    {
+      "tick": 54000,
+      "checksum": "f3af0351",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 351,
+            "log": 346,
+            "stone": 59,
+            "coal": 80,
+            "ironore": 40,
+            "water": 29,
+            "iron": 32,
+            "hammer": 3,
+            "sword": 6,
+            "shovel": 3,
+            "axe": 2,
+            "spear": 5,
+            "bow": 5,
+            "saw": 2,
+            "grain": 45,
+            "flour": 29,
+            "bread": 13,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 14
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 87,
+            "log": 119,
+            "stone": 73,
+            "coal": 48,
+            "water": 33,
+            "grain": 21,
+            "flour": 19,
+            "bread": 17,
+            "ironore": 8,
+            "iron": 8,
+            "hammer": 1,
+            "sword": 2,
+            "shovel": 1,
+            "spear": 1,
+            "axe": 1,
+            "bow": 1,
+            "saw": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 9
+          },
+          "soldiers": 4
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 69,
+            "log": 85,
+            "stone": 86,
+            "ironore": 72,
+            "water": 36,
+            "grain": 49,
+            "flour": 36,
+            "bread": 20,
+            "coal": 56,
+            "iron": 24,
+            "hammer": 2,
+            "shovel": 2,
+            "axe": 2,
+            "saw": 2,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2,
+            "sword": 4,
+            "spear": 3,
+            "bow": 3
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 8
+          },
+          "soldiers": 10
+        }
+      ]
+    },
+    {
+      "tick": 60000,
+      "checksum": "769f2240",
+      "players": [
+        {
+          "player": 2,
+          "produced": {
+            "plank": 390,
+            "log": 387,
+            "stone": 59,
+            "coal": 89,
+            "ironore": 40,
+            "water": 29,
+            "iron": 37,
+            "hammer": 3,
+            "sword": 6,
+            "shovel": 3,
+            "axe": 3,
+            "spear": 6,
+            "bow": 6,
+            "saw": 3,
+            "grain": 45,
+            "flour": 29,
+            "bread": 13,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 5
+          },
+          "soldiers": 14
+        },
+        {
+          "player": 3,
+          "produced": {
+            "plank": 87,
+            "log": 119,
+            "stone": 73,
+            "coal": 48,
+            "water": 33,
+            "grain": 30,
+            "flour": 30,
+            "bread": 17,
+            "ironore": 8,
+            "iron": 8,
+            "hammer": 1,
+            "sword": 2,
+            "shovel": 1,
+            "spear": 1,
+            "axe": 1,
+            "bow": 1,
+            "saw": 1
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 9
+          },
+          "soldiers": 4
+        },
+        {
+          "player": 4,
+          "produced": {
+            "plank": 69,
+            "log": 85,
+            "stone": 86,
+            "ironore": 72,
+            "water": 36,
+            "grain": 52,
+            "flour": 36,
+            "bread": 20,
+            "coal": 56,
+            "iron": 24,
+            "hammer": 2,
+            "shovel": 2,
+            "axe": 2,
+            "saw": 2,
+            "pickaxe": 2,
+            "scythe": 2,
+            "fishingrod": 2,
+            "sword": 4,
+            "spear": 3,
+            "bow": 3
+          },
+          "meals": {
+            "fish": 0,
+            "bread": 8
+          },
+          "soldiers": 10
+        }
+      ]
+    }
+  ],
+  "restoredAt": 24000,
+  "verifiedThrough": 60000
+}

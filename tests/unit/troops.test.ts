@@ -1,15 +1,15 @@
 import type { Command, Session } from '../../resources/game/engine'
 import { describe, expect, test } from 'bun:test'
 import { createSession } from '../../resources/game/engine'
-import { createTroops, TYPE_RADIUS } from '../../resources/game/troops'
-import { anchors, landscape, rules } from '../fixtures/engine'
+import { createTroops, marchBlocked, TYPE_RADIUS } from '../../resources/game/troops'
+import { anchors, landscape, order, rules } from '../fixtures/engine'
 
-function battlefield(): Session {
+function battlefield(scout = false): Session {
   return createSession({
     rules, map: landscape(), seed: 1,
     players: [
       { name: 'Rome', civilization: 'roman', start: anchors.castle, scenario: { buildings: [], settlers: [
-        { profession: 'swordsman', x: 30, y: 70 }, { profession: 'swordsman', x: 31, y: 70 }, { profession: 'pikeman', x: 32, y: 70 },
+        { profession: 'swordsman', x: scout ? 77 : 30, y: scout ? 40 : 70 }, { profession: 'swordsman', x: 31, y: 70 }, { profession: 'pikeman', x: 32, y: 70 },
         { profession: 'bowman', x: 30, y: 72 }, { profession: 'bowman', x: 31, y: 73 }, { profession: 'bowman', x: 30 + TYPE_RADIUS + 4, y: 72 },
       ] } },
       { name: 'Enemy', civilization: 'roman', start: { x: 80, y: 40 }, scenario: { buildings: [{ type: 'small-tower', x: 80, y: 40 }], settlers: [{ profession: 'swordsman', x: 82, y: 44 }] } },
@@ -46,6 +46,7 @@ describe('troop selection and orders', () => {
     const bowmen = ids(s, 'bowman').slice(0, 2)
     troops.band(bowmen)
     expect(troops.key(3, { alt: true })).toBeNull()
+    expect(troops.groupSizes()).toEqual([0, 0, 2, 0, 0, 0, 0, 0, 0])
     troops.clear()
     expect(troops.key(3)).toBeNull()
     expect(troops.selected()).toEqual(bowmen)
@@ -59,7 +60,7 @@ describe('troop selection and orders', () => {
     expect(troops.key(0)).toBeNull()
   })
 
-  test('right-click orders: move, CTRL forced, SHIFT waypoint, ALT patrol, enemy tower attack; the engine accepts each', () => {
+  test('right-click orders: move, CTRL forced, SHIFT waypoint, ALT patrol, unseen forts are ordinary destinations', () => {
     const s = battlefield(), troops = createTroops(() => s, 1)
     const swords = ids(s, 'swordsman')
     expect(troops.order({ x: 40, y: 70 })).toBeNull()
@@ -77,18 +78,46 @@ describe('troop selection and orders', () => {
       { type: 'move-soldiers', soldiers: swords, x: 44, y: 74, append: true },
       { type: 'move-soldiers', soldiers: swords, x: 40, y: 70, mode: 'forced' },
       { type: 'move-soldiers', soldiers: swords, x: 36, y: 66, mode: 'patrol' },
-      { type: 'attack', soldiers: swords, building: tower.id },
+      { type: 'move-soldiers', soldiers: swords, x: tower.x, y: tower.y },
     ])
     // Each move order is a legal command; the attack waits until the tower is in sight.
     let seq = 0
-    for (const order of orders.slice(0, 4)) {
+    for (const order of orders) {
       expect(s.enqueue({ ...order!, tick: s.state.tick, player: 1, seq: seq++ } as Command)).toBeNull()
       s.advance(1)
       expect(s.state.results.at(-1)!.ok).toBe(true)
     }
-    s.enqueue({ ...orders[4]!, tick: s.state.tick, player: 1, seq: seq++ } as Command)
+    s.enqueue({ type: 'attack', soldiers: swords, building: tower.id, tick: s.state.tick, player: 1, seq: seq++ } as Command)
     s.advance(1)
     expect(s.state.results.at(-1)!.reason).toBe('Choose a visible enemy military building.')
+  })
+
+  test('right-click attacks a visible enemy fort, and ignores allied forts', () => {
+    const s = battlefield(true), troops = createTroops(() => s, 1)
+    const swords = ids(s, 'swordsman')
+    troops.band(swords)
+    const tower = s.view(1).buildings.find(b => b.owner === 2)!
+    const attack = troops.order(tower)
+    expect(attack).toEqual({ type: 'attack', soldiers: swords, building: tower.id })
+    s.enqueue({ ...attack!, tick: s.state.tick, player: 1, seq: 0 } as Command)
+    s.advance(1)
+    expect(s.state.results.at(-1)!.ok).toBe(true)
+    s.state.diplomacy = { '1:2': 'ally' }
+    expect(troops.order(tower)?.type).toBe('move-soldiers')
+    s.dispose()
+  })
+
+  test('the first routing result distinguishes an unreachable march from a slow one', () => {
+    const s = battlefield()
+    const soldiers = ids(s, 'swordsman')
+    order(s, 'move-soldiers', { soldiers, ...anchors.water })
+    s.advance(1)
+    expect(marchBlocked(s, 1, soldiers)).toBe(true)
+    expect(marchBlocked(s, 2, soldiers)).toBe(false)
+    order(s, 'move-soldiers', { soldiers, x: 40, y: 70 })
+    s.advance(1)
+    expect(marchBlocked(s, 1, soldiers)).toBe(false)
+    s.dispose()
   })
 
   test('fallen soldiers leave the marked set and their groups', () => {

@@ -1,8 +1,10 @@
 import type { EconomicAI, Observation } from './ai'
 import type { Point } from './geometry'
 import type { Command } from './state'
-import { economicAI, homeKeep, residenceForCarriers } from './ai'
-import { DIRECTIONS, distance, indexOf, neighbours } from './geometry'
+import { economicAI, goldOpening, homeKeep, landOpening, mainland, residenceForCarriers } from './ai'
+import { area, DIRECTIONS, distance, indexOf, neighbours } from './geometry'
+
+interface ColonyClaims { pioneers: boolean, quota?: number, patient?: number }
 
 export type AIDifficulty = 'easy' | 'normal' | 'hard'
 
@@ -44,16 +46,25 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
   // 1. Religion: promote soldiers when manna allows, and cast visible tactical interventions.
   if (profile.useReligion && view.religion) {
     const rel = view.religion
-    if (rel.next !== null && rel.manna >= rel.next) {
+    // Manna for priests already on their way is spent at the destination.
+    let budget = rel.manna
+    if (o.rules.priestOrders) {
+      for (const p of view.settlers) if (p.owner === o.player && p.cast)
+        budget -= rel.interventions.find(i => i.id === p.cast!.spell)?.cost ?? 0
+    }
+    if (rel.next !== null && budget >= rel.next) {
       // Promote the soldier class currently at the lowest rank (rules keep classes within 1 rank).
       const classes = Object.entries(rel.ranks).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))
-      if (classes[0]) orders.push({ type: 'promote', profession: classes[0][0] })
+      if (classes[0]) {
+        orders.push({ type: 'promote', profession: classes[0][0] })
+        if (o.rules.priestOrders) budget -= rel.next
+      }
     }
-    const freePriest = view.settlers.find(s => s.owner === o.player && s.profession === o.rules.religion?.priest && !s.inside && !s.busy)
+    const freePriest = view.settlers.find(s => s.owner === o.player && s.profession === o.rules.religion?.priest && !s.inside && !s.busy && !s.aboard && !s.cast)
     if (freePriest) {
       const visibleFoes = view.settlers.filter(s => isHostile(o, s.owner) && s.rank !== undefined)
       const visibleAllies = view.settlers.filter(s => s.owner === o.player && s.rank !== undefined && !s.inside)
-      const affordable = (id: string) => rel.interventions.find(i => i.id === id && i.cost <= rel.manna)
+      const affordable = (id: string) => rel.interventions.find(i => i.id === id && i.cost <= budget)
 
       if (visibleFoes.length > 0) {
         const foe = visibleFoes.sort((a, b) => distance(a, freePriest) - distance(b, freePriest) || a.id - b.id)[0]!
@@ -82,7 +93,8 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
   if (profile.useSiege) {
     const siegeHall = ownBuildings.find(b => b.phase === 'active' && !b.suspended && !!o.rules.buildings.find(r => r.id === b.type)?.siege)
     const ownSiege = (view.siege ?? []).filter(eng => eng.owner === o.player)
-    if (siegeHall && ownSiege.length < profile.maxSiege && siegeHall.cycle === 0) {
+    const queued = ownBuildings.reduce((sum, b) => sum + (b.siegeQueue ?? 0), 0)
+    if (siegeHall && ownSiege.length + queued < profile.maxSiege && !siegeHall.siegeQueue && !siegeHall.cycle) {
       const rule = o.rules.buildings.find(r => r.id === siegeHall.type)!.siege!
       const canSupply = Object.entries(rule.buildInputs).every(([g, n]) => (view.goods[g] ?? 0) >= n)
       if (canSupply) orders.push({ type: 'build-siege', building: siegeHall.id, count: 1 })
@@ -93,12 +105,12 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
 
     for (const eng of ownSiege) {
       const rule = o.rules.buildings.find(r => r.siege?.kind === eng.kind)?.siege
-      if (!rule) continue
+      if (!rule || eng.resupply) continue
       if (eng.ammo === 0) {
-        if ((view.goods[rule.ammoGood] ?? 0) > 0) orders.push({ type: 'resupply-siege', siege: eng.id })
+        if (view.stacks.some(s => s.owner === o.player && s.good === rule.ammoGood && s.role !== 'input' && s.role !== 'construction' && (s.available ?? 0) > 0)) orders.push({ type: 'resupply-siege', siege: eng.id })
         continue
       }
-      if (visibleEnemyBuildings[0]) orders.push({ type: 'attack-siege', siege: [eng.id], building: visibleEnemyBuildings[0].id })
+      if (visibleEnemyBuildings[0] && eng.attack !== visibleEnemyBuildings[0].id) orders.push({ type: 'attack-siege', siege: [eng.id], building: visibleEnemyBuildings[0].id })
     }
   }
 
@@ -163,6 +175,9 @@ function findCoastalSite(o: Observation, building: string, accept?: (tile: numbe
   if (!waterTiles.length) return null
   const home = homeKeep(o)
   if (home) waterTiles.sort((a, b) => distance(a, home) - distance(b, home) || a.y - b.y || a.x - b.x)
+  // A tower can own both banks before the first ferry exists. The workers
+  // who need to build that ferry must be able to reach its shipyard on foot.
+  const shore = building === 'shipyard' && o.rules.deliveryRouting ? mainland(o) : null
   const checked = new Set<number>()
   for (const w of accept ? waterTiles : waterTiles.slice(0, 60)) {
     for (let r = 2; r <= 9; r++) {
@@ -172,7 +187,7 @@ function findCoastalSite(o: Observation, building: string, accept?: (tile: numbe
           const x = w.x + dx, y = w.y + dy
           if (x < 0 || y < 0 || x >= o.width || y >= o.height) continue
           const tile = indexOf(o, x, y)
-          if (checked.has(tile) || o.view.owner[tile] !== o.player || (accept && !accept(tile))) continue
+          if (checked.has(tile) || o.view.owner[tile] !== o.player || (shore && !shore.has(tile)) || (accept && !accept(tile))) continue
           checked.add(tile)
           if (!o.placement(building, x, y)) return { x, y }
         }
@@ -186,7 +201,7 @@ function findCoastalSite(o: Observation, building: string, accept?: (tile: numbe
  * Decides legal shipyard construction, ferry colonization, cargo harbor routes,
  * and automatic replacement if a transport vessel is lost.
  */
-export function decideNavalAndColony(o: Observation, profile: DifficultyProfile, pioneerOrdered = false, claims: { pioneers: boolean, quota?: boolean } = { pioneers: false }): Order[] {
+export function decideNavalAndColony(o: Observation, profile: DifficultyProfile, pioneerOrdered = false, claims: ColonyClaims = { pioneers: false }): Order[] {
   if (!profile.useNaval || !o.rules.buildings.some(b => b.shipyard)) return []
   const orders: Order[] = []
   const view = o.view
@@ -256,7 +271,7 @@ const COLONY_PLAN = ['small-residence', 'woodcutter', 'sawmill', 'forester', 'st
  * what the player has seen: the ferry gathers a party, sails along a turning heading through water it knows until
  * it finds foreign shore, lands there, and comes back for more.
  */
-function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: NonNullable<Observation['view']['ships']>, cargoShips: NonNullable<Observation['view']['ships']> = [], claims: { pioneers: boolean, quota?: boolean } = { pioneers: false }): Order[] {
+function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: NonNullable<Observation['view']['ships']>, cargoShips: NonNullable<Observation['view']['ships']> = [], claims: ColonyClaims = { pioneers: false }): Order[] {
   const { view } = o, orders: Order[] = []
   if (!ferries.length && !cargoShips.length) return orders
   const relations = Object.entries(view.diplomacy ?? {}).filter(([pair]) => pair.split(':').includes(String(o.player))).map(([, status]) => status)
@@ -265,29 +280,28 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
   const point = (t: number): Point => ({ x: t % o.width, y: Math.floor(t / o.width) })
   // A soldier aboard is reported at his ship's position: he is not standing anywhere.
   const embarked = new Set((view.ships ?? []).flatMap(ship => ship.passengers))
-  const troops = view.settlers.filter(s => s.owner === o.player && s.rank !== undefined && !s.inside && !embarked.has(s.id))
+  // A boarding order would cancel the retreat, even on the tick it starts.
+  const patients = new Set(o.clinic?.wounded.filter(s => s.treatment).map(s => s.id))
+  if (claims.patient !== undefined) patients.add(claims.patient)
+  const troops = view.settlers.filter(s => s.owner === o.player && s.rank !== undefined && !s.inside && !embarked.has(s.id) && !patients.has(s.id))
   const keep = homeKeep(o)
   if (!keep) return orders
   const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id)), water = new Set(o.rules.terrain.filter(t => t.water).map(t => t.id))
   const land = (t: number): boolean => o.explored(t) && walkable.has(o.terrain(t) ?? '')
   // The home island is the land a free soldier can walk, when that includes the player's own ground. With every
   // free soldier aboard it is read from the land instead: the known land joined to the ground around the castle.
+  const nearKeep = area(o, keep, 6).filter(t => view.owner[t] === o.player)
   let homeland: ReadonlySet<number> | null = null
   for (const soldier of troops.slice().sort((a, b) => Number(view.owner[at(b)] === o.player) - Number(view.owner[at(a)] === o.player) || a.id - b.id).slice(0, 3)) {
     const region = o.reachable(soldier.id)
-    if ([...region].some(t => view.owner[t] === o.player && distance({ x: t % o.width, y: Math.floor(t / o.width) }, keep) <= 6)) { homeland = region; break }
+    if (nearKeep.some(t => region.has(t))) { homeland = region; break }
   }
-  if (!homeland) {
-    const joined = new Set<number>(), open: number[] = []
-    // From the ground around the castle only: a tower by the water can claim the far shore, which is not home.
-    for (let t = 0; t < o.width * o.height; t++) if (view.owner[t] === o.player && land(t) && distance(point(t), keep) <= 6) { joined.add(t); open.push(t) }
-    while (open.length) for (const n of neighbours(o, open.pop()!)) if (!joined.has(n) && land(n)) { joined.add(n); open.push(n) }
-    homeland = joined
-  }
-  const home: ReadonlySet<number> = homeland
-  // The home island as land: everything joined to the ground a soldier walks, trees and buildings included.
-  const island = new Set(home), frontier = [...home]
+  // Extend the soldiers' ground through trees and buildings. Without a
+  // soldier route, start near the keep. A distant tower can own the far
+  // shore, so it cannot serve as a starting point for this search.
+  const island = new Set(homeland ?? nearKeep.filter(land)), frontier = [...island]
   while (frontier.length) for (const n of neighbours(o, frontier.pop()!)) if (!island.has(n) && land(n)) { island.add(n); frontier.push(n) }
+  const home: ReadonlySet<number> = homeland ?? island
   const foreign = (t: number): boolean => land(t) && !island.has(t) && view.owner[t] !== o.player
   const across = (p: Point): boolean => land(at(p)) && !island.has(at(p))
   const rules = new Map(o.rules.buildings.map(b => [b.id, b]))
@@ -344,10 +358,20 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       return sites().find(p => !o.placement(type, p.x, p.y) && (!harvest || o.harvestable(type, p.x, p.y)))
         ?? (nursery ? sites().filter(p => distance(p, nursery) <= 12).sort((a, b) => distance(a, nursery) - distance(b, nursery) || at(a) - at(b)).find(p => !o.placement(type, p.x, p.y)) : undefined)
     }
-    const wanted = COLONY_PLAN.filter(type => rules.has(type) && !colonyBuildings.some(b => b.type === type))
+    // The shared reserve changes when pioneers can cross. A treeless landing
+    // needs room for a forester and woodcutter before a mill can use local logs.
+    // Keep the previous build order for campaigns using the older rules.
+    const needsTimber = o.rules.carrierReserve === 'shared' && rules.has('woodcutter') && !colonyBuildings.some(b => b.type === 'woodcutter')
+    const wanted = COLONY_PLAN.filter(type => rules.has(type) && !colonyBuildings.some(b => b.type === type)
+      && !(needsTimber && type === 'sawmill'))
     // A colony that stands, still has buildings to come and has no site for any of them needs more ground: a
     // pioneer goes on claiming, or one of its carriers takes up a shovel again.
     const cramped = colonyBuildings.some(b => b.phase === 'active') && colonyBuildings.every(b => b.phase === 'active') && wanted.length > 0 && !wanted.some(siteOf)
+    // A colony can have the right tools and idle workers while the global
+    // reserve blocks hiring. Free a place only while the workplace waits.
+    if (o.releaseRatio && workersAcross.some(s => s.profession === 'carrier' && !s.busy && !s.cargo)
+      && colonyBuildings.some(b => b.phase === 'active' && !b.suspended && !b.worker && rules.get(b.type)?.worker && b.shortage === 'carriers'))
+      claims.quota = o.releaseRatio
     // Ground with no shore of its own cannot be supplied: a cargo ship lands only on its owner's shore. Land taken
     // with a captured stronghold lies inland, and a colony on it waited for a ship that had nowhere to land.
     const brine = seaTiles(o)
@@ -355,10 +379,14 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const coastless = settled.size > 0 && ![...settled].some(beach)
     const roomy = settled.size >= COLONY_TILES && (settled.size >= COLONY_TILES * 4 || first()) && !cramped && !coastless
     let claiming = false
-    if ((idle.length || cramped || coastless) && !roomy) {
+    // A pioneer continues claiming nearby tiles after the first order.
+    // Repeating that order while the pioneer is busy can turn every local
+    // carrier into a pioneer, leaving nobody to haul the landed materials.
+    const expanding = o.rules.carrierReserve === 'shared' && pioneersAcross.length > 0
+    if ((idle.length || (!expanding && (cramped || coastless))) && !roomy) {
       // A colonist takes up a shovel again only if a carrier can be spared: the quota that holds carriers back is
       // counted over the whole settlement, and a colony short of ground waited on it for good.
-      if ((cramped || coastless) && !idle.length) claims.quota = true
+      if ((cramped || coastless) && !idle.length) claims.quota = COLONY_CARRIER_RATIO
       // Toward the middle of what is held, so the ground grows round and deep enough to build on, not as a strip
       // along the water.
       let cx = 0, cy = 0
@@ -392,9 +420,16 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     // Enough ground, or all there is to be had with room for a first building: the pioneers lay down their shovels
     // and carry. They are the colony's first people. A small land mass can hold fewer tiles than a colony asks
     // for, and pioneers who had claimed all of it stood idle beside the landed planks for good.
-    // The order names no one, so it is given for every idle pioneer: those at home go back to carrying as well.
     if (!claiming && idle.length && !coastless && (roomy || (!cramped && first())) && workersAcross.length < COLONY_PIONEERS) {
-      out.push({ type: 'dismiss', profession: 'pioneer', count: idle.length + pioneersHome.filter(resting).length })
+      // A landing can straddle the border. Only pioneers on our side can
+      // put down their shovels. Keep them free of a competing frontier order.
+      if (o.rules.ferryCrews) {
+        for (const pioneer of idle.filter(p => !p.cargo && colonySet.has(at(p)))) {
+          claims.pioneers = true
+          out.push({ type: 'dismiss', profession: 'pioneer', settler: pioneer.id, count: 1 })
+        }
+      }
+      else out.push({ type: 'dismiss', profession: 'pioneer', count: idle.length + pioneersHome.filter(resting).length })
     }
     if (!colony.length) return out
     // A landing dock at home, from which a cargo ship supplies the colony.
@@ -449,7 +484,7 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     }
     // After the first building the colony grows one building at a time, each from goods landed for it: a residence
     // for people of its own, then wood, planks and stone of its own. With a sawmill it no longer waits on the ship.
-    // The sawmill takes its site before the forester, whose plantings fill the open ground.
+    // Once logs can be cut, site the sawmill before further planting fills open ground.
     if (dock && colonyBuildings.some(b => b.phase === 'active') && colonyBuildings.every(b => b.phase === 'active')) {
       const held = (good: string): number => view.stacks.filter(st => st.owner === o.player && st.good === good && colonySet.has(st.tile) && (!st.building || st.role === 'storage' || st.role === 'output')).reduce((n, st) => n + st.amount, 0)
       for (const type of wanted) {
@@ -476,16 +511,14 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const aboard = ferry.passengers.length
     // Home waters are those beside the player's own land on the home island. Ground taken across the water is not
     // home: a ferry that counted it so lay off the conquered shore for the rest of the game.
-    let atHome = false
-    for (let t = 0; t < o.width * o.height && !atHome; t++) atHome = view.owner[t] === o.player && island.has(t) && distance(point(t), ferry) <= 6
+    const atHome = area(o, ferry, 6).some(t => view.owner[t] === o.player && island.has(t))
     if (aboard) {
       // Pioneers go ashore on ground that is nobody's; soldiers alone land on any foreign shore.
       const settlers = ferry.passengers.some(id => view.settlers.find(s => s.id === id)?.profession === 'pioneer')
       const open = (t: number): boolean => settlers ? land(t) && !island.has(t) && (view.owner[t] === 0 || view.owner[t] === o.player) : foreign(t)
       // Foreign shore beside the ferry: land.
-      let beach: Point | null = null
-      for (let t = 0; t < o.width * o.height && !beach; t++) if (open(t) && distance(point(t), ferry) <= 4) beach = point(t)
-      if (beach) { orders.push({ type: 'disembark-ship', ship: ferry.id, ...beach }); continue }
+      const beach = area(o, ferry, 4).find(open)
+      if (beach !== undefined) { orders.push({ type: 'disembark-ship', ship: ferry.id, ...point(beach) }); continue }
       // Foreign shore it knows of: the nearest. Otherwise the edge of known water along a heading that turns slowly.
       const shores: Point[] = [], edges: Point[] = []
       for (let t = 0; t < o.width * o.height; t++) {
@@ -512,7 +545,7 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       if (berth) orders.push({ type: 'move-ship', ship: ferry.id, ...berth })
       continue
     }
-    const muster = [...home].map(point).filter(p => distance(p, ferry) <= 3).sort((a, b) => distance(a, ferry) - distance(b, ferry) || at(a) - at(b))[0]
+    const muster = area(o, ferry, 3).filter(t => home.has(t)).map(point).sort((a, b) => distance(a, ferry) - distance(b, ferry) || at(a) - at(b))[0]
     if (settling) {
       // The pioneers at home are wanted at the ferry: an order to the home frontier would call them away again.
       claims.pioneers = true
@@ -527,7 +560,13 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       const free = pioneersHome.filter(resting).length, coming = pioneersHome.filter(s => s.action === 'walking' || distance(s, ferry) <= 6).length
       const missing = COLONY_PIONEERS - free, shovels = view.goods.shovel ?? 0
       if (muster && coming < COLONY_PIONEERS && (missing <= 0 || shovels >= missing)) {
-        orders.push({ type: 'specialists', profession: 'pioneer', ...muster, count: COLONY_PIONEERS })
+        // Pioneers already at the ferry need no new order. While the others
+        // walk, dispatch only if there is a spare carrier to equip at home.
+        const carriers = people.filter(s => s.profession === 'carrier' && !s.cargo && !s.busy && (o.spareCarriers === undefined || !s.aboard) && island.has(at(s))).length
+        const quota = Math.ceil(view.population * o.settings.carrierRatio / 100)
+        const canTrain = o.spareCarriers === undefined ? carriers > quota : carriers > 0 && o.spareCarriers > 0
+        if (free > ready.length || canTrain)
+          orders.push({ type: 'specialists', profession: 'pioneer', ...muster, count: COLONY_PIONEERS })
         // With shovels ready and every carrier held by the carrier quota, the party waits on people.
         const lodging = missing > 0 ? residenceForCarriers(o) : null
         if (lodging) orders.push(lodging)
@@ -573,7 +612,7 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
   }
   const base = economicAI(player, {
     interval: profile.interval,
-    military: (options.military ?? true) ? { attackAt: profile.attackThreshold, scoutEvery: SCOUT_EVERY, scoutParty: 3, march: true } : undefined,
+    military: (options.military ?? true) ? { attackAt: profile.attackThreshold, scoutEvery: SCOUT_EVERY, scoutParty: 3, march: true, siege: profile.useSiege, religion: profile.useReligion } : undefined,
   })
   return {
     player,
@@ -583,14 +622,17 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
     get diagnosis() { return base.diagnosis },
     decide(o) {
       const econ = base.decide(o)
+      if (goldOpening(o) || landOpening(o)) return econ
       const war = decideWarfareAndReligion(o, profile)
       const frontier = (order: Order): boolean => order.type === 'specialists' && order.profession === 'pioneer'
-      const claims: { pioneers: boolean, quota?: boolean } = { pioneers: false }
+      const claims: ColonyClaims = { pioneers: false }
+      const patient = econ.find(order => order.type === 'seek-healing')?.soldier
+      if (typeof patient === 'number') claims.patient = patient
       const naval = decideNavalAndColony(o, profile, econ.some(frontier), claims)
       // While a colony party musters, the home frontier waits: the two orders sent the same pioneers back and
       // forth between the border and the ferry, and no party ever stood ready.
-      // The carrier quota is lowered only for as long as a colony waits on a colonist to take up a shovel.
-      const usual = o.rules.population.carrierRatio, quota = claims.quota ? Math.min(usual, COLONY_CARRIER_RATIO) : usual
+      // Return to the usual quota once the colony has its worker or pioneer.
+      const usual = o.rules.population.carrierRatio, quota = Math.min(usual, claims.quota ?? usual)
       if (o.settings.carrierRatio !== quota) naval.push({ type: 'settings', settings: { carrierRatio: quota } })
       return [...(claims.pioneers ? econ.filter(order => !frontier(order)) : econ), ...war, ...naval]
     },

@@ -9,7 +9,7 @@ import { duelSession } from '../../resources/game/duel'
 const SEED = 269246, WEST = 1
 
 function match() {
-  const s = duelSession(SEED)
+  const s = duelSession(SEED, 1)
   let seq = 0
   for (const player of [1, 2]) {
     const castle = [...s.state.buildings.values()].find(b => b.owner === player && b.type === 'castle')!

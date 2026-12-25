@@ -1,7 +1,7 @@
 import type { Point } from './geometry'
 import type { RulesProfile } from './rules'
 import type { MapState } from './state'
-import { distance, indexOf, inside, toView, TILE_WIDTH } from './geometry'
+import { area, distance, indexOf, inside, pointOf, toView, TILE_WIDTH } from './geometry'
 import { holdsResource, terrainIs } from './landscapes'
 import { randomInt, seedRandom } from './random'
 
@@ -74,6 +74,32 @@ export function generateMap(rules: RulesProfile, width: number, height: number, 
   return map
 }
 
+/** Add work sites only to free settlements. Duel, rival and shared seeded maps stay unchanged. */
+export function prepareFreeSettlement(rules: RulesProfile, map: MapState, start: Point): void {
+  // The castle pad reaches 12 tiles on some profiles. A six-tile clearing
+  // leaves space for mine entrances, protected borders and vineyard slopes.
+  const sites = area(map, start, 17).map(tile => pointOf(map, tile)).filter(p => distance(start, p) >= 14)
+  const clearing = () => sites.find(p => inside(map, p.x - 6, p.y - 6) && inside(map, p.x + 6, p.y + 6)
+    && area(map, p, 6).every(t => rules.terrain[map.terrain[t]!]!.buildable && !map.object[t] && !map.resource[t]))
+  const mountain = rules.terrain.findIndex(kind => kind.id === 'mountain')
+  for (const mineral of ['gems', 'sulfur']) {
+    const id = rules.goods.indexOf(mineral)
+    if (id < 0) continue
+    const site = clearing()
+    if (!site) continue
+    for (const t of area(map, site, 2)) {
+      map.terrain[t] = mountain
+      map.resource[t] = id + 1
+      map.resourceAmount[t] = 40
+    }
+  }
+  const vines = rules.buildings.find(b => b.id === 'winery')?.workflow
+  if (vines?.kind === 'cultivate' && vines.slope) {
+    const hill = clearing()
+    if (hill) for (const t of area(map, hill, 3)) map.elevation[t] = (4 - distance(hill, pointOf(map, t))) * vines.slope
+  }
+}
+
 /** Picks the tile whose elevated projection is nearest to a view point. */
 export function pick(map: MapState, viewX: number, viewY: number, height: (tile: number) => number = tile => map.elevation[tile]!): Point | null {
   let best: Point | null = null, bestError = Infinity
@@ -95,6 +121,8 @@ export function pick(map: MapState, viewX: number, viewY: number, height: (tile:
  * An engineering choice for generated maps; original maps carry their own starts.
  */
 export function findStart(rules: RulesProfile, map: MapState, near: Point, radius = 6): Point | null {
+  const castle = rules.buildings.find(b => b.id === 'castle')
+  const outer = castle ? [...castle.footprint, ...castle.protected, castle.door].filter(([x, y]) => distance({ x, y }, { x: 0, y: 0 }) > radius) : []
   const open = (x: number, y: number): boolean => {
     let low = 255, high = 0
     for (let dy = -radius; dy <= radius; dy++) {
@@ -107,7 +135,7 @@ export function findStart(rules: RulesProfile, map: MapState, near: Point, radiu
         low = Math.min(low, map.elevation[t]!); high = Math.max(high, map.elevation[t]!)
       }
     }
-    return high - low <= 2
+    return high - low <= 2 && outer.every(([dx, dy]) => inside(map, x + dx, y + dy) && rules.terrain[map.terrain[indexOf(map, x + dx, y + dy)]!]!.walkable)
   }
   for (let r = 0; r < Math.max(map.width, map.height); r++) {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && open(near.x + dx, near.y + dy)) return { x: near.x + dx, y: near.y + dy }

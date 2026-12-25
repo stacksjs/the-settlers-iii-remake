@@ -33,9 +33,17 @@ function craftChoice(ctx: Context, b: Building, choices: string[]): { good: stri
   const urgent = player.settings.urgentTools.findIndex(t => choices.includes(t) && room(output(ctx, b, t)) > 0)
   if (urgent >= 0) return { good: player.settings.urgentTools[urgent]!, commit: () => { player.settings.urgentTools.splice(urgent, 1) } }
   const rotation = choices.flatMap(c => Array.from({ length: Math.max(0, Math.min(10, player.settings.toolWeights[c] ?? 1)) }, () => c))
+  const independent = ctx.rules.craftRotation === 'by-workshop'
+  const cursor = independent ? player.craftCursors?.[b.type] ?? 0 : player.craftCursor
   for (let i = 0; i < rotation.length; i++) {
-    const choice = rotation[(player.craftCursor + i) % rotation.length]!
-    if (room(output(ctx, b, choice)) > 0) return { good: choice, commit: () => { player.craftCursor = (player.craftCursor + i + 1) % rotation.length } }
+    const choice = rotation[(cursor + i) % rotation.length]!
+    if (room(output(ctx, b, choice)) > 0) {
+      const next = (cursor + i + 1) % rotation.length
+      return { good: choice, commit() {
+        if (independent) (player.craftCursors ??= {})[b.type] = next
+        else player.craftCursor = next
+      } }
+    }
   }
   return null
 }
@@ -135,7 +143,13 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
     if (b.cycle === 0) {
       const choice = w.kind === 'craft' ? craftChoice(ctx, b, w.choices) : null
       const goods = w.kind === 'process' ? w.outputs : choice ? { [choice.good]: 1 } : null
-      if (!goods) return 'output-full'
+      if (!goods) {
+        if (ctx.rules.craftRotation && w.kind === 'craft') {
+          const settings = ctx.state.players[b.owner - 1]!.settings
+          if (w.choices.every(key => settings.toolWeights[key] === 0 && !settings.urgentTools.includes(key))) return 'weights-off'
+        }
+        return 'output-full'
+      }
       if (!fits(ctx, b, goods)) return 'output-full'
       if (!has(ctx, b, w.inputs)) return 'inputs'
       choice?.commit()
@@ -153,7 +167,8 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
     if (b.cycle === 0) {
       if (room(output(ctx, b, w.output)) < 1) return 'output-full'
       const map = ctx.state.map, resource = ctx.goodIndex.get(w.resource)!
-      const deposit = area(map, b, w.radius).filter(t => (!terrainAt(ctx, t).landscape || holdsResource(terrainAt(ctx, t), w.resource)) && map.resource[t] === resource && map.resourceAmount[t]! > 0).sort((a, c) => map.resourceAmount[c]! - map.resourceAmount[a]! || a - c)[0]
+      const shifted = ctx.rules.mineOperations && (b.workArea.x !== b.x || b.workArea.y !== b.y)
+      const deposit = area(map, shifted ? b.workArea : b, w.radius).filter(t => (!shifted || map.owner[t] === b.owner) && (!terrainAt(ctx, t).landscape || holdsResource(terrainAt(ctx, t), w.resource)) && map.resource[t] === resource && map.resourceAmount[t]! > 0).sort((a, c) => map.resourceAmount[c]! - map.resourceAmount[a]! || a - c)[0]
       if (deposit === undefined) { if (b.shortage !== 'exhausted') emit(ctx, { player: b.owner, type: 'exhausted', text: `${ruleOf(ctx, b).name} has exhausted its deposit`, entity: b.id }); return 'exhausted' }
       if (b.meals === 0) {
         const food = [w.food.preferred, ...w.food.accepted].find(g => input(ctx, b, g).amount > 0)
@@ -286,4 +301,3 @@ finishers.set('work', (ctx, s, program, ok, reason) => {
   if (b && b.worker === s.id && !s.inside) { ctx.state.cooldowns.set(`work:${b.id}`, ctx.state.tick + 40); start(ctx, s, 'commute', b.id, commute(ctx, b)) }
   else if (!b) release(ctx, s, reason ?? 'workplace gone')
 })
-

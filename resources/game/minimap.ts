@@ -1,10 +1,11 @@
 import { DEFAULT_PLAYER_SLOTS, NEUTRAL_RGB, PLAYER_PALETTE, playerRGB } from './player-colors'
 import type { RGB } from './player-colors'
-import type { Observation, Point } from './engine'
+import type { Observation, PlayerView, Point } from './engine'
+import { hostile } from './engine/diplomacy'
 
 // The overview map (manual: Menus in the Game, The Overview Map). It is drawn
-// only from what the player may know: explored terrain, owners of explored
-// land, and the buildings and settlers in the player's view. The map is sheared
+// only from what the player may know: explored terrain, visible borders,
+// and the buildings and settlers in the player's view. The map is sheared
 // the way the playing area is, so the view rectangle matches the screen.
 
 export type TerritoryMode = 'players' | 'simple' | 'topographic'
@@ -42,14 +43,24 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
       if (terrain === null) { put({ x, y }, UNKNOWN); continue }
       const water = kinds.get(terrain)?.water ?? false
       put({ x, y }, options.territory === 'topographic' ? colors.get(terrain) ?? TERRAIN[terrain] ?? LAND : water ? SEA : LAND)
-      // Player colours show who holds explored land; the other modes leave the land itself.
+      // The view tracks current ownership even under fog. Avoid showing a
+      // rival's new territory before a scout can see it.
       const owner = o.view.owner[t]!
-      if (options.territory === 'players' && owner && !water) put({ x, y }, playerRGB(slots, owner), 150)
+      if (options.territory === 'players' && owner && !water && (owner === o.player || o.view.visible[t] === 1))
+        put({ x, y }, playerRGB(slots, owner), 150)
       // Fog: explored but not currently seen land is drawn darker.
       if (o.view.visible[t] !== 1) put({ x, y }, UNKNOWN, 90)
     }
   }
-  if (options.buildings) for (const b of [...o.view.buildings, ...(o.view.remembered?.buildings ?? [])]) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) put({ x: b.x + dx!, y: b.y + dy! }, playerRGB(slots, b.owner))
+  if (options.buildings) {
+    for (const b of [...(o.view.remembered?.buildings ?? []), ...o.view.buildings]) {
+      for (let y = b.y; y <= b.y + 1 && y < o.height; y++) {
+        for (let x = b.x; x <= b.x + 1 && x < o.width; x++) {
+          if (o.explored(y * o.width + x)) put({ x, y }, playerRGB(slots, b.owner))
+        }
+      }
+    }
+  }
   if (options.settlers !== 'none') {
     for (const s of o.view.settlers) {
       if (s.inside || (options.settlers === 'military' && s.rank === undefined)) continue
@@ -62,6 +73,57 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
 /** The tile an alert points at: its own tile, else the entity it names if the player can see it. */
 export function alertTarget(o: Pick<Observation, 'explored' | 'view' | 'width'>, event: { tile?: number, entity?: number }): Point | null {
   if (event.tile !== undefined && o.explored(event.tile)) return { x: event.tile % o.width, y: Math.floor(event.tile / o.width) }
-  const thing = event.entity === undefined ? undefined : o.view.buildings.find(b => b.id === event.entity) ?? o.view.settlers.find(s => s.id === event.entity)
+  if (event.entity === undefined) return null
+  const { buildings, settlers, ships, siege, donkeys } = o.view
+  const thing = buildings.find(b => b.id === event.entity) ?? settlers.find(s => s.id === event.entity)
+    ?? ships?.find(s => s.id === event.entity) ?? siege?.find(s => s.id === event.entity) ?? donkeys?.find(d => d.id === event.entity)
   return thing ? { x: thing.x, y: thing.y } : null
+}
+
+const warnings = new Set([
+  'captured', 'cursed', 'death', 'destroyed', 'donkey-lost', 'exhausted', 'goods-lost', 'rejected', 'ship-blocked',
+  'ship-sunk', 'shortage', 'siege-blocked', 'siege-lost', 'siege-no-ammo-stock', 'siege-out-of-ammo', 'spell-failed',
+  'theft', 'thief-seen', 'thief-stranded', 'trade-blocked', 'trade-interrupted',
+])
+const military = new Set(['capture', 'captured', 'converted', 'cursed', 'death', 'destroyed', 'diplomacy', 'healed', 'promotion', 'recruit', 'theft'])
+
+export const HISTORY_FILTERS = ['all', 'warnings', 'settlement', 'military', 'transport'] as const
+export type HistoryFilter = typeof HISTORY_FILTERS[number]
+
+/** Only present a current sighting. Never follow an enemy into fog or
+ * disclose an enemy's order, destination or disguised profession. */
+export function visibleInvaders(view: PlayerView): (Point & { id: number })[] {
+  const targets: (Point & { id: number })[] = []
+  function consider({ id, x, y, owner }: Point & { id: number, owner: number }) {
+    const tile = y * view.width + x
+    if (view.visible[tile] === 1 && view.owner[tile] === view.player && hostile(view, view.player, owner))
+      targets.push({ id, x, y })
+  }
+  for (const unit of view.settlers) if ((unit.rank !== undefined || unit.profession === 'thief') && !unit.inside) consider(unit)
+  for (const unit of view.siege ?? []) consider(unit)
+  return targets
+}
+
+function category(type: string): Exclude<HistoryFilter, 'all' | 'warnings'> {
+  if (/^(ship|trade|donkey)-/.test(type)) return 'transport'
+  if (military.has(type) || /^(siege|thief)-/.test(type)) return 'military'
+  return 'settlement'
+}
+
+/** Identify events by tick and reverse order within that completed tick.
+ * A rolling view may drop older events while an online player is reading. */
+export function settlementHistory(view: PlayerView, tickRate: number) {
+  const observation = { view, width: view.width, explored: (tile: number) => view.explored[tile] === 1 }
+  let last = -1, index = 0
+  return view.events.slice().reverse().map(event => {
+    if (event.tick !== last) { last = event.tick; index = 0 }
+    const seconds = Math.floor(event.tick / tickRate)
+    const building = event.entity === undefined ? null : view.buildings.find(b => b.owner === view.player && b.id === event.entity)
+    return {
+      key: `${event.tick}.${index++}`, type: event.type, text: event.text,
+      time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+      category: category(event.type), warning: warnings.has(event.type),
+      at: alertTarget(observation, event), building: building?.id ?? null,
+    }
+  })
 }

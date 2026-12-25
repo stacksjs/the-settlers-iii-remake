@@ -7,7 +7,7 @@ const features = [
   { icon: 'i-hugeicons-package-01', title: 'Real logistics', body: 'Carriers fetch each plank and stone from where it lies, diggers level the site, and builders build from delivered material. Construction deliveries come before storage.' },
   { icon: 'i-hugeicons-tools', title: 'Tools and trades', body: 'Woodcutters need an axe, miners a pick, sawyers a saw. A workplace without its tool says so instead of hiring a phantom worker.' },
   { icon: 'i-hugeicons-sword-01', title: 'Soldiers and temples', body: 'Recruit soldiers with real weapons, garrison towers and capture territory. Roman temples turn wine offerings into manna for interventions and promotions.' },
-  { icon: 'i-hugeicons-target-01', title: 'A computer rival', body: 'The rival surveys, expands, builds an economy and attacks through the same commands you use. Capture every enemy castle and tower to win.' },
+  { icon: 'i-hugeicons-target-01', title: 'Allies and rivals', body: 'Choose up to three computer players. Fight for territory, race to stockpile gold or capture every enemy castle and tower.' },
   { icon: 'i-hugeicons-floppy-disk', title: 'Seeds and saves', body: 'Reuse a map seed for the same landscape. Settlements, seed and mission outcome survive save and reload on your device.' },
   { icon: 'i-hugeicons-keyboard', title: 'Keyboard first', body: 'Choosing a building moves the cursor to the nearest valid site and Enter places it. Dialogs contain focus and restore it when closed.' },
 ]
@@ -19,10 +19,10 @@ const modes = [
 
 // Every figure here is traceable to the content policy and the rules profile.
 const stats = [
-  { value: '32', label: 'Roman building types', icon: 'i-hugeicons-home-01' },
+  { value: '36', label: 'Roman construction choices', icon: 'i-hugeicons-home-01' },
   { value: '26', label: 'goods, carried one at a time', icon: 'i-hugeicons-package-01' },
-  { value: '2', label: 'playable civilizations: Rome and the Amazons', icon: 'i-hugeicons-flag-01' },
-  { value: '0', label: 'phantom workers: tools are real', icon: 'i-hugeicons-shield-01' },
+  { value: '4', label: 'civilizations in skirmish mode', icon: 'i-hugeicons-flag-01' },
+  { value: '73', label: 'generated campaign missions', icon: 'i-hugeicons-shield-01' },
 ]
 
 const steps = [
@@ -116,7 +116,7 @@ onDestroy(() => demoGame?.dispose())
             <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/80 dark:bg-stone-900/80 border border-amber-200/70 rounded-full dark:border-stone-800"><span class="h-3.5 w-3.5 text-amber-700 i-hugeicons-keyboard" aria-hidden="true"></span>Keyboard first</li>
             <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/80 dark:bg-stone-900/80 border border-amber-200/70 rounded-full dark:border-stone-800"><span class="h-3.5 w-3.5 text-amber-700 i-hugeicons-floppy-disk" aria-hidden="true"></span>Saves on your device</li>
             <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/80 dark:bg-stone-900/80 border border-amber-200/70 rounded-full dark:border-stone-800"><span class="h-3.5 w-3.5 text-amber-700 i-hugeicons-sword-01" aria-hidden="true"></span>Computer rival</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/80 dark:bg-stone-900/80 border border-amber-200/70 rounded-full dark:border-stone-800"><span class="h-3.5 w-3.5 text-amber-700 i-hugeicons-user-multiple" aria-hidden="true"></span>Online duels</li>
+            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/80 dark:bg-stone-900/80 border border-amber-200/70 rounded-full dark:border-stone-800"><span class="h-3.5 w-3.5 text-amber-700 i-hugeicons-user-multiple" aria-hidden="true"></span>Online matches</li>
           </ul>
         </div>
 
@@ -132,7 +132,7 @@ onDestroy(() => demoGame?.dispose())
               <div :class="demo().ready ? 'hidden' : 'flex'" class="absolute inset-0 flex-col gap-3 items-center justify-center text-stone-200 bg-center bg-cover bg-stone-900/90" style="background-image: linear-gradient(rgba(23,20,15,.85), rgba(23,20,15,.85)), url('/showcase/settlement.webp')">
                 <span class="h-8 w-8 text-amber-300 i-hugeicons-castle-01" aria-hidden="true"></span>
                 <p class="m-0 text-sm" role="status">{{ demo().message }}</p>
-                <button type="button" id="start-demo" class="min-h-11 px-5 py-2 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-60 focus-visible:ring-2 focus-visible:ring-amber-100" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
+                <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
             </div>
             <div class="flex flex-wrap gap-2 items-center p-3 bg-stone-950 border-stone-800 border-t" role="toolbar" aria-label="Demo build tools">
@@ -196,16 +196,16 @@ onDestroy(() => demoGame?.dispose())
       <div class="grid gap-8 items-center lg:grid-cols-2 p-8 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-3xl dark:border-stone-800 shadow-sm">
         <div>
           <p class="m-0 mb-2 font-semibold text-amber-800 text-xs tracking-widest uppercase dark:text-amber-400">Multiplayer</p>
-          <h2 id="online-title" class="m-0 mb-3 font-bold text-3xl tracking-tight">Play a friend, castle against castle</h2>
-          <p class="m-0 mb-6 text-stone-600 dark:text-stone-400">Host a match, share its five-letter code and face a friend on one landscape. Both settlements share the same match. If your connection drops, the game reconnects and catches up.</p>
+          <h2 id="online-title" class="m-0 mb-3 font-bold text-3xl tracking-tight">Play with up to three friends</h2>
+          <p class="m-0 mb-6 text-stone-600 dark:text-stone-400">Choose a Roman duel or a team skirmish. Start with workers, bring a patrol, or take on friends in a race for gold.</p>
           <p class="flex flex-wrap gap-3 m-0">
             <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl shadow-amber-600/30 shadow-lg"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>
           </p>
         </div>
         <ol class="grid gap-3 sm:grid-cols-3 m-0 p-0 list-none">
-          <li class="p-4 text-center bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-2xl dark:border-stone-800"><span class="block mb-2 mx-auto h-7 w-7 text-amber-800 dark:text-amber-300 i-hugeicons-castle-01" aria-hidden="true"></span><strong class="block">Host</strong><span class="text-sm text-stone-600 dark:text-stone-400">Take the west castle and get a code.</span></li>
-          <li class="p-4 text-center bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-2xl dark:border-stone-800"><span class="block mb-2 mx-auto h-7 w-7 text-amber-800 dark:text-amber-300 i-hugeicons-user-add-01" aria-hidden="true"></span><strong class="block">Invite</strong><span class="text-sm text-stone-600 dark:text-stone-400">Your friend joins with the code or link.</span></li>
-          <li class="p-4 text-center bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-2xl dark:border-stone-800"><span class="block mb-2 mx-auto h-7 w-7 text-amber-800 dark:text-amber-300 i-hugeicons-sword-01" aria-hidden="true"></span><strong class="block">Battle</strong><span class="text-sm text-stone-600 dark:text-stone-400">Capture the last enemy castle to win.</span></li>
+          <li class="p-4 text-center bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-2xl dark:border-stone-800"><span class="block mb-2 mx-auto h-7 w-7 text-amber-800 dark:text-amber-300 i-hugeicons-castle-01" aria-hidden="true"></span><strong class="block">Host</strong><span class="text-sm text-stone-600 dark:text-stone-400">Choose a landscape and a goal.</span></li>
+          <li class="p-4 text-center bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-2xl dark:border-stone-800"><span class="block mb-2 mx-auto h-7 w-7 text-amber-800 dark:text-amber-300 i-hugeicons-user-add-01" aria-hidden="true"></span><strong class="block">Invite</strong><span class="text-sm text-stone-600 dark:text-stone-400">Share the match code or invite link.</span></li>
+          <li class="p-4 text-center bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-2xl dark:border-stone-800"><span class="block mb-2 mx-auto h-7 w-7 text-amber-800 dark:text-amber-300 i-hugeicons-sword-01" aria-hidden="true"></span><strong class="block">Battle</strong><span class="text-sm text-stone-600 dark:text-stone-400">Win by forts, gold or territory.</span></li>
         </ol>
       </div>
     </section>
@@ -222,7 +222,7 @@ onDestroy(() => demoGame?.dispose())
 
     <section id="status" aria-labelledby="status-title" class="mb-10 mx-auto px-5 py-10 sm:px-10 max-w-7xl bg-amber-100 dark:bg-stone-900 border border-amber-200/70 rounded-3xl dark:border-stone-800">
       <h2 id="status-title" class="m-0 mb-3 font-bold text-3xl tracking-tight">Where it stands</h2>
-      <p class="mb-8 mt-0 max-w-3xl">This is a faithful-remake effort, not a finished game. You can play Rome and the Amazons, including Roman temples and promotions. Original campaigns, ships, complete civilization behavior and measured original timings are still unfinished. Each claim is tracked as a public issue with its evidence.</p>
+      <p class="mb-8 mt-0 max-w-3xl">Sign in and choose New settlement to play the guided tutorial, start a generated campaign or set up a skirmish with Romans, Egyptians, Asians or Amazons. Some buildings use stand-in artwork. Original campaign maps, films and verified timings are still missing.</p>
       <div class="grid gap-4 md:grid-cols-3">
         @foreach (status as item)
           <div class="flex flex-col gap-2 p-5 bg-white/80 dark:bg-stone-950/60 border border-amber-200/70 rounded-2xl dark:border-stone-800">

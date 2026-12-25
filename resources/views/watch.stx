@@ -1,0 +1,107 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+</script>
+<script client>
+import { watchMatch } from '../game/watch-match'
+import { CIVILIZATIONS } from '../game/match-setup'
+import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
+import type { WatchFrame } from '../game/watch-frame'
+
+const code = String(useRoute().query.room ?? '').trim().toUpperCase()
+const map = useRef<HTMLCanvasElement>('map')
+const reduced = usePreferredReducedMotion()
+const current = state<WatchFrame | null>(null)
+const problem = state('')
+const views = derived(() => (current()?.views ?? []).map(v => ({
+  ...v, color: playerCSS(DEFAULT_PLAYER_SLOTS, v.player), people: CIVILIZATIONS[v.civilization],
+})))
+const focus = derived(() => views().find(v => v.player === current()?.player))
+const status = derived(() => {
+  const frame = current()
+  if (problem()) return 'Disconnected'
+  if (!frame) return 'Connecting'
+  if (frame.status === 'lobby') return 'Waiting for the host'
+  if (frame.status === 'paused') return 'Match paused'
+  if (frame.status === 'over') return frame.outcome === 'won' ? 'Victory' : 'Defeat'
+  return 'Live'
+})
+let viewer: ReturnType<typeof watchMatch> | undefined
+function start(): void {
+  if (!map.current) return
+  if (!/^[A-Z2-9]{5}$/.test(code)) { problem.set('Enter a match code in the lobby to watch.'); return }
+  problem.set('')
+  try {
+    if (viewer) viewer.retry()
+    else viewer = watchMatch(map.current, code, () => reduced(), frame => current.set(frame), text => problem.set(text))
+  }
+  catch (error) { problem.set(error instanceof Error ? error.message : 'Could not open the map.') }
+}
+onMount(start)
+onDestroy(() => viewer?.dispose())
+</script>
+@nolayout
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10201b">
+  <title>Watch a match | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased">
+  <main class="watch-shell">
+    <header class="flex flex-wrap gap-3 items-center justify-between">
+      <h1 class="m-0 text-xl">Watching <span class="font-mono">{{ code }}</span></h1>
+      <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
+      <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
+    </header>
+    <div class="map-area">
+      <canvas ref="map" tabindex="0" id="watch-map" :data-turn="current()?.turn" :data-player="current()?.player" aria-label="Shared map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. H centers the camera.">This view needs Canvas 2D.</canvas>
+      <div :if="!current()?.map || problem()" class="map-notice">
+        <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map…' }}</p>
+        <p :if="problem()" role="alert">{{ problem() }}</p>
+        <button :if="problem()" type="button" @click="start()">Retry</button>
+      </div>
+    </div>
+    <footer class="flex flex-wrap gap-3 items-center justify-between">
+      <div class="min-w-0">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Shared maps">
+          <button :for="seat in views()" type="button" class="flex gap-2 items-center" :data-follow="seat.player" :aria-pressed="current()?.player === seat.player" :disabled="current()?.status === 'lobby'" @click="viewer?.follow(seat.player)">
+            <span class="inline-block shrink-0 h-3 w-3 rounded-full" :style="{ backgroundColor: seat.color }"></span>
+            <bdi>{{ seat.name }}</bdi>
+          </button>
+        </div>
+        <p :if="focus()" class="m-0 mt-2 text-sm">{{ focus()?.people }} · Team {{ focus()?.team }} · Turn {{ current()?.turn }}</p>
+      </div>
+      <div class="flex gap-2 items-center" :if="current()?.map">
+        <button type="button" aria-label="Zoom out" @click="viewer?.zoom(1 / 1.2)">−</button>
+        <button type="button" @click="viewer?.home()">Center</button>
+        <button type="button" aria-label="Zoom in" @click="viewer?.zoom(1.2)">+</button>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>
+<style>
+.watch-shell { --gold:#f6ce82; --line:#42594f; display:grid; grid-template-rows:auto minmax(180px,1fr) auto; height:100dvh; background:#10201b; color:#fff8e7; font:16px/1.4 system-ui,sans-serif; }
+.watch-shell header,.watch-shell footer { padding:12px clamp(12px,3vw,32px); }
+.watch-shell h1 { font-family:Georgia,serif; color:var(--gold); }
+.watch-shell header { border-bottom:1px solid var(--line); }
+.watch-shell footer { border-top:1px solid var(--line); }
+.watch-shell footer p { color:#c6d6cd; }
+.watch-shell button,.watch-shell a { min-height:44px; min-width:44px; max-width:100%; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#1d342b; color:inherit; text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
+.watch-shell bdi { overflow-wrap:anywhere; }
+.watch-shell button:hover,.watch-shell a:hover,.watch-shell [aria-pressed=true] { color:var(--gold); border-color:var(--gold); }
+.watch-shell :focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
+.watch-shell .map-area { position:relative; min-height:0; background:#0d1714; }
+#watch-map { display:block; width:100%; height:100%; position:absolute; inset:0; touch-action:none; cursor:grab; }
+#watch-map:active { cursor:grabbing; }
+.map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); text-align:center; background:#10201bf5; padding:16px; border:1px solid var(--line); border-radius:6px; }
+#watch-status { color:var(--gold); }
+#watch-status[data-state=running] { color:#b6e2ac; }
+@media(max-width:600px) {
+  .watch-shell { font-size:14px; }
+  .watch-shell header,.watch-shell footer { gap:8px; }
+  #watch-status { order:3; width:100%; }
+}
+</style>

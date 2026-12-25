@@ -1,18 +1,33 @@
+import { createSettlementArt } from './settlement-art'
+import { createSiegeArt } from './siege-art'
 import { sourceTerrainFace } from './terrain-faces'
 import { createTerrainMaterials } from './terrain-materials'
 import { paintTriangle } from './terrain-raster'
 import { colorTorsoPixels, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame } from './assets'
-import type { Point, Session } from './engine'
-import type { SceneItem } from './scene'
+import type { Point, Session, RulesProfile } from './engine'
+import type { WatchItem } from './watch-frame'
 import { pick, toView } from './engine'
-import { buildingArt, scene } from './scene'
+import { hasWorkingArea } from './engine/rules'
+import { buildingArt, scene, type SeatMotion } from './scene'
+import { plotTiles } from './engine/site-claim'
+import { pointOf } from './engine/geometry'
 import { perceivedHeight, perceivedTerrain } from './engine/perception'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
+type PaintItem = WatchItem & { entity?: number, cargoCount?: number }
+export interface TerrainLayer {
+  width: number, height: number
+  explored: Uint8Array, visible: Uint8Array, owner?: Uint8Array
+  heightAt: (tile: number) => number
+  kindAt: (tile: number) => number
+  rules: RulesProfile
+  source: object
+  revision: string
+}
 const CHUNK = 32
 const TERRAIN_CACHE_BYTES = 64 * 1024 * 1024
 
@@ -20,11 +35,13 @@ const TERRAIN_CACHE_BYTES = 64 * 1024 * 1024
 export function createRenderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Your browser could not create the game canvas.')
+  const siegeArt = createSiegeArt(canvas.ownerDocument)
+  const settlementArt = createSettlementArt(canvas.ownerDocument)
   let atlas: Atlas | null = null, width = 0, height = 0, pixelRatio = 1
   // The pinned reference's ScreenPosition starts at 100%, preserving original sprite pixels.
   const camera: Camera = { x: 0, y: 0, zoom: 1 }
   const chunks = new Map<string, { canvas: HTMLCanvasElement, left: number, top: number, signature: string, inputs: Uint8Array }>()
-  let terrainBytes = 0, terrainInputBytes = 0, terrainFrameBytes = 0, terrainFrameBuilds = 0, terrainSession: Session | null = null, terrainPlayer = 0, chunkScale = 2
+  let terrainBytes = 0, terrainInputBytes = 0, terrainFrameBytes = 0, terrainFrameBuilds = 0, terrainSession: object | null = null, terrainPlayer = 0, chunkScale = 2
   function retireChunk(key: string): void {
     const chunk = chunks.get(key)!
     terrainBytes -= chunk.canvas.width * chunk.canvas.height * 4
@@ -57,14 +74,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return surface
   }
 
-  function chunkBounds(session: Session, player: number, cx: number, cy: number) {
-    const { map } = session.state
-    const viewer = session.state.players.find(p => p.id === player)!
+  function chunkBounds(map: TerrainLayer, cx: number, cy: number) {
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(map.width - 1, x0 + CHUNK), y1 = Math.min(map.height - 1, y0 + CHUNK)
     const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
     let minY = Infinity, maxY = -Infinity
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const viewY = y * 9 - perceivedHeight(map, viewer, y * map.width + x) * 2
+      const viewY = y * 9 - map.heightAt(y * map.width + x) * 2
       minY = Math.min(minY, viewY); maxY = Math.max(maxY, viewY)
     }
     const realTop = Math.floor((minY - 16) * chunkScale) / chunkScale, bottom = Math.ceil((maxY + 16) * chunkScale) / chunkScale
@@ -73,9 +88,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   // Compare actual inputs after a visibility/navigation pass. A stationary
   // world must not rerasterize just because another pass ran. The halo includes
   // neighboring ownership used by border posts; comparison has no hash collisions.
-  function terrainInputs(session: Session, player: number, bounds: ReturnType<typeof chunkBounds>, previous?: Uint8Array): Uint8Array {
-    const { map } = session.state, viewer = session.state.players.find(p => p.id === player)!
-    const fields = [(t: number) => perceivedTerrain(map, viewer, t), (t: number) => perceivedHeight(map, viewer, t), (t: number) => map.owner[t]!, (t: number) => viewer.explored[t]!, (t: number) => viewer.visible[t]!]
+  function terrainInputs(map: TerrainLayer, bounds: ReturnType<typeof chunkBounds>, previous?: Uint8Array): Uint8Array {
+    const fields = [(t: number) => map.kindAt(t), (t: number) => map.heightAt(t), (t: number) => map.owner?.[t] ?? 0, (t: number) => map.explored[t]!, (t: number) => map.visible[t]!]
     const x0 = Math.max(0, bounds.x0 - 1), x1 = Math.min(map.width - 1, bounds.x1 + 1), y0 = Math.max(0, bounds.y0 - 1), y1 = Math.min(map.height - 1, bounds.y1 + 1)
     const length = (x1 - x0 + 1) * (y1 - y0 + 1) * fields.length
     let index = 0, same = previous?.length === length
@@ -89,8 +103,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (const field of fields) value[index++] = field(y * map.width + x)
     return value
   }
-  function renderChunk(session: Session, player: number, bounds: ReturnType<typeof chunkBounds>) {
-    const { map } = session.state, rules = session.rules, viewer = session.state.players.find(p => p.id === player)!
+  function renderChunk(map: TerrainLayer, bounds: ReturnType<typeof chunkBounds>) {
     const { x0, y0, x1, y1, left, right, realTop, bottom } = bounds
     const surfaceWidth = Math.ceil((right - left) * chunkScale), surfaceHeight = Math.ceil((bottom - realTop) * chunkScale)
     reserveTerrain(surfaceWidth * surfaceHeight * 4)
@@ -108,12 +121,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         // Background.addPointToGeometry uses a north-height gradient and an
         // explicit interior guard. Current sight provides steady-state 100/50/0
         // reference weights; temporal fog dimming remains separate work.
-        const light = x > 0 && x < map.width - 2 && y > 0 && y < map.height - 2 && viewer.explored[t]
-          ? Math.max(0.4, 0.875 + (perceivedHeight(map, viewer, t - map.width) - perceivedHeight(map, viewer, t)) * 0.125) * (viewer.visible[t] ? 1 : 0.5) : 0
+        const light = x > 0 && x < map.width - 2 && y > 0 && y < map.height - 2 && map.explored[t]
+          ? Math.max(0.4, 0.875 + (map.heightAt(t - map.width) - map.heightAt(t)) * 0.125) * (map.visible[t] ? 1 : 0.5) : 0
         return { x: (p.x - left) * chunkScale, y: (p.y - realTop) * chunkScale, u: x * 16 - y * 8 + 8, v: y * 16, light }
       }
-      const at = (x: number, y: number): Point => toView(x, y, perceivedHeight(map, viewer, y * map.width + x))
-      const terrainOf = (x: number, y: number) => rules.terrain[perceivedTerrain(map, viewer, y * map.width + x)]!
+      const at = (x: number, y: number): Point => toView(x, y, map.heightAt(y * map.width + x))
+      const terrainOf = (x: number, y: number) => map.rules.terrain[map.kindAt(y * map.width + x)]!
       const triangle = (a: [number, number], b: [number, number], c: [number, number]): void => {
         const [ax, ay] = a, [bx, by] = b, [cx2, cy2] = c
         if (Math.max(ax, bx, cx2) >= map.width || Math.max(ay, by, cy2) >= map.height) return
@@ -157,7 +170,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     else ctx!.drawImage(atlas.image, f.x, f.y, f.width, f.height, x, y, f.width * z, f.height * z)
     ctx!.globalAlpha = 1
   }
-  function playerSprite(item: SceneItem, index: number): void {
+  function playerSprite(item: PaintItem, index: number): void {
     const body = frame(item.sprite, index)
     const mask = body?.torso ? atlas!.frames.get(body.torso)?.find(mask => mask.frame === body.frame) : null
     if (mask) {
@@ -187,22 +200,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
 
   interface DrawOptions {
+    /** Successive online observations share a camera and a terrain cache. */
+    terrainSource?: object
+    motion?: SeatMotion
     player: number, cursor: Point | null, tool: string | null, selected: number | null, time: number, reduceMotion: boolean, placement: string | null
     /** Marked soldiers and the rectangle being dragged to mark them, in canvas coordinates. */
-    marked?: ReadonlySet<number>, band?: { x0: number, y0: number, x1: number, y1: number } | null
+    precise?: boolean, marked?: ReadonlySet<number>, band?: { x0: number, y0: number, x1: number, y1: number } | null
   }
-  function draw(session: Session, options: DrawOptions): void {
+  function drawTerrain(map: TerrainLayer, player: number): void {
     terrainFrameBytes = 0; terrainFrameBuilds = 0
     ctx!.fillStyle = '#0d1714'; ctx!.fillRect(0, 0, width, height)
     if (!atlas) return
-    const { state, rules } = session, { map } = state, viewer = state.players.find(p => p.id === options.player)!
     // Retain at least one raster sample per displayed device pixel when
     // zooming out. Original 100% rendering keeps its existing 2x backing grid.
     const scale = Math.max(0.5, Math.min(2, 2 ** Math.ceil(Math.log2(camera.zoom * 2))))
-    if (terrainSession !== session || terrainPlayer !== options.player || chunkScale !== scale) { clearChunks(); terrainSession = session; terrainPlayer = options.player; chunkScale = scale }
+    if (terrainSession !== map.source || terrainPlayer !== player || chunkScale !== scale) { clearChunks(); terrainSession = map.source; terrainPlayer = player; chunkScale = scale }
     ctx!.imageSmoothingEnabled = camera.zoom < 1
     // Terrain chunks are rebuilt when terrain, territory or sight changes.
-    const signature = `${state.navigation}:${Math.floor(state.tick / rules.visibility.interval)}`
+    const signature = map.revision
     const z = camera.zoom
     const visible: { key: string, bounds: ReturnType<typeof chunkBounds> }[] = []
     for (let cy = 0; cy * CHUNK < map.height - 1; cy++) {
@@ -211,7 +226,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const right = Math.min(map.width - 1, cx * CHUNK + CHUNK) * 16 - cy * CHUNK * 8 + 16
         const sx0 = camera.x + left * z, sx1 = camera.x + right * z, sy1 = camera.y + (Math.min(map.height - 1, cy * CHUNK + CHUNK) * 9 + 16) * z, sy0 = camera.y + (cy * CHUNK * 9 - 520) * z
         if (sx1 < 0 || sx0 > width || sy1 < 0 || sy0 > height) continue
-        const bounds = chunkBounds(session, options.player, cx, cy)
+        const bounds = chunkBounds(map, cx, cy)
         if (camera.y + bounds.bottom * z < 0 || camera.y + bounds.realTop * z > height) continue
         visible.push({ key: `${cx}:${cy}`, bounds })
       }
@@ -235,11 +250,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       for (const { key, bounds } of visible) {
         if (bounds.right * chunkScale < left || bounds.left * chunkScale > right || bounds.bottom * chunkScale < top || bounds.realTop * chunkScale > bottom) continue
         let chunk = chunks.get(key)
-        const inputs = !chunk || chunk.signature !== signature ? terrainInputs(session, options.player, bounds, chunk?.inputs) : chunk.inputs
+        const inputs = !chunk || chunk.signature !== signature ? terrainInputs(map, bounds, chunk?.inputs) : chunk.inputs
         if (chunk && inputs === chunk.inputs) chunk.signature = signature
         if (!chunk || chunk.signature !== signature) {
           if (chunk) retireChunk(key)
-          chunk = { ...renderChunk(session, options.player, bounds), signature, inputs }; terrainFrameBuilds++
+          chunk = { ...renderChunk(map, bounds), signature, inputs }; terrainFrameBuilds++
           const bytes = chunk.canvas.width * chunk.canvas.height * 4
           if (bytes <= TERRAIN_CACHE_BYTES) { chunks.set(key, chunk); terrainBytes += bytes; terrainInputBytes += inputs.byteLength }
         }
@@ -256,16 +271,37 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.drawImage(terrainFrame, 0, 0, right - left, bottom - top, camera.x + left / chunkScale * z, camera.y + top / chunkScale * z, (right - left) / chunkScale * z, (bottom - top) / chunkScale * z)
       ctx!.restore()
     }
+  }
+
+  /** A live spectator receives only the visible drawing layers. */
+  function drawShared(map: TerrainLayer, items: WatchItem[], player: number, time: number, reduceMotion: boolean): void {
+    drawTerrain(map, player)
+    if (!atlas) return
+    marked = null
+    frameTime = time
+    frameReduceMotion = reduceMotion
+    for (const item of items) paint(item, player)
+  }
+
+  function draw(session: Session, options: DrawOptions): void {
+    const { state, rules } = session, { map } = state, viewer = state.players.find(p => p.id === options.player)!
+    drawTerrain({
+      source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor(state.tick / rules.visibility.interval)}`, rules,
+      width: map.width, height: map.height, owner: map.owner, visible: viewer.visible, explored: viewer.explored,
+      heightAt: tile => perceivedHeight(map, viewer, tile), kindAt: tile => perceivedTerrain(map, viewer, tile),
+    }, options.player)
+    if (!atlas) return
+    const z = camera.zoom
     // Visible tile range for entity culling.
     const yMin = Math.max(0, Math.floor((-camera.y / z) / 9) - 2), yMax = Math.min(map.height - 1, Math.ceil(((height - camera.y) / z + 520) / 9) + 2)
     const columns = (y: number): [number, number] => [Math.floor(((-camera.x) / z + y * 8) / 16) - 2, Math.ceil(((width - camera.x) / z + y * 8) / 16) + 2]
-    const items = scene(session, { player: options.player, rows: [yMin, yMax], columns, reduceMotion: options.reduceMotion })
+    const items = scene(session, { player: options.player, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
     for (const b of state.buildings.values()) {
       if (options.selected !== b.id && b.phase !== 'leveling') continue
       const rule = rules.buildings.find(r => r.id === b.type)!, selected = options.selected === b.id
       if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
       outline(session, rule.footprint.map(([dx, dy]) => ({ x: b.x + dx, y: b.y + dy })), selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
-      if (selected && b.owner === options.player && 'radius' in rule.workflow) ring(session, options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea, rule.workflow.radius)
+      if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) ring(session, options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea, rule.workflow.radius)
     }
     marked = options.marked ?? null
     frameTime = options.time
@@ -277,23 +313,59 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx!.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0))
     }
 
+    if (rules.pioneerSites && !options.tool) {
+      for (const s of state.settlers.values()) {
+        if (s.owner === options.player && s.plot) showPlot(session, options.player, s.plot.building, s.plot)
+      }
+    }
     if (options.cursor) {
       const c = options.cursor
-      if (options.tool && session.context.building.has(options.tool)) {
+      if (options.tool?.startsWith('plot:')) {
+        showPlot(session, options.player, options.tool.split(':')[2]!, c)
+      }
+      else if (options.tool && session.context.building.has(options.tool)) {
         const rule = session.context.building.get(options.tool)!, allowed = options.placement === null
         outline(session, rule.footprint.map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })), allowed ? '#f2df9c' : '#e4765a', 0.3)
-        if (allowed) sprite(buildingArt('building', session.state.players[options.player - 1]?.civilization ?? 'roman', options.tool), toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x)), 0, 0.55)
+        if (allowed) {
+          const key = buildingArt('building', viewer.civilization, options.tool)
+          const view = toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x))
+          if (frame(key, 0)) sprite(key, view, 0, 0.55)
+          else paintLocalArt(key, 0, options.player, toScreen(view), 1, 0.55)
+        }
       }
-      else outline(session, [c], '#f2df9c', 0.25)
+      else {
+        if (options.tool?.startsWith('spell:')) {
+          const [, spell, id] = options.tool.split(':')
+          const rule = rules.religion?.interventions?.find(i => i.id === spell)
+          const priest = state.settlers.get(Number(id))
+          if (rule && priest?.owner === options.player && spell !== 'disperse-fog') {
+            const source = spell === 'banning-foes' || spell === 'send-goods' ? priest : c
+            ring(session, source, rule.radius)
+          }
+        }
+        outline(session, [c], '#f2df9c', 0.25)
+      }
+      if (options.precise) {
+        const { x, y } = toScreen(toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x)))
+        ctx!.save()
+        ctx!.beginPath()
+        ctx!.arc(x, y, Math.max(11, 9 * z), 0, Math.PI * 2)
+        ctx!.strokeStyle = '#11241e'; ctx!.lineWidth = 5; ctx!.stroke()
+        ctx!.strokeStyle = options.placement ? '#ff9876' : '#ffea98'
+        ctx!.lineWidth = 2; ctx!.stroke()
+        ctx!.fillStyle = ctx!.strokeStyle
+        ctx!.beginPath(); ctx!.arc(x, y, 2.5, 0, Math.PI * 2); ctx!.fill()
+        ctx!.restore()
+      }
     }
   }
 
   let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false
-  function posedIndex(item: SceneItem): number {
+  function posedIndex(item: PaintItem): number {
     const per = Math.max(1, Math.floor((atlas!.frames.get(item.sprite)?.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
   }
-  function paint(item: SceneItem, player: number): void {
+  function paint(item: PaintItem, player: number): void {
     const z = camera.zoom, p = toScreen(item.view)
     switch (item.kind) {
       case 'border': playerSprite(item, item.frame); break
@@ -302,7 +374,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const layers = atlas!.frames.get(item.sprite)?.length ?? 0
         if (layers > 0) for (let i = 0; i < layers; i++) sprite(item.sprite, item.view, i)
         else drawFallbackBuilding(item, z, p, 1)
-        if (item.working && !frameReduceMotion) drawChimneySmoke(p, z, item.entity, frameTime)
+        if (item.working && !frameReduceMotion) drawChimneySmoke(p, z, item.entity ?? item.view.x, frameTime)
         if (item.health !== undefined && item.health < 1) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 14 * z, p.y - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
@@ -324,7 +396,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         break
       }
       case 'settler':
-        if (marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
+        if (item.entity !== undefined && marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(p.x, p.y, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
         playerSprite(item, posedIndex(item))
@@ -338,17 +410,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       case 'siege': {
         if (frame(item.sprite, item.frame)) sprite(item.sprite, item.view, item.frame)
-        else {
-          ctx!.fillStyle = '#6f5539'; ctx!.fillRect(p.x - 8 * z, p.y - 10 * z, 16 * z, 8 * z)
-          ctx!.fillStyle = playerCSS(playerSlots, item.owner); ctx!.fillRect(p.x - 5 * z, p.y - 13 * z, 10 * z, 4 * z)
-        }
+        else paintLocalArt(item.sprite, item.frame, item.owner, p)
         if (item.health !== undefined) {
-          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 7 * z, p.y - 18 * z, 14 * z, 2 * z)
-          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 7 * z, p.y - 18 * z, 14 * z * item.health, 2 * z)
+          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(p.x - 7 * z, p.y - 30 * z, 14 * z, 2 * z)
+          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(p.x - 7 * z, p.y - 30 * z, 14 * z * item.health, 2 * z)
         }
         if (item.ammo !== undefined && item.ammo > 0) {
           ctx!.fillStyle = '#f2df9c'
-          for (let a = 0; a < Math.min(6, item.ammo); a++) ctx!.fillRect(p.x - 6 * z + a * 2.4 * z, p.y - 15 * z, 1.6 * z, 1.6 * z)
+          for (let a = 0; a < Math.min(6, item.ammo); a++) ctx!.fillRect(p.x - 6 * z + a * 2.4 * z, p.y - 27 * z, 1.6 * z, 1.6 * z)
         }
         return
       }
@@ -427,8 +496,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
-  /** Isometric architectural fallback when a civilization/Gold building has no extracted demo sprite yet. */
-  function drawFallbackBuilding(item: SceneItem, z: number, p: Point, reveal: number): void {
+  /** Draw local artwork only for keys absent from the loaded atlas. */
+  function paintLocalArt(key: string, index: number, owner: number, p: Point, reveal = 1, alpha = 1): boolean {
+    const color = playerCSS(playerSlots, owner)
+    const surface = siegeArt.surface(key, index, color) ?? settlementArt.surface(key, color)
+    if (!surface) return false
+    const { image, offsetX, offsetY } = surface, z = camera.zoom
+    const h = Math.max(1, Math.round(image.height * reveal)), top = image.height - h
+    ctx!.save()
+    ctx!.globalAlpha = alpha
+    ctx!.drawImage(image, 0, top, image.width, h, p.x + offsetX * z, p.y + (offsetY + top) * z, image.width * z, h * z)
+    ctx!.restore()
+    return true
+  }
+
+  function drawFallbackBuilding(item: PaintItem, z: number, p: Point, reveal: number): void {
+    if (paintLocalArt(item.sprite, 0, item.owner, p, reveal)) return
     const isEgyptian = item.sprite.includes('egyptian/'), isAsian = item.sprite.includes('asian/'), isAmazon = item.sprite.includes('amazon/')
     const wallLeft = isEgyptian ? '#d8bd84' : isAsian ? '#d8d2c0' : isAmazon ? '#a88a68' : '#c8bca6'
     const wallRight = isEgyptian ? '#b79960' : isAsian ? '#b7b09d' : isAmazon ? '#84694a' : '#a2957e'
@@ -460,13 +543,31 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
+  function showPlot(session: Session, player: number, building: string, center: Point): void {
+    const rule = session.context.building.get(building)
+    if (!rule) return
+    const { map, players } = session.state, viewer = players[player - 1]!
+    const tiles = plotTiles(map, rule, center)
+    if (!tiles) { outline(session, [center], '#e4765a', 0.5); return }
+    const owned: Point[] = [], frontier: Point[] = [], foreign: Point[] = [], unknown: Point[] = []
+    for (const tile of tiles) {
+      const group = !viewer.explored[tile] ? unknown : map.owner[tile] === player ? owned : map.owner[tile] ? foreign : frontier
+      group.push(pointOf(map, tile))
+    }
+    outline(session, owned, '#85dcb2', 0.22)
+    outline(session, frontier, '#f4bf60', 0.4)
+    outline(session, foreign, '#ed7257', 0.54)
+    outline(session, unknown, '#bbc3cb', 0.2)
+    outline(session, [center], '#fff6dc', 0.66)
+  }
   function outline(session: Session, tiles: Point[], color: string, alpha: number): void {
     const { map } = session.state, z = camera.zoom
     const viewer = session.state.players.find(p => p.id === terrainPlayer)!
     ctx!.fillStyle = color; ctx!.strokeStyle = color; ctx!.lineWidth = Math.max(1, z * 0.8)
     for (const t of tiles) {
       if (t.x < 0 || t.y < 0 || t.x >= map.width || t.y >= map.height) continue
-      const p = toScreen(toView(t.x, t.y, perceivedHeight(map, viewer, t.y * map.width + t.x)))
+      const tile = t.y * map.width + t.x
+      const p = toScreen(toView(t.x, t.y, viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0))
       ctx!.beginPath(); ctx!.moveTo(p.x - 8 * z, p.y); ctx!.lineTo(p.x, p.y - 4.5 * z); ctx!.lineTo(p.x + 8 * z, p.y); ctx!.lineTo(p.x, p.y + 4.5 * z); ctx!.closePath()
       ctx!.globalAlpha = alpha; ctx!.fill(); ctx!.globalAlpha = Math.min(1, alpha * 3); ctx!.stroke(); ctx!.globalAlpha = 1
     }
@@ -488,18 +589,25 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
   resize()
   return {
-    camera, resize, draw, home,
+    camera, resize, draw, drawShared, home,
     /** Canvas coordinates of a view point under the current camera. */
     screen: toScreen,
-    setAssets(value: Atlas) { clearTinted(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
+    siegeIcons: siegeArt.icons,
+    settlementIcon: settlementArt.icon,
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
     terrainCacheMemory: () => ({ entries: chunks.size, bytes: terrainBytes, inputBytes: terrainInputBytes, frameBytes: terrainFrameBytes, rebuiltChunks: terrainFrameBuilds, limit: TERRAIN_CACHE_BYTES }),
     terrainFrameMemory: () => ({ bytes: terrainFrame.width * terrainFrame.height * 4, limit: 8 * 1024 * 1024 }),
     terrainMaterialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
-    dispose() { clearTinted(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
+    dispose() { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
     invalidate() { clearChunks() },
+    tileScreen(session: Session, player: number, tile: Point): Point {
+      const map = session.state.map
+      const viewer = session.state.players[player - 1]!
+      return toScreen(toView(tile.x, tile.y, perceivedHeight(map, viewer, tile.y * map.width + tile.x)))
+    },
     pick(session: Session, clientX: number, clientY: number): Point | null {
       const rect = canvas.getBoundingClientRect()
       const viewer = session.state.players.find(p => p.id === terrainPlayer) ?? session.state.players[0]!

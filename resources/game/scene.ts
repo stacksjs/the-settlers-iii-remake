@@ -5,7 +5,7 @@ import { surveyMarker } from './survey-signs'
 import { SHADOW_ROW_OFFSET } from './shadow-images'
 import { borderPostAt, borderPostImage } from './border-posts'
 import { perceivedAge, perceivedAmount, perceivedHeight, perceivedObject } from './engine/perception'
-import { maxBuildingHealth } from './engine/siege'
+import { maxBuildingHealth, siegeRuleFor } from './engine/siege'
 import { arrowImage, arrowLift } from './arrow-images'
 
 const SMOKY_BUILDINGS = new Set([
@@ -42,7 +42,8 @@ export interface SceneItem {
   /** Where an arrow flies from and to, in view coordinates. */
   from?: Point, to?: Point
 }
-export interface SceneOptions { player: number, rows?: [number, number], columns?: (y: number) => [number, number], reduceMotion?: boolean }
+export interface SeatMotion { previous: Session['state'], fraction: number }
+export interface SceneOptions { player: number, motion?: SeatMotion, shared?: boolean, rows?: [number, number], columns?: (y: number) => [number, number], reduceMotion?: boolean }
 
 /**
  * Original settler sequences hold twelve frames per direction in the order south-west, west,
@@ -60,17 +61,38 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const [yMin, yMax] = options.rows ?? [0, map.height - 1]
   const seen = (t: number): boolean => viewer.visible[t] === 1
   const items: SceneItem[] = []
+  // Only move bodies present in the new observation. Never extrapolate an
+  // order or keep a sprite on screen once its tile is hidden.
+  const motion = options.reduceMotion ? undefined : options.motion
+  const previous = motion?.previous
+  const blend = (from: Point, to: Point, fraction: number) => ({
+    x: from.x + (to.x - from.x) * fraction,
+    y: from.y + (to.y - from.y) * fraction,
+  })
+  type Moving = Point & { owner: number, next: number, step: number, stepTicks: number, action?: string }
+  const smooth = (current: Moving, prior: Moving | undefined, view: Point, walking: boolean): Point => {
+    if (!motion || !previous || !prior || prior.owner !== current.owner
+      || Math.abs(current.x - prior.x) > 2 || Math.abs(current.y - prior.y) > 2) return view
+    const t = prior.y * map.width + prior.x
+    if (prior.owner !== options.player && (!seen(t) || !previous.players[options.player - 1]?.visible[t])) return view
+    let from = toView(prior.x, prior.y, previous.map.elevation[t]!)
+    if (walking && (!prior.action || prior.action === 'walking') && prior.next >= 0 && prior.stepTicks > 0) {
+      const next = toView(prior.next % map.width, Math.floor(prior.next / map.width), previous.map.elevation[prior.next]!)
+      from = blend(from, next, prior.step / prior.stepTicks)
+    }
+    return blend(from, view, motion.fraction)
+  }
   for (let y = Math.max(0, yMin); y <= Math.min(map.height - 1, yMax); y++) {
     const [xMin, xMax] = options.columns?.(y) ?? [0, map.width - 1]
     for (let x = Math.max(0, xMin); x <= Math.min(map.width - 1, xMax); x++) {
       const t = y * map.width + x, object = perceivedObject(map, viewer, t)
-      if (seen(t) && borderPostAt(map, rules, t)) {
+      if (seen(t) && borderPostAt(map, rules, t, options.shared ? viewer.visible : undefined)) {
         // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
         // places these behind every ordinary map object, not inside terrain.
         items.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: toView(x, y, map.elevation[t]!), depth: y - map.height * 10, tile: t, entity: t, owner: map.owner[t]! })
       }
       // Scenery from an original map is drawn where the land is known and nothing stands on it.
-      const art = !object && viewer.explored[t] && !session.context.index.buildingAt[t] ? originalScenery(map.scenery?.[t] ?? 0) : null
+      const art = !object && (!options.shared || seen(t)) && viewer.explored[t] && !session.context.index.buildingAt[t] ? originalScenery(map.scenery?.[t] ?? 0) : null
       if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: toView(x, y, perceivedHeight(map, viewer, t)), depth: y, tile: t, entity: t, owner: 0 })
       if (!object || !viewer.explored[t]) continue
       const rule = rules.objects[object - 1]!, view = toView(x, y, perceivedHeight(map, viewer, t))
@@ -120,12 +142,21 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (s.y < yMin - 1 || s.y > yMax + 1) continue
     let view = toView(s.x, s.y, map.elevation[t]!)
     const walking = s.action === 'walking' && s.next >= 0, step = walking && s.stepTicks ? s.step / s.stepTicks : 0
-    if (walking) {
+    if (walking && (!options.shared || seen(s.next))) {
       // Interpolation only affects drawing; the simulation keeps whole tiles.
       const to = toView(s.next % map.width, Math.floor(s.next / map.width), map.elevation[s.next]!)
       view = { x: view.x + (to.x - view.x) * step, y: view.y + (to.y - view.y) * step }
     }
-    let frame = spriteDirection(s.dir) * 12 + (walking && !options.reduceMotion ? 1 + Math.floor(step * 11) % 11 : 0)
+    const prior = previous?.settlers.get(s.id)
+    let stride = step
+    if (motion && prior && !prior.inside && prior.aboard === undefined) {
+      view = smooth(s, prior, view, true)
+      if (walking && prior.action === 'walking' && prior.stepTicks && prior.next >= 0) {
+        const start = prior.step / prior.stepTicks
+        stride = start + (step - start + (step < start ? 1 : 0)) * motion.fraction
+      }
+    }
+    let frame = spriteDirection(s.dir) * 12 + (walking && !options.reduceMotion ? 1 + Math.floor(stride * 11) % 11 : 0)
     // Soldiers wear their rank's original sequence; health is shown as a share of the rank's maximum.
     const soldier = s.soldier ? rules.professions.find(p => p.id === s.profession)?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
@@ -136,7 +167,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       const image = geologistSurveyImage(options.reduceMotion ? 0 : (s.step - 1) / Math.max(1, work.ticks - 1))
       sprite = image.sprite; frame = image.frame
     }
-    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
+    const exposed = s.thief && (s.owner === options.player || s.thief.uncovered.includes(options.player))
+    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
@@ -148,18 +180,20 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (eng.y < yMin - 1 || eng.y > yMax + 1) continue
     let view = toView(eng.x, eng.y, map.elevation[t]!)
     const walking = eng.next >= 0 && eng.stepTicks > 0
-    if (walking) {
+    if (walking && (!options.shared || seen(eng.next))) {
       const to = toView(eng.next % map.width, Math.floor(eng.next / map.width), map.elevation[eng.next]!)
       const share = eng.step / eng.stepTicks
       view = { x: view.x + (to.x - view.x) * share, y: view.y + (to.y - view.y) * share }
     }
-    items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / 100)), ammo: eng.ammo, variant: eng.kind })
+    if (previous) view = smooth(eng, previous.siege?.find(old => old.id === eng.id), view, true)
+    items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (siegeRuleFor(session.context, eng.kind)?.health ?? 100))), ammo: eng.ammo, variant: eng.kind })
   }
   for (const sh of state.ships ?? []) {
     const t = sh.y * map.width + sh.x
     if (sh.owner !== options.player && !seen(t)) continue
     if (sh.y < yMin - 2 || sh.y > yMax + 2) continue
-    const view = toView(sh.x, sh.y, map.elevation[t]!)
+    let view = toView(sh.x, sh.y, map.elevation[t]!)
+    if (previous) view = smooth(sh, previous.ships?.find(old => old.id === sh.id), view, false)
     const cargoCount = sh.cargo.length
     items.push({ kind: 'ship', sprite: `ship:${sh.kind}`, frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
   }
@@ -167,13 +201,16 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const t = d.y * map.width + d.x
     if (d.owner !== options.player && !seen(t)) continue
     if (d.y < yMin - 1 || d.y > yMax + 1) continue
-    const view = toView(d.x, d.y, map.elevation[t]!)
+    let view = toView(d.x, d.y, map.elevation[t]!)
+    if (previous) view = smooth(d, previous.donkeys?.find(old => old.id === d.id), view, false)
     items.push({ kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner, ...(d.cargo ? { good: d.cargo } : {}) })
   }
   for (const p of state.projectiles ?? []) {
-    if (!seen(p.from) && !seen(p.to)) continue
+    // Shared projections may not give away the other endpoint in the fog.
+    if (options.shared ? !seen(p.from) || !seen(p.to) : !seen(p.from) && !seen(p.to)) continue
     const at = (t: number): Point => toView(t % map.width, Math.floor(t / map.width), map.elevation[t]!)
-    const from = at(p.from), to = at(p.to), share = Math.min(1, Math.max(0, (state.tick - p.fired) / Math.max(1, p.arrives - p.fired)))
+    const time = motion ? motion.previous.tick + (state.tick - motion.previous.tick) * motion.fraction : state.tick
+    const from = at(p.from), to = at(p.to), share = Math.min(1, Math.max(0, (time - p.fired) / Math.max(1, p.arrives - p.fired)))
     const image = arrowImage({ x: p.from % map.width, y: Math.floor(p.from / map.width) }, { x: p.to % map.width, y: Math.floor(p.to / map.width) }, share)
     const lift = p.kind === 'boulder' || p.kind === 'cannonball' ? arrowLift(share) * 1.65 : p.kind === 'wave' ? 6 : arrowLift(share)
     const view = { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share - lift }

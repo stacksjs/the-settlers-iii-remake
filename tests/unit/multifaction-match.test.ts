@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { catalogFor } from '../../resources/game/controller'
-import { audit, GOLD_ENGINEERING, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { catalogFor, snapshot } from '../../resources/game/controller'
+import { audit, findBuildingSite, GOLD_ENGINEERING, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
 import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 
 describe('mixed-civilization 4-faction Gold match on a single map (Romans vs Egyptians vs Asians vs Amazons)', () => {
@@ -65,6 +65,29 @@ describe('mixed-civilization 4-faction Gold match on a single map (Romans vs Egy
     expect(amazonCat).toContain('alchemist')
     expect(amazonCat).toContain('gong-hall')
     expect(amazonCat).not.toContain('gunpowder-maker')
+
+    for (const [index, [small, large, deity, offering]] of ([
+      ['Small temple', 'Large temple', 'Jupiter', 'wine'],
+      ['Sphinx', 'Pyramid', 'Horus', 'keg'],
+      ['Small pagoda', 'Large pagoda', "Ch'ih-Yu", 'liquor'],
+      ['Small temple', 'Large temple', "Q'nqüra", 'mead'],
+    ] as const).entries()) {
+      const player = index + 1
+      const menu = snapshot(session, null, '', 1, null, false, true, 0, player).catalog
+      const lesser = menu.find(item => item.id === 'small-temple')
+      const greater = menu.find(item => item.id === 'large-temple')
+      expect(lesser?.name).toBe(small)
+      expect(lesser?.description).toContain(offering)
+      expect(greater?.name).toBe(large)
+      expect(greater?.description).toContain(deity)
+      const site = findBuildingSite(session, player, 'small-temple', session.view(player).buildings[0]!)!
+      expect(session.enqueue({ tick: session.state.tick, player, seq: 1, type: 'build', building: 'small-temple', ...site })).toBeNull()
+      session.advance()
+      const temple = session.view(player).buildings.find(b => b.type === 'small-temple')!
+      const selected = snapshot(session, temple.id, '', 1, null, false, true, 0, player).selected
+      expect(selected?.name).toBe(small)
+      expect(selected?.description).toContain(offering)
+    }
 
     // Placement strictly rejects cross-faction exclusive buildings.
     const p1Castle = [...session.state.buildings.values()].find(b => b.owner === 1)!

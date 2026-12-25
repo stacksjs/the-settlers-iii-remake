@@ -48,9 +48,16 @@ describe('faction siege production, terrain rules, ammunition, and destruction (
 
     // Bombard and destroy the enemy small tower, saving and restoring mid-siege.
     order(s, 'attack-siege', { siege: [eng.id], building: enemyTower.id })
-    until(s, () => (enemyTower.health ?? 100) < 100, 6000, false)
+    until(s, () => !!s.state.projectiles?.some(p => p.target === enemyTower.id), 6000, false)
+    const shot = s.state.projectiles!.find(p => p.target === enemyTower.id)!
+    expect(enemyTower.health ?? 100).toBe(100)
+    expect(shot.damage).toBe(profile.buildings.find(b => b.id === hall)!.siege!.damage)
     const snap = restore(JSON.parse(JSON.stringify(save(s))), PUBLISHED_RULES)
-    run(s, 80, false); run(snap, 80, false)
+    const travel = shot.arrives - s.state.tick
+    run(s, travel, false); run(snap, travel, false)
+    expect(enemyTower.health ?? 100).toBe(100)
+    run(s, 1, false); run(snap, 1, false)
+    expect(enemyTower.health).toBe(100 - shot.damage)
     expect(checksum(snap.state)).toBe(checksum(s.state))
 
     until(s, () => !s.state.buildings.has(enemyTower.id), 6000, false)
@@ -104,6 +111,8 @@ describe('faction siege production, terrain rules, ammunition, and destruction (
     // Attack enemy castle with 1 stone: deals 1 hit, exhausts ammo, and deals zero further damage.
     order(s, 'attack-siege', { siege: [cat.id], building: enemyCastle.id })
     until(s, () => cat.ammo === 0, 2000, false)
+    expect(enemyCastle.health ?? 200).toBe(200)
+    until(s, () => (enemyCastle.health ?? 200) < 200, 40, false)
     const healthAfterOneShot = enemyCastle.health!
     expect(healthAfterOneShot).toBe(165)
     run(s, 300, false)

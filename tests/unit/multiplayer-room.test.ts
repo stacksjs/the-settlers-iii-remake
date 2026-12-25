@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
+import { suggestedSite } from '../../resources/game/controller'
+import { SeatReader } from '../../resources/game/seat-frame'
 import { findBuildingSite } from '../../resources/game/engine'
 import type { Turn } from '../../app/Multiplayer/Room'
 import { MAX_ORDERS_PER_TURN, Room, RoomError, sessionFromSnapshot, TURN_TICKS } from '../../app/Multiplayer/Room'
@@ -22,7 +24,42 @@ const siteFor = (room: Room, player: number, type: string) => {
   return site!
 }
 
-test('a client that replays the published turns from the snapshot stays in step with the server on every turn', () => {
+test('both opening suggestions in a new duel produce a full pile of logs and replace the construction stone', () => {
+  const room = new Room('ABCDE', host, 0)
+  try {
+    room.join(guest)
+    room.start(host.id)
+    expect(room.describe().seed).toBe(0)
+    for (const type of ['woodcutter', 'stonecutter']) {
+      for (const seat of room.seats) {
+        const copy = new SeatReader(seat.player).open(room.snapshotFor(seat.userId).envelope)
+        try {
+          const castle = [...copy.state.buildings.values()].find(b => b.type === 'castle')!
+          const site = suggestedSite(copy, seat.player, type, castle)
+          expect(site).toBeTruthy()
+          room.submit(seat.userId, 'build', { building: type, ...site })
+        }
+        finally { copy.dispose() }
+      }
+      room.step()
+    }
+    const game = sessionFromSnapshot(room.snapshot().envelope)
+    try {
+      expect(game.identity.content.id).toBe('duel-128-v2')
+      expect(game.state.results.filter(r => r.ok)).toHaveLength(4)
+      game.advance(3000)
+      for (const seat of room.seats) {
+        const { goods } = game.view(seat.player)
+        expect(goods.log).toBeGreaterThanOrEqual(16)
+        expect(goods.stone).toBeGreaterThanOrEqual(26)
+      }
+    }
+    finally { game.dispose() }
+  }
+  finally { room.close() }
+})
+
+test('the server can replay every full turn from a trusted snapshot', () => {
   const room = started()
   const mirror = sessionFromSnapshot(room.snapshot().envelope)
   const west = siteFor(room, 1, 'woodcutter'), east = siteFor(room, 2, 'woodcutter')
@@ -58,7 +95,7 @@ test('the engine refuses an order on the other player’s ground on every copy o
   const west = siteFor(room, 1, 'woodcutter')
   room.submit(guest.id, 'build', { building: 'woodcutter', x: west.x, y: west.y })
   const turn = room.step()
-  // Orders are validated when they run, so the order travels and every client reaches the same refusal.
+  // Replaying the server log reproduces the refusal.
   expect(turn.commands).toHaveLength(1)
   for (const command of turn.commands) expect(mirror.enqueue(command)).toBeNull()
   mirror.advance(turn.ticks)
@@ -174,4 +211,33 @@ test('a guest who leaves the lobby frees the seat, and a host who leaves closes 
   registry.leave(room.code, host.id)
   expect(seen).toEqual(['lobby', 'lobby', 'lobby', 'closed'])
   expect(() => registry.get(room.code)).toThrow('No match')
+})
+
+test('the server and clients agree on a changed site order and reject a rival changing it back', () => {
+  const room = started()
+  const mirror = sessionFromSnapshot(room.snapshot().envelope)
+  const sync = () => {
+    const turn = room.step()
+    for (const command of turn.commands) expect(mirror.enqueue(command)).toBeNull()
+    mirror.advance(turn.ticks)
+    expect(mirror.checksum()).toBe(turn.checksum)
+  }
+  try {
+    for (const building of ['woodcutter', 'sawmill']) {
+      const { x, y } = siteFor(room, 1, building)
+      room.submit(host.id, 'build', { building, x, y })
+      sync()
+    }
+    const buildings = [...mirror.state.buildings.values()].filter(b => b.owner === 1)
+    const hut = buildings.find(b => b.type === 'woodcutter')!, mill = buildings.find(b => b.type === 'sawmill')!
+    expect(hut.order).toBeLessThan(mill.order)
+    room.submit(host.id, 'prioritize-site', { building: mill.id })
+    sync()
+    expect(mill.order).toBeLessThan(hut.order)
+    room.submit(guest.id, 'prioritize-site', { building: hut.id })
+    sync()
+    expect(mirror.state.results.find(entry => entry.player === 2 && entry.seq === 0)?.ok).toBe(false)
+    expect(mill.order).toBeLessThan(hut.order)
+  }
+  finally { mirror.dispose(); room.close() }
 })

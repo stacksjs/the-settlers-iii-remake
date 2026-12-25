@@ -3,7 +3,7 @@ import type { Direction, Point } from './geometry'
 import type { SiegeRule } from './rules'
 import type { Building, SiegeEngine } from './state'
 import { changed, doorOf, emit, footprint, markFootprint, nextId, objectAt, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf } from './context'
-import { DIRECTIONS, directionBetween, distance, inside, neighbours, pointOf } from './geometry'
+import { area, DIRECTIONS, directionBetween, distance, inside, neighbours, pointOf } from './geometry'
 import { terrainIs } from './landscapes'
 import { hostile } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
@@ -12,12 +12,16 @@ import { templeLost } from './religion'
 import { release } from './workforce'
 
 const NO_ORDER = -1
+const DEFAULT_ROUTE_LIMIT = 12_000
 
 /** Structural health of a building before siege damage. */
 export function maxBuildingHealth(ctx: Context, b: Building): number {
-  const rule = ruleOf(ctx, b)
-  if (b.type === 'castle') return 200
-  if (b.type === 'large-tower') return 140
+  return structuralHealth(ruleOf(ctx, b))
+}
+
+export function structuralHealth(rule: { id: string, military?: boolean }): number {
+  if (rule.id === 'castle') return 200
+  if (rule.id === 'large-tower') return 140
   if (rule.military) return 100
   return 80
 }
@@ -53,15 +57,22 @@ function siegeStepCost(ctx: Context, from: number, to: number): number {
 }
 
 /** Bounded A* pathfinder for wheeled siege engines on open ground. */
-export function siegeRoute(ctx: Context, from: number, goal: number, stopWithin = 0, limit = 12_000): number[] | null {
+export function siegeRoute(ctx: Context, from: number, goal: number, stopWithin = 0, limit = DEFAULT_ROUTE_LIMIT): number[] | null {
   const map = ctx.state.map
   const goalPoint = pointOf(map, goal)
   if (distance(pointOf(map, from), goalPoint) <= stopWithin) return []
   if (stopWithin === 0 && !siegePassable(ctx, goal)) return null
+  return findSiegePath(ctx, from, limit, tile => distance(pointOf(map, tile), goalPoint), stopWithin)
+}
+
+// A distance of zero at every destination and a constant elsewhere gives
+// a uniform-cost search for the nearest reachable ammunition pile.
+function findSiegePath(ctx: Context, from: number, limit: number, estimate: (tile: number) => number, stopWithin: number): number[] | null {
+  const map = ctx.state.map
   const gScore = new Map<number, number>([[from, 0]])
   const came = new Map<number, number>()
   const closed = new Set<number>()
-  const heap: [number, number][] = [[distance(pointOf(map, from), goalPoint), from]]
+  const heap: [number, number][] = [[estimate(from), from]]
   let expanded = 0
   const push = (item: [number, number]): void => {
     heap.push(item)
@@ -90,7 +101,7 @@ export function siegeRoute(ctx: Context, from: number, goal: number, stopWithin 
     const [, cur] = pop()
     if (closed.has(cur)) continue
     closed.add(cur); expanded++
-    if (distance(pointOf(map, cur), goalPoint) <= stopWithin) {
+    if (estimate(cur) <= stopWithin) {
       const path: number[] = []
       for (let t = cur; t !== from; t = came.get(t)!) path.push(t)
       path.reverse()
@@ -104,7 +115,7 @@ export function siegeRoute(ctx: Context, from: number, goal: number, stopWithin 
       const g = baseG + step
       if (g < (gScore.get(next) ?? Infinity)) {
         gScore.set(next, g); came.set(next, cur)
-        push([g + distance(pointOf(map, next), goalPoint), next])
+        push([g + estimate(next), next])
       }
     }
   }
@@ -137,6 +148,15 @@ export function orderBuildSiege(ctx: Context, player: number, value: Record<stri
   const rule = ruleOf(ctx, b)
   if (!rule.siege) return 'This building cannot build siege engines.'
   if (b.phase !== 'active') return 'Wait until the siege hall is completed.'
+  if (value.type === 'cancel-siege') {
+    if (!b.siegeQueue) return 'No siege engines are queued.'
+    if (b.siegeQueue === 1 && b.cycle) return 'Work on the last engine has already started.'
+    if (!--b.siegeQueue) {
+      delete b.siegeQueue
+      b.shortage = null
+    }
+    return null
+  }
   const count = value.count === undefined ? 1 : value.count
   if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > 20) return 'Queue between 1 and 20 siege engines.'
   const next = (b.siegeQueue ?? 0) + (count as number)
@@ -151,6 +171,10 @@ export function orderSiege(ctx: Context, player: number, value: Record<string, u
   if (!Array.isArray(ids) || !ids.length || ids.length > 50 || new Set(ids).size !== ids.length) return 'Choose up to 50 siege engines.'
   const engines = ids.map(id => ctx.state.siege?.find(e => e.id === id))
   if (!engines.every((e): e is SiegeEngine => !!e && e.owner === player)) return 'Those are not all your siege engines.'
+  if (value.type === 'halt-siege') {
+    for (const e of engines) halt(e)
+    return null
+  }
   if (value.type === 'attack-siege') {
     const b = ctx.state.buildings.get(value.building as number)
     const seen = ctx.state.players.find(p => p.id === player)!.visible
@@ -171,6 +195,15 @@ export function orderSiege(ctx: Context, player: number, value: Record<string, u
   return null
 }
 
+/** Let the current wheel step finish, then wait at that tile. */
+function halt(e: SiegeEngine): void {
+  e.order = NO_ORDER
+  e.attack = 0
+  e.path = []
+  delete e.resupply
+  delete e.outOfAmmoReported
+}
+
 /** Orders a siege engine to load physical ammunition from its player's available stock. */
 export function orderResupplySiege(ctx: Context, player: number, value: Record<string, unknown>): string | null {
   const e = ctx.state.siege?.find(eng => eng.id === value.siege)
@@ -178,8 +211,8 @@ export function orderResupplySiege(ctx: Context, player: number, value: Record<s
   const rule = siegeRuleFor(ctx, e.kind)
   if (!rule) return 'These rules have no siege engines.'
   if (e.ammo >= rule.maxAmmo) return 'This siege engine already has full ammunition.'
+  halt(e)
   e.resupply = true
-  e.attack = 0; e.order = NO_ORDER; e.path = []; delete e.outOfAmmoReported
   return null
 }
 
@@ -272,13 +305,38 @@ function resupplyStep(ctx: Context, e: SiegeEngine, rule: SiegeRule): void {
     return
   }
   if (!e.path.length && e.next < 0) {
-    const path = siegeRoute(ctx, tileOf(ctx, e), source.tile, 2)
+    let path: number[] | null
+    if (ctx.rules.siegeSupply === 'queued' && stacks.length > 1) {
+      const loading = new Set<number>()
+      for (const stack of stacks) for (const t of area(ctx.state.map, pointAt(ctx, stack.tile), 2)) loading.add(t)
+      path = findSiegePath(ctx, tileOf(ctx, e), rule.routeLimit ?? DEFAULT_ROUTE_LIMIT, t => loading.has(t) ? 0 : 1, 0)
+    }
+    else path = siegeRoute(ctx, tileOf(ctx, e), source.tile, 2, rule.routeLimit)
     if (!path) {
       delete e.resupply
       emit(ctx, { player: e.owner, type: 'siege-blocked', text: `${e.kind} could not reach ${rule.ammoGood} for resupply`, entity: e.id })
       return
     }
     e.path = path
+  }
+}
+
+function hitBuilding(ctx: Context, b: Building, owner: number, kind: SiegeEngine['kind'], damage: number) {
+  b.health = Math.max(0, (b.health ?? maxBuildingHealth(ctx, b)) - damage)
+  emit(ctx, { player: owner, type: 'siege-hit', text: `${kind} hit enemy ${ruleOf(ctx, b).name}`, entity: b.id, tile: doorOf(ctx, b) })
+  if (!b.health) destroyBuildingBySiege(ctx, b, owner)
+}
+
+const weapons = { boulder: 'catapult', bolt: 'ballista', cannonball: 'cannon', wave: 'war-gong' } as const
+
+/** Resolve siege shots before the military pass retires this tick's projectiles.
+ * The engine can move, stop, or be destroyed while its last shot is in flight. */
+export function landSiegeShots(ctx: Context): void {
+  if (ctx.rules.siegeDamage !== 'impact') return
+  for (const p of ctx.state.projectiles ?? []) {
+    if (!p.kind || p.kind === 'arrow' || p.arrives > ctx.state.tick) continue
+    const b = ctx.state.buildings.get(p.target)
+    if (b && hostile(ctx.state, p.owner, b.owner)) hitBuilding(ctx, b, p.owner, weapons[p.kind], p.damage)
   }
 }
 
@@ -316,15 +374,12 @@ export function tickSiege(ctx: Context): void {
           e.cooldown = rule.reloadTicks
           const shotKind = e.kind === 'catapult' ? 'boulder' : e.kind === 'ballista' ? 'bolt' : e.kind === 'cannon' ? 'cannonball' : 'wave'
           ;(ctx.state.projectiles ??= []).push({
-            id: nextId(ctx), owner: e.owner, from: tileOf(ctx, e), to: doorOf(ctx, b), target: b.id, damage: 0,
+            id: nextId(ctx), owner: e.owner, from: tileOf(ctx, e), to: doorOf(ctx, b), target: b.id, damage: ctx.rules.siegeDamage === 'impact' ? rule.damage : 0,
             fired: ctx.state.tick, arrives: ctx.state.tick + 4 + Math.max(2, d) * 2, kind: shotKind,
           })
-          const current = b.health ?? maxBuildingHealth(ctx, b)
-          b.health = Math.max(0, current - rule.damage)
-          emit(ctx, { player: e.owner, type: 'siege-hit', text: `${e.kind} hit enemy ${ruleOf(ctx, b).name}`, entity: b.id, tile: doorOf(ctx, b) })
-          if (b.health <= 0) {
-            destroyBuildingBySiege(ctx, b, e.owner)
-            e.attack = 0
+          if (!ctx.rules.siegeDamage) {
+            hitBuilding(ctx, b, e.owner, e.kind, rule.damage)
+            if (b.health === 0) e.attack = 0
           }
         }
         continue
@@ -341,7 +396,7 @@ export function tickSiege(ctx: Context): void {
         continue
       }
       if (!e.path.length) {
-        const path = siegeRoute(ctx, tileOf(ctx, e), tileOf(ctx, b), rule.range[1])
+        const path = siegeRoute(ctx, tileOf(ctx, e), tileOf(ctx, b), rule.range[1], rule.routeLimit)
         if (!path) {
           e.attack = 0
           emit(ctx, { player: e.owner, type: 'siege-blocked', text: `${e.kind} could not route to enemy ${ruleOf(ctx, b).name}`, entity: e.id })
@@ -355,7 +410,7 @@ export function tickSiege(ctx: Context): void {
     if (e.order >= 0) {
       if (tileOf(ctx, e) === e.order) { e.order = NO_ORDER; e.path = []; continue }
       if (!e.path.length) {
-        const path = siegeRoute(ctx, tileOf(ctx, e), e.order, 0)
+        const path = siegeRoute(ctx, tileOf(ctx, e), e.order, 0, rule.routeLimit)
         if (!path) {
           e.order = NO_ORDER
           emit(ctx, { player: e.owner, type: 'siege-blocked', text: `${e.kind} cannot cross forests, stones or mountains to reach that tile`, entity: e.id })
@@ -363,6 +418,15 @@ export function tickSiege(ctx: Context): void {
         }
         e.path = path
       }
+    }
+  }
+  // A target can fall to a later engine in this very tick, or be
+  // demolished while attackers are moving. Never serialize a dangling order.
+  if (ctx.rules.siegeSupply === 'queued') {
+    for (const e of list) {
+      if (!e.attack) continue
+      const target = ctx.state.buildings.get(e.attack)
+      if (!target || !hostile(ctx.state, e.owner, target.owner)) halt(e)
     }
   }
   // Remove destroyed siege engines if any reached 0 health.

@@ -8,7 +8,7 @@
 // placeholder (class U), because nothing has been observed for either side.
 // Nothing here is a claim about the original game. See qualificationGaps().
 import { resolve } from 'node:path'
-import process from 'node:process'
+import { archiveFile, packProfiles } from './pack-profiles'
 import { COMMON, SPECIFIC } from '../resources/game/engine/faction-names'
 import { DIRECTIONS } from '../resources/game/engine/geometry'
 import { MANUAL_CONSTRUCTION } from '../resources/game/engine/manual-construction'
@@ -125,9 +125,9 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
   } as RulesProfile)
 }
 
-export const EGYPTIAN_VERSION = '0.9.0'
-export const ASIAN_VERSION = '0.9.0'
-export const AMAZON_VERSION = '0.9.0'
+export const EGYPTIAN_VERSION = '0.22.0'
+export const ASIAN_VERSION = '0.22.0'
+export const AMAZON_VERSION = '0.23.0'
 
 const at = (race: Race, file: string): string => `https://github.com/paulwedeck/settlers-remake/blob/${REVISION}/jsettlers.common/src/main/resources/jsettlers/common/buildings/${race}/${file}.xml`
 const E = (source: string, note: string): Evidence => ({ class: 'E', source, note })
@@ -270,7 +270,7 @@ export function amazonProfile(): RulesProfile {
     inputs: { sulfur: 8, gems: 8 }, outputs: { iron: 8, gold: 8 }, workflow: { kind: 'craft' as const, inputs: { sulfur: 1, gems: 1 }, choices: ['iron', 'gold'], work: 120 },
   } }
   const gongHall: Own = { id: 'gong-hall', name: 'Gong hall', category: 'Military', manualName: 'Gong Hall', source: workshopSource(['plank', 'iron', 'gold']), worker: null, rest: {
-    inputs: { plank: 8, iron: 8, gold: 8 }, siege: { kind: 'war-gong', buildInputs: { plank: 3, iron: 2, gold: 1 }, buildWork: 180, ammoGood: 'gems', ammoPerGood: 1, maxAmmo: 6, health: 160, damage: 60, range: [3, 12], reloadTicks: 70, stepTicks: 14 },
+    inputs: { plank: 8, iron: 8, gold: 8 }, siege: { kind: 'war-gong', buildInputs: { plank: 3, iron: 2, gold: 1 }, buildWork: 180, ammoGood: 'gems', ammoPerGood: 1, maxAmmo: 6, health: 160, damage: 60, range: [3, 17], routeLimit: 32_768, reloadTicks: 70, stepTicks: 14 },
   } }
   return factionProfile('amazon', {
     version: AMAZON_VERSION,
@@ -290,6 +290,7 @@ export function amazonProfile(): RulesProfile {
       ['buildings.beekeeper.recipe', E(at('amazon', 'beekeeping'), 'The beekeeper offers honey with no input; the cycle time is a placeholder.')],
       ['buildings.mead-brewery.recipe', E(at('amazon', 'mead_brewery'), 'The mead maker requests water and honey and offers mead; quantities per cycle are unobserved.')],
       ['buildings.alchemist.recipe', E(at('amazon', 'laboratory'), 'The alchemist requests sulfur and gems and offers iron and gold, as the reference defines; the exchange rate is unobserved. The manual calls the building the Alchemist\'s Den.')],
+      ['buildings.gong-hall.siege.range', U('On Map/SINGLE/demo.map the nearest mainland firing tile is 17 steps from the island tower. The range and search budget are engineering choices pending observation.', 'S3-062')],
       ['buildings.gong-hall.siege', M(MILITARY_MANUAL, 'Amazon Gong Hall builds war gongs (manual cost 8 planks, 10 stone); build inputs, gem charges, damage and timing are engineering placeholders.', 'S3-062')],
       ['buildings.gem-mine.recipe', E(at('amazon', 'gemsmine'), 'The gem mine requests fish, meat and bread and offers gems, as the reference defines; preferred meal and cycles are unobserved.')],
       ['buildings.sulfur-mine.recipe', E(at('amazon', 'sulfurmine'), 'The sulfur mine requests bread and offers sulfur; the reference also lists honey among its requests, which this profile does not require.')],
@@ -305,5 +306,5 @@ if (import.meta.main) {
     await Bun.write(resolve(import.meta.dir, `../resources/game/engine/profiles/${profile.id}-${profile.version}.json`), `${JSON.stringify(profile)}\n`)
     console.log(`Wrote ${profile.id} ${profile.version}: ${profile.buildings.length} buildings.`)
   }
-  void process
+  await Bun.write(archiveFile, packProfiles())
 }

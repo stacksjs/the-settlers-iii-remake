@@ -29,7 +29,8 @@ const LANDSCAPE: Record<string, number[]> = {
 // Original heights run 0..225; the reference scales them to 0..127 before projecting.
 const HEIGHT_SCALE = 127 / 225
 const RESOURCES = ['fish', 'coal', 'ironore', 'goldore', 'gems', 'sulfur']
-const ROMAN = 0, EGYPTIAN = 1, ASIAN = 2, AMAZON = 3, FREE_CHOICE = 255
+const ROMAN = 0, EGYPTIAN = 1, ASIAN = 2, AMAZON = 3
+export const FREE_CHOICE = 255
 const supportedOriginalCivilization = (civilization: number, allowAll = false): boolean => allowAll
   ? civilization === ROMAN || civilization === EGYPTIAN || civilization === ASIAN || civilization === AMAZON || civilization === FREE_CHOICE
   : civilization === ROMAN || civilization === FREE_CHOICE
@@ -55,6 +56,12 @@ const BUILDINGS: Record<string, string> = {
 const GOLD_BUILDINGS: Record<string, string> = {
   Katapultwerk: 'catapult-hall', Ballistenwerkstatt: 'ballista-hall', Kanonenwerkstatt: 'cannon-hall', grosser_Gong: 'gong-hall',
   DOCKYARD: 'shipyard', HARBOR: 'harbor', Marktplatz: 'marketplace', DONKEY_FARM: 'donkey-farm', Pulvermacherei: 'gunpowder-maker',
+}
+export function originalBuilding(ref: string, allowAll: boolean): string | undefined {
+  return BUILDINGS[ref] ?? (allowAll ? GOLD_BUILDINGS[ref] : undefined)
+}
+export function originalGood(ref: string, allowAll: boolean): string | undefined {
+  return GOODS[ref] ?? (allowAll ? GOLD_GOODS[ref] : undefined)
 }
 const GOLD_PROFESSIONS: Record<string, string> = { Pulvermacher: 'gunpowder-maker' }
 const GOLD_GOODS: Record<string, string> = { Schiesspulver: 'gunpowder' }
@@ -141,7 +148,7 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
   const scenarioOf = (player: number): PlayerScenario | null => { const n = numbering.get(player); return n ? players[n - 1]!.scenario! : null }
   for (const b of input.buildings) {
     const ref = b.referenceName ?? ''
-    const s = scenarioOf(b.player), type = BUILDINGS[ref] ?? (allowAll ? GOLD_BUILDINGS[ref] : undefined)
+    const s = scenarioOf(b.player), type = originalBuilding(ref, allowAll)
     if (!s) { note('buildings of unsupported players'); continue }
     if (!type || !rules.buildings.some(r => r.id === type)) { note(`building ${b.referenceName} not in the ${rules.id} profile`); continue }
     s.buildings.push({ type, x: b.x, y: b.y })
@@ -158,6 +165,11 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
     const s = scenarioOf(settler.player), soldier = SOLDIERS[ref]
     const profession = soldier && rules.military && rules.professions.some(p => p.id === soldier[0] && p.soldier) ? soldier[0] : (PROFESSIONS[ref] ?? (allowAll ? GOLD_PROFESSIONS[ref] : undefined))
     if (!s) { note('settlers of unsupported players'); continue }
+    if (allowAll && (ref === 'FERRY' || ref === 'CARGO_SHIP')) {
+      const player = players[numbering.get(settler.player)! - 1]!
+      ;(player.ships ??= []).push({ kind: ref === 'FERRY' ? 'ferry' : 'cargo', x: settler.x, y: settler.y })
+      continue
+    }
     if (!profession) { note(`settler ${settler.referenceName} not represented`); continue }
     if (LATER_PROFESSIONS.has(ref) && !rules.professions.some(p => p.id === profession)) { note(`settler ${settler.referenceName} not in the ${rules.id} profile`); continue }
     s.settlers.push({ profession, x: settler.x, y: settler.y, ...(soldier && profession === soldier[0] ? { rank: soldier[1] } : {}) })
@@ -166,12 +178,19 @@ export function worldFromOriginal(rules: RulesProfile, input: OriginalMapInput):
   const piles: ScenarioPile[] = []
   for (const stack of input.stacks) {
     const ref = stack.referenceName ?? ''
-    const good = GOODS[ref] ?? (allowAll ? GOLD_GOODS[ref] : undefined)
+    const good = originalGood(ref, allowAll)
     if (!good || !rules.goods.includes(good)) { note(`pile ${stack.referenceName} not in the ${rules.id} profile`); continue }
-    piles.push({ good, x: stack.x, y: stack.y, amount: stack.amount })
+    // 255 specifically means unclaimed. Never turn the goods of a seat
+    // absent from the rules profile into freely available supplies.
+    const unclaimed = input.area.owner?.[stack.y * size + stack.x] === 255
+    piles.push({ good, x: stack.x, y: stack.y, amount: stack.amount, ...(unclaimed ? { unclaimed: true } : {}) })
   }
-  // Maps without placed buildings (multiplayer starts) leave the opening to the start-resource setting,
-  // which is an unverified engineering default here.
-  for (const p of players) if (!p.scenario!.buildings.length) { if (p.scenario!.settlers.length) note('settlers without buildings use the default start'); delete p.scenario }
+  // Keep the advance party even if a missing base needs the default castle.
+  for (const player of players) {
+    const scenario = player.scenario!
+    if (scenario.buildings.length) continue
+    if (scenario.settlers.length) player.arrivals = scenario.settlers
+    delete player.scenario
+  }
   return { map, players, piles, diagnostics }
 }

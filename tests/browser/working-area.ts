@@ -25,9 +25,18 @@ const mapMode = (instruction: string) => ({ action: 'evaluate', expression: `(()
 })()` })
 const steps = [
   { action: 'assert', selector: '.building-choice:disabled', absent: true, timeoutMs: 10000 },
+  { action: 'assert', selector: '[role=status]', text: 'Choose a building, then click open ground inside your border.' },
+  { action: 'click', selector: 'header button', text: 'Guide' },
+  { action: 'click', selector: '.preferences button', text: 'DE' },
+  { action: 'click', selector: '.guide-panel button', text: 'Zurück zur Siedlung' },
+  { action: 'assert', selector: '[role=status]', text: 'Wähle ein Gebäude und dann eine freie Fläche' },
+  { action: 'click', selector: 'header button', text: 'Hilfe' },
+  { action: 'click', selector: '.preferences button', text: 'EN' },
+  { action: 'click', selector: '.guide-panel button', text: 'Back to the settlement' },
   { action: 'click', selector: '.building-choice', text: "Woodcutter's hut" },
   mapMode("Press Enter to place Woodcutter's hut."),
   { action: 'press', key: 'Enter' },
+  mapMode('Press Enter to inspect.'),
   { action: 'assert', selector: '[role=status]', text: "Woodcutter's hut site placed." },
   { action: 'click', selector: '.map-button', text: '4x' },
   { action: 'assert', selector: '.inspector .worker-line', text: 'woodcutter #', timeoutMs: 30000 },
@@ -110,6 +119,45 @@ const steps = [
   mapMode('Press Enter to send soldiers. Escape cancels.'),
   { action: 'press', key: 'Escape' },
   mapMode('Press Enter to inspect.'),
+  { action: 'click', selector: 'header button', text: 'Guide' },
+  { action: 'click', selector: '.preferences button', text: 'FR' },
+  { action: 'click', selector: '.guide-panel button', text: 'Retour à la colonie' },
+  mapMode('Appuyez sur Entrée pour examiner la case.'),
+  { action: 'click', selector: '.main-menu button', text: 'Bâtiments' },
+  { action: 'click', selector: '.category-list button', text: 'Ressources' },
+  { action: 'click', selector: '.building-choice', text: 'Scierie' },
+  mapMode('Appuyez sur Entrée pour placer « Scierie ».'),
+  { action: 'evaluate', expression: `(() => {
+    const canvas = document.querySelector('.island-map');
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
+    return canvas.getAttribute('aria-label');
+  })()` },
+  { action: 'assert', selector: '[role=status]', text: 'Chantier ouvert · Scierie' },
+  mapMode('Appuyez sur Entrée pour placer « Scierie ».'),
+  // A failed placement on the occupied tile must leave the tool active.
+  { action: 'press', key: 'Enter' },
+  mapMode('Appuyez sur Entrée pour placer « Scierie ».'),
+  { action: 'evaluate', expression: `(async () => {
+    const canvas = document.querySelector('.island-map');
+    const rect = canvas.getBoundingClientRect();
+    const message = () => document.querySelector('[role=status]').textContent;
+    if (message().includes('Chantier ouvert')) throw new Error('Rebuilt over an occupied site');
+    for (const radius of [120, 180, 240, 300]) {
+      for (let i = 0; i < 12; i++) {
+        const angle = i * Math.PI / 6;
+        const clientX = rect.left + rect.width / 2 + radius * Math.cos(angle);
+        const clientY = rect.top + rect.height / 2 + radius * Math.sin(angle);
+        if (document.elementFromPoint(clientX, clientY) !== canvas) continue;
+        for (const type of ['pointerdown', 'pointerup'])
+          canvas.dispatchEvent(new PointerEvent(type, { clientX, clientY, pointerType: 'mouse', pointerId: 1, bubbles: true }));
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        if (message().includes('Chantier ouvert')) return { clientX, clientY };
+      }
+    }
+    throw new Error('Could not place a second sawmill by pointer: ' + message());
+  })()` },
+  { action: 'assert', selector: '[role=status]', text: 'Chantier ouvert · Scierie' },
+  mapMode('Appuyez sur Entrée pour examiner la case.'),
 ]
 const child = Bun.spawn([
   process.execPath, driver, 'scenario', url, ...await signInArgs(base), '--viewport', '1440x960', '--out', capture,
@@ -132,6 +180,6 @@ await writeFile(resolve(shots, 'working-area-media.json'), `${JSON.stringify({
   schemaVersion: 1,
   screenshot: { sha256: new Bun.CryptoHasher('sha256').update(bytes).digest('hex'), bytes: bytes.length, width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) },
   rasterPublication: 'withheld-pending-redistribution-evidence',
-  inputDelivery: 'Native driver keys and clicks, with DOM buttons and keyboard events for bounded save/load acknowledgement and map reselection.',
+  inputDelivery: 'Native driver keys and clicks, with DOM events for save/load, map reselection, Shift+Enter and pointer placement on visible ground.',
 }, null, 2)}\n`)
 console.log('The browser working-area control passed.')

@@ -46,7 +46,9 @@ describe('scene projection for siege engines, ships, donkeys, and embarked settl
     expect(siegeItems.length).toBe(1)
     expect(siegeItems[0]!.entity).toBe(9001)
     expect(siegeItems[0]!.ammo).toBe(4)
-    expect(siegeItems[0]!.health).toBeCloseTo(0.8, 3)
+    const maximum = ROMAN_ENGINEERING.buildings.find(b => b.siege?.kind === 'catapult')!.siege!.health
+    expect(maximum).toBe(160)
+    expect(siegeItems[0]!.health).toBeCloseTo(80 / maximum, 3)
 
     expect(shipItems.length).toBe(1)
     expect(shipItems[0]!.entity).toBe(9002)

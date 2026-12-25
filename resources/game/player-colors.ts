@@ -81,7 +81,11 @@ export function playerSlotsForContent(content: { id: string, digest: string }, c
     if (entry.slots.length < count) throw new Error('Original map player-color mapping has too few players')
     return Object.freeze(entry.slots.slice(0, count))
   }
-  if (/^generated(?:-\d+)?$/.test(content.id) || /^rival-\d+-elimination-v1$/.test(content.id) || /^duel-\d+-v1$/.test(content.id)) return Object.freeze(DEFAULT_PLAYER_SLOTS.slice(0, count))
+  // Generated missions, editor scenarios and local uploads use the in-game seat order.
+  // Bundled originals still require the exact catalog mapping above.
+  const generatedMission = /^(?:campaign:[a-z0-9-]+|custom-scenario|high-meadow-v1)$/.test(content.id) && /^seed:\d+$/.test(content.digest)
+  const uploadedMap = /^user-map:[a-z0-9-]{1,48}$/.test(content.id) && /^[a-f0-9]{64}$/.test(content.digest)
+  if (generatedMission || uploadedMap || /^generated(?:-\d+)?$/.test(content.id) || /^rival-\d+-elimination-v1$/.test(content.id) || /^duel-\d+-v[12]$/.test(content.id)) return Object.freeze(DEFAULT_PLAYER_SLOTS.slice(0, count))
   throw new Error('Player colors for this saved content are unavailable. Update its content files.')
 }
 

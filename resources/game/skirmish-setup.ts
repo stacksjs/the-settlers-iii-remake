@@ -1,0 +1,33 @@
+import type { AIDifficulty } from './engine/ai-advanced'
+import type { Race } from './engine/faction-names'
+import type { SkirmishPlayerConfig } from './skirmish-generator'
+
+// Human starts northwest. Computer starts run southeast, northeast, southwest,
+// so the fourth player shares the human's island on archipelago maps.
+const TEAMS = {
+  '1v1': [2],
+  '1v2': [2, 2],
+  '2v1': [2, 1],
+  '1v3': [2, 2, 2],
+  '2v2': [2, 2, 1],
+  'ffa3': [2, 3],
+  'ffa4': [2, 3, 4],
+}
+
+export type SkirmishTeams = keyof typeof TEAMS
+export interface ComputerChoice { civilization: Race, difficulty: AIDifficulty }
+
+export function skirmishSeats(mode: SkirmishTeams) {
+  return TEAMS[mode].map((team, index) => ({ team, index, name: team === 1 ? 'Ally' : `Rival ${index + 1}` }))
+}
+
+export function skirmishPlayers(mode: SkirmishTeams, civilization: Race, computers: ComputerChoice[]): SkirmishPlayerConfig[] {
+  return [
+    { name: 'You', civilization, controller: 'human', team: 1 },
+    ...skirmishSeats(mode).map(({ team, name, index }) => {
+      const choice = computers[index]
+      if (!choice) throw new RangeError(`Choose a civilization and difficulty for ${name}.`)
+      return { name, team, controller: 'computer' as const, ...choice }
+    }),
+  ]
+}

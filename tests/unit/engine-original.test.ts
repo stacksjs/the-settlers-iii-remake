@@ -136,8 +136,9 @@ describe('worlds from original maps', () => {
     // Land of a player the engine does not play stays neutral: nobody is invented to hold it.
     expect(world.map.owner[3 * size + 60]).toBe(0)
     const session = createSession({ rules, map: world.map, seed: 2, players: world.players, piles: world.piles })
-    // The far pile lies on Rome's stored land, well outside the tower's own reach, and is kept; the other two are on nobody's land.
-    expect(session.skipped).toEqual({ 'pile on unowned land': 2 })
+    // Only the unsupported seat's goods are skipped. The unclaimed stone is still physically present.
+    expect(session.skipped).toEqual({ 'pile on unowned land': 1 })
+    expect(session.state.ledger[0]!.created).toEqual({ stone: 2 })
     expect(session.state.ledger[1]!.created).toEqual({ plank: 5 })
     expect(session.state.map.owner[30 * size + 58]).toBe(1)
     expect(owned(session.state.map)).toBeGreaterThanOrEqual(24 * 60)
@@ -174,8 +175,8 @@ describe('worlds from original maps', () => {
       const roman = decoded.players.find(p => p.civilization === 0)!.index
       const stored = Array.from(decoded.area.owner).filter(o => o === roman).length
       expect(Array.from(session.state.map.owner).filter(o => o === 1).length).toBe(stored)
-      // Only piles the map itself leaves on nobody's or an unplayed player's land are skipped.
-      const offLand = decoded.stacks.filter(s => decoded.area.owner[s.y * n + s.x] !== roman && world.piles.some(p => p.x === s.x && p.y === s.y)).length
+      // Keep the neutral island supplies, but never grant the omitted player's stock.
+      const offLand = decoded.stacks.filter(s => ![roman, 255].includes(decoded.area.owner[s.y * n + s.x]!) && world.piles.some(p => p.x === s.x && p.y === s.y)).length
       expect(session.skipped['pile on unowned land'] ?? 0).toBe(offLand)
     }
   }, 120_000)

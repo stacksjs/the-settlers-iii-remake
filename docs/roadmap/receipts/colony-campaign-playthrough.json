@@ -1,0 +1,1175 @@
+{
+  "schemaVersion": 1,
+  "scope": "Generated missions through player orders in the shared simulation. Original content and physical input are unverified.",
+  "records": [
+    {
+      "slot": "tutorial",
+      "seed": 1001,
+      "objective": "Run your timber works until you hold 57 planks.",
+      "initial": "70dd9359",
+      "checkpointTick": 4,
+      "checkpointChecksum": "095efb51",
+      "tick": 1604,
+      "checksum": "6ca49f34",
+      "commands": 4,
+      "triggers": [
+        "wood-ready",
+        "tutorial-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "base-roman-01",
+      "seed": 2097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "ff6aacda",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "e1a5ff99",
+      "tick": 3106,
+      "checksum": "2ed59f08",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-02"
+    },
+    {
+      "slot": "base-roman-02",
+      "seed": 2194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "9a1c8959",
+      "checkpointTick": 1,
+      "checkpointChecksum": "3c6bd6bc",
+      "tick": 301,
+      "checksum": "b7d37bcf",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-03"
+    },
+    {
+      "slot": "base-roman-03",
+      "seed": 2291,
+      "objective": "Defeat all hostile forces in Base Roman 3.",
+      "initial": "1f854392",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "d6f02007",
+      "tick": 5711,
+      "checksum": "dee281f5",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-04"
+    },
+    {
+      "slot": "base-roman-04",
+      "seed": 2388,
+      "objective": "Defeat all hostile forces in Base Roman 4.",
+      "initial": "f75632be",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "a3896d58",
+      "tick": 6512,
+      "checksum": "b321ffa0",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-05"
+    },
+    {
+      "slot": "base-roman-05",
+      "seed": 2485,
+      "objective": "Defeat all hostile forces in Base Roman 5.",
+      "initial": "84bc113a",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "f657a798",
+      "tick": 8065,
+      "checksum": "65dd0eb9",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-06"
+    },
+    {
+      "slot": "base-roman-06",
+      "seed": 2582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "e01cde87",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "78291ecb",
+      "tick": 42001,
+      "checksum": "df5fa9bd",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-07"
+    },
+    {
+      "slot": "base-roman-07",
+      "seed": 2679,
+      "objective": "Defeat all hostile forces in Base Roman 7.",
+      "initial": "8549f337",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "cb067166",
+      "tick": 6512,
+      "checksum": "72593bdf",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-roman-08"
+    },
+    {
+      "slot": "base-roman-08",
+      "seed": 2776,
+      "objective": "Defeat all hostile forces in Base Roman 8.",
+      "initial": "f1f14e4a",
+      "checkpointTick": 7612,
+      "checkpointChecksum": "0b594226",
+      "tick": 9015,
+      "checksum": "b60e0d54",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "base-egyptian-01",
+      "seed": 3097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "9bf9b143",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "d64bec5e",
+      "tick": 3106,
+      "checksum": "b5df7a90",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-02"
+    },
+    {
+      "slot": "base-egyptian-02",
+      "seed": 3194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "c29fea08",
+      "checkpointTick": 1,
+      "checkpointChecksum": "ccb0339d",
+      "tick": 301,
+      "checksum": "f524194a",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-03"
+    },
+    {
+      "slot": "base-egyptian-03",
+      "seed": 3291,
+      "objective": "Defeat all hostile forces in Base Egyptian 3.",
+      "initial": "bc9bf214",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "055a84b0",
+      "tick": 5711,
+      "checksum": "b00a27c7",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-04"
+    },
+    {
+      "slot": "base-egyptian-04",
+      "seed": 3388,
+      "objective": "Defeat all hostile forces in Base Egyptian 4.",
+      "initial": "ac5b1a9e",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "4c156b3f",
+      "tick": 6512,
+      "checksum": "ccd3062a",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-05"
+    },
+    {
+      "slot": "base-egyptian-05",
+      "seed": 3485,
+      "objective": "Defeat all hostile forces in Base Egyptian 5.",
+      "initial": "7340a292",
+      "checkpointTick": 8066,
+      "checkpointChecksum": "92aa3eaa",
+      "tick": 8366,
+      "checksum": "f93a663a",
+      "commands": 16,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-06"
+    },
+    {
+      "slot": "base-egyptian-06",
+      "seed": 3582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "b7396687",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "b1832d87",
+      "tick": 42001,
+      "checksum": "2b6c00c8",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-07"
+    },
+    {
+      "slot": "base-egyptian-07",
+      "seed": 3679,
+      "objective": "Defeat all hostile forces in Base Egyptian 7.",
+      "initial": "44c8c1c5",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "1621ad98",
+      "tick": 7113,
+      "checksum": "488dca82",
+      "commands": 13,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-egyptian-08"
+    },
+    {
+      "slot": "base-egyptian-08",
+      "seed": 3776,
+      "objective": "Defeat all hostile forces in Base Egyptian 8.",
+      "initial": "24b787e1",
+      "checkpointTick": 7610,
+      "checkpointChecksum": "79c8de5d",
+      "tick": 9164,
+      "checksum": "22daf089",
+      "commands": 14,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "base-asian-01",
+      "seed": 4097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "d7fe9b47",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "ba4b337a",
+      "tick": 3106,
+      "checksum": "9746fe4e",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-02"
+    },
+    {
+      "slot": "base-asian-02",
+      "seed": 4194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "6776771e",
+      "checkpointTick": 1,
+      "checkpointChecksum": "2f4a8acb",
+      "tick": 301,
+      "checksum": "56ee009a",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-03"
+    },
+    {
+      "slot": "base-asian-03",
+      "seed": 4291,
+      "objective": "Defeat all hostile forces in Base Asian 3.",
+      "initial": "4bec47a8",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "eadb1c66",
+      "tick": 5711,
+      "checksum": "7ef57a6f",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-04"
+    },
+    {
+      "slot": "base-asian-04",
+      "seed": 4388,
+      "objective": "Defeat all hostile forces in Base Asian 4.",
+      "initial": "7c9ce2b9",
+      "checkpointTick": 5862,
+      "checkpointChecksum": "53579a0d",
+      "tick": 7664,
+      "checksum": "0b26b918",
+      "commands": 14,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-05"
+    },
+    {
+      "slot": "base-asian-05",
+      "seed": 4485,
+      "objective": "Defeat all hostile forces in Base Asian 5.",
+      "initial": "ed00652e",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "f370c0ce",
+      "tick": 8065,
+      "checksum": "104c9f56",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-06"
+    },
+    {
+      "slot": "base-asian-06",
+      "seed": 4582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "80542941",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "7192243c",
+      "tick": 42001,
+      "checksum": "438373bc",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-07"
+    },
+    {
+      "slot": "base-asian-07",
+      "seed": 4679,
+      "objective": "Defeat all hostile forces in Base Asian 7.",
+      "initial": "aa1bacc0",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "6e021698",
+      "tick": 6512,
+      "checksum": "0e4610dd",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "base-asian-08"
+    },
+    {
+      "slot": "base-asian-08",
+      "seed": 4776,
+      "objective": "Defeat all hostile forces in Base Asian 8.",
+      "initial": "f73ba075",
+      "checkpointTick": 7611,
+      "checkpointChecksum": "1c93c928",
+      "tick": 9467,
+      "checksum": "93f94ace",
+      "commands": 17,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "mission-roman-01",
+      "seed": 5097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "f1b1a609",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "b1aa8407",
+      "tick": 3106,
+      "checksum": "2ac506ee",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-02"
+    },
+    {
+      "slot": "mission-roman-02",
+      "seed": 5194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "c5f09cd2",
+      "checkpointTick": 1,
+      "checkpointChecksum": "e1d34e6f",
+      "tick": 301,
+      "checksum": "f37c19d5",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-03"
+    },
+    {
+      "slot": "mission-roman-03",
+      "seed": 5291,
+      "objective": "Defeat all hostile forces in Mission CD Roman 3.",
+      "initial": "c906e900",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "684a3d92",
+      "tick": 5711,
+      "checksum": "c75a587e",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-04"
+    },
+    {
+      "slot": "mission-roman-04",
+      "seed": 5388,
+      "objective": "Defeat all hostile forces in Mission CD Roman 4.",
+      "initial": "d6971be3",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "aa1b2af7",
+      "tick": 6512,
+      "checksum": "8bf002f6",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-05"
+    },
+    {
+      "slot": "mission-roman-05",
+      "seed": 5485,
+      "objective": "Defeat all hostile forces in Mission CD Roman 5.",
+      "initial": "3f533e27",
+      "checkpointTick": 8066,
+      "checkpointChecksum": "9980e6eb",
+      "tick": 8366,
+      "checksum": "d1bdf8e1",
+      "commands": 16,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-06"
+    },
+    {
+      "slot": "mission-roman-06",
+      "seed": 5582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "20252a40",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "9b262559",
+      "tick": 42001,
+      "checksum": "d238823a",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-07"
+    },
+    {
+      "slot": "mission-roman-07",
+      "seed": 5679,
+      "objective": "Defeat all hostile forces in Mission CD Roman 7.",
+      "initial": "8c0e623b",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "7a8628d5",
+      "tick": 6512,
+      "checksum": "ae34c678",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-roman-08"
+    },
+    {
+      "slot": "mission-roman-08",
+      "seed": 5776,
+      "objective": "Defeat all hostile forces in Mission CD Roman 8.",
+      "initial": "bbe5478c",
+      "checkpointTick": 7612,
+      "checkpointChecksum": "e9f4c8ce",
+      "tick": 9015,
+      "checksum": "0ab1b0d5",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "mission-egyptian-01",
+      "seed": 6097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "749253cc",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "8c075f07",
+      "tick": 3106,
+      "checksum": "032af414",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-02"
+    },
+    {
+      "slot": "mission-egyptian-02",
+      "seed": 6194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "c8de5a4e",
+      "checkpointTick": 1,
+      "checkpointChecksum": "53dec353",
+      "tick": 301,
+      "checksum": "6a7661c6",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-03"
+    },
+    {
+      "slot": "mission-egyptian-03",
+      "seed": 6291,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 3.",
+      "initial": "f1a1e1f4",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "c6646edd",
+      "tick": 5711,
+      "checksum": "cfb663ea",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-04"
+    },
+    {
+      "slot": "mission-egyptian-04",
+      "seed": 6388,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 4.",
+      "initial": "ccb2ef52",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "dbdcec23",
+      "tick": 6512,
+      "checksum": "a1a8c0af",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-05"
+    },
+    {
+      "slot": "mission-egyptian-05",
+      "seed": 6485,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 5.",
+      "initial": "cc6b7e8d",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "b46788fc",
+      "tick": 8968,
+      "checksum": "68a0cbe4",
+      "commands": 18,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-06"
+    },
+    {
+      "slot": "mission-egyptian-06",
+      "seed": 6582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "6691d3a1",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "3645361d",
+      "tick": 42001,
+      "checksum": "541ad61b",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-07"
+    },
+    {
+      "slot": "mission-egyptian-07",
+      "seed": 6679,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 7.",
+      "initial": "efd67702",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "d28bd271",
+      "tick": 6512,
+      "checksum": "9b9f8172",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-egyptian-08"
+    },
+    {
+      "slot": "mission-egyptian-08",
+      "seed": 6776,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 8.",
+      "initial": "2d4eb993",
+      "checkpointTick": 7610,
+      "checkpointChecksum": "bedc9638",
+      "tick": 9164,
+      "checksum": "866fff97",
+      "commands": 14,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "mission-asian-01",
+      "seed": 7097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "65aefa96",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "d5ed2947",
+      "tick": 3106,
+      "checksum": "d5b948e6",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-02"
+    },
+    {
+      "slot": "mission-asian-02",
+      "seed": 7194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "de2340c6",
+      "checkpointTick": 1,
+      "checkpointChecksum": "ed778533",
+      "tick": 301,
+      "checksum": "6766b306",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-03"
+    },
+    {
+      "slot": "mission-asian-03",
+      "seed": 7291,
+      "objective": "Defeat all hostile forces in Mission CD Asian 3.",
+      "initial": "36352fff",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "8f122abe",
+      "tick": 5711,
+      "checksum": "89872743",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-04"
+    },
+    {
+      "slot": "mission-asian-04",
+      "seed": 7388,
+      "objective": "Defeat all hostile forces in Mission CD Asian 4.",
+      "initial": "83c432a3",
+      "checkpointTick": 5862,
+      "checkpointChecksum": "e494b36a",
+      "tick": 8265,
+      "checksum": "b4881fba",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-05"
+    },
+    {
+      "slot": "mission-asian-05",
+      "seed": 7485,
+      "objective": "Defeat all hostile forces in Mission CD Asian 5.",
+      "initial": "00e0152b",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "7c8ca503",
+      "tick": 8967,
+      "checksum": "9ddb45dd",
+      "commands": 17,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-06"
+    },
+    {
+      "slot": "mission-asian-06",
+      "seed": 7582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "e9decfc8",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "7270d324",
+      "tick": 42001,
+      "checksum": "ba566283",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-07"
+    },
+    {
+      "slot": "mission-asian-07",
+      "seed": 7679,
+      "objective": "Defeat all hostile forces in Mission CD Asian 7.",
+      "initial": "1b0293b3",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "e537466b",
+      "tick": 6512,
+      "checksum": "10608d83",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "mission-asian-08"
+    },
+    {
+      "slot": "mission-asian-08",
+      "seed": 7776,
+      "objective": "Defeat all hostile forces in Mission CD Asian 8.",
+      "initial": "8671bc96",
+      "checkpointTick": 7611,
+      "checkpointChecksum": "af19bbcb",
+      "tick": 9015,
+      "checksum": "823fe75e",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "amazons-01",
+      "seed": 8097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "c8d812ac",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "b90e5664",
+      "tick": 3106,
+      "checksum": "fe1fac44",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-02"
+    },
+    {
+      "slot": "amazons-02",
+      "seed": 8194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "a7d806d1",
+      "checkpointTick": 1,
+      "checkpointChecksum": "623ba74c",
+      "tick": 301,
+      "checksum": "d8d5345f",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-03"
+    },
+    {
+      "slot": "amazons-03",
+      "seed": 8291,
+      "objective": "Defeat all hostile forces in Amazons Path 3.",
+      "initial": "aa151289",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "d8a788de",
+      "tick": 5711,
+      "checksum": "35d8d95d",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-04"
+    },
+    {
+      "slot": "amazons-04",
+      "seed": 8388,
+      "objective": "Defeat all hostile forces in Amazons Path 4.",
+      "initial": "658b3d95",
+      "checkpointTick": 8717,
+      "checkpointChecksum": "bbb4230a",
+      "tick": 9868,
+      "checksum": "5b8a9c6d",
+      "commands": 18,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-05"
+    },
+    {
+      "slot": "amazons-05",
+      "seed": 8485,
+      "objective": "Defeat all hostile forces in Amazons Path 5.",
+      "initial": "ad0f867d",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "69ff636d",
+      "tick": 8215,
+      "checksum": "f3a23c11",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-06"
+    },
+    {
+      "slot": "amazons-06",
+      "seed": 8582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "ea51f429",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "271adedb",
+      "tick": 42001,
+      "checksum": "b4bdd8a8",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-07"
+    },
+    {
+      "slot": "amazons-07",
+      "seed": 8679,
+      "objective": "Defeat all hostile forces in Amazons Path 7.",
+      "initial": "cab8fc37",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "a065b8d6",
+      "tick": 6512,
+      "checksum": "44f6b186",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-08"
+    },
+    {
+      "slot": "amazons-08",
+      "seed": 8776,
+      "objective": "Defeat all hostile forces in Amazons Path 8.",
+      "initial": "17da6fbc",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "e7cf5928",
+      "tick": 7012,
+      "checksum": "160d1857",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-09"
+    },
+    {
+      "slot": "amazons-09",
+      "seed": 8873,
+      "objective": "Expand and hold at least 2702 tiles of territory.",
+      "initial": "09e7c116",
+      "checkpointTick": 1,
+      "checkpointChecksum": "edb91dc3",
+      "tick": 401,
+      "checksum": "4e2e4ea2",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-10"
+    },
+    {
+      "slot": "amazons-10",
+      "seed": 8970,
+      "objective": "Defeat all hostile forces in Amazons Path 10.",
+      "initial": "23fe2c5f",
+      "checkpointTick": 8066,
+      "checkpointChecksum": "1a02810c",
+      "tick": 8366,
+      "checksum": "1a42e816",
+      "commands": 16,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-11"
+    },
+    {
+      "slot": "amazons-11",
+      "seed": 9067,
+      "objective": "Defeat all hostile forces in Amazons Path 11.",
+      "initial": "8f628603",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "a016f574",
+      "tick": 6512,
+      "checksum": "e989955b",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "amazons-12"
+    },
+    {
+      "slot": "amazons-12",
+      "seed": 9164,
+      "objective": "Defeat all hostile forces in Amazons Path 12.",
+      "initial": "c71bfcdf",
+      "checkpointTick": 10069,
+      "checkpointChecksum": "2996c70a",
+      "tick": 12323,
+      "checksum": "82d920ed",
+      "commands": 23,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    },
+    {
+      "slot": "three-gods-01",
+      "seed": 9097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "78a5b3b9",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "a07fc146",
+      "tick": 3106,
+      "checksum": "4e1562d0",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-02"
+    },
+    {
+      "slot": "three-gods-02",
+      "seed": 9194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "a1850b29",
+      "checkpointTick": 1,
+      "checkpointChecksum": "593e4224",
+      "tick": 301,
+      "checksum": "1922bdef",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-03"
+    },
+    {
+      "slot": "three-gods-03",
+      "seed": 9291,
+      "objective": "Defeat all hostile forces in Three Gods Path 3.",
+      "initial": "399e34ef",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "df2b3114",
+      "tick": 5711,
+      "checksum": "f771606a",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-04"
+    },
+    {
+      "slot": "three-gods-04",
+      "seed": 9388,
+      "objective": "Defeat all hostile forces in Three Gods Path 4.",
+      "initial": "766baef4",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "e5f175be",
+      "tick": 6512,
+      "checksum": "baba0a66",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-05"
+    },
+    {
+      "slot": "three-gods-05",
+      "seed": 9485,
+      "objective": "Defeat all hostile forces in Three Gods Path 5.",
+      "initial": "811087de",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "ed9df292",
+      "tick": 8215,
+      "checksum": "d318dd90",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-06"
+    },
+    {
+      "slot": "three-gods-06",
+      "seed": 9582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "6d9491ff",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "74d5ade2",
+      "tick": 42001,
+      "checksum": "6ef4f22d",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-07"
+    },
+    {
+      "slot": "three-gods-07",
+      "seed": 9679,
+      "objective": "Defeat all hostile forces in Three Gods Path 7.",
+      "initial": "619bb227",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "5b2cd914",
+      "tick": 6512,
+      "checksum": "9a16cad4",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-08"
+    },
+    {
+      "slot": "three-gods-08",
+      "seed": 9776,
+      "objective": "Defeat all hostile forces in Three Gods Path 8.",
+      "initial": "eda418f3",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "0fc203c6",
+      "tick": 7162,
+      "checksum": "79eb9c89",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-09"
+    },
+    {
+      "slot": "three-gods-09",
+      "seed": 9873,
+      "objective": "Expand and hold at least 2702 tiles of territory.",
+      "initial": "9b02fa82",
+      "checkpointTick": 1,
+      "checkpointChecksum": "67a0c597",
+      "tick": 401,
+      "checksum": "f05d9df3",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-10"
+    },
+    {
+      "slot": "three-gods-10",
+      "seed": 9970,
+      "objective": "Defeat all hostile forces in Three Gods Path 10.",
+      "initial": "21b443d5",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "6c024f91",
+      "tick": 8215,
+      "checksum": "4b6c70fc",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-11"
+    },
+    {
+      "slot": "three-gods-11",
+      "seed": 10067,
+      "objective": "Defeat all hostile forces in Three Gods Path 11.",
+      "initial": "99ccddf6",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "8877a08a",
+      "tick": 6512,
+      "checksum": "2a39f7e7",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": "three-gods-12"
+    },
+    {
+      "slot": "three-gods-12",
+      "seed": 10164,
+      "objective": "Defeat all hostile forces in Three Gods Path 12.",
+      "initial": "f185af92",
+      "checkpointTick": 10069,
+      "checkpointChecksum": "f36a0f58",
+      "tick": 10669,
+      "checksum": "5cabaea8",
+      "commands": 19,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "outcome": "won",
+      "next": null
+    }
+  ]
+}

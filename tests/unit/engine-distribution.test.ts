@@ -4,8 +4,8 @@ import { checksum, createSession, restore, save } from '../../resources/game/eng
 import { anchors, landscape, order, rules, run } from '../fixtures/engine'
 
 /** A castle with a tool smith and a weapon smith that both want coal, and eight coal to share. */
-function smiths(): Session {
-  const settlers = Array.from({ length: 12 }, (_, i) => ({ profession: 'carrier', x: 36 + (i % 6), y: 48 + Math.floor(i / 6) }))
+function smiths(carriers = 12): Session {
+  const settlers = Array.from({ length: carriers }, (_, i) => ({ profession: 'carrier', x: 36 + (i % 6), y: 48 + Math.floor(i / 6) }))
   return createSession({
     rules, map: landscape(), seed: 2,
     players: [{ name: 'Rome', civilization: 'roman', start: anchors.castle, scenario: { buildings: [{ type: 'castle', x: 40, y: 40 }, { type: 'toolsmith', x: 31, y: 44 }, { type: 'weaponsmith', x: 50, y: 46 }], settlers } }],
@@ -34,6 +34,20 @@ describe('distribution of goods', () => {
     expect(coalAt(weighted, 'toolsmith')).toBe(6)
     expect(coalAt(weighted, 'weaponsmith')).toBe(2)
     expect(weighted.state.players[0]!.delivered!.coal).toEqual({ toolsmith: 6, weaponsmith: 2 })
+  })
+
+  test('editing a share starts a fresh split for unassigned loads only', () => {
+    const s = smiths(4)
+    run(s, 2)
+    expect([coalAt(s, 'toolsmith'), coalAt(s, 'weaponsmith')]).toEqual([2, 2])
+    order(s, 'settings', { settings: { distribution: { coal: { toolsmith: 1 } } } })
+    expect(s.state.players[0]!.delivered!.coal).toEqual({ toolsmith: 2, weaponsmith: 2 })
+    order(s, 'settings', { settings: { distribution: { coal: { toolsmith: 3 } } } })
+    const copy = restore(JSON.parse(JSON.stringify(save(s))), rules)
+    run(s, 400)
+    run(copy, 400)
+    expect([coalAt(s, 'toolsmith'), coalAt(s, 'weaponsmith')]).toEqual([5, 3])
+    expect(checksum(copy.state)).toBe(checksum(s.state))
   })
 
   test('shares are validated and saved', () => {

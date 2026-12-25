@@ -51,6 +51,7 @@
     "types:fix": "./buddy types:fix",
     "test": "./buddy test",
     "test:browser": "bun tests/browser/campaign.ts",
+    "test:campaigns": "bun scripts/campaign-playthrough.ts",
     "test:ui": "./buddy test:ui",
     "test:coverage": "./buddy test:coverage",
     "test:types": "./buddy test:types",

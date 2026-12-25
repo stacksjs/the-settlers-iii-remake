@@ -89,11 +89,12 @@ async function retain(path: string | undefined, receipt: AcquisitionReceipt): Pr
  * With `receiptPath`, an acquisition in which any attempt failed writes an
  * `AcquisitionReceipt` there; a clean or cached one writes nothing.
  */
-export async function verifiedDownload(path: string, url: string, expectedSha256: string, options: { idleTimeoutMs?: number, receiptPath?: string } = {}): Promise<void> {
+export async function verifiedDownload(path: string, url: string, expectedSha256: string, options: { idleTimeoutMs?: number, receiptPath?: string, offline?: boolean } = {}): Promise<void> {
   const idleTimeoutMs = options.idleTimeoutMs ?? 30000
   if (!Number.isInteger(idleTimeoutMs) || idleTimeoutMs < 1 || idleTimeoutMs > 30000) throw new RangeError('Download inactivity timeout must be an integer from 1 to 30000 milliseconds')
   const file = Bun.file(path)
   const cached = await file.exists()
+  if (!cached && options.offline) throw new Error('Offline import requires the cached demo archive in storage/reference.')
   const receipt: AcquisitionReceipt = { schema: 1, outcome: 'failed', policy: { totalDeadlineMs, idleTimeoutMs, maxAttempts, backoffMs: [1000, 2000] }, expectedSha256, attempts: [] }
   let bytes: ArrayBuffer, completed: HttpTransferObservation | undefined, ordinal = 0
   if (cached) bytes = await file.arrayBuffer()

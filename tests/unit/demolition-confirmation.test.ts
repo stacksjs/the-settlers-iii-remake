@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
+import { Room } from '../../app/Multiplayer/Room'
+import { SeatReader } from '../../resources/game/seat-frame'
+import { createCampaignSession } from '../../resources/game/campaigns'
 import { prepareDemolition } from '../../resources/game/demolition'
 import type { Session } from '../../resources/game/engine'
 import { audit, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
-import { anchors, conserved, order, place, session, until } from '../fixtures/engine'
+import { anchors, conserved, order, place, session, site, until } from '../fixtures/engine'
 
 test('a completed workplace remains intact until its one-use confirmation is accepted', () => {
   const s = session({ goods: { plank: 30, stone: 30 } })
@@ -84,4 +87,58 @@ test('a tower captured while confirmation is open cannot be demolished by its fo
   expect(s.checksum()).toBe(before)
   expect(s.state.buildings.has(tower.id)).toBe(true)
   expect(audit(s.context)).toEqual([])
+})
+
+test('a confirmation survives verified server updates for the same building and seat', () => {
+  const room = new Room('DEMOLISH', { id: 11, name: 'Host' }, 11)
+  room.join({ id: 22, name: 'Guest' })
+  room.start(11)
+  const reader = new SeatReader(1)
+  let frame = reader.open(room.snapshotFor(11).envelope)
+  const castle = [...frame.state.buildings.values()].find(b => b.owner === 1 && b.type === 'castle')!
+  room.submit(11, 'build', { building: 'woodcutter', ...site(frame, 'woodcutter', castle) })
+  const tick = () => {
+    room.step()
+    frame.dispose()
+    frame = reader.open(room.turnFor(11))
+  }
+  tick()
+  const hut = [...frame.state.buildings.values()].find(b => b.type === 'woodcutter')!
+  const target = prepareDemolition(() => frame, 1, hut.id, building => {
+    room.submit(11, 'demolish', { building })
+    return null
+  }, 'live-seat')!
+  tick()
+  tick()
+  expect(target.confirm()).toBeNull()
+  tick()
+  expect(frame.state.buildings.has(hut.id)).toBe(false)
+  expect(frame.state.buildings.has(castle.id)).toBe(true)
+  expect(target.confirm()).toContain('already been answered')
+  frame.dispose()
+})
+
+test('losing the castle requires a fresh warning before tearing down the last completed tower', () => {
+  const { session: s } = createCampaignSession('base-roman-03')
+  const castle = [...s.state.buildings.values()].find(b => b.owner === 1 && b.type === 'castle')!
+  const tower = place(s, 'small-tower', castle)
+  until(s, () => s.state.buildings.get(tower)!.phase === 'active', 3000)
+  const siteId = place(s, 'large-tower', castle)
+  const ask = () => prepareDemolition(() => s, 1, tower, building => {
+    order(s, 'demolish', { building })
+    return null
+  })!
+  const initial = ask()
+  expect(initial.lastFort).toBe(false)
+  order(s, 'demolish', { building: castle.id })
+  expect(initial.confirm()).toContain('last completed fort')
+  expect(s.state.buildings.has(tower)).toBe(true)
+  expect(prepareDemolition(() => s, 1, siteId, () => null)?.lastFort).toBe(false)
+  const final = ask()
+  expect(final.lastFort).toBe(true)
+  expect(final.confirm()).toBeNull()
+  until(s, () => s.view(1).mission?.outcome === 'lost', 40)
+  expect(s.view(1).mission?.objectives[0]?.status).toBe('failed')
+  expect(audit(s.context)).toEqual([])
+  s.dispose()
 })

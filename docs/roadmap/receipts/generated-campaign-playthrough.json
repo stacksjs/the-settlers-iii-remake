@@ -1,0 +1,2635 @@
+{
+  "schemaVersion": 3,
+  "scope": "Generated missions in the shared simulation. Victory uses player orders. Defeat removes the starting castle through a simulation command. Original content and physical input are unverified.",
+  "records": [
+    {
+      "slot": "tutorial",
+      "seed": 1001,
+      "objective": "Run your timber works until you hold 57 planks.",
+      "initial": "70dd9359",
+      "checkpointTick": 4,
+      "checkpointChecksum": "095efb51",
+      "tick": 1604,
+      "checksum": "6ca49f34",
+      "commands": 4,
+      "triggers": [
+        "wood-ready",
+        "tutorial-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "921ffe82",
+        "tick": 21,
+        "checksum": "8ca88228",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-01",
+      "seed": 2097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "ff6aacda",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "e1a5ff99",
+      "tick": 3106,
+      "checksum": "2ed59f08",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-roman-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "afd0f264",
+        "tick": 21,
+        "checksum": "5a92b9fd",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-02",
+      "seed": 2194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "9a1c8959",
+      "checkpointTick": 1,
+      "checkpointChecksum": "3c6bd6bc",
+      "tick": 301,
+      "checksum": "b7d37bcf",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-roman-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a7939bc2",
+        "tick": 21,
+        "checksum": "4533d111",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-03",
+      "seed": 2291,
+      "objective": "Defeat all hostile forces in Base Roman 3.",
+      "initial": "1f854392",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "d6f02007",
+      "tick": 5711,
+      "checksum": "58634e73",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-roman-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "013707da",
+        "tick": 21,
+        "checksum": "05aeaebf",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-04",
+      "seed": 2388,
+      "objective": "Defeat all hostile forces in Base Roman 4.",
+      "initial": "f75632be",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "652e64c2",
+      "tick": 6512,
+      "checksum": "ef5e872a",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "roman-engineering",
+        "version": "0.39.0",
+        "digest": "e7d295ee4d3e2640ee532e2f1384058b31d065b725e7488c6a5ef8e070c17afc"
+      },
+      "outcome": "won",
+      "next": "base-roman-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "339a4389",
+        "tick": 21,
+        "checksum": "ec16bcec",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-05",
+      "seed": 2485,
+      "objective": "Defeat all hostile forces in Base Roman 5.",
+      "initial": "84bc113a",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "edd2e278",
+      "tick": 8065,
+      "checksum": "46072348",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-roman-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "3cbf276c",
+        "tick": 21,
+        "checksum": "fed3f765",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-06",
+      "seed": 2582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "e01cde87",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "39d98ab8",
+      "tick": 42001,
+      "checksum": "ec65f9d2",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-roman-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "c90b0d7c",
+        "tick": 21,
+        "checksum": "da0c9f81",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-07",
+      "seed": 2679,
+      "objective": "Defeat all hostile forces in Base Roman 7.",
+      "initial": "8549f337",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "8e0cdb1f",
+      "tick": 7113,
+      "checksum": "d90b7ead",
+      "commands": 13,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-roman-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "ce02673b",
+        "tick": 21,
+        "checksum": "83f81e83",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-roman-08",
+      "seed": 2776,
+      "objective": "Defeat all hostile forces in Base Roman 8.",
+      "initial": "f1f14e4a",
+      "checkpointTick": 7612,
+      "checkpointChecksum": "51a78903",
+      "tick": 9316,
+      "checksum": "b99a68ed",
+      "commands": 16,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "roman-engineering",
+        "version": "0.39.0",
+        "digest": "e7d295ee4d3e2640ee532e2f1384058b31d065b725e7488c6a5ef8e070c17afc"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "df9b03f2",
+        "tick": 21,
+        "checksum": "eb02e9c5",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-01",
+      "seed": 3097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "9bf9b143",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "d64bec5e",
+      "tick": 3106,
+      "checksum": "b5df7a90",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "98801b8d",
+        "tick": 21,
+        "checksum": "b9ffd17d",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-02",
+      "seed": 3194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "c29fea08",
+      "checkpointTick": 1,
+      "checkpointChecksum": "ccb0339d",
+      "tick": 301,
+      "checksum": "f524194a",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "5d66fe43",
+        "tick": 21,
+        "checksum": "0de83470",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-03",
+      "seed": 3291,
+      "objective": "Defeat all hostile forces in Base Egyptian 3.",
+      "initial": "bc9bf214",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "055a84b0",
+      "tick": 5711,
+      "checksum": "483c4ae8",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "b49a21a0",
+        "tick": 21,
+        "checksum": "91dcd68b",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-04",
+      "seed": 3388,
+      "objective": "Defeat all hostile forces in Base Egyptian 4.",
+      "initial": "ac5b1a9e",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "6a24cc15",
+      "tick": 6512,
+      "checksum": "b3cc6121",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "egyptian-engineering",
+        "version": "0.22.0",
+        "digest": "b1dc68d6aa1a2e84581a02188f4881d484e0e03e123c922ea9393e56a2cc7cb7"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "8d90b32f",
+        "tick": 21,
+        "checksum": "1f635d5a",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-05",
+      "seed": 3485,
+      "objective": "Defeat all hostile forces in Base Egyptian 5.",
+      "initial": "7340a292",
+      "checkpointTick": 8066,
+      "checkpointChecksum": "190e159a",
+      "tick": 8366,
+      "checksum": "c15ed888",
+      "commands": 16,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "c8abaa7d",
+        "tick": 21,
+        "checksum": "54ff4824",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-06",
+      "seed": 3582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "b7396687",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "f365ef60",
+      "tick": 42001,
+      "checksum": "113d6228",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "f7a99b44",
+        "tick": 21,
+        "checksum": "44ed2926",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-07",
+      "seed": 3679,
+      "objective": "Defeat all hostile forces in Base Egyptian 7.",
+      "initial": "44c8c1c5",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "2498cb8d",
+      "tick": 7113,
+      "checksum": "2920dcb6",
+      "commands": 13,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-egyptian-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a92ff1f1",
+        "tick": 21,
+        "checksum": "e5902b37",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-egyptian-08",
+      "seed": 3776,
+      "objective": "Defeat all hostile forces in Base Egyptian 8.",
+      "initial": "24b787e1",
+      "checkpointTick": 7610,
+      "checkpointChecksum": "3b3c6984",
+      "tick": 9164,
+      "checksum": "da4265c0",
+      "commands": 14,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "egyptian-engineering",
+        "version": "0.22.0",
+        "digest": "b1dc68d6aa1a2e84581a02188f4881d484e0e03e123c922ea9393e56a2cc7cb7"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "78c8352a",
+        "tick": 21,
+        "checksum": "3ffaf303",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-01",
+      "seed": 4097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "d7fe9b47",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "ba4b337a",
+      "tick": 3106,
+      "checksum": "9746fe4e",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-asian-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "ab6f2091",
+        "tick": 21,
+        "checksum": "4fc5e5e3",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-02",
+      "seed": 4194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "6776771e",
+      "checkpointTick": 1,
+      "checkpointChecksum": "2f4a8acb",
+      "tick": 301,
+      "checksum": "56ee009a",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-asian-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "819e329d",
+        "tick": 21,
+        "checksum": "9b63ade4",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-03",
+      "seed": 4291,
+      "objective": "Defeat all hostile forces in Base Asian 3.",
+      "initial": "4bec47a8",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "eadb1c66",
+      "tick": 5711,
+      "checksum": "4b102c91",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-asian-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "b72eab70",
+        "tick": 21,
+        "checksum": "13210462",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-04",
+      "seed": 4388,
+      "objective": "Defeat all hostile forces in Base Asian 4.",
+      "initial": "7c9ce2b9",
+      "checkpointTick": 5862,
+      "checkpointChecksum": "937fa1de",
+      "tick": 8265,
+      "checksum": "38f78c36",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "asian-engineering",
+        "version": "0.22.0",
+        "digest": "f26bea3730a8063a94b61ae235443ab522935f6397e75f775803b0d8cf41803a"
+      },
+      "outcome": "won",
+      "next": "base-asian-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "f7528a83",
+        "tick": 21,
+        "checksum": "9229052d",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-05",
+      "seed": 4485,
+      "objective": "Defeat all hostile forces in Base Asian 5.",
+      "initial": "ed00652e",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "374b0d28",
+      "tick": 8065,
+      "checksum": "f63bbfcd",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-asian-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "3215959b",
+        "tick": 21,
+        "checksum": "ce50e4de",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-06",
+      "seed": 4582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "80542941",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "117f026e",
+      "tick": 42001,
+      "checksum": "d9464077",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-asian-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "41b411ca",
+        "tick": 21,
+        "checksum": "2262b751",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-07",
+      "seed": 4679,
+      "objective": "Defeat all hostile forces in Base Asian 7.",
+      "initial": "aa1bacc0",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "528677c5",
+      "tick": 6512,
+      "checksum": "4f90d320",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "base-asian-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "10728214",
+        "tick": 21,
+        "checksum": "91eb5833",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "base-asian-08",
+      "seed": 4776,
+      "objective": "Defeat all hostile forces in Base Asian 8.",
+      "initial": "f73ba075",
+      "checkpointTick": 7611,
+      "checkpointChecksum": "c84951eb",
+      "tick": 9015,
+      "checksum": "c92e811b",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "asian-engineering",
+        "version": "0.22.0",
+        "digest": "f26bea3730a8063a94b61ae235443ab522935f6397e75f775803b0d8cf41803a"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "88c779e6",
+        "tick": 21,
+        "checksum": "10505d13",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-01",
+      "seed": 5097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "f1b1a609",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "b1aa8407",
+      "tick": 3106,
+      "checksum": "2ac506ee",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-roman-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a59ba627",
+        "tick": 21,
+        "checksum": "42ce3c1c",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-02",
+      "seed": 5194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "c5f09cd2",
+      "checkpointTick": 1,
+      "checkpointChecksum": "e1d34e6f",
+      "tick": 301,
+      "checksum": "f37c19d5",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-roman-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "f9f4a4b1",
+        "tick": 21,
+        "checksum": "dbb326a5",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-03",
+      "seed": 5291,
+      "objective": "Defeat all hostile forces in Mission CD Roman 3.",
+      "initial": "c906e900",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "684a3d92",
+      "tick": 5711,
+      "checksum": "0568827a",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-roman-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "62516658",
+        "tick": 21,
+        "checksum": "c8c746f1",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-04",
+      "seed": 5388,
+      "objective": "Defeat all hostile forces in Mission CD Roman 4.",
+      "initial": "d6971be3",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "5c86388d",
+      "tick": 6512,
+      "checksum": "06f18c67",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "roman-engineering",
+        "version": "0.39.0",
+        "digest": "e7d295ee4d3e2640ee532e2f1384058b31d065b725e7488c6a5ef8e070c17afc"
+      },
+      "outcome": "won",
+      "next": "mission-roman-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "fb99ad94",
+        "tick": 21,
+        "checksum": "bb307b35",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-05",
+      "seed": 5485,
+      "objective": "Defeat all hostile forces in Mission CD Roman 5.",
+      "initial": "3f533e27",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "000a7735",
+      "tick": 8065,
+      "checksum": "9535dd62",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-roman-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "9e827d2c",
+        "tick": 21,
+        "checksum": "b8f2a8ad",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-06",
+      "seed": 5582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "20252a40",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "97bde146",
+      "tick": 42001,
+      "checksum": "08fa2246",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-roman-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "aa2b9a03",
+        "tick": 21,
+        "checksum": "d89753b9",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-07",
+      "seed": 5679,
+      "objective": "Defeat all hostile forces in Mission CD Roman 7.",
+      "initial": "8c0e623b",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "bf35b64f",
+      "tick": 6512,
+      "checksum": "8d875823",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-roman-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "daa63d2f",
+        "tick": 21,
+        "checksum": "762bb180",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-roman-08",
+      "seed": 5776,
+      "objective": "Defeat all hostile forces in Mission CD Roman 8.",
+      "initial": "bbe5478c",
+      "checkpointTick": 7612,
+      "checkpointChecksum": "ca1a4169",
+      "tick": 9015,
+      "checksum": "13cb2e08",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "roman-engineering",
+        "version": "0.39.0",
+        "digest": "e7d295ee4d3e2640ee532e2f1384058b31d065b725e7488c6a5ef8e070c17afc"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "50c2f6f4",
+        "tick": 21,
+        "checksum": "4c4fa1a1",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-01",
+      "seed": 6097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "749253cc",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "8c075f07",
+      "tick": 3106,
+      "checksum": "032af414",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "70f62bb2",
+        "tick": 21,
+        "checksum": "e572e7d9",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-02",
+      "seed": 6194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "c8de5a4e",
+      "checkpointTick": 1,
+      "checkpointChecksum": "53dec353",
+      "tick": 301,
+      "checksum": "6a7661c6",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "c777de6d",
+        "tick": 21,
+        "checksum": "a671ccd7",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-03",
+      "seed": 6291,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 3.",
+      "initial": "f1a1e1f4",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "c6646edd",
+      "tick": 5711,
+      "checksum": "abb4616d",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "8697374c",
+        "tick": 21,
+        "checksum": "d38ec081",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-04",
+      "seed": 6388,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 4.",
+      "initial": "ccb2ef52",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "a5aa0d43",
+      "tick": 6512,
+      "checksum": "a809e88c",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "egyptian-engineering",
+        "version": "0.22.0",
+        "digest": "b1dc68d6aa1a2e84581a02188f4881d484e0e03e123c922ea9393e56a2cc7cb7"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "d902848b",
+        "tick": 21,
+        "checksum": "590b35b2",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-05",
+      "seed": 6485,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 5.",
+      "initial": "cc6b7e8d",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "5ef5d97d",
+      "tick": 9269,
+      "checksum": "888e9575",
+      "commands": 19,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "f4b3fd13",
+        "tick": 21,
+        "checksum": "fd9ee01a",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-06",
+      "seed": 6582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "6691d3a1",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "18fe98a1",
+      "tick": 42001,
+      "checksum": "9fc4dafd",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "4a271242",
+        "tick": 21,
+        "checksum": "bb2541d0",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-07",
+      "seed": 6679,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 7.",
+      "initial": "efd67702",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "248d336b",
+      "tick": 6512,
+      "checksum": "06c18c61",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-egyptian-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "4b184aae",
+        "tick": 21,
+        "checksum": "4f8b169c",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-egyptian-08",
+      "seed": 6776,
+      "objective": "Defeat all hostile forces in Mission CD Egyptian 8.",
+      "initial": "2d4eb993",
+      "checkpointTick": 7610,
+      "checkpointChecksum": "9a80478d",
+      "tick": 9164,
+      "checksum": "960faf74",
+      "commands": 14,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "egyptian-engineering",
+        "version": "0.22.0",
+        "digest": "b1dc68d6aa1a2e84581a02188f4881d484e0e03e123c922ea9393e56a2cc7cb7"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "b4910d60",
+        "tick": 21,
+        "checksum": "ddcb37af",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-01",
+      "seed": 7097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "65aefa96",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "d5ed2947",
+      "tick": 3106,
+      "checksum": "d5b948e6",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-asian-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a59815f0",
+        "tick": 21,
+        "checksum": "f86ea28f",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-02",
+      "seed": 7194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "de2340c6",
+      "checkpointTick": 1,
+      "checkpointChecksum": "ed778533",
+      "tick": 301,
+      "checksum": "6766b306",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-asian-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "dae37195",
+        "tick": 21,
+        "checksum": "6ccdb282",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-03",
+      "seed": 7291,
+      "objective": "Defeat all hostile forces in Mission CD Asian 3.",
+      "initial": "36352fff",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "8f122abe",
+      "tick": 5711,
+      "checksum": "42ef6590",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-asian-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "4633ff1f",
+        "tick": 21,
+        "checksum": "ce85dcc8",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-04",
+      "seed": 7388,
+      "objective": "Defeat all hostile forces in Mission CD Asian 4.",
+      "initial": "83c432a3",
+      "checkpointTick": 5862,
+      "checkpointChecksum": "0b941fd2",
+      "tick": 7063,
+      "checksum": "ce2826f0",
+      "commands": 13,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "asian-engineering",
+        "version": "0.22.0",
+        "digest": "f26bea3730a8063a94b61ae235443ab522935f6397e75f775803b0d8cf41803a"
+      },
+      "outcome": "won",
+      "next": "mission-asian-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "0a60a351",
+        "tick": 21,
+        "checksum": "3d7c1a5b",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-05",
+      "seed": 7485,
+      "objective": "Defeat all hostile forces in Mission CD Asian 5.",
+      "initial": "00e0152b",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "5774cca5",
+      "tick": 8968,
+      "checksum": "7abbbeb3",
+      "commands": 18,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-asian-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a49dd869",
+        "tick": 21,
+        "checksum": "e9ff5310",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-06",
+      "seed": 7582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "e9decfc8",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "554c94b1",
+      "tick": 42001,
+      "checksum": "cd16210a",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-asian-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "9bb99e9b",
+        "tick": 21,
+        "checksum": "2c89c2d1",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-07",
+      "seed": 7679,
+      "objective": "Defeat all hostile forces in Mission CD Asian 7.",
+      "initial": "1b0293b3",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "e8498030",
+      "tick": 6512,
+      "checksum": "32df0a01",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "mission-asian-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "c2fad5c7",
+        "tick": 21,
+        "checksum": "43de94bf",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "mission-asian-08",
+      "seed": 7776,
+      "objective": "Defeat all hostile forces in Mission CD Asian 8.",
+      "initial": "8671bc96",
+      "checkpointTick": 7611,
+      "checkpointChecksum": "d2bfbad9",
+      "tick": 9015,
+      "checksum": "6333133b",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "asian-engineering",
+        "version": "0.22.0",
+        "digest": "f26bea3730a8063a94b61ae235443ab522935f6397e75f775803b0d8cf41803a"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "9cac37bd",
+        "tick": 21,
+        "checksum": "5eec916b",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-01",
+      "seed": 8097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "c8d812ac",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "b90e5664",
+      "tick": 3106,
+      "checksum": "fe1fac44",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "69b27c62",
+        "tick": 21,
+        "checksum": "49d606bb",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-02",
+      "seed": 8194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "a7d806d1",
+      "checkpointTick": 1,
+      "checkpointChecksum": "623ba74c",
+      "tick": 301,
+      "checksum": "d8d5345f",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "93ac9a92",
+        "tick": 21,
+        "checksum": "3d1099d6",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-03",
+      "seed": 8291,
+      "objective": "Defeat all hostile forces in Amazons Path 3.",
+      "initial": "aa151289",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "d8a788de",
+      "tick": 5711,
+      "checksum": "f53320df",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "3e8bc7b5",
+        "tick": 21,
+        "checksum": "dc70c1a9",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-04",
+      "seed": 8388,
+      "objective": "Defeat all hostile forces in Amazons Path 4.",
+      "initial": "658b3d95",
+      "checkpointTick": 5862,
+      "checkpointChecksum": "a74e18df",
+      "tick": 7063,
+      "checksum": "00abaab2",
+      "commands": 13,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "amazon-engineering",
+        "version": "0.23.0",
+        "digest": "9b8e5f6c7d42059b2bb888363497157982a82e8274f8578d0c7f8988978c4ada"
+      },
+      "outcome": "won",
+      "next": "amazons-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "4bae00d7",
+        "tick": 21,
+        "checksum": "881c4107",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-05",
+      "seed": 8485,
+      "objective": "Defeat all hostile forces in Amazons Path 5.",
+      "initial": "ad0f867d",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "a7bc9064",
+      "tick": 8215,
+      "checksum": "755d3231",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "11f5462b",
+        "tick": 21,
+        "checksum": "8aa16b73",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-06",
+      "seed": 8582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "ea51f429",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "af2fda5c",
+      "tick": 42001,
+      "checksum": "124ad397",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "dde741f2",
+        "tick": 21,
+        "checksum": "9b3f7d55",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-07",
+      "seed": 8679,
+      "objective": "Defeat all hostile forces in Amazons Path 7.",
+      "initial": "cab8fc37",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "80934aec",
+      "tick": 6512,
+      "checksum": "01b5f815",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "82c85760",
+        "tick": 21,
+        "checksum": "6ea42a81",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-08",
+      "seed": 8776,
+      "objective": "Defeat all hostile forces in Amazons Path 8.",
+      "initial": "17da6fbc",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "906ff500",
+      "tick": 7012,
+      "checksum": "e06084ff",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "amazon-engineering",
+        "version": "0.23.0",
+        "digest": "9b8e5f6c7d42059b2bb888363497157982a82e8274f8578d0c7f8988978c4ada"
+      },
+      "outcome": "won",
+      "next": "amazons-09",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "8aa96661",
+        "tick": 21,
+        "checksum": "fbebd09e",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-09",
+      "seed": 8873,
+      "objective": "Expand and hold at least 2702 tiles of territory.",
+      "initial": "09e7c116",
+      "checkpointTick": 1,
+      "checkpointChecksum": "edb91dc3",
+      "tick": 401,
+      "checksum": "4e2e4ea2",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-10",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "6b0254cd",
+        "tick": 21,
+        "checksum": "e915addc",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-10",
+      "seed": 8970,
+      "objective": "Defeat all hostile forces in Amazons Path 10.",
+      "initial": "23fe2c5f",
+      "checkpointTick": 8066,
+      "checkpointChecksum": "768cfef4",
+      "tick": 8366,
+      "checksum": "2ccf0bf4",
+      "commands": 16,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-11",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "26d2b0f4",
+        "tick": 21,
+        "checksum": "099638f7",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-11",
+      "seed": 9067,
+      "objective": "Defeat all hostile forces in Amazons Path 11.",
+      "initial": "8f628603",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "4dabdf63",
+      "tick": 6512,
+      "checksum": "b8e4d92b",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "amazons-12",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "d258f61f",
+        "tick": 21,
+        "checksum": "b2800be4",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "amazons-12",
+      "seed": 9164,
+      "objective": "Defeat all hostile forces in Amazons Path 12.",
+      "initial": "c71bfcdf",
+      "checkpointTick": 10069,
+      "checkpointChecksum": "e30c0443",
+      "tick": 12474,
+      "checksum": "da7b6cb6",
+      "commands": 24,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "e23edeec",
+        "tick": 21,
+        "checksum": "3450d978",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-01",
+      "seed": 9097,
+      "objective": "Smelt and stockpile 10 gold bars while defending the realm.",
+      "initial": "78a5b3b9",
+      "checkpointTick": 2406,
+      "checkpointChecksum": "a07fc146",
+      "tick": 3106,
+      "checksum": "4e1562d0",
+      "commands": 6,
+      "triggers": [
+        "gold-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-02",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "e0b1bb0f",
+        "tick": 21,
+        "checksum": "9dbc8f7b",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-02",
+      "seed": 9194,
+      "objective": "Expand and hold at least 2481 tiles of territory.",
+      "initial": "a1850b29",
+      "checkpointTick": 1,
+      "checkpointChecksum": "593e4224",
+      "tick": 301,
+      "checksum": "1922bdef",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-03",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "c35e920a",
+        "tick": 21,
+        "checksum": "0f65da9b",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-03",
+      "seed": 9291,
+      "objective": "Defeat all hostile forces in Three Gods Path 3.",
+      "initial": "399e34ef",
+      "checkpointTick": 2857,
+      "checkpointChecksum": "df2b3114",
+      "tick": 5711,
+      "checksum": "013f4b6a",
+      "commands": 11,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-04",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "10d3ad77",
+        "tick": 21,
+        "checksum": "baea6113",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-04",
+      "seed": 9388,
+      "objective": "Defeat all hostile forces in Three Gods Path 4.",
+      "initial": "766baef4",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "0588f46c",
+      "tick": 6512,
+      "checksum": "af451ecd",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "roman-engineering",
+        "version": "0.39.0",
+        "digest": "e7d295ee4d3e2640ee532e2f1384058b31d065b725e7488c6a5ef8e070c17afc"
+      },
+      "outcome": "won",
+      "next": "three-gods-05",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "104ce5c3",
+        "tick": 21,
+        "checksum": "40156fd7",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-05",
+      "seed": 9485,
+      "objective": "Defeat all hostile forces in Three Gods Path 5.",
+      "initial": "811087de",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "5f52907d",
+      "tick": 8065,
+      "checksum": "6316664b",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-06",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "bdbdf730",
+        "tick": 21,
+        "checksum": "8da87858",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-06",
+      "seed": 9582,
+      "objective": "Hold your settlement for 35 minutes or defeat every invader.",
+      "initial": "6d9491ff",
+      "checkpointTick": 42000,
+      "checkpointChecksum": "377c392b",
+      "tick": 42001,
+      "checksum": "676623d3",
+      "commands": 7,
+      "triggers": [
+        "defense-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-07",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "78fa36cc",
+        "tick": 21,
+        "checksum": "5e3ee779",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-07",
+      "seed": 9679,
+      "objective": "Defeat all hostile forces in Three Gods Path 7.",
+      "initial": "619bb227",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "eafdc710",
+      "tick": 6512,
+      "checksum": "2bc41854",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-08",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a174eaf0",
+        "tick": 21,
+        "checksum": "9683de6e",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-08",
+      "seed": 9776,
+      "objective": "Defeat all hostile forces in Three Gods Path 8.",
+      "initial": "eda418f3",
+      "checkpointTick": 5609,
+      "checkpointChecksum": "bcf1cbfb",
+      "tick": 7162,
+      "checksum": "c433dacb",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "egyptian-engineering",
+        "version": "0.22.0",
+        "digest": "b1dc68d6aa1a2e84581a02188f4881d484e0e03e123c922ea9393e56a2cc7cb7"
+      },
+      "outcome": "won",
+      "next": "three-gods-09",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "4f42de92",
+        "tick": 21,
+        "checksum": "d8e49c23",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-09",
+      "seed": 9873,
+      "objective": "Expand and hold at least 2702 tiles of territory.",
+      "initial": "9b02fa82",
+      "checkpointTick": 1,
+      "checkpointChecksum": "67a0c597",
+      "tick": 401,
+      "checksum": "f05d9df3",
+      "commands": 1,
+      "triggers": [
+        "territory-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-10",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "1f7577c9",
+        "tick": 21,
+        "checksum": "4c79b7c5",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-10",
+      "seed": 9970,
+      "objective": "Defeat all hostile forces in Three Gods Path 10.",
+      "initial": "21b443d5",
+      "checkpointTick": 8065,
+      "checkpointChecksum": "41a4a9c6",
+      "tick": 8215,
+      "checksum": "26c22576",
+      "commands": 15,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-11",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "ebb6808c",
+        "tick": 21,
+        "checksum": "9971e041",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-11",
+      "seed": 10067,
+      "objective": "Defeat all hostile forces in Three Gods Path 11.",
+      "initial": "99ccddf6",
+      "checkpointTick": 5912,
+      "checkpointChecksum": "720d5759",
+      "tick": 6512,
+      "checksum": "81face34",
+      "commands": 12,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": "three-gods-12",
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "a67a285a",
+        "tick": 21,
+        "checksum": "e34f497b",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    },
+    {
+      "slot": "three-gods-12",
+      "seed": 10164,
+      "objective": "Defeat all hostile forces in Three Gods Path 12.",
+      "initial": "f185af92",
+      "checkpointTick": 10068,
+      "checkpointChecksum": "1a6b5f2c",
+      "tick": 10368,
+      "checksum": "ca73ecd5",
+      "commands": 18,
+      "triggers": [
+        "conquest-victory"
+      ],
+      "rules": {
+        "id": "gold-engineering",
+        "version": "0.18.0",
+        "digest": "ea90ad65745b02353fc3b6c880419f6ae4d4ada1d1238ae111b824b70e6dc105"
+      },
+      "outcome": "won",
+      "next": null,
+      "defeat": {
+        "command": {
+          "type": "demolish",
+          "building": 1,
+          "tick": 1
+        },
+        "checkpointTick": 2,
+        "checkpointChecksum": "483c6812",
+        "tick": 21,
+        "checksum": "9e176398",
+        "outcome": "lost",
+        "triggers": [
+          "human-defeated"
+        ]
+      }
+    }
+  ]
+}

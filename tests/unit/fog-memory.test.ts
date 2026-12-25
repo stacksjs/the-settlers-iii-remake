@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { checksum, createSession, describeMap, observe, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, save, validateRules, verify } from '../../resources/game/engine'
+import { watchMap } from '../../app/Multiplayer/Watch'
+import { decodeTerrain } from '../../resources/game/watch-frame'
 import { order, place, until } from '../fixtures/engine'
 import { scene } from '../../resources/game/scene'
 import { minimapPixels, minimapSize, toMinimap } from '../../resources/game/minimap'
@@ -31,6 +33,10 @@ test('a rival intervention cannot update the terrain known by an absent scout', 
     expect(rules.terrain[session.state.map.terrain[tile]!]!.id).toBe('grass')
     expect(observe(session, 1).terrain(tile)).toBe('desert')
     expect(pixels(session)).toEqual(rememberedOverview)
+    const spectator = decodeTerrain(watchMap(session, 1))
+    expect(spectator.visible[tile]).toBe(0)
+    expect(spectator.explored[tile]).toBe(1)
+    expect(rules.terrain[spectator.terrain[tile]!]!.id).toBe('desert')
     expect(session.checksum()).toBe(checksum(session.state))
     const tampered = save(session), layer = Buffer.from(tampered.state.players[0]!.memory!.terrain, 'base64')
     layer[tile] = rules.terrain.findIndex(terrain => terrain.id === 'grass')
@@ -93,12 +99,16 @@ test('hidden building poses survive a real enemy demolition without exposing liv
   const scout = [...session.state.settlers.values()].find(s => s.owner === 1)!, building = [...session.state.buildings.values()].find(b => b.type === 'woodcutter')!
   const pose = () => scene(session, { player: 1 }).find(item => item.kind === 'building' && item.entity === building.id)
   try {
+    const watched = () => watchMap(session, 1).items.find(item => item.owner === 2 && item.sprite === 'building:woodcutter')
     expect(pose()?.sprite).toBe('building:woodcutter')
     order(session, 'move-soldiers', { soldiers: [scout.id], x: 65, y: 50 })
     until(session, () => !session.view(1).buildings.some(b => b.id === building.id), 1000)
     const frozen = pose()
     expect(frozen).toBeDefined()
+    const lastSeen = watched()
+    expect(lastSeen).toBeDefined()
     order(session, 'demolish', { building: building.id }, 2)
+    expect(watched()).toEqual(lastSeen)
     expect(session.state.buildings.has(building.id)).toBe(false)
     expect(pose()).toEqual(frozen)
     const remembered = session.view(1).remembered!.buildings.find(b => b.id === building.id)!
@@ -109,6 +119,7 @@ test('hidden building poses survive a real enemy demolition without exposing liv
     order(session, 'move-soldiers', { soldiers: [scout.id], x: 40, y: 44 })
     until(session, () => !!session.state.players[0]!.visible[40 * 96 + 40], 1000)
     expect(pose()).toBeUndefined()
+    expect(watched()).toBeUndefined()
   }
   finally { session.dispose() }
 })

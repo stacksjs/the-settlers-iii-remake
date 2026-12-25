@@ -10,16 +10,31 @@ import { geologistImages } from '../resources/game/geologist-images'
 import { interfaceImages } from '../resources/game/interface-assets'
 import { surveySigns } from '../resources/game/survey-signs'
 import { contentPolicy } from '../docs/content/policy'
+import { atlasIndex } from './lib/atlas-index'
 import { inspectContentBundle } from './lib/content-provenance'
 
 const directory = resolve(import.meta.dir, '../public/assets/settlers-original')
 const manifest = await Bun.file(resolve(directory, 'manifest.json')).json() as { version: number, atlas: string, width: number, height: number, source: { sha256: string }, sprites: AtlasFrame[], playerSlots: unknown, missing?: unknown[] }
 if (!/^sprites\.[a-f0-9]{64}\.png$/.test(manifest.atlas)) throw new Error('Invalid immutable atlas path')
+if (await Bun.file(resolve(directory, 'atlas-index.json')).text() !== atlasIndex(manifest)) throw new Error('Runtime atlas index differs from the full manifest')
 const atlasBytes = Buffer.from(await Bun.file(resolve(directory, manifest.atlas)).arrayBuffer())
 if (manifest.atlas !== `sprites.${Bun.SHA256.hash(atlasBytes, 'hex')}.png`) throw new Error('Atlas bytes differ from their content address')
 const atlas = png.sync.read(atlasBytes)
 validatePlayerSlotCatalog(manifest.playerSlots)
 const frames = indexAtlasFrames(manifest.sprites, manifest.width, manifest.height)
+if (atlas.width > 4096 || atlas.height > 4096) throw new Error('Rebuild the original atlas with the current packer')
+// Compare each animation in source order, independent of its packed position.
+// The baseline was measured from the previous, unshared 1024 x 17160 sheet.
+const animation = manifest.sprites.map(frame => {
+  const hash = new Bun.CryptoHasher('sha256')
+  for (let row = 0; row < frame.height; row++) {
+    const start = ((frame.y + row) * atlas.width + frame.x) * 4
+    hash.update(atlas.data.subarray(start, start + frame.width * 4))
+  }
+  return [frame.key, frame.frame, frame.width, frame.height, frame.offsetX, frame.offsetY, hash.digest('hex')]
+})
+if (Bun.SHA256.hash(JSON.stringify(animation), 'hex') !== '5ea92c95bb2853c126110160afc467315f5ad500b5c8ae78cde3f2ef55ba83ad')
+  throw new Error('Converted frame pixels, anchors or animation order differ from the pinned demo')
 for (const mask of manifest.sprites.filter(frame => frame.key.startsWith('torso:'))) for (let y = 0; y < mask.height; y++) for (let x = 0; x < mask.width; x++) { const at = ((mask.y + y) * atlas.width + mask.x + x) * 4; if (atlas.data[at] !== atlas.data[at + 1] || atlas.data[at] !== atlas.data[at + 2]) throw new Error('Original clothing is not grayscale') }
 for (const mask of manifest.sprites.filter(frame => frame.key.startsWith('shadow:'))) {
   for (let y = 0; y < mask.height; y++) for (let x = 0; x < mask.width; x++) {

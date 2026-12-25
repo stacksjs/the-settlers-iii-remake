@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { createBroadcastResponse } from '@stacksjs/realtime'
 import { answer, playerOf } from '../../Multiplayer/Http'
 import { RoomError } from '../../Multiplayer/Room'
-import { rooms, roomChannel } from '../../Multiplayer/Rooms'
+import { ensureRoomBroadcasts, roomChannel, rooms } from '../../Multiplayer/Rooms'
 
 export default new Action({
   name: 'Match Stream',
@@ -12,12 +12,24 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const room = rooms.get(String(request.getParam('code') ?? ''))
-      if (!room.seatOf(player.id)) throw new RoomError('You are not in this match.', 403)
+      const seat = room.seatOf(player.id)
+      if (!seat) throw new RoomError('You are not in this match.', 403)
+      ensureRoomBroadcasts()
       const code = room.code
-      // Authorization is checked before subscribing, before each event and at every heartbeat.
+      const channels = [roomChannel(code)]
+      // Team membership is fixed once play begins. A lobby stream must never
+      // follow an old team when its player changes seats.
+      if (room.status !== 'lobby') {
+        channels.push(roomChannel(code, undefined, seat.player))
+        if (room.chat !== 'off') channels.push(roomChannel(code, seat.team ?? seat.player))
+      }
+      // Send a heartbeat before the server's ten-second idle timeout, even in
+      // quiet lobbies and paused games. Recheck membership on every event.
       return createBroadcastResponse({
-        channels: [roomChannel(code)],
-        authorize: () => { try { return !!rooms.get(code).seatOf(player.id) } catch { return false } },
+        channels,
+        heartbeatMs: 4000,
+        reauthorizeIntervalMs: 0,
+        authorize: () => { try { return rooms.get(code) === room && room.seatOf(player.id) === seat } catch { return false } },
         signal: request.signal,
       })
     })

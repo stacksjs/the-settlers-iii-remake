@@ -2,18 +2,30 @@ import type { Context } from './context'
 import type { Building, Job, Settler, Stack } from './state'
 import { available, createStack, doorOf, emit, nextId, offsetTile, pointAt, prune, record, room, ruleOf, tileOf } from './context'
 import { distance, neighbours } from './geometry'
+import { cachedReach } from './routing'
 import { effects, finishers, halt, start } from './settlers'
 
 interface Request { building: Building, good: string, need: number, rank: number, tile: number, storage: boolean }
 
 const COOLDOWN = 200
 
+/** Physical pile eligibility shared by loading and the route planner. */
+export function availableToLoad(ctx: Context, source: Building, pile: Stack): number {
+  if (pile.owner !== source.owner || pile.role === 'construction') return 0
+  const dock = !!ruleOf(ctx, source).harbor
+  if (pile.role === 'input' && !(dock && ctx.rules.dockSupply === 'route-orders' && pile.building === source.id)) return 0
+  return distance(pointAt(ctx, pile.tile), source) <= (dock ? 12 : 14) ? available(pile) : 0
+}
+
 /** Goods are always in a stack or a carrier's hands; this finds or creates the slot for a building good. */
 export function slot(ctx: Context, b: Building, role: Stack['role'], good: string, capacity: number): Stack {
   for (const s of ctx.state.stacks.values()) if (s.building === b.id && s.role === role && s.good === good) { s.capacity = Math.max(capacity, s.amount + s.reservedIn); return s }
-  // Piles lie where the building definition puts them; goods without a defined pile wait at the door.
+  return createStack(ctx, { owner: b.owner, tile: slotTile(ctx, b, role, good), building: b.id, role, good, amount: 0, capacity })
+}
+
+export function slotTile(ctx: Context, b: Building, role: Stack['role'], good: string): number {
   const pile = ruleOf(ctx, b).piles.find(p => p.role === role && p.good === good)
-  return createStack(ctx, { owner: b.owner, tile: pile ? offsetTile(ctx, b, pile.at) : doorOf(ctx, b), building: b.id, role, good, amount: 0, capacity })
+  return pile ? offsetTile(ctx, b, pile.at) : doorOf(ctx, b)
 }
 
 export function groundStackAt(ctx: Context, tile: number): Stack | null {
@@ -29,7 +41,7 @@ export function dropToGround(ctx: Context, owner: number, tile: number, good: st
     if (existing && (ctx.rules.groundPileMerging !== 'same-owner' || existing.owner === owner) && existing.good === good && existing.capacity - existing.amount - existing.reservedIn > 0) {
       const n = Math.min(amount, existing.capacity - existing.amount - existing.reservedIn); existing.amount += n; amount -= n
     }
-    else if (!existing && ctx.index.buildingAt[at] === 0 && ctx.terrain[ctx.state.map.terrain[at]!]!.walkable && !(ctx.objects[ctx.state.map.object[at]! - 1]?.blocks) && !isDoor(ctx, at)) {
+    else if (!existing && (owner || ctx.state.map.owner[at] === 0) && ctx.index.buildingAt[at] === 0 && ctx.terrain[ctx.state.map.terrain[at]!]!.walkable && !(ctx.objects[ctx.state.map.object[at]! - 1]?.blocks) && !isDoor(ctx, at)) {
       const n = Math.min(amount, capacity); createStack(ctx, { owner, tile: at, building: 0, role: 'ground', good, amount: n, capacity }); amount -= n
     }
     for (const next of neighbours(ctx.state.map, at)) if (!seen.has(next)) { seen.add(next); queue.push(next) }
@@ -120,12 +132,30 @@ function requests(ctx: Context, owner: number): Request[] {
   for (const b of buildings) {
     if (b.phase !== 'active') continue
     const rule = ruleOf(ctx, b), door = doorOf(ctx, b)
+    if (ctx.rules.mineOperations && rule.workflow.kind === 'extract' && rule.workflow.food && (b.suspended || b.shortage === 'exhausted')) continue
+    // Delivered surplus from cancelled orders stays physical. Retry the drop
+    // on later assignment passes if there is no space near the hall.
+    const siege = ctx.rules.siegeSupply === 'queued' ? rule.siege : undefined
+    const waiting = Math.max(0, (b.siegeQueue ?? 0) - Number(b.cycle > 0))
+    if (siege) {
+      for (const stack of [...ctx.state.stacks.values()]) {
+        if (stack.building !== b.id || stack.role !== 'input' || stack.reservedOut) continue
+        const keep = (siege.buildInputs[stack.good] ?? 0) * waiting
+        if (stack.amount <= keep) continue
+        stack.amount = keep + dropToGround(ctx, owner, stack.tile, stack.good, stack.amount - keep)
+        prune(ctx, stack)
+      }
+      if (!waiting) continue
+    }
     if (rule.siege && (b.suspended || !(b.siegeQueue ?? 0))) continue
     if (rule.shipyard && (b.suspended || !b.shipQueue?.length)) continue
+    const offering = ctx.rules.priestOrders && rule.temple === 'small' ? ctx.rules.religion?.offerings?.[player.civilization] : undefined
     for (const [good, capacity] of Object.entries(rule.inputs)) {
+      if (offering && good !== offering) continue
       if ((player.settings.distribution?.[good]?.[b.type] ?? 1) === 0) continue
       const stack = slot(ctx, b, 'input', good, capacity)
-      if (room(stack) > 0) inputs.push({ building: b, good, need: room(stack), rank: 2000 + rank(good), tile: door, storage: false })
+      const need = siege ? Math.min(room(stack), (siege.buildInputs[good] ?? 0) * waiting - stack.amount - stack.reservedIn) : room(stack)
+      if (need > 0) inputs.push({ building: b, good, need, rank: 2000 + rank(good), tile: door, storage: false })
     }
   }
   // Each unit of need is placed in turn with the request whose type then has the smallest share, so one pass
@@ -169,7 +199,7 @@ function requests(ctx: Context, owner: number): Request[] {
   }
   for (const b of buildings) {
     const rule = ruleOf(ctx, b)
-    if (b.phase !== 'active' || !rule.storage) continue
+    if (b.phase !== 'active' || !rule.storage || (ctx.rules.storageOrders && b.suspended)) continue
     const piles = [...ctx.state.stacks.values()].filter(s => s.building === b.id && s.role === 'storage')
     for (const good of player.settings.stored) {
       const pile = piles.find(s => s.good === good && room(s) > 0)
@@ -182,16 +212,26 @@ function requests(ctx: Context, owner: number): Request[] {
   return list.sort((a, b) => a.rank - b.rank || (a.rank >= 2000 && a.rank < 4000 ? 0 : a.building.order - b.building.order || a.building.id - b.building.id))
 }
 
-function target(ctx: Context, request: Request): Stack {
+/** A new storage pile stays a candidate tile until a worker can deliver to it. */
+function target(ctx: Context, request: Request): Stack | number | null {
   const rule = ruleOf(ctx, request.building)
   if (request.storage) {
-    for (const s of ctx.state.stacks.values()) if (s.building === request.building.id && s.role === 'storage' && s.good === request.good && room(s) > 0) return s
-    const used = new Set([...ctx.state.stacks.values()].filter(s => s.building === request.building.id && s.role === 'storage').map(s => s.tile))
+    const piles = [...ctx.state.stacks.values()].filter(s => s.building === request.building.id && s.role === 'storage')
+    const open = piles.find(s => s.good === request.good && room(s) > 0)
+    if (open) return open
+    // Earlier requests in this pass may have reserved the last pile.
+    // Count stacks, since castles share a single delivery tile.
+    if (ctx.rules.storageOrders && piles.length >= rule.storage!.piles) return null
+    const used = new Set(piles.map(s => s.tile))
     const pile = rule.piles.filter(p => p.role === 'storage').map(p => offsetTile(ctx, request.building, p.at)).find(t => !used.has(t))
-    return createStack(ctx, { owner: request.building.owner, tile: pile ?? request.tile, building: request.building.id, role: 'storage', good: request.good, amount: 0, capacity: rule.storage!.capacity })
+    return pile ?? request.tile
   }
   if (request.building.phase !== 'active') return slot(ctx, request.building, 'construction', request.good, rule.cost[request.good]! - (request.building.used[request.good] ?? 0))
   return slot(ctx, request.building, 'input', request.good, rule.inputs[request.good] ?? rule.harbor?.capacity ?? 1)
+}
+
+export function deliveryReach(ctx: Context, owner: number): (from: number, to: number) => boolean {
+  return ctx.rules.deliveryRouting ? cachedReach(ctx, owner) : () => true
 }
 
 /** One bounded matching pass: requests in priority order take the nearest offer and the nearest idle carrier. */
@@ -203,28 +243,34 @@ export function assignDeliveries(ctx: Context): void {
     if (player.controller === 'observer') continue
     const carriers = [...state.settlers.values()].filter(s => s.owner === player.id && s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo)
     if (!carriers.length) continue
+    const reachable = deliveryReach(ctx, player.id)
     const offers = [...state.stacks.values()].filter(s => s.owner === player.id && (s.role === 'output' || s.role === 'ground' || s.role === 'storage') && available(s) > 0)
     for (const request of requests(ctx, player.id)) {
       let need = request.need
       if (state.cooldowns.has(`deliver-to:${request.building.id}:${request.good}`)) continue
       while (need > 0 && budget > 0 && carriers.length) {
-        let best: Stack | null = null, bestDistance = Infinity
-        for (const offer of offers) {
-          if (offer.good !== request.good || available(offer) <= 0 || offer.building === request.building.id) continue
-          if (request.storage && offer.role === 'storage') continue
-          // Cooldowns key on the target building, so a failed pairing does not repeat with a fresh stack id.
-          if (state.cooldowns.has(`deliver:${offer.id}:${request.building.id}`)) continue
-          const d = distance(pointAt(ctx, offer.tile), pointAt(ctx, request.tile))
-          if (d < bestDistance || (d === bestDistance && offer.id < best!.id)) { best = offer; bestDistance = d }
+        const options = offers.filter(o => o.good === request.good && available(o) > 0 && o.building !== request.building.id
+          && !(request.storage && o.role === 'storage') && !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`))
+        if (!options.length) break
+        const door = pointAt(ctx, request.tile)
+        options.sort((a, b) => distance(pointAt(ctx, a.tile), door) - distance(pointAt(ctx, b.tile), door) || a.id - b.id)
+        const slotOrTile = target(ctx, request)
+        if (slotOrTile === null) break
+        const to = typeof slotOrTile === 'number' ? slotOrTile : slotOrTile.tile
+        let best: Stack | undefined, carrier: Settler | undefined
+        for (const offer of options) {
+          if (!reachable(offer.tile, to)) continue
+          const from = pointAt(ctx, offer.tile)
+          const nearest = carriers.slice().sort((a, b) => distance(a, from) - distance(b, from) || a.id - b.id)
+            .find(s => reachable(s.next >= 0 ? s.next : tileOf(ctx, s), offer.tile))
+          if (nearest) { best = offer; carrier = nearest; break }
         }
-        if (!best) break
-        const from = pointAt(ctx, best.tile)
-        let carrierIndex = 0
-        for (let i = 1; i < carriers.length; i++) {
-          const a = distance(carriers[i]!, from), b = distance(carriers[carrierIndex]!, from)
-          if (a < b || (a === b && carriers[i]!.id < carriers[carrierIndex]!.id)) carrierIndex = i
-        }
-        const carrier = carriers.splice(carrierIndex, 1)[0]!, destination = target(ctx, request)
+        if (!best || !carrier) break
+        carriers.splice(carriers.indexOf(carrier), 1)
+        const destination = typeof slotOrTile !== 'number' ? slotOrTile : createStack(ctx, {
+          owner: player.id, tile: to, building: request.building.id, role: 'storage', good: request.good,
+          amount: 0, capacity: ruleOf(ctx, request.building).storage!.capacity,
+        })
         const job: Job = { id: nextId(ctx), kind: 'deliver', owner: player.id, good: request.good, source: best.id, target: destination.id, carrier: carrier.id, picked: false }
         state.jobs.set(job.id, job)
         best.reservedOut++; destination.reservedIn++

@@ -1,107 +1,83 @@
 import type { RulesProfile } from './rules'
-import roman020 from './profiles/roman-engineering-0.2.0.json'
-import roman030 from './profiles/roman-engineering-0.3.0.json'
-import roman040 from './profiles/roman-engineering-0.4.0.json'
-import roman050 from './profiles/roman-engineering-0.5.0.json'
-import roman060 from './profiles/roman-engineering-0.6.0.json'
-import roman070 from './profiles/roman-engineering-0.7.0.json'
-import roman080 from './profiles/roman-engineering-0.8.0.json'
-import roman090 from './profiles/roman-engineering-0.9.0.json'
-import roman0100 from './profiles/roman-engineering-0.10.0.json'
-import roman0110 from './profiles/roman-engineering-0.11.0.json'
-import roman0120 from './profiles/roman-engineering-0.12.0.json'
-import roman0130 from './profiles/roman-engineering-0.13.0.json'
-import roman0140 from './profiles/roman-engineering-0.14.0.json'
-import roman0150 from './profiles/roman-engineering-0.15.0.json'
-import roman0160 from './profiles/roman-engineering-0.16.0.json'
-import roman0170 from './profiles/roman-engineering-0.17.0.json'
-import roman0180 from './profiles/roman-engineering-0.18.0.json'
-import roman0190 from './profiles/roman-engineering-0.19.0.json'
-import roman0200 from './profiles/roman-engineering-0.20.0.json'
-import roman0210 from './profiles/roman-engineering-0.21.0.json'
-import roman0220 from './profiles/roman-engineering-0.22.0.json'
-import roman0230 from './profiles/roman-engineering-0.23.0.json'
-import roman0240 from './profiles/roman-engineering-0.24.0.json'
-import roman0250 from './profiles/roman-engineering-0.25.0.json'
-import amazon010 from './profiles/amazon-engineering-0.1.0.json'
-import amazon020 from './profiles/amazon-engineering-0.2.0.json'
-import amazon030 from './profiles/amazon-engineering-0.3.0.json'
-import amazon040 from './profiles/amazon-engineering-0.4.0.json'
-import amazon050 from './profiles/amazon-engineering-0.5.0.json'
-import amazon060 from './profiles/amazon-engineering-0.6.0.json'
-import amazon070 from './profiles/amazon-engineering-0.7.0.json'
-import amazon080 from './profiles/amazon-engineering-0.8.0.json'
-import amazon090 from './profiles/amazon-engineering-0.9.0.json'
-import asian010 from './profiles/asian-engineering-0.1.0.json'
-import asian020 from './profiles/asian-engineering-0.2.0.json'
-import asian030 from './profiles/asian-engineering-0.3.0.json'
-import asian040 from './profiles/asian-engineering-0.4.0.json'
-import asian050 from './profiles/asian-engineering-0.5.0.json'
-import asian060 from './profiles/asian-engineering-0.6.0.json'
-import asian070 from './profiles/asian-engineering-0.7.0.json'
-import asian080 from './profiles/asian-engineering-0.8.0.json'
-import asian090 from './profiles/asian-engineering-0.9.0.json'
-import egyptian010 from './profiles/egyptian-engineering-0.1.0.json'
-import egyptian020 from './profiles/egyptian-engineering-0.2.0.json'
-import egyptian030 from './profiles/egyptian-engineering-0.3.0.json'
-import egyptian040 from './profiles/egyptian-engineering-0.4.0.json'
-import egyptian050 from './profiles/egyptian-engineering-0.5.0.json'
-import egyptian060 from './profiles/egyptian-engineering-0.6.0.json'
-import egyptian070 from './profiles/egyptian-engineering-0.7.0.json'
-import egyptian080 from './profiles/egyptian-engineering-0.8.0.json'
-import egyptian090 from './profiles/egyptian-engineering-0.9.0.json'
+import archive from './profile-archive.json'
 import { buildGoldProfile } from './gold-profile'
-import { ROMAN_ENGINEERING, rulesIdentity, validateRules } from './rules'
+import { indexProfiles, publishedVersion, selectProfile, type ProfileSource } from './profile-selection'
+import { ROMAN_ENGINEERING, validateRules } from './rules'
 
-/**
- * Every rules profile this build can play. Saves and replays name the profile
- * they were made with; earlier published profiles stay here, frozen as data, so
- * those games keep their rules instead of being refused or reinterpreted.
- */
-const BASE_PUBLISHED: readonly RulesProfile[] = [validateRules(roman020 as unknown as RulesProfile), validateRules(roman030 as unknown as RulesProfile), validateRules(roman040 as unknown as RulesProfile), validateRules(roman050 as unknown as RulesProfile), validateRules(roman060 as unknown as RulesProfile), validateRules(roman070 as unknown as RulesProfile), validateRules(roman080 as unknown as RulesProfile), validateRules(roman090 as unknown as RulesProfile), validateRules(roman0100 as unknown as RulesProfile), validateRules(roman0110 as unknown as RulesProfile), validateRules(roman0120 as unknown as RulesProfile), validateRules(roman0130 as unknown as RulesProfile), validateRules(roman0140 as unknown as RulesProfile), validateRules(roman0150 as unknown as RulesProfile), validateRules(roman0160 as unknown as RulesProfile), validateRules(roman0170 as unknown as RulesProfile), validateRules(roman0180 as unknown as RulesProfile), validateRules(roman0190 as unknown as RulesProfile), validateRules(roman0200 as unknown as RulesProfile), validateRules(roman0210 as unknown as RulesProfile), validateRules(roman0220 as unknown as RulesProfile), validateRules(roman0230 as unknown as RulesProfile), validateRules(roman0240 as unknown as RulesProfile), validateRules(roman0250 as unknown as RulesProfile), ROMAN_ENGINEERING, validateRules(egyptian010 as unknown as RulesProfile), validateRules(egyptian020 as unknown as RulesProfile), validateRules(egyptian030 as unknown as RulesProfile), validateRules(egyptian040 as unknown as RulesProfile), validateRules(egyptian050 as unknown as RulesProfile), validateRules(egyptian060 as unknown as RulesProfile), validateRules(egyptian070 as unknown as RulesProfile), validateRules(egyptian080 as unknown as RulesProfile), validateRules(egyptian090 as unknown as RulesProfile), validateRules(asian010 as unknown as RulesProfile), validateRules(asian020 as unknown as RulesProfile), validateRules(asian030 as unknown as RulesProfile), validateRules(asian040 as unknown as RulesProfile), validateRules(asian050 as unknown as RulesProfile), validateRules(asian060 as unknown as RulesProfile), validateRules(asian070 as unknown as RulesProfile), validateRules(asian080 as unknown as RulesProfile), validateRules(asian090 as unknown as RulesProfile), validateRules(amazon010 as unknown as RulesProfile), validateRules(amazon020 as unknown as RulesProfile), validateRules(amazon030 as unknown as RulesProfile), validateRules(amazon040 as unknown as RulesProfile), validateRules(amazon050 as unknown as RulesProfile), validateRules(amazon060 as unknown as RulesProfile), validateRules(amazon070 as unknown as RulesProfile), validateRules(amazon080 as unknown as RulesProfile), validateRules(amazon090 as unknown as RulesProfile)]
+// scripts/pack-profiles.ts interns the frozen snapshots in profiles/. Child
+// values of an object or array are indices into this table. Leaves are literal.
+type Node = string | number | boolean | null | number[] | Record<string, number>
+const nodes = archive.nodes as Node[]
 
-/** The Egyptian engineering profile: manual costs, reference geometry, brewery/gem mine, Ballista Hall, naval/trade buildings, and Horus's eight interventions. */
-const published = (id: string): RulesProfile => BASE_PUBLISHED.find(rules => rules.id === id && rules.version === '0.9.0')!
-export const EGYPTIAN_ENGINEERING: RulesProfile = published('egyptian-engineering')
-/** The Asian engineering profile: rice and liquor, a sulfur mine, the small and large pagoda. */
-export const ASIAN_ENGINEERING: RulesProfile = published('asian-engineering')
-/** The Amazon engineering profile: honey and mead, an alchemist's den, gem and sulfur mines. */
-export const AMAZON_ENGINEERING: RulesProfile = published('amazon-engineering')
-const frozen = (id: string, version: string): RulesProfile => BASE_PUBLISHED.find(rules => rules.id === id && rules.version === version)!
-/**
- * The combined profile is composed from the faction profiles, so each of its versions names the faction versions
- * it was composed from. 0.1.0 stays as it was published, from Roman 0.23.0 and the 0.6.0 faction profiles.
- */
-const GOLD_010: RulesProfile = buildGoldProfile({
-  roman: frozen('roman-engineering', '0.23.0'),
-  egyptian: frozen('egyptian-engineering', '0.6.0'),
-  asian: frozen('asian-engineering', '0.6.0'),
-  amazon: frozen('amazon-engineering', '0.6.0'),
+// The archive shares storage only. Materialize a fresh copy at every use so
+// profiles, buildings and inventories never share mutable object references.
+function unpack(id: number): unknown {
+  const node = nodes[id]
+  if (Array.isArray(node)) return node.map(unpack)
+  if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, unpack(child)]))
+  return node
+}
+
+const snapshots: ProfileSource[] = archive.roots.map(root => {
+  const node = nodes[root] as Record<string, number>
+  const id = nodes[node.id!], version = nodes[node.version!]
+  if (typeof id !== 'string' || typeof version !== 'string') throw new Error('Invalid rules archive header')
+  return { id, version, load: () => validateRules(unpack(root) as RulesProfile) }
 })
-/** 0.2.0 as it was published, from Roman 0.24.0 and the 0.7.0 faction profiles. */
-const GOLD_020: RulesProfile = buildGoldProfile({
-  roman: frozen('roman-engineering', '0.24.0'),
-  egyptian: frozen('egyptian-engineering', '0.7.0'),
-  asian: frozen('asian-engineering', '0.7.0'),
-  amazon: frozen('amazon-engineering', '0.7.0'),
-}, '0.2.0')
-/** 0.3.0 as it was published, from Roman 0.25.0 and the 0.8.0 faction profiles. */
-const GOLD_030: RulesProfile = buildGoldProfile({
-  roman: frozen('roman-engineering', '0.25.0'),
-  egyptian: frozen('egyptian-engineering', '0.8.0'),
-  asian: frozen('asian-engineering', '0.8.0'),
-  amazon: frozen('amazon-engineering', '0.8.0'),
-}, '0.3.0')
-/** Unified Settlers III Gold multi-civilization profile supporting all four factions simultaneously on one map. */
-export const GOLD_ENGINEERING: RulesProfile = buildGoldProfile({
-  roman: ROMAN_ENGINEERING,
-  egyptian: EGYPTIAN_ENGINEERING,
-  asian: ASIAN_ENGINEERING,
-  amazon: AMAZON_ENGINEERING,
-}, '0.4.0')
+const base = [
+  ...snapshots.filter(p => p.id === ROMAN_ENGINEERING.id),
+  { id: ROMAN_ENGINEERING.id, version: ROMAN_ENGINEERING.version, load: () => ROMAN_ENGINEERING },
+  ...snapshots.filter(p => p.id !== ROMAN_ENGINEERING.id),
+]
 
-export const PUBLISHED_RULES: readonly RulesProfile[] = [...BASE_PUBLISHED, GOLD_010, GOLD_020, GOLD_030, GOLD_ENGINEERING]
+// Gold version, Roman version, shared faction version, optional Amazon override.
+// Each release must use exactly the snapshots it shipped with.
+const releases = [
+  ['0.1.0', '0.23.0', '0.6.0'],
+  ['0.2.0', '0.24.0', '0.7.0'],
+  ['0.3.0', '0.25.0', '0.8.0'],
+  ['0.4.0', '0.26.0', '0.9.0'],
+  ['0.5.0', '0.27.0', '0.10.0'],
+  ['0.6.0', '0.28.0', '0.11.0'],
+  ['0.7.0', '0.29.0', '0.12.0'],
+  ['0.8.0', '0.30.0', '0.13.0'],
+  ['0.9.0', '0.31.0', '0.14.0'],
+  ['0.10.0', '0.32.0', '0.15.0'],
+  ['0.11.0', '0.33.0', '0.16.0'],
+  ['0.12.0', '0.34.0', '0.17.0'],
+  ['0.13.0', '0.35.0', '0.18.0'],
+  ['0.14.0', '0.36.0', '0.19.0'],
+  ['0.15.0', '0.37.0', '0.20.0'],
+  ['0.16.0', '0.38.0', '0.21.0'],
+  ['0.17.0', '0.39.0', '0.22.0'],
+  ['0.18.0', '0.39.0', '0.22.0', '0.23.0'],
+] as const
+
+export function publishedProfile(id: string, version: string): RulesProfile {
+  const profile = publishedVersion(PUBLISHED_RULES, id, version)
+  if (!profile) throw new Error(`Missing rules profile ${id} ${version}`)
+  return profile
+}
+
+export const PUBLISHED_RULES = indexProfiles([
+  ...base,
+  ...releases.map(([version, roman, faction, amazon = faction]) => ({
+    id: 'gold-engineering', version,
+    load: () => buildGoldProfile({
+      roman: publishedProfile('roman-engineering', roman),
+      egyptian: publishedProfile('egyptian-engineering', faction),
+      asian: publishedProfile('asian-engineering', faction),
+      amazon: publishedProfile('amazon-engineering', amazon),
+    }, version),
+  })),
+])
+
+const [goldVersion, , factionVersion, amazonVersion = factionVersion] = releases[releases.length - 1]!
+export const EGYPTIAN_ENGINEERING = publishedProfile('egyptian-engineering', factionVersion)
+export const ASIAN_ENGINEERING = publishedProfile('asian-engineering', factionVersion)
+export const AMAZON_ENGINEERING = publishedProfile('amazon-engineering', amazonVersion)
+export const GOLD_ENGINEERING = publishedProfile('gold-engineering', goldVersion)
 
 export function rulesFor(identity: { id: string, version: string, digest: string }): RulesProfile | null {
-  return PUBLISHED_RULES.find(rules => { const own = rulesIdentity(rules); return own.id === identity.id && own.version === identity.version && own.digest === identity.digest }) ?? null
+  return selectProfile(PUBLISHED_RULES, identity)
 }

@@ -1,4 +1,8 @@
 import { useBroadcastStream } from '@stacksjs/stx/composables'
+import type { Sharing } from './watch-frame'
+import type { Audience, ChatHistory, ChatPolicy } from './match-chat'
+import type { MatchSetup } from './match-setup'
+import type { Race } from './engine/faction-names'
 import type { MatchLink, MatchTurn } from './controller'
 
 /**
@@ -8,15 +12,18 @@ import type { MatchLink, MatchTurn } from './controller'
  */
 const BASE = '/api/multiplayer/rooms'
 
-interface Snapshot { turn: number, tick: number, seed: number, envelope: unknown, you: number }
+interface Snapshot { turn: number, tick: number, envelope: unknown, you: number }
 export interface RoomInfo {
   code: string
   status: 'lobby' | 'running' | 'paused' | 'over'
-  seed: number
+  seed: number | null
   turn: number
-  maxPlayers?: number
+  maxPlayers: number
+  setup: MatchSetup
+  chat: ChatPolicy
+  startProblem: string | null
   rules?: { id: string, version: string, digest: string }
-  seats: { name: string, player: number, host: boolean, civilization?: string, team?: number, connected?: boolean }[]
+  seats: { sharing: Sharing, name: string, player: number, host: boolean, civilization: Race, team: number, connected?: boolean }[]
   outcome: Record<string, 'playing' | 'won' | 'lost'>
   you: number
 }
@@ -53,7 +60,10 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
 
 export const createMatch = (options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', '', options)
 export const joinMatch = (code: string, options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`, options)
+export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)
 export const startMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/start`)
+export const readChat = (code: string): Promise<ChatHistory> => call('GET', `/${encodeURIComponent(code)}/chat`)
+export const postChat = (code: string, audience: Audience, text: string): Promise<ChatHistory> => call('POST', `/${encodeURIComponent(code)}/chat`, { audience, text })
 export const leaveMatch = (code: string): Promise<{ left: boolean }> => call('POST', `/${encodeURIComponent(code)}/leave`)
 export const showMatch = (code: string): Promise<RoomInfo> => call('GET', `/${encodeURIComponent(code)}`)
 export const disconnectMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/disconnect`)
@@ -95,22 +105,35 @@ export const fetchMatchView = (code: string): Promise<unknown> => call('GET', `/
  * arrive on the room's stream. Returns a function that stops listening.
  */
 export function watchLobby(code: string, onRoom: (room: RoomInfo | null) => void, onStart: () => void, onClosed: () => void = () => {}): () => void {
+  // A departure may renumber seats. The public broadcast has no personal
+  // 'you' field, so re-read it privately and ignore stale responses.
+  let revision = 0
+  let closed = false
+  function refresh(): void {
+    const request = ++revision
+    void showMatch(code).then(room => {
+      if (closed || request !== revision) return
+      onRoom(room)
+      if (room.status === 'running' || room.status === 'paused') onStart()
+    }).catch(() => { if (!closed && request === revision) onRoom(null) })
+  }
   const stream = useBroadcastStream({
     request: (path, init) => fetch(path, { ...init, credentials: 'same-origin' }),
     endpoint: `${BASE}/${encodeURIComponent(code)}/stream`,
     onMessage: frame => {
-      if (frame.event === 'lobby') onRoom(frame.data as RoomInfo)
+      if (closed) return
+      if (frame.event === 'lobby') refresh()
       if (frame.event === 'start') onStart()
       if (frame.event === 'closed') onClosed()
     },
     // A reconnect may have missed the start, so the lobby is read again.
-    onConnected: () => { void showMatch(code).then(room => { onRoom(room); if (room.status === 'running') onStart() }).catch(() => onRoom(null)) },
+    onConnected: refresh,
   })
-  return () => stream.close()
+  return () => { closed = true; stream.close() }
 }
 
 /** The link the controller plays one match through. */
-export function matchLink(code: string, player: number): MatchLink {
+export function matchLink(code: string, player: number, refreshChat?: () => void): MatchLink {
   const id = encodeURIComponent(code)
   let stream: { close: () => void } | null = null
   const snapshot = (): Promise<Snapshot> => call('GET', `/${id}/snapshot`)
@@ -127,15 +150,16 @@ export function matchLink(code: string, player: number): MatchLink {
         endpoint: `${BASE}/${id}/stream`,
         onMessage: frame => {
           if (frame.event === 'turn') { if (deliver) deliver(frame.data as MatchTurn); else buffered.push(frame.data as MatchTurn) }
+          else if (frame.event === 'chat') refreshChat?.()
           else if (frame.event === 'paused') onNotice('Match paused while a player reconnects.')
           else if (frame.event === 'resumed') onNotice('All players reconnected. Match resumed.')
           else if (frame.event === 'error') onNotice(String((frame.data as { message?: string }).message ?? 'The match stopped.'))
           else if (frame.event === 'over') onNotice('The match is over.')
         },
-        onConnected: () => { connect(); if (!first) onStatus(true); first = false },
+        onConnected: () => { connect(); refreshChat?.(); if (!first) onStatus(true); first = false },
         onStatus: up => { if (!up && !first) onStatus(false) },
       })
-      // Listening first and reading the world second means no turn can fall between the two.
+      // Listening first and reading the seat snapshot second means no turn can fall between the two.
       await Promise.race([connected, new Promise<void>(resolve => setTimeout(resolve, 8000))])
       const world = await snapshot()
       deliver = onTurn
@@ -166,6 +190,8 @@ export async function copyText(text: string): Promise<boolean> {
 }
 
 /** The invite link a host shares: the lobby page with the code ready to join. */
+export const spectatorLink = (code: string): string => `${location.origin}/watch?room=${encodeURIComponent(code)}`
+export function enterSpectator(code: string): void { location.assign(spectatorLink(code)) }
 export const inviteLink = (code: string): string => `${location.origin}/multiplayer?join=${encodeURIComponent(code)}`
 
 /** Leaves the lobby for the match. A full page load, because the game owns the whole page. */

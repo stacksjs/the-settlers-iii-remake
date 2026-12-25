@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { BOARDING_REACH, embarkCandidates } from '../../resources/game/controller'
+import { BOARDING_REACH, embarkCandidates, snapshot } from '../../resources/game/controller'
 import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
 import { order } from '../fixtures/engine'
 
@@ -17,6 +17,14 @@ function strait(soldiers: { x: number, y: number }[], extra: { profession: strin
   ;(s.state.ships ??= []).push(ship)
   return { s, ship }
 }
+
+test('a carrier at sea stays in the population but cannot change jobs', () => {
+  const { s, ship } = strait([], [{ profession: 'carrier', x: 32, y: 46 }, { profession: 'carrier', x: 31, y: 45 }])
+  const ids = [...s.state.settlers.values()].filter(p => p.owner === 1).map(p => p.id)
+  order(s, 'embark-ship', { ship: ship.id, settlers: ids })
+  expect(snapshot(s, null, '', 0).workforce).toMatchObject({ remaining: 2, idle: 0, aboard: 2, available: 0, releaseRatio: null })
+  s.dispose()
+})
 
 test('Embark takes the settlers within boarding reach and leaves the rest ashore', () => {
   // Two beside the ferry, one exactly at the limit, one a tile beyond it and one far inland.

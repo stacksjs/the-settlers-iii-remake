@@ -1,6 +1,6 @@
 import type { Context } from './context'
 import type { State } from './state'
-import { area } from './geometry'
+import { area, distance } from './geometry'
 import { changed } from './context'
 import { recordObservation } from './perception'
 
@@ -12,8 +12,12 @@ import { recordObservation } from './perception'
 export type Condition =
   | { kind: 'tick-at-least', tick: number }
   | { kind: 'goods-at-least', player: number, good: string, amount: number }
+  | { kind: 'goods-produced', player: number, good: string, amount: number }
   | { kind: 'buildings-at-least', player: number, building: string, count: number }
   | { kind: 'population-at-least', player: number, count: number }
+  | { kind: 'geologists-at-least' | 'guarded-forts' | 'recruits-at-least', player: number, count: number }
+  | { kind: 'surveyed', player: number, good: string }
+  | { kind: 'thief-near', player: number, x: number, y: number, radius: number }
   | { kind: 'territory-at-least', player: number, tiles: number }
   | { kind: 'tile-owned', player: number, x: number, y: number }
   | { kind: 'player-defeated', player: number }
@@ -69,8 +73,12 @@ export function validateMission(value: unknown, world: { players: number, width:
     const ok = (fields: string[], check: boolean): void => { if (!check || Object.keys(c).some(k => k !== 'kind' && !fields.includes(k))) problems.push(`trigger ${owner} has an invalid ${c.kind} condition`) }
     switch (c.kind) {
       case 'tick-at-least': ok(['tick'], int(c.tick)); break
+      case 'goods-produced':
       case 'goods-at-least': ok(['player', 'good', 'amount'], player(c.player) && world.goods.includes(c.good as string) && int(c.amount, 1, 1e6)); break
       case 'buildings-at-least': ok(['player', 'building', 'count'], player(c.player) && world.buildings.includes(c.building as string) && int(c.count, 1, 1e4)); break
+      case 'surveyed': ok(['player', 'good'], player(c.player) && world.goods.includes(c.good as string)); break
+      case 'thief-near': ok(['player', 'x', 'y', 'radius'], player(c.player) && int(c.x, 0, world.width - 1) && int(c.y, 0, world.height - 1) && int(c.radius, 0, 64)); break
+      case 'geologists-at-least': case 'guarded-forts': case 'recruits-at-least':
       case 'population-at-least': ok(['player', 'count'], player(c.player) && int(c.count, 1, 1e6)); break
       case 'territory-at-least': ok(['player', 'tiles'], player(c.player) && int(c.tiles, 1, world.width * world.height)); break
       case 'tile-owned': ok(['player', 'x', 'y'], player(c.player) && int(c.x, 0, world.width - 1) && int(c.y, 0, world.height - 1)); break
@@ -128,6 +136,7 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
   const { state } = ctx
   switch (c.kind) {
     case 'tick-at-least': return state.tick >= c.tick
+    case 'goods-produced': return (state.ledger[c.player]?.produced[c.good] ?? 0) >= c.amount
     case 'goods-at-least': {
       let n = 0
       for (const s of state.stacks.values()) if (s.owner === c.player && s.good === c.good) n += s.amount
@@ -136,6 +145,27 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
     }
     case 'buildings-at-least': return [...state.buildings.values()].filter(b => b.owner === c.player && b.type === c.building && b.phase === 'active').length >= c.count
     case 'population-at-least': return [...state.settlers.values()].filter(s => s.owner === c.player).length >= c.count
+    case 'surveyed': return state.players[c.player - 1]!.signs.some(s => s.good === c.good && s.amount > 0 && s.until > state.tick)
+    case 'thief-near': return [...state.settlers.values()].some(s => s.owner === c.player && s.thief && !s.aboard && !s.inside && distance(s, c) <= c.radius)
+    case 'geologists-at-least': return [...state.settlers.values()].filter(s => s.owner === c.player && s.profession === 'geologist').length >= c.count
+    case 'guarded-forts': {
+      const forts = new Set<number>()
+      for (const unit of state.settlers.values()) {
+        if (unit.owner !== c.player || !unit.inside || unit.soldier?.garrison !== unit.inside) continue
+        const fort = state.buildings.get(unit.inside)
+        if (fort?.owner === c.player && fort.phase === 'active' && ctx.building.get(fort.type)?.military) forts.add(fort.id)
+      }
+      return forts.size >= c.count
+    }
+    case 'recruits-at-least': {
+      // Enlistment records the weapon only after its bearer reaches the
+      // barracks. Starting soldiers, deliveries and pending jobs do not count.
+      const equipped = state.ledger[c.player]!.equipped
+      const weapons = new Set(ctx.rules.professions.flatMap(p => p.soldier ? [p.soldier.weapon] : []))
+      let n = 0
+      for (const weapon of weapons) n += equipped[weapon] ?? 0
+      return n >= c.count
+    }
     case 'territory-at-least': { let n = 0; for (const o of state.map.owner) if (o === c.player) n++; return n >= c.tiles }
     case 'tile-owned': return state.map.owner[c.y * state.map.width + c.x] === c.player
     case 'player-defeated': return ![...state.buildings.values()].some(b => b.owner === c.player && ctx.building.get(b.type)?.military && b.phase === 'active')
@@ -211,10 +241,11 @@ export function missionFromVictory(victory: OriginalVictory, player: number, num
   }
   if (victory.produceGoods.enabled) {
     victory.produceGoods.goals.forEach((g, i) => {
+      if (g.amount === 0) return // unused slot in the original three-entry record
       const good = goodNames(g.good)
       if (!good || g.amount < 1) { unsupported.push(`produce goods goal ${i} uses good ${g.good}`); return }
-      objectives.push({ id: `produce-${i}`, player, text: `Stock ${g.amount} ${good}` })
-      triggers.push({ id: `produce-${i}`, when: { kind: 'goods-at-least', player, good, amount: g.amount }, then: [{ kind: 'complete-objective', objective: `produce-${i}` }] })
+      objectives.push({ id: `produce-${i}`, player, text: `Produce ${good} × ${g.amount}` })
+      triggers.push({ id: `produce-${i}`, when: { kind: 'goods-produced', player, good, amount: g.amount }, then: [{ kind: 'complete-objective', objective: `produce-${i}` }] })
     })
   }
   if (victory.destroyBuildings.enabled) unsupported.push('destroy-buildings goals need decoded building identities (S3-006)')

@@ -6,11 +6,11 @@ import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, objectAt, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
-import { arm, command as militaryCommand, garrisonCount, wage } from './military'
-import { orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
-import { coastalWaterNear, orderBuildShip, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
+import { arm, command as militaryCommand, garrisonCount, orderGarrison, seekHealing, wage } from './military'
+import { landSiegeShots, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
+import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
-import { setDiplomacy } from './diplomacy'
+import { negotiate, setDiplomacy } from './diplomacy'
 import { intervene, interventionCost, orderCast } from './interventions'
 import { disguise, orderThief, recruitThieves, sneak } from './thieves'
 import { promote, promotionCost, templeLost, worship } from './religion'
@@ -18,18 +18,22 @@ import { advanceMission, startMission, validateMission } from './mission'
 import type { MissionDefinition } from './mission'
 import { grow, work } from './production'
 import { seedRandom } from './random'
-import { crafted, rulesIdentity, validateRules } from './rules'
+import { CRAFT_QUEUE_LIMIT, crafted, rulesIdentity, validateRules } from './rules'
 import { spawn, tickSettler } from './settlers'
-import { dismiss, dispatch, updateVisibility } from './territory'
-import { complete, release, staff } from './workforce'
+import { orderClaim } from './site-claim'
+import { cancelSurvey, dismiss, dispatch, orderGeologist, updateVisibility } from './territory'
+import { complete, prioritizeSite, release, staff } from './workforce'
 import { createWorldMemory } from './perception'
 
 /** Buildings and settlers a scenario places for one player, instead of the default start. */
 /** Scenario soldiers may name their rank; it defaults to the first. */
 export interface PlayerScenario { buildings: { type: string, x: number, y: number }[], settlers: { profession: string, x: number, y: number, rank?: number }[] }
-export interface ScenarioPile { good: string, x: number, y: number, amount: number }
+export interface ScenarioPile { good: string, x: number, y: number, amount: number, unclaimed?: boolean }
 export interface PlayerSetup {
   name: string, civilization: string, controller?: Player['controller'], start: Point
+  /** Placed units that count toward the workforce of a fallback start. */
+  arrivals?: PlayerScenario['settlers']
+  ships?: (Point & { kind: Ship['kind'] })[]
   settlers?: Record<string, number>, goods?: Goods, settings?: Partial<PlayerSettings>, scenario?: PlayerScenario
 }
 export interface SessionSetup {
@@ -66,7 +70,7 @@ export function createState(setup: SessionSetup): State {
 
 /** Places the opening settlement for each player as completed scenario state. Returns what could not be placed. */
 export function populate(ctx: Context, setup: SessionSetup): Record<string, number> {
-  const skipped: Record<string, number> = {}, note = (key: string): void => { skipped[key] = (skipped[key] ?? 0) + 1 }
+  const skipped: Record<string, number> = {}, note = (key: string, count = 1): void => { skipped[key] = (skipped[key] ?? 0) + count }
   const map = ctx.state.map
   const standing = (owner: number, type: string, x: number, y: number): boolean => {
     const rule = ctx.building.get(type)
@@ -93,30 +97,47 @@ export function populate(ctx: Context, setup: SessionSetup): Record<string, numb
   })
   setup.players.forEach((p, i) => {
     const owner = i + 1
-    if (p.scenario) {
-      for (const s of p.scenario.settlers) {
-        const settler = spawn(ctx, owner, s.profession, indexOf(map, Math.min(map.width - 1, Math.max(0, s.x)), Math.min(map.height - 1, Math.max(0, s.y))), 'scenario')
-        if (settler) equipArrival(ctx, settler, s.profession, s.rank)
-        else note(`settler ${s.profession} has no room`)
-      }
-      return
+    const remaining = { ...(p.settlers ?? DEFAULT_START.settlers) }
+    for (const s of p.scenario?.settlers ?? p.arrivals ?? []) {
+      const near = indexOf(map, Math.min(map.width - 1, Math.max(0, s.x)), Math.min(map.height - 1, Math.max(0, s.y)))
+      const settler = spawn(ctx, owner, s.profession, near, 'scenario')
+      if (!settler) { note(`settler ${s.profession} has no room`); continue }
+      equipArrival(ctx, settler, s.profession, s.rank)
+      if (remaining[s.profession]) remaining[s.profession]!--
     }
+    if (p.scenario) return
     const castle = [...ctx.state.buildings.values()].find(b => b.owner === owner)!
     const door = doorOf(ctx, castle)
-    for (const [profession, n] of Object.entries(p.settlers ?? DEFAULT_START.settlers)) {
-      for (let k = 0; k < n; k++) { const s = spawn(ctx, owner, profession, door, 'scenario'); if (s) equipArrival(ctx, s, profession) }
+    for (const [profession, n] of Object.entries(remaining)) {
+      for (let k = 0; k < n; k++) {
+        const s = spawn(ctx, owner, profession, door, 'scenario')
+        if (s) equipArrival(ctx, s, profession)
+        else note(`player ${owner} settler ${profession}`)
+      }
     }
     for (const [good, n] of Object.entries(p.goods ?? DEFAULT_START.goods)) {
       const left = dropToGround(ctx, owner, door, good, n)
+      if (left) note(`player ${owner} good ${good}`, left)
       record(ctx, owner, 'created', good, n - left)
+    }
+  })
+  const health = ctx.rules.buildings.find(b => b.shipyard)?.shipyard?.health
+  setup.players.forEach((player, i) => {
+    for (const ship of player.ships ?? []) {
+      if (!health || !Number.isInteger(ship.x) || !Number.isInteger(ship.y) || !inside(map, ship.x, ship.y) || !waterPassable(ctx, tileOf(ctx, ship))) {
+        note(`${ship.kind} outside navigable water`)
+        continue
+      }
+      launchShip(ctx, i + 1, ship.kind, tileOf(ctx, ship), health)
     }
   })
   for (const pile of setup.piles ?? []) {
     if (!inside(map, pile.x, pile.y) || !Number.isInteger(pile.amount) || pile.amount < 1) { note('pile outside the map'); continue }
     const t = indexOf(map, pile.x, pile.y), owner = map.owner[t]!
-    if (!owner) { note('pile on unowned land'); continue }
+    if (!owner && (!pile.unclaimed || ctx.rules.groundPileMerging !== 'same-owner')) { note('pile on unowned land'); continue }
     const left = dropToGround(ctx, owner, t, pile.good, pile.amount)
-    record(ctx, owner, 'created', pile.good, pile.amount - left)
+    if (left) note(`${pile.good} without space on the ground`, left)
+    if (left < pile.amount) record(ctx, owner, 'created', pile.good, pile.amount - left)
   }
   updateVisibility(ctx)
   return skipped
@@ -236,6 +257,14 @@ function settings(player: Player, value: Record<string, unknown>, rules: RulesPr
     if ('rank' in value && rules.religion) return 'Promote soldiers with manna instead.'
     if ('rank' in value) { if (!Number.isInteger(value.rank) || (value.rank as number) < 1 || (value.rank as number) > rules.military.ranks) return `Rank must be 1 to ${rules.military.ranks}.`; next.rank = value.rank as number }
   }
+  if (rules.deliveryShares && value.distribution) {
+    for (const good of Object.keys(value.distribution)) {
+      const counts = player.delivered?.[good]
+      if (!counts || !Object.entries(next.distribution![good]!).some(([type, weight]) => weight !== (player.settings.distribution?.[good]?.[type] ?? 1))) continue
+      // Keep non-consumer totals such as cargo shipments to harbors.
+      for (const rule of rules.buildings) if (rule.inputs[good]) delete counts[rule.id]
+    }
+  }
   player.settings = next
   return null
 }
@@ -244,6 +273,13 @@ function demolish(ctx: Context, b: Building): void {
   const rule = ruleOf(ctx, b), door = doorOf(ctx, b), [num, den] = ctx.rules.demolition.refundFraction
   cancelJobsFor(ctx, b, 'building demolished')
   for (const s of [...ctx.state.settlers.values()]) if (s.workplace === b.id || s.inside === b.id) release(ctx, s, 'building demolished')
+  if (ctx.rules.garrisonOrders && rule.garrison) {
+    for (const s of ctx.state.settlers.values()) {
+      if (s.soldier?.garrison !== b.id) continue
+      s.soldier.garrison = 0
+      if (s.program?.kind === 'garrison') { s.program = null; s.path = [] }
+    }
+  }
   // Stored, doorstep and delivered-but-unused goods stay physical: they move onto nearby ground.
   moveStackGoodsToGround(ctx, b, null)
   // Manual candidate: half of the construction materials become available again.
@@ -279,10 +315,19 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = placementError(ctx, player.id, command.building, command.x, command.y)
       if (error) return result(false, error)
       const b = createBuilding(ctx, player.id, command.building, command.x, command.y)
+      if (rules.pioneerSites) for (const s of state.settlers.values()) {
+        if (s.owner === player.id && s.plot?.building === b.type && s.plot.x === b.x && s.plot.y === b.y)
+          orderClaim(ctx, player.id, { type: 'cancel-claim', settler: s.id })
+      }
       emit(ctx, { player: player.id, type: 'site', text: `${ruleOf(ctx, b).name} site placed`, entity: b.id, tile: doorOf(ctx, b) })
       return result(true)
     }
     case 'demolish': { const b = owned(); if (typeof b === 'string') return result(false, b); demolish(ctx, b); return result(true) }
+    case 'prioritize-site': {
+      const b = owned(); if (typeof b === 'string') return result(false, b)
+      const error = prioritizeSite(ctx, b)
+      return error ? result(false, error) : result(true)
+    }
     case 'suspend': {
       const b = owned(); if (typeof b === 'string') return result(false, b)
       if (typeof command.suspended !== 'boolean') return result(false, 'Malformed suspend order.')
@@ -307,19 +352,62 @@ function execute(ctx: Context, command: Command): CommandResult {
       return error ? result(false, error) : result(true)
     }
     case 'urgent-tool': {
-      if (typeof command.tool !== 'string' || !crafted(rules).includes(command.tool) || player.settings.urgentTools.length >= 64) return result(false, 'Unknown tool order.')
-      player.settings.urgentTools.push(command.tool)
+      const queue = player.settings.urgentTools
+      if (typeof command.tool !== 'string' || !crafted(rules).includes(command.tool)) return result(false, 'Unknown tool order.')
+      const count = rules.craftRotation && command.count !== undefined ? command.count : 1
+      if (!integer(count, 1, CRAFT_QUEUE_LIMIT)) return result(false, 'Invalid order quantity.')
+      if (queue.length + count > CRAFT_QUEUE_LIMIT) return result(false, rules.craftRotation ? 'The priority queue is full for this order.' : 'Unknown tool order.')
+      for (let i = 0; i < count; i++) queue.push(command.tool)
       return result(true)
+    }
+    case 'change-craft': {
+      const queue = player.settings.urgentTools
+      const { expected, index, action } = command
+      if (!rules.craftRotation) return result(false, 'This settlement uses the original order queue.')
+      // Production may have started since the order left the client. Comparing
+      // the entire waiting list also catches repeated orders of the same good.
+      if (!Array.isArray(expected) || expected.length !== queue.length || queue.some((good, i) => expected[i] !== good))
+        return result(false, 'The order queue changed. Choose a waiting order again.')
+      if (!integer(index, 0, queue.length - 1) || (action !== 'cancel' && action !== 'first')) return result(false, 'Invalid priority order.')
+      const [good] = queue.splice(index, 1)
+      if (action === 'first') queue.unshift(good!)
+      return result(true)
+    }
+    case 'geologist': {
+      if (!rules.geologistOrders) return result(false, 'These rules have no individual geologist orders.')
+      if (!integer(command.settler, 1, state.nextId)) return result(false, 'Choose a geologist.')
+      if (command.action === 'cancel') {
+        const cancelled = integer(command.job, 1, state.nextId) && cancelSurvey(ctx, player.id, command.settler, command.job)
+        return cancelled ? result(true) : result(false, 'This survey is no longer waiting for a hammer.')
+      }
+      if (command.action !== 'recall' && command.action !== 'survey') return result(false, 'Malformed geologist order.')
+      let target: number | null = null
+      if (command.action === 'survey') {
+        if (!integer(command.x, 0, state.map.width - 1) || !integer(command.y, 0, state.map.height - 1)) return result(false, 'Choose a tile on the map.')
+        target = indexOf(state.map, command.x, command.y)
+      }
+      const error = orderGeologist(ctx, player.id, command.settler, target)
+      return error ? result(false, error) : result(true)
     }
     case 'specialists': {
       if ((command.profession !== 'geologist' && command.profession !== 'pioneer') || !integer(command.x, 0, state.map.width - 1) || !integer(command.y, 0, state.map.height - 1) || !integer(command.count, 1, 50)) return result(false, 'Malformed specialist order.')
-      const sent = dispatch(ctx, player.id, command.profession, indexOf(state.map, command.x, command.y), command.count)
+      const specific = rules.ferryCrews ? command.settler : undefined
+      if (specific !== undefined && (command.profession !== 'pioneer' || !integer(specific, 1, state.nextId) || command.count !== 1)) return result(false, 'Choose one of your pioneers.')
+      const target = indexOf(state.map, command.x, command.y)
+      const muster = !!rules.ferryCrews && command.muster === true
+      if (muster && (command.profession !== 'pioneer' || command.count !== 1 || state.map.owner[target] !== player.id)) return result(false, 'Gather one pioneer on your own land.')
+      const sent = dispatch(ctx, player.id, command.profession, target, command.count, specific, muster)
+      if (!sent && specific !== undefined) return result(false, 'That pioneer is busy or cannot reach the destination.')
       return sent ? result(true) : result(false, `No ${command.profession} could be equipped.`)
     }
     case 'dismiss': {
       const specialists = ['geologist', 'pioneer', ...(rules.thieves ? [rules.thieves.profession] : [])]
       if (typeof command.profession !== 'string' || !specialists.includes(command.profession) || !integer(command.count, 1, 50)) return result(false, 'Malformed order to return specialists.')
-      return dismiss(ctx, player.id, command.profession, command.count) ? result(true) : result(false, `No idle ${command.profession} can return to carrying.`)
+      const pioneer = rules.ferryCrews && command.profession === 'pioneer'
+      const geologist = rules.geologistOrders && command.profession === 'geologist'
+      const specific = pioneer || geologist || (rules.thiefOrders && command.profession === rules.thieves?.profession) ? command.settler : undefined
+      if (specific !== undefined && (!integer(specific, 1, state.nextId) || command.count !== 1)) return result(false, geologist ? 'Choose one of your geologists.' : pioneer ? 'Choose one of your pioneers.' : 'Choose one of your thieves.')
+      return dismiss(ctx, player.id, command.profession, command.count, specific) ? result(true) : result(false, `No idle ${command.profession} can return to carrying.`)
     }
     case 'cancel-recruit': {
       const profession = typeof command.profession === 'string' ? command.profession : ''
@@ -345,10 +433,13 @@ function execute(ctx: Context, command: Command): CommandResult {
       if (!rules.thieves || !integer(command.count, 1, 5)) return result(false, 'Malformed thief recruitment.')
       return recruitThieves(ctx, player.id, command.count) ? result(true) : result(false, 'No carriers can be spared.')
     }
+    case 'recall-thief':
     case 'thief': {
+      if (command.type === 'recall-thief' && !rules.thiefOrders) return result(false, 'These rules have no thief recall.')
       const error = orderThief(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'cancel-cast':
     case 'cast': {
       const error = orderCast(ctx, player, command)
       return error ? result(false, error) : result(true)
@@ -358,15 +449,25 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = promote(ctx, player, command.profession)
       return error ? result(false, error) : result(true)
     }
+    case 'seek-healing': {
+      const error = seekHealing(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'garrison': {
+      const error = orderGarrison(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
     case 'move-soldiers':
     case 'attack': {
       const error = militaryCommand(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'cancel-siege':
     case 'build-siege': {
       const error = orderBuildSiege(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'halt-siege':
     case 'move-siege':
     case 'attack-siege': {
       const error = orderSiege(ctx, player.id, command)
@@ -384,6 +485,16 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = orderMoveShip(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'claim-site':
+    case 'cancel-claim': {
+      const error = orderClaim(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'call-carrier':
+    case 'cancel-boarding': {
+      const error = orderCarrier(ctx, player.id, command, command.type === 'cancel-boarding')
+      return error ? result(false, error) : result(true)
+    }
     case 'embark-ship': {
       const error = orderEmbarkShip(ctx, player.id, command)
       return error ? result(false, error) : result(true)
@@ -396,6 +507,10 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = orderSeaRoute(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'recall-cargo': {
+      const error = orderRecallCargo(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
     case 'sink-ship': {
       const error = orderSinkShip(ctx, player.id, command)
       return error ? result(false, error) : result(true)
@@ -406,6 +521,10 @@ function execute(ctx: Context, command: Command): CommandResult {
     }
     case 'cancel-donkey': {
       const error = orderCancelDonkey(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'negotiate': {
+      const error = negotiate(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
     case 'diplomacy': {
@@ -427,20 +546,23 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return Object.keys(made).length || Object.keys(received).length ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'suspend', 'work-area', 'settings', 'urgent-tool', 'specialists', 'recruit', 'cancel-recruit', 'move-soldiers', 'attack', 'promote', 'cast', 'thieves', 'thief', 'dismiss', 'build-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'embark-ship', 'disembark-ship', 'sea-route', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number
   explored: Uint8Array, visible: Uint8Array, owner: Uint8Array
   /** Frozen map poses, without live inventories, availability or diagnostics. */
   remembered?: Pick<NonNullable<Player['memory']>, 'buildings' | 'stacks' | 'signs'>
-  settlers: (Pick<Settler, 'id' | 'owner' | 'profession' | 'x' | 'y' | 'next' | 'step' | 'stepTicks' | 'dir' | 'action' | 'cargo' | 'inside' | 'tool' | 'diagnostic'> & { rank?: number, health?: number, busy?: boolean })[]
+  settlers: (Pick<Settler, 'id' | 'owner' | 'profession' | 'x' | 'y' | 'next' | 'step' | 'stepTicks' | 'dir' | 'action' | 'cargo' | 'inside' | 'tool' | 'diagnostic'> & { rank?: number, health?: number, busy?: boolean,
+    thief?: { health: number, detected: boolean, target: number, home: number, stealing: boolean, returning: boolean },
+    cast?: Settler['cast'], aboard?: number, effects?: Settler['effects'] })[]
   /** Garrison counts are known for the player's own buildings only. */
-  buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number })[]
+  buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number, siegeQueue?: number, health?: number })[]
+  eyes?: { tile: number, until: number }[]
   /** Arrows in flight where the player can see them. */
   projectiles: { from: number, to: number, fired: number, arrives: number }[]
   /** Visible siege engines on the map. */
-  siege?: Pick<SiegeEngine, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'ammo' | 'next' | 'step' | 'stepTicks'>[]
+  siege?: (Pick<SiegeEngine, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'ammo' | 'next' | 'step' | 'stepTicks'> & { order?: number, attack?: number, resupply?: boolean, cooldown?: number })[]
   /** Visible vessels on water. */
   /** `sailing` is told of the player's own ships only: whether the ship is under way. */
   ships?: (Pick<Ship, 'id' | 'owner' | 'kind' | 'x' | 'y' | 'dir' | 'health' | 'passengers' | 'cargo'> & { sailing?: boolean, routed?: boolean })[]
@@ -491,6 +613,7 @@ export function openSession(rules: RulesProfile, state: State, content: { id: st
     if (state.tick % rules.logistics.assignmentInterval === 0) { staff(context); assignDeliveries(context) }
     for (const s of [...state.settlers.values()]) tickSettler(context, s)
     sneak(context)
+    landSiegeShots(context)
     wage(context)
     tickSiege(context)
     tickNaval(context)
@@ -560,12 +683,16 @@ export function view(ctx: Context, playerId: number): PlayerView {
   return {
     tick: state.tick, player: playerId, width: state.map.width, height: state.map.height, explored: player.explored.slice(), visible: player.visible.slice(), owner,
     // Other players' thieves pass for carriers until this player's soldiers have seen through them.
-    settlers: [...state.settlers.values()].filter(s => own(s.owner) || (!s.inside && seen(tileOf(ctx, s)))).map(s => ({ id: s.id, owner: s.owner, profession: s.thief && !own(s.owner) && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession, x: s.x, y: s.y, next: s.next, step: s.step, stepTicks: s.stepTicks, dir: s.dir, action: s.action, cargo: s.cargo, inside: s.inside, tool: s.tool, diagnostic: own(s.owner) ? s.diagnostic : null, ...(own(s.owner) ? { busy: !!s.program } : {}), ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health } : {}) })),
-    buildings: [...state.buildings.values()].filter(b => own(b.owner) || footprint(ruleOf(ctx, b), b).some(p => seen(tileOf(ctx, p)))).map(b => ({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, suspended: own(b.owner) && b.suspended, shortage: own(b.owner) ? b.shortage : null, worker: own(b.owner) ? b.worker : 0, levelRemaining: b.levelRemaining, workRemaining: b.workRemaining, workArea: own(b.owner) ? { ...b.workArea } : { x: b.x, y: b.y }, cycle: own(b.owner) ? b.cycle : 0, door: doorOf(ctx, b), ...(own(b.owner) && ruleOf(ctx, b).garrison ? { garrison: garrisonCount(ctx, b) } : {}), ...(own(b.owner) && ruleOf(ctx, b).residents ? { residentsRemaining: Math.max(0, ruleOf(ctx, b).residents!.count - b.residents) } : {}) })),
+    settlers: [...state.settlers.values()].filter(s => own(s.owner) || (!s.inside && seen(tileOf(ctx, s)))).map(s => ({ id: s.id, owner: s.owner, profession: s.thief && !own(s.owner) && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession, x: s.x, y: s.y, next: s.next, step: s.step, stepTicks: s.stepTicks, dir: s.dir, action: s.action, cargo: s.cargo, inside: s.inside, tool: s.tool, diagnostic: own(s.owner) ? s.diagnostic : null, ...(own(s.owner) ? { busy: !!s.program,
+        ...(s.thief ? { thief: { health: s.thief.health, detected: s.thief.uncovered.length > 0, target: s.thief.target, home: s.thief.home, stealing: s.thief.steal, returning: s.program?.kind === 'flee' } } : {}),
+        ...(s.cast ? { cast: { ...s.cast } } : {}), ...(s.aboard ? { aboard: s.aboard } : {}) } : {}),
+      ...(s.effects ? { effects: s.effects.filter(e => e.until > state.tick && (s.owner === playerId || e.caster === playerId)).map(e => ({ ...e })) } : {}), ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health } : {}) })),
+    buildings: [...state.buildings.values()].filter(b => own(b.owner) || footprint(ruleOf(ctx, b), b).some(p => seen(tileOf(ctx, p)))).map(b => ({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, suspended: own(b.owner) && b.suspended, shortage: own(b.owner) ? b.shortage : null, worker: own(b.owner) ? b.worker : 0, levelRemaining: b.levelRemaining, workRemaining: b.workRemaining, workArea: own(b.owner) ? { ...b.workArea } : { x: b.x, y: b.y }, cycle: own(b.owner) ? b.cycle : 0, door: doorOf(ctx, b), ...(b.health !== undefined ? { health: b.health } : {}), ...(own(b.owner) && b.siegeQueue ? { siegeQueue: b.siegeQueue } : {}), ...(own(b.owner) && ruleOf(ctx, b).garrison ? { garrison: garrisonCount(ctx, b) } : {}), ...(own(b.owner) && ruleOf(ctx, b).residents ? { residentsRemaining: Math.max(0, ruleOf(ctx, b).residents!.count - b.residents) } : {}) })),
     stacks: [...state.stacks.values()].filter(s => s.amount > 0 && (seen(s.tile) || (!player.memory && own(s.owner)))).map(s => ({ id: s.id, owner: s.owner, tile: s.tile, building: s.building, role: s.role, good: s.good, amount: s.amount, capacity: s.capacity, ...(own(s.owner) ? { available: available(s) } : {}) })),
     ...(player.memory ? { remembered: structuredClone({ buildings: player.memory.buildings, stacks: player.memory.stacks, signs: player.memory.signs }) } : {}),
+    ...(state.eyes?.some(e => e.player === playerId && e.until > state.tick) ? { eyes: state.eyes.filter(e => e.player === playerId && e.until > state.tick).map(e => ({ tile: e.tile, until: e.until })) } : {}),
     projectiles: (state.projectiles ?? []).filter(p => seen(p.from) || seen(p.to)).map(p => ({ from: p.from, to: p.to, fired: p.fired, arrives: p.arrives })),
-    ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || seen(tileOf(ctx, eng))).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks })) } : {}),
+    ...(state.siege?.length ? { siege: state.siege.filter(eng => own(eng.owner) || seen(tileOf(ctx, eng))).map(eng => ({ id: eng.id, owner: eng.owner, kind: eng.kind, x: eng.x, y: eng.y, dir: eng.dir, health: eng.health, ammo: eng.ammo, next: eng.next, step: eng.step, stepTicks: eng.stepTicks, ...(own(eng.owner) ? { order: eng.order, attack: eng.attack, cooldown: eng.cooldown, resupply: !!eng.resupply } : {}) })) } : {}),
     ...(state.ships?.length ? { ships: state.ships.filter(sh => own(sh.owner) || seen(tileOf(ctx, sh))).map(sh => ({ id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health, passengers: own(sh.owner) ? [...sh.passengers] : [], cargo: own(sh.owner) ? sh.cargo.map(c => ({ ...c })) : [], ...(own(sh.owner) ? { sailing: sh.next >= 0 || sh.path.length > 0, routed: !!sh.route } : {}) })) } : {}),
     ...(state.donkeys?.length ? { donkeys: state.donkeys.filter(d => own(d.owner) || seen(tileOf(ctx, d))).map(d => ({ id: d.id, owner: d.owner, x: d.x, y: d.y, dir: d.dir, cargo: d.cargo })) } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
@@ -578,4 +705,3 @@ export function view(ctx: Context, playerId: number): PlayerView {
     mission: state.mission ? { objectives: state.mission.definition.objectives.filter(o => o.player === playerId).map(o => ({ id: o.id, text: o.text, status: state.mission!.objectives[o.id]! })), outcome: state.mission.outcome[String(playerId)] ?? 'playing' } : null,
   }
 }
-

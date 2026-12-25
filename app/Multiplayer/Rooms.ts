@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import process from 'node:process'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
 import type { JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
+import { Chat } from './Chat'
 import { Room, RoomError, TURN_TICKS } from './Room'
 
 /** Real time between turns: the turn's ticks at the rules' 20 ticks a second. */
@@ -44,8 +45,12 @@ function unseal(raw: unknown): unknown {
   catch { throw refused }
 }
 
-/** The private channel every message of one match travels on. Only seated players may subscribe. */
-export const roomChannel = (code: string): string => `private-room.${code}`
+/** Private match and starting team channels. Only seated players may subscribe. */
+function channel(code: string, team?: number, seat?: number): string {
+  if (seat !== undefined) return `room.${code}.seat.${seat}`
+  return team === undefined ? `room.${code}` : `room.${code}.team.${team}`
+}
+export const roomChannel = (code: string, team?: number, seat?: number): string => `private-${channel(code, team, seat)}`
 
 /**
  * The matches this server process is running. Online matches use Stacks
@@ -59,15 +64,45 @@ export class Rooms {
   private pauses = new Map<string, ReturnType<typeof setTimeout>>()
   private reaper: ReturnType<typeof setInterval> | null = null
 
-  constructor(private readonly publish: (code: string, event: string, data: unknown) => void = defaultPublish) {}
+  private conversations = new WeakMap<Room, Chat>()
+
+  constructor(
+    private readonly publish: (code: string, event: string, data: unknown, team?: number, seat?: number) => void = defaultPublish,
+    private readonly now: () => number = Date.now,
+  ) {}
+
+  private chat(room: Room): Chat {
+    let chat = this.conversations.get(room)
+    if (!chat) {
+      chat = new Chat()
+      this.conversations.set(room, chat)
+    }
+    return chat
+  }
+
+  readChat(code: string, userId: number) {
+    const room = this.get(code)
+    return this.chat(room).read(room, userId)
+  }
+
+  postChat(code: string, userId: number, audience: unknown, text: unknown) {
+    const room = this.get(code)
+    const chat = this.chat(room)
+    const team = chat.post(room, userId, audience, text, this.now())
+    // The stream carries only a change notice. Each client reads its own permitted history.
+    this.publish(room.code, 'chat', {}, team)
+    return chat.read(room, userId)
+  }
 
   create(host: { id: number, name: string }, seed?: number, options?: RoomOptions): Room {
     this.reap()
     if (this.rooms.size >= MAX_ROOMS) throw new RoomError('The server is full of matches. Try again shortly.', 503)
-    for (const existing of this.rooms.values()) if (existing.status === 'lobby' && existing.host.userId === host.id) { this.drop(existing.code); break }
     let code = ''
     do { code = Array.from(crypto.getRandomValues(new Uint8Array(5)), byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('') } while (this.rooms.has(code))
-    const room = new Room(code, host, seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!, options)
+    const room = new Room(code, host, seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!, options, seed !== undefined)
+    for (const existing of this.rooms.values()) {
+      if (existing.status === 'lobby' && existing.host.userId === host.id) { this.leave(existing.code, host.id); break }
+    }
     this.rooms.set(code, room)
     this.watch()
     return room
@@ -82,6 +117,13 @@ export class Rooms {
   join(code: string, user: { id: number, name: string }, options?: JoinOptions): Room {
     const room = this.get(code)
     room.join(user, options)
+    this.publish(room.code, 'lobby', room.describe())
+    return room
+  }
+
+  updateSeat(code: string, userId: number, options: JoinOptions): Room {
+    const room = this.get(code)
+    room.updateSeat(userId, options)
     this.publish(room.code, 'lobby', room.describe())
     return room
   }
@@ -199,7 +241,8 @@ export class Rooms {
   tick(room: Room): Turn | null {
     try {
       const turn = room.step()
-      this.publish(room.code, 'turn', turn)
+      for (const seat of room.seats)
+        this.publish(room.code, 'turn', room.turnFor(seat.userId), undefined, seat.player)
       if (room.status === 'over') this.finish(room)
       return turn
     }
@@ -249,10 +292,14 @@ export class Rooms {
   get size(): number { return this.rooms.size }
 }
 
-function defaultPublish(code: string, event: string, data: unknown): void {
-  // The broadcast hub runs inside this process; it is created on first use.
+// The host can open the first stream before anyone joins or publishes an event.
+export function ensureRoomBroadcasts(): void {
   if (!getServer()) createBroadcastHub()
-  emit(`room.${code}`, event, data, { private: true })
+}
+
+function defaultPublish(code: string, event: string, data: unknown, team?: number, seat?: number): void {
+  ensureRoomBroadcasts()
+  emit(channel(code, team, seat), event, data, { private: true })
 }
 
 export const rooms = new Rooms()

@@ -5,17 +5,74 @@ import { emit } from './context'
 export const diplomacyKey = (a: number, b: number): string => a < b ? `${a}:${b}` : `${b}:${a}`
 
 /** Current diplomatic relation between two players. Absent entries default to 'war' for backwards compatibility. */
-export function relation(state: State, a: number, b: number): DiplomaticStatus {
+export function relation(state: Pick<State, 'diplomacy'>, a: number, b: number): DiplomaticStatus {
   if (a === b) return 'ally'
   return state.diplomacy?.[diplomacyKey(a, b)] ?? 'war'
 }
 
 export const allied = (state: State, a: number, b: number): boolean => a === b || relation(state, a, b) === 'ally'
-export const hostile = (state: State, a: number, b: number): boolean => a !== b && relation(state, a, b) === 'war'
+export const hostile = (state: Pick<State, 'diplomacy'>, a: number, b: number): boolean => a !== b && relation(state, a, b) === 'war'
 
 const RANK: Record<DiplomaticStatus, number> = { war: 0, peace: 1, ally: 2 }
 /** The key of one player's standing offer to another. Unlike a relation, an offer has a direction. */
 export const offerKey = (from: number, to: number): string => `${from}>${to}`
+
+export interface Negotiation {
+  status: DiplomaticStatus
+  offer: 'peace' | 'ally' | null
+  offered: 'peace' | 'ally' | null
+}
+export type DiplomaticAction = 'accept' | 'peaceOnly' | 'decline' | 'withdraw' | 'offerPeace' | 'offerAlliance' | 'endAlliance' | 'declareWar'
+
+/** The panel and the simulation agree on the legal replies to each standing offer. */
+export function diplomaticActions({ status, offer, offered }: Negotiation): DiplomaticAction[] {
+  const actions: DiplomaticAction[] = []
+  if (offer) {
+    actions.push('accept')
+    if (offer === 'ally' && status === 'war') actions.push('peaceOnly')
+    actions.push('decline')
+  }
+  else if (offered) actions.push('withdraw')
+  else if (status !== 'ally') {
+    if (status === 'war') actions.push('offerPeace')
+    actions.push('offerAlliance')
+  }
+  if (status === 'ally') actions.push('endAlliance')
+  if (status !== 'war') actions.push('declareWar')
+  return actions
+}
+
+/** A delayed acceptance must never turn into a new offer or a declaration of war. */
+export function negotiate(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  if (!ctx.rules.diplomacyReplies) return 'These rules do not support explicit diplomatic replies.'
+  const state = ctx.state, target = state.players.find(p => p.id === value.target)
+  if (!target || target.id === player || target.controller === 'observer') return 'Choose another player.'
+  const other = target.id, mine = offerKey(player, other), theirs = offerKey(other, player)
+  const status = relation(state, player, other)
+  const offer = state.diplomacyOffers?.[theirs] ?? null, offered = state.diplomacyOffers?.[mine] ?? null
+  if (value.status !== status || value.offer !== offer || value.offered !== offered)
+    return 'Relations have changed. Check the current offer.'
+  const action = diplomaticActions({ status, offer, offered }).find(a => a === value.action)
+  if (!action) return 'Choose an available diplomatic action.'
+  if (action === 'decline' || action === 'withdraw') {
+    const offers = state.diplomacyOffers!
+    delete offers[action === 'decline' ? theirs : mine]
+    keepOffers(ctx, offers)
+    const name = state.players[player - 1]!.name
+    const what = (offer ?? offered) === 'ally' ? 'alliance' : 'peace'
+    if (action === 'decline') {
+      emit(ctx, { player, type: 'diplomacy', text: `You declined the ${what} offer from ${target.name}` })
+      emit(ctx, { player: other, type: 'diplomacy', text: `${name} declined your ${what} offer` })
+    }
+    else {
+      emit(ctx, { player, type: 'diplomacy', text: `You withdrew your ${what} offer to ${target.name}` })
+      emit(ctx, { player: other, type: 'diplomacy', text: `${name} withdrew the ${what} offer` })
+    }
+    return null
+  }
+  const next = action === 'accept' ? offer : action === 'declareWar' ? 'war' : action === 'offerAlliance' ? 'ally' : 'peace'
+  return setDiplomacy(ctx, player, { target: other, status: next })
+}
 
 /**
  * Sets diplomatic status between the issuing player and another player.
@@ -24,8 +81,8 @@ export const offerKey = (from: number, to: number): string => `${from}>${to}`
  * on one player's word. A step toward peace or alliance is an offer: it stands
  * until the other player offers the same or more, and then the relation becomes
  * the lesser of the two offers. Declaring war, or asking for no more than the
- * relation already is, withdraws the issuer's offer. A player who issues no
- * diplomacy orders, such as a computer player, therefore never becomes an ally.
+ * relation already is, withdraws the issuer's offer. Computer players use
+ * the same orders when they choose to answer an offer.
  */
 export function setDiplomacy(ctx: Context, player: number, value: Record<string, unknown>): string | null {
   const target = value.target
@@ -82,19 +139,25 @@ function settle(ctx: Context, player: number, target: number, status: Diplomatic
     // Interrupt active human-to-human trade routes targeting a newly hostile player cleanly.
     if (status === 'war') {
       for (const b of ctx.state.buildings.values()) {
-        if (!b.tradeRoute?.targetBuilding) continue
-        const dest = ctx.state.buildings.get(b.tradeRoute.targetBuilding)
-        if (!dest) continue
-        if ((b.owner === player && dest.owner === target) || (b.owner === target && dest.owner === player)) {
+        if (!b.tradeRoute) continue
+        const recipient = b.tradeRoute.recipient ?? (b.tradeRoute.targetBuilding && ctx.state.buildings.get(b.tradeRoute.targetBuilding)?.owner)
+        if ((b.owner === player && recipient === target) || (b.owner === target && recipient === player)) {
           b.tradeRoute.paused = true
           emit(ctx, { player: b.owner, type: 'trade-interrupted', text: 'Overland trade route paused due to war', entity: b.id })
         }
       }
       for (const ship of ctx.state.ships ?? []) {
-        if (!ship.route) continue
-        const to = ctx.state.buildings.get(ship.route.toHarbor)
-        if (to && ((ship.owner === player && to.owner === target) || (ship.owner === target && to.owner === player))) {
-          if (ship.route.leg === 'to-dest' || ship.route.leg === 'unload') ship.route.leg = 'to-origin'
+        if (!ship.route?.orders.length) continue
+        const recipient = ship.route.recipient ?? ctx.state.buildings.get(ship.route.toHarbor)?.owner
+        if ((ship.owner === player && recipient === target) || (ship.owner === target && recipient === player)) {
+          if (ctx.rules.tradePartners) {
+            if (ship.cargo.length) {
+              ship.route.leg = 'to-origin'
+              ship.route.orders = []
+            }
+            else delete ship.route
+          }
+          else if (ship.route.leg === 'to-dest' || ship.route.leg === 'unload') ship.route.leg = 'to-origin'
           else delete ship.route
           ship.path = []
           emit(ctx, { player: ship.owner, type: 'trade-interrupted', text: 'Sea trade route interrupted due to war', entity: ship.id })

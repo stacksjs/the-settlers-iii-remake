@@ -109,3 +109,14 @@ describe('statistics', () => {
     expect(stats.goals).toEqual([{ objective: 'planks', good: 'plank', have: before.total.plank ?? 0, need: 60 }])
   })
 })
+
+test('removing one site leaves its neighbour’s planting exclusion intact across reloads', () => {
+  const s = session({ settlers: {} })
+  for (const x of [33, 41]) order(s, 'build', { building: 'woodcutter', x, y: 51 })
+  const second = [...s.state.buildings.values()].find(b => b.type === 'woodcutter' && b.x === 41)!
+  order(s, 'demolish', { building: second.id })
+  const copy = restore(save(s), rules)
+  expect(s.context.index.protectedAt.every((v, tile) => v === copy.context.index.protectedAt[tile])).toBe(true)
+  s.dispose()
+  copy.dispose()
+})

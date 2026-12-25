@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { Op, Program, Settler } from './state'
 import { ledger, nextId, occupy, passable, pointAt, tileOf, vacate } from './context'
-import { directionBetween, neighbours, pointOf } from './geometry'
+import { directionBetween, distance, neighbours, pointOf } from './geometry'
 import { enterable, reachableTiles, route, stepCost } from './routing'
 
 export type Effect = (ctx: Context, s: Settler, args: Record<string, number | string>) => boolean
@@ -40,6 +40,7 @@ export function spawn(ctx: Context, owner: number, profession: string, near: num
 
 export function changeProfession(ctx: Context, s: Settler, profession: string): void {
   if (s.profession === profession) return
+  delete s.plot
   s.profession = profession
   ledger(ctx, s.owner).transitions++
 }
@@ -47,6 +48,7 @@ export function changeProfession(ctx: Context, s: Settler, profession: string): 
 // Systems share one call shape; starting a program needs no context today.
 // eslint-disable-next-line pickier/no-unused-vars
 export function start(ctx: Context, s: Settler, kind: string, ref: number, steps: Op[]): void {
+  if (s.plot && kind !== 'claim-site' && kind !== 'settle') delete s.plot
   s.program = { kind, ref, steps, pc: 0 }
   s.path = []; s.waited = 0; s.retries = 0; s.diagnostic = null
   if (s.action === 'working') s.action = 'idle'
@@ -70,8 +72,12 @@ export function finish(ctx: Context, s: Settler, ok: boolean, reason: string | n
 
 const civilian = (ctx: Context, s: Settler): boolean => !ctx.profession.get(s.profession)?.specialist
 
+function castingRange(ctx: Context, s: Settler): number | undefined {
+  if (ctx.rules.priestOrders && s.program?.kind === 'pilgrimage') return ctx.rules.religion?.castDistance
+}
+
 function plan(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boolean {
-  const result = route(ctx, tileOf(ctx, s), op.tile, { adjacent: op.adjacent, territory: civilian(ctx, s) ? s.owner : 0 })
+  const result = route(ctx, tileOf(ctx, s), op.tile, { adjacent: op.adjacent, within: castingRange(ctx, s), territory: civilian(ctx, s) ? s.owner : 0 })
   if (!result.ok) { finish(ctx, s, false, result.reason); return false }
   s.path = result.path
   return true
@@ -80,6 +86,8 @@ function plan(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boolean 
 function arrived(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boolean {
   const here = tileOf(ctx, s)
   if (here === op.tile) return true
+  const range = castingRange(ctx, s)
+  if (range && distance(s, pointOf(ctx.state.map, op.tile)) <= range) return true
   return !!op.adjacent && neighbours(ctx.state.map, op.tile).includes(here)
 }
 
@@ -93,6 +101,9 @@ export function tickSettler(ctx: Context, s: Settler): void {
     s.x = p.x; s.y = p.y; s.action = 'idle'; s.next = -1; s.step = 0; s.stepTicks = 0
   }
   runProgram(ctx, s)
+  // Resolve the raid on this tile before resting placement moves a thief
+  // away from a pile occupied by another settler.
+  if (ctx.rules.thiefOrders && s.thief?.steal) return
   if (!s.program && !s.inside && s.action === 'idle') rest(ctx, s)
 }
 

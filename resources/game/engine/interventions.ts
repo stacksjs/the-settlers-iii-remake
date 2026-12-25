@@ -2,6 +2,7 @@ import type { Context } from './context'
 import type { InterventionRule } from './rules'
 import type { Effect, Player, Settler } from './state'
 import { changed, emit, ledger, objectAt, occupy, passable, pointAt, prune, record, terrainAt, tileOf, vacate } from './context'
+import { hostile } from './diplomacy'
 import { terrainIs } from './landscapes'
 import { area, distance } from './geometry'
 import { dropToGround, groundStackAt } from './logistics'
@@ -34,6 +35,16 @@ export function orderCast(ctx: Context, player: Player, value: Record<string, un
   if (!religion?.interventions) return 'These rules have no divine interventions.'
   const priest = ctx.state.settlers.get(value.priest as number)
   if (!priest || priest.owner !== player.id || priest.profession !== religion.priest) return 'Choose one of your priests.'
+  if (value.type === 'cancel-cast') {
+    if (!priest.cast) return 'This priest has no intervention in progress.'
+    delete priest.cast
+    if (priest.program?.kind === 'pilgrimage') {
+      priest.program = null
+      priest.path = []
+      if (priest.action === 'waiting') priest.action = 'idle'
+    }
+    return null
+  }
   const rule = intervention(ctx, value.spell as string)
   if (!rule) return 'Unknown intervention.'
   if (rule.civilizations && !rule.civilizations.includes(player.civilization)) return 'Your deity does not grant this intervention.'
@@ -97,7 +108,7 @@ function transmuteGoods(ctx: Context, ownerFilter: (owner: number) => boolean, t
   let converted = 0
   for (const t of tiles) {
     if (converted >= limit) break
-    for (const st of [...state.stacks.values()].filter(st => st.tile === t && ownerFilter(st.owner) && st.good === from && st.role !== 'input' && st.role !== 'construction')) {
+    for (const st of [...state.stacks.values()].filter(st => st.tile === t && st.owner !== 0 && ownerFilter(st.owner) && st.good === from && st.role !== 'input' && st.role !== 'construction')) {
       const want = Math.min(st.amount - st.reservedOut, limit - converted)
       if (want <= 0) continue
       const left = dropToGround(ctx, st.owner, dropTile ?? st.tile, to, want)
@@ -145,6 +156,15 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
   const near = (tiles: number[]): number[] => tiles.sort((a, b) => distance(pointAt(ctx, a), priest) - distance(pointAt(ctx, b), priest) || a - b)
   const people = (test: (s: Settler) => boolean, origin: { x: number, y: number } = target): Settler[] => [...state.settlers.values()].filter(s => !s.inside && !s.aboard && distance(s, origin) <= rule.radius && test(s))
     .sort((a, b) => distance(a, priest) - distance(b, priest) || a.id - b.id).slice(0, rule.limit ?? Infinity)
+  // A truce can take effect while the priest is still walking.
+  const enemy = (owner: number) => ctx.rules.priestOrders ? hostile(state, player.id, owner) : owner !== player.id
+  function apply(s: Settler, kind: Effect['kind']) {
+    const effect = { kind, until: state.tick + seconds, caster: player.id }
+    // Status modifiers never stack. Keep the latest expiry and one entry per kind.
+    const current = ctx.rules.priestOrders && s.effects?.find(e => e.kind === kind)
+    if (!current) (s.effects ??= []).push(effect)
+    else if (current.until < effect.until) Object.assign(current, effect)
+  }
   let detail = ''
   switch (rule.id) {
     case 'magic-eye':
@@ -181,38 +201,38 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       break
     }
     case 'gorgeous-growth':
-      for (const s of people(s => s.owner === player.id && ['farmer', 'winegrower', 'forester', 'rice-farmer'].includes(s.profession))) (s.effects ??= []).push({ kind: 'growth', until: state.tick + seconds, caster: player.id })
+      for (const s of people(s => s.owner === player.id && ['farmer', 'winegrower', 'forester', 'rice-farmer'].includes(s.profession))) apply(s, 'growth')
       break
     case 'festering-fear':
-      for (const s of people(s => s.owner !== player.id && !!s.soldier)) (s.effects ??= []).push({ kind: 'fear', until: state.tick + seconds, caster: player.id })
+      for (const s of people(s => enemy(s.owner) && !!s.soldier)) apply(s, 'fear')
       break
     case 'strengthen-soldiers': {
       const boosted = people(s => s.owner === player.id && !!s.soldier)
-      for (const s of boosted) (s.effects ??= []).push({ kind: 'morale', until: state.tick + seconds, caster: player.id })
+      for (const s of boosted) apply(s, 'morale')
       detail = `${boosted.length} soldiers were strengthened`
       break
     }
     case 'chih-yus-shield': {
       const shielded = people(s => s.owner === player.id && !!s.soldier)
-      for (const s of shielded) (s.effects ??= []).push({ kind: 'shield', until: state.tick + seconds, caster: player.id })
+      for (const s of shielded) apply(s, 'shield')
       detail = `${shielded.length} soldiers were shielded`
       break
     }
     case 'motivate-swordsmen': {
       const motivated = people(s => s.owner === player.id && s.profession === 'swordsman' && !!s.soldier)
-      for (const s of motivated) (s.effects ??= []).push({ kind: 'motivate', until: state.tick + seconds, caster: player.id })
+      for (const s of motivated) apply(s, 'motivate')
       detail = `${motivated.length} swordsmen were motivated`
       break
     }
     case 'freeze-foes': {
-      const frozen = people(s => s.owner !== player.id && !!s.soldier)
-      for (const s of frozen) (s.effects ??= []).push({ kind: 'frozen', until: state.tick + seconds, caster: player.id })
+      const frozen = people(s => enemy(s.owner) && !!s.soldier)
+      for (const s of frozen) apply(s, 'frozen')
       detail = `${frozen.length} enemy soldiers were frozen`
       break
     }
     case 'destroy-arrows': {
-      const disarmed = people(s => s.owner !== player.id && s.profession === 'bowman' && !!s.soldier)
-      for (const s of disarmed) (s.effects ??= []).push({ kind: 'no-arrows', until: state.tick + seconds, caster: player.id })
+      const disarmed = people(s => enemy(s.owner) && s.profession === 'bowman' && !!s.soldier)
+      for (const s of disarmed) apply(s, 'no-arrows')
       detail = `${disarmed.length} enemy bowmen lost their arrows`
       break
     }
@@ -237,7 +257,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       break
     }
     case 'gold-to-stone': {
-      const taken = transmuteGoods(ctx, owner => owner !== player.id, near(area(state.map, target, rule.radius)), rule.from!, rule.to!, rule.limit!)
+      const taken = transmuteGoods(ctx, enemy, near(area(state.map, target, rule.radius)), rule.from!, rule.to!, rule.limit!)
       detail = `${taken} enemy ${rule.from} became ${rule.to}`
       break
     }
@@ -316,7 +336,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       break
     }
     case 'banning-foes': {
-      const foes = people(s => s.owner !== player.id && !!s.soldier, priest)
+      const foes = people(s => enemy(s.owner) && !!s.soldier, priest)
       const moved = teleportSoldiers(ctx, foes, tile)
       detail = `${moved} enemy soldiers were banished`
       break
@@ -328,7 +348,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       break
     }
     case 'bowmen-to-bordermen': {
-      const cursed = people(s => s.owner !== player.id && s.profession === 'bowman' && !!s.soldier)
+      const cursed = people(s => enemy(s.owner) && s.profession === 'bowman' && !!s.soldier)
       const tool = ctx.profession.get('pioneer')?.tool ?? null
       for (const s of cursed) {
         s.profession = 'pioneer'
@@ -344,7 +364,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
     }
     case 'vanishing-resources': {
       for (const t of area(state.map, target, rule.radius)) {
-        if (state.map.owner[t] === player.id || !terrainIs(ctx.terrain[state.map.terrain[t]!]!, 'mountain') || !state.map.resourceAmount[t]) continue
+        if (!enemy(state.map.owner[t]!) || !terrainIs(ctx.terrain[state.map.terrain[t]!]!, 'mountain') || !state.map.resourceAmount[t]) continue
         state.map.resourceAmount[t] = Math.floor(state.map.resourceAmount[t]! * rule.percent! / 100)
         if (!state.map.resourceAmount[t]) state.map.resource[t] = 0
         changed(ctx, t)
@@ -352,7 +372,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       break
     }
     case 'conversion': {
-      const won = people(s => s.owner !== player.id && !!s.soldier)
+      const won = people(s => enemy(s.owner) && !!s.soldier)
       for (const s of won) {
         ledger(ctx, s.owner).left = (ledger(ctx, s.owner).left ?? 0) + 1
         ledger(ctx, player.id).joined = (ledger(ctx, player.id).joined ?? 0) + 1
@@ -362,6 +382,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         const soldier = s.soldier!
         soldier.order = NO_ORDER; soldier.attack = 0; soldier.garrison = 0
         delete soldier.route; delete soldier.patrol; delete soldier.forced
+        if (ctx.rules.healerOrders) delete soldier.treatment
         delete s.effects
       }
       detail = `${won.length} soldiers were converted`

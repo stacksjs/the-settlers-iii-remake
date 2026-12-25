@@ -8,12 +8,36 @@ import { route } from './routing'
 
 const SITE_CREW = { digger: 2, builder: 2 }
 
+/** The same stable ordering used by staffing and competing deliveries. */
+export function constructionQueue(ctx: Context, owner: number): Building[] {
+  return [...ctx.state.buildings.values()].filter(b => b.owner === owner && b.phase !== 'active')
+    .sort((a, b) => a.order - b.order || a.id - b.id)
+}
+
+/** Rotate this player's existing site slots. Jobs and materials already
+ * reserved for a different site stay with that site. */
+export function prioritizeSite(ctx: Context, site: Building): string | null {
+  const queue = constructionQueue(ctx, site.owner)
+  const index = queue.indexOf(site)
+  if (index < 0) return 'Choose an unfinished site.'
+  if (index === 0) return null
+  const slots = queue.map(b => b.order)
+  const tied = slots.some((value, i) => i > 0 && value === slots[i - 1])
+  queue.splice(index, 1)
+  queue.unshift(site)
+  // Imported ties already have a stable id ordering. Give just these
+  // unfinished sites distinct positions if their old slots cannot express it.
+  queue.forEach((item, i) => { item.order = tied ? i + 1 : slots[i]! })
+  return null
+}
+
 export const population = (ctx: Context, owner: number): Settler[] => [...ctx.state.settlers.values()].filter(s => s.owner === owner)
 // A settler aboard a ferry is at sea: no work reaches him until he lands.
-const free = (s: Settler): boolean => !s.program && !s.workplace && !s.inside && !s.aboard && !s.cargo
+export const freeForWork = (s: Settler): boolean => !s.program && !s.workplace && !s.inside && !s.aboard && !s.cargo
 
 /** Releases a settler from its workplace or site without losing anything it holds. */
 export function release(ctx: Context, s: Settler, reason: string): void {
+  delete s.plot
   const program = s.program
   if (program) {
     const job = program.kind === 'equip' || program.kind === 'enlist' || program.kind === 'deliver' ? ctx.state.jobs.get(program.ref) : undefined
@@ -49,15 +73,33 @@ function toolOffers(ctx: Context, owner: number, tool: string): Stack[] {
 }
 
 /** A reserved tool commits its carrier to the new profession before pickup. */
-function assignedProfession(ctx: Context, s: Settler): string {
-  const job = s.program && (s.program.kind === 'equip' || s.program.kind === 'enlist') ? ctx.state.jobs.get(s.program.ref) : undefined
+export function assignedProfession(ctx: Context, s: Settler): string {
+  const job = s.program && (s.program.kind === 'equip' || s.program.kind === 'enlist' || (ctx.rules.carrierReserve && s.program.kind === 'specialist')) ? ctx.state.jobs.get(s.program.ref) : undefined
   return job?.kind === 'equip' && job.settler === s.id ? job.profession : s.profession
 }
 
-export function carriersToSpare(ctx: Context, owner: number): number {
-  const people = population(ctx, owner), carriers = people.filter(s => assignedProfession(ctx, s) === 'carrier').length
+export function carrierReserve(ctx: Context, owner: number, people = population(ctx, owner)) {
   const player = ctx.state.players.find(p => p.id === owner)!
-  return carriers - Math.ceil(people.length * player.settings.carrierRatio / 100)
+  const minimum = Math.ceil(people.length * player.settings.carrierRatio / 100)
+  let remaining = 0
+  for (const person of people) if (assignedProfession(ctx, person) === 'carrier') remaining++
+  // Highest whole percentage that frees one assignment while keeping
+  // at least one carrier. Manual settings still allow a zero minimum.
+  const ratio = people.length ? Math.floor((remaining - 1) * 100 / people.length) : 0
+  return { remaining, minimum, releaseRatio: remaining <= minimum && ratio > 0 ? ratio : null }
+}
+
+export function carriersToSpare(ctx: Context, owner: number): number {
+  const { remaining, minimum } = carrierReserve(ctx, owner)
+  return remaining - minimum
+}
+
+/** Travelling carriers still count toward the reserve, but cannot be reassigned.
+ * Historical specialist orders reserved their full quota out of idle carriers. */
+export function specialistCandidates(ctx: Context, owner: number, people: Settler[]): Settler[] {
+  const idle = people.filter(s => s.profession === 'carrier' && freeForWork(s))
+  const { remaining, minimum } = carrierReserve(ctx, owner, people)
+  return (ctx.rules.carrierReserve ? remaining : idle.length) > minimum ? idle : []
 }
 
 /**
@@ -77,7 +119,7 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
     const first = steps(s)[0]
     return first?.op !== 'go' || reaches(from, first.tile, first.adjacent)
   }
-  const skilled = population(ctx, owner).filter(s => s.profession === profession && free(s)).sort(byDistance).find(s => !routing || reachesWork(s))
+  const skilled = population(ctx, owner).filter(s => s.profession === profession && freeForWork(s)).sort(byDistance).find(s => !routing || reachesWork(s))
   if (skilled) { assign(b, skilled, profession); start(ctx, skilled, kind, b.id, steps(skilled)); return null }
   if (routing && (profession === 'builder' || profession === 'digger')) {
     const player = ctx.state.players.find(p => p.id === owner)!
@@ -86,7 +128,7 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
   }
   if (carriersToSpare(ctx, owner) < 1) return 'carriers'
   const tool = ctx.profession.get(profession)!.tool
-  const carriers = population(ctx, owner).filter(s => s.profession === 'carrier' && free(s))
+  const carriers = population(ctx, owner).filter(s => s.profession === 'carrier' && freeForWork(s))
   if (!carriers.length) return 'settlers'
   if (tool === null) {
     const carrier = carriers.sort(byDistance).find(s => !routing || reachesWork(s))
@@ -228,7 +270,7 @@ function reassignConstruction(ctx: Context): void {
       const limit = profession === 'builder' ? player.settings.builderLimit : player.settings.diggerLimit
       let surplus = crew.length - limit
       if (surplus <= 0) continue
-      const idle = crew.filter(s => free(s) && s.action !== 'walking' && s.next < 0).sort((a, b) => b.id - a.id)
+      const idle = crew.filter(s => freeForWork(s) && s.action !== 'walking' && s.next < 0).sort((a, b) => b.id - a.id)
       for (const s of idle) {
         if (surplus <= 0) break
         if (s.tool) {
@@ -265,7 +307,7 @@ export function staff(ctx: Context): void {
       // Surplus crew unable to put down a tool must not start fresh work above
       // the reduced cap. Existing work programs continue independently.
       if (ctx.rules.constructionReassignment === 'surplus-idle' && total > limit) continue
-      if (crew < SITE_CREW[profession] && (total < limit || population(ctx, b.owner).some(s => s.profession === profession && free(s)))) {
+      if (crew < SITE_CREW[profession] && (total < limit || population(ctx, b.owner).some(s => s.profession === profession && freeForWork(s)))) {
         const shortage = recruit(ctx, b, profession, s => siteSteps(ctx, b, s), 'site')
         b.shortage = shortage
         if (shortage) state.cooldowns.set(`staff:${b.id}`, state.tick + 40)
@@ -280,4 +322,3 @@ export function staff(ctx: Context): void {
     }
   }
 }
-

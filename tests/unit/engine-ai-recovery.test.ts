@@ -1,3 +1,4 @@
+import type { MapFeature } from '../../resources/game/engine/map'
 import type { Session } from '../../resources/game/engine'
 import { describe, expect, test } from 'bun:test'
 import { audit, checksum, restore, save, createSession, describeMap, diagnose, economicAI, findStart, generateMap, observe, PUBLISHED_RULES, stepAI } from '../../resources/game/engine'
@@ -16,6 +17,18 @@ function computer(buildings: Placed[], piles: { good: string, amount: number }[]
   expect(s.skipped).toEqual({})
   return s
 }
+function inlandMine(extra: MapFeature[], scouts: { profession: string, x: number, y: number }[] = []) {
+  const map = describeMap(rules, { width: 96, height: 96, seed: 5, base: 'grass', features: [
+    { kind: 'terrain', id: 'mountain', ...anchors.mountain, radius: 3 },
+    { kind: 'resource', id: 'coal', ...anchors.mountain, radius: 3, amount: 4 },
+    ...extra,
+  ] })
+  return computer([{ type: 'coal-mine', ...anchors.mountain }, { type: 'sawmill', x: 31, y: 44 }], [
+    { good: 'plank', amount: 30 }, { good: 'stone', amount: 26 }, { good: 'pickaxe', amount: 1 },
+    { good: 'hammer', amount: 4 }, { good: 'shovel', amount: 3 }, { good: 'saw', amount: 1 }, { good: 'scythe', amount: 1 },
+  ], [...carriers(30), ...scouts], map)
+}
+
 const play = (s: Session, ticks: number, ai = economicAI(1, { interval: 20 }), seq = { next: 0 }): typeof ai => {
   for (let t = 0; t < ticks; t++) { stepAI(s, ai, seq); s.advance(1) }
   return ai
@@ -266,6 +279,120 @@ describe('AI deadlock recovery', () => {
     expect(mine(s).filter(r => r.type === 'build')).toEqual([])
     expect(s.state.ledger[1]!.produced).toEqual({})
     expect(audit(s.context)).toEqual([])
+  })
+
+  test('after finding both ores a hungry settlement still scouts for food without reading hidden terrain', () => {
+    const settlement = (terrain: string) => {
+      const s = inlandMine([
+        { kind: 'terrain', id: 'mountain', x: 52, y: 38, radius: 3 },
+        { kind: 'resource', id: 'coal', x: 52, y: 38, radius: 3, amount: 4 },
+        { kind: 'resource', id: 'ironore', x: 52, y: 38, radius: 1, amount: 4 },
+        // A distant scout sees a pond across an unexplored gap.
+        { kind: 'terrain', id: 'water', x: 82, y: 80, radius: 2 },
+        { kind: 'terrain', id: terrain, x: 40, y: 10, radius: 2 },
+      ], [{ profession: 'carrier', x: 79, y: 78 }, { profession: 'geologist', x: 52, y: 38 }])
+      order(s, 'specialists', { profession: 'geologist', x: 52, y: 38, count: 1 })
+      s.advance(3000)
+      return s
+    }
+    const s = settlement('river-1'), dry = settlement('grass')
+    try {
+      const o = observe(s, 1)
+      expect(o.explored(80 * 96 + 82)).toBe(true)
+      expect(o.explored(10 * 96 + 40)).toBe(false)
+      expect(o.view.signs.some(sign => sign.good === 'coal')).toBe(true)
+      expect(o.view.signs.some(sign => sign.good === 'ironore')).toBe(true)
+      expect(diagnose(o).some(d => d.kind === 'food')).toBe(true)
+      const decisions = economicAI(1).decide(o)
+      expect(decisions).toEqual(economicAI(1).decide(observe(dry, 1)))
+      const scout = decisions.find(c => c.type === 'specialists' && c.profession === 'geologist')
+      expect(scout).toBeDefined()
+      const x = numericField(scout, 'x'), y = numericField(scout, 'y')
+      expect(o.explored(y * 96 + x)).toBe(true)
+      order(s, 'specialists', { profession: 'geologist', x, y, count: 1 })
+      s.advance(800)
+      expect(s.view(1).explored.some((known, tile) => known && !o.explored(tile))).toBe(true)
+      expect(audit(s.context)).toEqual([])
+    }
+    finally { s.dispose(); dry.dispose() }
+  })
+
+  test('the waterworker needs an owned bank before the settlement orders waterworks', () => {
+    const s = inlandMine([{ kind: 'terrain', id: 'river-1', x: 68, y: 40, radius: 1 }], [{ profession: 'geologist', x: 65, y: 40 }])
+    try {
+      s.advance(400)
+      const ai = economicAI(1, { interval: 60 }), seq = { next: 0 }
+      const o = observe(s, 1)
+      expect(o.terrain(40 * 96 + 67)).toBe('river-1')
+      expect(o.view.owner[40 * 96 + 66]).toBe(0)
+      const decisions = ai.decide(o)
+      expect(decisions.some(c => c.type === 'build' && c.building === 'waterworks')).toBe(false)
+      expect(decisions.some(c => c.type === 'specialists' && c.profession === 'pioneer')).toBe(true)
+      for (let t = 0; t < 5000 && !s.state.ledger[1]!.produced.water; t++) { stepAI(s, ai, seq); s.advance(1) }
+      expect(s.state.ledger[1]!.produced.water ?? 0).toBeGreaterThan(0)
+      expect(ai.results).toEqual([])
+      expect(mine(s).filter(r => !r.ok)).toEqual([])
+      expect(audit(s.context)).toEqual([])
+    }
+    finally { s.dispose() }
+  })
+
+  test('a farm with no sowing space moves its field and waits for its crop to ripen', () => {
+    const map = describeMap(rules, { width: 96, height: 96, seed: 5, base: 'grass', features: [
+      { kind: 'terrain', id: 'desert', x: 63, y: 40, radius: 6 },
+    ] })
+    const s = computer([{ type: 'grain-farm', x: 50, y: 40 }], [{ good: 'scythe', amount: 1 }], carriers(16), map)
+    try {
+      const farm = [...s.state.buildings.values()].find(b => b.type === 'grain-farm')!
+      order(s, 'work-area', { building: farm.id, x: 63, y: 40 })
+      s.advance(500)
+      expect(farm.shortage).toBe('no-space')
+      const ai = economicAI(1, { interval: 60 }), seq = { next: 1 }
+      expect(ai.decide(observe(s, 1)).some(c => c.type === 'work-area' && c.building === farm.id)).toBe(true)
+      for (let t = 0; t < 4000 && !s.state.ledger[1]!.produced.grain; t++) { stepAI(s, ai, seq); s.advance(1) }
+      expect(s.state.ledger[1]!.produced.grain ?? 0).toBeGreaterThan(0)
+      expect(mine(s).filter(r => r.type === 'work-area' && r.ok)).toHaveLength(2)
+      expect(audit(s.context)).toEqual([])
+    }
+    finally { s.dispose() }
+  })
+
+  test('an inland mine resumes on bread made from river water and locally grown grain', () => {
+    const s = inlandMine([{ kind: 'terrain', id: 'river-1', x: 53, y: 39, radius: 2 }])
+    try {
+      s.advance(400)
+      const ai = economicAI(1, { interval: 60 })
+      const o = observe(s, 1)
+      expect(diagnose(o).some(d => d.kind === 'food')).toBe(true)
+      expect(ai.decide(o).find(c => c.type === 'build')?.building).toBe('waterworks')
+      const seq = { next: 0 }
+      play(s, 500, ai, seq)
+      expect(s.view(1).buildings.some(b => b.type === 'waterworks')).toBe(true)
+      expect(s.state.ledger[1]!.produced.bread ?? 0).toBe(0)
+      const resumed = restore(save(s), PUBLISHED_RULES)
+      try {
+        const fresh = economicAI(1, { interval: 60 }), cursor = { ...seq }
+        for (let t = 0; t < 7500 && !s.state.ledger[1]!.produced.coal; t++) {
+          stepAI(s, ai, seq)
+          stepAI(resumed, fresh, cursor)
+          s.advance(1)
+          resumed.advance(1)
+        }
+        expect(fresh.results).toEqual([])
+        expect(resumed.checksum()).toBe(s.checksum())
+      }
+      finally { resumed.dispose() }
+      const ledger = s.state.ledger[1]!
+      for (const good of ['water', 'grain', 'flour', 'bread', 'coal']) {
+        expect(ledger.created[good] ?? 0).toBe(0)
+        expect(ledger.produced[good] ?? 0).toBeGreaterThan(0)
+      }
+      expect(ledger.consumed.bread ?? 0).toBeGreaterThan(0)
+      expect(mine(s).filter(r => !r.ok)).toEqual([])
+      expect(ai.results).toEqual([])
+      expect(audit(s.context)).toEqual([])
+    }
+    finally { s.dispose() }
   })
 
   test('hungry miners receive actual fish and resume extraction after the AI completes a fisher', () => {

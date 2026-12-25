@@ -22,7 +22,7 @@ export function surveyedMineForecast(view: Pick<PlayerView, 'player' | 'width' |
  * exists: it is legal now, but an order placed there is refused once he steps onto it,
  * which an online match decides a turn or two after the player chose.
  */
-export function findBuildingSite(session: Session, player: number, type: string, origin: Point): Point | null {
+export function findBuildingSite(session: Session, player: number, type: string, origin: Point, prefer?: (site: Point) => boolean): Point | null {
   const map = session.state.map
   const rule = session.rules.buildings.find(b => b.id === type)
   if (!Number.isInteger(origin.x) || !Number.isInteger(origin.y) || !inside(map, origin.x, origin.y) || !rule) return null
@@ -39,6 +39,7 @@ export function findBuildingSite(session: Session, player: number, type: string,
   }
   const clear = (x: number, y: number): boolean => !walked.size || footprint(rule, { x, y }).every(p => !walked.has(p.y * map.width + p.x))
   let fallback: Point | null = null, crossed: Point | null = null, clearFallback: Point | null = null
+  let nearby: Point | null = null
   const preferred = (x: number, y: number): boolean => {
     if (!inside(map, x, y) || map.owner[y * map.width + x] !== player || session.placement(player, type, x, y)) return false
     const open = clear(x, y)
@@ -46,7 +47,9 @@ export function findBuildingSite(session: Session, player: number, type: string,
     if (open) clearFallback ??= { x, y }
     const wanted = mine ? forecast?.({ x, y }) ?? false : rule.workflow.kind !== 'harvest' || (!!known && harvestableSite(session.context, player, type, x, y, tile => known[tile] === 1))
     if (wanted && !open) crossed ??= { x, y }
-    return wanted && open
+    if (!wanted || !open) return false
+    nearby ??= { x, y }
+    return !prefer || prefer({ x, y })
   }
   const limit = Math.max(origin.x, map.width - 1 - origin.x, origin.y, map.height - 1 - origin.y)
   for (let radius = 0; radius <= limit; radius++) {
@@ -61,6 +64,6 @@ export function findBuildingSite(session: Session, player: number, type: string,
       }
     }
   }
-  // No wanted site is clear of traffic: the nearest wanted one, then clear legal ground, then any legal ground.
-  return crossed ?? clearFallback ?? fallback
+  // Preserve the nearest productive suggestion if the optional preference cannot be met.
+  return nearby ?? crossed ?? clearFallback ?? fallback
 }

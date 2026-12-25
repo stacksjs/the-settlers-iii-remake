@@ -1,6 +1,6 @@
 /** One turn of an online match, as the server sends it. */
 interface Turn { n: number }
-/** What the server gives a returning player: the turns missed, or the whole world when those are too old. */
+/** What the server gives a returning player: recent seat updates or a fresh observation when those are too old. */
 export type CaughtUp<T extends Turn> = { turns: T[] } | { envelope: unknown, turn: number }
 export interface PresenceLink<T extends Turn> {
   /** Tells the server this player has left the page; the match waits for them, up to the server's limit. */
@@ -9,13 +9,15 @@ export interface PresenceLink<T extends Turn> {
   back?: (lastSeenTurn: number) => Promise<CaughtUp<T>>
 }
 export interface PresenceHooks<T extends Turn> {
-  /** The last turn this copy of the world has been handed. */
+  /** The last update received for this seat. */
   seen: () => number
   stage: (turn: T) => void
   adopt: (world: { envelope: unknown, turn: number }) => void
   report: (text: string) => void
 }
-export interface Presence {
+export interface Presence<T extends Turn = Turn> {
+  /** A live seat packet, possibly racing the reconnect response. */
+  receive: (turn: T) => void
   /** The page was hidden or is being closed. */
   hidden: () => void
   /** The page is shown again. */
@@ -29,7 +31,8 @@ export interface Presence {
  * match when they return. Leaving and returning reach the server in the order they happened, and a return that
  * arrives while another is still being answered is asked again afterward, so no missed turn is skipped.
  */
-export function createPresence<T extends Turn>(link: PresenceLink<T>, hooks: PresenceHooks<T>): Presence {
+export function createPresence<T extends Turn>(link: PresenceLink<T>, hooks: PresenceHooks<T>): Presence<T> {
+  const pending = new Map<number, T>()
   let away = false, leaving: Promise<void> = Promise.resolve(), returning = false, again = false
   const comeBack = async (): Promise<void> => {
     if (!link.back) return
@@ -45,10 +48,21 @@ export function createPresence<T extends Turn>(link: PresenceLink<T>, hooks: Pre
     catch (error) { hooks.report(error instanceof Error ? error.message : 'Could not rejoin the match.') }
     finally {
       returning = false
+      const live = [...pending.values()].sort((a, b) => a.n - b.n)
+      pending.clear()
+      for (const turn of live) if (turn.n > hooks.seen()) hooks.stage(turn)
       if (again) { again = false; await comeBack() }
     }
   }
   return {
+    receive(turn) {
+      if (turn.n <= hooks.seen()) return
+      if (!returning) return hooks.stage(turn)
+      // The stream can reopen before the server replies with the missing
+      // turns. Keep a bounded tail. A real gap still triggers a fresh seat.
+      pending.set(turn.n, turn)
+      if (pending.size > 12) pending.delete(Math.min(...pending.keys()))
+    },
     hidden() {
       if (away || !link.away) return
       away = true

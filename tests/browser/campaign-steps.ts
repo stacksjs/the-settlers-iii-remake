@@ -1,5 +1,5 @@
 export const campaignSteps = [
-  { action: 'wait', ms: 1500 },
+  { action: 'assert', selector: '.new-island:enabled', text: 'New settlement', timeoutMs: 16000 },
   {
     action: 'evaluate',
     expression: String.raw`(async () => {
@@ -103,8 +103,7 @@ export const campaignSteps = [
   { action: 'click', selector: 'header button', text: 'Save' },
   { action: 'assert', selector: '[role=status]', text: 'Settlement saved on this device.', timeoutMs: 2000 },
   { action: 'evaluate', expression: 'location.reload(); true' },
-  { action: 'wait', ms: 1500 },
-  { action: 'assert', selector: '[role=status]', text: 'Your settlement has been restored.' },
+  { action: 'assert', selector: '[role=status]', text: 'Your settlement has been restored.', timeoutMs: 16000 },
   { action: 'assert', selector: '.settlement-count', text: '2 buildings' },
   { action: 'focus', selector: 'header button', text: 'Sound off' },
   { action: 'press', key: 'Enter' },

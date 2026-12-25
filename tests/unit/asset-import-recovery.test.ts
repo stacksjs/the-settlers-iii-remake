@@ -50,6 +50,17 @@ function snapshot(directory: string): Record<string, string> {
     : [[entry.name, sha(readFileSync(join(directory, entry.name)))]]))
 }
 
+test('offline import requires a local archive and leaves the installed bundle intact', async () => {
+  const { root, output } = fixture()
+  const before = snapshot(output)
+  const child = Bun.spawn([process.execPath, '--no-env-file', 'scripts/import-assets.ts', '--offline'], { cwd: root, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 })
+  const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  expect(code, stdout + stderr).not.toBe(0)
+  expect(stderr).toContain('Offline import requires the cached demo archive')
+  expect(snapshot(output)).toEqual(before)
+  expect(existsSync(join(root, 'storage/reference/s3a_demo_us.exe'))).toBe(false)
+})
+
 test('a rejected cached original archive preserves the complete installed bundle', async () => {
   const { root, output } = fixture()
   await inspectContentBundle(output, contentPolicy)

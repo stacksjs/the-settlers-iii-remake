@@ -75,7 +75,7 @@ const mapPoints = (from: { dx: number, dy: number }, stepX: number, stepY: numbe
   return points.sort((a, b) => Math.hypot(a.x-cx, a.y-cy) - Math.hypot(b.x-cx, b.y-cy));
 })()`)
 const status = `document.querySelector('[role=status]')?.textContent ?? ''`
-interface Saved { state: { ships?: { id: number, x: number, y: number, passengers: number[] }[], settlers: { id: number, x: number, y: number, aboard?: number }[] } }
+interface Saved { state: { ships?: { id: number, x: number, y: number, next: number, path: number[], passengers: number[] }[], settlers: { id: number, x: number, y: number, aboard?: number }[] } }
 const saved = () => cdp.evaluate<string>(`JSON.parse(localStorage.getItem(${JSON.stringify(SAVE_KEY)})).current.text`).then(text => JSON.parse(text) as Saved)
 const saveNow = async (label: string) => {
   await clickButton('header', 'Save')
@@ -124,6 +124,7 @@ try {
   if (!sailing) throw new Error('Ferry crossing: no click on the map sent the ferry across the water')
   await check('the accepted order releases Sail', `${pressed('Sail')} === 'false'`)
 
+  await check('Land is disabled while sailing', `[...document.querySelectorAll('[aria-label=Fleet] button')].some(b => b.textContent.trim() === 'Land' && b.disabled)`)
   // The crossing is played, not skipped: the game runs until the ferry lies off the far shore.
   await clickButton('.map-region', 'Play')
   let arrived: Saved | null = null
@@ -131,7 +132,7 @@ try {
     await Bun.sleep(1000)
     const now = await saveNow(`the crossing is saved (${i + 1})`)
     const ferry = now.state.ships?.find(ship => ship.id === start.ship)
-    if (ferry && ferry.x >= 40) arrived = now
+    if (ferry && ferry.x >= 40 && ferry.next < 0 && ferry.path.length === 0) arrived = now
   }
   if (!arrived) throw new Error('Ferry crossing: the ferry did not reach the far side in 40 seconds')
   steps.push({ action: 'assert', label: 'the ferry lies off the far shore with its party aboard', ok: true })
@@ -141,7 +142,7 @@ try {
   await clickButton('[aria-label=Fleet]', 'Land')
   await check('Land is pressed', `${pressed('Land')} === 'true'`)
   let landed = ''
-  for (const p of await mapPoints({ dx: 420, dy: 20 }, 22, 14)) {
+  for (const p of await mapPoints({ dx: 50, dy: 8 }, 22, 14)) {
     await mouse(p.x, p.y)
     await Bun.sleep(30)
     const text = await cdp.evaluate<string>(status)

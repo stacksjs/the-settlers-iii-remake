@@ -30,6 +30,8 @@ jobs:
       - run: bun run assets:import
       - run: ./buddy test --unit
       - run: bun run assets:verify
+      - run: bun scripts/demo-training.ts
+      - run: bun scripts/high-meadow.ts
       - run: ./buddy build views
       - name: Verify the production campaign in Chrome
         env:
@@ -48,8 +50,33 @@ jobs:
           trap 'kill "$settlers_server_pid" "$settlers_api_pid"' EXIT
           for attempt in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3478/ && break; sleep 1; done
           bun run test:browser http://127.0.0.1:3450/
+          bun tests/browser/smithies.ts http://127.0.0.1:3450/
+          bun tests/browser/mine-supply.ts http://127.0.0.1:3450/
+          bun tests/browser/geologist-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/carrier-reserve.ts http://127.0.0.1:3450/
+          bun tests/browser/original-map.ts http://127.0.0.1:3450/
+          bun tests/browser/demo-library.ts http://127.0.0.1:3450/
+          bun tests/browser/demo-conquest.ts http://127.0.0.1:3450/ storage/framework/runtime/settlements/training-*/03-Assault.settlers.json
+          bun tests/browser/demo-replay.ts http://127.0.0.1:3450/ storage/framework/runtime/settlements/training-*/04-Victory.replay.json
+          bun tests/browser/audio.ts http://127.0.0.1:3450/
+          bun tests/browser/tutorial.ts http://127.0.0.1:3450/
+          bun tests/browser/campaign-progression.ts http://127.0.0.1:3450/
+          bun tests/browser/campaign-defeat.ts http://127.0.0.1:3450/
+          bun tests/browser/campaign-army.ts http://127.0.0.1:3450/
+          bun tests/browser/saved-games.ts http://127.0.0.1:3450/
+          bun tests/browser/editor.ts http://127.0.0.1:3450/
+          bun tests/browser/editor-mission.ts http://127.0.0.1:3450/
+          bun tests/browser/startup.ts http://127.0.0.1:3450/
+          bun tests/browser/play-recovery.ts http://127.0.0.1:3450/
+          bun tests/browser/thief-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/priest-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/siege-art.ts
+          bun tests/browser/settlement-art.ts
+          bun tests/browser/siege-operations.ts http://127.0.0.1:3450/
           bun tests/browser/home.ts http://127.0.0.1:3450/
           bun tests/browser/replay.ts
+          bun tests/browser/watch.ts http://127.0.0.1:3450/
+          bun tests/browser/team-lobby.ts http://127.0.0.1:3450/
           bun tests/browser/multiplayer.ts http://127.0.0.1:3450/
           bun tests/browser/amazons.ts http://127.0.0.1:3450/
           bun tests/browser/control-frame.ts http://127.0.0.1:3450/
@@ -57,15 +84,24 @@ jobs:
           bun tests/browser/production.ts http://127.0.0.1:3450/
           bun tests/browser/residences.ts http://127.0.0.1:3450/
           bun tests/browser/selection.ts http://127.0.0.1:3450/
+          bun tests/browser/field-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/map-target.ts http://127.0.0.1:3450/
           bun tests/browser/recruitment.ts http://127.0.0.1:3450/
           bun tests/browser/working-area.ts http://127.0.0.1:3450/
+          bun tests/browser/storage-capacity.ts http://127.0.0.1:3450/
           bun tests/browser/storage-inspection.ts http://127.0.0.1:3450/
           bun tests/browser/mine-placement.ts http://127.0.0.1:3450/
           bun tests/browser/skirmish.ts http://127.0.0.1:3450/
           bun tests/browser/rival-battle.ts http://127.0.0.1:3450/
           bun tests/browser/shore-landing.ts http://127.0.0.1:3450/
           bun tests/browser/vehicle-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/inventory.ts http://127.0.0.1:3450/
+          bun tests/browser/trade-planner.ts http://127.0.0.1:3450/
           bun tests/browser/ferry-crossing.ts http://127.0.0.1:3450/
+          bun tests/browser/colony.ts http://127.0.0.1:3450/
+          bun tests/browser/garrison-orders.ts http://127.0.0.1:3450/
+          bun tests/browser/battle-starts.ts http://127.0.0.1:3450/ storage/framework/runtime/settlements/high-meadow-*
+          bun tests/browser/healer-orders.ts http://127.0.0.1:3450/
           bun tests/browser/checkpoints.ts
           bun tests/browser/player-colors.ts
           bun tests/browser/shadows.ts
@@ -85,15 +121,47 @@ jobs:
           path: |
             storage/framework/runtime/original-acquisition-receipt.json
             storage/framework/runtime/shots/campaign.json
+            storage/framework/runtime/shots/smithies.json
+            storage/framework/runtime/shots/mine-supply.json
+            storage/framework/runtime/shots/geologist-orders.json
+            storage/framework/runtime/shots/carrier-reserve.json
+            storage/framework/runtime/shots/original-map.json
+            storage/framework/runtime/shots/demo-library.json
+            storage/framework/runtime/shots/training-conquest.json
+            storage/framework/runtime/shots/training-replay.json
+            storage/framework/runtime/shots/audio.json
             storage/framework/runtime/shots/campaign-media.json
+            storage/framework/runtime/shots/tutorial.json
+            storage/framework/runtime/shots/campaign-progression.json
+            storage/framework/runtime/shots/campaign-defeat.json
+            storage/framework/runtime/shots/campaign-army.json
+            storage/framework/runtime/shots/saved-games.json
+            storage/framework/runtime/shots/tutorial-media.json
+            storage/framework/runtime/shots/editor.json
+            storage/framework/runtime/shots/editor-mission.json
+            storage/framework/runtime/shots/startup.json
+            storage/framework/runtime/shots/play-recovery.json
+            storage/framework/runtime/shots/thief-orders.json
+            storage/framework/runtime/shots/priest-orders.json
+            storage/framework/runtime/shots/siege-art.json
+            storage/framework/runtime/shots/settlement-art.json
+            storage/framework/runtime/shots/siege-operations.json
             storage/framework/runtime/shots/home.json
             storage/framework/runtime/shots/replay.json
+            storage/framework/runtime/shots/watch.json
+            storage/framework/runtime/shots/team-lobby.json
             storage/framework/runtime/shots/multiplayer.json
             storage/framework/runtime/shots/amazons.json
             storage/framework/runtime/shots/control-frame.json
             storage/framework/runtime/shots/shore-landing.json
             storage/framework/runtime/shots/vehicle-orders.json
+            storage/framework/runtime/shots/inventory.json
+            storage/framework/runtime/shots/trade-planner.json
             storage/framework/runtime/shots/ferry-crossing.json
+            storage/framework/runtime/shots/colony.json
+            storage/framework/runtime/shots/garrison-orders.json
+            storage/framework/runtime/shots/battle-starts.json
+            storage/framework/runtime/shots/healer-orders.json
             storage/framework/runtime/shots/control-frame-media.json
             storage/framework/runtime/shots/resize.json
             storage/framework/runtime/shots/resize-media.json
@@ -102,11 +170,14 @@ jobs:
             storage/framework/runtime/shots/residences.json
             storage/framework/runtime/shots/residences-media.json
             storage/framework/runtime/shots/selection.json
+            storage/framework/runtime/shots/field-orders.json
+            storage/framework/runtime/shots/map-target.json
             storage/framework/runtime/shots/selection-media.json
             storage/framework/runtime/shots/recruitment.json
             storage/framework/runtime/shots/recruitment-media.json
             storage/framework/runtime/shots/working-area.json
             storage/framework/runtime/shots/working-area-media.json
+            storage/framework/runtime/shots/storage-capacity.json
             storage/framework/runtime/shots/storage-inspection.json
             storage/framework/runtime/shots/storage-inspection-media.json
             storage/framework/runtime/shots/mine-placement.json

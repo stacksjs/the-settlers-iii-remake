@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createSession, observe } from '../../resources/game/engine'
-import { alertTarget, fromMinimap, minimapPixels, minimapSize, PLAYER_RGB, toMinimap } from '../../resources/game/minimap'
+import { alertTarget, fromMinimap, minimapPixels, minimapSize, PLAYER_RGB, settlementHistory, toMinimap, visibleInvaders } from '../../resources/game/minimap'
+import { borderWatch } from '../fixtures/border-watch'
 import { anchors, landscape, rules } from '../fixtures/engine'
 
 function rivals() {
@@ -62,4 +63,101 @@ describe('overview map', () => {
 test('player identity uses the reference red and blue palette, rather than prototype minimap colors', () => {
   const s = rivals(), o = observe(s, 1)
   expect(pixel(minimapPixels(o, { territory: 'players', settlers: 'all', buildings: true }), 96, 96, anchors.castle.x, anchors.castle.y)).toEqual([247, 16, 0])
+})
+
+test('overview does not show a new rival claim through fog or paint a marker into unexplored land', () => {
+  const session = rivals()
+  try {
+    const o = observe(session, 1), tile = 40 * o.width + 40
+    const options = { territory: 'players', buildings: false, settlers: 'none' } as const
+    o.view.visible[tile] = 0
+    o.view.owner[tile] = 0
+    const before = pixel(minimapPixels(o, options), 96, 96, 40, 40)
+    o.view.owner[tile] = 2
+    expect(pixel(minimapPixels(o, options), 96, 96, 40, 40)).toEqual(before)
+    o.view.visible[tile] = 1
+    expect(pixel(minimapPixels(o, options), 96, 96, 40, 40)).not.toEqual(before)
+    const castle = o.view.buildings.find(b => b.owner === 1)!
+    o.view.explored[castle.y * 96 + castle.x + 1] = 0
+    expect(pixel(minimapPixels(o, { ...options, buildings: true }), 96, 96, castle.x + 1, castle.y)).toEqual([10, 16, 14])
+  }
+  finally { session.dispose() }
+})
+
+test('blocked ship, siege and donkey routes follow visible units only', () => {
+  const session = rivals()
+  try {
+    const o = observe(session, 1)
+    o.view.ships = [{ id: 10001, owner: 1, kind: 'ferry', x: 41, y: 40, dir: 1, health: 20, cargo: [], passengers: [] }]
+    o.view.siege = [{ id: 10002, owner: 1, kind: 'catapult', x: 42, y: 40, dir: 1, health: 20, ammo: 1, next: -1, step: 0, stepTicks: 0 }]
+    o.view.donkeys = [{ id: 10003, owner: 1, x: 43, y: 40, dir: 1, cargo: null }]
+    expect(alertTarget(o, { entity: 10001 })).toEqual({ x: 41, y: 40 })
+    expect(alertTarget(o, { entity: 10002 })).toEqual({ x: 42, y: 40 })
+    expect(alertTarget(o, { entity: 10003 })).toEqual({ x: 43, y: 40 })
+    o.view.ships = []
+    expect(alertTarget(o, { entity: 10001 })).toBeNull()
+    expect(alertTarget(o, { entity: 10001, tile: 40 * 96 + 40 })).toEqual({ x: 40, y: 40 })
+  }
+  finally { session.dispose() }
+})
+
+test('history keeps the full player event window, including repeated warnings, without leaking a hidden enemy', () => {
+  const s = rivals()
+  try {
+    const tower = [...s.state.buildings.values()].find(b => b.owner === 2)!
+    const castle = [...s.state.buildings.values()].find(b => b.owner === 1)!
+    s.state.events.length = 0
+    for (let i = 0; i < 30; i++) s.state.events.push({ tick: i, player: 1, type: 'territory', text: `Claim ${i}` })
+    s.state.events.push(
+      { tick: 40, player: 1, type: 'ship-blocked', text: 'Blocked' },
+      { tick: 40, player: 1, type: 'ship-blocked', text: 'Blocked' },
+      { tick: 41, player: 1, type: 'captured', text: 'Tower lost', entity: tower.id, tile: 82 * 96 + 82 },
+      { tick: 42, player: 1, type: 'shortage', text: 'No tool', entity: castle.id },
+      { tick: 44, player: 2, type: 'site', text: 'Private construction' },
+    )
+    const recent = settlementHistory(s.view(1), 20)
+    expect(recent).toHaveLength(32)
+    expect(recent.at(-1)?.text).toBe('Claim 2')
+    expect(recent[0]).toMatchObject({ text: 'No tool', time: '0:02', building: castle.id, at: anchors.castle, category: 'settlement', warning: true })
+    expect(recent[1]).toMatchObject({ text: 'Tower lost', building: null, at: null, category: 'military', warning: true })
+    expect(recent[2]).toMatchObject({ text: 'Blocked', category: 'transport', warning: true })
+    expect(recent[3]!.key).not.toBe(recent[2]!.key)
+    expect(recent.filter(e => e.warning)).toHaveLength(4)
+    s.state.events.push({ tick: 46, player: 1, type: 'territory', text: 'New claim' })
+    const updated = settlementHistory(s.view(1), 20)
+    expect(updated[3]).toEqual(recent[2]!)
+    expect(updated[4]).toEqual(recent[3]!)
+    expect(updated.some(entry => entry.key === recent.at(-1)!.key)).toBe(false)
+    // Recheck ownership on click even if a different building now occupies the location.
+    const view = s.view(1)
+    view.buildings.find(b => b.id === castle.id)!.owner = 2
+    const changed = settlementHistory(view, 20).find(e => e.key === recent[0]!.key)!
+    expect(changed.building).toBeNull()
+    expect(changed.at).toEqual(anchors.castle)
+    expect(view.events.at(-1)?.text).toBe('New claim')
+  }
+  finally { s.dispose() }
+})
+
+test('the live warning counts only visible hostile military units currently on the player’s land', () => {
+  const s = borderWatch()
+  try {
+    const view = s.view(1)
+    expect(view.settlers.map(unit => unit.profession)).toEqual(['swordsman', 'bowman', 'carrier'])
+    expect(visibleInvaders(view).map(({ x, y }) => ({ x, y }))).toEqual([anchors.west, anchors.east])
+    expect(visibleInvaders(s.view(2))).toHaveLength(0)
+    view.diplomacy = { '1:2': 'ally' }
+    expect(visibleInvaders(view)).toHaveLength(0)
+    view.diplomacy = { '1:2': 'peace' }
+    expect(visibleInvaders(view)).toHaveLength(0)
+    view.diplomacy = { '1:2': 'war' }
+    view.owner[anchors.west.y * view.width + anchors.west.x] = 0
+    view.visible[anchors.east.y * view.width + anchors.east.x] = 0
+    expect(visibleInvaders(view)).toHaveLength(0)
+    view.siege = [{ id: 10002, owner: 2, kind: 'catapult', x: 43, y: 40, dir: 1, health: 20, ammo: 1, next: -1, step: 0, stepTicks: 0 }]
+    expect(visibleInvaders(view)).toEqual([{ id: 10002, x: 43, y: 40 }])
+    view.visible[40 * 96 + 43] = 0
+    expect(visibleInvaders(view)).toHaveLength(0)
+  }
+  finally { s.dispose() }
 })

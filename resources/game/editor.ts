@@ -78,6 +78,8 @@ interface EditorTransaction {
   tiles?: TileDelta[]
   prevDeposits?: ScenarioDeposit[]
   nextDeposits?: ScenarioDeposit[]
+  prevName?: string
+  nextName?: string
   prevPlayers?: ScenarioPlayer[]
   nextPlayers?: ScenarioPlayer[]
   prevBuildings?: ScenarioBuilding[]
@@ -176,12 +178,18 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
     issues.push({ code: 'deposits', message: 'Deposits must be an array.' })
   }
   else {
+    const occupied = new Set<number>()
     for (const d of obj.deposits as unknown[]) {
       if (!d || typeof d !== 'object' || Array.isArray(d)) { issues.push({ code: 'deposit-item', message: 'Malformed deposit entry.' }); break }
       const dep = d as Record<string, unknown>
       if (!Number.isInteger(dep.x) || !Number.isInteger(dep.y) || (dep.x as number) < 0 || (dep.x as number) >= width || (dep.y as number) < 0 || (dep.y as number) >= height) {
         issues.push({ code: 'deposit-bounds', message: 'Deposit coordinate out of bounds.' }); break
       }
+      const tile = (dep.y as number) * width + (dep.x as number)
+      if (occupied.has(tile)) {
+        issues.push({ code: 'deposit-overlap', message: `More than one deposit at (${dep.x}, ${dep.y}).` }); break
+      }
+      occupied.add(tile)
       if (typeof dep.good !== 'string' || !validGoods.has(dep.good) || !Number.isInteger(dep.amount) || (dep.amount as number) < 1 || (dep.amount as number) > 65535) {
         issues.push({ code: 'deposit-good', message: `Invalid deposit good or amount: ${String(dep.good)}` }); break
       }
@@ -195,7 +203,7 @@ export function validateScenarioDocument(raw: unknown, rules: RulesProfile): { d
     const starts: Point[] = []
     for (let i = 0; i < obj.players.length; i++) {
       const p = obj.players[i] as Record<string, unknown>
-      if (!p || typeof p !== 'object' || Array.isArray(p) || p.id !== i + 1 || typeof p.name !== 'string' || !VALID_CIVS.has(p.civilization as Civilization) || (p.controller !== 'human' && p.controller !== 'computer') || !Number.isInteger(p.team)) {
+      if (!p || typeof p !== 'object' || Array.isArray(p) || p.id !== i + 1 || typeof p.name !== 'string' || p.name.length > 64 || !VALID_CIVS.has(p.civilization as Civilization) || (p.controller !== 'human' && p.controller !== 'computer') || !Number.isInteger(p.team)) {
         issues.push({ code: 'player-entry', message: `Malformed player entry at index ${i}.` }); break
       }
       // Start settlers and goods are created one by one, so their names and numbers are checked before anything is built.
@@ -348,6 +356,7 @@ export class ScenarioEditor {
       }
     }
     if (tx.nextDeposits && tx.prevDeposits) this.doc.deposits = structuredClone(forward ? tx.nextDeposits : tx.prevDeposits)
+    if (tx.nextName !== undefined && tx.prevName !== undefined) this.doc.name = forward ? tx.nextName : tx.prevName
     if (tx.nextPlayers && tx.prevPlayers) this.doc.players = structuredClone(forward ? tx.nextPlayers : tx.prevPlayers)
     if (tx.nextBuildings && tx.prevBuildings) this.doc.buildings = structuredClone(forward ? tx.nextBuildings : tx.prevBuildings)
     if ('nextMission' in tx && 'prevMission' in tx) this.doc.mission = structuredClone(forward ? tx.nextMission ?? null : tx.prevMission ?? null)
@@ -427,6 +436,23 @@ export class ScenarioEditor {
     this.commit({ label: `deposit:${good}`, prevDeposits, nextDeposits })
   }
 
+  setName(name: string): void {
+    const nextName = name.trim() || 'Untitled Scenario'
+    if (nextName.length > 120) throw new Error('Use at most 120 characters for the map name.')
+    if (nextName !== this.doc.name) this.commit({ label: 'name', prevName: this.doc.name, nextName })
+  }
+
+  configurePlayer(id: number, patch: Partial<Pick<ScenarioPlayer, 'civilization' | 'team' | 'goods' | 'settlers'>>): void {
+    const nextPlayers = structuredClone(this.doc.players)
+    const player = nextPlayers.find(p => p.id === id)
+    if (!player) throw new Error(`Unknown player: ${id}`)
+    Object.assign(player, structuredClone(patch))
+    const problem = validateScenarioDocument({ ...this.doc, players: nextPlayers }, this.rules).issues.find(i => ['player-entry', 'player-goods', 'player-settlers'].includes(i.code))
+    if (problem) throw new Error(problem.message)
+    if (JSON.stringify(nextPlayers) !== JSON.stringify(this.doc.players))
+      this.commit({ label: 'player', prevPlayers: structuredClone(this.doc.players), nextPlayers })
+  }
+
   setPlayerStart(playerId: number, x: number, y: number): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
     const prevPlayers = structuredClone(this.doc.players)
@@ -495,6 +521,13 @@ export class ScenarioEditor {
       })),
     }
     const session = createSession(setup)
+    // Castle placement clears occupied tiles before play begins.
+    this.doc.objects.forEach((object, tile) => {
+      if (object && !session.state.map.object[tile]) {
+        const key = `object ${object}`
+        session.skipped[key] = (session.skipped[key] ?? 0) + 1
+      }
+    })
     for (let i = 0; i < this.doc.players.length; i++) {
       for (let j = i + 1; j < this.doc.players.length; j++) {
         const a = this.doc.players[i]!, b = this.doc.players[j]!

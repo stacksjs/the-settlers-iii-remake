@@ -1,5 +1,28 @@
+import type { Session, Point } from './engine'
+import { perceivedTerrain } from './engine/perception'
+import { terrainIs } from './engine/landscapes'
 import type { Race } from './engine/faction-names'
-import type { GameEvent } from './engine/state'
+import type { GameEvent, Settler } from './engine/state'
+
+/** The camera may cross the fog. Unknown ground never reveals a shore. */
+export function ambienceAt(session: Session, player: number, center: Point | null): 'meadow' | 'coast' | 'mountain' {
+  if (!center) return 'meadow'
+  const { map, players } = session.state
+  const owner = players[player - 1]!
+  const index = center.y * map.width + center.x
+  if (!owner.explored[index]) return 'meadow'
+  const ground = session.context.terrain[perceivedTerrain(map, owner, index)]!
+  if (terrainIs(ground, 'mountain') || ground.id === 'snow') return 'mountain'
+  for (let y = Math.max(0, center.y - 3); y <= Math.min(map.height - 1, center.y + 3); y++) {
+    for (let x = Math.max(0, center.x - 3); x <= Math.min(map.width - 1, center.x + 3); x++) {
+      const tile = y * map.width + x
+      if (!owner.explored[tile]) continue
+      const terrain = session.context.terrain[perceivedTerrain(map, owner, tile)]!
+      if (terrain.water || terrainIs(terrain, 'river')) return 'coast'
+    }
+  }
+  return 'meadow'
+}
 
 export type AudioChannel = 'music' | 'sfx' | 'ambience' | 'voice'
 
@@ -8,6 +31,7 @@ export interface AudioCue {
   channel: AudioChannel
   asset: string
   priority: number
+  locale?: 'en' | 'de' | 'fr'
   loop?: boolean
   gain: number
   tick: number
@@ -17,6 +41,7 @@ export interface AudioPlaybackHandle {
   cue: AudioCue
   stopped: boolean
   suspended: boolean
+  setGain?: (gain: number) => void
   stop: () => void
   suspend: () => void
   resume: () => void
@@ -24,6 +49,8 @@ export interface AudioPlaybackHandle {
 
 export interface AudioBackend {
   play: (cue: AudioCue) => AudioPlaybackHandle
+  suspend?: () => void
+  resume?: () => void
   dispose?: () => void
 }
 
@@ -78,33 +105,50 @@ export class RecordingAudioBackend implements AudioBackend {
   }
 }
 
-/** Maps a simulation GameEvent into a concrete localized AudioCue, or null if silent. */
-export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): Omit<AudioCue, 'gain'> | null {
-  const text = event.text.toLowerCase()
-  switch (event.type) {
-    case 'outcome':
-      return { id: text.includes('victory') ? 'voice.victory' : 'voice.defeat', channel: 'voice', asset: `audio/voice/${locale}/${text.includes('victory') ? 'victory' : 'defeat'}`, priority: 100, tick: event.tick }
-    case 'objective':
-      return { id: 'voice.objective', channel: 'voice', asset: `audio/voice/${locale}/objective`, priority: 85, tick: event.tick }
+type CueSpec = Omit<AudioCue, 'gain'>
+function effect(name: string, priority: number, tick: number): CueSpec {
+  return { id: 'sfx.' + name, channel: 'sfx', asset: 'audio/sfx/' + name, priority, tick }
+}
+function alertCue(name: string, locale: AudioSettings['locale'], priority: number, tick: number): CueSpec {
+  return { id: 'voice.' + name, channel: 'voice', locale, asset: 'audio/voice/' + locale + '/' + name, priority, tick }
+}
+
+/** Prefer the simulation event kind. Only legacy broad categories and the
+ * two outcomes sharing a kind need their historical English payload. */
+export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): CueSpec | null {
+  const { type, tick, text } = event
+  switch (type) {
+    case 'outcome': return alertCue(/^victory\b/i.test(text) ? 'victory' : 'defeat', locale, 100, tick)
+    case 'captured': return alertCue('under-attack', locale, 90, tick)
+    case 'objective': return alertCue('objective', locale, 85, tick)
+    case 'diplomacy': return alertCue('diplomacy', locale, 75, tick)
     case 'rejected':
-      return { id: 'sfx.ui-reject', channel: 'sfx', asset: 'audio/sfx/ui-reject', priority: 30, tick: event.tick }
-    case 'combat':
-      return { id: text.includes('siege') || text.includes('destroyed') ? 'sfx.siege-impact' : 'sfx.combat-clash', channel: 'sfx', asset: text.includes('siege') ? 'audio/sfx/siege-impact' : 'audio/sfx/combat-clash', priority: 70, tick: event.tick }
+    case 'spell-failed': return effect('ui-reject', 30, tick)
+    case 'site': return effect('hammer', 50, tick)
+    case 'building-complete': return effect('building-complete', 50, tick)
+    case 'building': return effect(/complete/i.test(text) ? 'building-complete' : 'hammer', 50, tick)
+    case 'siege-lost':
+    case 'siege-hit':
+    case 'siege-destroyed-target': return effect('siege-impact', 70, tick)
+    case 'death':
+    case 'capture': return effect('combat-clash', 70, tick)
+    case 'combat': return effect(/siege|destroyed/i.test(text) ? 'siege-impact' : 'combat-clash', 70, tick)
     case 'religion':
-      return { id: 'sfx.divine-intervention', channel: 'sfx', asset: 'audio/sfx/divine-intervention', priority: 80, tick: event.tick }
-    case 'naval':
-      return { id: text.includes('sunk') ? 'sfx.ship-sink' : 'sfx.ship-launch', channel: 'sfx', asset: text.includes('sunk') ? 'audio/sfx/ship-sink' : 'audio/sfx/ship-launch', priority: 65, tick: event.tick }
-    case 'diplomacy':
-      return { id: 'voice.diplomacy', channel: 'voice', asset: `audio/voice/${locale}/diplomacy`, priority: 75, tick: event.tick }
-    case 'building':
-      return { id: text.includes('complete') ? 'sfx.building-complete' : 'sfx.hammer', channel: 'sfx', asset: text.includes('complete') ? 'audio/sfx/building-complete' : 'audio/sfx/hammer', priority: 50, tick: event.tick }
-    case 'trade':
-      return { id: 'sfx.donkey-bell', channel: 'sfx', asset: 'audio/sfx/donkey-bell', priority: 40, tick: event.tick }
-    default:
-      if (text.includes('complete')) return { id: 'sfx.building-complete', channel: 'sfx', asset: 'audio/sfx/building-complete', priority: 50, tick: event.tick }
-      if (text.includes('attack') || text.includes('captured')) return { id: 'voice.under-attack', channel: 'voice', asset: `audio/voice/${locale}/under-attack`, priority: 90, tick: event.tick }
-      return null
+    case 'intervention': return effect('divine-intervention', 80, tick)
+    case 'ship-built': return effect('ship-launch', 65, tick)
+    case 'ship-sunk': return effect('ship-sink', 65, tick)
+    case 'naval': return effect(/sunk/i.test(text) ? 'ship-sink' : 'ship-launch', 65, tick)
+    case 'donkey-bred':
+    case 'trade-interrupted':
+    case 'trade-blocked':
+    case 'trade': return effect('donkey-bell', 40, tick)
+    default: return null
   }
+}
+
+function sameEvent(a: GameEvent, b: GameEvent): boolean {
+  return a === b || (a.tick === b.tick && a.player === b.player && a.type === b.type
+    && a.entity === b.entity && a.tile === b.tile && a.text === b.text)
 }
 
 /**
@@ -116,6 +160,10 @@ export class AudioScheduler {
   private readonly backend: AudioBackend
   private readonly activeByChannel: Record<AudioChannel, AudioPlaybackHandle[]> = { music: [], sfx: [], ambience: [], voice: [] }
   private readonly lastPlayedTick = new Map<string, number>()
+  private history: GameEvent[] = []
+  private readyAt = new Map<number, number>()
+  private invaded?: boolean
+  private battleTick = -1
   private suspended = false
   private disposed = false
 
@@ -141,7 +189,24 @@ export class AudioScheduler {
   }
 
   setLocale(locale: AudioSettings['locale']): void {
+    if (this.settings.locale === locale) return
+    for (const h of this.activeByChannel.voice) h.stop()
+    this.activeByChannel.voice = []
     this.settings.locale = locale
+  }
+
+  setVolume(channel: AudioChannel, level: number): void {
+    if (!Number.isFinite(level)) return
+    this.settings.volumes[channel] = Math.max(0, Math.min(1, level))
+    this.prune(channel)
+    const gain = this.effectiveGain(channel)
+    for (const handle of this.activeByChannel[channel]) {
+      if (!gain) handle.stop()
+      else {
+        handle.cue.gain = gain
+        handle.setGain?.(gain)
+      }
+    }
   }
 
   setMuted(muted: boolean): void {
@@ -154,12 +219,72 @@ export class AudioScheduler {
     }
   }
 
+  previewAlert(): AudioPlaybackHandle | null {
+    return this.trigger(alertCue('preview', this.settings.locale, 0, 0))
+  }
+
   startMusic(civilization: Race, tick = 0): AudioPlaybackHandle | null {
     return this.trigger({ id: `music.${civilization}`, channel: 'music', asset: FACTION_THEMES[civilization] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
   }
 
   startAmbience(biome: 'meadow' | 'coast' | 'mountain', tick = 0): AudioPlaybackHandle | null {
     return this.trigger({ id: `ambience.${biome}`, channel: 'ambience', asset: `audio/ambience/${biome}`, priority: 5, loop: true, tick })
+  }
+
+  /** A restored event log is history. Keep the looping ambience and music running. */
+  resetSession(events: readonly GameEvent[]): void {
+    this.history = events.slice()
+    this.readyAt.clear()
+    this.battleTick = -1
+    this.invaded = undefined
+    this.lastPlayedTick.clear()
+    for (const channel of ['voice', 'sfx'] as const) {
+      for (const handle of this.activeByChannel[channel]) handle.stop()
+      this.activeByChannel[channel] = []
+    }
+  }
+
+  /** Local events retain identity. A network turn can replace the entire
+   * bounded log with decoded objects. Match the overlapping suffix so that
+   * a second event in the same tick is heard without replaying history. */
+  updateSession(events: readonly GameEvent[], player: number): void {
+    const last = this.history.at(-1)
+    if (events.at(-1) === last) return
+    let start = last ? events.lastIndexOf(last) + 1 : 0
+    if (last && !start && events.length && events[0]!.tick <= last.tick) {
+      for (let n = Math.min(events.length, this.history.length); n > 0; n--) {
+        if (!sameEvent(last, events[n - 1]!)) continue
+        const offset = this.history.length - n
+        let i = 0
+        while (i < n && sameEvent(this.history[offset + i]!, events[i]!)) i++
+        if (i === n) { start = n; break }
+      }
+    }
+    this.history = events.slice()
+    this.ingestEvents(events.slice(start).filter(event => event.player === player))
+  }
+
+  /** A strike resets the attacking soldier's cooldown. Use only our own
+   * soldiers and the same visible intruder count as the map warning. */
+  updateBattle(settlers: Iterable<Settler>, player: number, invaders: number, tick: number): void {
+    if (tick === this.battleTick) return
+    this.battleTick = tick
+    const current = new Map<number, number>()
+    let clash = false
+    for (const person of settlers) {
+      if (person.owner !== player || !person.soldier) continue
+      if (person.aboard || person.effects?.some(e => e.until > tick && (e.kind === 'frozen' || (person.inside && e.kind === 'no-arrows')))) continue
+      // At 4x the HUD may sample precisely one strike apart. The remaining
+      // cooldown can be identical, but the next ready tick has moved.
+      const cooldown = person.soldier.cooldown
+      const previous = this.readyAt.get(person.id)
+      if (cooldown > 0 && previous !== undefined && tick + cooldown > previous) clash = true
+      current.set(person.id, tick + cooldown)
+    }
+    this.readyAt = current
+    if (clash) this.trigger(effect('combat-clash', 70, tick))
+    if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
+    this.invaded = invaders > 0
   }
 
   /** Consumes real simulation GameEvents for a player and schedules matching audio cues. */
@@ -175,7 +300,7 @@ export class AudioScheduler {
   }
 
   trigger(base: Omit<AudioCue, 'gain'>): AudioPlaybackHandle | null {
-    if (this.disposed || this.suspended) return null
+    if (this.disposed || this.suspended || (base.channel === 'sfx' && this.settings.maxConcurrentSfx <= 0)) return null
     const gain = this.effectiveGain(base.channel)
     if (gain <= 0) return null
 
@@ -216,6 +341,7 @@ export class AudioScheduler {
   suspend(): void {
     if (this.disposed || this.suspended) return
     this.suspended = true
+    this.backend.suspend?.()
     for (const ch of Object.keys(this.activeByChannel) as AudioChannel[]) {
       this.prune(ch)
       for (const h of this.activeByChannel[ch]) h.suspend()
@@ -225,6 +351,7 @@ export class AudioScheduler {
   resume(): void {
     if (this.disposed || !this.suspended) return
     this.suspended = false
+    this.backend.resume?.()
     for (const ch of Object.keys(this.activeByChannel) as AudioChannel[]) {
       this.prune(ch)
       for (const h of this.activeByChannel[ch]) h.resume()

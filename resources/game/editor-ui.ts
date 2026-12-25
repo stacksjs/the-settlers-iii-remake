@@ -1,8 +1,101 @@
-import type { EditorValidationIssue, ScenarioDocument } from './editor'
+import type { EditorValidationIssue, ScenarioDocument, ScenarioPlayer } from './editor'
 import { createScenarioEditor, importScenario } from './editor'
-import { audit, ROMAN_ENGINEERING } from './engine'
+import type { ScenarioGoal } from './editor-mission'
+import { goalText, readGoals, scenarioMission } from './editor-mission'
+import { createLocalGame, restoreLocalGame } from './local-game'
+import { paletteRGB } from './player-colors'
+import { RACES } from './engine/faction-names'
+import { generateSkirmishMap, RESOURCE_PRESETS, type SkirmishTemplate } from './skirmish-generator'
+import { goodName } from './good-icons'
+import type { Session } from './engine'
+import { audit, GOLD_ENGINEERING } from './engine'
 
-export type EditorTool = 'terrain' | 'elevation' | 'object' | 'deposit' | 'start'
+// A synchronous write is required before leaving the editor. The reactive
+// storage composable logs quota errors without reporting them to the caller.
+const pendingScenarioKey = 'settlers-pending-scenario'
+
+export function stageScenario(json: string): void {
+  sessionStorage.setItem(pendingScenarioKey, json)
+  try { sessionStorage.setItem('settlers-last-reviewed', json) }
+  catch { /* The pending scenario has priority when storage is full. */ }
+}
+
+export function reviewedScenario(): string | null {
+  try { return sessionStorage.getItem('settlers-last-reviewed') }
+  catch { return null }
+}
+
+export function takeScenario(): string | null {
+  const json = sessionStorage.getItem(pendingScenarioKey)
+  if (json !== null) sessionStorage.removeItem(pendingScenarioKey)
+  return json
+}
+
+export function compileLocalScenario(doc: ScenarioDocument, seed = 1): Session {
+  if (doc.players[0]?.controller !== 'human' || doc.players.slice(1).some(p => p.controller !== 'computer'))
+    throw new Error('Local play requires a human in seat 1 and computers in all other seats.')
+  const session = createScenarioEditor(GOLD_ENGINEERING, doc).compileToSession(seed)
+  const skipped = Object.entries(session.skipped)
+  if (skipped.length) {
+    const reasons = session.state.results.filter(r => !r.ok).map(r => {
+      const site = doc.buildings[r.seq - 1]
+      return site ? `${site.type} (${site.x}, ${site.y}) - ${r.reason}` : r.reason
+    })
+    session.dispose()
+    throw new Error(`Could not place ${skipped.map(([item, count]) => `${count} × ${item}`).join(', ')}. ${reasons.join(' ') || 'Check the starting areas.'}`)
+  }
+  session.identity.content = { id: 'custom-scenario', digest: `seed:${seed}` }
+  return session
+}
+
+export type EditorTemplate = SkirmishTemplate | 'blank' | 'forest-watch'
+
+function generatedScenario(template: EditorTemplate, seed: number, count: number): ScenarioDocument {
+  if (template === 'blank' || template === 'forest-watch') {
+    const doc = createScenarioEditor(GOLD_ENGINEERING, {
+      width: 48, height: 48, id: 'custom-valley', name: 'Custom Settlement Map', author: 'Mapmaker',
+    }).doc
+    if (template === 'forest-watch') {
+      doc.name = 'Forest watch'
+      doc.objects[14 * doc.width + 28] = 'tree'
+      doc.buildings.push({ owner: 1, type: 'woodcutter', x: 22, y: 12 })
+      doc.mission = scenarioMission([
+        { kind: 'buildings-at-least', player: 1, building: 'woodcutter', count: 1 },
+        { kind: 'goods-at-least', player: 1, good: 'log', amount: 1 },
+      ], 3)
+    }
+    return doc
+  }
+  if (!Number.isInteger(count) || count < 2 || count > 4) throw new Error('Choose 2 to 4 players.')
+  const players: ScenarioPlayer[] = RACES.slice(0, count).map((civilization, i) => ({
+    id: i + 1, name: `Player ${i + 1}`, civilization, controller: i ? 'computer' : 'human', team: i + 1,
+    start: { x: 0, y: 0 }, ...structuredClone(RESOURCE_PRESETS.medium),
+  }))
+  const rules = GOLD_ENGINEERING
+  const { map, starts } = generateSkirmishMap(rules, { players, template, seed, size: 'small', victory: 'elimination', resources: 'medium' })
+  for (const p of players) p.start = starts[p.id - 1]!
+  const deposits: ScenarioDocument['deposits'] = []
+  map.resource.forEach((n, i) => {
+    if (n) deposits.push({ x: i % map.width, y: Math.floor(i / map.width), amount: map.resourceAmount[i]!, good: rules.goods[n - 1]! })
+  })
+  return {
+    version: 1, id: `${template}-${seed}`, author: 'Mapmaker', name: `${template[0]!.toUpperCase()}${template.slice(1)} ${seed}`,
+    width: map.width, height: map.height, players, buildings: [], deposits, mission: null,
+    terrain: Array.from(map.terrain, n => rules.terrain[n]!.id),
+    objects: Array.from(map.object, n => n ? rules.objects[n - 1]!.id : null),
+    elevation: Array.from(map.elevation),
+  }
+}
+
+export const editorChoices = {
+  terrain: GOLD_ENGINEERING.terrain.map(t => t.id),
+  objects: GOLD_ENGINEERING.objects.map(o => o.id),
+  professions: GOLD_ENGINEERING.professions.map(p => p.id),
+  goods: GOLD_ENGINEERING.goods.map(id => ({ id, name: goodName(id) })),
+  races: RACES,
+}
+
+export type EditorTool = 'terrain' | 'elevation' | 'object' | 'deposit' | 'start' | 'site'
 
 export interface EditorViewState {
   id: string
@@ -13,6 +106,17 @@ export interface EditorViewState {
   terrainId: string
   elevationDelta: number
   objectId: string | null
+  sites: { id: string, name: string }[]
+  targets: { id: string, name: string }[]
+  buildingId: string | null
+  player: ScenarioPlayer
+  players: ScenarioPlayer[]
+  buildings: ScenarioDocument['buildings']
+  goals: { index: number, text: string }[]
+  brush: string
+  advanced: boolean
+  deadline: number
+  depositAmount: number
   depositGood: string
   brushRadius: number
   activePlayer: number
@@ -36,7 +140,7 @@ export const TERRAIN_COLORS: Record<string, string> = {
 }
 
 export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 'id' | 'name' | 'author' | 'width' | 'height'>>) {
-  let editor = createScenarioEditor(ROMAN_ENGINEERING, {
+  let editor = createScenarioEditor(GOLD_ENGINEERING, {
     id: initial?.id ?? 'custom-valley',
     name: initial?.name ?? 'Custom Settlement Map',
     author: initial?.author ?? 'Mapmaker',
@@ -47,47 +151,126 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   let terrainId = 'mountain'
   let elevationDelta = 2
   let objectId: string | null = 'tree'
+  let buildingId: string | null = 'woodcutter'
+  let depositAmount = 40
   let depositGood = 'coal'
   let brushRadius = 2
   let activePlayer = 1
   let status = 'Select a brush and click the map preview to edit.'
 
-  const snapshot = (): EditorViewState => ({
-    id: editor.doc.id,
-    name: editor.doc.name,
-    width: editor.doc.width,
-    height: editor.doc.height,
-    tool,
-    terrainId,
-    elevationDelta,
-    objectId,
-    depositGood,
-    brushRadius,
-    activePlayer,
-    canUndo: editor.canUndo,
-    canRedo: editor.canRedo,
-    issues: editor.validate(),
-    status,
-  })
+  function snapshot(): EditorViewState {
+    const { goals, advanced, deadline } = readGoals(editor.doc.mission)
+    const players = structuredClone(editor.doc.players)
+    const sites = (id: number) => GOLD_ENGINEERING.buildings.filter(b => b.id !== 'castle' && (!b.civilizations || b.civilizations.includes(players[id - 1]!.civilization))).map(b => ({ id: b.id, name: b.name }))
+    return {
+      sites: sites(activePlayer),
+      targets: sites(1),
+      player: players[activePlayer - 1]!,
+      players,
+      buildings: structuredClone(editor.doc.buildings),
+      goals: goals.map((g, index) => ({ index, text: goalText(g) })),
+      brush: {
+        start: `Player ${activePlayer} start`,
+        site: buildingId ? `P${activePlayer} · ${buildingId}` : 'Remove site',
+        terrain: `${terrainId} · radius ${brushRadius}`,
+        elevation: `Height ${elevationDelta} · radius ${brushRadius}`,
+        object: objectId ?? 'Erase object',
+        deposit: depositAmount ? `${depositGood} × ${depositAmount}` : 'Erase deposit',
+      }[tool],
+      advanced,
+      deadline,
+      depositAmount,
+      buildingId,
+      id: editor.doc.id,
+      name: editor.doc.name,
+      width: editor.doc.width,
+      height: editor.doc.height,
+      tool,
+      terrainId,
+      elevationDelta,
+      objectId,
+      depositGood,
+      brushRadius,
+      activePlayer,
+      canUndo: editor.canUndo,
+      canRedo: editor.canRedo,
+      issues: editor.validate(),
+      status,
+    }
+  }
+
+  function edit(message: string, change: () => void): EditorViewState {
+    try { change(); status = message }
+    catch (err) { status = err instanceof Error ? err.message : 'Edit failed.' }
+    return snapshot()
+  }
+
+  function objectives(change: (goals: ScenarioGoal[]) => void, minutes?: number) {
+    return edit('Updated mission objectives.', () => {
+      const { advanced, goals, deadline } = readGoals(editor.doc.mission)
+      if (advanced) throw new Error('Clear the imported script before creating new objectives.')
+      change(goals)
+      editor.setMission(scenarioMission(goals, minutes ?? deadline))
+    })
+  }
 
   return {
     get doc(): ScenarioDocument { return editor.doc },
     snapshot,
+    generate(template: EditorTemplate, seed: number, count: number) {
+      return edit('New map ready. Choose a brush or add an objective.', () => {
+        editor = createScenarioEditor(GOLD_ENGINEERING, generatedScenario(template, seed, count))
+        activePlayer = 1
+        tool = 'terrain'
+      })
+    },
     setTool(next: EditorTool): EditorViewState { tool = next; status = `Active tool: ${next}`; return snapshot() },
     setTerrain(next: string): EditorViewState { terrainId = next; tool = 'terrain'; status = `Terrain brush: ${next}`; return snapshot() },
     setElevationDelta(delta: number): EditorViewState { elevationDelta = delta; tool = 'elevation'; status = `Elevation brush: ${delta > 0 ? `+${delta}` : delta}`; return snapshot() },
     setObject(next: string | null): EditorViewState { objectId = next; tool = 'object'; status = `Object brush: ${next ?? 'erase'}`; return snapshot() },
-    setDeposit(good: string): EditorViewState { depositGood = good; tool = 'deposit'; status = `Deposit brush: ${good}`; return snapshot() },
+    setDeposit(good: string, amount = 40): EditorViewState {
+      return edit(amount ? `Place ${amount} × ${good}.` : 'Erase a deposit.', () => {
+        if (!Number.isInteger(amount) || amount < 0 || amount > 65535) throw new Error('Enter a quantity from 0 to 65535.')
+        depositGood = good
+        depositAmount = amount
+        tool = 'deposit'
+      })
+    },
+    removeSite(x: number, y: number) { return edit('Removed building site.', () => editor.removeBuilding(x, y)) },
+    setBuilding(id: string | null): EditorViewState {
+      buildingId = id
+      tool = 'site'
+      status = id ? `Place a ${id} site for player ${activePlayer}.` : 'Erase a building site.'
+      return snapshot()
+    },
+    addGoal(goal: ScenarioGoal) { return objectives(goals => goals.push(goal)) },
+    removeGoal(index: number) { return objectives(goals => goals.splice(index, 1)) },
+    setDeadline(minutes: number) { return objectives(() => {}, minutes) },
+    clearMission() { return edit('Cleared mission. Undo to restore it.', () => editor.setMission(null)) },
+    configurePlayer(patch: Parameters<typeof editor.configurePlayer>[1]) {
+      return edit(`Updated player ${activePlayer}.`, () => editor.configurePlayer(activePlayer, patch))
+    },
+    setStock(group: 'goods' | 'settlers', id: string, quantity: number) {
+      return edit(`Updated starting ${group}.`, () => {
+        const counts = { ...editor.doc.players[activePlayer - 1]![group], [id]: quantity }
+        if (quantity === 0) delete counts[id]
+        editor.configurePlayer(activePlayer, { [group]: counts })
+      })
+    },
     setRadius(radius: number): EditorViewState { brushRadius = Math.max(0, Math.min(6, Math.floor(radius))); return snapshot() },
-    setActivePlayer(playerId: number): EditorViewState { activePlayer = playerId; tool = 'start'; status = `Placing start for Player ${playerId}`; return snapshot() },
-    setName(name: string): EditorViewState { editor.doc.name = name.trim() || 'Untitled Scenario'; return snapshot() },
+    setActivePlayer(playerId: number): EditorViewState { if (!editor.doc.players[playerId - 1]) return snapshot(); activePlayer = playerId; tool = 'start'; status = `Placing start for Player ${playerId}`; return snapshot() },
+    setName(name: string): EditorViewState { return edit('Map renamed.', () => editor.setName(name)) },
 
     applyAt(x: number, y: number): EditorViewState {
       try {
         if (tool === 'terrain') editor.paintTerrain(x, y, brushRadius, terrainId)
         else if (tool === 'elevation') editor.sculptElevation(x, y, brushRadius, elevationDelta)
         else if (tool === 'object') editor.placeObject(x, y, objectId)
-        else if (tool === 'deposit') editor.setDeposit(x, y, depositGood, 40)
+        else if (tool === 'deposit') editor.setDeposit(x, y, depositGood, depositAmount)
+        else if (tool === 'site') {
+          if (buildingId) editor.addBuilding(activePlayer, buildingId, x, y)
+          else editor.removeBuilding(x, y)
+        }
         else if (tool === 'start') editor.setPlayerStart(activePlayer, x, y)
         status = `Applied ${tool} at (${x}, ${y}).`
       }
@@ -122,8 +305,10 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
 
     importJson(raw: string): { ok: true, state: EditorViewState } | { ok: false, error: string, state: EditorViewState } {
       try {
-        const doc = importScenario(raw, ROMAN_ENGINEERING)
-        editor = createScenarioEditor(ROMAN_ENGINEERING, doc)
+        const doc = importScenario(raw, GOLD_ENGINEERING)
+        editor = createScenarioEditor(GOLD_ENGINEERING, doc)
+        activePlayer = 1
+        tool = 'terrain'
         status = `Imported "${doc.name}" (${doc.width}x${doc.height}).`
         return { ok: true, state: snapshot() }
       }
@@ -135,20 +320,26 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
     },
 
     testPlay(seed = 1): { ok: true, checksum: string, buildings: number, settlers: number, state: EditorViewState } | { ok: false, error: string, state: EditorViewState } {
+      let session: Session | undefined
       try {
-        const session = editor.compileToSession(seed)
-        session.advance(5)
-        const issues = audit(session.context)
-        const checksum = session.checksum()
+        session = compileLocalScenario(editor.doc, seed)
         const buildings = session.state.buildings.size
         const settlers = session.state.settlers.size
-        session.dispose()
+        const game = createLocalGame(session)
+        game.advance(40)
+        const restored = restoreLocalGame(game.save())
+        try {
+          if (restored.session.checksum() !== session.checksum()) throw new Error('The opening changed after restoring a save.')
+        }
+        finally { restored.session.dispose() }
+        const issues = audit(session.context)
+        const checksum = session.checksum()
         if (issues.length) {
           const error = `Audit failed: ${issues.join('; ')}`
           status = error
           return { ok: false, error, state: snapshot() }
         }
-        status = `Playability verified: ${buildings} buildings, ${settlers} settlers, checksum ${checksum}.`
+        status = `Opening and save verified. ${buildings} buildings, ${settlers} settlers, checksum ${checksum}.`
         return { ok: true, checksum, buildings, settlers, state: snapshot() }
       }
       catch (err) {
@@ -156,29 +347,51 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         status = error
         return { ok: false, error, state: snapshot() }
       }
+      finally { session?.dispose() }
     },
 
-    renderPreview(canvas: HTMLCanvasElement): void {
+    inspect(x: number, y: number): string {
+      const d = editor.doc
+      const i = y * d.width + x
+      if (x < 0 || x >= d.width || y < 0 || y >= d.height) return 'Outside the map'
+      const dep = d.deposits.find(p => p.x === x && p.y === y)
+      const start = d.players.find(p => p.start.x === x && p.start.y === y)
+      const site = d.buildings.find(p => p.x === x && p.y === y)
+      return [d.terrain[i], `height ${d.elevation[i]}`, d.objects[i], dep && `${dep.good} × ${dep.amount}`, start && `P${start.id} castle`, site && `P${site.owner} ${site.type}`].filter(Boolean).join(' · ')
+    },
+
+    renderPreview(canvas: HTMLCanvasElement, cursor?: { x: number, y: number }): void {
       const ctx = canvas.getContext('2d')
       if (!ctx) return
-      const { width, height, terrain, elevation, objects, deposits, players } = editor.doc
-      const cell = Math.max(4, Math.floor(Math.min(canvas.width / width, canvas.height / height)))
+      const { width, height, terrain, elevation, objects, deposits, players, buildings } = editor.doc
+      // Keep whole pixels for each brush mark, even on a 256-tile map.
+      // CSS scales the square preview to the available space.
+      const side = Math.max(width, height)
+      const cell = Math.max(4, Math.ceil(864 / side))
+      if (canvas.width !== side * cell) canvas.width = side * cell
+      if (canvas.height !== side * cell) canvas.height = side * cell
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const t = y * width + x
-          ctx.fillStyle = TERRAIN_COLORS[terrain[t]!] ?? '#3c7a38'
+          const id = terrain[t]!
+          ctx.fillStyle = TERRAIN_COLORS[id] ?? TERRAIN_COLORS[id.split('-')[0]!] ?? (id.startsWith('river') ? '#3d7be6' : '#847a51')
           ctx.fillRect(x * cell, y * cell, cell, cell)
           if (elevation[t]! > 0) {
             ctx.fillStyle = `rgba(255,255,255,${Math.min(0.35, elevation[t]! * 0.025)})`
             ctx.fillRect(x * cell, y * cell, cell, cell)
           }
-          if (objects[t] === 'tree') {
+          if (cell > 12) {
+            ctx.fillStyle = 'rgba(15,36,24,.11)'
+            ctx.fillRect(x * cell, y * cell, cell, 1)
+            ctx.fillRect(x * cell, y * cell, 1, cell)
+          }
+          if (objects[t] === 'tree' || objects[t] === 'sapling') {
             ctx.fillStyle = '#1b4720'
             ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2))
           }
-          else if (objects[t] === 'stone') {
-            ctx.fillStyle = '#b9bcc2'
+          else if (objects[t]) {
+            ctx.fillStyle = objects[t] === 'stone' ? '#b9bcc2' : '#c9b950'
             ctx.fillRect(x * cell + 1, y * cell + 1, Math.max(2, cell - 2), Math.max(2, cell - 2))
           }
         }
@@ -187,20 +400,40 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         ctx.fillStyle = dep.good === 'goldore' ? '#f0c43c' : dep.good === 'ironore' ? '#d4795a' : '#262626'
         ctx.fillRect(dep.x * cell, dep.y * cell, cell, cell)
       }
-      for (const p of players) {
-        ctx.fillStyle = p.id === 1 ? '#dc2626' : '#2563eb'
-        ctx.fillRect(p.start.x * cell - 2, p.start.y * cell - 2, cell + 4, cell + 4)
+      const plot = (name: string, owner: number, x: number, y: number) => {
+        const rule = GOLD_ENGINEERING.buildings.find(b => b.id === name)!
+        const rgb = paletteRGB(owner - 1).join(',')
+        ctx.fillStyle = `rgba(${rgb},0.32)`
+        for (const [dx, dy] of rule.footprint) ctx.fillRect((x + dx) * cell, (y + dy) * cell, cell, cell)
+        const size = name === 'castle' ? 40 : 25
+        const cx = (x + 0.5) * cell, cy = (y + 0.5) * cell
+        ctx.fillStyle = '#142b23'
+        ctx.fillRect(cx - size / 2, cy - size / 2, size, size)
+        ctx.lineWidth = 4
+        ctx.strokeStyle = `rgb(${rgb})`
+        ctx.strokeRect(cx - size / 2, cy - size / 2, size, size)
+        ctx.font = `bold ${size * 0.72}px sans-serif`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillStyle = '#fff7da'
+        ctx.fillText(name === 'castle' ? String(owner) : name[0]!.toUpperCase(), cx, cy + 1)
+      }
+      for (const p of players) plot('castle', p.id, p.start.x, p.start.y)
+      for (const b of buildings) plot(b.type, b.owner, b.x, b.y)
+      if (cursor) {
+        ctx.lineWidth = 3
+        ctx.strokeStyle = '#ffdf86'
+        ctx.strokeRect(cursor.x * cell, cursor.y * cell, cell, cell)
       }
     },
 
     tileFromPoint(canvas: HTMLCanvasElement, clientX: number, clientY: number): { x: number, y: number } | null {
       const rect = canvas.getBoundingClientRect()
       const { width, height } = editor.doc
-      const cell = Math.max(4, Math.floor(Math.min(canvas.width / width, canvas.height / height)))
-      const scaleX = canvas.width / Math.max(1, rect.width)
-      const scaleY = canvas.height / Math.max(1, rect.height)
-      const x = Math.floor(((clientX - rect.left) * scaleX) / cell)
-      const y = Math.floor(((clientY - rect.top) * scaleY) / cell)
+      const side = Math.max(width, height)
+      if (!rect.width || !rect.height) return null
+      const x = Math.floor((clientX - rect.left) * side / rect.width)
+      const y = Math.floor((clientY - rect.top) * side / rect.height)
       if (x < 0 || y < 0 || x >= width || y >= height) return null
       return { x, y }
     },

@@ -20,7 +20,13 @@ const checkpoints = createCheckpoints({
   setIfAbsent: (key, value, signal) => host.call('Storage', 'setIfAbsent', [key, value], signal),
   compareAndSet: (key, expected, value, signal) => host.call('Storage', 'compareAndSet', [key, expected, value], signal),
 }, 'game')
-globalThis.checkpointFixture = { checkpoints, close: () => { checkpoints.dispose(); host.dispose() } }
+const signal = new AbortController().signal
+globalThis.checkpointFixture = {
+  checkpoints,
+  readPair: () => host.call('Storage', 'get', ['game:checkpoint'], signal),
+  damageCurrent: pair => host.call('Storage', 'set', ['game:checkpoint', { ...pair, current: { ...pair.current, gzip: 'broken' } }], signal),
+  close: () => { checkpoints.dispose(); host.dispose() },
+}
 `)
 let server: ReturnType<typeof Bun.serve> | undefined
 try {
@@ -80,8 +86,37 @@ try {
     await new Promise(resolve => { frame(id).onload = resolve; frame(id).contentWindow.location.reload(); });
     const restored = await ready(id);
     assert(await restored.checkpoints.load() === 'continued progress', 'New document must restore the last acknowledged commit');
+    // Fill this test's own origin until an ordinary checkpoint cannot fit.
+    // Replacing the first plain payload makes space for a compressed pair.
+    const previous = 'first settlement'.repeat(12000), current = 'second settlement'.repeat(12000);
+    const before = await restored.checkpoints.save(previous);
+    assert(before.ok && before.generation === 6, 'First ordinary autosave must fit');
+    let full = false;
+    for (let i = 0; i < 256; i++) {
+      try { localStorage.setItem('reserve-' + i, 'x'.repeat(65536)); }
+      catch (error) { if (error.name !== 'QuotaExceededError') throw error; full = true; break; }
+    }
+    assert(full, 'The test must reach a real browser storage limit');
+    const saved = await restored.checkpoints.save(current);
+    assert(saved.ok && saved.generation === 7, 'The checkpoint should fit on retry with compression');
+    assert(await restored.checkpoints.load() === current, 'The compact retry must restore the newest data');
+    const pair = await restored.readPair();
+    assert(pair.current.gzip && pair.previous.gzip, 'Both generations must stay available');
+    await restored.damageCurrent(pair);
+    assert(await restored.checkpoints.load() === previous, 'Damaged current data must restore the previous save after a quota retry');
+    // A packed opening with more independent data than the remaining
+    // space must not prevent saving new progress on this same full origin.
+    const blocks = Array.from({ length: 32 }, () => String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16384))));
+    const restart = { sha256: 'a'.repeat(64), gzip: btoa(blocks.join('')) };
+    const progress = { tick: 2580, local: { version: 1 } };
+    const withStart = JSON.stringify({ ...progress, local: { ...progress.local, restart } });
+    const limited = await restored.checkpoints.save(withStart);
+    assert(limited.ok && limited.generation === 8 && limited.restartOmitted, 'Save progress and report an omitted opening');
+    assert(await restored.checkpoints.load() === JSON.stringify(progress), 'The latest progress must be intact');
+    const fallback = await restored.readPair();
+    assert(fallback.previous.gzip === pair.previous.gzip, 'Keep the verified recovery generation');
     restored.close();
-    return { realContexts: 2, browserWebLocks: true, competingCreation: true, staleSessionRefused: true, reloadResumes: true, loadSaveOrderPreserved: true, disposedSaveRefused: true, freshDocumentRestores: true, finalGeneration: 5 };
+    return { openingOmittedOnQuota: true, quotaRetry: true, recoveredAfterRetry: true, realContexts: 2, browserWebLocks: true, competingCreation: true, staleSessionRefused: true, reloadResumes: true, loadSaveOrderPreserved: true, disposedSaveRefused: true, freshDocumentRestores: true, finalGeneration: 8 };
   })()`
   const child = Bun.spawn([process.execPath, driver, 'scenario', server.url.href,
     '--step', JSON.stringify({ action: 'evaluate', expression }),
@@ -90,7 +125,7 @@ try {
   await writeFile(join(shots, 'checkpoints.json'), stdout)
   if (stderr) console.error(stderr)
   if (code !== 0) throw new Error('Real browser checkpoint acceptance failed. See storage/framework/runtime/shots/checkpoints.json')
-  console.log('Real browser checkpoint acceptance passed: competing contexts, stale saves, explicit reload and disposal.')
+  console.log('Real browser checkpoint acceptance passed: competing contexts, stale saves, explicit reload, disposal and quota recovery.')
 }
 finally {
   server?.stop(true)

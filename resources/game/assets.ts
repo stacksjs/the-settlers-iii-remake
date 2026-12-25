@@ -34,16 +34,26 @@ export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, 
   return frames
 }
 /** Original data is converted at build time. Missing assets are a visible startup error. */
-export async function loadOriginalAssets(): Promise<Atlas> {
-  const response = await fetch('/assets/settlers-original/manifest.json', { cache: 'no-cache' })
+export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas> {
+  const deadline = AbortSignal.timeout(60000)
+  const signal = lifetime ? AbortSignal.any([lifetime, deadline]) : deadline
+  const response = await fetch('/assets/settlers-original/atlas-index.json', { cache: 'no-cache', signal })
   if (!response.ok) throw new Error('Original game assets are missing. Run bun run assets:import before starting the game.')
   const manifest = await response.json() as { version: number, atlas: string, width: number, height: number, sprites: AtlasFrame[], playerSlots: unknown }
   if (manifest?.version !== 3 || !/^sprites\.[a-f0-9]{64}\.png$/.test(manifest.atlas) || !Array.isArray(manifest.sprites)) throw new Error('The game asset manifest is invalid.')
   const frames = indexAtlasFrames(manifest.sprites, manifest.width, manifest.height)
   for (const key of REFERENCE_TERRAIN.positions.map((_, image) => materialKey(image))) if (!frames.get(key)?.some(frame => frame.width && frame.height)) throw new Error(`Original terrain material is missing: ${key}`)
+  const playerSlots = validatePlayerSlotCatalog(manifest.playerSlots)
+  signal.throwIfAborted()
   const image = new Image()
-  image.src = `/assets/settlers-original/${manifest.atlas}`
-  await image.decode()
+  const cancel = () => image.removeAttribute('src')
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    image.src = `/assets/settlers-original/${manifest.atlas}`
+    await image.decode()
+    signal.throwIfAborted()
+  }
+  finally { signal.removeEventListener('abort', cancel) }
   if (image.naturalWidth !== manifest.width || image.naturalHeight !== manifest.height) throw new Error('The game atlas dimensions differ from its manifest.')
   for (const expected of surveySigns) {
     const images = frames.get(expected.key)
@@ -60,5 +70,5 @@ export async function loadOriginalAssets(): Promise<Atlas> {
     const images = frames.get(expected.key)
     if (images?.length !== expected.frames || images.some((frame, index) => frame.frame !== index || frame.shadow !== `shadow:${expected.key}`)) throw new Error(`Original arrow images are missing or invalid: ${expected.key}`)
   }
-  return { image, frames, playerSlots: validatePlayerSlotCatalog(manifest.playerSlots) }
+  return { image, frames, playerSlots }
 }

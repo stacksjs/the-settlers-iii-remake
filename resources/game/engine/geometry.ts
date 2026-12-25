@@ -27,7 +27,11 @@ export function directionBetween(from: Point, to: Point): Direction | null {
 
 export function neighbours(bounds: Bounds, index: number): number[] {
   const x = index % bounds.width, y = Math.floor(index / bounds.width), result: number[] = []
-  for (const [dx, dy] of DIRECTIONS) if (inside(bounds, x + dx, y + dy)) result.push(indexOf(bounds, x + dx, y + dy))
+  // Flood fills visit every tile. Avoid a tuple iterator for each direction.
+  for (let i = 0; i < DIRECTIONS.length; i++) {
+    const offset = DIRECTIONS[i]!, nx = x + offset[0], ny = y + offset[1]
+    if (inside(bounds, nx, ny)) result.push(indexOf(bounds, nx, ny))
+  }
   return result
 }
 

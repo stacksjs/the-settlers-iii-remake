@@ -23,6 +23,8 @@ const steps = [
   { action: 'assert', selector: '.inspector .worker-line', text: 'sawyer #', timeoutMs: 30000 },
   { action: 'assert', selector: '.inspector .building-status', text: 'Doorstep full', timeoutMs: 30000 },
   { action: 'click', selector: '.map-button', text: 'Pause' },
+  { action: 'click', selector: '.stock-list button', text: 'Store surplus' },
+  { action: 'assert', selector: '[role=status]', text: 'Carriers will take plank to storage areas.' },
   { action: 'click', selector: '.main-menu button', text: 'Settlers' },
   { action: 'click', selector: '.category-list button', text: 'Production statistics' },
   { action: 'evaluate', expression: `(() => {

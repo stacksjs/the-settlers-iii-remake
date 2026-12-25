@@ -3,6 +3,7 @@ import type { Session } from './engine/session'
 import type { AIDifficulty } from './engine/ai-advanced'
 import type { Race as Civilization } from './engine/faction-names'
 import type { SkirmishConfig, SkirmishResources, SkirmishSize, SkirmishTemplate } from './skirmish-generator'
+import { canonical } from './engine/hash'
 import { startMission, validateMission } from './engine/mission'
 import { createSkirmishSession } from './skirmish-generator'
 
@@ -385,6 +386,16 @@ export function buildCampaignMissionDefinition(spec: CampaignMissionSpec, start:
   }
 }
 
+/** Each side can crew its castle and supply the first ferry without a full iron industry. */
+export const ISLAND_SUPPLIES = { iron: 2, sword: 5 } as const
+
+// Low-stock land armies need a stonecutter and two miners at the same time.
+export function campaignSupplies(spec: CampaignMissionSpec) {
+  if (spec.template === 'archipelago') return ISLAND_SUPPLIES
+  if (spec.resources === 'low') return { pickaxe: 3 }
+  return undefined
+}
+
 /** Instantiates a playable, deterministic Session for any canonical campaign slot. */
 export function createCampaignSession(slot: string): { spec: CampaignMissionSpec, session: Session } {
   const spec = CAMPAIGN_BY_SLOT.get(slot)
@@ -394,7 +405,9 @@ export function createCampaignSession(slot: string): { spec: CampaignMissionSpec
     template: spec.template,
     size: spec.size,
     resources: spec.resources,
-    victory: 'elimination',
+    // Gold starts need room for both mines and separate deliveries of fish and bread.
+    // The campaign replaces the skirmish victory triggers below.
+    victory: spec.archetype === 'economy-gold' ? 'economic-gold' : 'elimination',
     players: [
       { name: 'Player', civilization: spec.civilization, controller: 'human', team: 1 },
       ...spec.opponents.map(o => ({
@@ -406,7 +419,7 @@ export function createCampaignSession(slot: string): { spec: CampaignMissionSpec
       })),
     ],
   }
-  const session = createSkirmishSession(skirmishConfig)
+  const session = createSkirmishSession(skirmishConfig, campaignSupplies(spec))
   // Attach the campaign's tailored declarative mission definition (replacing the generic skirmish one).
   const missionDef = buildCampaignMissionDefinition(spec, campaignStart(session))
   const validated = validateMission(missionDef, {
@@ -417,7 +430,36 @@ export function createCampaignSession(slot: string): { spec: CampaignMissionSpec
     buildings: session.rules.buildings.map(b => b.id),
   })
   session.state.mission = startMission(validated, session.state.players.length)
+  session.identity.content = { id: `campaign:${spec.slot}`, digest: `seed:${spec.seed}` }
   return { spec, session }
+}
+
+// Old campaign saves share the editor's generated content ID. Check their immutable
+// setup once per session. The live land and stock totals no longer give the starting goals.
+const legacyCampaigns = new WeakMap<Session, string | null>()
+
+export function sessionCampaignSlot(session: Session | null): string | null {
+  const definition = session?.state.mission?.definition
+  if (!session || !definition?.id.startsWith('campaign-')) return null
+  const spec = CAMPAIGN_BY_SLOT.get(definition.id.slice('campaign-'.length))
+  if (!spec) return null
+  const { id, digest } = session.identity.content
+  if (id === `campaign:${spec.slot}` && digest === `seed:${spec.seed}`) return spec.slot
+  if (id !== 'generated' || digest !== 'unverified') return null
+  const cached = legacyCampaigns.get(session)
+  if (cached !== undefined) return cached
+
+  const { session: initial } = createCampaignSession(spec.slot)
+  const { players, map } = session.state
+  const matches = map.width === initial.state.map.width && map.height === initial.state.map.height
+    && session.identity.rules.id === initial.identity.rules.id
+    && players.length === initial.state.players.length
+    && initial.state.players.every((p, i) => p.name === players[i]!.name && p.civilization === players[i]!.civilization && p.controller === players[i]!.controller)
+    && canonical(definition) === canonical(initial.state.mission!.definition)
+  initial.dispose()
+  const slot = matches ? spec.slot : null
+  legacyCampaigns.set(session, slot)
+  return slot
 }
 
 export interface CampaignProgressSnapshot {
@@ -435,7 +477,25 @@ export class CampaignProgress {
   isUnlocked(slot: string): boolean {
     const spec = CAMPAIGN_BY_SLOT.get(slot)
     if (!spec) return false
-    return spec.unlocksAfter.every(req => this.completed.has(req))
+    return spec.unlocksAfter.every(req => this.completed.has(req) && this.isUnlocked(req))
+  }
+
+  /** A valid checkpoint can always be retried, even if local progress was cleared. */
+  launch(slot: string, current: Session | null = null): ReturnType<typeof createCampaignSession> {
+    const spec = CAMPAIGN_BY_SLOT.get(slot)
+    if (!spec) throw new Error('Unknown campaign mission.')
+    if (!this.isUnlocked(slot) && sessionCampaignSlot(current) !== slot) {
+      const required = spec.unlocksAfter.map(req => CAMPAIGN_BY_SLOT.get(req)!.title)
+      throw new Error(`Complete ${required.join(' and ')} to unlock ${spec.title}.`)
+    }
+    return createCampaignSession(slot)
+  }
+
+  nextSlot(slot: string): string | null {
+    const current = CAMPAIGN_BY_SLOT.get(slot)
+    if (!current || this.lastOutcomes[slot] !== 'won') return null
+    const next = CAMPAIGN_MISSIONS.find(m => m.campaign === current.campaign && m.index === current.index + 1)
+    return next && this.isUnlocked(next.slot) ? next.slot : null
   }
 
   recordOutcome(slot: string, outcome: Outcome): void {

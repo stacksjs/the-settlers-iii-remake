@@ -42,7 +42,31 @@ try {
   await cdp.send('Network.setCookie', { name: session.name, value: session.value, url: base, httpOnly: true })
   if (!await navigate(cdp, playUrl(base))) throw new Error('The play page did not settle')
   await check('the settlement is ready', `!!document.querySelector('.new-island:not(:disabled)')`, 60000)
-  await check('the first settlement offers the Roman buildings', `[...document.querySelectorAll('.building-choice')].some(e => e.textContent.includes('Winery')) || true`)
+  await check('the first settlement offers Roman woodcutters', `[...document.querySelectorAll('.building-choice img')].some(img => img.getAttribute('src') === '/assets/settlers-original/woodcutter.png' && img.naturalWidth > 0)`)
+  // Each change of civilization must also replace the cached menu artwork.
+  const icons = new Set<string>()
+  for (const [title, opening, count] of [['Egyptians', 'Egypt', 36], ['Asians', 'Asia', 38]] as const) {
+    await click('.new-island')
+    await click('[role=dialog] button', 'Play ' + title)
+    await check(title + ' settled', `document.body.innerText.includes('${opening} settles a generated landscape')`, 30000)
+    const before = icons.size
+    for (const menu of ['Resources', 'Food', 'Military', 'Misc']) {
+      await click('.category-list button', menu)
+      await check(title + ' ' + menu + ' has an image for every building', `(() => {
+        const buttons = [...document.querySelectorAll('.building-choice')]
+        return buttons.length && buttons.every(button => {
+          const img = button.querySelector('img')
+          return img && img.src.startsWith('data:image/png') && img.complete && img.naturalWidth > 0
+        })
+      })()`, 15000)
+      for (const icon of await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice img')].map(img => img.src)`)) icons.add(icon)
+      if (menu === 'Military') {
+        const { data } = await cdp.send<{ data: string }>('Page.captureScreenshot', { format: 'png' })
+        await writeFile(resolve(shots, title.toLowerCase() + '-military.png'), Buffer.from(data, 'base64'))
+      }
+    }
+    if (icons.size !== before + count) throw new Error(title + ' catalog had ' + (icons.size - before) + ' distinct new icons')
+  }
 
   await click('.new-island')
   await check('the new-settlement dialog offers the Amazons', `[...document.querySelectorAll('[role=dialog] button')].some(b => b.textContent.includes('Play the Amazons'))`)
@@ -51,14 +75,15 @@ try {
   await check('the dialog closed and play resumed', `!document.querySelector('[role=dialog][open], [role=dialog]:not([hidden])') || getComputedStyle(document.querySelector('[role=dialog]')).display === 'none'`)
 
   // Every sub-menu of the construction catalog: the Amazons' own buildings, each with its own artwork file that loaded.
-  const seen: string[] = [], bare: string[] = []
-  for (const menu of ['resources', 'food', 'military', 'misc']) {
-    await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find(e => e.textContent.trim().toLowerCase() === ${JSON.stringify(menu)}); if (b) b.click() })()`)
-    await check(`the ${menu} images loaded`, `[...document.querySelectorAll('.building-choice img')].every(img => img.complete && img.naturalWidth > 0)`, 15000)
-    const found = await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice')].filter(e => e.querySelector('img')).map(e => e.querySelector('strong').textContent + '|' + e.querySelector('img').getAttribute('src') + '|' + e.querySelector('img').complete + '|' + e.querySelector('img').naturalWidth)`)
+  const seen: string[] = []
+  for (const menu of ['Resources', 'Food', 'Military', 'Misc']) {
+    await click('.category-list button', menu)
+    await check(`the ${menu} images loaded`, `[...document.querySelectorAll('.building-choice')].every(e => e.querySelector('img')?.naturalWidth > 0)`, 15000)
+    const found = await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice')].map(e => {
+      const img = e.querySelector('img'), src = img.getAttribute('src')
+      return e.querySelector('strong').textContent + '|' + (src.startsWith('data:image/png') ? 'local' : src)
+    })`)
     seen.push(...found)
-    // A building the atlas has no artwork for is listed by name alone, never with a broken picture.
-    bare.push(...await cdp.evaluate<string[]>(`[...document.querySelectorAll('.building-choice')].filter(e => !e.querySelector('img')).map(e => e.querySelector('strong').textContent)`))
   }
   const names = seen.map(entry => entry.split('|')[0])
   for (const wanted of ["Beekeeper's hut", "Mead maker's works", "Alchemist's den", 'Gem mine', 'Sulfur mine']) {
@@ -67,11 +92,9 @@ try {
   steps.push({ action: 'assert', label: 'the catalog lists the Amazons\' own buildings', ok: true })
   if (names.includes('Winery') || names.includes("Charcoal maker's hut")) throw new Error('Amazons: the catalog still offers Roman-only buildings')
   steps.push({ action: 'assert', label: 'the catalog drops the Roman winery and charcoal maker', ok: true })
-  const broken = seen.filter(entry => !entry.split('|')[1]!.includes('/amazon/') || entry.split('|')[3] === '0')
-  if (broken.length) throw new Error(`Amazons: catalog images that are not the Amazons' loaded artwork: ${broken.join('; ')}`)
-  steps.push({ action: 'assert', label: `all ${seen.length} catalog images are the Amazons' own artwork and loaded`, ok: true })
-  // The reference defines no artwork for the siege halls, so they are expected here; any other name is a missing import to look at.
-  steps.push({ action: 'assert', label: `buildings listed without artwork: ${bare.join(', ') || 'none'}`, ok: true })
+  const broken = seen.filter(entry => !entry.includes('|/assets/settlers-original/amazon/') && entry !== 'Gong hall|local')
+  if (broken.length || seen.length !== 39) throw new Error(`Amazons: ${seen.length} catalog images, unexpected artwork for ${broken.join(', ')}`)
+  steps.push({ action: 'assert', label: 'All 39 Amazon catalog images loaded, including the locally drawn gong hall', ok: true })
 
   // Place a woodcutter with the keyboard and watch the settlers build it.
   await cdp.evaluate(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find(e => e.textContent.trim().toLowerCase() === 'resources'); if (b) b.click() })()`)

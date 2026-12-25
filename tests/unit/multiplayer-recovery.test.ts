@@ -1,3 +1,4 @@
+import { SeatReader } from '../../resources/game/seat-frame'
 import { describe, expect, test } from 'bun:test'
 import { Room, RoomError, sessionFromSnapshot } from '../../app/Multiplayer/Room'
 
@@ -7,18 +8,22 @@ describe('multiplayer disconnect/pause, reconnect catch-up, fog views, and netwo
     room.join({ id: 202, name: 'Guest' })
     room.start(101)
 
-    // Both clients start from the initial authoritative snapshot.
+    // Keep a server-side replay for determinism and an independent seat reader for delivery.
     const initialSnap = room.snapshot()
     const client1 = sessionFromSnapshot(initialSnap.envelope)
-    const client2 = sessionFromSnapshot(initialSnap.envelope)
+    const reader = new SeatReader(2)
+    reader.open(room.snapshotFor(202).envelope).dispose()
 
     // Submit a legal diplomacy order and advance 3 turns.
     room.submit(101, 'diplomacy', { target: 2, status: 'peace' })
     const t1 = room.step()
+    reader.open(room.turnFor(202)).dispose()
     const t2 = room.step()
+    room.turnFor(202)
     const t3 = room.step()
+    room.turnFor(202)
 
-    // Client 1 stays current.
+    // A trusted replay still reaches the complete authoritative checksum.
     for (const turn of [t1, t2, t3]) {
       for (const cmd of turn.commands) client1.enqueue(cmd)
       client1.advance(turn.ticks)
@@ -26,8 +31,6 @@ describe('multiplayer disconnect/pause, reconnect catch-up, fog views, and netwo
     }
 
     // Client 2 disconnects at turn 1 (during active match) -> room pauses cleanly.
-    for (const cmd of t1.commands) client2.enqueue(cmd)
-    client2.advance(t1.ticks)
     room.markDisconnected(202)
     expect(room.status).toBe('paused')
     expect(() => room.step()).toThrow(RoomError)
@@ -38,14 +41,14 @@ describe('multiplayer disconnect/pause, reconnect catch-up, fog views, and netwo
     expect(catchup.mode).toBe('turns')
     if (catchup.mode === 'turns') {
       expect(catchup.turns.map(t => t.n)).toEqual([2, 3])
-      for (const turn of catchup.turns) {
-        for (const cmd of turn.commands) client2.enqueue(cmd)
-        client2.advance(turn.ticks)
+      for (const frame of catchup.turns) {
+        const copy = reader.open(frame)
+        if (frame.n === 3) expect(copy.view(2)).toEqual(room.viewFor(202))
+        copy.dispose()
       }
-      expect(client2.checksum()).toBe(t3.checksum)
     }
 
-    // Stale client requesting turn -1 gets full authoritative snapshot.
+    // Stale client requesting turn -1 gets a fresh seat snapshot.
     const stale = room.reconnect(202, -1)
     expect(stale.mode).toBe('snapshot')
 
@@ -60,7 +63,6 @@ describe('multiplayer disconnect/pause, reconnect catch-up, fog views, and netwo
 
     room.close()
     client1.dispose()
-    client2.dispose()
   })
 
   test('networkSave and Room.fromNetworkSave restore an active match with identical turn, checksum, and deterministic continuation', () => {

@@ -10,6 +10,8 @@ const accounts = {
   default: { name: 'Browser Acceptance', email: 'browser-acceptance@example.test', password: 'Acceptance-Check-9!' },
   // A second player, for the checks that need two people in one match.
   guest: { name: 'Browser Guest', email: 'browser-guest@example.test', password: 'Guest-Acceptance-7!' },
+  third: { name: 'Browser Birch', email: 'browser-birch@example.test', password: 'Birch-Acceptance-5!' },
+  fourth: { name: 'Browser Pine', email: 'browser-pine@example.test', password: 'Pine-Acceptance-8!' },
 } as const
 export type Who = keyof typeof accounts
 
@@ -32,6 +34,17 @@ async function post(origin: string, path: string, body: unknown): Promise<Respon
     method: 'POST', redirect: 'manual',
     headers: { 'content-type': 'application/json', 'cookie': cookie, 'X-CSRF-Token': decodeURIComponent(token) },
     body: JSON.stringify(body),
+  })
+}
+
+/** Exercise a signed-in player's own match orders using the normal HTTP endpoint. */
+export async function matchOrder(base: string, who: Who, code: string, type: string, fields: Record<string, unknown>): Promise<Response> {
+  const session = await signInCookie(base, who)
+  const { cookie, token } = await csrf(base)
+  return fetch(new URL('api/multiplayer/rooms/' + encodeURIComponent(code) + '/orders', base), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'cookie': `${session.name}=${session.value}; ${cookie}`, 'X-CSRF-Token': decodeURIComponent(token) },
+    body: JSON.stringify({ type, fields }),
   })
 }
 

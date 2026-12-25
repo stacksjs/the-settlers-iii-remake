@@ -1,63 +1,143 @@
-<script server>
-const terrains = [
-  { id: 'grass', label: 'Grass' },
-  { id: 'water', label: 'Water' },
-  { id: 'river-1', label: 'River' },
-  { id: 'mountain', label: 'Mountain' },
-  { id: 'sand', label: 'Sand' },
-  { id: 'desert', label: 'Desert' },
-]
-</script>
 <script client>
-import { createEditorController } from '../game/editor-ui'
-import type { EditorViewState } from '../game/editor-ui'
+import { createEditorController, editorChoices, reviewedScenario, stageScenario } from '../game/editor-ui'
+import type { EditorTemplate, EditorViewState } from '../game/editor-ui'
+import { MINUTE } from '../game/editor-mission'
+import { downloadJSON } from '../game/saved-games'
 
-const controller = createEditorController()
-const view = state<EditorViewState>(controller.snapshot())
-const jsonText = state('')
+const editor = createEditorController()
+const view = state<EditorViewState>(editor.snapshot())
+const options = state(editorChoices)
+const page = state('Land')
+const pages = state(['Land', 'Players', 'Goals', 'Files'])
 const canvasRef = useRef<HTMLCanvasElement>('canvasRef')
+const x = state(24)
+const y = state(24)
+const tile = state(editor.inspect(24, 24))
+const jsonText = state('')
+const previous = state('')
+const confirmNew = state(false)
+const template = state<EditorTemplate>('forest-watch')
+const seed = state(41)
+const seats = state(2)
+const mineral = state('coal')
+const amount = state(40)
+const site = state('woodcutter')
+const profession = state('carrier')
+const good = state('plank')
+const kind = state('building')
+const target = state('woodcutter')
+const product = state('log')
+const count = state(1)
+const rival = state(2)
+
+function focusTile(col: number, row: number): void {
+  x.set(Math.min(view().width - 1, Math.max(0, Math.floor(col))))
+  y.set(Math.min(view().height - 1, Math.max(0, Math.floor(row))))
+  tile.set(editor.inspect(x(), y()))
+  if (canvasRef.current) editor.renderPreview(canvasRef.current, { x: x(), y: y() })
+}
 
 function sync(next: EditorViewState): void {
   view.set(next)
-  const canvas = canvasRef()
-  if (canvas) controller.renderPreview(canvas)
+  if (!next.sites.some(b => b.id === site())) site.set('woodcutter')
+  if (!next.targets.some(b => b.id === target())) target.set('woodcutter')
+  if (rival() > next.players.length) rival.set(2)
+  confirmNew.set(false)
+  focusTile(x(), y())
+}
+
+function paint(col: number, row: number): void {
+  x.set(col)
+  y.set(row)
+  sync(editor.applyAt(col, row))
 }
 
 function onCanvasClick(event: MouseEvent): void {
-  const canvas = canvasRef()
-  if (!canvas) return
-  const tile = controller.tileFromPoint(canvas, event.clientX, event.clientY)
-  if (tile) sync(controller.applyAt(tile.x, tile.y))
+  if (!canvasRef.current) return
+  const point = editor.tileFromPoint(canvasRef.current, event.clientX, event.clientY)
+  if (!point) return
+  if (page() === 'Goals' || page() === 'Files' || event.shiftKey) focusTile(point.x, point.y)
+  else paint(point.x, point.y)
 }
 
-function chooseTerrain(id: string): void { sync(controller.setTerrain(id)) }
-function raiseTerrain(): void { sync(controller.setElevationDelta(2)) }
-function lowerTerrain(): void { sync(controller.setElevationDelta(-2)) }
-function chooseObject(id: string | null): void { sync(controller.setObject(id)) }
-function chooseDeposit(good: string): void { sync(controller.setDeposit(good)) }
-function choosePlayer(id: number): void { sync(controller.setActivePlayer(id)) }
-function undoEdit(): void { sync(controller.undo()) }
-function redoEdit(): void { sync(controller.redo()) }
-
-function exportScenario(): void {
-  const res = controller.exportJson()
-  if (res.ok) jsonText.set(res.json)
-  sync(res.state)
+function moveCursor(event: KeyboardEvent): void {
+  if (event.key === 'Enter' || event.key === ' ') {
+    if (page() === 'Land' || page() === 'Players') paint(x(), y())
+  }
+  else if (event.key === 'ArrowUp') focusTile(x(), y() - 1)
+  else if (event.key === 'ArrowDown') focusTile(x(), y() + 1)
+  else if (event.key === 'ArrowLeft') focusTile(x() - 1, y())
+  else if (event.key === 'ArrowRight') focusTile(x() + 1, y())
+  else return
+  event.preventDefault()
 }
 
-function importScenarioJson(): void {
-  const res = controller.importJson(jsonText())
-  sync(res.state)
+function section(name: string): void {
+  page.set(name)
+  confirmNew.set(false)
+  if (name === 'Land' && ['start', 'site'].includes(view().tool)) sync(editor.setTerrain(view().terrainId))
+  if (name === 'Players' && !['start', 'site'].includes(view().tool)) sync(editor.setActivePlayer(view().activePlayer))
 }
 
-function verifyPlayable(): void {
-  const res = controller.testPlay(1)
-  sync(res.state)
+function objective(): void {
+  if (kind() === 'building') sync(editor.addGoal({ kind: 'buildings-at-least', player: 1, building: target(), count: count() }))
+  if (kind() === 'goods' || kind() === 'produce') sync(editor.addGoal({ kind: kind() === 'produce' ? 'goods-produced' : 'goods-at-least', player: 1, good: product(), amount: count() }))
+  if (kind() === 'population') sync(editor.addGoal({ kind: 'population-at-least', player: 1, count: count() }))
+  if (kind() === 'territory') sync(editor.addGoal({ kind: 'territory-at-least', player: 1, tiles: count() }))
+  if (kind() === 'tile') sync(editor.addGoal({ kind: 'tile-owned', player: 1, x: x(), y: y() }))
+  if (kind() === 'defeat') sync(editor.addGoal({ kind: 'player-defeated', player: rival() }))
+  if (kind() === 'time') sync(editor.addGoal({ kind: 'tick-at-least', tick: count() * MINUTE }))
+}
+
+function report(message: string): void {
+  view.update(v => ({ ...v, status: message }))
+}
+
+function exportScenario(download: boolean): void {
+  const result = editor.exportJson()
+  sync(result.state)
+  if (!result.ok) return
+  jsonText.set(result.json)
+  if (download) {
+    try { downloadJSON(view().id + '.scenario.json', result.json) }
+    catch { report('Could not download. Copy the JSON below.') }
+  }
+}
+
+async function openFile(file: File): Promise<void> {
+  if (!file) return
+  if (file.size > 16000000) { report('File too large. Choose a smaller scenario.'); return }
+  const original = jsonText()
+  try {
+    const raw = await file.text()
+    if (original !== jsonText()) return
+    if (raw.length > 4000000) { report('File exceeds the scenario limit.'); return }
+    jsonText.set(raw)
+    report('File loaded. Choose Import JSON to replace the current map.')
+  }
+  catch { report('Could not read the selected file.') }
+}
+
+function reviewScenario(): void {
+  const check = editor.testPlay()
+  sync(check.state)
+  if (!check.ok) return
+  const result = editor.exportJson()
+  if (!result.ok) { sync(result.state); return }
+  try {
+    stageScenario(result.json)
+    navigate('/play', { reload: true })
+  }
+  catch {
+    page.set('Files')
+    jsonText.set(result.json)
+    report('Could not transfer this map. Copy the JSON and paste it in Play under New settlement, Custom map.')
+  }
 }
 
 onMount(() => {
-  const canvas = canvasRef()
-  if (canvas) controller.renderPreview(canvas)
+  previous.set(reviewedScenario() ?? '')
+  focusTile(24, 24)
 })
 </script>
 
@@ -67,70 +147,257 @@ onMount(() => {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>Map &amp; Scenario Editor | The Settlers III Remake</title>
+  <title>Map and scenario editor | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950">
   <SiteShell>
-    <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-6xl" aria-labelledby="editor-title">
-      <p class="m-0 mb-2 font-semibold text-amber-800 text-xs tracking-widest uppercase dark:text-amber-400">Scenario Editor</p>
-      <h1 id="editor-title" class="m-0 mb-3 font-bold text-4xl tracking-tight">Map and scenario editor</h1>
-      <p class="m-0 mb-8 max-w-3xl text-lg text-stone-600 dark:text-stone-400">Sculpt terrain, elevation, forests, deposits, and player starts with full undo/redo, live validation, JSON round-trip export/import, and deterministic simulation verification.</p>
-
-      <div class="grid gap-6 lg:grid-cols-12">
-        <div class="flex flex-col gap-4 lg:col-span-4 p-5 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
-          <div>
-            <h2 class="m-0 mb-2 font-semibold text-base">Terrain brushes</h2>
-            <div class="flex flex-wrap gap-2">
-              <button :for="item in terrains" type="button" class="px-3 py-1.5 font-medium text-sm bg-amber-50 dark:bg-stone-950 hover:bg-amber-100 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseTerrain(item.id)">{{ item.label }}</button>
-            </div>
-          </div>
-
-          <div>
-            <h2 class="m-0 mb-2 font-semibold text-base">Elevation, objects &amp; deposits</h2>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="raiseTerrain()">Raise +2</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="lowerTerrain()">Lower -2</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseObject('tree')">Tree</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseObject('stone')">Stone</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseDeposit('coal')">Coal</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseDeposit('ironore')">Iron ore</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="chooseDeposit('goldore')">Gold ore</button>
-            </div>
-          </div>
-
-          <div>
-            <h2 class="m-0 mb-2 font-semibold text-base">Player starts &amp; history</h2>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="choosePlayer(1)">Player 1 Start</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-amber-50 dark:bg-stone-950 border border-amber-300 rounded-lg dark:border-stone-700" @click="choosePlayer(2)">Player 2 Start</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-white dark:bg-stone-900 border border-stone-300 rounded-lg dark:border-stone-700 disabled:opacity-40" :disabled="!view().canUndo" @click="undoEdit()">Undo</button>
-              <button type="button" class="px-3 py-1.5 text-sm bg-white dark:bg-stone-900 border border-stone-300 rounded-lg dark:border-stone-700 disabled:opacity-40" :disabled="!view().canRedo" @click="redoEdit()">Redo</button>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-2 pt-2">
-            <button type="button" id="verify-scenario" class="px-4 py-2 font-semibold text-sm text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl" @click="verifyPlayable()">Verify playable</button>
-            <button type="button" id="export-scenario" class="px-4 py-2 font-medium text-sm bg-white dark:bg-stone-950 border border-amber-300 rounded-xl dark:border-stone-700" @click="exportScenario()">Export JSON</button>
-            <button type="button" id="import-scenario" class="px-4 py-2 font-medium text-sm bg-white dark:bg-stone-950 border border-amber-300 rounded-xl dark:border-stone-700" @click="importScenarioJson()">Import JSON</button>
-          </div>
-
-          <p class="m-0 text-sm text-stone-600 dark:text-stone-400" role="status">{{ view().status }}</p>
-          <ul :if="view().issues.length > 0" class="m-0 p-3 list-disc list-inside text-red-700 text-xs dark:text-red-300 bg-red-50 dark:bg-red-950/40 rounded-xl">
-            <li :for="issue in view().issues">{{ issue.message }}</li>
-          </ul>
-        </div>
-
-        <div class="flex flex-col gap-4 lg:col-span-8">
-          <div class="p-4 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
-            <canvas ref="canvasRef" width="384" height="384" class="mx-auto max-w-md w-full border border-stone-300 rounded-xl dark:border-stone-700 cursor-crosshair" aria-label="Scenario map canvas" @click="onCanvasClick($event)"></canvas>
-          </div>
-          <div class="p-4 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
-            <label for="scenario-json" class="block mb-2 font-medium text-sm">Scenario JSON payload</label>
-            <textarea id="scenario-json" rows="5" class="p-3 w-full font-mono text-xs bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-xl dark:border-stone-700" :value="jsonText()" @input="jsonText.set($event.target.value)" placeholder="Export or paste scenario JSON here..."></textarea>
-          </div>
+    <section class="mx-auto pb-12 pt-6 px-4 sm:px-6 max-w-6xl workshop" aria-labelledby="editor-title">
+      <div class="gap-3 justify-between mb-4 line">
+        <h1 id="editor-title" class="m-0">Map and scenario editor</h1>
+        <div class="line">
+          <button id="verify-scenario" @click="sync(editor.testPlay().state)">Check opening</button>
+          <button id="play-scenario" class="gold" @click="reviewScenario()">Review in Play</button>
         </div>
       </div>
+      <div class="bench">
+        <div class="tools">
+          <div class="line">
+            <input id="scenario-name" class="title" aria-label="Map name" maxlength="120" :value="view().name" @change="sync(editor.setName($event.target.value))">
+            <button id="undo" :disabled="!view().canUndo" @click="sync(editor.undo())">Undo</button>
+            <button id="redo" :disabled="!view().canRedo" @click="sync(editor.redo())">Redo</button>
+          </div>
+          <nav aria-label="Editing tools" class="grid gap-1 grid-cols-4 tabs">
+            <button :for="tab in pages()" :aria-pressed="page() === tab" @click="section(tab)">{{ tab }}</button>
+          </nav>
+
+          <div :if="page() === 'Land'" class="stack">
+            <h2>Terrain</h2>
+            <div class="grid gap-1 grid-cols-3 terrain">
+              <button :for="land in options().terrain.slice(0, 9)" :data-terrain="land" :aria-pressed="view().tool === 'terrain' && view().terrainId === land" @click="sync(editor.setTerrain(land))">{{ land }}</button>
+            </div>
+            <label>All terrain
+              <select id="terrain" :value="view().terrainId" @change="sync(editor.setTerrain($event.target.value))">
+                <option :for="land in options().terrain" :value="land" :selected="view().terrainId === land">{{ land }}</option>
+              </select>
+            </label>
+            <div class="line">
+              <button @click="sync(editor.setElevationDelta(2))">Raise +2</button>
+              <button @click="sync(editor.setElevationDelta(-2))">Lower -2</button>
+              <label class="flex-1">Radius {{ view().brushRadius }}
+                <input type="range" min="0" max="6" :value="view().brushRadius" @input="sync(editor.setRadius(Number($event.target.value)))">
+              </label>
+            </div>
+            <h2>Objects</h2>
+            <div class="line">
+              <select id="object" aria-label="Object" :value="view().objectId || 'tree'" @change="sync(editor.setObject($event.target.value))">
+                <option :for="item in options().objects" :value="item">{{ item }}</option>
+              </select>
+              <button id="place-object" @click="sync(editor.setObject(view().objectId || 'tree'))">Place</button>
+              <button @click="sync(editor.setObject(null))">Erase</button>
+            </div>
+            <h2>Deposits</h2>
+            <div class="line">
+              <select aria-label="Deposit" :value="mineral()" @change="mineral.set($event.target.value)">
+                <option value="coal">Coal</option><option value="ironore">Iron ore</option><option value="goldore">Gold ore</option><option value="gems">Gems</option><option value="sulfur">Sulfur</option><option value="fish">Fish</option>
+              </select>
+              <input class="qty" type="number" aria-label="Deposit amount" min="1" max="65535" :value="amount()" @input="amount.set(Number($event.target.value))">
+              <button @click="sync(editor.setDeposit(mineral(), amount()))">Place</button>
+              <button @click="sync(editor.setDeposit(mineral(), 0))">Erase</button>
+            </div>
+            <p>For mining, add ore on mountain tiles. Place fish in water.</p>
+          </div>
+
+          <div :if="page() === 'Players'" class="stack">
+            <div class="line">
+              <button :for="p in view().players" :aria-pressed="view().activePlayer === p.id" @click="sync(editor.setActivePlayer(p.id))">P{{ p.id }}</button>
+            </div>
+            <h2>{{ view().player.name }} · {{ view().player.controller }}</h2>
+            <div class="line">
+              <select id="race" aria-label="Civilization" :value="view().player.civilization" @change="sync(editor.configurePlayer({ civilization: $event.target.value }))">
+                <option :for="race in options().races" :value="race" :selected="view().player.civilization === race">{{ race }}</option>
+              </select>
+              <label>Team <input id="team" class="qty" type="number" min="1" max="8" :value="view().player.team" @change="sync(editor.configurePlayer({ team: Number($event.target.value) }))"></label>
+            </div>
+            <p>Matching teams start allied. Each player starts with a castle.</p>
+            <button :aria-pressed="view().tool === 'start'" @click="sync(editor.setActivePlayer(view().activePlayer))">Move start ({{ view().player.start.x }}, {{ view().player.start.y }})</button>
+            <h2>Construction sites</h2>
+            <div class="line">
+              <select id="site" aria-label="Building site" :value="site()" @change="site.set($event.target.value)">
+                <option :for="b in view().sites" :value="b.id" :selected="site() === b.id">{{ b.name }}</option>
+              </select>
+              <button id="place-site" @click="sync(editor.setBuilding(site()))">Place</button>
+              <button @click="sync(editor.setBuilding(null))">Erase</button>
+            </div>
+            <p>Place sites near the castle. Builders need time and materials to finish them.</p>
+            <div class="line" :for="b in view().buildings">
+              <button @click="focusTile(b.x, b.y)">P{{ b.owner }} · {{ b.type }} ({{ b.x }}, {{ b.y }})</button>
+              <button @click="sync(editor.removeSite(b.x, b.y))">Remove</button>
+            </div>
+            <h2>Starting supplies</h2>
+            <div class="line">
+              <select id="good" aria-label="Starting good" :value="good()" @change="good.set($event.target.value)">
+                <option :for="g in options().goods" :value="g.id" :selected="good() === g.id">{{ g.name }}</option>
+              </select>
+              <input id="stock" class="qty" aria-label="Stock" type="number" min="0" max="9999" :value="view().player.goods[good()] || 0" @change="sync(editor.setStock('goods', good(), Number($event.target.value)))">
+            </div>
+            <div class="line">
+              <select aria-label="Starting profession" :value="profession()" @change="profession.set($event.target.value)">
+                <option :for="job in options().professions" :value="job" :selected="profession() === job">{{ job }}</option>
+              </select>
+              <input class="qty" aria-label="Workers" type="number" min="0" max="1000" :value="view().player.settlers[profession()] || 0" @change="sync(editor.setStock('settlers', profession(), Number($event.target.value)))">
+            </div>
+          </div>
+
+          <div :if="page() === 'Goals'" class="stack">
+            <h2>Player 1 objectives</h2>
+            <div :if="view().advanced" class="stack">
+              <p>This file contains a custom script. Map edits preserve it. Clear it to design new objectives.</p>
+              <button @click="sync(editor.clearMission())">Clear imported script</button>
+            </div>
+            <div :if="!view().advanced" class="stack">
+              <p>Complete all goals in any order to win. Reached goals stay complete. Lose your last fort and the mission ends.</p>
+              <select id="goal-kind" aria-label="Goal type" :value="kind()" @change="kind.set($event.target.value)">
+                <option value="building">Complete buildings</option><option value="goods">Stock goods</option><option value="produce">Produce goods</option>
+                <option value="population">Grow population</option><option value="territory">Control territory</option>
+                <option value="tile">Claim a tile</option><option value="defeat">Defeat a rival</option><option value="time">Hold out</option>
+              </select>
+              <select :if="kind() === 'building'" id="goal-building" aria-label="Required building" :value="target()" @change="target.set($event.target.value)">
+                <option :for="b in view().targets" :value="b.id" :selected="target() === b.id">{{ b.name }}</option>
+              </select>
+              <p :if="kind() === 'produce'">Count goods made here, even after use. Starting supplies and imports do not count.</p>
+              <select :if="kind() === 'goods' || kind() === 'produce'" id="goal-good" aria-label="Required good" :value="product()" @change="product.set($event.target.value)">
+                <option :for="g in options().goods" :value="g.id" :selected="product() === g.id">{{ g.name }}</option>
+              </select>
+              <select :if="kind() === 'defeat'" aria-label="Rival" :value="rival()" @change="rival.set(Number($event.target.value))">
+                <option :for="p in view().players.slice(1)" :value="p.id">{{ p.name }}</option>
+              </select>
+              <p :if="kind() === 'tile'">Select a point on the map to claim. Current target ({{ x() }}, {{ y() }}).</p>
+              <div class="justify-between line">
+                <label :if="kind() !== 'tile' && kind() !== 'defeat'">{{ kind() === 'time' ? 'Minutes' : kind() === 'territory' ? 'Tiles' : 'Quantity' }}
+                  <input id="goal-count" class="qty" type="number" min="1" :value="count()" @input="count.set(Number($event.target.value))">
+                </label>
+                <button id="add-goal" class="gold" @click="objective()">Add goal</button>
+              </div>
+              <p :if="!view().goals.length">No goals yet. This map is open-ended.</p>
+              <div class="justify-between goal line" :for="goal in view().goals">
+                <span>{{ goal.index + 1 }}. {{ goal.text }}</span>
+                <button @click="sync(editor.removeGoal(goal.index))">Remove</button>
+              </div>
+              <label :if="view().goals.length > 0">Time limit in minutes
+                <input id="deadline" type="number" class="qty" min="0" max="1440" :value="view().deadline" @change="sync(editor.setDeadline(Number($event.target.value)))">
+              </label>
+              <p :if="view().goals.length > 0">Use 0 for no time limit.</p>
+            </div>
+          </div>
+
+          <div :if="page() === 'Files'" class="stack">
+            <h2>New map</h2>
+            <select id="template" aria-label="Landscape" :value="template()" @change="template.set($event.target.value)">
+              <option value="forest-watch">Forest watch · starter mission</option>
+              <option value="continent">Continent</option><option value="archipelago">Archipelago</option>
+              <option value="highlands">Highlands</option><option value="riverlands">Riverlands</option>
+              <option value="blank">Blank grassland · 48 × 48</option>
+            </select>
+            <p :if="template() === 'forest-watch'">Watch your builders complete a woodcutter’s hut and harvest a log in three minutes. Edit the site or goals to change the challenge.</p>
+            <div :if="template() !== 'blank' && template() !== 'forest-watch'" class="line">
+              <label class="flex-1">Seed <input type="number" min="0" max="4294967295" :value="seed()" @input="seed.set(Number($event.target.value))"></label>
+              <label>Players <input id="seats" type="number" min="2" max="4" class="qty" :value="seats()" @input="seats.set(Number($event.target.value))"></label>
+            </div>
+            <button :if="!confirmNew()" @click="confirmNew.set(true)">Create map</button>
+            <div :if="confirmNew()" class="line">
+              <button @click="confirmNew.set(false)">Cancel</button>
+              <button id="replace" @click="sync(editor.generate(template(), seed(), seats()))">Replace map and clear history</button>
+            </div>
+            <h2>Scenario file</h2>
+            <div class="line">
+              <button id="export-scenario" @click="exportScenario(false)">Export JSON</button>
+              <button id="download" @click="exportScenario(true)">Download</button>
+            </div>
+            <input aria-label="Choose scenario file" type="file" accept=".json,application/json" @change="openFile($event.target.files[0])">
+            <textarea id="scenario-json" rows="4" aria-label="Scenario JSON" placeholder="Paste or export scenario JSON" :value="jsonText()" @input="jsonText.set($event.target.value)"></textarea>
+            <p>Importing or reopening replaces the map and clears undo history.</p>
+            <div class="line">
+              <button id="import-scenario" :disabled="!jsonText()" @click="sync(editor.importJson(jsonText()).state)">Import JSON</button>
+              <button :if="previous()" id="reopen" @click="sync(editor.importJson(previous()).state)">Reopen last review</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="board">
+          <div class="justify-between line">
+            <strong>{{ page() === 'Goals' || page() === 'Files' ? 'Inspect tile' : view().brush }}</strong>
+            <span>{{ view().width }} × {{ view().height }} · {{ view().players.length }} players</span>
+          </div>
+          <canvas ref="canvasRef" width="864" height="864" tabindex="0" class="block mx-auto w-full cursor-crosshair" aria-label="Scenario map canvas" aria-describedby="map-guide" @keydown="moveCursor($event)" @click="onCanvasClick($event)"></canvas>
+          <div class="line">
+            <label>X <input id="col" class="qty" type="number" min="0" :max="view().width - 1" :value="x()" @change="focusTile(Number($event.target.value), y())"></label>
+            <label>Y <input id="row" class="qty" type="number" min="0" :max="view().height - 1" :value="y()" @change="focusTile(x(), Number($event.target.value))"></label>
+            <button id="apply" :if="page() === 'Land' || page() === 'Players'" @click="paint(x(), y())">Apply</button>
+            <span class="tile">{{ tile() }}</span>
+          </div>
+          <p id="map-guide">{{ page() === 'Goals' || page() === 'Files' ? 'Tap or use arrow keys to inspect a tile without painting.' : 'Tap to apply a brush. Shift-click or use arrow keys to inspect. Press Enter to apply.' }}</p>
+        </div>
+        <div class="feedback">
+          <p role="status">{{ view().status }}</p>
+          <p class="problem" :for="issue in view().issues">{{ issue.message }}</p>
+        </div>
+      </div>
+      <p class="mt-3 text-sm">Check opening tests placement and a save round trip. Review in Play lets you confirm before replacing your settlement. Sign in if prompted.</p>
     </section>
   </SiteShell>
 </body>
 </html>
+
+<style>
+.workshop h1,.workshop h2 { font-family:Georgia,serif; letter-spacing:-.025em; font-weight:500 }
+.workshop h1 { font-size:clamp(1.65rem,3vw,2.5rem) }
+.workshop h2 { margin:5px 0 0; font-size:1.27rem; color:#f4da9d }
+.workshop .line { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.workshop .bench { display:grid; grid-template-columns:minmax(355px,2fr) minmax(0,3fr); grid-template-rows:auto 1fr; grid-template-areas:"tools board" "feedback board"; background:#182d27; border:1px solid #796342; box-shadow:0 10px 26px #1a2e211c; border-radius:7px; color:#f6efdc; font-size:14px; line-height:1.45; overflow:hidden; color-scheme:dark }
+.workshop .tools { grid-area:tools; padding:18px; min-width:0 }
+.workshop .board { grid-area:board; min-width:0; padding:16px 22px; background:#10221f; border-left:1px solid #84755066; display:grid; align-content:start; gap:12px }
+.workshop canvas { aspect-ratio:1; max-width:min(100%,max(412px,61vh)); box-shadow:0 0 0 1px #bca674; background:#0a1915 }
+.workshop .board strong { text-transform:capitalize; color:#ffdd8f }
+.workshop .feedback { grid-area:feedback; padding:12px 18px; background:#213c32; overflow-wrap:anywhere; border-top:1px solid #466052 }
+.workshop .bench p { margin:0; color:#c6d4c6 }
+.workshop .feedback p { color:#ffdfa2 }
+.workshop .feedback .problem { color:#ffb4a1 }
+.workshop .stack { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
+.workshop .tabs { margin:16px 0 12px; border-bottom:1px solid #725e40 }
+.workshop button,.workshop input,.workshop textarea,.workshop select { min-width:0; max-width:100%; min-height:36px; border-radius:4px; padding:6px 10px; color:#f6efdc; background:#11231e; border:1px solid #607368; font:inherit; box-sizing:border-box }
+.workshop .tabs button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; padding-inline:4px }
+.workshop button { background:#284339; cursor:pointer; font-weight:600; font-size:14px }
+.workshop button:hover:not(:disabled) { background:#405e50 }
+.workshop button:disabled { opacity:.48; cursor:default }
+.workshop button.gold,.workshop button.gold:hover { background:#efbf62; color:#18291f; border-color:#f8d893 }
+.workshop button[aria-pressed="true"] { border-color:#ecc26c; color:#ffdf9a; background:#384734 }
+.workshop :focus-visible { outline:3px solid #f8d17e; outline-offset:2px }
+.workshop label { display:flex; gap:8px; align-items:center; min-width:0 }
+.workshop .title,.workshop select,.workshop label input { flex:1; width:0 }
+.workshop .stack > select { width:100% }
+.workshop input[type="range"] { accent-color:#edbb62; padding:0 }
+.workshop input.qty { width:76px; flex:none }
+.workshop textarea { font:12px/1.45 monospace }
+.workshop .goal { padding-top:8px; border-top:1px solid #556955 }
+.workshop .terrain button,.workshop select,.workshop .tile { text-transform:capitalize }
+.workshop .terrain button { font-size:13px; padding:5px 3px }
+.workshop .terrain button:before { content:""; display:inline-block; width:10px; height:10px; margin-right:5px; background:#3c7a38; border:1px solid #ffffff40 }
+.workshop [data-terrain="dry-grass"]:before { background:#8c7a3d!important }
+.workshop [data-terrain="desert"]:before { background:#c8b468!important }
+.workshop [data-terrain="earth"]:before { background:#7c5a3c!important }
+.workshop [data-terrain="mountain"]:before { background:#6b6d70!important }
+.workshop [data-terrain="snow"]:before { background:#d9e3e8!important }
+.workshop [data-terrain="sand"]:before { background:#d1c575!important }
+.workshop [data-terrain="river-1"]:before { background:#3d7be6!important }
+@media(max-width:800px) {
+  .workshop .bench { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto; grid-template-areas:"board" "feedback" "tools" }
+  .workshop .board,.workshop .tools,.workshop .feedback { padding:12px }
+  .workshop .board { gap:9px }
+  .workshop .board p { font-size:12px }
+  .workshop .tabs { margin-top:9px }
+  .workshop input.qty { width:62px }
+  .workshop .title { flex-basis:100% }
+  .workshop .tile { flex-basis:100% }
+  .workshop button { min-height:40px }
+}
+</style>

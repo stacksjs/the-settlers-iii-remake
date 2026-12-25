@@ -1,54 +1,91 @@
-import type { RulesProfile } from './engine/rules'
+import { isTraining, trainingProgress, trainingSite } from './demo-training'
+import { crafted, hasWorkingArea, type RulesProfile } from './engine/rules'
 import type { PlayerSlotCatalog } from './player-colors'
 import { DEFAULT_PLAYER_SLOTS, playerSlotsForContent } from './player-colors'
 import type { BrowserPlatform } from 'craft-native/browser'
-import type { Command, Point, Session } from './engine'
+import { SeatReader, type SeatPacket } from './seat-frame'
+import type { Condition, PlayerView, Point, Session } from './engine'
 import type { Renderer } from './renderer'
 import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
-import { loadOriginalAssets } from './assets'
+import { loadOriginalAssets, type Atlas } from './assets'
+import type { Replay } from './engine'
+import { mountReplay, type PlaybackStatus, type ReplayViewer } from './replay-viewer'
 import type { Checkpoints } from './checkpoint'
-import { createCheckpoints } from './checkpoint'
+import { browserCheckpointStore, createCheckpoints, SAVE_PROTECTED } from './checkpoint'
+import type { SaveCopy } from './saved-games'
+import { createSaveCopy, openSaveCopy } from './saved-games'
 import type { CaughtUp, Presence } from './match-presence'
 import { createPresence } from './match-presence'
-import type { EconomicAI } from './engine'
-import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, economicAI, EGYPTIAN_ENGINEERING, findBuildingSite, findStart, generateMap, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, SaveError, statistics, stepAI, surveyedMineForecast, worldFromOriginal } from './engine'
+import type { LocalGame } from './local-game'
+import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, EGYPTIAN_ENGINEERING, findBuildingSite, findStart, generateMap, observe, ROMAN_ENGINEERING, SaveError, surveyedMineForecast, worldFromOriginal } from './engine'
+import { castlePosition } from './match-setup'
+import { healing } from './healing'
+import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './high-meadow'
+import { garrisons, type GuardOrder } from './garrisons'
+import { diplomaticActions, diplomacyKey, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
+import { landRaceTower, surveyedMineSite } from './engine/ai'
+import { armyTip, landBattle, militaryMine, openingSettings } from './campaign-army'
+import { assignments, goldTarget, goldTip, suggestedSurvey, surveyTeam } from './prospecting'
+import type { StockCursor, StockPlace } from './inventory'
+import { economy, nextStockLocation, storageAreas, storageFor, storageWarning } from './inventory'
+import { suggestedPlot } from './site-plan'
+import { groundStackAt } from './engine/logistics'
+import { thiefPanel } from './thief-panel'
+import { priestPanel } from './priest-panel'
+import { siegeFocus, siegePanel, siegeTargetAt } from './siege-panel'
+import { area, inside } from './engine/geometry'
+import { createMapPlaces } from './map-places'
+import { ashore, embarkCandidates, ferryRallyOrder, pioneerMuster, pioneersAshore, seats } from './ferry'
+import { advanceFrameTicks } from './frame-ticks'
 import { loadOriginalMap } from './maps'
+import { loadingStock, markedRecipient, shipmentOrder, tradeNetwork, type Shipment } from './trade-planner'
+import { forgePanel, workforcePanel, workplaces } from './workplace'
+import { bindMapGestures, type MapRelease } from './map-gestures'
 import { createRenderer } from './renderer'
-import type { AccessibilityPreferences } from './i18n'
+import { campaignObjective, campaignTitle } from './campaign-briefing'
+import type { AccessibilityPreferences, SupportedLocale } from './i18n'
 import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
-import { AudioScheduler, RecordingAudioBackend } from './audio-scheduler'
+import { ambienceAt, AudioScheduler } from './audio-scheduler'
 import { createWebAudioBackend } from './audio-web'
-import { createCampaignSession } from './campaigns'
-import { createScenarioEditor } from './editor'
-import { loadUserS3Map } from './original-map-loader'
-import { createFullAI } from './engine/ai-advanced'
-import { DEFAULT_ACCESSIBILITY, normalizeAccessibility } from './i18n'
-import { createSkirmishSession } from './skirmish-generator'
-import { buildingArt, scene } from './scene'
+import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
+import { editorProgress } from './editor-mission'
+import { compileLocalScenario } from './editor-ui'
+import type { LoadedOriginalMap } from './original-map-loader'
+import { createLocalGame, restartLocalGame, restoreLocalGame } from './local-game'
+import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
+import { prepareFreeSettlement } from './engine/map'
+import { DEITY_BY_CIV } from './engine/religion'
+import { createSkirmishSession, profileForCivilization } from './skirmish-generator'
+import { buildingArt, scene, type SeatMotion } from './scene'
 import type { MinimapOptions } from './minimap'
-import { alertTarget, fromMinimap, minimapPixels, minimapSize, toMinimap } from './minimap'
+import { adjustTarget, revealTarget, targetPanel } from './map-target'
+import { fromView } from './engine/geometry'
+import { perceivedHeight } from './engine/perception'
+import { fromMinimap, minimapPixels, minimapSize, settlementHistory, toMinimap, visibleInvaders } from './minimap'
 import { BUILDING_MENU } from './menus'
-import { createTroops } from './troops'
+import { createTroops, marchBlocked, marchDestination, marchingParty, troopRoster, visibleEnemyForts, visibleFortAt } from './troops'
 import { RIVAL_MISSION } from './skirmish'
 import { validateMapSeed } from './setup'
 import { prepareDemolition } from './demolition'
 
 const rules = ROMAN_ENGINEERING
 export const PLAYER = 1
-// Checkpoints live in two slots plus a head under this prefix; the earlier single-key save is still read.
+// The automatic checkpoint retains its previous generation and can read both older layouts.
 const SAVE_PREFIX = 'gold-checkpoint'
 const LEGACY_SAVE_KEY = 'gold-session'
 const PROTOTYPE_KEY = 'campaign'
 const MAP_SIZE = 96
 
 /** Building catalog for the control center, grouped as the manual groups the build menu. */
-export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt?: (sprite: string) => boolean) {
+export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt?: (sprite: string) => boolean, locale: SupportedLocale = 'en') {
+  // Mixed sessions share simulation costs and geometry, but use local temple names.
+  const labels = profile.religion?.offerings ? profileForCivilization(civilization as Faction) : profile
   return profile.buildings.filter(b => b.id !== 'castle' && (!b.civilizations || b.civilizations.includes(civilization))).map(b => ({
-    id: b.id, name: b.name, category: b.category, menu: BUILDING_MENU[b.id] ?? 'misc',
-    cost: Object.entries(b.cost).map(([good, n]) => `${n} ${good}`).join(' + '),
-    description: describe(b.id, profile),
+    id: b.id, name: b.temple ? labels.buildings.find(r => r.id === b.id)?.name ?? b.name : b.name, category: b.category, menu: BUILDING_MENU[b.id] ?? 'misc',
+    cost: Object.entries(b.cost).map(([good, n]) => locale === 'en' ? `${n} ${good}` : `${t('good.' + good, locale)} × ${n}`).join(' + '),
+    description: describe(b.id, profile, civilization, locale),
     // The construction catalog shows the same original artwork as the map; a civilization's own is filed under its name.
     // Once the atlas is loaded, a building it has no artwork for is listed without a picture instead of a broken one.
     image: hasArt && !hasArt(buildingArt('building', civilization, b.id)) ? null : `/assets/settlers-original/${civilization === 'roman' ? '' : `${civilization}/`}${b.id}.png` as string | null,
@@ -58,124 +95,304 @@ export const catalog = catalogFor(rules)
 export const categories = [...new Set(catalog.map(item => item.category))]
 export const goods = rules.goods
 
-function describe(id: string, profile = rules): string {
+function describe(id: string, profile: RulesProfile, civilization: string, locale: SupportedLocale = 'en'): string {
   const b = profile.buildings.find(r => r.id === id)!, w = b.workflow
-  if (b.storage) return `Stores up to ${b.storage.piles} piles of ${b.storage.capacity} goods marked for storage.`
-  if (b.residents) return `Houses ${b.residents.count} new settlers, who arrive one at a time.`
-  if (b.garrison) return `Claims land within ${b.territory} tiles and holds ${b.garrison.infantry} infantry and ${b.garrison.bowmen} bowmen.`
-  if (!b.military && !b.territory && b.vision > 24) return `Watches over the land within ${b.vision} tiles; it claims none.`
-  if (b.id === 'barracks') return 'Turns carriers into soldiers with the swords, spears and bows delivered here.'
-  if (b.id === 'healers-hut') return 'Calls nearby idle wounded soldiers and restores their health.'
-  if (b.id === 'catapult-hall') return 'Builds catapults that roll on open ground and hurl stones at enemy buildings.'
-  if (b.id === 'ballista-hall') return 'Builds ballistas that roll on open ground and launch iron bolts at enemy buildings.'
-  if (b.id === 'cannon-hall') return 'Builds cannons that roll on open ground and fire gunpowder charges at enemy buildings.'
-  if (b.id === 'gong-hall') return 'Builds war gongs that roll on open ground and shatter enemy buildings with gem charges.'
-  if (b.id === 'shipyard') return 'Builds coastal ferries for settlers and cargo ships for sea trade routes.'
-  if (b.id === 'harbor') return 'Loads and unloads physical goods carried by cargo ships between coastlines.'
-  if (b.id === 'donkey-farm') return 'Breeds pack donkeys from grain and water to supply marketplaces.'
-  if (b.id === 'marketplace') return 'Dispatches donkeys carrying goods along overland trade routes, even across borders.'
-  if (b.id === 'gunpowder-maker') return 'Refines sulfur and coal into gunpowder for Asian cannons.'
-  const offering = profile.religion?.offering ?? 'wine'
-  const deity = profile.id.startsWith('egyptian') ? 'Horus' : profile.id.startsWith('asian') ? 'Ch\'ih-Yu' : profile.id.startsWith('amazon') ? 'Q\'nqüra' : 'Jupiter'
-  if (b.temple === 'small') return `Turns each delivered ${offering} into manna, one offering at a time. Manna buys promotions.`
-  if (b.temple === 'large') return `Pleases ${deity} once with manna when completed and brings a priest every five minutes.`
-  if (w.kind === 'cultivate' && w.slope) return `A ${b.worker} plants vines on slopes within ${w.radius} tiles and presses ripe grapes into ${w.output}.`
-  if (b.territory) return `Claims land within ${b.territory} tiles once completed.`
-  if (w.kind === 'harvest') return `A ${b.worker} fetches ${w.object === 'tree' ? 'trees' : 'stone'} within ${w.radius} tiles and returns ${w.output}.`
-  if (w.kind === 'plant') return `A ${b.worker} plants saplings within ${w.radius} tiles.`
-  if (w.kind === 'cultivate') return `A ${b.worker} sows fields and harvests ripe ${w.output}.`
-  if (w.kind === 'extract') return w.food ? `A miner digs ${w.output} from the deposit below. Prefers ${w.food.preferred}.` : w.resource === 'water' ? 'A waterworker collects fresh water from rivers in the working area.' : 'A fisher catches fish from sea water in the working area.'
-  if (w.kind === 'process') return `Turns ${Object.keys(w.inputs).join(' and ')} into ${Object.keys(w.outputs).join(' and ')}.`
-  if (w.kind === 'craft') return `Forges ${b.id === 'weaponsmith' ? 'swords, spears and bows' : w.choices.length > 1 ? 'tools' : w.choices[0]} from iron and coal.`
-  return b.name
+  const info = (key: string, values?: Record<string, string | number>) => t('buildingInfo.' + key, locale, values)
+  const good = (key: string) => locale === 'en' ? key : t('good.' + key, locale)
+  if (b.storage) return info('storage', { piles: b.storage.piles, capacity: b.storage.capacity })
+  if (b.residents) return info('house', { n: b.residents.count })
+  if (b.garrison) return info('fort', { n: b.territory ?? 0, soldiers: b.garrison.infantry, archers: b.garrison.bowmen })
+  if (!b.military && !b.territory && b.vision > 24) return info('scout', { n: b.vision })
+  if (['barracks', 'healers-hut', 'catapult-hall', 'ballista-hall', 'cannon-hall', 'gong-hall', 'shipyard', 'harbor', 'donkey-farm', 'marketplace', 'gunpowder-maker'].includes(id))
+    return info(id)
+  const offering = profile.religion?.offerings?.[civilization] ?? profile.religion?.offering ?? 'wine'
+  if (b.temple === 'small') return info('small', { good: good(offering) })
+  if (b.temple === 'large') return info('large', { god: DEITY_BY_CIV[civilization] ?? 'Jupiter' })
+  if (w.kind === 'cultivate' && w.slope) return info('vines', { n: w.radius, good: good(w.output) })
+  if (b.territory) return info('claim', { n: b.territory })
+  if (w.kind === 'harvest') {
+    if (w.object === 'tree' && w.output === 'log') return info('trees', { n: w.radius })
+    if (w.object === 'stone' && w.output === 'stone') return info('stone', { n: w.radius })
+    return info('harvest', { n: w.radius, good: good(w.output) })
+  }
+  if (w.kind === 'plant') return info('plant', { n: w.radius })
+  if (w.kind === 'cultivate') return info('cultivate', { good: good(w.output) })
+  if (w.kind === 'extract') return w.food ? info('mine', { good: good(w.output), food: good(w.food.preferred) }) : info(w.resource === 'water' ? 'water' : 'fish')
+  if (w.kind === 'process') {
+    const list = (values: object) => Object.keys(values).map(good).join(locale === 'de' ? ' und ' : locale === 'fr' ? ' et ' : ' and ')
+    return info('process', { inputs: list(w.inputs), outputs: list(w.outputs) })
+  }
+  if (w.kind === 'craft') return info('craft', { outputs: b.id === 'weaponsmith' ? info('weapons') : w.choices.length > 1 ? info('tools') : good(w.choices[0]!) })
+  return locale === 'en' ? b.name : t('building.' + b.id, locale)
 }
 
-const STATUS: Record<string, string> = {
-  'leveling': 'Diggers are levelling the site', 'building': 'Builders are at work', 'suspended': 'Work paused', 'inputs': 'Waiting for supplies', 'output-full': 'Doorstep full',
-  'no-resources': 'Nothing left in the working area', 'no-space': 'No room to plant', 'exhausted': 'Deposit exhausted', 'food': 'Miners need food', 'carriers': 'Too few carriers to spare', 'settlers': 'No free settlers', 'crew-limit': 'Construction crew limit reached', 'unreachable': 'No free worker can reach this workplace',
-}
-const article = (word: string): string => `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}`
-export function status(phase: string, shortage: string | null, suspended: boolean, worker: boolean, needsWorker: boolean): string {
-  if (suspended) return STATUS.suspended!
-  if (phase !== 'active') return shortage?.startsWith('tool:') ? `Needs ${article(shortage.slice(5))} for its crew` : STATUS[phase]!
-  if (shortage?.startsWith('tool:')) return `Needs ${article(shortage.slice(5))}`
-  if (shortage) return STATUS[shortage] ?? shortage
-  if (needsWorker && !worker) return 'Waiting for a worker'
-  return needsWorker ? 'Working' : 'Ready'
-}
+export { status } from './workplace'
 
 const catalogs = new Map<string, ReturnType<typeof catalogFor>>()
 /** The building catalog for the rules a session plays, built once per profile and civilization. */
-function catalogOf(session: Session, me = PLAYER) {
-  const civilization = session.state.players[me - 1]?.civilization ?? 'roman', key = `${session.rules.id}@${session.rules.version}/${civilization}`
-  if (!catalogs.has(key)) catalogs.set(key, catalogFor(session.rules, civilization, importedArt ? sprite => importedArt!.has(sprite) : undefined))
+function catalogOf(session: Session, me = PLAYER, locale: SupportedLocale = 'en') {
+  const civilization = session.state.players[me - 1]?.civilization ?? 'roman', key = `${session.rules.id}@${session.rules.version}/${civilization}/${locale}`
+  if (!catalogs.has(key)) {
+    const items = catalogFor(session.rules, civilization, importedArt ? sprite => importedArt!.has(sprite) : undefined, locale)
+    for (const item of items)
+      item.image ??= hallIcons[item.id] ?? settlementIcon?.(buildingArt('building', civilization, item.id)) ?? null
+    catalogs.set(key, items)
+  }
   return catalogs.get(key)!
 }
 /** Sprite keys of the loaded atlas; null until it has loaded. */
 let importedArt: ReadonlySet<string> | null = null
-function artLoaded(keys: Iterable<string>): void { importedArt = new Set(keys); catalogs.clear() }
+let hallIcons: Record<string, string> = {}
+let settlementIcon: ((key: string) => string | null) | undefined
+function artLoaded(keys: Iterable<string>, icons: Record<string, string>, icon: NonNullable<typeof settlementIcon>): void {
+  settlementIcon = icon
+  importedArt = new Set(keys)
+  hallIcons = icons
+  catalogs.clear()
+}
 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
-export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, marked = 0, me = PLAYER) {
-  if (!session) return { match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', production: [] as { key: string, stock: number, produced: number, consumed: number }[], distribution: [] as { good: string, types: { type: string, name: string, weight: number }[] }[], crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), carried: 0, needs: [] as string[], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing', map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, professions: [] as { name: string, count: number }[], goods: [] as { key: string, amount: number, stored: boolean }[], buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as { text: string, at: Point | null }[], prototypeKept: false, siege: [] as { id: number, kind: string, x: number, y: number, health: number, ammo: number }[], ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as { player: number, name: string, civilization: string, status: string, offered: 'peace' | 'ally' | null, offer: 'peace' | 'ally' | null }[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, accessibility: DEFAULT_ACCESSIBILITY }
+function tutorialTip(session: Session, view: ReturnType<Session['view']>, stored: boolean, speed: number, locale: SupportedLocale): string {
+  const buildings = view.buildings.filter(b => b.owner === view.player)
+  const wood = buildings.find(b => b.type === 'woodcutter')
+  if (!wood) return t('tip.wood', locale)
+  if (!buildings.some(b => b.type === 'sawmill')) return t('tip.saw', locale)
+  if (!buildings.some(b => b.type === 'storage')) return t('tip.storage', locale)
+  if (!stored) return t('tip.plank', locale)
+  if (!speed) return t('tip.start', locale)
+  if (wood.shortage === 'no-resources' && !view.goods.log) return t('tip.area', locale)
+  const victory = session.state.mission?.definition.triggers.find(t => t.id === 'tutorial-victory')?.when
+  const goal = victory?.kind === 'all' && victory.of.find(c => c.kind === 'goods-at-least' && c.good === 'plank')
+  return goal && goal.kind === 'goods-at-least' ? t('tip.plankProgress', locale, { n: view.goods.plank ?? 0, target: goal.amount }) : t('tip.running', locale)
+}
+
+function missionTip(session: Session, view: PlayerView, slot: string | null, speed: number, locale: SupportedLocale): string {
+  if (view.mission?.outcome !== 'playing') return ''
+  const spec = slot ? CAMPAIGN_BY_SLOT.get(slot) : undefined
+  const race = session.state.mission?.definition.id
+  const settings = session.state.players[view.player - 1]!.settings
+  if (slot === 'tutorial') return tutorialTip(session, view, settings.stored.includes('plank'), speed, locale)
+  if (spec?.archetype === 'economy-gold' || race?.startsWith('skirmish-gold-')) return goldTip(session, view, speed, locale)
+  const own = view.buildings.filter(b => b.owner === view.player)
+  const tower = own.find(b => b.type === 'small-tower')
+  if (spec?.archetype === 'territory-expansion' || race?.startsWith('skirmish-territory-')) {
+    if (!tower) return t('tip.tower', locale)
+    if (tower.phase !== 'active') return speed ? t('tip.claim', locale) : t('tip.buildTower', locale)
+    return t('tip.extend', locale)
+  }
+  if (spec && landBattle(session)) return armyTip(session, view, spec, assignments(session, view.player).length, speed, locale)
+  if (spec?.template !== 'archipelago') return ''
+  const yard = own.find(b => b.type === 'shipyard')
+  if (!yard && spec.size !== 'small') {
+    if (!tower) return t('tip.coast', locale)
+    if (tower.phase !== 'active') return t('tip.coastalTower', locale)
+  }
+  const ferry = view.ships?.find(s => s.owner === view.player && s.kind === 'ferry')
+  const soldiers = [...session.state.settlers.values()].filter(s => s.owner === view.player && s.soldier)
+  if (soldiers.some(s => s.aboard === undefined && s.x > view.width / 2))
+    return t('tip.landed', locale)
+  if (ferry?.passengers.length)
+    return t('tip.sail', locale)
+  if (!own.some(b => b.type === 'barracks')) return t('tip.barracks', locale)
+  if (!yard && !ferry) return t('tip.yard', locale)
+  const ordered = settings.recruit?.queue.swordsman ?? 0
+  if (soldiers.length + ordered < 5 && (view.goods.sword ?? 0) > ordered && !settings.recruit?.automatic)
+    return t('tip.train', locale)
+  if (!ferry && yard) {
+    if (yard.phase !== 'active') return t('tip.finishYard', locale)
+    if (session.state.buildings.get(yard.id)?.shipQueue?.includes('ferry')) return t('tip.ferryCost', locale)
+    return t('tip.ferry', locale)
+  }
+  if (ferry && soldiers.length > 1) {
+    const ready = embarkCandidates(session, view.player, ferry).length
+    if (ready) return t('tip.ready', locale, { n: ready })
+    return t('tip.rally', locale)
+  }
+  return t('tip.weapons', locale)
+}
+
+function clockTime(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+// Team victory triggers can refer to a different seat. Only show the player's own target.
+function goalProgress(session: Session, view: PlayerView): { label: string, value: string } | null {
+  if (view.mission?.outcome !== 'playing') return null
+  if (session.identity.content?.id.startsWith('user-map:')) {
+    const mission = session.state.mission
+    let next = Infinity
+    let production = null
+    for (const trigger of mission?.definition.triggers ?? []) {
+      const action = trigger.then.find(a => a.kind === 'complete-objective' && mission?.objectives[a.objective] === 'open')
+      if (action?.kind !== 'complete-objective') continue
+      const goal = trigger.when
+      if (goal.kind === 'tick-at-least') next = Math.min(next, goal.tick)
+      if (!production && goal.kind === 'goods-produced' && goal.player === view.player) {
+        const objective = view.mission.objectives.find(o => o.id === action.objective)
+        if (objective) production = { label: objective.text, value: `${session.state.ledger[view.player]?.produced[goal.good] ?? 0} / ${goal.amount}` }
+      }
+    }
+    if (Number.isFinite(next)) return { label: 'hud.holdOut', value: clockTime(Math.max(0, Math.ceil((next - view.tick) / session.rules.tickRate))) }
+    if (production) return production
+  }
+  const custom = editorProgress(session, view)
+  if (custom) return custom
+  function progress(c: Condition): { label: string, value: string } | null {
+    if (c.kind === 'all' || c.kind === 'any') {
+      for (const child of c.of) {
+        const result = progress(child)
+        if (result) return result
+      }
+    }
+    if (c.kind === 'tick-at-least')
+      return { label: 'hud.holdOut', value: clockTime(Math.max(0, Math.ceil((c.tick - view.tick) / session.rules.tickRate))) }
+    if (c.kind === 'territory-at-least' && c.player === view.player) {
+      let tiles = 0
+      for (const owner of session.state.map.owner) if (owner === view.player) tiles++
+      return { label: 'hud.territory', value: `${tiles} / ${c.tiles}` }
+    }
+    if (c.kind === 'goods-at-least' && c.player === view.player && c.good === 'gold')
+      return { label: 'hud.goldBars', value: `${view.goods.gold ?? 0} / ${c.amount}` }
+    return null
+  }
+  for (const trigger of session.state.mission?.definition.triggers ?? []) {
+    if (!trigger.then.some(a => a.kind === 'victory' && a.player === view.player)) continue
+    const result = progress(trigger.when)
+    if (result) return result
+  }
+  return null
+}
+
+function resultLabel(session: Session, view: PlayerView): string {
+  const outcome = view.mission?.outcome
+  const mission = session.state.mission
+  if (!mission || !outcome || outcome === 'playing') return ''
+  if (outcome === 'lost' && mission.definition.id === 'editor-objectives-v1' && mission.fired.find(id => id === 'deadline' || id === 'fallen') === 'deadline') return 'hud.deadline'
+  // The first outcome is final, even if the surviving teams keep playing.
+  if (mission.definition.id.startsWith('skirmish-')) {
+    for (const id of mission.fired) {
+      const trigger = mission.definition.triggers.find(t => t.id === id)
+      if (!trigger?.then.some(a => (a.kind === 'victory' || a.kind === 'defeat') && a.player === view.player)) continue
+      if (id.startsWith('win-gold-p')) return `hud.gold.${outcome}`
+      if (id.startsWith('win-land-p')) return `hud.territory.${outcome}`
+      break
+    }
+  }
+  return outcome === 'won' ? 'hud.goals' : 'hud.fallen'
+}
+
+export interface DiplomaticPartner extends Negotiation {
+  player: number
+  name: string
+  civilization: string
+  human: boolean
+  actions: DiplomaticAction[]
+  mutual: boolean
+}
+
+export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, selection: number | number[] = 0, me = PLAYER, locale: AccessibilityPreferences['locale'] = 'en') {
+  const marked = Array.isArray(selection) ? selection.length : selection
+  const clinic = healing(session, me)
+  const geologists = surveyTeam(session, me)
+  const forts = session ? garrisons(session, me) : []
+  const aim = null as ReturnType<typeof targetPanel> | null
+  if (!session) return { canRestart: false, mapDigest: '', aim, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+    soundPending: false, audioFailed: false }
   const view = session.view(me), player = session.state.players[me - 1]!
+  const { needs, sites, detail, forge, distribution } = workplaces(session, me, selected, locale)
+  const campaignSlot = sessionCampaignSlot(session)
+  const campaign = campaignSlot ? CAMPAIGN_BY_SLOT.get(campaignSlot) : undefined
+  const map = mapName(session)
   const seconds = Math.floor(session.state.tick / session.rules.tickRate)
-  const ownSiege = (session.state.siege ?? []).filter(e => e.owner === me).map(e => ({ id: e.id, kind: e.kind, x: e.x, y: e.y, health: e.health, ammo: e.ammo }))
-  const ownShips = (session.state.ships ?? []).filter(s => s.owner === me).map(s => ({ id: s.id, kind: s.kind, x: s.x, y: s.y, health: s.health, passengers: s.passengers.length, cargoCount: s.cargo.length }))
+  const { siege: ownSiege, siegeTargets } = siegePanel(view, session.rules)
+  const capacity = session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
+  const ownShips = (session.state.ships ?? []).filter(s => s.owner === me).map(s => {
+    const room = s.kind === 'ferry' ? seats(session, s) : 0
+    const aboard = s.passengers.map(id => session.state.settlers.get(id)?.profession)
+    return {
+      sailing: s.next >= 0 || s.path.length > 0, room,
+      incoming: s.kind === 'ferry' ? Math.max(0, capacity - room - aboard.length) : 0,
+      carriers: aboard.filter(p => p === 'carrier').length, pioneers: aboard.filter(p => p === 'pioneer').length,
+      readyPioneers: room && session.rules.ferryCrews ? embarkCandidates(session, me, s, [], true).length : 0,
+      id: s.id, kind: s.kind, x: s.x, y: s.y, health: s.health, passengers: s.passengers.length, cargoCount: s.cargo.length,
+      boarding: s.kind === 'ferry' ? embarkCandidates(session, me, s, Array.isArray(selection) ? selection : []).length : 0,
+    }
+  })
   const ownDonkeys = (session.state.donkeys ?? []).filter(d => d.owner === me).map(d => ({ id: d.id, x: d.x, y: d.y, cargo: d.cargo, leg: d.leg }))
-  const diplomacy = session.state.players.filter(p => p.id !== me).map(p => {
-    const key = me < p.id ? `${me}:${p.id}` : `${p.id}:${me}`
-    // Peace and alliance take both players: `offered` is what this player asked of them, `offer` what they ask of this player.
-    return { player: p.id, name: p.name, civilization: p.civilization, status: session.state.diplomacy?.[key] ?? 'war', offered: session.state.diplomacyOffers?.[`${me}>${p.id}`] ?? null, offer: session.state.diplomacyOffers?.[`${p.id}>${me}`] ?? null }
+  const diplomacy: DiplomaticPartner[] = session.state.players.filter(p => p.id !== me && p.controller !== 'observer').map(p => {
+    const terms: Negotiation = {
+      status: view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war',
+      offered: view.diplomacyOffers?.made[p.id] ?? null,
+      offer: view.diplomacyOffers?.received[p.id] ?? null,
+    }
+    return {
+      player: p.id, name: p.name, civilization: p.civilization, human: p.controller === 'human',
+      ...terms, actions: session.rules.diplomacyReplies ? diplomaticActions(terms) : [], mutual: !!session.rules.diplomacyConsent,
+    }
   })
   return {
-    ready, bootError: false, message, speed, tool, sound, marked, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me),
+    aim, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
-    time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
+    time: clockTime(seconds),
     population: view.population,
-    professions: Object.entries(view.professions).sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
-    goods: session.rules.goods.map(key => ({ key, amount: view.goods[key] ?? 0, stored: player.settings.stored.includes(key) })),
     buildings: view.buildings.filter(b => b.owner === me).length,
     carrierRatio: player.settings.carrierRatio,
-    selected: selected ? inspect(session, selected, me) : null,
-    // Alerts point at what they are about, where the player may look (manual: the Information Center).
-    events: view.events.slice(-6).reverse().map(e => ({ text: e.text, at: alertTarget({ explored: t => view.explored[t] === 1, view, width: view.width }, e) })),
+    trade: tradeNetwork(session, me, view, locale),
+    rescue: session.identity.content.id === HIGH_MEADOW && !speed && clinic.canOrder && clinic.huts.some(h => h.status === 'ready')
+      ? clinic.wounded.find(p => p.id === WOUNDED_PIKEMAN && p.field && !p.treatment)?.id ?? null : null,
+    needs, sites, forts, clinic, selected: selected && detail ? inspect(session, selected, me, locale, detail, forts.find(f => f.id === selected), clinic.huts.find(h => h.id === selected)) : null,
+    events: settlementHistory(view, session.rules.tickRate),
+    invaders: visibleInvaders(view).length,
+    enemyForts: visibleEnemyForts(session, me).length,
     prototypeKept: false,
     match: null as MatchStatus | null,
-    map: mapName(session),
+    campaignSlot,
+    armySetup: openingSettings(session, view),
+    suggestedBuilding: '', surveySuggested: false,
+    training: trainingProgress(session, view, locale),
+    goalProgress: campaignSlot || map === 'Skirmish match' || map === 'Imported map' || session.identity.content?.id === 'custom-scenario' ? goalProgress(session, view) : null,
+    resultLabel: resultLabel(session, view),
+    tutorialTip: isTraining(session) ? '' : missionTip(session, view, campaignSlot, speed, locale),
+    map: campaign ? campaignTitle(campaign, locale) : map,
     seed: generatedSeed(session),
-    objectives: view.mission?.objectives ?? [],
+    objectives: (view.mission?.objectives ?? []).map(goal => campaign && session.state.mission
+      ? { ...goal, text: campaignObjective(campaign, session.state.mission.definition, goal, locale, session.rules.tickRate) }
+      : isTraining(session) ? { ...goal, text: t('training.' + goal.id, locale) } : goal),
     outcome: view.mission?.outcome ?? 'playing',
-    siege: ownSiege,
+    siege: ownSiege, siegeTargets,
+    pioneerSites: !!session.rules.pioneerSites, plotSuggestion: null as Point | null,
+    geologists, ferryCrews: !!session.rules.ferryCrews, pioneers: pioneersAshore(session, me),
     ships: ownShips,
     donkeys: ownDonkeys,
     diplomacy,
     fleet: { siege: ownSiege.length, ferries: ownShips.filter(s => s.kind === 'ferry').length, cargoShips: ownShips.filter(s => s.kind === 'cargo').length, donkeys: ownDonkeys.length },
-    accessibility: DEFAULT_ACCESSIBILITY,
+    canRestart: false, mapDigest: session.identity.content.digest,
+    lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+    soundPending: false, audioFailed: false,
     ...economy(session, me),
-    army: army(session, me),
-    ...controls(session, me),
+    army: army(session, me, view.religion),
+    thiefId: 0, thieves: thiefPanel(view, session.rules),
+    faith: priestPanel(view, session.rules, player.civilization),
+    workforce: workforcePanel(session, me), forge, distribution, ...controls(session, me),
   }
 }
 
 /** The Goods and Settlers menus' settings: urgent orders and priorities for smiths, transport order, and occupation limits. */
 function controls(session: Session, me: number) {
   const settings = session.state.players[me - 1]!.settings, rules = session.rules
-  const made = [...rules.tools, ...rules.professions.flatMap(p => p.soldier ? [p.soldier.weapon] : [])]
+  const made = crafted(rules)
   return {
     crafts: made.map(key => ({ key, urgent: settings.urgentTools.filter(t => t === key).length, weight: settings.toolWeights[key] ?? 1, weapon: !rules.tools.includes(key) })),
     transport: settings.transportPriority.map((key, rank) => ({ key, rank: rank + 1, stored: settings.stored.includes(key) })),
     limits: { builders: settings.builderLimit, diggers: settings.diggerLimit },
-    // Goods more than one kind of building uses, with each kind's share (manual: Distribution of Goods).
-    distribution: rules.goods.map(good => ({ good, types: rules.buildings.filter(b => b.inputs[good]).map(b => ({ type: b.id, name: b.name, weight: settings.distribution?.[good]?.[b.id] ?? 1 })) })).filter(d => d.types.length > 1),
   }
 }
 
 /** Soldiers by class and rank, and the barracks orders that make more. */
-function army(session: Session | null, me: number) {
+function army(session: Session | null, me: number, religion?: PlayerView['religion']) {
   const classes = (session?.rules ?? rules).professions.filter(p => p.soldier).map(p => ({ name: p.id, weapon: p.soldier!.weapon }))
-  if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, manna: 0, next: null as number | null, interventions: [] as { id: string, name: string, cost: number }[], priests: 0 }
+  if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, manna: 0, next: null as number | null }
   const player = session.state.players[me - 1]!, own = [...session.state.settlers.values()].filter(s => s.owner === me && s.soldier)
   // The manual's recruitment figures count weapons delivered to barracks,
   // not warehouse stock, goods still being carried, or equipped soldiers.
@@ -186,25 +403,12 @@ function army(session: Session | null, me: number) {
       weapons.set(stack.good, (weapons.get(stack.good) ?? 0) + stack.amount)
   }
   // Profiles with religion buy ranks with manna; older saved games keep the rank setting they were made with.
-  const religion = session.view(me).religion
   return {
     soldiers: classes.map(({ name, weapon }) => ({ name, weapon, weapons: weapons.get(weapon) ?? 0, count: own.filter(s => s.profession === name).length, queued: player.settings.recruit?.queue[name] ?? 0, rank: religion?.ranks[name] ?? player.settings.rank ?? 1 })),
-    outside: own.filter(s => !s.inside).length,
+    outside: own.filter(s => !s.inside && s.aboard === undefined).length,
     ranks: session.rules.military?.ranks ?? 1,
     automatic: player.settings.recruit?.automatic ?? false,
     manna: religion?.manna ?? 0, next: religion ? religion.next : null,
-    interventions: religion?.interventions ?? [],
-    priests: [...session.state.settlers.values()].filter(s => s.owner === me && s.profession === session.rules.religion?.priest).length,
-  }
-}
-
-/** Figures derived from the world: goods in carriers' hands, aboard cargo ships and on donkeys, and the shortages holding buildings back. */
-function economy(session: Session, me: number): { carried: number, needs: string[], production: { key: string, stock: number, produced: number, consumed: number }[] } {
-  const stats = statistics(session, me)
-  return {
-    production: session.rules.goods.map(key => ({ key, stock: stats.total[key] ?? 0, produced: stats.produced[key] ?? 0, consumed: stats.consumed[key] ?? 0 })),
-    carried: [stats.stock.transit, stats.stock.ship, stats.stock.donkey].reduce((sum, place) => sum + Object.values(place).reduce((a, n) => a + n, 0), 0),
-    needs: stats.shortages.map(s => `${session.rules.buildings.find(b => b.id === s.type)!.name}: ${status('active', s.shortage, false, true, true).toLowerCase()}`).slice(0, 6),
   }
 }
 
@@ -238,6 +442,16 @@ export function shoreLandingOrder(session: Session, player: number, harbor: numb
   return { ship: ship.id, fields: { ship: ship.id, fromHarbor: dock.id, x: at.x, y: at.y, orders } }
 }
 
+export function unclaimedAt(session: Session, player: number, point: Point, locale: SupportedLocale): string {
+  const { map, players, ledger } = session.state
+  if (!ledger[0] || point.x < 0 || point.x >= map.width || point.y < 0 || point.y >= map.height) return ''
+  const tile = point.y * map.width + point.x
+  if (!players[player - 1]?.visible[tile] || map.owner[tile]) return ''
+  const pile = groundStackAt(session.context, tile)
+  if (!pile || pile.owner) return ''
+  return t('map.unclaimed', locale, { good: t('good.' + pile.good, locale), amount: pile.amount })
+}
+
 export function inspectBuildingAt(session: Session, player: number, point: Point): number | null {
   const { width, height } = session.state.map
   if (!Number.isInteger(point.x) || !Number.isInteger(point.y) || point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return null
@@ -249,62 +463,101 @@ export function inspectBuildingAt(session: Session, player: number, point: Point
   return null
 }
 
-function inspect(session: Session, id: number, me: number) {
+function inspect(session: Session, id: number, me: number, locale: SupportedLocale, detail: NonNullable<ReturnType<typeof workplaces>['detail']>, fort?: ReturnType<typeof garrisons>[number], hut?: ReturnType<typeof healing>['huts'][number]) {
   const b = session.state.buildings.get(id)
   if (!b || b.owner !== me) return null
   const rule = session.rules.buildings.find(r => r.id === b.type)!
-  const total = Object.values(rule.cost).reduce((a, n) => a + n, 0) || 1
-  const worker = session.state.settlers.get(b.worker)
+  const entry = catalogOf(session, me, locale).find(item => item.id === b.type)
   const route = b.tradeRoute ? { target: b.tradeRoute.target, orders: b.tradeRoute.orders.map(o => ({ ...o })), donkeys: (session.state.donkeys ?? []).filter(d => d.marketplace === b.id).length } : null
   const dockedShips = b.type === 'shipyard' || b.type === 'harbor'
     ? (session.state.ships ?? []).filter(s => s.owner === me && Math.abs(s.x - b.x) <= 6 && Math.abs(s.y - b.y) <= 6).length
     : null
   return {
-    id: b.id, type: b.type, name: rule.name, phase: b.phase, suspended: b.suspended, castle: b.type === 'castle',
-    status: status(b.phase, b.shortage, b.suspended, !!worker, !!rule.worker),
-    progress: b.phase === 'leveling' ? 0 : b.phase === 'building' ? (total - b.workRemaining) / total : 'work' in rule.workflow ? b.cycle / rule.workflow.work : 1,
-    worker: worker ? `${worker.profession} #${worker.id}` : rule.worker ? 'none' : 'not needed',
-    stocks: [...session.state.stacks.values()].filter(s => s.building === b.id).map(s => ({ role: s.role, good: s.good, amount: s.amount, capacity: s.capacity })),
-    garrison: rule.garrison ? `${session.view(me).buildings.find(v => v.id === b.id)?.garrison ?? 0} of ${rule.garrison.infantry + rule.garrison.bowmen} soldiers inside` : null,
-    workArea: 'radius' in rule.workflow ? { ...b.workArea, radius: rule.workflow.radius } : null,
-    tradeRoute: route,
+    id: b.id, type: b.type, name: entry?.name ?? rule.name, phase: b.phase, suspended: b.suspended, castle: b.type === 'castle',
+    ...detail,
+    fort, hut,
+    garrison: rule.garrison ? `${fort?.inside ?? 0} of ${rule.garrison.infantry + rule.garrison.bowmen} soldiers inside` : null,
+    workArea: hasWorkingArea(session.rules, rule.workflow) ? { ...b.workArea, radius: rule.workflow.radius } : null,
+    tradeRoute: route, shipQueue: b.shipQueue?.slice() ?? [],
     dockedShips,
+    siege: rule.siege && b.phase === 'active' ? {
+      kind: rule.siege.kind, ammoGood: rule.siege.ammoGood,
+      queued: b.siegeQueue ?? 0, waiting: Math.max(0, (b.siegeQueue ?? 0) - Number(b.cycle > 0)),
+      seconds: Math.ceil(b.cycle / session.rules.tickRate),
+      materials: Object.entries(rule.siege.buildInputs).map(([good, count]) => ({ good, count })),
+    } : null,
     health: b.health ?? null,
-    description: describe(b.type, session.rules),
+    description: entry?.description ?? describe(b.type, session.rules, session.state.players[me - 1]!.civilization, locale),
   }
 }
 export type Snapshot = ReturnType<typeof snapshot>
 export type Game = ReturnType<typeof mountGame>
 
+export { suggestedSurvey }
+
 export type Landscape = 'generated' | 'tutorial' | 'rival' | 'amazons' | 'egyptians' | 'asians'
-export const mapName = (session: Session | null): string => session?.identity.content.id.startsWith('demo:') ? 'Original tutorial map' : session?.identity.content.id.startsWith('rival') ? 'Computer rival' : session?.identity.content.id.startsWith('duel') ? 'Online duel' : session?.state.mission?.definition.id.startsWith('campaign-') ? `Campaign: ${session.state.mission.definition.id.slice(9)}` : session?.state.mission?.definition.id.startsWith('skirmish-') ? 'Skirmish match' : 'Generated landscape'
+/** Look for enough known trees to fill a pile of logs in the tutorial and online. A single reachable tree leaves the player short. */
+export function suggestedSite(session: Session, player: number, type: string, origin: Point): Point | null {
+  const site = trainingSite(session, player, type)
+  if (site) return site
+  // On the larger campaign islands, extend the border toward the central
+  // channel so the shipyard can reach the water. The player starts in the west.
+  if (type === 'small-tower' && CAMPAIGN_BY_SLOT.get(sessionCampaignSlot(session) ?? '')?.archetype === 'island-conquest')
+    return findBuildingSite(session, player, type, { x: Math.floor(session.state.map.width / 2) - 7, y: origin.y })
+  const battle = landBattle(session)
+  if (battle && (type === 'coal-mine' || type === 'iron-mine')) return militaryMine(session, player, type, battle)
+  if (battle && battle.resources === 'low' && player === 1) {
+    if (type === 'woodcutter') return findBuildingSite(session, player, type, { x: origin.x + 12, y: origin.y + 6 })
+    if (type === 'stonecutter') return findBuildingSite(session, player, type, { x: origin.x - 9, y: origin.y + 9 })
+  }
+  const mission = session.state.mission?.definition.id
+  if (type === 'small-tower' && mission?.startsWith('skirmish-territory-')) {
+    const tower = session.context.building.get(type)
+    const site = tower && landRaceTower(observe(session, player), tower)
+    if (site) return site
+  }
+  if (type === 'gold-mine' || type === 'coal-mine') {
+    const target = goldTarget(session, player)
+    if (target && (sessionCampaignSlot(session) || mission?.startsWith('skirmish-gold-'))) return surveyedMineSite(observe(session, player), type, target)
+  }
+  if (type !== 'woodcutter' || (sessionCampaignSlot(session) !== 'tutorial' && mission !== 'duel-elimination-v1' && !mission?.endsWith('-online'))) return findBuildingSite(session, player, type, origin)
+  const rule = session.context.building.get(type)!, work = rule.workflow
+  if (work.kind !== 'harvest') return findBuildingSite(session, player, type, origin)
+  const known = observe(session, player)
+  return findBuildingSite(session, player, type, origin, site =>
+    area(known, site, work.radius).filter(tile => known.object(tile) === work.object).length >= rule.outputs[work.output]!)
+}
+
+export function mapName(session: Session | null): string {
+  const id = session?.identity.content.id
+  if (id === HIGH_MEADOW) return 'High Meadow'
+  if (id?.startsWith('demo:')) return 'Original tutorial map'
+  if (id?.startsWith('user-map:')) return 'Imported map'
+  if (id === 'custom-scenario') return 'Custom scenario'
+  if (id?.startsWith('rival')) return 'Computer rival'
+  if (id?.startsWith('duel')) return 'Online duel'
+  const slot = sessionCampaignSlot(session)
+  if (slot) return CAMPAIGN_BY_SLOT.get(slot)!.title
+  if (session?.state.mission?.definition.id.startsWith('skirmish-')) return 'Skirmish match'
+  if (session?.state.mission) return 'Custom scenario'
+  return 'Generated landscape'
+}
 
 function generatedSeed(session: Session): number | null {
   const { id, digest } = session.identity.content
+  // Generated skirmishes keep the original seed in the mission, even as the RNG advances.
+  if (id === 'generated' || id === HIGH_MEADOW) {
+    const skirmish = /^skirmish-(?:elimination|gold|territory)-(\d+)$/.exec(session.state.mission?.definition.id ?? '')
+    return skirmish ? Number(skirmish[1]) : null
+  }
   const seed = /^(generated|rival|duel)-/.test(id) ? /^seed:(\d+)$/.exec(digest) : null
   return seed ? Number(seed[1]) : null
 }
 const RIVAL_SIZE = 128
 const RIVAL_GUARD: Record<string, number> = { swordsman: 4, bowman: 2 }
-/** Tiles from a docked ferry within which a settler can board, as the engine requires. */
-export const BOARDING_REACH = 6
-/**
- * The settlers a ferry's Embark button takes aboard: free soldiers, pioneers and geologists of the player standing
- * within boarding reach, nearest first, as many as the ferry still holds. The button used to name the six nearest
- * anywhere on the map, and the engine refuses a whole party if one of them stands too far away.
- */
-export function embarkCandidates(session: Session, player: number, ship: { x: number, y: number, passengers: number[] }): number[] {
-  const room = (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15) - ship.passengers.length
-  const reach = (s: { x: number, y: number }): number => { const dx = ship.x - s.x, dy = ship.y - s.y; return (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy) }
-  return [...session.state.settlers.values()]
-    .filter(s => s.owner === player && !s.inside && s.aboard === undefined && !s.cargo && (s.profession === 'pioneer' || !!s.soldier || s.profession === 'geologist') && reach(s) <= BOARDING_REACH)
-    .sort((a, b) => reach(a) - reach(b) || a.id - b.id)
-    .slice(0, Math.max(0, room))
-    .map(s => s.id)
-}
+export { BOARDING_REACH, embarkCandidates } from './ferry'
 
-/** The rival's declared military difficulty. */
-export const RIVAL_MILITARY = { attackAt: 8, scoutEvery: 1600, scoutParty: 3 }
+export { RIVAL_MILITARY } from './local-game'
 
 /** Two Roman settlements on a wider generated landscape; the second is the economic computer player. */
 export function rivalSession(seed: number): Session {
@@ -337,31 +590,26 @@ export type Faction = keyof typeof FACTIONS
 export function newSession(seed: number, faction: Faction = 'roman'): Session {
   const { name, profile } = FACTIONS[faction]
   const map = generateMap(profile, MAP_SIZE, MAP_SIZE, seed)
-  // The castle's reference footprint and protected ring reach nine tiles from its origin.
   const start = findStart(profile, map, { x: MAP_SIZE / 2, y: MAP_SIZE / 2 }, 10)
   if (!start) throw new Error('This landscape has no room for a settlement. Start another one.')
+  prepareFreeSettlement(profile, map, start)
   return createSession({ rules: profile, map, seed, players: [{ name, civilization: faction, start }], content: { id: `generated-${MAP_SIZE}`, digest: `seed:${seed}` } })
 }
 
-/**
- * An online match as the controller sees it. The server owns the simulation and
- * publishes it as numbered turns; the controller runs the same turns on its own
- * copy so the picture is smooth and local, and asks for a fresh snapshot when
- * its copy ever disagrees with the server's checksum.
- */
-export interface MatchTurn { n: number, from: number, ticks: number, commands: Command[], checksum: string }
+/** The server advances each turn. The client verifies and presents only its seat's observation. */
+export type MatchTurn = SeatPacket
 export interface MatchLink {
   /** The seat this browser plays. */
   player: number
-  /** Opens the live stream and resolves with the world as of the turn it is at. */
+  /** Opens the live stream and resolves with the initial seat snapshot. */
   open: (onTurn: (turn: MatchTurn) => void, onStatus: (connected: boolean) => void, onNotice: (text: string) => void) => Promise<{ envelope: unknown, turn: number }>
-  /** The whole world again, after a gap or a disagreement. */
+  /** A fresh seat snapshot after a gap or disagreement. */
   resync: () => Promise<{ envelope: unknown, turn: number }>
   /** Sends one order. The server stamps whose it is and when it runs. */
   order: (type: string, fields: Record<string, unknown>) => Promise<void>
   /** Tells the server this player has left the page. */
   away?: () => Promise<void>
-  /** Tells the server this player is back; resolves with the turns missed after the given one, or the whole world. */
+  /** Tells the server this player is back; resolves with the missed updates or a new observation. */
   back?: (lastSeenTurn: number) => Promise<CaughtUp<MatchTurn>>
   close: () => void
 }
@@ -379,65 +627,192 @@ export interface MountOptions {
 export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) => void, reduceMotion: () => boolean, overview?: HTMLCanvasElement, options: MountOptions = {}) {
   const link = options.match, me = link?.player ?? PLAYER
   let session: Session | null = null, selected: number | null = null, tool: string | null = null, cursor: Point | null = null
-  let speed = 1, message = 'Preparing original graphics and your settlement...', disposed = false, sound = false, soundPending = false
-  let platform: BrowserPlatform | null = null, assetsReady = false, ready = false, bootError = false, elapsed = 0, sinceUpdate = 0, sinceSave = 0, accumulator = 0, seq = 0
+  // Pointer movement changes the cursor on the way to the button. Keep the chosen site stable.
+  let suggestion: Point | null = null
+  let audioFailed = false
+  let speed = 1, message = '', disposed = false, sound = false, soundPending = false
+  let platform: BrowserPlatform | null = null, assetsReady = false, ready = false, bootError = false, elapsed = 0, sinceUpdate = 0, sinceSave = 0, accumulator = 0
   let playerCatalog: PlayerSlotCatalog = [], playerSlots: readonly number[] = DEFAULT_PLAYER_SLOTS
+  let preciseTool: string | null = null
+  let followTarget = false
+  let jumpedTile: Point | null = null
+  let places: ReturnType<typeof createMapPlaces> | null = null
+  let tradePick: ((point: Point | null) => void) | null = null
   let prototypeKept = false
   // Computer players act through the same command queue as the person playing.
-  let computers: { ai: EconomicAI, sequence: { next: number } }[] = []
+  let localGame: LocalGame | null = null
+  let awaitingOutcome = false
+  let lastRecording: Replay | null = null, atlasForReplay: Atlas | null = null
+  let viewer: ReplayViewer | null = null
+  let viewerFailure: ((error: unknown) => void) | null = null
+  function closeReplay(): void {
+    viewer?.dispose()
+    viewer = null
+    viewerFailure = null
+  }
+  let pendingMarch: number[] | null = null
+  let lastEnemyFort: number | null = null
+  let lastInvader: number | null = null
+  let lastStock: StockCursor | null = null
   const renderer: Renderer = createRenderer(canvas), lifetime = new AbortController()
   // Marked soldiers and numbered groups are interface state; only the orders they produce enter the simulation.
-  let troops = createTroops(() => session, me), band: { x0: number, y0: number, x1: number, y1: number } | null = null
+  let troops = createTroops(() => session, me)
+  let corner: Point | null = null
+  const boxing = () => tool === 'orders:box' || tool === 'orders:add'
+  const ordersText = (key: string, vars: Record<string, number> = {}) => t('orders.' + key, accessibility.locale, vars)
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
-  let accessibility: AccessibilityPreferences = { ...DEFAULT_ACCESSIBILITY }
-  const audioScheduler = new AudioScheduler(typeof AudioContext !== 'undefined' ? createWebAudioBackend() : new RecordingAudioBackend(), { locale: accessibility.locale })
-  let lastEventTick = -1
-  const mapInstruction = (): string => {
-    if (tool?.startsWith('work-area:')) return 'Press Enter to set the working area. Escape cancels.'
-    if (tool === 'pioneer' || tool === 'geologist') return `Press Enter to send a ${tool}. Escape cancels.`
-    if (tool === 'march') return 'Press Enter to send soldiers. Escape cancels.'
-    if (tool?.startsWith('sea-landing:')) return 'Press Enter to land the goods on this shore. Escape cancels.'
-    if (tool?.startsWith('spell:')) return 'Press Enter to use the intervention here. Escape cancels.'
-    if (tool) return `Press Enter to place ${session?.rules.buildings.find(b => b.id === tool)?.name ?? tool}.`
-    return 'Press Enter to inspect.'
+  let accessibility = readAccessibility()
+  const audio = createWebAudioBackend()
+  const audioScheduler = new AudioScheduler(audio, { locale: accessibility.locale, muted: true })
+  const applySoundSettings = () => {
+    const { volumes, locale, spokenAlerts } = accessibility
+    audioScheduler.setLocale(locale)
+    for (const channel of ['music', 'ambience', 'sfx', 'voice'] as const)
+      audioScheduler.setVolume(channel, volumes[channel] / 100)
+    audio.setSpokenAlerts(spokenAlerts)
   }
+  let sinceAmbience = 0
+  const refreshAmbience = () => {
+    sinceAmbience = 0
+    if (!sound || !session || audioScheduler.isSuspended || !accessibility.volumes.ambience) return
+    const rect = canvas.getBoundingClientRect()
+    const at = renderer.pick(session, rect.left + rect.width / 2, rect.top + rect.height / 2)
+    audioScheduler.startAmbience(ambienceAt(session, me, at), session.state.tick)
+  }
+  const startLoops = () => {
+    if (!session || !sound || audioScheduler.isSuspended) return
+    audioScheduler.startMusic(session.state.players[me - 1]!.civilization as Faction, session.state.tick)
+    refreshAmbience()
+  }
+  const audioVisibility = (hidden: boolean) => {
+    if (disposed) return
+    if (hidden) audioScheduler.suspend()
+    else if (audioScheduler.isSuspended) {
+      if (session && sound) audioScheduler.updateSession(session.state.events, me)
+      audioScheduler.resume()
+      startLoops()
+    }
+  }
+  document.addEventListener('visibilitychange', () => audioVisibility(document.hidden), { signal: lifetime.signal })
+  window.addEventListener('pagehide', () => audioVisibility(true), { signal: lifetime.signal })
+  window.addEventListener('pageshow', () => audioVisibility(document.hidden), { signal: lifetime.signal })
+  const mapInstruction = (): string => {
+    if (tool?.startsWith('siege-')) return t(tool.startsWith('siege-attack:') ? 'siege.aim' : 'siege.drive', accessibility.locale)
+    if (tool?.startsWith('orders:')) return orderHint()
+    if (tool?.startsWith('ship-move:')) return t('map.sail', accessibility.locale)
+    if (tool?.startsWith('ship-disembark:')) return t('map.land', accessibility.locale)
+    if (tool?.startsWith('trade-target:')) return t('map.deliver', accessibility.locale)
+    if (tool === 'trade-point') return t('map.trade', accessibility.locale)
+    if (tool?.startsWith('work-area:')) return t('map.work', accessibility.locale)
+    if (tool?.startsWith('plot:')) return t('plot.aim', accessibility.locale)
+    if (tool?.startsWith('survey:')) return t('geo.aim', accessibility.locale, { id: tool.slice(7) })
+    if (tool?.startsWith('claim:')) return t('crew.aim', accessibility.locale)
+    if (tool === 'pioneer' || tool === 'geologist') return t('map.' + tool, accessibility.locale)
+    if (tool === 'march' || tool === 'mobilize') return t('map.march', accessibility.locale)
+    if (tool?.startsWith('sea-landing:')) return t('map.shore', accessibility.locale)
+    if (tool?.startsWith('spell:')) return t('faith.target', accessibility.locale)
+    if (tool && session?.context.building.has(tool)) return t('play.enter', accessibility.locale, { name: accessibility.locale === 'en' ? catalogOf(session, me).find(item => item.id === tool)?.name ?? tool : t('building.' + tool, accessibility.locale) })
+    return t('map.inspect', accessibility.locale)
+  }
+  let healerRefusal = ''
+  let guardRefusal: { id: number, text: string } | null = null
   const emit = (): void => {
     if (cursor) {
-      const label = `Settlement map. Tile ${cursor.x}, ${cursor.y}. ${mapInstruction()}`
+      const pile = session && unclaimedAt(session, me, cursor, accessibility.locale)
+      const instruction = pile ? pile + ' ' + mapInstruction() : mapInstruction()
+      const label = t('map.tile', accessibility.locale, { x: cursor.x, y: cursor.y, instruction })
       if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label)
     }
-    const value = snapshot(session, selected, message, speed, tool, sound, ready && assetsReady, troops.selected().length, me)
+    const dispatch = audioFailed ? t('audio.failed', accessibility.locale) : message || t(ready && assetsReady ? 'play.begin' : 'play.preparing', accessibility.locale)
+    const value = snapshot(session, selected, dispatch, speed, tool, sound, ready && assetsReady, troops.selected(), me, accessibility.locale)
+    value.canRestart = !options.guest && !link && !value.campaignSlot && !!localGame?.canRestart()
+    if (healerRefusal === message) value.clinic.refusal = message
+    else healerRefusal = ''
+    if (guardRefusal && value.selected?.fort?.id === guardRefusal.id && message === guardRefusal.text)
+      value.selected.fort.refusal = guardRefusal.text
+    else guardRefusal = null
+    value.groups = troops.groupSizes()
+    if (thief !== null && !value.thieves.people.some(p => p.id === thief)) {
+      thief = null
+      if (tool === 'orders:sneak' || tool === 'orders:steal') { tool = null; value.tool = null }
+    }
+    value.thiefId = thief ?? 0
+    value.thiefMarked = thief !== null
+    if (tool?.startsWith('plot:')) value.plotSuggestion = suggestion
+    const surveyor = tool?.startsWith('survey:') ? Number(tool.slice(7)) : null
+    if (surveyor !== null && !value.geologists.some(p => p.id === surveyor && !p.job)) {
+      tool = null; value.tool = null; suggestion = null
+    }
+    value.surveySuggested = !!suggestion && (tool === 'geologist' || !!tool?.startsWith('survey:'))
+    if (preciseTool !== tool) preciseTool = null
+    if (preciseTool && cursor && session) value.aim = targetPanel(session, me, preciseTool, cursor)
+    if (!link && suggestion && tool && session?.context.building.has(tool)) value.suggestedBuilding = accessibility.locale === 'en' ? session?.context.building.get(tool)?.name ?? '' : t('building.' + tool, accessibility.locale)
+    value.briefing = localGame?.briefing ?? null
+    if (value.briefing && localGame) value.lineup = localGame.lineup
+    value.audioFailed = audioFailed
+    value.soundPending = soundPending
     value.bootError = bootError; value.prototypeKept = prototypeKept; value.minimap = minimap; value.accessibility = accessibility
     if (session && sound) {
-      const fresh = session.state.events.filter(e => e.player === me && e.tick > lastEventTick)
-      if (fresh.length) {
-        audioScheduler.ingestEvents(fresh)
-        lastEventTick = fresh[fresh.length - 1]!.tick
-      }
+      audioScheduler.updateSession(session.state.events, me)
+      audioScheduler.updateBattle(session.state.settlers.values(), me, value.invaders, session.state.tick)
     }
     if (link && session) value.match = { turn: lastTurn, verified, resyncs, buildings: session.state.buildings.size, connected: online }
+    // A command can finish several ticks before the next objective check.
+    // Save the first settled result, including when the clock is then paused.
+    if (awaitingOutcome && value.ready && value.outcome !== 'playing' && !loading) {
+      awaitingOutcome = false
+      sinceSave = 0
+      void persist()
+    }
     update(value)
   }
-  /** Draws the overview map from the player's observation and frames the part of the land on screen. */
-  const drawOverview = (): void => {
+  // Keep the observed terrain separate from the camera outline. Panning and
+  // zooming still move the outline when the simulation is paused.
+  const scratch = overview ? document.createElement('canvas') : null
+  let lastX = NaN, lastY = NaN, lastZoom = NaN, overviewTick = -1
+  const drawOverview = (refresh = true): void => {
     const target = overview?.getContext('2d')
-    if (!overview || !target || !session || !assetsReady) return
-    const { map } = session.state, size = minimapSize(map.width, map.height), image = new ImageData(minimapPixels(observe(session, me), minimap, playerSlots), size.width, size.height)
-    const scratch = document.createElement('canvas')
-    scratch.width = size.width; scratch.height = size.height
-    scratch.getContext('2d')!.putImageData(image, 0, 0)
+    if (!scratch || !overview || !target || !session || !assetsReady) return
+    const { map } = session.state, size = minimapSize(map.width, map.height)
+    if (refresh) {
+      const image = new ImageData(minimapPixels(observe(session, me), minimap, playerSlots), size.width, size.height)
+      scratch.width = size.width; scratch.height = size.height
+      scratch.getContext('2d')!.putImageData(image, 0, 0)
+      overviewTick = session.state.tick
+    }
+    const camera = renderer.camera
+    lastX = camera.x; lastY = camera.y; lastZoom = camera.zoom
     overview.width = overview.clientWidth * 2 || size.width * 2; overview.height = overview.clientHeight * 2 || size.height * 2
     target.imageSmoothingEnabled = false
     target.drawImage(scratch, 0, 0, overview.width, overview.height)
     // The white frame is the playing area currently on screen.
     const rect = canvas.getBoundingClientRect(), sx = overview.width / size.width, sy = overview.height / size.height
-    const corners = [[rect.left, rect.top], [rect.right, rect.top], [rect.right, rect.bottom], [rect.left, rect.bottom]].map(([x, y]) => renderer.pick(session!, x!, y!)).filter(Boolean).map(p => toMinimap(p!, map.height))
-    if (corners.length === 4) {
-      target.strokeStyle = '#ffffff'; target.lineWidth = 2; target.beginPath()
-      corners.forEach((p, i) => i ? target.lineTo(p.x * sx, p.y * sy) : target.moveTo(p.x * sx, p.y * sy))
-      target.closePath(); target.stroke()
+    for (const place of places?.list() ?? []) {
+      const p = toMinimap(place, map.height)
+      target.beginPath()
+      target.arc(p.x * sx, p.y * sy, 6, 0, Math.PI * 2)
+      target.fillStyle = '#ffdf7a'; target.fill()
+      target.strokeStyle = '#17241a'; target.lineWidth = 2; target.stroke()
     }
+    // Project off-map corners too. Let the canvas clip the outline at the edge.
+    const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, rect.left + x, rect.top + y)
+      ?? fromView((x - camera.x) / camera.zoom, (y - camera.y) / camera.zoom), map.height)
+    const corners = [corner(0, 0), corner(rect.width, 0), corner(rect.width, rect.height), corner(0, rect.height)]
+    target.strokeStyle = '#ffffff'; target.lineWidth = 2; target.beginPath()
+    corners.forEach((p, i) => i ? target.lineTo(p.x * sx, p.y * sy) : target.moveTo(p.x * sx, p.y * sy))
+    target.closePath(); target.stroke()
+  }
+  function visit(tile: Point): void {
+    if (!session || !ready || !assetsReady || viewer) return
+    const { map, players } = session.state
+    const { x, y } = tile
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return
+    const player = players[me - 1]!, at = y * map.width + x
+    renderer.home(tile, player.explored[at] ? perceivedHeight(map, player, at) : 0)
+    cursor = tile
+    drawOverview()
+    emit()
   }
   const overviewTile = (event: MouseEvent): Point | null => {
     if (!session || !overview) return null
@@ -447,8 +822,23 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   overview?.addEventListener('click', event => {
     const tile = overviewTile(event)
-    if (!tile || !session) return
-    renderer.home(tile, session.state.map.elevation[tile.y * session.state.map.width + tile.x]); cursor = tile; drawOverview()
+    if (tile) visit(tile)
+  }, { signal: lifetime.signal })
+  overview?.addEventListener('keydown', event => {
+    if (!session || !ready || !assetsReady || event.altKey || event.metaKey || event.ctrlKey) return
+    const { width, height } = session.state.map
+    const origin = cursor ?? castle() ?? { x: width >> 1, y: height >> 1 }
+    const step = event.shiftKey ? 8 : 1
+    let { x, y } = origin
+    if (event.key === 'ArrowUp') y -= step
+    else if (event.key === 'ArrowDown') y += step
+    else if (event.key === 'ArrowLeft') x -= step
+    else if (event.key === 'ArrowRight') x += step
+    else if (event.key === 'Home') { event.preventDefault(); visit(castle() ?? origin); return }
+    else if (event.key === 'Enter') { event.preventDefault(); canvas.focus(); return }
+    else return
+    event.preventDefault()
+    visit({ x: Math.max(0, Math.min(x, width - 1)), y: Math.max(0, Math.min(y, height - 1)) })
   }, { signal: lifetime.signal })
   // A right click on the overview gives the marked soldiers or thief the same order as on the map.
   overview?.addEventListener('contextmenu', event => {
@@ -458,7 +848,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (thief !== null && session.state.settlers.has(thief)) report(send('thief', { thief, x: tile.x, y: tile.y, steal: event.altKey }) ?? 'Your thief is on his way.')
     else command(tile, modifiers(event))
   }, { signal: lifetime.signal })
-  const report = (text: string): void => { message = text; emit() }
+  const report = (text: string): void => { audioFailed = false; message = text; emit() }
+  function refusal(type: string, building: unknown, text: string) {
+    if (type === 'seek-healing') healerRefusal = text
+    if (type === 'garrison' && typeof building === 'number') guardRefusal = { id: building, text }
+    report(text)
+  }
+  let checkpoints: Checkpoints | null = null, loading = false
+  const requireLocalLaunch = (): void => {
+    if (viewer) throw new Error('Close the replay before changing settlements.')
+    if (loading) throw new Error('Wait for the saved settlement to load.')
+    if (!ready || disposed) throw new Error('The settlement is not ready.')
+    if (link) throw new Error('Leave the online match before starting another game.')
+  }
   const failBoot = (text: string): void => { bootError = true; report(text) }
   // The castle on generated starts, otherwise the first building or settler an original map gives the player.
   const castle = (): Point | null => {
@@ -474,65 +876,100 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     playerSlots = playerSlotsForContent(next.identity.content, next.state.players.length, playerCatalog)
     renderer.setPlayerSlots(playerSlots)
   }
-  const adopt = (next: Session): void => {
+  const adopt = (game: Session | LocalGame): void => {
+    pendingMarch = null
+    lastEnemyFort = null
+    lastInvader = null
+    lastStock = null
+    const next = 'session' in game ? game.session : game
+    const nextLocal = link ? null : 'session' in game ? game : createLocalGame(next)
     if (assetsReady) { try { syncPlayerColors(next) } catch (error) { next.dispose(); throw error } }
-    session?.dispose(); session = next; selected = null; tool = null; thief = null; accumulator = 0
-    troops = createTroops(() => session, me)
-    const nextSeq = (player: number): number => Math.max(0, ...next.state.pending.filter(c => c.player === player).map(c => c.seq + 1), ...next.state.results.filter(r => r.player === player).map(r => r.seq + 1))
-    seq = nextSeq(me)
-    computers = next.state.players.filter(p => p.controller === 'computer').map(p => ({ ai: economicAI(p.id, { military: RIVAL_MILITARY }), sequence: { next: nextSeq(p.id) } }))
-    renderer.invalidate(); center(); cursor = castle()
-    if (sound) {
-      const civ = (next.state.players[me - 1]?.civilization ?? 'roman') as 'roman' | 'egyptian' | 'asian' | 'amazon'
-      audioScheduler.startMusic(civ, next.state.tick)
+    if (localGame?.isRecording()) lastRecording = localGame.stopRecording()
+    gestures.cancel()
+    corner = null
+    preciseTool = null; followTarget = false
+    session?.dispose(); session = next; tradePick = null; selected = null; tool = null; suggestion = null; thief = null; accumulator = 0
+    // Local groups travel with their settlement. A live match resync
+    // replaces the world behind the same private selection controller.
+    if (nextLocal) troops = nextLocal.troops
+    jumpedTile = null
+    places = nextLocal?.places ?? places ?? createMapPlaces(next.state.map)
+    localGame = nextLocal
+    if (nextLocal && !options.guest) void nextLocal.rememberOpening().catch(() => {})
+    awaitingOutcome = !!nextLocal && next.state.mission?.outcome[me] === 'playing'
+    audioScheduler.resetSession(next.state.events)
+    renderer.invalidate()
+    const rescue = next.identity.content.id === HIGH_MEADOW && next.state.tick === PATROL_TICK && !link
+    const patrol = rescue ? next.state.settlers.get(WOUNDED_PIKEMAN) : null
+    if (patrol && patrol.owner === me) {
+      speed = 0
+      cursor = { x: patrol.x, y: patrol.y }
+      renderer.home(cursor, next.state.map.elevation[patrol.y * next.state.map.width + patrol.x])
     }
+    else { center(); cursor = castle() }
+    drawOverview()
+    startLoops()
   }
-  const finishBoot = (): void => {
-    if (ready && assetsReady && message.startsWith('Preparing')) message = 'Choose a building, then click open ground inside your border.'
+  const startLocal = (game: Session | LocalGame, initialSpeed = 1): void => {
+    adopt(game)
+    checkpoints?.allowReplacement()
+    speed = initialSpeed
+  }
+  const assetsLoaded = loadOriginalAssets(lifetime.signal).then(atlas => {
+    if (disposed) return false
+    renderer.setAssets(atlas)
+    atlasForReplay = atlas
+    artLoaded(atlas.frames.keys(), renderer.siegeIcons(), renderer.settlementIcon)
+    playerCatalog = atlas.playerSlots
+    assetsReady = true
+    drawOverview()
     emit()
-  }
-  const assetsLoaded = loadOriginalAssets().then(atlas => { if (disposed) return false; renderer.setAssets(atlas); artLoaded(atlas.frames.keys()); playerCatalog = atlas.playerSlots; assetsReady = true; drawOverview(); finishBoot(); return true }).catch(error => { if (!disposed) { assetsReady = false; console.warn('Game graphics failed to load.', error); failBoot('The game graphics could not be loaded. Check your connection and try again.') }; return false })
+    return true
+  }).catch(error => {
+    if (!disposed) {
+      assetsReady = false
+      console.warn('Game graphics failed to load.', error)
+      failBoot(t('boot.graphics', accessibility.locale))
+    }
+    return false
+  })
 
   const send = (type: string, fields: Record<string, unknown>): string | null => {
+    if (viewer) return 'Close the replay before giving orders.'
     if (!session) return 'The settlement is not ready.'
     if (link) {
       // Online, the server orders and validates every command. The order runs on the next turn, on every copy at once,
       // so nothing advances here; a refusal comes back with the turn and replaces this optimistic answer.
-      link.order(type, fields).catch(error => { if (!disposed) report(error instanceof Error ? error.message : 'The order was not sent.') })
+      link.order(type, fields).catch(error => { if (!disposed) refusal(type, fields.building, error instanceof Error ? error.message : 'The order was not sent.') })
       return null
     }
-    const command = { tick: session.state.tick, player: me, seq: seq++, type, ...fields } as Command
-    const rejected = session.enqueue(command)
-    if (rejected) return rejected.reason ?? 'That order was refused.'
-    // Orders take effect on the next simulation tick, even while paused.
-    session.advance(1)
-    const result = session.state.results.find(r => r.seq === command.seq && r.player === me)
-    return result?.ok ? null : result?.reason ?? 'That order was refused.'
+    if (!localGame) return 'The settlement is not ready.'
+    const error = localGame.send(type, fields)
+    pendingMarch = !error && type === 'move-soldiers' && !fields.append && Array.isArray(fields.soldiers) ? fields.soldiers : null
+    return error
   }
-  let checkpoints: Checkpoints | null = null
   const persist = async (): Promise<void> => {
-    if (!checkpoints || !ready || !session) return
-    const result = await checkpoints.save(JSON.stringify(save(session)))
-    if (disposed) return
+    if (!checkpoints || !ready || !localGame || loading || disposed) return
+    const saving = localGame
+    const result = await checkpoints.save(saving.save())
+    if (disposed || saving !== localGame) return
     // Success follows the host's acknowledgement of the atomic checkpoint commit.
-    if (result.ok) report('Settlement saved on this device.')
+    if (result.ok) report(t(result.restartOmitted ? 'restart.omitted' : 'play.save', accessibility.locale))
     else report(`Save failed. ${result.message} Your settlement is still running.`)
   }
   const load = async (): Promise<void> => {
     if (!ready || !checkpoints) { report('Device storage is not ready.'); return }
+    if (loading || disposed) return
+    loading = true
     try {
-      const saved = await checkpoints.load()
-      if (!saved) { report('There is no saved settlement on this device yet.'); return }
-      const next = restore(saved, PUBLISHED_RULES)
-      if (disposed) return
-      adopt(next); report('Saved settlement restored.')
+      const saved = await checkpoints.load(text => { if (!disposed) adopt(restoreLocalGame(text)) })
+      if (!disposed) report(t(saved === null ? 'play.empty' : 'play.load', accessibility.locale))
     }
-    catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not restore the settlement.') }
+    catch (error) { if (!disposed) report(`${error instanceof Error ? error.message : 'Could not restore the settlement.'} ${SAVE_PROTECTED}`) }
+    finally { loading = false }
   }
-  // Online play. Turns from the server wait here until the clock has run the simulation up to them, so the
-  // picture moves at the frame rate while every copy of the world still executes the same orders at the same tick.
+  const reader = new SeatReader(me)
   const turns: MatchTurn[] = [], early: MatchTurn[] = [], held: MatchTurn[] = []
-  let running: { turn: MatchTurn, done: number } | null = null
   let expected = 0, resyncing = false
   let verified = 0, resyncs = 0, lastTurn = 0, online = true
   const stage = (turn: MatchTurn): void => {
@@ -540,17 +977,38 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (!expected) { early.push(turn); return }
     if (resyncing) { held.push(turn); return }
     if (turn.n < expected) return
-    if (turn.n > expected) { void resync('A turn was missed.'); return }
+    if (turn.n > expected || turns.length >= 12) { void resync('A turn was missed.'); return }
     expected = turn.n + 1; turns.push(turn)
   }
-  /** Replaces this copy of the world with the server's, keeping the player's view of the map. */
-  const adoptWorld = (fresh: { envelope: unknown, turn: number }): void => {
-    const view = { x: renderer.camera.x, y: renderer.camera.y, zoom: renderer.camera.zoom }
-    adopt(restore(fresh.envelope, PUBLISHED_RULES))
-    Object.assign(renderer.camera, view)
-    turns.length = 0; running = null; expected = fresh.turn + 1
+  // The camera, current tool, unit groups, inspectors and audio scheduler
+  // belong to this browser. Replace only the underlying observation.
+  let transition: { previous: Session['state'], start: number, duration: number } | undefined
+  const motion = (): SeatMotion | undefined => {
+    if (!transition || accessibility.reduceMotion || reduceMotion()) return
+    const fraction = (elapsed - transition.start) / transition.duration
+    if (fraction >= 1) { transition = undefined; return }
+    return { previous: transition.previous, fraction }
   }
-  let presence: Presence | null = null
+  const replaceSeat = (frame: unknown, live = false): void => {
+    const next = reader.open(frame)
+    transition = live && session && !turns.length
+      ? { previous: session.state, start: elapsed, duration: (next.state.tick - session.state.tick) / next.rules.tickRate }
+      : undefined
+    session?.dispose()
+    session = next
+    if (selected !== null && !next.state.buildings.has(selected)) selected = null
+  }
+  const adoptWorld = (fresh: { envelope: unknown, turn: number }): void => {
+    if (fresh.turn < lastTurn) return
+    replaceSeat(fresh.envelope)
+    if (session) audioScheduler.resetSession(session.state.events)
+    lastTurn = fresh.turn
+    const newer = turns.filter(turn => turn.n > fresh.turn)
+    turns.length = 0
+    expected = fresh.turn + 1
+    for (const turn of newer) stage(turn)
+  }
+  let presence: Presence<MatchTurn> | null = null
   const resync = async (why: string): Promise<void> => {
     if (!link || resyncing || disposed) return
     resyncing = true; resyncs++; report(`${why} Catching up with the match...`)
@@ -567,17 +1025,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
   }
   const joinMatch = async (): Promise<void> => {
-    if (!link) return
+    if (!link || !await assetsLoaded || disposed) return
     try {
-      const first = await link.open(stage, (connected) => {
+      const first = await link.open(turn => presence ? presence.receive(turn) : stage(turn), (connected) => {
         online = connected
         if (disposed) return
         report(connected ? 'Connected to the match.' : 'Connection lost. Reconnecting...')
         // The turns sent while the stream was down are asked for, instead of waiting for the next one to show the gap.
         if (connected) void presence?.reconnected()
       }, text => { if (!disposed) report(text) })
-      if (!await assetsLoaded || disposed) return
-      adopt(restore(first.envelope, PUBLISHED_RULES))
+      if (disposed) return
+      const initial = reader.open(first.envelope)
+      lastTurn = first.turn
+      adopt(initial)
       expected = first.turn + 1
       for (const turn of early.splice(0).sort((a, b) => a.n - b.n)) stage(turn)
       ready = true
@@ -587,47 +1047,32 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       // A page that was reloaded or closed told the server it left. This one says it is here, so the match is not
       // held for a player who is already back.
       void here.reconnected()
-      message = `The match has started. You hold the ${me === 1 ? 'west' : 'east'} castle.`
+      const position = castlePosition(initial.identity.content.id.startsWith('duel-'), me)
+      message = `The match has started. You hold the ${position.toLowerCase()} castle.`
       emit()
     }
     catch (error) {
       if (disposed) return
       // A snapshot made under other rules or content cannot be played here; say so rather than show the raw save error.
-      report(error instanceof SaveError ? 'This match runs on game rules this version of the page does not have. Reload the page to get the latest version, then rejoin.' : error instanceof Error ? error.message : 'Could not join the match.')
+      link.close()
+      failBoot(error instanceof SaveError ? 'This match runs on game rules this version of the page does not have. Reload the page to get the latest version, then rejoin.' : error instanceof Error ? error.message : 'Could not join the match.')
     }
   }
-  /** After a turn has run in full: it must agree with the server, and a refused order of this player's is said so. */
-  const finishTurn = (turn: MatchTurn): void => {
-    if (!session) return
-    if (session.checksum() !== turn.checksum) { void resync('This copy of the world disagreed with the server.'); return }
-    verified++; lastTurn = turn.n
-    for (const command of turn.commands) {
-      if (command.player !== me) continue
-      const result = session.state.results.find(r => r.seq === command.seq && r.player === me)
-      if (result && !result.ok) report(result.reason ?? 'That order was refused.')
-    }
-  }
-  /** Runs the simulation through as many staged turns as the clock allows. Returns the ticks it ran. */
-  const runMatch = (budget: number): number => {
-    if (!session) return 0
-    const behind = turns.length + (running ? 1 : 0)
-    let allowance = budget * (behind > 12 ? 4 : behind > 4 ? 2 : 1), used = 0
-    while (allowance > 0 && session && !resyncing) {
-      if (!running) {
-        const next = turns.shift()
-        if (!next) break
-        if (session.state.tick !== next.from) { void resync('This copy of the world drifted from the server.'); break }
-        let refused = false
-        for (const command of next.commands) if (session.enqueue(command)) refused = true
-        if (refused) { void resync('An order from the server was not accepted here.'); break }
-        running = { turn: next, done: 0 }
+  const runMatch = (): void => {
+    if (resyncing || !turns.length || !session) return
+    const burst = turns.length > 4 ? 3 : 1
+    for (let i = 0; i < burst && turns.length; i++) {
+      const next = turns.shift()!
+      const previousTick = session.state.tick
+      try { replaceSeat(next, true) }
+      catch { void resync('A player update could not be verified.'); return }
+      verified++
+      lastTurn = next.n
+      for (const result of session.state.results) {
+        if (!result.ok && result.tick >= previousTick)
+          refusal(result.type, 'building' in result ? result.building : undefined, result.reason ?? 'That order was refused.')
       }
-      const step = Math.min(allowance, running.turn.ticks - running.done)
-      session.advance(step)
-      running.done += step; allowance -= step; used += step
-      if (running.done === running.turn.ticks) { const done = running.turn; running = null; finishTurn(done) }
     }
-    return used
   }
   void createBrowserPlatform({ namespace: 'the-settlers-iii-remake' }).then(async host => {
     if (disposed) { host.dispose(); return }
@@ -636,77 +1081,98 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (options.guest) {
       if (!await assetsLoaded || disposed) return
       if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : 'Could not start a settlement.'); return } }
-      ready = true; finishBoot()
+      ready = true; emit()
       return
     }
-    checkpoints = createCheckpoints({
-      get: (key, signal) => host.call('Storage', 'get', [key], signal),
-      setIfAbsent: (key, value, signal) => host.call('Storage', 'setIfAbsent', [key, value], signal) as Promise<boolean>,
-      compareAndSet: (key, expected, value, signal) => host.call('Storage', 'compareAndSet', [key, expected, value], signal) as Promise<boolean>,
-    }, SAVE_PREFIX, LEGACY_SAVE_KEY)
+    checkpoints = createCheckpoints(browserCheckpointStore(host), SAVE_PREFIX, LEGACY_SAVE_KEY)
     // Resolve presentation before adopting saved content. An unavailable original
     // mapping leaves its checkpoint intact instead of starting a replacement.
     if (!await assetsLoaded || disposed) return
-    let resumed: Session | null = null
+    // The optional Riverlands notice must never block loading the actual settlement.
+    void host.call('Storage', 'get', [PROTOTYPE_KEY], lifetime.signal).then(value => {
+      if (!disposed && value) { prototypeKept = true; if (ready) emit() }
+    }).catch(() => {})
+    let resumed: LocalGame | null = null
     try {
-      const saved = await checkpoints.load()
-      // The Riverlands prototype save stays untouched under its own key; it is never reinterpreted.
-      prototypeKept = !!(await host.call('Storage', 'get', [PROTOTYPE_KEY], lifetime.signal))
-      if (saved && !disposed) resumed = restore(saved, PUBLISHED_RULES)
+      await checkpoints.load(text => { if (!disposed) resumed = restoreLocalGame(text) })
     }
-    catch (error) { if (!disposed) message = error instanceof SaveError ? `${error.message} A new settlement was started.` : 'Could not read the saved settlement. A new settlement was started.' }
+    catch (error) { if (!disposed) message = `${error instanceof SaveError ? error.message : 'Could not read the saved settlement.'} You can keep playing. ${SAVE_PROTECTED}` }
     if (disposed) return
     if (resumed) {
-      try { adopt(resumed); message = 'Welcome back. Your settlement has been restored.' }
+      try { adopt(resumed); message = t('play.restored', accessibility.locale) }
       catch (error) { failBoot(error instanceof Error ? error.message : 'Could not restore player colors.'); return }
     }
     if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : 'Could not start a settlement.'); return } }
     ready = true
     host.emit((type, payload) => { if (type === 'APP_STATE' && (payload as { state: string }).state === 'background') void persist() })
-    finishBoot()
+    emit()
   }).catch(async () => {
     if (link) { await joinMatch(); return }
     if (!await assetsLoaded || disposed) return
     if (!session) { try { adopt(newSession(1 + Math.floor(Math.random() * 1_000_000))) } catch (error) { failBoot(error instanceof Error ? error.message : 'Could not start a settlement.'); return } }
-    ready = true; report('Device storage is unavailable. You can play, but this settlement cannot be saved.')
+    ready = true; report(t('play.noStorage', accessibility.locale))
   })
-  const play = (name: string): void => { if (sound && platform) void platform.call('Audio', 'play', [name, `/assets/settlers-original/${name}.wav`, { volume: 0.3 }], lifetime.signal).catch(() => {}) }
-
-  const act = (): void => {
+  const act = (releaseTool = false): void => {
     if (!cursor || !session) return
+    if (tool?.startsWith('orders:')) {
+      targetOrder(cursor)
+      return
+    }
+    if (tool === 'trade-point' && tradePick) {
+      const pick = tradePick
+      tool = null; tradePick = null
+      report(`Route point marked at (${cursor.x}, ${cursor.y}).`)
+      pick({ x: cursor.x, y: cursor.y })
+      return
+    }
     if (tool?.startsWith('work-area:')) {
       const error = send('work-area', { building: Number(tool.slice(10)), x: cursor.x, y: cursor.y })
       if (!error) tool = null
-      report(error ?? 'Working area moved. The worker finishes the current trip before using the new area.')
+      report(error ?? t('map.moved', accessibility.locale))
       return
     }
-    if (tool?.startsWith('siege-move:')) {
-      const siegeId = Number(tool.slice(11))
-      const map = session.state.map
-      const target = session.state.buildings.get(session.context.index.buildingAt[cursor.y * map.width + cursor.x]!)
-      if (target && target.owner !== me) {
-        const error = send('attack-siege', { siege: [siegeId], building: target.id })
-        if (!error) tool = null
-        report(error ?? `Siege engine #${siegeId} targeting enemy ${target.type}.`)
-        return
-      }
-      const error = send('move-siege', { siege: [siegeId], x: cursor.x, y: cursor.y })
+    if (tool?.startsWith('siege-move:') || tool?.startsWith('siege-attack:')) {
+      const id = Number(tool.split(':')[1])
+      const view = session.view(me)
+      const engine = view.siege?.find(e => e.owner === me && e.id === id)
+      if (!engine) { tool = null; report(t('siege.lost', accessibility.locale)); return }
+      const target = siegeTargetAt(view, session.rules, cursor)
+      if (!target && tool.startsWith('siege-attack:')) { report(t('siege.noTarget', accessibility.locale)); return }
+      if (target && !engine.ammo) { tool = null; report(t('siege.empty', accessibility.locale)); return }
+      const error = target
+        ? send('attack-siege', { siege: [id], building: target.id })
+        : send('move-siege', { siege: [id], x: cursor.x, y: cursor.y })
       if (!error) tool = null
-      report(error ?? `Siege engine #${siegeId} rolling to (${cursor.x}, ${cursor.y}).`)
+      report(error ?? t(target ? 'siege.engage' : 'siege.roll', accessibility.locale, { id, x: cursor.x, y: cursor.y }))
       return
     }
-    if (tool?.startsWith('siege-attack:')) {
-      const siegeId = Number(tool.slice(13))
-      const map = session.state.map
-      const target = session.state.buildings.get(session.context.index.buildingAt[cursor.y * map.width + cursor.x]!)
-      if (!target || target.owner === me) { report('Click an enemy building to bombard it.'); return }
-      const error = send('attack-siege', { siege: [siegeId], building: target.id })
+    if (tool?.startsWith('plot:')) {
+      const [, id, building] = tool.split(':')
+      const error = send('claim-site', { building, settler: Number(id), x: cursor.x, y: cursor.y })
+      if (!error) { tool = null; suggestion = null }
+      report(error ?? t('plot.sent', accessibility.locale))
+      return
+    }
+    if (tool?.startsWith('survey:')) {
+      const settler = Number(tool.slice(7))
+      const error = send('geologist', { action: 'survey', settler, x: cursor.x, y: cursor.y })
+      if (!error) { tool = null; suggestion = null }
+      report(error ?? t('geo.sent', accessibility.locale, { id: settler, x: cursor.x, y: cursor.y }))
+      return
+    }
+    if (tool?.startsWith('claim:')) {
+      const error = send('specialists', { profession: 'pioneer', count: 1, settler: Number(tool.slice(6)), x: cursor.x, y: cursor.y })
       if (!error) tool = null
-      report(error ?? `Siege engine #${siegeId} targeting enemy ${target.type}.`)
+      report(error ?? t('crew.sent', accessibility.locale))
       return
     }
     if (tool?.startsWith('ship-move:')) {
       const shipId = Number(tool.slice(10))
+      if (session.state.ships?.some(sh => sh.owner === me && sh.id === shipId && sh.route)) {
+        tool = null
+        report('This ship is on a trade route. Stop its orders under Goods > Transport before sailing.')
+        return
+      }
       const error = send('move-ship', { ship: shipId, x: cursor.x, y: cursor.y })
       if (!error) tool = null
       report(error ?? `Vessel #${shipId} sailing to (${cursor.x}, ${cursor.y}).`)
@@ -736,112 +1202,239 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return
     }
     if (tool?.startsWith('spell:')) {
-      // The nearest free priest answers; a busy priest keeps his current order.
-      const spell = tool.slice(6), at = cursor
-      const priests = [...session.state.settlers.values()].filter(s => s.owner === me && s.profession === session!.rules.religion?.priest)
-        .sort((a, b) => Number(!!a.cast) - Number(!!b.cast) || Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y) || a.id - b.id)
-      if (!priests.length) { report('You have no priests. A large temple brings one every five minutes.'); return }
-      const name = session.view(me).religion?.interventions.find(i => i.id === spell)?.name ?? spell
-      const civ = session.state.players[me - 1]?.civilization ?? 'roman'
-      const deity = civ === 'egyptian' ? 'Horus' : civ === 'asian' ? 'Ch\'ih-Yu' : civ === 'amazon' ? 'Q\'nqüra' : 'Jupiter'
-      report(send('cast', { priest: priests[0]!.id, spell, x: at.x, y: at.y }) ?? `A priest goes to call on ${deity}: ${name}.`)
+      const [, spell, id] = tool.split(':')
+      const view = session.view(me)
+      const priest = view.settlers.find(p => p.id === Number(id) && p.owner === me && p.profession === session!.rules.religion?.priest)
+      const chosen = view.religion?.interventions.find(i => i.id === spell)
+      const at = cursor
       tool = null
+      if (!priest || priest.inside || priest.aboard || priest.cast || !chosen) { report(t('faith.unavailable', accessibility.locale)); return }
+      const missing = chosen.cost - view.religion!.manna
+      if (missing > 0) { report(t('faith.short', accessibility.locale, { n: missing })); return }
+      const error = send('cast', { priest: priest.id, spell, x: at.x, y: at.y })
+      const outcome = session.state.events.at(-1)
+      if (error) report(error)
+      else if (link) report(t('faith.sent', accessibility.locale))
+      else if (session.state.settlers.get(priest.id)?.cast) report(t('faith.walking', accessibility.locale, { id: priest.id, x: at.x, y: at.y }))
+      else report(outcome?.player === me && (outcome.type === 'intervention' || outcome.type === 'spell-failed') ? outcome.text : t('faith.sent', accessibility.locale))
       return
     }
-    if (tool === 'march') {
+    if (tool === 'march' || tool === 'mobilize') {
       // Soldiers standing outside obey first; otherwise garrisons send all but their last soldier.
-      const own = [...session.state.settlers.values()].filter(s => s.owner === me && s.soldier)
+      const all = [...session.state.settlers.values()].filter(s => s.owner === me && s.soldier)
+      const own = all.filter(s => s.aboard === undefined)
       const outside = own.filter(s => !s.inside), marked = troops.selected()
-      const soldiers = marked.length ? marked : (outside.length ? outside : own).map(s => s.id)
+      const soldiers = tool === 'mobilize' ? own.map(s => s.id)
+        : marked.length ? ashore(session, marked) : (outside.length ? outside : own).map(s => s.id)
+      if (!soldiers.length && all.length) {
+        report('Land your soldiers before sending them inland.')
+        return
+      }
       if (!soldiers.length) { report('You have no soldiers yet. Build a barracks and recruit some.'); return }
-      const map = session.state.map, target = session.state.buildings.get(session.context.index.buildingAt[cursor.y * map.width + cursor.x]!)
-      const enemy = target && target.owner !== me && session.rules.buildings.find(r => r.id === target.type)?.garrison
-      const error = enemy ? send('attack', { soldiers, building: target.id }) : send('move-soldiers', { soldiers, x: cursor.x, y: cursor.y })
+      const enemy = visibleFortAt(session, me, cursor)
+      const error = enemy ? send('attack', { soldiers, building: enemy.id }) : send('move-soldiers', { soldiers, ...marchDestination(session, me, cursor) })
+      if (!error && releaseTool) tool = null
       report(error ?? (enemy ? 'Your soldiers march to attack.' : 'Your soldiers march there and hold the position.'))
       return
     }
     if (tool === 'pioneer' || tool === 'geologist') {
       const error = send('specialists', { profession: tool, x: cursor.x, y: cursor.y, count: 1 })
-      report(error ?? `A ${tool} is on the way.`)
+      const profession = tool
+      if (!error) {
+        suggestion = null
+        if (releaseTool) tool = null
+      }
+      report(error ?? t(profession === 'geologist' ? 'map.sentGeo' : 'map.sentPioneer', accessibility.locale))
       return
     }
     if (tool) {
-      const error = send('build', { building: tool, x: cursor.x, y: cursor.y })
-      const name = session?.rules.buildings.find(b => b.id === tool)?.name ?? tool
-      report(error ?? `${name} site placed. Diggers and builders will start when they are free.`)
-      if (!error) { play('build'); if (!link) selected = Math.max(...[...session.state.buildings.values()].filter(b => b.owner === me).map(b => b.id)) }
+      const { x, y } = cursor, building = tool
+      const error = send('build', { building, x, y })
+      const name = catalogOf(session, me).find(item => item.id === building)?.name ?? building
+      if (!error) {
+        suggestion = null
+        if (releaseTool) tool = null
+        // A paused game may have no further update after the dispatch.
+        if (!link) selected = [...session.state.buildings.values()].find(b => b.owner === me && b.x === x && b.y === y && b.type === building)?.id ?? null
+      }
+      report(error ?? t('play.placed', accessibility.locale, { name: accessibility.locale === 'en' ? name : t('building.' + building, accessibility.locale) }))
       return
     }
     selected = inspectBuildingAt(session, me, cursor)
-    emit()
+    const pile = !selected && unclaimedAt(session, me, cursor, accessibility.locale)
+    if (pile) report(pile)
+    else emit()
   }
 
-  let pointer: { x: number, y: number, cameraX: number, cameraY: number, moved: boolean, button: number, touch: boolean } | null = null
+  const placeOnce = (event: MouseEvent | KeyboardEvent) => !event.shiftKey && !!tool && !!session?.context.building.has(tool)
   const modifiers = (event: MouseEvent | KeyboardEvent) => ({ shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey })
   /** Own soldiers on the map with their canvas positions, as the scene draws them. */
-  const soldiersOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me }).filter(i => i.kind === 'settler' && i.rank && i.owner === me).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
-  const thievesOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me }).filter(i => i.kind === 'settler' && i.owner === me && session!.state.settlers.get(i.entity)?.thief).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
+  const soldiersOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me, motion: motion() }).filter(i => i.kind === 'settler' && i.rank && i.owner === me).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
+  const thievesOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me, motion: motion() }).filter(i => i.kind === 'settler' && i.owner === me && session!.state.settlers.get(i.entity)?.thief).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
   const vehiclesOnScreen = (): { id: number, kind: 'siege' | 'ship', at: Point }[] => session
-    ? scene(session, { player: me }).filter(i => (i.kind === 'siege' || i.kind === 'ship') && i.owner === me).map(i => ({ id: i.entity, kind: i.kind as 'siege' | 'ship', at: renderer.screen(i.view) }))
+    ? scene(session, { player: me, motion: motion() }).filter(i => (i.kind === 'siege' || i.kind === 'ship') && i.owner === me).map(i => ({ id: i.entity, kind: i.kind as 'siege' | 'ship', at: renderer.screen(i.view) }))
     : []
   const vehicleAt = (point: Point): { id: number, kind: 'siege' | 'ship' } | null => {
     const z = renderer.camera.zoom
     const hits = vehiclesOnScreen().filter(({ at }) => Math.abs(point.x - at.x) <= 14 * z && point.y >= at.y - 24 * z && point.y <= at.y + 8 * z)
     return hits.sort((a, b) => Math.hypot(point.x - a.at.x, point.y - a.at.y + 8 * z) - Math.hypot(point.x - b.at.x, point.y - b.at.y + 8 * z) || a.id - b.id)[0] ?? null
   }
-  const local = (event: MouseEvent): Point => { const rect = canvas.getBoundingClientRect(); return { x: event.clientX - rect.left, y: event.clientY - rect.top } }
   const soldierAt = (point: Point, people = soldiersOnScreen()): number | null => {
     const z = renderer.camera.zoom
     const hits = people.filter(({ at }) => Math.abs(point.x - at.x) <= 9 * z && point.y >= at.y - 32 * z && point.y <= at.y + 4 * z)
     return hits.sort((a, b) => Math.hypot(point.x - a.at.x, point.y - a.at.y + 14 * z) - Math.hypot(point.x - b.at.x, point.y - b.at.y + 14 * z) || a.id - b.id)[0]?.id ?? null
   }
-  const command = (target: Point, mods: ReturnType<typeof modifiers>): void => {
+  const command = (target: Point, mods: ReturnType<typeof modifiers>, fromMenu = false): void => {
     const order = troops.order(target, mods)
     if (!order) { report('Mark soldiers first: click one, or drag a rectangle around them.'); return }
+    if (!session) return
     const { type, ...fields } = order
+    const landed = ashore(session, order.soldiers)
+    if (!landed.length) { report(ordersText('disembark')); return }
+    fields.soldiers = marchingParty(session, me, landed)
+    if (!fields.soldiers.length) { report(ordersText('lastGuard')); return }
     const error = send(type, fields)
+    if (fromMenu) {
+      if (!error) tool = null
+      report(error ?? ordersText(link ? 'requested' : 'sent', { count: fields.soldiers.length }))
+      return
+    }
     const how = type === 'attack' ? 'march to attack' : 'mode' in fields && fields.mode === 'patrol' ? 'patrol between here and there' : 'append' in fields ? 'add that waypoint' : 'mode' in fields && fields.mode === 'forced' ? 'march there, ignoring enemies' : 'march there'
-    report(error ?? `${order.soldiers.length} ${order.soldiers.length === 1 ? 'soldier will' : 'soldiers will'} ${how}.`)
+    report(error ?? `${fields.soldiers.length} ${fields.soldiers.length === 1 ? 'soldier will' : 'soldiers will'} ${how}.`)
   }
-  const on = <K extends keyof HTMLElementEventMap>(name: K, handler: (event: HTMLElementEventMap[K]) => void, options: AddEventListenerOptions = {}): void => canvas.addEventListener(name, handler as EventListener, { ...options, signal: lifetime.signal })
-  // Left drag marks soldiers in a rectangle, as in the original; the right or middle button, or a finger, pans.
-  on('pointerdown', event => { if (event.button > 2) return; canvas.focus(); pointer = { x: event.clientX, y: event.clientY, cameraX: renderer.camera.x, cameraY: renderer.camera.y, moved: false, button: event.button, touch: event.pointerType !== 'mouse' }; canvas.setPointerCapture(event.pointerId) })
-  on('pointermove', event => {
-    if (session) cursor = renderer.pick(session, event.clientX, event.clientY) ?? cursor
-    if (pointer) {
-      const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y
-      if (Math.hypot(dx, dy) > 6) pointer.moved = true
-      if (!pointer.moved) return
-      if (pointer.button === 0 && !pointer.touch && !tool) { const start = local({ clientX: pointer.x, clientY: pointer.y } as MouseEvent), end = local(event); band = { x0: start.x, y0: start.y, x1: end.x, y1: end.y } }
-      else { renderer.camera.x = pointer.cameraX + dx; renderer.camera.y = pointer.cameraY + dy }
+  function orderHint(): string {
+    if (boxing()) return ordersText(corner ? 'second' : 'first')
+    if (tool === 'orders:type') return ordersText('chooseType')
+    return ordersText('target')
+  }
+
+  function confirmAim(): void {
+    if (!session || !ready || !assetsReady || !preciseTool || preciseTool !== tool || !cursor || viewer) return
+    if (session.context.building.has(tool) && session.placement(me, tool, cursor.x, cursor.y)) { emit(); return }
+    canvas.focus({ preventScroll: true })
+    act(true)
+  }
+
+  function cancelOrder(): void {
+    gestures.cancel()
+    corner = null
+    suggestion = null
+    const pick = tool === 'trade-point' ? tradePick : null
+    tradePick = null
+    tool = null
+    report(ordersText('cancelled'))
+    if (pick) pick(null)
+    else canvas.focus({ preventScroll: true })
+  }
+
+  function cornerBand() {
+    if (!corner || !cursor || !session || !boxing()) return null
+    const a = renderer.tileScreen(session, me, corner)
+    const b = renderer.tileScreen(session, me, cursor)
+    return { x0: a.x, y0: a.y, x1: b.x, y1: b.y }
+  }
+
+  function selectArea(rect: { x0: number, y0: number, x1: number, y1: number }, mods: { shift: boolean }, touch: boolean): void {
+    thief = null
+    const { x0, y0, x1, y1 } = rect, z = renderer.camera.zoom
+    const inside = soldiersOnScreen().filter(({ at }) => at.x >= Math.min(x0, x1) && at.x <= Math.max(x0, x1) && at.y - 14 * z >= Math.min(y0, y1) && at.y - 14 * z <= Math.max(y0, y1)).map(s => s.id)
+    const explicit = boxing()
+    troops.band(inside, { shift: mods.shift || tool === 'orders:add' })
+    if (explicit) { tool = null; corner = null }
+    const count = troops.selected().length
+    if (touch || explicit) report(ordersText(inside.length ? 'marked' : 'empty', { count }))
+    else report(count ? `${count} soldiers marked. Right-click to move them; hold Ctrl to ignore enemies, Shift to add waypoints, Alt to patrol.` : 'No soldiers in that area.')
+  }
+
+  function targetOrder(tile: Point, at?: Point): void {
+    if (!session || !tool) return
+    if (boxing()) {
+      if (!corner) { corner = tile; report(orderHint()); return }
+      const rect = cornerBand()
+      if (rect) selectArea(rect, { shift: false }, true)
+      return
     }
-  })
-  on('pointerup', event => {
-    const ready_ = ready && assetsReady && !!session
-    if (pointer && band && ready_) {
+    const action = tool.slice('orders:'.length)
+    if (action === 'type') {
+      const hit = soldierAt(at ?? renderer.tileScreen(session, me, tile))
+      if (!hit) { report(ordersText('chooseType')); return }
       thief = null
-      const { x0, y0, x1, y1 } = band, z = renderer.camera.zoom
-      const inside = soldiersOnScreen().filter(({ at }) => at.x >= Math.min(x0, x1) && at.x <= Math.max(x0, x1) && at.y - 14 * z >= Math.min(y0, y1) && at.y - 14 * z <= Math.max(y0, y1)).map(s => s.id)
-      troops.band(inside, modifiers(event))
-      report(troops.selected().length ? `${troops.selected().length} soldiers marked. Right-click to move them; hold Ctrl to ignore enemies, Shift to add waypoints, Alt to patrol.` : 'No soldiers in that area.')
+      tool = null
+      troops.click(hit, { alt: true })
+      report(ordersText('marked', { count: troops.selected().length }))
+      return
     }
-    else if (pointer && !pointer.moved && ready_ && pointer.button === 2) {
+    if (action === 'sneak' || action === 'steal') {
+      if (!thief || !session.state.settlers.get(thief)?.thief) { cancelOrder(); return }
+      const error = send('thief', { thief, x: tile.x, y: tile.y, steal: action === 'steal' })
+      if (!error) tool = null
+      report(error ?? ordersText('thiefSent'))
+      return
+    }
+    command(tile, { ctrl: action === 'forced', alt: action === 'patrol', shift: action === 'waypoint' }, true)
+  }
+
+  function useGroup(n: number, store: boolean): void {
+    if (!session || !ready) return
+    if (tool?.startsWith('orders:')) { tool = null; corner = null }
+    if (!store) {
+      thief = null
+      selected = null
+      if (tool !== 'trade-point') { tool = null; suggestion = null }
+    }
+    const location = troops.key(n, { alt: store })
+    if (location) visit(location)
+    const count = troops.selected().length
+    report(ordersText(store ? 'stored' : location ? 'centered' : count ? 'recalled' : 'unused', { n, count }))
+  }
+
+  function wounded(): void {
+    troops.wounded()
+    const count = troops.selected().length
+    report(ordersText(count ? 'injured' : 'healthy', { count }))
+  }
+
+  const gestures = bindMapGestures(canvas, renderer.camera, lifetime.signal, {
+    guest: options.guest,
+    select: event => event.button === 0 && (boxing() || (!tool && event.pointerType === 'mouse')),
+    hover(event) { if (session && !preciseTool && event.pointerType !== 'touch') cursor = renderer.pick(session, event.clientX, event.clientY) ?? cursor },
+    release: handleRelease,
+  })
+  function handleRelease(event: PointerEvent, release: MapRelease, at: Point): void {
+    if (!ready || !assetsReady || !session) return
+    if (preciseTool) {
+      const tile = renderer.pick(session, event.clientX, event.clientY)
+      if (tile && 'button' in release && release.button === 0) {
+        cursor = tile
+        followTarget = true
+        emit()
+      }
+      return
+    }
+    if ('band' in release) {
+      selectArea(release.band, modifiers(event), event.pointerType !== 'mouse')
+    }
+    else if (tool?.startsWith('orders:') && (release.button === 0 || release.button === 2)) {
+      cursor = renderer.pick(session, event.clientX, event.clientY)
+      if (cursor) targetOrder(cursor, at)
+    }
+    else if (release.button === 2) {
       cursor = renderer.pick(session!, event.clientX, event.clientY)
       // A marked thief goes where he is sent; with ALT he pilfers there (manual: Moving and Using Thieves).
       if (cursor && thief !== null && session!.state.settlers.has(thief)) report(send('thief', { thief, x: cursor.x, y: cursor.y, steal: event.altKey }) ?? (event.altKey ? 'Your thief sets out to pilfer.' : 'Your thief is on his way.'))
       else if (cursor && (tool?.startsWith('siege-move:') || tool?.startsWith('siege-attack:') || tool?.startsWith('ship-move:') || tool?.startsWith('ship-disembark:'))) act()
       else if (cursor) command(cursor, modifiers(event))
     }
-    else if (pointer && !pointer.moved && ready_ && pointer.button === 0) {
+    else if (release.button === 0) {
       cursor = renderer.pick(session!, event.clientX, event.clientY)
-      const hit = tool ? null : soldierAt(local(event)), sneak = tool || hit !== null ? null : soldierAt(local(event), thievesOnScreen())
-      const vehicle = tool || hit !== null || sneak !== null ? null : vehicleAt(local(event))
+      const hit = tool ? null : soldierAt(at), sneak = tool || hit !== null ? null : soldierAt(at, thievesOnScreen())
+      const vehicle = tool || hit !== null || sneak !== null ? null : vehicleAt(at)
       thief = sneak
-      if (sneak !== null) { troops.clear(); report('Thief marked. Right-click to send him; hold Alt to have him pilfer there.') }
+      if (sneak !== null) { troops.clear(); report(event.pointerType === 'touch' ? ordersText('thief') : 'Thief marked. Right-click to send him; hold Alt to have him pilfer there.') }
       else if (hit !== null) {
         troops.click(hit, modifiers(event))
         const count = troops.selected().length
-        report(`${count} ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click where they should go.`)
+        report(event.pointerType === 'touch' ? ordersText('marked', { count }) : `${count} ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click where they should go.`)
       }
       else if (vehicle !== null) {
         troops.clear()
@@ -852,25 +1445,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       else {
         if (!tool && !event.shiftKey) troops.clear()
-        const placing = tool
-        act()
-        if (placing && !event.shiftKey && tool === placing && message.includes('placed')) { tool = null; emit() }
+        act(placeOnce(event))
       }
     }
-    pointer = null; band = null
-  })
-  on('pointercancel', () => { pointer = null; band = null })
-  on('contextmenu', event => event.preventDefault())
-  on('wheel', event => {
-    // A guest map sits inside a scrolling page, so only a deliberate Ctrl/Cmd wheel or pinch zooms it.
-    if (options.guest && !(event.ctrlKey || event.metaKey)) return
-    event.preventDefault()
-    const bounds = canvas.getBoundingClientRect(), x = event.clientX - bounds.left, y = event.clientY - bounds.top, old = renderer.camera.zoom
-    renderer.camera.zoom = Math.max(0.5, Math.min(3, old * Math.exp(-event.deltaY * 0.001)))
-    const ratio = renderer.camera.zoom / old
-    renderer.camera.x = x - (x - renderer.camera.x) * ratio; renderer.camera.y = y - (y - renderer.camera.y) * ratio
-  }, { passive: false })
-  on('keydown', event => {
+  }
+  canvas.addEventListener('keydown', event => {
     if (!session) return
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) event.preventDefault()
     const map = session.state.map
@@ -879,42 +1458,67 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (event.key === 'ArrowDown') cursor = { x: cursor.x, y: Math.min(map.height - 1, cursor.y + 1) }
     if (event.key === 'ArrowLeft') cursor = { x: Math.max(0, cursor.x - 1), y: cursor.y }
     if (event.key === 'ArrowRight') cursor = { x: Math.min(map.width - 1, cursor.x + 1), y: cursor.y }
-    if (event.key === 'Enter' && ready && assetsReady) act()
-    if (event.key === 'Tab' && troops.selected().length) {
-      event.preventDefault()
-      troops.wounded()
-      report(troops.selected().length ? `${troops.selected().length} wounded soldiers stay marked. Send them to a healer's hut.` : 'None of the marked soldiers is wounded.')
+    if (event.key.startsWith('Arrow')) followTarget = true
+    if (event.key === 'Enter' && ready && assetsReady && !event.repeat) {
+      if (preciseTool) confirmAim()
+      else act(placeOnce(event))
+    }
+    if (event.key === 'Tab' && !event.shiftKey && troops.selected().length) {
+      // Preserve the wounded filter shortcut, then let Tab leave the map.
+      const before = troops.selected().length
+      wounded()
+      if (troops.selected().length !== before) event.preventDefault()
     }
     const digit = /^Digit([1-9])$/.exec(event.code)
     if (digit && ready) {
       event.preventDefault()
-      if (!event.altKey) thief = null
-      const n = Number(digit[1]), center = troops.key(n, modifiers(event))
-      if (event.altKey) report(`Group ${n} holds ${troops.selected().length} soldiers. Press ${n} to mark them, twice to find them.`)
-      else if (center) renderer.home(center, map.elevation[center.y * map.width + center.x])
-      else report(troops.selected().length ? `Group ${n}: ${troops.selected().length} soldiers marked.` : `Group ${n} is empty. Mark soldiers and press Alt+${n}.`)
+      useGroup(Number(digit[1]), event.altKey)
     }
     if (event.key === ' ' && !link) speed = speed === 0 ? 1 : 0
-    if (event.key === 'Escape') { tool = null; selected = null; thief = null; troops.clear() }
-    if (event.key.toLowerCase() === 'h') center()
+    if (event.key === 'Escape' && tool) {
+      // A cancelled route point reopens the trade planner.
+      event.preventDefault()
+      event.stopPropagation()
+      cancelOrder()
+      return
+    }
+    if (event.key === 'Escape') { gestures.cancel(); tool = null; selected = null; thief = null; troops.clear() }
+    if (event.key.toLowerCase() === 'h') { cursor = castle(); center() }
     if (event.key.toLowerCase() === 's') void persist()
-    if (event.key === '+' || event.key === '=') renderer.camera.zoom = Math.max(0.5, Math.min(3, renderer.camera.zoom * 1.15))
-    if (event.key === '-' || event.key === '_') renderer.camera.zoom = Math.max(0.5, Math.min(3, renderer.camera.zoom / 1.15))
+    if (['+', '=', '-', '_'].includes(event.key) && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      gestures.zoom(['+', '='].includes(event.key) ? 1.15 : 1 / 1.15)
+    }
     emit()
-  })
-  const resize = new ResizeObserver(() => { renderer.resize() }); resize.observe(canvas)
+  }, { signal: lifetime.signal })
+  const resize = new ResizeObserver(() => { renderer.resize(); drawOverview() }); resize.observe(canvas)
   const clock = useAnimationFrame(delta => {
+    if (viewer) {
+      try { viewer.frame(delta, accessibility.reduceMotion || reduceMotion()) }
+      catch (error) {
+        const failed = viewerFailure
+        closeReplay()
+        failed?.(error)
+      }
+      return
+    }
+    if (sound && (sinceAmbience += delta) >= 750) refreshAmbience()
     if (speed > 0) elapsed += delta / 1000
     if (session && ready && assetsReady && speed > 0) {
       // Fixed simulation ticks make the economy independent of the display refresh rate.
       sinceUpdate += delta; sinceSave += delta
       accumulator = Math.min(accumulator + delta / 1000 * speed * rules.tickRate, rules.tickRate * 2)
       const ticks = Math.floor(accumulator)
-      if (link) { runMatch(ticks); accumulator = turns.length || running ? accumulator - ticks : 0 }
-      else if (ticks > 0) {
-        if (!computers.length) session.advance(ticks)
-        else for (let i = 0; i < ticks; i++) { for (const c of computers) stepAI(session, c.ai, c.sequence); session.advance(1) }
-        accumulator -= ticks
+      if (link) { runMatch(); accumulator = 0 }
+      else if (ticks > 0 && localGame) {
+        const game = localGame
+        accumulator -= advanceFrameTicks(ticks, () => {
+          game.advance(1)
+          if (pendingMarch) {
+            if (marchBlocked(game.session, me, pendingMarch)) message = 'Your soldiers cannot reach that spot. Try nearby open ground.'
+            pendingMarch = null
+          }
+        })
       }
       if (sinceUpdate >= 250) { sinceUpdate = 0; emit() }
       sinceMinimap += delta
@@ -922,101 +1526,465 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (sinceSave >= 30000) { sinceSave = 0; void persist() }
     }
     if (session) {
+      if (followTarget && cursor) {
+        followTarget = false
+        const shift = revealTarget(canvas, renderer.tileScreen(session, me, cursor))
+        renderer.camera.x += shift.x
+        renderer.camera.y += shift.y
+      }
+      const { x, y, zoom } = renderer.camera
+      if (overview && !speed && session.state.tick !== overviewTick) drawOverview()
+      else if (overview && (x !== lastX || y !== lastY || zoom !== lastZoom)) drawOverview(false)
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      renderer.draw(session, { player: me, cursor, tool, selected, time: elapsed, reduceMotion: reduceMotion(), placement, marked: new Set(troops.selected()), band })
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise: !!preciseTool || (!!jumpedTile && jumpedTile === cursor), selected, time: elapsed, reduceMotion: accessibility.reduceMotion || reduceMotion(), placement, marked: new Set(thief === null ? troops.selected() : [thief]), band: gestures.band() ?? cornerBand() })
     }
   })
   emit()
   return {
+    useGroup,
+    roster() {
+      if (!session || !ready) return []
+      return troopRoster(session, me, troops.selected())
+    },
+    selectTroops(choice: number | string) {
+      if (!session || !ready || viewer || tool === 'trade-point') return
+      gestures.cancel()
+      corner = null; tool = null; selected = null; thief = null; suggestion = null
+      if (typeof choice === 'number') troops.toggle(choice)
+      else troops.field(choice)
+      report(ordersText('marked', { count: troops.selected().length }))
+    },
+    locateTroop(id: number) {
+      if (!session || !ready || viewer) return false
+      const row = troopRoster(session, me, []).find(p => p.id === id)
+      if (!row) return false
+      visit({ x: row.x, y: row.y })
+      return true
+    },
+    wounded,
+    cancelOrder,
+    mapPlaces() {
+      if (!ready || !assetsReady || !session || !places || viewer) return null
+      const { width, height } = session.state.map
+      const rect = canvas.getBoundingClientRect()
+      const centerTile = renderer.pick(session, rect.left + rect.width / 2, rect.top + rect.height / 2)
+      const tile = (preciseTool ? cursor : suggestion) ?? centerTile ?? cursor ?? castle()
+      return { width, height, x: tile?.x ?? 0, y: tile?.y ?? 0, saved: [...places.list()] }
+    },
+    editPlace(tile: Point, name: string | null) {
+      if (!ready || !assetsReady || !session || !places || viewer) return null
+      if (!(name === null ? places.remove(tile) : places.set(tile, name))) return null
+      drawOverview(false)
+      if (localGame) void persist()
+      return [...places.list()]
+    },
+    previewTile({ x, y }: Point) {
+      if (!session || !ready || !assetsReady || viewer || !inside(session.state.map, x, y)) return
+      gestures.cancel()
+      if (tool && !boxing() && tool !== 'orders:type') preciseTool = tool
+      followTarget = true
+      jumpedTile = { x, y }
+      visit(jumpedTile)
+    },
+    fineAim() {
+      if (!session || !ready || !assetsReady || !tool || boxing() || tool === 'orders:type' || viewer) return
+      cursor = suggestion ?? cursor ?? castle()
+      if (!cursor) return
+      gestures.cancel()
+      preciseTool = tool
+      followTarget = true
+      report(t('aim.hint', accessibility.locale))
+      canvas.focus({ preventScroll: true })
+    },
+    adjustAim(direction: number) {
+      if (!session || !preciseTool || preciseTool !== tool || !cursor) return
+      const next = adjustTarget(session.state.map, cursor, direction)
+      if (!next) return
+      cursor = next
+      followTarget = true
+      emit()
+    },
+    confirmAim,
+    clearMarks() {
+      troops.clear()
+      thief = null
+      corner = null
+      tool = null
+      report(ordersText('cleared'))
+    },
     choose(kind: string | null) {
       if (!ready || !session) return
+      gestures.cancel()
+      corner = null
+      preciseTool = null
       tool = kind
+      suggestion = null
       if (kind && session.context.building.has(kind)) {
         // Prefer known resources, retaining legal ground as a fallback.
-        const c = castle(), found = c ? findBuildingSite(session, me, kind, c) : null
-        if (found) cursor = found
+        const c = castle(), found = c ? suggestedSite(session, me, kind, c) : null
+        if (found) {
+          cursor = suggestion = found
+          if (isTraining(session)) followTarget = true
+        }
         const work = session.context.building.get(kind)!.workflow
         const harvest = work.kind === 'harvest', mine = work.kind === 'extract' && !!work.food
         const warning = found && mine && !surveyedMineForecast(session.view(me), session.rules, kind)(found)
-          ? 'This site has no known matching deposit in reach. Send a geologist to survey or choose another site.'
+          ? t('play.noOre', accessibility.locale)
           : found && harvest && !observe(session, me).harvestable(kind, found.x, found.y)
-            ? 'This site has no known reachable resources in its working area. Explore or choose another site.'
-            : 'Choose open ground inside your border.'
-        report(found ? `${describe(kind, session.rules)} ${warning}` : `No valid site for ${session.rules.buildings.find(b => b.id === kind)!.name} inside your territory. Clear ground or claim more land.`)
+            ? t('play.noResources', accessibility.locale)
+            : t('play.clear', accessibility.locale)
+        const entry = catalogOf(session, me, accessibility.locale).find(item => item.id === kind)
+        if (!found && mine && (goldTarget(session, me) || landBattle(session))) report(t('map.ore', accessibility.locale))
+        else {
+          const name = accessibility.locale === 'en' ? entry?.name ?? kind : t('building.' + kind, accessibility.locale)
+          const summary = entry?.description ?? name
+          report(found ? `${summary} ${warning}` : t('play.noRoom', accessibility.locale, { name }))
+        }
       }
-      else if (kind === 'march') report('Click open ground to send your soldiers there, or an enemy tower or castle to attack it.')
-      else if (kind?.startsWith('spell:')) report('Click where the intervention should fall. A priest walks within reach first, except for the Magic Eye.')
+      else if (kind === 'geologist') {
+        const survey = isTraining(session) ? trainingProgress(session, session.view(me), accessibility.locale)?.survey : null
+        const mountain = survey ? { x: survey.x, y: survey.y } : suggestedSurvey(session, me)
+        if (mountain) {
+          cursor = suggestion = mountain
+          if (survey) followTarget = true
+        }
+        report(mountain ? t('map.survey', accessibility.locale) : t('map.explore', accessibility.locale))
+      }
+      else if (kind?.startsWith('plot:')) {
+        const [, id, building] = kind.split(':')
+        const person = session.state.settlers.get(Number(id))
+        if (!person || person.owner !== me || person.profession !== 'pioneer' || person.aboard || !building) { tool = null; return }
+        suggestion = suggestedPlot(session, me, person.id, building)
+        visit(suggestion ?? { x: person.x, y: person.y })
+        report(t(suggestion ? 'plot.aim' : 'plot.manual', accessibility.locale))
+      }
+      else if (kind?.startsWith('survey:')) {
+        const person = surveyTeam(session, me).find(p => p.id === Number(kind.slice(7)) && !p.job)
+        if (!person) { tool = null; report(t('geo.unavailable', accessibility.locale)); return }
+        suggestion = suggestedSurvey(session, me, person.id)
+        visit(suggestion ?? { x: person.x, y: person.y })
+        report(mapInstruction())
+      }
+      else if (kind?.startsWith('claim:')) {
+        const person = session.state.settlers.get(Number(kind.slice(6)))
+        if (!person || person.owner !== me || person.profession !== 'pioneer' || person.aboard) { tool = null; return }
+        visit({ x: person.x, y: person.y })
+        report(mapInstruction())
+      }
+      else if (kind?.startsWith('ship-')) {
+        const ship = session.state.ships?.find(s => s.owner === me && s.id === Number(kind.split(':')[1]))
+        if (!ship) { tool = null; return }
+        visit({ x: ship.x, y: ship.y })
+        report(t(kind.startsWith('ship-move:') ? 'crew.sail' : 'crew.land', accessibility.locale))
+      }
+      else if (kind?.startsWith('siege-')) {
+        const attack = kind.startsWith('siege-attack:')
+        const at = siegeFocus(session.view(me), session.rules, Number(kind.split(':')[1]), attack)
+        if (!at) { tool = null; report(t(attack ? 'siege.noTarget' : 'siege.lost', accessibility.locale)); return }
+        visit(at)
+        report(mapInstruction())
+      }
+      else if (kind?.startsWith('orders:')) report(orderHint())
+      else if (kind === 'march' || kind === 'mobilize') report('Click open ground to send your soldiers there, or an enemy tower or castle to attack it.')
+      else if (kind?.startsWith('spell:')) {
+        const priest = session.view(me).settlers.find(p => p.owner === me && p.id === Number(kind.split(':')[2]) && p.profession === session!.rules.religion?.priest)
+        if (!priest || priest.cast || priest.inside || priest.aboard) { tool = null; report(t('faith.unavailable', accessibility.locale)); return }
+        visit({ x: priest.x, y: priest.y })
+        report(mapInstruction())
+      }
       else if (kind?.startsWith('trade-target:')) report(`Click where the marketplace's donkeys should carry the ${kind.split(':')[2] ?? 'plank'}.`)
       else if (kind?.startsWith('sea-landing:')) report('Click open land of your own beside the water. A free cargo ship carries the goods there from this landing dock.')
-      else if (kind) report(`Choose where the ${kind} should go.`)
-      else report('Select a building to inspect it.')
+      else if (kind === 'pioneer') report(t('map.where', accessibility.locale))
+      else if (kind) report(mapInstruction())
+      else report(t('map.select', accessibility.locale))
       canvas.focus()
+    },
+    cancelCast(priest: number) {
+      tool = null
+      report(send('cancel-cast', { priest }) ?? t('faith.stopped', accessibility.locale))
+    },
+    confirmCast() {
+      if (tool?.startsWith('spell:') && cursor) act()
+    },
+    confirmSiege() {
+      if (tool?.startsWith('siege-attack:') && cursor) act()
+    },
+    placeSuggested() {
+      const survey = tool === 'geologist' || tool?.startsWith('survey:')
+      if (!ready || !assetsReady || !session || !suggestion || !tool || (!survey && !session.context.building.has(tool))) return
+      // Workers can cross a footprint between selecting a tool and tapping the
+      // automatic build button. Manual clicks and Enter still use the exact tile.
+      if (!survey && session.placement(me, tool, suggestion.x, suggestion.y)) {
+        const home = castle()
+        const current = home && suggestedSite(session, me, tool, home)
+        if (!current) {
+          report('The suggested site is occupied. Try again when it clears or choose another site.')
+          return
+        }
+        suggestion = current
+      }
+      cursor = suggestion
+      act(true)
+      canvas.focus()
+    },
+    previewAlert() {
+      if (sound) audioScheduler.previewAlert()
     },
     async toggleSound() {
-      if (!platform || !ready || soundPending || disposed) return
+      if (!ready || soundPending || disposed) return
+      if (sound) {
+        sound = false
+        audioScheduler.setMuted(true)
+        emit()
+        return
+      }
       soundPending = true
+      audioFailed = false
+      emit()
       try {
-        if (sound) {
-          await platform.call('Audio', 'stopAll', [], lifetime.signal)
-          audioScheduler.setMuted(true)
-          sound = false
-        }
-        else {
-          await platform.call('Audio', 'play', ['ambient', '/assets/settlers-original/birds.wav', { loop: true, volume: 0.12 }], lifetime.signal)
-          audioScheduler.setMuted(false)
-          const civ = (session?.state.players[me - 1]?.civilization ?? 'roman') as 'roman' | 'egyptian' | 'asian' | 'amazon'
-          audioScheduler.startMusic(civ, session?.state.tick ?? 0)
-          audioScheduler.startAmbience('meadow', session?.state.tick ?? 0)
-          sound = true
-        }
+        await audio.prepare()
+        if (disposed) return
+        audioScheduler.resetSession(session?.state.events ?? [])
+        applySoundSettings()
+        audioScheduler.setMuted(false)
+        sound = true
+        startLoops()
+      }
+      catch {
+        audioScheduler.setMuted(true)
+        sound = false
+        audioFailed = true
+      }
+      finally {
+        soundPending = false
         if (!disposed) emit()
       }
-      catch { if (!disposed) report('Your browser could not enable audio. You can continue playing.') }
-      finally { soundPending = false }
     },
-    speed(value: number) { if (link) { report('An online match runs at one speed for both players.'); return } speed = value; emit() },
+    speed(value: number) { if (link) { report('An online match runs at one speed for everyone.'); return } speed = value; emit() },
     /** Switches the overview's territory, settler or building display (manual: The Overview Map). */
     overview(change: Partial<MinimapOptions>) { minimap = { ...minimap, ...change }; drawOverview(); emit() },
-    /** Centres the playing area on a tile, as clicking an alert does. */
     /** Says something to the player in the dispatch line, for work the page does around the game. */
     notify(text: string) { report(text) },
-    goto(x: number, y: number) { if (!session) return; const { map } = session.state; renderer.home({ x, y }, map.elevation[y * map.width + x]); cursor = { x, y }; drawOverview() },
-    home: center,
-    save: persist, load,
-    workArea() {
-      if (!ready || !session || !selected) return
-      const building = session.state.buildings.get(selected), area = inspect(session, selected, me)?.workArea
-      if (!building || !area) return
-      tool = `work-area:${building.id}`; cursor = { x: area.x, y: area.y }; thief = null; troops.clear()
-      report('Choose the working area on the map, or use arrow keys and Enter. Escape cancels.')
+    tradeRecipient(point: Point) { return session ? markedRecipient(session, me, point) : undefined },
+    tradeStock(id: number) { return session ? loadingStock(session, me, id) : {} },
+    pickTradePoint(waypoint: boolean, callback: (point: Point | null) => void) {
+      if (!ready || !session || viewer) return
+      tradePick = callback
+      tool = 'trade-point'; suggestion = null; thief = null; troops.clear()
+      report(waypoint ? 'Choose a waypoint. Escape returns to the planner.' : 'Choose a delivery tile. Escape returns to the planner.')
       canvas.focus()
     },
-    async restart(landscape: Landscape = 'generated', requestedSeed?: number) {
-      if (!ready) return
-      if (link) { report('An online match cannot be restarted from here. Leave it to start another.'); return }
-      try {
-        const seed = requestedSeed === undefined ? 1 + Math.floor(Math.random() * 1_000_000) : validateMapSeed(requestedSeed)
-        const next = landscape === 'tutorial'
-          ? await tutorialSession(seed)
-          : landscape === 'rival'
-            ? rivalSession(seed)
-            : newSession(seed, landscape === 'amazons' ? 'amazon' : landscape === 'egyptians' ? 'egyptian' : landscape === 'asians' ? 'asian' : 'roman')
-        if (disposed) return
-        adopt(next); speed = 1
-        report(landscape === 'amazons' ? 'The Amazons settle a generated island. Their buildings use the original Amazon artwork; every timing is still an engineering placeholder.' : landscape === 'egyptians' ? 'Egypt settles a generated landscape with Horus interventions, breweries, gem mines and ballistas.' : landscape === 'asians' ? 'Asia settles a generated landscape with Ch\'ih-Yu interventions, swamp rice, gunpowder and cannons.' : landscape === 'tutorial' ? 'The original tutorial map. Your Roman settlers and their tower are ready.' : landscape === 'rival' ? 'A computer settlement grows to the east, building and fighting by the same rules. It scouts, raises an army and attacks the towers it finds. You only see it where your settlers can.' : 'A new landscape. Your settlers have arrived.')
-        void persist()
-      }
-      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not open that map.') }
+    startShipment(plan: Shipment): string | null {
+      if (!session || !ready) return 'The settlement is not ready.'
+      const command = shipmentOrder(tradeNetwork(session, me), plan)
+      if ('error' in command) return command.error
+      const error = send(command.type, command.fields)
+      if (!error) report(link ? 'Route requested.' : 'Trade route started.')
+      return error
     },
-    toggle() { if (!session || !selected) return; const b = session.state.buildings.get(selected); if (!b) return; report(send('suspend', { building: b.id, suspended: !b.suspended }) ?? (b.suspended ? 'Work paused.' : 'Work resumed.')) },
+    recoverCargo(ship: number, recoverAt: number): string | null {
+      const error = send('recall-cargo', { ship, recoverAt })
+      if (!error) report(link ? 'Unload requested.' : 'The ship will unload at the selected dock.')
+      return error
+    },
+    manageShipment(origin: number, ship: number, change: 'stop' | 'pause' | 'resume'): string | null {
+      if (!session || !ready) return 'The settlement is not ready.'
+      const error = ship ? send('recall-cargo', { ship, fromHarbor: origin })
+        : send('trade-route', { building: origin, ...(change === 'stop' ? { cancel: true } : { paused: change === 'pause' }) })
+      if (!error) report(link ? 'Route change requested.' : ship ? 'Cargo orders stopped. Any load will return to the dock.' : change === 'stop' ? 'Route ended.' : change === 'pause' ? 'Route paused.' : 'Route resumed.')
+      return error
+    },
+    goto(x: number, y: number) { visit({ x, y }) },
+    visitStock(good: string, place: StockPlace) {
+      if (!session || !ready || !assetsReady || viewer) return false
+      const found = nextStockLocation(session, me, good, place, lastStock)
+      if (!found) { report(t('stock.unseen', accessibility.locale)); return false }
+      lastStock = found.cursor
+      tool = null; suggestion = null; selected = null; thief = null
+      const { x, y, number, count } = found
+      message = t('stock.found', accessibility.locale, { place: t('stock.' + place, accessibility.locale), x, y, number, count })
+      visit({ x, y })
+      return true
+    },
+    visitEnemyFort() {
+      if (!session || !ready || !assetsReady || viewer) return
+      const forts = visibleEnemyForts(session, me)
+      if (!forts.length) { lastEnemyFort = null; emit(); return }
+      const index = forts.findIndex(f => f.id === lastEnemyFort)
+      const { id, x, y } = forts[(index + 1) % forts.length]!
+      lastEnemyFort = id
+      if (tool !== 'march' && tool !== 'mobilize') tool = null
+      suggestion = null; selected = null; thief = null
+      message = t('army.found', accessibility.locale, { x, y })
+      visit({ x, y })
+      canvas.focus()
+    },
+    visitInvader() {
+      if (!session || !ready || !assetsReady || viewer) return
+      const targets = visibleInvaders(session.view(me))
+      if (!targets.length) { lastInvader = null; emit(); return }
+      const index = targets.findIndex(unit => unit.id === lastInvader)
+      const { id, x, y } = targets[(index + 1) % targets.length]!
+      lastInvader = id
+      // Cancel pending placement without disbanding the player's marked troops.
+      tool = null; suggestion = null; selected = null; thief = null
+      visit({ x, y })
+      canvas.focus()
+    },
+    visitEvent(key: string) {
+      if (!session || !ready || !assetsReady || viewer) return false
+      // Online play continues under the dialog. Resolve against the current view
+      // so a destroyed, hidden or captured target cannot be inspected.
+      const event = settlementHistory(session.view(me), session.rules.tickRate).find(entry => entry.key === key)
+      if (!event?.at) return false
+      selected = event.building
+      tool = null; suggestion = null; thief = null; troops.clear()
+      message = event.text
+      visit(event.at)
+      return true
+    },
+    home() { cursor = castle(); center(); emit() },
+    save: persist, load,
+    isRecording: () => !!localGame?.isRecording(),
+    hasReplay: () => !!lastRecording || !!localGame?.isRecording(),
+    startRecording() {
+      requireLocalLaunch()
+      if (!localGame || options.guest) throw new Error('Start a single-player settlement to record a replay.')
+      localGame.startRecording()
+      lastRecording = null
+      report('Recording this settlement. Open Saved games to watch, stop or download the replay.')
+    },
+    stopRecording() {
+      if (!localGame?.isRecording()) return
+      lastRecording = localGame.stopRecording()
+      report('Recording stopped. Download the replay before leaving Play.')
+    },
+    recording() {
+      const recording = localGame?.recording() ?? lastRecording
+      if (!recording) throw new Error('Record a game first.')
+      return recording
+    },
+    watchReplay(surface: HTMLCanvasElement, recording: Replay, status: (value: PlaybackStatus) => void, failed: (error: unknown) => void) {
+      requireLocalLaunch()
+      if (!atlasForReplay || options.guest) throw new Error('The replay map is unavailable.')
+      viewer = mountReplay(surface, atlasForReplay, recording, status)
+      viewerFailure = failed
+      return viewer
+    },
+    closeReplay,
+    saveCopy(name: string, progress: CampaignProgress) {
+      requireLocalLaunch()
+      if (options.guest || !localGame || !session) throw new Error('Open a single-player settlement to save a copy.')
+      const seed = generatedSeed(session)
+      const time = clockTime(Math.floor(session.state.tick / session.rules.tickRate))
+      const detail = [localGame.briefing?.mapName.slice(0, 64) ?? mapName(session), session.state.players[0]!.civilization, seed !== null ? `Seed ${seed}` : '', time].filter(Boolean).join(' · ')
+      return createSaveCopy(name, detail, localGame.save(), progress)
+    },
+    restoreCopy(copy: SaveCopy, current: CampaignProgress) {
+      requireLocalLaunch()
+      if (options.guest) throw new Error('Open a single-player settlement to load a copy.')
+      const { game, progress } = openSaveCopy(copy, current)
+      adopt(game)
+      speed = 0
+      const slot = sessionCampaignSlot(game.session)
+      if (slot) progress.recordOutcome(slot, game.session.view(me).mission!.outcome)
+      report(t('play.opened', accessibility.locale))
+      void persist()
+      return progress
+    },
+    trainingWorkArea() {
+      if (!ready || !session || link || !isTraining(session)) return
+      const point = trainingProgress(session, session.view(me), accessibility.locale)?.work
+      if (point) report(send('work-area', point) ?? t('map.moved', accessibility.locale))
+    },
+    workArea(target?: 'shaft' | 'survey') {
+      if (!ready || !session || !selected) return
+      const building = session.state.buildings.get(selected)
+      if (!building || building.owner !== me) return
+      const workflow = session.rules.buildings.find(rule => rule.id === building.type)?.workflow
+      if (!workflow || !hasWorkingArea(session.rules, workflow)) return
+      if (target) {
+        const point = target === 'shaft' ? building : workplaces(session, me, selected).detail?.meal?.survey
+        if (!point) return
+        const error = send('work-area', { building: building.id, x: point.x, y: point.y })
+        if (!error) tool = null
+        report(error ?? t('map.moved', accessibility.locale))
+        return
+      }
+      const area = building.workArea
+      suggestion = null
+      tool = `work-area:${building.id}`; cursor = { x: area.x, y: area.y }; thief = null; troops.clear()
+      report(t('map.working', accessibility.locale))
+      canvas.focus()
+    },
+    async restartOpening(signal: AbortSignal) {
+      requireLocalLaunch()
+      const current = localGame
+      if (!current || options.guest) throw new Error('No local game to restart.')
+      const next = await restartLocalGame(current, signal)
+      try {
+        signal.throwIfAborted()
+        requireLocalLaunch()
+        if (current !== localGame) throw new Error('The settlement has changed.')
+      }
+      catch (error) { next.session.dispose(); throw error }
+      startLocal(next, 0)
+      report(t('restart.paused', accessibility.locale))
+      void persist()
+    },
+    async restart(landscape: Landscape = 'generated', requestedSeed?: number, signal?: AbortSignal) {
+      requireLocalLaunch()
+      const seed = requestedSeed === undefined ? 1 + Math.floor(Math.random() * 1_000_000) : validateMapSeed(requestedSeed)
+      const next = landscape === 'tutorial'
+        ? await tutorialSession(seed)
+        : landscape === 'rival'
+          ? rivalSession(seed)
+          : newSession(seed, landscape === 'amazons' ? 'amazon' : landscape === 'egyptians' ? 'egyptian' : landscape === 'asians' ? 'asian' : 'roman')
+      if (disposed || signal?.aborted) { next.dispose(); return }
+      startLocal(next)
+      report(landscape === 'amazons' ? 'The Amazons settle a generated island. Their buildings use the original Amazon artwork; every timing is still an engineering placeholder.' : landscape === 'egyptians' ? 'Egypt settles a generated landscape with Horus interventions, breweries, gem mines and ballistas.' : landscape === 'asians' ? 'Asia settles a generated landscape with Ch\'ih-Yu interventions, swamp rice, gunpowder and cannons.' : landscape === 'tutorial' ? 'The original tutorial map. Your Roman settlers and their tower are ready.' : landscape === 'rival' ? 'A computer settlement grows to the east, building and fighting by the same rules. It scouts, raises an army and attacks the towers it finds. You only see it where your settlers can.' : 'A new landscape. Your settlers have arrived.')
+      void persist()
+    },
+    visitSoldier(id: number) {
+      if (!session || !ready || !assetsReady || viewer) return false
+      const s = session.state.settlers.get(id)
+      if (!s?.soldier || s.owner !== me || s.aboard || s.inside) return false
+      selected = null; tool = null; suggestion = null; thief = null
+      troops.band([id])
+      visit({ x: s.x, y: s.y })
+      return true
+    },
+    visitBuilding(id: number) {
+      if (!session || !ready || !assetsReady || viewer) return false
+      const b = session.state.buildings.get(id)
+      if (!b || b.owner !== me) return false
+      selected = id
+      tool = null; suggestion = null; thief = null; troops.clear()
+      visit({ x: b.x, y: b.y })
+      return true
+    },
+    prioritizeSite() {
+      const b = selected && session?.state.buildings.get(selected)
+      if (!b || b.owner !== me || b.phase === 'active') return
+      report(send('prioritize-site', { building: b.id }) ?? (link ? 'Site priority requested.' : 'This site is first for new assignments.'))
+    },
+    toggle() {
+      const b = selected && session?.state.buildings.get(selected)
+      if (!b || b.owner !== me) return
+      const suspended = !b.suspended
+      const storage = session?.rules.storageOrders && b.phase === 'active' && session.context.building.get(b.type)?.storage
+      const feedback = storage ? t(link ? 'storage.sent' : suspended ? 'storage.paused' : 'storage.accepting', accessibility.locale)
+        : link ? 'Work change requested.' : suspended ? 'Work paused.' : 'Work resumed.'
+      report(send('suspend', { building: b.id, suspended }) ?? feedback)
+    },
     demolition() {
       if (!ready || disposed || selected === null) return null
-      const target = prepareDemolition(() => disposed ? null : session, me, selected, id => send('demolish', { building: id }))
+      const target = prepareDemolition(() => disposed ? null : session, me, selected, id => send('demolish', { building: id }), link ? 'live-seat' : 'local', accessibility.locale)
       if (!target) return null
-      return { name: target.name, confirm() {
+      return { name: target.name, lastFort: target.lastFort, confirm() {
         const error = target.confirm()
         if (!error) selected = null
-        report(error ?? 'Building torn down. Half of its materials lie on the ground.')
+        report(error ?? t(link ? 'demolition.sent' : 'demolition.done', accessibility.locale))
         if (!error) void persist()
       } }
     },
@@ -1024,7 +1992,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!session) return
       const stored = session.state.players[me - 1]!.settings.stored
       const next = stored.includes(good) ? stored.filter(g => g !== good) : [...stored, good]
-      report(send('settings', { settings: { stored: next } }) ?? (next.includes(good) ? `Carriers will take ${good} to storage areas.` : `${good} will stay at the doorsteps.`))
+      const locale = accessibility.locale
+      const name = locale === 'en' ? good : t('good.' + good, locale)
+      // A local order advances one tick and may reserve the final space itself.
+      const stores = !link && next.includes(good) ? storageAreas(session, me) : null
+      const error = send('settings', { settings: { stored: next } })
+      if (error || link) return report(error ?? t('storage.sent', locale))
+      if (!next.includes(good)) return report(t('storage.stopped', locale, { good: name }))
+      const warning = stores && storageWarning(storageFor(stores, good))
+      report(warning ? t('storage.waiting', locale, { good: name, reason: t(warning, locale) }) : t('play.deposit', locale, { good: name }))
     },
     recruit(profession: string) {
       if (!session) return
@@ -1033,6 +2009,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     cancelRecruit(profession: string) {
       if (!session) return
       report(send('cancel-recruit', { profession, count: 1 }) ?? `One waiting ${profession} order cancelled.`)
+    },
+    prepareArmy() {
+      if (!session || link) return
+      const settings = openingSettings(session, session.view(me))
+      if (settings) report(send('settings', { settings }) ?? 'Army priorities set. Adjust the worker limits, food shares or recruitment at any time.')
     },
     recruitAutomatic() {
       if (!session) return
@@ -1043,20 +2024,62 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!session) return
       report(send('promote', { profession }) ?? `New ${profession} soldiers will join a rank higher. Soldiers already serving keep their rank.`)
     },
-    dismiss(profession: string) {
+    recallGeologist(settler: number, job: number) {
+      const error = send('geologist', job ? { action: 'cancel', settler, job } : { action: 'recall', settler })
+      if (!error && (tool === 'geologist' || tool === 'survey:' + settler)) { tool = null; suggestion = null }
+      report(error ?? t(job ? 'geo.cancelled' : 'geo.recalled', accessibility.locale, { id: settler }))
+    },
+    dismiss(profession: string, settler?: number) {
       if (!session) return
-      report(send('dismiss', { profession, count: 1 }) ?? `An idle ${profession} went back to carrying.`)
+      const message = profession === 'thief' ? t('thief.dismissed', accessibility.locale) : t('labor.dismissed', accessibility.locale)
+      report(send('dismiss', { profession, count: 1, ...(settler ? { settler } : {}) }) ?? message)
     },
     thieves() {
       if (!session) return
-      report(send('thieves', { count: 1 }) ?? 'A carrier became a thief. Click him, then right-click with Alt where he should pilfer.')
+      const before = new Set(session.view(me).settlers.filter(p => p.thief).map(p => p.id))
+      const error = send('thieves', { count: 1 })
+      if (error) { report(error); return }
+      const recruit = session.view(me).settlers.find(p => p.owner === me && p.thief && !before.has(p.id))
+      if (recruit) {
+        thief = recruit.id
+        troops.clear()
+        tool = null
+        corner = null
+      }
+      report(t(recruit ? 'thief.recruited' : 'thief.requested', accessibility.locale))
     },
-    /** Adds one urgent order for a tool or weapon; smiths make urgent orders first, top to bottom (manual). */
-    urgent(key: string) { if (!session) return; report(send('urgent-tool', { tool: key }) ?? `The next ${key} will be made first.`) },
+    markThief(id: number) {
+      const p = session?.state.settlers.get(id)
+      if (!p?.thief || p.owner !== me || p.aboard || p.inside) return false
+      gestures.cancel()
+      troops.clear()
+      thief = id
+      tool = null
+      corner = null
+      selected = null
+      visit({ x: p.x, y: p.y })
+      report(ordersText('thief'))
+      return true
+    },
+    recallThief(id: number) {
+      if (!session) return
+      const error = send('recall-thief', { thief: id })
+      if (!error && id === thief && (tool === 'orders:sneak' || tool === 'orders:steal')) tool = null
+      report(error ?? t('thief.recalled', accessibility.locale))
+    },
+    urgent(key: string, count = 1) {
+      if (!session) return
+      const fields = session.rules.craftRotation ? { tool: key, count } : { tool: key }
+      report(send('urgent-tool', fields) ?? t('forge.sent', accessibility.locale, { good: t('good.' + key, accessibility.locale), count: fields.count ?? 1 }))
+    },
+    changeCraft(index: number, action: 'first' | 'cancel', expected: string[]) {
+      if (!session) return
+      report(send('change-craft', { index, action, expected }) ?? t(action === 'first' ? 'forge.moved' : 'forge.cancelled', accessibility.locale))
+    },
     weight(key: string, delta: number) {
       if (!session) return
       const value = Math.max(0, Math.min(10, (session.state.players[me - 1]!.settings.toolWeights[key] ?? 1) + delta))
-      report(send('settings', { settings: { toolWeights: { [key]: value } } }) ?? `${key} priority set to ${value}.`)
+      report(send('settings', { settings: { toolWeights: { [key]: value } } }) ?? t('forge.weightSet', accessibility.locale, { good: t('good.' + key, accessibility.locale), value }))
     },
     /** Moves a good in the transport chain: up or down one place, or to the top or bottom (manual: Transportation Priorities). */
     priority(key: string, move: 'up' | 'down' | 'top' | 'bottom') {
@@ -1071,34 +2094,98 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     distribute(good: string, type: string, delta: number) {
       if (!session) return
       const value = Math.max(0, Math.min(10, (session.state.players[me - 1]!.settings.distribution?.[good]?.[type] ?? 1) + delta))
-      report(send('settings', { settings: { distribution: { [good]: { [type]: value } } } }) ?? (value ? `The ${(session?.rules ?? rules).buildings.find(b => b.id === type)?.name ?? type} now gets share ${value} of the ${good}.` : `No ${good} goes to the ${rules.buildings.find(b => b.id === type)?.name ?? type} now.`))
+      const locale = accessibility.locale
+      report(send('settings', { settings: { distribution: { [good]: { [type]: value } } } }) ?? t('shares.changed', locale, { good: t('good.' + good, locale), type: t('building.' + type, locale), value }))
     },
     limit(kind: 'builders' | 'diggers', delta: number) {
       if (!session) return
       const settings = session.state.players[me - 1]!.settings, key = kind === 'builders' ? 'builderLimit' : 'diggerLimit'
       const value = Math.max(0, Math.min(1000, settings[key] + delta))
-      report(send('settings', { settings: { [key]: value } }) ?? `At most ${value} ${kind}.`)
+      report(send('settings', { settings: { [key]: value } }) ?? t('labor.' + kind, accessibility.locale, { n: value }))
+    },
+    lowerReserve(value: number) {
+      if (!session) return
+      if (workforcePanel(session, me)?.releaseRatio !== value) {
+        report(t('labor.retry', accessibility.locale))
+        return
+      }
+      report(send('settings', { settings: { carrierRatio: value } }) ?? t('play.ratio', accessibility.locale, { n: value }))
     },
     carrierRatio(delta: number) {
       if (!session) return
       const value = Math.max(0, Math.min(100, session.state.players[me - 1]!.settings.carrierRatio + delta))
-      report(send('settings', { settings: { carrierRatio: value } }) ?? `At least ${value}% of settlers stay carriers.`)
+      report(send('settings', { settings: { carrierRatio: value } }) ?? t('play.ratio', accessibility.locale, { n: value }))
     },
     /** Siege, naval, trade, diplomacy, skirmish, campaign, scenario, and accessibility controls. */
-    buildSiege(building: number) { if (!session) return; report(send('build-siege', { building }) ?? 'Siege engine construction ordered.') },
-    resupplySiege(siege: number) { if (!session) return; report(send('resupply-siege', { siege }) ?? 'Siege resupply ordered.') },
+    buildSiege(building: number) { if (!session) return; report(send('build-siege', { building }) ?? t('siege.ordered', accessibility.locale)) },
+    cancelSiege(building: number) { if (session) report(send('cancel-siege', { building }) ?? t('siege.cancelled', accessibility.locale)) },
+    haltSiege(siege: number) { if (session) report(send('halt-siege', { siege: [siege] }) ?? t('siege.halted', accessibility.locale)) },
+    resupplySiege(siege: number) { if (!session) return; report(send('resupply-siege', { siege }) ?? t('siege.loading', accessibility.locale)) },
     attackSiege(siege: number, building: number) { if (!session) return; report(send('attack-siege', { siege: [siege], building }) ?? 'Siege bombardment ordered.') },
-    zoom(factor: number) { renderer.camera.zoom = Math.max(0.5, Math.min(3, renderer.camera.zoom * factor)) },
+    zoom: gestures.zoom,
     buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? `${kind === 'ferry' ? 'Ferry' : 'Cargo ship'} construction ordered.`) },
     moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? `Vessel sailing to (${x}, ${y}).`) },
     embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? 'Embarkation ordered.') },
+    carrierOrder(ship: number, cancel = false) {
+      report(send(cancel ? 'cancel-boarding' : 'call-carrier', { ship }) ?? t(cancel ? 'crew.cancelled' : 'crew.called', accessibility.locale))
+    },
+    gatherPioneer(ship: number) {
+      if (!session) return
+      const order = pioneerMuster(session, me, ship)
+      report(order ? send('specialists', order) ?? t('crew.gathering', accessibility.locale) : t('crew.noShore', accessibility.locale))
+    },
+    boardPioneers(ship: number) {
+      if (!session) return
+      const ferry = session.state.ships?.find(s => s.id === ship && s.owner === me && s.kind === 'ferry')
+      if (!ferry) return
+      const settlers = embarkCandidates(session, me, ferry, [], true)
+      report(send('embark-ship', { ship, settlers }) ?? t('crew.boarding', accessibility.locale))
+    },
+    landNearby(ship: number) {
+      report(send('disembark-ship', { ship }) ?? t('crew.landed', accessibility.locale))
+    },
+    claimSuggested() {
+      if (!tool?.startsWith('plot:') || !suggestion) return
+      cursor = suggestion
+      act()
+    },
+    cancelClaim(settler: number) {
+      report(send('cancel-claim', { settler }) ?? t('plot.cancelled', accessibility.locale))
+    },
+    resumeClaim(settler: number) {
+      const p = session?.state.settlers.get(settler)
+      if (!p?.plot || p.owner !== me) return
+      report(send('claim-site', { settler, ...p.plot }) ?? t('plot.sent', accessibility.locale))
+    },
+    buildPlot(settler: number) {
+      const p = session?.state.settlers.get(settler)
+      if (!p?.plot || p.owner !== me) return
+      tool = p.plot.building
+      suggestion = null
+      visit({ x: p.plot.x, y: p.plot.y })
+      act(true)
+      canvas.focus()
+    },
+    claimHere(settler: number) {
+      const p = session?.state.settlers.get(settler)
+      if (!p || p.owner !== me) return
+      report(send('specialists', { profession: 'pioneer', count: 1, settler, x: p.x, y: p.y }) ?? t('crew.sent', accessibility.locale))
+    },
+    rallySoldiers(shipId: number) {
+      if (!session) return
+      const move = ferryRallyOrder(session, me, shipId, troops.selected())
+      if ('error' in move) { report(move.error); return }
+      const count = move.soldiers.length
+      report(send('move-soldiers', move) ?? `${count} ${count === 1 ? 'soldier is' : 'soldiers are'} gathering by ferry #${shipId}. Choose Embark when they reach the shore.`)
+    },
     embarkNearby(shipId: number) {
       if (!session) return
       const ship = (session.state.ships ?? []).find(s => s.id === shipId && s.owner === me)
       if (!ship) { report('Vessel not found.'); return }
-      const candidates = embarkCandidates(session, me, ship)
+      const marked = troops.selected()
+      const candidates = embarkCandidates(session, me, ship, marked)
       const full = ship.passengers.length >= (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15)
-      if (!candidates.length) { report(full ? `Ferry #${shipId} is full.` : 'Bring soldiers, pioneers or geologists to the shore beside the ferry first.'); return }
+      if (!candidates.length) { report(full ? `Ferry #${shipId} is full.` : marked.length ? 'No marked soldiers are ready to board. Rally them or clear the selection.' : 'Bring soldiers, pioneers or geologists to the shore beside the ferry first.'); return }
       report(send('embark-ship', { ship: shipId, settlers: candidates }) ?? `${candidates.length} settlers boarded ferry #${shipId}.`)
     },
     disembarkShip(ship: number, x: number, y: number) { if (!session) return; report(send('disembark-ship', { ship, x, y }) ?? `Disembarking near (${x}, ${y}).`) },
@@ -1107,76 +2194,84 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     seaRoute(ship: number, fromHarbor: number, toHarbor: number, orders: { good: string, amount: number }[]) { if (!session) return; report(send('sea-route', { ship, fromHarbor, toHarbor, orders }) ?? 'Sea cargo route assigned.') },
     setTradeRoute(building: number, target: Point, orders: { good: string, amount: number }[], waypoints?: Point[]) { if (!session) return; report(send('trade-route', tradeRouteOrder(building, target, orders, waypoints)) ?? 'Overland trade route assigned.') },
     cancelDonkey(donkey: number) { if (!session) return; report(send('cancel-donkey', { donkey }) ?? 'Donkey cargo order cancelled.') },
-    setDiplomacy(target: number, nextStatus: 'war' | 'peace' | 'ally') { if (!session) return
-      // Under rules where relations need consent, a step toward peace or alliance is an offer until the other player answers.
-      const rank = { war: 0, peace: 1, ally: 2 }, key = me < target ? `${me}:${target}` : `${target}:${me}`
-      const offer = rules.diplomacyConsent === 'mutual' && rank[nextStatus] > rank[session.state.diplomacy?.[key] ?? 'war'] && session.state.diplomacyOffers?.[`${target}>${me}`] === undefined
-      report(send('diplomacy', { target, status: nextStatus }) ?? (offer ? `Offered ${nextStatus === 'ally' ? 'an alliance' : 'peace'} to player ${target}. It takes effect when they agree.` : `Diplomacy with player ${target} set to ${nextStatus}.`))
+    seekHealing(soldier: number) {
+      const error = send('seek-healing', { soldier })
+      if (error) refusal('seek-healing', null, error)
+      else report(t(link ? 'clinic.sent' : 'clinic.retreat', accessibility.locale))
+    },
+    guardOrder(order: GuardOrder) {
+      if (!session || !selected) return
+      const error = send('garrison', { building: selected, ...order })
+      if (error) refusal('garrison', selected, error)
+      else report(t(link ? 'guard.sent' : 'guard.' + order.action + 'Done', accessibility.locale))
+    },
+    negotiate(partner: DiplomaticPartner, action: DiplomaticAction) {
+      const { player: target, status, offer, offered } = partner
+      const error = send('negotiate', { target, status, offer, offered, action })
+      report(error ?? t(link ? 'diplomacy.sent' : 'diplomacy.recorded', accessibility.locale))
+    },
+    setDiplomacy(target: number, status: 'war' | 'peace' | 'ally') {
+      const error = send('diplomacy', { target, status })
+      report(error ?? t(link ? 'diplomacy.sent' : 'diplomacy.recorded', accessibility.locale))
     },
     setAccessibility(change: Partial<AccessibilityPreferences>) {
       accessibility = normalizeAccessibility({ ...accessibility, ...change })
-      audioScheduler.setLocale(accessibility.locale)
+      if (sound) {
+        applySoundSettings()
+        startLoops()
+      }
+      if (!saveAccessibility(accessibility)) message = t('a11y.sessionOnly', accessibility.locale)
       emit()
     },
-    startSkirmish(config: SkirmishConfig) {
-      if (!ready || link) return
-      try {
-        const next = createSkirmishSession(config)
-        adopt(next)
-        computers = next.state.players.filter(p => p.controller === 'computer').map((p, idx) => ({
-          ai: createFullAI(p.id, { difficulty: config.players[idx + 1]?.difficulty ?? 'normal' }),
-          sequence: { next: 1 },
-        }))
-        speed = 1
-        report(`Skirmish started on ${config.template} (${config.size}, seed ${config.seed}).`)
-        void persist()
-      }
-      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not start skirmish.') }
+    async startHighMeadow(signal: AbortSignal, progress: (percent: number) => void) {
+      requireLocalLaunch()
+      const next = await prepareHighMeadow({ signal, progress })
+      if (!next) return
+      if (signal.aborted || disposed) { next.session.dispose(); return }
+      try { requireLocalLaunch() }
+      catch (error) { next.session.dispose(); throw error }
+      startLocal(next, 0)
+      report('High Meadow is paused. Send pikeman #58 to the healer before you resume.')
+      void persist()
     },
-    startCampaign(slot: string) {
-      if (!ready || link) return
-      try {
-        const { spec, session: next } = createCampaignSession(slot)
-        adopt(next)
-        computers = next.state.players.filter(p => p.controller === 'computer').map((p, idx) => ({
-          ai: createFullAI(p.id, { difficulty: spec.opponents[idx]?.difficulty ?? 'normal' }),
-          sequence: { next: 1 },
-        }))
-        speed = 1
-        report(`${spec.title} started (${spec.civilization}).`)
-        void persist()
-      }
-      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not open campaign mission.') }
+    startSkirmish(config: SkirmishConfig) {
+      requireLocalLaunch()
+      startLocal(createLocalGame(createSkirmishSession(config), config.players))
+      report(`Skirmish started on ${config.template} (${config.size}, seed ${config.seed}).`)
+      void persist()
+    },
+    startCampaign(slot: string, progress = new CampaignProgress()) {
+      requireLocalLaunch()
+      const { spec, session: next } = progress.launch(slot, session)
+      startLocal(next)
+      report(t('campaign.started', accessibility.locale, {
+        name: campaignTitle(spec, accessibility.locale),
+        civ: accessibility.locale === 'en' ? spec.civilization : t('civ.' + spec.civilization, accessibility.locale),
+      }))
+      void persist()
     },
     loadScenario(doc: ScenarioDocument, seed = 1) {
-      if (!ready || link) return
-      try {
-        const next = createScenarioEditor(rules, doc).compileToSession(seed)
-        adopt(next)
-        computers = next.state.players.filter(p => p.controller === 'computer').map(p => ({ ai: createFullAI(p.id), sequence: { next: 1 } }))
-        speed = 1
-        report(`Custom scenario "${doc.name}" loaded.`)
-        void persist()
-      }
-      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not load scenario.') }
+      requireLocalLaunch()
+      const next = compileLocalScenario(doc, seed)
+      startLocal(next)
+      report(`Custom scenario "${doc.name}" loaded.`)
+      void persist()
     },
-    loadOriginalMap(bytes: Uint8Array, filename: string, seed = 1) {
-      if (!ready || link) return
-      try {
-        const loaded = loadUserS3Map(bytes, filename, seed)
-        adopt(loaded.session)
-        computers = loaded.session.state.players.filter(p => p.controller === 'computer').map(p => ({ ai: createFullAI(p.id), sequence: { next: 1 } }))
-        speed = 1
-        const note = loaded.questText ? ` ${loaded.questText.slice(0, 140)}` : ''
-        report(`Loaded original ${loaded.version} map "${loaded.mapName}" (${loaded.playerCount} players).${note}`)
-        void persist()
-      }
-      catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not decode original Settlers III map.') }
+    startOriginalMap(loaded: LoadedOriginalMap) {
+      requireLocalLaunch()
+      startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
+      report(`Loaded ${loaded.mapName}. Open the Guide for the map briefing.`)
+      void persist()
     },
     dispose() {
       if (disposed) return
       // A last checkpoint is written before storage is released; the session itself stops now.
-      const final = checkpoints && session && ready ? checkpoints.save(JSON.stringify(save(session))) : Promise.resolve()
+      const final = checkpoints && localGame && ready && !loading ? checkpoints.save(localGame.save()) : Promise.resolve()
+      closeReplay(); lastRecording = null; atlasForReplay = null
+      if (settlementIcon === renderer.settlementIcon) {
+        settlementIcon = undefined
+        catalogs.clear()
+      }
       disposed = true; audioScheduler.dispose(); link?.close(); clock.stop(); resize.disconnect(); session?.dispose(); renderer.dispose()
       void final.finally(() => { checkpoints?.dispose(); lifetime.abort(); platform?.dispose() })
     },

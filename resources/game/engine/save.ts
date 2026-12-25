@@ -1,14 +1,18 @@
 import type { RulesProfile } from './rules'
 import type { Session } from './session'
 import type { Building, Command, DiplomaticStatus, Donkey, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, Ship, SiegeEngine, Stack, State, WorldMemory } from './state'
+import { distance } from './geometry'
 import { canonical } from './hash'
 import { fullChecksum } from './digest'
 import { MAX_MAP_SIZE } from './map'
 import type { MissionDefinition, MissionState } from './mission'
 import { MissionError, validateMission } from './mission'
 import { validRandomState } from './random'
-import { crafted, rulesIdentity } from './rules'
+import { selectProfile } from './profile-selection'
+import { CRAFT_QUEUE_LIMIT, crafted } from './rules'
 import { openSession } from './session'
+import { storageProblems } from './storage'
+import { plotTiles } from './site-claim'
 import { playerEntities } from './perception'
 
 export const SAVE_FORMAT = 'settlers-iii-remake/session'
@@ -209,10 +213,13 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
   const id = (v: unknown, label: string): number => { check(int(v, 1, e.nextId - 1) && !ids.has(v), `${label} id is invalid or duplicated`); ids.add(v); return v }
   const tile = (v: unknown): v is number => int(v, 0, size - 1)
   const owner = (v: unknown): v is number => int(v, 1, players.length)
+  const unclaimed = rules.groundPileMerging === 'same-owner' && isObject(e.ledger) && isObject(e.ledger[0])
+  const pileOwner = (v: unknown): boolean => owner(v) || (v === 0 && unclaimed)
   const good = (v: unknown): v is string => typeof v === 'string' && rules.goods.includes(v)
   // Soldiers carry their weapon as equipment the way workers carry tools.
   const weapon = (profession: string): string | undefined => rules.military ? rules.professions.find(p => p.id === profession)?.soldier?.weapon : undefined
   const equipment = (profession: string, item: unknown): boolean => item === null || (typeof item === 'string' && (rules.tools.includes(item) || item === weapon(profession)))
+  const grants = (civilization: string, spell: string) => rules.religion?.interventions?.some(i => i.id === spell && (!i.civilizations || i.civilizations.includes(civilization)))
   const decodedPlayers: Player[] = players.map((p, i) => {
     check(isObject(p) && p.id === i + 1 && str(p.name, 64) && str(p.civilization, 32) && ['human', 'computer', 'observer'].includes(p.controller), `player ${i + 1} is invalid`)
     const s = p.settings
@@ -220,17 +227,29 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     check(Array.isArray(s.transportPriority) && s.transportPriority.length === rules.goods.length && new Set(s.transportPriority).size === rules.goods.length && s.transportPriority.every(good), `player ${p.id} transport priority is invalid`)
     check(Array.isArray(s.stored) && s.stored.every(good) && new Set(s.stored).size === s.stored.length, `player ${p.id} storage settings are invalid`)
     check(isObject(s.toolWeights) && Object.entries(s.toolWeights).every(([t, w]) => crafted(rules).includes(t) && int(w, 0, 10)), `player ${p.id} tool weights are invalid`)
-    check(Array.isArray(s.urgentTools) && s.urgentTools.length <= 64 && s.urgentTools.every(t => crafted(rules).includes(t)), `player ${p.id} urgent tools are invalid`)
+    check(Array.isArray(s.urgentTools) && s.urgentTools.length <= CRAFT_QUEUE_LIMIT && s.urgentTools.every(t => crafted(rules).includes(t)), `player ${p.id} urgent tools are invalid`)
     check(s.recruit === undefined || (isObject(s.recruit) && typeof s.recruit.automatic === 'boolean' && isObject(s.recruit.queue) && Object.entries(s.recruit.queue).every(([k, n]) => !!weapon(k) && int(n, 1, 1000))), `player ${p.id} recruitment is invalid`)
     check(s.rank === undefined || int(s.rank, 1, rules.military?.ranks ?? 0), `player ${p.id} rank is invalid`)
-    const shares = (v: unknown, max: number): boolean => v === undefined || (isObject(v) && Object.entries(v).every(([good, types]) => rules.goods.includes(good) && isObject(types) && Object.entries(types).every(([type, n]) => !!rules.buildings.find(b => b.id === type)?.inputs[good] && int(n, 0, max))))
+    // A dock requests cargo dynamically. Its dispatched deliveries are real
+    // counts, but it is not a regular consumer with configurable shares.
+    const shares = (v: unknown, max: number, counts = false): boolean => v === undefined || (isObject(v) && Object.entries(v).every(([good, types]) =>
+      rules.goods.includes(good) && isObject(types) && Object.entries(types).every(([type, n]) => {
+        const rule = rules.buildings.find(b => b.id === type)
+        return int(n, 0, max) && (!!rule?.inputs[good] || (counts && rules.dockSupply === 'route-orders' && !!rule?.harbor))
+      })))
     check(shares(s.distribution, 10), `player ${p.id} distribution is invalid`)
-    check(shares(p.delivered, 1e9), `player ${p.id} delivery counts are invalid`)
+    check(shares(p.delivered, 1e9, true), `player ${p.id} delivery counts are invalid`)
+    if (p.craftCursors !== undefined) {
+      check(rules.craftRotation && isObject(p.craftCursors) && Object.entries(p.craftCursors).every(([type, n]) => {
+        const job = rules.buildings.find(b => b.id === type)?.workflow
+        return job?.kind === 'craft' && int(n, 0, job.choices.length * 10 - 1)
+      }), `player ${p.id} workshop rotations are invalid`)
+    }
     check(int(p.craftCursor, 0, 1000), `player ${p.id} craft cursor is invalid`)
     const r = p.religion
     check(r === undefined || (!!rules.religion && isObject(r) && int(r.manna, 0, 1e9) && int(r.produced, r.manna, 1e9) && int(r.promotions, 0, rules.religion.promotions.length) && typeof r.templeLost === 'boolean'
       && isObject(r.levels) && Object.entries(r.levels).every(([k, n]) => !!weapon(k) && int(n, 0, (rules.military?.ranks ?? 1) - 1)) && Object.values(r.levels).reduce((a, n) => a + (n as number), 0) === r.promotions
-      && (r.casts === undefined || (isObject(r.casts) && Object.entries(r.casts).every(([k, n]) => !!rules.religion?.interventions?.some(i => i.id === k) && int(n, 1, 1e6))))), `player ${p.id} religion is invalid`)
+      && (r.casts === undefined || (isObject(r.casts) && Object.entries(r.casts).every(([k, n]) => grants(p.civilization, k) && int(n, 1, 1e6))))), `player ${p.id} religion is invalid`)
     const signs = list<Player['signs'][number]>(p.signs, 512, 'sign')
     check(signs.every(sign => isObject(sign) && tile(sign.tile) && (sign.good === null || good(sign.good)) && int(sign.amount, 0, 65535) && int(sign.until, 0, 0xFFFFFFFF)), `player ${p.id} signs are invalid`)
     const explored = decodeLayer(p.explored, size, 1, 'explored') as Uint8Array, visible = decodeLayer(p.visible, size, 1, 'visible') as Uint8Array
@@ -253,7 +272,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
         const rule = rules.buildings.find(rule => rule.id === b.type)
         check(rule && rule.footprint.every(([dx, dy]) => int(b.x + dx, 0, width - 1) && int(b.y + dy, 0, height - 1) && !visible[(b.y + dy) * width + b.x + dx]) && rule.footprint.some(([dx, dy]) => explored[(b.y + dy) * width + b.x + dx]), 'remembered building sight is invalid')
       }
-      for (const st of rememberedStacks) check(isObject(st) && onlyKeys(st, ['id', 'owner', 'tile', 'good', 'amount', 'elevation']) && rememberedId(st.id) && owner(st.owner) && tile(st.tile) && explored[st.tile] && !visible[st.tile] && good(st.good) && int(st.amount, 1, 1e9) && int(st.elevation, 0, 255), 'remembered stack is invalid')
+      for (const st of rememberedStacks) check(isObject(st) && onlyKeys(st, ['id', 'owner', 'tile', 'good', 'amount', 'elevation']) && rememberedId(st.id) && pileOwner(st.owner) && tile(st.tile) && explored[st.tile] && !visible[st.tile] && good(st.good) && int(st.amount, 1, 1e9) && int(st.elevation, 0, 255), 'remembered stack is invalid')
       const rememberedSigns = list<WorldMemory['signs'][number]>(p.memory.signs, size, 'remembered sign'), signTiles = new Set<number>()
       for (const sign of rememberedSigns) {
         check(isObject(sign) && onlyKeys(sign, ['tile', 'good', 'amount', 'elevation']) && tile(sign.tile) && !signTiles.has(sign.tile) && explored[sign.tile] && !visible[sign.tile] && (sign.good === null || good(sign.good)) && int(sign.amount, 0, 65535) && int(sign.elevation, 0, 255), 'remembered sign is invalid')
@@ -262,25 +281,40 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       memory = { ...fields, buildings: structuredClone(rememberedBuildings), stacks: structuredClone(rememberedStacks), signs: structuredClone(rememberedSigns) }
     }
     else check(p.memory === undefined, `player ${p.id} memory does not belong to these rules`)
-    return { ...(p.delivered ? { delivered: structuredClone(p.delivered) } : {}), ...(r ? { religion: structuredClone(r) } : {}), ...(memory ? { memory } : {}), id: p.id, name: p.name, civilization: p.civilization, controller: p.controller, settings: structuredClone(s), signs: structuredClone(signs), craftCursor: p.craftCursor, explored, visible }
+    return { ...(p.delivered ? { delivered: structuredClone(p.delivered) } : {}), ...(r ? { religion: structuredClone(r) } : {}), ...(memory ? { memory } : {}), id: p.id, name: p.name, civilization: p.civilization, controller: p.controller, settings: structuredClone(s), signs: structuredClone(signs), craftCursor: p.craftCursor, ...(p.craftCursors ? { craftCursors: structuredClone(p.craftCursors) } : {}), explored, visible }
   })
   const buildings = list<Building>(e.buildings, 100_000, 'building')
   const buildingIds = new Set<number>()
+  const clinics = new Map<number, { owner: number, x: number, y: number, worker: number }>()
+  const treating = new Set<number>()
+  const forts = new Map<number, { owner: number, door: number, infantry: number, bowmen: number }>()
   const covered = new Set<number>()
   for (const b of buildings) {
     check(isObject(b), 'building is malformed')
     id(b.id, 'building'); buildingIds.add(b.id)
     const rule = rules.buildings.find(r => r.id === b.type)
     check(rule && owner(b.owner) && int(b.x, 0, width - 1) && int(b.y, 0, height - 1) && ['leveling', 'building', 'active'].includes(b.phase) && typeof b.suspended === 'boolean' && int(b.order, 0, 1e9), `building ${b.id} header is invalid`)
+    if (rules.healerOrders && rule.heal && b.phase === 'active' && !b.suspended && b.worker) {
+      const x = b.x + rule.heal.spot[0], y = b.y + rule.heal.spot[1]
+      const spot = x >= 0 && y >= 0 && x < width && y < height ? { x, y } : { x: b.x + rule.door[0], y: b.y + rule.door[1] }
+      clinics.set(b.id, { owner: b.owner, worker: b.worker, ...spot })
+    }
+    if (rules.garrisonOrders && b.phase === 'active' && rule.garrison) {
+      const door = (b.y + rule.door[1]) * width + b.x + rule.door[0]
+      forts.set(b.id, { owner: b.owner, door, ...rule.garrison })
+    }
     check(int(b.target, 0, 255) && int(b.levelRemaining, 0, 1e6) && int(b.workRemaining, 0, 1e6) && int(b.cycle, 0, 1e6) && int(b.meals, 0, 1000) && int(b.residents, 0, 1e6) && int(b.nextResident, 0, 0xFFFFFFFF), `building ${b.id} counters are invalid`)
     goodsMap(b.used, rules, `building ${b.id} used`); goodsMap(b.cycleGoods, rules, `building ${b.id} cycle`)
     check(isObject(b.workArea) && int(b.workArea.x, 0, width - 1) && int(b.workArea.y, 0, height - 1) && (b.shortage === null || str(b.shortage)), `building ${b.id} state is invalid`)
+    if (rules.mineOperations && rule.workflow.kind === 'extract' && rule.workflow.food)
+      check(distance(b, b.workArea) <= rule.workflow.radius * 3, `building ${b.id} mining area is too far away`)
     check(int(b.worker, 0, e.nextId) && Array.isArray(b.workers) && b.workers.length <= 16 && b.workers.every(w => int(w, 1, e.nextId)), `building ${b.id} workers are invalid`)
     check((b.health === undefined || int(b.health, 1, 10_000)) && (b.siegeQueue === undefined || (!!rule.siege && int(b.siegeQueue, 1, 20))), `building ${b.id} siege or health state is invalid`)
     check(b.shipQueue === undefined || (!!rule.shipyard && Array.isArray(b.shipQueue) && b.shipQueue.length <= 20 && b.shipQueue.every(k => k === 'ferry' || k === 'cargo')), `building ${b.id} ship queue is invalid`)
     if (b.tradeRoute !== undefined) {
       const tr = b.tradeRoute
       check(!!rule.marketplace && isObject(tr) && tile(tr.target) && (tr.targetBuilding === undefined || int(tr.targetBuilding, 1, e.nextId)) && (tr.paused === undefined || typeof tr.paused === 'boolean'), `building ${b.id} trade route header is invalid`)
+      check(rules.tradePartners ? owner(tr.recipient) : tr.recipient === undefined, `building ${b.id} trade recipient is invalid`)
       check(tr.waypoints === undefined || (Array.isArray(tr.waypoints) && tr.waypoints.length <= 8 && tr.waypoints.every(tile)), `building ${b.id} trade waypoints are invalid`)
       check(Array.isArray(tr.orders) && tr.orders.length <= 32 && tr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `building ${b.id} trade orders are invalid`)
     }
@@ -299,31 +333,84 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
     check((s.action === 'walking') === (s.next !== -1) && typeof s.holding === 'boolean' && !(s.holding && (s.inside || s.aboard || s.action === 'walking')), `settler ${s.id} walking state is inconsistent`)
     check(s.aboard === undefined || int(s.aboard, 1, e.nextId), `settler ${s.id} embarked ship id is invalid`)
     if (s.program !== null) validateProgram(s.program, size, e.nextId, `settler ${s.id}`)
+    if (s.program?.kind === 'survey-home') {
+      const { ref, steps, pc } = s.program
+      check(rules.geologistOrders && s.profession === 'geologist' && !s.inside && !s.aboard && !s.workplace && !s.cargo
+        && pc === 0 && steps.length === 1 && steps[0]?.op === 'go' && steps[0].tile === ref && !steps[0].adjacent, `settler ${s.id} survey recall is invalid`)
+    }
+    if (s.plot !== undefined || s.program?.kind === 'claim-site') {
+      const plot = s.plot, p = s.program
+      check(rules.pioneerSites && isObject(plot) && s.profession === 'pioneer' && !s.inside && !s.aboard && !s.workplace && !s.cargo, `settler ${s.id} site plan is invalid`)
+      const rule = rules.buildings.find(b => b.id === plot.building)
+      const tiles = rule && plotTiles(map, rule, plot)
+      check(rule && rule.id !== 'castle' && (!rule.civilizations || rule.civilizations.includes(decodedPlayers[s.owner - 1]!.civilization)) && tiles, `settler ${s.id} site is invalid`)
+      if (p && p.kind !== 'settle') {
+        const [go, work, effect] = p.steps
+        check(p.kind === 'claim-site' && p.ref === plot.y * width + plot.x && p.pc >= 0 && p.pc <= 2 && p.steps.length === 3
+          && go?.op === 'go' && tiles.includes(go.tile) && !go.adjacent && work?.op === 'work' && work.ticks === rules.territory.pioneerWork
+          && effect?.op === 'do' && effect.effect === 'pioneer', `settler ${s.id} site claim is invalid`)
+      }
+    }
     if (s.soldier !== undefined) {
       const rule = rules.professions.find(p => p.id === s.profession)?.soldier, x = s.soldier
       check(rule && rules.military && isObject(x) && int(x.rank, 1, rules.military.ranks) && int(x.health, 1, rule.health[x.rank - 1] ?? 0) && int(x.cooldown, 0, rule.attackTicks) && int(x.order, -2, size - 1) && int(x.attack, 0, e.nextId) && int(x.garrison, 0, e.nextId) && s.tool === rule.weapon, `settler ${s.id} soldier state is invalid`)
+      if (rules.healerOrders && x.treatment !== undefined) {
+        const hut = clinics.get(x.treatment)
+        check(hut?.owner === s.owner && !treating.has(x.treatment) && x.health < rule.health[x.rank - 1]!
+          && !s.inside && !s.aboard && !x.garrison && !x.attack && !x.route && !x.patrol && x.forced && x.order >= 0
+          && distance(hut, { x: x.order % width, y: Math.floor(x.order / width) }) <= 1, `settler ${s.id} treatment is invalid`)
+        treating.add(x.treatment)
+      }
+      if (rules.garrisonOrders && (x.garrison || s.inside)) {
+        const fort = forts.get(x.garrison), role = rule.ranged ? 'bowmen' : 'infantry'
+        check(fort?.owner === s.owner && !s.aboard && (!s.inside || s.inside === x.garrison) && fort[role] > 0, `settler ${s.id} garrison assignment is invalid`)
+        fort[role]--
+      }
       check((x.route === undefined || (Array.isArray(x.route) && x.route.length >= 1 && x.route.length < 4 && x.route.every(tile))) && (x.patrol === undefined || (Array.isArray(x.patrol) && x.patrol.length === 2 && x.patrol.every(tile))) && (x.forced === undefined || x.forced === true), `settler ${s.id} soldier orders are invalid`)
     }
     else check(!rules.professions.find(p => p.id === s.profession)?.soldier, `settler ${s.id} is a soldier without soldier state`)
+    if (rules.garrisonOrders && s.program?.kind === 'garrison') {
+      const { ref, steps, pc } = s.program, [go, enter] = steps
+      check(s.soldier?.garrison === ref && !s.inside && pc === 0 && steps.length === 2
+        && go?.op === 'go' && !go.adjacent && go.tile === forts.get(ref)?.door
+        && enter?.op === 'enter' && enter.building === ref, `settler ${s.id} garrison march is invalid`)
+    }
     const thief = s.thief
     check(thief === undefined ? s.profession !== rules.thieves?.profession : (s.profession === rules.thieves?.profession && isObject(thief) && int(thief.health, 1, rules.thieves.health) && Array.isArray(thief.uncovered) && thief.uncovered.length <= players.length && thief.uncovered.every(owner) && new Set(thief.uncovered).size === thief.uncovered.length && tile(thief.target) && tile(thief.home) && typeof thief.steal === 'boolean'), `settler ${s.id} thief state is invalid`)
-    check(s.soldier?.treatment === undefined || (int(s.soldier.treatment, 1, e.nextId) && buildings.some(b => b.id === s.soldier!.treatment)), `settler ${s.id} treatment is invalid`)
+    if (!rules.healerOrders) check(s.soldier?.treatment === undefined || (int(s.soldier.treatment, 1, e.nextId) && buildings.some(b => b.id === s.soldier!.treatment)), `settler ${s.id} treatment is invalid`)
     check(s.effects === undefined || (Array.isArray(s.effects) && s.effects.length <= 8 && s.effects.every(e => isObject(e) && ['growth', 'fear', 'morale', 'shield', 'motivate', 'frozen', 'no-arrows'].includes(e.kind) && int(e.until, 0, 0xFFFFFFFF) && owner(e.caster))), `settler ${s.id} effects are invalid`)
-    check(s.cast === undefined || (isObject(s.cast) && s.profession === rules.religion?.priest && !!rules.religion.interventions?.some(i => i.id === s.cast!.spell) && tile(s.cast.tile)), `settler ${s.id} intervention order is invalid`)
+    check(s.cast === undefined || (isObject(s.cast) && s.profession === rules.religion?.priest && grants(decodedPlayers[s.owner - 1]!.civilization, s.cast.spell) && tile(s.cast.tile)), `settler ${s.id} intervention order is invalid`)
     if (s.holding) { const t = s.y * width + s.x; check(!standing.has(t), `two settlers rest on tile ${t}`); standing.add(t) }
+  }
+  if (treating.size) {
+    const byId = new Map(settlers.map(s => [s.id, s]))
+    for (const id of treating) {
+      const hut = clinics.get(id)!, healer = byId.get(hut.worker)
+      check(healer?.inside === id && healer.owner === hut.owner, `hut ${id} treatment requires a healer`)
+    }
   }
   for (const b of buildings) check((b.worker === 0 || settlerIds.has(b.worker)) && b.workers.every(w => settlerIds.has(w)), `building ${b.id} refers to a missing worker`)
   const stacks = list<Stack>(e.stacks, 200_000, 'stack'), stackIds = new Set<number>()
+  const neutralIds = new Set<number>(), neutralGoods: Record<string, number> = {}
   for (const s of stacks) {
     check(isObject(s), 'stack is malformed')
     id(s.id, 'stack'); stackIds.add(s.id)
-    check(owner(s.owner) && tile(s.tile) && (s.building === 0 || buildingIds.has(s.building)) && ['ground', 'input', 'output', 'construction', 'storage'].includes(s.role) && good(s.good), `stack ${s.id} header is invalid`)
+    check(pileOwner(s.owner) && tile(s.tile) && (s.building === 0 || buildingIds.has(s.building)) && ['ground', 'input', 'output', 'construction', 'storage'].includes(s.role) && good(s.good), `stack ${s.id} header is invalid`)
     check(int(s.amount, 0, 65535) && int(s.capacity, 0, 65535) && int(s.reservedIn, 0, 65535) && int(s.reservedOut, 0, s.amount) && s.amount + s.reservedIn <= Math.max(s.capacity, s.amount), `stack ${s.id} quantities are invalid`)
+    if (!s.owner) {
+      check(!s.building && s.role === 'ground' && map.owner[s.tile] === 0 && !s.reservedIn && !s.reservedOut
+        && s.capacity === rules.logistics.groundPileCapacity && s.amount > 0 && s.amount <= s.capacity, 'unclaimed stack is invalid')
+      neutralIds.add(s.id)
+      neutralGoods[s.good] = (neutralGoods[s.good] ?? 0) + s.amount
+    }
   }
+  const [storageError] = storageProblems(rules, buildings, stacks)
+  if (storageError) throw damaged(storageError)
   const jobs = list<Job>(e.jobs, 200_000, 'job')
   for (const j of jobs) {
     check(isObject(j), 'job is malformed')
     id(j.id, 'job')
+    check(!neutralIds.has(j.source) && (j.kind !== 'deliver' || !neutralIds.has(j.target)), 'unclaimed stack assigned to a job')
     check(owner(j.owner) && (stackIds.has(j.source) || (j.picked === true && int(j.source, 1, e.nextId))), `job ${j.id} source is invalid`)
     if (j.kind === 'deliver') check(good(j.good) && stackIds.has(j.target) && settlerIds.has(j.carrier) && typeof j.picked === 'boolean', `job ${j.id} is invalid`)
     else check(j.kind === 'equip' && equipment(j.profession, j.tool) && settlerIds.has(j.settler) && rules.professions.some(p => p.id === j.profession) && int(j.building, 0, e.nextId) && typeof j.picked === 'boolean', `job ${j.id} is invalid`)
@@ -334,11 +421,17 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
   check(growth.every((g, i) => Array.isArray(g) && int(g[0], 0, 0xFFFFFFFF) && tile(g[1]) && (i === 0 || g[0] > growth[i - 1]![0] || (g[0] === growth[i - 1]![0] && g[1] > growth[i - 1]![1]))), 'growth schedule is invalid')
   const cooldowns = list<[string, number]>(e.cooldowns, 100_000, 'cooldown')
   check(cooldowns.every(c => Array.isArray(c) && str(c[0], 100) && int(c[1], 0, 0xFFFFFFFF)), 'cooldowns are invalid')
-  check(isObject(e.ledger) && Object.entries(e.ledger).every(([k, l]) => owner(Number(k)) && isObject(l)), 'ledger is invalid')
+  check(isObject(e.ledger) && Object.entries(e.ledger).every(([k, l]) => (owner(Number(k)) || (k === '0' && unclaimed)) && isObject(l)), 'ledger is invalid')
   for (const l of Object.values(e.ledger)) {
     for (const kind of ['created', 'produced', 'recovered', 'consumed', 'destroyed', 'equipped'] as const) goodsMap(l[kind], rules, 'ledger')
     for (const kind of ['gained', 'lost'] as const) if (l[kind] !== undefined) goodsMap(l[kind], rules, 'ledger')
     check(int(l.births, 0, 1e9) && int(l.deaths, 0, 1e9) && int(l.transitions, 0, 1e9) && (l.joined === undefined || int(l.joined, 0, 1e9)) && (l.left === undefined || int(l.left, 0, 1e9)), 'ledger counters are invalid')
+  }
+  if (unclaimed) {
+    const account = e.ledger[0]!
+    check(!account.births && !account.deaths && !account.transitions && !account.left && !account.joined
+      && [account.produced, account.recovered, account.consumed, account.destroyed, account.equipped, account.gained ?? {}].every(goods => !Object.keys(goods).length)
+      && rules.goods.every(g => (account.created[g] ?? 0) === (account.lost?.[g] ?? 0) + (neutralGoods[g] ?? 0)), 'unclaimed goods ledger is invalid')
   }
   const events = list<State['events'][number]>(e.events, 256, 'event')
   check(events.every(ev => isObject(ev) && int(ev.tick, 0, 0xFFFFFFFF) && int(ev.player, 0, players.length) && str(ev.type, 40) && str(ev.text, 300)), 'events are invalid')
@@ -373,6 +466,15 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       check(int(eng.order, -1, size - 1) && (eng.attack === 0 || buildingIds.has(eng.attack)) && (eng.resupply === undefined || typeof eng.resupply === 'boolean') && (eng.outOfAmmoReported === undefined || typeof eng.outOfAmmoReported === 'boolean'), `siege ${eng.id} orders are invalid`)
     }
   }
+  // A moving convoy checks for a lost origin on reaching a tile. A save
+  // between those ticks must preserve the original id and current cargo.
+  const lostOrigins = new Set<number>()
+  const tradeOrigin = (origin: number, unit: Ship | Donkey): boolean => {
+    if (buildingIds.has(origin)) return true
+    if (unit.next < 0 || unit.stepTicks <= unit.step || !int(origin, 1, e.nextId - 1)) return false
+    lostOrigins.add(origin)
+    return true
+  }
   let ships: Ship[] | undefined
   if (e.ships !== undefined) {
     ships = list<Ship>(e.ships, 10_000, 'ship')
@@ -385,9 +487,27 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       check(Array.isArray(sh.cargo) && sh.cargo.length <= 64 && sh.cargo.every(c => isObject(c) && good(c.good) && owner(c.owner) && (c.counted === undefined || (c.counted === true && rules.tradeOrders === 'restore-undelivered'))), `ship ${sh.id} cargo is invalid`)
       if (sh.route !== undefined) {
         const sr = sh.route
-        check(isObject(sr) && buildingIds.has(sr.fromHarbor) && (sr.toTile === undefined ? int(sr.toHarbor, 1, e.nextId) : sr.toHarbor === 0 && tile(sr.toTile) && rules.seaLanding === 'own-shore') && ['load', 'to-dest', 'unload', 'to-origin'].includes(sr.leg) && Array.isArray(sr.orders) && sr.orders.length <= 32 && sr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `ship ${sh.id} route is invalid`)
+        check(isObject(sr) && (rules.tradePartners ? owner(sr.recipient) : sr.recipient === undefined), `ship ${sh.id} trade recipient is invalid`)
+        check(isObject(sr) && tradeOrigin(sr.fromHarbor, sh) && (sr.toTile === undefined ? int(sr.toHarbor, 1, e.nextId) : sr.toHarbor === 0 && tile(sr.toTile) && rules.seaLanding === 'own-shore') && ['load', 'to-dest', 'unload', 'to-origin'].includes(sr.leg) && Array.isArray(sr.orders) && sr.orders.length <= 32 && sr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `ship ${sh.id} route is invalid`)
       }
     }
+  }
+  const ferries = new Map(ships?.filter(sh => sh.kind === 'ferry').map(sh => [sh.id, sh]))
+  const capacity = rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
+  const reserved = new Map<number, number>()
+  for (const s of settlers) {
+    const p = s.program
+    if (p?.kind !== 'boarding' && p?.kind !== 'muster') continue
+    check(rules.ferryCrews && !s.cargo && !s.aboard && !s.inside && !s.workplace && p.steps.length === 1 && p.steps[0]?.op === 'go', `settler ${s.id} shore order is invalid`)
+    if (p.kind === 'muster') {
+      check(s.profession === 'pioneer' && p.steps[0].tile === p.ref, `settler ${s.id} muster is invalid`)
+      continue
+    }
+    const ferry = ferries.get(p.ref)
+    check(s.profession === 'carrier' && ferry && ferry.owner === s.owner && ferry.next < 0 && !ferry.path.length, `settler ${s.id} boarding order is invalid`)
+    const taken = (reserved.get(p.ref) ?? ferry.passengers.length) + 1
+    check(taken <= capacity, `ferry ${p.ref} has too many reservations`)
+    reserved.set(p.ref, taken)
   }
   let donkeys: Donkey[] | undefined
   if (e.donkeys !== undefined) {
@@ -397,9 +517,10 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile): State 
       id(d.id, 'donkey')
       check(owner(d.owner) && int(d.x, 0, width - 1) && int(d.y, 0, height - 1) && int(d.dir, 0, 5) && int(d.health, 1, 10_000), `donkey ${d.id} header is invalid`)
       check((d.next === -1 || tile(d.next)) && Array.isArray(d.path) && d.path.length <= size && d.path.every(tile) && int(d.step, 0, 1e6) && int(d.stepTicks, 0, 1e6), `donkey ${d.id} motion is invalid`)
-      check((d.cargo === null || good(d.cargo)) && (d.cargoOwner === undefined || owner(d.cargoOwner)) && (d.counted === undefined || (d.counted === true && d.cargo !== null && rules.tradeOrders === 'restore-undelivered')) && (d.marketplace === 0 || buildingIds.has(d.marketplace)) && ['idle', 'to-load', 'to-dest', 'to-home'].includes(d.leg) && (d.waypointIndex === undefined || int(d.waypointIndex, 0, 16)), `donkey ${d.id} trade state is invalid`)
+      check((d.cargo === null || good(d.cargo)) && (d.cargoOwner === undefined || owner(d.cargoOwner)) && (d.counted === undefined || (d.counted === true && d.cargo !== null && rules.tradeOrders === 'restore-undelivered')) && (d.marketplace === 0 || tradeOrigin(d.marketplace, d)) && ['idle', 'to-load', 'to-dest', 'to-home'].includes(d.leg) && (d.waypointIndex === undefined || int(d.waypointIndex, 0, 16)), `donkey ${d.id} trade state is invalid`)
     }
   }
+  for (const origin of lostOrigins) check(!ids.has(origin), 'lost trade origin is still in use')
   let diplomacy: Record<string, DiplomaticStatus> | undefined
   if (e.diplomacy !== undefined) {
     check(isObject(e.diplomacy), 'diplomacy is malformed')
@@ -469,15 +590,13 @@ function validateProgram(p: unknown, size: number, nextId: number, label: string
  * Restores a saved game with the rules it was made with, chosen from the given
  * profiles. A save whose rules are not among them is refused, never reinterpreted.
  */
-export function restore(raw: unknown, available: RulesProfile | readonly RulesProfile[]): Session {
+export function restore(raw: unknown, available: RulesProfile | readonly RulesProfile[], options?: { copyRules: boolean }): Session {
   if (typeof raw === 'string') { if (raw.length > MAX_SAVE_BYTES) throw new SaveError('too-large', 'Saved game is too large.'); try { raw = JSON.parse(raw) } catch { throw new SaveError('not-a-save', 'Saved game is not readable.') } }
   // Integrity is checked under the format the save was written in, after migrating its shape.
   const written = isObject(raw) && Number.isInteger(raw.version) ? raw.version as number : SAVE_VERSION
   const envelope = migrate(raw)
-  const rules = (Array.isArray(available) ? available : [available] as RulesProfile[]).find(profile => {
-    const identity = rulesIdentity(profile)
-    return isObject(envelope.rules) && envelope.rules.id === identity.id && envelope.rules.version === identity.version && envelope.rules.digest === identity.digest
-  })
+  const match = selectProfile(available, envelope.rules)
+  const rules = match && options?.copyRules ? structuredClone(match) : match
   if (!rules) throw new SaveError('incompatible-rules', `This save uses rules ${String(envelope.rules?.id)} ${String(envelope.rules?.version)}, which this build does not provide.`)
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules)

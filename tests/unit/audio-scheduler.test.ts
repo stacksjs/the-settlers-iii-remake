@@ -40,6 +40,23 @@ describe('music, effects, ambience, and localized voice scheduling (S3-087)', ()
     expect(activeIds).toContain('voice.victory')
   })
 
+  test('a restored or restarted session hears new events immediately without replaying history', () => {
+    const backend = new RecordingAudioBackend()
+    const scheduler = new AudioScheduler(backend, { maxConcurrentSfx: 1 })
+    const event = { tick: 900, player: 1, type: 'building', text: 'Tower complete.' }
+    scheduler.updateSession([event], 1)
+    const history = [{ ...event, tick: 3 }]
+    scheduler.resetSession(history)
+    scheduler.updateSession(history, 1)
+    expect(backend.active.size).toBe(0)
+    history.push({ ...event, tick: 4 })
+    scheduler.updateSession(history, 1)
+    scheduler.updateSession(history, 1)
+    scheduler.resetSession([])
+    scheduler.updateSession([{ ...event, tick: 0 }], 1)
+    expect(backend.played.map(cue => cue.tick)).toEqual([900, 4, 0])
+  })
+
   test('suspends, resumes, mutes, and disposes overlapping audio without leaks', () => {
     const backend = new RecordingAudioBackend()
     const scheduler = new AudioScheduler(backend, { locale: 'en' })

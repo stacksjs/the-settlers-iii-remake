@@ -1,23 +1,29 @@
 import type { CaughtUp } from '../../resources/game/match-presence'
 import { describe, expect, test } from 'bun:test'
-import { Room, RoomError, sessionFromSnapshot } from '../../app/Multiplayer/Room'
+import { SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
+import { Room, RoomError } from '../../app/Multiplayer/Room'
 import { createPresence } from '../../resources/game/match-presence'
 
-type Turn = ReturnType<Room['step']>
+type Turn = SeatPacket
 
 /** A started two-player match and the guest's copy of it, joined to the server room the way the page's link is. */
 function match() {
   const room = new Room('MATCH-01', { id: 101, name: 'Host' }, 7)
   room.join({ id: 202, name: 'Guest' })
   room.start(101)
-  const first = room.snapshot()
-  let copy = sessionFromSnapshot(first.envelope), seen = first.turn
+  const reader = new SeatReader(2)
+  const first = room.snapshotFor(202)
+  let copy = reader.open(first.envelope), seen = first.turn
+  function step() {
+    room.step()
+    return room.turnFor(202)
+  }
   const said: string[] = [], calls: string[] = []
   const stage = (turn: Turn): void => {
     if (turn.n !== seen + 1) throw new Error(`Turn ${turn.n} staged after ${seen}`)
-    for (const command of turn.commands) copy.enqueue(command)
-    copy.advance(turn.ticks)
-    expect(copy.checksum()).toBe(turn.checksum)
+    copy.dispose()
+    copy = reader.open(turn)
+    expect(copy.state.tick).toBe(turn.tick)
     seen = turn.n
   }
   const link = {
@@ -28,14 +34,14 @@ function match() {
       return answer.mode === 'turns' ? { turns: answer.turns } : { envelope: answer.snapshot.envelope, turn: answer.snapshot.turn }
     },
   }
-  const hooks = { seen: () => seen, stage, adopt: (world: { envelope: unknown, turn: number }) => { copy = sessionFromSnapshot(world.envelope); seen = world.turn; calls.push(`adopt ${world.turn}`) }, report: (text: string) => { said.push(text) } }
-  return { room, link, hooks, stage, said, calls, seen: () => seen, checksum: () => copy.checksum() }
+  const hooks = { seen: () => seen, stage, adopt: (world: { envelope: unknown, turn: number }) => { copy.dispose(); copy = reader.open(world.envelope); seen = world.turn; calls.push(`adopt ${world.turn}`) }, report: (text: string) => { said.push(text) } }
+  return { room, link, hooks, step, stage, said, calls, seen: () => seen, view: () => copy.view(2) }
 }
 
 describe('a player who leaves the page and returns (S3-095)', () => {
   test('hiding the page holds the match, and showing it again resumes it and says so', async () => {
     const m = match(), presence = createPresence(m.link, m.hooks)
-    m.stage(m.room.step())
+    m.stage(m.step())
     presence.hidden()
     presence.hidden()
     await presence.shown().catch(() => {})
@@ -48,10 +54,10 @@ describe('a player who leaves the page and returns (S3-095)', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(m.room.status).toBe('paused')
-    expect(() => m.room.step()).toThrow(RoomError)
+    expect(() => m.step()).toThrow(RoomError)
     await presence.shown()
     expect(m.room.status).toBe('running')
-    m.stage(m.room.step())
+    m.stage(m.step())
     expect(m.said).toEqual(['You are back in the match.', 'You are back in the match.'])
   })
 
@@ -64,26 +70,51 @@ describe('a player who leaves the page and returns (S3-095)', () => {
 
   test('a stream that dropped and came back is handed the turns it missed, in order, without a notice', async () => {
     const m = match(), presence = createPresence(m.link, m.hooks)
-    m.stage(m.room.step())
+    m.stage(m.step())
     m.room.submit(101, 'diplomacy', { target: 2, status: 'peace' })
-    const missed = [m.room.step(), m.room.step(), m.room.step()]
+    const missed = [m.step(), m.step(), m.step()]
     await presence.reconnected()
     expect(m.calls).toEqual(['back 1'])
     expect(m.seen()).toBe(missed[2]!.n)
-    expect(m.checksum()).toBe(missed[2]!.checksum)
+    expect(m.view()).toEqual(m.room.viewFor(202))
     expect(m.said).toEqual([])
     // Nothing was missed the second time.
     await presence.reconnected()
     expect(m.seen()).toBe(missed[2]!.n)
   })
 
-  test('a copy the server can no longer catch up turn by turn takes the whole world', async () => {
+  for (const mode of ['turns', 'snapshot'] as const) {
+    test(`live packets wait for a delayed ${mode} response and overlapping turns apply once`, async () => {
+      const m = match()
+      m.stage(m.step())
+      const missed = m.step()
+      const answer = await m.link.back(mode === 'turns' ? 1 : -1)
+      const gate = Promise.withResolvers<CaughtUp<Turn>>()
+      const presence = createPresence({ back: () => gate.promise }, m.hooks)
+      const ready = presence.reconnected()
+      const next = m.step()
+      const live = presence.receive
+      live(next)
+      live(missed)
+      live(next)
+      expect(m.seen()).toBe(1)
+      gate.resolve(answer)
+      await ready
+      expect(m.seen()).toBe(next.n)
+      expect(m.view()).toEqual(m.room.viewFor(202))
+      expect(m.said).toEqual([])
+      live(m.step())
+      expect(m.seen()).toBe(next.n + 1)
+    })
+  }
+
+  test('a copy the server can no longer catch up turn by turn takes a new seat snapshot', async () => {
     const m = match(), presence = createPresence(m.link, { ...m.hooks, seen: () => -1 })
     m.room.step()
     m.room.step()
     await presence.reconnected()
     expect(m.calls).toEqual(['back -1', 'adopt 2'])
-    expect(m.checksum()).toBe(sessionFromSnapshot(m.room.snapshot().envelope).checksum())
+    expect(m.view()).toEqual(m.room.viewFor(202))
   })
 
   test('leaving reaches the server before returning, however quickly the page comes back', async () => {

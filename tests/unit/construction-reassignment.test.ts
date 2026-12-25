@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { Session } from '../../resources/game/engine'
 import { audit, createSession, describeMap, economicAI, findBuildingSite, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, rulesIdentity, save, stepAI, validateRules, verify } from '../../resources/game/engine'
-import { rivalSession, RIVAL_MILITARY } from '../../resources/game/controller'
+import { rivalSession, RIVAL_MILITARY, snapshot } from '../../resources/game/controller'
 import { anchors, order, place, session, until } from '../fixtures/engine'
 
 // Public staffing controls and physical tools prove recovery. They do not
@@ -69,6 +69,12 @@ test('digger and builder caps return only the current player surplus and preserv
   s.advance(40)
   expect(crew(s, 'builder').length).toBe(1)
   expect(crew(s, 'digger').length).toBe(1)
+  expect(snapshot(s, null, '', 0).workforce).toMatchObject({
+    remaining: 8, crews: { builder: { assigned: 0, free: 1 }, digger: { assigned: 0, free: 1 } },
+  })
+  expect(snapshot(s, null, '', 0, null, false, true, 0, 2).workforce).toMatchObject({
+    remaining: 6, crews: { builder: { assigned: 0, free: 2 }, digger: { assigned: 0, free: 2 } },
+  })
   expect(crew(s, 'builder', 2).length).toBe(2)
   expect(crew(s, 'digger', 2).length).toBe(2)
   expect(s.view(1).goods.hammer).toBe(1)

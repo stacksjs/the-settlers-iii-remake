@@ -57,6 +57,10 @@ try {
       await click('.tear-down')
       await check('named confirmation preserves unfinished building', `(${shown}) && (${intact}) && (() => { const d=document.querySelector('.demolition-dialog'); return document.getElementById(d.getAttribute('aria-labelledby'))?.textContent.trim() === 'Tear down Sawmill?'; })()`)
       await check('safe action receives focus', focused('.keep-building'))
+      await check('both decisions have full touch targets', `['.keep-building', '.confirm-demolition'].every(selector => {
+        const rect = document.querySelector(selector).getBoundingClientRect()
+        return rect.height >= 44 && rect.width >= 44
+      })`)
       await key('Tab', 'Tab', 9, 8)
       await check('Shift+Tab wraps to confirmation inside modal', focused('.confirm-demolition'))
       await key('Tab', 'Tab', 9)
@@ -99,7 +103,7 @@ try {
       if (cdp.errors.length) throw new Error('Confirmation browser recorded console, request or protocol errors')
     }
     catch (error) {
-      const state = await cdp.evaluate(`(() => ({active:document.activeElement?.className,title:document.querySelector('.inspector h2')?.textContent,status:document.querySelector('.inspector .building-status')?.textContent,message:document.querySelector('[role=status]')?.textContent}))()`).catch(() => null)
+      const state = await cdp.evaluate(`(() => ({active:document.activeElement?.className,expanded:document.querySelector('.tear-down')?.getAttribute('aria-expanded'),dialog:document.querySelector('.demolition-panel h2')?.textContent,count:document.querySelector('.settlement-count')?.textContent,title:document.querySelector('.inspector h2')?.textContent,status:document.querySelector('.inspector .building-status')?.textContent,message:document.querySelector('[role=status]')?.textContent}))()`).catch(() => null)
       failure = `${String(error)}; ${JSON.stringify(state)}`
     }
     finally {

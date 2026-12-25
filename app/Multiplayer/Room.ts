@@ -1,9 +1,15 @@
 import type { Command, Session } from '../../resources/game/engine'
-import type { Race } from '../../resources/game/engine/faction-names'
-import type { SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
-import { PUBLISHED_RULES, restore, ROMAN_ENGINEERING, rulesIdentity, save } from '../../resources/game/engine'
-import { duelSession, playableDuelSeed } from '../../resources/game/duel'
-import { createSkirmishSession, profileForCivilization } from '../../resources/game/skirmish-generator'
+import { encodeFrame, SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
+import { projectSeat } from './SeatView'
+import { watchMap } from './Watch'
+import type { Sharing, WatchFrame, WatchMap } from '../../resources/game/watch-frame'
+import type { ChatPolicy } from '../../resources/game/match-chat'
+import type { MatchSetup } from '../../resources/game/match-setup'
+import { RACES, type Race } from '../../resources/game/engine/faction-names'
+import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
+import { PUBLISHED_RULES, restore, rulesIdentity, save } from '../../resources/game/engine'
+import { duelSession } from '../../resources/game/duel'
+import { createSkirmishSession, skirmishRules } from '../../resources/game/skirmish-generator'
 
 /** Simulation ticks per broadcast turn: a quarter of a second at the rules' 20 ticks a second. */
 export const TURN_TICKS = 5
@@ -13,57 +19,94 @@ const MAX_FIELD_BYTES = 2048
 const RESERVED = new Set(['tick', 'player', 'seq', 'type', '__proto__', 'constructor', 'prototype'])
 const TYPE = /^[a-z][a-z0-9-]{0,31}$/
 
-export interface Seat { userId: number, name: string, player: number, civilization?: Race, team?: number }
+export interface Seat { sharing?: Sharing, userId: number, name: string, player: number, civilization?: Race, team?: number }
 export interface RoomOptions {
+  sharing?: Sharing
+  chat?: ChatPolicy
   maxPlayers?: 2 | 3 | 4
   template?: SkirmishTemplate
   size?: SkirmishSize
   resources?: SkirmishResources
+  army?: SkirmishArmy
   victory?: SkirmishVictory
   civilization?: Race
   team?: number
   rulesDigest?: string
 }
 export interface JoinOptions {
+  sharing?: Sharing
   civilization?: Race
   team?: number
   rulesDigest?: string
 }
+function choice<T extends string | number>(value: unknown, choices: readonly T[], name: string): T | undefined {
+  if (value === undefined) return
+  if (!choices.includes(value as T)) throw new RoomError(`Invalid ${name}.`, 422)
+  return value as T
+}
+
+/** Use the same closed set for requests, live seat changes and restored settings. */
+export function seatOptions(raw: Partial<Record<keyof JoinOptions, unknown>>): JoinOptions {
+  const rulesDigest = raw.rulesDigest
+  if (rulesDigest !== undefined && (typeof rulesDigest !== 'string' || !rulesDigest)) throw new RoomError('Invalid rules digest.', 422)
+  return {
+    sharing: choice(raw.sharing, ['map', 'off'] as const, 'map sharing'),
+    civilization: choice(raw.civilization, RACES, 'civilization'),
+    team: choice(raw.team, [1, 2, 3, 4], 'team'),
+    rulesDigest,
+  }
+}
+export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): RoomOptions {
+  return {
+    ...seatOptions(raw),
+    chat: choice(raw.chat, ['all', 'team', 'off'] as const, 'chat policy'),
+    maxPlayers: choice(raw.maxPlayers, [2, 3, 4] as const, 'room capacity'),
+    template: choice(raw.template, ['continent', 'archipelago', 'riverlands', 'highlands'] as const, 'landscape'),
+    size: choice(raw.size, ['small', 'medium', 'large'] as const, 'map size'),
+    resources: choice(raw.resources, ['low', 'medium', 'high'] as const, 'starting resources'),
+    victory: choice(raw.victory, ['elimination', 'economic-gold', 'territory'] as const, 'victory condition'),
+    army: choice(raw.army, ['none', 'patrol'] as const, 'starting army'),
+  }
+}
+
 export interface Turn {
-  /** Consecutive from 1. A client that misses one asks for a snapshot. */
+  /** Consecutive server turn number, starting at one. */
   n: number
   /** Tick the turn starts at: its commands execute here, then the turn runs `ticks` ticks. */
   from: number
   ticks: number
   commands: Command[]
-  /** State checksum once the turn has run. Every client compares its own against it. */
+  /** Full simulation checksum for server replay verification. */
   checksum: string
 }
 export type RoomStatus = 'lobby' | 'running' | 'paused' | 'over'
 export type Outcome = 'playing' | 'won' | 'lost'
 
 export interface NetworkSaveEnvelope {
+  publicSeed?: boolean
   version: 1
   code: string
   seed: number
   turn: number
   seats: Seat[]
+  setup?: MatchSetup
+  chat?: ChatPolicy
+  maxPlayers?: number
   next: Record<string, number>
   envelope: unknown
 }
 
 export type ReconnectPayload =
-  | { mode: 'turns', turns: Turn[], currentTurn: number, status: RoomStatus }
-  | { mode: 'snapshot', snapshot: { turn: number, tick: number, seed: number, envelope: unknown }, status: RoomStatus }
+  | { mode: 'turns', turns: SeatPacket[], currentTurn: number, status: RoomStatus }
+  | { mode: 'snapshot', snapshot: { turn: number, tick: number, envelope: SeatPacket }, status: RoomStatus }
 
 interface Order { player: number, type: string, fields: Record<string, unknown> }
 
 /**
  * One online match. The room owns the authoritative simulation: players send
  * orders, the room stamps their tick, player and sequence, validates them with
- * the engine, advances the world and publishes each turn. Clients replay the
- * same turns on their own copy of the simulation and compare checksums, so a
- * client that falls out of step is detected and handed a fresh snapshot.
+ * the engine and advances the world. Each client gets only its own filtered
+ * presentation. The complete turn log stays on the server.
  *
  * The room knows nothing about transport; `Rooms` and the actions publish its
  * turns through Stacks realtime.
@@ -72,30 +115,61 @@ export class Room {
   readonly seats: Seat[] = []
   readonly maxPlayers: number
   readonly options: RoomOptions
-  readonly negotiatedRules: ReturnType<typeof rulesIdentity>
+  private readonly pinned = new Map<number, string>()
+  private restoredSetup?: MatchSetup
   status: RoomStatus = 'lobby'
-  seed = 0
   private session: Session | null = null
   private pending: Order[] = []
   private counts = new Map<number, number>()
   private next = new Map<number, number>()
   private history: Turn[] = []
   private disconnected = new Set<number>()
+  private feeds = new Map<number, { full: SeatPacket, recent: SeatPacket[] }>()
+  private sharedMaps = new Map<number, { turn: number, map: WatchMap }>()
   private n = 0
   touched = Date.now()
 
-  constructor(readonly code: string, host: { id: number, name: string }, seed: number, options: RoomOptions = {}) {
-    this.seed = playableDuelSeed(seed)
-    this.options = { ...options }
-    this.maxPlayers = options.maxPlayers && [2, 3, 4].includes(options.maxPlayers) ? options.maxPlayers : 2
-    const hostCiv: Race = options.civilization ?? 'roman'
-    this.negotiatedRules = rulesIdentity(options.civilization ? profileForCivilization(hostCiv) : ROMAN_ENGINEERING)
-    if (options.rulesDigest && options.rulesDigest !== this.negotiatedRules.digest) {
-      throw new RoomError('Client rules version does not match the server rules.', 409)
+  constructor(readonly code: string, host: { id: number, name: string }, readonly seed: number, options: RoomOptions = {}, private readonly publicSeed = true) {
+    if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) throw new RoomError('Invalid map seed.', 422)
+    this.options = roomOptions(options)
+    this.maxPlayers = this.options.maxPlayers ?? 2
+    this.seats.push({ sharing: this.options.sharing ?? 'off', userId: host.id, name: host.name, player: 1, civilization: options.civilization ?? 'roman', team: options.team ?? 1 })
+    if (options.rulesDigest) {
+      this.checkRules(this.seats, options.rulesDigest)
+      this.pinned.set(host.id, options.rulesDigest)
     }
-    this.seats.push({ userId: host.id, name: host.name, player: 1, civilization: hostCiv, team: options.team ?? 1 })
   }
 
+  get negotiatedRules() {
+    return this.session?.identity.rules ?? rulesIdentity(skirmishRules(this.seats))
+  }
+
+  private checkRules(seats: Seat[], requested?: string): void {
+    if (!requested && !this.pinned.size) return
+    const digest = rulesIdentity(skirmishRules(seats)).digest
+    if ((requested && requested !== digest) || [...this.pinned.values()].some(value => value !== digest))
+      throw new RoomError('A player requires different rules for this combination of civilizations.', 409)
+  }
+
+  private get setup(): MatchSetup {
+    if (this.restoredSetup) return this.restoredSetup
+    const { template, size, resources, army, victory } = this.options
+    if (this.maxPlayers === 2 && !template && !size && !resources && !army && !victory && this.seats.every(s => s.civilization === 'roman'))
+      return { kind: 'duel' }
+    return {
+      kind: 'skirmish', template: template ?? 'continent', size: size ?? 'small',
+      resources: resources ?? 'medium', army: army ?? 'none', victory: victory ?? 'elimination',
+    }
+  }
+
+  private get startProblem(): string | null {
+    if (this.seats.length < 2) return 'Waiting for the second player...'
+    if (new Set(this.seats.map(s => s.team)).size < 2) return 'Choose at least two opposing teams.'
+    if ([...this.pinned.values()].some(digest => digest !== this.negotiatedRules.digest)) return 'A player requires different rules. Check your civilizations.'
+    return null
+  }
+
+  get chat(): ChatPolicy { return this.options.chat ?? 'all' }
   get host(): Seat { return this.seats[0]! }
   get turn(): number { return this.n }
   get tick(): number { return this.session?.state.tick ?? 0 }
@@ -103,24 +177,42 @@ export class Room {
 
   /** Takes the next free seat. Joining twice is the same seat, so a reload does not fail. */
   join(user: { id: number, name: string }, options: JoinOptions = {}): Seat {
-    if (options.rulesDigest && options.rulesDigest !== this.negotiatedRules.digest) {
-      throw new RoomError('Client rules version does not match this match.', 409)
-    }
+    const choice = seatOptions(options)
     const existing = this.seatOf(user.id)
-    if (existing) return existing
+    if (existing) {
+      if (choice.rulesDigest && choice.rulesDigest !== this.negotiatedRules.digest) throw new RoomError('Client rules version does not match this match.', 409)
+      return existing
+    }
     if (this.status !== 'lobby') throw new RoomError('The match has already started.', 409)
     if (this.seats.length >= this.maxPlayers) throw new RoomError('This room is full.', 409)
     const player = this.seats.length + 1
-    const seat: Seat = { userId: user.id, name: user.name, player, civilization: options.civilization ?? 'roman', team: options.team ?? player }
+    // Seats compact on departure, but a remaining player's chosen team stays fixed.
+    const team = choice.team ?? [1, 2, 3, 4].find(n => !this.seats.some(s => s.team === n))!
+    const seat: Seat = { sharing: choice.sharing ?? 'off', userId: user.id, name: user.name, player, civilization: choice.civilization ?? 'roman', team }
+    this.checkRules([...this.seats, seat], choice.rulesDigest)
+    if (choice.rulesDigest) this.pinned.set(user.id, choice.rulesDigest)
     this.seats.push(seat)
     this.touched = Date.now()
     return seat
+  }
+
+  updateSeat(userId: number, options: JoinOptions): void {
+    if (this.status !== 'lobby') throw new RoomError('The match has already started.', 409)
+    const seat = this.seatOf(userId)
+    if (!seat) throw new RoomError('You are not in this match.', 403)
+    const choice = seatOptions(options)
+    const next = { ...seat, sharing: choice.sharing ?? seat.sharing, team: choice.team ?? seat.team, civilization: choice.civilization ?? seat.civilization }
+    this.checkRules(this.seats.map(s => s === seat ? next : s), choice.rulesDigest)
+    if (choice.rulesDigest) this.pinned.set(userId, choice.rulesDigest)
+    Object.assign(seat, next)
+    this.touched = Date.now()
   }
 
   leave(userId: number): void {
     if (this.status !== 'lobby') return
     const at = this.seats.findIndex(seat => seat.userId === userId)
     if (at < 0 || at === 0) return
+    this.pinned.delete(userId)
     this.seats.splice(at, 1)
     this.seats.forEach((seat, index) => { seat.player = index + 1 })
   }
@@ -128,22 +220,13 @@ export class Room {
   start(userId: number): void {
     if (userId !== this.host.userId) throw new RoomError('Only the host can start the match.', 403)
     if (this.status !== 'lobby') throw new RoomError('The match has already started.', 409)
-    if (this.seats.length < 2) throw new RoomError('Wait for the second player to join.', 409)
-    const customSkirmish = this.seats.length > 2
-      || !!this.options.template
-      || !!this.options.size
-      || !!this.options.resources
-      || !!this.options.victory
-      || this.seats.some(s => (s.civilization ?? 'roman') !== 'roman')
-    if (customSkirmish) {
-      const teams = new Set(this.seats.map((s, idx) => s.team ?? idx + 1))
-      if (teams.size < 2) throw new RoomError('Match requires at least two opposing teams.', 409)
+    const problem = this.startProblem
+    if (problem) throw new RoomError(problem, 409)
+    const setup = this.setup
+    if (setup.kind === 'skirmish') {
       this.session = createSkirmishSession({
+        ...setup,
         seed: this.seed,
-        template: this.options.template ?? 'continent',
-        size: this.options.size ?? 'small',
-        resources: this.options.resources ?? 'medium',
-        victory: this.options.victory ?? 'elimination',
         players: this.seats.map((s, idx) => ({
           name: s.name,
           civilization: s.civilization ?? 'roman',
@@ -188,7 +271,7 @@ export class Room {
       const seq = this.next.get(order.player) ?? 0
       const command = { ...order.fields, tick: from, player: order.player, seq, type: order.type } as Command
       this.next.set(order.player, seq + 1)
-      // A refused order is dropped here, and consumes its sequence number so every client counts alike.
+      // A refused order still consumes its sequence number.
       if (!session.enqueue(command)) commands.push(command)
     }
     this.pending = []
@@ -226,7 +309,60 @@ export class Room {
     return this.session?.state.mission?.outcome[String(player)] ?? 'playing'
   }
 
-  /** The whole world and the turn it is at, to start a client from or to put one back in step. */
+  /** Watching never joins the room, changes activity timers or opens the players' stream. */
+  watch(userId: number, player: number): WatchFrame {
+    if (this.seatOf(userId)) throw new RoomError('You are seated in this match. Choose Join to play.', 403)
+    if (this.host.sharing !== 'map') throw new RoomError('Spectators are disabled for this match.', 403)
+    const views = this.seats.filter(s => s.sharing === 'map').map(s => ({
+      name: s.name, player: s.player, team: s.team ?? s.player, civilization: s.civilization ?? 'roman' as const,
+    }))
+    if (!views.some(v => v.player === player)) throw new RoomError('This player has not shared their map.', 403)
+    let map: WatchMap | null = null
+    if (this.session) {
+      const cached = this.sharedMaps.get(player)
+      if (cached?.turn === this.n) map = cached.map
+      else {
+        map = watchMap(this.session, player)
+        this.sharedMaps.set(player, { turn: this.n, map })
+      }
+    }
+    return { player, views, turn: this.n, status: this.status, rules: this.negotiatedRules, outcome: this.outcomeOf(player), map }
+  }
+
+  /** One complete observation and a short, bounded delta window per seat. */
+  private feed(player: number) {
+    if (!this.session) throw new RoomError('The match has not started.', 409)
+    const prior = this.feeds.get(player)
+    if (prior?.full.n === this.n) return prior
+    const latest = this.history.at(-1)
+    const data = projectSeat(this.session, player, latest?.commands ?? [])
+    const { full, delta } = encodeFrame(data, player, this.n, this.tick, prior?.full)
+    const recent = delta.base === null ? [] : prior!.recent.slice(-7)
+    recent.push(delta)
+    let bytes = 0
+    for (let i = recent.length - 1; i >= 0; i--) {
+      for (const part of Object.values(recent[i]!.parts)) bytes += part.length
+      if (bytes > 524288) { recent.splice(0, i + 1); break }
+    }
+    const feed = { full, recent }
+    this.feeds.set(player, feed)
+    return feed
+  }
+
+  snapshotFor(userId: number) {
+    const seat = this.seatOf(userId)
+    if (!seat) throw new RoomError('You are not in this match.', 403)
+    return { turn: this.n, tick: this.tick, envelope: this.feed(seat.player).full }
+  }
+
+  turnFor(userId: number): SeatPacket {
+    const seat = this.seatOf(userId)
+    if (!seat) throw new RoomError('You are not in this match.', 403)
+    const feed = this.feed(seat.player)
+    return feed.recent.at(-1) ?? feed.full
+  }
+
+  /** Trusted server diagnostics and simulation tests only. Never serve this to a player. */
   snapshot(): { turn: number, tick: number, seed: number, envelope: unknown } {
     if (!this.session) throw new RoomError('The match has not started.', 409)
     return { turn: this.n, tick: this.session.state.tick, seed: this.seed, envelope: save(this.session) }
@@ -256,11 +392,12 @@ export class Room {
     this.disconnected.delete(userId)
     if (this.status === 'paused' && this.disconnected.size === 0) this.status = 'running'
     this.touched = Date.now()
-    if (Number.isInteger(lastSeenTurn) && lastSeenTurn >= 0) {
-      const turns = this.turnsSince(lastSeenTurn)
-      if (turns !== null) return { mode: 'turns', turns, currentTurn: this.n, status: this.status }
+    if (Number.isSafeInteger(lastSeenTurn) && lastSeenTurn >= 0 && lastSeenTurn <= this.n) {
+      const turns = this.feed(seat.player).recent.filter(turn => turn.n > lastSeenTurn)
+      if (lastSeenTurn === this.n || turns[0]?.n === lastSeenTurn + 1 && turns.at(-1)?.n === this.n)
+        return { mode: 'turns', turns, currentTurn: this.n, status: this.status }
     }
-    return { mode: 'snapshot', snapshot: this.snapshot(), status: this.status }
+    return { mode: 'snapshot', snapshot: this.snapshotFor(userId), status: this.status }
   }
 
   /** Visibility-filtered PlayerView for an authenticated seated player (never exposes fogged enemy state). */
@@ -268,7 +405,9 @@ export class Room {
     const seat = this.seatOf(userId)
     if (!seat) throw new RoomError('You are not in this match.', 403)
     if (!this.session) throw new RoomError('The match has not started.', 409)
-    return this.session.view(seat.player)
+    const filtered = new SeatReader(seat.player).open(this.feed(seat.player).full)
+    try { return filtered.view(seat.player) }
+    finally { filtered.dispose() }
   }
 
   /** Serializes an active match, seat roster, turn counter, and sequence map for authoritative network save/resume. */
@@ -280,6 +419,7 @@ export class Room {
       seed: this.seed,
       turn: this.n,
       seats: this.seats.map(s => ({ ...s })),
+      setup: this.setup, chat: this.chat, publicSeed: this.publicSeed, maxPlayers: this.maxPlayers,
       next: Object.fromEntries([...this.next.entries()].map(([p, seq]) => [String(p), seq])),
       envelope: save(this.session),
     }
@@ -292,7 +432,7 @@ export class Room {
     if (data.version !== 1 || typeof data.code !== 'string' || !data.code || !Number.isInteger(data.seed) || !Number.isInteger(data.turn) || (data.turn as number) < 0) {
       throw new RoomError('Network save metadata is invalid.', 422)
     }
-    if (!Array.isArray(data.seats) || data.seats.length < 2 || data.seats.length > 8) throw new RoomError('Network save seats are invalid.', 422)
+    if (!Array.isArray(data.seats) || data.seats.length < 2 || data.seats.length > 4) throw new RoomError('Network save seats are invalid.', 422)
     const seats: Seat[] = []
     for (let i = 0; i < data.seats.length; i++) {
       const s = data.seats[i] as Record<string, unknown>
@@ -301,12 +441,22 @@ export class Room {
       }
       const civ = s.civilization === 'roman' || s.civilization === 'egyptian' || s.civilization === 'asian' || s.civilization === 'amazon' ? s.civilization : 'roman'
       const team = typeof s.team === 'number' && Number.isInteger(s.team) ? s.team : s.player
-      seats.push({ userId: s.userId as number, name: s.name, player: s.player, civilization: civ, team })
+      seats.push({ sharing: choice(s.sharing, ['map', 'off'] as const, 'map sharing') ?? 'off', userId: s.userId as number, name: s.name, player: s.player, civilization: civ, team })
     }
+    const maxPlayers = choice(data.maxPlayers, [2, 3, 4] as const, 'room capacity') ?? seats.length as 2 | 3 | 4
+    if (maxPlayers < seats.length || new Set(seats.map(s => s.userId)).size !== seats.length) throw new RoomError('Network save seats are invalid.', 422)
+    const setup = data.setup as MatchSetup | undefined
+    const settings = setup?.kind === 'skirmish' ? roomOptions(setup) : {}
+    const room = new Room(data.code, { id: seats[0]!.userId, name: seats[0]!.name }, data.seed as number, { ...settings, maxPlayers, chat: choice(data.chat, ['all', 'team', 'off'] as const, 'chat policy') }, data.publicSeed === true)
     let session: Session
     try { session = sessionFromSnapshot(data.envelope) }
     catch { throw new RoomError('Network save simulation state is damaged.', 422) }
-    const room = new Room(data.code, { id: seats[0]!.userId, name: seats[0]!.name }, data.seed as number, { maxPlayers: Math.min(4, Math.max(2, seats.length)) as 2 | 3 | 4 })
+    if (seats.length !== session.state.players.length || seats.some((seat, i) => seat.civilization !== session.state.players[i]!.civilization)) {
+      session.dispose()
+      throw new RoomError('Network save seats do not match the settlement roster.', 422)
+    }
+    if (session.identity.content.id.startsWith('duel-')) room.restoredSetup = { kind: 'duel' }
+    else if (setup?.kind !== 'skirmish') room.restoredSetup = { kind: 'restored' }
     room.seats[0] = { ...seats[0]! }
     for (const s of seats.slice(1)) room.seats.push({ ...s })
     room.session = session
@@ -324,6 +474,8 @@ export class Room {
   }
 
   close(): void {
+    this.feeds.clear()
+    this.sharedMaps.clear()
     this.session?.dispose()
     this.session = null
     this.status = 'over'
@@ -334,9 +486,9 @@ export class Room {
     const outcome: Record<number, Outcome> = { 1: this.outcomeOf(1), 2: this.outcomeOf(2) }
     for (const seat of this.seats) outcome[seat.player] = this.outcomeOf(seat.player)
     return {
-      code: this.code, status: this.status, seed: this.seed, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
-      rules: this.negotiatedRules,
-      seats: this.seats.map(seat => ({ name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, connected: !this.disconnected.has(seat.userId) })),
+      code: this.code, status: this.status, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
+      rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
+      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, connected: !this.disconnected.has(seat.userId) })),
       outcome,
     }
   }
@@ -349,7 +501,7 @@ export class RoomError extends Error {
   constructor(message: string, readonly status: RefusalStatus) { super(message) }
 }
 
-/** Rebuilds a session from a snapshot, as a client or a test does. */
+/** Restore a trusted full snapshot for server diagnostics and tests. */
 export function sessionFromSnapshot(envelope: unknown): Session {
   return restore(envelope, PUBLISHED_RULES)
 }

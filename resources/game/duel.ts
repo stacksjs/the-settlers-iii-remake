@@ -1,5 +1,7 @@
 import type { MissionDefinition, Session } from './engine'
-import { createSession, DEFAULT_START, findStart, generateMap, ROMAN_ENGINEERING } from './engine'
+import { createSession, DEFAULT_START, describeMap, findStart, generateMap, ROMAN_ENGINEERING } from './engine'
+import { area } from './engine/geometry'
+import { homelandFeatures } from './skirmish-generator'
 
 const rules = ROMAN_ENGINEERING
 
@@ -37,30 +39,36 @@ export const DUEL_MISSION: MissionDefinition = {
   ],
 }
 
-/**
- * Two Roman settlements on one generated landscape, both played by people.
- * Deterministic in its seed, so the server and every client build the same
- * starting state from it (and a client can check the server's snapshot by
- * digest).
- */
-export function duelSession(seed: number): Session {
+/** Version one retains the original generated starts for recorded fixtures.
+ * New duels rotate one resource layout around two castles. The wilderness
+ * between and around them still comes from the chosen landscape seed. */
+export function duelSession(seed: number, version: 1 | 2 = 2): Session {
   const map = generateMap(rules, DUEL_SIZE, DUEL_SIZE, seed)
-  const west = findStart(rules, map, { x: 34, y: 64 }, 10), east = findStart(rules, map, { x: 94, y: 64 }, 10)
-  if (!west || !east || Math.abs(west.x - east.x) < 40) throw new Error('This landscape has no room for two settlements. Try another seed.')
+  const west = { x: 34, y: 64 }, east = { x: 94, y: 64 }
+  if (version === 1) {
+    const left = findStart(rules, map, west, 10), right = findStart(rules, map, east, 10)
+    if (!left || !right || Math.abs(left.x - right.x) < 40) throw new Error('This landscape has no room for two settlements. Try another seed.')
+    Object.assign(west, left)
+    Object.assign(east, right)
+  }
+  else {
+    const homeland = describeMap(rules, {
+      width: DUEL_SIZE, height: DUEL_SIZE, base: 'grass', seed: 1,
+      features: homelandFeatures(west, 1, 1, 'roman', 'elimination'),
+    })
+    // Keep the same number of harvestable trees on each side, even on
+    // seed zero. Both castles have space for the two mine entrances.
+    const middle = (west.y + east.y) * map.width + west.x + east.x
+    for (const t of area(map, west, 24)) {
+      for (const layer of ['terrain', 'elevation', 'object', 'objectAmount', 'resource', 'resourceAmount'] as const) {
+        map[layer][t] = map[layer][middle - t] = homeland[layer][t]!
+      }
+    }
+  }
   const settlers = { ...DEFAULT_START.settlers, ...DUEL_GUARD }
   return createSession({
     rules, map, seed, mission: DUEL_MISSION,
     players: [{ name: 'West', civilization: 'roman', start: west, settlers }, { name: 'East', civilization: 'roman', start: east, settlers }],
-    content: { id: `duel-${DUEL_SIZE}-v1`, digest: `seed:${seed}` },
+    content: { id: `duel-${DUEL_SIZE}-v${version}`, digest: `seed:${seed}` },
   })
-}
-
-/** A seed that has room for two settlements, searched deterministically from the one asked for. */
-export function playableDuelSeed(seed: number): number {
-  for (let offset = 0; offset < 64; offset++) {
-    const candidate = (seed + offset) >>> 0 || 1
-    try { duelSession(candidate).dispose(); return candidate }
-    catch { /* try the next seed */ }
-  }
-  throw new Error('No landscape with room for two settlements was found.')
 }

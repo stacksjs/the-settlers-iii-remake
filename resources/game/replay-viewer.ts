@@ -1,0 +1,229 @@
+import type { Atlas } from './assets'
+import type { Replay, Session } from './engine'
+import { createReplayPlayer, PUBLISHED_RULES, REPLAY_FORMAT } from './engine'
+import { MAX_SAVE_BYTES } from './engine/save'
+import { perceivedHeight } from './engine/perception'
+import { replayOrders, type ReplayFocus } from './replay-orders'
+import { advanceFrameTicks } from './frame-ticks'
+import { bindMapGestures } from './map-gestures'
+import { playerSlotsForContent } from './player-colors'
+import { createRenderer } from './renderer'
+import { downloadJSON } from './saved-games'
+
+export async function readReplayFile(file: Pick<File, 'size' | 'text'>, signal: AbortSignal): Promise<Replay> {
+  signal.throwIfAborted()
+  if (file.size > MAX_SAVE_BYTES) throw new Error('Choose a replay up to 64 MiB.')
+  const text = await file.text()
+  signal.throwIfAborted()
+  let replay: Replay
+  try { replay = JSON.parse(text) }
+  catch { throw new Error('Could not read the replay file.') }
+  if (replay?.format !== REPLAY_FORMAT) throw new Error('Choose a replay file. Open saved settlements under Saved games.')
+  // The engine checks versions, the starting world and the entire command
+  // timeline when opening the viewer, before the first frame is displayed.
+  return replay
+}
+
+export function downloadReplay(replay: Replay): void {
+  const text = JSON.stringify(replay)
+  if (new TextEncoder().encode(text).length > MAX_SAVE_BYTES) throw new Error('This recording exceeds the 64 MiB file limit.')
+  downloadJSON(`settlement-${replay.start.tick}-${replay.end}.replay.json`, text)
+}
+
+export interface PlaybackStatus {
+  tick: number
+  start: number
+  end: number
+  speed: number
+  time: string
+  destination: number | null
+  status: string
+  failed: boolean
+  finished: boolean
+  order: string
+  previousOrder: number | null
+  nextOrder: number | null
+  focus: ReplayFocus | null
+  outcome: 'won' | 'lost' | null
+  following: boolean
+}
+
+function showTime(tick: number, rate: number): string {
+  const seconds = Math.floor(tick / rate)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** Each seek reuses verified progress or restarts from the original snapshot.
+ * Bound work per frame so a long seek can be interrupted from the controls. */
+export function createTimeline(input: Replay) {
+  const recording = structuredClone(input)
+  const open = () => createReplayPlayer(recording, PUBLISHED_RULES)
+  let player = open()
+  const orders = replayOrders(recording, player.world())
+  let focus: ReplayFocus | null = null
+  let order = ''
+  let following = true
+  const start = player.world().state.tick
+  const rate = player.world().rules.tickRate
+  let speed = 0, fraction = 0, destination: number | null = null
+  let progress = player.advance(0)
+  const end = start + progress.total
+  const status = (): PlaybackStatus => {
+    const { result, tick } = progress
+    const state = player.world().state
+    const outcome = state.mission?.outcome[1]
+    return {
+      start, end, tick, speed, destination, following, ...orders.around(tick),
+      focus: focus && { ...focus },
+      outcome: result?.ok && (outcome === 'won' || outcome === 'lost') ? outcome : null,
+      time: `${showTime(tick - start, rate)} / ${showTime(end - start, rate)}`,
+      order,
+      status: result?.ok ? `Verified · ${result.checksum}`
+        : result ? `Replay stopped at tick ${result.tick}. ${result.detail ?? `Expected ${result.expected}, got ${result.actual}.`}`
+        : destination !== null ? `Seeking to tick ${destination}` : speed ? 'Playing' : 'Paused',
+      failed: !!result && !result.ok, finished: !!result,
+    }
+  }
+  function pause() { speed = 0; destination = null; fraction = 0 }
+  function seek(target: number) {
+    if (!Number.isSafeInteger(target) || target < start || target > end) throw new RangeError('Choose a tick within this recording.')
+    pause()
+    if (target < progress.tick || (progress.result && !progress.result.ok)) {
+      const fresh = open()
+      player.dispose()
+      player = fresh
+      focus = null
+      order = ''
+      progress = player.advance(0)
+    }
+    if (target > progress.tick) destination = target
+  }
+  return {
+    status, seek,
+    follow(value: boolean) { following = value },
+    world: () => player.world(),
+    speed(value: number) {
+      if (![0, 1, 2, 4].includes(value)) throw new RangeError('Unknown playback speed.')
+      pause()
+      if (!progress.result) speed = value
+    },
+    advance(ms: number) {
+      if (progress.result || (destination === null && !speed)) return false
+      if (destination === null) fraction = Math.min(rate * 2, fraction + ms * speed * rate / 1000)
+      const ticks = destination === null ? Math.floor(fraction) : destination - progress.tick
+      return advanceFrameTicks(ticks, () => {
+        const resolve = orders.prepare(player.world())
+        progress = player.advance(1)
+        if (resolve && (!progress.result || progress.result.ok)) {
+          focus = resolve() ?? focus
+          const latest = player.world().state.results.findLast(r => r.player === 1 && r.tick === progress.tick - 1)
+          if (latest) order = `${latest.type.replaceAll('-', ' ')} · tick ${latest.tick}${latest.ok ? '' : ' · refused'}`
+        }
+        if (destination === null) fraction--
+        if (progress.result || progress.tick === destination) { pause(); return false }
+        return true
+      }) > 0
+    },
+    dispose() { player.dispose() },
+  }
+}
+
+/** Playback has its own camera, input, simulation and terrain cache.
+ * The live settlement owns the atlas and supplies animation frame times. */
+export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Replay, update: (status: PlaybackStatus) => void) {
+  const timeline = createTimeline(input)
+  const lifetime = new AbortController()
+  const { signal } = lifetime
+  try {
+    const renderer = createRenderer(canvas)
+    signal.addEventListener('abort', () => renderer.dispose(), { once: true })
+    const initial = timeline.world()
+    renderer.setPlayerSlots(playerSlotsForContent(initial.identity.content, initial.state.players.length, atlas.playerSlots))
+    renderer.setAssets(atlas)
+    const camera = renderer.camera
+    let dirty = true, previous: Session | null = null
+    let centeredOrder: number | null = null
+    let lastCamera = { ...camera }
+    function home() {
+      const world = timeline.world()
+      const own = [...world.state.buildings.values()].filter(b => b.owner === 1)
+      const map = world.state.map
+      const center = own.find(b => b.type === 'castle') ?? own[0] ?? [...world.state.settlers.values()].find(s => s.owner === 1)
+        ?? { x: Math.floor(map.width / 2), y: Math.floor(map.height / 2) }
+      renderer.home(center, map.elevation[center.y * map.width + center.x])
+      dirty = true
+    }
+    function centerSettlement() {
+      timeline.follow(false)
+      home()
+    }
+    const { zoom } = bindMapGestures(canvas, camera, signal, {
+      changed() {
+        if (camera.zoom === lastCamera.zoom && (camera.x !== lastCamera.x || camera.y !== lastCamera.y)) timeline.follow(false)
+        dirty = true
+      },
+    })
+    canvas.addEventListener('keydown', event => {
+      if (event.key === 'ArrowUp') camera.y += 40
+      else if (event.key === 'ArrowDown') camera.y -= 40
+      else if (event.key === 'ArrowLeft') camera.x += 40
+      else if (event.key === 'ArrowRight') camera.x -= 40
+      else if ((event.key === '+' || event.key === '=') && !event.metaKey && !event.ctrlKey) zoom(1.15)
+      else if ((event.key === '-' || event.key === '_') && !event.metaKey && !event.ctrlKey) zoom(1 / 1.15)
+      else if (event.key === ' ') timeline.speed(timeline.status().speed ? 0 : 1)
+      else if (event.key.toLowerCase() === 'h') centerSettlement()
+      else return
+      if (event.key.startsWith('Arrow')) timeline.follow(false)
+      event.preventDefault()
+      dirty = true
+    }, { signal })
+    const resize = new ResizeObserver(() => { renderer.resize(); dirty = true })
+    resize.observe(canvas)
+    signal.addEventListener('abort', () => resize.disconnect(), { once: true })
+    home()
+    update(timeline.status())
+    return {
+      home: centerSettlement, zoom,
+      follow() {
+        timeline.follow(!timeline.status().following)
+        centeredOrder = null
+        dirty = true
+      },
+      jumpOrder(direction: 'previous' | 'next') {
+        const status = timeline.status()
+        const target = direction === 'previous' ? status.previousOrder : status.nextOrder
+        if (target === null) return
+        timeline.seek(target)
+        dirty = true
+      },
+      speed(value: number) { timeline.speed(value); dirty = true },
+      seek(tick: number) { timeline.seek(tick); dirty = true },
+      frame(ms: number, reduceMotion: boolean) {
+        if (!timeline.advance(ms) && !dirty) return
+        const world = timeline.world(), tick = world.state.tick
+        const status = timeline.status()
+        if (previous !== world) {
+          renderer.invalidate()
+          centeredOrder = null
+          if (status.following && !status.focus) home()
+        }
+        const focus = status.focus
+        if (status.following && focus && focus.tick !== centeredOrder) {
+          const { map, players } = world.state
+          const tile = focus.y * map.width + focus.x
+          const player = players[0]!
+          renderer.home(focus, player.explored[tile] ? perceivedHeight(map, player, tile) : 0)
+          centeredOrder = focus.tick
+        }
+        lastCamera = { ...camera }
+        renderer.draw(world, { player: 1, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
+        previous = world
+        dirty = false
+        update(status)
+      },
+      dispose() { lifetime.abort(); timeline.dispose() },
+    }
+  }
+  catch (error) { lifetime.abort(); timeline.dispose(); throw error }
+}
+export type ReplayViewer = ReturnType<typeof mountReplay>

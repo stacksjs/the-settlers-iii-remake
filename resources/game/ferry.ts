@@ -1,0 +1,90 @@
+import type { Point, Session } from './engine'
+import { area, distance, indexOf, pointOf } from './engine/geometry'
+import { boardingParty } from './engine/naval'
+import { perceivedRouting } from './engine/perception'
+import { enterable, reachableTiles } from './engine/routing'
+import { siteProgress } from './site-plan'
+
+export const BOARDING_REACH = 6
+
+export function seats(session: Session, ship: { id?: number, passengers: number[] }): number {
+  const ferry = session.rules.ferryCrews && session.state.ships?.find(s => s.id === ship.id)
+  const reserved = ferry ? boardingParty(session.context, ferry).length : 0
+  return Math.max(0, (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15) - ship.passengers.length - reserved)
+}
+
+export function pioneerMuster(session: Session, player: number, shipId: number) {
+  const view = session.view(player)
+  const ship = view.ships?.find(s => s.id === shipId && s.owner === player && s.kind === 'ferry')
+  if (!ship || !session.rules.ferryCrews || ship.sailing || !seats(session, ship)) return null
+  const surface = perceivedRouting(session.context, session.state.players[player - 1]!)
+  const tile = area(view, ship, BOARDING_REACH)
+    .filter(t => view.owner[t] === player && view.explored[t] && enterable(session.context, t, player, -1, surface))
+    .sort((a, b) => distance(pointOf(view, a), ship) - distance(pointOf(view, b), ship) || a - b)[0]
+  return tile === undefined ? null : { profession: 'pioneer', count: 1, muster: true, ...pointOf(view, tile) }
+}
+
+export function pioneersAshore(session: Session | null, player: number) {
+  if (!session?.rules.ferryCrews) return []
+  return [...session.state.settlers.values()].filter(s => s.owner === player && s.profession === 'pioneer' && !s.aboard && !s.inside)
+    .map(s => ({
+      id: s.id, x: s.x, y: s.y, busy: !!s.program || s.next >= 0,
+      plot: siteProgress(session, s),
+      home: session.state.map.owner[indexOf(session.state.map, s.x, s.y)] === player,
+    }))
+}
+
+/** Only send settlers within boarding range. The engine refuses the whole group if one is too far away. */
+export function embarkCandidates(session: Session, player: number, ship: Point & { passengers: number[] }, marked: number[] = [], pioneersOnly = false): number[] {
+  const selection = new Set(marked)
+  return [...session.state.settlers.values()]
+    .filter(s => s.owner === player && !s.inside && s.aboard === undefined && !s.cargo && (s.profession === 'pioneer' || !!s.soldier || s.profession === 'geologist')
+      && (!pioneersOnly || s.profession === 'pioneer')
+      && (!selection.size || selection.has(s.id)) && distance(s, ship) <= BOARDING_REACH)
+    .sort((a, b) => distance(a, ship) - distance(b, ship) || a.id - b.id)
+    .slice(0, seats(session, ship))
+    .map(s => s.id)
+}
+
+/** Find a reachable assembly point on known land. Those inside march from the garrison door. */
+export function ferryRallyOrder(session: Session, player: number, shipId: number, marked: number[] = []): { x: number, y: number, soldiers: number[] } | { error: string } {
+  const view = session.view(player)
+  const ship = view.ships?.find(s => s.id === shipId && s.owner === player && s.kind === 'ferry')
+  if (!ship) return { error: 'Choose one of your ferries.' }
+  if (ship.sailing) return { error: 'Wait for the ferry to stop before rallying soldiers.' }
+  const room = seats(session, ship)
+  if (!room) return { error: 'The ferry is full.' }
+  const selection = new Set(marked)
+  const aboard = new Set(view.ships?.flatMap(s => s.passengers))
+  const troops = view.settlers.filter(s => s.owner === player && s.rank !== undefined && !s.cargo && !aboard.has(s.id)
+    && (!selection.size || selection.has(s.id)))
+    .sort((a, b) => Number(!!a.inside) - Number(!!b.inside) || distance(a, ship) - distance(b, ship) || a.id - b.id)
+  const guards = new Map(view.buildings.filter(b => b.owner === player && b.garrison).map(b => [b.id, { door: b.door, spare: b.garrison! - 1 }]))
+  const available = troops.flatMap(s => {
+    if (!s.inside) return [{ id: s.id, from: indexOf(view, s.x, s.y) }]
+    const guard = guards.get(s.inside)
+    if (!guard || !guard.spare) return []
+    guard.spare--
+    return [{ id: s.id, from: guard.door }]
+  })
+  if (!available.length) return { error: selection.size ? 'No marked soldiers can march.' : 'Recruit more soldiers. Each garrison keeps its last guard.' }
+
+  const surface = perceivedRouting(session.context, session.state.players[player - 1]!)
+  const allowed = (tile: number) => view.explored[tile] === 1
+  const shore = area(view, ship, BOARDING_REACH).filter(t => allowed(t) && enterable(session.context, t, 0, -1, surface))
+    .sort((a, b) => distance(pointOf(view, a), ship) - distance(pointOf(view, b), ship))
+  const checked = new Set<number>()
+  for (const tile of shore) {
+    if (checked.has(tile)) continue
+    const connected = reachableTiles(session.context, tile, { allowed, surface })
+    const soldiers = available.filter(s => connected.has(s.from)).slice(0, room).map(s => s.id)
+    if (soldiers.length) return { ...pointOf(view, tile), soldiers }
+    for (const t of shore) if (connected.has(t)) checked.add(t)
+  }
+  return { error: 'No known route to this ferry. Sail closer to a shore your soldiers can reach.' }
+}
+
+/** Marked groups survive a crossing, but land orders must leave passengers alone. */
+export function ashore(session: Session, soldiers: number[]): number[] {
+  return soldiers.filter(id => session.state.settlers.get(id)?.aboard === undefined)
+}

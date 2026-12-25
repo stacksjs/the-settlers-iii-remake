@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { t } from '../../resources/game/i18n'
 import { catalogFor, snapshot } from '../../resources/game/controller'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, describeMap, EGYPTIAN_ENGINEERING, ROMAN_ENGINEERING } from '../../resources/game/engine'
 
@@ -20,6 +21,17 @@ describe('complete building descriptions, faction temple offerings, and fleet/di
       const harbor = cat.find(b => b.id === 'harbor')!
       const donkeyFarm = cat.find(b => b.id === 'donkey-farm')!
       const marketplace = cat.find(b => b.id === 'marketplace')!
+
+      for (const locale of ['de', 'fr'] as const) {
+        const localized = catalogFor(profile, civ, undefined, locale)
+        expect(localized.find(b => b.id === 'small-temple')!.description).toContain(t('good.' + offering, locale))
+        expect(localized.find(b => b.id === 'large-temple')!.description).toContain(deity)
+        for (const [index, building] of localized.entries()) {
+          expect(building.description).not.toBe(cat[index]!.description)
+          expect(building.cost + building.description).not.toMatch(/good\.|buildingInfo\.|\{\w+\}/)
+          expect(building.cost.match(/\d+/g)).toEqual(cat[index]!.cost.match(/\d+/g))
+        }
+      }
 
       expect(smallTemple.description).toContain(offering)
       expect(largeTemple.description).toContain(deity)
@@ -66,7 +78,7 @@ describe('complete building descriptions, faction temple offerings, and fleet/di
     expect(snap.ships.find(s => s.kind === 'cargo')!.cargoCount).toBe(1)
     expect(snap.donkeys[0]!.cargo).toBe('gold')
     // Peace takes both players: until Egypt answers, the snapshot shows the offer and the relation as it stands.
-    expect(snap.diplomacy).toEqual([{ player: 2, name: 'Egypt', civilization: 'egyptian', status: 'war', offered: 'peace', offer: null }])
+    expect(snap.diplomacy).toMatchObject([{ player: 2, name: 'Egypt', civilization: 'egyptian', status: 'war', offered: 'peace', offer: null, actions: ['withdraw'] }])
     expect(snap.selected?.id).toBe(castle.id)
 
     session.dispose()

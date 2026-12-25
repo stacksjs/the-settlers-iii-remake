@@ -17,9 +17,11 @@ test('a fresh download verifies written bytes and cached archives do not fetch a
   let requests = 0
   const server = Bun.serve({ port: 0, fetch: () => { requests++; return new Response(body) } })
   try {
+    await expect(verifiedDownload(path, server.url.href, hash, { offline: true })).rejects.toThrow('Offline import requires the cached demo archive')
+    expect(requests).toBe(0)
     await verifiedDownload(path, server.url.href, hash)
     expect(await readFile(path, 'utf8')).toBe(body)
-    await verifiedDownload(path, server.url.href, hash)
+    await verifiedDownload(path, server.url.href, hash, { offline: true })
     expect(requests).toBe(1)
   }
   finally { server.stop(true) }

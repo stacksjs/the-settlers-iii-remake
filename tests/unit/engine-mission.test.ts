@@ -80,11 +80,19 @@ describe('mission runtime', () => {
       destroyBuildings: { enabled: true, targets: [] },
       conquerPositions: { enabled: true, positions: [{ enabled: true, x: 10, y: 12 }, { enabled: false, x: 0, y: 0 }] },
       survive: { enabled: true, durations: [5] },
-      produceGoods: { enabled: true, goals: [{ amount: 30, good: 1 }, { amount: 5, good: 99 }] },
+      produceGoods: { enabled: true, goals: [{ amount: 30, good: 1 }, { amount: 5, good: 99 }, { amount: 0, good: 0 }] },
     }, 1, numbering, code => (code === 1 ? 'plank' : null))
     expect(definition.objectives.map(o => o.id)).toEqual(['defeat-2', 'conquer-0', 'produce-0'])
+    expect(definition.triggers[2]?.when).toEqual({ kind: 'goods-produced', player: 1, good: 'plank', amount: 30 })
     expect(unsupported).toEqual(['defeat original player 2, who is not in this session', 'produce goods goal 1 uses good 99', 'destroy-buildings goals need decoded building identities (S3-006)', 'survive goals have unverified duration units (S3-006)'])
     expect(() => validateMission(definition, { ...world, players: 2 })).not.toThrow()
+  })
+
+  test('rejects invalid production targets before a mission can start', () => {
+    for (const invalid of [{ good: 'unknown' }, { amount: 0 }, { amount: 1.5 }, { amount: 1000001 }, { player: 2 }]) {
+      const when = { kind: 'goods-produced', good: 'log', player: 1, amount: 1, ...invalid }
+      expect(() => validateMission({ ...campaign, triggers: [{ id: 'production', when, then: [{ kind: 'victory', player: 1 }] }] }, world)).toThrow(MissionError)
+    }
   })
 
   test('a player without military buildings is defeated', () => {

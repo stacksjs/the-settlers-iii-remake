@@ -1,5 +1,5 @@
 import type { AIDifficulty } from './engine/ai-advanced'
-import type { MapState, MissionDefinition, RulesProfile, Session, SessionSetup } from './engine'
+import type { Action, Condition, MapState, MissionDefinition, RulesProfile, Session, SessionSetup } from './engine'
 import type { MapFeature } from './engine/map'
 import type { Race } from './engine/faction-names'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING } from './engine'
@@ -10,6 +10,7 @@ import { validateMapSeed } from './setup'
 export type SkirmishTemplate = 'continent' | 'archipelago' | 'riverlands' | 'highlands'
 export type SkirmishSize = 'small' | 'medium' | 'large'
 export type SkirmishResources = 'low' | 'medium' | 'high'
+export type SkirmishArmy = 'none' | 'patrol'
 export type SkirmishVictory = 'elimination' | 'economic-gold' | 'territory'
 
 export interface SkirmishPlayerConfig {
@@ -25,9 +26,12 @@ export interface SkirmishConfig {
   template: SkirmishTemplate
   size: SkirmishSize
   resources: SkirmishResources
+  army?: SkirmishArmy
   victory: SkirmishVictory
   players: SkirmishPlayerConfig[]
 }
+
+export const STARTING_PATROL = { swordsman: 3, pikeman: 2, bowman: 2 } as const
 
 const SIZE_DIMENSIONS: Record<SkirmishSize, number> = { small: 96, medium: 128, large: 160 }
 
@@ -47,6 +51,21 @@ export const RESOURCE_PRESETS: Record<SkirmishResources, { settlers: Record<stri
   },
 }
 
+export interface SkirmishOpening { resources: SkirmishResources, army: SkirmishArmy }
+
+export function isResourcePreset(value: unknown): value is SkirmishResources {
+  return value === 'low' || value === 'medium' || value === 'high'
+}
+
+export function isArmyPreset(value: unknown): value is SkirmishArmy {
+  return value === 'none' || value === 'patrol'
+}
+
+export function startingSettlement({ resources, army }: SkirmishOpening) {
+  const preset = RESOURCE_PRESETS[resources]
+  return { settlers: { ...preset.settlers, ...(army === 'patrol' ? STARTING_PATROL : {}) }, goods: { ...preset.goods } }
+}
+
 /** Resolves the published engineering rules profile for a faction. */
 export function profileForCivilization(race: Race): RulesProfile {
   switch (race) {
@@ -57,12 +76,18 @@ export function profileForCivilization(race: Race): RulesProfile {
   }
 }
 
+export function skirmishRules(players: readonly { civilization?: Race }[]): RulesProfile {
+  const races = new Set(players.map(p => p.civilization ?? 'roman'))
+  return races.size > 1 ? GOLD_ENGINEERING : profileForCivilization(players[0]?.civilization ?? 'roman')
+}
+
 /** Validates a skirmish configuration before generating the map or session. */
 export function validateSkirmishConfig(config: SkirmishConfig): SkirmishConfig {
   validateMapSeed(config.seed)
   if (!['continent', 'archipelago', 'riverlands', 'highlands'].includes(config.template)) throw new RangeError(`Unknown map template ${config.template}`)
   if (!['small', 'medium', 'large'].includes(config.size)) throw new RangeError(`Unknown map size ${config.size}`)
-  if (!['low', 'medium', 'high'].includes(config.resources)) throw new RangeError(`Unknown resource preset ${config.resources}`)
+  if (!isResourcePreset(config.resources)) throw new RangeError(`Unknown resource preset ${config.resources}`)
+  if (config.army !== undefined && !isArmyPreset(config.army)) throw new RangeError('Unknown starting army preset.')
   if (!['elimination', 'economic-gold', 'territory'].includes(config.victory)) throw new RangeError(`Unknown victory mode ${config.victory}`)
   if (config.players.length < 2 || config.players.length > 4) throw new RangeError('Skirmish requires 2 to 4 players.')
   const teams = new Set(config.players.map(p => p.team))
@@ -71,8 +96,10 @@ export function validateSkirmishConfig(config: SkirmishConfig): SkirmishConfig {
 }
 
 /** Deterministically computes well-spaced start coordinates for 2..4 players. */
-function playerStarts(dim: number, count: number): { x: number, y: number }[] {
-  const margin = Math.max(20, Math.floor(dim * 0.22))
+function playerStarts(dim: number, config: SkirmishConfig): { x: number, y: number }[] {
+  // The Asian coal mine extends eight tiles past its origin, 15 tiles from the castle.
+  const wideMines = config.players.every(p => p.civilization === 'asian') || config.players.every(p => p.civilization === 'egyptian')
+  const margin = Math.max(config.victory === 'economic-gold' || wideMines ? 23 : 20, Math.floor(dim * 0.22))
   const far = dim - margin
   const corners = [
     { x: margin, y: margin },
@@ -80,14 +107,56 @@ function playerStarts(dim: number, count: number): { x: number, y: number }[] {
     { x: far, y: margin },
     { x: margin, y: far },
   ]
-  return corners.slice(0, count)
+  return corners.slice(0, config.players.length)
+}
+
+/** Starting terrain is shared between skirmish castles and new online duels. */
+export function homelandFeatures(st: { x: number, y: number }, dx: number, dy: number, civilization: Race, victory: SkirmishVictory): MapFeature[] {
+  const features: MapFeature[] = []
+  const forest = { x: st.x + dx * 12, y: st.y + dy * 6 }
+  const granite = { x: st.x - dx * 9, y: st.y + dy * 9 }
+  // Room for a coal mine and an iron mine wherever the first is put: one mine's site is five tiles wide, and
+  // a mountain of radius three with both ores at its middle held only one, so no settlement could smelt iron.
+  // It lies where the starting border reaches furthest, so both ore fields are the player's from the start.
+  const mtn = { x: st.x - dy * 5, y: st.y - dy * 15 }
+  const river = { x: st.x + dx * 10, y: st.y + dy * 12 }
+  const sea = { x: st.x - dx * 10, y: st.y - dy * 8 }
+
+  // Keep the vineyard outside the castle pad and off the main hauling routes.
+  if (civilization === 'roman') features.push({ kind: 'elevation', x: st.x + dy * 6, y: st.y - dy * 17, radius: 3, amount: 8 })
+
+  // Use opposite ends of the ridge so both Amazon mines can work together
+  // and an Asian sulfur mine leaves the coal face open for gunpowder.
+  if (civilization === 'egyptian' || civilization === 'amazon') features.push({ kind: 'resource', id: 'gems', x: mtn.x - 4, y: mtn.y - 3, radius: 2, amount: 12 })
+  if (civilization === 'asian' || civilization === 'amazon') features.push({ kind: 'resource', id: 'sulfur', x: mtn.x + 4, y: mtn.y + 3, radius: 2, amount: 12 })
+
+  // Each island needs its own gold supply, with room for a coal mine at the same time.
+  if (victory === 'economic-gold') {
+    const gold = { x: st.x + dy * 2, y: st.y + dy * 16 }
+    features.push(
+      { kind: 'terrain', id: 'mountain', ...gold, radius: 3 },
+      { kind: 'resource', id: 'goldore', ...gold, radius: 2, amount: 4 },
+    )
+  }
+  features.push(
+    { kind: 'terrain', id: 'grass', x: st.x, y: st.y, radius: 9 },
+    { kind: 'terrain', id: 'mountain', ...mtn, radius: 6 },
+    { kind: 'resource', id: 'coal', x: mtn.x - 4, y: mtn.y, radius: 2, amount: 4 },
+    { kind: 'resource', id: 'ironore', x: mtn.x + 4, y: mtn.y, radius: 2, amount: 4 },
+    { kind: 'terrain', id: 'river-1', ...river, radius: 1 },
+    { kind: 'terrain', id: 'water', ...sea, radius: 2 },
+    { kind: 'resource', id: 'fish', ...sea, radius: 2, amount: 4 },
+    { kind: 'object', id: 'tree', ...forest, radius: 3, density: 0.75 },
+    { kind: 'object', id: 'stone', ...granite, radius: 2 },
+  )
+  return features
 }
 
 /** Generates a deterministic seeded skirmish map with fair homeland resources around every start. */
 export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig): { map: MapState, starts: { x: number, y: number }[] } {
   validateSkirmishConfig(config)
   const dim = SIZE_DIMENSIONS[config.size]
-  const starts = playerStarts(dim, config.players.length)
+  const starts = playerStarts(dim, config)
   const rng = seedRandom(config.seed)
   const features: MapFeature[] = []
 
@@ -100,7 +169,9 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   }
   else if (config.template === 'riverlands') {
     const mid = Math.floor(dim / 2)
-    for (let step = 10; step < dim - 10; step += 8) features.push({ kind: 'terrain', id: 'river-1', x: step, y: mid + (randomInt(rng, 5) - 2), radius: 2 })
+    // Leave room for mine entrances and borders on both banks of a small gold map.
+    const radius = config.size === 'small' && config.victory === 'economic-gold' ? 1 : 2
+    for (let step = 10; step < dim - 10; step += 8) features.push({ kind: 'terrain', id: 'river-1', x: step, y: mid + randomInt(rng, 2 * radius + 1) - radius, radius })
   }
   else if (config.template === 'highlands') {
     const mid = Math.floor(dim / 2)
@@ -109,29 +180,10 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   }
 
   // Fair per-player homeland resources: forest, granite, river, sea fish, coal+iron mountain.
-  for (const st of starts) {
+  for (const [seat, st] of starts.entries()) {
     const dx = st.x < dim / 2 ? 1 : -1
     const dy = st.y < dim / 2 ? 1 : -1
-    const forest = { x: st.x + dx * 12, y: st.y + dy * 6 }
-    const granite = { x: st.x - dx * 9, y: st.y + dy * 9 }
-    // Room for a coal mine and an iron mine wherever the first is put: one mine's site is five tiles wide, and
-    // a mountain of radius three with both ores at its middle held only one, so no settlement could smelt iron.
-    // It lies where the starting border reaches furthest, so both ore fields are the player's from the start.
-    const mtn = { x: st.x - dy * 5, y: st.y - dy * 15 }
-    const river = { x: st.x + dx * 10, y: st.y + dy * 12 }
-    const sea = { x: st.x - dx * 10, y: st.y - dy * 8 }
-
-    features.push(
-      { kind: 'terrain', id: 'grass', x: st.x, y: st.y, radius: 9 },
-      { kind: 'terrain', id: 'mountain', ...mtn, radius: 6 },
-      { kind: 'resource', id: 'coal', x: mtn.x - 4, y: mtn.y, radius: 2, amount: 4 },
-      { kind: 'resource', id: 'ironore', x: mtn.x + 4, y: mtn.y, radius: 2, amount: 4 },
-      { kind: 'terrain', id: 'river-1', ...river, radius: 1 },
-      { kind: 'terrain', id: 'water', ...sea, radius: 2 },
-      { kind: 'resource', id: 'fish', ...sea, radius: 2, amount: 4 },
-      { kind: 'object', id: 'tree', ...forest, radius: 3, density: 0.75 },
-      { kind: 'object', id: 'stone', ...granite, radius: 2 },
-    )
+    features.push(...homelandFeatures(st, dx, dy, config.players[seat]!.civilization, config.victory))
   }
 
   const map = describeMap(rules, { width: dim, height: dim, base: 'grass', seed: config.seed, features })
@@ -161,78 +213,77 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
 
 /** Builds a declarative MissionDefinition for the configured skirmish victory mode and teams. */
 export function buildSkirmishMission(config: SkirmishConfig): MissionDefinition {
-  const players = config.players
-  if (config.victory === 'economic-gold') {
+  const { players, victory, seed } = config
+  const gold = victory === 'economic-gold'
+  const prefix = gold ? 'gold' : victory === 'territory' ? 'land' : 'elim'
+  const tiles = Math.ceil(SIZE_DIMENSIONS[config.size] ** 2 * 35 / 100)
+  const target = gold ? 'Stockpile 20 gold bars' : `Hold at least ${tiles} tiles of territory`
+  const goal = victory === 'elimination' ? 'Defeat every opposing team.' : `${target} or defeat every opposing team.`
+  const seats = players.map((p, i) => ({ ...p, player: i + 1, objective: `${prefix}-p${i + 1}` }))
+  const teams = [...new Set(players.map(p => p.team))]
+  const objectives = seats.map(({ team, player, objective }) => ({
+    id: objective, player,
+    text: seats.some(p => p.team === team && p.player !== player) ? `${goal} Any surviving teammate can win for the team.` : goal,
+  }))
+  const undecided: Condition = { kind: 'not', of: { kind: 'any', of: objectives.map(o => ({ kind: 'objective-complete', objective: o.id })) } }
+  const eliminated = (team: number): Condition => ({ kind: 'trigger-fired', trigger: `team-${team}-eliminated` })
+  const loss = ({ player, objective }: typeof seats[number]): Action[] => [{ kind: 'fail-objective', objective }, { kind: 'defeat', player }]
+  const win = (team: number): Action[] => seats.flatMap((seat): Action[] => seat.team === team
+    ? [{ kind: 'complete-objective', objective: seat.objective }, { kind: 'victory', player: seat.player }]
+    : loss(seat))
+
+  // Record losses first. A team cannot rejoin through a late tower completion,
+  // and simultaneous elimination leaves every team defeated.
+  const triggers: MissionDefinition['triggers'] = teams.map(team => {
+    const allies = seats.filter(p => p.team === team)
     return {
-      id: `skirmish-gold-${config.seed}`, version: 1,
-      objectives: players.map((p, i) => ({ id: `gold-p${i + 1}`, player: i + 1, text: `${p.name}: stockpile 20 gold bars.` })),
-      triggers: players.map((_, i) => ({
-        id: `win-gold-p${i + 1}`,
-        when: { kind: 'goods-at-least', player: i + 1, good: 'gold', amount: 20 },
-        then: [
-          { kind: 'complete-objective', objective: `gold-p${i + 1}` },
-          { kind: 'victory', player: i + 1 },
-          ...players.flatMap((__, j) => j === i ? [] : [{ kind: 'defeat' as const, player: j + 1 }]),
-        ],
-      })),
+      id: `team-${team}-eliminated`,
+      when: { kind: 'all', of: [undecided, ...allies.map(p => ({ kind: 'player-defeated' as const, player: p.player }))] },
+      then: allies.flatMap(loss),
+    }
+  })
+  // The mission engine runs in order. The first qualifying seat breaks a tie
+  // and completing its objective prevents any later trigger awarding a second win.
+  if (victory !== 'elimination') {
+    for (const { player, team } of seats) {
+      triggers.push({
+        id: `win-${prefix}-p${player}`,
+        when: { kind: 'all', of: [
+          undecided, { kind: 'not', of: eliminated(team) }, { kind: 'not', of: { kind: 'player-defeated', player } },
+          gold ? { kind: 'goods-at-least', player, good: 'gold', amount: 20 } : { kind: 'territory-at-least', player, tiles },
+        ] },
+        then: win(team),
+      })
     }
   }
-  if (config.victory === 'territory') {
-    const dim = SIZE_DIMENSIONS[config.size]
-    const targetTiles = Math.floor(dim * dim * 0.35)
-    return {
-      id: `skirmish-territory-${config.seed}`, version: 1,
-      objectives: players.map((p, i) => ({ id: `land-p${i + 1}`, player: i + 1, text: `${p.name}: hold at least ${targetTiles} tiles of territory.` })),
-      triggers: players.map((_, i) => ({
-        id: `win-land-p${i + 1}`,
-        when: { kind: 'territory-at-least', player: i + 1, tiles: targetTiles },
-        then: [
-          { kind: 'complete-objective', objective: `land-p${i + 1}` },
-          { kind: 'victory', player: i + 1 },
-          ...players.flatMap((__, j) => j === i ? [] : [{ kind: 'defeat' as const, player: j + 1 }]),
-        ],
-      })),
-    }
+  for (const team of teams) {
+    triggers.push({
+      id: `team-${team}-wins`,
+      when: { kind: 'all', of: [undecided, { kind: 'not', of: eliminated(team) }, ...teams.filter(t => t !== team).map(eliminated)] },
+      then: win(team),
+    })
   }
-  // Elimination victory by team.
-  const teamIds = [...new Set(players.map(p => p.team))]
-  return {
-    id: `skirmish-elimination-${config.seed}`, version: 1,
-    objectives: players.map((p, i) => ({ id: `elim-p${i + 1}`, player: i + 1, text: `${p.name}: defeat every opposing team.` })),
-    triggers: teamIds.map(team => {
-      const allies = players.map((p, i) => ({ p, id: i + 1 })).filter(x => x.p.team === team)
-      const foes = players.map((p, i) => ({ p, id: i + 1 })).filter(x => x.p.team !== team)
-      return {
-        id: `team-${team}-wins`,
-        when: {
-          kind: 'all' as const,
-          of: [
-            ...foes.map(f => ({ kind: 'player-defeated' as const, player: f.id })),
-            { kind: 'any' as const, of: allies.map(a => ({ kind: 'not' as const, of: { kind: 'player-defeated' as const, player: a.id } })) },
-          ],
-        },
-        then: [
-          ...allies.flatMap(a => [{ kind: 'complete-objective' as const, objective: `elim-p${a.id}` }, { kind: 'victory' as const, player: a.id }]),
-          ...foes.flatMap(f => [{ kind: 'fail-objective' as const, objective: `elim-p${f.id}` }, { kind: 'defeat' as const, player: f.id }]),
-        ],
-      }
-    }),
-  }
+  return { id: `skirmish-${gold ? 'gold' : victory}-${seed}`, version: 1, objectives, triggers }
 }
 
 /** Creates a complete, validated, seeded skirmish Session with teams wired into diplomacy. */
-export function createSkirmishSession(config: SkirmishConfig): Session {
+export function createSkirmishSession(config: SkirmishConfig, startingGoods: Readonly<Record<string, number>> = {}): Session {
   validateSkirmishConfig(config)
-  const distinctCivs = new Set(config.players.map(p => p.civilization))
-  const rules = distinctCivs.size > 1 ? GOLD_ENGINEERING : profileForCivilization(config.players[0]!.civilization)
+  const rules = skirmishRules(config.players)
   const { map, starts } = generateSkirmishMap(rules, config)
-  const preset = RESOURCE_PRESETS[config.resources]
+  const opening = startingSettlement({ resources: config.resources, army: config.army ?? 'none' })
   const mission = buildSkirmishMission(config)
   const setup: SessionSetup = {
     rules, map, seed: config.seed, mission,
     players: config.players.map((p, i) => ({
       name: p.name, civilization: p.civilization, controller: p.controller,
-      start: starts[i]!, settlers: { ...preset.settlers }, goods: { ...preset.goods },
+      // The first mine can take all the opening meals. Reserve each preferred food for
+      // the other mine and store finished bars so the eight-bar doorstep stays clear.
+      ...(config.victory === 'economic-gold' ? { settings: {
+        stored: ['gold'],
+        distribution: { fish: { 'coal-mine': 0 }, bread: { 'gold-mine': 0 } },
+      } } : {}),
+      start: starts[i]!, settlers: { ...opening.settlers }, goods: { ...opening.goods, ...startingGoods },
     })),
   }
   const session = createSession(setup)

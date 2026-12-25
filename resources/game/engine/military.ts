@@ -1,16 +1,17 @@
 import type { Context } from './context'
 import type { SoldierRule } from './rules'
 import type { Building, Donkey, Job, Projectile, Settler, Ship, SiegeEngine } from './state'
-import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, vacate } from './context'
+import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, transferGoods, vacate } from './context'
 import type { Direction, Point } from './geometry'
 import { DIRECTIONS, distance, neighbours } from './geometry'
+import { cachedReach, reachableTiles, route } from './routing'
 import { hostile } from './diplomacy'
 import { sinkShip } from './naval'
 import { removeDonkey } from './trade'
 import { cancelJob, cancelJobsFor, dropCargo, moveStackGoodsToGround, slot } from './logistics'
 import { changeProfession, effects, finishers, freeTileNear, start } from './settlers'
 import { templeLost } from './religion'
-import { held, holds } from './territory'
+import { claimSupplies, held, holds } from './territory'
 import { carriersToSpare, release } from './workforce'
 
 // Soldiers are settlers who took a weapon at a barracks. Swordsmen strike
@@ -98,9 +99,75 @@ const garrisonOf = (ctx: Context, b: Building): Settler[] => [...ctx.state.settl
 /** Soldiers assigned to a building, inside or on their way. */
 const assigned = (ctx: Context, b: Building): Settler[] => [...ctx.state.settlers.values()].filter(s => s.soldier?.garrison === b.id)
 
+function sendGuard(ctx: Context, soldier: Settler, fort: Building): void {
+  soldier.soldier!.garrison = fort.id
+  start(ctx, soldier, 'garrison', fort.id, [{ op: 'go', tile: doorOf(ctx, fort) }, { op: 'enter', building: fort.id }])
+}
+
+/** A called soldier reserves one place, but cannot defend the walls until physically inside. */
+export function orderGarrison(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  if (!ctx.rules.garrisonOrders) return 'These rules do not support garrison orders.'
+  const b = ctx.state.buildings.get(value.building as number)
+  if (!b || b.owner !== player || b.phase !== 'active') return 'Choose your own completed castle or guard tower.'
+  const places = ruleOf(ctx, b).garrison
+  if (!places) return 'Choose your own completed castle or guard tower.'
+  const guards = assigned(ctx, b)
+  if (value.action === 'release' || value.action === 'cancel') {
+    const guard = guards.find(s => s.id === value.soldier && s.owner === player && !s.aboard)
+    if (!guard || (value.action === 'release' ? guard.inside !== b.id : guard.inside || guard.program?.kind !== 'garrison'))
+      return 'This guard is no longer on that duty.'
+    if (!leave(ctx, guard)) return 'Each garrison keeps its last soldier.'
+    guard.program = null
+    guard.path = []
+    stand(guard.soldier!, HOLDING)
+    return null
+  }
+  const role = value.role
+  if (value.action !== 'call' || (role !== 'infantry' && role !== 'bowmen')) return 'Choose infantry or bowmen.'
+  const bow = role === 'bowmen'
+  if (guards.filter(s => ranged(ctx, s) === bow).length >= places[role]) return 'All places for those soldiers are taken.'
+  const defenders = new Map<number, number>()
+  for (const s of ctx.state.settlers.values()) {
+    if (s.owner === player && s.inside && s.soldier?.garrison === s.inside) defenders.set(s.inside, (defenders.get(s.inside) ?? 0) + 1)
+  }
+  // Prefer ready field troops. Patrols, attacks, passengers and guards who went
+  // out to fight keep their orders. Never empty a fort to reinforce another.
+  const door = doorOf(ctx, b), target = pointAt(ctx, door)
+  const candidates = [...ctx.state.settlers.values()].filter(s => {
+    const duty = s.soldier
+    if (s.owner !== player || !duty || s.aboard || s.program || duty.attack || duty.treatment || duty.order >= 0 || ranged(ctx, s) !== bow) return false
+    if (s.effects?.some(e => e.kind === 'frozen' && e.until > ctx.state.tick)) return false
+    if (s.inside) return s.inside !== b.id && duty.garrison === s.inside && (defenders.get(s.inside) ?? 0) > 1
+    // Cancelling a call leaves the current stride intact. While paused the
+    // same guard can be recalled before that stride has finished.
+    const available = s.action === 'idle' || (s.action === 'walking' && duty.order === HOLDING)
+    return !duty.garrison && available && !duty.cooldown
+  }).sort((a, c) => Number(!!a.inside) - Number(!!c.inside) || distance(a, target) - distance(c, target) || a.id - c.id)
+  if (!candidates.length) return 'No spare soldiers of that kind. Recruit more at a barracks.'
+  // A single connectivity check skips all candidates on the wrong island.
+  let connected: ReadonlySet<number> | undefined
+  for (const s of candidates) {
+    const source = s.inside ? ctx.state.buildings.get(s.inside) : null
+    const from = source ? doorOf(ctx, source) : s.next >= 0 ? s.next : tileOf(ctx, s)
+    if (connected && !connected.has(from)) continue
+    if (!route(ctx, from, door).ok) {
+      connected ??= reachableTiles(ctx, door)
+      continue
+    }
+    if (!leave(ctx, s)) continue
+    stand(s.soldier!, NO_ORDER)
+    sendGuard(ctx, s, b)
+    return null
+  }
+  return 'No spare soldier can reach this garrison by land.'
+}
+
 /** Soldiers without orders walk to their own military buildings with free places, infantry and bowmen separately. */
 function station(ctx: Context): void {
   const { state } = ctx
+  // Use the navigation cache without a territorial restriction. A soldier
+  // may cross a border but must not reserve a place across open water.
+  const reaches = ctx.rules.garrisonOrders ? cachedReach(ctx, 0) : null
   for (const b of [...state.buildings.values()].filter(b => b.phase === 'active' && ruleOf(ctx, b).garrison).sort((a, c) => a.id - c.id)) {
     const places = ruleOf(ctx, b).garrison!, there = assigned(ctx, b)
     const door = pointAt(ctx, doorOf(ctx, b))
@@ -109,20 +176,24 @@ function station(ctx: Context): void {
     for (const bow of [false, true]) {
       let open = (bow ? places.bowmen : places.infantry) - there.filter(s => ranged(ctx, s) === bow).length
       for (const s of free.filter(s => ranged(ctx, s) === bow)) {
-        if (open-- <= 0) break
-        s.soldier!.garrison = b.id
-        start(ctx, s, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
+        if (open <= 0) break
+        if (reaches && !reaches(s.next >= 0 ? s.next : tileOf(ctx, s), doorOf(ctx, b))) continue
+        open--
+        sendGuard(ctx, s, b)
       }
     }
   }
 }
 
 finishers.set('garrison', (_ctx, s, _program, ok) => { if (!ok && s.soldier && !s.inside) s.soldier.garrison = 0 })
-finishers.set('march', (_ctx, s, _program, ok) => {
+finishers.set('march', (ctx, s, _program, ok) => {
   const soldier = s.soldier
   if (!soldier) return
   if (!ok) { soldier.attack = 0; if (soldier.order >= 0) stand(soldier, NO_ORDER); return }
   if (soldier.order < 0) return
+  // Keep the reservation until the healer is ready, even if the last step
+  // completes during the previous patient's cooldown.
+  if (ctx.rules.healerOrders && soldier.treatment) return
   // Arrived: walk on to the next waypoint, turn around on patrol, or hold the position.
   if (soldier.route?.length) { soldier.order = soldier.route.shift()!; if (!soldier.route.length) delete soldier.route }
   else if (soldier.patrol) soldier.order = soldier.order === soldier.patrol[1] ? soldier.patrol[0] : soldier.patrol[1]
@@ -135,6 +206,55 @@ function stand(soldier: NonNullable<Settler['soldier']>, order: number): void {
   delete soldier.route; delete soldier.patrol; delete soldier.forced; delete soldier.treatment
 }
 
+export function healerStaffed(ctx: Context, b: Building): boolean {
+  return b.phase === 'active' && !b.suspended && !!b.worker && ctx.state.settlers.get(b.worker)?.inside === b.id
+}
+
+export function fieldSoldier(s: Settler): boolean {
+  return !!s.soldier && !s.inside && !s.aboard && !s.soldier.garrison && (!s.program || ['march', 'chase', 'settle'].includes(s.program.kind))
+}
+
+function endTreatment(s: Settler): void {
+  if (s.program?.kind === 'march') { s.program = null; s.path = [] }
+  stand(s.soldier!, HOLDING)
+}
+
+/** A hut has a single patient. Keep a stride already in progress when changing orders. */
+function dispatchPatient(ctx: Context, s: Settler, b: Building, spot: number): boolean {
+  let target = spot
+  if (ctx.rules.healerOrders) {
+    const reaches = cachedReach(ctx, 0)
+    const from = s.next >= 0 ? s.next : tileOf(ctx, s)
+    const tile = [spot, ...neighbours(ctx.state.map, spot)].find(t => passable(ctx, t) && reaches(from, t))
+    if (tile === undefined) return false
+    target = tile
+  }
+  leave(ctx, s)
+  s.program = null; s.path = []
+  stand(s.soldier!, target)
+  s.soldier!.forced = true; s.soldier!.attack = 0; s.soldier!.treatment = b.id
+  return true
+}
+
+export function seekHealing(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  if (!ctx.rules.healerOrders) return 'These rules only support automatic treatment.'
+  const s = ctx.state.settlers.get(value.soldier as number)
+  if (!s || s.owner !== player || !s.soldier) return 'Choose one of your own soldiers.'
+  if (!fieldSoldier(s)) return 'Choose a soldier in the field, off guard and ferry duty.'
+  if (s.soldier.health >= soldierRule(ctx, s)!.health[s.soldier.rank - 1]!) return 'This soldier is at full health.'
+  if (s.soldier.treatment) return 'This soldier already has a healer.'
+  const huts = [...ctx.state.buildings.values()].filter(b => b.owner === player && ruleOf(ctx, b).heal && healerStaffed(ctx, b))
+    .sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)
+  if (!huts.length) return 'Build a healer’s hut and keep it staffed.'
+  const busy = new Set([...ctx.state.settlers.values()].map(p => p.soldier?.treatment))
+  const available = huts.filter(b => !busy.has(b.id))
+  if (!available.length) return 'All staffed huts have a patient on the way.'
+  for (const b of available) {
+    if (dispatchPatient(ctx, s, b, offsetTile(ctx, b, ruleOf(ctx, b).heal!.spot))) return null
+  }
+  return 'No available healer can be reached by land.'
+}
+
 /**
  * Healers' huts: a wounded soldier of the hut's player standing on or beside the
  * heal spot is restored to full health, one treatment per heal time; otherwise
@@ -145,30 +265,33 @@ function treat(ctx: Context): void {
   const full = (s: Settler): number => soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!
   for (const s of state.settlers.values()) {
     const b = s.soldier?.treatment ? state.buildings.get(s.soldier.treatment) : undefined
+    if (ctx.rules.healerOrders && s.soldier?.treatment && (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal || !healerStaffed(ctx, b))) {
+      endTreatment(s)
+      continue
+    }
     if (s.soldier?.treatment && (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal)) delete s.soldier.treatment
   }
   for (const b of [...state.buildings.values()].sort((a, c) => a.id - c.id)) {
     const heal = ruleOf(ctx, b).heal
-    if (!heal || b.phase !== 'active' || b.suspended || !b.worker || state.settlers.get(b.worker)?.inside !== b.id) continue
+    if (!heal || !healerStaffed(ctx, b)) continue
     if (b.cycle > 0) { b.cycle--; continue }
     const spot = offsetTile(ctx, b, heal.spot), around = new Set([spot, ...neighbours(map, spot)])
     const own = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.aboard && s.soldier.health < full(s)).sort((a, c) => a.id - c.id)
-    const patient = own.find(s => s.action !== 'walking' && around.has(tileOf(ctx, s)))
+    const reserved = ctx.rules.healerOrders && own.find(s => s.soldier!.treatment === b.id)
+    const patient = (reserved ? [reserved] : own).find(s => s.action !== 'walking' && around.has(tileOf(ctx, s))
+      && (!ctx.rules.healerOrders || s === reserved || (!s.soldier!.treatment && fieldSoldier(s) && !s.program && s.soldier!.order < 0 && !s.soldier!.attack)))
     if (patient) {
       patient.soldier!.health = full(patient)
-      if (patient.soldier!.treatment) stand(patient.soldier!, HOLDING)
+      if (reserved) endTreatment(patient)
+      else if (patient.soldier!.treatment) stand(patient.soldier!, HOLDING)
       b.cycle = heal.ticks
       emit(ctx, { player: b.owner, type: 'healed', text: `A ${patient.profession} was healed`, entity: patient.id })
       continue
     }
     if (own.some(s => s.soldier!.treatment === b.id)) continue
     // Soldiers the player has sent somewhere keep their orders; only those standing idle are called.
-    const called = own.filter(s => !s.soldier!.treatment && s.soldier!.order < 0 && !s.soldier!.attack && distance(s, b.workArea) <= heal.radius).sort((a, c) => a.soldier!.health - c.soldier!.health || a.id - c.id)[0]
-    if (!called) continue
-    leave(ctx, called)
-    called.program = null; called.path = []
-    stand(called.soldier!, spot)
-    called.soldier!.forced = true; called.soldier!.attack = 0; called.soldier!.treatment = b.id
+    const candidates = own.filter(s => (!ctx.rules.healerOrders || (fieldSoldier(s) && !s.program && s.action === 'idle' && !s.soldier!.cooldown)) && !s.soldier!.treatment && s.soldier!.order < 0 && !s.soldier!.attack && distance(s, b.workArea) <= heal.radius).sort((a, c) => a.soldier!.health - c.soldier!.health || a.id - c.id)
+    for (const called of candidates) if (dispatchPatient(ctx, called, b, spot)) break
   }
 }
 finishers.set('chase', () => {})
@@ -393,6 +516,14 @@ function act(ctx: Context, s: Settler): void {
 
 const attackable = (ctx: Context, b: Building | undefined, owner: number): b is Building => !!b && hostile(ctx.state, owner, b.owner) && b.phase === 'active' && !!ruleOf(ctx, b).garrison
 
+/** The map controls and command validator must agree even at the edge of the fog. */
+export function visibleAttackTarget(ctx: Context, player: number, id: number): Building | undefined {
+  const b = ctx.state.buildings.get(id)
+  if (!attackable(ctx, b, player)) return
+  const seen = ctx.state.players.find(p => p.id === player)?.visible
+  if (seen && ruleOf(ctx, b).footprint.some(([dx, dy]) => seen[tileOf(ctx, { x: b.x + dx, y: b.y + dy })] === 1)) return b
+}
+
 /** At an enemy military building: its soldiers come out one at a time to fight; with none left inside, it is taken. */
 function assault(ctx: Context, s: Settler): void {
   const b = ctx.state.buildings.get(s.soldier!.attack)
@@ -427,7 +558,7 @@ export function capture(ctx: Context, b: Building, conqueror: Settler): void {
   }
   for (const stack of ctx.state.stacks.values()) {
     if (stack.building !== b.id) continue
-    if (stack.amount) transfer(ctx, stack.owner, winner, stack.good, stack.amount)
+    if (stack.amount) transferGoods(ctx, stack.owner, winner, stack.good, stack.amount)
     stack.owner = winner
   }
   b.owner = winner
@@ -437,12 +568,6 @@ export function capture(ctx: Context, b: Building, conqueror: Settler): void {
   emit(ctx, { player: winner, type: 'capture', text: `You captured a ${rule.name}`, entity: b.id, tile: doorOf(ctx, b) })
   emit(ctx, { player: loser, type: 'captured', text: `Your ${rule.name} was captured`, entity: b.id, tile: doorOf(ctx, b) })
   redraw(ctx, b)
-}
-
-function transfer(ctx: Context, from: number, to: number, good: string, amount: number): void {
-  const lost = ledger(ctx, from).lost ??= {}, gained = ledger(ctx, to).gained ??= {}
-  lost[good] = (lost[good] ?? 0) + amount
-  gained[good] = (gained[good] ?? 0) + amount
 }
 
 /**
@@ -460,6 +585,7 @@ export function redraw(ctx: Context, captured: Building): void {
     map.owner[t] = nearest?.owner ?? 0
     changed(ctx, t)
   }
+  claimSupplies(ctx)
   state.navigation++
   for (const b of [...state.buildings.values()]) {
     const rule = ruleOf(ctx, b)
@@ -469,6 +595,9 @@ export function redraw(ctx: Context, captured: Building): void {
     for (const s of [...state.settlers.values()]) if (s.workplace === b.id || s.inside === b.id) release(ctx, s, 'land lost')
     moveStackGoodsToGround(ctx, b, null)
     for (const [t, id] of [...state.claims]) if (state.settlers.get(id)?.workplace === b.id) state.claims.delete(t)
+    if (ctx.rules.healerOrders && rule.heal) {
+      for (const s of state.settlers.values()) if (s.soldier?.treatment === b.id) endTreatment(s)
+    }
     templeLost(ctx, b)
     markFootprint(ctx, b, 0)
     state.buildings.delete(b.id)
@@ -530,9 +659,8 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
   if (!soldiers.every(s => s?.owner === player && s.soldier)) return 'Those are not all your soldiers.'
   let building = 0, tile = NO_ORDER
   if (value.type === 'attack') {
-    const b = state.buildings.get(value.building as number)
-    const seen = state.players.find(p => p.id === player)!.visible
-    if (!attackable(ctx, b, player) || !ruleOf(ctx, b).footprint.some(([dx, dy]) => seen[tileOf(ctx, { x: b.x + dx, y: b.y + dy })] === 1)) return 'Choose a visible enemy military building.'
+    const b = visibleAttackTarget(ctx, player, value.building as number)
+    if (!b) return 'Choose a visible enemy military building.'
     building = b.id
   }
   else {
@@ -545,7 +673,7 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
   let sent = 0, full = 0
   for (const s of soldiers as Settler[]) {
     const soldier = s.soldier!
-    if (append && soldier.order >= 0 && !soldier.attack && !soldier.patrol) {
+    if (append && !(ctx.rules.healerOrders && soldier.treatment) && soldier.order >= 0 && !soldier.attack && !soldier.patrol) {
       // A waypoint joins the move in progress, up to four moves in all.
       const route = soldier.route ?? []
       if (route.length + 1 >= MAX_MOVES) { full++; continue }

@@ -1,14 +1,28 @@
 import type { Context } from './context'
 import type { Building, Job, Op, Settler } from './state'
-import { available, changed, emit, nextId, pointAt, record, ruleOf, terrainAt, tileOf } from './context'
+import { available, changed, doorOf, emit, nextId, pointAt, record, ruleOf, terrainAt, tileOf, transferGoods } from './context'
 import { terrainIs } from './landscapes'
 import { area, distance, neighbours } from './geometry'
 import { allied } from './diplomacy'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
-import { changeProfession, effects, finishers, start } from './settlers'
-import { completions, population } from './workforce'
+import { changeProfession, effects, finish, finishers, start } from './settlers'
+import { completions, population, specialistCandidates } from './workforce'
 import { enterable, route } from './routing'
 import { rememberWorld } from './perception'
+
+/** Resolve previously unclaimed ground goods once after a border change.
+ * Player-owned piles retain their owner, even when the border later moves. */
+export function claimSupplies(ctx: Context): void {
+  if (!ctx.state.ledger[0]) return
+  for (const pile of ctx.state.stacks.values()) {
+    if (pile.owner !== 0 || pile.role !== 'ground') continue
+    const owner = ctx.state.map.owner[pile.tile]!
+    if (!owner) continue
+    transferGoods(ctx, 0, owner, pile.good, pile.amount)
+    pile.owner = owner
+    emit(ctx, { player: owner, type: 'territory', tile: pile.tile, text: `Claimed ${pile.amount} ${pile.good} on new land` })
+  }
+}
 
 /** Claims land for a military building. Tiles already owned by another player are never taken here; capture belongs to combat. */
 export function claim(ctx: Context, b: Building): void {
@@ -16,6 +30,10 @@ export function claim(ctx: Context, b: Building): void {
   const map = ctx.state.map
   let claimed = 0
   for (const t of held(ctx, b)) if (map.owner[t] === 0) { map.owner[t] = b.owner; changed(ctx, t); claimed++ }
+  if (claimed) {
+    delete ctx.landPaths
+    claimSupplies(ctx)
+  }
   if (claimed) emit(ctx, { player: b.owner, type: 'territory', text: `${ruleOf(ctx, b).name} claimed ${claimed} tiles`, entity: b.id })
 }
 completions.push(claim)
@@ -46,23 +64,28 @@ export const borders = (ctx: Context, owner: number, tile: number): boolean => c
  * Dispatches specialists: carriers equipped with the specialist's tool walk to
  * the target without territory restriction and start their duty program.
  */
-export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 'pioneer', target: number, count: number): number {
+export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 'pioneer', target: number, count: number, settler?: number, muster = false): number {
   const rule = ctx.profession.get(profession)!
   let sent = 0
   const goal = pointAt(ctx, target)
   const routing = ctx.rules.specialistDispatch === 'reachable'
   const reachesDuty = (from: number): boolean => !routing || route(ctx, from, target).ok
-  const ready = population(ctx, owner).filter(s => s.profession === profession && !s.program && !s.inside && !s.aboard && !s.workplace && reachesDuty(tileOf(ctx, s))).sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id)
-  for (const s of ready.slice(0, count)) { start(ctx, s, 'duty', target, duty(ctx, s, target)); sent++ }
-  if (sent >= count) return sent
-  const people = population(ctx, owner), player = ctx.state.players.find(p => p.id === owner)!
+  const ready = population(ctx, owner).filter(s => (settler === undefined || s.id === settler) && s.profession === profession && !s.program && !s.inside && !s.aboard && !s.workplace && reachesDuty(tileOf(ctx, s))).sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id)
+  const assign = (s: Settler): void => {
+    if (muster) start(ctx, s, 'muster', target, [{ op: 'go', tile: target }])
+    else start(ctx, s, 'duty', target, duty(ctx, s, target))
+    sent++
+  }
+  for (const s of ready.slice(0, count)) assign(s)
+  if (sent >= count || settler !== undefined) return sent
+  const people = population(ctx, owner)
   for (let i = sent; i < count; i++) {
-    const carriers = people.filter(s => s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace)
-    if (carriers.length - 1 < Math.ceil(people.length * player.settings.carrierRatio / 100)) break
+    const carriers = specialistCandidates(ctx, owner, people)
+    if (!carriers.length) break
     if (rule.tool === null) {
       const s = carriers.sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id).find(s => reachesDuty(tileOf(ctx, s)))
       if (!s) break
-      changeProfession(ctx, s, profession); start(ctx, s, 'duty', target, duty(ctx, s, target)); sent++; continue
+      changeProfession(ctx, s, profession); assign(s); continue
     }
     const canEquip = (s: Settler, tile: number): boolean => !routing || route(ctx, tileOf(ctx, s), tile, { territory: owner }).ok
     const source = [...ctx.state.stacks.values()].filter(s => s.owner === owner && s.good === rule.tool && available(s) > 0 && s.role !== 'input' && s.role !== 'construction').sort((a, b) => distance(pointAt(ctx, a.tile), goal) - distance(pointAt(ctx, b.tile), goal) || a.id - b.id)
@@ -71,7 +94,7 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
     const from = pointAt(ctx, source.tile), s = carriers.sort((a, b) => distance(a, from) - distance(b, from) || a.id - b.id).find(s => canEquip(s, source.tile))!
     const job: Job = { id: nextId(ctx), kind: 'equip', owner, tool: rule.tool, source: source.id, settler: s.id, profession, building: 0, picked: false }
     ctx.state.jobs.set(job.id, job); source.reservedOut++
-    start(ctx, s, 'specialist', job.id, [{ op: 'go', tile: source.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'do', effect: 'arm', args: { job: job.id, target } }])
+    start(ctx, s, 'specialist', job.id, [{ op: 'go', tile: source.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'do', effect: 'arm', args: { job: job.id, target, ...(muster ? { muster: 1 } : {}) } }])
     sent++
   }
   return sent
@@ -83,8 +106,12 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
  * working; the tool he was given is set down beside him as a good again.
  * Returns how many were turned back.
  */
-export function dismiss(ctx: Context, owner: number, profession: string, count: number): number {
-  const idle = population(ctx, owner).filter(s => s.profession === profession && !s.inside && !s.aboard && !s.cargo && s.action !== 'walking' && (!s.program || s.diagnostic === 'duty complete')).sort((a, b) => a.id - b.id)
+export function dismiss(ctx: Context, owner: number, profession: string, count: number, settler?: number): number {
+  const idle = population(ctx, owner).filter(s => (settler === undefined || s.id === settler)
+    && (!ctx.rules.ferryCrews || s.profession !== 'pioneer' || ctx.state.map.owner[tileOf(ctx, s)] === owner)
+    && (!ctx.rules.geologistOrders || s.profession !== 'geologist' || ctx.state.map.owner[tileOf(ctx, s)] === owner)
+    && (!ctx.rules.thiefOrders || !s.thief || ctx.state.map.owner[tileOf(ctx, s)] === owner)
+    && s.profession === profession && !s.inside && !s.aboard && !s.cargo && s.action !== 'walking' && (!s.program || s.diagnostic === 'duty complete')).sort((a, b) => a.id - b.id)
   let done = 0
   for (const s of idle.slice(0, count)) {
     s.program = null
@@ -108,6 +135,70 @@ const duty = (ctx: Context, s: Settler, target: number): Op[] =>
     ? [{ op: 'go', tile: target }, { op: 'work', ticks: ctx.rules.survey.work }, { op: 'do', effect: 'survey', args: { center: target } }]
     : [{ op: 'go', tile: target }, { op: 'work', ticks: ctx.rules.territory.pioneerWork }, { op: 'do', effect: 'pioneer', args: { center: target } }]
 
+/** Release the original hammer reservation only while its carrier is still on the way. */
+export function cancelSurvey(ctx: Context, owner: number, settler: number, jobId: number): boolean {
+  const s = ctx.state.settlers.get(settler), job = ctx.state.jobs.get(jobId)
+  if (!s || s.owner !== owner || s.profession !== 'carrier' || s.cargo || s.program?.kind !== 'specialist'
+    || s.program.ref !== jobId || job?.kind !== 'equip' || job.owner !== owner || job.settler !== settler
+    || job.profession !== 'geologist' || job.picked) return false
+  finish(ctx, s, true, null)
+  return true
+}
+
+/** Keep the current assignment until the new destination is reachable.
+ * A walking specialist always completes the step already in progress. */
+export function orderGeologist(ctx: Context, owner: number, settler: number, target: number | null): string | null {
+  const s = ctx.state.settlers.get(settler)
+  if (!s || s.owner !== owner || s.profession !== 'geologist' || s.inside || s.aboard || s.workplace || s.cargo)
+    return 'Choose one of your geologists on land.'
+  if (s.program && !['duty', 'survey-home', 'settle'].includes(s.program.kind)) return 'This geologist is busy.'
+  const from = s.next >= 0 ? s.next : tileOf(ctx, s)
+  if (target === null) {
+    if (!returnGeologist(ctx, s, from)) return 'No land route home. The survey order is unchanged.'
+    return null
+  }
+  const plan = route(ctx, from, target)
+  if (!plan.ok) return 'The geologist cannot reach that survey area.'
+  start(ctx, s, 'duty', target, duty(ctx, s, target))
+  s.path = plan.path
+  return null
+}
+
+function returnGeologist(ctx: Context, s: Settler, from: number): boolean {
+  const plan = route(ctx, from, from, { destinationOwner: s.owner })
+  const path = plan.ok ? plan.path : plan.reason === 'search-limit' ? routeToStronghold(ctx, s.owner, from) : null
+  if (!path) return false
+  const home = path.at(-1) ?? from
+  start(ctx, s, 'survey-home', home, [{ op: 'go', tile: home }])
+  s.path = path
+  return true
+}
+
+// On a large map the radial search can run out of tiles before reaching
+// any border. Aim bounded searches at up to three nearby strongholds.
+function routeToStronghold(ctx: Context, owner: number, from: number): number[] | null {
+  const origin = pointAt(ctx, from)
+  const forts = [...ctx.state.buildings.values()]
+    .filter(b => b.owner === owner && b.phase === 'active' && ruleOf(ctx, b).territory)
+    .sort((a, b) => distance(origin, a) - distance(origin, b) || a.id - b.id)
+  for (const fort of forts.slice(0, 3)) {
+    const plan = route(ctx, from, doorOf(ctx, fort))
+    if (!plan.ok) continue
+    const border = plan.path.findIndex(tile => ctx.state.map.owner[tile] === owner)
+    if (border >= 0) return plan.path.slice(0, border + 1)
+  }
+  return null
+}
+
+finishers.set('survey-home', (ctx, s, _program, ok) => {
+  const tile = tileOf(ctx, s)
+  if (ok && ctx.state.map.owner[tile] === s.owner) return
+  // A fort may have fallen or the route may have closed during the return.
+  if (returnGeologist(ctx, s, tile)) return
+  s.diagnostic = 'no route home'
+  emit(ctx, { player: s.owner, type: 'survey-stranded', entity: s.id, tile, text: 'A geologist cannot reach home.' })
+})
+
 effects.set('arm', (ctx, s, args) => {
   const job = ctx.state.jobs.get(Number(args.job))
   if (!job || job.kind !== 'equip' || s.cargo !== job.tool) return false
@@ -116,7 +207,9 @@ effects.set('arm', (ctx, s, args) => {
   changeProfession(ctx, s, job.profession)
   ctx.state.jobs.delete(job.id)
   const target = Number(args.target)
-  s.program = { kind: 'duty', ref: target, steps: duty(ctx, s, target), pc: 0 }
+  s.program = ctx.rules.ferryCrews && args.muster === 1 && s.profession === 'pioneer'
+    ? { kind: 'muster', ref: target, steps: [{ op: 'go', tile: target }], pc: 0 }
+    : { kind: 'duty', ref: target, steps: duty(ctx, s, target), pc: 0 }
   return true
 })
 
@@ -149,8 +242,12 @@ function canFoundColony(ctx: Context, owner: number, tile: number): boolean {
 
 effects.set('pioneer', (ctx, s) => {
   const tile = tileOf(ctx, s)
-  if (borders(ctx, s.owner, tile) || canFoundColony(ctx, s.owner, tile)) {
+  const surveying = s.program?.kind === 'claim-site'
+  if (surveying && (!s.plot || s.profession !== 'pioneer' || !ctx.rules.pioneerSites)) return false
+  if (borders(ctx, s.owner, tile) || (!surveying && canFoundColony(ctx, s.owner, tile))) {
     ctx.state.map.owner[tile] = s.owner
+    claimSupplies(ctx)
+    delete ctx.landPaths
     changed(ctx, tile)
     emit(ctx, { player: s.owner, type: 'territory', text: 'A pioneer claimed new land', tile })
   }
@@ -199,4 +296,3 @@ export function updateVisibility(ctx: Context): void {
     }
   }
 }
-

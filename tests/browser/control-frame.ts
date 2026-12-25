@@ -152,6 +152,37 @@ for (const [width, height, profile] of [[812, 375, 480], [1024, 600, 480], [1280
     '--step', JSON.stringify({ action: 'focus', selector: '.island-map' }),
     '--step', JSON.stringify({ action: 'press', key: 'Enter' }),
     '--step', JSON.stringify({ action: 'evaluate', expression: inspection('Castle', 'replacementIdentityVisible') }),
+    '--step', JSON.stringify({ action: 'press', key: 'l' }),
+    '--step', JSON.stringify({ action: 'assert', selector: '.history-panel', text: 'Game paused' }),
+    '--step', JSON.stringify({ action: 'assert', selector: '.history-entries', text: "Woodcutter's hut" }),
+    '--step', JSON.stringify({ action: 'click', selector: '.history-entries button[aria-label*="Woodcutter"]', text: 'Inspect' }),
+    '--step', JSON.stringify({ action: 'evaluate', expression: inspection("Woodcutter's hut", 'historySelectionVisible') }),
+    '--step', JSON.stringify({ action: 'assert', selector: '.map-button[aria-pressed=true]', text: '1x' }),
+    '--step', JSON.stringify({ action: 'click', selector: '.map-button', text: 'Pause' }),
+    '--step', JSON.stringify({ action: 'focus', selector: '.overview-map' }),
+    '--step', JSON.stringify({ action: 'press', key: 'Home' }),
+    '--step', JSON.stringify({ action: 'evaluate', expression: `(() => {
+      const map = document.querySelector('.island-map'), overview = document.querySelector('.overview-map')
+      map.dataset.beforeMove = map.getAttribute('aria-label')
+      overview.dataset.beforeMove = overview.toDataURL()
+      return true
+    })()` }),
+    '--step', JSON.stringify({ action: 'press', key: 'ArrowRight' }),
+    '--step', JSON.stringify({ action: 'evaluate', expression: `(() => {
+      const map = document.querySelector('.island-map'), overview = document.querySelector('.overview-map')
+      const tile = value => value.match(/Tile (\\d+), (\\d+)/).slice(1).map(Number)
+      const before = tile(map.dataset.beforeMove), after = tile(map.getAttribute('aria-label'))
+      if (after[0] !== before[0] + 1 || after[1] !== before[1] || overview.toDataURL() === overview.dataset.beforeMove)
+        throw new Error('The paused overview did not move with the camera')
+      delete map.dataset.beforeMove
+      delete overview.dataset.beforeMove
+      return { before, after, pausedCameraMoved: true }
+    })()` }),
+    '--step', JSON.stringify({ action: 'press', key: 'Home' }),
+    '--step', JSON.stringify({ action: 'press', key: 'Enter' }),
+    '--step', JSON.stringify({ action: 'assert', selector: '.island-map', focused: true }),
+    '--step', JSON.stringify({ action: 'press', key: 'Enter' }),
+    '--step', JSON.stringify({ action: 'evaluate', expression: inspection('Castle', 'overviewReturnedToCastle') }),
   ], { stdout: 'pipe', stderr: 'pipe' })
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
   let report: unknown = { stdout, stderr }

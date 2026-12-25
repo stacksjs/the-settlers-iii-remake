@@ -42,7 +42,7 @@ export function order(s: Session, type: string, fields: Record<string, unknown>,
   const rejected = s.enqueue(command)
   if (rejected) throw new Error(`Rejected ${type}: ${rejected.reason}`)
   s.advance(1)
-  const result = s.state.results.find(r => r.seq === command.seq && r.player === player)
+  const result = s.state.results.find(r => r.tick === command.tick && r.seq === command.seq && r.player === player)
   if (!result?.ok) throw new Error(`${type} failed: ${result?.reason}`)
 }
 

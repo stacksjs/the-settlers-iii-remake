@@ -19,11 +19,14 @@ import { S3Dat } from './lib/s3-dat'
 import { decodeOriginalMap } from './lib/s3-map'
 import { verifiedDownload } from './lib/verified-download'
 import { writeContentManifest } from './lib/content-provenance'
+import { atlasIndex } from './lib/atlas-index'
+import { packSprites } from './lib/atlas-layout'
 import { importContentBundle } from './lib/content-import'
 import { contentPolicy } from '../docs/content/policy'
 import { borderPostImage, borderReferencePaths } from '../resources/game/border-posts'
 import type { ContentCategory, ProvenanceInput, ProvenanceFile } from './lib/content-provenance'
 
+const offline = Bun.argv.includes('--offline')
 const root = resolve(import.meta.dir, '..')
 const reference = resolve(root, 'storage/reference')
 const outputDirectory = resolve(root, 'public/assets/settlers-original')
@@ -42,7 +45,7 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   const converterPaths = ['scripts/import-assets.ts', 'scripts/lib/s3-dat.ts', 'scripts/lib/s3-map.ts', 'scripts/lib/content-provenance.ts', 'scripts/lib/verified-download.ts', 'resources/game/interface-assets.ts', 'resources/game/survey-signs.ts', 'resources/game/geologist-images.ts', 'resources/game/player-colors.ts', 'resources/game/shadow-images.ts', 'resources/game/engine/original.ts', 'scripts/reference-terrain.ts', 'resources/game/reference-terrain.ts', 'scripts/reference-landscapes.ts', 'resources/game/engine/reference-landscapes.ts', 'resources/game/engine/landscapes.ts', 'package.json', 'bun.lock']
   converterPaths.push('resources/game/border-posts.ts')
   converterPaths.push('resources/game/arrow-images.ts')
-  converterPaths.push('scripts/lib/content-import.ts')
+  converterPaths.push('scripts/lib/content-import.ts', 'scripts/lib/atlas-index.ts', 'scripts/lib/atlas-layout.ts')
   converterPaths.push('docs/content/policy.ts')
   const converterBytes = await Promise.all(converterPaths.map(path => readFile(resolve(root, path))))
   const converterInputs = converterPaths.map((path, index) => addInput(`converter:${path}`, 'converter', path, converterBytes[index]!))
@@ -51,14 +54,21 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   }
   // Conversion and extraction use this invocation's private owned workspace.
   const archivePath = resolve(reference, 's3a_demo_us.exe')
-  console.log('Verifying the original Amazons demo, downloading it if needed...')
+  console.log(offline ? 'Verifying the cached original demo...' : 'Verifying the original Amazons demo, downloading it if needed...')
   // A failed or recovered acquisition leaves its bounded receipt beside the other run diagnostics.
-  await verifiedDownload(archivePath, download, sha256, { receiptPath: resolve(root, 'storage/framework/runtime/original-acquisition-receipt.json') })
+  await verifiedDownload(archivePath, download, sha256, { offline, receiptPath: resolve(root, 'storage/framework/runtime/original-acquisition-receipt.json') })
   const extraction = Bun.spawnSync(['unzip', '-q', '-o', archivePath, 'Gfx/*', 'Snd/*', 'Map/TUTORIAL/T1.MAP', 'Readme.txt', '-d', source], { stdout: 'inherit', stderr: 'inherit' })
   if (extraction.exitCode !== 0) throw new Error('Could not extract the demo data')
   addInput('demo:Readme.txt', 'original-file', 'Readme.txt', await readFile(resolve(source, 'Readme.txt')))
   const getReference = async (path: string): Promise<string> => {
     const url = `https://raw.githubusercontent.com/paulwedeck/settlers-remake/${revision}/${path}`
+    if (offline) {
+      // Read pinned Git blobs so uncommitted checkout changes cannot affect the conversion.
+      const local = Bun.spawnSync(['git', '-C', resolve(reference, 'settlers-remake'), '--no-lazy-fetch', 'cat-file', 'blob', `${revision}:${path}`])
+      if (local.exitCode !== 0) throw new Error(`Offline reference unavailable at ${revision}: ${path}`)
+      addInput(`reference:${path}`, 'reference-source', path, local.stdout, { revision, url })
+      return new TextDecoder().decode(local.stdout)
+    }
     const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
     if (!response.ok) throw new Error(`Reference file unavailable: ${path}`)
     const bytes = new Uint8Array(await response.arrayBuffer())
@@ -245,24 +255,19 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     entries.push({ key: materialKey(index), frame: 0, source: { file: 0, sequence: index, actualSequence: index, section: 0x2412, frame: 0 },
       inputs: [datInputs.get(0)!, ...terrainReferencePaths.map(path => `reference:${path}`)], selection: [`${datInputs.get(0)}:section=0x2412,sequence=${index},frame=0,color=565`], sprite: landscape.decode(at, '565', 'landscape') })
   }
-  const width = 1024
-  let x = 1, y = 1, row = 0
-  const records = entries.map(entry => {
+  const { width, height, positions, pixels } = packSprites(entries.map(entry => entry.sprite))
+  const records = entries.map((entry, index) => {
+    const { x, y } = positions[index]!
     const { width: w, height: h, offsetX, offsetY } = entry.sprite
-    if (x + w + 1 > width) { x = 1; y += row + 2; row = 0 }
-    const result = { key: entry.key, frame: entry.frame, x, y, width: w, height: h, offsetX, offsetY, source: entry.source, inputs: entry.inputs, selection: entry.selection, ...(entry.torso !== undefined ? { torso: entry.torso } : {}), ...(entry.shadow !== undefined ? { shadow: entry.shadow } : {}) }
-    x += w + 2; row = Math.max(row, h)
-    return result
+    return { key: entry.key, frame: entry.frame, x, y, width: w, height: h, offsetX, offsetY, source: entry.source, inputs: entry.inputs, selection: entry.selection, ...(entry.torso !== undefined ? { torso: entry.torso } : {}), ...(entry.shadow !== undefined ? { shadow: entry.shadow } : {}) }
   })
-  const height = y + row + 1, pixels = Buffer.alloc(width * height * 4)
-  for (const [index, entry] of entries.entries()) {
-    const r = records[index]!
-    for (let row = 0; row < r.height; row++) entry.sprite.data.copy(pixels, ((r.y + row) * width + r.x) * 4, row * r.width * 4, (row + 1) * r.width * 4)
-  }
   const atlasBytes = png.sync.write({ width, height, data: pixels })
   const atlasFile = `sprites.${Bun.SHA256.hash(atlasBytes, 'hex')}.png`
   await Bun.write(resolve(output, atlasFile), atlasBytes)
-  await Bun.write(resolve(output, 'manifest.json'), JSON.stringify({ version: 3, playerSlots: [{ id: 'demo:Map/TUTORIAL/T1.MAP', digest: provenanceInputs.get(tutorialInput)!.sha256, slots: originalPlayerSlots(tutorial.players) }], atlas: atlasFile, width, height, source: { repository, revision, download, sha1, sha256 }, sprites: records, missing }, null, 2))
+  const manifest = { version: 3, playerSlots: [{ id: 'demo:Map/TUTORIAL/T1.MAP', digest: provenanceInputs.get(tutorialInput)!.sha256, slots: originalPlayerSlots(tutorial.players) }], atlas: atlasFile, width, height, source: { repository, revision, download, sha1, sha256 }, sprites: records, missing }
+  await Bun.write(resolve(output, 'manifest.json'), JSON.stringify(manifest, null, 2))
+  await Bun.write(resolve(output, 'atlas-index.json'), atlasIndex(manifest))
+  addOutput('atlas-index.json', ['generated-metadata'], [tutorialInput, ...entries.flatMap(entry => entry.inputs)], ['Runtime frame geometry, layer references and player slots from manifest.json'])
   addOutput(atlasFile, ['buildings', 'terrain', 'vegetation-and-deposits', 'settlers-and-soldiers', 'goods-and-wares'], entries.flatMap(entry => entry.inputs), entries.flatMap(entry => entry.selection))
   addOutput('manifest.json', ['generated-metadata'], [tutorialInput, ...entries.flatMap(entry => entry.inputs)], ['Original atlas selectors, dimensions, displacements and pinned source identities'])
   console.log(`Converted ${records.length} original sprites into a ${width}x${height} transparent PNG atlas. ${missing.length} requested sprites are absent from the demo and listed in the manifest.`)

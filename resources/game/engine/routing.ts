@@ -15,6 +15,10 @@ export interface RouteOptions {
   allowed?: (tile: number) => boolean
   /** Accept any tile adjacent to the goal when the goal itself is blocked (trees, stones). */
   adjacent?: boolean
+  /** Stop on any reachable tile within this many steps of the target. */
+  within?: number
+  /** End on the cheapest reachable tile of this player, ignoring the point goal. */
+  destinationOwner?: number
   limit?: number
   surface?: RoutingSurface
 }
@@ -33,6 +37,25 @@ export function enterable(ctx: Context, tile: number, territory = 0, goal = -1, 
   if (passable(ctx, tile)) return true
   // A building door is reachable even though the footprint is not.
   return tile === goal && terrainAt(ctx, tile).walkable && ctx.index.buildingAt[tile] === 0 && !(ctx.objects[ctx.state.map.object[tile]! - 1]?.blocks)
+}
+
+// Navigation changes on terrain, buildings and capture. Border expansion
+// invalidates the cache separately, including individual pioneer steps.
+export function cachedReach(ctx: Context, owner: number): (from: number, to: number) => boolean {
+  const { state } = ctx
+  if (ctx.landPaths?.navigation !== state.navigation)
+    ctx.landPaths = { navigation: state.navigation, players: new Map() }
+  const paths = ctx.landPaths.players.get(owner) ?? new Map<number, boolean>()
+  ctx.landPaths.players.set(owner, paths)
+  return (from, to) => {
+    const key = from * state.map.owner.length + to
+    const known = paths.get(key)
+    if (known !== undefined) return known
+    const ok = route(ctx, from, to, { territory: owner }).ok
+    if (paths.size >= 4096) paths.clear()
+    paths.set(key, ok)
+    return ok
+  }
 }
 
 /** One bounded component pass through the router's ordinary traversable edges. */
@@ -61,7 +84,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   if (!allowed(from)) return { ok: false, reason: 'unreachable', expanded: 0 }
   const goals = new Set<number>(options.adjacent ? neighbours(map, goal).filter(t => allowed(t) && (t === from || enterable(ctx, t, territory, -1, options.surface))) : [goal])
   if (options.adjacent && traversable(ctx, goal, options.surface) && allowed(goal)) goals.add(goal)
-  if (goals.has(from)) return { ok: true, path: [], cost: 0, expanded: 0 }
+  if (options.destinationOwner ? map.owner[from] === options.destinationOwner : goals.has(from)) return { ok: true, path: [], cost: 0, expanded: 0 }
   const target = pointOf(map, goal), minimum = ctx.rules.movement.ticksPerStep
   const g = new Map<number, number>([[from, 0]]), parent = new Map<number, number>()
   const heap: [number, number, number][] = []
@@ -84,21 +107,21 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
     }
     return top
   }
-  const estimate = (tile: number): number => distance(pointOf(map, tile), target) * minimum
+  const estimate = (tile: number): number => options.destinationOwner ? 0 : Math.max(0, distance(pointOf(map, tile), target) - (options.within ?? 0)) * minimum
   push([estimate(from), estimate(from), from])
   let expanded = 0
   while (heap.length) {
     const [f, h, tile] = pop()
     const cost = g.get(tile)!
     if (f - h > cost) continue
-    if (goals.has(tile)) {
+    if (options.destinationOwner ? map.owner[tile] === options.destinationOwner : goals.has(tile) || (options.within && h === 0)) {
       const path: number[] = []
       for (let at = tile; at !== from; at = parent.get(at)!) path.push(at)
       return { ok: true, path: path.reverse(), cost, expanded }
     }
     if (++expanded > limit) return { ok: false, reason: 'search-limit', expanded }
     for (const next of neighbours(map, tile)) {
-      if (!allowed(next) || options.avoid?.has(next) || !enterable(ctx, next, territory, goals.has(next) ? next : -1, options.surface)) continue
+      if (!allowed(next) || options.avoid?.has(next) || !enterable(ctx, next, territory, !options.destinationOwner && goals.has(next) ? next : -1, options.surface)) continue
       const step = stepCost(ctx, tile, next, options.surface)
       if (step === Infinity) continue
       const total = cost + step

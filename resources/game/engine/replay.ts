@@ -53,10 +53,20 @@ export interface ReplayVerifier {
  * Completion releases the simulation; explicit disposal also cancels work.
  */
 export function createReplayVerifier(input: Replay, rules: RulesProfile | readonly RulesProfile[]): ReplayVerifier {
+  return runReplay(input, rules, false)
+}
+
+/** A viewer retains the last frame, including a failed transition, until disposal.
+ * Read the world for presentation only. No live controller runs in the viewer. */
+export function createReplayPlayer(input: Replay, rules: RulesProfile | readonly RulesProfile[]) {
+  return runReplay(input, rules, true)
+}
+
+function runReplay(input: Replay, rules: RulesProfile | readonly RulesProfile[], retain: boolean): ReplayVerifier & { world: () => Session } {
   if (input?.format !== REPLAY_FORMAT || ![1, 2].includes(input.version) || !Array.isArray(input.checksums)
     || (input.version === 1 ? !Array.isArray(input.commands) : !Array.isArray(input.submissions))) throw new TypeError('Not a replay')
   const replay = structuredClone(input)
-  let session: Session | null = restore(replay.start, structuredClone(rules))
+  let session: Session | null = restore(replay.start, rules, { copyRules: true })
   try {
     const first = session.state.tick, total = replay.checksums.length
     let checksums = replay.checksums
@@ -81,7 +91,10 @@ export function createReplayVerifier(input: Replay, rules: RulesProfile | readon
     let next = 0, ticks = 0, tick = first, disposed = false, result: Verification | null = null
     const release = (): void => { session?.dispose(); session = null; checksums = []; submissions = [] }
     const progress = (): ReplayProgress => ({ tick, ticks, total, result: result ? { ...result } : null, disposed })
-    const finish = (outcome: Verification): void => { result = outcome; release() }
+    const finish = (outcome: Verification): void => {
+      result = outcome
+      if (!retain) release()
+    }
     const submit = (): Verification | null => {
       while (next < submissions.length && submissions[next]!.at === tick) {
         const rejected = session!.enqueue(submissions[next++]!.command)
@@ -91,6 +104,10 @@ export function createReplayVerifier(input: Replay, rules: RulesProfile | readon
     }
     return {
       progress,
+      world() {
+        if (!session) throw new Error('This replay has been disposed.')
+        return session
+      },
       advance(count = 1) {
         if (disposed) throw new Error('This replay verifier has been disposed.')
         if (!Number.isInteger(count) || count < 0 || count > 1_000_000) throw new RangeError('Advance by a whole number of ticks.')
