@@ -348,9 +348,10 @@ export function updateVisibility(ctx: Context): void {
         visionOriginStamp[t] = gen
         mark(s.x, s.y, settlerVision)
       }
-      if (ctx.state.siege) {
-        for (let i = 0; i < ctx.state.siege.length; i++) {
-          const eng = ctx.state.siege[i]!
+      const siegeList = ctx.state.siege
+      if (siegeList) {
+        for (let i = 0; i < siegeList.length; i++) {
+          const eng = siegeList[i]!
           if ((allyMask & (1 << eng.owner)) === 0) continue
           const t = eng.y * width + eng.x
           if (visionOriginStamp[t] === gen) continue
@@ -358,15 +359,17 @@ export function updateVisibility(ctx: Context): void {
           mark(eng.x, eng.y, settlerVision)
         }
       }
-      if (ctx.state.ships) {
-        for (let i = 0; i < ctx.state.ships.length; i++) {
-          const ship = ctx.state.ships[i]!
+      const shipList = ctx.state.ships
+      if (shipList) {
+        for (let i = 0; i < shipList.length; i++) {
+          const ship = shipList[i]!
           if ((allyMask & (1 << ship.owner)) !== 0) mark(ship.x, ship.y, settlerVision + 2)
         }
       }
-      if (ctx.state.donkeys) {
-        for (let i = 0; i < ctx.state.donkeys.length; i++) {
-          const d = ctx.state.donkeys[i]!
+      const donkeyList = ctx.state.donkeys
+      if (donkeyList) {
+        for (let i = 0; i < donkeyList.length; i++) {
+          const d = donkeyList[i]!
           if ((allyMask & (1 << d.owner)) === 0) continue
           const t = d.y * width + d.x
           if (visionOriginStamp[t] === gen) continue
@@ -376,10 +379,11 @@ export function updateVisibility(ctx: Context): void {
       }
       for (const b of ctx.state.buildings.values()) if ((allyMask & (1 << b.owner)) !== 0) mark(b.x, b.y, ruleOf(ctx, b).vision)
       // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
-      if (ctx.state.eyes) {
+      const eyeList = ctx.state.eyes
+      if (eyeList) {
         const tick = ctx.state.tick
-        for (let i = 0; i < ctx.state.eyes.length; i++) {
-          const eye = ctx.state.eyes[i]!
+        for (let i = 0; i < eyeList.length; i++) {
+          const eye = eyeList[i]!
           if (eye.player !== player.id || eye.until <= tick) continue
           if (eye.radius >= maxDim) visible.fill(1)
           else {
