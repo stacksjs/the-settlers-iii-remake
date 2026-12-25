@@ -2,7 +2,7 @@ import type { Context } from './context'
 import type { Op, Program, Settler } from './state'
 import { ledger, nextId, occupy, passable, pointAt, tileOf, vacate } from './context'
 import { directionBetween, distance, neighbours, pointOf } from './geometry'
-import { enterable, reachableTiles, route, stepCost } from './routing'
+import { enterable, movementRoute, reachableTiles, stepCost } from './routing'
 
 export type Effect = (ctx: Context, s: Settler, args: Record<string, number | string>) => boolean
 export type Finish = (ctx: Context, s: Settler, program: Program, ok: boolean, reason: string | null) => void
@@ -77,7 +77,7 @@ function castingRange(ctx: Context, s: Settler): number | undefined {
 }
 
 function plan(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boolean {
-  const result = route(ctx, tileOf(ctx, s), op.tile, { adjacent: op.adjacent, within: castingRange(ctx, s), territory: civilian(ctx, s) ? s.owner : 0 })
+  const result = movementRoute(ctx, tileOf(ctx, s), op.tile, civilian(ctx, s) ? s.owner : 0, !!op.adjacent, castingRange(ctx, s))
   if (!result.ok) { finish(ctx, s, false, result.reason); return false }
   s.path = result.path
   return true

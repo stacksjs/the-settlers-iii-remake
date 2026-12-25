@@ -39,14 +39,18 @@ export function enterable(ctx: Context, tile: number, territory = 0, goal = -1, 
   return tile === goal && terrainAt(ctx, tile).walkable && ctx.index.buildingAt[tile] === 0 && !(ctx.objects[ctx.state.map.object[tile]! - 1]?.blocks)
 }
 
+function landPathCache(ctx: Context): NonNullable<Context['landPaths']> {
+  if (ctx.landPaths?.navigation !== ctx.state.navigation)
+    ctx.landPaths = { navigation: ctx.state.navigation, players: new Map(), failedMoves: new Map() }
+  return ctx.landPaths
+}
+
 // Navigation changes on terrain, buildings and capture. Border expansion
 // invalidates the cache separately, including individual pioneer steps.
 export function cachedReach(ctx: Context, owner: number): (from: number, to: number) => boolean {
-  const { state } = ctx
-  if (ctx.landPaths?.navigation !== state.navigation)
-    ctx.landPaths = { navigation: state.navigation, players: new Map() }
-  const paths = ctx.landPaths.players.get(owner) ?? new Map<number, boolean>()
-  ctx.landPaths.players.set(owner, paths)
+  const { state } = ctx, cache = landPathCache(ctx)
+  const paths = cache.players.get(owner) ?? new Map<number, boolean>()
+  cache.players.set(owner, paths)
   return (from, to) => {
     const key = from * state.map.owner.length + to
     const known = paths.get(key)
@@ -56,6 +60,23 @@ export function cachedReach(ctx: Context, owner: number): (from: number, to: num
     paths.set(key, ok)
     return ok
   }
+}
+
+/**
+ * Planned settler movement search, sharing failed searches until walkability or
+ * territory changes. Never persisted so cold restores produce identical ticks.
+ */
+export function movementRoute(ctx: Context, from: number, goal: number, territory = 0, adjacent = false, within?: number): Route {
+  const { failedMoves } = landPathCache(ctx)
+  const key = `${territory}:${adjacent ? 1 : 0}:${within ?? 0}:${from}:${goal}`
+  const failed = failedMoves.get(key)
+  if (failed) return failed
+  const result = route(ctx, from, goal, { territory, adjacent, within })
+  if (!result.ok) {
+    if (failedMoves.size >= 4096) failedMoves.clear()
+    failedMoves.set(key, result)
+  }
+  return result
 }
 
 /** One bounded component pass through the router's ordinary traversable edges. */

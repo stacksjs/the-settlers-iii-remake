@@ -13,7 +13,11 @@ export interface Context {
   /** Map and fog chunks written since the session last took its checksum. */
   digest: ChunkDigest
   /** Derived from walkability and current borders, never persisted in a checkpoint. */
-  landPaths?: { navigation: number, players: Map<number, Map<number, boolean>> }
+  landPaths?: {
+    navigation: number
+    players: Map<number, Map<number, boolean>>
+    failedMoves: Map<string, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
+  }
   building: Map<string, BuildingRule>, profession: Map<string, ProfessionRule>
   terrain: TerrainRule[], objects: ObjectRule[], objectIndex: Map<string, number>, goodIndex: Map<string, number>
 }
