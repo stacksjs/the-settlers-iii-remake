@@ -3,7 +3,6 @@ import type { BuildingRule, ProfessionRule, RulesProfile } from './engine/rules'
 import type { Session } from './engine'
 import type { Context } from './engine/context'
 import { rulesFor } from './engine/catalog'
-import { markFootprint, tileOf } from './engine/context'
 import { createDigest, fullChecksum } from './engine/digest'
 import { sha256 } from './engine/hash'
 import { seedRandom } from './engine/random'
@@ -89,7 +88,9 @@ function createZeroBuffers(size: number): ZeroBuffers {
 }
 
 export function frameChecksum(player: number, n: number, tick: number, parts: Parts): string {
-  return sha256([player, n, tick, ...layers.map(key => parts[key])].join('\n'))
+  return sha256(
+    `${player}\n${n}\n${tick}\n${parts.world}\n${parts.land}\n${parts.objects}\n${parts.self}\n${parts.settlers}\n${parts.buildings}\n${parts.stacks}\n${parts.jobs}\n${parts.vehicles}\n${parts.effects}\n${parts.events}\n${parts.results}\n${parts.politics}`,
+  )
 }
 
 export function encodeFrame(data: SeatLayers, player: number, n: number, tick: number, previous?: SeatPacket) {
@@ -149,6 +150,99 @@ function decodeLand(size: number, strips: number[][], hasMemory: boolean): Decod
   return { visible, explored, owner, elevation, terrain, memElevation, memTerrain }
 }
 
+interface DecodedObjects {
+  objKind: Uint8Array
+  objAmount: Uint16Array
+  memObj?: Uint8Array
+  memAmt?: Uint16Array
+  memAge?: Uint32Array
+}
+interface DecodedBuildings {
+  map: Map<number, Building>
+  buildingAt: Int32Array
+  protectedAt: Int32Array
+  doorAt: Uint8Array
+}
+interface DecodedStacks {
+  map: Map<number, Stack>
+  groundStackAt: Int32Array
+  buildingStacks: Map<number, Stack[]>
+}
+
+function decodeObjects(size: number, objects: SeatLayers['objects'], land: DecodedLand, hasMemory: boolean): DecodedObjects {
+  const objKind = new Uint8Array(size)
+  const objAmount = new Uint16Array(size)
+  const memObj = hasMemory ? new Uint8Array(size) : undefined
+  const memAmt = hasMemory ? new Uint16Array(size) : undefined
+  const memAge = hasMemory ? new Uint32Array(size) : undefined
+  const exp = land.explored, vis = land.visible
+  for (let i = 0; i < objects.length; i++) {
+    const entry = objects[i]!
+    const t = entry[0]
+    if (!exp[t]) throw new Error('Unknown map object.')
+    const kind = entry[1], amount = entry[2], age = entry[3]
+    objKind[t] = kind
+    objAmount[t] = amount
+    if (!vis[t] && memObj && memAmt && memAge) {
+      memObj[t] = kind
+      memAmt[t] = amount
+      memAge[t] = age
+    }
+  }
+  return { objKind, objAmount, memObj, memAmt, memAge }
+}
+
+function decodeBuildings(
+  width: number, height: number, size: number,
+  buildings: Building[], rc: RuleCache,
+): DecodedBuildings {
+  const map = new Map<number, Building>()
+  const buildingAt = new Int32Array(size)
+  const protectedAt = new Int32Array(size)
+  const doorAt = new Uint8Array(size)
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    map.set(b.id, b)
+    const rule = rc.building.get(b.type)!
+    for (let j = 0; j < rule.footprint.length; j++) {
+      const off = rule.footprint[j]!
+      buildingAt[(b.y + off[1]) * width + b.x + off[0]] = b.id
+    }
+    for (let j = 0; j < rule.protected.length; j++) {
+      const off = rule.protected[j]!
+      const x = b.x + off[0], y = b.y + off[1]
+      if (x >= 0 && y >= 0 && x < width && y < height) {
+        const tile = y * width + x
+        protectedAt[tile] = protectedAt[tile]! + 1
+      }
+    }
+    const dx = b.x + rule.door[0], dy = b.y + rule.door[1]
+    if (dx >= 0 && dy >= 0 && dx < width && dy < height) {
+      const tile = dy * width + dx
+      protectedAt[tile] = protectedAt[tile]! + 1
+      doorAt[tile] = doorAt[tile]! + 1
+    }
+  }
+  return { map, buildingAt, protectedAt, doorAt }
+}
+
+function decodeStacks(size: number, stacks: Stack[]): DecodedStacks {
+  const map = new Map<number, Stack>()
+  const groundStackAt = new Int32Array(size)
+  const buildingStacks = new Map<number, Stack[]>()
+  for (let i = 0; i < stacks.length; i++) {
+    const s = stacks[i]!
+    map.set(s.id, s)
+    if (s.role === 'ground') groundStackAt[s.tile] = s.id
+    if (s.building) {
+      let list = buildingStacks.get(s.building)
+      if (!list) { list = []; buildingStacks.set(s.building, list) }
+      list.push(s)
+    }
+  }
+  return { map, groundStackAt, buildingStacks }
+}
+
 /** Hydrate the shared inspection, placement and drawing APIs on a seat's
  * observations only. No local tick, replay log or unpublished map is needed. */
 function presentation(
@@ -156,35 +250,34 @@ function presentation(
   data: SeatLayers,
   player: number,
   tick: number,
+  navigation: number,
   zeros: ZeroBuffers,
-  cachedLand?: DecodedLand,
-): { session: Session, land: DecodedLand } {
+  cached?: {
+    land?: DecodedLand
+    objects?: DecodedObjects
+    buildings?: DecodedBuildings
+    stacks?: DecodedStacks
+    jobs?: Map<number, Job>
+  },
+): {
+  session: Session
+  land: DecodedLand
+  objects: DecodedObjects
+  buildings: DecodedBuildings
+  stacks: DecodedStacks
+  jobs: Map<number, Job>
+} {
   const { world, self, vehicles, effects, politics } = data
   const { width, height } = world
   const size = width * height
   const rc = getRuleCache(rules)
   const hasMemory = !!rules.worldMemory
-  const land = cachedLand ?? decodeLand(size, data.land, hasMemory)
-  const objKind = new Uint8Array(size)
-  const objAmount = new Uint16Array(size)
+  const land = cached?.land ?? decodeLand(size, data.land, hasMemory)
+  const objects = cached?.objects ?? decodeObjects(size, data.objects, land, hasMemory)
   const objSince = new Uint32Array(size)
-  const memObj = hasMemory ? new Uint8Array(size) : undefined
-  const memAmt = hasMemory ? new Uint16Array(size) : undefined
-  const memAge = hasMemory ? new Uint32Array(size) : undefined
-  const exp = land.explored, vis = land.visible
   for (let i = 0; i < data.objects.length; i++) {
     const entry = data.objects[i]!
-    const t = entry[0]
-    if (!exp[t]) throw new Error('Unknown map object.')
-    const kind = entry[1], amount = entry[2], age = entry[3]
-    objKind[t] = kind
-    objAmount[t] = amount
-    objSince[t] = tick - age
-    if (!vis[t] && memObj && memAmt && memAge) {
-      memObj[t] = kind
-      memAmt[t] = amount
-      memAge[t] = age
-    }
+    objSince[entry[0]] = tick - entry[3]
   }
   const players: Player[] = new Array(world.players.length)
   for (let i = 0; i < world.players.length; i++) {
@@ -197,7 +290,7 @@ function presentation(
         ...(hasMemory ? {
           memory: {
             terrain: land.memTerrain!, elevation: land.memElevation!,
-            object: memObj!, amount: memAmt!, age: memAge!,
+            object: objects.memObj!, amount: objects.memAmt!, age: objects.memAge!,
             buildings: self.memory?.buildings ?? [], stacks: self.memory?.stacks ?? [], signs: self.memory?.signs ?? [],
           },
         } : {}),
@@ -213,23 +306,29 @@ function presentation(
     }
   }
   const settlers = new Map<number, Settler>()
-  for (let i = 0; i < data.settlers.length; i++) { const item = data.settlers[i]!; settlers.set(item.id, item) }
-  const buildings = new Map<number, Building>()
-  for (let i = 0; i < data.buildings.length; i++) { const item = data.buildings[i]!; buildings.set(item.id, item) }
-  const stacks = new Map<number, Stack>()
-  for (let i = 0; i < data.stacks.length; i++) { const item = data.stacks[i]!; stacks.set(item.id, item) }
-  const jobs = new Map<number, Job>()
-  for (let i = 0; i < data.jobs.length; i++) { const item = data.jobs[i]!; jobs.set(item.id, item) }
+  const settlerAt = new Int32Array(size)
+  for (let i = 0; i < data.settlers.length; i++) {
+    const s = data.settlers[i]!
+    settlers.set(s.id, s)
+    if (s.holding) settlerAt[s.y * width + s.x] = s.id
+  }
+  const buildings = cached?.buildings ?? decodeBuildings(width, height, size, data.buildings, rc)
+  const stacks = cached?.stacks ?? decodeStacks(size, data.stacks)
+  let jobs = cached?.jobs
+  if (!jobs) {
+    jobs = new Map<number, Job>()
+    for (let i = 0; i < data.jobs.length; i++) { const item = data.jobs[i]!; jobs.set(item.id, item) }
+  }
 
   const state: State = {
-    schema: 1, tick, random: seedRandom(0), nextId: 1, navigation: tick,
+    schema: 1, tick, random: seedRandom(0), nextId: 1, navigation,
     map: {
       width, height,
       owner: land.owner, terrain: land.terrain, elevation: land.elevation,
       resource: zeros.u8, resourceAmount: zeros.u16,
-      object: objKind, objectAmount: objAmount, objectSince: objSince,
+      object: objects.objKind, objectAmount: objects.objAmount, objectSince: objSince,
     },
-    players, settlers, buildings, stacks, jobs,
+    players, settlers, buildings: buildings.map, stacks: stacks.map, jobs,
     claims: new Map(), growth: [], cooldowns: new Map(), ledger: {},
     events: data.events, results: data.results, pending: [],
     mission: politics.mission,
@@ -241,25 +340,11 @@ function presentation(
   const context: Context = {
     rules, state, digest: createDigest(width, height),
     index: {
-      buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size),
-      groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size), buildingStacks: new Map(),
+      buildingAt: buildings.buildingAt, protectedAt: buildings.protectedAt, settlerAt,
+      groundStackAt: stacks.groundStackAt, doorAt: buildings.doorAt, buildingStacks: stacks.buildingStacks,
     },
     building: rc.building, profession: rc.profession,
     terrain: rules.terrain, objects: rules.objects, objectIndex: rc.objectIndex, goodIndex: rc.goodIndex,
-  }
-  for (let i = 0; i < data.buildings.length; i++) markFootprint(context, data.buildings[i]!, data.buildings[i]!.id)
-  for (let i = 0; i < data.settlers.length; i++) {
-    const s = data.settlers[i]!
-    if (s.holding) context.index.settlerAt[tileOf(context, s)] = s.id
-  }
-  for (let i = 0; i < data.stacks.length; i++) {
-    const s = data.stacks[i]!
-    if (s.role === 'ground') context.index.groundStackAt[s.tile] = s.id
-    if (s.building) {
-      let list = context.index.buildingStacks.get(s.building)
-      if (!list) { list = []; context.index.buildingStacks.set(s.building, list) }
-      list.push(s)
-    }
   }
   const readOnly = (): never => { throw new Error('Only the match server can advance an online game.') }
   let disposed = false
@@ -267,7 +352,7 @@ function presentation(
     if (disposed || seat !== player) throw new Error('This seat view is unavailable.')
   }
   return {
-    land,
+    land, objects, buildings, stacks, jobs,
     session: {
       rules, state, context, skipped: {},
       identity: { rules: world.rules, content: { id: world.duel ? `duel-${width}-v${world.duel}` : 'generated', digest: 'seat-view' } },
@@ -283,9 +368,13 @@ function presentation(
 export class SeatReader {
   private zeros?: ZeroBuffers
   private previous?: {
-    n: number, tick: number, parts: Parts, rules: RulesProfile
+    n: number, tick: number, navigation: number, parts: Parts, rules: RulesProfile
     data: Omit<SeatLayers, 'land' | 'settlers'>
     land: DecodedLand
+    objects: DecodedObjects
+    buildings: DecodedBuildings
+    stacks: DecodedStacks
+    jobs: Map<number, Job>
   }
   constructor(private readonly player: number) {}
 
@@ -301,6 +390,10 @@ export class SeatReader {
       throw new Error('Player frame checksum mismatch.')
     const sameWorld = !!prev && prev.parts.world === parts.world
     const sameLand = sameWorld && prev.parts.land === parts.land
+    const sameObjects = sameLand && prev.parts.objects === parts.objects
+    const sameBuildings = sameWorld && prev.parts.buildings === parts.buildings
+    const sameStacks = sameWorld && prev.parts.stacks === parts.stacks
+    const sameJobs = sameWorld && prev.parts.jobs === parts.jobs
     const world = sameWorld ? prev.data.world : JSON.parse(parts.world) as SeatLayers['world']
     if (!Number.isSafeInteger(world.width) || !Number.isSafeInteger(world.height) || world.width < 1 || world.height < 1 || world.width * world.height > 1024 * 1024)
       throw new Error('Invalid match map size.')
@@ -328,8 +421,19 @@ export class SeatReader {
       land: sameLand ? [] : JSON.parse(parts.land) as SeatLayers['land'],
       settlers: JSON.parse(parts.settlers) as SeatLayers['settlers'],
     }
-    const { session, land } = presentation(rules, data, this.player, packet.tick, this.zeros, sameLand ? prev.land : undefined)
-    this.previous = { n: packet.n, tick: packet.tick, parts, rules, data: cachedData, land }
-    return session
+    const navigation = !prev ? 1 : (sameLand && sameBuildings && sameObjects ? prev.navigation : prev.navigation + 1)
+    const hydrated = presentation(rules, data, this.player, packet.tick, navigation, this.zeros, {
+      land: sameLand ? prev.land : undefined,
+      objects: sameObjects ? prev.objects : undefined,
+      buildings: sameBuildings ? prev.buildings : undefined,
+      stacks: sameStacks ? prev.stacks : undefined,
+      jobs: sameJobs ? prev.jobs : undefined,
+    })
+    this.previous = {
+      n: packet.n, tick: packet.tick, navigation, parts, rules, data: cachedData,
+      land: hydrated.land, objects: hydrated.objects, buildings: hydrated.buildings,
+      stacks: hydrated.stacks, jobs: hydrated.jobs,
+    }
+    return hydrated.session
   }
 }

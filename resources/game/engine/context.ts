@@ -150,4 +150,11 @@ export function prune(ctx: Context, s: Stack): void {
 }
 
 export function stacksOf(ctx: Context, building: number): Stack[] { return [...(ctx.index.buildingStacks.get(building) ?? [])] }
-export function totals(goods: Goods[]): Goods { const result: Goods = {}; for (const g of goods) for (const [k, n] of Object.entries(g)) add(result, k, n); return result }
+export function totals(goods: Goods[]): Goods {
+  const result: Goods = {}
+  for (let i = 0; i < goods.length; i++) {
+    const g = goods[i]!
+    for (const k in g) add(result, k, g[k]!)
+  }
+  return result
+}
