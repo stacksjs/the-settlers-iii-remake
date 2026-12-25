@@ -1,6 +1,6 @@
 import type { Context } from './context'
 import type { InterventionRule } from './rules'
-import type { Effect, Player, Settler } from './state'
+import type { Effect, Player, Settler, Stack } from './state'
 import { changed, emit, ledger, objectAt, occupy, passable, pointAt, prune, record, terrainAt, tileOf, vacate } from './context'
 import { hostile } from './diplomacy'
 import { terrainIs } from './landscapes'
@@ -17,7 +17,17 @@ import { finishers, freeTileNear, halt, start } from './settlers'
 // he is within casting distance. Manna is checked and spent when the spell is
 // cast, and each use raises the next cost by a tenth of the base.
 
-const intervention = (ctx: Context, id: string): InterventionRule | undefined => ctx.rules.religion?.interventions?.find(i => i.id === id)
+const INTERVENTION_CACHE = new WeakMap<Context['rules'], Map<string, InterventionRule>>()
+const intervention = (ctx: Context, id: string): InterventionRule | undefined => {
+  let byId = INTERVENTION_CACHE.get(ctx.rules)
+  if (!byId) {
+    byId = new Map()
+    const list = ctx.rules.religion?.interventions
+    if (list) for (let i = 0; i < list.length; i++) byId.set(list[i]!.id, list[i]!)
+    INTERVENTION_CACHE.set(ctx.rules, byId)
+  }
+  return byId.get(id)
+}
 
 /** The manna an intervention costs a player now. */
 export function interventionCost(ctx: Context, player: Player, id: string): number | null {
@@ -124,10 +134,19 @@ function teleportSoldiers(ctx: Context, soldiers: Settler[], destination: number
 
 function transmuteGoods(ctx: Context, ownerFilter: (owner: number) => boolean, tiles: number[], from: string, to: string, limit: number, dropTile?: number): number {
   const { state } = ctx
+  const byTile = new Map<number, Stack[]>()
+  for (const st of state.stacks.values()) {
+    if (st.owner === 0 || st.good !== from || st.role === 'input' || st.role === 'construction' || !ownerFilter(st.owner)) continue
+    let list = byTile.get(st.tile)
+    if (!list) { list = []; byTile.set(st.tile, list) }
+    list.push(st)
+  }
   let converted = 0
-  for (const t of tiles) {
-    if (converted >= limit) break
-    for (const st of [...state.stacks.values()].filter(st => st.tile === t && st.owner !== 0 && ownerFilter(st.owner) && st.good === from && st.role !== 'input' && st.role !== 'construction')) {
+  for (let ti = 0; ti < tiles.length && converted < limit; ti++) {
+    const stacks = byTile.get(tiles[ti]!)
+    if (!stacks) continue
+    for (let i = 0; i < stacks.length; i++) {
+      const st = stacks[i]!
       const want = Math.min(st.amount - st.reservedOut, limit - converted)
       if (want <= 0) continue
       const left = dropToGround(ctx, st.owner, dropTile ?? st.tile, to, want)
@@ -146,10 +165,19 @@ function transmuteGoods(ctx: Context, ownerFilter: (owner: number) => boolean, t
 
 function relocateGoods(ctx: Context, owner: number, tiles: number[], toTile: number, limit: number): number {
   const { state } = ctx
+  const byTile = new Map<number, Stack[]>()
+  for (const st of state.stacks.values()) {
+    if (st.owner !== owner || st.role === 'input' || st.role === 'construction') continue
+    let list = byTile.get(st.tile)
+    if (!list) { list = []; byTile.set(st.tile, list) }
+    list.push(st)
+  }
   let moved = 0
-  for (const t of tiles) {
-    if (moved >= limit) break
-    for (const st of [...state.stacks.values()].filter(st => st.tile === t && st.owner === owner && st.role !== 'input' && st.role !== 'construction')) {
+  for (let ti = 0; ti < tiles.length && moved < limit; ti++) {
+    const stacks = byTile.get(tiles[ti]!)
+    if (!stacks) continue
+    for (let i = 0; i < stacks.length; i++) {
+      const st = stacks[i]!
       const want = Math.min(st.amount - st.reservedOut, limit - moved)
       if (want <= 0) continue
       const left = dropToGround(ctx, owner, toTile, st.good, want)
@@ -165,7 +193,7 @@ function relocateGoods(ctx: Context, owner: number, tiles: number[], toTile: num
 }
 
 function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: number): void {
-  const { state } = ctx, player = state.players.find(p => p.id === priest.owner)!
+  const { state } = ctx, player = state.players[priest.owner - 1]!
   const faith = religionOf(player), cost = interventionCost(ctx, player, rule.id)!
   if (faith.manna < cost) { emit(ctx, { player: player.id, type: 'spell-failed', text: `${rule.name} needs ${cost} manna; you have ${faith.manna}`, entity: priest.id }); return }
   faith.manna -= cost

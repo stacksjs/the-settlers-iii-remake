@@ -3,7 +3,7 @@ import type { Direction, Point } from './geometry'
 import type { SiegeRule } from './rules'
 import type { Building, SiegeEngine } from './state'
 import { changed, doorOf, emit, footprint, markFootprint, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
-import { area, DIRECTIONS, directionBetween, distance, inside, neighbours } from './geometry'
+import { area, DIRECTIONS, directionBetween, distance, inside } from './geometry'
 import { terrainIs } from './landscapes'
 import { hostile } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
@@ -78,9 +78,20 @@ export function structuralHealth(rule: { id: string, military?: boolean }): numb
   return 80
 }
 
+const SIEGE_RULES_CACHE = new WeakMap<Context['rules'], Map<SiegeEngine['kind'], SiegeRule>>()
+
 /** Siege rule matching a siege engine kind in the current rules profile. */
 export function siegeRuleFor(ctx: Context, kind: SiegeEngine['kind']): SiegeRule | undefined {
-  return ctx.rules.buildings.find(b => b.siege?.kind === kind)?.siege
+  let byKind = SIEGE_RULES_CACHE.get(ctx.rules)
+  if (!byKind) {
+    byKind = new Map()
+    for (let i = 0; i < ctx.rules.buildings.length; i++) {
+      const s = ctx.rules.buildings[i]!.siege
+      if (s && !byKind.has(s.kind)) byKind.set(s.kind, s)
+    }
+    SIEGE_RULES_CACHE.set(ctx.rules, byKind)
+  }
+  return byKind.get(kind)
 }
 
 /**
@@ -262,7 +273,7 @@ export function orderSiege(ctx: Context, player: number, value: Record<string, u
   }
   if (value.type === 'attack-siege') {
     const b = ctx.state.buildings.get(value.building as number)
-    const seen = ctx.state.players.find(p => p.id === player)!.visible
+    const seen = ctx.state.players[player - 1]!.visible
     // Where relations need consent they also bind siege: only a building of a player at war may be bombarded.
     if (!b || b.owner === player || (ctx.rules.diplomacyConsent === 'mutual' && !hostile(ctx.state, player, b.owner)) || !footprint(ruleOf(ctx, b), b).some(p => seen[tileOf(ctx, p)] === 1)) return 'Choose a visible enemy building.'
     for (const e of engines) {
@@ -437,7 +448,10 @@ export function tickSiege(ctx: Context): void {
   tickSiegeHalls(ctx)
   const list = ctx.state.siege
   if (!list?.length) return
-  for (const e of [...list].sort((a, c) => a.id - c.id)) {
+  const ordered = list.length > 1 ? [...list].sort((a, c) => a.id - c.id) : list
+  const { width, height } = ctx.state.map
+  for (let i = 0; i < ordered.length; i++) {
+    const e = ordered[i]!
     const rule = siegeRuleFor(ctx, e.kind)
     if (!rule) continue
     if (e.cooldown > 0) e.cooldown--
@@ -479,8 +493,16 @@ export function tickSiege(ctx: Context): void {
       if (d < rule.range[0]) {
         // Too close to fire: back away one tile at a time, and say so when there is nowhere to go.
         if (e.path.length) continue
-        const away = neighbours(ctx.state.map, tileOf(ctx, e)).filter(t => siegePassable(ctx, t) && distance(pointAt(ctx, t), b) > d).sort((x, y) => distance(pointAt(ctx, y), b) - distance(pointAt(ctx, x), b) || x - y)[0]
-        if (away === undefined) {
+        let away = -1, bestDist = d
+        for (let dir = 0; dir < 6; dir++) {
+          const nx = e.x + DIR_DX[dir]!, ny = e.y + DIR_DY[dir]!
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+          const t = ny * width + nx
+          if (!siegePassable(ctx, t)) continue
+          const nd = hexDist(nx, ny, b.x, b.y)
+          if (nd > bestDist || (nd === bestDist && away >= 0 && t < away)) { bestDist = nd; away = t }
+        }
+        if (away < 0) {
           e.attack = 0
           emit(ctx, { player: e.owner, type: 'siege-blocked', text: `${e.kind} is too close to enemy ${ruleOf(ctx, b).name} and cannot back away`, entity: e.id })
         }
@@ -515,12 +537,18 @@ export function tickSiege(ctx: Context): void {
   // A target can fall to a later engine in this very tick, or be
   // demolished while attackers are moving. Never serialize a dangling order.
   if (ctx.rules.siegeSupply === 'queued') {
-    for (const e of list) {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i]!
       if (!e.attack) continue
       const target = ctx.state.buildings.get(e.attack)
       if (!target || !hostile(ctx.state, e.owner, target.owner)) halt(e)
     }
   }
   // Remove destroyed siege engines if any reached 0 health.
-  ctx.state.siege = list.filter(e => e.health > 0)
+  let write = 0
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i]!
+    if (e.health > 0) list[write++] = e
+  }
+  list.length = write
 }

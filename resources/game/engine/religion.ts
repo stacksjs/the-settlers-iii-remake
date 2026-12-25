@@ -18,7 +18,7 @@ export const DEITY_BY_CIV: Record<string, string> = { roman: 'Jupiter', egyptian
 completions.push((ctx, b) => {
   const r = ctx.rules.religion
   if (!r || ruleOf(ctx, b).temple !== 'large') return
-  const player = ctx.state.players.find(p => p.id === b.owner)!
+  const player = ctx.state.players[b.owner - 1]!
   const religion = religionOf(player)
   if (religion.templeLost) return
   religion.manna += r.completionManna; religion.produced += r.completionManna
@@ -29,7 +29,7 @@ completions.push((ctx, b) => {
 
 /** Losing a completed large temple ends what further large temples give, so building and razing them earns nothing. */
 export function templeLost(ctx: Context, b: Building): void {
-  if (ctx.rules.religion && ruleOf(ctx, b).temple === 'large' && b.phase === 'active') religionOf(ctx.state.players.find(p => p.id === b.owner)!).templeLost = true
+  if (ctx.rules.religion && ruleOf(ctx, b).temple === 'large' && b.phase === 'active') religionOf(ctx.state.players[b.owner - 1]!).templeLost = true
 }
 
 /** The religion pass for one tick: small temples take offerings, large temples bring priests. */

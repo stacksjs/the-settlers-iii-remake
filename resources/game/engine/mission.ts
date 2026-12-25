@@ -139,8 +139,8 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
     case 'goods-produced': return (state.ledger[c.player]?.produced[c.good] ?? 0) >= c.amount
     case 'goods-at-least': {
       let n = 0
-      for (const s of state.stacks.values()) if (s.owner === c.player && s.good === c.good) n += s.amount
-      for (const s of state.settlers.values()) if (s.owner === c.player && s.cargo === c.good) n++
+      for (const s of state.stacks.values()) if (s.owner === c.player && s.good === c.good && (n += s.amount) >= c.amount) return true
+      for (const s of state.settlers.values()) if (s.owner === c.player && s.cargo === c.good && ++n >= c.amount) return true
       return n >= c.amount
     }
     case 'buildings-at-least': {
@@ -243,11 +243,13 @@ function perform(ctx: Context, mission: MissionState, a: Action): void {
 export function advanceMission(ctx: Context): void {
   const mission = ctx.state.mission
   if (!mission || ctx.state.tick % MISSION_LIMITS.interval !== 0) return
-  for (const t of mission.definition.triggers) {
-    if (!t.repeat && mission.fired.includes(t.id)) continue
+  const fired = new Set(mission.fired)
+  for (let i = 0; i < mission.definition.triggers.length; i++) {
+    const t = mission.definition.triggers[i]!
+    if (!t.repeat && fired.has(t.id)) continue
     if (!holds(ctx, mission, t.when)) continue
-    if (!mission.fired.includes(t.id)) mission.fired.push(t.id)
-    for (const a of t.then) perform(ctx, mission, a)
+    if (!fired.has(t.id)) { fired.add(t.id); mission.fired.push(t.id) }
+    for (let j = 0; j < t.then.length; j++) perform(ctx, mission, t.then[j]!)
   }
 }
 
