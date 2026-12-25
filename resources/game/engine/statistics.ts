@@ -49,20 +49,28 @@ export function statistics(session: Session, player: number): Statistics {
   for (const d of state.donkeys ?? []) if (d.cargo && (d.cargoOwner ?? d.owner) === player) { add(stock.donkey, d.cargo, 1); add(total, d.cargo, 1) }
   // A mission counts what is on land or in a carrier's hands: goods at sea or on a donkey are not yet delivered.
   const delivered = (good: string): number => (total[good] ?? 0) - (stock.ship[good] ?? 0) - (stock.donkey[good] ?? 0)
-  const shortages = [...state.buildings.values()].filter(b => b.owner === player && b.shortage && b.shortage !== 'suspended').map(b => ({ building: b.id, type: b.type, shortage: b.shortage! }))
+  const shortages: Statistics['shortages'] = []
+  for (const b of state.buildings.values()) {
+    if (b.owner === player && b.shortage && b.shortage !== 'suspended') shortages.push({ building: b.id, type: b.type, shortage: b.shortage })
+  }
   const goals: Statistics['goals'] = []
   const ledger = state.ledger[player]
   const mission = state.mission
   if (mission) {
-    const visit = (c: Condition, objective: string): void => {
-      if (c.kind === 'goods-at-least' && c.player === player) goals.push({ objective, good: c.good, have: delivered(c.good), need: c.amount })
-      if (c.kind === 'goods-produced' && c.player === player) goals.push({ objective, good: c.good, production: true, have: ledger?.produced[c.good] ?? 0, need: c.amount })
-      if (c.kind === 'all' || c.kind === 'any') c.of.forEach(child => visit(child, objective))
+    const open = new Set<string>()
+    for (const o of mission.definition.objectives) {
+      if (o.player === player && mission.objectives[o.id] === 'open') open.add(o.id)
     }
-    const open = new Set(mission.definition.objectives.filter(o => o.player === player && mission.objectives[o.id] === 'open').map(o => o.id))
-    for (const trigger of mission.definition.triggers) {
-      for (const action of trigger.then) {
-        if (action.kind === 'complete-objective' && open.has(action.objective)) visit(trigger.when, action.objective)
+    if (open.size > 0) {
+      const visit = (c: Condition, objective: string): void => {
+        if (c.kind === 'goods-at-least' && c.player === player) goals.push({ objective, good: c.good, have: delivered(c.good), need: c.amount })
+        if (c.kind === 'goods-produced' && c.player === player) goals.push({ objective, good: c.good, production: true, have: ledger?.produced[c.good] ?? 0, need: c.amount })
+        if (c.kind === 'all' || c.kind === 'any') for (const child of c.of) visit(child, objective)
+      }
+      for (const trigger of mission.definition.triggers) {
+        for (const action of trigger.then) {
+          if (action.kind === 'complete-objective' && open.has(action.objective)) visit(trigger.when, action.objective)
+        }
       }
     }
   }

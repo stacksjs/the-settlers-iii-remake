@@ -26,24 +26,37 @@ export function pioneerMuster(session: Session, player: number, shipId: number) 
 
 export function pioneersAshore(session: Session | null, player: number) {
   if (!session?.rules.ferryCrews) return []
-  return [...session.state.settlers.values()].filter(s => s.owner === player && s.profession === 'pioneer' && !s.aboard && !s.inside)
-    .map(s => ({
+  const map = session.state.map
+  const ashore: { id: number, x: number, y: number, busy: boolean, plot: ReturnType<typeof siteProgress>, home: boolean }[] = []
+  for (const s of session.state.settlers.values()) {
+    if (s.owner !== player || s.profession !== 'pioneer' || s.aboard || s.inside) continue
+    ashore.push({
       id: s.id, x: s.x, y: s.y, busy: !!s.program || s.next >= 0,
       plot: siteProgress(session, s),
-      home: session.state.map.owner[indexOf(session.state.map, s.x, s.y)] === player,
-    }))
+      home: map.owner[indexOf(map, s.x, s.y)] === player,
+    })
+  }
+  return ashore
 }
 
 /** Only send settlers within boarding range. The engine refuses the whole group if one is too far away. */
 export function embarkCandidates(session: Session, player: number, ship: Point & { passengers: number[] }, marked: number[] = [], pioneersOnly = false): number[] {
-  const selection = new Set(marked)
-  return [...session.state.settlers.values()]
-    .filter(s => s.owner === player && !s.inside && s.aboard === undefined && !s.cargo && (s.profession === 'pioneer' || !!s.soldier || s.profession === 'geologist')
-      && (!pioneersOnly || s.profession === 'pioneer')
-      && (!selection.size || selection.has(s.id)) && distance(s, ship) <= BOARDING_REACH)
-    .sort((a, b) => distance(a, ship) - distance(b, ship) || a.id - b.id)
-    .slice(0, seats(session, ship))
-    .map(s => s.id)
+  const selection = marked.length > 0 ? new Set(marked) : null
+  const limit = seats(session, ship)
+  if (!limit) return []
+  const candidates: { id: number, dist: number }[] = []
+  for (const s of session.state.settlers.values()) {
+    if (s.owner !== player || s.inside || s.aboard !== undefined || s.cargo) continue
+    if (pioneersOnly ? s.profession !== 'pioneer' : (s.profession !== 'pioneer' && !s.soldier && s.profession !== 'geologist')) continue
+    if (selection && !selection.has(s.id)) continue
+    const dist = distance(s, ship)
+    if (dist <= BOARDING_REACH) candidates.push({ id: s.id, dist })
+  }
+  if (candidates.length > 1) candidates.sort((a, b) => a.dist - b.dist || a.id - b.id)
+  const out: number[] = []
+  const count = Math.min(limit, candidates.length)
+  for (let i = 0; i < count; i++) out.push(candidates[i]!.id)
+  return out
 }
 
 /** Find a reachable assembly point on known land. Those inside march from the garrison door. */

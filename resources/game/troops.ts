@@ -1,6 +1,6 @@
 import type { Point, Session } from './engine'
 import { distance } from './engine'
-import { doorOf, footprint, pointAt, ruleOf, tileOf } from './engine/context'
+import { doorOf, pointAt, ruleOf } from './engine/context'
 import { inside } from './engine/geometry'
 import type { Settler } from './engine/state'
 import { fieldSoldier, soldierRule, visibleAttackTarget } from './engine/military'
@@ -26,13 +26,19 @@ export function visibleEnemyForts(session: Session, player: number): (Point & { 
   const seen = state.players[player - 1]?.visible
   const targets: (Point & { id: number })[] = []
   if (!seen) return targets
+  const width = state.map.width
   for (const id of state.buildings.keys()) {
     const fort = visibleAttackTarget(context, player, id)
     if (!fort) continue
-    const tiles = footprint(ruleOf(context, fort), fort)
-    const tile = tiles.find(p => p.x === fort.x && p.y === fort.y && seen[tileOf(context, p)])
-      ?? tiles.find(p => seen[tileOf(context, p)])
-    if (tile) targets.push({ id, x: tile.x, y: tile.y })
+    const fp = ruleOf(context, fort).footprint
+    let tx = -1, ty = -1
+    for (let i = 0; i < fp.length; i++) {
+      const px = fort.x + fp[i]![0], py = fort.y + fp[i]![1]
+      if (!seen[py * width + px]) continue
+      if (px === fort.x && py === fort.y) { tx = px; ty = py; break }
+      if (tx < 0) { tx = px; ty = py }
+    }
+    if (tx >= 0) targets.push({ id, x: tx, y: ty })
   }
   return targets
 }
@@ -89,21 +95,44 @@ function position(session: Session, s: Settler): Point {
 
 /** Never reveal enemy orders, including the destinations of visible opponents. */
 export function troopRoster(session: Session, player: number, selected: number[]) {
-  const marked = new Set(selected), width = session.state.map.width
-  const coords = (tile: number) => `${tile % width}, ${Math.floor(tile / width)}`
-  return [...session.state.settlers.values()].flatMap(s => {
-    if (s.owner !== player || !s.soldier) return []
+  const { state, context } = session
+  const marked = selected.length > 0 ? new Set(selected) : null
+  const width = state.map.width
+  const ships = state.ships
+  const rows: {
+    id: number, profession: string, rank: number, health: number, full: number
+    x: number, y: number, duty: string, destination: string, marked: boolean, field: boolean
+  }[] = []
+  for (const s of state.settlers.values()) {
+    if (s.owner !== player || !s.soldier) continue
     const { health, rank, attack, garrison, treatment, patrol, forced, order, route } = s.soldier
     const duty = s.aboard ? 'aboard' : s.inside ? 'inside' : garrison ? 'guard'
       : treatment ? 'healing' : attack ? 'attack' : patrol ? 'patrol' : forced ? 'forced'
         : order >= 0 ? 'march' : s.program?.kind === 'chase' || s.soldier.cooldown ? 'combat' : 'ready'
-    const destination = order >= 0 ? [order, ...route ?? []].map(coords).join(' → ') : ''
-    return [{
-      id: s.id, profession: s.profession, rank, health, full: soldierRule(session.context, s)!.health[rank - 1]!,
-      ...position(session, s), duty, destination, marked: marked.has(s.id),
+    let destination = ''
+    if (order >= 0) {
+      destination = `${order % width}, ${Math.floor(order / width)}`
+      if (route?.length) {
+        for (let i = 0; i < route.length; i++) {
+          const tile = route[i]!
+          destination += ` → ${tile % width}, ${Math.floor(tile / width)}`
+        }
+      }
+    }
+    let x = s.x, y = s.y
+    if (s.aboard && ships) {
+      for (let i = 0; i < ships.length; i++) {
+        if (ships[i]!.id === s.aboard) { x = ships[i]!.x; y = ships[i]!.y; break }
+      }
+    }
+    rows.push({
+      id: s.id, profession: s.profession, rank, health, full: soldierRule(context, s)!.health[rank - 1]!,
+      x, y, duty, destination, marked: marked !== null && marked.has(s.id),
       field: fieldSoldier(s) && !treatment,
-    }]
-  }).sort((a, b) => a.id - b.id)
+    })
+  }
+  if (rows.length > 1) rows.sort((a, b) => a.id - b.id)
+  return rows
 }
 
 export const GROUP_COUNT = 9
@@ -131,8 +160,11 @@ export function createTroops(session: () => Session | null, player: number, save
       const s = session(), hit = soldier === null ? undefined : s?.state.settlers.get(soldier)
       if (!s || !hit || hit.owner !== player || !hit.soldier) { if (!mods.shift) mark([], {}); return }
       if (!mods.alt) { mark([hit.id], mods); return }
-      const sameType = [...s.state.settlers.values()].filter(p => p.owner === player && p.soldier && !p.inside && !p.aboard && p.profession === hit.profession && distance(p, hit) <= TYPE_RADIUS)
-      mark(sameType.map(p => p.id), mods)
+      const sameType: number[] = []
+      for (const p of s.state.settlers.values()) {
+        if (p.owner === player && p.soldier && !p.inside && !p.aboard && p.profession === hit.profession && distance(p, hit) <= TYPE_RADIUS) sameType.push(p.id)
+      }
+      mark(sameType, mods)
     },
     /** Soldiers enclosed by a dragged rectangle. */
     band(ids: number[], mods: Modifiers = {}): void { mark(ids, mods) },

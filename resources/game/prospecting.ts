@@ -36,22 +36,27 @@ export function assignments(session: Session, player: number): Point[] {
 export function surveyTeam(session: Session | null, player: number) {
   if (!session?.rules.geologistOrders) return []
   const { map, settlers } = session.state
-  return [...settlers.values()].flatMap(s => {
-    if (s.owner !== player || s.inside || s.aboard || (s.profession !== 'geologist' && s.program?.kind !== 'specialist')) return []
+  const team: {
+    id: number, x: number, y: number, job: number, home: boolean, mode: string
+    target: Point | null, canRecall: boolean, canDismiss: boolean
+  }[] = []
+  for (const s of settlers.values()) {
+    if (s.owner !== player || s.inside || s.aboard || (s.profession !== 'geologist' && s.program?.kind !== 'specialist')) continue
     const { id, x, y, program } = s
     const target = surveyTarget(session, s)
-    if (s.profession !== 'geologist' && !target) return []
+    if (s.profession !== 'geologist' && !target) continue
     const job = program?.kind === 'specialist' ? program.ref : 0
     const home = map.owner[y * map.width + x] === player
     const returning = program?.kind === 'survey-home'
     const idle = !program && s.action !== 'walking'
     const mode = job ? 'equipping' : returning ? 'returning' : target ? s.action === 'working' ? 'surveying' : 'moving'
       : !idle ? 'moving' : s.diagnostic && s.diagnostic !== 'duty complete' ? 'blocked' : home ? 'ready' : 'away'
-    return [{
+    team.push({
       id, x, y, job, home, mode, target: returning ? pointOf(map, program.ref) : target,
       canRecall: !job && !returning && (!home || !idle), canDismiss: idle && home,
-    }]
-  })
+    })
+  }
+  return team
 }
 
 /** Cover as much unsurveyed mountain as possible, without consulting underground resources. */
@@ -90,9 +95,9 @@ export function goldTarget(session: Session, player: number): number | null {
 }
 
 export function goldTip(session: Session, view: PlayerView, speed: number, locale: SupportedLocale = 'en'): string {
-  const own = view.buildings.filter(b => b.owner === view.player)
   const target = goldTarget(session, view.player)
   if (!target) return ''
+  const own = view.buildings.filter(b => b.owner === view.player)
   // A surveyor repeatedly walks through the first possible footprint. Wait
   // for both surveys before directing a player away from the Occupations menu.
   let nextMine = ''
