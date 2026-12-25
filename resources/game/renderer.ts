@@ -64,8 +64,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let atlas: Atlas | null = null, width = 0, height = 0, pixelRatio = 1
   // The pinned reference's ScreenPosition starts at 100%, preserving original sprite pixels.
   const camera: Camera = { x: 0, y: 0, zoom: 1 }
-  const chunks = new Map<string, { canvas: HTMLCanvasElement, left: number, top: number, bounds: ReturnType<typeof chunkBounds>, signature: string, inputs: Uint8Array }>()
-  let terrainBytes = 0, terrainInputBytes = 0, terrainFrameBytes = 0, terrainFrameBuilds = 0, terrainSession: object | null = null, terrainPlayer = 0, chunkScale = 2
+  const chunks = new Map<string, { canvas: HTMLCanvasElement, left: number, top: number, bounds: ReturnType<typeof chunkBounds>, signature: string, inputs: Uint8Array, lastFrame: number }>()
+  let terrainBytes = 0, terrainInputBytes = 0, terrainFrameBytes = 0, terrainFrameBuilds = 0, terrainDrawId = 0, terrainSession: object | null = null, terrainPlayer = 0, chunkScale = 2
   function retireChunk(key: string): void {
     const chunk = chunks.get(key)!
     terrainBytes -= chunk.canvas.width * chunk.canvas.height * 4
@@ -85,6 +85,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const ownerColor = (owner: number): string => ownerColors[owner] ?? (ownerColors[owner] = playerCSS(playerSlots, owner))
   const tinted = new Map<string, HTMLCanvasElement>(), tintLimit = 512
   const clearTinted = (): void => { for (const surface of tinted.values()) { surface.width = 0; surface.height = 0 }; tinted.clear() }
+  const frameIndexCache = new Map<string, Map<number, AtlasFrame>>()
+  let lastFont = ''
+  const setFont = (font: string): void => {
+    if (lastFont !== font) { ctx!.font = font; lastFont = font }
+  }
+  const colRange: [number, number] = [0, 0]
   function clothing(frame: AtlasFrame, slot: number): HTMLCanvasElement | null {
     if (!atlas || !frame.width || !frame.height) return null
     const key = `${frame.key}:${frame.frame}:${slot}`, cached = tinted.get(key)
@@ -237,7 +243,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const group = atlas!.frames.get(key)
     if (!group?.length) return null
     const direct = group[number]
-    return direct?.frame === number ? direct : group.find(entry => entry.frame === number) ?? null
+    if (direct?.frame === number) return direct
+    let byNum = frameIndexCache.get(key)
+    if (!byNum) {
+      byNum = new Map()
+      for (let i = 0; i < group.length; i++) {
+        const entry = group[i]!
+        byNum.set(entry.frame, entry)
+      }
+      frameIndexCache.set(key, byNum)
+    }
+    return byNum.get(number) ?? null
   }
   function playerSprite(item: PaintItem, index: number): void {
     const body = frame(item.sprite, index)
@@ -263,6 +279,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     width = rect.width; height = rect.height; pixelRatio = Math.min(2, devicePixelRatio || 1)
     canvas.width = Math.round(width * pixelRatio); canvas.height = Math.round(height * pixelRatio)
     ctx!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    lastFont = ''
   }
   function home(tile: Point, elevation = 0): void {
     const v = toView(tile.x, tile.y, elevation)
@@ -304,6 +321,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     if (!visible.length) return
+    const drawId = ++terrainDrawId
     // Assemble neighbors on one sampling grid. Screen tiles have disjoint
     // integer device-pixel clips. The sampling gutter copies actual neighboring
     // raster data without enlarging any triangle or painting across its edges.
@@ -320,7 +338,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const left = Math.floor((px / pixelRatio - camera.x) / z * chunkScale) - 2, top = Math.floor((py / pixelRatio - camera.y) / z * chunkScale) - 2
       const right = Math.ceil(((px + pw) / pixelRatio - camera.x) / z * chunkScale) + 2, bottom = Math.ceil(((py + ph) / pixelRatio - camera.y) / z * chunkScale) + 2
       let drewAny = false
-      for (const { key, bounds } of visible) {
+      for (let i = 0; i < visible.length; i++) {
+        const { key, bounds } = visible[i]!
         if (bounds.right * chunkScale < left || bounds.left * chunkScale > right || bounds.bottom * chunkScale < top || bounds.realTop * chunkScale > bottom) continue
         if (!drewAny) { terrainContext.clearRect(0, 0, frameSize, frameSize); drewAny = true }
         let chunk = chunks.get(key)
@@ -328,11 +347,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (chunk && inputs === chunk.inputs) { chunk.signature = signature; chunk.bounds = bounds }
         if (!chunk || chunk.signature !== signature) {
           if (chunk) retireChunk(key)
-          chunk = { ...renderChunk(map, bounds), bounds, signature, inputs }; terrainFrameBuilds++
+          chunk = { ...renderChunk(map, bounds), bounds, signature, inputs, lastFrame: drawId }; terrainFrameBuilds++
           const bytes = chunk.canvas.width * chunk.canvas.height * 4
           if (bytes <= TERRAIN_CACHE_BYTES) { chunks.set(key, chunk); terrainBytes += bytes; terrainInputBytes += inputs.byteLength }
         }
-        else { chunks.delete(key); chunks.set(key, chunk) }
+        else if (chunk.lastFrame !== drawId) { chunk.lastFrame = drawId; chunks.delete(key); chunks.set(key, chunk) }
         terrainFrameBytes += chunk.canvas.width * chunk.canvas.height * 4
         terrainContext.drawImage(chunk.canvas, chunk.left * chunkScale - left, chunk.top * chunkScale - top)
         if (!chunks.has(key)) { chunk.canvas.width = 0; chunk.canvas.height = 0 }
@@ -371,7 +390,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     // Visible tile range for entity culling.
     const yMin = Math.max(0, Math.floor((-camera.y / z) / 9) - 2), yMax = Math.min(map.height - 1, Math.ceil(((height - camera.y) / z + 520) / 9) + 2)
-    const columns = (y: number): [number, number] => [Math.floor(((-camera.x) / z + y * 8) / 16) - 2, Math.ceil(((width - camera.x) / z + y * 8) / 16) + 2]
+    const columns = (y: number): [number, number] => {
+      colRange[0] = Math.floor(((-camera.x) / z + y * 8) / 16) - 2
+      colRange[1] = Math.ceil(((width - camera.x) / z + y * 8) / 16) + 2
+      return colRange
+    }
     const items = scene(session, { player: options.player, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
     for (const b of state.buildings.values()) {
       if (options.selected !== b.id && b.phase !== 'leveling') continue
@@ -408,7 +431,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const view = toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x))
           const ghost = frame(key, 0)
           if (ghost) drawFrame(ghost, view, 0.55)
-          else paintLocalArt(key, 0, options.player, toScreen(view), 1, 0.55)
+          else paintLocalArt(key, 0, options.player, camera.x + view.x * z, camera.y + view.y * z, 1, 0.55)
         }
       }
       else {
@@ -461,7 +484,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         const frames = atlas!.frames.get(item.sprite)
         if (frames?.length) for (let i = 0; i < frames.length; i++) drawFrame(frames[i]!, item.view)
-        else drawFallbackBuilding(item, z, { x: px, y: py }, 1)
+        else drawFallbackBuilding(item, z, px, py, 1)
         if (item.working && !frameReduceMotion) drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
         if (item.health !== undefined && item.health < 1) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
@@ -469,7 +492,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z * item.health, 3 * z)
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
-        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
+        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         return
       }
       case 'site': {
@@ -480,10 +503,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             const reveal = Math.max(0.08, item.reveal ?? 0)
             for (let i = 0; i < frames.length; i++) drawFrame(frames[i]!, item.view, 1, reveal)
           }
-          else drawFallbackBuilding(item, z, { x: px, y: py }, Math.max(0.15, item.reveal ?? 0.15))
+          else drawFallbackBuilding(item, z, px, py, Math.max(0.15, item.reveal ?? 0.15))
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
-        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; ctx!.font = `${Math.round(9 * z)}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
+        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         return
       }
       case 'settler': {
@@ -505,7 +528,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         const f = frame(item.sprite, item.frame)
         if (f) drawFrame(f, item.view)
-        else paintLocalArt(item.sprite, item.frame, item.owner, { x: px, y: py })
+        else paintLocalArt(item.sprite, item.frame, item.owner, px, py)
         if (item.health !== undefined) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z, 2 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z * item.health, 2 * z)
@@ -530,7 +553,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         const load = (item.passengers ?? 0) + (item.cargoCount ?? 0)
         if (load > 0) {
-          ctx!.fillStyle = '#f2df9c'; ctx!.font = `${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'
+          ctx!.fillStyle = '#f2df9c'; setFont(`${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'
           ctx!.fillText(String(load), px, py - 2 * z)
         }
         return
@@ -599,21 +622,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx!.globalAlpha = 1
   }
   /** Draw local artwork only for keys absent from the loaded atlas. */
-  function paintLocalArt(key: string, index: number, owner: number, p: Point, reveal = 1, alpha = 1): boolean {
+  function paintLocalArt(key: string, index: number, owner: number, px: number, py: number, reveal = 1, alpha = 1): boolean {
     const color = ownerColor(owner)
     const surface = siegeArt.surface(key, index, color) ?? settlementArt.surface(key, color)
     if (!surface) return false
     const { image, offsetX, offsetY } = surface, z = camera.zoom
     const h = Math.max(1, Math.round(image.height * reveal)), top = image.height - h
-    ctx!.save()
-    ctx!.globalAlpha = alpha
-    ctx!.drawImage(image, 0, top, image.width, h, p.x + offsetX * z, p.y + (offsetY + top) * z, image.width * z, h * z)
-    ctx!.restore()
+    if (alpha !== 1) ctx!.globalAlpha = alpha
+    ctx!.drawImage(image, 0, top, image.width, h, px + offsetX * z, py + (offsetY + top) * z, image.width * z, h * z)
+    if (alpha !== 1) ctx!.globalAlpha = 1
     return true
   }
 
-  function drawFallbackBuilding(item: PaintItem, z: number, p: Point, reveal: number): void {
-    if (paintLocalArt(item.sprite, 0, item.owner, p, reveal)) return
+  function drawFallbackBuilding(item: PaintItem, z: number, px: number, py: number, reveal: number): void {
+    if (paintLocalArt(item.sprite, 0, item.owner, px, py, reveal)) return
     const isEgyptian = item.sprite.includes('egyptian/'), isAsian = item.sprite.includes('asian/'), isAmazon = item.sprite.includes('amazon/')
     const wallLeft = isEgyptian ? '#d8bd84' : isAsian ? '#d8d2c0' : isAmazon ? '#a88a68' : '#c8bca6'
     const wallRight = isEgyptian ? '#b79960' : isAsian ? '#b7b09d' : isAmazon ? '#84694a' : '#a2957e'
@@ -622,26 +644,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx!.save()
     // Base shadow diamond
     ctx!.fillStyle = '#00000033'
-    ctx!.beginPath(); ctx!.moveTo(p.x, p.y + d + 2 * z); ctx!.lineTo(p.x + w + 2 * z, p.y + 2 * z); ctx!.lineTo(p.x, p.y - d + 2 * z); ctx!.lineTo(p.x - w - 2 * z, p.y + 2 * z); ctx!.closePath(); ctx!.fill()
+    ctx!.beginPath(); ctx!.moveTo(px, py + d + 2 * z); ctx!.lineTo(px + w + 2 * z, py + 2 * z); ctx!.lineTo(px, py - d + 2 * z); ctx!.lineTo(px - w - 2 * z, py + 2 * z); ctx!.closePath(); ctx!.fill()
     // Left wall face
     ctx!.fillStyle = wallLeft
-    ctx!.beginPath(); ctx!.moveTo(p.x - w, p.y); ctx!.lineTo(p.x, p.y + d); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x - w, p.y - h); ctx!.closePath(); ctx!.fill()
+    ctx!.beginPath(); ctx!.moveTo(px - w, py); ctx!.lineTo(px, py + d); ctx!.lineTo(px, py + d - h); ctx!.lineTo(px - w, py - h); ctx!.closePath(); ctx!.fill()
     // Right wall face
     ctx!.fillStyle = wallRight
-    ctx!.beginPath(); ctx!.moveTo(p.x + w, p.y); ctx!.lineTo(p.x, p.y + d); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x + w, p.y - h); ctx!.closePath(); ctx!.fill()
+    ctx!.beginPath(); ctx!.moveTo(px + w, py); ctx!.lineTo(px, py + d); ctx!.lineTo(px, py + d - h); ctx!.lineTo(px + w, py - h); ctx!.closePath(); ctx!.fill()
     // Roof peak
     ctx!.fillStyle = roof
-    ctx!.beginPath(); ctx!.moveTo(p.x, p.y - d - h - 6 * z * reveal); ctx!.lineTo(p.x + w + 2 * z, p.y - h); ctx!.lineTo(p.x, p.y + d - h); ctx!.lineTo(p.x - w - 2 * z, p.y - h); ctx!.closePath(); ctx!.fill()
+    ctx!.beginPath(); ctx!.moveTo(px, py - d - h - 6 * z * reveal); ctx!.lineTo(px + w + 2 * z, py - h); ctx!.lineTo(px, py + d - h); ctx!.lineTo(px - w - 2 * z, py - h); ctx!.closePath(); ctx!.fill()
     // Player pennant flag
     ctx!.fillStyle = ownerColor(item.owner)
-    ctx!.fillRect(p.x - 1 * z, p.y - d - h - 14 * z * reveal, 8 * z, 5 * z)
+    ctx!.fillRect(px - 1 * z, py - d - h - 14 * z * reveal, 8 * z, 5 * z)
     // Short readable label on completed buildings
     if (reveal >= 0.99 && z >= 0.65) {
       const raw = item.sprite.split('/').pop()?.replace(/^building:|^site:/, '') ?? ''
       const label = raw.replace(/-/g, ' ')
-      ctx!.fillStyle = '#141a16cc'; ctx!.fillRect(p.x - 24 * z, p.y + d - 2 * z, 48 * z, 11 * z)
+      ctx!.fillStyle = '#141a16cc'; ctx!.fillRect(px - 24 * z, py + d - 2 * z, 48 * z, 11 * z)
       ctx!.fillStyle = '#f2e8cc'; ctx!.font = `${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'
-      ctx!.fillText(label.slice(0, 12), p.x, p.y + d + 6 * z)
+      ctx!.fillText(label.slice(0, 12), px, py + d + 6 * z)
     }
     ctx!.restore()
   }
@@ -761,14 +783,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     screen: toScreen,
     siegeIcons: siegeArt.icons,
     settlementIcon: settlementArt.icon,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
     terrainCacheMemory: () => ({ entries: chunks.size, bytes: terrainBytes, inputBytes: terrainInputBytes, frameBytes: terrainFrameBytes, rebuiltChunks: terrainFrameBuilds, limit: TERRAIN_CACHE_BYTES }),
     terrainFrameMemory: () => ({ bytes: terrainFrame.width * terrainFrame.height * 4, limit: 8 * 1024 * 1024 }),
     terrainMaterialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
-    dispose() { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
+    dispose() { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
     invalidate() { clearChunks() },
     tileScreen(session: Session, player: number, tile: Point): Point {
       const map = session.state.map

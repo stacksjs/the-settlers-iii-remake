@@ -145,6 +145,8 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
   return { soldiers, thieves, vehicles }
 }
 
+const pileSlots = new Map<number, number>()
+
 export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const { state, rules, context } = session, { map } = state, viewer = state.players[options.player - 1]!
   const width = map.width, height = map.height
@@ -236,14 +238,14 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       else if (rule.id === 'ripe-vine') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
     }
   }
-  const piles = new Map<number, number>()
+  pileSlots.clear()
   const pushStack = (st: { id: number, tile: number, owner: number, good: string, amount: number, elevation?: number }): void => {
     if (st.amount < 1) return
     const x = st.tile % width, y = (st.tile - x) / width
     if (y < yMin || y > yMax) return
     // Piles lie on their own tiles; several piles waiting at one door fan out beside it.
-    const slot = piles.get(st.tile) ?? 0
-    piles.set(st.tile, slot + 1)
+    const slot = pileSlots.get(st.tile) ?? 0
+    pileSlots.set(st.tile, slot + 1)
     const base = toView(x, y, st.elevation !== undefined ? st.elevation : elevation[st.tile]!)
     const view = slot ? { x: base.x + 10 + ((slot - 1) % 3) * 9, y: base.y + Math.floor((slot - 1) / 3) * 6 - 2 } : base
     items.push({ kind: 'pile', sprite: `stack:${st.good}`, frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
