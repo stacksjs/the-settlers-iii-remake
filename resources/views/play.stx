@@ -1548,6 +1548,232 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           </div>
           <button type="button" class="primary-button" @click="closeGuide()">{{ label('hud.back') }}</button>
         </div>
+        <Dialog :open="confirmRestart()" @close="closeSetup()" className="restart-dialog">
+          <DialogBackdrop />
+          <DialogPanel :flush="true" variant="center" className="restart-panel">
+          <DialogTitle as="h2">{{ label('setup.title') }}</DialogTitle>
+          <p>{{ label('setup.replace') }} {{ view().prototypeKept ? label('setup.kept') : '' }}</p>
+          <button :if="view().canRestart && !originalPreview() && battleProgress() === null" type="button" class="mt-2 quiet-button" data-restart-game @click="requestRestart()">{{ label('restart.open') }}</button>
+          <div class="flex flex-wrap gap-2 my-3" role="tablist" :aria-label="label('setup.modes')">
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'quick'" @click="selectSetupTab('quick')">{{ label('setup.quick') }}</button>
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'skirmish'" @click="selectSetupTab('skirmish')">{{ label('setup.skirmish') }}</button>
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'campaigns'" @click="selectSetupTab('campaigns')">{{ label('setup.campaigns') }} ({{ CAMPAIGN_MISSIONS.length }})</button>
+            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'custom'" @click="selectSetupTab('custom')">{{ label('setup.custom') }}</button>
+          </div>
+          <div :if="battleProgress() !== null" class="grid gap-2">
+            <p>Preparing High Meadow · {{ battleProgress() }}%</p>
+            <progress class="w-full" aria-label="Preparing High Meadow" max="100" :value="battleProgress()"></progress>
+            <button type="button" class="quiet-button" @click="closeSetup()">Cancel battle</button>
+          </div>
+          <div :if="setupTab() === 'quick' && battleProgress() === null">
+            <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a computer rival that builds its own economy and army with the same commands you use. Capture all enemy castles and towers to win. Losing your last castle or tower ends the match.</p>
+            <label for="map-seed" class="block mt-3 text-sm">Map seed (optional)</label>
+            <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="mt-2 px-3 py-2 w-full bg-transparent border border-white/20 rounded">
+            <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
+            <div class="flex flex-wrap gap-2"><button type="button" class="primary-button" @click="restart('generated')">Generated landscape</button><button type="button" class="primary-button" @click="restart('tutorial')">Original tutorial map</button><button type="button" class="primary-button" @click="restart('rival')">Computer rival</button><button type="button" class="primary-button" @click="restart('amazons')">Play the Amazons</button><button type="button" class="primary-button" @click="restart('egyptians')">Play Egyptians</button><button type="button" class="primary-button" @click="restart('asians')">Play Asians</button></div>
+            <section class="mt-3 pt-3 border-t border-white/20">
+              <h3>High Meadow · Roman patrol</h3>
+              <p>Take command mid-battle on a fixed map. Send wounded pikeman #58 to the healer before you resume, then capture the Egyptian forts.</p>
+              <p class="guide-note">Group 1 is the patrol. Group 2 covers the retreat. Group 3 calls both.</p>
+              <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchHighMeadow()">Play High Meadow</button><button type="button" class="quiet-button" @click="closeSetup()">Keep playing</button></div>
+            </section>
+          </div>
+          <div :if="setupTab() === 'skirmish'" class="flex flex-col gap-2">
+            <div class="grid gap-2 grid-cols-1 sm:grid-cols-2">
+              <label class="text-xs">Your civilization
+                <select id="skirmish-civ" x-model="skirmishCiv" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="roman">Romans (Jupiter)</option><option value="egyptian">Egyptians (Horus)</option><option value="asian">Asians (Ch'ih-Yu)</option><option value="amazon">Amazons (Q'nqüra)</option>
+                </select>
+              </label>
+              <label class="text-xs">Teams
+                <select id="skirmish-teams" x-model="skirmishTeams" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="1v1">1 vs 1</option><option value="2v2">2 vs 2</option><option value="1v2">1 vs 2</option><option value="2v1">2 vs 1</option><option value="1v3">1 vs 3</option><option value="ffa3">Free for all (3 players)</option><option value="ffa4">Free for all (4 players)</option>
+                </select>
+              </label>
+              <label class="text-xs">Map template
+                <select id="skirmish-template" x-model="skirmishTemplate" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
+                </select>
+              </label>
+              <label class="text-xs">Map size
+                <select id="skirmish-size" x-model="skirmishSize" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="small">Small (96 × 96)</option><option value="medium">Medium (128 × 128)</option><option value="large">Large (160 × 160)</option>
+                </select>
+              </label>
+              <label class="text-xs">Starting resources
+                <select id="skirmish-resources" x-model="skirmishResources" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+                </select>
+              </label>
+              <label class="text-xs">Map seed (optional)
+                <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+              </label>
+            </div>
+            <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-2">
+              <label class="text-xs">{{ seat.name }} civilization
+                <select :id="'computer-civ-' + seat.index" :value="computerChoices()[seat.index]?.civilization" @change="configureComputer(seat.index, { civilization: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
+                </select>
+              </label>
+              <label class="text-xs">{{ seat.name }} difficulty
+                <select :id="'computer-difficulty-' + seat.index" :value="computerChoices()[seat.index]?.difficulty" @change="configureComputer(seat.index, { difficulty: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
+                </select>
+              </label>
+            </div>
+            <label class="text-xs">Starting army
+              <select id="skirmish-army" x-model="skirmishArmy" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                <option value="none">Workers only</option><option value="patrol">Workers and 7 soldiers per player</option>
+              </select>
+            </label>
+            <p :if="skirmishArmy() === 'patrol'" class="guide-note">Each player gets 3 swordsmen, 2 pikemen and 2 bowmen. Open Orders to select troops in the field.</p>
+            <label class="text-xs">Victory condition
+              <select id="skirmish-victory" x-model="skirmishVictory" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                <option value="elimination">Capture all enemy castles and towers</option><option value="economic-gold">Stockpile 20 gold bars</option><option value="territory">Control 35% of the map</option>
+              </select>
+            </label>
+            <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
+            <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
+          </div>
+          <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2">
+            <div class="text-xs">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}</div>
+            <div class="grid gap-2 sm:grid-cols-2">
+              <label class="min-w-0 text-xs">{{ label('campaign.group') }}
+                <select id="campaign-group" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
+                  <option :for="g in CAMPAIGN_GROUPS" :value="g.id" :selected="g.id === campaignGroup()">{{ label('campaign.' + g.id, g.name) }} ({{ g.count }})</option>
+                </select>
+              </label>
+              <label class="min-w-0 text-xs">{{ label('campaign.mission') }}
+                <select id="campaign-mission" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
+                  <option :for="m in groupMissions()" :value="m.slot" :selected="m.slot === campaignSlot()" :disabled="m.locked">{{ m.label }}</option>
+                </select>
+              </label>
+            </div>
+            <section class="flex flex-col gap-1 mt-1 leading-relaxed text-xs" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
+              <strong class="text-sm">{{ briefing().objective }}</strong>
+              <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
+              <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
+              <div>{{ briefing().opening }}</div>
+              <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
+            </section>
+            <div class="flex flex-wrap gap-2 mt-1">
+              <button type="button" class="primary-button" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
+              <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
+            </div>
+          </div>
+          <div :if="setupTab() === 'custom'" class="flex flex-col gap-2">
+            <label class="text-xs">Load original Settlers III <code>.map</code> / <code>.s3m</code> file from your computer
+              <input id="original-map-file" type="file" accept=".map,.s3m" class="block mt-1 p-1.5 w-full text-xs bg-stone-900 border border-white/20 rounded" @change="onOriginalMapUpload($event)">
+            </label>
+            <section :if="!originalPreview()" class="demo-library" aria-labelledby="demo-title" :aria-busy="demoStatus().busy">
+              <h3 id="demo-title">{{ label('demo.title') }}</h3>
+              <p role="status" :if="demoStatus().busy">{{ label('demo.busy') }}</p>
+              <p role="alert" :if="demoStatus().problem">{{ label('demo.' + demoStatus().problem) }}</p>
+              <label :if="!demoStatus().ready && !demoStatus().saved" class="block mt-2 text-xs">
+                {{ label('demo.choose') }}
+                <input type="file" id="demo-archive-file" accept=".exe" class="block mt-1 p-1.5 min-h-11 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="demoStatus().busy" @change="onDemoFile($event)">
+              </label>
+              <div :if="demoStatus().ready" class="flex flex-col gap-1 mt-2">
+                <button :for="entry in DEMO_MAPS" type="button" class="demo-choice quiet-button" :data-demo-map="entry.id" :disabled="demoStatus().busy" @click="reviewDemoMap(entry.id)">
+                  <strong>{{ label('demo.' + entry.id) }}</strong>
+                  <small>{{ label('demo.' + entry.id + 'Detail') }}</small>
+                </button>
+              </div>
+              <p :if="demoStatus().ready">{{ label(demoStatus().saved ? 'demo.saved' : 'demo.session') }}</p>
+              <div :if="demoStatus().ready || demoStatus().saved" class="flex flex-wrap gap-2 mt-2">
+                <button :if="demoStatus().ready && !demoStatus().saved" type="button" class="primary-button" :disabled="demoStatus().busy" @click="demoLibrary.keep()">{{ label('demo.keep') }}</button>
+                <button type="button" class="quiet-button" :disabled="demoStatus().busy" @click="demoLibrary.remove()">{{ label('demo.forget') }}</button>
+              </div>
+            </section>
+            <section :if="originalPreview()" class="original-briefing" data-map-review aria-label="Map review">
+              <h3>{{ displayMapName(originalPreview()?.mapName ?? '', demoSelection()) }}</h3>
+              <label :if="demoSelection() === 'tutorial'" class="flex gap-2 items-center min-h-11 cursor-pointer" data-training-choice>
+                <input type="checkbox" class="h-5 w-5" :checked="originalPreview()?.training" @change="toggleTraining()">
+                <strong>{{ label('training.mode') }}</strong>
+              </label>
+              <p :if="originalPreview()?.training" data-training-summary>{{ label('training.summary') }}</p>
+              <p>{{ originalPreview()?.version }} · {{ originalPreview()?.size }} × {{ originalPreview()?.size }} · {{ originalPreview()?.playerCount }} players</p>
+              <p>You play as <strong class="capitalize">{{ originalPreview()?.civilization }}</strong> (player 1). Your fleet has {{ originalPreview()?.vessels }} starting {{ originalPreview()?.vessels === 1 ? 'ship' : 'ships' }}.</p>
+              <label :if="(originalPreview()?.teamOptions.length ?? 0) > 1" class="block mt-2" for="map-teams">{{ label('map.teams') }}
+                <select id="map-teams" class="block mt-1 p-2 min-w-0 w-full bg-stone-900" :value="teamLayout()" @change="chooseLayout(Number($event.target.value))">
+                  <option :for="layout in originalPreview()?.teamOptions" :value="layout.index" :selected="teamLayout() === layout.index">{{ layout.name }}</option>
+                </select>
+              </label>
+              <p :if="originalPreview()?.startingTeams" data-starting-teams>{{ originalPreview()?.startingTeams }}</p>
+              <div :if="originalPreview()?.opening" class="mt-2 map-opening">
+                <div class="grid gap-2 grid-cols-2">
+                  <label for="map-resources">{{ label('map.resources') }}
+                    <select id="map-resources" :value="originalPreview()?.opening?.resources" @change="configureMapOpening('resources', $event.target.value)">
+                      <option value="low">{{ label('map.low') }}</option>
+                      <option value="medium">{{ label('map.medium') }}</option>
+                      <option value="high">{{ label('map.high') }}</option>
+                    </select>
+                  </label>
+                  <label for="map-army">{{ label('map.army') }}
+                    <select id="map-army" :value="originalPreview()?.opening?.army" @change="configureMapOpening('army', $event.target.value)">
+                      <option value="none">{{ label('map.none') }}</option>
+                      <option value="patrol">{{ label('map.patrol') }}</option>
+                    </select>
+                  </label>
+                </div>
+                <p class="guide-note" aria-live="polite">{{ startingStock(originalPreview()?.opening?.resources ?? 'medium') }}</p>
+                <p class="guide-note" :if="originalPreview()?.opening?.army === 'patrol'">{{ label('map.patrolHelp') }}</p>
+              </div>
+              <div class="map-seats">
+                <div class="map-seat">
+                  <small>{{ label('map.player') }}</small>
+                  <small>{{ label('map.civilization') }}</small>
+                  <small :if="(originalPreview()?.playerCount ?? 0) > 1">{{ label('map.difficulty') }}</small>
+                </div>
+                <div :for="seat in originalPreview()?.seats" class="map-seat" :data-map-seat="seat.player">
+                  <strong>P{{ seat.player }}<small>{{ label(seat.player === 1 ? 'chat.you' : seat.ally ? 'map.ally' : 'map.rival') }}</small></strong>
+                  <select :if="seat.open" :id="'map-civ-' + seat.player" :aria-label="'P' + seat.player + ' ' + label('map.civilization')" :value="seat.civilization" @change="configureMapSeat(seat.player, 'civilization', $event.target.value)">
+                    <option value="roman">{{ label('civ.roman') }}</option>
+                    <option value="egyptian">{{ label('civ.egyptian') }}</option>
+                    <option value="asian">{{ label('civ.asian') }}</option>
+                    <option value="amazon">{{ label('civ.amazon') }}</option>
+                  </select>
+                  <span :if="!seat.open">{{ label('civ.' + seat.civilization) }}<small>{{ label('map.fixed') }}</small></span>
+                  <select :if="seat.difficulty" :id="'map-level-' + seat.player" :aria-label="'P' + seat.player + ' ' + label('map.difficulty')" :value="seat.difficulty" @change="configureMapSeat(seat.player, 'difficulty', $event.target.value)">
+                    <option value="easy">{{ label('campaign.easy') }}</option>
+                    <option value="normal">{{ label('campaign.normal') }}</option>
+                    <option value="hard">{{ label('campaign.hard') }}</option>
+                  </select>
+                </div>
+              </div>
+              <p :if="originalPreview()?.questText" data-map-story>{{ demoSelection() === 'single' ? label('demo.brief') : originalPreview()?.questText }}</p>
+              <details :if="originalPreview()?.questTip" data-map-hint>
+                <summary>{{ label('map.hint') }}</summary>
+                <p>{{ demoSelection() === 'single' ? label('demo.hint') : originalPreview()?.questTip }}</p>
+                <details :if="demoSelection() === 'single'" data-original-text>
+                  <summary>{{ label('map.sourceText') }}</summary>
+                  <p lang="de">{{ originalPreview()?.questText }}</p>
+                  <p lang="de">{{ originalPreview()?.questTip }}</p>
+                </details>
+              </details>
+              <h4 :if="!originalPreview()?.training">{{ originalPreview()?.mode === 'sandbox' ? 'Sandbox' : originalPreview()?.mode === 'elimination' ? 'Default conquest goals' : 'Map goals' }}</h4>
+              <ol :if="!originalPreview()?.training"><li :for="goal in originalPreview()?.goals">{{ goal }}</li></ol>
+              <p :for="note in originalPreview()?.warnings">{{ note }}</p>
+              <details :if="importDetails().length"><summary>Import details ({{ importDetails().length }})</summary>
+                <ul><li :for="entry in importDetails()">{{ entry }}</li></ul>
+              </details>
+              <p>Starting replaces your current settlement and its autosave.</p>
+              <div class="flex flex-wrap gap-2 mt-3">
+                <button type="button" class="primary-button" @click="startOriginal()">{{ originalPreview()?.mode === 'sandbox' ? 'Play as sandbox' : 'Start map' }}</button>
+                <button type="button" class="quiet-button" @click="cancelMap()">Discard map</button>
+                <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
+              </div>
+            </section>
+            <div :if="!originalPreview()" class="flex flex-col gap-2">
+              <p :if="editorMap()" class="guide-note">From the editor: {{ editorMap() }}</p>
+              <label for="custom-json" class="text-xs">Scenario JSON from the map editor</label>
+              <textarea id="custom-json" rows="3" class="p-2 w-full font-mono text-xs bg-transparent border border-white/20 rounded" :value="customScenarioText()" @input="editScenario($event.target.value)" placeholder="Paste exported scenario JSON..."></textarea>
+              <div class="flex flex-wrap gap-2 mt-1"><button type="button" class="primary-button" @click="launchCustomScenario()">Play Custom Scenario</button><a href="/editor" class="quiet-button">Open Editor</a><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
+            </div>
+          </div>
+          <p id="map-seed-error" :if="seedError()" role="alert">{{ seedError() }}</p>
+          </DialogPanel>
+        </Dialog>
         <Dialog :open="ordersOpen()" @close="closeOrders()" className="restart-dialog">
           <DialogBackdrop />
           <DialogPanel :flush="true" variant="center" className="orders-panel restart-panel">
@@ -1955,232 +2181,6 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
                 <button type="button" class="primary-button" :disabled="restoringOpening()" @click="restartOpening()">{{ label(restoringOpening() ? 'restart.busy' : 'restart.open') }}</button>
               </div>
             </div>
-          </DialogPanel>
-        </Dialog>
-        <Dialog :open="confirmRestart()" @close="closeSetup()" className="restart-dialog">
-          <DialogBackdrop />
-          <DialogPanel :flush="true" variant="center" className="restart-panel">
-          <DialogTitle as="h2">{{ label('setup.title') }}</DialogTitle>
-          <p>{{ label('setup.replace') }} {{ view().prototypeKept ? label('setup.kept') : '' }}</p>
-          <button :if="view().canRestart && !originalPreview() && battleProgress() === null" type="button" class="mt-2 quiet-button" data-restart-game @click="requestRestart()">{{ label('restart.open') }}</button>
-          <div class="flex flex-wrap gap-2 my-3" role="tablist" :aria-label="label('setup.modes')">
-            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'quick'" @click="selectSetupTab('quick')">{{ label('setup.quick') }}</button>
-            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'skirmish'" @click="selectSetupTab('skirmish')">{{ label('setup.skirmish') }}</button>
-            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'campaigns'" @click="selectSetupTab('campaigns')">{{ label('setup.campaigns') }} ({{ CAMPAIGN_MISSIONS.length }})</button>
-            <button type="button" role="tab" class="quiet-button" :aria-selected="setupTab() === 'custom'" @click="selectSetupTab('custom')">{{ label('setup.custom') }}</button>
-          </div>
-          <div :if="battleProgress() !== null" class="grid gap-2">
-            <p>Preparing High Meadow · {{ battleProgress() }}%</p>
-            <progress class="w-full" aria-label="Preparing High Meadow" max="100" :value="battleProgress()"></progress>
-            <button type="button" class="quiet-button" @click="closeSetup()">Cancel battle</button>
-          </div>
-          <div :if="setupTab() === 'quick' && battleProgress() === null">
-            <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a computer rival that builds its own economy and army with the same commands you use. Capture all enemy castles and towers to win. Losing your last castle or tower ends the match.</p>
-            <label for="map-seed" class="block mt-3 text-sm">Map seed (optional)</label>
-            <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="mt-2 px-3 py-2 w-full bg-transparent border border-white/20 rounded">
-            <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
-            <div class="flex flex-wrap gap-2"><button type="button" class="primary-button" @click="restart('generated')">Generated landscape</button><button type="button" class="primary-button" @click="restart('tutorial')">Original tutorial map</button><button type="button" class="primary-button" @click="restart('rival')">Computer rival</button><button type="button" class="primary-button" @click="restart('amazons')">Play the Amazons</button><button type="button" class="primary-button" @click="restart('egyptians')">Play Egyptians</button><button type="button" class="primary-button" @click="restart('asians')">Play Asians</button><button type="button" class="quiet-button" @click="closeSetup()">Keep playing</button></div>
-            <section class="mt-3 pt-3 border-t border-white/20">
-              <h3>High Meadow · Roman patrol</h3>
-              <p>Take command mid-battle on a fixed map. Send wounded pikeman #58 to the healer before you resume, then capture the Egyptian forts.</p>
-              <p class="guide-note">Group 1 is the patrol. Group 2 covers the retreat. Group 3 calls both.</p>
-              <button type="button" class="mt-2 primary-button" @click="launchHighMeadow()">Play High Meadow</button>
-            </section>
-          </div>
-          <div :if="setupTab() === 'skirmish'" class="flex flex-col gap-2">
-            <div class="grid gap-2 grid-cols-1 sm:grid-cols-2">
-              <label class="text-xs">Your civilization
-                <select id="skirmish-civ" x-model="skirmishCiv" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="roman">Romans (Jupiter)</option><option value="egyptian">Egyptians (Horus)</option><option value="asian">Asians (Ch'ih-Yu)</option><option value="amazon">Amazons (Q'nqüra)</option>
-                </select>
-              </label>
-              <label class="text-xs">Teams
-                <select id="skirmish-teams" x-model="skirmishTeams" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="1v1">1 vs 1</option><option value="2v2">2 vs 2</option><option value="1v2">1 vs 2</option><option value="2v1">2 vs 1</option><option value="1v3">1 vs 3</option><option value="ffa3">Free for all (3 players)</option><option value="ffa4">Free for all (4 players)</option>
-                </select>
-              </label>
-              <label class="text-xs">Map template
-                <select id="skirmish-template" x-model="skirmishTemplate" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
-                </select>
-              </label>
-              <label class="text-xs">Map size
-                <select id="skirmish-size" x-model="skirmishSize" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="small">Small (96 × 96)</option><option value="medium">Medium (128 × 128)</option><option value="large">Large (160 × 160)</option>
-                </select>
-              </label>
-              <label class="text-xs">Starting resources
-                <select id="skirmish-resources" x-model="skirmishResources" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
-                </select>
-              </label>
-              <label class="text-xs">Map seed (optional)
-                <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-              </label>
-            </div>
-            <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-2">
-              <label class="text-xs">{{ seat.name }} civilization
-                <select :id="'computer-civ-' + seat.index" :value="computerChoices()[seat.index]?.civilization" @change="configureComputer(seat.index, { civilization: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
-                </select>
-              </label>
-              <label class="text-xs">{{ seat.name }} difficulty
-                <select :id="'computer-difficulty-' + seat.index" :value="computerChoices()[seat.index]?.difficulty" @change="configureComputer(seat.index, { difficulty: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
-                </select>
-              </label>
-            </div>
-            <label class="text-xs">Starting army
-              <select id="skirmish-army" x-model="skirmishArmy" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                <option value="none">Workers only</option><option value="patrol">Workers and 7 soldiers per player</option>
-              </select>
-            </label>
-            <p :if="skirmishArmy() === 'patrol'" class="guide-note">Each player gets 3 swordsmen, 2 pikemen and 2 bowmen. Open Orders to select troops in the field.</p>
-            <label class="text-xs">Victory condition
-              <select id="skirmish-victory" x-model="skirmishVictory" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                <option value="elimination">Capture all enemy castles and towers</option><option value="economic-gold">Stockpile 20 gold bars</option><option value="territory">Control 35% of the map</option>
-              </select>
-            </label>
-            <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
-            <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
-          </div>
-          <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2">
-            <div class="text-xs">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}</div>
-            <div class="grid gap-2 sm:grid-cols-2">
-              <label class="min-w-0 text-xs">{{ label('campaign.group') }}
-                <select id="campaign-group" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
-                  <option :for="g in CAMPAIGN_GROUPS" :value="g.id" :selected="g.id === campaignGroup()">{{ label('campaign.' + g.id, g.name) }} ({{ g.count }})</option>
-                </select>
-              </label>
-              <label class="min-w-0 text-xs">{{ label('campaign.mission') }}
-                <select id="campaign-mission" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
-                  <option :for="m in groupMissions()" :value="m.slot" :selected="m.slot === campaignSlot()" :disabled="m.locked">{{ m.label }}</option>
-                </select>
-              </label>
-            </div>
-            <section class="flex flex-col gap-1 mt-1 leading-relaxed text-xs" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
-              <strong class="text-sm">{{ briefing().objective }}</strong>
-              <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
-              <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
-              <div>{{ briefing().opening }}</div>
-              <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
-            </section>
-            <div class="flex flex-wrap gap-2 mt-1">
-              <button type="button" class="primary-button" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
-              <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
-            </div>
-          </div>
-          <div :if="setupTab() === 'custom'" class="flex flex-col gap-2">
-            <label class="text-xs">Load original Settlers III <code>.map</code> / <code>.s3m</code> file from your computer
-              <input id="original-map-file" type="file" accept=".map,.s3m" class="block mt-1 p-1.5 w-full text-xs bg-stone-900 border border-white/20 rounded" @change="onOriginalMapUpload($event)">
-            </label>
-            <section :if="!originalPreview()" class="demo-library" aria-labelledby="demo-title" :aria-busy="demoStatus().busy">
-              <h3 id="demo-title">{{ label('demo.title') }}</h3>
-              <p role="status" :if="demoStatus().busy">{{ label('demo.busy') }}</p>
-              <p role="alert" :if="demoStatus().problem">{{ label('demo.' + demoStatus().problem) }}</p>
-              <label :if="!demoStatus().ready && !demoStatus().saved" class="block mt-2 text-xs">
-                {{ label('demo.choose') }}
-                <input type="file" id="demo-archive-file" accept=".exe" class="block mt-1 p-1.5 min-h-11 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="demoStatus().busy" @change="onDemoFile($event)">
-              </label>
-              <div :if="demoStatus().ready" class="flex flex-col gap-1 mt-2">
-                <button :for="entry in DEMO_MAPS" type="button" class="demo-choice quiet-button" :data-demo-map="entry.id" :disabled="demoStatus().busy" @click="reviewDemoMap(entry.id)">
-                  <strong>{{ label('demo.' + entry.id) }}</strong>
-                  <small>{{ label('demo.' + entry.id + 'Detail') }}</small>
-                </button>
-              </div>
-              <p :if="demoStatus().ready">{{ label(demoStatus().saved ? 'demo.saved' : 'demo.session') }}</p>
-              <div :if="demoStatus().ready || demoStatus().saved" class="flex flex-wrap gap-2 mt-2">
-                <button :if="demoStatus().ready && !demoStatus().saved" type="button" class="primary-button" :disabled="demoStatus().busy" @click="demoLibrary.keep()">{{ label('demo.keep') }}</button>
-                <button type="button" class="quiet-button" :disabled="demoStatus().busy" @click="demoLibrary.remove()">{{ label('demo.forget') }}</button>
-              </div>
-            </section>
-            <section :if="originalPreview()" class="original-briefing" data-map-review aria-label="Map review">
-              <h3>{{ displayMapName(originalPreview()?.mapName ?? '', demoSelection()) }}</h3>
-              <label :if="demoSelection() === 'tutorial'" class="flex gap-2 items-center min-h-11 cursor-pointer" data-training-choice>
-                <input type="checkbox" class="h-5 w-5" :checked="originalPreview()?.training" @change="toggleTraining()">
-                <strong>{{ label('training.mode') }}</strong>
-              </label>
-              <p :if="originalPreview()?.training" data-training-summary>{{ label('training.summary') }}</p>
-              <p>{{ originalPreview()?.version }} · {{ originalPreview()?.size }} × {{ originalPreview()?.size }} · {{ originalPreview()?.playerCount }} players</p>
-              <p>You play as <strong class="capitalize">{{ originalPreview()?.civilization }}</strong> (player 1). Your fleet has {{ originalPreview()?.vessels }} starting {{ originalPreview()?.vessels === 1 ? 'ship' : 'ships' }}.</p>
-              <label :if="(originalPreview()?.teamOptions.length ?? 0) > 1" class="block mt-2" for="map-teams">{{ label('map.teams') }}
-                <select id="map-teams" class="block mt-1 p-2 min-w-0 w-full bg-stone-900" :value="teamLayout()" @change="chooseLayout(Number($event.target.value))">
-                  <option :for="layout in originalPreview()?.teamOptions" :value="layout.index" :selected="teamLayout() === layout.index">{{ layout.name }}</option>
-                </select>
-              </label>
-              <p :if="originalPreview()?.startingTeams" data-starting-teams>{{ originalPreview()?.startingTeams }}</p>
-              <div :if="originalPreview()?.opening" class="mt-2 map-opening">
-                <div class="grid gap-2 grid-cols-2">
-                  <label for="map-resources">{{ label('map.resources') }}
-                    <select id="map-resources" :value="originalPreview()?.opening?.resources" @change="configureMapOpening('resources', $event.target.value)">
-                      <option value="low">{{ label('map.low') }}</option>
-                      <option value="medium">{{ label('map.medium') }}</option>
-                      <option value="high">{{ label('map.high') }}</option>
-                    </select>
-                  </label>
-                  <label for="map-army">{{ label('map.army') }}
-                    <select id="map-army" :value="originalPreview()?.opening?.army" @change="configureMapOpening('army', $event.target.value)">
-                      <option value="none">{{ label('map.none') }}</option>
-                      <option value="patrol">{{ label('map.patrol') }}</option>
-                    </select>
-                  </label>
-                </div>
-                <p class="guide-note" aria-live="polite">{{ startingStock(originalPreview()?.opening?.resources ?? 'medium') }}</p>
-                <p class="guide-note" :if="originalPreview()?.opening?.army === 'patrol'">{{ label('map.patrolHelp') }}</p>
-              </div>
-              <div class="map-seats">
-                <div class="map-seat">
-                  <small>{{ label('map.player') }}</small>
-                  <small>{{ label('map.civilization') }}</small>
-                  <small :if="(originalPreview()?.playerCount ?? 0) > 1">{{ label('map.difficulty') }}</small>
-                </div>
-                <div :for="seat in originalPreview()?.seats" class="map-seat" :data-map-seat="seat.player">
-                  <strong>P{{ seat.player }}<small>{{ label(seat.player === 1 ? 'chat.you' : seat.ally ? 'map.ally' : 'map.rival') }}</small></strong>
-                  <select :if="seat.open" :id="'map-civ-' + seat.player" :aria-label="'P' + seat.player + ' ' + label('map.civilization')" :value="seat.civilization" @change="configureMapSeat(seat.player, 'civilization', $event.target.value)">
-                    <option value="roman">{{ label('civ.roman') }}</option>
-                    <option value="egyptian">{{ label('civ.egyptian') }}</option>
-                    <option value="asian">{{ label('civ.asian') }}</option>
-                    <option value="amazon">{{ label('civ.amazon') }}</option>
-                  </select>
-                  <span :if="!seat.open">{{ label('civ.' + seat.civilization) }}<small>{{ label('map.fixed') }}</small></span>
-                  <select :if="seat.difficulty" :id="'map-level-' + seat.player" :aria-label="'P' + seat.player + ' ' + label('map.difficulty')" :value="seat.difficulty" @change="configureMapSeat(seat.player, 'difficulty', $event.target.value)">
-                    <option value="easy">{{ label('campaign.easy') }}</option>
-                    <option value="normal">{{ label('campaign.normal') }}</option>
-                    <option value="hard">{{ label('campaign.hard') }}</option>
-                  </select>
-                </div>
-              </div>
-              <p :if="originalPreview()?.questText" data-map-story>{{ demoSelection() === 'single' ? label('demo.brief') : originalPreview()?.questText }}</p>
-              <details :if="originalPreview()?.questTip" data-map-hint>
-                <summary>{{ label('map.hint') }}</summary>
-                <p>{{ demoSelection() === 'single' ? label('demo.hint') : originalPreview()?.questTip }}</p>
-                <details :if="demoSelection() === 'single'" data-original-text>
-                  <summary>{{ label('map.sourceText') }}</summary>
-                  <p lang="de">{{ originalPreview()?.questText }}</p>
-                  <p lang="de">{{ originalPreview()?.questTip }}</p>
-                </details>
-              </details>
-              <h4 :if="!originalPreview()?.training">{{ originalPreview()?.mode === 'sandbox' ? 'Sandbox' : originalPreview()?.mode === 'elimination' ? 'Default conquest goals' : 'Map goals' }}</h4>
-              <ol :if="!originalPreview()?.training"><li :for="goal in originalPreview()?.goals">{{ goal }}</li></ol>
-              <p :for="note in originalPreview()?.warnings">{{ note }}</p>
-              <details :if="importDetails().length"><summary>Import details ({{ importDetails().length }})</summary>
-                <ul><li :for="entry in importDetails()">{{ entry }}</li></ul>
-              </details>
-              <p>Starting replaces your current settlement and its autosave.</p>
-              <div class="flex flex-wrap gap-2 mt-3">
-                <button type="button" class="primary-button" @click="startOriginal()">{{ originalPreview()?.mode === 'sandbox' ? 'Play as sandbox' : 'Start map' }}</button>
-                <button type="button" class="quiet-button" @click="cancelMap()">Discard map</button>
-                <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
-              </div>
-            </section>
-            <div :if="!originalPreview()" class="flex flex-col gap-2">
-              <p :if="editorMap()" class="guide-note">From the editor: {{ editorMap() }}</p>
-              <label for="custom-json" class="text-xs">Scenario JSON from the map editor</label>
-              <textarea id="custom-json" rows="3" class="p-2 w-full font-mono text-xs bg-transparent border border-white/20 rounded" :value="customScenarioText()" @input="editScenario($event.target.value)" placeholder="Paste exported scenario JSON..."></textarea>
-              <div class="flex flex-wrap gap-2 mt-1"><button type="button" class="primary-button" @click="launchCustomScenario()">Play Custom Scenario</button><a href="/editor" class="quiet-button">Open Editor</a><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
-            </div>
-          </div>
-          <p id="map-seed-error" :if="seedError()" role="alert">{{ seedError() }}</p>
           </DialogPanel>
         </Dialog>
         <Dialog :open="demolition() !== null" @close="cancelDemolition()" className="demolition-dialog restart-dialog">
