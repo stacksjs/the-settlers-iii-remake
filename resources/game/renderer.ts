@@ -38,6 +38,23 @@ const chunkV = new Float64Array(CHUNK_VERTS)
 const chunkLight = new Float64Array(CHUNK_VERTS)
 const chunkKind = new Uint8Array(CHUNK_VERTS)
 
+type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
+const rendererSpellCache = new WeakMap<RulesProfile, Map<string, RendererIntervention>>()
+function rendererSpellOf(rules: RulesProfile, id: string): RendererIntervention | undefined {
+  const list = rules.religion?.interventions
+  if (!list?.length) return undefined
+  let map = rendererSpellCache.get(rules)
+  if (!map) {
+    map = new Map()
+    for (let i = 0; i < list.length; i++) {
+      const entry = list[i]!
+      map.set(entry.id, entry)
+    }
+    rendererSpellCache.set(rules, map)
+  }
+  return map.get(id)
+}
+
 
 export function createRenderer(canvas: HTMLCanvasElement) {
   const ctx = canvas.getContext('2d')
@@ -360,7 +377,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (options.selected !== b.id && b.phase !== 'leveling') continue
       const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
       if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
-      outline(session, rule.footprint.map(([dx, dy]) => ({ x: b.x + dx, y: b.y + dy })), selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
+      outlineFootprint(session, b.x, b.y, rule.footprint, selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
       if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) ring(session, options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea, rule.workflow.radius)
     }
     marked = options.marked ?? null
@@ -385,7 +402,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       else if (options.tool && session.context.building.has(options.tool)) {
         const rule = session.context.building.get(options.tool)!, allowed = options.placement === null
-        outline(session, rule.footprint.map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })), allowed ? '#f2df9c' : '#e4765a', 0.3)
+        outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#f2df9c' : '#e4765a', 0.3)
         if (allowed) {
           const key = buildingArt('building', viewer.civilization, options.tool)
           const view = toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x))
@@ -397,14 +414,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       else {
         if (options.tool?.startsWith('spell:')) {
           const [, spell, id] = options.tool.split(':')
-          const rule = rules.religion?.interventions?.find(i => i.id === spell)
+          const rule = spell ? rendererSpellOf(rules, spell) : undefined
           const priest = state.settlers.get(Number(id))
           if (rule && priest?.owner === options.player && spell !== 'disperse-fog') {
             const source = spell === 'banning-foes' || spell === 'send-goods' ? priest : c
             ring(session, source, rule.radius)
           }
         }
-        outline(session, [c], '#f2df9c', 0.25)
+        outlinePoint(session, c.x, c.y, '#f2df9c', 0.25)
       }
       if (options.precise) {
         const { x, y } = toScreen(toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x)))
@@ -644,6 +661,44 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     outline(session, foreign, '#ed7257', 0.54)
     outline(session, unknown, '#bbc3cb', 0.2)
     outline(session, [center], '#fff6dc', 0.66)
+  }
+  function outlinePoint(session: Session, x: number, y: number, color: string, alpha: number): void {
+    const { map } = session.state, { width: mapW, height: mapH, elevation: mapElev } = map
+    if (x < 0 || y < 0 || x >= mapW || y >= mapH) return
+    const z = camera.zoom, camX = camera.x, camY = camera.y
+    const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation
+    const tile = y * mapW + x
+    const elev = exp[tile] ? (memElev && vis[tile] === 0 ? memElev[tile]! : mapElev[tile]!) : 0
+    const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - elev * 2) * z
+    const hw = 8 * z, hh = 4.5 * z
+    ctx!.fillStyle = color; ctx!.strokeStyle = color; ctx!.lineWidth = Math.max(1, z * 0.8)
+    ctx!.beginPath()
+    ctx!.moveTo(px - hw, py); ctx!.lineTo(px, py - hh); ctx!.lineTo(px + hw, py); ctx!.lineTo(px, py + hh); ctx!.closePath()
+    ctx!.globalAlpha = alpha; ctx!.fill()
+    ctx!.globalAlpha = Math.min(1, alpha * 3); ctx!.stroke()
+    ctx!.globalAlpha = 1
+  }
+  function outlineFootprint(session: Session, ox: number, oy: number, fp: readonly (readonly [number, number])[], color: string, alpha: number): void {
+    if (!fp.length) return
+    const { map } = session.state, { width: mapW, height: mapH, elevation: mapElev } = map, z = camera.zoom, camX = camera.x, camY = camera.y
+    const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation
+    const hw = 8 * z, hh = 4.5 * z
+    ctx!.fillStyle = color; ctx!.strokeStyle = color; ctx!.lineWidth = Math.max(1, z * 0.8)
+    ctx!.beginPath()
+    let any = false
+    for (let i = 0; i < fp.length; i++) {
+      const offset = fp[i]!, x = ox + offset[0], y = oy + offset[1]
+      if (x < 0 || y < 0 || x >= mapW || y >= mapH) continue
+      const tile = y * mapW + x
+      const elev = exp[tile] ? (memElev && vis[tile] === 0 ? memElev[tile]! : mapElev[tile]!) : 0
+      const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - elev * 2) * z
+      ctx!.moveTo(px - hw, py); ctx!.lineTo(px, py - hh); ctx!.lineTo(px + hw, py); ctx!.lineTo(px, py + hh); ctx!.closePath()
+      any = true
+    }
+    if (!any) return
+    ctx!.globalAlpha = alpha; ctx!.fill()
+    ctx!.globalAlpha = Math.min(1, alpha * 3); ctx!.stroke()
+    ctx!.globalAlpha = 1
   }
   function outline(session: Session, tiles: Point[], color: string, alpha: number): void {
     if (!tiles.length) return
