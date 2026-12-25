@@ -1,8 +1,7 @@
 import type { Point } from './geometry'
 import type { RulesProfile } from './rules'
 import type { PlayerView, Session } from './session'
-import { footprint } from './context'
-import { area, inside } from './geometry'
+import { inside } from './geometry'
 import { harvestableSite } from './production'
 
 /** A mine's fixed extraction radius, forecast from this player's live survey signs only. */
@@ -11,9 +10,26 @@ export function surveyedMineForecast(view: Pick<PlayerView, 'player' | 'width' |
   if (work?.kind !== 'extract' || !work.food) return () => false
   // Capture matching knowledge once per search, rather than scanning all signs
   // again for every candidate in a large or densely surveyed settlement.
-  const deposits = new Set(view.signs.filter(sign => sign.good === work.resource && sign.amount > 0 && sign.until > view.tick
-    && view.owner[sign.tile] === view.player && view.explored[sign.tile] === 1).map(sign => sign.tile))
-  return site => inside(view, site.x, site.y) && area(view, site, work.radius).some(tile => deposits.has(tile))
+  const deposits = new Set<number>()
+  for (let i = 0; i < view.signs.length; i++) {
+    const sign = view.signs[i]!
+    if (sign.good === work.resource && sign.amount > 0 && sign.until > view.tick
+      && view.owner[sign.tile] === view.player && view.explored[sign.tile] === 1) deposits.add(sign.tile)
+  }
+  if (!deposits.size) return () => false
+  const { width, height } = view, radius = work.radius
+  return site => {
+    if (!inside(view, site.x, site.y)) return false
+    const cx = site.x, cy = site.y
+    const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy, row = y * width
+      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+      for (let x = x0; x <= x1; x++) if (deposits.has(row + x)) return true
+    }
+    return false
+  }
 }
 
 /**
@@ -23,44 +39,57 @@ export function surveyedMineForecast(view: Pick<PlayerView, 'player' | 'width' |
  * which an online match decides a turn or two after the player chose.
  */
 export function findBuildingSite(session: Session, player: number, type: string, origin: Point, prefer?: (site: Point) => boolean): Point | null {
-  const map = session.state.map
-  const rule = session.rules.buildings.find(b => b.id === type)
+  const map = session.state.map, { width, height } = map
+  const rule = session.context.building.get(type)
   if (!Number.isInteger(origin.x) || !Number.isInteger(origin.y) || !inside(map, origin.x, origin.y) || !rule) return null
-  const known = session.state.players.find(p => p.id === player)?.explored
+  const playerState = session.state.players.find(p => p.id === player)
+  const known = playerState?.explored
   const mine = rule.workflow.kind === 'extract' && !!rule.workflow.food
-  const forecast = mine && known ? surveyedMineForecast(session.view(player), session.rules, type) : null
+  const forecast = mine && known && playerState
+    ? surveyedMineForecast({ player, width, height, tick: session.state.tick, signs: playerState.signs, owner: map.owner, explored: known }, session.rules, type)
+    : null
   // Every tile a walking settler stands on, is entering or still has ahead of him.
   const walked = new Set<number>()
   for (const settler of session.state.settlers.values()) {
     if (settler.inside || (settler.next < 0 && !settler.path.length)) continue
-    walked.add(settler.y * map.width + settler.x)
+    walked.add(settler.y * width + settler.x)
     if (settler.next >= 0) walked.add(settler.next)
-    for (const tile of settler.path) walked.add(tile)
+    for (let i = 0; i < settler.path.length; i++) walked.add(settler.path[i]!)
   }
-  const clear = (x: number, y: number): boolean => !walked.size || footprint(rule, { x, y }).every(p => !walked.has(p.y * map.width + p.x))
+  const fp = rule.footprint
+  const clear = (x: number, y: number): boolean => {
+    if (!walked.size) return true
+    for (let i = 0; i < fp.length; i++) if (walked.has((y + fp[i]![1]) * width + x + fp[i]![0])) return false
+    return true
+  }
   let fallback: Point | null = null, crossed: Point | null = null, clearFallback: Point | null = null
   let nearby: Point | null = null
+  const isHarvest = rule.workflow.kind === 'harvest'
+  const knownTile = known ? (tile: number) => known[tile] === 1 : null
   const preferred = (x: number, y: number): boolean => {
-    if (!inside(map, x, y) || map.owner[y * map.width + x] !== player || session.placement(player, type, x, y)) return false
+    if (x < 0 || y < 0 || x >= width || y >= height || map.owner[y * width + x] !== player || session.placement(player, type, x, y)) return false
     const open = clear(x, y)
     fallback ??= { x, y }
     if (open) clearFallback ??= { x, y }
-    const wanted = mine ? forecast?.({ x, y }) ?? false : rule.workflow.kind !== 'harvest' || (!!known && harvestableSite(session.context, player, type, x, y, tile => known[tile] === 1))
+    const wanted = mine ? forecast?.({ x, y }) ?? false : !isHarvest || (!!knownTile && harvestableSite(session.context, player, type, x, y, knownTile))
     if (wanted && !open) crossed ??= { x, y }
     if (!wanted || !open) return false
     nearby ??= { x, y }
     return !prefer || prefer({ x, y })
   }
-  const limit = Math.max(origin.x, map.width - 1 - origin.x, origin.y, map.height - 1 - origin.y)
+  const limit = Math.max(origin.x, width - 1 - origin.x, origin.y, height - 1 - origin.y)
   for (let radius = 0; radius <= limit; radius++) {
-    for (let y = Math.max(0, origin.y - radius); y <= Math.min(map.height - 1, origin.y + radius); y++) {
+    const y0 = Math.max(0, origin.y - radius), y1 = Math.min(height - 1, origin.y + radius)
+    for (let y = y0; y <= y1; y++) {
       if (Math.abs(y - origin.y) === radius) {
-        for (let x = Math.max(0, origin.x - radius); x <= Math.min(map.width - 1, origin.x + radius); x++) {
+        const x0 = Math.max(0, origin.x - radius), x1 = Math.min(width - 1, origin.x + radius)
+        for (let x = x0; x <= x1; x++) {
           if (preferred(x, y)) return { x, y }
         }
       }
       else {
-        for (const x of [origin.x - radius, origin.x + radius]) if (preferred(x, y)) return { x, y }
+        if (preferred(origin.x - radius, y)) return { x: origin.x - radius, y }
+        if (preferred(origin.x + radius, y)) return { x: origin.x + radius, y }
       }
     }
   }

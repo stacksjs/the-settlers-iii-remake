@@ -21,8 +21,10 @@ export function distance(a: Point, b: Point): number {
 
 export function directionBetween(from: Point, to: Point): Direction | null {
   const dx = to.x - from.x, dy = to.y - from.y
-  const found = DIRECTIONS.findIndex(([x, y]) => x === dx && y === dy)
-  return found < 0 ? null : found as Direction
+  if (dx === 0) return dy === -1 ? 0 : dy === 1 ? 3 : null
+  if (dx === 1) return dy === 0 ? 1 : dy === 1 ? 2 : null
+  if (dx === -1) return dy === 0 ? 4 : dy === -1 ? 5 : null
+  return null
 }
 
 export function neighbours(bounds: Bounds, index: number): number[] {
@@ -59,12 +61,18 @@ export const toView = (x: number, y: number, elevation = 0): Point => ({ x: x * 
 /** Inverse projection on flat ground, rounded to the nearest lattice tile. */
 export function fromView(viewX: number, viewY: number): Point {
   const y = viewY / ROW_HEIGHT, x = (viewX + y * TILE_WIDTH / 2) / TILE_WIDTH
-  let best = { x: Math.round(x), y: Math.round(y) }, bestError = Infinity
-  for (let cy = Math.floor(y) - 1; cy <= Math.ceil(y) + 1; cy++) {
-    for (let cx = Math.floor(x) - 1; cx <= Math.ceil(x) + 1; cx++) {
-      const view = toView(cx, cy), error = ((view.x - viewX) / TILE_WIDTH) ** 2 + ((view.y - viewY) / ROW_HEIGHT) ** 2
-      if (error < bestError - 1e-9) { bestError = error; best = { x: cx, y: cy } }
+  let bestX = Math.round(x), bestY = Math.round(y), bestError = Infinity
+  const y0 = Math.floor(y) - 1, y1 = Math.ceil(y) + 1
+  const x0 = Math.floor(x) - 1, x1 = Math.ceil(x) + 1
+  for (let cy = y0; cy <= y1; cy++) {
+    const vy = (cy * ROW_HEIGHT - viewY) / ROW_HEIGHT
+    const vy2 = vy * vy
+    const rowShift = cy * TILE_WIDTH / 2
+    for (let cx = x0; cx <= x1; cx++) {
+      const vx = (cx * TILE_WIDTH - rowShift - viewX) / TILE_WIDTH
+      const error = vx * vx + vy2
+      if (error < bestError - 1e-9) { bestError = error; bestX = cx; bestY = cy }
     }
   }
-  return best
+  return { x: bestX, y: bestY }
 }

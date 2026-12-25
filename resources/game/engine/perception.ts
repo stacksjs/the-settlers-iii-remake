@@ -30,11 +30,20 @@ export const perceivedAge = (map: MapState, player: Player, tile: number, tick: 
 /** The same router can answer a player query without consulting unseen changes. */
 export function perceivedRouting(ctx: Context, player: Player): RoutingSurface | undefined {
   if (!player.memory) return undefined
-  const { map } = ctx.state, buildings = new Set<number>()
-  for (const b of [...ctx.state.buildings.values(), ...player.memory.buildings]) {
-    const rule = ctx.building.get(b.type)!
-    if (!('elevation' in b) && b.owner !== player.id && !rule.footprint.some(([dx, dy]) => player.visible[(b.y + dy) * map.width + b.x + dx])) continue
-    for (const [dx, dy] of rule.footprint) buildings.add((b.y + dy) * map.width + b.x + dx)
+  const { map } = ctx.state, width = map.width, vis = player.visible, buildings = new Set<number>()
+  for (const b of ctx.state.buildings.values()) {
+    const fp = ctx.building.get(b.type)!.footprint
+    if (b.owner !== player.id) {
+      let seen = false
+      for (let i = 0; i < fp.length; i++) if (vis[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]]) { seen = true; break }
+      if (!seen) continue
+    }
+    for (let i = 0; i < fp.length; i++) buildings.add((b.y + fp[i]![1]) * width + b.x + fp[i]![0])
+  }
+  const memBuildings = player.memory.buildings
+  for (let i = 0; i < memBuildings.length; i++) {
+    const b = memBuildings[i]!, fp = ctx.building.get(b.type)!.footprint
+    for (let j = 0; j < fp.length; j++) buildings.add((b.y + fp[j]![1]) * width + b.x + fp[j]![0])
   }
   return {
     height: tile => perceivedHeight(map, player, tile), terrain: tile => ctx.terrain[perceivedTerrain(map, player, tile)]!,
@@ -50,36 +59,44 @@ export function perceivedRouting(ctx: Context, player: Player): RoutingSurface |
 export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array): void {
   const memory = player.memory
   if (!memory) return
-  const { map } = ctx.state, prev = player.visible, { terrain, elevation, object, amount, age } = memory
+  const { map } = ctx.state, width = map.width, prev = player.visible, { terrain, elevation, object, amount, age } = memory
+  const tick = ctx.state.tick
+  let lost = false
   for (let t = 0, len = visible.length; t < len; t++) {
     const was = prev[t]!, now = visible[t]!
     if (was === now) continue
     if (was === 1) {
+      lost = true
       terrain[t] = map.terrain[t]!
       elevation[t] = map.elevation[t]!
       const obj = map.object[t]!
       object[t] = obj
       amount[t] = map.objectAmount[t]!
-      age[t] = obj ? Math.max(0, ctx.state.tick - map.objectSince[t]!) : 0
+      age[t] = obj ? Math.max(0, tick - map.objectSince[t]!) : 0
     }
     else {
       terrain[t] = elevation[t] = object[t] = amount[t] = age[t] = 0
     }
   }
-  const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => ctx.building.get(b.type)!.footprint.some(([dx, dy]) => sight[(b.y + dy) * map.width + b.x + dx] === 1)
-  memory.buildings = memory.buildings.filter(b => !seenBuilding(b, visible))
-  for (const b of ctx.state.buildings.values()) {
-    if (!seenBuilding(b, player.visible) || seenBuilding(b, visible)) continue
-    memory.buildings.push({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, workRemaining: b.workRemaining, elevation: map.elevation[b.y * map.width + b.x]! })
+  const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => {
+    const fp = ctx.building.get(b.type)!.footprint
+    for (let i = 0; i < fp.length; i++) if (sight[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) return true
+    return false
   }
-  memory.stacks = memory.stacks.filter(s => !visible[s.tile])
+  if (memory.buildings.length > 0) memory.buildings = memory.buildings.filter(b => !seenBuilding(b, visible))
+  if (memory.stacks.length > 0) memory.stacks = memory.stacks.filter(s => !visible[s.tile])
+  if (memory.signs.length > 0) memory.signs = memory.signs.filter(sign => !visible[sign.tile])
+  if (!lost) return
+  for (const b of ctx.state.buildings.values()) {
+    if (!seenBuilding(b, prev) || seenBuilding(b, visible)) continue
+    memory.buildings.push({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, workRemaining: b.workRemaining, elevation: map.elevation[b.y * width + b.x]! })
+  }
   for (const s of ctx.state.stacks.values()) {
-    if (s.amount < 1 || !player.visible[s.tile] || visible[s.tile]) continue
+    if (s.amount < 1 || !prev[s.tile] || visible[s.tile]) continue
     memory.stacks.push({ id: s.id, owner: s.owner, tile: s.tile, good: s.good, amount: s.amount, elevation: map.elevation[s.tile]! })
   }
-  memory.signs = memory.signs.filter(sign => !visible[sign.tile])
   for (const sign of player.signs) {
-    if (sign.until <= ctx.state.tick || !player.visible[sign.tile] || visible[sign.tile]) continue
+    if (sign.until <= tick || !prev[sign.tile] || visible[sign.tile]) continue
     memory.signs.push({ tile: sign.tile, good: sign.good, amount: sign.amount, elevation: map.elevation[sign.tile]! })
   }
 }

@@ -2,7 +2,7 @@ import type { Context } from './context'
 import type { Building, Job, Op, Settler } from './state'
 import { available, changed, doorOf, emit, nextId, pointAt, record, ruleOf, terrainAt, tileOf, transferGoods } from './context'
 import { terrainIs } from './landscapes'
-import { area, distance, neighbours } from './geometry'
+import { area, distance } from './geometry'
 import { allied } from './diplomacy'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finish, finishers, start } from './settlers'
@@ -50,15 +50,36 @@ export const holds = (rule: { territory?: number, territoryReach?: number }, fro
 export function held(ctx: Context, b: Building): number[] {
   const rule = ruleOf(ctx, b), map = ctx.state.map
   if (!rule.territory) return []
-  if (rule.territoryReach === undefined) return area(map, b, rule.territory)
+  const reach = rule.territoryReach
+  if (reach === undefined) return area(map, b, rule.territory)
   // A disc of squared reach q spans at most sqrt(4q/3) rows and columns either way.
-  const bound = Math.ceil(Math.sqrt(rule.territoryReach * 4 / 3)), tiles: number[] = []
-  for (let y = Math.max(0, b.y - bound); y <= Math.min(map.height - 1, b.y + bound); y++) for (let x = Math.max(0, b.x - bound); x <= Math.min(map.width - 1, b.x + bound); x++) if (holds(rule, b, { x, y })) tiles.push(y * map.width + x)
+  const bound = Math.ceil(Math.sqrt(reach * 4 / 3)), tiles: number[] = []
+  const { width, height } = map, bx = b.x, by = b.y
+  const y0 = Math.max(0, by - bound), y1 = Math.min(height - 1, by + bound)
+  const x0 = Math.max(0, bx - bound), x1 = Math.min(width - 1, bx + bound)
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - by, row = y * width
+    for (let x = x0; x <= x1; x++) {
+      const dx = x - bx
+      if (dx * dx - dx * dy + dy * dy <= reach) tiles.push(row + x)
+    }
+  }
   return tiles
 }
 
 /** A tile is part of the player's land when owned and connected to it; pioneers extend only from owned border tiles. */
-export const borders = (ctx: Context, owner: number, tile: number): boolean => ctx.state.map.owner[tile] === 0 && neighbours(ctx.state.map, tile).some(t => ctx.state.map.owner[t] === owner)
+export function borders(ctx: Context, owner: number, tile: number): boolean {
+  const map = ctx.state.map, mapOwner = map.owner
+  if (mapOwner[tile] !== 0) return false
+  const { width, height } = map
+  const x = tile % width, y = Math.floor(tile / width)
+  return (y > 0 && mapOwner[tile - width] === owner)
+    || (x + 1 < width && mapOwner[tile + 1] === owner)
+    || (x + 1 < width && y + 1 < height && mapOwner[tile + width + 1] === owner)
+    || (y + 1 < height && mapOwner[tile + width] === owner)
+    || (x > 0 && mapOwner[tile - 1] === owner)
+    || (x > 0 && y > 0 && mapOwner[tile - width - 1] === owner)
+}
 
 /**
  * Dispatches specialists: carriers equipped with the specialist's tool walk to
@@ -232,10 +253,19 @@ effects.set('survey', (ctx, s) => {
 
 /** True when a pioneer stands on unowned land separated from the player's existing land (founding a new island colony). */
 function canFoundColony(ctx: Context, owner: number, tile: number): boolean {
-  if (ctx.state.map.owner[tile] !== 0 || !ctx.rules.buildings.some(b => b.shipyard)) return false
-  if (area(ctx.state.map, pointAt(ctx, tile), 8).some(t => ctx.state.map.owner[t] === owner)) return false
+  const map = ctx.state.map, mapOwner = map.owner
+  if (mapOwner[tile] !== 0 || !ctx.rules.buildings.some(b => b.shipyard)) return false
+  const { width, height } = map, cx = tile % width, cy = Math.floor(tile / width)
+  const y0 = Math.max(0, cy - 8), y1 = Math.min(height - 1, cy + 8)
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy, row = y * width
+    const x0 = Math.max(0, cx + (dy >= 0 ? dy - 8 : -8))
+    const x1 = Math.min(width - 1, cx + (dy >= 0 ? 8 : 8 + dy))
+    for (let x = x0; x <= x1; x++) if (mapOwner[row + x] === owner) return false
+  }
   // Check whether any existing building of this player is reachable on foot; if not, this is a separate landmass.
-  const anyOwn = [...ctx.state.buildings.values()].find(b => b.owner === owner)
+  let anyOwn: Building | undefined
+  for (const b of ctx.state.buildings.values()) { if (b.owner === owner) { anyOwn = b; break } }
   if (!anyOwn) return true
   return !route(ctx, tile, tileOf(ctx, anyOwn), { adjacent: true, limit: 8000 }).ok
 }
