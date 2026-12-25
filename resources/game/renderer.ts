@@ -1,8 +1,7 @@
 import { createSettlementArt } from './settlement-art'
 import { createSiegeArt } from './siege-art'
-import { sourceTerrainFace } from './terrain-faces'
+import { applySourceTerrainFace } from './terrain-faces'
 import { createTerrainMaterials } from './terrain-materials'
-import { paintTriangle } from './terrain-raster'
 import { colorTorsoPixels, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
@@ -57,6 +56,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   let materials: ReturnType<typeof createTerrainMaterials> | null = null
   let playerSlots: readonly number[] = DEFAULT_PLAYER_SLOTS
+  const framesByNumber = new Map<string, Map<number, AtlasFrame>>()
   const tinted = new Map<string, HTMLCanvasElement>(), tintLimit = 512
   const clearTinted = (): void => { for (const surface of tinted.values()) { surface.width = 0; surface.height = 0 }; tinted.clear() }
   function clothing(frame: AtlasFrame, slot: number): HTMLCanvasElement | null {
@@ -89,18 +89,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   // world must not rerasterize just because another pass ran. The halo includes
   // neighboring ownership used by border posts; comparison has no hash collisions.
   function terrainInputs(map: TerrainLayer, bounds: ReturnType<typeof chunkBounds>, previous?: Uint8Array): Uint8Array {
-    const fields = [(t: number) => map.kindAt(t), (t: number) => map.heightAt(t), (t: number) => map.owner?.[t] ?? 0, (t: number) => map.explored[t]!, (t: number) => map.visible[t]!]
     const x0 = Math.max(0, bounds.x0 - 1), x1 = Math.min(map.width - 1, bounds.x1 + 1), y0 = Math.max(0, bounds.y0 - 1), y1 = Math.min(map.height - 1, bounds.y1 + 1)
-    const length = (x1 - x0 + 1) * (y1 - y0 + 1) * fields.length
+    const length = (x1 - x0 + 1) * (y1 - y0 + 1) * 5
+    const { width: mapWidth, owner, explored, visible, kindAt, heightAt } = map
     let index = 0, same = previous?.length === length
     if (same) {
-      compare: for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (const field of fields) {
-        if (previous![index++] !== field(y * map.width + x)) { same = false; break compare }
+      compare: for (let y = y0; y <= y1; y++) {
+        const row = y * mapWidth
+        for (let x = x0; x <= x1; x++) {
+          const t = row + x
+          if (previous![index++] !== kindAt(t)
+            || previous![index++] !== heightAt(t)
+            || previous![index++] !== (owner ? owner[t]! : 0)
+            || previous![index++] !== explored[t]!
+            || previous![index++] !== visible[t]!) { same = false; break compare }
+        }
       }
       if (same) return previous!
     }
     const value = new Uint8Array(length); index = 0
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) for (const field of fields) value[index++] = field(y * map.width + x)
+    for (let y = y0; y <= y1; y++) {
+      const row = y * mapWidth
+      for (let x = x0; x <= x1; x++) {
+        const t = row + x
+        value[index++] = kindAt(t)
+        value[index++] = heightAt(t)
+        value[index++] = owner ? owner[t]! : 0
+        value[index++] = explored[t]!
+        value[index++] = visible[t]!
+      }
+    }
     return value
   }
   function renderChunk(map: TerrainLayer, bounds: ReturnType<typeof chunkBounds>) {
@@ -114,37 +132,42 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const g = surface.getContext('2d')!
       g.setTransform(chunkScale, 0, 0, chunkScale, -left * chunkScale, -realTop * chunkScale)
       const raster = new ImageData(surfaceWidth, surfaceHeight), pixels = new Uint32Array(raster.data.buffer)
+      const mapWidth = map.width, mapHeight = map.height, terrains = map.rules.terrain
+      const { explored, visible, heightAt, kindAt } = map
+      const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
+      const va = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+      const vb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+      const vc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
       // Background/ETextureOrientation continuous UVs follow the land grid,
       // independently of the height-deformed projected geometry.
-      const rasterPoint = (p: Point, x: number, y: number) => {
-        const t = y * map.width + x
+      const fillVertex = (out: { x: number, y: number, u: number, v: number, light: number }, x: number, y: number): void => {
+        const t = y * mapWidth + x, h = heightAt(t)
+        const vx = x * 16 - y * 8, vy = y * 9 - h * 2
         // Background.addPointToGeometry uses a north-height gradient and an
         // explicit interior guard. Current sight provides steady-state 100/50/0
         // reference weights; temporal fog dimming remains separate work.
-        const light = x > 0 && x < map.width - 2 && y > 0 && y < map.height - 2 && map.explored[t]
-          ? Math.max(0.4, 0.875 + (map.heightAt(t - map.width) - map.heightAt(t)) * 0.125) * (map.visible[t] ? 1 : 0.5) : 0
-        return { x: (p.x - left) * chunkScale, y: (p.y - realTop) * chunkScale, u: x * 16 - y * 8 + 8, v: y * 16, light }
+        out.x = (vx - left) * chunkScale
+        out.y = (vy - realTop) * chunkScale
+        out.u = vx + 8
+        out.v = y * 16
+        out.light = x > 0 && x < maxInteriorX && y > 0 && y < maxInteriorY && explored[t]
+          ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
       }
-      const at = (x: number, y: number): Point => toView(x, y, map.heightAt(y * map.width + x))
-      const terrainOf = (x: number, y: number) => map.rules.terrain[map.kindAt(y * map.width + x)]!
-      const triangle = (a: [number, number], b: [number, number], c: [number, number]): void => {
-        const [ax, ay] = a, [bx, by] = b, [cx2, cy2] = c
-        if (Math.max(ax, bx, cx2) >= map.width || Math.max(ay, by, cy2) >= map.height) return
-        const pa = at(ax, ay), pb = at(bx, by), pc = at(cx2, cy2), kind = terrainOf(ax, ay)
-        const ra = rasterPoint(pa, ax, ay), rb = rasterPoint(pb, bx, by), rc = rasterPoint(pc, cx2, cy2)
+      const triangle = (ax: number, ay: number, bx: number, by: number, cx2: number, cy2: number): void => {
+        if (ax >= mapWidth || bx >= mapWidth || cx2 >= mapWidth || ay >= mapHeight || by >= mapHeight || cy2 >= mapHeight) return
+        const kind = terrains[kindAt(ay * mapWidth + ax)]!
+        fillVertex(va, ax, ay); fillVertex(vb, bx, by); fillVertex(vc, cx2, cy2)
         let image: number | undefined
-        const up = by !== ay, leftKind = up ? terrainOf(cx2, cy2) : kind, apexKind = up ? kind : terrainOf(cx2, cy2), rightKind = terrainOf(bx, by)
+        const up = by !== ay
+        const cKind = terrains[kindAt(cy2 * mapWidth + cx2)]!, bKind = terrains[kindAt(by * mapWidth + bx)]!
+        const leftKind = up ? cKind : kind, apexKind = up ? kind : cKind, rightKind = bKind
         if (leftKind.landscape && apexKind.landscape && rightKind.landscape) {
-          const face = sourceTerrainFace(leftKind.landscape, apexKind.landscape, rightKind.landscape, ax, ay, up)
-          image = face.image
-          const vertices = [ra, rb, rc]
-          vertices.forEach((vertex, index) => { vertex.u = face.uv[index]!.u; vertex.v = face.uv[index]!.v })
+          image = applySourceTerrainFace(leftKind.landscape, apexKind.landscape, rightKind.landscape, ax, ay, up, va, vb, vc)
         }
-        const sample = materials!.sampler(image === undefined ? kind : leftKind, ra, rb, rc, image)
-        paintTriangle(pixels, surfaceWidth, surfaceHeight, ra, rb, rc, sample)
+        materials!.paint(pixels, surfaceWidth, surfaceHeight, image === undefined ? kind : leftKind, va, vb, vc, image)
       }
       // Background.addTrianglesToGeometry emits the upward face first.
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { triangle([x, y], [x + 1, y + 1], [x, y + 1]); triangle([x, y], [x + 1, y], [x + 1, y + 1]) }
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { triangle(x, y, x + 1, y + 1, x, y + 1); triangle(x, y, x + 1, y, x + 1, y + 1) }
       g.putImageData(raster, 0, 0)
       complete = true
       return { canvas: surface, left, top: realTop }
@@ -172,7 +195,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   function playerSprite(item: PaintItem, index: number): void {
     const body = frame(item.sprite, index)
-    const mask = body?.torso ? atlas!.frames.get(body.torso)?.find(mask => mask.frame === body.frame) : null
+    const mask = body?.torso ? framesByNumber.get(body.torso)?.get(body.frame) ?? null : null
     if (mask) {
       const source = clothing(mask, playerSlots[item.owner - 1]!)
       if (source) ctx!.drawImage(source, camera.x + (item.view.x + mask.offsetX) * camera.zoom, camera.y + (item.view.y + mask.offsetY) * camera.zoom, mask.width * camera.zoom, mask.height * camera.zoom)
@@ -298,7 +321,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const items = scene(session, { player: options.player, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
     for (const b of state.buildings.values()) {
       if (options.selected !== b.id && b.phase !== 'leveling') continue
-      const rule = rules.buildings.find(r => r.id === b.type)!, selected = options.selected === b.id
+      const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
       if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
       outline(session, rule.footprint.map(([dx, dy]) => ({ x: b.x + dx, y: b.y + dy })), selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
       if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) ring(session, options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea, rule.workflow.radius)
@@ -391,7 +414,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         break
       }
       case 'shadow': {
-        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? atlas!.frames.get(body.shadow)?.find(layer => layer.frame === body.frame) : null
+        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? framesByNumber.get(body.shadow)?.get(body.frame) ?? null : null
         if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
         break
       }
@@ -594,7 +617,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     screen: toScreen,
     siegeIcons: siegeArt.icons,
     settlementIcon: settlementArt.icon,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
+    setAssets(value: Atlas) {
+      siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value
+      framesByNumber.clear()
+      for (const [key, list] of value.frames) {
+        const byFrame = new Map<number, AtlasFrame>()
+        for (const f of list) if (!byFrame.has(f.frame)) byFrame.set(f.frame, f)
+        framesByNumber.set(key, byFrame)
+      }
+      materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks()
+    },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */

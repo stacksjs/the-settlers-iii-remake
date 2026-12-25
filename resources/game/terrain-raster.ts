@@ -1,29 +1,50 @@
 import type { Point } from './engine'
 
+const MAX_COORD = 2 ** 24
+const validCoord = (v: number): boolean => Number.isFinite(v) && v >= -MAX_COORD && v <= MAX_COORD
+
 /** Opaque pixel-centre coverage with one owner per shared mesh edge.
  * Coordinates are on the backing-store grid. Later calls win at overlapping
  * geometry; the caller retains the mesh's actual face order.
  */
 export function paintTriangle(data: Uint32Array, width: number, height: number, a: Point, b: Point, c: Point, sample: (x: number, y: number) => number): void {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || width * height !== data.length) throw new RangeError('Invalid terrain raster dimensions')
-  if (![a.x, a.y, b.x, b.y, c.x, c.y].every(value => Number.isFinite(value) && Math.abs(value) <= 2 ** 24)) throw new RangeError('Invalid terrain raster coordinates')
-  const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+  const ax = a.x, ay = a.y
+  let bx = b.x, by = b.y, cx = c.x, cy = c.y
+  if (!validCoord(ax) || !validCoord(ay) || !validCoord(bx) || !validCoord(by) || !validCoord(cx) || !validCoord(cy)) throw new RangeError('Invalid terrain raster coordinates')
+  const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
   if (area === 0) return
-  if (area < 0) [b, c] = [c, b]
-  const edges = [[a, b], [b, c], [c, a]].map(([p, q]) => {
-    const dx = q!.x - p!.x, dy = q!.y - p!.y
-    return { dx, dy, constant: dy * p!.x - dx * p!.y, include: dy < 0 || dy === 0 && dx > 0 }
-  })
-  const minX = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x) - 0.5)), maxX = Math.min(width - 1, Math.floor(Math.max(a.x, b.x, c.x) - 0.5))
-  const minY = Math.max(0, Math.ceil(Math.min(a.y, b.y, c.y) - 0.5)), maxY = Math.min(height - 1, Math.floor(Math.max(a.y, b.y, c.y) - 0.5))
+  if (area < 0) { const tx = bx, ty = by; bx = cx; by = cy; cx = tx; cy = ty }
+
+  const dx0 = bx - ax, dy0 = by - ay, c0 = dy0 * ax - dx0 * ay, inc0 = dy0 < 0 || (dy0 === 0 && dx0 > 0)
+  const dx1 = cx - bx, dy1 = cy - by, c1 = dy1 * bx - dx1 * by, inc1 = dy1 < 0 || (dy1 === 0 && dx1 > 0)
+  const dx2 = ax - cx, dy2 = ay - cy, c2 = dy2 * cx - dx2 * cy, inc2 = dy2 < 0 || (dy2 === 0 && dx2 > 0)
+
+  const minX = Math.max(0, Math.ceil((ax < bx ? (ax < cx ? ax : cx) : (bx < cx ? bx : cx)) - 0.5))
+  const maxX = Math.min(width - 1, Math.floor((ax > bx ? (ax > cx ? ax : cx) : (bx > cx ? bx : cx)) - 0.5))
+  const minY = Math.max(0, Math.ceil((ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy)) - 0.5))
+  const maxY = Math.min(height - 1, Math.floor((ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy)) - 0.5))
+
   for (let y = minY; y <= maxY; y++) {
+    const yc = y + 0.5
     let left = minX, right = maxX
-    for (const edge of edges) {
-      const n = edge.dx * (y + 0.5) + edge.constant
-      if (edge.dy < 0) left = Math.max(left, Math.ceil(n / edge.dy - 0.5))
-      else if (edge.dy > 0) right = Math.min(right, Math.ceil(n / edge.dy - 0.5) - 1)
-      else if (n < 0 || n === 0 && !edge.include) { right = left - 1; break }
-    }
+
+    const n0 = dx0 * yc + c0
+    if (dy0 < 0) { const v = Math.ceil(n0 / dy0 - 0.5); if (v > left) left = v }
+    else if (dy0 > 0) { const v = Math.ceil(n0 / dy0 - 0.5) - 1; if (v < right) right = v }
+    else if (n0 < 0 || (n0 === 0 && !inc0)) continue
+
+    const n1 = dx1 * yc + c1
+    if (dy1 < 0) { const v = Math.ceil(n1 / dy1 - 0.5); if (v > left) left = v }
+    else if (dy1 > 0) { const v = Math.ceil(n1 / dy1 - 0.5) - 1; if (v < right) right = v }
+    else if (n1 < 0 || (n1 === 0 && !inc1)) continue
+
+    const n2 = dx2 * yc + c2
+    if (dy2 < 0) { const v = Math.ceil(n2 / dy2 - 0.5); if (v > left) left = v }
+    else if (dy2 > 0) { const v = Math.ceil(n2 / dy2 - 0.5) - 1; if (v < right) right = v }
+    else if (n2 < 0 || (n2 === 0 && !inc2)) continue
+
+    if (left > right) continue
     let index = y * width + left
     for (let x = left; x <= right; x++) {
       const pixel = sample(x, y)
