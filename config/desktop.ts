@@ -9,6 +9,27 @@ import type { DesktopConfig } from '@stacksjs/types'
  * campaigns, and map editor installed directly on this machine.
  */
 export default {
+  macos: {
+    appName: 'The Settlers III Remake',
+    bundleId: 'org.stacksjs.the-settlers-iii-remake',
+    standalone: true,
+    audio: true,
+    notifications: true,
+    permissions: {
+      network: false,
+    },
+    nativeScreens: {
+      '/': 'Game',
+    },
+    nativeApp: 'resources/native/app.ts',
+    assets: {
+      'app-icon-128.png': 'public/images/app-icon-128.png',
+      'logo-512.png': 'public/images/logo-512.png',
+    },
+    minimumSystemVersion: '13.0',
+    category: 'public.app-category.strategy-games',
+    icon: 'public/images/app-icon.png',
+  },
   webview: {
     appName: 'The Settlers III Remake',
     appId: 'org.stacksjs.the-settlers-iii-remake',
