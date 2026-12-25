@@ -96,13 +96,15 @@ export class Rooms {
 
   create(host: { id: number, name: string }, seed?: number, options?: RoomOptions): Room {
     this.reap()
-    if (this.rooms.size >= MAX_ROOMS) throw new RoomError('The server is full of matches. Try again shortly.', 503)
+    let priorLobby: string | undefined
+    for (const existing of this.rooms.values()) {
+      if (existing.status === 'lobby' && existing.host.userId === host.id) { priorLobby = existing.code; break }
+    }
+    if (this.rooms.size >= MAX_ROOMS && !priorLobby) throw new RoomError('The server is full of matches. Try again shortly.', 503)
     let code = ''
     do { code = Array.from(crypto.getRandomValues(new Uint8Array(5)), byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('') } while (this.rooms.has(code))
     const room = new Room(code, host, seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!, options, seed !== undefined)
-    for (const existing of this.rooms.values()) {
-      if (existing.status === 'lobby' && existing.host.userId === host.id) { this.leave(existing.code, host.id); break }
-    }
+    if (priorLobby) this.leave(priorLobby, host.id)
     this.rooms.set(code, room)
     this.watch()
     return room
@@ -270,6 +272,10 @@ export class Rooms {
     this.timers.delete(code)
     this.rooms.get(code)?.close()
     this.rooms.delete(code)
+    if (this.rooms.size === 0 && this.reaper) {
+      clearInterval(this.reaper)
+      this.reaper = null
+    }
   }
 
   private watch(): void {

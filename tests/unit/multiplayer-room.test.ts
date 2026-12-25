@@ -262,3 +262,16 @@ test('a failing simulation tick marks the room over and publishes over with stat
   }
   finally { room.step = originalStep }
 })
+
+test('starting a match clears any stale lobby disconnect state and reaping clears idle rooms cleanly', () => {
+  const registry = new Rooms(() => {})
+  registries.push(registry)
+  const room = registry.create(host, 9)
+  registry.join(room.code, guest)
+  registry.disconnect(room.code, guest.id)
+  registry.start(room.code, host.id)
+  expect(room.describe().seats.every(seat => seat.connected)).toBe(true)
+  room.touched = Date.now() - 7 * 60 * 60_000
+  registry.reap()
+  expect(registry.size).toBe(0)
+})

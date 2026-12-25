@@ -239,6 +239,7 @@ export class Room {
     else {
       this.session = duelSession(this.seed)
     }
+    this.disconnected.clear()
     this.status = 'running'
     this.touched = Date.now()
   }

@@ -1075,7 +1075,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const stage = (turn: MatchTurn): void => {
     if (disposed) return
     if (!expected) { early.push(turn); return }
-    if (resyncing) { held.push(turn); return }
+    if (resyncing) {
+      if (held.length >= 12) held.shift()
+      held.push(turn)
+      return
+    }
     if (turn.n < expected) return
     if (turn.n > expected || turns.length >= 12) { void resync('A turn was missed.'); return }
     expected = turn.n + 1; turns.push(turn)
@@ -1091,7 +1095,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   const replaceSeat = (frame: unknown, live = false): void => {
     const next = reader.open(frame)
-    transition = live && session && !turns.length
+    transition = live && session && !turns.length && next.state.tick > session.state.tick
       ? { previous: session.state, start: elapsed, duration: (next.state.tick - session.state.tick) / next.rules.tickRate }
       : undefined
     session?.dispose()
@@ -1107,21 +1111,28 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     turns.length = 0
     expected = fresh.turn + 1
     for (const turn of newer) stage(turn)
+    emit()
   }
   let presence: Presence<MatchTurn> | null = null
   const resync = async (why: string): Promise<void> => {
     if (!link || resyncing || disposed) return
     resyncing = true; resyncs++; report(`${why} Catching up with the match...`)
+    let recovered = false
     try {
       const fresh = await link.resync()
       if (disposed) return
       adoptWorld(fresh)
+      recovered = true
       report('Back in step with the match.')
     }
     catch (error) { if (!disposed) report(error instanceof Error ? error.message : 'Could not rejoin the match.') }
     finally {
       resyncing = false
-      for (const turn of held.splice(0).sort((a, b) => a.n - b.n)) stage(turn)
+      const queued = held.splice(0)
+      if (recovered && !disposed) {
+        queued.sort((a, b) => a.n - b.n)
+        for (const turn of queued) stage(turn)
+      }
     }
   }
   const joinMatch = async (): Promise<void> => {
@@ -1144,6 +1155,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       // The server holds the match for a player who leaves the page, and hands back what they missed.
       const here = presence = createPresence(link, { seen: () => expected - 1, stage, adopt: (world) => { if (!disposed) adoptWorld(world) }, report: (text) => { if (!disposed) report(text) } })
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') here.hidden(); else void here.shown() }, { signal: lifetime.signal })
+      window.addEventListener('pagehide', () => here.hidden(), { signal: lifetime.signal })
       // A page that was reloaded or closed told the server it left. This one says it is here, so the match is not
       // held for a player who is already back.
       void here.reconnected()
@@ -1165,7 +1177,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const next = turns.shift()!
       const previousTick = session.state.tick
       try { replaceSeat(next, true) }
-      catch { void resync('A player update could not be verified.'); return }
+      catch { turns.length = 0; void resync('A player update could not be verified.'); return }
       verified++
       lastTurn = next.n
       for (const result of session.state.results) {
