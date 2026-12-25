@@ -2,9 +2,56 @@ import type { EconomicAI, Observation } from './ai'
 import type { Point } from './geometry'
 import type { Command } from './state'
 import { economicAI, goldOpening, homeKeep, landOpening, mainland, residenceForCarriers } from './ai'
-import { area, DIRECTIONS, distance, indexOf, neighbours } from './geometry'
+import { area, DIRECTIONS, distance, indexOf } from './geometry'
 
 interface ColonyClaims { pioneers: boolean, quota?: number, patient?: number }
+
+type BuildingRule = Observation['rules']['buildings'][number]
+interface RulesCache {
+  buildings: Map<string, BuildingRule>
+  siegeByKind: Map<string, NonNullable<BuildingRule['siege']>>
+  professionTool: Map<string, string | null>
+  walkable: Set<string>
+  water: Set<string>
+  blocking: Set<string>
+  hasShipyard: boolean
+  ferryCapacity: number
+}
+const RULES_CACHE = new WeakMap<Observation['rules'], RulesCache>()
+function rulesCache(rules: Observation['rules']): RulesCache {
+  let cached = RULES_CACHE.get(rules)
+  if (cached) return cached
+  const buildings = new Map<string, BuildingRule>()
+  const siegeByKind = new Map<string, NonNullable<BuildingRule['siege']>>()
+  let hasShipyard = false, ferryCapacity = 15
+  for (let i = 0; i < rules.buildings.length; i++) {
+    const b = rules.buildings[i]!
+    buildings.set(b.id, b)
+    if (b.siege) siegeByKind.set(b.siege.kind, b.siege)
+    if (b.shipyard) {
+      if (!hasShipyard) ferryCapacity = b.shipyard.ferryCapacity ?? 15
+      hasShipyard = true
+    }
+  }
+  const professionTool = new Map<string, string | null>()
+  for (let i = 0; i < rules.professions.length; i++) {
+    const p = rules.professions[i]!
+    professionTool.set(p.id, p.tool ?? null)
+  }
+  const walkable = new Set<string>(), water = new Set<string>(), blocking = new Set<string>()
+  for (let i = 0; i < rules.terrain.length; i++) {
+    const t = rules.terrain[i]!
+    if (t.walkable) walkable.add(t.id)
+    if (t.water) water.add(t.id)
+  }
+  for (let i = 0; i < rules.objects.length; i++) {
+    const obj = rules.objects[i]!
+    if (obj.blocks) blocking.add(obj.id)
+  }
+  cached = { buildings, siegeByKind, professionTool, walkable, water, blocking, hasShipyard, ferryCapacity }
+  RULES_CACHE.set(rules, cached)
+  return cached
+}
 
 export type AIDifficulty = 'easy' | 'normal' | 'hard'
 
@@ -41,6 +88,7 @@ const isHostile = (o: Observation, other: number): boolean => {
 export function decideWarfareAndReligion(o: Observation, profile: DifficultyProfile): Order[] {
   const orders: Order[] = []
   const view = o.view
+  const rc = rulesCache(o.rules)
   const ownBuildings = view.buildings.filter(b => b.owner === o.player)
 
   // 1. Religion: promote soldiers when manna allows, and cast visible tactical interventions.
@@ -62,13 +110,25 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
     }
     const freePriest = view.settlers.find(s => s.owner === o.player && s.profession === o.rules.religion?.priest && !s.inside && !s.busy && !s.aboard && !s.cast)
     if (freePriest) {
-      const visibleFoes = view.settlers.filter(s => isHostile(o, s.owner) && s.rank !== undefined)
-      const visibleAllies = view.settlers.filter(s => s.owner === o.player && s.rank !== undefined && !s.inside)
+      let foe: Observation['view']['settlers'][number] | undefined
+      let foeDist = Infinity
+      for (let i = 0; i < view.settlers.length; i++) {
+        const s = view.settlers[i]!
+        if (s.rank === undefined || !isHostile(o, s.owner)) continue
+        const d = distance(s, freePriest)
+        if (d < foeDist || (d === foeDist && (!foe || s.id < foe.id))) { foeDist = d; foe = s }
+      }
       const affordable = (id: string) => rel.interventions.find(i => i.id === id && i.cost <= budget)
 
-      if (visibleFoes.length > 0) {
-        const foe = visibleFoes.sort((a, b) => distance(a, freePriest) - distance(b, freePriest) || a.id - b.id)[0]!
-        const ally = visibleAllies.sort((a, b) => distance(a, foe) - distance(b, foe) || a.id - b.id)[0]
+      if (foe) {
+        let ally: Observation['view']['settlers'][number] | undefined
+        let allyDist = Infinity
+        for (let i = 0; i < view.settlers.length; i++) {
+          const s = view.settlers[i]!
+          if (s.owner !== o.player || s.rank === undefined || s.inside) continue
+          const d = distance(s, foe)
+          if (d < allyDist || (d === allyDist && (!ally || s.id < ally.id))) { allyDist = d; ally = s }
+        }
         const combatSpell = affordable('festering-fear') ?? affordable('freeze-foes') ?? (ally ? affordable('strengthen-soldiers') ?? affordable('chih-yus-shield') : undefined)
         if (combatSpell) {
           const target = (combatSpell.id === 'strengthen-soldiers' || combatSpell.id === 'chih-yus-shield') && ally ? ally : foe
@@ -91,26 +151,33 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
 
   // 2. Siege: queue siege engines at active halls, resupply physical ammo, and bombard visible enemy buildings.
   if (profile.useSiege) {
-    const siegeHall = ownBuildings.find(b => b.phase === 'active' && !b.suspended && !!o.rules.buildings.find(r => r.id === b.type)?.siege)
+    const siegeHall = ownBuildings.find(b => b.phase === 'active' && !b.suspended && !!rc.buildings.get(b.type)?.siege)
     const ownSiege = (view.siege ?? []).filter(eng => eng.owner === o.player)
     const queued = ownBuildings.reduce((sum, b) => sum + (b.siegeQueue ?? 0), 0)
     if (siegeHall && ownSiege.length + queued < profile.maxSiege && !siegeHall.siegeQueue && !siegeHall.cycle) {
-      const rule = o.rules.buildings.find(r => r.id === siegeHall.type)!.siege!
+      const rule = rc.buildings.get(siegeHall.type)!.siege!
       const canSupply = Object.entries(rule.buildInputs).every(([g, n]) => (view.goods[g] ?? 0) >= n)
       if (canSupply) orders.push({ type: 'build-siege', building: siegeHall.id, count: 1 })
     }
-    const visibleEnemyBuildings = view.buildings
-      .filter(b => isHostile(o, b.owner) && b.phase === 'active')
-      .sort((a, b) => (o.rules.buildings.find(r => r.id === b.type)?.military ? 1 : 0) - (o.rules.buildings.find(r => r.id === a.type)?.military ? 1 : 0) || a.id - b.id)
+    let primaryTarget: Observation['view']['buildings'][number] | undefined
+    let primaryMilitary = -1
+    for (let i = 0; i < view.buildings.length; i++) {
+      const b = view.buildings[i]!
+      if (b.phase !== 'active' || !isHostile(o, b.owner)) continue
+      const mil = rc.buildings.get(b.type)?.military ? 1 : 0
+      if (!primaryTarget || mil > primaryMilitary || (mil === primaryMilitary && b.id < primaryTarget.id)) {
+        primaryTarget = b; primaryMilitary = mil
+      }
+    }
 
     for (const eng of ownSiege) {
-      const rule = o.rules.buildings.find(r => r.siege?.kind === eng.kind)?.siege
+      const rule = rc.siegeByKind.get(eng.kind)
       if (!rule || eng.resupply) continue
       if (eng.ammo === 0) {
         if (view.stacks.some(s => s.owner === o.player && s.good === rule.ammoGood && s.role !== 'input' && s.role !== 'construction' && (s.available ?? 0) > 0)) orders.push({ type: 'resupply-siege', siege: eng.id })
         continue
       }
-      if (visibleEnemyBuildings[0] && eng.attack !== visibleEnemyBuildings[0].id) orders.push({ type: 'attack-siege', siege: [eng.id], building: visibleEnemyBuildings[0].id })
+      if (primaryTarget && eng.attack !== primaryTarget.id) orders.push({ type: 'attack-siege', siege: [eng.id], building: primaryTarget.id })
     }
   }
 
@@ -140,7 +207,7 @@ function coastFrontier(o: Observation): Point | null {
   if (!keep || !pioneer) return null
   const sea = seaTiles(o)
   const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player
-  const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id)), blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
+  const { walkable, blocking: blocked } = rulesCache(o.rules)
   const point = (t: number): Point => ({ x: t % width, y: (t - (t % width)) / width })
   const land = (t: number): boolean => explored(t) && walkable.has(o.terrain(t) ?? '')
   // The home island, and the shore tiles on it.
@@ -177,7 +244,7 @@ const seas = new WeakMap<object, ReadonlySet<number>>()
 function seaTiles(o: Observation): ReadonlySet<number> {
   const known = seas.get(o.view)
   if (known) return known
-  const waterIds = new Set(o.rules.terrain.filter(t => t.water).map(t => t.id)), least = o.rules.coastalWater ?? 1
+  const waterIds = rulesCache(o.rules).water, least = o.rules.coastalWater ?? 1
   const { width, height, explored } = o, size = width * height
   const wet = (t: number): boolean => explored(t) && waterIds.has(o.terrain(t) ?? '')
   const sea = new Set<number>(), seen = new Uint8Array(size)
@@ -262,7 +329,8 @@ function findCoastalSite(o: Observation, building: string, accept?: (tile: numbe
  * and automatic replacement if a transport vessel is lost.
  */
 export function decideNavalAndColony(o: Observation, profile: DifficultyProfile, pioneerOrdered = false, claims: ColonyClaims = { pioneers: false }): Order[] {
-  if (!profile.useNaval || !o.rules.buildings.some(b => b.shipyard)) return []
+  const rc = rulesCache(o.rules)
+  if (!profile.useNaval || !rc.hasShipyard) return []
   const orders: Order[] = []
   const view = o.view
   const ownBuildings = view.buildings.filter(b => b.owner === o.player)
@@ -283,7 +351,7 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile,
 
   // 2. Replace lost vessels or build initial ferry + cargo ship when shipyard is active.
   if (shipyard && shipyard.phase === 'active' && !shipyard.suspended && shipyard.cycle === 0) {
-    const syRule = o.rules.buildings.find(b => b.id === 'shipyard')!.shipyard!
+    const syRule = rc.buildings.get('shipyard')!.shipyard!
     const hasGoods = (need: Record<string, number>) => Object.entries(need).every(([g, n]) => (view.goods[g] ?? 0) >= n)
     // A ferry is queued whether or not the materials are in stock yet: the yard asks for them itself. Waiting for
     // a full stock meant waiting for ever, since the smiths take the iron first. A yard short of inputs has a ship queued.
@@ -346,7 +414,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
   const troops = view.settlers.filter(s => s.owner === o.player && s.rank !== undefined && !s.inside && !embarked.has(s.id) && !patients.has(s.id))
   const keep = homeKeep(o)
   if (!keep) return orders
-  const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id)), water = new Set(o.rules.terrain.filter(t => t.water).map(t => t.id))
+  const rc = rulesCache(o.rules)
+  const { walkable, water, buildings: rules } = rc
+  const { width, height } = o
   const land = (t: number): boolean => o.explored(t) && walkable.has(o.terrain(t) ?? '')
   // The home island is the land a free soldier can walk, when that includes the player's own ground. With every
   // free soldier aboard it is read from the land instead: the known land joined to the ground around the castle.
@@ -360,11 +430,19 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
   // soldier route, start near the keep. A distant tower can own the far
   // shore, so it cannot serve as a starting point for this search.
   const island = new Set(homeland ?? nearKeep.filter(land)), frontier = [...island]
-  while (frontier.length) for (const n of neighbours(o, frontier.pop()!)) if (!island.has(n) && land(n)) { island.add(n); frontier.push(n) }
+  while (frontier.length) {
+    const cur = frontier.pop()!
+    const x = cur % width, y = (cur - x) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const n = ny * width + nx
+      if (!island.has(n) && land(n)) { island.add(n); frontier.push(n) }
+    }
+  }
   const home: ReadonlySet<number> = homeland ?? island
   const foreign = (t: number): boolean => land(t) && !island.has(t) && view.owner[t] !== o.player
   const across = (p: Point): boolean => land(at(p)) && !island.has(at(p))
-  const rules = new Map(o.rules.buildings.map(b => [b.id, b]))
   const own = view.buildings.filter(b => b.owner === o.player)
   // A colony: ground of the player's own across the water, the people on it, and what they have built.
   const colony: number[] = []
@@ -386,19 +464,37 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const out: Order[] = []
     if (!colony.length && !pioneersAcross.length) return out
     const idle = pioneersAcross.filter(resting).sort((a, b) => a.id - b.id)
-    const blocking = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
+    const blocking = rc.blocking
     // The colony proper is the ground its people stand on and what joins it: a tower at home can claim a stretch
     // of the far shore that nobody there can walk to through the player's own land.
     const settled = new Set<number>(), reach: number[] = []
     // The land its people stand on, whether or not the tile under them is theirs yet.
     const ground = new Set<number>()
     for (const s of [...workersAcross, ...pioneersAcross]) if (!ground.has(at(s))) { ground.add(at(s)); reach.push(at(s)) }
-    while (reach.length) for (const n of neighbours(o, reach.pop()!)) if (land(n) && !ground.has(n)) { ground.add(n); reach.push(n) }
+    while (reach.length) {
+      const cur = reach.pop()!
+      const x = cur % width, y = (cur - x) / width
+      for (let d = 0; d < 6; d++) {
+        const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const n = ny * width + nx
+        if (land(n) && !ground.has(n)) { ground.add(n); reach.push(n) }
+      }
+    }
     // Of that ground, only what joins the tiles its people stand on through the player's own land: carriers do not
     // leave their own territory, so a site or a landing place on a detached stretch is one they never reach.
     const folk = [...workersAcross, ...pioneersAcross]
     const joined = new Set<number>(colony.filter(t => ground.has(t) && folk.some(s => distance(point(t), s) <= 2))), walk = [...joined]
-    while (walk.length) for (const n of neighbours(o, walk.pop()!)) if (colonySet.has(n) && !joined.has(n)) { joined.add(n); walk.push(n) }
+    while (walk.length) {
+      const cur = walk.pop()!
+      const x = cur % width, y = (cur - x) / width
+      for (let d = 0; d < 6; d++) {
+        const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const n = ny * width + nx
+        if (colonySet.has(n) && !joined.has(n)) { joined.add(n); walk.push(n) }
+      }
+    }
     for (const t of ground) if (colonySet.has(t) && (!joined.size || joined.has(t))) settled.add(t)
     const centre = workersAcross[0] ?? pioneersAcross[0]
     const nearest = (a: number, b: number): number => centre ? distance(point(a), centre) - distance(point(b), centre) || a - b : a - b
@@ -435,8 +531,10 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     // Ground with no shore of its own cannot be supplied: a cargo ship lands only on its owner's shore. Land taken
     // with a captured stronghold lies inland, and a colony on it waited for a ship that had nowhere to land.
     const brine = seaTiles(o)
-    const beach = (t: number): boolean => neighbours(o, t).some(n => brine.has(n))
-    const coastless = settled.size > 0 && ![...settled].some(beach)
+    const beach = (t: number): boolean => hasMatchingNeighbour(width, height, t, n => brine.has(n))
+    let hasBeach = false
+    for (const t of settled) if (beach(t)) { hasBeach = true; break }
+    const coastless = settled.size > 0 && !hasBeach
     const roomy = settled.size >= COLONY_TILES && (settled.size >= COLONY_TILES * 4 || first()) && !cramped && !coastless
     let claiming = false
     // A pioneer continues claiming nearby tiles after the first order.
@@ -464,16 +562,27 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
         // A tree or a rock cannot be walked to: an order to one equips nobody.
         if (!foreign(t) || !ground.has(t) || view.owner[t] !== 0 || blocking.has(o.object(t) ?? '')) continue
         // With ground of its own on this land a pioneer only extends it: a tile apart from it cannot be claimed.
-        if (settled.size && !neighbours(o, t).some(n => settled.has(n))) continue
+        if (settled.size && !hasMatchingNeighbour(width, height, t, n => settled.has(n))) continue
         const p = point(t)
         if ((settled.size > 0 || distance(p, middle) <= 24) && (!spot || distance(p, aim) < distance(spot, aim))) spot = p
       }
       // Nothing it knows of is left to claim, and there may be more land in the dark beside its own: a pioneer is
       // sent to a tile there, as a player clicks into the unknown. Water refuses him, so the tile changes with time.
       if (!spot && settled.size) {
-        const dark: number[] = []
-        for (const t of settled) for (const n of neighbours(o, t)) if (!o.explored(n) && !dark.includes(n)) dark.push(n)
-        if (dark.length) spot = point(dark.sort((a, b) => a - b)[Math.floor(view.tick / 40) % dark.length]!)
+        const darkSet = new Set<number>()
+        for (const t of settled) {
+          const x = t % width, y = (t - x) / width
+          for (let d = 0; d < 6; d++) {
+            const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            const n = ny * width + nx
+            if (!o.explored(n)) darkSet.add(n)
+          }
+        }
+        if (darkSet.size) {
+          const dark = [...darkSet].sort((a, b) => a - b)
+          spot = point(dark[Math.floor(view.tick / 40) % dark.length]!)
+        }
       }
       if (spot) { out.push({ type: 'specialists', profession: 'pioneer', ...spot, count: Math.max(1, idle.length) }); claiming = true }
     }
@@ -510,7 +619,11 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     const landed = (good: string): number => view.stacks.filter(st => st.owner === o.player && st.good === good && !st.building && colonySet.has(st.tile)).reduce((n, st) => n + st.amount, 0)
     // Sea, not a pond: a cargo ship is refused a landing place it cannot reach.
     const sea = seaTiles(o)
-    const shore = [...settled].filter(t => neighbours(o, t).some(n => sea.has(n))).sort(nearest)[0]
+    let shore: number | undefined
+    for (const t of settled) {
+      if (!hasMatchingNeighbour(width, height, t, n => sea.has(n))) continue
+      if (shore === undefined || nearest(t, shore) < 0) shore = t
+    }
     if (dock && shore !== undefined && !colonyBuildings.some(b => b.phase === 'active') && landed('plank') < 4) {
       const ship = cargoShips.find(sh => !sh.routed && !sh.sailing && !sh.cargo.length)
       // A hammer for the builder and an axe for the woodcutter the colony builds first.
@@ -551,7 +664,7 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
         const rule = rules.get(type)!
         const spot = siteOf(type)
         if (!spot) continue
-        const tool = rule.worker ? o.rules.professions.find(p => p.id === rule.worker)?.tool ?? null : null
+        const tool = rule.worker ? rc.professionTool.get(rule.worker) ?? null : null
         const lacking = Object.entries(rule.cost).map(([good, n]) => ({ good, amount: n - held(good) })).filter(order => order.amount > 0)
         if (tool && !held(tool) && !people.some(s => s.tool === tool && across(s))) lacking.push({ good: tool, amount: 1 })
         if (!lacking.length) out.push({ type: 'build', building: type, ...spot })
@@ -564,7 +677,7 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     }
     return out
   }
-  const cap = o.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
+  const cap = rc.ferryCapacity
   const party = Math.min(cap, Math.max(LANDING_PARTY, profile.attackThreshold))
   for (const ferry of ferries) {
     if (ferry.sailing) continue
@@ -580,15 +693,24 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       const beach = area(o, ferry, 4).find(open)
       if (beach !== undefined) { orders.push({ type: 'disembark-ship', ship: ferry.id, ...point(beach) }); continue }
       // Foreign shore it knows of: the nearest. Otherwise the edge of known water along a heading that turns slowly.
-      const shores: Point[] = [], edges: Point[] = []
-      for (let t = 0; t < o.width * o.height; t++) {
-        if (open(t) && neighbours(o, t).some(n => o.explored(n) && water.has(o.terrain(n) ?? ''))) shores.push(point(t))
-        else if (o.explored(t) && water.has(o.terrain(t) ?? '') && neighbours(o, t).some(n => !o.explored(n))) edges.push(point(t))
-      }
       const heading = DIRECTIONS[Math.floor(view.tick / (SCOUT_EVERY * 3)) % 6]!
-      const ahead = { x: keep.x + heading[0] * o.width, y: keep.y + heading[1] * o.height }
-      const target = shores.sort((a, b) => distance(a, ferry) - distance(b, ferry) || at(a) - at(b))[0]
-        ?? edges.filter(p => distance(p, ferry) > 1).sort((a, b) => distance(a, ahead) - distance(b, ahead) || at(a) - at(b))[0]
+      const ahead = { x: keep.x + heading[0] * width, y: keep.y + heading[1] * height }
+      let bestShore: Point | null = null, bestShoreDist = Infinity, bestShoreTile = Infinity
+      let bestEdge: Point | null = null, bestEdgeDist = Infinity, bestEdgeTile = Infinity
+      for (let t = 0; t < width * height; t++) {
+        if (open(t) && hasMatchingNeighbour(width, height, t, n => o.explored(n) && water.has(o.terrain(n) ?? ''))) {
+          const p = point(t), d = distance(p, ferry)
+          if (d < bestShoreDist || (d === bestShoreDist && t < bestShoreTile)) { bestShoreDist = d; bestShoreTile = t; bestShore = p }
+        }
+        else if (!bestShore && o.explored(t) && water.has(o.terrain(t) ?? '') && hasMatchingNeighbour(width, height, t, n => !o.explored(n))) {
+          const p = point(t)
+          if (distance(p, ferry) > 1) {
+            const d = distance(p, ahead)
+            if (d < bestEdgeDist || (d === bestEdgeDist && t < bestEdgeTile)) { bestEdgeDist = d; bestEdgeTile = t; bestEdge = p }
+          }
+        }
+      }
+      const target = bestShore ?? bestEdge
       if (target) orders.push({ type: 'move-ship', ship: ferry.id, ...target })
       continue
     }
@@ -596,9 +718,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     if (!atHome) {
       const yard = view.buildings.find(b => b.owner === o.player && b.type === 'shipyard') ?? keep
       let berth: Point | null = null
-      for (let t = 0; t < o.width * o.height; t++) {
+      for (let t = 0; t < width * height; t++) {
         // Water that touches the player's own shore, so a party can board from it.
-        if (!o.explored(t) || !water.has(o.terrain(t) ?? '') || !neighbours(o, t).some(n => view.owner[n] === o.player && island.has(n))) continue
+        if (!o.explored(t) || !water.has(o.terrain(t) ?? '') || !hasMatchingNeighbour(width, height, t, n => view.owner[n] === o.player && island.has(n))) continue
         const p = point(t)
         if (!berth || distance(p, yard) < distance(berth, yard)) berth = p
       }
@@ -639,7 +761,9 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
     if (peaceful) continue
     // It sails only when the home island has nothing left to find: no edge of unknown land, no enemy stronghold.
     if (view.buildings.some(b => b.owner !== o.player && rules.get(b.type)?.garrison && home.has(at(b)))) continue
-    if ([...home].some(t => neighbours(o, t).some(n => !o.explored(n)))) continue
+    let hasUnknownEdge = false
+    for (const t of home) if (hasMatchingNeighbour(width, height, t, n => !o.explored(n))) { hasUnknownEdge = true; break }
+    if (hasUnknownEdge) continue
     const idle = troops.filter(s => s.action !== 'walking' && home.has(at(s))).sort((a, b) => a.id - b.id)
     const beside = idle.filter(s => distance(s, ferry) <= 6)
     if (beside.length >= party) { orders.push({ type: 'embark-ship', ship: ferry.id, settlers: beside.slice(0, cap).map(s => s.id) }); continue }

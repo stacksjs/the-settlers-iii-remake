@@ -72,6 +72,8 @@ const DEFAULT_SETTINGS: AudioSettings = {
   cooldownTicks: 6,
 }
 
+const CHANNELS: readonly AudioChannel[] = ['music', 'sfx', 'ambience', 'voice']
+
 const FACTION_THEMES: Record<Race, string> = {
   roman: 'audio/music/roman-theme',
   egyptian: 'audio/music/egyptian-theme',
@@ -186,7 +188,13 @@ export class AudioScheduler {
   }
 
   private prune(channel: AudioChannel): void {
-    this.activeByChannel[channel] = this.activeByChannel[channel].filter(h => !h.stopped)
+    const list = this.activeByChannel[channel]
+    let w = 0
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i]!
+      if (!h.stopped) list[w++] = h
+    }
+    list.length = w
   }
 
   setLocale(locale: AudioSettings['locale']): void {
@@ -213,9 +221,9 @@ export class AudioScheduler {
   setMuted(muted: boolean): void {
     this.settings.muted = muted
     if (muted) {
-      for (const ch of Object.keys(this.activeByChannel) as AudioChannel[]) {
+      for (const ch of CHANNELS) {
         for (const h of this.activeByChannel[ch]) h.stop()
-        this.activeByChannel[ch] = []
+        this.activeByChannel[ch].length = 0
       }
     }
   }
@@ -262,7 +270,12 @@ export class AudioScheduler {
       }
     }
     this.history = events.slice()
-    this.ingestEvents(events.slice(start).filter(event => event.player === player))
+    for (let i = start; i < events.length; i++) {
+      const ev = events[i]!
+      if (ev.player !== player) continue
+      const base = cueForEvent(ev, this.settings.locale)
+      if (base) this.trigger(base)
+    }
   }
 
   /** A strike resets the attacking soldier's cooldown. Use only our own
@@ -317,7 +330,7 @@ export class AudioScheduler {
     // Cooldown throttling for repeated non-looping SFX.
     if (base.channel === 'sfx') {
       const prev = this.lastPlayedTick.get(base.id)
-      if (prev !== undefined && base.tick - prev < this.settings.cooldownTicks) return null
+      if (prev !== undefined && base.tick >= prev && base.tick - prev < this.settings.cooldownTicks) return null
     }
 
     this.prune(base.channel)
@@ -352,7 +365,7 @@ export class AudioScheduler {
     if (this.disposed || this.suspended) return
     this.suspended = true
     this.backend.suspend?.()
-    for (const ch of Object.keys(this.activeByChannel) as AudioChannel[]) {
+    for (const ch of CHANNELS) {
       this.prune(ch)
       for (const h of this.activeByChannel[ch]) h.suspend()
     }
@@ -362,7 +375,7 @@ export class AudioScheduler {
     if (this.disposed || !this.suspended) return
     this.suspended = false
     this.backend.resume?.()
-    for (const ch of Object.keys(this.activeByChannel) as AudioChannel[]) {
+    for (const ch of CHANNELS) {
       this.prune(ch)
       for (const h of this.activeByChannel[ch]) h.resume()
     }
@@ -370,9 +383,9 @@ export class AudioScheduler {
 
   dispose(): void {
     if (this.disposed) return
-    for (const ch of Object.keys(this.activeByChannel) as AudioChannel[]) {
+    for (const ch of CHANNELS) {
       for (const h of this.activeByChannel[ch]) h.stop()
-      this.activeByChannel[ch] = []
+      this.activeByChannel[ch].length = 0
     }
     this.backend.dispose?.()
     this.disposed = true
