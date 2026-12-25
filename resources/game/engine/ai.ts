@@ -52,9 +52,22 @@ export interface Observation {
   reachable: (soldier: number) => ReadonlySet<number>
 }
 
+const DIR_DX = [0, 1, 1, 0, -1, -1] as const
+const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
+
+function hasMatchingNeighbour(width: number, height: number, tile: number, test: (n: number) => boolean): boolean {
+  const x = tile % width, y = (tile - x) / width
+  for (let d = 0; d < 6; d++) {
+    const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+    if (nx >= 0 && ny >= 0 && nx < width && ny < height && test(ny * width + nx)) return true
+  }
+  return false
+}
+
 export function observe(session: Session, player: number): Observation {
   const view = session.view(player), { map } = session.state, rules = session.rules
-  const explored = (t: number): boolean => view.explored[t] === 1
+  const viewExplored = view.explored, terrains = rules.terrain, objects = rules.objects
+  const explored = (t: number): boolean => viewExplored[t] === 1
   const viewer = session.state.players[player - 1]!
   const reserve = rules.carrierReserve && carrierReserve(session.context, player)
   let surface: RoutingSurface | null | undefined
@@ -65,10 +78,14 @@ export function observe(session: Session, player: number): Observation {
   return {
     ...(reserve ? { spareCarriers: reserve.remaining - reserve.minimum, releaseRatio: reserve.releaseRatio } : {}),
     clinic: observeClinic(session, player),
-    view, player, civilization: viewer.civilization, width: map.width, height: map.height, explored, settings: structuredClone(session.state.players[player - 1]!.settings), rules,
-    terrain: t => (explored(t) ? rules.terrain[perceivedTerrain(map, viewer, t)]!.id : null),
-    elevation: t => (explored(t) ? perceivedHeight(map, viewer, t) : null),
-    object: t => (explored(t) && perceivedObject(map, viewer, t) ? rules.objects[perceivedObject(map, viewer, t) - 1]!.id : null),
+    view, player, civilization: viewer.civilization, width: map.width, height: map.height, explored, settings: structuredClone(viewer.settings), rules,
+    terrain: t => (viewExplored[t] === 1 ? terrains[perceivedTerrain(map, viewer, t)]!.id : null),
+    elevation: t => (viewExplored[t] === 1 ? perceivedHeight(map, viewer, t) : null),
+    object: t => {
+      if (viewExplored[t] !== 1) return null
+      const obj = perceivedObject(map, viewer, t)
+      return obj ? objects[obj - 1]!.id : null
+    },
     placement: (type, x, y) => session.placement(player, type, x, y),
     harvestable: (type, x, y) => harvestableSite(session.context, player, type, x, y, explored, knownSurface()),
     workingLand: id => {
@@ -117,12 +134,44 @@ const holdings = (o: Observation): Point[] => o.view.buildings.filter(b => b.own
 function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean } = {}): Point[] {
   const center = options.near ?? home(o)[0]
   if (!center) return []
-  const found: Point[] = []
-  for (let t = 0; t < o.width * o.height; t++) {
-    if (o.explored(t) && (o.view.owner[t] === o.player || (options.neutral && o.view.owner[t] === 0)) && test(t)) found.push({ x: t % o.width, y: Math.floor(t / o.width) })
+  const { width, height } = o, size = width * height, ownerLayer = o.view.owner, exploredLayer = o.view.explored
+  const player = o.player, neutral = !!options.neutral, preferOwned = !!options.preferOwned
+  const cx = center.x, cy = center.y
+  if (limit === 1) {
+    let bestTile = -1, bestOwned = 2, bestDist = 0x7FFFFFFF
+    for (let t = 0; t < size; t++) {
+      if (exploredLayer[t] !== 1) continue
+      const ownVal = ownerLayer[t]!
+      if (ownVal !== player && (!neutral || ownVal !== 0)) continue
+      if (!test(t)) continue
+      const ownedRank = preferOwned ? (ownVal !== player ? 1 : 0) : 0
+      if (ownedRank > bestOwned) continue
+      const x = t % width, y = (t - x) / width
+      const dx = cx - x, dy = cy - y
+      const d = (dx >= 0) === (dy >= 0)
+        ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
+        : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+      if (ownedRank < bestOwned || d < bestDist) {
+        bestOwned = ownedRank; bestDist = d; bestTile = t
+      }
+    }
+    return bestTile >= 0 ? [{ x: bestTile % width, y: Math.floor(bestTile / width) }] : []
   }
-  const ownership = (p: Point): number => Number(o.view.owner[indexOf(o, p.x, p.y)] !== o.player)
-  return found.sort((a, b) => (options.preferOwned ? ownership(a) - ownership(b) : 0) || distance(a, center) - distance(b, center) || a.y - b.y || a.x - b.x).slice(0, limit)
+  const found: Point[] = []
+  for (let t = 0; t < size; t++) {
+    if (exploredLayer[t] !== 1) continue
+    const ownVal = ownerLayer[t]!
+    if ((ownVal === player || (neutral && ownVal === 0)) && test(t)) found.push({ x: t % width, y: (t - (t % width)) / width })
+  }
+  if (found.length <= 1) return found
+  return found.sort((a, b) => {
+    if (preferOwned) {
+      const oa = ownerLayer[a.y * width + a.x] !== player ? 1 : 0
+      const ob = ownerLayer[b.y * width + b.x] !== player ? 1 : 0
+      if (oa !== ob) return oa - ob
+    }
+    return distance(a, center) - distance(b, center) || a.y - b.y || a.x - b.x
+  }).slice(0, limit)
 }
 const signs = (o: Observation, good: string): Point[] => o.view.signs.filter(s => s.good === good && s.amount > 0 && o.view.owner[s.tile] === o.player).map(s => ({ x: s.tile % o.width, y: Math.floor(s.tile / o.width) }))
 
@@ -141,9 +190,12 @@ const BAKING: Want[] = [
 // itself requires an owned tile to stand on, even for a neutral source.
 function waterSource(o: Observation, group: 'sea' | 'river', gathering = false): (tile: number) => boolean {
   const matches = terrainPredicate(o, group), joined = mainland(o)
-  return tile => matches(tile) && [0, o.player].includes(o.view.owner[tile]!)
-    && neighbours(o, tile).some(next => joined.has(next)
-      && (o.view.owner[next] === o.player || (!gathering && o.view.owner[next] === 0)))
+  const { width, height } = o, ownerLayer = o.view.owner, player = o.player
+  return tile => {
+    const ownVal = ownerLayer[tile]!
+    if ((ownVal !== 0 && ownVal !== player) || !matches(tile)) return false
+    return hasMatchingNeighbour(width, height, tile, next => joined.has(next) && (ownerLayer[next] === player || (!gathering && ownerLayer[next] === 0)))
+  }
 }
 
 /** A fishing hut is the shortest route to a meal. Inland miners can eat bread
@@ -600,7 +652,14 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
     // building or beyond impassable ground. March to a known reachable edge
     // so exploration never depends on the hidden destination being usable.
     const frontier: (Point & { tile: number })[] = []
-    for (let tile = 0; tile < o.width * o.height; tile++) if (o.explored(tile) && neighbours(o, tile).some(next => !o.explored(next))) frontier.push({ tile, x: tile % o.width, y: Math.floor(tile / o.width) })
+    const exploredLayer = o.view.explored, w = o.width, h = o.height, totalTiles = w * h
+    for (let tile = 0; tile < totalTiles; tile++) {
+      if (exploredLayer[tile] !== 1) continue
+      if (hasMatchingNeighbour(w, h, tile, next => exploredLayer[next] !== 1)) {
+        const x = tile % w
+        frontier.push({ tile, x, y: (tile - x) / w })
+      }
+    }
     const checked: ReadonlySet<number>[] = []
     for (const candidate of available) {
       if (!frontier.length || checked.some(region => region.has(at(candidate)))) continue
@@ -862,11 +921,24 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       const surveyCrew = (o.spareCarriers === undefined ? geologists.length === 0 : !idle) && orders.some(command => command.type === 'specialists' && command.profession === 'geologist') ? 1 : 0
       const canEquip = pioneers.length === 0 && (tool === null || (typeof tool === 'string' && offered(o, tool) > 0))
         && canTrain > surveyCrew
-      const frontier = (readyPioneer || canEquip) && !diagnosis.some(d => d.recovery?.type === 'dismiss') ? resourceFrontier(o, restoreStone ? [stoneWant] : [...food, ...policy]) : null
+      const nearCache = new Map<Want, Point[]>()
+      const siteCache = new Map<Want, Point | null>()
+      const anchorsOf = (want: Want): Point[] => {
+        let cached = nearCache.get(want)
+        if (!cached) { cached = want.near(o); nearCache.set(want, cached) }
+        return cached
+      }
+      const siteFor = (want: Want): Point | null => {
+        if (siteCache.has(want)) return siteCache.get(want)!
+        const found = placeNear(o, want.building, anchorsOf(want))
+        siteCache.set(want, found)
+        return found
+      }
+      const frontier = (readyPioneer || canEquip) && !diagnosis.some(d => d.recovery?.type === 'dismiss') ? resourceFrontier(o, restoreStone ? [stoneWant] : [...food, ...policy], siteFor) : null
       if (frontier) orders.push({ type: 'specialists', profession: 'pioneer', ...frontier, count: 1 })
       if (diagnosis.some(d => d.material === 'stone' && d.recovery) || sites >= maxSites || !capacity.build || capacity.awaitingSmith || diagnosis.some(d => (d.kind === 'materials' || d.kind === 'population') && !d.recoverable)) return orders
       if (restoreStone) {
-        const at = placeNear(o, 'stonecutter', stoneWant.near(o))
+        const at = siteFor(stoneWant)
         if (at && free(o, 'stone') >= (stoneRule.cost.stone ?? 0)) orders.push({ type: 'build', building: 'stonecutter', ...at })
         return orders
       }
@@ -884,12 +956,12 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       ]
       for (const want of ordered) {
         if (have(want.building) >= want.count || (want.when && !want.when(o, have))) continue
-        const anchors = want.near(o)
-        const site = placeNear(o, want.building, anchors)
+        const site = siteFor(want)
         if (site) {
           if (!canFund(want.building)) continue
           orders.push({ type: 'build', building: want.building, ...site }); break
         }
+        const anchors = anchorsOf(want)
         // Recovery: a needed resource lies outside the border, so push the border toward it with a tower.
         const need = NEEDS[want.building]
         // Unknown resources are sought by towers in a fixed rotation of directions, which also widens sight.
@@ -947,30 +1019,48 @@ const NEEDS: Record<string, (o: Observation) => (t: number) => boolean> = {
 }
 
 /** A known resource without room for its workplace is expanded toward through ordinary pioneer orders. */
-function resourceFrontier(o: Observation, policy: Want[]): Point | null {
+function resourceFrontier(o: Observation, policy: Want[], siteFor: (want: Want) => Point | null = want => placeNear(o, want.building, want.near(o))): Point | null {
   const center = home(o)[0]
   if (!center) return null
+  let candidates: Point[] | null = null
+  const getCandidates = (): Point[] => {
+    if (candidates) return candidates
+    const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
+    const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
+    const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
+    const joined = mainland(o), { width, height } = o, size = width * height, ownerLayer = o.view.owner, exploredLayer = o.view.explored, player = o.player
+    candidates = []
+    for (let tile = 0; tile < size; tile++) {
+      if (ownerLayer[tile] !== 0 || exploredLayer[tile] !== 1 || occupied.has(tile) || !joined.has(tile)) continue
+      if (!walkable.has(o.terrain(tile) ?? '') || blocked.has(o.object(tile) ?? '')) continue
+      if (hasMatchingNeighbour(width, height, tile, next => ownerLayer[next] === player)) {
+        const x = tile % width
+        candidates.push({ x, y: (tile - x) / width })
+      }
+    }
+    return candidates
+  }
   for (const want of policy) {
     if (own(o, want.building) >= want.count || (want.when && !want.when(o, type => own(o, type)))) continue
     const workflow = o.rules.buildings.find(rule => rule.id === want.building)?.workflow
     const mineral = workflow?.kind === 'extract' && workflow.food ? workflow.resource : null
     const visible = NEEDS[want.building]
-    if ((!mineral && !visible) || placeNear(o, want.building, want.near(o))) continue
+    if ((!mineral && !visible) || siteFor(want)) continue
     const known = mineral ? o.view.signs.filter(sign => sign.good === mineral && sign.amount > 0 && [0, o.player].includes(o.view.owner[sign.tile]!))
       .map(sign => ({ x: sign.tile % o.width, y: Math.floor(sign.tile / o.width) }))
       .sort((a, b) => distance(a, center) - distance(b, center) || a.y - b.y || a.x - b.x)
       : find(o, visible!(o), o.width * o.height, { neutral: true })
     for (const target of known) {
-      const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
-      const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
-      const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
-      const candidates: Point[] = []
-      for (let tile = 0; tile < o.width * o.height; tile++) {
-        if (o.view.owner[tile] !== 0 || !o.explored(tile) || !walkable.has(o.terrain(tile) ?? '') || blocked.has(o.object(tile) ?? '') || occupied.has(tile) || !mainland(o).has(tile)) continue
-        if (neighbours(o, tile).some(next => o.view.owner[next] === o.player)) candidates.push({ x: tile % o.width, y: Math.floor(tile / o.width) })
+      const list = getCandidates()
+      if (!list.length) continue
+      let best = list[0]!, bestDist = distance(best, target)
+      for (let i = 1; i < list.length; i++) {
+        const c = list[i]!, d = distance(c, target)
+        if (d < bestDist || (d === bestDist && (c.y < best.y || (c.y === best.y && c.x < best.x)))) {
+          best = c; bestDist = d
+        }
       }
-      const frontier = candidates.sort((a, b) => distance(a, target) - distance(b, target) || a.y - b.y || a.x - b.x)[0]
-      if (frontier) return frontier
+      return best
     }
   }
   return null
@@ -1006,17 +1096,29 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
   const keep = homeKeep(o)
   const joined = new Set<number>(), open: number[] = []
-  if (keep) { joined.add(indexOf(o, keep.x, keep.y)); open.push(indexOf(o, keep.x, keep.y)) }
-  while (open.length) for (const next of neighbours(o, open.pop()!)) if (!joined.has(next) && o.explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
+  const { width, height } = o, exploredLayer = o.view.explored
+  if (keep) { const start = keep.y * width + keep.x; joined.add(start); open.push(start) }
+  while (open.length) {
+    const cur = open.pop()!
+    const x = cur % width, y = (cur - x) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (!joined.has(next) && exploredLayer[next] === 1 && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
+    }
+  }
   mainlands.set(o.view, joined)
   return joined
 }
 
 function placeNear(o: Observation, type: string, anchors: Point[]): Point | null {
+  if (!anchors.length) return null
   const joined = mainland(o)
+  const { width, height } = o, exploredLayer = o.view.explored, ownerLayer = o.view.owner, player = o.player
   // Nearby resource anchors share most candidate tiles. Keep their first
   // occurrence so the same pure placement check runs once per search.
-  const checked = new Set<number>()
+  const checked = new Uint8Array(width * height)
   // Harvesting and extracting buildings must have their resource within their working radius.
   const building = o.rules.buildings.find(b => b.id === type)
   const workflow = building?.workflow
@@ -1026,45 +1128,71 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const radius = workflow && 'radius' in workflow ? workflow.radius : 0
   const workingReach = workflow?.kind === 'extract' && !workflow.food ? radius * 3 : radius
   const shiftedResources = need && workflow?.kind === 'extract'
-    ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), o.width * o.height, { neutral: true }) : null
+    ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), width * height, { neutral: true }) : null
   if (shiftedResources && !shiftedResources.length) return null
   const serves = (x: number, y: number): boolean => (!need || !radius || (shiftedResources ? shiftedResources.some(p => distance(p, { x, y }) <= workingReach) : area(o, { x, y }, radius).some(need)))
     && (!forecast || forecast({ x, y }))
     && (workflow?.kind !== 'harvest' || o.harvestable(type, x, y))
-  for (const anchor of anchors) {
-    for (let r = 0; r <= 14; r++) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
-          const x = anchor.x + dx, y = anchor.y + dy
-          if (x < 0 || y < 0 || x >= o.width || y >= o.height) continue
-          const tile = indexOf(o, x, y)
-          if (!o.explored(tile) || checked.has(tile)) continue
-          checked.add(tile)
-          if (!joined.has(tile)) continue
-          // Ground requirements are a necessary public precondition. Mines
-          // need not ask the full footprint validator about every grass tile.
-          if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
-          if (!o.placement(type, x, y) && serves(x, y)) return { x, y }
+  const tryTile = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return false
+    const tile = y * width + x
+    if (checked[tile] || exploredLayer[tile] !== 1) return false
+    checked[tile] = 1
+    if (ownerLayer[tile] !== player || !joined.has(tile)) return false
+    // Ground requirements are a necessary public precondition. Mines
+    // need not ask the full footprint validator about every grass tile.
+    if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) return false
+    return !o.placement(type, x, y) && serves(x, y)
+  }
+  for (let a = 0; a < anchors.length; a++) {
+    const anchor = anchors[a]!, ax = anchor.x, ay = anchor.y
+    if (tryTile(ax, ay)) return { x: ax, y: ay }
+    for (let r = 1; r <= 14; r++) {
+      // Visit the exact square perimeter in row-major order (dy ascending, dx ascending).
+      const topY = ay - r
+      if (topY >= 0 && topY < height) {
+        const x0 = Math.max(0, ax - r), x1 = Math.min(width - 1, ax + r)
+        for (let x = x0; x <= x1; x++) if (tryTile(x, topY)) return { x, y: topY }
+      }
+      const midY0 = Math.max(0, ay - r + 1), midY1 = Math.min(height - 1, ay + r - 1)
+      const leftX = ax - r, rightX = ax + r
+      const hasLeft = leftX >= 0 && leftX < width, hasRight = rightX >= 0 && rightX < width
+      if (hasLeft || hasRight) {
+        for (let y = midY0; y <= midY1; y++) {
+          if (hasLeft && tryTile(leftX, y)) return { x: leftX, y }
+          if (hasRight && tryTile(rightX, y)) return { x: rightX, y }
         }
+      }
+      const botY = ay + r
+      if (botY >= 0 && botY < height) {
+        const x0 = Math.max(0, ax - r), x1 = Math.min(width - 1, ax + r)
+        for (let x = x0; x <= x1; x++) if (tryTile(x, botY)) return { x, y: botY }
       }
     }
   }
-  if (!anchors.length) return null
   // Once the nearby city fills, known owned ground can still have room.
   // Enumerate it once instead of extending the nested ring loops across the
   // whole map. Nearby choices above keep their established preference.
   const distant: (Point & { rank: number })[] = []
-  for (let tile = 0; tile < o.width * o.height; tile++) {
-    if (checked.has(tile) || !o.explored(tile) || o.view.owner[tile] !== o.player || !joined.has(tile)) continue
+  const size = width * height
+  for (let tile = 0; tile < size; tile++) {
+    if (checked[tile] || exploredLayer[tile] !== 1 || ownerLayer[tile] !== player || !joined.has(tile)) continue
     if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
-    const x = tile % o.width, y = Math.floor(tile / o.width)
+    const x = tile % width, y = (tile - x) / width
     let rank = Infinity
-    for (const anchor of anchors) rank = Math.min(rank, Math.max(Math.abs(x - anchor.x), Math.abs(y - anchor.y)))
+    for (let a = 0; a < anchors.length; a++) {
+      const anc = anchors[a]!
+      const dx = x - anc.x, dy = y - anc.y
+      const cheb = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy)
+      if (cheb < rank) rank = cheb
+    }
     distant.push({ x, y, rank })
   }
   distant.sort((a, b) => a.rank - b.rank || a.y - b.y || a.x - b.x)
-  for (const { x, y } of distant) if (!o.placement(type, x, y) && serves(x, y)) return { x, y }
+  for (let i = 0; i < distant.length; i++) {
+    const { x, y } = distant[i]!
+    if (!o.placement(type, x, y) && serves(x, y)) return { x, y }
+  }
   return null
 }
 

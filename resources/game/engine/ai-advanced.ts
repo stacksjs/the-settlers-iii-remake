@@ -117,6 +117,18 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
   return orders
 }
 
+const DIR_DX = [0, 1, 1, 0, -1, -1] as const
+const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
+
+function hasMatchingNeighbour(width: number, height: number, tile: number, test: (n: number) => boolean): boolean {
+  const x = tile % width, y = (tile - x) / width
+  for (let d = 0; d < 6; d++) {
+    const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+    if (nx >= 0 && ny >= 0 && nx < width && ny < height && test(ny * width + nx)) return true
+  }
+  return false
+}
+
 /** Finds a legal coastal placement for shipyard or harbor near explored water inside owned land. */
 /**
  * Where a resting pioneer of the player's should claim next to bring its land to the sea: the unowned tile beside
@@ -127,20 +139,34 @@ function coastFrontier(o: Observation): Point | null {
   const pioneer = o.view.settlers.find(s => s.owner === o.player && s.profession === 'pioneer' && !s.inside && !s.cargo && s.action !== 'walking' && (!s.busy || s.diagnostic === 'duty complete'))
   if (!keep || !pioneer) return null
   const sea = seaTiles(o)
+  const { width, height } = o, exploredLayer = o.view.explored, ownerLayer = o.view.owner, player = o.player
   const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id)), blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
-  const point = (t: number): Point => ({ x: t % o.width, y: Math.floor(t / o.width) })
-  const land = (t: number): boolean => o.explored(t) && walkable.has(o.terrain(t) ?? '')
+  const point = (t: number): Point => ({ x: t % width, y: (t - (t % width)) / width })
+  const land = (t: number): boolean => exploredLayer[t] === 1 && walkable.has(o.terrain(t) ?? '')
   // The home island, and the shore tiles on it.
-  const island = new Set<number>([indexOf(o, keep.x, keep.y)]), open = [...island], shore: Point[] = []
-  while (open.length) for (const n of neighbours(o, open.pop()!)) if (!island.has(n) && land(n)) { island.add(n); open.push(n) }
-  for (const t of island) if (neighbours(o, t).some(n => sea.has(n))) shore.push(point(t))
+  const start = keep.y * width + keep.x
+  const island = new Set<number>([start]), open = [start], shore: Point[] = []
+  while (open.length) {
+    const cur = open.pop()!
+    const x = cur % width, y = (cur - x) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const n = ny * width + nx
+      if (!island.has(n) && land(n)) { island.add(n); open.push(n) }
+    }
+  }
+  for (const t of island) if (hasMatchingNeighbour(width, height, t, n => sea.has(n))) shore.push(point(t))
   if (!shore.length) return null
   let best: Point | null = null, least = Infinity
   for (const t of island) {
-    if (o.view.owner[t] !== 0 || blocked.has(o.object(t) ?? '') || !neighbours(o, t).some(n => o.view.owner[n] === o.player)) continue
+    if (ownerLayer[t] !== 0 || blocked.has(o.object(t) ?? '') || !hasMatchingNeighbour(width, height, t, n => ownerLayer[n] === player)) continue
     const p = point(t)
     let d = Infinity
-    for (const s of shore) d = Math.min(d, distance(p, s))
+    for (let i = 0; i < shore.length; i++) {
+      const dist = distance(p, shore[i]!)
+      if (dist < d) d = dist
+    }
     if (d < least) { least = d; best = p }
   }
   return best
@@ -152,14 +178,26 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   const known = seas.get(o.view)
   if (known) return known
   const waterIds = new Set(o.rules.terrain.filter(t => t.water).map(t => t.id)), least = o.rules.coastalWater ?? 1
-  const wet = (t: number): boolean => o.explored(t) && waterIds.has(o.terrain(t) ?? '')
-  const sea = new Set<number>(), seen = new Set<number>()
-  for (let t = 0; t < o.width * o.height; t++) {
-    if (seen.has(t) || !wet(t)) continue
-    const body = [t], open = [t]
-    seen.add(t)
-    while (open.length) for (const n of neighbours(o, open.pop()!)) if (!seen.has(n) && wet(n)) { seen.add(n); body.push(n); open.push(n) }
-    if (body.length >= least) for (const b of body) sea.add(b)
+  const { width, height } = o, size = width * height, exploredLayer = o.view.explored
+  const wet = (t: number): boolean => exploredLayer[t] === 1 && waterIds.has(o.terrain(t) ?? '')
+  const sea = new Set<number>(), seen = new Uint8Array(size)
+  const open: number[] = [], body: number[] = []
+  for (let t = 0; t < size; t++) {
+    if (seen[t] || !wet(t)) continue
+    seen[t] = 1
+    body.length = 0; open.length = 0
+    body.push(t); open.push(t)
+    while (open.length) {
+      const cur = open.pop()!
+      const x = cur % width, y = (cur - x) / width
+      for (let d = 0; d < 6; d++) {
+        const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const n = ny * width + nx
+        if (!seen[n] && wet(n)) { seen[n] = 1; body.push(n); open.push(n) }
+      }
+    }
+    if (body.length >= least) for (let i = 0; i < body.length; i++) sea.add(body[i]!)
   }
   seas.set(o.view, sea)
   return sea
@@ -168,9 +206,14 @@ function seaTiles(o: Observation): ReadonlySet<number> {
 /** With `accept`, only such tiles are sites, and the whole known coast is searched, not just the nearest stretch. */
 function findCoastalSite(o: Observation, building: string, accept?: (tile: number) => boolean): Point | null {
   const sea = seaTiles(o)
+  if (!sea.size) return null
+  const { width, height } = o, ownerLayer = o.view.owner, player = o.player
   const waterTiles: Point[] = []
-  for (let t = 0; t < o.width * o.height; t++) {
-    if (sea.has(t) && neighbours(o, t).some(n => !sea.has(n))) waterTiles.push({ x: t % o.width, y: Math.floor(t / o.width) })
+  for (const t of sea) {
+    if (hasMatchingNeighbour(width, height, t, n => !sea.has(n))) {
+      const x = t % width
+      waterTiles.push({ x, y: (t - x) / width })
+    }
   }
   if (!waterTiles.length) return null
   const home = homeKeep(o)
@@ -178,19 +221,36 @@ function findCoastalSite(o: Observation, building: string, accept?: (tile: numbe
   // A tower can own both banks before the first ferry exists. The workers
   // who need to build that ferry must be able to reach its shipyard on foot.
   const shore = building === 'shipyard' && o.rules.deliveryRouting ? mainland(o) : null
-  const checked = new Set<number>()
-  for (const w of accept ? waterTiles : waterTiles.slice(0, 60)) {
+  const checked = new Uint8Array(width * height)
+  const tryTile = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return false
+    const tile = y * width + x
+    if (checked[tile] || ownerLayer[tile] !== player || (shore && !shore.has(tile)) || (accept && !accept(tile))) return false
+    checked[tile] = 1
+    return !o.placement(building, x, y)
+  }
+  const limit = accept ? waterTiles.length : Math.min(waterTiles.length, 60)
+  for (let i = 0; i < limit; i++) {
+    const w = waterTiles[i]!, wx = w.x, wy = w.y
     for (let r = 2; r <= 9; r++) {
-      for (let dy = -r; dy <= r; dy++) {
-        for (let dx = -r; dx <= r; dx++) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
-          const x = w.x + dx, y = w.y + dy
-          if (x < 0 || y < 0 || x >= o.width || y >= o.height) continue
-          const tile = indexOf(o, x, y)
-          if (checked.has(tile) || o.view.owner[tile] !== o.player || (shore && !shore.has(tile)) || (accept && !accept(tile))) continue
-          checked.add(tile)
-          if (!o.placement(building, x, y)) return { x, y }
+      const topY = wy - r
+      if (topY >= 0 && topY < height) {
+        const x0 = Math.max(0, wx - r), x1 = Math.min(width - 1, wx + r)
+        for (let x = x0; x <= x1; x++) if (tryTile(x, topY)) return { x, y: topY }
+      }
+      const midY0 = Math.max(0, wy - r + 1), midY1 = Math.min(height - 1, wy + r - 1)
+      const leftX = wx - r, rightX = wx + r
+      const hasLeft = leftX >= 0 && leftX < width, hasRight = rightX >= 0 && rightX < width
+      if (hasLeft || hasRight) {
+        for (let y = midY0; y <= midY1; y++) {
+          if (hasLeft && tryTile(leftX, y)) return { x: leftX, y }
+          if (hasRight && tryTile(rightX, y)) return { x: rightX, y }
         }
+      }
+      const botY = wy + r
+      if (botY >= 0 && botY < height) {
+        const x0 = Math.max(0, wx - r), x1 = Math.min(width - 1, wx + r)
+        for (let x = x0; x <= x1; x++) if (tryTile(x, botY)) return { x, y: botY }
       }
     }
   }
