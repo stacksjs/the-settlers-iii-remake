@@ -103,3 +103,26 @@ test('each shared view follows its player through pauses, turns and network rest
   try { expect(() => legacy.watch(viewer, 1)).toThrow('disabled') }
   finally { legacy.close() }
 })
+
+test('decodeTerrain reuses buffers and reports whether terrain or visibility changed', () => {
+  const mapA = { width: 4, height: 4, strips: [[2, (1 << 16) | (5 << 8) | 1, (0 << 16) | (4 << 8) | 2]], items: [] }
+  const first = decodeTerrain(mapA)
+  expect(first.changed).toBe(true)
+  const same = decodeTerrain(mapA, first)
+  expect(same).toBe(first)
+  expect(same.changed).toBe(false)
+  expect(same.visible[2]).toBe(1)
+  expect(same.visible[3]).toBe(0)
+  expect(same.elevation[2]).toBe(5)
+  expect(same.terrain[3]).toBe(2)
+
+  // Shrinking or shifting a strip clears previous tiles and marks changed.
+  const mapB = { width: 4, height: 4, strips: [[3, (1 << 16) | (4 << 8) | 2]], items: [] }
+  const updated = decodeTerrain(mapB, first)
+  expect(updated).toBe(first)
+  expect(updated.changed).toBe(true)
+  expect(updated.explored[2]).toBe(0)
+  expect(updated.visible[2]).toBe(0)
+  expect(updated.explored[3]).toBe(1)
+  expect(updated.visible[3]).toBe(1)
+})
