@@ -192,11 +192,19 @@ export function entities(state: State) {
   }
 }
 
+/** The checksum recomputed from scratch, along with the clean chunk digest. */
+export function fullChecksumWithDigest(state: State): { checksum: string, digest: ChunkDigest } {
+  const digest = createDigest(state.map.width, state.map.height)
+  for (let c = 0; c < digest.hashes.length; c++) {
+    digest.hashes[c] = chunkHash(state, state.players, c, digest.columns)
+    digest.dirty[c] = 0
+  }
+  return { checksum: combine(state, digest.hashes), digest }
+}
+
 /** The checksum recomputed from scratch. */
 export function fullChecksum(state: State): string {
-  const digest = createDigest(state.map.width, state.map.height)
-  for (let c = 0; c < digest.hashes.length; c++) digest.hashes[c] = chunkHash(state, state.players, c, digest.columns)
-  return combine(state, digest.hashes)
+  return fullChecksumWithDigest(state).checksum
 }
 
 /** The same checksum, rehashing only chunks marked since the last call. */

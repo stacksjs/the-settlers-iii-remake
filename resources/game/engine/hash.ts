@@ -7,43 +7,121 @@ const K = Uint32Array.from([
   0x19A4C116, 0x1E376C08, 0x2748774C, 0x34B0BCB5, 0x391C0CB3, 0x4ED8AA4A, 0x5B9CCA4F, 0x682E6FF3, 0x748F82EE, 0x78A5636F, 0x84C87814, 0x8CC70208, 0x90BEFFFA, 0xA4506CEB, 0xBEF9A3F7, 0xC67178F2,
 ])
 
+const ENCODER = new TextEncoder()
+const W = new Uint32Array(64)
+const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+
+function hex32(n: number): string {
+  return HEX[(n >>> 24) & 255]! + HEX[(n >>> 16) & 255]! + HEX[(n >>> 8) & 255]! + HEX[n & 255]!
+}
+
 export function sha256(input: Uint8Array | string): string {
-  const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input
-  const length = ((bytes.length + 9 + 63) >> 6) << 6
+  const bytes = typeof input === 'string' ? ENCODER.encode(input) : input
+  const byteLen = bytes.length
+  const length = ((byteLen + 9 + 63) >> 6) << 6
   const data = new Uint8Array(length)
-  data.set(bytes); data[bytes.length] = 0x80
-  const view = new DataView(data.buffer)
-  view.setUint32(length - 8, Math.floor(bytes.length / 0x20000000)); view.setUint32(length - 4, (bytes.length << 3) >>> 0)
-  const h = Uint32Array.from([0x6A09E667, 0xBB67AE85, 0x3C6EF372, 0xA54FF53A, 0x510E527F, 0x9B05688C, 0x1F83D9AB, 0x5BE0CD19])
-  const w = new Uint32Array(64)
-  const rotate = (x: number, n: number): number => (x >>> n) | (x << (32 - n))
+  data.set(bytes)
+  data[byteLen] = 0x80
+  const bitHi = Math.floor(byteLen / 0x20000000)
+  const bitLo = (byteLen << 3) >>> 0
+  data[length - 8] = (bitHi >>> 24) & 255
+  data[length - 7] = (bitHi >>> 16) & 255
+  data[length - 6] = (bitHi >>> 8) & 255
+  data[length - 5] = bitHi & 255
+  data[length - 4] = (bitLo >>> 24) & 255
+  data[length - 3] = (bitLo >>> 16) & 255
+  data[length - 2] = (bitLo >>> 8) & 255
+  data[length - 1] = bitLo & 255
+
+  let h0 = 0x6A09E667, h1 = 0xBB67AE85, h2 = 0x3C6EF372, h3 = 0xA54FF53A
+  let h4 = 0x510E527F, h5 = 0x9B05688C, h6 = 0x1F83D9AB, h7 = 0x5BE0CD19
+  const w = W, k = K
   for (let offset = 0; offset < length; offset += 64) {
-    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4)
+    for (let i = 0; i < 16; i++) {
+      const j = offset + (i << 2)
+      w[i] = ((data[j]! << 24) | (data[j + 1]! << 16) | (data[j + 2]! << 8) | data[j + 3]!) >>> 0
+    }
     for (let i = 16; i < 64; i++) {
       const a = w[i - 15]!, b = w[i - 2]!
-      w[i] = (w[i - 16]! + (rotate(a, 7) ^ rotate(a, 18) ^ (a >>> 3)) + w[i - 7]! + (rotate(b, 17) ^ rotate(b, 19) ^ (b >>> 10))) >>> 0
+      const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3)
+      const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10)
+      w[i] = (w[i - 16]! + s0 + w[i - 7]! + s1) >>> 0
     }
-    let [a, b, c, d, e, f, g, k] = h as unknown as number[]
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, m = h7
     for (let i = 0; i < 64; i++) {
-      const t1 = (k! + (rotate(e!, 6) ^ rotate(e!, 11) ^ rotate(e!, 25)) + ((e! & f!) ^ (~e! & g!)) + K[i]! + w[i]!) >>> 0
-      const t2 = ((rotate(a!, 2) ^ rotate(a!, 13) ^ rotate(a!, 22)) + ((a! & b!) ^ (a! & c!) ^ (b! & c!))) >>> 0
-      k = g; g = f; f = e; e = (d! + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))
+      const ch = (e & f) ^ (~e & g)
+      const t1 = (m + S1 + ch + k[i]! + w[i]!) >>> 0
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))
+      const maj = (a & b) ^ (a & c) ^ (b & c)
+      const t2 = (S0 + maj) >>> 0
+      m = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0
     }
-    h[0] = h[0]! + a!; h[1] = h[1]! + b!; h[2] = h[2]! + c!; h[3] = h[3]! + d!; h[4] = h[4]! + e!; h[5] = h[5]! + f!; h[6] = h[6]! + g!; h[7] = h[7]! + k!
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + m) >>> 0
   }
-  return Array.from(h, value => value.toString(16).padStart(8, '0')).join('')
+  return hex32(h0) + hex32(h1) + hex32(h2) + hex32(h3) + hex32(h4) + hex32(h5) + hex32(h6) + hex32(h7)
+}
+
+function quoteCanonical(s: string): string {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) return JSON.stringify(s)
+  }
+  return `"${s}"`
+}
+
+function writeCanonical(value: unknown, out: string[]): void {
+  if (value === null) { out.push('null'); return }
+  const kind = typeof value
+  if (kind === 'number') {
+    if (!Number.isFinite(value as number)) throw new TypeError('Canonical values must be finite')
+    out.push(String(value))
+    return
+  }
+  if (kind === 'string') { out.push(quoteCanonical(value as string)); return }
+  if (kind === 'boolean') { out.push(value ? 'true' : 'false'); return }
+  if (kind !== 'object') { out.push('null'); return }
+  if (ArrayBuffer.isView(value)) {
+    const view = value as unknown as ArrayLike<number>
+    out.push('[')
+    for (let i = 0; i < view.length; i++) {
+      if (i > 0) out.push(',')
+      out.push(String(view[i]!))
+    }
+    out.push(']')
+    return
+  }
+  if (Array.isArray(value)) {
+    out.push('[')
+    for (let i = 0; i < value.length; i++) {
+      if (i > 0) out.push(',')
+      writeCanonical(value[i], out)
+    }
+    out.push(']')
+    return
+  }
+  const obj = value as Record<string, unknown>
+  const keys = Object.keys(obj)
+  if (keys.length > 1) keys.sort()
+  out.push('{')
+  let first = true
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!, member = obj[key]
+    if (member === undefined) continue
+    if (!first) out.push(',')
+    first = false
+    out.push(quoteCanonical(key), ':')
+    writeCanonical(member, out)
+  }
+  out.push('}')
 }
 
 /** Canonical JSON: object keys sorted, typed arrays as plain arrays, no undefined members. */
 export function canonical(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
-    if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Canonical values must be finite')
-    return JSON.stringify(value) ?? 'null'
-  }
-  if (ArrayBuffer.isView(value)) return `[${Array.from(value as unknown as ArrayLike<number>).join(',')}]`
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
-  const entries = Object.keys(value).filter(key => (value as Record<string, unknown>)[key] !== undefined).sort()
-  return `{${entries.map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`
+  const out: string[] = []
+  writeCanonical(value, out)
+  return out.join('')
 }
 
 export const digest = (value: unknown): string => sha256(canonical(value))
