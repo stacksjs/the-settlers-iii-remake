@@ -143,13 +143,22 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     const camera = renderer.camera
     let dirty = true, previous: Session | null = null
     let centeredOrder: number | null = null
-    let lastCamera = { ...camera }
+    let lastCamX = camera.x, lastCamY = camera.y, lastCamZoom = camera.zoom
     function home() {
       const world = timeline.world()
-      const own = [...world.state.buildings.values()].filter(b => b.owner === 1)
       const map = world.state.map
-      const center = own.find(b => b.type === 'castle') ?? own[0] ?? [...world.state.settlers.values()].find(s => s.owner === 1)
-        ?? { x: Math.floor(map.width / 2), y: Math.floor(map.height / 2) }
+      let center: { x: number, y: number } | undefined
+      for (const b of world.state.buildings.values()) {
+        if (b.owner !== 1) continue
+        if (b.type === 'castle') { center = b; break }
+        center ??= b
+      }
+      if (!center) {
+        for (const s of world.state.settlers.values()) {
+          if (s.owner === 1) { center = s; break }
+        }
+      }
+      center ??= { x: Math.floor(map.width / 2), y: Math.floor(map.height / 2) }
       renderer.home(center, map.elevation[center.y * map.width + center.x])
       dirty = true
     }
@@ -159,10 +168,17 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     }
     const { zoom } = bindMapGestures(canvas, camera, signal, {
       changed() {
-        if (camera.zoom === lastCamera.zoom && (camera.x !== lastCamera.x || camera.y !== lastCamera.y)) timeline.follow(false)
+        if (camera.zoom === lastCamZoom && (camera.x !== lastCamX || camera.y !== lastCamY)) timeline.follow(false)
         dirty = true
       },
     })
+    function jumpOrder(direction: 'previous' | 'next') {
+      const status = timeline.status()
+      const target = direction === 'previous' ? status.previousOrder : status.nextOrder
+      if (target === null) return
+      timeline.seek(target)
+      dirty = true
+    }
     canvas.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.key === 'ArrowUp') camera.y += 40
@@ -172,6 +188,8 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
       else if (event.key === '+' || event.key === '=') zoom(1.15)
       else if (event.key === '-' || event.key === '_') zoom(1 / 1.15)
       else if (event.key === ' ') timeline.speed(timeline.status().speed ? 0 : 1)
+      else if (event.key === '[') jumpOrder('previous')
+      else if (event.key === ']') jumpOrder('next')
       else if (event.key.toLowerCase() === 'h') centerSettlement()
       else return
       if (event.key.startsWith('Arrow')) timeline.follow(false)
@@ -190,13 +208,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
         centeredOrder = null
         dirty = true
       },
-      jumpOrder(direction: 'previous' | 'next') {
-        const status = timeline.status()
-        const target = direction === 'previous' ? status.previousOrder : status.nextOrder
-        if (target === null) return
-        timeline.seek(target)
-        dirty = true
-      },
+      jumpOrder,
       speed(value: number) { timeline.speed(value); dirty = true },
       seek(tick: number) { timeline.seek(tick); dirty = true },
       frame(ms: number, reduceMotion: boolean) {
@@ -216,7 +228,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
           renderer.home(focus, player.explored[tile] ? perceivedHeight(map, player, tile) : 0)
           centeredOrder = focus.tick
         }
-        lastCamera = { ...camera }
+        lastCamX = camera.x; lastCamY = camera.y; lastCamZoom = camera.zoom
         renderer.draw(world, { player: 1, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
         previous = world
         dirty = false

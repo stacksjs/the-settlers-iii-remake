@@ -102,7 +102,8 @@ export function openSaveCopy(copy: SaveCopy, current: CampaignProgress) {
 
 export function downloadSaveCopy(copy: SaveCopy): void {
   verifyCopy(copy)
-  downloadJSON(`${copy.name.replace(/[^\p{L}\p{N}_-]+/gu, '-')}.settlers.json`, JSON.stringify(copy))
+  const slug = copy.name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/gu, '') || 'settlement'
+  downloadJSON(`${slug}.settlers.json`, JSON.stringify(copy))
 }
 
 export function downloadJSON(filename: string, text: string): void {
