@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Create account | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased bg-amber-50 dark:bg-stone-950">
+<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
   <SiteShell>
       <AuthFrame>
         <RegisterDashboard />

@@ -155,155 +155,161 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Play online | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950">
+<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
   <SiteShell>
     <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-5xl" aria-labelledby="mp-title">
-      <p class="m-0 mb-2 font-semibold text-amber-800 text-xs tracking-widest uppercase dark:text-amber-400">Multiplayer</p>
-      <h1 id="mp-title" class="m-0 mb-3 font-bold text-4xl tracking-tight">Play online with friends</h1>
-      <p class="m-0 mb-8 max-w-2xl text-lg text-stone-600 dark:text-stone-400">Host a duel or a skirmish for up to four players. Everyone plays at the same speed.</p>
+      <div class="flex flex-wrap gap-4 items-center mb-8">
+        <img src="/images/logo-512.png" alt="The Settlers III emblem" width="64" height="64" class="object-cover shrink-0 h-16 w-16 ring-2 ring-amber-500/80 rounded-2xl shadow-lg">
+        <div>
+          <p class="m-0 mb-1 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Online Multiplayer</p>
+          <h1 id="mp-title" class="m-0 font-bold font-serif text-4xl text-indigo-950 tracking-tight dark:text-amber-200">Play online with friends</h1>
+          <p class="m-0 mt-1 max-w-2xl text-base text-slate-700 dark:text-amber-100/80">Host a duel or a skirmish for up to four players. Everyone plays at the same speed.</p>
+        </div>
+      </div>
 
       <div class="grid gap-6">
         <div class="min-w-0">
           <div :if="!room()" class="grid gap-4 sm:grid-cols-2">
-            <div class="flex flex-col gap-3 p-6 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
-              <span class="inline-flex items-center justify-center h-11 w-11 text-white bg-gradient-to-br from-amber-500 to-amber-700 rounded-xl shadow-md"><span class="h-6 w-6 i-hugeicons-castle-01" aria-hidden="true"></span></span>
-              <h2 class="m-0 font-semibold text-xl">Host a match</h2>
+            <div class="flex flex-col gap-3 p-6 bg-white dark:bg-slate-900 border border-amber-300/70 rounded-2xl dark:border-amber-500/20 shadow-sm">
+              <span class="inline-flex items-center justify-center h-11 w-11 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/50 rounded-xl shadow-md"><span class="h-6 w-6 i-hugeicons-castle-01" aria-hidden="true"></span></span>
+              <h2 class="m-0 font-bold font-serif text-indigo-950 text-xl dark:text-amber-200">Host a match</h2>
               <div class="grid gap-3 grid-cols-2">
-                <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Civilization
-                  <select id="host-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostCiv">
+                <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Civilization
+                  <select id="host-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostCiv">
                     <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
                   </select>
                 </label>
-                <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Seat limit
-                  <select id="host-players" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostMaxPlayers">
+                <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Seat limit
+                  <select id="host-players" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostMaxPlayers">
                     <option value="2">2 players</option><option value="3">3 players</option><option value="4">4 players</option>
                   </select>
                 </label>
               </div>
-              <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Landscape
-                <select id="host-template" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostTemplate">
+              <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Landscape
+                <select id="host-template" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostTemplate">
                   <option value="">Automatic</option><option value="continent">Continent</option><option value="archipelago">Archipelago</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
                 </select>
               </label>
-              <p :if="!custom()" class="m-0 text-sm text-stone-600 dark:text-stone-400">Two Romans play a classic duel with six soldiers each. A different civilization starts a skirmish on Continent with workers only.</p>
+              <p :if="!custom()" class="m-0 text-slate-700 text-sm dark:text-amber-100/75">Two Romans play a classic duel with six soldiers each. A different civilization starts a skirmish on Continent with workers only.</p>
               <div :if="custom()" class="grid gap-3">
-                <p :if="!hostTemplate()" class="m-0 text-sm text-stone-600 dark:text-stone-400">Automatic uses the Continent landscape for this skirmish.</p>
+                <p :if="!hostTemplate()" class="m-0 text-slate-700 text-sm dark:text-amber-100/75">Automatic uses the Continent landscape for this skirmish.</p>
                 <div class="grid gap-3 grid-cols-2">
-                  <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Map size
-                    <select id="host-size" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostSize">
+                  <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Map size
+                    <select id="host-size" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostSize">
                       <option value="small">96 × 96</option><option value="medium">128 × 128</option><option value="large">160 × 160</option>
                     </select>
                   </label>
-                  <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Resources
-                    <select id="host-resources" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostResources">
+                  <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Resources
+                    <select id="host-resources" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostResources">
                       <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
                     </select>
                   </label>
                 </div>
-                <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Starting army
-                  <select id="host-army" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostArmy">
+                <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Starting army
+                  <select id="host-army" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostArmy">
                     <option value="none">Workers only</option><option value="patrol">Workers and 7 soldiers per player</option>
                   </select>
                 </label>
-                <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Victory condition
-                  <select id="host-victory" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostVictory">
+                <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Victory condition
+                  <select id="host-victory" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostVictory">
                     <option value="elimination">Capture enemy forts</option><option value="economic-gold">Store 20 gold bars</option><option value="territory">Control 35% of the map</option>
                   </select>
                 </label>
-                <label for="host-seed" class="text-sm text-stone-600 dark:text-stone-400">Map seed (optional)
-                  <input class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" id="host-seed" type="text" inputmode="numeric" maxlength="10" placeholder="Random" x-model.trim="hostSeed">
+                <label for="host-seed" class="text-slate-700 text-sm dark:text-amber-100/80">Map seed (optional)
+                  <input class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" id="host-seed" type="text" inputmode="numeric" maxlength="10" placeholder="Random" x-model.trim="hostSeed">
                 </label>
               </div>
-              <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">In-game chat
-                <select id="host-chat" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostChat">
+              <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">In-game chat
+                <select id="host-chat" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostChat">
                   <option value="all">Everyone and starting teams</option>
                   <option value="team">Starting teams only</option>
                   <option value="off">Off</option>
                 </select>
               </label>
-              <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Spectators
-                <select id="host-sharing" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="hostSharing">
+              <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Spectators
+                <select id="host-sharing" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="hostSharing">
                   <option value="off">Off</option>
                   <option value="map">Share my map with viewers</option>
                 </select>
               </label>
               <p :if="hostSharing() === 'map'" class="m-0 text-sm">Anyone signed in with the code can watch your map. Other players choose whether to share theirs.</p>
-              <button type="button" id="host-match" class="mt-auto px-4 py-2.5 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-50" :disabled="busy()" @click="host()">Host a match</button>
+              <button type="button" id="host-match" class="mt-auto px-4 py-2.5 min-h-11 font-semibold text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-xl shadow-sm disabled:opacity-50" :disabled="busy()" @click="host()">Host a match</button>
             </div>
-            <div class="flex flex-col gap-3 p-6 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
-              <span class="inline-flex items-center justify-center h-11 w-11 text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-400/10 rounded-xl"><span class="h-6 w-6 i-hugeicons-user-add-01" aria-hidden="true"></span></span>
-              <h2 class="m-0 font-semibold text-xl">Join with a code</h2>
-              <label for="match-code" class="text-sm text-stone-600 dark:text-stone-400">Match code</label>
-              <input id="match-code" type="text" inputmode="text" autocomplete="off" maxlength="5" placeholder="ABCDE" class="px-3 py-2 font-mono text-lg tracking-widest uppercase bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-xl dark:border-stone-700 focus:outline-none focus:ring-2 focus:ring-amber-500" :value="draft()" @input="draft.set($event.target.value)" @keydown.enter="join()">
-              <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Your civilization
-                <select id="join-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" x-model="joinCiv">
+            <div class="flex flex-col gap-3 p-6 bg-white dark:bg-slate-900 border border-amber-300/70 rounded-2xl dark:border-amber-500/20 shadow-sm">
+              <span class="inline-flex items-center justify-center h-11 w-11 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/50 rounded-xl shadow-md"><span class="h-6 w-6 i-hugeicons-user-add-01" aria-hidden="true"></span></span>
+              <h2 class="m-0 font-bold font-serif text-indigo-950 text-xl dark:text-amber-200">Join with a code</h2>
+              <label for="match-code" class="text-slate-700 text-sm dark:text-amber-100/80">Match code</label>
+              <input id="match-code" type="text" inputmode="text" autocomplete="off" maxlength="5" placeholder="ABCDE" class="px-3 py-2 min-h-11 font-mono text-lg tracking-widest uppercase bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-xl dark:border-amber-500/30 focus:outline-none focus:ring-2 focus:ring-amber-500" :value="draft()" @input="draft.set($event.target.value)" @keydown.enter="join()">
+              <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Your civilization
+                <select id="join-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" x-model="joinCiv">
                   <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
                 </select>
               </label>
-              <p class="m-0 text-sm text-stone-600 dark:text-stone-400">You start on a separate team. Switch teams in the lobby before the host starts.</p>
-              <button type="button" id="join-match" class="mt-1 px-4 py-2.5 font-semibold text-stone-900 dark:text-stone-100 bg-white dark:bg-stone-900 hover:bg-amber-50 border border-amber-300 rounded-xl dark:border-stone-700 disabled:opacity-50" :disabled="busy()" @click="join()">Join</button>
-              <p class="m-0 mt-3 text-sm text-stone-600 dark:text-stone-400">Just watching? Enter the code above to see shared maps without taking a seat.</p>
-              <button type="button" id="watch-match" class="flex gap-2 items-center justify-center px-4 py-2 min-h-11 font-semibold text-amber-800 dark:text-amber-300 border border-amber-300 rounded-xl dark:border-stone-700" :disabled="busy()" @click="spectate()"><span class="h-5 w-5 i-hugeicons-view" aria-hidden="true"></span>Watch</button>
+              <p class="m-0 text-slate-700 text-sm dark:text-amber-100/75">You start on a separate team. Switch teams in the lobby before the host starts.</p>
+              <button type="button" id="join-match" class="mt-1 px-4 py-2.5 min-h-11 font-semibold text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/50 rounded-xl shadow-sm disabled:opacity-50" :disabled="busy()" @click="join()">Join</button>
+              <p class="m-0 mt-3 text-slate-700 text-sm dark:text-amber-100/75">Just watching? Enter the code above to see shared maps without taking a seat.</p>
+              <button type="button" id="watch-match" class="flex gap-2 items-center justify-center px-4 py-2 min-h-11 font-semibold text-red-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-slate-800 border border-amber-400/70 rounded-xl dark:border-amber-500/35" :disabled="busy()" @click="spectate()"><span class="h-5 w-5 i-hugeicons-view" aria-hidden="true"></span>Watch</button>
             </div>
           </div>
 
-          <div :if="room()" class="p-6 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-lg" aria-live="polite">
-            <div class="flex flex-wrap gap-4 items-center justify-between">
+          <div :if="room()" class="p-6 bg-white dark:bg-slate-900 border-2 border-amber-400/70 rounded-2xl dark:border-amber-500/40 shadow-xl" aria-live="polite">
+            <div class="flex flex-wrap gap-4 items-center justify-between p-4 text-amber-50 bg-gradient-to-r from-indigo-950 to-slate-900 rounded-xl">
               <div>
-                <p class="m-0 text-stone-500 text-xs tracking-widest uppercase">Match code</p>
-                <p id="room-code" class="m-0 font-bold font-mono text-4xl text-amber-800 tracking-widest dark:text-amber-300">{{ room()?.code }}</p>
+                <p class="m-0 text-amber-300/80 text-xs tracking-widest uppercase">Match code</p>
+                <p id="room-code" class="m-0 font-bold font-mono text-4xl text-amber-300 tracking-widest">{{ room()?.code }}</p>
               </div>
-              <button type="button" class="flex gap-2 items-center px-3 py-2 min-h-11 font-medium text-sm bg-amber-50 dark:bg-stone-950 hover:bg-amber-100 border border-amber-300 rounded-xl dark:border-stone-700" @click="copyInvite()"><span class="h-4 w-4" :class="copied() ? 'i-hugeicons-checkmark-circle-01' : 'i-hugeicons-copy-01'" aria-hidden="true"></span>{{ copied() ? 'Link copied' : 'Copy invite link' }}</button>
+              <button type="button" class="flex gap-2 items-center px-3 py-2 min-h-11 font-semibold text-amber-100 text-sm bg-white/10 hover:bg-white/20 border border-amber-400/50 rounded-xl" @click="copyInvite()"><span class="h-4 w-4" :class="copied() ? 'i-hugeicons-checkmark-circle-01' : 'i-hugeicons-copy-01'" aria-hidden="true"></span>{{ copied() ? 'Link copied' : 'Copy invite link' }}</button>
             </div>
             <div :if="sharing()" class="flex flex-wrap gap-2 items-center justify-between mt-3 text-sm">
               <span id="watch-policy">Spectators can see shared maps. Chat stays private.</span>
-              <button id="copy-watch" type="button" class="px-3 min-h-11 border border-amber-300 rounded-xl dark:border-stone-700" @click="copyWatch()">{{ copiedWatch() ? 'Link copied' : 'Copy spectator link' }}</button>
+              <button id="copy-watch" type="button" class="px-3 min-h-11 border border-amber-400/70 rounded-xl dark:border-amber-500/35" @click="copyWatch()">{{ copiedWatch() ? 'Link copied' : 'Copy spectator link' }}</button>
             </div>
-            <h2 class="mb-1 mt-5 font-semibold text-xl" id="room-capacity">{{ lobby().length }} of {{ room()?.maxPlayers }} seats filled</h2>
+            <h2 class="mb-1 mt-5 font-bold font-serif text-indigo-950 text-xl dark:text-amber-200" id="room-capacity">{{ lobby().length }} of {{ room()?.maxPlayers }} seats filled</h2>
             <p id="room-settings" class="m-0 text-sm">{{ summary() }}</p>
             <p id="room-chat" class="mt-1 text-sm">{{ room()?.chat === 'all' ? 'Chat with everyone or your starting team.' : room()?.chat === 'team' ? 'Team chat only. You need a teammate to chat.' : 'Chat is off for this match.' }}</p>
-            <p class="mt-1 text-sm text-stone-600 dark:text-stone-400">{{ room()?.seed == null ? 'Random landscape' : 'Map seed ' + room()?.seed }} · {{ room()?.rules?.id }} {{ room()?.rules?.version }}</p>
+            <p class="mt-1 text-slate-600 text-sm dark:text-amber-100/70">{{ room()?.seed == null ? 'Random landscape' : 'Map seed ' + room()?.seed }} · {{ room()?.rules?.id }} {{ room()?.rules?.version }}</p>
             <ul class="grid gap-3 sm:grid-cols-2 m-0 mt-4 p-0 list-none">
-              <li :for="seat in lobby()" :data-seat="seat.player" :data-team="seat.team" class="flex gap-3 items-center p-3 min-w-0 bg-amber-50 dark:bg-stone-950 border border-amber-200/70 rounded-xl dark:border-stone-800">
+              <li :for="seat in lobby()" :data-seat="seat.player" :data-team="seat.team" class="flex gap-3 items-center p-3 min-w-0 bg-amber-50 dark:bg-slate-950 border border-amber-300/70 rounded-xl dark:border-amber-500/25">
                 <span class="inline-flex items-center justify-center shrink-0 h-10 w-10 font-bold text-black rounded-full" :style="{ backgroundColor: seat.color }">{{ seat.player }}</span>
                 <span class="min-w-0 break-words">
                   <strong class="block">{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</strong>
                   <span class="block text-sm">{{ seat.people }} · Team {{ seat.team }}</span>
-                  <small class="text-stone-600 dark:text-stone-400">{{ seat.castle }} castle{{ seat.host ? ', host' : '' }}{{ sharing() && seat.sharing === 'map' ? ' · Sharing map' : '' }}</small>
+                  <small class="text-slate-600 dark:text-amber-100/70">{{ seat.castle }} castle{{ seat.host ? ', host' : '' }}{{ sharing() && seat.sharing === 'map' ? ' · Sharing map' : '' }}</small>
                 </span>
               </li>
             </ul>
             <div class="grid gap-3 grid-cols-2 mt-4 sm:max-w-md">
-                <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Your civilization
-                  <select id="seat-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" :disabled="busy()" :value="own()?.civilization" @change="chooseCivilization($event.target.value)">
+                <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Your civilization
+                  <select id="seat-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" :disabled="busy()" :value="own()?.civilization" @change="chooseCivilization($event.target.value)">
                     <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
                   </select>
                 </label>
-                <label class="min-w-0 text-sm text-stone-600 dark:text-stone-400">Your team
-                  <select id="seat-team" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-sm text-stone-900 dark:text-stone-100 bg-amber-50 dark:bg-stone-950 border border-stone-300 rounded-lg dark:border-stone-700" :disabled="busy()" :value="String(own()?.team)" @change="changeSeat({ team: Number($event.target.value) })">
+                <label class="min-w-0 text-slate-700 text-sm dark:text-amber-100/80">Your team
+                  <select id="seat-team" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-slate-950 text-sm dark:text-amber-50 bg-amber-50 dark:bg-slate-950 border border-amber-300 rounded-lg dark:border-amber-500/30" :disabled="busy()" :value="String(own()?.team)" @change="changeSeat({ team: Number($event.target.value) })">
                     <option value="1">Team 1</option><option value="2">Team 2</option><option value="3">Team 3</option><option value="4">Team 4</option>
                   </select>
                 </label>
             </div>
-            <button :if="sharing() && !isHost()" type="button" id="share-seat" class="mt-3 px-3 min-h-11 text-sm border border-amber-300 rounded-xl dark:border-stone-700" :aria-pressed="own()?.sharing === 'map'" :disabled="busy()" @click="changeSeat({ sharing: own()?.sharing === 'map' ? 'off' : 'map' })">{{ own()?.sharing === 'map' ? 'Stop sharing my map' : 'Share my map with spectators' }}</button>
-            <p :if="room()?.startProblem" id="start-problem" class="mb-0 text-amber-800 dark:text-amber-300">{{ room()?.startProblem }}</p>
+            <button :if="sharing() && !isHost()" type="button" id="share-seat" class="mt-3 px-3 min-h-11 text-sm border border-amber-400/70 rounded-xl dark:border-amber-500/35" :aria-pressed="own()?.sharing === 'map'" :disabled="busy()" @click="changeSeat({ sharing: own()?.sharing === 'map' ? 'off' : 'map' })">{{ own()?.sharing === 'map' ? 'Stop sharing my map' : 'Share my map with spectators' }}</button>
+            <p :if="room()?.startProblem" id="start-problem" class="mb-0 text-red-800 dark:text-amber-300">{{ room()?.startProblem }}</p>
             <div class="flex flex-wrap gap-3 items-center mt-6">
-              <button :if="isHost()" type="button" id="start-match" class="flex gap-2 items-center px-5 py-2.5 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-50" :disabled="!!room()?.startProblem || busy()" @click="begin()"><span class="h-5 w-5 i-hugeicons-play" aria-hidden="true"></span>Start the match</button>
-              <p :if="!isHost()" id="waiting-host" class="m-0 text-stone-600 dark:text-stone-400">Waiting for the host to start the match...</p>
-              <button type="button" class="px-4 py-2.5 text-sm text-stone-700 dark:text-stone-300 hover:bg-amber-100 dark:hover:bg-stone-800 rounded-xl" @click="leave()" :disabled="busy()">Leave</button>
+              <button :if="isHost()" type="button" id="start-match" class="flex gap-2 items-center px-5 py-2.5 min-h-11 font-semibold text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-xl shadow-sm disabled:opacity-50" :disabled="!!room()?.startProblem || busy()" @click="begin()"><span class="h-5 w-5 i-hugeicons-play" aria-hidden="true"></span>Start the match</button>
+              <p :if="!isHost()" id="waiting-host" class="m-0 text-slate-700 dark:text-amber-100/75">Waiting for the host to start the match...</p>
+              <button type="button" class="px-4 py-2.5 min-h-11 text-slate-700 text-sm dark:text-amber-100/80 hover:bg-amber-100 dark:hover:bg-slate-800 rounded-xl" @click="leave()" :disabled="busy()">Leave</button>
             </div>
           </div>
 
-          <div :if="!room() && kept()" id="kept-match" class="flex flex-wrap gap-3 items-center justify-between mt-5 p-5 bg-white dark:bg-stone-900 border border-amber-200/70 rounded-2xl dark:border-stone-800 shadow-sm">
+          <div :if="!room() && kept()" id="kept-match" class="flex flex-wrap gap-3 items-center justify-between mt-5 p-5 bg-white dark:bg-slate-900 border border-amber-300/70 rounded-2xl dark:border-amber-500/20 shadow-sm">
             <div>
-              <h2 class="m-0 font-semibold text-lg">Saved match {{ kept()?.code }}</h2>
-              <p class="m-0 mt-1 text-sm text-stone-600 dark:text-stone-400">Kept on this device at turn {{ kept()?.turn }}. Restore it if the server no longer holds the match.</p>
+              <h2 class="m-0 font-bold font-serif text-indigo-950 text-lg dark:text-amber-200">Saved match {{ kept()?.code }}</h2>
+              <p class="m-0 mt-1 text-slate-700 text-sm dark:text-amber-100/75">Kept on this device at turn {{ kept()?.turn }}. Restore it if the server no longer holds the match.</p>
             </div>
             <div class="flex gap-2">
-              <button type="button" id="restore-match" class="px-4 py-2.5 font-semibold text-stone-950 bg-amber-500 hover:bg-amber-400 rounded-xl disabled:opacity-50" :disabled="busy()" @click="restoreKept()">Restore match</button>
-              <button type="button" id="discard-match" class="px-4 py-2.5 text-sm text-stone-700 dark:text-stone-300 hover:bg-amber-100 dark:hover:bg-stone-800 rounded-xl" :disabled="busy()" @click="discardKept()">Discard</button>
+              <button type="button" id="restore-match" class="px-4 py-2.5 min-h-11 font-semibold text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-xl disabled:opacity-50" :disabled="busy()" @click="restoreKept()">Restore match</button>
+              <button type="button" id="discard-match" class="px-4 py-2.5 min-h-11 text-slate-700 text-sm dark:text-amber-100/80 hover:bg-amber-100 dark:hover:bg-slate-800 rounded-xl" :disabled="busy()" @click="discardKept()">Discard</button>
             </div>
           </div>
 
@@ -312,9 +318,9 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
 
         <ol class="grid content-start gap-3 sm:grid-cols-3 m-0 p-0 list-none">
           @foreach (steps as step)
-            <li class="flex gap-4 p-4 bg-white/80 dark:bg-stone-900/80 border border-amber-200/70 rounded-2xl dark:border-stone-800">
-              <span class="inline-flex items-center justify-center shrink-0 h-10 w-10 text-amber-800 dark:text-amber-300 bg-amber-100 dark:bg-amber-400/10 rounded-xl"><span class="h-5 w-5 {{ step.icon }}" aria-hidden="true"></span></span>
-              <span><strong class="block">{{ step.title }}</strong><span class="text-sm text-stone-600 dark:text-stone-400">{{ step.body }}</span></span>
+            <li class="flex gap-4 p-4 bg-white/85 dark:bg-slate-900/85 border border-amber-300/70 rounded-2xl dark:border-amber-500/20 shadow-sm">
+              <span class="inline-flex items-center justify-center shrink-0 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 {{ step.icon }}" aria-hidden="true"></span></span>
+              <span><strong class="block font-serif text-indigo-950 dark:text-amber-200">{{ step.title }}</strong><span class="text-slate-700 text-sm dark:text-amber-100/80">{{ step.body }}</span></span>
             </li>
           @endforeach
         </ol>

@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Terms | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased">
+<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
   <LegalPage title="Terms of Service" summary="Plain terms for using this free fan project.">
     <section>
       <h2 class="m-0 mb-2 font-semibold text-xl">The service</h2>
