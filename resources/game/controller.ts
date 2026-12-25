@@ -1111,7 +1111,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return
     }
     if (turn.n < expected) return
-    if (turn.n > expected || turns.length >= 12) { void resync('A turn was missed.'); return }
+    if (turn.n > expected) { void resync('A turn was missed.'); return }
+    // If requestAnimationFrame is throttled (e.g. background window), drain
+    // sequential queued turns in memory instead of forcing a full snapshot resync.
+    if (turns.length >= 12 && session) runMatch(true)
+    if (turns.length >= 64) { void resync('A turn was missed.'); return }
     expected = turn.n + 1; turns.push(turn)
   }
   // The camera, current tool, unit groups, inspectors and audio scheduler
@@ -1200,14 +1204,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       failBoot(error instanceof SaveError ? 'This match runs on game rules this version of the page does not have. Reload the page to get the latest version, then rejoin.' : error instanceof Error ? error.message : 'Could not join the match.')
     }
   }
-  const runMatch = (): void => {
+  const runMatch = (drainAll = false): void => {
     if (resyncing || !turns.length || !session) return
-    const burst = turns.length > 4 ? 3 : 1
+    const burst = drainAll ? turns.length : turns.length > 8 ? turns.length - 2 : turns.length > 4 ? 3 : 1
+    let applied = false
     for (let i = 0; i < burst && turns.length; i++) {
       const next = turns.shift()!
       const previousTick = session.state.tick
-      try { replaceSeat(next, true) }
+      try { replaceSeat(next, !drainAll) }
       catch { turns.length = 0; void resync('A player update could not be verified.'); return }
+      applied = true
       verified++
       lastTurn = next.n
       for (const result of session.state.results) {
@@ -1215,6 +1221,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           refusal(result.type, 'building' in result ? result.building : undefined, result.reason ?? 'That order was refused.')
       }
     }
+    if (applied && drainAll) emit()
   }
   void createBrowserPlatform({ namespace: 'the-settlers-iii-remake' }).then(async host => {
     if (disposed) { host.dispose(); return }
