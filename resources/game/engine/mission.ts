@@ -187,9 +187,14 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
       // Enlistment records the weapon only after its bearer reaches the
       // barracks. Starting soldiers, deliveries and pending jobs do not count.
       const equipped = state.ledger[c.player]!.equipped
-      const weapons = new Set(ctx.rules.professions.flatMap(p => p.soldier ? [p.soldier.weapon] : []))
       let n = 0
-      for (const weapon of weapons) n += equipped[weapon] ?? 0
+      const seen = new Set<string>()
+      for (let i = 0; i < ctx.rules.professions.length; i++) {
+        const w = ctx.rules.professions[i]!.soldier?.weapon
+        if (!w || seen.has(w)) continue
+        seen.add(w)
+        n += equipped[w] ?? 0
+      }
       return n >= c.count
     }
     case 'territory-at-least': {

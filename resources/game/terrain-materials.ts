@@ -26,7 +26,12 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
   const materials = new Map<string, Material>()
   const hasImageFrame = new Map<number, boolean>()
   let bytes = 0, owners: Int16Array | null = null
-  const release = (key: string): void => { bytes -= materials.get(key)!.pixels.byteLength; materials.delete(key) }
+  let lastMatKey = '', lastMat: Material | null = null
+  const release = (key: string): void => {
+    if (key === lastMatKey) { lastMatKey = ''; lastMat = null }
+    bytes -= materials.get(key)!.pixels.byteLength
+    materials.delete(key)
+  }
   const hasRefImage = (image: number): boolean => {
     let ok = hasImageFrame.get(image)
     if (ok === undefined) { ok = atlas.frames.has(imageKey(image)); hasImageFrame.set(image, ok) }
@@ -34,8 +39,19 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
   }
   function material(terrain: TerrainRule, image = terrain.landscape?.image): Material {
     const kind = terrain.id, selector = image !== undefined ? imageKey(image) : TEXTURE[kind] ?? kind
+    if (selector === lastMatKey && lastMat) return lastMat
+    const cachedDirect = materials.get(selector)
+    if (cachedDirect) {
+      if (materials.size >= 32) { materials.delete(selector); materials.set(selector, cachedDirect) }
+      lastMatKey = selector; lastMat = cachedDirect
+      return cachedDirect
+    }
     const frame = atlas.frames.get(selector)?.[0], key = frame ? selector : `fallback:${terrain.landscape?.color ?? kind}`, cached = materials.get(key)
-    if (cached) { materials.delete(key); materials.set(key, cached); return cached }
+    if (cached) {
+      if (materials.size >= 32) { materials.delete(key); materials.set(key, cached) }
+      lastMatKey = key; lastMat = cached
+      return cached
+    }
     const surface = document.createElement('canvas')
     try {
       if (frame?.width && frame.height) {
@@ -59,6 +75,7 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       const value = { width: surface.width, height: surface.height, pixels: new Uint32Array(data.buffer, data.byteOffset, data.byteLength / 4) }
       while (materials.size && (bytes + (owners?.byteLength ?? 0) + data.byteLength > MATERIAL_CACHE_BYTES || materials.size >= 32)) release(materials.keys().next().value!)
       materials.set(key, value); bytes += data.byteLength
+      lastMatKey = key; lastMat = value
       return value
     }
     finally { surface.width = surface.height = 0 }
@@ -181,39 +198,83 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         else if (n2 < 0 || (n2 === 0 && !inc2)) continue
 
         if (left > right) continue
-        const uyY = uy * y, vyY = vy * y, lyY = ly * y
+        const uBase = u0 + uy * y, vBase = v0 + vy * y, lBase = l0 + ly * y
         let index = y * width + left
         if (ownerGrid) {
-          for (let x = left; x <= right; x++, index++) {
-            let u = Math.floor((u0 + ux * x + uyY) / area)
-            let v = Math.floor((v0 + vx * x + vyY) / area)
-            if (u < 0) u = 0; else if (u > 1023) u = 1023
-            if (v < 0) v = 0; else if (v > 1023) v = 1023
-            const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
-            if (owner < 0) continue
-            if (owner !== lastImage) {
-              source = material(terrain, owner); lastImage = owner
-              pos = REFERENCE_TERRAIN.positions[owner]!; rx0 = pos[0] * 32; ry0 = pos[1] * 32
-              sw = source.width; sh = source.height; sp = source.pixels
-              maskW = (sw & (sw - 1)) === 0 ? sw - 1 : -1
-              maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
+          if (dark) {
+            for (let x = left; x <= right; x++, index++) {
+              let u = Math.floor((uBase + ux * x) / area)
+              let v = Math.floor((vBase + vx * x) / area)
+              if (u < 0) u = 0; else if (u > 1023) u = 1023
+              if (v < 0) v = 0; else if (v > 1023) v = 1023
+              const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
+              if (owner < 0) continue
+              if (owner !== lastImage) {
+                source = material(terrain, owner); lastImage = owner
+                pos = REFERENCE_TERRAIN.positions[owner]!; rx0 = pos[0] * 32; ry0 = pos[1] * 32
+                sw = source.width; sh = source.height; sp = source.pixels
+                maskW = (sw & (sw - 1)) === 0 ? sw - 1 : -1
+                maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
+              }
+              const du = u - rx0, dv = v - ry0
+              if (sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]! !== 0) data[index] = OPAQUE
             }
-            const du = u - rx0, dv = v - ry0
-            const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
-            if (pixel === 0) continue
-            if (dark) { data[index] = OPAQUE; continue }
-            const light = flatLight >= 0 ? flatLight : Math.max(0, (l0 + lx * x + lyY) / area)
-            if (light === 0) { data[index] = OPAQUE; continue }
-            const r = Math.round((pixel >>> SHIFT0 & 255) * light)
-            const g = Math.round((pixel >>> SHIFT1 & 255) * light)
-            const bl = Math.round((pixel >>> SHIFT2 & 255) * light)
-            data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+          }
+          else if (flatLight >= 0) {
+            for (let x = left; x <= right; x++, index++) {
+              let u = Math.floor((uBase + ux * x) / area)
+              let v = Math.floor((vBase + vx * x) / area)
+              if (u < 0) u = 0; else if (u > 1023) u = 1023
+              if (v < 0) v = 0; else if (v > 1023) v = 1023
+              const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
+              if (owner < 0) continue
+              if (owner !== lastImage) {
+                source = material(terrain, owner); lastImage = owner
+                pos = REFERENCE_TERRAIN.positions[owner]!; rx0 = pos[0] * 32; ry0 = pos[1] * 32
+                sw = source.width; sh = source.height; sp = source.pixels
+                maskW = (sw & (sw - 1)) === 0 ? sw - 1 : -1
+                maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
+              }
+              const du = u - rx0, dv = v - ry0
+              const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+              if (pixel === 0) continue
+              const r = Math.round((pixel >>> SHIFT0 & 255) * flatLight)
+              const g = Math.round((pixel >>> SHIFT1 & 255) * flatLight)
+              const bl = Math.round((pixel >>> SHIFT2 & 255) * flatLight)
+              data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+            }
+          }
+          else {
+            for (let x = left; x <= right; x++, index++) {
+              let u = Math.floor((uBase + ux * x) / area)
+              let v = Math.floor((vBase + vx * x) / area)
+              if (u < 0) u = 0; else if (u > 1023) u = 1023
+              if (v < 0) v = 0; else if (v > 1023) v = 1023
+              const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
+              if (owner < 0) continue
+              if (owner !== lastImage) {
+                source = material(terrain, owner); lastImage = owner
+                pos = REFERENCE_TERRAIN.positions[owner]!; rx0 = pos[0] * 32; ry0 = pos[1] * 32
+                sw = source.width; sh = source.height; sp = source.pixels
+                maskW = (sw & (sw - 1)) === 0 ? sw - 1 : -1
+                maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
+              }
+              const du = u - rx0, dv = v - ry0
+              const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+              if (pixel === 0) continue
+              const light = Math.max(0, (lBase + lx * x) / area)
+              if (light === 0) { data[index] = OPAQUE; continue }
+              const r = Math.round((pixel >>> SHIFT0 & 255) * light)
+              const g = Math.round((pixel >>> SHIFT1 & 255) * light)
+              const bl = Math.round((pixel >>> SHIFT2 & 255) * light)
+              data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+            }
           }
         }
         else if (dark) {
           for (let x = left; x <= right; x++, index++) {
-            const u = Math.floor((u0 + ux * x + uyY) / area)
-            const v = Math.floor((v0 + vx * x + vyY) / area)
+            const u = Math.floor((uBase + ux * x) / area)
+            const v = Math.floor((vBase + vx * x) / area)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             if (sp[tv * sw + tu]! !== 0) data[index] = OPAQUE
@@ -221,8 +282,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         }
         else if (flatLight >= 0) {
           for (let x = left; x <= right; x++, index++) {
-            const u = Math.floor((u0 + ux * x + uyY) / area)
-            const v = Math.floor((v0 + vx * x + vyY) / area)
+            const u = Math.floor((uBase + ux * x) / area)
+            const v = Math.floor((vBase + vx * x) / area)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
@@ -235,13 +296,13 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         }
         else {
           for (let x = left; x <= right; x++, index++) {
-            const u = Math.floor((u0 + ux * x + uyY) / area)
-            const v = Math.floor((v0 + vx * x + vyY) / area)
+            const u = Math.floor((uBase + ux * x) / area)
+            const v = Math.floor((vBase + vx * x) / area)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
             if (pixel === 0) continue
-            const light = Math.max(0, (l0 + lx * x + lyY) / area)
+            const light = Math.max(0, (lBase + lx * x) / area)
             if (light === 0) { data[index] = OPAQUE; continue }
             const r = Math.round((pixel >>> SHIFT0 & 255) * light)
             const g = Math.round((pixel >>> SHIFT1 & 255) * light)
@@ -252,6 +313,6 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       }
     },
     memory: () => ({ bytes: bytes + (owners?.byteLength ?? 0), limit: MATERIAL_CACHE_BYTES, entries: materials.size }),
-    dispose() { materials.clear(); bytes = 0; owners = null },
+    dispose() { materials.clear(); bytes = 0; owners = null; lastMatKey = ''; lastMat = null },
   }
 }

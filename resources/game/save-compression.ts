@@ -22,7 +22,9 @@ export async function decompressSave(gzip: string, signal: AbortSignal): Promise
   signal.throwIfAborted()
   if (typeof gzip !== 'string' || gzip.length > MAX_SAVE_BYTES) return null
   try {
-    const bytes = Uint8Array.from(atob(gzip), c => c.charCodeAt(0))
+    const raw = atob(gzip)
+    const bytes = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'), { signal })
     const reader = stream.getReader()
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
