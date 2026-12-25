@@ -4,7 +4,7 @@ import { distance, pointOf } from './engine/geometry'
 import { deliveryReach, slotTile } from './engine/logistics'
 import { CRAFT_QUEUE_LIMIT, type BuildingRule, type Goods, type RulesProfile } from './engine/rules'
 import type { Building, Settler, Stack } from './engine/state'
-import { assignedProfession, carrierReserve, constructionQueue, freeForWork, population } from './engine/workforce'
+import { assignedProfession, constructionQueue, freeForWork } from './engine/workforce'
 import { t, type SupportedLocale } from './i18n'
 import { goodName } from './good-icons'
 
@@ -39,12 +39,16 @@ export function forgePanel(session: Session | null, me: number) {
  * The remaining carriers are partitioned by activity, independent of the reserve. */
 export function workforcePanel(session: Session | null, me: number) {
   if (!session?.rules.carrierReserve) return null
-  const people = population(session.context, me)
-  const { minimum, remaining, releaseRatio } = carrierReserve(session.context, me, people)
+  const { context, state } = session
+  const player = state.players[me - 1]!
+  let total = 0, remaining = 0
   let idle = 0, delivering = 0, aboard = 0, training = 0, other = 0
   const crews = { builder: { assigned: 0, free: 0 }, digger: { assigned: 0, free: 0 } }
-  for (const s of people) {
-    const role = assignedProfession(session.context, s)
+  for (const s of state.settlers.values()) {
+    if (s.owner !== me) continue
+    total++
+    const role = assignedProfession(context, s)
+    if (role === 'carrier') remaining++
     if (role === 'builder' || role === 'digger') {
       if (freeForWork(s)) crews[role].free++
       else crews[role].assigned++
@@ -56,10 +60,13 @@ export function workforcePanel(session: Session | null, me: number) {
     else if (freeForWork(s)) idle++
     else other++
   }
+  const minimum = Math.ceil(total * player.settings.carrierRatio / 100)
+  const ratio = total ? Math.floor((remaining - 1) * 100 / total) : 0
+  const releaseRatio = remaining <= minimum && ratio > 0 ? ratio : null
   let expected = 0, paused = 0
-  for (const b of session.state.buildings.values()) {
+  for (const b of state.buildings.values()) {
     if (b.owner !== me || b.phase !== 'active') continue
-    const house = ruleOf(session.context, b).residents
+    const house = ruleOf(context, b).residents
     if (!house) continue
     const left = Math.max(0, house.count - b.residents)
     if (b.suspended) paused += left
@@ -80,7 +87,8 @@ function batch(b: Building, rule: BuildingRule): Goods {
 
 function cycleProgress(b: Building, rule: BuildingRule) {
   if (b.phase !== 'active') {
-    const total = Object.values(rule.cost).reduce((sum, value) => sum + value, 0)
+    let total = 0
+    for (const k in rule.cost) total += rule.cost[k]!
     return total ? 1 - b.workRemaining / total : 0
   }
   const countdown = rule.shipyard?.buildWork ?? rule.siege?.buildWork ?? rule.donkeyBreed?.work
@@ -205,7 +213,12 @@ export function workplaces(session: Session, me: number, selected: number | null
     for (const source of offers) {
       if (source.good !== good || source.building === b.id || !reachable(source.tile, to)) continue
       local = true
-      carriers ??= [...state.settlers.values()].filter(s => s.owner === me && s.profession === 'carrier' && !s.aboard && !s.inside)
+      if (!carriers) {
+        carriers = []
+        for (const s of state.settlers.values()) {
+          if (s.owner === me && s.profession === 'carrier' && !s.aboard && !s.inside) carriers.push(s)
+        }
+      }
       if (carriers.some(s => reachable!(s.next >= 0 ? s.next : tileOf(context, s), source.tile))) return null
     }
     return t(local ? 'work.noCarrier' : 'work.noRoute', locale, { good: named(good) })
@@ -318,7 +331,7 @@ export function workplaces(session: Session, me: number, selected: number | null
       status: summary, progress: cycleProgress(b, rule), worker: worker ? `${worker.profession} #${worker.id}` : rule.worker ? t('work.none', locale) : t('work.optional', locale),
       needsCarrier: !b.suspended && (b.shortage === 'carriers' || b.shortage === 'settlers'),
       temple, enlisting, meal, supplies, crew, limit,
-      toolOrders: settings.urgentTools.filter(t => t === tool).length,
+      toolOrders: tool ? settings.urgentTools.filter(t => t === tool).length : 0,
       tool: tool && session.rules.tools.includes(tool) ? tool : null, position: positions.get(b.id) ?? null, remainingLevel: b.levelRemaining,
       problem: problem ? blocked ?? (site && missing ? t('work.short', locale, { good: named(missing.good) }) : summary) : null,
       stocks: piles.filter(p => p.role !== 'construction').map(p => ({

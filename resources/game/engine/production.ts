@@ -14,14 +14,20 @@ import { commute, release } from './workforce'
 
 const output = (ctx: Context, b: Building, good: string): Stack => slot(ctx, b, 'output', good, ruleOf(ctx, b).outputs[good]!)
 const input = (ctx: Context, b: Building, good: string): Stack => slot(ctx, b, 'input', good, ruleOf(ctx, b).inputs[good]!)
-const has = (ctx: Context, b: Building, goods: Goods): boolean => Object.entries(goods).every(([g, n]) => input(ctx, b, g).amount >= n)
-const fits = (ctx: Context, b: Building, goods: Goods): boolean => Object.entries(goods).every(([g, n]) => room(output(ctx, b, g)) >= n)
+function has(ctx: Context, b: Building, goods: Goods): boolean {
+  for (const g in goods) if (input(ctx, b, g).amount < goods[g]!) return false
+  return true
+}
+function fits(ctx: Context, b: Building, goods: Goods): boolean {
+  for (const g in goods) if (room(output(ctx, b, g)) < goods[g]!) return false
+  return true
+}
 
 function consume(ctx: Context, b: Building, goods: Goods): void {
-  for (const [g, n] of Object.entries(goods)) { input(ctx, b, g).amount -= n; record(ctx, b.owner, 'consumed', g, n) }
+  for (const g in goods) { const n = goods[g]!; input(ctx, b, g).amount -= n; record(ctx, b.owner, 'consumed', g, n) }
 }
 function produce(ctx: Context, b: Building, goods: Goods): void {
-  for (const [g, n] of Object.entries(goods)) { output(ctx, b, g).amount += n; record(ctx, b.owner, 'produced', g, n) }
+  for (const g in goods) { const n = goods[g]!; output(ctx, b, g).amount += n; record(ctx, b.owner, 'produced', g, n) }
 }
 
 /**
@@ -162,10 +168,10 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
       choice?.commit()
       consume(ctx, b, w.inputs)
       b.cycleGoods = goods
-      for (const [g, n] of Object.entries(goods)) output(ctx, b, g).reservedIn += n
+      for (const g in goods) output(ctx, b, g).reservedIn += goods[g]!
     }
     if (++b.cycle < w.work) return null
-    for (const [g, n] of Object.entries(b.cycleGoods)) output(ctx, b, g).reservedIn -= n
+    for (const g in b.cycleGoods) output(ctx, b, g).reservedIn -= b.cycleGoods[g]!
     produce(ctx, b, b.cycleGoods)
     b.cycle = 0; b.cycleGoods = {}
     return null
@@ -173,22 +179,47 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
   if (w.kind === 'extract' && w.food) {
     if (b.cycle === 0) {
       if (room(output(ctx, b, w.output)) < 1) return 'output-full'
-      const map = ctx.state.map, resource = ctx.goodIndex.get(w.resource)!
-      const shifted = ctx.rules.mineOperations && (b.workArea.x !== b.x || b.workArea.y !== b.y)
-      const deposit = area(map, shifted ? b.workArea : b, w.radius).filter(t => (!shifted || map.owner[t] === b.owner) && (!terrainAt(ctx, t).landscape || holdsResource(terrainAt(ctx, t), w.resource)) && map.resource[t] === resource && map.resourceAmount[t]! > 0).sort((a, c) => map.resourceAmount[c]! - map.resourceAmount[a]! || a - c)[0]
-      if (deposit === undefined) { if (b.shortage !== 'exhausted') emit(ctx, { player: b.owner, type: 'exhausted', text: `${ruleOf(ctx, b).name} has exhausted its deposit`, entity: b.id }); return 'exhausted' }
+      const map = ctx.state.map, { width, height, owner: mapOwner, resource: mapRes, resourceAmount: mapResAmt } = map
+      const resource = ctx.goodIndex.get(w.resource)!
+      const shifted = !!ctx.rules.mineOperations && (b.workArea.x !== b.x || b.workArea.y !== b.y)
+      const cx = shifted ? b.workArea.x : b.x, cy = shifted ? b.workArea.y : b.y, radius = w.radius
+      const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+      let deposit = -1, bestAmt = 0
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - cy, row = y * width
+        const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          const t = row + x
+          if (mapRes[t] !== resource) continue
+          const amt = mapResAmt[t]!
+          if (amt <= 0 || amt < bestAmt || (amt === bestAmt && deposit >= 0 && t >= deposit)) continue
+          if (shifted && mapOwner[t] !== b.owner) continue
+          const terr = terrainAt(ctx, t)
+          if (terr.landscape && !holdsResource(terr, w.resource)) continue
+          bestAmt = amt; deposit = t
+        }
+      }
+      if (deposit < 0) { if (b.shortage !== 'exhausted') emit(ctx, { player: b.owner, type: 'exhausted', text: `${ruleOf(ctx, b).name} has exhausted its deposit`, entity: b.id }); return 'exhausted' }
       if (b.meals === 0) {
-        const food = [w.food.preferred, ...w.food.accepted].find(g => input(ctx, b, g).amount > 0)
+        let food: string | undefined
+        if (input(ctx, b, w.food.preferred).amount > 0) food = w.food.preferred
+        else {
+          for (let i = 0; i < w.food.accepted.length; i++) {
+            const candidate = w.food.accepted[i]!
+            if (input(ctx, b, candidate).amount > 0) { food = candidate; break }
+          }
+        }
         if (!food) return 'food'
         consume(ctx, b, { [food]: 1 })
         b.meals = food === w.food.preferred ? w.food.preferredCycles : w.food.otherCycles
       }
       b.meals--
-      map.resourceAmount[deposit] = map.resourceAmount[deposit]! - 1
-      if (map.resourceAmount[deposit] === 0) map.resource[deposit] = 0
+      mapResAmt[deposit] = mapResAmt[deposit]! - 1
+      if (mapResAmt[deposit] === 0) mapRes[deposit] = 0
       // The owner watched their own mine dig the last of it: their sign on that tile no longer promises ore.
       const miner = ctx.rules.spentSigns === 'cleared-by-own-mine' ? ctx.state.players.find(p => p.id === b.owner) : undefined
-      if (miner && map.resourceAmount[deposit] === 0) for (const sign of miner.signs) if (sign.tile === deposit) sign.amount = 0
+      if (miner && mapResAmt[deposit] === 0) for (const sign of miner.signs) if (sign.tile === deposit) sign.amount = 0
       changed(ctx, deposit)
       // The ore is now in the worker's hands inside the mine until the cycle ends.
       b.cycleGoods = { [w.output]: 1 }
@@ -205,17 +236,18 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
 
 /** Production pass for staffed, active, unsuspended buildings. */
 export function work(ctx: Context): void {
-  for (const b of ctx.state.buildings.values()) {
+  const { buildings, settlers, cooldowns } = ctx.state
+  for (const b of buildings.values()) {
     if (b.phase !== 'active' || !b.worker) continue
-    const s = ctx.state.settlers.get(b.worker)
+    const s = settlers.get(b.worker)
     const w = ruleOf(ctx, b).workflow
     if (!s || s.inside !== b.id || s.program || w.kind === 'none') continue
     if (b.suspended) { if (b.shortage !== 'suspended') b.shortage = 'suspended'; continue }
     const indoorKinds = w.kind === 'process' || w.kind === 'craft' || (w.kind === 'extract' && !!w.food)
-    if (b.shortage && ctx.state.cooldowns.has(`work:${b.id}`) && !indoorKinds) continue
+    if (!indoorKinds && b.shortage && cooldowns.has(`work:${b.id}`)) continue
     const shortage = indoorKinds ? indoor(ctx, b, w) : outdoor(ctx, b, s, w)
     b.shortage = shortage
-    if (shortage && !indoorKinds) ctx.state.cooldowns.set(`work:${b.id}`, ctx.state.tick + 40)
+    if (shortage && !indoorKinds) cooldowns.set(`work:${b.id}`, ctx.state.tick + 40)
   }
 }
 

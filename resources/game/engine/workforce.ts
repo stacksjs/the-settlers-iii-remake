@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { Building, Job, Op, Settler, Stack } from './state'
 import { available, changed, doorOf, emit, footprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf } from './context'
-import { distance, neighbours } from './geometry'
+import { DIRECTIONS, distance, neighbours } from './geometry'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finishers, halt, spawn, start } from './settlers'
 import { route } from './routing'
@@ -10,8 +10,10 @@ const SITE_CREW = { digger: 2, builder: 2 }
 
 /** The same stable ordering used by staffing and competing deliveries. */
 export function constructionQueue(ctx: Context, owner: number): Building[] {
-  return [...ctx.state.buildings.values()].filter(b => b.owner === owner && b.phase !== 'active')
-    .sort((a, b) => a.order - b.order || a.id - b.id)
+  const sites: Building[] = []
+  for (const b of ctx.state.buildings.values()) if (b.owner === owner && b.phase !== 'active') sites.push(b)
+  if (sites.length > 1) sites.sort((a, b) => a.order - b.order || a.id - b.id)
+  return sites
 }
 
 /** Rotate this player's existing site slots. Jobs and materials already
@@ -31,7 +33,11 @@ export function prioritizeSite(ctx: Context, site: Building): string | null {
   return null
 }
 
-export const population = (ctx: Context, owner: number): Settler[] => [...ctx.state.settlers.values()].filter(s => s.owner === owner)
+export function population(ctx: Context, owner: number): Settler[] {
+  const list: Settler[] = []
+  for (const s of ctx.state.settlers.values()) if (s.owner === owner) list.push(s)
+  return list
+}
 // A settler aboard a ferry is at sea: no work reaches him until he lands.
 export const freeForWork = (s: Settler): boolean => !s.program && !s.workplace && !s.inside && !s.aboard && !s.cargo
 
@@ -64,12 +70,22 @@ export function release(ctx: Context, s: Settler, reason: string): void {
 }
 
 function nearestFree(ctx: Context, tile: number): number | null {
-  for (const n of neighbours(ctx.state.map, tile)) if (passable(ctx, n) && ctx.index.settlerAt[n] === 0) return n
+  const { width, height } = ctx.state.map, x = tile % width, y = (tile - x) / width
+  for (let i = 0; i < 6; i++) {
+    const nx = x + DIRECTIONS[i]![0], ny = y + DIRECTIONS[i]![1]
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+    const n = ny * width + nx
+    if (passable(ctx, n) && ctx.index.settlerAt[n] === 0) return n
+  }
   return null
 }
 
 function toolOffers(ctx: Context, owner: number, tool: string): Stack[] {
-  return [...ctx.state.stacks.values()].filter(s => s.owner === owner && s.good === tool && available(s) > 0 && (s.role === 'output' || s.role === 'storage' || s.role === 'ground'))
+  const list: Stack[] = []
+  for (const s of ctx.state.stacks.values()) {
+    if (s.owner === owner && s.good === tool && available(s) > 0 && (s.role === 'output' || s.role === 'storage' || s.role === 'ground')) list.push(s)
+  }
+  return list
 }
 
 /** A reserved tool commits its carrier to the new profession before pickup. */
@@ -78,19 +94,29 @@ export function assignedProfession(ctx: Context, s: Settler): string {
   return job?.kind === 'equip' && job.settler === s.id ? job.profession : s.profession
 }
 
-export function carrierReserve(ctx: Context, owner: number, people = population(ctx, owner)) {
+export function carrierReserve(ctx: Context, owner: number, people?: readonly Settler[]) {
   const player = ctx.state.players.find(p => p.id === owner)!
-  const minimum = Math.ceil(people.length * player.settings.carrierRatio / 100)
-  let remaining = 0
-  for (const person of people) if (assignedProfession(ctx, person) === 'carrier') remaining++
+  let total = 0, remaining = 0
+  if (people) {
+    total = people.length
+    for (let i = 0; i < total; i++) if (assignedProfession(ctx, people[i]!) === 'carrier') remaining++
+  }
+  else {
+    for (const person of ctx.state.settlers.values()) {
+      if (person.owner !== owner) continue
+      total++
+      if (assignedProfession(ctx, person) === 'carrier') remaining++
+    }
+  }
+  const minimum = Math.ceil(total * player.settings.carrierRatio / 100)
   // Highest whole percentage that frees one assignment while keeping
   // at least one carrier. Manual settings still allow a zero minimum.
-  const ratio = people.length ? Math.floor((remaining - 1) * 100 / people.length) : 0
+  const ratio = total ? Math.floor((remaining - 1) * 100 / total) : 0
   return { remaining, minimum, releaseRatio: remaining <= minimum && ratio > 0 ? ratio : null }
 }
 
-export function carriersToSpare(ctx: Context, owner: number): number {
-  const { remaining, minimum } = carrierReserve(ctx, owner)
+export function carriersToSpare(ctx: Context, owner: number, people?: readonly Settler[]): number {
+  const { remaining, minimum } = carrierReserve(ctx, owner, people)
   return remaining - minimum
 }
 
@@ -119,16 +145,19 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
     const first = steps(s)[0]
     return first?.op !== 'go' || reaches(from, first.tile, first.adjacent)
   }
-  const skilled = population(ctx, owner).filter(s => s.profession === profession && freeForWork(s)).sort(byDistance).find(s => !routing || reachesWork(s))
+  const people = population(ctx, owner)
+  const skilled = people.filter(s => s.profession === profession && freeForWork(s)).sort(byDistance).find(s => !routing || reachesWork(s))
   if (skilled) { assign(b, skilled, profession); start(ctx, skilled, kind, b.id, steps(skilled)); return null }
   if (routing && (profession === 'builder' || profession === 'digger')) {
     const player = ctx.state.players.find(p => p.id === owner)!
     const limit = profession === 'builder' ? player.settings.builderLimit : player.settings.diggerLimit
-    if (population(ctx, owner).filter(s => assignedProfession(ctx, s) === profession).length >= limit) return 'crew-limit'
+    let assignedCount = 0
+    for (let i = 0; i < people.length; i++) if (assignedProfession(ctx, people[i]!) === profession) assignedCount++
+    if (assignedCount >= limit) return 'crew-limit'
   }
-  if (carriersToSpare(ctx, owner) < 1) return 'carriers'
+  if (carriersToSpare(ctx, owner, people) < 1) return 'carriers'
   const tool = ctx.profession.get(profession)!.tool
-  const carriers = population(ctx, owner).filter(s => s.profession === 'carrier' && freeForWork(s))
+  const carriers = people.filter(s => s.profession === 'carrier' && freeForWork(s))
   if (!carriers.length) return 'settlers'
   if (tool === null) {
     const carrier = carriers.sort(byDistance).find(s => !routing || reachesWork(s))
