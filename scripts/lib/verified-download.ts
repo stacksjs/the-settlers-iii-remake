@@ -4,7 +4,9 @@ import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createHttpTransferObservation, fetchWithBudget } from '@stacksjs/http'
 
-const totalDeadlineMs = 120000, maxAttempts = 3
+// The archive is 50 MB and archive.org often serves it below 200 KB/s, so two
+// minutes failed healthy transfers. The idle limit still ends a stalled one.
+const totalDeadlineMs = 600000, maxAttempts = 3
 
 /**
  * What a failed acquisition leaves behind: one bounded report per attempt, at

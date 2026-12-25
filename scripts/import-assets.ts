@@ -69,8 +69,13 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
       addInput(`reference:${path}`, 'reference-source', path, local.stdout, { revision, url })
       return new TextDecoder().decode(local.stdout)
     }
-    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
-    if (!response.ok) throw new Error(`Reference file unavailable: ${path}`)
+    // GitHub answers a burst of these with an occasional 5xx; only a lasting one is a failure.
+    let response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    for (let attempt = 1; response.status >= 500 && attempt <= 4; attempt++) {
+      await Bun.sleep(attempt * 1000)
+      response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    }
+    if (!response.ok) throw new Error(`Reference file unavailable: ${path} (HTTP ${response.status})`)
     const bytes = new Uint8Array(await response.arrayBuffer())
     addInput(`reference:${path}`, 'reference-source', path, bytes, { revision, url })
     return new TextDecoder().decode(bytes)

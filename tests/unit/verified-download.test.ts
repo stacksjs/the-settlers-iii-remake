@@ -183,7 +183,7 @@ test('persistent server errors retain three bounded origin-only receipts and pub
     const text = await readFile(receiptPath, 'utf8'), receipt = JSON.parse(text) as Receipt
     expect(receipt.schema).toBe(1)
     expect(receipt.outcome).toBe('failed')
-    expect(receipt.policy).toEqual({ totalDeadlineMs: 120000, idleTimeoutMs: 30000, maxAttempts: 3, backoffMs: [1000, 2000] })
+    expect(receipt.policy).toEqual({ totalDeadlineMs: 600000, idleTimeoutMs: 30000, maxAttempts: 3, backoffMs: [1000, 2000] })
     expect(receipt.expectedSha256).toBe('0'.repeat(64))
     expect(receipt.attempts.map(attempt => attempt.reason)).toEqual(['http-status', 'http-status', 'http-status'])
     for (const attempt of receipt.attempts) {
