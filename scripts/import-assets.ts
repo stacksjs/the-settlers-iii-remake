@@ -62,19 +62,28 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   addInput('demo:Readme.txt', 'original-file', 'Readme.txt', await readFile(resolve(source, 'Readme.txt')))
   const getReference = async (path: string): Promise<string> => {
     const url = `https://raw.githubusercontent.com/paulwedeck/settlers-remake/${revision}/${path}`
-    if (offline) {
-      // Read pinned Git blobs so uncommitted checkout changes cannot affect the conversion.
-      const local = Bun.spawnSync(['git', '-C', resolve(reference, 'settlers-remake'), '--no-lazy-fetch', 'cat-file', 'blob', `${revision}:${path}`])
-      if (local.exitCode !== 0) throw new Error(`Offline reference unavailable at ${revision}: ${path}`)
+    // Read pinned Git blobs when the local reference mirror exists so uncommitted checkout changes cannot affect the conversion.
+    const local = Bun.spawnSync(['git', '-C', resolve(reference, 'settlers-remake'), '--no-lazy-fetch', 'cat-file', 'blob', `${revision}:${path}`])
+    if (local.exitCode === 0) {
       addInput(`reference:${path}`, 'reference-source', path, local.stdout, { revision, url })
       return new TextDecoder().decode(local.stdout)
     }
-    // GitHub answers a burst of these with an occasional 5xx; only a lasting one is a failure.
-    let response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
-    for (let attempt = 1; response.status >= 500 && attempt <= 4; attempt++) {
-      await Bun.sleep(attempt * 1000)
-      response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+    if (offline)
+      throw new Error(`Offline reference unavailable at ${revision}: ${path}`)
+    // GitHub answers a burst of these with an occasional 429/5xx or reset; retry with backoff before failing.
+    let response: Response | null = null
+    let lastError: unknown = null
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      try {
+        response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+        if (response.ok || (response.status < 500 && response.status !== 429)) break
+      }
+      catch (err) {
+        lastError = err
+      }
+      if (attempt < 6) await Bun.sleep(attempt * 1500)
     }
+    if (!response) throw new Error(`Reference file unavailable: ${path} (${lastError instanceof Error ? lastError.message : String(lastError)})`)
     if (!response.ok) throw new Error(`Reference file unavailable: ${path} (HTTP ${response.status})`)
     const bytes = new Uint8Array(await response.arrayBuffer())
     addInput(`reference:${path}`, 'reference-source', path, bytes, { revision, url })
