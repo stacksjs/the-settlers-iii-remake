@@ -37,7 +37,15 @@ export function interventionCost(ctx: Context, player: Player, id: string): numb
   return Math.floor(rule.manna * (uses + 10) / 10)
 }
 
-export const active = (s: Settler, kind: Effect['kind'], tick: number): Effect | undefined => s.effects?.find(e => e.kind === kind && e.until > tick)
+export function active(s: Settler, kind: Effect['kind'], tick: number): Effect | undefined {
+  const list = s.effects
+  if (!list) return undefined
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i]!
+    if (e.kind === kind && e.until > tick) return e
+  }
+  return undefined
+}
 
 /** Orders a priest to cast. Returns a rejection reason or null. Any new order replaces the previous one. */
 export function orderCast(ctx: Context, player: Player, value: Record<string, unknown>): string | null {
@@ -78,19 +86,23 @@ export function intervene(ctx: Context): void {
   if (!religion?.interventions) return
   const { state } = ctx, tick = state.tick
   if (state.eyes?.length) {
-    let anyExpired = false
-    for (let i = 0; i < state.eyes.length; i++) if (state.eyes[i]!.until <= tick) { anyExpired = true; break }
-    if (anyExpired) state.eyes = state.eyes.filter(e => e.until > tick)
+    let w = 0
+    for (let i = 0; i < state.eyes.length; i++) {
+      const e = state.eyes[i]!
+      if (e.until > tick) state.eyes[w++] = e
+    }
+    state.eyes.length = w
   }
   let casters: Settler[] | null = null
   for (const s of state.settlers.values()) {
     if (s.effects) {
-      let anyExpired = false
-      for (let i = 0; i < s.effects.length; i++) if (s.effects[i]!.until <= tick) { anyExpired = true; break }
-      if (anyExpired) {
-        s.effects = s.effects.filter(e => e.until > tick)
-        if (!s.effects.length) delete s.effects
+      let w = 0
+      for (let i = 0; i < s.effects.length; i++) {
+        const e = s.effects[i]!
+        if (e.until > tick) s.effects[w++] = e
       }
+      if (w === 0) delete s.effects
+      else s.effects.length = w
     }
     if (s.cast && !s.inside && !s.aboard) {
       if (!casters) casters = [s]

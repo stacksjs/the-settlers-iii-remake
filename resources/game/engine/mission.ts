@@ -1,8 +1,26 @@
 import type { Context } from './context'
+import type { RulesProfile } from './rules'
 import type { State } from './state'
 import { area, distance } from './geometry'
 import { changed } from './context'
 import { recordObservation } from './perception'
+
+const soldierWeaponsCache = new WeakMap<RulesProfile, string[]>()
+function soldierWeaponsFor(rules: RulesProfile): string[] {
+  let weapons = soldierWeaponsCache.get(rules)
+  if (!weapons) {
+    const seen = new Set<string>()
+    weapons = []
+    for (let i = 0; i < rules.professions.length; i++) {
+      const w = rules.professions[i]!.soldier?.weapon
+      if (!w || seen.has(w)) continue
+      seen.add(w)
+      weapons.push(w)
+    }
+    soldierWeaponsCache.set(rules, weapons)
+  }
+  return weapons
+}
 
 // Missions are data, never code. A definition names objectives and triggers built
 // from a fixed vocabulary of conditions and actions; anything else is rejected
@@ -172,29 +190,26 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
       return n >= c.count
     }
     case 'guarded-forts': {
-      const forts = new Set<number>()
+      let forts: Set<number> | null = null
       for (const unit of state.settlers.values()) {
         if (unit.owner !== c.player || !unit.inside || unit.soldier?.garrison !== unit.inside) continue
         const fort = state.buildings.get(unit.inside)
         if (fort?.owner === c.player && fort.phase === 'active' && ctx.building.get(fort.type)?.military) {
+          if (c.count <= 1) return true
+          forts ??= new Set()
           forts.add(fort.id)
           if (forts.size >= c.count) return true
         }
       }
-      return forts.size >= c.count
+      return (forts?.size ?? 0) >= c.count
     }
     case 'recruits-at-least': {
       // Enlistment records the weapon only after its bearer reaches the
       // barracks. Starting soldiers, deliveries and pending jobs do not count.
       const equipped = state.ledger[c.player]!.equipped
+      const weapons = soldierWeaponsFor(ctx.rules)
       let n = 0
-      const seen = new Set<string>()
-      for (let i = 0; i < ctx.rules.professions.length; i++) {
-        const w = ctx.rules.professions[i]!.soldier?.weapon
-        if (!w || seen.has(w)) continue
-        seen.add(w)
-        n += equipped[w] ?? 0
-      }
+      for (let i = 0; i < weapons.length; i++) n += equipped[weapons[i]!] ?? 0
       return n >= c.count
     }
     case 'territory-at-least': {
@@ -243,12 +258,16 @@ function perform(ctx: Context, mission: MissionState, a: Action): void {
 export function advanceMission(ctx: Context): void {
   const mission = ctx.state.mission
   if (!mission || ctx.state.tick % MISSION_LIMITS.interval !== 0) return
-  const fired = new Set(mission.fired)
+  let fired = mission.fired.length ? new Set(mission.fired) : null
   for (let i = 0; i < mission.definition.triggers.length; i++) {
     const t = mission.definition.triggers[i]!
-    if (!t.repeat && fired.has(t.id)) continue
+    if (!t.repeat && fired?.has(t.id)) continue
     if (!holds(ctx, mission, t.when)) continue
-    if (!fired.has(t.id)) { fired.add(t.id); mission.fired.push(t.id) }
+    if (!fired?.has(t.id)) {
+      fired ??= new Set()
+      fired.add(t.id)
+      mission.fired.push(t.id)
+    }
     for (let j = 0; j < t.then.length; j++) perform(ctx, mission, t.then[j]!)
   }
 }

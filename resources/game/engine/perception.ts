@@ -61,7 +61,7 @@ export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array)
   if (!memory) return
   const { map } = ctx.state, width = map.width, prev = player.visible, { terrain, elevation, object, amount, age } = memory
   const tick = ctx.state.tick
-  let lost = false
+  let lost = false, gained = false
   for (let t = 0, len = visible.length; t < len; t++) {
     const was = prev[t]!, now = visible[t]!
     if (was === now) continue
@@ -75,37 +75,41 @@ export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array)
       age[t] = obj ? Math.max(0, tick - map.objectSince[t]!) : 0
     }
     else {
+      gained = true
       terrain[t] = elevation[t] = object[t] = amount[t] = age[t] = 0
     }
   }
+  if (!lost && !gained) return
   const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => {
     const fp = ctx.building.get(b.type)!.footprint
     for (let i = 0; i < fp.length; i++) if (sight[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) return true
     return false
   }
-  if (memory.buildings.length > 0) {
-    let w = 0
-    for (let i = 0; i < memory.buildings.length; i++) {
-      const b = memory.buildings[i]!
-      if (!seenBuilding(b, visible)) memory.buildings[w++] = b
+  if (gained) {
+    if (memory.buildings.length > 0) {
+      let w = 0
+      for (let i = 0; i < memory.buildings.length; i++) {
+        const b = memory.buildings[i]!
+        if (!seenBuilding(b, visible)) memory.buildings[w++] = b
+      }
+      memory.buildings.length = w
     }
-    memory.buildings.length = w
-  }
-  if (memory.stacks.length > 0) {
-    let w = 0
-    for (let i = 0; i < memory.stacks.length; i++) {
-      const s = memory.stacks[i]!
-      if (!visible[s.tile]) memory.stacks[w++] = s
+    if (memory.stacks.length > 0) {
+      let w = 0
+      for (let i = 0; i < memory.stacks.length; i++) {
+        const s = memory.stacks[i]!
+        if (!visible[s.tile]) memory.stacks[w++] = s
+      }
+      memory.stacks.length = w
     }
-    memory.stacks.length = w
-  }
-  if (memory.signs.length > 0) {
-    let w = 0
-    for (let i = 0; i < memory.signs.length; i++) {
-      const sign = memory.signs[i]!
-      if (!visible[sign.tile]) memory.signs[w++] = sign
+    if (memory.signs.length > 0) {
+      let w = 0
+      for (let i = 0; i < memory.signs.length; i++) {
+        const sign = memory.signs[i]!
+        if (!visible[sign.tile]) memory.signs[w++] = sign
+      }
+      memory.signs.length = w
     }
-    memory.signs.length = w
   }
   if (!lost) return
   for (const b of ctx.state.buildings.values()) {

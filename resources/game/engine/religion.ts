@@ -1,9 +1,24 @@
 import type { Context } from './context'
+import type { RulesProfile } from './rules'
 import type { Building, Player, Religion } from './state'
 import { doorOf, emit, record, ruleOf } from './context'
 import { slot } from './logistics'
 import { spawn } from './settlers'
 import { completions } from './workforce'
+
+const soldierClassCache = new WeakMap<RulesProfile, string[]>()
+function soldierClassesFor(rules: RulesProfile): string[] {
+  let classes = soldierClassCache.get(rules)
+  if (!classes) {
+    classes = []
+    for (let i = 0; i < rules.professions.length; i++) {
+      const p = rules.professions[i]!
+      if (p.soldier) classes.push(p.id)
+    }
+    soldierClassCache.set(rules, classes)
+  }
+  return classes
+}
 
 // Offerings and promotion (manual: Small Temple, Large Temple, How to Promote
 // Soldiers). Wine carried to a small temple becomes manna one offering at a
@@ -86,8 +101,10 @@ export function promote(ctx: Context, player: Player, profession: string): strin
   if (!ctx.profession.get(profession)?.soldier) return 'Only soldiers can be promoted.'
   const religion = religionOf(player), level = religion.levels[profession] ?? 0
   if (level >= military.ranks - 1) return `${profession} soldiers already join at the highest rank.`
-  const classes = ctx.rules.professions.filter(p => p.soldier).map(p => p.id)
-  if (classes.some(c => (religion.levels[c] ?? 0) < level)) return 'Promote the other soldier classes to this rank first.'
+  const classes = soldierClassesFor(ctx.rules)
+  for (let i = 0; i < classes.length; i++) {
+    if ((religion.levels[classes[i]!] ?? 0) < level) return 'Promote the other soldier classes to this rank first.'
+  }
   const cost = promotionCost(ctx, player)!
   if (religion.manna < cost) return `A promotion needs ${cost} manna; you have ${religion.manna}.`
   religion.manna -= cost; religion.promotions++
