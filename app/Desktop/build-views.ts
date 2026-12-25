@@ -64,6 +64,12 @@ try {
     const file = join(root, 'public', name)
     if (existsSync(file)) cpSync(file, join(outDir, name))
   }
+  const targetImages = join(outDir, 'images')
+  mkdirSync(targetImages, { recursive: true })
+  for (const name of ['app-icon-128.png', 'logo-512.png']) {
+    const file = join(root, 'public/images', name)
+    if (existsSync(file)) cpSync(file, join(targetImages, name))
+  }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })
   }

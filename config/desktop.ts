@@ -13,7 +13,7 @@ export default {
     appName: 'The Settlers III Remake',
     appId: 'org.stacksjs.the-settlers-iii-remake',
     description: 'The Settlers III Remake — settlement strategy game built with Stacks, stx, and Craft',
-    icon: 'public/assets/settlers-original/castle.png',
+    icon: 'public/images/app-icon.png',
     window: {
       title: 'The Settlers III Remake',
       width: 1280,

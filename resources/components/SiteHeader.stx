@@ -6,9 +6,7 @@ const signedIn = !!cookies['auth-token']
 <header class="sticky top-0 z-40 bg-amber-50/85 dark:bg-stone-950/85 border-amber-200/70 border-b dark:border-stone-800 backdrop-blur">
   <div class="flex flex-wrap gap-x-6 gap-y-2 items-center justify-between mx-auto px-4 py-3 sm:px-6 max-w-6xl">
     <a href="/" class="flex gap-3 items-center font-bold no-underline text-base text-stone-900 dark:text-stone-100" aria-label="The Settlers III Remake home">
-      <span class="inline-flex items-center justify-center h-9 w-9 bg-gradient-to-br from-amber-500 to-amber-700 ring-1 ring-amber-900/20 rounded-xl shadow-amber-700/30 shadow-md">
-        <span class="h-5 w-5 text-white i-hugeicons-castle-01" aria-hidden="true"></span>
-      </span>
+      <img src="/images/app-icon-128.png" alt="" width="36" height="36" class="object-cover h-9 w-9 ring-1 ring-amber-900/25 rounded-xl shadow-amber-700/30 shadow-md">
       <span class="leading-tight">The Settlers <span class="text-amber-800 dark:text-amber-400">III</span><small class="block font-semibold text-stone-500 text-xs tracking-widest uppercase dark:text-stone-400">Remake</small></span>
     </a>
     <nav class="flex flex-wrap gap-x-1 gap-y-1 items-center" aria-label="Primary">

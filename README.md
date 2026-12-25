@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/images/logo-512.png" alt="The Settlers III Remake" width="220">
+</p>
+
 # The Settlers III Remake
 
 A browser settlement strategy game built with Stacks, stx and Craft, working

@@ -92,7 +92,7 @@ onDestroy(() => demoGame?.dispose())
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="A free browser remake of The Settlers III. Play a small settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic settlement simulation.">
   <meta property="og:title" content="The Settlers III Remake">
   <meta property="og:description" content="Play a Roman settlement where every settler walks and every plank is carried.">
