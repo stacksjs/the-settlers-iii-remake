@@ -2,12 +2,21 @@ import type { Context } from './context'
 import type { DiplomaticStatus, State } from './state'
 import { emit } from './context'
 
-export const diplomacyKey = (a: number, b: number): string => a < b ? `${a}:${b}` : `${b}:${a}`
+const PAIR_KEY_LIMIT = 17
+const PAIR_KEYS: string[][] = Array.from({ length: PAIR_KEY_LIMIT }, (_, a) =>
+  Array.from({ length: PAIR_KEY_LIMIT }, (_, b) => (a < b ? `${a}:${b}` : `${b}:${a}`)))
+
+export function diplomacyKey(a: number, b: number): string {
+  if (a >= 0 && b >= 0 && a < PAIR_KEY_LIMIT && b < PAIR_KEY_LIMIT) return PAIR_KEYS[a]![b]!
+  return a < b ? `${a}:${b}` : `${b}:${a}`
+}
 
 /** Current diplomatic relation between two players. Absent entries default to 'war' for backwards compatibility. */
 export function relation(state: Pick<State, 'diplomacy'>, a: number, b: number): DiplomaticStatus {
   if (a === b) return 'ally'
-  return state.diplomacy?.[diplomacyKey(a, b)] ?? 'war'
+  const dip = state.diplomacy
+  if (!dip) return 'war'
+  return dip[diplomacyKey(a, b)] ?? 'war'
 }
 
 export const allied = (state: State, a: number, b: number): boolean => a === b || relation(state, a, b) === 'ally'
