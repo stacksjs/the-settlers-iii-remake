@@ -3,7 +3,7 @@ import type { Goods, Workflow } from './rules'
 import type { Building, Settler, Stack } from './state'
 import { changed, doorOf, emit, footprint, objectAt, passable, pointAt, record, room, ruleOf, terrainAt } from './context'
 import { holdsResource, suppliesWater, terrainIs } from './landscapes'
-import { area, DIRECTIONS, distance, indexOf, inside, neighbours } from './geometry'
+import { area, DIRECTIONS, indexOf, inside, neighbours } from './geometry'
 import { dropCargo, groundStackAt, slot } from './logistics'
 import { randomInt } from './random'
 import { enterable, route } from './routing'
@@ -49,7 +49,14 @@ function craftChoice(ctx: Context, b: Building, choices: string[]): { good: stri
 }
 
 function within(ctx: Context, b: Building, radius: number): number[] {
-  return area(ctx.state.map, b.workArea, radius).sort((a, c) => distance(pointAt(ctx, a), b.workArea) - distance(pointAt(ctx, c), b.workArea) || a - c)
+  const map = ctx.state.map, width = map.width, wx = b.workArea.x, wy = b.workArea.y
+  const tiles = area(map, b.workArea, radius)
+  const dist = (tile: number): number => {
+    const x = tile % width, y = (tile - x) / width
+    const dx = wx - x, dy = wy - y
+    return (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+  }
+  return tiles.sort((a, c) => dist(a) - dist(c) || a - c)
 }
 
 function reachable(ctx: Context, s: Settler, from: number, tile: number, adjacent: boolean): boolean {

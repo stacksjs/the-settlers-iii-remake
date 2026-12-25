@@ -6,8 +6,8 @@ import { createDigest, touch } from './digest'
 import { indexOf, pointOf } from './geometry'
 import { add, emptyLedger } from './state'
 
-/** Derived lookups rebuilt from State. protectedAt counts overlapping reservations. */
-export interface Index { buildingAt: Int32Array, protectedAt: Int32Array, settlerAt: Int32Array }
+/** Derived lookups rebuilt from State. protectedAt and doorAt count overlapping reservations. */
+export interface Index { buildingAt: Int32Array, protectedAt: Int32Array, settlerAt: Int32Array, groundStackAt: Int32Array, doorAt: Uint8Array }
 export interface Context {
   rules: RulesProfile, state: State, index: Index
   /** Map and fog chunks written since the session last took its checksum. */
@@ -23,13 +23,16 @@ export interface Context {
 }
 
 export function createContext(rules: RulesProfile, state: State): Context {
+  const size = state.map.width * state.map.height
   const ctx: Context = {
-    rules, state, digest: createDigest(state.map.width, state.map.height), index: { buildingAt: new Int32Array(state.map.width * state.map.height), protectedAt: new Int32Array(state.map.width * state.map.height), settlerAt: new Int32Array(state.map.width * state.map.height) },
+    rules, state, digest: createDigest(state.map.width, state.map.height),
+    index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size) },
     building: new Map(rules.buildings.map(b => [b.id, b])), profession: new Map(rules.professions.map(p => [p.id, p])),
     terrain: rules.terrain, objects: rules.objects, objectIndex: new Map(rules.objects.map((o, i) => [o.id, i + 1])), goodIndex: new Map(rules.goods.map((g, i) => [g, i + 1])),
   }
   for (const b of state.buildings.values()) markFootprint(ctx, b, b.id)
   for (const s of state.settlers.values()) if (s.holding) ctx.index.settlerAt[tileOf(ctx, s)] = s.id
+  for (const s of state.stacks.values()) if (s.role === 'ground') ctx.index.groundStackAt[s.tile] = s.id
   return ctx
 }
 
@@ -42,16 +45,27 @@ export const footprint = (rule: BuildingRule, at: Point): Point[] => rule.footpr
 export const doorOf = (ctx: Context, b: Building): number => { const rule = ruleOf(ctx, b); return indexOf(ctx.state.map, b.x + rule.door[0], b.y + rule.door[1]) }
 
 export function markFootprint(ctx: Context, b: Building, value: number): void {
-  const rule = ruleOf(ctx, b), map = ctx.state.map
-  for (const p of footprint(rule, b)) ctx.index.buildingAt[tileOf(ctx, p)] = value
-  for (const [dx, dy] of [...rule.protected, rule.door]) {
-    const x = b.x + dx, y = b.y + dy
+  const rule = ruleOf(ctx, b), map = ctx.state.map, { width, height } = map
+  const delta = value === 0 ? -1 : 1
+  for (let i = 0; i < rule.footprint.length; i++) {
+    const off = rule.footprint[i]!
+    ctx.index.buildingAt[(b.y + off[1]) * width + b.x + off[0]] = value
+  }
+  for (let i = 0; i < rule.protected.length; i++) {
+    const off = rule.protected[i]!
+    const x = b.x + off[0], y = b.y + off[1]
     // Two buildings can reserve the same verge. Clearing one must leave
     // the other protected just as it would be after rebuilding the index.
-    if (x >= 0 && y >= 0 && x < map.width && y < map.height) {
-      const tile = y * map.width + x
-      ctx.index.protectedAt[tile] = ctx.index.protectedAt[tile]! + (value === 0 ? -1 : 1)
+    if (x >= 0 && y >= 0 && x < width && y < height) {
+      const tile = y * width + x
+      ctx.index.protectedAt[tile] = ctx.index.protectedAt[tile]! + delta
     }
+  }
+  const dx = b.x + rule.door[0], dy = b.y + rule.door[1]
+  if (dx >= 0 && dy >= 0 && dx < width && dy < height) {
+    const tile = dy * width + dx
+    ctx.index.protectedAt[tile] = ctx.index.protectedAt[tile]! + delta
+    ctx.index.doorAt[tile] = ctx.index.doorAt[tile]! + delta
   }
 }
 /** Tile of a building-relative offset, or the door when the offset lies outside the map. */
@@ -89,6 +103,7 @@ export function emit(ctx: Context, event: Omit<GameEvent, 'tick'>): void {
 export function createStack(ctx: Context, stack: Omit<Stack, 'id' | 'reservedIn' | 'reservedOut'>): Stack {
   const created: Stack = { id: nextId(ctx), reservedIn: 0, reservedOut: 0, ...stack }
   ctx.state.stacks.set(created.id, created)
+  if (created.role === 'ground') ctx.index.groundStackAt[created.tile] = created.id
   return created
 }
 export const available = (s: Stack): number => s.amount - s.reservedOut
@@ -96,7 +111,10 @@ export const room = (s: Stack): number => s.capacity - s.amount - s.reservedIn
 
 /** Removes empty, unreserved stacks that do not represent a fixed building slot. */
 export function prune(ctx: Context, s: Stack): void {
-  if (s.amount === 0 && s.reservedIn === 0 && s.reservedOut === 0 && (s.role === 'ground' || s.role === 'storage' || s.role === 'construction')) ctx.state.stacks.delete(s.id)
+  if (s.amount === 0 && s.reservedIn === 0 && s.reservedOut === 0 && (s.role === 'ground' || s.role === 'storage' || s.role === 'construction')) {
+    ctx.state.stacks.delete(s.id)
+    if (s.role === 'ground' && ctx.index.groundStackAt[s.tile] === s.id) ctx.index.groundStackAt[s.tile] = 0
+  }
 }
 
 export function stacksOf(ctx: Context, building: number): Stack[] { return [...ctx.state.stacks.values()].filter(s => s.building === building) }

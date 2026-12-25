@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { Building, Job, Settler, Stack } from './state'
 import { available, createStack, doorOf, emit, nextId, offsetTile, pointAt, prune, record, room, ruleOf, tileOf } from './context'
-import { distance, neighbours } from './geometry'
+import { distance } from './geometry'
 import { cachedReach } from './routing'
 import { effects, finishers, halt, start } from './settlers'
 
@@ -29,29 +29,42 @@ export function slotTile(ctx: Context, b: Building, role: Stack['role'], good: s
 }
 
 export function groundStackAt(ctx: Context, tile: number): Stack | null {
-  for (const s of ctx.state.stacks.values()) if (s.role === 'ground' && s.tile === tile) return s
+  const id = ctx.index.groundStackAt[tile]!
+  if (id) {
+    const s = ctx.state.stacks.get(id)
+    if (s && s.role === 'ground' && s.tile === tile) return s
+    ctx.index.groundStackAt[tile] = 0
+  }
   return null
 }
 
+const DROP_DX = [0, 1, 1, 0, -1, -1] as const
+const DROP_DY = [-1, 0, 1, 1, 0, -1] as const
+
 /** Puts goods on the ground near a tile without creating or destroying any. Returns the amount that could not be placed. */
 export function dropToGround(ctx: Context, owner: number, tile: number, good: string, amount: number): number {
-  const capacity = ctx.rules.logistics.groundPileCapacity, seen = new Set([tile]), queue = [tile]
+  const map = ctx.state.map, { width, height, owner: ownerLayer, terrain: terrainLayer, object: objectLayer } = map
+  const capacity = ctx.rules.logistics.groundPileCapacity, sameOwner = ctx.rules.groundPileMerging === 'same-owner'
+  const buildingAt = ctx.index.buildingAt, doorAt = ctx.index.doorAt
+  const seen = new Set([tile]), queue = [tile]
   for (let i = 0; i < queue.length && amount > 0 && i < 2000; i++) {
     const at = queue[i]!, existing = groundStackAt(ctx, at)
-    if (existing && (ctx.rules.groundPileMerging !== 'same-owner' || existing.owner === owner) && existing.good === good && existing.capacity - existing.amount - existing.reservedIn > 0) {
+    if (existing && (!sameOwner || existing.owner === owner) && existing.good === good && existing.capacity - existing.amount - existing.reservedIn > 0) {
       const n = Math.min(amount, existing.capacity - existing.amount - existing.reservedIn); existing.amount += n; amount -= n
     }
-    else if (!existing && (owner || ctx.state.map.owner[at] === 0) && ctx.index.buildingAt[at] === 0 && ctx.terrain[ctx.state.map.terrain[at]!]!.walkable && !(ctx.objects[ctx.state.map.object[at]! - 1]?.blocks) && !isDoor(ctx, at)) {
+    else if (!existing && (owner || ownerLayer[at] === 0) && buildingAt[at] === 0 && ctx.terrain[terrainLayer[at]!]!.walkable && !(ctx.objects[objectLayer[at]! - 1]?.blocks) && doorAt[at] === 0) {
       const n = Math.min(amount, capacity); createStack(ctx, { owner, tile: at, building: 0, role: 'ground', good, amount: n, capacity }); amount -= n
     }
-    for (const next of neighbours(ctx.state.map, at)) if (!seen.has(next)) { seen.add(next); queue.push(next) }
+    if (amount <= 0) break
+    const cx = at % width, cy = (at - cx) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = cx + DROP_DX[d]!, ny = cy + DROP_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (!seen.has(next)) { seen.add(next); queue.push(next) }
+    }
   }
   return amount
-}
-
-function isDoor(ctx: Context, tile: number): boolean {
-  for (const b of ctx.state.buildings.values()) if (doorOf(ctx, b) === tile) return true
-  return false
 }
 
 export function dropCargo(ctx: Context, s: Settler): void {

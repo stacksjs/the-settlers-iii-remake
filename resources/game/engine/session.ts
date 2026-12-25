@@ -3,7 +3,7 @@ import type { Point } from './geometry'
 import type { Goods, RulesProfile } from './rules'
 import type { Building, Command, CommandResult, DiplomaticStatus, Donkey, GameEvent, MapState, Player, PlayerSettings, Settler, Ship, SiegeEngine, Stack, State } from './state'
 import { incrementalChecksum } from './digest'
-import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, objectAt, record, ruleOf, terrainAt, tileOf } from './context'
+import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
 import { arm, command as militaryCommand, garrisonCount, orderGarrison, seekHealing, wage } from './military'
@@ -175,47 +175,85 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (!rule) return 'Unknown building.'
   const civ = ctx.state.players[owner - 1]?.civilization ?? 'roman'
   if (rule.civilizations && !rule.civilizations.includes(civ)) return 'Your civilization cannot construct this building.'
-  if (!inside(map, x, y)) return 'Choose a tile on the map.'
-  const tiles = footprint(rule, { x, y }), kept = [...rule.protected, rule.door].map(([dx, dy]) => ({ x: x + dx, y: y + dy }))
-  if (![...tiles, ...kept].every(p => inside(map, p.x, p.y))) return 'The building does not fit here.'
-  if (![...tiles, ...kept].every(p => map.owner[tileOf(ctx, p)] === owner)) return 'Build inside your territory.'
-  const buildable = ctx.terrain.filter(t => t.buildable).map(t => t.id)
+  const { width, height, owner: ownerLayer, elevation: elevLayer, terrain: terrainLayer, object: objectLayer } = map
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) return 'Choose a tile on the map.'
+  const fp = rule.footprint, prot = rule.protected, door = rule.door
+  const doorX = x + door[0], doorY = y + door[1]
+  if (doorX < 0 || doorY < 0 || doorX >= width || doorY >= height) return 'The building does not fit here.'
+  for (let i = 0; i < fp.length; i++) {
+    const px = x + fp[i]![0], py = y + fp[i]![1]
+    if (px < 0 || py < 0 || px >= width || py >= height) return 'The building does not fit here.'
+  }
+  for (let i = 0; i < prot.length; i++) {
+    const px = x + prot[i]![0], py = y + prot[i]![1]
+    if (px < 0 || py < 0 || px >= width || py >= height) return 'The building does not fit here.'
+  }
+  const doorTile = doorY * width + doorX
+  if (ownerLayer[doorTile] !== owner) return 'Build inside your territory.'
+  for (let i = 0; i < fp.length; i++) {
+    if (ownerLayer[(y + fp[i]![1]) * width + x + fp[i]![0]] !== owner) return 'Build inside your territory.'
+  }
+  for (let i = 0; i < prot.length; i++) {
+    if (ownerLayer[(y + prot[i]![1]) * width + x + prot[i]![0]] !== owner) return 'Build inside your territory.'
+  }
+  const terrainRules = ctx.terrain, objectRules = ctx.objects
+  const buildingAt = ctx.index.buildingAt, protectedAt = ctx.index.protectedAt, settlerAt = ctx.index.settlerAt
   // Mines stand with their origin on the mountain; the rest of the site may reach onto open land.
-  if (rule.ground && !rule.ground.includes(terrainAt(ctx, tileOf(ctx, { x, y })).id)) return `This building needs ${rule.ground.join(' or ')} ground.`
+  if (rule.ground && !rule.ground.includes(terrainRules[terrainLayer[y * width + x]!]!.id)) return `This building needs ${rule.ground.join(' or ')} ground.`
   if (rule.coastal && coastalWaterNear(ctx, { x, y }, rule.coast ?? 12) === null) return 'This building must be placed on the coast.'
-  const elevations: number[] = []
-  for (const p of tiles) {
-    const t = tileOf(ctx, p), kind = terrainAt(ctx, t).id
-    if (ctx.index.buildingAt[t] || ctx.index.protectedAt[t]) return 'Another building is in the way.'
-    if (rule.footprintGround ? !rule.footprintGround.includes(kind) : !buildable.includes(kind) && !rule.ground?.includes(kind)) return 'Choose clear, buildable ground.'
-    if (objectAt(ctx, t)) return 'Trees, stones or crops are in the way.'
-    if (ctx.index.settlerAt[t]) return 'Settlers are standing on this site.'
+  let minElev = 255, maxElev = 0
+  for (let i = 0; i < fp.length; i++) {
+    const t = (y + fp[i]![1]) * width + x + fp[i]![0]
+    const terr = terrainRules[terrainLayer[t]!]!
+    if (buildingAt[t] || protectedAt[t]) return 'Another building is in the way.'
+    if (rule.footprintGround ? !rule.footprintGround.includes(terr.id) : !terr.buildable && !rule.ground?.includes(terr.id)) return 'Choose clear, buildable ground.'
+    if (objectLayer[t]) return 'Trees, stones or crops are in the way.'
+    if (settlerAt[t]) return 'Settlers are standing on this site.'
     if (groundStackAt(ctx, t)) return 'Goods are lying on this site.'
-    elevations.push(map.elevation[t]!)
+    const el = elevLayer[t]!
+    if (el < minElev) minElev = el
+    if (el > maxElev) maxElev = el
   }
-  for (const p of kept) {
-    const t = tileOf(ctx, p)
-    if (ctx.index.buildingAt[t]) return 'Another building is too close.'
-    if (!terrainAt(ctx, t).walkable || (rule.footprintGround && !rule.footprintGround.includes(terrainAt(ctx, t).id))) return 'The building needs open ground around it.'
+  for (let i = 0; i < prot.length; i++) {
+    const t = (y + prot[i]![1]) * width + x + prot[i]![0]
+    if (buildingAt[t]) return 'Another building is too close.'
+    const terr = terrainRules[terrainLayer[t]!]!
+    if (!terr.walkable || (rule.footprintGround && !rule.footprintGround.includes(terr.id))) return 'The building needs open ground around it.'
   }
-  if (rule.footprintGround && rule.groundBorder) for (const [dx, dy] of rule.groundBorder) {
-    const px = x + dx, py = y + dy
-    if (inside(map, px, py) && !rule.footprintGround.includes(terrainAt(ctx, tileOf(ctx, { x: px, y: py })).id)) return 'The building needs suitable ground around its border.'
+  if (buildingAt[doorTile]) return 'Another building is too close.'
+  const doorTerr = terrainRules[terrainLayer[doorTile]!]!
+  if (!doorTerr.walkable || (rule.footprintGround && !rule.footprintGround.includes(doorTerr.id))) return 'The building needs open ground around it.'
+  if (rule.footprintGround && rule.groundBorder) {
+    for (let i = 0; i < rule.groundBorder.length; i++) {
+      const px = x + rule.groundBorder[i]![0], py = y + rule.groundBorder[i]![1]
+      if (px >= 0 && py >= 0 && px < width && py < height && !rule.footprintGround.includes(terrainRules[terrainLayer[py * width + px]!]!.id)) return 'The building needs suitable ground around its border.'
+    }
   }
-  const doorTile = tileOf(ctx, { x: x + rule.door[0], y: y + rule.door[1] })
-  if (objectAt(ctx, doorTile)?.blocks) return 'The entrance is blocked.'
+  const doorObj = objectLayer[doorTile]!
+  if (doorObj && objectRules[doorObj - 1]!.blocks) return 'The entrance is blocked.'
   // Carriers and builders must be able to stand at every pile and work spot.
-  for (const [dx, dy] of [...rule.piles.map(p => p.at), ...rule.builders]) {
-    const px = x + dx, py = y + dy
-    if (inside(map, px, py) && objectAt(ctx, tileOf(ctx, { x: px, y: py }))?.blocks) return 'Trees or stones block the building\'s piles.'
+  for (let i = 0; i < rule.piles.length; i++) {
+    const at = rule.piles[i]!.at, px = x + at[0], py = y + at[1]
+    if (px >= 0 && py >= 0 && px < width && py < height) {
+      const obj = objectLayer[py * width + px]!
+      if (obj && objectRules[obj - 1]!.blocks) return 'Trees or stones block the building\'s piles.'
+    }
   }
-  if (Math.max(...elevations) - Math.min(...elevations) > ctx.rules.movement.maxClimb * 4) return 'The ground is too steep.'
+  for (let i = 0; i < rule.builders.length; i++) {
+    const at = rule.builders[i]!, px = x + at[0], py = y + at[1]
+    if (px >= 0 && py >= 0 && px < width && py < height) {
+      const obj = objectLayer[py * width + px]!
+      if (obj && objectRules[obj - 1]!.blocks) return 'Trees or stones block the building\'s piles.'
+    }
+  }
+  if (maxElev - minElev > ctx.rules.movement.maxClimb * 4) return 'The ground is too steep.'
   if (ctx.rules.constructionOccupancy === 'current-and-next') {
     // Walkers vacate the resting index before a step. Their current tile and
     // committed destination still need room until the step actually finishes.
-    const site = new Set(tiles.map(p => tileOf(ctx, p)))
+    const site = new Set<number>()
+    for (let i = 0; i < fp.length; i++) site.add((y + fp[i]![1]) * width + x + fp[i]![0])
     for (const s of ctx.state.settlers.values()) {
-      if (!s.inside && (site.has(tileOf(ctx, s)) || (s.next >= 0 && site.has(s.next)))) return 'Settlers are crossing this site.'
+      if (!s.inside && (site.has(s.y * width + s.x) || (s.next >= 0 && site.has(s.next)))) return 'Settlers are crossing this site.'
     }
   }
   return null
