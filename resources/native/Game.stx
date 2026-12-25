@@ -116,42 +116,42 @@ onDestroy(() => {
 })
 </script>
 
-<View testID="settlers-native-root" class="flex-1 bg-stone-950 p-4 gap-3">
-  <View class="flex-row items-center justify-between border-b border-amber-500/40 pb-2">
+<View testID="settlers-native-root" class="flex-1 gap-3 p-4 bg-stone-950">
+  <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
     <View class="gap-0.5">
-      <Text testID="game-title" class="text-lg font-bold text-amber-200">The Settlers III Remake</Text>
-      <Text testID="game-subtitle" class="text-xs text-amber-100/80">Roman Settlement · Native Surface</Text>
+      <Text testID="game-title" class="font-bold text-amber-200 text-lg">The Settlers III Remake</Text>
+      <Text testID="game-subtitle" class="text-amber-100/80 text-xs">Roman Settlement · Native Surface</Text>
     </View>
-    <View class="items-end gap-0.5">
-      <Text testID="hud-tick" class="text-sm font-semibold text-amber-300">Tick: {{ tick() }}</Text>
-      <Text testID="hud-checksum" class="text-xs text-stone-300">Hash: {{ checksum() }}</Text>
+    <View class="gap-0.5 items-end">
+      <Text testID="hud-tick" class="font-semibold text-amber-300 text-sm">Tick: {{ tick() }}</Text>
+      <Text testID="hud-checksum" class="text-stone-300 text-xs">Hash: {{ checksum() }}</Text>
     </View>
   </View>
 
   <View class="flex-row gap-2">
-    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
-      <Text class="text-xs text-stone-400">Logs</Text>
-      <Text testID="hud-logs" class="text-base font-bold text-amber-100">{{ logs() }}</Text>
+    <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+      <Text class="text-stone-400 text-xs">Logs</Text>
+      <Text testID="hud-logs" class="font-bold text-amber-100 text-base">{{ logs() }}</Text>
     </View>
-    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
-      <Text class="text-xs text-stone-400">Planks</Text>
-      <Text testID="hud-planks" class="text-base font-bold text-amber-100">{{ planks() }}</Text>
+    <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+      <Text class="text-stone-400 text-xs">Planks</Text>
+      <Text testID="hud-planks" class="font-bold text-amber-100 text-base">{{ planks() }}</Text>
     </View>
-    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
-      <Text class="text-xs text-stone-400">Stone</Text>
-      <Text testID="hud-stone" class="text-base font-bold text-amber-100">{{ stone() }}</Text>
+    <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+      <Text class="text-stone-400 text-xs">Stone</Text>
+      <Text testID="hud-stone" class="font-bold text-amber-100 text-base">{{ stone() }}</Text>
     </View>
-    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
-      <Text class="text-xs text-stone-400">Settlers</Text>
-      <Text testID="hud-settlers" class="text-base font-bold text-amber-100">{{ settlers() }}</Text>
+    <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+      <Text class="text-stone-400 text-xs">Settlers</Text>
+      <Text testID="hud-settlers" class="font-bold text-amber-100 text-base">{{ settlers() }}</Text>
     </View>
-    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
-      <Text class="text-xs text-stone-400">Buildings</Text>
-      <Text testID="hud-buildings" class="text-base font-bold text-amber-100">{{ buildings() }}</Text>
+    <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+      <Text class="text-stone-400 text-xs">Buildings</Text>
+      <Text testID="hud-buildings" class="font-bold text-amber-100 text-base">{{ buildings() }}</Text>
     </View>
   </View>
 
-  <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/40 overflow-hidden">
+  <View class="overflow-hidden flex-1 bg-stone-900 border border-amber-500/40 rounded-md">
     <canvas
       data-native="RenderSurface"
       testID="settlement-surface"
@@ -168,15 +168,15 @@ onDestroy(() => {
   </View>
 
   <View class="flex-row gap-2">
-    <button type="button" testID="btn-step" class="flex-1 rounded-md bg-amber-600 p-2.5 active:opacity-70" @click="stepSimulation(5)">Step +5</button>
-    <button type="button" testID="btn-sawmill" class="flex-1 rounded-md bg-stone-800 border border-amber-500/40 p-2.5 active:opacity-70" @click="placeSawmill()">Build Sawmill</button>
-    <button type="button" testID="btn-verify" class="flex-1 rounded-md bg-stone-800 border border-amber-500/40 p-2.5 active:opacity-70" @click="verifyCheckpoint()">Save & Verify</button>
-    <button type="button" testID="btn-toggle" class="flex-1 rounded-md bg-stone-800 border border-amber-500/40 p-2.5 active:opacity-70" @click="toggleRun()">{{ running() ? 'Pause' : 'Play' }}</button>
-    <button type="button" testID="btn-reset" class="rounded-md bg-stone-900 border border-stone-700 p-2.5 active:opacity-70" @click="resetSettlement()">Reset</button>
+    <button type="button" testID="btn-step" class="flex-1 p-2.5 bg-amber-600 rounded-md active:opacity-70" @click="stepSimulation(5)">Step +5</button>
+    <button type="button" testID="btn-sawmill" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md active:opacity-70" @click="placeSawmill()">Build Sawmill</button>
+    <button type="button" testID="btn-verify" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md active:opacity-70" @click="verifyCheckpoint()">Save & Verify</button>
+    <button type="button" testID="btn-toggle" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md active:opacity-70" @click="toggleRun()">{{ running() ? 'Pause' : 'Play' }}</button>
+    <button type="button" testID="btn-reset" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md active:opacity-70" @click="resetSettlement()">Reset</button>
   </View>
 
   <View class="flex-row items-center justify-between">
-    <Text testID="hud-status" class="text-xs text-amber-200">{{ status() }}</Text>
-    <Text testID="hud-surface" class="text-xs text-stone-400">Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
+    <Text testID="hud-status" class="text-amber-200 text-xs">{{ status() }}</Text>
+    <Text testID="hud-surface" class="text-stone-400 text-xs">Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
   </View>
 </View>
