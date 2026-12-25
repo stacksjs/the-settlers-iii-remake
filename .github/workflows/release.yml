@@ -137,6 +137,14 @@ jobs:
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
 
+      - name: Select Xcode 26+
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XCODE_PATH" ]; then
+            sudo xcode-select -s "$XCODE_PATH"
+          fi
+          xcodebuild -version
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
@@ -283,6 +291,8 @@ jobs:
           release-app-store-version: ${{ needs.meta.outputs.version }}
           release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
           release-app-store-validate-only: 'false'
+          release-app-store-testflight-group: Team
+          release-app-store-whats-new: 'The Settlers III Remake ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
           release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
@@ -316,6 +326,14 @@ jobs:
         run: |
           if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Select Xcode 26+
+        run: |
+          XCODE_PATH=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$XCODE_PATH" ]; then
+            sudo xcode-select -s "$XCODE_PATH"
+          fi
+          xcodebuild -version
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2

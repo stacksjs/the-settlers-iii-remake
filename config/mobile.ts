@@ -41,7 +41,7 @@ export default {
     backgroundColorDark: '#0c0a09',
     tintColor: '#d97706',
     appIcon: 'public/images/app-icon.png',
-    orientations: ['landscape-left', 'landscape-right', 'portrait'],
+    orientations: ['portrait', 'portrait-upside-down', 'landscape-left', 'landscape-right'],
     urlSchemes: ['settlers3'],
     privacy: {
       tracking: false,
