@@ -1,6 +1,6 @@
 import type { Context } from './context'
 import type { Building, Job, Op, Settler, Stack } from './state'
-import { available, changed, doorOf, emit, footprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf } from './context'
+import { available, changed, deleteStack, doorOf, emit, footprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf } from './context'
 import { DIRECTIONS, distance, neighbours } from './geometry'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finishers, halt, spawn, start } from './settlers'
@@ -251,9 +251,12 @@ finishers.set('site', (ctx, s, program, ok, reason) => {
 })
 
 const materials = (ctx: Context, b: Building): Stack | undefined => {
+  const list = ctx.index.buildingStacks.get(b.id)
+  if (!list) return undefined
   let best: Stack | undefined
-  for (const s of ctx.state.stacks.values()) {
-    if (s.building === b.id && s.role === 'construction' && s.amount > 0) {
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i]!
+    if (s.role === 'construction' && s.amount > 0) {
       if (!best || s.good.localeCompare(best.good) < 0) best = s
     }
   }
@@ -292,7 +295,8 @@ export function complete(ctx: Context, b: Building): void {
   b.phase = 'active'
   for (const id of [...b.workers]) { const s = ctx.state.settlers.get(id); if (s) release(ctx, s, 'construction complete') }
   b.workers = []
-  for (const s of [...ctx.state.stacks.values()]) if (s.building === b.id && s.role === 'construction' && s.amount === 0 && s.reservedIn === 0) ctx.state.stacks.delete(s.id)
+  const bStacks = ctx.index.buildingStacks.get(b.id)
+  if (bStacks) for (const s of [...bStacks]) if (s.role === 'construction' && s.amount === 0 && s.reservedIn === 0) deleteStack(ctx, s)
   emit(ctx, { player: b.owner, type: 'building-complete', text: `${ruleOf(ctx, b).name} completed`, entity: b.id, tile: doorOf(ctx, b) })
   for (const hook of completions) hook(ctx, b)
 }

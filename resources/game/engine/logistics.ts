@@ -1,6 +1,6 @@
 import type { Context } from './context'
 import type { Building, Job, Settler, Stack } from './state'
-import { available, createStack, doorOf, emit, nextId, offsetTile, pointAt, prune, record, room, ruleOf, tileOf } from './context'
+import { available, createStack, deleteStack, doorOf, emit, nextId, offsetTile, pointAt, prune, record, room, ruleOf, tileOf } from './context'
 import { distance } from './geometry'
 import { cachedReach } from './routing'
 import { effects, finishers, halt, start } from './settlers'
@@ -19,7 +19,13 @@ export function availableToLoad(ctx: Context, source: Building, pile: Stack): nu
 
 /** Goods are always in a stack or a carrier's hands; this finds or creates the slot for a building good. */
 export function slot(ctx: Context, b: Building, role: Stack['role'], good: string, capacity: number): Stack {
-  for (const s of ctx.state.stacks.values()) if (s.building === b.id && s.role === role && s.good === good) { s.capacity = Math.max(capacity, s.amount + s.reservedIn); return s }
+  const list = ctx.index.buildingStacks.get(b.id)
+  if (list) {
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i]!
+      if (s.role === role && s.good === good) { s.capacity = Math.max(capacity, s.amount + s.reservedIn); return s }
+    }
+  }
   return createStack(ctx, { owner: b.owner, tile: slotTile(ctx, b, role, good), building: b.id, role, good, amount: 0, capacity })
 }
 
@@ -387,16 +393,20 @@ export function assignDeliveries(ctx: Context): void {
 }
 
 export function cancelJobsFor(ctx: Context, building: Building, reason: string): void {
-  const ids = new Set([...ctx.state.stacks.values()].filter(s => s.building === building.id).map(s => s.id))
+  const list = ctx.index.buildingStacks.get(building.id)
+  const ids = new Set<number>()
+  if (list) for (let i = 0; i < list.length; i++) ids.add(list[i]!.id)
   for (const job of [...ctx.state.jobs.values()]) if (ids.has(job.source) || (job.kind === 'deliver' && ids.has(job.target)) || (job.kind === 'equip' && job.building === building.id)) cancelJob(ctx, job, reason)
 }
 
 export function moveStackGoodsToGround(ctx: Context, building: Building, role: Stack['role'] | null): void {
-  for (const s of [...ctx.state.stacks.values()]) {
-    if (s.building !== building.id || (role && s.role !== role)) continue
+  const list = ctx.index.buildingStacks.get(building.id)
+  if (!list) return
+  for (const s of [...list]) {
+    if (role && s.role !== role) continue
     const left = dropToGround(ctx, s.owner, s.tile, s.good, s.amount)
     if (left > 0) { record(ctx, s.owner, 'destroyed', s.good, left); emit(ctx, { player: s.owner, type: 'goods-lost', text: `${left} ${s.good} were lost: no free ground nearby`, tile: s.tile }) }
-    ctx.state.stacks.delete(s.id)
+    deleteStack(ctx, s)
   }
 }
 

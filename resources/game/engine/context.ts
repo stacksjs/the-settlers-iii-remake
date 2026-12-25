@@ -7,7 +7,14 @@ import { indexOf, pointOf } from './geometry'
 import { add, emptyLedger } from './state'
 
 /** Derived lookups rebuilt from State. protectedAt and doorAt count overlapping reservations. */
-export interface Index { buildingAt: Int32Array, protectedAt: Int32Array, settlerAt: Int32Array, groundStackAt: Int32Array, doorAt: Uint8Array }
+export interface Index {
+  buildingAt: Int32Array
+  protectedAt: Int32Array
+  settlerAt: Int32Array
+  groundStackAt: Int32Array
+  doorAt: Uint8Array
+  buildingStacks: Map<number, Stack[]>
+}
 export interface Context {
   rules: RulesProfile, state: State, index: Index
   /** Map and fog chunks written since the session last took its checksum. */
@@ -26,13 +33,20 @@ export function createContext(rules: RulesProfile, state: State): Context {
   const size = state.map.width * state.map.height
   const ctx: Context = {
     rules, state, digest: createDigest(state.map.width, state.map.height),
-    index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size) },
+    index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size), buildingStacks: new Map() },
     building: new Map(rules.buildings.map(b => [b.id, b])), profession: new Map(rules.professions.map(p => [p.id, p])),
     terrain: rules.terrain, objects: rules.objects, objectIndex: new Map(rules.objects.map((o, i) => [o.id, i + 1])), goodIndex: new Map(rules.goods.map((g, i) => [g, i + 1])),
   }
   for (const b of state.buildings.values()) markFootprint(ctx, b, b.id)
   for (const s of state.settlers.values()) if (s.holding) ctx.index.settlerAt[tileOf(ctx, s)] = s.id
-  for (const s of state.stacks.values()) if (s.role === 'ground') ctx.index.groundStackAt[s.tile] = s.id
+  for (const s of state.stacks.values()) {
+    if (s.role === 'ground') ctx.index.groundStackAt[s.tile] = s.id
+    if (s.building) {
+      let list = ctx.index.buildingStacks.get(s.building)
+      if (!list) { list = []; ctx.index.buildingStacks.set(s.building, list) }
+      list.push(s)
+    }
+  }
   return ctx
 }
 
@@ -104,7 +118,26 @@ export function createStack(ctx: Context, stack: Omit<Stack, 'id' | 'reservedIn'
   const created: Stack = { id: nextId(ctx), reservedIn: 0, reservedOut: 0, ...stack }
   ctx.state.stacks.set(created.id, created)
   if (created.role === 'ground') ctx.index.groundStackAt[created.tile] = created.id
+  if (created.building) {
+    let list = ctx.index.buildingStacks.get(created.building)
+    if (!list) { list = []; ctx.index.buildingStacks.set(created.building, list) }
+    list.push(created)
+  }
   return created
+}
+export function deleteStack(ctx: Context, s: Stack): void {
+  if (!ctx.state.stacks.delete(s.id)) return
+  if (s.role === 'ground' && ctx.index.groundStackAt[s.tile] === s.id) ctx.index.groundStackAt[s.tile] = 0
+  if (s.building) {
+    const list = ctx.index.buildingStacks.get(s.building)
+    if (list) {
+      const idx = list.indexOf(s)
+      if (idx >= 0) {
+        list.splice(idx, 1)
+        if (list.length === 0) ctx.index.buildingStacks.delete(s.building)
+      }
+    }
+  }
 }
 export const available = (s: Stack): number => s.amount - s.reservedOut
 export const room = (s: Stack): number => s.capacity - s.amount - s.reservedIn
@@ -112,10 +145,9 @@ export const room = (s: Stack): number => s.capacity - s.amount - s.reservedIn
 /** Removes empty, unreserved stacks that do not represent a fixed building slot. */
 export function prune(ctx: Context, s: Stack): void {
   if (s.amount === 0 && s.reservedIn === 0 && s.reservedOut === 0 && (s.role === 'ground' || s.role === 'storage' || s.role === 'construction')) {
-    ctx.state.stacks.delete(s.id)
-    if (s.role === 'ground' && ctx.index.groundStackAt[s.tile] === s.id) ctx.index.groundStackAt[s.tile] = 0
+    deleteStack(ctx, s)
   }
 }
 
-export function stacksOf(ctx: Context, building: number): Stack[] { return [...ctx.state.stacks.values()].filter(s => s.building === building) }
+export function stacksOf(ctx: Context, building: number): Stack[] { return [...(ctx.index.buildingStacks.get(building) ?? [])] }
 export function totals(goods: Goods[]): Goods { const result: Goods = {}; for (const g of goods) for (const [k, n] of Object.entries(g)) add(result, k, n); return result }
