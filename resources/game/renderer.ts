@@ -56,7 +56,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   let materials: ReturnType<typeof createTerrainMaterials> | null = null
   let playerSlots: readonly number[] = DEFAULT_PLAYER_SLOTS
-  const framesByNumber = new Map<string, Map<number, AtlasFrame>>()
   const tinted = new Map<string, HTMLCanvasElement>(), tintLimit = 512
   const clearTinted = (): void => { for (const surface of tinted.values()) { surface.width = 0; surface.height = 0 }; tinted.clear() }
   function clothing(frame: AtlasFrame, slot: number): HTMLCanvasElement | null {
@@ -193,9 +192,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     else ctx!.drawImage(atlas.image, f.x, f.y, f.width, f.height, x, y, f.width * z, f.height * z)
     ctx!.globalAlpha = 1
   }
+  function frameByNumber(key: string, number: number): AtlasFrame | null {
+    const group = atlas!.frames.get(key)
+    if (!group?.length) return null
+    const direct = group[number]
+    return direct?.frame === number ? direct : group.find(entry => entry.frame === number) ?? null
+  }
   function playerSprite(item: PaintItem, index: number): void {
     const body = frame(item.sprite, index)
-    const mask = body?.torso ? framesByNumber.get(body.torso)?.get(body.frame) ?? null : null
+    const mask = body?.torso ? frameByNumber(body.torso, body.frame) : null
     if (mask) {
       const source = clothing(mask, playerSlots[item.owner - 1]!)
       if (source) ctx!.drawImage(source, camera.x + (item.view.x + mask.offsetX) * camera.zoom, camera.y + (item.view.y + mask.offsetY) * camera.zoom, mask.width * camera.zoom, mask.height * camera.zoom)
@@ -414,7 +419,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         break
       }
       case 'shadow': {
-        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? framesByNumber.get(body.shadow)?.get(body.frame) ?? null : null
+        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? frameByNumber(body.shadow, body.frame) : null
         if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
         break
       }
@@ -617,16 +622,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     screen: toScreen,
     siegeIcons: siegeArt.icons,
     settlementIcon: settlementArt.icon,
-    setAssets(value: Atlas) {
-      siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value
-      framesByNumber.clear()
-      for (const [key, list] of value.frames) {
-        const byFrame = new Map<number, AtlasFrame>()
-        for (const f of list) if (!byFrame.has(f.frame)) byFrame.set(f.frame, f)
-        framesByNumber.set(key, byFrame)
-      }
-      materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks()
-    },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */

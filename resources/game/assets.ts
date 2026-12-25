@@ -12,24 +12,52 @@ export interface Atlas { image: HTMLImageElement, frames: Map<string, AtlasFrame
 /** Index original layers once for the browser and build verifier. */
 export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, height: number): Map<string, AtlasFrame[]> {
   // Match the published PNG decoder's 256 MiB per-buffer RGBA ceiling.
-  if (!Array.isArray(sprites) || sprites.length > 100000 || ![width, height].every(value => Number.isInteger(value) && value > 0) || width * height > 67_108_864) throw new Error('Invalid original atlas dimensions or frame count')
+  if (!Array.isArray(sprites) || sprites.length > 100000 || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width * height > 67_108_864) throw new Error('Invalid original atlas dimensions or frame count')
   const frames = new Map<string, AtlasFrame[]>()
-  for (const frame of sprites) {
-    if (!frame || typeof frame.key !== 'string' || !frame.key || frame.key.length > 128 || !Number.isInteger(frame.frame) || frame.frame < 0 || ![frame.x, frame.y, frame.width, frame.height, frame.offsetX, frame.offsetY].every(Number.isInteger) || frame.x < 0 || frame.y < 0 || frame.width < 0 || frame.height < 0 || !frame.width !== !frame.height || frame.x + frame.width > width || frame.y + frame.height > height || frame.offsetX < -32768 || frame.offsetX > 32767 || frame.offsetY < -32768 || frame.offsetY > 32767) throw new Error('Invalid original atlas frame bounds')
-    const group = frames.get(frame.key) ?? []; group.push(frame); frames.set(frame.key, group)
+  for (let i = 0; i < sprites.length; i++) {
+    const frame = sprites[i]!
+    if (!frame || typeof frame.key !== 'string' || !frame.key || frame.key.length > 128
+      || !Number.isInteger(frame.frame) || frame.frame < 0
+      || !Number.isInteger(frame.x) || !Number.isInteger(frame.y)
+      || !Number.isInteger(frame.width) || !Number.isInteger(frame.height)
+      || !Number.isInteger(frame.offsetX) || !Number.isInteger(frame.offsetY)
+      || frame.x < 0 || frame.y < 0 || frame.width < 0 || frame.height < 0
+      || !frame.width !== !frame.height
+      || frame.x + frame.width > width || frame.y + frame.height > height
+      || frame.offsetX < -32768 || frame.offsetX > 32767 || frame.offsetY < -32768 || frame.offsetY > 32767)
+      throw new Error('Invalid original atlas frame bounds')
+    let group = frames.get(frame.key)
+    if (!group) { group = []; frames.set(frame.key, group) }
+    group.push(frame)
   }
   for (const group of frames.values()) {
     group.sort((a, b) => a.frame - b.frame)
-    if (group.some((frame, index) => frame.frame !== index)) throw new Error('Original atlas frame sequence is ambiguous')
+    for (let i = 0; i < group.length; i++) if (group[i]!.frame !== i) throw new Error('Original atlas frame sequence is ambiguous')
   }
-  for (const frame of sprites) for (const layer of ['torso', 'shadow'] as const) {
-    const reference = frame[layer]
-    if (isPlayerSprite(frame.key) && reference === undefined) throw new Error(`Original ${layer}-layer metadata is missing`)
-    if (reference !== undefined && reference !== null) {
-      if (typeof reference !== 'string' || reference !== `${layer}:${frame.key}`) throw new Error(`Invalid original ${layer} reference`)
-      if (!frames.get(reference)?.some(mask => mask.frame === frame.frame && !mask.torso && !mask.shadow)) throw new Error(`Original ${layer} layer is missing`)
+  for (let i = 0; i < sprites.length; i++) {
+    const frame = sprites[i]!, key = frame.key, index = frame.frame, playerSprite = isPlayerSprite(key)
+    const torso = frame.torso
+    if (playerSprite && torso === undefined) throw new Error('Original torso-layer metadata is missing')
+    if (torso !== undefined && torso !== null) {
+      if (typeof torso !== 'string' || torso !== `torso:${key}`) throw new Error('Invalid original torso reference')
+      const mask = frames.get(torso)?.[index]
+      if (!mask || mask.torso || mask.shadow) throw new Error('Original torso layer is missing')
     }
-    if (frame.key.startsWith(`${layer}:`) && !frames.get(frame.key.slice(layer.length + 1))?.some(body => body.frame === frame.frame && body[layer] === frame.key)) throw new Error(`Original ${layer} layer has no matching body`)
+    if (key.startsWith('torso:')) {
+      const body = frames.get(key.slice(6))?.[index]
+      if (!body || body.torso !== key) throw new Error('Original torso layer has no matching body')
+    }
+    const shadow = frame.shadow
+    if (playerSprite && shadow === undefined) throw new Error('Original shadow-layer metadata is missing')
+    if (shadow !== undefined && shadow !== null) {
+      if (typeof shadow !== 'string' || shadow !== `shadow:${key}`) throw new Error('Invalid original shadow reference')
+      const mask = frames.get(shadow)?.[index]
+      if (!mask || mask.torso || mask.shadow) throw new Error('Original shadow layer is missing')
+    }
+    if (key.startsWith('shadow:')) {
+      const body = frames.get(key.slice(7))?.[index]
+      if (!body || body.shadow !== key) throw new Error('Original shadow layer has no matching body')
+    }
   }
   return frames
 }
