@@ -29,13 +29,38 @@ export interface Context {
   terrain: TerrainRule[], objects: ObjectRule[], objectIndex: Map<string, number>, goodIndex: Map<string, number>
 }
 
+interface RuleLookups {
+  building: Map<string, BuildingRule>
+  profession: Map<string, ProfessionRule>
+  objectIndex: Map<string, number>
+  goodIndex: Map<string, number>
+}
+const RULE_LOOKUPS = new WeakMap<RulesProfile, RuleLookups>()
+function lookupsFor(rules: RulesProfile): RuleLookups {
+  let cached = RULE_LOOKUPS.get(rules)
+  if (!cached) {
+    const building = new Map<string, BuildingRule>()
+    for (let i = 0; i < rules.buildings.length; i++) { const b = rules.buildings[i]!; building.set(b.id, b) }
+    const profession = new Map<string, ProfessionRule>()
+    for (let i = 0; i < rules.professions.length; i++) { const p = rules.professions[i]!; profession.set(p.id, p) }
+    const objectIndex = new Map<string, number>()
+    for (let i = 0; i < rules.objects.length; i++) objectIndex.set(rules.objects[i]!.id, i + 1)
+    const goodIndex = new Map<string, number>()
+    for (let i = 0; i < rules.goods.length; i++) goodIndex.set(rules.goods[i]!, i + 1)
+    cached = { building, profession, objectIndex, goodIndex }
+    RULE_LOOKUPS.set(rules, cached)
+  }
+  return cached
+}
+
 export function createContext(rules: RulesProfile, state: State): Context {
   const size = state.map.width * state.map.height
+  const lookups = lookupsFor(rules)
   const ctx: Context = {
     rules, state, digest: createDigest(state.map.width, state.map.height),
     index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size), buildingStacks: new Map() },
-    building: new Map(rules.buildings.map(b => [b.id, b])), profession: new Map(rules.professions.map(p => [p.id, p])),
-    terrain: rules.terrain, objects: rules.objects, objectIndex: new Map(rules.objects.map((o, i) => [o.id, i + 1])), goodIndex: new Map(rules.goods.map((g, i) => [g, i + 1])),
+    building: lookups.building, profession: lookups.profession,
+    terrain: rules.terrain, objects: rules.objects, objectIndex: lookups.objectIndex, goodIndex: lookups.goodIndex,
   }
   for (const b of state.buildings.values()) markFootprint(ctx, b, b.id)
   for (const s of state.settlers.values()) if (s.holding) ctx.index.settlerAt[tileOf(ctx, s)] = s.id
@@ -92,8 +117,11 @@ export function vacate(ctx: Context, s: Settler, tile: number): void { if (ctx.i
 
 /** Static traversability: terrain, blocking objects and building footprints. Doors stay open. */
 export function passable(ctx: Context, tile: number): boolean {
-  const object = objectAt(ctx, tile)
-  return terrainAt(ctx, tile).walkable && !(object?.blocks) && ctx.index.buildingAt[tile] === 0
+  if (ctx.index.buildingAt[tile] !== 0) return false
+  const map = ctx.state.map
+  if (!ctx.terrain[map.terrain[tile]!]!.walkable) return false
+  const obj = map.object[tile]!
+  return obj === 0 || !ctx.objects[obj - 1]!.blocks
 }
 
 export function nextId(ctx: Context): number { return ctx.state.nextId++ }

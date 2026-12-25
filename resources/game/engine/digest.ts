@@ -1,4 +1,4 @@
-import type { Building, Job, Player, Settler, Stack, State } from './state'
+import type { Building, Job, Op, Player, Program, Settler, Soldier, Stack, State } from './state'
 import { playerEntities } from './perception'
 
 // The state checksum (save format 3 onward). Map and fog layers are hashed in
@@ -232,6 +232,60 @@ function visitStack(st: Stack): void {
   ascii(0x7D)
 }
 
+function visitOp(op: Op): void {
+  if (op.op === 'go') {
+    ascii(0x7B)
+    if (op.adjacent !== undefined) { text('"adjacent":'); text(op.adjacent ? 'true' : 'false'); text(',"op":"go","tile":') }
+    else text('"op":"go","tile":')
+    int(op.tile)
+    ascii(0x7D)
+    return
+  }
+  if (op.op === 'work') {
+    text('{"op":"work","ticks":'); int(op.ticks); ascii(0x7D)
+    return
+  }
+  if (op.op === 'do') {
+    ascii(0x7B)
+    if (op.args !== undefined) { text('"args":'); visit(op.args); text(',"effect":') }
+    else text('"effect":')
+    quoted(op.effect)
+    text(',"op":"do"}')
+    return
+  }
+  if (op.op === 'enter') {
+    text('{"building":'); int(op.building); text(',"op":"enter"}')
+    return
+  }
+  text('{"op":"leave"}')
+}
+
+function visitProgram(p: Program): void {
+  text('{"kind":'); quoted(p.kind)
+  text(',"pc":'); int(p.pc)
+  text(',"ref":'); int(p.ref)
+  text(',"steps":[')
+  for (let i = 0; i < p.steps.length; i++) {
+    if (i > 0) ascii(0x2C)
+    visitOp(p.steps[i]!)
+  }
+  text(']}')
+}
+
+function visitSoldier(s: Soldier): void {
+  text('{"attack":'); int(s.attack)
+  text(',"cooldown":'); int(s.cooldown)
+  if (s.forced !== undefined) { text(',"forced":'); text(s.forced ? 'true' : 'false') }
+  text(',"garrison":'); int(s.garrison)
+  text(',"health":'); int(s.health)
+  text(',"order":'); int(s.order)
+  if (s.patrol !== undefined) { text(',"patrol":['); int(s.patrol[0]); ascii(0x2C); int(s.patrol[1]); ascii(0x5D) }
+  text(',"rank":'); int(s.rank)
+  if (s.route !== undefined) { text(',"route":'); intArray(s.route) }
+  if (s.treatment !== undefined) { text(',"treatment":'); int(s.treatment) }
+  ascii(0x7D)
+}
+
 function visitSettler(s: Settler): void {
   ascii(0x7B)
   if (s.aboard !== undefined) { text('"aboard":'); int(s.aboard); text(',"action":') }
@@ -250,9 +304,9 @@ function visitSettler(s: Settler): void {
   text(',"path":'); intArray(s.path)
   if (s.plot !== undefined) { text(',"plot":'); visit(s.plot) }
   text(',"profession":'); quoted(s.profession)
-  text(',"program":'); if (s.program === null) text('null'); else visit(s.program)
+  text(',"program":'); if (s.program === null) text('null'); else visitProgram(s.program)
   text(',"retries":'); int(s.retries)
-  if (s.soldier !== undefined) { text(',"soldier":'); visit(s.soldier) }
+  if (s.soldier !== undefined) { text(',"soldier":'); visitSoldier(s.soldier) }
   text(',"step":'); int(s.step)
   text(',"stepTicks":'); int(s.stepTicks)
   if (s.thief !== undefined) { text(',"thief":'); visit(s.thief) }
