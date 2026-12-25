@@ -101,11 +101,12 @@ export function goldTip(session: Session, view: PlayerView, speed: number, local
   // A surveyor repeatedly walks through the first possible footprint. Wait
   // for both surveys before directing a player away from the Occupations menu.
   let nextMine = ''
+  let obs: ReturnType<typeof observe> | undefined
   for (const [type, name] of [['gold-mine', 'Gold mine'], ['coal-mine', 'Coal mine']] as const) {
     if (own.some(b => b.type === type && b.shortage !== 'exhausted')) continue
     const work = session.context.building.get(type)?.workflow
     if (work?.kind === 'extract' && view.signs.some(s => s.good === work.resource && s.amount > 0)
-      && surveyedMineSite(observe(session, view.player), type, target)) {
+      && surveyedMineSite(obs ??= observe(session, view.player), type, target)) {
       nextMine ||= locale === 'en' ? name : t('building.' + type, locale)
       continue
     }

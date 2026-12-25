@@ -107,7 +107,12 @@ function runLocalGame(session: Session, seats: Seat[], groups?: number[][], brie
       if (rejected) return rejected.reason ?? 'That order was refused.'
       // Orders take effect on the next simulation tick, even while paused.
       advance(1)
-      const result = session.state.results.find(r => r.seq === command.seq && r.player === command.player)
+      const results = session.state.results
+      let result: typeof results[number] | undefined
+      for (let i = results.length - 1; i >= 0; i--) {
+        const r = results[i]!
+        if (r.seq === command.seq && r.player === command.player) { result = r; break }
+      }
       return result?.ok ? null : result?.reason ?? 'That order was refused.'
     },
     // Local controllers produce commands outside the simulation. Keep the engine

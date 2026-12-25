@@ -37,10 +37,12 @@ const cookie = (name: string): string | null => {
 }
 
 /** Every state-changing request carries the CSRF token the server issued; a first visit fetches one. */
+let csrfRequest: Promise<void> | null = null
 async function csrf(): Promise<string> {
   let token = cookie('X-CSRF-Token')
   if (!token) {
-    await fetch('/login', { credentials: 'same-origin' })
+    csrfRequest ??= fetch('/login', { credentials: 'same-origin' }).then(() => {}, () => {}).finally(() => { csrfRequest = null })
+    await csrfRequest
     token = cookie('X-CSRF-Token')
   }
   if (!token) throw new Error('The server did not issue a session token. Reload and try again.')
@@ -139,10 +141,12 @@ export function watchLobby(code: string, onRoom: (room: RoomInfo | null) => void
 export function matchLink(code: string, player: number, refreshChat?: () => void): MatchLink {
   const id = encodeURIComponent(code)
   let stream: { close: () => void } | null = null
+  let closed = false
   const snapshot = (): Promise<Snapshot> => call('GET', `/${id}/snapshot`)
   return {
     player,
     async open(onTurn, onStatus, onNotice) {
+      if (closed) throw new Error('Match connection closed.')
       const buffered: MatchTurn[] = []
       let deliver: ((turn: MatchTurn) => void) | null = null
       let connect: () => void = () => {}
@@ -152,6 +156,7 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
         request: (path, init) => fetch(path, { ...init, credentials: 'same-origin' }),
         endpoint: `${BASE}/${id}/stream`,
         onMessage: frame => {
+          if (closed) return
           if (frame.event === 'turn') { if (deliver) deliver(frame.data as MatchTurn); else buffered.push(frame.data as MatchTurn) }
           else if (frame.event === 'chat') refreshChat?.()
           else if (frame.event === 'paused') onNotice('Match paused while a player reconnects.')
@@ -159,8 +164,8 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
           else if (frame.event === 'error') onNotice(String((frame.data as { message?: string }).message ?? 'The match stopped.'))
           else if (frame.event === 'over') onNotice('The match is over.')
         },
-        onConnected: () => { connect(); refreshChat?.(); if (!first) onStatus(true); first = false },
-        onStatus: up => { if (!up && !first) onStatus(false) },
+        onConnected: () => { connect(); if (!closed) { refreshChat?.(); if (!first) onStatus(true) } first = false },
+        onStatus: up => { if (!closed && !up && !first) onStatus(false) },
       })
       // Listening first and reading the seat snapshot second means no turn can fall between the two.
       let timer: ReturnType<typeof setTimeout> | undefined
@@ -168,11 +173,13 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
         await Promise.race([connected, new Promise<void>(resolve => { timer = setTimeout(resolve, 8000) })])
       }
       finally { clearTimeout(timer) }
+      if (closed) { stream?.close(); stream = null; throw new Error('Match connection closed.') }
       let world: Snapshot
       try { world = await snapshot() }
       catch (error) { stream?.close(); stream = null; throw error }
+      if (closed) { stream?.close(); stream = null; throw new Error('Match connection closed.') }
       deliver = onTurn
-      for (const turn of buffered.splice(0)) if (turn.n > world.turn) onTurn(turn)
+      for (const turn of buffered.splice(0)) if (!closed && turn.n > world.turn) onTurn(turn)
       return { envelope: world.envelope, turn: world.turn }
     },
     async resync() {
@@ -188,7 +195,7 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
       if (!answer.snapshot) throw new Error('The server did not send the match.')
       return { envelope: answer.snapshot.envelope, turn: answer.snapshot.turn }
     },
-    close() { stream?.close(); stream = null },
+    close() { closed = true; stream?.close(); stream = null },
   }
 }
 

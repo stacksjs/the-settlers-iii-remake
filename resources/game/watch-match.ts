@@ -15,6 +15,7 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
   let request: AbortController | undefined
   let drawing = 0
   let loaded = false
+  let atlasPromise: ReturnType<typeof loadOriginalAssets> | null = null
   let player = 1
   let failures = 0
   function draw() {
@@ -83,10 +84,11 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
         const rules = layer && current?.rules.digest === frame.rules.digest ? layer.rules : rulesFor(frame.rules)
         if (!rules) { problem('This match needs a different rules version.'); return }
         if (!loaded) {
-          const atlas = await loadOriginalAssets(read.signal)
+          atlasPromise ??= loadOriginalAssets(signal).catch(err => { atlasPromise = null; throw err })
+          const atlas = await atlasPromise
+          if (signal.aborted) return
+          if (!loaded) { renderer.setAssets(atlas); loaded = true }
           if (read.signal.aborted) return
-          renderer.setAssets(atlas)
-          loaded = true
         }
         const map = decodeTerrain(frame.map)
         layer = {
@@ -119,7 +121,7 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
     if (document.hidden) stopRead()
     else void refresh()
   }, { signal })
-  window.addEventListener('online', () => { void refresh() }, { signal })
+  window.addEventListener('online', () => { failures = 0; void refresh() }, { signal })
   void refresh()
   return {
     home, zoom, follow, retry() { failures = 0; void refresh() },
