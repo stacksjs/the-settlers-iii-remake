@@ -71,6 +71,15 @@ const config: PickierOptions = {
     // user-typed sub-commands through to bun. Block it project-wide rather
     // than scattering per-file disables.
     'shell/no-eval': 'off',
+    // Align STX & migration lint rules with Stacks 0.76 defaults
+    'stx/require-for-key': 'warn',
+    'stx/html-indent': 'warn',
+    'stx/max-attributes-per-line': 'warn',
+    'stx/element-newline': 'warn',
+    'stx/prefer-button-type': 'warn',
+    'stx/padding-line-between-blocks': 'warn',
+    'stx/no-obsolete-attributes': 'warn',
+    'pickier/no-handrolled-migrations': ['error', { allowDataMigrations: true }],
   },
 
   ignores: [
@@ -82,6 +91,7 @@ const config: PickierOptions = {
     '**/storage/framework/cache/**',
     '**/storage/framework/auto-imports/**',
     '**/storage/framework/frontend-dist/**',
+    '**/storage/framework/desktop/**',
     '**/storage/framework/mobile/**',
     '**/storage/framework/server/storage/**',
     '**/.bunpress/**',
