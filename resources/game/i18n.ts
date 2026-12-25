@@ -1916,9 +1916,10 @@ export const GAME_MESSAGES: Record<SupportedLocale, Record<string, string>> = {
 }
 
 /** Translates a UI key with fallback to English and placeholder interpolation `{name}`. */
-export function t(key: string, locale: SupportedLocale = 'en', vars: Record<string, string | number> = {}): string {
+export function t(key: string, locale: SupportedLocale = 'en', vars?: Record<string, string | number>): string {
   const raw = GAME_MESSAGES[locale]?.[key] ?? GAME_MESSAGES.en[key] ?? key
-  return raw.replace(/\{(\w+)\}/g, (_, name: string) => (name in vars ? String(vars[name]) : `{${name}}`))
+  if (!vars || !raw.includes('{')) return raw
+  return raw.replace(/\{(\w+)\}/g, (_, name: string) => (Object.hasOwn(vars, name) ? String(vars[name]) : `{${name}}`))
 }
 
 /** Verifies every English game key is present and non-empty across all supported locales. */

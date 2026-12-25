@@ -62,7 +62,7 @@ const menu = state(initialMenu())
 const weaponTab = state(false)
 const smithBatch = state(1)
 const orderCount = derived(() => view().forge.editable ? smithBatch() : 1)
-const smithRows = derived(() => view().crafts.filter(item => item.weapon === weaponTab()))
+const smithRows = derived(() => menu().main === 'goods' && menu().sub === 'tools' ? view().crafts.filter(item => item.weapon === weaponTab()) : [])
 const queueSpace = derived(() => view().forge.limit - view().forge.orders.length)
 function changeCraft(index: number, action: 'first' | 'cancel'): void {
   game?.changeCraft(index, action, view().forge.orders.map(item => item.good))
@@ -543,7 +543,12 @@ const mediumHud = useMediaQuery('(min-height: 734px)')
 const hud = derived(() => controlLayout(touchHud() || !desktopHud() || largeHud() ? 768 : mediumHud() ? 600 : 480))
 let game: Game | null = null
 const diplomacyOpen = state(false)
-const incoming = derived(() => view().diplomacy.filter(rel => rel.offer).length)
+const incoming = derived(() => {
+  const list = view().diplomacy
+  let count = 0
+  for (let i = 0; i < list.length; i++) if (list[i]!.offer) count++
+  return count
+})
 const partners = derived(() => diplomacyOpen() ? [...view().diplomacy].sort((a, b) => Number(!!b.offer) - Number(!!a.offer)) : [])
 const humanPartners = derived(() => partners().some(rel => rel.human))
 const computerPartners = derived(() => partners().some(rel => !rel.human))
@@ -773,11 +778,11 @@ function findEngine(x: number, y: number): void {
   map.current?.focus()
   map.current?.scrollIntoView({ block: 'nearest', behavior: 'instant' })
 }
-const groups = derived(() => view().groups.map((count, index) => ({
+const groups = derived(() => ordersOpen() ? view().groups.map((count, index) => ({
   number: index + 1,
   count,
   title: t('orders.group', locale(), { n: index + 1, count }),
-})))
+})) : [])
 let ordersSpeed = 0
 function openOrders(): void {
   if (!game || !view().ready || ordersOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || confirmRestart() || retryOpening() || demolition() || aiming()) return
@@ -820,7 +825,12 @@ const recentEvents = derived(() => {
   const filter = historyFilter()
   return view().events.filter(line => filter === 'all' || (filter === 'warnings' ? line.warning : filter === line.category))
 })
-const warnings = derived(() => view().events.filter(line => line.warning).length)
+const warnings = derived(() => {
+  const list = view().events
+  let count = 0
+  for (let i = 0; i < list.length; i++) if (list[i]!.warning) count++
+  return count
+})
 const placeMap = state<ReturnType<Game['mapPlaces']>>(null)
 const placeX = state('')
 const placeY = state('')
@@ -900,7 +910,7 @@ function showArmy(clinic = false): void {
 const labor = derived(() => view().workforce)
 const meal = derived(() => view().selected?.meal)
 const shareKey = state('')
-const shareRow = derived(() => view().distribution.find(row => row.good === shareKey()) ?? view().distribution[0])
+const shareRow = derived(() => menu().main === 'goods' && menu().sub === 'distribution' ? (view().distribution.find(row => row.good === shareKey()) ?? view().distribution[0]) : undefined)
 const inventoryKey = state('')
 const inventoryPanel = useRef<HTMLElement>('inventoryPanel')
 const inventoryGood = derived(() => {
@@ -1211,7 +1221,7 @@ function confirmCopy(): void {
   }
   catch (error) { saveProblem(error) }
 }
-const options = derived(() => view().catalog.filter(item => item.menu === menu().sub))
+const options = derived(() => menu().main === 'buildings' ? view().catalog.filter(item => item.menu === menu().sub) : [])
 const stocked = derived(() => view().goods.filter(item => item.amount > 0))
 function openTraining(): void {
   const details = settlementDetails.current
@@ -1277,25 +1287,26 @@ function revealBuilding(selected: number): void {
   })
 }
 useEventListener('keydown', (event: KeyboardEvent) => {
-  if (placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || event.defaultPrevented) return
+  if (placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (event.key === 'Escape' && aiming() && !showGuide() && !confirmRestart() && !retryOpening() && !demolition()) {
+  if (event.key === 'Escape' && aiming()) {
     event.preventDefault()
     game?.cancelOrder()
     return
   }
-  if (event.key.toLowerCase() === 'g' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !showGuide()) {
+  if (event.ctrlKey || event.altKey || event.metaKey) return
+  if (event.key.toLowerCase() === 'g' && !event.repeat) {
     event.preventDefault()
     openPlaces()
     return
   }
-  if (event.key.toLowerCase() === 'o' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !showGuide()) {
+  if (event.key.toLowerCase() === 'o' && !event.repeat) {
     event.preventDefault()
     openOrders()
     return
   }
-  if (event.key.toLowerCase() === 'l' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && !showGuide()) {
+  if (event.key.toLowerCase() === 'l' && !event.repeat) {
     event.preventDefault()
     openHistory()
     return
@@ -1303,7 +1314,6 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   if (event.key === 'F1') { event.preventDefault(); switchMenu('buildings') }
   else if (event.key === 'F2') { event.preventDefault(); switchMenu('goods') }
   else if (event.key === 'F3') { event.preventDefault(); switchMenu('settlers') }
-  else if (event.ctrlKey || event.metaKey) return
   else if (event.key === '+' || event.key === '=') { game?.zoom(1.15) }
   else if (event.key === '-' || event.key === '_') { game?.zoom(1 / 1.15) }
 })
