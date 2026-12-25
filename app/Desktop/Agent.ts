@@ -8,8 +8,8 @@ function parseProbeUrl(raw: string | null): URL | null {
     const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
     if (parsed.username || parsed.password) return null
-    const host = parsed.hostname.toLowerCase()
-    if (!host || host.startsWith('169.254.') || host === 'metadata.google.internal') return null
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/gu, '')
+    if (!host || host.startsWith('169.254.') || host.startsWith('fe80:') || host.startsWith('::ffff:169.254.') || host === 'metadata.google.internal') return null
     return parsed
   }
   catch {
