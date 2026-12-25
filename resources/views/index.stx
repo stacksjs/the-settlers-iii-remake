@@ -120,7 +120,7 @@ onDestroy(() => demoGame?.dispose())
             </div>
           </div>
           <h1 id="try-title" class="m-0 mb-4 font-bold font-serif leading-tight text-3xl text-indigo-950 tracking-tight xl:text-4xl dark:text-amber-50">Every settler walks. Every plank is carried.</h1>
-          <p class="m-0 mb-6 text-lg text-slate-700 dark:text-amber-100/85">Command Romans, Egyptians, Asians, and Amazons in a deterministic settlement simulation—playable live in your browser, online with friends, or installed natively on macOS.</p>
+          <p class="m-0 mb-6 text-lg text-slate-700 dark:text-amber-100/85">Command Romans, Egyptians, Asians, and Amazons in a deterministic settlement simulation, playable live in your browser, online with friends, or installed natively on macOS.</p>
           <p class="flex flex-wrap gap-3 m-0 mb-5">
             <a href="/register?redirect=/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/35 rounded-xl shadow-amber-800/30 shadow-lg transition"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span>Create a free account</a>
             <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl shadow-md transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
@@ -183,7 +183,7 @@ onDestroy(() => demoGame?.dispose())
 
     <section id="civilizations" aria-labelledby="civ-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl">
       <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Four Civilizations</p>
-      <h2 id="civ-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Inspired by the classic triad—and the Amazons</h2>
+      <h2 id="civ-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Inspired by the classic triad and the Amazons</h2>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach (civilizations as civ)
           <article class="flex flex-col gap-3 p-5 bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20 shadow-sm">
@@ -224,8 +224,8 @@ onDestroy(() => demoGame?.dispose())
       <div class="grid gap-8 items-center lg:grid-cols-2 p-8 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-3xl dark:border-amber-500/25 shadow-md">
         <div>
           <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Online &amp; Desktop</p>
-          <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Play online with friends—or installed offline on macOS</h2>
-          <p class="m-0 mb-6 text-slate-700 dark:text-slate-300">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves—or launch the signed native macOS app with embedded sprites, audio, campaigns, and map editor completely offline.</p>
+          <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Play online with friends, or installed offline on macOS</h2>
+          <p class="m-0 mb-6 text-slate-700 dark:text-slate-300">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves, or launch the signed native macOS app with embedded sprites, audio, campaigns, and map editor completely offline.</p>
           <p class="flex flex-wrap gap-3 m-0">
             <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/30 rounded-xl shadow-amber-700/30 shadow-lg transition"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>
             <a href="/editor" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-tools" aria-hidden="true"></span>Open map editor</a>
