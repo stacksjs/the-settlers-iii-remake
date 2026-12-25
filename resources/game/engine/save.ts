@@ -1,4 +1,4 @@
-import type { RulesProfile } from './rules'
+import type { BuildingRule, ProfessionRule, RulesProfile } from './rules'
 import type { Session } from './session'
 import type { Building, Command, DiplomaticStatus, Donkey, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, Ship, SiegeEngine, Stack, State, WorldMemory } from './state'
 import { distance } from './geometry'
@@ -236,10 +236,51 @@ const damaged = (detail: string): SaveError => new SaveError('damaged', `Saved g
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max
 const str = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max
-const onlyKeys = (value: object, keys: readonly string[]): boolean => Object.keys(value).every(key => keys.includes(key))
+const onlyKeys = (value: object, keys: readonly string[]): boolean => {
+  for (const key in value) if (!keys.includes(key)) return false
+  return true
+}
 function list<T>(v: unknown, max: number, label: string): T[] { if (!Array.isArray(v) || v.length > max) throw damaged(`${label} list is malformed`); return v as T[] }
 function check(condition: unknown, detail: string): asserts condition { if (!condition) throw damaged(detail) }
-const goodsMap = (v: unknown, goodSet: Set<string>, label: string, min = 0): void => { check(isObject(v) && Object.entries(v).every(([k, n]) => goodSet.has(k) && int(n, min, 1e9)), `${label} goods are malformed`) }
+const goodsMap = (v: unknown, goodSet: Set<string>, label: string, min = 0): void => {
+  if (!isObject(v)) throw damaged(`${label} goods are malformed`)
+  for (const k in v) {
+    if (!goodSet.has(k) || !int(v[k], min, 1e9)) throw damaged(`${label} goods are malformed`)
+  }
+}
+
+interface DecodeRuleLookup {
+  goodSet: Set<string>
+  toolSet: Set<string>
+  craftedSet: Set<string>
+  buildingById: Map<string, BuildingRule>
+  professionById: Map<string, ProfessionRule>
+}
+const decodeRuleCache = new WeakMap<RulesProfile, DecodeRuleLookup>()
+function decodeRulesOf(rules: RulesProfile): DecodeRuleLookup {
+  let cached = decodeRuleCache.get(rules)
+  if (!cached) {
+    const buildingById = new Map<string, BuildingRule>()
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const b = rules.buildings[i]!
+      buildingById.set(b.id, b)
+    }
+    const professionById = new Map<string, ProfessionRule>()
+    for (let i = 0; i < rules.professions.length; i++) {
+      const p = rules.professions[i]!
+      professionById.set(p.id, p)
+    }
+    cached = {
+      goodSet: new Set(rules.goods),
+      toolSet: new Set(rules.tools),
+      craftedSet: new Set(crafted(rules)),
+      buildingById,
+      professionById,
+    }
+    decodeRuleCache.set(rules, cached)
+  }
+  return cached
+}
 
 /**
  * Migration policy: envelopes carry their format version. Older versions are
@@ -288,11 +329,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
       throw damaged(`tile ${t} has unknown values`)
     }
   }
-  const goodSet = new Set(rules.goods)
-  const toolSet = new Set(rules.tools)
-  const craftedSet = new Set(crafted(rules))
-  const buildingById = new Map(rules.buildings.map(b => [b.id, b]))
-  const professionById = new Map(rules.professions.map(p => [p.id, p]))
+  const { goodSet, toolSet, craftedSet, buildingById, professionById } = decodeRulesOf(rules)
   const clone = <T>(v: T): T => owned ? v : structuredClone(v)
   const ids = new Set<number>()
   const id = (v: unknown, label: string): number => {

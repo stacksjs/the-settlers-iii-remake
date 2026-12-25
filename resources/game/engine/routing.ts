@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { ObjectRule, TerrainRule } from './rules'
 import { passable, terrainAt } from './context'
-import { DIRECTIONS, neighbours } from './geometry'
+import { DIRECTIONS } from './geometry'
 
 export type Route = { ok: true, path: number[], cost: number, expanded: number } | { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }
 /** Read-only prospective knowledge. Actual movement omits this and uses the world. */
@@ -67,10 +67,14 @@ function landPathCache(ctx: Context): NonNullable<Context['landPaths']> {
 // invalidates the cache separately, including individual pioneer steps.
 export function cachedReach(ctx: Context, owner: number): (from: number, to: number) => boolean {
   const { state } = ctx, cache = landPathCache(ctx)
-  const paths = cache.players.get(owner) ?? new Map<number, boolean>()
-  cache.players.set(owner, paths)
+  let paths = cache.players.get(owner)
+  if (!paths) {
+    paths = new Map<number, boolean>()
+    cache.players.set(owner, paths)
+  }
+  const mapLen = state.map.owner.length
   return (from, to) => {
-    const key = from * state.map.owner.length + to
+    const key = from * mapLen + to
     const known = paths.get(key)
     if (known !== undefined) return known
     const ok = route(ctx, from, to, { territory: owner }).ok
@@ -160,17 +164,49 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   const allowed = options.allowed, avoid = options.avoid, surface = options.surface
   const destinationOwner = options.destinationOwner, within = options.within ?? 0
   if (allowed && !allowed(from)) return { ok: false, reason: 'unreachable', expanded: 0 }
-  let goals: Set<number> | null = null
-  if (options.adjacent) {
-    goals = new Set<number>()
-    for (const t of neighbours(map, goal)) {
-      if ((!allowed || allowed(t)) && (t === from || enterable(ctx, t, territory, -1, surface))) goals.add(t)
-    }
-    if (traversable(ctx, goal, surface) && (!allowed || allowed(goal))) goals.add(goal)
-  }
-  if (destinationOwner ? map.owner[from] === destinationOwner : (goals ? goals.has(from) : from === goal)) return { ok: true, path: [], cost: 0, expanded: 0 }
-
   const targetX = goal % width, targetY = (goal - targetX) / width
+  // Adjacent goal sets hold at most 7 tiles (6 hex neighbours + goal itself).
+  let adjCount = -1
+  let adj0 = -1, adj1 = -1, adj2 = -1, adj3 = -1, adj4 = -1, adj5 = -1, adj6 = -1
+  if (options.adjacent) {
+    adjCount = 0
+    for (let d = 0; d < 6; d++) {
+      const nx = targetX + DX[d]!, ny = targetY + DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const t = ny * width + nx
+      if ((!allowed || allowed(t)) && (t === from || enterable(ctx, t, territory, -1, surface))) {
+        if (adjCount === 0) adj0 = t
+        else if (adjCount === 1) adj1 = t
+        else if (adjCount === 2) adj2 = t
+        else if (adjCount === 3) adj3 = t
+        else if (adjCount === 4) adj4 = t
+        else adj5 = t
+        adjCount++
+      }
+    }
+    if (traversable(ctx, goal, surface) && (!allowed || allowed(goal))) {
+      if (adjCount === 0) adj0 = goal
+      else if (adjCount === 1) adj1 = goal
+      else if (adjCount === 2) adj2 = goal
+      else if (adjCount === 3) adj3 = goal
+      else if (adjCount === 4) adj4 = goal
+      else if (adjCount === 5) adj5 = goal
+      else adj6 = goal
+      adjCount++
+    }
+  }
+  const isGoal = (tile: number): boolean => {
+    if (adjCount < 0) return tile === goal
+    return (adjCount > 0 && tile === adj0)
+      || (adjCount > 1 && tile === adj1)
+      || (adjCount > 2 && tile === adj2)
+      || (adjCount > 3 && tile === adj3)
+      || (adjCount > 4 && tile === adj4)
+      || (adjCount > 5 && tile === adj5)
+      || (adjCount > 6 && tile === adj6)
+  }
+  if (destinationOwner ? map.owner[from] === destinationOwner : isGoal(from)) return { ok: true, path: [], cost: 0, expanded: 0 }
+
   const { maxClimb, ticksPerStep, slopeTicks } = ctx.rules.movement
   const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
   const bldArr = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects
@@ -252,7 +288,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
 
       const cost = gScore[tile]!
       if (f - h > cost) continue
-      if (destinationOwner ? ownerArr[tile] === destinationOwner : (goals ? goals.has(tile) : tile === goal) || (within > 0 && h === 0)) {
+      if (destinationOwner ? ownerArr[tile] === destinationOwner : isGoal(tile) || (within > 0 && h === 0)) {
         const path: number[] = []
         for (let at = tile; at !== from; at = parent[at]!) path.push(at)
         return { ok: true, path: path.reverse(), cost, expanded }
