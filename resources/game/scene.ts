@@ -1,4 +1,4 @@
-import type { Point, Session } from './engine'
+import type { Point, RulesProfile, Session } from './engine'
 import { originalScenery, toView } from './engine'
 import { geologistSurveyImage } from './geologist-images'
 import { surveyMarker } from './survey-signs'
@@ -6,6 +6,36 @@ import { SHADOW_ROW_OFFSET } from './shadow-images'
 import { borderPostAt, borderPostImage } from './border-posts'
 import { maxBuildingHealth, siegeRuleFor } from './engine/siege'
 import { arrowImage, arrowLift } from './arrow-images'
+
+const magicEyeSecondsCache = new WeakMap<RulesProfile, number>()
+function magicEyeSecondsOf(rules: RulesProfile): number {
+  let secs = magicEyeSecondsCache.get(rules)
+  if (secs === undefined) {
+    secs = rules.religion?.interventions?.find(i => i.id === 'magic-eye')?.seconds ?? 30
+    magicEyeSecondsCache.set(rules, secs)
+  }
+  return secs
+}
+
+function indexById<T extends { id: number }>(list: readonly T[] | undefined): Map<number, T> | null {
+  if (!list || list.length <= 2) return null
+  const map = new Map<number, T>()
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]!
+    map.set(item.id, item)
+  }
+  return map
+}
+
+function findById<T extends { id: number }>(list: readonly T[] | undefined, map: Map<number, T> | null, id: number): T | undefined {
+  if (map) return map.get(id)
+  if (!list) return undefined
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i]!
+    if (item.id === id) return item
+  }
+  return undefined
+}
 
 const SMOKY_BUILDINGS = new Set([
   'iron-smelter', 'gold-smelter', 'bakery', 'charcoal-maker', 'toolsmith', 'weaponsmith',
@@ -100,14 +130,16 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
     if (s.soldier) soldiers.push({ id: s.id, view })
     if (s.thief) thieves.push({ id: s.id, view })
   }
+  const prevSiegeMap = indexById(previous?.siege)
   for (const eng of state.siege ?? []) {
     if (eng.owner !== player) continue
-    const prior = previous?.siege?.find(old => old.id === eng.id)
+    const prior = findById(previous?.siege, prevSiegeMap, eng.id)
     vehicles.push({ id: eng.id, kind: 'siege', view: resolveView(eng, prior, true, true) })
   }
+  const prevShipMap = indexById(previous?.ships)
   for (const sh of state.ships ?? []) {
     if (sh.owner !== player) continue
-    const prior = previous?.ships?.find(old => old.id === sh.id)
+    const prior = findById(previous?.ships, prevShipMap, sh.id)
     vehicles.push({ id: sh.id, kind: 'ship', view: resolveView(sh, prior, false, false) })
   }
   return { soldiers, thieves, vehicles }
@@ -287,28 +319,31 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // A separate ordered layer preserves occlusion even on steep terrain.
     items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
   }
+  const prevSiegeMap = state.siege?.length ? indexById(previous?.siege) : null
   for (const eng of state.siege ?? []) {
     if (eng.y < yMin - 1 || eng.y > yMax + 1) continue
     const t = eng.y * width + eng.x
     if (eng.owner !== options.player && !seen(t)) continue
-    const prior = previous?.siege?.find(old => old.id === eng.id)
+    const prior = findById(previous?.siege, prevSiegeMap, eng.id)
     const view = resolveView(eng, prior, true, true)
     items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (siegeRuleFor(context, eng.kind)?.health ?? 100))), ammo: eng.ammo, variant: eng.kind })
   }
+  const prevShipMap = state.ships?.length ? indexById(previous?.ships) : null
   for (const sh of state.ships ?? []) {
     if (sh.y < yMin - 2 || sh.y > yMax + 2) continue
     const t = sh.y * width + sh.x
     if (sh.owner !== options.player && !seen(t)) continue
-    const prior = previous?.ships?.find(old => old.id === sh.id)
+    const prior = findById(previous?.ships, prevShipMap, sh.id)
     const view = resolveView(sh, prior, false, false)
     const cargoCount = sh.cargo.length
     items.push({ kind: 'ship', sprite: `ship:${sh.kind}`, frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
   }
+  const prevDonkeyMap = state.donkeys?.length ? indexById(previous?.donkeys) : null
   for (const d of state.donkeys ?? []) {
     if (d.y < yMin - 1 || d.y > yMax + 1) continue
     const t = d.y * width + d.x
     if (d.owner !== options.player && !seen(t)) continue
-    const prior = previous?.donkeys?.find(old => old.id === d.id)
+    const prior = findById(previous?.donkeys, prevDonkeyMap, d.id)
     const view = resolveView(d, prior, false, false)
     items.push({ kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner, ...(d.cargo ? { good: d.cargo } : {}) })
   }
@@ -325,7 +360,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     items.push({ kind: 'shadow', ...image, view, depth: body.depth - SHADOW_ROW_OFFSET, tile: p.from, entity: p.id, owner: p.owner }, body)
   }
   if (state.eyes?.length) {
-    const total = (rules.religion?.interventions?.find(i => i.id === 'magic-eye')?.seconds ?? 30) * rules.tickRate
+    const total = magicEyeSecondsOf(rules) * rules.tickRate
     const denom = Math.max(1, total)
     for (const eye of state.eyes) {
       if (eye.until <= tick || eye.player !== options.player) continue

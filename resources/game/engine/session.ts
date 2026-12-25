@@ -153,13 +153,25 @@ function equipArrival(ctx: Context, s: Settler, profession: string, rank = 1): v
 }
 
 function createBuilding(ctx: Context, owner: number, type: string, x: number, y: number): Building {
-  const rule = ctx.building.get(type)!, tiles = footprint(rule, { x, y }).map(p => tileOf(ctx, p)), map = ctx.state.map
-  const target = Math.round(tiles.reduce((sum, t) => sum + map.elevation[t]!, 0) / tiles.length)
-  const levelRemaining = tiles.reduce((sum, t) => sum + Math.abs(map.elevation[t]! - target), 0)
-  const order = Math.max(0, ...[...ctx.state.buildings.values()].map(b => b.order)) + 1
+  const rule = ctx.building.get(type)!, map = ctx.state.map, fp = rule.footprint, mapW = map.width, elev = map.elevation
+  let elevSum = 0
+  for (let i = 0; i < fp.length; i++) {
+    const off = fp[i]!
+    elevSum += elev[(y + off[1]) * mapW + (x + off[0])]!
+  }
+  const target = Math.round(elevSum / fp.length)
+  let levelRemaining = 0
+  for (let i = 0; i < fp.length; i++) {
+    const off = fp[i]!
+    levelRemaining += Math.abs(elev[(y + off[1]) * mapW + (x + off[0])]! - target)
+  }
+  let maxOrder = 0
+  for (const existing of ctx.state.buildings.values()) if (existing.order > maxOrder) maxOrder = existing.order
+  let workRemaining = 0
+  for (const g in rule.cost) workRemaining += rule.cost[g]!
   const b: Building = {
-    id: nextId(ctx), owner, type, x, y, phase: levelRemaining ? 'leveling' : 'building', suspended: false, order, target, levelRemaining,
-    used: {}, workRemaining: Object.values(rule.cost).reduce((a, n) => a + n, 0), worker: 0, workers: [], workArea: { x, y },
+    id: nextId(ctx), owner, type, x, y, phase: levelRemaining ? 'leveling' : 'building', suspended: false, order: maxOrder + 1, target, levelRemaining,
+    used: {}, workRemaining, worker: 0, workers: [], workArea: { x, y },
     cycle: 0, cycleGoods: {}, meals: 0, shortage: null, residents: 0, nextResident: ctx.state.tick,
   }
   ctx.state.buildings.set(b.id, b)
@@ -360,7 +372,7 @@ const integer = (value: unknown, min: number, max: number): value is number => N
 function execute(ctx: Context, command: Command): CommandResult {
   const { state, rules } = ctx
   const result = (ok: boolean, reason?: string): CommandResult => ({ tick: state.tick, player: command.player, seq: command.seq, type: command.type, ok, ...(reason ? { reason } : {}) })
-  const player = state.players.find(p => p.id === command.player)
+  const player = integer(command.player, 1, state.players.length) ? state.players[command.player - 1] : undefined
   if (!player || player.controller === 'observer') return result(false, 'Unknown or observing player.')
   const owned = (): Building | string => {
     const b = state.buildings.get(command.building as number)

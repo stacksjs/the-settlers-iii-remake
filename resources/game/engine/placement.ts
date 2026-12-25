@@ -1,12 +1,26 @@
 import type { Point } from './geometry'
-import type { RulesProfile } from './rules'
+import type { RulesProfile, Workflow } from './rules'
 import type { PlayerView, Session } from './session'
 import { inside } from './geometry'
 import { harvestableSite } from './production'
 
+const workflowCache = new WeakMap<RulesProfile, Map<string, Workflow>>()
+function workflowOf(rules: RulesProfile, type: string): Workflow | undefined {
+  let map = workflowCache.get(rules)
+  if (!map) {
+    map = new Map()
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const b = rules.buildings[i]!
+      map.set(b.id, b.workflow)
+    }
+    workflowCache.set(rules, map)
+  }
+  return map.get(type)
+}
+
 /** A mine's fixed extraction radius, forecast from this player's live survey signs only. */
 export function surveyedMineForecast(view: Pick<PlayerView, 'player' | 'width' | 'height' | 'tick' | 'signs' | 'owner' | 'explored'>, rules: RulesProfile, type: string): (site: Point) => boolean {
-  const work = rules.buildings.find(rule => rule.id === type)?.workflow
+  const work = workflowOf(rules, type)
   if (work?.kind !== 'extract' || !work.food) return () => false
   // Capture matching knowledge once per search, rather than scanning all signs
   // again for every candidate in a large or densely surveyed settlement.
@@ -42,7 +56,7 @@ export function findBuildingSite(session: Session, player: number, type: string,
   const map = session.state.map, { width, height } = map
   const rule = session.context.building.get(type)
   if (!Number.isInteger(origin.x) || !Number.isInteger(origin.y) || !inside(map, origin.x, origin.y) || !rule) return null
-  const playerState = session.state.players.find(p => p.id === player)
+  const playerState = session.state.players[player - 1]
   const known = playerState?.explored
   const mine = rule.workflow.kind === 'extract' && !!rule.workflow.food
   const forecast = mine && known && playerState
@@ -66,16 +80,18 @@ export function findBuildingSite(session: Session, player: number, type: string,
   let nearby: Point | null = null
   const isHarvest = rule.workflow.kind === 'harvest'
   const knownTile = known ? (tile: number) => known[tile] === 1 : null
+  const probe: Point = { x: 0, y: 0 }
   const preferred = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height || map.owner[y * width + x] !== player || session.placement(player, type, x, y)) return false
     const open = clear(x, y)
     fallback ??= { x, y }
     if (open) clearFallback ??= { x, y }
-    const wanted = mine ? forecast?.({ x, y }) ?? false : !isHarvest || (!!knownTile && harvestableSite(session.context, player, type, x, y, knownTile))
+    probe.x = x; probe.y = y
+    const wanted = mine ? forecast?.(probe) ?? false : !isHarvest || (!!knownTile && harvestableSite(session.context, player, type, x, y, knownTile))
     if (wanted && !open) crossed ??= { x, y }
     if (!wanted || !open) return false
     nearby ??= { x, y }
-    return !prefer || prefer({ x, y })
+    return !prefer || prefer(probe)
   }
   const limit = Math.max(origin.x, width - 1 - origin.x, origin.y, height - 1 - origin.y)
   for (let radius = 0; radius <= limit; radius++) {
