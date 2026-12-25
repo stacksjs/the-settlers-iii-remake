@@ -39,7 +39,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let atlas: Atlas | null = null, width = 0, height = 0, pixelRatio = 1
   // The pinned reference's ScreenPosition starts at 100%, preserving original sprite pixels.
   const camera: Camera = { x: 0, y: 0, zoom: 1 }
-  const chunks = new Map<string, { canvas: HTMLCanvasElement, left: number, top: number, signature: string, inputs: Uint8Array }>()
+  const chunks = new Map<string, { canvas: HTMLCanvasElement, left: number, top: number, bounds: ReturnType<typeof chunkBounds>, signature: string, inputs: Uint8Array }>()
   let terrainBytes = 0, terrainInputBytes = 0, terrainFrameBytes = 0, terrainFrameBuilds = 0, terrainSession: object | null = null, terrainPlayer = 0, chunkScale = 2
   function retireChunk(key: string): void {
     const chunk = chunks.get(key)!
@@ -254,11 +254,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const right = Math.min(map.width - 1, cx * CHUNK + CHUNK) * 16 - cy * CHUNK * 8 + 16
         const sx0 = camera.x + left * z, sx1 = camera.x + right * z, sy1 = camera.y + (Math.min(map.height - 1, cy * CHUNK + CHUNK) * 9 + 16) * z, sy0 = camera.y + (cy * CHUNK * 9 - 520) * z
         if (sx1 < 0 || sx0 > width || sy1 < 0 || sy0 > height) continue
-        const bounds = chunkBounds(map, cx, cy)
+        const key = `${cx}:${cy}`
+        const existing = chunks.get(key)
+        const bounds = existing && existing.signature === signature ? existing.bounds : chunkBounds(map, cx, cy)
         if (camera.y + bounds.bottom * z < 0 || camera.y + bounds.realTop * z > height) continue
-        visible.push({ key: `${cx}:${cy}`, bounds })
+        visible.push({ key, bounds })
       }
     }
+    if (!visible.length) return
     // Assemble neighbors on one sampling grid. Screen tiles have disjoint
     // integer device-pixel clips. The sampling gutter copies actual neighboring
     // raster data without enlarging any triangle or painting across its edges.
@@ -274,15 +277,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const pw = Math.min(tilePixels, canvas.width - px), ph = Math.min(tilePixels, canvas.height - py)
       const left = Math.floor((px / pixelRatio - camera.x) / z * chunkScale) - 2, top = Math.floor((py / pixelRatio - camera.y) / z * chunkScale) - 2
       const right = Math.ceil(((px + pw) / pixelRatio - camera.x) / z * chunkScale) + 2, bottom = Math.ceil(((py + ph) / pixelRatio - camera.y) / z * chunkScale) + 2
-      terrainContext.clearRect(0, 0, frameSize, frameSize)
+      let drewAny = false
       for (const { key, bounds } of visible) {
         if (bounds.right * chunkScale < left || bounds.left * chunkScale > right || bounds.bottom * chunkScale < top || bounds.realTop * chunkScale > bottom) continue
+        if (!drewAny) { terrainContext.clearRect(0, 0, frameSize, frameSize); drewAny = true }
         let chunk = chunks.get(key)
         const inputs = !chunk || chunk.signature !== signature ? terrainInputs(map, bounds, chunk?.inputs) : chunk.inputs
-        if (chunk && inputs === chunk.inputs) chunk.signature = signature
+        if (chunk && inputs === chunk.inputs) { chunk.signature = signature; chunk.bounds = bounds }
         if (!chunk || chunk.signature !== signature) {
           if (chunk) retireChunk(key)
-          chunk = { ...renderChunk(map, bounds), signature, inputs }; terrainFrameBuilds++
+          chunk = { ...renderChunk(map, bounds), bounds, signature, inputs }; terrainFrameBuilds++
           const bytes = chunk.canvas.width * chunk.canvas.height * 4
           if (bytes <= TERRAIN_CACHE_BYTES) { chunks.set(key, chunk); terrainBytes += bytes; terrainInputBytes += inputs.byteLength }
         }
@@ -291,6 +295,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         terrainContext.drawImage(chunk.canvas, chunk.left * chunkScale - left, chunk.top * chunkScale - top)
         if (!chunks.has(key)) { chunk.canvas.width = 0; chunk.canvas.height = 0 }
       }
+      if (!drewAny) continue
       ctx!.save(); ctx!.setTransform(1, 0, 0, 1, 0, 0)
       ctx!.beginPath(); ctx!.rect(px, py, pw, ph); ctx!.clip()
       ctx!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)

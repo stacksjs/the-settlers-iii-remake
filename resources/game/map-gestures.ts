@@ -105,7 +105,9 @@ export function bindMapGestures(canvas: HTMLCanvasElement, camera: Camera, signa
       gestures.move(event.pointerId, local(event))
       controls.changed?.()
     }
-    controls.hover?.(event)
+    else {
+      controls.hover?.(event)
+    }
   }, { signal })
   canvas.addEventListener('pointerup', event => {
     const at = local(event)
