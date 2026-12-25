@@ -11,16 +11,23 @@ export const borderReferencePaths = [
   'jsettlers.logic/src/main/java/jsettlers/logic/map/grid/landscape/LandscapeGrid.java',
 ] as const
 
+const DX = new Int8Array(DIRECTIONS.map(d => d[0]))
+const DY = new Int8Array(DIRECTIONS.map(d => d[1]))
+
 /** BordersThread ignores blocked landscape and neighbors beyond the map. */
 export function borderPostAt(map: MapState, rules: RulesProfile, tile: number, sight?: Uint8Array): boolean {
-  const owner = map.owner[tile]
-  if (!owner || !rules.terrain[map.terrain[tile]!]!.walkable) return false
-  const x = tile % map.width, y = Math.floor(tile / map.width)
-  return DIRECTIONS.some(([dx, dy]) => {
-    const nx = x + dx, ny = y + dy
-    if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) return false
-    const neighbor = ny * map.width + nx
-    if (sight && !sight[neighbor]) return false
-    return rules.terrain[map.terrain[neighbor]!]!.walkable && map.owner[neighbor] !== owner
-  })
+  const owners = map.owner, owner = owners[tile]
+  if (!owner) return false
+  const terrains = rules.terrain, terrain = map.terrain
+  if (!terrains[terrain[tile]!]!.walkable) return false
+  const width = map.width, height = map.height
+  const x = tile % width, y = (tile - x) / width
+  for (let i = 0; i < 6; i++) {
+    const nx = x + DX[i]!, ny = y + DY[i]!
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+    const neighbor = ny * width + nx
+    if (sight && !sight[neighbor]) continue
+    if (owners[neighbor] !== owner && terrains[terrain[neighbor]!]!.walkable) return true
+  }
+  return false
 }
