@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.2",
   "private": true,
-  "description": "A browser settlement strategy game built with Stacks, stx and Craft",
+  "description": "The Settlers III Remake: deterministic web, desktop, and mobile settlement strategy game built with Stacks, stx, and Craft",
   "engines": {
     "bun": "1.4.4"
   },
@@ -84,7 +84,7 @@
     "@stacksjs/stx": "0.2.1088",
     "craft-native": "0.0.610",
     "stacks": "0.76.11",
-    "ts-pantry": "0.11.238"
+    "ts-pantry": "^0.11.234"
   },
   "workspaces": [
     "storage/framework",

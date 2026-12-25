@@ -1,4 +1,4 @@
-# The Settlers Iii Remake Changelog
+# The Settlers III Remake Changelog
 
 [Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.0.1...v0.0.2)
 

@@ -13,12 +13,12 @@ export default {
   // `buddy libs:publish`; the @ prefix is added automatically.
   owner: null,
   // `owner/name` on GitHub; fills in each package's repository, homepage and bugs links.
-  repository: '',
+  repository: 'stacksjs/the-settlers-iii-remake',
   license: 'MIT',
-  author: '',
+  author: 'Chris Breuer <chris@stacksjs.com>',
   contributors: [],
   defaultLanguage: 'en',
-  releaseable: true,
+  releaseable: false,
 
   /**
    * One `resources/` tree, any number of npm packages.

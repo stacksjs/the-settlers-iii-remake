@@ -3,7 +3,7 @@ import { env } from '@stacksjs/env'
 
 export default {
   from: {
-    name: env.MAIL_FROM_NAME || 'The Settlers Iii Remake',
+    name: env.MAIL_FROM_NAME || 'The Settlers III Remake',
     address: env.MAIL_FROM_ADDRESS || 'hello@example.com',
   },
 

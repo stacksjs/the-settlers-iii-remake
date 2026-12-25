@@ -21,10 +21,10 @@ const config: BunPressOptions = {
   nav: [],
 
   markdown: {
-    title: `${env.APP_NAME || 'The Settlers Iii Remake'} Documentation`,
+    title: `${env.APP_NAME || 'The Settlers III Remake'} Documentation`,
     meta: {
       description: '',
-      author: env.APP_NAME || 'The Settlers Iii Remake',
+      author: env.APP_NAME || 'The Settlers III Remake',
     },
     syntaxHighlightTheme: 'github-dark',
     toc: {

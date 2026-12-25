@@ -4,8 +4,9 @@
 
 # The Settlers III Remake
 
-A browser settlement strategy game built with Stacks, stx and Craft, working
-toward a faithful remake of The Settlers III Gold Edition.
+A deterministic web, macOS, iOS, and Android settlement strategy game built
+with Stacks, stx, and Craft, working toward a faithful remake of The Settlers
+III Gold Edition.
 
 The game runs on a deterministic simulation in which every settler, tool and good
 is real. Carriers fetch each plank and stone from where it lies, diggers level

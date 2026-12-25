@@ -1,4 +1,22 @@
 import type { MobileConfig } from '@stacksjs/types'
+import process from 'node:process'
+import pkg from '../package.json'
+
+const envVars = typeof Bun !== 'undefined' ? Bun.env : process.env
+
+const nativeScreens = {
+  '/': 'Game',
+  '/economy': 'Economy',
+  '/campaigns': 'Campaigns',
+  '/settings': 'Settings',
+} as const
+
+const tabs = [
+  { id: '/', title: 'Settlement', symbol: 'map.fill' },
+  { id: '/economy', title: 'Economy', symbol: 'shippingbox.fill' },
+  { id: '/campaigns', title: 'Scenarios', symbol: 'flag.2.crossed.fill' },
+  { id: '/settings', title: 'Settings', symbol: 'gearshape.fill' },
+]
 
 export default {
   nativeAssets: {
@@ -7,18 +25,34 @@ export default {
   },
   ios: {
     appName: 'The Settlers III Remake',
-    bundleId: 'org.stacksjs.the-settlers-iii-remake',
-    version: '1.0.0',
-    buildNumber: '1',
+    bundleId: envVars.IOS_BUNDLE_ID || 'org.stacksjs.the-settlers-iii-remake',
+    version: envVars.IOS_APP_VERSION || pkg.version,
+    buildNumber: envVars.IOS_BUILD_NUMBER || '1',
     deploymentTarget: '16.0',
+    teamId: envVars.APPLE_TEAM_ID || '3JJRNQW6B7',
+    testFlightGroups: ['Team'],
     renderer: 'native',
-    nativeScreens: {
-      '/': 'Game',
-    },
+    nativeScreens,
+    tabs,
     nativeApp: 'resources/native/app.ts',
+    appearance: 'dark',
     darkMode: true,
     backgroundColor: '#0c0a09',
+    backgroundColorDark: '#0c0a09',
+    tintColor: '#d97706',
+    appIcon: 'public/images/app-icon.png',
     orientations: ['landscape-left', 'landscape-right', 'portrait'],
+    urlSchemes: ['settlers3'],
+    privacy: {
+      tracking: false,
+      collectedDataTypes: [],
+      accessedApiTypes: [
+        {
+          type: 'NSPrivacyAccessedAPICategoryUserDefaults',
+          reasons: ['CA92.1'],
+        },
+      ],
+    },
     capabilities: {
       haptics: true,
       share: true,
@@ -26,26 +60,33 @@ export default {
       clipboard: true,
       localDatabase: true,
       screenCapture: true,
+      deepLinks: true,
     },
   },
   android: {
     appName: 'The Settlers III Remake',
-    packageName: 'org.stacksjs.the_settlers_iii_remake',
-    version: '1.0.0',
-    versionCode: 1,
+    packageName: envVars.ANDROID_PACKAGE_NAME || 'org.stacksjs.the_settlers_iii_remake',
+    version: envVars.ANDROID_APP_VERSION || pkg.version,
+    versionCode: Number(envVars.ANDROID_VERSION_CODE || '1') || 1,
+    minSdk: 26,
+    targetSdk: 35,
     renderer: 'native',
-    nativeScreens: {
-      '/': 'Game',
-    },
+    nativeScreens,
+    tabs,
     nativeApp: 'resources/native/app.ts',
+    appearance: 'dark',
     darkMode: true,
     backgroundColor: '#0c0a09',
+    backgroundColorDark: '#0c0a09',
+    appIcon: 'public/images/app-icon.png',
+    urlSchemes: ['settlers3'],
     capabilities: {
       haptics: true,
       share: true,
       secureStorage: true,
       clipboard: true,
       localDatabase: true,
+      deepLinks: true,
     },
   },
 } satisfies MobileConfig

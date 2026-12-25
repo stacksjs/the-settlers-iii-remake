@@ -51,8 +51,8 @@ const siteUrl = appUrl && !/^https?:\/\//.test(appUrl) ? `https://${appUrl}` : a
 
 const config: BlogConfig = {
   subdomain: 'blog',
-  title: `${env.APP_NAME || 'The Settlers Iii Remake'} Blog`,
-  description: '',
+  title: `${env.APP_NAME || 'The Settlers III Remake'} Blog`,
+  description: 'Development notes, native engine milestones, and release updates for The Settlers III Remake.',
   postsPerPage: 10,
   // `enableComments` and `enableSearch` are declared but not yet implemented
   // by the static blog builder - see the interface above. Left `true` so the
@@ -61,7 +61,7 @@ const config: BlogConfig = {
   enableRss: true,
   enableSitemap: true,
   enableSearch: true,
-  author: env.APP_NAME || 'The Settlers Iii Remake',
+  author: env.APP_NAME || 'The Settlers III Remake',
   ...(siteUrl && { url: siteUrl }),
   nav: [
     { text: 'Home', link: '/' },
