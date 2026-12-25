@@ -345,19 +345,29 @@ export type HistoryFilter = typeof HISTORY_FILTERS[number]
  * disclose an enemy's order, destination or disguised profession. */
 export function visibleInvaders(view: PlayerView): (Point & { id: number })[] {
   const targets: (Point & { id: number })[] = []
-  function consider({ id, x, y, owner }: Point & { id: number, owner: number }) {
-    const tile = y * view.width + x
-    if (view.visible[tile] === 1 && view.owner[tile] === view.player && hostile(view, view.player, owner))
-      targets.push({ id, x, y })
+  const width = view.width, visible = view.visible, owner = view.owner, me = view.player
+  for (let i = 0; i < view.settlers.length; i++) {
+    const unit = view.settlers[i]!
+    if (unit.inside || (unit.rank === undefined && unit.profession !== 'thief')) continue
+    const tile = unit.y * width + unit.x
+    if (visible[tile] === 1 && owner[tile] === me && hostile(view, me, unit.owner))
+      targets.push({ id: unit.id, x: unit.x, y: unit.y })
   }
-  for (const unit of view.settlers) if ((unit.rank !== undefined || unit.profession === 'thief') && !unit.inside) consider(unit)
-  for (const unit of view.siege ?? []) consider(unit)
+  const siege = view.siege
+  if (siege) {
+    for (let i = 0; i < siege.length; i++) {
+      const unit = siege[i]!
+      const tile = unit.y * width + unit.x
+      if (visible[tile] === 1 && owner[tile] === me && hostile(view, me, unit.owner))
+        targets.push({ id: unit.id, x: unit.x, y: unit.y })
+    }
+  }
   return targets
 }
 
 function category(type: string): Exclude<HistoryFilter, 'all' | 'warnings'> {
-  if (/^(ship|trade|donkey)-/.test(type)) return 'transport'
-  if (military.has(type) || /^(siege|thief)-/.test(type)) return 'military'
+  if (type.startsWith('ship-') || type.startsWith('trade-') || type.startsWith('donkey-')) return 'transport'
+  if (military.has(type) || type.startsWith('siege-') || type.startsWith('thief-')) return 'military'
   return 'settlement'
 }
 
@@ -366,8 +376,17 @@ function category(type: string): Exclude<HistoryFilter, 'all' | 'warnings'> {
 export function settlementHistory(view: PlayerView, tickRate: number) {
   if (!view.events.length) return []
   const width = view.width, explored = view.explored
-  const ownBuildings = new Set<number>()
-  for (const b of view.buildings) if (b.owner === view.player) ownBuildings.add(b.id)
+  let ownBuildings: Set<number> | null = null
+  const isOwnBuilding = (id: number): boolean => {
+    if (!ownBuildings) {
+      ownBuildings = new Set<number>()
+      for (let i = 0; i < view.buildings.length; i++) {
+        const b = view.buildings[i]!
+        if (b.owner === view.player) ownBuildings.add(b.id)
+      }
+    }
+    return ownBuildings.has(id)
+  }
   let entityPos: Map<number, Point> | null = null
   const resolveTarget = (event: { tile?: number, entity?: number }): Point | null => {
     if (event.tile !== undefined && explored[event.tile] === 1) {
@@ -395,7 +414,7 @@ export function settlementHistory(view: PlayerView, tickRate: number) {
     const event = view.events[i]!
     if (event.tick !== last) { last = event.tick; index = 0 }
     const seconds = Math.floor(event.tick / tickRate)
-    const buildingId = event.entity !== undefined && ownBuildings.has(event.entity) ? event.entity : null
+    const buildingId = event.entity !== undefined && isOwnBuilding(event.entity) ? event.entity : null
     result[out] = {
       key: `${event.tick}.${index++}`, type: event.type, text: event.text,
       time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,

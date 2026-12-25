@@ -1,4 +1,4 @@
-import type { Point, Session } from './engine'
+import type { Point, RulesProfile, Session } from './engine'
 import { area, distance, indexOf, pointOf } from './engine/geometry'
 import { boardingParty } from './engine/naval'
 import { perceivedRouting } from './engine/perception'
@@ -7,10 +7,29 @@ import { siteProgress } from './site-plan'
 
 export const BOARDING_REACH = 6
 
+const ferryCapacities = new WeakMap<RulesProfile, number>()
+function ferryCapacityFor(rules: RulesProfile): number {
+  let cap = ferryCapacities.get(rules)
+  if (cap === undefined) {
+    cap = 15
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const sy = rules.buildings[i]!.shipyard
+      if (sy) { cap = sy.ferryCapacity ?? 15; break }
+    }
+    ferryCapacities.set(rules, cap)
+  }
+  return cap
+}
+
 export function seats(session: Session, ship: { id?: number, passengers: number[] }): number {
-  const ferry = session.rules.ferryCrews && session.state.ships?.find(s => s.id === ship.id)
-  const reserved = ferry ? boardingParty(session.context, ferry).length : 0
-  return Math.max(0, (session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15) - ship.passengers.length - reserved)
+  let reserved = 0
+  if (session.rules.ferryCrews && session.state.ships?.length) {
+    for (let i = 0; i < session.state.ships.length; i++) {
+      const s = session.state.ships[i]!
+      if (s.id === ship.id) { reserved = boardingParty(session.context, s).length; break }
+    }
+  }
+  return Math.max(0, ferryCapacityFor(session.rules) - ship.passengers.length - reserved)
 }
 
 export function pioneerMuster(session: Session, player: number, shipId: number) {

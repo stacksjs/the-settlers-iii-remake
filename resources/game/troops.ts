@@ -27,8 +27,9 @@ export function visibleEnemyForts(session: Session, player: number): (Point & { 
   const targets: (Point & { id: number })[] = []
   if (!seen) return targets
   const width = state.map.width
-  for (const id of state.buildings.keys()) {
-    const fort = visibleAttackTarget(context, player, id)
+  for (const b of state.buildings.values()) {
+    if (b.owner === player || b.phase !== 'active') continue
+    const fort = visibleAttackTarget(context, player, b.id)
     if (!fort) continue
     const fp = ruleOf(context, fort).footprint
     let tx = -1, ty = -1
@@ -38,7 +39,7 @@ export function visibleEnemyForts(session: Session, player: number): (Point & { 
       if (px === fort.x && py === fort.y) { tx = px; ty = py; break }
       if (tx < 0) { tx = px; ty = py }
     }
-    if (tx >= 0) targets.push({ id, x: tx, y: ty })
+    if (tx >= 0) targets.push({ id: b.id, x: tx, y: ty })
   }
   return targets
 }
@@ -158,8 +159,10 @@ export function createTroops(session: () => Session | null, player: number, save
     return next
   }
   function members(n: number): number[] {
-    const ids = alive(groups.get(n) ?? [])
-    groups.set(n, ids)
+    const raw = groups.get(n)
+    if (!raw?.length) return []
+    const ids = alive(raw)
+    if (ids !== raw) groups.set(n, ids)
     return ids
   }
   const mark = (ids: number[], mods: Modifiers): void => {
@@ -192,7 +195,14 @@ export function createTroops(session: () => Session | null, player: number, save
       const s = session()
       if (s) mark(troopRoster(s, player, []).filter(row => row.field && (!profession || row.profession === profession)).map(row => row.id), {})
     },
-    groupSizes: () => Array.from({ length: GROUP_COUNT }, (_, i) => members(i + 1).length),
+    groupSizes() {
+      const sizes = new Array<number>(GROUP_COUNT)
+      for (let i = 0; i < GROUP_COUNT; i++) {
+        const raw = groups.get(i + 1)
+        sizes[i] = raw?.length ? members(i + 1).length : 0
+      }
+      return sizes
+    },
     savedGroups(): number[][] | undefined {
       const slots = Array.from({ length: GROUP_COUNT }, (_, i) => [...members(i + 1)])
       return slots.some(ids => ids.length) ? slots : undefined
