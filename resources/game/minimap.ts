@@ -1,7 +1,8 @@
 import { DEFAULT_PLAYER_SLOTS, NEUTRAL_RGB, PLAYER_PALETTE, playerRGB } from './player-colors'
 import type { RGB } from './player-colors'
-import type { Observation, PlayerView, Point } from './engine'
+import type { Observation, PlayerView, Point, Session } from './engine'
 import { hostile } from './engine/diplomacy'
+import { perceivedTerrain } from './engine/perception'
 
 // The overview map (manual: Menus in the Game, The Overview Map). It is drawn
 // only from what the player may know: explored terrain, visible borders,
@@ -27,6 +28,8 @@ export const fromMinimap = (p: Point, height: number): Point => ({ x: p.x + Math
 interface TerrainPalette {
   water: Set<string>
   topo: Map<string, RGB>
+  waterByIndex: Uint8Array
+  topoByIndex: RGB[]
 }
 const PALETTES = new WeakMap<Observation['rules'], TerrainPalette>()
 function terrainPalette(rules: Observation['rules']): TerrainPalette {
@@ -34,19 +37,25 @@ function terrainPalette(rules: Observation['rules']): TerrainPalette {
   if (cached) return cached
   const water = new Set<string>()
   const topo = new Map<string, RGB>()
-  for (const t of rules.terrain) {
-    if (t.water) water.add(t.id)
+  const waterByIndex = new Uint8Array(rules.terrain.length)
+  const topoByIndex: RGB[] = []
+  for (let i = 0; i < rules.terrain.length; i++) {
+    const t = rules.terrain[i]!
+    let rgb: RGB
+    if (t.water) { water.add(t.id); waterByIndex[i] = 1 }
     if (t.landscape) {
       const hex = t.landscape.color
-      topo.set(t.id, [
+      rgb = [
         Number.parseInt(hex.slice(1, 3), 16),
         Number.parseInt(hex.slice(3, 5), 16),
         Number.parseInt(hex.slice(5, 7), 16),
-      ])
+      ]
     }
-    else topo.set(t.id, TERRAIN[t.id] ?? LAND)
+    else rgb = TERRAIN[t.id] ?? LAND
+    topo.set(t.id, rgb)
+    topoByIndex[i] = rgb
   }
-  cached = { water, topo }
+  cached = { water, topo, waterByIndex, topoByIndex }
   PALETTES.set(rules, cached)
   return cached
 }
@@ -127,6 +136,93 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
   return pixels
 }
 
+/** Direct session minimap projection matching minimapPixels(observe(session, player), ...) bit-for-bit without cloning PlayerView. */
+export function minimapPixelsForSession(
+  session: Session,
+  playerId: number,
+  options: MinimapOptions,
+  slots: readonly number[] = DEFAULT_PLAYER_SLOTS,
+  reuse?: Uint8ClampedArray<ArrayBuffer>,
+): Uint8ClampedArray<ArrayBuffer> {
+  const { state, rules, context } = session, { map } = state
+  const viewer = state.players[playerId - 1]!
+  const width = map.width, height = map.height
+  const halfHeight = Math.ceil(height / 2)
+  const outWidth = width + halfHeight
+  const byteLen = outWidth * height * 4
+  const pixels = reuse && reuse.length === byteLen ? reuse : new Uint8ClampedArray(byteLen)
+  if (reuse && reuse.length === byteLen) pixels.fill(0)
+  const { waterByIndex, topoByIndex } = terrainPalette(rules)
+  const explored = viewer.explored, visible = viewer.visible, ownerArr = map.owner
+  const isTopo = options.territory === 'topographic', isPlayers = options.territory === 'players'
+  const isObserver = viewer.controller === 'observer'
+  const ownerColors: (RGB | undefined)[] = []
+  const rgbFor = (owner: number): RGB => ownerColors[owner] ?? (ownerColors[owner] = playerRGB(slots, owner))
+
+  for (let y = 0; y < height; y++) {
+    const tileRow = y * width
+    const pixelRow = y * outWidth - (y >> 1) + halfHeight
+    for (let x = 0; x < width; x++) {
+      const t = tileRow + x
+      const i = (pixelRow + x) * 4
+      if (explored[t] !== 1) {
+        pixels[i] = UNKNOWN[0]; pixels[i + 1] = UNKNOWN[1]; pixels[i + 2] = UNKNOWN[2]; pixels[i + 3] = 255
+        continue
+      }
+      const kind = perceivedTerrain(map, viewer, t)
+      const isWater = waterByIndex[kind] === 1
+      const base = isTopo ? (topoByIndex[kind] ?? LAND) : (isWater ? SEA : LAND)
+      let r = base[0], g = base[1], b = base[2]
+      const owner = ownerArr[t]!
+      const vis = visible[t] === 1
+      if (isPlayers && owner && !isWater && (owner === playerId || vis)) {
+        const pr = rgbFor(owner)
+        r = Math.round((r * 105 + pr[0] * 150) / 255)
+        g = Math.round((g * 105 + pr[1] * 150) / 255)
+        b = Math.round((b * 105 + pr[2] * 150) / 255)
+      }
+      if (!vis) {
+        r = Math.round((r * 165 + 900) / 255)
+        g = Math.round((g * 165 + 1440) / 255)
+        b = Math.round((b * 165 + 1260) / 255)
+      }
+      pixels[i] = r; pixels[i + 1] = g; pixels[i + 2] = b; pixels[i + 3] = 255
+    }
+  }
+  const putOpaque = (x: number, y: number, rgb: RGB): void => {
+    const mx = x - (y >> 1) + halfHeight
+    if (mx < 0 || y < 0 || mx >= outWidth || y >= height) return
+    const i = (y * outWidth + mx) * 4
+    pixels[i] = rgb[0]; pixels[i + 1] = rgb[1]; pixels[i + 2] = rgb[2]; pixels[i + 3] = 255
+  }
+  if (options.buildings) {
+    const drawBuilding = (b: { x: number, y: number, owner: number }): void => {
+      const rgb = rgbFor(b.owner)
+      const maxY = b.y + 1 < height ? b.y + 1 : height - 1
+      const maxX = b.x + 1 < width ? b.x + 1 : width - 1
+      for (let y = b.y; y <= maxY; y++) {
+        for (let x = b.x; x <= maxX; x++) {
+          if (explored[y * width + x] === 1) putOpaque(x, y, rgb)
+        }
+      }
+    }
+    if (viewer.memory) for (const b of viewer.memory.buildings) drawBuilding(b)
+    for (const b of state.buildings.values()) {
+      if (b.owner === playerId || isObserver || context.building.get(b.type)!.footprint.some(([dx, dy]) => visible[(b.y + dy) * width + b.x + dx] === 1))
+        drawBuilding(b)
+    }
+  }
+  if (options.settlers !== 'none') {
+    const militaryOnly = options.settlers === 'military'
+    for (const s of state.settlers.values()) {
+      if (s.inside || (militaryOnly && !s.soldier)) continue
+      if (s.owner !== playerId && !isObserver && visible[s.y * width + s.x] !== 1) continue
+      putOpaque(s.x, s.y, rgbFor(s.owner))
+    }
+  }
+  return pixels
+}
+
 /** The tile an alert points at: its own tile, else the entity it names if the player can see it. */
 export function alertTarget(o: Pick<Observation, 'explored' | 'view' | 'width'>, event: { tile?: number, entity?: number }): Point | null {
   if (event.tile !== undefined && o.explored(event.tile)) return { x: event.tile % o.width, y: Math.floor(event.tile / o.width) }
@@ -170,17 +266,23 @@ function category(type: string): Exclude<HistoryFilter, 'all' | 'warnings'> {
 /** Identify events by tick and reverse order within that completed tick.
  * A rolling view may drop older events while an online player is reading. */
 export function settlementHistory(view: PlayerView, tickRate: number) {
+  if (!view.events.length) return []
   const observation = { view, width: view.width, explored: (tile: number) => view.explored[tile] === 1 }
+  const ownBuildings = new Set<number>()
+  for (const b of view.buildings) if (b.owner === view.player) ownBuildings.add(b.id)
   let last = -1, index = 0
-  return view.events.slice().reverse().map(event => {
+  const result = new Array(view.events.length)
+  for (let i = view.events.length - 1, out = 0; i >= 0; i--, out++) {
+    const event = view.events[i]!
     if (event.tick !== last) { last = event.tick; index = 0 }
     const seconds = Math.floor(event.tick / tickRate)
-    const building = event.entity === undefined ? null : view.buildings.find(b => b.owner === view.player && b.id === event.entity)
-    return {
+    const buildingId = event.entity !== undefined && ownBuildings.has(event.entity) ? event.entity : null
+    result[out] = {
       key: `${event.tick}.${index++}`, type: event.type, text: event.text,
       time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`,
       category: category(event.type), warning: warnings.has(event.type),
-      at: alertTarget(observation, event), building: building?.id ?? null,
+      at: alertTarget(observation, event), building: buildingId,
     }
-  })
+  }
+  return result
 }

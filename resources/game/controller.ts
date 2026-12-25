@@ -58,12 +58,12 @@ import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveA
 import { prepareFreeSettlement } from './engine/map'
 import { DEITY_BY_CIV } from './engine/religion'
 import { createSkirmishSession, profileForCivilization } from './skirmish-generator'
-import { buildingArt, scene, type SeatMotion } from './scene'
+import { buildingArt, ownUnitViews, type SeatMotion } from './scene'
 import type { MinimapOptions } from './minimap'
 import { adjustTarget, revealTarget, targetPanel } from './map-target'
 import { fromView } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
-import { fromMinimap, minimapPixels, minimapSize, settlementHistory, toMinimap, visibleInvaders } from './minimap'
+import { fromMinimap, minimapPixelsForSession, minimapSize, settlementHistory, toMinimap, visibleInvaders } from './minimap'
 import { BUILDING_MENU } from './menus'
 import { createTroops, marchBlocked, marchDestination, marchingParty, troopRoster, visibleEnemyForts, visibleFortAt } from './troops'
 import { RIVAL_MISSION } from './skirmish'
@@ -457,8 +457,11 @@ export function inspectBuildingAt(session: Session, player: number, point: Point
   if (!Number.isInteger(point.x) || !Number.isInteger(point.y) || point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return null
   for (const b of session.state.buildings.values()) {
     if (b.owner !== player) continue
-    const rule = session.rules.buildings.find(r => r.id === b.type)!
-    if ([...rule.footprint, ...rule.protected, rule.door].some(([x, y]) => b.x + x === point.x && b.y + y === point.y)) return b.id
+    if (Math.abs(point.x - b.x) > 10 || Math.abs(point.y - b.y) > 10) continue
+    const rule = session.context.building.get(b.type)!
+    if (b.x + rule.door[0] === point.x && b.y + rule.door[1] === point.y) return b.id
+    for (const [x, y] of rule.footprint) if (b.x + x === point.x && b.y + y === point.y) return b.id
+    for (const [x, y] of rule.protected) if (b.x + x === point.x && b.y + y === point.y) return b.id
   }
   return null
 }
@@ -770,17 +773,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   // Keep the observed terrain separate from the camera outline. Panning and
   // zooming still move the outline when the simulation is paused.
   const scratch = overview ? document.createElement('canvas') : null
+  let minimapImage: ImageData | null = null
   let lastX = NaN, lastY = NaN, lastZoom = NaN, overviewTick = -1
   const drawOverview = (refresh = true): void => {
     const target = overview?.getContext('2d')
     if (!scratch || !overview || !target || !session || !assetsReady) return
     const { map } = session.state, size = minimapSize(map.width, map.height)
     if (refresh) {
-      const image = new ImageData(minimapPixels(observe(session, me), minimap, playerSlots), size.width, size.height)
+      if (!minimapImage || minimapImage.width !== size.width || minimapImage.height !== size.height)
+        minimapImage = new ImageData(size.width, size.height)
+      minimapPixelsForSession(session, me, minimap, playerSlots, minimapImage.data as Uint8ClampedArray<ArrayBuffer>)
       if (scratch.width !== size.width || scratch.height !== size.height) {
         scratch.width = size.width; scratch.height = size.height
       }
-      scratch.getContext('2d')!.putImageData(image, 0, 0)
+      scratch.getContext('2d')!.putImageData(minimapImage, 0, 0)
       overviewTick = session.state.tick
     }
     const camera = renderer.camera
@@ -1273,15 +1279,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
 
   const placeOnce = (event: MouseEvent | KeyboardEvent) => !event.shiftKey && !!tool && !!session?.context.building.has(tool)
   const modifiers = (event: MouseEvent | KeyboardEvent) => ({ shift: event.shiftKey, alt: event.altKey, ctrl: event.ctrlKey || event.metaKey })
-  /** Own soldiers on the map with their canvas positions, as the scene draws them. */
-  const soldiersOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me, motion: motion() }).filter(i => i.kind === 'settler' && i.rank && i.owner === me).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
-  const thievesOnScreen = (): { id: number, at: Point }[] => session ? scene(session, { player: me, motion: motion() }).filter(i => i.kind === 'settler' && i.owner === me && session!.state.settlers.get(i.entity)?.thief).map(i => ({ id: i.entity, at: renderer.screen(i.view) })) : []
-  const vehiclesOnScreen = (): { id: number, kind: 'siege' | 'ship', at: Point }[] => session
-    ? scene(session, { player: me, motion: motion() }).filter(i => (i.kind === 'siege' || i.kind === 'ship') && i.owner === me).map(i => ({ id: i.entity, kind: i.kind as 'siege' | 'ship', at: renderer.screen(i.view) }))
-    : []
-  const vehicleAt = (point: Point): { id: number, kind: 'siege' | 'ship' } | null => {
+  /** Own units on the map with their canvas positions, matching the scene without scanning map tiles. */
+  const unitsOnScreen = () => {
+    if (!session) return { soldiers: [] as { id: number, at: Point }[], thieves: [] as { id: number, at: Point }[], vehicles: [] as { id: number, kind: 'siege' | 'ship', at: Point }[] }
+    const units = ownUnitViews(session, me, motion(), accessibility.reduceMotion || reduceMotion())
+    return {
+      soldiers: units.soldiers.map(u => ({ id: u.id, at: renderer.screen(u.view) })),
+      thieves: units.thieves.map(u => ({ id: u.id, at: renderer.screen(u.view) })),
+      vehicles: units.vehicles.map(u => ({ id: u.id, kind: u.kind, at: renderer.screen(u.view) })),
+    }
+  }
+  const soldiersOnScreen = (): { id: number, at: Point }[] => unitsOnScreen().soldiers
+  const vehicleAt = (point: Point, vehicles = unitsOnScreen().vehicles): { id: number, kind: 'siege' | 'ship' } | null => {
     const z = renderer.camera.zoom
-    const hits = vehiclesOnScreen().filter(({ at }) => Math.abs(point.x - at.x) <= 14 * z && point.y >= at.y - 24 * z && point.y <= at.y + 8 * z)
+    const hits = vehicles.filter(({ at }) => Math.abs(point.x - at.x) <= 14 * z && point.y >= at.y - 24 * z && point.y <= at.y + 8 * z)
     return hits.sort((a, b) => Math.hypot(point.x - a.at.x, point.y - a.at.y + 8 * z) - Math.hypot(point.x - b.at.x, point.y - b.at.y + 8 * z) || a.id - b.id)[0] ?? null
   }
   const soldierAt = (point: Point, people = soldiersOnScreen()): number | null => {
@@ -1432,8 +1443,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     else if (release.button === 0) {
       cursor = renderer.pick(session!, event.clientX, event.clientY)
-      const hit = tool ? null : soldierAt(at), sneak = tool || hit !== null ? null : soldierAt(at, thievesOnScreen())
-      const vehicle = tool || hit !== null || sneak !== null ? null : vehicleAt(at)
+      const units = tool ? null : unitsOnScreen()
+      const hit = units ? soldierAt(at, units.soldiers) : null
+      const sneak = units && hit === null ? soldierAt(at, units.thieves) : null
+      const vehicle = units && hit === null && sneak === null ? vehicleAt(at, units.vehicles) : null
       thief = sneak
       if (sneak !== null) { troops.clear(); report(event.pointerType === 'touch' ? ordersText('thief') : 'Thief marked. Right-click to send him; hold Alt to have him pilfer there.') }
       else if (hit !== null) {
@@ -1496,6 +1509,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     emit()
   }, { signal: lifetime.signal })
+  const emptyMarked: ReadonlySet<number> = new Set()
   const resize = new ResizeObserver(() => { renderer.resize(); drawOverview() }); resize.observe(canvas)
   const clock = useAnimationFrame(delta => {
     if (viewer) {
@@ -1541,7 +1555,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (overview && !speed && session.state.tick !== overviewTick) drawOverview()
       else if (overview && (x !== lastX || y !== lastY || zoom !== lastZoom)) drawOverview(false)
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise: !!preciseTool || (!!jumpedTile && jumpedTile === cursor), selected, time: elapsed, reduceMotion: accessibility.reduceMotion || reduceMotion(), placement, marked: new Set(thief === null ? troops.selected() : [thief]), band: gestures.band() ?? cornerBand() })
+      const markedIds = thief === null ? troops.selected() : [thief]
+      const marked = markedIds.length ? new Set(markedIds) : emptyMarked
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise: !!preciseTool || (!!jumpedTile && jumpedTile === cursor), selected, time: elapsed, reduceMotion: accessibility.reduceMotion || reduceMotion(), placement, marked, band: gestures.band() ?? cornerBand() })
     }
   })
   emit()

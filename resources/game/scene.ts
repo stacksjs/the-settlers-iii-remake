@@ -56,6 +56,65 @@ export const buildingArt = (kind: 'building' | 'site', civilization: string, typ
 export const stoneFrame = (amount: number): number => Math.max(0, Math.min(11, 12 - amount))
 export const spriteDirection = (direction: number): number => (direction + 3) % 6
 
+/** Interpolated view positions of a player's own outdoor units, for click and band hit-testing without building the full tile scene. */
+export function ownUnitViews(session: Session, player: number, motion?: SeatMotion, reduceMotion = false) {
+  const { state } = session, { map } = state, width = map.width, elevation = map.elevation
+  const activeMotion = reduceMotion ? undefined : motion
+  const previous = activeMotion?.previous
+  const blend = (from: Point, to: Point, fraction: number): Point => ({
+    x: from.x + (to.x - from.x) * fraction,
+    y: from.y + (to.y - from.y) * fraction,
+  })
+  type Moving = Point & { owner: number, next: number, step: number, stepTicks: number, action?: string }
+  const smooth = (current: Moving, prior: Moving | undefined, view: Point, walking: boolean): Point => {
+    if (!activeMotion || !previous || !prior || prior.owner !== current.owner
+      || Math.abs(current.x - prior.x) > 2 || Math.abs(current.y - prior.y) > 2) return view
+    const t = prior.y * width + prior.x
+    let from = toView(prior.x, prior.y, previous.map.elevation[t]!)
+    if (walking && (!prior.action || prior.action === 'walking') && prior.next >= 0 && prior.stepTicks > 0) {
+      const next = toView(prior.next % width, Math.floor(prior.next / width), previous.map.elevation[prior.next]!)
+      from = blend(from, next, prior.step / prior.stepTicks)
+    }
+    return blend(from, view, activeMotion.fraction)
+  }
+  const soldiers: { id: number, view: Point }[] = []
+  const thieves: { id: number, view: Point }[] = []
+  const vehicles: { id: number, kind: 'siege' | 'ship', view: Point }[] = []
+  for (const s of state.settlers.values()) {
+    if (s.owner !== player || s.inside || s.aboard !== undefined || (!s.soldier && !s.thief)) continue
+    let view = toView(s.x, s.y, elevation[s.y * width + s.x]!)
+    const walking = s.action === 'walking' && s.next >= 0, step = walking && s.stepTicks ? s.step / s.stepTicks : 0
+    if (walking) {
+      const to = toView(s.next % width, Math.floor(s.next / width), elevation[s.next]!)
+      view = { x: view.x + (to.x - view.x) * step, y: view.y + (to.y - view.y) * step }
+    }
+    if (activeMotion) {
+      const prior = previous?.settlers.get(s.id)
+      if (prior && !prior.inside && prior.aboard === undefined) view = smooth(s, prior, view, true)
+    }
+    if (s.soldier) soldiers.push({ id: s.id, view })
+    if (s.thief) thieves.push({ id: s.id, view })
+  }
+  for (const eng of state.siege ?? []) {
+    if (eng.owner !== player) continue
+    let view = toView(eng.x, eng.y, elevation[eng.y * width + eng.x]!)
+    if (eng.next >= 0 && eng.stepTicks > 0) {
+      const to = toView(eng.next % width, Math.floor(eng.next / width), elevation[eng.next]!)
+      const share = eng.step / eng.stepTicks
+      view = { x: view.x + (to.x - view.x) * share, y: view.y + (to.y - view.y) * share }
+    }
+    if (previous) view = smooth(eng, previous.siege?.find(old => old.id === eng.id), view, true)
+    vehicles.push({ id: eng.id, kind: 'siege', view })
+  }
+  for (const sh of state.ships ?? []) {
+    if (sh.owner !== player) continue
+    let view = toView(sh.x, sh.y, elevation[sh.y * width + sh.x]!)
+    if (previous) view = smooth(sh, previous.ships?.find(old => old.id === sh.id), view, false)
+    vehicles.push({ id: sh.id, kind: 'ship', view })
+  }
+  return { soldiers, thieves, vehicles }
+}
+
 export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const { state, rules, context } = session, { map } = state, viewer = state.players[options.player - 1]!
   const width = map.width, height = map.height
