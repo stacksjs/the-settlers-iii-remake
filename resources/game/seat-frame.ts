@@ -77,12 +77,18 @@ interface ZeroBuffers {
   u8: Uint8Array
   u16: Uint16Array
   u32: Uint32Array
+  settlerAt: Int32Array
+  objSincePair: [Uint32Array, Uint32Array]
+  objSinceSlot: 0 | 1
   emptyMemory: WorldMemory
 }
 function createZeroBuffers(size: number): ZeroBuffers {
   const u8 = new Uint8Array(size), u16 = new Uint16Array(size), u32 = new Uint32Array(size)
   return {
     size, u8, u16, u32,
+    settlerAt: new Int32Array(size),
+    objSincePair: [new Uint32Array(size), new Uint32Array(size)],
+    objSinceSlot: 0,
     emptyMemory: { terrain: u8, elevation: u8, object: u8, amount: u16, age: u32, buildings: [], stacks: [], signs: [] },
   }
 }
@@ -274,7 +280,10 @@ function presentation(
   const hasMemory = !!rules.worldMemory
   const land = cached?.land ?? decodeLand(size, data.land, hasMemory)
   const objects = cached?.objects ?? decodeObjects(size, data.objects, land, hasMemory)
-  const objSince = new Uint32Array(size)
+  const slot = zeros.objSinceSlot
+  zeros.objSinceSlot = slot === 0 ? 1 : 0
+  const objSince = zeros.objSincePair[slot]
+  objSince.fill(0)
   for (let i = 0; i < data.objects.length; i++) {
     const entry = data.objects[i]!
     objSince[entry[0]] = tick - entry[3]
@@ -306,7 +315,8 @@ function presentation(
     }
   }
   const settlers = new Map<number, Settler>()
-  const settlerAt = new Int32Array(size)
+  const settlerAt = zeros.settlerAt
+  settlerAt.fill(0)
   for (let i = 0; i < data.settlers.length; i++) {
     const s = data.settlers[i]!
     settlers.set(s.id, s)
@@ -386,7 +396,10 @@ export class SeatReader {
     if (packet.base !== null && (!prev || packet.base !== prev.n || packet.n !== prev.n + 1 || packet.tick <= prev.tick))
       throw new Error('Missed a player frame.')
     const parts = { ...(packet.base === null ? {} : prev!.parts), ...packet.parts } as Parts
-    if (!layers.every(key => typeof parts[key] === 'string') || frameChecksum(this.player, packet.n, packet.tick, parts) !== packet.checksum)
+    for (let i = 0; i < layers.length; i++) {
+      if (typeof parts[layers[i]!] !== 'string') throw new Error('Player frame checksum mismatch.')
+    }
+    if (frameChecksum(this.player, packet.n, packet.tick, parts) !== packet.checksum)
       throw new Error('Player frame checksum mismatch.')
     const sameWorld = !!prev && prev.parts.world === parts.world
     const sameLand = sameWorld && prev.parts.land === parts.land
