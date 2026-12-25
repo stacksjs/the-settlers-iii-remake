@@ -542,6 +542,40 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
   const targets = view.buildings.filter(b => atWar(o, b.owner) && b.phase === 'active' && rules.get(b.type)?.garrison)
     .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)
   if (targets.length && mine.length >= policy.attackAt) { orders.push({ type: 'attack', soldiers: movable.map(s => s.id), building: targets[0]!.id }); return orders }
+  // A previously spotted enemy fort under fog cannot be attacked directly until
+  // re-sighted. March a ready attack force toward the remembered fort's position
+  // to bring it back into view rather than idling once the island is explored.
+  if (!targets.length && mine.length >= policy.attackAt && view.remembered?.buildings.length) {
+    const rememberedForts = view.remembered.buildings
+      .filter(b => atWar(o, b.owner) && b.phase === 'active' && rules.get(b.type)?.garrison)
+      .sort((a, b) => distance(a, center) - distance(b, center) || a.id - b.id)
+    if (rememberedForts.length && !movable.some(s => s.action === 'walking')) {
+      for (const fort of rememberedForts) {
+        const checked: ReadonlySet<number>[] = []
+        for (const candidate of movable) {
+          if (checked.some(region => region.has(at(candidate)))) continue
+          const region = o.reachable(candidate.id)
+          checked.push(region)
+          const rule = rules.get(fort.type)!
+          const door = indexOf(o, fort.x + rule.door[0], fort.y + rule.door[1])
+          let bestTile = region.has(door) ? door : -1
+          if (bestTile < 0) {
+            let bestDist = Infinity
+            for (const tile of region) {
+              const d = distance(pointOf(o, tile), fort)
+              if (d < bestDist || (d === bestDist && tile < bestTile)) { bestDist = d; bestTile = tile }
+            }
+          }
+          if (bestTile >= 0 && bestTile !== at(candidate)) {
+            const soldiers = movable.filter(s => region.has(at(s))).map(s => s.id)
+            const dest = pointOf(o, bestTile)
+            orders.push({ type: 'move-soldiers', soldiers, x: dest.x, y: dest.y })
+            return orders
+          }
+        }
+      }
+    }
+  }
   // Scouting: the declared party approaches reachable explored frontier in a direction that turns with time.
   // A party that has reached the edge it was sent to marches on along the same heading, instead of standing there
   // until the heading turns: one leg only reveals a soldier's sight, and a rival across a large map was never found.
