@@ -2,6 +2,12 @@
 import { articleHead } from '@stacksjs/cms/article'
 import { formatPostDate, loadPost, renderPostBody } from '@stacksjs/cms/blog'
 
+// eslint-disable-next-line pickier/no-unused-vars
+async function getStaticPaths() {
+  const { loadPosts } = await import('@stacksjs/cms/blog')
+  return { paths: loadPosts().map(entry => ({ params: { slug: entry.slug } })) }
+}
+
 const post = loadPost(useRoute().params?.slug)
 if (!post) notFound()
 
