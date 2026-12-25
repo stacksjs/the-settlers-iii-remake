@@ -83,9 +83,30 @@ export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array)
     for (let i = 0; i < fp.length; i++) if (sight[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) return true
     return false
   }
-  if (memory.buildings.length > 0) memory.buildings = memory.buildings.filter(b => !seenBuilding(b, visible))
-  if (memory.stacks.length > 0) memory.stacks = memory.stacks.filter(s => !visible[s.tile])
-  if (memory.signs.length > 0) memory.signs = memory.signs.filter(sign => !visible[sign.tile])
+  if (memory.buildings.length > 0) {
+    let w = 0
+    for (let i = 0; i < memory.buildings.length; i++) {
+      const b = memory.buildings[i]!
+      if (!seenBuilding(b, visible)) memory.buildings[w++] = b
+    }
+    memory.buildings.length = w
+  }
+  if (memory.stacks.length > 0) {
+    let w = 0
+    for (let i = 0; i < memory.stacks.length; i++) {
+      const s = memory.stacks[i]!
+      if (!visible[s.tile]) memory.stacks[w++] = s
+    }
+    memory.stacks.length = w
+  }
+  if (memory.signs.length > 0) {
+    let w = 0
+    for (let i = 0; i < memory.signs.length; i++) {
+      const sign = memory.signs[i]!
+      if (!visible[sign.tile]) memory.signs[w++] = sign
+    }
+    memory.signs.length = w
+  }
   if (!lost) return
   for (const b of ctx.state.buildings.values()) {
     if (!seenBuilding(b, prev) || seenBuilding(b, visible)) continue

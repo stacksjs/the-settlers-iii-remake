@@ -242,7 +242,7 @@ finishers.set('specialist', (ctx, s, program, _ok, reason) => {
 
 /** Geologists survey the tile they stand on, leaving a sign with the player's knowledge of the deposit. */
 effects.set('survey', (ctx, s) => {
-  const tile = tileOf(ctx, s), map = ctx.state.map, player = ctx.state.players.find(p => p.id === s.owner)!
+  const tile = tileOf(ctx, s), map = ctx.state.map, player = ctx.state.players[s.owner - 1]!
   if (!terrainIs(terrainAt(ctx, tile), 'mountain')) return true
   const good = map.resource[tile] ? ctx.rules.goods[map.resource[tile]! - 1]! : null
   player.signs = player.signs.filter(sign => sign.tile !== tile && sign.until > ctx.state.tick)
@@ -288,22 +288,36 @@ effects.set('pioneer', (ctx, s) => {
 finishers.set('duty', (ctx, s, program, ok) => {
   if (!ok) return
   const center = pointAt(ctx, program.ref), map = ctx.state.map
-  const radius = s.profession === 'geologist' ? ctx.rules.survey.radius : ctx.rules.territory.pioneerRadius + 2
-  const player = ctx.state.players.find(p => p.id === s.owner)!
-  const surveyed = new Set(player.signs.filter(sign => sign.until > ctx.state.tick).map(sign => sign.tile))
-  const next = area(map, center, radius).filter(t => s.profession === 'geologist' ? terrainIs(terrainAt(ctx, t), 'mountain') && !surveyed.has(t) : borders(ctx, s.owner, t))
+  const isGeo = s.profession === 'geologist'
+  const radius = isGeo ? ctx.rules.survey.radius : ctx.rules.territory.pioneerRadius + 2
+  let surveyed: Set<number> | null = null
+  if (isGeo) {
+    const player = ctx.state.players[s.owner - 1]!, tick = ctx.state.tick
+    surveyed = new Set<number>()
+    for (let i = 0; i < player.signs.length; i++) {
+      const sign = player.signs[i]!
+      if (sign.until > tick) surveyed.add(sign.tile)
+    }
+  }
+  const next = area(map, center, radius).filter(t => isGeo ? terrainIs(terrainAt(ctx, t), 'mountain') && !surveyed!.has(t) : borders(ctx, s.owner, t))
     .sort((a, b) => distance(pointAt(ctx, a), s) - distance(pointAt(ctx, b), s) || a - b)
     .find(t => ctx.rules.specialistRouting !== 'reachable' || (enterable(ctx, t, 0, t) && route(ctx, tileOf(ctx, s), t).ok))
   if (next === undefined) { s.diagnostic = 'duty complete'; return }
-  start(ctx, s, 'duty', program.ref, [{ op: 'go', tile: next }, { op: 'work', ticks: s.profession === 'geologist' ? ctx.rules.survey.work : ctx.rules.territory.pioneerWork }, { op: 'do', effect: s.profession === 'geologist' ? 'survey' : 'pioneer', args: { center: program.ref } }])
+  start(ctx, s, 'duty', program.ref, [{ op: 'go', tile: next }, { op: 'work', ticks: isGeo ? ctx.rules.survey.work : ctx.rules.territory.pioneerWork }, { op: 'do', effect: isGeo ? 'survey' : 'pioneer', args: { center: program.ref } }])
 })
 
 let visibilityScratch = new Uint8Array(0)
+let visionOriginStamp = new Uint32Array(0)
+let visionOriginGen = 0
 
 /** Recomputes what each player can currently see and permanently records what it has explored. */
 export function updateVisibility(ctx: Context): void {
   const map = ctx.state.map, { width, height } = map, size = width * height
-  if (visibilityScratch.length < size) visibilityScratch = new Uint8Array(size)
+  if (visibilityScratch.length < size) {
+    visibilityScratch = new Uint8Array(size)
+    visionOriginStamp = new Uint32Array(size)
+    visionOriginGen = 0
+  }
   const visible = visibilityScratch.subarray(0, size)
   const settlerVision = ctx.rules.visibility.settler
   const maxDim = Math.max(width, height)
@@ -323,18 +337,56 @@ export function updateVisibility(ctx: Context): void {
       visible.fill(1)
     }
     else {
+      if (++visionOriginGen === 0xFFFFFFFF) { visionOriginStamp.fill(0); visionOriginGen = 1 }
+      const gen = visionOriginGen
       let allyMask = 1 << player.id
       for (const other of ctx.state.players) if (other.id !== player.id && allied(ctx.state, player.id, other.id)) allyMask |= 1 << other.id
-      for (const s of ctx.state.settlers.values()) if (!s.aboard && (allyMask & (1 << s.owner)) !== 0) mark(s.x, s.y, settlerVision)
-      for (const eng of ctx.state.siege ?? []) if ((allyMask & (1 << eng.owner)) !== 0) mark(eng.x, eng.y, settlerVision)
-      for (const ship of ctx.state.ships ?? []) if ((allyMask & (1 << ship.owner)) !== 0) mark(ship.x, ship.y, settlerVision + 2)
-      for (const d of ctx.state.donkeys ?? []) if ((allyMask & (1 << d.owner)) !== 0) mark(d.x, d.y, settlerVision)
+      for (const s of ctx.state.settlers.values()) {
+        if (s.aboard || (allyMask & (1 << s.owner)) === 0) continue
+        const t = s.y * width + s.x
+        if (visionOriginStamp[t] === gen) continue
+        visionOriginStamp[t] = gen
+        mark(s.x, s.y, settlerVision)
+      }
+      if (ctx.state.siege) {
+        for (let i = 0; i < ctx.state.siege.length; i++) {
+          const eng = ctx.state.siege[i]!
+          if ((allyMask & (1 << eng.owner)) === 0) continue
+          const t = eng.y * width + eng.x
+          if (visionOriginStamp[t] === gen) continue
+          visionOriginStamp[t] = gen
+          mark(eng.x, eng.y, settlerVision)
+        }
+      }
+      if (ctx.state.ships) {
+        for (let i = 0; i < ctx.state.ships.length; i++) {
+          const ship = ctx.state.ships[i]!
+          if ((allyMask & (1 << ship.owner)) !== 0) mark(ship.x, ship.y, settlerVision + 2)
+        }
+      }
+      if (ctx.state.donkeys) {
+        for (let i = 0; i < ctx.state.donkeys.length; i++) {
+          const d = ctx.state.donkeys[i]!
+          if ((allyMask & (1 << d.owner)) === 0) continue
+          const t = d.y * width + d.x
+          if (visionOriginStamp[t] === gen) continue
+          visionOriginStamp[t] = gen
+          mark(d.x, d.y, settlerVision)
+        }
+      }
       for (const b of ctx.state.buildings.values()) if ((allyMask & (1 << b.owner)) !== 0) mark(b.x, b.y, ruleOf(ctx, b).vision)
       // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
-      for (const eye of ctx.state.eyes ?? []) {
-        if (eye.player !== player.id || eye.until <= ctx.state.tick) continue
-        if (eye.radius >= maxDim) visible.fill(1)
-        else mark(eye.tile % width, Math.floor(eye.tile / width), eye.radius)
+      if (ctx.state.eyes) {
+        const tick = ctx.state.tick
+        for (let i = 0; i < ctx.state.eyes.length; i++) {
+          const eye = ctx.state.eyes[i]!
+          if (eye.player !== player.id || eye.until <= tick) continue
+          if (eye.radius >= maxDim) visible.fill(1)
+          else {
+            const ex = eye.tile % width
+            mark(ex, (eye.tile - ex) / width, eye.radius)
+          }
+        }
       }
     }
     rememberWorld(ctx, player, visible)
