@@ -134,13 +134,13 @@ const holdings = (o: Observation): Point[] => o.view.buildings.filter(b => b.own
 function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean } = {}): Point[] {
   const center = options.near ?? home(o)[0]
   if (!center) return []
-  const { width, height } = o, size = width * height, ownerLayer = o.view.owner, exploredLayer = o.view.explored
+  const { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner
   const player = o.player, neutral = !!options.neutral, preferOwned = !!options.preferOwned
   const cx = center.x, cy = center.y
   if (limit === 1) {
     let bestTile = -1, bestOwned = 2, bestDist = 0x7FFFFFFF
     for (let t = 0; t < size; t++) {
-      if (exploredLayer[t] !== 1) continue
+      if (!explored(t)) continue
       const ownVal = ownerLayer[t]!
       if (ownVal !== player && (!neutral || ownVal !== 0)) continue
       if (!test(t)) continue
@@ -159,7 +159,7 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
   }
   const found: Point[] = []
   for (let t = 0; t < size; t++) {
-    if (exploredLayer[t] !== 1) continue
+    if (!explored(t)) continue
     const ownVal = ownerLayer[t]!
     if ((ownVal === player || (neutral && ownVal === 0)) && test(t)) found.push({ x: t % width, y: (t - (t % width)) / width })
   }
@@ -652,10 +652,10 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
     // building or beyond impassable ground. March to a known reachable edge
     // so exploration never depends on the hidden destination being usable.
     const frontier: (Point & { tile: number })[] = []
-    const exploredLayer = o.view.explored, w = o.width, h = o.height, totalTiles = w * h
+    const { explored, width: w, height: h } = o, totalTiles = w * h
     for (let tile = 0; tile < totalTiles; tile++) {
-      if (exploredLayer[tile] !== 1) continue
-      if (hasMatchingNeighbour(w, h, tile, next => exploredLayer[next] !== 1)) {
+      if (!explored(tile)) continue
+      if (hasMatchingNeighbour(w, h, tile, next => !explored(next))) {
         const x = tile % w
         frontier.push({ tile, x, y: (tile - x) / w })
       }
@@ -1028,10 +1028,10 @@ function resourceFrontier(o: Observation, policy: Want[], siteFor: (want: Want) 
     const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
     const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
     const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
-    const joined = mainland(o), { width, height } = o, size = width * height, ownerLayer = o.view.owner, exploredLayer = o.view.explored, player = o.player
+    const joined = mainland(o), { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner, player = o.player
     candidates = []
     for (let tile = 0; tile < size; tile++) {
-      if (ownerLayer[tile] !== 0 || exploredLayer[tile] !== 1 || occupied.has(tile) || !joined.has(tile)) continue
+      if (ownerLayer[tile] !== 0 || !explored(tile) || occupied.has(tile) || !joined.has(tile)) continue
       if (!walkable.has(o.terrain(tile) ?? '') || blocked.has(o.object(tile) ?? '')) continue
       if (hasMatchingNeighbour(width, height, tile, next => ownerLayer[next] === player)) {
         const x = tile % width
@@ -1096,7 +1096,7 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
   const keep = homeKeep(o)
   const joined = new Set<number>(), open: number[] = []
-  const { width, height } = o, exploredLayer = o.view.explored
+  const { width, height, explored } = o
   if (keep) { const start = keep.y * width + keep.x; joined.add(start); open.push(start) }
   while (open.length) {
     const cur = open.pop()!
@@ -1105,7 +1105,7 @@ export function mainland(o: Observation): ReadonlySet<number> {
       const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const next = ny * width + nx
-      if (!joined.has(next) && exploredLayer[next] === 1 && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
+      if (!joined.has(next) && explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
     }
   }
   mainlands.set(o.view, joined)
@@ -1115,7 +1115,7 @@ export function mainland(o: Observation): ReadonlySet<number> {
 function placeNear(o: Observation, type: string, anchors: Point[]): Point | null {
   if (!anchors.length) return null
   const joined = mainland(o)
-  const { width, height } = o, exploredLayer = o.view.explored, ownerLayer = o.view.owner, player = o.player
+  const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player
   // Nearby resource anchors share most candidate tiles. Keep their first
   // occurrence so the same pure placement check runs once per search.
   const checked = new Uint8Array(width * height)
@@ -1136,7 +1136,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const tryTile = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height) return false
     const tile = y * width + x
-    if (checked[tile] || exploredLayer[tile] !== 1) return false
+    if (checked[tile] || !explored(tile)) return false
     checked[tile] = 1
     if (ownerLayer[tile] !== player || !joined.has(tile)) return false
     // Ground requirements are a necessary public precondition. Mines
@@ -1176,7 +1176,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const distant: (Point & { rank: number })[] = []
   const size = width * height
   for (let tile = 0; tile < size; tile++) {
-    if (checked[tile] || exploredLayer[tile] !== 1 || ownerLayer[tile] !== player || !joined.has(tile)) continue
+    if (checked[tile] || !explored(tile) || ownerLayer[tile] !== player || !joined.has(tile)) continue
     if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
     const x = tile % width, y = (tile - x) / width
     let rank = Infinity

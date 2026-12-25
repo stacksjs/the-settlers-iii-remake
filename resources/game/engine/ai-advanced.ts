@@ -139,10 +139,10 @@ function coastFrontier(o: Observation): Point | null {
   const pioneer = o.view.settlers.find(s => s.owner === o.player && s.profession === 'pioneer' && !s.inside && !s.cargo && s.action !== 'walking' && (!s.busy || s.diagnostic === 'duty complete'))
   if (!keep || !pioneer) return null
   const sea = seaTiles(o)
-  const { width, height } = o, exploredLayer = o.view.explored, ownerLayer = o.view.owner, player = o.player
+  const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player
   const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id)), blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
   const point = (t: number): Point => ({ x: t % width, y: (t - (t % width)) / width })
-  const land = (t: number): boolean => exploredLayer[t] === 1 && walkable.has(o.terrain(t) ?? '')
+  const land = (t: number): boolean => explored(t) && walkable.has(o.terrain(t) ?? '')
   // The home island, and the shore tiles on it.
   const start = keep.y * width + keep.x
   const island = new Set<number>([start]), open = [start], shore: Point[] = []
@@ -178,8 +178,8 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   const known = seas.get(o.view)
   if (known) return known
   const waterIds = new Set(o.rules.terrain.filter(t => t.water).map(t => t.id)), least = o.rules.coastalWater ?? 1
-  const { width, height } = o, size = width * height, exploredLayer = o.view.explored
-  const wet = (t: number): boolean => exploredLayer[t] === 1 && waterIds.has(o.terrain(t) ?? '')
+  const { width, height, explored } = o, size = width * height
+  const wet = (t: number): boolean => explored(t) && waterIds.has(o.terrain(t) ?? '')
   const sea = new Set<number>(), seen = new Uint8Array(size)
   const open: number[] = [], body: number[] = []
   for (let t = 0; t < size; t++) {

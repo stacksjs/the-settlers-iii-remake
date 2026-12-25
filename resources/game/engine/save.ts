@@ -3,7 +3,7 @@ import type { Session } from './session'
 import type { Building, Command, DiplomaticStatus, Donkey, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, Ship, SiegeEngine, Stack, State, WorldMemory } from './state'
 import { distance } from './geometry'
 import { canonical } from './hash'
-import { fullChecksum, fullChecksumWithDigest } from './digest'
+import { fullChecksum } from './digest'
 import { MAX_MAP_SIZE } from './map'
 import type { MissionDefinition, MissionState } from './mission'
 import { MissionError, validateMission } from './mission'
@@ -692,11 +692,6 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules, owned)
   check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
-  if (written === 1 || written === 2) {
-    if ((written === 1 ? checksumV1(state) : checksumV2(state)) !== envelope.checksum) throw damaged('checksum does not match')
-    return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
-  }
-  const verified = fullChecksumWithDigest(state)
-  if (verified.checksum !== envelope.checksum) throw damaged('checksum does not match')
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, digest: verified.digest })
+  if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
 }
