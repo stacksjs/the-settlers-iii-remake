@@ -113,9 +113,9 @@ jobs:
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        uses: pantry-pm/pantry/packages/action@f29640d8ed6d0727692822049629d1e65e4c8308 # v0.11.238
         with:
-          version: '0.11.231'
+          version: '0.11.238'
           install: 'false'
           packages: bun.com@1.4.4 git-scm.org@2.53.0 sqlite.org@3.54.1
 
