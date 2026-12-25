@@ -6,7 +6,7 @@ import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
-import { arm, command as militaryCommand, garrisonCount, orderGarrison, seekHealing, wage } from './military'
+import { arm, command as militaryCommand, orderGarrison, seekHealing, wage } from './military'
 import { landSiegeShots, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
@@ -767,7 +767,13 @@ export function view(ctx: Context, playerId: number): PlayerView {
   }
   let people = 0
   const settlers: PlayerView['settlers'] = []
+  let garrisonCounts: Map<number, number> | null = null
+  const tickNow = state.tick
   for (const s of state.settlers.values()) {
+    if (s.inside && s.soldier?.garrison === s.inside) {
+      garrisonCounts ??= new Map()
+      garrisonCounts.set(s.inside, (garrisonCounts.get(s.inside) ?? 0) + 1)
+    }
     if (s.owner === playerId) {
       people++
       professions[s.profession] = (professions[s.profession] ?? 0) + 1
@@ -775,6 +781,14 @@ export function view(ctx: Context, playerId: number): PlayerView {
     }
     const isOwn = own(s.owner)
     if (!isOwn && (s.inside || vis[s.y * width + s.x] !== 1)) continue
+    let activeEffects: PlayerView['settlers'][number]['effects']
+    if (s.effects) {
+      activeEffects = []
+      for (let i = 0; i < s.effects.length; i++) {
+        const e = s.effects[i]!
+        if (e.until > tickNow && (s.owner === playerId || e.caster === playerId)) activeEffects.push({ ...e })
+      }
+    }
     settlers.push({
       id: s.id, owner: s.owner,
       profession: s.thief && !isOwn && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession,
@@ -786,7 +800,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
         ...(s.cast ? { cast: { ...s.cast } } : {}),
         ...(s.aboard ? { aboard: s.aboard } : {}),
       } : {}),
-      ...(s.effects ? { effects: s.effects.filter(e => e.until > state.tick && (s.owner === playerId || e.caster === playerId)).map(e => ({ ...e })) } : {}),
+      ...(activeEffects !== undefined ? { effects: activeEffects } : {}),
       ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health } : {}),
     })
   }
@@ -810,7 +824,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
       cycle: isOwn ? b.cycle : 0, door: doorOf(ctx, b),
       ...(b.health !== undefined ? { health: b.health } : {}),
       ...(isOwn && b.siegeQueue ? { siegeQueue: b.siegeQueue } : {}),
-      ...(isOwn && rule.garrison ? { garrison: garrisonCount(ctx, b) } : {}),
+      ...(isOwn && rule.garrison ? { garrison: garrisonCounts?.get(b.id) ?? 0 } : {}),
       ...(isOwn && rule.residents ? { residentsRemaining: Math.max(0, rule.residents.count - b.residents) } : {}),
     })
   }
@@ -853,8 +867,8 @@ export function view(ctx: Context, playerId: number): PlayerView {
       if (!isOwn && vis[sh.y * width + sh.x] !== 1) continue
       ships.push({
         id: sh.id, owner: sh.owner, kind: sh.kind, x: sh.x, y: sh.y, dir: sh.dir, health: sh.health,
-        passengers: isOwn ? [...sh.passengers] : [],
-        cargo: isOwn ? sh.cargo.map(c => ({ ...c })) : [],
+        passengers: isOwn && sh.passengers.length ? [...sh.passengers] : [],
+        cargo: isOwn && sh.cargo.length ? sh.cargo.map(c => ({ ...c })) : [],
         ...(isOwn ? { sailing: sh.next >= 0 || sh.path.length > 0, routed: !!sh.route } : {}),
       })
     }
