@@ -1,0 +1,85 @@
+<script client>
+const serverUrl = useLocalStorage('settlers-online-server', 'https://settlers.stacksjs.com')
+const error = state('')
+
+function normalizeServerUrl(raw: string): string | null {
+  const trimmed = raw.trim().replace(/\/+$/u, '')
+  if (!trimmed) return null
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    return `${parsed.origin}${parsed.pathname.replace(/\/+$/u, '')}`
+  }
+  catch {
+    return null
+  }
+}
+
+function connectOnline(): void {
+  const base = normalizeServerUrl(serverUrl())
+  if (!base) {
+    error.set('Enter a valid http:// or https:// server address.')
+    return
+  }
+  error.set('')
+  serverUrl.set(base)
+  navigate(`${base}/multiplayer`, { reload: true })
+}
+
+function useLocalServer(): void {
+  error.set('')
+  serverUrl.set('http://127.0.0.1:3451')
+}
+</script>
+@nolayout
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10201b">
+  <title>Online Multiplayer | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased">
+  <main class="desktop-online">
+    <section class="online-card">
+      <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
+        <h1 class="m-0 text-2xl">Online Multiplayer</h1>
+        <a href="/play" class="action-link">Back to settlement</a>
+      </div>
+      <p class="m-0 mb-4 leading-relaxed text-sm intro">
+        This installed desktop build runs single-player campaigns, skirmishes, original maps, replays, and the map editor completely offline. To host or join a live online match, connect to a running Settlers III Remake server.
+      </p>
+      <label for="online-server-url" class="block mb-2 text-sm">Multiplayer server address</label>
+      <input
+        id="online-server-url"
+        type="url"
+        x-model="serverUrl"
+        placeholder="https://settlers.stacksjs.com"
+        class="block mb-3 px-3 py-2 w-full rounded server-input"
+        @keydown.enter="connectOnline()"
+      >
+      <p :if="error()" role="alert" class="m-0 mb-3 text-sm error-note">{{ error() }}</p>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="primary-action" @click="connectOnline()">Open online lobby</button>
+        <button type="button" class="secondary-action" @click="useLocalServer()">Use local server (127.0.0.1:3451)</button>
+        <a href="/editor" class="action-link">Map editor</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
+<style>
+.desktop-online { --gold:#f6ce82; --line:#42594f; min-height:100dvh; display:grid; place-items:center; padding:24px; background:#10201b; color:#fff8e7; font:16px/1.5 system-ui,sans-serif; box-sizing:border-box; }
+.online-card { width:min(100%, 560px); padding:24px; border:1px solid var(--line); border-radius:8px; background:#152720; }
+.online-card h1 { font-family:Georgia,serif; color:var(--gold); }
+.online-card .intro { color:#c6d6cd; }
+.online-card .error-note { color:#f59e8b; }
+.server-input { min-height:44px; background:#0d1915; color:#fff8e7; border:1px solid var(--line); font:inherit; box-sizing:border-box; }
+.primary-action,.secondary-action,.action-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border-radius:6px; border:1px solid var(--line); text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
+.primary-action { background:#c69745; border-color:#f6ce82; color:#111a16; font-weight:600; }
+.secondary-action,.action-link { background:#1d342b; color:#fff8e7; }
+.secondary-action:hover,.action-link:hover { border-color:var(--gold); color:var(--gold); }
+.online-card :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+</style>

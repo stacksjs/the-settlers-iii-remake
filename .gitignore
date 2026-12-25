@@ -139,6 +139,7 @@ storage/framework/cache/
 # kill -9'd run) out of commits.
 .tmp-upgrade/
 /storage/framework/frontend-dist
+/storage/framework/desktop
 /storage/framework/desktop-dist
 # Output of `buddy build:dmg` (core/actions/src/build/dmg.ts writes here). Its
 # sibling desktop-dist was ignored from the start; this one was not, so a 28MB

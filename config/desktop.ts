@@ -1,0 +1,31 @@
+import type { DesktopConfig } from '@stacksjs/types'
+
+/**
+ * **Desktop Application Configuration**
+ *
+ * Packages The Settlers III Remake as a self-contained native desktop app
+ * (`./buddy build:desktop`) with a local loopback agent and Craft web view
+ * window so the game plays offline with full original sprites, audio, saves,
+ * campaigns, and map editor installed directly on this machine.
+ */
+export default {
+  webview: {
+    appName: 'The Settlers III Remake',
+    appId: 'org.stacksjs.the-settlers-iii-remake',
+    description: 'The Settlers III Remake — settlement strategy game built with Stacks, stx, and Craft',
+    icon: 'public/assets/settlers-original/castle.png',
+    window: {
+      title: 'The Settlers III Remake',
+      width: 1280,
+      height: 800,
+      darkMode: true,
+    },
+    agent: {
+      entry: 'app/Desktop/Agent.ts',
+      views: 'resources/desktop',
+    },
+    macos: {
+      category: 'public.app-category.strategy-games',
+    },
+  },
+} satisfies DesktopConfig

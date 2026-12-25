@@ -1,0 +1,74 @@
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
+
+/**
+ * Builds the self-contained view bundle embedded inside the installed desktop app.
+ *
+ * Strips the web auth page-gate from `play.stx` for the local loopback window
+ * (which is already protected by the desktop agent's Host check and HttpOnly
+ * session cookie), compiles `index` (= Play), `play`, `editor`, `credits`, and
+ * `multiplayer` with stx, and copies runtime sprites, UI artwork, sounds, and
+ * maps while excluding build-only verification manifests.
+ */
+const root = process.cwd()
+const outDir = resolve(process.env.DESKTOP_VIEWS_OUT ?? join(root, 'storage/framework/desktop/webview/.build/views'))
+// Stage as a direct child of `resources/` so relative imports (`../game/...`)
+// inside `play.stx`, `editor.stx`, and `credits.stx` resolve identically.
+const stagedPages = join(root, 'resources/.desktop-pages')
+// Pass an empty public directory to stx so it skips copying marketing media and
+// running image-variant generation over unused public/ assets.
+const emptyPublic = join(root, 'storage/framework/desktop/webview/.build/empty-public')
+
+const EXCLUDED_ASSETS = new Set(['manifest.json', 'provenance.json', 'ui-manifest.json'])
+
+function stripServerAuthGate(source: string): string {
+  return source.replace(/<script\s+server>[\s\S]*?<\/script>\s*/u, '')
+}
+
+rmSync(stagedPages, { recursive: true, force: true })
+rmSync(emptyPublic, { recursive: true, force: true })
+rmSync(outDir, { recursive: true, force: true })
+mkdirSync(stagedPages, { recursive: true })
+mkdirSync(emptyPublic, { recursive: true })
+mkdirSync(outDir, { recursive: true })
+
+try {
+  const playSource = stripServerAuthGate(readFileSync(join(root, 'resources/views/play.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'index.stx'), playSource)
+  writeFileSync(join(stagedPages, 'play.stx'), playSource)
+  writeFileSync(join(stagedPages, 'editor.stx'), readFileSync(join(root, 'resources/views/editor.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'credits.stx'), readFileSync(join(root, 'resources/views/credits.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'multiplayer.stx'), readFileSync(join(root, 'resources/desktop/multiplayer.stx'), 'utf8'))
+
+  const built = Bun.spawnSync(
+    ['bunx', '--bun', '@stacksjs/stx', 'build', '--pages', 'resources/.desktop-pages', '--out', outDir, '--public', emptyPublic, '--no-sitemap'],
+    { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] },
+  )
+  if (built.exitCode !== 0) {
+    throw new Error(`Desktop view build failed with exit code ${built.exitCode ?? 1}`)
+  }
+
+  // Copy runtime game assets (sprites, atlas index, UI art, WAVs, maps),
+  // skipping the 23 MB of build-only verification manifests.
+  const sourceAssets = join(root, 'public/assets/settlers-original')
+  const targetAssets = join(outDir, 'assets/settlers-original')
+  if (existsSync(sourceAssets)) {
+    mkdirSync(targetAssets, { recursive: true })
+    cpSync(sourceAssets, targetAssets, {
+      recursive: true,
+      filter: src => !EXCLUDED_ASSETS.has(src.slice(src.lastIndexOf('/') + 1)),
+    })
+  }
+  for (const name of ['favicon.ico', 'favicon.svg']) {
+    const file = join(root, 'public', name)
+    if (existsSync(file)) cpSync(file, join(outDir, name))
+  }
+  for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images']) {
+    rmSync(join(outDir, generated), { recursive: true, force: true })
+  }
+}
+finally {
+  rmSync(stagedPages, { recursive: true, force: true })
+  rmSync(emptyPublic, { recursive: true, force: true })
+}
