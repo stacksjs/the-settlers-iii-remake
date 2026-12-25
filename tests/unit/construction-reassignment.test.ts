@@ -141,8 +141,13 @@ function fullGroundScenario(goods: string[] = ['log']) {
   // The source ground border needs one more shore tile than the old coarse profile.
   const storageSite = findBuildingSite(layout, 1, 'storage', { x: 16, y: 16 })
   expect(storageSite).not.toBeNull()
+  const blocked = new Set<number>()
+  for (const [type, at] of [['castle', { x: 16, y: 16 }], ['storage', storageSite!]] as const) {
+    const rule = rules.buildings.find(b => b.id === type)!
+    for (const [dx, dy] of [...rule.footprint, rule.door]) blocked.add((at.y + dy) * 32 + at.x + dx)
+  }
   layout.dispose()
-  const piles = Array.from({ length: 32 * 32 }, (_, tile) => tile).filter(tile => map.terrain[tile] === grass)
+  const piles = Array.from({ length: 32 * 32 }, (_, tile) => tile).filter(tile => map.terrain[tile] === grass && !blocked.has(tile))
     .map((tile, i) => ({ good: goods[i % goods.length]!, amount: rules.logistics.groundPileCapacity, x: tile % 32, y: Math.floor(tile / 32) }))
   const s = createSession({ rules, seed: 5, map, players: [{ name: 'Rome', civilization: 'roman', start: { x: 16, y: 16 }, settings: { builderLimit: 0 }, scenario: {
     buildings: [{ type: 'castle', x: 16, y: 16 }, { type: 'storage', ...storageSite! }],
