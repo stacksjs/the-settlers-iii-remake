@@ -76,6 +76,7 @@ export function createMapGestures(camera: Camera) {
     start, move, end,
     band: () => band,
     active: (id: number) => points.has(id),
+    count: () => points.size,
     cancel() { points.clear(); rebase() },
   }
 }
@@ -99,7 +100,10 @@ export function bindMapGestures(canvas: HTMLCanvasElement, camera: Camera, signa
     dragRect = canvas.getBoundingClientRect()
     gestures.start(event.pointerId, local(event, dragRect), controls.select?.(event) ? 'select' : 'pan', event.button)
     // Only real device contacts have an active pointer for the browser to capture.
-    if (event.isTrusted) canvas.setPointerCapture(event.pointerId)
+    if (event.isTrusted) {
+      try { canvas.setPointerCapture(event.pointerId) }
+      catch { /* Pointer was already released. */ }
+    }
   }, { signal })
   canvas.addEventListener('pointermove', event => {
     if (gestures.active(event.pointerId)) {
@@ -112,8 +116,8 @@ export function bindMapGestures(canvas: HTMLCanvasElement, camera: Camera, signa
   }, { signal })
   canvas.addEventListener('pointerup', event => {
     const at = local(event, dragRect ?? canvas.getBoundingClientRect())
-    dragRect = null
     const release = gestures.end(event.pointerId, at)
+    if (gestures.count() === 0) dragRect = null
     if (release) controls.release?.(event, release, at)
     controls.changed?.()
   }, { signal })

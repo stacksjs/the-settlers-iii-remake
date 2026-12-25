@@ -164,12 +164,13 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
       },
     })
     canvas.addEventListener('keydown', event => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
       if (event.key === 'ArrowUp') camera.y += 40
       else if (event.key === 'ArrowDown') camera.y -= 40
       else if (event.key === 'ArrowLeft') camera.x += 40
       else if (event.key === 'ArrowRight') camera.x -= 40
-      else if ((event.key === '+' || event.key === '=') && !event.metaKey && !event.ctrlKey) zoom(1.15)
-      else if ((event.key === '-' || event.key === '_') && !event.metaKey && !event.ctrlKey) zoom(1 / 1.15)
+      else if (event.key === '+' || event.key === '=') zoom(1.15)
+      else if (event.key === '-' || event.key === '_') zoom(1 / 1.15)
       else if (event.key === ' ') timeline.speed(timeline.status().speed ? 0 : 1)
       else if (event.key.toLowerCase() === 'h') centerSettlement()
       else return

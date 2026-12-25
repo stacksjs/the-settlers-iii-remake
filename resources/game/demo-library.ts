@@ -8,6 +8,7 @@ function deviceMaps(action: 'read' | 'keep' | 'remove', maps?: DemoMaps): Promis
     const open = indexedDB.open('settlers-iii-demo-maps', 1)
     open.onupgradeneeded = () => open.result.createObjectStore('maps')
     open.onerror = () => reject(open.error)
+    open.onblocked = () => reject(new Error('Device storage is busy in another tab.'))
     open.onsuccess = () => {
       const db = open.result
       try {
@@ -15,6 +16,7 @@ function deviceMaps(action: 'read' | 'keep' | 'remove', maps?: DemoMaps): Promis
         const store = tx.objectStore('maps')
         const request = action === 'read' ? store.get('demo') : action === 'keep' ? store.put(maps, 'demo') : store.delete('demo')
         tx.oncomplete = () => resolve(request.result)
+        tx.onerror = () => reject(tx.error)
         tx.onabort = () => reject(tx.error)
       }
       catch (error) { reject(error) }
