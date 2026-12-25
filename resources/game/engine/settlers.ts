@@ -2,7 +2,6 @@ import type { Context } from './context'
 import type { Direction } from './geometry'
 import type { Op, Program, Settler } from './state'
 import { ledger, nextId, occupy, passable, pointAt, tileOf, vacate } from './context'
-import { distance, pointOf } from './geometry'
 import { enterable, movementRoute, reachableTiles, stepCost } from './routing'
 
 export type Effect = (ctx: Context, s: Settler, args: Record<string, number | string>) => boolean
@@ -13,6 +12,7 @@ export const finishers = new Map<string, Finish>()
 
 const DIR_DX = [0, 1, 1, 0, -1, -1] as const
 const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
+const EMPTY_ARGS: Record<string, number | string> = Object.freeze({})
 
 let freeStamp = 0
 let freeSeen = new Uint32Array(0)
@@ -144,11 +144,12 @@ function arrived(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boole
   const here = s.y * width + s.x
   if (here === op.tile) return true
   const range = castingRange(ctx, s)
-  if (range && distance(s, pointOf(ctx.state.map, op.tile)) <= range) return true
-  if (!op.adjacent) return false
+  if (!range && !op.adjacent) return false
   const ox = op.tile % width, oy = (op.tile - ox) / width
   const dx = ox - s.x, dy = oy - s.y
-  return ((dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)) === 1
+  const dist = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+  if (range && dist <= range) return true
+  return !!op.adjacent && dist === 1
 }
 
 /** Advances one settler by one tick: movement first, then its program, then resting placement. */
@@ -235,7 +236,7 @@ function runProgram(ctx: Context, s: Settler): void {
       const effect = effects.get(op.effect)
       if (!effect) { finish(ctx, s, false, `unknown effect ${op.effect}`); return }
       const program = s.program
-      if (!effect(ctx, s, op.args ?? {})) { if (s.program === program) finish(ctx, s, false, `${op.effect} failed`); return }
+      if (!effect(ctx, s, op.args ?? EMPTY_ARGS)) { if (s.program === program) finish(ctx, s, false, `${op.effect} failed`); return }
       // An effect may replace the program (an equipped carrier continues to its new duty).
       if (s.program === program) s.program.pc++
       continue

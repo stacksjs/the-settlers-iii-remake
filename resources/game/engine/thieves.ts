@@ -3,7 +3,6 @@ import type { Settler, Stack } from './state'
 import { emit, prune, tileOf, transferGoods } from './context'
 import { hostile } from './diplomacy'
 import { route } from './routing'
-import { distance } from './geometry'
 import { dropCargo } from './logistics'
 import { changeProfession, finishers, start } from './settlers'
 import { population, specialistCandidates } from './workforce'
@@ -125,19 +124,33 @@ export function sneak(ctx: Context): void {
   if (!ctx.rules.thieves) return
   const { state } = ctx
   let activeThieves: Settler[] | null = null
+  let fieldSoldiers: Settler[] | null = null
   for (const s of state.settlers.values()) {
-    if (!isThief(ctx, s) || s.inside || s.aboard) continue
-    if (!activeThieves) activeThieves = [s]
-    else activeThieves.push(s)
+    if (s.inside || s.aboard) continue
+    if (isThief(ctx, s)) {
+      if (!activeThieves) activeThieves = [s]
+      else activeThieves.push(s)
+    }
+    else if (s.soldier) {
+      if (!fieldSoldiers) fieldSoldiers = [s]
+      else fieldSoldiers.push(s)
+    }
   }
   if (!activeThieves) return
   if (activeThieves.length > 1) activeThieves.sort((a, c) => a.id - c.id)
+  const uncoverDist = rules(ctx).uncover
+  const thiefOrders = !!ctx.rules.thiefOrders
   for (const s of activeThieves) {
     const thief = s.thief!
-    for (const other of state.settlers.values()) {
-      if (other.owner === s.owner || !other.soldier || other.inside || other.aboard || thief.uncovered.includes(other.owner)) continue
-      if (ctx.rules.thiefOrders && !hostile(state, s.owner, other.owner)) continue
-      if (distance(other, s) <= rules(ctx).uncover) { thief.uncovered.push(other.owner); thief.uncovered.sort((a, b) => a - b); emit(ctx, { player: s.owner, type: 'thief-seen', text: 'Your thief has been seen', entity: s.id }) }
+    if (fieldSoldiers) {
+      for (let i = 0; i < fieldSoldiers.length; i++) {
+        const other = fieldSoldiers[i]!
+        if (other.owner === s.owner || thief.uncovered.includes(other.owner)) continue
+        if (thiefOrders && !hostile(state, s.owner, other.owner)) continue
+        const dx = other.x - s.x, dy = other.y - s.y
+        const dist = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+        if (dist <= uncoverDist) { thief.uncovered.push(other.owner); thief.uncovered.sort((a, b) => a - b); emit(ctx, { player: s.owner, type: 'thief-seen', text: 'Your thief has been seen', entity: s.id }) }
+      }
     }
     if (s.action === 'walking') continue
     // Loot is set down as soon as the thief is back on his own land.
