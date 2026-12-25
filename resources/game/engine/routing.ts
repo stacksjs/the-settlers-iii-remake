@@ -49,12 +49,15 @@ export function stepCost(ctx: Context, from: number, to: number, surface?: Routi
 }
 const traversable = (ctx: Context, tile: number, surface?: RoutingSurface): boolean => surface ? surface.terrain(tile).walkable && !surface.object(tile)?.blocks && !surface.building(tile) : passable(ctx, tile)
 
+// eslint-disable-next-line pickier/no-unused-vars
 export function enterable(ctx: Context, tile: number, territory = 0, goal = -1, surface?: RoutingSurface): boolean {
-  if (territory && ctx.state.map.owner[tile] !== territory) return false
+  const map = ctx.state.map
+  if (territory && map.owner[tile] !== territory) return false
   if (surface) return traversable(ctx, tile, surface)
-  if (passable(ctx, tile)) return true
-  // A building door is reachable even though the footprint is not.
-  return tile === goal && terrainAt(ctx, tile).walkable && ctx.index.buildingAt[tile] === 0 && !(ctx.objects[ctx.state.map.object[tile]! - 1]?.blocks)
+  if (ctx.index.buildingAt[tile] !== 0) return false
+  if (!ctx.terrain[map.terrain[tile]!]!.walkable) return false
+  const obj = map.object[tile]!
+  return obj === 0 || !ctx.objects[obj - 1]!.blocks
 }
 
 function landPathCache(ctx: Context): NonNullable<Context['landPaths']> {

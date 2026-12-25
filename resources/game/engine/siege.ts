@@ -3,7 +3,7 @@ import type { Direction, Point } from './geometry'
 import type { SiegeRule } from './rules'
 import type { Building, SiegeEngine } from './state'
 import { changed, doorOf, emit, footprint, markFootprint, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
-import { area, DIRECTIONS, directionBetween, distance, inside } from './geometry'
+import { area, directionBetween, distance, inside } from './geometry'
 import { terrainIs } from './landscapes'
 import { hostile } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
@@ -214,10 +214,15 @@ function findSiegePath(ctx: Context, from: number, limit: number, estimate: (til
 function freeSiegeTileNear(ctx: Context, origin: number): number | null {
   const { width, height } = ctx.state.map
   const seen = new Set([origin]), queue = [origin]
-  const occupied = new Set((ctx.state.siege ?? []).map(e => tileOf(ctx, e)))
+  let occupied: Set<number> | null = null
+  const engines = ctx.state.siege
+  if (engines?.length) {
+    occupied = new Set()
+    for (let i = 0; i < engines.length; i++) occupied.add(tileOf(ctx, engines[i]!))
+  }
   for (let i = 0; i < queue.length && i < 400; i++) {
     const at = queue[i]!
-    if (siegePassable(ctx, at) && !occupied.has(at)) return at
+    if (siegePassable(ctx, at) && (!occupied || !occupied.has(at))) return at
     const x = at % width, y = (at - x) / width
     for (let d = 0; d < 6; d++) {
       const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
@@ -231,8 +236,10 @@ function freeSiegeTileNear(ctx: Context, origin: number): number | null {
 
 function facing(from: Point, to: Point): Direction {
   let best = 0
+  let bestDist = hexDist(from.x + DIR_DX[0]!, from.y + DIR_DY[0]!, to.x, to.y)
   for (let d = 1; d < 6; d++) {
-    if (distance({ x: from.x + DIRECTIONS[d]![0], y: from.y + DIRECTIONS[d]![1] }, to) < distance({ x: from.x + DIRECTIONS[best]![0], y: from.y + DIRECTIONS[best]![1] }, to)) best = d
+    const dist = hexDist(from.x + DIR_DX[d]!, from.y + DIR_DY[d]!, to.x, to.y)
+    if (dist < bestDist) { best = d; bestDist = dist }
   }
   return best as Direction
 }
