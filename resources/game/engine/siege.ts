@@ -2,8 +2,8 @@ import type { Context } from './context'
 import type { Direction, Point } from './geometry'
 import type { SiegeRule } from './rules'
 import type { Building, SiegeEngine } from './state'
-import { changed, doorOf, emit, footprint, markFootprint, nextId, objectAt, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf } from './context'
-import { area, DIRECTIONS, directionBetween, distance, inside, neighbours, pointOf } from './geometry'
+import { changed, doorOf, emit, footprint, markFootprint, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
+import { area, DIRECTIONS, directionBetween, distance, inside, neighbours } from './geometry'
 import { terrainIs } from './landscapes'
 import { hostile } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
@@ -13,6 +13,58 @@ import { release } from './workforce'
 
 const NO_ORDER = -1
 const DEFAULT_ROUTE_LIMIT = 12_000
+const DIR_DX = [0, 1, 1, 0, -1, -1] as const
+const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
+
+// Generation-stamped scratch buffers for siege A*.
+let siegeBufSize = 0
+let siegeGen = 0
+let siegeGStamp = new Uint32Array(0)
+let siegeClosedStamp = new Uint32Array(0)
+let siegeGScore = new Int32Array(0)
+let siegeCame = new Int32Array(0)
+let siegeHeapCap = 0
+let siegeHeapF = new Int32Array(0)
+let siegeHeapTile = new Int32Array(0)
+
+function ensureSiegeBuf(size: number): number {
+  if (siegeBufSize < size) {
+    siegeBufSize = size
+    siegeGStamp = new Uint32Array(size)
+    siegeClosedStamp = new Uint32Array(size)
+    siegeGScore = new Int32Array(size)
+    siegeCame = new Int32Array(size)
+    siegeGen = 0
+  }
+  siegeGen++
+  if (siegeGen === 0xFFFFFFFF) {
+    siegeGStamp.fill(0)
+    siegeClosedStamp.fill(0)
+    siegeGen = 1
+  }
+  return siegeGen
+}
+
+function ensureSiegeHeap(needed: number): void {
+  if (siegeHeapCap >= needed) return
+  const nextCap = Math.max(256, siegeHeapCap * 2, needed)
+  const nextF = new Int32Array(nextCap)
+  const nextT = new Int32Array(nextCap)
+  if (siegeHeapCap > 0) {
+    nextF.set(siegeHeapF)
+    nextT.set(siegeHeapTile)
+  }
+  siegeHeapF = nextF
+  siegeHeapTile = nextT
+  siegeHeapCap = nextCap
+}
+
+function hexDist(ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax, dy = by - ay
+  return (dx >= 0) === (dy >= 0)
+    ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
+    : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+}
 
 /** Structural health of a building before siege damage. */
 export function maxBuildingHealth(ctx: Context, b: Building): number {
@@ -36,15 +88,22 @@ export function siegeRuleFor(ctx: Context, kind: SiegeEngine['kind']): SiegeRule
  * forests, stone fields, mountains, swamps, or water.
  */
 export function siegePassable(ctx: Context, tile: number): boolean {
-  if (!passable(ctx, tile)) return false
-  const t = terrainAt(ctx, tile)
-  if (t.water || terrainIs(t, 'mountain') || t.id === 'swamp' || t.id === 'moor') return false
-  if (objectAt(ctx, tile)) return false
+  const map = ctx.state.map
+  if (ctx.index.buildingAt[tile] !== 0 || map.object[tile] !== 0) return false
+  const t = ctx.terrain[map.terrain[tile]!]!
+  if (!t.walkable || t.water || terrainIs(t, 'mountain') || t.id === 'swamp' || t.id === 'moor') return false
   // Refuse narrow gaps inside forests or boulder fields (2+ adjacent blocking map objects).
+  const { width, height, object: objectLayer } = map
+  const objects = ctx.objects
+  const x = tile % width, y = (tile - x) / width
   let blockingAround = 0
-  for (const n of neighbours(ctx.state.map, tile)) {
-    if (objectAt(ctx, n)?.blocks) blockingAround++
-    if (blockingAround >= 2) return false
+  for (let d = 0; d < 6; d++) {
+    const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+    const obj = objectLayer[ny * width + nx]!
+    if (obj !== 0 && objects[obj - 1]!.blocks) {
+      if (++blockingAround >= 2) return false
+    }
   }
   return true
 }
@@ -58,77 +117,103 @@ function siegeStepCost(ctx: Context, from: number, to: number): number {
 
 /** Bounded A* pathfinder for wheeled siege engines on open ground. */
 export function siegeRoute(ctx: Context, from: number, goal: number, stopWithin = 0, limit = DEFAULT_ROUTE_LIMIT): number[] | null {
-  const map = ctx.state.map
-  const goalPoint = pointOf(map, goal)
-  if (distance(pointOf(map, from), goalPoint) <= stopWithin) return []
+  const width = ctx.state.map.width
+  const gx = goal % width, gy = (goal - gx) / width
+  const fx = from % width, fy = (from - fx) / width
+  if (hexDist(fx, fy, gx, gy) <= stopWithin) return []
   if (stopWithin === 0 && !siegePassable(ctx, goal)) return null
-  return findSiegePath(ctx, from, limit, tile => distance(pointOf(map, tile), goalPoint), stopWithin)
+  return findSiegePath(ctx, from, limit, tile => {
+    const tx = tile % width
+    return hexDist(tx, (tile - tx) / width, gx, gy)
+  }, stopWithin)
 }
 
 // A distance of zero at every destination and a constant elsewhere gives
 // a uniform-cost search for the nearest reachable ammunition pile.
 function findSiegePath(ctx: Context, from: number, limit: number, estimate: (tile: number) => number, stopWithin: number): number[] | null {
-  const map = ctx.state.map
-  const gScore = new Map<number, number>([[from, 0]])
-  const came = new Map<number, number>()
-  const closed = new Set<number>()
-  const heap: [number, number][] = [[estimate(from), from]]
+  const map = ctx.state.map, { width, height, elevation } = map, maxClimb = ctx.rules.movement.maxClimb
+  const gen = ensureSiegeBuf(width * height)
+  ensureSiegeHeap(256)
+  siegeGStamp[from] = gen
+  siegeGScore[from] = 0
+  let heapLen = 1
+  siegeHeapF[0] = estimate(from)
+  siegeHeapTile[0] = from
   let expanded = 0
-  const push = (item: [number, number]): void => {
-    heap.push(item)
-    for (let i = heap.length - 1; i > 0;) {
-      const p = (i - 1) >> 1
-      if (heap[p]![0] <= heap[i]![0]) break
-      ;[heap[p], heap[i]] = [heap[i]!, heap[p]!]; i = p
-    }
-  }
-  const pop = (): [number, number] => {
-    const top = heap[0]!, last = heap.pop()!
-    if (heap.length) {
-      heap[0] = last
-      for (let i = 0;;) {
-        const l = i * 2 + 1, r = l + 1
-        let s = i
-        if (l < heap.length && heap[l]![0] < heap[s]![0]) s = l
-        if (r < heap.length && heap[r]![0] < heap[s]![0]) s = r
+  while (heapLen > 0 && expanded < limit) {
+    const cur: number = siegeHeapTile[0]!
+    heapLen--
+    if (heapLen > 0) {
+      const lastF = siegeHeapF[heapLen]!, lastT = siegeHeapTile[heapLen]!
+      let i = 0
+      for (;;) {
+        const l = (i << 1) + 1, r = l + 1
+        let s = i, sf = lastF
+        if (l < heapLen && siegeHeapF[l]! < sf) { s = l; sf = siegeHeapF[l]! }
+        if (r < heapLen && siegeHeapF[r]! < sf) { s = r }
         if (s === i) break
-        ;[heap[i], heap[s]] = [heap[s]!, heap[i]!]; i = s
+        siegeHeapF[i] = siegeHeapF[s]!
+        siegeHeapTile[i] = siegeHeapTile[s]!
+        i = s
       }
+      siegeHeapF[i] = lastF
+      siegeHeapTile[i] = lastT
     }
-    return top
-  }
-  while (heap.length && expanded < limit) {
-    const [, cur] = pop()
-    if (closed.has(cur)) continue
-    closed.add(cur); expanded++
+    if (siegeClosedStamp[cur] === gen) continue
+    siegeClosedStamp[cur] = gen
+    expanded++
     if (estimate(cur) <= stopWithin) {
       const path: number[] = []
-      for (let t = cur; t !== from; t = came.get(t)!) path.push(t)
+      for (let t = cur; t !== from; t = siegeCame[t]!) path.push(t)
       path.reverse()
       return path
     }
-    const baseG = gScore.get(cur)!
-    for (const next of neighbours(map, cur)) {
-      if (closed.has(next)) continue
-      const step = siegeStepCost(ctx, cur, next)
-      if (!Number.isFinite(step)) continue
-      const g = baseG + step
-      if (g < (gScore.get(next) ?? Infinity)) {
-        gScore.set(next, g); came.set(next, cur)
-        push([g + estimate(next), next])
+    const baseG = siegeGScore[cur]!, curElev = elevation[cur]!
+    const cx = cur % width, cy: number = (cur - cx) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = cx + DIR_DX[d]!, ny: number = cy + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (siegeClosedStamp[next] === gen) continue
+      const diff = elevation[next]! - curElev
+      const climb = diff < 0 ? -diff : diff
+      if (climb > maxClimb || !siegePassable(ctx, next)) continue
+      const g = baseG + 1 + climb
+      if (siegeGStamp[next] === gen && g >= siegeGScore[next]!) continue
+      siegeGStamp[next] = gen
+      siegeGScore[next] = g
+      siegeCame[next] = cur
+      const f = g + estimate(next)
+      if (heapLen >= siegeHeapCap) ensureSiegeHeap(heapLen + 1)
+      let i = heapLen++
+      while (i > 0) {
+        const p = (i - 1) >> 1
+        if (siegeHeapF[p]! <= f) break
+        siegeHeapF[i] = siegeHeapF[p]!
+        siegeHeapTile[i] = siegeHeapTile[p]!
+        i = p
       }
+      siegeHeapF[i] = f
+      siegeHeapTile[i] = next
     }
   }
   return null
 }
 
 function freeSiegeTileNear(ctx: Context, origin: number): number | null {
+  const { width, height } = ctx.state.map
   const seen = new Set([origin]), queue = [origin]
   const occupied = new Set((ctx.state.siege ?? []).map(e => tileOf(ctx, e)))
   for (let i = 0; i < queue.length && i < 400; i++) {
     const at = queue[i]!
     if (siegePassable(ctx, at) && !occupied.has(at)) return at
-    for (const n of neighbours(ctx.state.map, at)) if (!seen.has(n)) { seen.add(n); queue.push(n) }
+    const x = at % width, y = (at - x) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const n = ny * width + nx
+      if (!seen.has(n)) { seen.add(n); queue.push(n) }
+    }
   }
   return null
 }
