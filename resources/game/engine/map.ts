@@ -1,7 +1,7 @@
 import type { Point } from './geometry'
 import type { RulesProfile } from './rules'
 import type { MapState } from './state'
-import { area, distance, indexOf, inside, pointOf, toView, TILE_WIDTH } from './geometry'
+import { area, distance, inside, pointOf, TILE_WIDTH } from './geometry'
 import { holdsResource, terrainIs } from './landscapes'
 import { randomInt, seedRandom } from './random'
 
@@ -19,26 +19,90 @@ export interface MapDescription { width: number, height: number, base: string, f
 /** Builds a map from declarative features, used by tests, the editor and generated skirmish maps. */
 export function describeMap(rules: RulesProfile, description: MapDescription): MapState {
   const map = emptyMap(description.width, description.height), random = seedRandom(description.seed ?? 1)
-  const lookup = (ids: string[], id: string, label: string): number => {
-    const found = ids.indexOf(id)
-    if (found < 0) throw new RangeError(`Unknown ${label} ${id}`)
+  const { width, height, terrain, elevation, object, objectAmount, resource, resourceAmount } = map
+  const terrainMap = new Map<string, number>()
+  for (let i = 0; i < rules.terrain.length; i++) terrainMap.set(rules.terrain[i]!.id, i)
+  const objectMap = new Map<string, number>()
+  for (let i = 0; i < rules.objects.length; i++) objectMap.set(rules.objects[i]!.id, i + 1)
+  const goodMap = new Map<string, number>()
+  for (let i = 0; i < rules.goods.length; i++) goodMap.set(rules.goods[i]!, i + 1)
+  const terrainId = (id: string): number => {
+    const found = terrainMap.get(id)
+    if (found === undefined) throw new RangeError(`Unknown terrain ${id}`)
     return found
   }
-  const terrainId = (id: string): number => lookup(rules.terrain.map(t => t.id), id, 'terrain')
-  const objectId = (id: string): number => lookup(rules.objects.map(o => o.id), id, 'object') + 1
-  const goodId = (id: string): number => lookup(rules.goods, id, 'resource') + 1
-  map.terrain.fill(terrainId(description.base))
-  for (const f of description.features) {
-    for (let y = Math.max(0, f.y - f.radius); y <= Math.min(map.height - 1, f.y + f.radius); y++) {
-      for (let x = Math.max(0, f.x - f.radius); x <= Math.min(map.width - 1, f.x + f.radius); x++) {
-        const d = distance(f, { x, y })
-        if (d > f.radius) continue
-        const tile = indexOf(map, x, y)
-        if (f.density !== undefined && randomInt(random, 1000) >= f.density * 1000) continue
-        if (f.kind === 'terrain') map.terrain[tile] = terrainId(f.id!)
-        if (f.kind === 'elevation') map.elevation[tile] = Math.max(map.elevation[tile]!, Math.min(255, Math.round((f.amount ?? 0) * (1 - d / (f.radius + 1)))))
-        if (f.kind === 'object') { const id = objectId(f.id!); map.object[tile] = id; map.objectAmount[tile] = f.amount ?? rules.objects[id - 1]!.amount }
-        if (f.kind === 'resource') { map.resource[tile] = goodId(f.id!); map.resourceAmount[tile] = Math.min(65535, f.amount ?? 1) }
+  const objectId = (id: string): number => {
+    const found = objectMap.get(id)
+    if (found === undefined) throw new RangeError(`Unknown object ${id}`)
+    return found
+  }
+  const goodId = (id: string): number => {
+    const found = goodMap.get(id)
+    if (found === undefined) throw new RangeError(`Unknown resource ${id}`)
+    return found
+  }
+  terrain.fill(terrainId(description.base))
+  for (let fi = 0; fi < description.features.length; fi++) {
+    const f = description.features[fi]!
+    const radius = f.radius, fx = f.x, fy = f.y
+    const y0 = Math.max(0, fy - radius), y1 = Math.min(height - 1, fy + radius)
+    const hasDensity = f.density !== undefined, densityCutoff = hasDensity ? f.density! * 1000 : 0
+    if (f.kind === 'terrain') {
+      let tid = -1
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - fy, row = y * width
+        const x0 = Math.max(0, fx + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, fx + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          if (hasDensity && randomInt(random, 1000) >= densityCutoff) continue
+          if (tid < 0) tid = terrainId(f.id!)
+          terrain[row + x] = tid
+        }
+      }
+    }
+    else if (f.kind === 'elevation') {
+      const amount = f.amount ?? 0, denom = radius + 1
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - fy, row = y * width
+        const x0 = Math.max(0, fx + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, fx + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          if (hasDensity && randomInt(random, 1000) >= densityCutoff) continue
+          const dx = x - fx
+          const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+          const tile = row + x
+          const next = Math.min(255, Math.round(amount * (1 - d / denom)))
+          if (next > elevation[tile]!) elevation[tile] = next
+        }
+      }
+    }
+    else if (f.kind === 'object') {
+      let oid = -1, amt = 0
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - fy, row = y * width
+        const x0 = Math.max(0, fx + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, fx + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          if (hasDensity && randomInt(random, 1000) >= densityCutoff) continue
+          if (oid < 0) { oid = objectId(f.id!); amt = f.amount ?? rules.objects[oid - 1]!.amount }
+          const tile = row + x
+          object[tile] = oid; objectAmount[tile] = amt
+        }
+      }
+    }
+    else if (f.kind === 'resource') {
+      let gid = -1
+      const amt = Math.min(65535, f.amount ?? 1)
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - fy, row = y * width
+        const x0 = Math.max(0, fx + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, fx + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          if (hasDensity && randomInt(random, 1000) >= densityCutoff) continue
+          if (gid < 0) gid = goodId(f.id!)
+          const tile = row + x
+          resource[tile] = gid; resourceAmount[tile] = amt
+        }
       }
     }
   }
@@ -102,17 +166,22 @@ export function prepareFreeSettlement(rules: RulesProfile, map: MapState, start:
 
 /** Picks the tile whose elevated projection is nearest to a view point. */
 export function pick(map: MapState, viewX: number, viewY: number, height: (tile: number) => number = tile => map.elevation[tile]!): Point | null {
-  let best: Point | null = null, bestError = Infinity
+  const { width, height: mapHeight } = map
+  let bestX = -1, bestY = -1, bestError = Infinity
   const row = Math.round(viewY / 9)
-  for (let y = row - 2; y <= row + Math.ceil(255 * 2 / 9) + 2; y++) {
-    for (let x = Math.floor((viewX + y * 8) / TILE_WIDTH) - 1; x <= Math.ceil((viewX + y * 8) / TILE_WIDTH) + 1; x++) {
-      if (!inside(map, x, y)) continue
-      const view = toView(x, y, height(indexOf(map, x, y)))
-      const error = ((view.x - viewX) / TILE_WIDTH) ** 2 + ((view.y - viewY) / 9) ** 2
-      if (error < bestError - 1e-9) { bestError = error; best = { x, y } }
+  const y0 = Math.max(0, row - 2), y1 = Math.min(mapHeight - 1, row + 59)
+  for (let y = y0; y <= y1; y++) {
+    const rowShift = y * 8, rowOffset = y * width, rowY = y * 9
+    const x0 = Math.max(0, Math.floor((viewX + rowShift) / TILE_WIDTH) - 1)
+    const x1 = Math.min(width - 1, Math.ceil((viewX + rowShift) / TILE_WIDTH) + 1)
+    for (let x = x0; x <= x1; x++) {
+      const vx = (x * TILE_WIDTH - rowShift - viewX) / TILE_WIDTH
+      const vy = (rowY - height(rowOffset + x) * 2 - viewY) / 9
+      const error = vx * vx + vy * vy
+      if (error < bestError - 1e-9) { bestError = error; bestX = x; bestY = y }
     }
   }
-  return bestError <= 1 ? best : null
+  return bestError <= 1 && bestX >= 0 ? { x: bestX, y: bestY } : null
 }
 
 /**
@@ -121,24 +190,48 @@ export function pick(map: MapState, viewX: number, viewY: number, height: (tile:
  * An engineering choice for generated maps; original maps carry their own starts.
  */
 export function findStart(rules: RulesProfile, map: MapState, near: Point, radius = 6): Point | null {
+  const { width, height, terrain: mapTerrain, elevation: mapElevation, object: mapObject } = map
+  const terrains = rules.terrain
   const castle = rules.buildings.find(b => b.id === 'castle')
   const outer = castle ? [...castle.footprint, ...castle.protected, castle.door].filter(([x, y]) => distance({ x, y }, { x: 0, y: 0 }) > radius) : []
   const open = (x: number, y: number): boolean => {
     let low = 255, high = 0
     for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        const px = x + dx, py = y + dy
-        if (distance({ x, y }, { x: px, y: py }) > radius) continue
-        if (!inside(map, px, py)) return false
-        const t = indexOf(map, px, py), terrain = rules.terrain[map.terrain[t]!]!
-        if (!terrain.buildable || (distance({ x, y }, { x: px, y: py }) <= 3 && map.object[t])) return false
-        low = Math.min(low, map.elevation[t]!); high = Math.max(high, map.elevation[t]!)
+      const py = y + dy
+      if (py < 0 || py >= height) return false
+      const dx0 = dy >= 0 ? dy - radius : -radius
+      const dx1 = dy >= 0 ? radius : radius + dy
+      const row = py * width
+      for (let dx = dx0; dx <= dx1; dx++) {
+        const px = x + dx
+        if (px < 0 || px >= width) return false
+        const t = row + px
+        if (!terrains[mapTerrain[t]!]!.buildable) return false
+        const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+        if (d <= 3 && mapObject[t]) return false
+        const elev = mapElevation[t]!
+        if (elev < low) low = elev
+        if (elev > high) high = elev
       }
     }
-    return high - low <= 2 && outer.every(([dx, dy]) => inside(map, x + dx, y + dy) && rules.terrain[map.terrain[indexOf(map, x + dx, y + dy)]!]!.walkable)
+    if (high - low > 2) return false
+    for (let i = 0; i < outer.length; i++) {
+      const px = x + outer[i]![0], py = y + outer[i]![1]
+      if (px < 0 || py < 0 || px >= width || py >= height || !terrains[mapTerrain[py * width + px]!]!.walkable) return false
+    }
+    return true
   }
-  for (let r = 0; r < Math.max(map.width, map.height); r++) {
-    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && open(near.x + dx, near.y + dy)) return { x: near.x + dx, y: near.y + dy }
+  const limit = Math.max(width, height)
+  for (let r = 0; r < limit; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      if (Math.abs(dy) === r) {
+        for (let dx = -r; dx <= r; dx++) if (open(near.x + dx, near.y + dy)) return { x: near.x + dx, y: near.y + dy }
+      }
+      else {
+        if (open(near.x - r, near.y + dy)) return { x: near.x - r, y: near.y + dy }
+        if (open(near.x + r, near.y + dy)) return { x: near.x + r, y: near.y + dy }
+      }
+    }
   }
   return null
 }
