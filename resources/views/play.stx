@@ -544,7 +544,7 @@ const hud = derived(() => controlLayout(touchHud() || !desktopHud() || largeHud(
 let game: Game | null = null
 const diplomacyOpen = state(false)
 const incoming = derived(() => view().diplomacy.filter(rel => rel.offer).length)
-const partners = derived(() => [...view().diplomacy].sort((a, b) => Number(!!b.offer) - Number(!!a.offer)))
+const partners = derived(() => diplomacyOpen() ? [...view().diplomacy].sort((a, b) => Number(!!b.offer) - Number(!!a.offer)) : [])
 const humanPartners = derived(() => partners().some(rel => rel.human))
 const computerPartners = derived(() => partners().some(rel => !rel.human))
 const warTarget = state<DiplomaticPartner | null>(null)
@@ -554,6 +554,7 @@ function rememberTreaty(): void {
   treatyBaseline.set({ key: lastTreaty()?.key ?? '', dispatch: view().message })
 }
 const treatyNotice = derived(() => {
+  if (!diplomacyOpen()) return ''
   const event = lastTreaty()
   if (event && event.key !== treatyBaseline().key) return event.text
   return view().message === treatyBaseline().dispatch ? '' : view().message
@@ -593,9 +594,9 @@ const tradeError = state('')
 const tradeGood = state('plank')
 const tradeQuantity = state('1')
 const tradeRepeat = state(false)
-const strandedShips = derived(() => tradeNet()?.vessels.filter(v => v.stranded) ?? [])
-const tradeOrigin = derived(() => tradeNet()?.origins.find(origin => origin.id === tradePlan().origin))
-const tradeTargets = derived(() => tradeNet()?.terminals.filter(b => b.id !== tradePlan().origin && b.sea === tradeOrigin()?.sea) ?? [])
+const strandedShips = derived(() => tradeOpen() ? tradeNet()?.vessels.filter(v => v.stranded) ?? [] : [])
+const tradeOrigin = derived(() => tradeOpen() ? tradeNet()?.origins.find(origin => origin.id === tradePlan().origin) : undefined)
+const tradeTargets = derived(() => tradeOpen() ? tradeNet()?.terminals.filter(b => b.id !== tradePlan().origin && b.sea === tradeOrigin()?.sea) ?? [] : [])
 const tradeStop = derived(() => {
   const destination = tradePlan().destination
   return typeof destination === 'object' && destination ? pointLabel(destination) : ''
@@ -815,6 +816,7 @@ const showHistory = state(false)
 const historyFilter = state<HistoryFilter>('all')
 const historyExpired = state(false)
 const recentEvents = derived(() => {
+  if (!showHistory()) return []
   const filter = historyFilter()
   return view().events.filter(line => filter === 'all' || (filter === 'warnings' ? line.warning : filter === line.category))
 })
@@ -901,18 +903,36 @@ const shareKey = state('')
 const shareRow = derived(() => view().distribution.find(row => row.good === shareKey()) ?? view().distribution[0])
 const inventoryKey = state('')
 const inventoryPanel = useRef<HTMLElement>('inventoryPanel')
-const inventoryGood = derived(() => view().goods.find(item => item.key === inventoryKey()))
-const locations = derived(() => stockRows(view().stock, inventoryKey()))
-const stores = derived(() => storageFor(view().stores, inventoryKey()))
-const storageIssue = derived(() => storageWarning(stores()))
+const inventoryGood = derived(() => {
+  const key = inventoryKey()
+  return key ? view().goods.find(item => item.key === key) : undefined
+})
+const locations = derived(() => {
+  const key = inventoryKey()
+  return key ? stockRows(view().stock, key) : []
+})
+const stores = derived(() => {
+  const key = inventoryKey()
+  return key ? storageFor(view().stores, key) : []
+})
+const storageIssue = derived(() => inventoryKey() ? storageWarning(stores()) : '')
 const fortRoles = derived(() => view().selected?.fort?.roles ?? [])
 const fortRoster = derived(() => view().selected?.fort?.roster ?? [])
 const selectedCrew = derived(() => view().selected?.crew ?? [])
 const selectedSupplies = derived(() => view().selected?.supplies ?? [])
 const selectedStocks = derived(() => view().selected?.stocks ?? [])
-const selectedStore = derived(() => view().stores?.find(area => area.id === view().selected?.id))
-const stockNeeds = derived(() => view().needs.filter(need => need.goods.includes(inventoryKey())))
-const stockGoals = derived(() => view().stockGoals.filter(goal => goal.good === inventoryKey()))
+const selectedStore = derived(() => {
+  const id = view().selected?.id
+  return id ? view().stores?.find(area => area.id === id) : undefined
+})
+const stockNeeds = derived(() => {
+  const key = inventoryKey()
+  return key ? view().needs.filter(need => need.goods.includes(key)) : []
+})
+const stockGoals = derived(() => {
+  const key = inventoryKey()
+  return key ? view().stockGoals.filter(goal => goal.good === key) : []
+})
 const hasStockGoal = derived(() => stockGoals().some(goal => !goal.production))
 const hasProductionGoal = derived(() => stockGoals().some(goal => goal.production))
 function stockName(key: string): string {
@@ -1226,9 +1246,15 @@ function update(value: Parameters<typeof view.set>[0]): void {
   const previous = view().selected?.id
   const active = value.campaignSlot
   const changedMission = active !== view().campaignSlot || value.outcome !== view().outcome
-  view.set(value); selectedTool.set(value.tool ?? '')
-  recordingActive.set(!!game?.isRecording())
-  recordingAvailable.set(!!game?.hasReplay())
+  const nextTool = value.tool ?? ''
+  const nextRecording = !!game?.isRecording()
+  const nextHasReplay = !!game?.hasReplay()
+  batch(() => {
+    view.set(value)
+    if (selectedTool() !== nextTool) selectedTool.set(nextTool)
+    if (recordingActive() !== nextRecording) recordingActive.set(nextRecording)
+    if (recordingAvailable() !== nextHasReplay) recordingAvailable.set(nextHasReplay)
+  })
   if (!online && becameReady) reviewPendingScenario()
   if (!online && changedMission) {
     outcomeDismissed.set(false)

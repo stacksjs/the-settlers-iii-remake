@@ -89,20 +89,21 @@ export function bindMapGestures(canvas: HTMLCanvasElement, camera: Camera, signa
   release?: (event: PointerEvent, result: MapRelease, at: Point) => void
 }) {
   const gestures = createMapGestures(camera)
-  function local(event: MouseEvent): Point {
-    const rect = canvas.getBoundingClientRect()
+  let dragRect: DOMRect | null = null
+  function local(event: MouseEvent, rect = canvas.getBoundingClientRect()): Point {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }
   canvas.addEventListener('pointerdown', event => {
     if (event.button > 2) return
     canvas.focus({ preventScroll: true })
-    gestures.start(event.pointerId, local(event), controls.select?.(event) ? 'select' : 'pan', event.button)
+    dragRect = canvas.getBoundingClientRect()
+    gestures.start(event.pointerId, local(event, dragRect), controls.select?.(event) ? 'select' : 'pan', event.button)
     // Only real device contacts have an active pointer for the browser to capture.
     if (event.isTrusted) canvas.setPointerCapture(event.pointerId)
   }, { signal })
   canvas.addEventListener('pointermove', event => {
     if (gestures.active(event.pointerId)) {
-      gestures.move(event.pointerId, local(event))
+      gestures.move(event.pointerId, local(event, dragRect ?? canvas.getBoundingClientRect()))
       controls.changed?.()
     }
     else {
@@ -110,15 +111,16 @@ export function bindMapGestures(canvas: HTMLCanvasElement, camera: Camera, signa
     }
   }, { signal })
   canvas.addEventListener('pointerup', event => {
-    const at = local(event)
+    const at = local(event, dragRect ?? canvas.getBoundingClientRect())
+    dragRect = null
     const release = gestures.end(event.pointerId, at)
     if (release) controls.release?.(event, release, at)
     controls.changed?.()
   }, { signal })
   for (const type of ['pointercancel', 'lostpointercapture'] as const) {
-    canvas.addEventListener(type, event => { if (gestures.active(event.pointerId)) gestures.cancel() }, { signal })
+    canvas.addEventListener(type, event => { if (gestures.active(event.pointerId)) { dragRect = null; gestures.cancel() } }, { signal })
   }
-  canvas.addEventListener('blur', gestures.cancel, { signal })
+  canvas.addEventListener('blur', () => { dragRect = null; gestures.cancel() }, { signal })
   canvas.addEventListener('contextmenu', event => event.preventDefault(), { signal })
   canvas.addEventListener('wheel', event => {
     // Leave the guest page scrollable unless the player deliberately zooms.

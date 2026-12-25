@@ -162,6 +162,7 @@ export class AudioScheduler {
   private readonly lastPlayedTick = new Map<string, number>()
   private history: GameEvent[] = []
   private readyAt = new Map<number, number>()
+  private nextReadyAt = new Map<number, number>()
   private invaded?: boolean
   private battleTick = -1
   private suspended = false
@@ -269,11 +270,19 @@ export class AudioScheduler {
   updateBattle(settlers: Iterable<Settler>, player: number, invaders: number, tick: number): void {
     if (tick === this.battleTick) return
     this.battleTick = tick
-    const current = new Map<number, number>()
+    const current = this.nextReadyAt
+    current.clear()
     let clash = false
     for (const person of settlers) {
-      if (person.owner !== player || !person.soldier) continue
-      if (person.aboard || person.effects?.some(e => e.until > tick && (e.kind === 'frozen' || (person.inside && e.kind === 'no-arrows')))) continue
+      if (person.owner !== player || !person.soldier || person.aboard) continue
+      if (person.effects) {
+        let disabled = false
+        for (let i = 0; i < person.effects.length; i++) {
+          const e = person.effects[i]!
+          if (e.until > tick && (e.kind === 'frozen' || (person.inside && e.kind === 'no-arrows'))) { disabled = true; break }
+        }
+        if (disabled) continue
+      }
       // At 4x the HUD may sample precisely one strike apart. The remaining
       // cooldown can be identical, but the next ready tick has moved.
       const cooldown = person.soldier.cooldown
@@ -281,6 +290,7 @@ export class AudioScheduler {
       if (cooldown > 0 && previous !== undefined && tick + cooldown > previous) clash = true
       current.set(person.id, tick + cooldown)
     }
+    this.nextReadyAt = this.readyAt
     this.readyAt = current
     if (clash) this.trigger(effect('combat-clash', 70, tick))
     if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
