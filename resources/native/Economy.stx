@@ -1,0 +1,130 @@
+<script client>
+import type { NativeSettlementSnapshot } from '../game/native-surface'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+
+const settlement = getSharedNativeSettlement()
+const initial = settlement.snapshot()
+
+const snap = state<NativeSettlementSnapshot>(initial)
+
+const unsubscribe = settlement.subscribe((next) => {
+  snap.set(next)
+})
+
+function verifyEconomy() {
+  triggerNativeHaptic('medium')
+  settlement.saveAndVerify()
+}
+
+function advanceEconomy() {
+  triggerNativeHaptic('light')
+  settlement.advance(10)
+}
+
+onDestroy(() => {
+  unsubscribe()
+})
+</script>
+
+<ScrollView testID="economy-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
+      <View class="gap-0.5">
+        <Text testID="economy-title" class="font-bold text-amber-200 text-lg">Settlement Economy</Text>
+        <Text class="text-amber-100/80 text-xs">{{ snap().presetName }} · {{ snap().civilization }} · Tick {{ snap().tick }}</Text>
+      </View>
+      <Text testID="economy-hash" class="font-semibold text-amber-300 text-xs">Hash: {{ snap().checksum }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Construction &amp; Raw Goods</Text>
+      <View class="flex-row gap-2">
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Logs</Text>
+          <Text testID="econ-logs" class="font-bold text-amber-100 text-base">{{ snap().logs }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Planks</Text>
+          <Text testID="econ-planks" class="font-bold text-amber-100 text-base">{{ snap().planks }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Stone</Text>
+          <Text testID="econ-stone" class="font-bold text-amber-100 text-base">{{ snap().stone }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Gold</Text>
+          <Text testID="econ-gold" class="font-bold text-amber-100 text-base">{{ snap().gold }}</Text>
+        </View>
+      </View>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Tools &amp; Provisions</Text>
+      <View class="flex-row gap-2">
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Hammers</Text>
+          <Text testID="econ-hammers" class="font-bold text-amber-100 text-base">{{ snap().hammers }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Shovels</Text>
+          <Text testID="econ-shovels" class="font-bold text-amber-100 text-base">{{ snap().shovels }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Axes</Text>
+          <Text testID="econ-axes" class="font-bold text-amber-100 text-base">{{ snap().axes }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Saws</Text>
+          <Text testID="econ-saws" class="font-bold text-amber-100 text-base">{{ snap().saws }}</Text>
+        </View>
+      </View>
+      <View class="flex-row gap-2">
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Pickaxes</Text>
+          <Text testID="econ-pickaxes" class="font-bold text-amber-100 text-base">{{ snap().pickaxes }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Bread</Text>
+          <Text testID="econ-bread" class="font-bold text-amber-100 text-base">{{ snap().bread }}</Text>
+        </View>
+      </View>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Workforce &amp; Garrison</Text>
+      <View class="flex-row gap-2">
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Total</Text>
+          <Text testID="econ-settlers" class="font-bold text-amber-100 text-base">{{ snap().settlers }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Carriers</Text>
+          <Text testID="econ-carriers" class="font-bold text-amber-100 text-base">{{ snap().carriers }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Builders</Text>
+          <Text testID="econ-builders" class="font-bold text-amber-100 text-base">{{ snap().builders }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Diggers</Text>
+          <Text testID="econ-diggers" class="font-bold text-amber-100 text-base">{{ snap().diggers }}</Text>
+        </View>
+        <View class="flex-1 p-2 bg-stone-950 rounded-md">
+          <Text class="text-stone-400 text-xs">Soldiers</Text>
+          <Text testID="econ-soldiers" class="font-bold text-amber-100 text-base">{{ snap().soldiers }}</Text>
+        </View>
+      </View>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Deterministic Integrity</Text>
+      <Text testID="econ-rules" class="text-stone-300 text-xs">Rules: {{ snap().rulesId }} v{{ snap().rulesVersion }} ({{ snap().rulesDigest }})</Text>
+      <Text testID="econ-audit" class="text-stone-300 text-xs">Buildings: {{ snap().buildings }} · Territory: {{ snap().territoryTiles }} tiles · Orders: {{ snap().replayOrders }} · Audit Issues: {{ snap().auditIssues }}</Text>
+      <View class="flex-row gap-2 pt-1">
+        <button type="button" testID="btn-econ-advance" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="advanceEconomy()">Advance +10 Ticks</button>
+        <button type="button" testID="btn-econ-verify" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="verifyEconomy()">Verify Save &amp; Replay</button>
+      </View>
+      <Text testID="econ-status" class="text-amber-200 text-xs">{{ snap().lastAction }}</Text>
+    </View>
+  </View>
+</ScrollView>

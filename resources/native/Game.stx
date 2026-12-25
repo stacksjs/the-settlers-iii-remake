@@ -1,9 +1,13 @@
 <script client>
-import { createNativeSettlement } from '../game/native-surface'
+import type { NativeQuickBuilding, NativeSettlementSnapshot, NativeSimulationSpeed } from '../game/native-surface'
+import type { TerritoryMode } from '../game/minimap'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
 
-const settlement = createNativeSettlement({ seed: 5, width: 48, height: 48 })
+const settlement = getSharedNativeSettlement()
 const initial = settlement.snapshot()
 
+const presetName = state(initial.presetName)
+const civilization = state(initial.civilization)
 const tick = state(initial.tick)
 const checksum = state(initial.checksum)
 const logs = state(initial.logs)
@@ -11,6 +15,9 @@ const planks = state(initial.planks)
 const stone = state(initial.stone)
 const settlers = state(initial.settlers)
 const buildings = state(initial.buildings)
+const territoryTiles = state(initial.territoryTiles)
+const territoryMode = state<TerritoryMode>(initial.territoryMode)
+const speed = state<NativeSimulationSpeed>(initial.speed)
 const status = state(initial.lastAction)
 const verified = state(initial.verified)
 const surfaceState = state('waiting')
@@ -20,7 +27,9 @@ const running = state(false)
 let surfaceReady = false
 let frameTimer: ReturnType<typeof setInterval> | null = null
 
-function sync(snap = settlement.snapshot()) {
+function sync(snap: NativeSettlementSnapshot = settlement.snapshot()) {
+  presetName.set(snap.presetName)
+  civilization.set(snap.civilization)
   tick.set(snap.tick)
   checksum.set(snap.checksum)
   logs.set(snap.logs)
@@ -28,6 +37,9 @@ function sync(snap = settlement.snapshot()) {
   stone.set(snap.stone)
   settlers.set(snap.settlers)
   buildings.set(snap.buildings)
+  territoryTiles.set(snap.territoryTiles)
+  territoryMode.set(snap.territoryMode)
+  speed.set(snap.speed)
   status.set(snap.lastAction)
   verified.set(snap.verified)
 }
@@ -41,23 +53,44 @@ function presentNow() {
   return ok
 }
 
-function stepSimulation(ticks = 5) {
-  sync(settlement.advance(ticks))
+const unsubscribe = settlement.subscribe((snap) => {
+  sync(snap)
   presentNow()
+})
+
+function stepSimulation(ticks = 5) {
+  triggerNativeHaptic('light')
+  settlement.advance(ticks)
+}
+
+function placeBuilding(buildingId: NativeQuickBuilding) {
+  triggerNativeHaptic('medium')
+  settlement.build(buildingId)
 }
 
 function placeSawmill() {
-  sync(settlement.buildSawmill())
-  presentNow()
+  placeBuilding('sawmill')
+}
+
+function switchTerritory(mode: TerritoryMode) {
+  triggerNativeHaptic('selection')
+  settlement.setTerritoryMode(mode)
+}
+
+function cycleSpeed() {
+  triggerNativeHaptic('selection')
+  const current = speed()
+  const next: NativeSimulationSpeed = current === 1 ? 2 : current === 2 ? 5 : 1
+  settlement.setSpeed(next)
 }
 
 function verifyCheckpoint() {
-  const result = settlement.saveAndVerify()
-  sync(result.snapshot)
-  presentNow()
+  triggerNativeHaptic('medium')
+  settlement.saveAndVerify()
 }
 
 function toggleRun() {
+  triggerNativeHaptic('selection')
   if (running()) {
     if (frameTimer) {
       clearInterval(frameTimer)
@@ -70,19 +103,18 @@ function toggleRun() {
   running.set(true)
   status.set('Simulation running')
   frameTimer = setInterval(() => {
-    sync(settlement.advance(1))
-    presentNow()
+    settlement.advance(speed())
   }, 100)
 }
 
 function resetSettlement() {
+  triggerNativeHaptic('medium')
   if (frameTimer) {
     clearInterval(frameTimer)
     frameTimer = null
   }
   running.set(false)
-  sync(settlement.reset())
-  presentNow()
+  settlement.reset()
 }
 
 function onSurfaceReady() {
@@ -108,19 +140,19 @@ function onSurfaceError(event: { message?: string } | undefined) {
 }
 
 onDestroy(() => {
+  unsubscribe()
   if (frameTimer) {
     clearInterval(frameTimer)
     frameTimer = null
   }
-  settlement.dispose()
 })
 </script>
 
-<View testID="settlers-native-root" class="flex-1 gap-3 p-4 bg-stone-950">
+<View testID="settlers-native-root" class="flex-1 gap-2.5 p-4 bg-stone-950">
   <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
     <View class="gap-0.5">
       <Text testID="game-title" class="font-bold text-amber-200 text-lg">The Settlers III Remake</Text>
-      <Text testID="game-subtitle" class="text-amber-100/80 text-xs">Roman Settlement · Native Surface</Text>
+      <Text testID="game-subtitle" class="text-amber-100/80 text-xs">{{ presetName() }} · {{ civilization() }} · Native Surface</Text>
     </View>
     <View class="gap-0.5 items-end">
       <Text testID="hud-tick" class="font-semibold text-amber-300 text-sm">Tick: {{ tick() }}</Text>
@@ -149,6 +181,10 @@ onDestroy(() => {
       <Text class="text-stone-400 text-xs">Buildings</Text>
       <Text testID="hud-buildings" class="font-bold text-amber-100 text-base">{{ buildings() }}</Text>
     </View>
+    <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+      <Text class="text-stone-400 text-xs">Land</Text>
+      <Text testID="hud-territory" class="font-bold text-amber-100 text-base">{{ territoryTiles() }}</Text>
+    </View>
   </View>
 
   <View class="overflow-hidden flex-1 bg-stone-900 border border-amber-500/40 rounded-md">
@@ -167,16 +203,26 @@ onDestroy(() => {
     />
   </View>
 
-  <View class="flex-row gap-2">
-    <button type="button" testID="btn-step" class="flex-1 p-2.5 bg-amber-600 rounded-md active:opacity-70" @click="stepSimulation(5)">Step +5</button>
-    <button type="button" testID="btn-sawmill" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md active:opacity-70" @click="placeSawmill()">Build Sawmill</button>
-    <button type="button" testID="btn-verify" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md active:opacity-70" @click="verifyCheckpoint()">Save & Verify</button>
-    <button type="button" testID="btn-toggle" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md active:opacity-70" @click="toggleRun()">{{ running() ? 'Pause' : 'Play' }}</button>
-    <button type="button" testID="btn-reset" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md active:opacity-70" @click="resetSettlement()">Reset</button>
+  <View class="flex-row gap-1.5">
+    <button type="button" testID="btn-woodcutter" class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md" @click="placeBuilding('woodcutter')">Woodcutter</button>
+    <button type="button" testID="btn-sawmill" class="flex-1 p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="placeSawmill()">Sawmill</button>
+    <button type="button" testID="btn-stonecutter" class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md" @click="placeBuilding('stonecutter')">Stonecutter</button>
+    <button type="button" testID="btn-residence" class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md" @click="placeBuilding('small-residence')">Residence</button>
+    <button type="button" testID="btn-tower" class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md" @click="placeBuilding('small-tower')">Tower</button>
+  </View>
+
+  <View class="flex-row gap-1.5">
+    <button type="button" testID="btn-step" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="stepSimulation(5)">Step +5</button>
+    <button type="button" testID="btn-toggle" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="toggleRun()">{{ running() ? 'Pause' : 'Play' }}</button>
+    <button type="button" testID="btn-speed" class="p-2.5 bg-stone-800 border border-amber-500/30 rounded-md" @click="cycleSpeed()">{{ speed() }}x</button>
+    <button type="button" testID="btn-map-players" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="switchTerritory('players')">Borders</button>
+    <button type="button" testID="btn-map-topo" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="switchTerritory('topographic')">Topo</button>
+    <button type="button" testID="btn-verify" class="p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="verifyCheckpoint()">Verify</button>
+    <button type="button" testID="btn-reset" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="resetSettlement()">Reset</button>
   </View>
 
   <View class="flex-row items-center justify-between">
     <Text testID="hud-status" class="text-amber-200 text-xs">{{ status() }}</Text>
-    <Text testID="hud-surface" class="text-stone-400 text-xs">Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
+    <Text testID="hud-surface" class="text-stone-400 text-xs">Layer: {{ territoryMode() }} · Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
   </View>
 </View>

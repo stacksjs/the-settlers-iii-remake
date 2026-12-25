@@ -1,0 +1,85 @@
+<script client>
+import type { NativeSettlementSnapshot } from '../game/native-surface'
+import { getSharedNativeSettlement, NATIVE_PRESETS, triggerNativeHaptic } from '../game/native-surface'
+
+const settlement = getSharedNativeSettlement()
+const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+
+const unsubscribe = settlement.subscribe((next) => {
+  snap.set(next)
+})
+
+function launchPreset(presetId: string) {
+  triggerNativeHaptic('medium')
+  settlement.loadPreset(presetId)
+}
+
+onDestroy(() => {
+  unsubscribe()
+})
+</script>
+
+<ScrollView testID="campaigns-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
+      <View class="gap-0.5">
+        <Text testID="campaigns-title" class="font-bold text-amber-200 text-lg">Civilizations &amp; Scenarios</Text>
+        <Text class="text-amber-100/80 text-xs">Offline Native Skirmish Presets · Gold Engine</Text>
+      </View>
+      <Text testID="campaigns-active" class="font-semibold text-amber-300 text-xs">Active: {{ snap().presetName }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Current Settlement</Text>
+      <Text testID="campaigns-summary" class="text-stone-300 text-xs">{{ snap().civilization }} · {{ snap().mapWidth }}x{{ snap().mapHeight }} · Seed {{ snap().seed }} · Hash {{ snap().checksum }}</Text>
+      <Text testID="campaigns-status" class="text-amber-200 text-xs">{{ snap().lastAction }}</Text>
+    </View>
+
+    <View class="gap-2.5">
+      <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+        <View class="flex-row items-center justify-between">
+          <Text class="font-bold text-amber-100 text-sm">{{ NATIVE_PRESETS[0].name }}</Text>
+          <Text class="text-amber-300 text-xs">{{ NATIVE_PRESETS[0].civilizationLabel }} · {{ NATIVE_PRESETS[0].width }}x{{ NATIVE_PRESETS[0].height }}</Text>
+        </View>
+        <Text class="text-stone-400 text-xs">{{ NATIVE_PRESETS[0].summary }}</Text>
+        <button type="button" testID="btn-preset-roman" class="p-2 bg-amber-600 rounded-md" @click="launchPreset('roman-heartland')">Launch Roman Heartland</button>
+      </View>
+
+      <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+        <View class="flex-row items-center justify-between">
+          <Text class="font-bold text-amber-100 text-sm">{{ NATIVE_PRESETS[1].name }}</Text>
+          <Text class="text-amber-300 text-xs">{{ NATIVE_PRESETS[1].civilizationLabel }} · {{ NATIVE_PRESETS[1].width }}x{{ NATIVE_PRESETS[1].height }}</Text>
+        </View>
+        <Text class="text-stone-400 text-xs">{{ NATIVE_PRESETS[1].summary }}</Text>
+        <button type="button" testID="btn-preset-egyptian" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="launchPreset('nile-delta')">Launch Nile Delta</button>
+      </View>
+
+      <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+        <View class="flex-row items-center justify-between">
+          <Text class="font-bold text-amber-100 text-sm">{{ NATIVE_PRESETS[2].name }}</Text>
+          <Text class="text-amber-300 text-xs">{{ NATIVE_PRESETS[2].civilizationLabel }} · {{ NATIVE_PRESETS[2].width }}x{{ NATIVE_PRESETS[2].height }}</Text>
+        </View>
+        <Text class="text-stone-400 text-xs">{{ NATIVE_PRESETS[2].summary }}</Text>
+        <button type="button" testID="btn-preset-asian" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="launchPreset('bamboo-valley')">Launch Bamboo Valley</button>
+      </View>
+
+      <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+        <View class="flex-row items-center justify-between">
+          <Text class="font-bold text-amber-100 text-sm">{{ NATIVE_PRESETS[3].name }}</Text>
+          <Text class="text-amber-300 text-xs">{{ NATIVE_PRESETS[3].civilizationLabel }} · {{ NATIVE_PRESETS[3].width }}x{{ NATIVE_PRESETS[3].height }}</Text>
+        </View>
+        <Text class="text-stone-400 text-xs">{{ NATIVE_PRESETS[3].summary }}</Text>
+        <button type="button" testID="btn-preset-amazon" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="launchPreset('amazon-sanctuary')">Launch Amazon Sanctuary</button>
+      </View>
+
+      <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+        <View class="flex-row items-center justify-between">
+          <Text class="font-bold text-amber-100 text-sm">{{ NATIVE_PRESETS[4].name }}</Text>
+          <Text class="text-amber-300 text-xs">{{ NATIVE_PRESETS[4].civilizationLabel }} · {{ NATIVE_PRESETS[4].width }}x{{ NATIVE_PRESETS[4].height }}</Text>
+        </View>
+        <Text class="text-stone-400 text-xs">{{ NATIVE_PRESETS[4].summary }}</Text>
+        <button type="button" testID="btn-preset-meadow" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="launchPreset('high-meadow')">Launch High Meadow Frontier</button>
+      </View>
+    </View>
+  </View>
+</ScrollView>

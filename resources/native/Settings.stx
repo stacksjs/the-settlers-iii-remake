@@ -1,0 +1,115 @@
+<script client>
+import type { NativeCivilization, NativeSettlementSnapshot, NativeSimulationSpeed } from '../game/native-surface'
+import type { SettlerMode, TerritoryMode } from '../game/minimap'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+
+const settlement = getSharedNativeSettlement()
+const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+
+const unsubscribe = settlement.subscribe((next) => {
+  snap.set(next)
+})
+
+function selectCiv(civ: NativeCivilization) {
+  triggerNativeHaptic('selection')
+  settlement.setCivilization(civ)
+}
+
+function selectTerritory(mode: TerritoryMode) {
+  triggerNativeHaptic('selection')
+  settlement.setTerritoryMode(mode)
+}
+
+function selectSettlerLayer(mode: SettlerMode) {
+  triggerNativeHaptic('selection')
+  settlement.setSettlerMode(mode)
+}
+
+function toggleBuildingsLayer() {
+  triggerNativeHaptic('selection')
+  settlement.setShowBuildings(!snap().showBuildings)
+}
+
+function selectSpeed(nextSpeed: NativeSimulationSpeed) {
+  triggerNativeHaptic('selection')
+  settlement.setSpeed(nextSpeed)
+}
+
+function bumpSeed(delta: number) {
+  triggerNativeHaptic('light')
+  settlement.setSeed(snap().seed + delta)
+}
+
+function verifyNow() {
+  triggerNativeHaptic('medium')
+  settlement.saveAndVerify()
+}
+
+function resetNow() {
+  triggerNativeHaptic('medium')
+  settlement.reset()
+}
+
+onDestroy(() => {
+  unsubscribe()
+})
+</script>
+
+<ScrollView testID="settings-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
+      <View class="gap-0.5">
+        <Text testID="settings-title" class="font-bold text-amber-200 text-lg">Native Engine Settings</Text>
+        <Text class="text-amber-100/80 text-xs">Stacks + STX + Craft · Offline Standalone</Text>
+      </View>
+      <Text testID="settings-version" class="font-semibold text-amber-300 text-xs">v0.1.0</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Civilization Ruleset</Text>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-civ-roman" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectCiv('roman')">Roman</button>
+        <button type="button" testID="btn-civ-egyptian" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectCiv('egyptian')">Egyptian</button>
+        <button type="button" testID="btn-civ-asian" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectCiv('asian')">Asian</button>
+        <button type="button" testID="btn-civ-amazon" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectCiv('amazon')">Amazon</button>
+      </View>
+      <Text testID="settings-rules" class="text-stone-400 text-xs">Active: {{ snap().civilization }} · {{ snap().rulesId }} v{{ snap().rulesVersion }} ({{ snap().rulesDigest }})</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">RenderSurface Map Layers</Text>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-layer-players" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectTerritory('players')">Borders</button>
+        <button type="button" testID="btn-layer-topo" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectTerritory('topographic')">Topographic</button>
+        <button type="button" testID="btn-layer-simple" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectTerritory('simple')">Simple</button>
+      </View>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-settlers-all" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="selectSettlerLayer('all')">All Settlers</button>
+        <button type="button" testID="btn-settlers-military" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="selectSettlerLayer('military')">Military</button>
+        <button type="button" testID="btn-buildings-toggle" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="toggleBuildingsLayer()">Buildings: {{ snap().showBuildings ? 'On' : 'Off' }}</button>
+      </View>
+      <Text testID="settings-layer-status" class="text-stone-400 text-xs">Territory: {{ snap().territoryMode }} · Settlers: {{ snap().settlerMode }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Simulation Speed &amp; Seed</Text>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-speed-1" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectSpeed(1)">1x</button>
+        <button type="button" testID="btn-speed-2" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectSpeed(2)">2x</button>
+        <button type="button" testID="btn-speed-5" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="selectSpeed(5)">5x</button>
+        <button type="button" testID="btn-seed-next" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="bumpSeed(1)">Seed +1</button>
+      </View>
+      <Text testID="settings-seed" class="text-stone-400 text-xs">Speed: {{ snap().speed }}x · Seed: {{ snap().seed }} · Map: {{ snap().mapWidth }}x{{ snap().mapHeight }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Diagnostics &amp; Recovery</Text>
+      <Text class="text-stone-400 text-xs">Renderer: Native Craft (WebView: false) · Bundle: org.stacksjs.the-settlers-iii-remake</Text>
+      <View class="flex-row gap-2 pt-1">
+        <button type="button" testID="btn-settings-verify" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="verifyNow()">Verify Save &amp; Replay</button>
+        <button type="button" testID="btn-settings-reset" class="flex-1 p-2.5 bg-stone-800 border border-stone-700 rounded-md" @click="resetNow()">Reset Settlement</button>
+      </View>
+      <Text testID="settings-status" class="text-amber-200 text-xs">{{ snap().lastAction }}</Text>
+    </View>
+  </View>
+</ScrollView>
