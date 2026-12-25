@@ -1,0 +1,182 @@
+<script client>
+import { createNativeSettlement } from '../game/native-surface'
+
+const settlement = createNativeSettlement({ seed: 5, width: 48, height: 48 })
+const initial = settlement.snapshot()
+
+const tick = state(initial.tick)
+const checksum = state(initial.checksum)
+const logs = state(initial.logs)
+const planks = state(initial.planks)
+const stone = state(initial.stone)
+const settlers = state(initial.settlers)
+const buildings = state(initial.buildings)
+const status = state(initial.lastAction)
+const verified = state(initial.verified)
+const surfaceState = state('waiting')
+const presentedFrames = state(0)
+const running = state(false)
+
+let surfaceReady = false
+let frameTimer: ReturnType<typeof setInterval> | null = null
+
+function sync(snap = settlement.snapshot()) {
+  tick.set(snap.tick)
+  checksum.set(snap.checksum)
+  logs.set(snap.logs)
+  planks.set(snap.planks)
+  stone.set(snap.stone)
+  settlers.set(snap.settlers)
+  buildings.set(snap.buildings)
+  status.set(snap.lastAction)
+  verified.set(snap.verified)
+}
+
+function presentNow() {
+  const host = (globalThis as { craft?: { renderSurface?: { present?: (name: string, pixels: Uint32Array, w: number, h: number) => boolean } } }).craft?.renderSurface
+  if (!surfaceReady || !host || typeof host.present !== 'function') return false
+  const frame = settlement.paintFrame()
+  const ok = host.present('settlement', frame.pixels, frame.width, frame.height)
+  if (ok) presentedFrames.set(presentedFrames() + 1)
+  return ok
+}
+
+function stepSimulation(ticks = 5) {
+  sync(settlement.advance(ticks))
+  presentNow()
+}
+
+function placeSawmill() {
+  sync(settlement.buildSawmill())
+  presentNow()
+}
+
+function verifyCheckpoint() {
+  const result = settlement.saveAndVerify()
+  sync(result.snapshot)
+  presentNow()
+}
+
+function toggleRun() {
+  if (running()) {
+    if (frameTimer) {
+      clearInterval(frameTimer)
+      frameTimer = null
+    }
+    running.set(false)
+    status.set('Simulation paused')
+    return
+  }
+  running.set(true)
+  status.set('Simulation running')
+  frameTimer = setInterval(() => {
+    sync(settlement.advance(1))
+    presentNow()
+  }, 100)
+}
+
+function resetSettlement() {
+  if (frameTimer) {
+    clearInterval(frameTimer)
+    frameTimer = null
+  }
+  running.set(false)
+  sync(settlement.reset())
+  presentNow()
+}
+
+function onSurfaceReady() {
+  surfaceReady = true
+  surfaceState.set('ready')
+  presentNow()
+}
+
+function onSurfaceLost() {
+  surfaceReady = false
+  surfaceState.set('lost')
+}
+
+function onSurfaceRestored() {
+  surfaceReady = true
+  surfaceState.set('ready')
+  presentNow()
+}
+
+function onSurfaceError(event: { message?: string } | undefined) {
+  surfaceReady = false
+  surfaceState.set(event?.message ?? 'surface error')
+}
+
+onDestroy(() => {
+  if (frameTimer) {
+    clearInterval(frameTimer)
+    frameTimer = null
+  }
+  settlement.dispose()
+})
+</script>
+
+<View testID="settlers-native-root" class="flex-1 bg-stone-950 p-4 gap-3">
+  <View class="flex-row items-center justify-between border-b border-amber-500/40 pb-2">
+    <View class="gap-0.5">
+      <Text testID="game-title" class="text-lg font-bold text-amber-200">The Settlers III Remake</Text>
+      <Text testID="game-subtitle" class="text-xs text-amber-100/80">Roman Settlement · Native Surface</Text>
+    </View>
+    <View class="items-end gap-0.5">
+      <Text testID="hud-tick" class="text-sm font-semibold text-amber-300">Tick: {{ tick() }}</Text>
+      <Text testID="hud-checksum" class="text-xs text-stone-300">Hash: {{ checksum() }}</Text>
+    </View>
+  </View>
+
+  <View class="flex-row gap-2">
+    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
+      <Text class="text-xs text-stone-400">Logs</Text>
+      <Text testID="hud-logs" class="text-base font-bold text-amber-100">{{ logs() }}</Text>
+    </View>
+    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
+      <Text class="text-xs text-stone-400">Planks</Text>
+      <Text testID="hud-planks" class="text-base font-bold text-amber-100">{{ planks() }}</Text>
+    </View>
+    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
+      <Text class="text-xs text-stone-400">Stone</Text>
+      <Text testID="hud-stone" class="text-base font-bold text-amber-100">{{ stone() }}</Text>
+    </View>
+    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
+      <Text class="text-xs text-stone-400">Settlers</Text>
+      <Text testID="hud-settlers" class="text-base font-bold text-amber-100">{{ settlers() }}</Text>
+    </View>
+    <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/30 p-2">
+      <Text class="text-xs text-stone-400">Buildings</Text>
+      <Text testID="hud-buildings" class="text-base font-bold text-amber-100">{{ buildings() }}</Text>
+    </View>
+  </View>
+
+  <View class="flex-1 rounded-md bg-stone-900 border border-amber-500/40 overflow-hidden">
+    <canvas
+      data-native="RenderSurface"
+      testID="settlement-surface"
+      surface="settlement"
+      filter="nearest"
+      opaque="true"
+      class="flex-1"
+      @ready="onSurfaceReady()"
+      @resize="presentNow()"
+      @lost="onSurfaceLost()"
+      @restored="onSurfaceRestored()"
+      @error="onSurfaceError($event)"
+    />
+  </View>
+
+  <View class="flex-row gap-2">
+    <button type="button" testID="btn-step" class="flex-1 rounded-md bg-amber-600 p-2.5 active:opacity-70" @click="stepSimulation(5)">Step +5</button>
+    <button type="button" testID="btn-sawmill" class="flex-1 rounded-md bg-stone-800 border border-amber-500/40 p-2.5 active:opacity-70" @click="placeSawmill()">Build Sawmill</button>
+    <button type="button" testID="btn-verify" class="flex-1 rounded-md bg-stone-800 border border-amber-500/40 p-2.5 active:opacity-70" @click="verifyCheckpoint()">Save & Verify</button>
+    <button type="button" testID="btn-toggle" class="flex-1 rounded-md bg-stone-800 border border-amber-500/40 p-2.5 active:opacity-70" @click="toggleRun()">{{ running() ? 'Pause' : 'Play' }}</button>
+    <button type="button" testID="btn-reset" class="rounded-md bg-stone-900 border border-stone-700 p-2.5 active:opacity-70" @click="resetSettlement()">Reset</button>
+  </View>
+
+  <View class="flex-row items-center justify-between">
+    <Text testID="hud-status" class="text-xs text-amber-200">{{ status() }}</Text>
+    <Text testID="hud-surface" class="text-xs text-stone-400">Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
+  </View>
+</View>
