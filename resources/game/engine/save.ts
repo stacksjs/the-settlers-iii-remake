@@ -57,38 +57,84 @@ export class SaveError extends Error {
   constructor(readonly code: 'not-a-save' | 'prototype-save' | 'newer-version' | 'incompatible-rules' | 'damaged' | 'too-large', message: string) { super(message) }
 }
 
+const LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const ENCODE = new Uint8Array(64)
+const DECODE = new Int8Array(128).fill(-1)
+for (let i = 0; i < 64; i++) { const c = ALPHABET.charCodeAt(i); ENCODE[i] = c; DECODE[c] = i }
+
 // Little-endian layer encoding keeps saves identical across hosts.
 function encodeLayer(array: Uint8Array | Uint16Array | Uint32Array, width: 1 | 2 | 4): string {
+  if (width === 1) return toBase64(array as Uint8Array)
+  if (LITTLE_ENDIAN) return toBase64(new Uint8Array(array.buffer, array.byteOffset, array.byteLength))
   const bytes = new Uint8Array(array.length * width), view = new DataView(bytes.buffer)
-  for (let i = 0; i < array.length; i++) { if (width === 1) bytes[i] = array[i]!; else if (width === 2) view.setUint16(i * 2, array[i]!, true); else view.setUint32(i * 4, array[i]!, true) }
+  for (let i = 0; i < array.length; i++) { if (width === 2) view.setUint16(i * 2, array[i]!, true); else view.setUint32(i * 4, array[i]!, true) }
   return toBase64(bytes)
 }
 function decodeLayer(text: unknown, length: number, width: 1 | 2 | 4, label: string): Uint8Array | Uint16Array | Uint32Array {
   if (typeof text !== 'string' || text.length > Math.ceil(length * width / 3) * 4 + 4) throw damaged(`${label} layer is malformed`)
   const bytes = fromBase64(text, label)
   if (bytes.length !== length * width) throw damaged(`${label} layer has the wrong size`)
+  if (width === 1) return bytes
+  if (LITTLE_ENDIAN && bytes.byteOffset === 0) {
+    return width === 2 ? new Uint16Array(bytes.buffer, 0, length) : new Uint32Array(bytes.buffer, 0, length)
+  }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-  const out = width === 1 ? new Uint8Array(length) : width === 2 ? new Uint16Array(length) : new Uint32Array(length)
-  for (let i = 0; i < length; i++) out[i] = width === 1 ? bytes[i]! : width === 2 ? view.getUint16(i * 2, true) : view.getUint32(i * 4, true)
+  const out = width === 2 ? new Uint16Array(length) : new Uint32Array(length)
+  for (let i = 0; i < length; i++) out[i] = width === 2 ? view.getUint16(i * 2, true) : view.getUint32(i * 4, true)
   return out
 }
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
 function toBase64(bytes: Uint8Array): string {
-  let out = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const n = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
-    out += ALPHABET[(n >> 18) & 63]! + ALPHABET[(n >> 12) & 63]! + (i + 1 < bytes.length ? ALPHABET[(n >> 6) & 63]! : '=') + (i + 2 < bytes.length ? ALPHABET[n & 63]! : '=')
+  const len = bytes.length
+  if (len === 0) return ''
+  // Process in 8192-char chunks to stay well under call-stack limits while avoiding quadratic string concatenation.
+  const chunks: string[] = []
+  const buf = new Array<number>(8192)
+  let b = 0
+  for (let i = 0; i < len; i += 3) {
+    const b0 = bytes[i]!, has1 = i + 1 < len, has2 = i + 2 < len
+    const n = (b0 << 16) | ((has1 ? bytes[i + 1]! : 0) << 8) | (has2 ? bytes[i + 2]! : 0)
+    buf[b++] = ENCODE[(n >> 18) & 63]!
+    buf[b++] = ENCODE[(n >> 12) & 63]!
+    buf[b++] = has1 ? ENCODE[(n >> 6) & 63]! : 61
+    buf[b++] = has2 ? ENCODE[n & 63]! : 61
+    if (b === 8192) { chunks.push(String.fromCharCode(...buf)); b = 0 }
   }
-  return out
+  if (b > 0) chunks.push(String.fromCharCode(...buf.slice(0, b)))
+  return chunks.length === 1 ? chunks[0]! : chunks.join('')
 }
 function fromBase64(text: string, label: string): Uint8Array {
-  if (text.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(text)) throw damaged(`${label} is not base64`)
-  const padding = text.endsWith('==') ? 2 : text.endsWith('=') ? 1 : 0, out = new Uint8Array(text.length / 4 * 3 - padding)
-  for (let i = 0, o = 0; i < text.length; i += 4) {
-    const n = (ALPHABET.indexOf(text[i]!) << 18) | (ALPHABET.indexOf(text[i + 1]!) << 12) | ((ALPHABET.indexOf(text[i + 2]!) & 63) << 6) | (ALPHABET.indexOf(text[i + 3]!) & 63)
+  const len = text.length
+  if (len % 4 !== 0) throw damaged(`${label} is not base64`)
+  if (len === 0) return new Uint8Array(0)
+  let padding = 0
+  if (text.charCodeAt(len - 1) === 61) {
+    padding = 1
+    if (text.charCodeAt(len - 2) === 61) padding = 2
+  }
+  const outLen = (len >>> 2) * 3 - padding
+  const out = new Uint8Array(outLen)
+  const limit = padding ? len - 4 : len
+  let o = 0
+  for (let i = 0; i < limit; i += 4) {
+    const c0 = text.charCodeAt(i), c1 = text.charCodeAt(i + 1), c2 = text.charCodeAt(i + 2), c3 = text.charCodeAt(i + 3)
+    const v0 = c0 < 128 ? DECODE[c0]! : -1, v1 = c1 < 128 ? DECODE[c1]! : -1
+    const v2 = c2 < 128 ? DECODE[c2]! : -1, v3 = c3 < 128 ? DECODE[c3]! : -1
+    if ((v0 | v1 | v2 | v3) < 0) throw damaged(`${label} is not base64`)
+    const n = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
     out[o++] = (n >> 16) & 255
-    if (o < out.length) out[o++] = (n >> 8) & 255
-    if (o < out.length) out[o++] = n & 255
+    out[o++] = (n >> 8) & 255
+    out[o++] = n & 255
+  }
+  if (padding) {
+    const i = limit
+    const c0 = text.charCodeAt(i), c1 = text.charCodeAt(i + 1), c2 = text.charCodeAt(i + 2)
+    const v0 = c0 < 128 ? DECODE[c0]! : -1, v1 = c1 < 128 ? DECODE[c1]! : -1
+    const v2 = padding === 2 ? 0 : (c2 < 128 ? DECODE[c2]! : -1)
+    if ((v0 | v1 | v2) < 0) throw damaged(`${label} is not base64`)
+    const n = (v0 << 18) | (v1 << 12) | (v2 << 6)
+    out[o++] = (n >> 16) & 255
+    if (padding === 1) out[o++] = (n >> 8) & 255
   }
   return out
 }
@@ -146,15 +192,41 @@ function encodeEntities(state: State) {
 
 export function encodeState(state: State): EncodedState {
   const map = state.map
-  return structuredClone({
-    ...encodeEntities(state),
-    map: { width: map.width, height: map.height, layers: { ...Object.fromEntries((Object.keys(LAYERS) as LayerName[]).map(name => [name, encodeLayer(map[name], LAYERS[name])])) as Record<LayerName, string>, ...(map.scenery ? { scenery: encodeLayer(map.scenery, 1) } : {}) } },
-    players: state.players.map(p => ({ ...playerEntities(p), explored: encodeLayer(p.explored, 1), visible: encodeLayer(p.visible, 1), ...(p.memory ? { memory: { buildings: p.memory.buildings, stacks: p.memory.stacks, signs: p.memory.signs, ...Object.fromEntries(Object.entries(MEMORY_LAYERS).map(([name, width]) => [name, encodeLayer(p.memory![name as keyof typeof MEMORY_LAYERS], width)])) } } : {}) })) as EncodedState['players'],
-  })
+  const cloned = structuredClone(encodeEntities(state))
+  const layers = {
+    terrain: encodeLayer(map.terrain, 1),
+    elevation: encodeLayer(map.elevation, 1),
+    resource: encodeLayer(map.resource, 1),
+    resourceAmount: encodeLayer(map.resourceAmount, 2),
+    object: encodeLayer(map.object, 1),
+    objectAmount: encodeLayer(map.objectAmount, 2),
+    objectSince: encodeLayer(map.objectSince, 4),
+    owner: encodeLayer(map.owner, 1),
+    ...(map.scenery ? { scenery: encodeLayer(map.scenery, 1) } : {}),
+  }
+  const players = cloned.players.map((p, i) => {
+    const live = state.players[i]!
+    return {
+      ...p,
+      explored: encodeLayer(live.explored, 1),
+      visible: encodeLayer(live.visible, 1),
+      ...(live.memory && p.memory ? {
+        memory: {
+          ...p.memory,
+          terrain: encodeLayer(live.memory.terrain, 1),
+          elevation: encodeLayer(live.memory.elevation, 1),
+          object: encodeLayer(live.memory.object, 1),
+          amount: encodeLayer(live.memory.amount, 2),
+          age: encodeLayer(live.memory.age, 4),
+        },
+      } : {}),
+    }
+  }) as EncodedState['players']
+  return { ...cloned, map: { width: map.width, height: map.height, layers }, players }
 }
 
 export function save(session: Session): SaveEnvelope {
-  return { format: SAVE_FORMAT, version: SAVE_VERSION, rules: { ...session.identity.rules }, content: { ...session.identity.content }, tick: session.state.tick, checksum: checksum(session.state), state: encodeState(session.state) }
+  return { format: SAVE_FORMAT, version: SAVE_VERSION, rules: { ...session.identity.rules }, content: { ...session.identity.content }, tick: session.state.tick, checksum: session.checksum(), state: encodeState(session.state) }
 }
 
 const damaged = (detail: string): SaveError => new SaveError('damaged', `Saved game is damaged: ${detail}.`)

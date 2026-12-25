@@ -1,5 +1,4 @@
 import type { Player, State } from './state'
-import { canonical } from './hash'
 import { playerEntities } from './perception'
 
 // The state checksum (save format 3 onward). Map and fog layers are hashed in
@@ -28,19 +27,58 @@ const PRIME = 0x01000193, OFFSET = 0x811C9DC5
 const PRIME_SQUARED = Math.imul(PRIME, PRIME) >>> 0
 
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
-  const map = state.map, cx = (chunk % columns) * CHUNK, cy = Math.floor(chunk / columns) * CHUNK
+  const map = state.map, width = map.width, height = map.height
+  const cx = (chunk % columns) * CHUNK, cy = Math.floor(chunk / columns) * CHUNK
+  const xEnd = cx + CHUNK < width ? cx + CHUNK : width
+  const yEnd = cy + CHUNK < height ? cy + CHUNK : height
+  const { terrain, elevation, resource, resourceAmount, object, objectAmount, objectSince, owner } = map
+  const pCount = players.length
   let h = OFFSET
-  const byte = (b: number): void => { h ^= b & 255; h = Math.imul(h, PRIME) >>> 0 }
-  for (let y = cy; y < Math.min(cy + CHUNK, map.height); y++) {
-    for (let x = cx; x < Math.min(cx + CHUNK, map.width); x++) {
-      const t = y * map.width + x
-      for (const name of LAYERS) { const v = map[name][t]!; byte(v); if (v > 255) { byte(v >> 8); byte(v >> 16); byte(v >> 24) } }
-      for (const p of players) {
-        byte(p.explored[t]! | (p.visible[t]! << 1))
-        if (p.memory) {
-          byte(p.memory.terrain[t]!); byte(p.memory.elevation[t]!); byte(p.memory.object[t]!)
-          const amount = p.memory.amount[t]!, age = p.memory.age[t]!
-          byte(amount); byte(amount >>> 8); byte(age); byte(age >>> 8); byte(age >>> 16); byte(age >>> 24)
+  for (let y = cy; y < yEnd; y++) {
+    const row = y * width
+    for (let x = cx; x < xEnd; x++) {
+      const t = row + x
+      h = Math.imul(h ^ (terrain[t]! & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (elevation[t]! & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (resource[t]! & 255), PRIME) >>> 0
+      const ra = resourceAmount[t]!
+      h = Math.imul(h ^ (ra & 255), PRIME) >>> 0
+      if (ra > 255) {
+        h = Math.imul(h ^ ((ra >> 8) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((ra >> 16) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((ra >> 24) & 255), PRIME) >>> 0
+      }
+      h = Math.imul(h ^ (object[t]! & 255), PRIME) >>> 0
+      const oa = objectAmount[t]!
+      h = Math.imul(h ^ (oa & 255), PRIME) >>> 0
+      if (oa > 255) {
+        h = Math.imul(h ^ ((oa >> 8) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((oa >> 16) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((oa >> 24) & 255), PRIME) >>> 0
+      }
+      const os = objectSince[t]!
+      h = Math.imul(h ^ (os & 255), PRIME) >>> 0
+      if (os > 255) {
+        h = Math.imul(h ^ ((os >> 8) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((os >> 16) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((os >> 24) & 255), PRIME) >>> 0
+      }
+      h = Math.imul(h ^ (owner[t]! & 255), PRIME) >>> 0
+      for (let pi = 0; pi < pCount; pi++) {
+        const p = players[pi]!
+        h = Math.imul(h ^ ((p.explored[t]! | (p.visible[t]! << 1)) & 255), PRIME) >>> 0
+        const mem = p.memory
+        if (mem) {
+          h = Math.imul(h ^ (mem.terrain[t]! & 255), PRIME) >>> 0
+          h = Math.imul(h ^ (mem.elevation[t]! & 255), PRIME) >>> 0
+          h = Math.imul(h ^ (mem.object[t]! & 255), PRIME) >>> 0
+          const amount = mem.amount[t]!, age = mem.age[t]!
+          h = Math.imul(h ^ (amount & 255), PRIME) >>> 0
+          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME) >>> 0
+          h = Math.imul(h ^ (age & 255), PRIME) >>> 0
+          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME) >>> 0
+          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME) >>> 0
+          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME) >>> 0
         }
       }
     }
@@ -48,23 +86,91 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
   return h
 }
 
+// Stream FNV-1a over UTF-16 code units of canonical(value) without building a
+// large intermediate JSON string. Matches canonical() + UTF-16 FNV-1a bit-for-bit.
 function combine(state: State, hashes: Uint32Array): string {
   let h = OFFSET
-  const byte = (b: number): void => { h ^= b & 255; h = Math.imul(h, PRIME) >>> 0 }
-  const word = (n: number): void => { byte(n); byte(n >>> 8); byte(n >>> 16); byte(n >>> 24) }
-  word(state.map.width); word(state.map.height); word(hashes.length)
-  for (let i = 0; i < hashes.length; i++) word(hashes[i]!)
-  const text = canonical(entities(state))
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i)
-    // The high byte is zero for Latin-1 characters. Its XOR is an identity,
-    // so both multiplications combine modulo 2^32 without dropping a byte.
-    if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
-    else {
-      h = Math.imul(h ^ (c & 255), PRIME) >>> 0
-      h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
+  const word = (n: number): void => {
+    h = Math.imul(h ^ (n & 255), PRIME) >>> 0
+    h = Math.imul(h ^ ((n >>> 8) & 255), PRIME) >>> 0
+    h = Math.imul(h ^ ((n >>> 16) & 255), PRIME) >>> 0
+    h = Math.imul(h ^ ((n >>> 24) & 255), PRIME) >>> 0
+  }
+  // ASCII code unit (high UTF-16 byte is 0, so two PRIME multiplications combine).
+  const ascii = (code: number): void => { h = Math.imul(h ^ code, PRIME_SQUARED) >>> 0 }
+  const text = (s: string): void => {
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
+      else {
+        h = Math.imul(h ^ (c & 255), PRIME) >>> 0
+        h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
+      }
     }
   }
+  const quoted = (s: string): void => {
+    let plain = true
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) { plain = false; break }
+    }
+    if (plain) {
+      ascii(0x22)
+      text(s)
+      ascii(0x22)
+    }
+    else text(JSON.stringify(s))
+  }
+  const visit = (value: unknown): void => {
+    if (value === null) { text('null'); return }
+    const kind = typeof value
+    if (kind === 'number') {
+      if (!Number.isFinite(value as number)) throw new TypeError('Canonical values must be finite')
+      text(String(value))
+      return
+    }
+    if (kind === 'string') { quoted(value as string); return }
+    if (kind === 'boolean') { text(value ? 'true' : 'false'); return }
+    if (kind !== 'object') { text('null'); return }
+    if (ArrayBuffer.isView(value)) {
+      const view = value as unknown as ArrayLike<number>
+      ascii(0x5B)
+      for (let i = 0; i < view.length; i++) {
+        if (i > 0) ascii(0x2C)
+        text(String(view[i]!))
+      }
+      ascii(0x5D)
+      return
+    }
+    if (Array.isArray(value)) {
+      ascii(0x5B)
+      for (let i = 0; i < value.length; i++) {
+        if (i > 0) ascii(0x2C)
+        visit(value[i])
+      }
+      ascii(0x5D)
+      return
+    }
+    const obj = value as Record<string, unknown>
+    const keys = Object.keys(obj)
+    if (keys.length > 1) keys.sort()
+    ascii(0x7B)
+    let first = true
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[i]!, member = obj[key]
+      if (member === undefined) continue
+      if (!first) ascii(0x2C)
+      first = false
+      quoted(key)
+      ascii(0x3A)
+      visit(member)
+    }
+    ascii(0x7D)
+  }
+
+  word(state.map.width); word(state.map.height); word(hashes.length)
+  for (let i = 0; i < hashes.length; i++) word(hashes[i]!)
+  visit(entities(state))
   return h.toString(16).padStart(8, '0')
 }
 
