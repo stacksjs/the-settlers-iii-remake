@@ -655,7 +655,7 @@ export function openSession(
     if (state.results.length > 128) state.results.splice(0, state.results.length - 128)
     grow(context)
     if (state.tick % rules.logistics.assignmentInterval === 0) { staff(context); assignDeliveries(context) }
-    for (const s of [...state.settlers.values()]) tickSettler(context, s)
+    for (const s of state.settlers.values()) tickSettler(context, s)
     sneak(context)
     landSiegeShots(context)
     wage(context)

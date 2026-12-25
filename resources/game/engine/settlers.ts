@@ -1,7 +1,8 @@
 import type { Context } from './context'
+import type { Direction } from './geometry'
 import type { Op, Program, Settler } from './state'
 import { ledger, nextId, occupy, passable, pointAt, tileOf, vacate } from './context'
-import { directionBetween, distance, neighbours, pointOf } from './geometry'
+import { distance, pointOf } from './geometry'
 import { enterable, movementRoute, reachableTiles, stepCost } from './routing'
 
 export type Effect = (ctx: Context, s: Settler, args: Record<string, number | string>) => boolean
@@ -10,6 +11,22 @@ export type Finish = (ctx: Context, s: Settler, program: Program, ok: boolean, r
 export const effects = new Map<string, Effect>()
 export const finishers = new Map<string, Finish>()
 
+const DIR_DX = [0, 1, 1, 0, -1, -1] as const
+const DIR_DY = [-1, 0, 1, 1, 0, -1] as const
+
+function dirBetweenTiles(from: number, to: number, width: number, fallback: Direction): Direction {
+  const fx = from % width, fy = (from - fx) / width
+  const tx = to % width, ty = (to - tx) / width
+  const dx = tx - fx, dy = ty - fy
+  if (dx === 0 && dy === -1) return 0
+  if (dx === 1 && dy === 0) return 1
+  if (dx === 1 && dy === 1) return 2
+  if (dx === 0 && dy === 1) return 3
+  if (dx === -1 && dy === 0) return 4
+  if (dx === -1 && dy === -1) return 5
+  return fallback
+}
+
 // Occupancy model (engineering decision, S3-027): settlers pass each other while
 // walking, as crowds do on the original screen, but every resting settler holds
 // a distinct tile. A settler that stops on a held tile steps to the nearest free
@@ -17,11 +34,19 @@ export const finishers = new Map<string, Finish>()
 
 /** Nearest free passable tile around a point, searched breadth-first for a stable result. */
 export function freeTileNear(ctx: Context, tile: number, owner = 0, limit = 400, allowed?: ReadonlySet<number>): number | null {
+  const map = ctx.state.map, { width, height, owner: ownerLayer } = map
+  const settlerAt = ctx.index.settlerAt
   const seen = new Set([tile]), queue = [tile]
   for (let i = 0; i < queue.length && i < limit; i++) {
     const at = queue[i]!
-    if ((!allowed || allowed.has(at)) && passable(ctx, at) && ctx.index.settlerAt[at] === 0 && (!owner || ctx.state.map.owner[at] === owner || ctx.state.map.owner[at] === 0)) return at
-    for (const next of neighbours(ctx.state.map, at)) if (!seen.has(next)) { seen.add(next); queue.push(next) }
+    if ((!allowed || allowed.has(at)) && settlerAt[at] === 0 && (!owner || ownerLayer[at] === owner || ownerLayer[at] === 0) && passable(ctx, at)) return at
+    const x = at % width, y = (at - x) / width
+    for (let d = 0; d < 6; d++) {
+      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+      const next = ny * width + nx
+      if (!seen.has(next)) { seen.add(next); queue.push(next) }
+    }
   }
   return null
 }
@@ -84,21 +109,32 @@ function plan(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boolean 
 }
 
 function arrived(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boolean {
-  const here = tileOf(ctx, s)
+  const width = ctx.state.map.width
+  const here = s.y * width + s.x
   if (here === op.tile) return true
   const range = castingRange(ctx, s)
   if (range && distance(s, pointOf(ctx.state.map, op.tile)) <= range) return true
-  return !!op.adjacent && neighbours(ctx.state.map, op.tile).includes(here)
+  if (!op.adjacent) return false
+  const ox = op.tile % width, oy = (op.tile - ox) / width
+  const dx = ox - s.x, dy = oy - s.y
+  return ((dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)) === 1
 }
 
 /** Advances one settler by one tick: movement first, then its program, then resting placement. */
 export function tickSettler(ctx: Context, s: Settler): void {
   if (s.aboard) return
-  if (s.effects?.some(e => e.kind === 'frozen' && e.until > ctx.state.tick)) return
+  if (s.effects) {
+    const tick = ctx.state.tick
+    for (let i = 0; i < s.effects.length; i++) {
+      const e = s.effects[i]!
+      if (e.kind === 'frozen' && e.until > tick) return
+    }
+  }
   if (s.action === 'walking') {
     if (++s.step < s.stepTicks) return
-    const p = pointOf(ctx.state.map, s.next)
-    s.x = p.x; s.y = p.y; s.action = 'idle'; s.next = -1; s.step = 0; s.stepTicks = 0
+    const width = ctx.state.map.width, next = s.next
+    s.x = next % width; s.y = (next - s.x) / width
+    s.action = 'idle'; s.next = -1; s.step = 0; s.stepTicks = 0
   }
   runProgram(ctx, s)
   // Resolve the raid on this tile before resting placement moves a thief
@@ -108,7 +144,7 @@ export function tickSettler(ctx: Context, s: Settler): void {
 }
 
 function rest(ctx: Context, s: Settler): void {
-  const tile = tileOf(ctx, s), holder = ctx.index.settlerAt[tile]!
+  const tile = s.y * ctx.state.map.width + s.x, holder = ctx.index.settlerAt[tile]!
   if (holder === s.id) return
   if (holder === 0 && passable(ctx, tile)) { occupy(ctx, s, tile); return }
   const owner = civilian(ctx, s) ? s.owner : 0
@@ -162,8 +198,10 @@ function runProgram(ctx: Context, s: Settler): void {
 }
 
 function walk(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): void {
-  const from = tileOf(ctx, s), next = s.path[0]!
-  if (!enterable(ctx, next, civilian(ctx, s) ? s.owner : 0, op.tile) || stepCost(ctx, from, next) === Infinity) {
+  const width = ctx.state.map.width
+  const from = s.y * width + s.x, next = s.path[0]!
+  const cost = enterable(ctx, next, civilian(ctx, s) ? s.owner : 0, op.tile) ? stepCost(ctx, from, next) : Infinity
+  if (cost === Infinity) {
     // The world changed under a cached path: plan again from here rather than walking through it.
     s.path = []
     if (plan(ctx, s, op) && s.path.length) walk(ctx, s, op)
@@ -173,6 +211,6 @@ function walk(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): void {
   s.path.shift()
   s.next = next; s.action = 'walking'; s.step = 0
   // Thieves carrying loot are slow (manual: Moving and Using Thieves).
-  s.stepTicks = stepCost(ctx, from, next) * (s.thief && s.cargo ? ctx.rules.thieves?.slowdown ?? 1 : 1)
-  s.dir = directionBetween(pointOf(ctx.state.map, from), pointOf(ctx.state.map, next)) ?? s.dir
+  s.stepTicks = cost * (s.thief && s.cargo ? ctx.rules.thieves?.slowdown ?? 1 : 1)
+  s.dir = dirBetweenTiles(from, next, width, s.dir)
 }
