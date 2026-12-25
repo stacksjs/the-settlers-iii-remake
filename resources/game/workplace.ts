@@ -100,6 +100,18 @@ function cycleProgress(b: Building, rule: BuildingRule) {
 
 type DistributionSchema = { good: string, types: { type: string, name: string, preferred: boolean }[] }[]
 const distributionSchemas = new WeakMap<RulesProfile, Map<string, DistributionSchema>>()
+const ruleToolSets = new WeakMap<RulesProfile, Set<string>>()
+
+function toolSetFor(rules: RulesProfile): Set<string> {
+  let cached = ruleToolSets.get(rules)
+  if (!cached) { cached = new Set(rules.tools); ruleToolSets.set(rules, cached) }
+  return cached
+}
+
+function firstKey(record: Goods): string {
+  for (const key in record) return key
+  return ''
+}
 
 function distributionSchemaFor(rules: RulesProfile, civilization: string): DistributionSchema {
   let byCiv = distributionSchemas.get(rules)
@@ -132,6 +144,16 @@ export function workplaces(session: Session, me: number, selected: number | null
   const { state, context } = session
   const player = state.players[me - 1]!
   const settings = player.settings
+  const storedSet = settings.stored.length ? new Set(settings.stored) : null
+  const toolSet = toolSetFor(session.rules)
+  let urgentToolCounts: Map<string, number> | null = null
+  if (settings.urgentTools.length) {
+    urgentToolCounts = new Map()
+    for (let i = 0; i < settings.urgentTools.length; i++) {
+      const key = settings.urgentTools[i]!
+      urgentToolCounts.set(key, (urgentToolCounts.get(key) ?? 0) + 1)
+    }
+  }
   const religion = session.rules.religion
   const offering = religion?.offerings?.[player.civilization] ?? religion?.offering
   const queue = constructionQueue(context, me)
@@ -243,11 +265,18 @@ export function workplaces(session: Session, me: number, selected: number | null
     const enlisting = recruits.get(b.id) ?? []
     const requiredGoods = temple?.kind === 'small' && offering ? { [offering]: 1 } : batch(b, rule)
     function supply(good: string) {
-      const pile = piles.find(s => s.good === good && s.role === (site ? 'construction' : 'input'))
+      let pile: Stack | undefined
+      let ownOffers = 0
+      const wantedRole = site ? 'construction' : 'input'
+      for (let i = 0; i < piles.length; i++) {
+        const p = piles[i]!
+        if (p.good !== good) continue
+        if (!pile && p.role === wantedRole) pile = p
+        if (p.role === 'storage' || p.role === 'output') ownOffers += available(p)
+      }
       const here = pile?.amount ?? 0, inbound = pile?.reservedIn ?? 0
       const carrying = pile ? carried.get(pile.id) ?? 0 : 0
       const used = site ? b.used[good] ?? 0 : 0
-      const ownOffers = piles.reduce((n, p) => n + (p.good === good && (p.role === 'storage' || p.role === 'output') ? available(p) : 0), 0)
       const free = (unreserved.get(good) ?? 0) - ownOffers
       const share = site ? null : settings.distribution?.[good]?.[b.type] ?? 1
       return { good, used, here, collecting: inbound - carrying, carrying, free, share }
@@ -338,14 +367,14 @@ export function workplaces(session: Session, me: number, selected: number | null
       status: summary, progress: cycleProgress(b, rule), worker: worker ? `${worker.profession} #${worker.id}` : rule.worker ? t('work.none', locale) : t('work.optional', locale),
       needsCarrier: !b.suspended && (b.shortage === 'carriers' || b.shortage === 'settlers'),
       temple, enlisting, meal, supplies, crew, limit,
-      toolOrders: tool ? settings.urgentTools.filter(t => t === tool).length : 0,
-      tool: tool && session.rules.tools.includes(tool) ? tool : null, position: positions.get(b.id) ?? null, remainingLevel: b.levelRemaining,
+      toolOrders: tool && urgentToolCounts ? urgentToolCounts.get(tool) ?? 0 : 0,
+      tool: tool && toolSet.has(tool) ? tool : null, position: positions.get(b.id) ?? null, remainingLevel: b.levelRemaining,
       problem: problem ? blocked ?? (site && missing ? t('work.short', locale, { good: named(missing.good) }) : summary) : null,
       stocks: piles.filter(p => p.role !== 'construction').map(p => ({
         role: p.role, good: p.good, amount: p.amount, capacity: p.capacity,
         incoming: p.role === 'input' || p.role === 'storage' ? p.reservedIn : 0,
         reserved: p.reservedOut,
-        canStore: p.role === 'output' && p.amount === p.capacity && !settings.stored.includes(p.good),
+        canStore: p.role === 'output' && p.amount === p.capacity && (!storedSet || !storedSet.has(p.good)),
       })),
     }
   }
@@ -357,7 +386,7 @@ export function workplaces(session: Session, me: number, selected: number | null
     const result = inspect(b)
     if (b.id === selected) current.detail = result
     if (isSmithy(b)) forge.shops.push({
-      id: b.id, type: b.type, active: Object.keys(b.cycleGoods)[0] ?? '',
+      id: b.id, type: b.type, active: firstKey(b.cycleGoods),
       percent: b.cycle ? Math.floor((result.progress ?? 0) * 100) : 0, status: result.status,
     })
     const entry = { id: b.id, type: b.type, name: ruleOf(context, b).name, x: b.x, y: b.y }

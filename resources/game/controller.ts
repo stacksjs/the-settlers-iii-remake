@@ -450,15 +450,18 @@ function craftedMeta(profile: RulesProfile) {
 /** The Goods and Settlers menus' settings: urgent orders and priorities for smiths, transport order, and occupation limits. */
 function controls(session: Session, me: number) {
   const settings = session.state.players[me - 1]!.settings, { list: made, tools } = craftedMeta(session.rules)
-  const urgentCounts = new Map<string, number>()
-  for (let i = 0; i < settings.urgentTools.length; i++) {
-    const key = settings.urgentTools[i]!
-    urgentCounts.set(key, (urgentCounts.get(key) ?? 0) + 1)
+  let urgentCounts: Map<string, number> | null = null
+  if (settings.urgentTools.length) {
+    urgentCounts = new Map()
+    for (let i = 0; i < settings.urgentTools.length; i++) {
+      const key = settings.urgentTools[i]!
+      urgentCounts.set(key, (urgentCounts.get(key) ?? 0) + 1)
+    }
   }
-  const stored = new Set(settings.stored)
+  const stored = settings.stored.length ? new Set(settings.stored) : null
   return {
-    crafts: made.map(key => ({ key, urgent: urgentCounts.get(key) ?? 0, weight: settings.toolWeights[key] ?? 1, weapon: !tools.has(key) })),
-    transport: settings.transportPriority.map((key, rank) => ({ key, rank: rank + 1, stored: stored.has(key) })),
+    crafts: made.map(key => ({ key, urgent: urgentCounts ? urgentCounts.get(key) ?? 0 : 0, weight: settings.toolWeights[key] ?? 1, weapon: !tools.has(key) })),
+    transport: settings.transportPriority.map((key, rank) => ({ key, rank: rank + 1, stored: stored !== null && stored.has(key) })),
     limits: { builders: settings.builderLimit, diggers: settings.diggerLimit },
   }
 }

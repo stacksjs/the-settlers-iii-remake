@@ -1,4 +1,4 @@
-import type { Point, Session } from './engine'
+import type { Point, RulesProfile, Session } from './engine'
 import { pointAt } from './engine/context'
 import { hostile } from './engine/diplomacy'
 import { availableToLoad } from './engine/logistics'
@@ -56,6 +56,20 @@ function orderLabel(orders: { good: string, remaining: number }[], locale: Suppo
   return orders.map(o => `${nameOf(o.good, locale)} × ${o.remaining === -1 ? '∞' : o.remaining}`).join(', ')
 }
 
+const cargoCapacities = new WeakMap<RulesProfile, number>()
+function cargoCapacityFor(rules: RulesProfile): number {
+  let cached = cargoCapacities.get(rules)
+  if (cached === undefined) {
+    cached = 8
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const sy = rules.buildings[i]!.shipyard
+      if (sy) { cached = sy.cargoCapacity ?? 8; break }
+    }
+    cargoCapacities.set(rules, cached)
+  }
+  return cached
+}
+
 type RouteCommand = { type: 'sea-route' | 'trade-route', fields: Record<string, unknown> }
 export type TradeNetwork = ReturnType<typeof tradeNetwork>
 
@@ -96,7 +110,7 @@ export function tradeNetwork(s: Session, me: number, view = s.view(me), locale: 
       if (d.cargo && !state.buildings.get(d.marketplace)?.tradeRoute) returning.push(d.marketplace)
     }
   }
-  const capacity = rules.buildings.find(b => b.shipyard)?.shipyard?.cargoCapacity ?? 8
+  const capacity = cargoCapacityFor(rules)
   const routes: {
     origin: number, ship: number, x: number, y: number, complete: boolean, paused: boolean, status: string
     source: string, recalling: boolean, destination: string, via: string, remaining: string, cargo: string, units: number
