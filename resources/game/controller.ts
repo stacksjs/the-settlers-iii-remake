@@ -128,17 +128,28 @@ function describe(id: string, profile: RulesProfile, civilization: string, local
 
 export { status } from './workplace'
 
-const catalogs = new Map<string, ReturnType<typeof catalogFor>>()
+const catalogs = new Map<string, { list: ReturnType<typeof catalogFor>, byId: Map<string, ReturnType<typeof catalogFor>[number]> }>()
 /** The building catalog for the rules a session plays, built once per profile and civilization. */
-function catalogOf(session: Session, me = PLAYER, locale: SupportedLocale = 'en') {
+function catalogEntryOf(session: Session, me = PLAYER, locale: SupportedLocale = 'en') {
   const civilization = session.state.players[me - 1]?.civilization ?? 'roman', key = `${session.rules.id}@${session.rules.version}/${civilization}/${locale}`
-  if (!catalogs.has(key)) {
+  let cached = catalogs.get(key)
+  if (!cached) {
     const items = catalogFor(session.rules, civilization, importedArt ? sprite => importedArt!.has(sprite) : undefined, locale)
-    for (const item of items)
+    const byId = new Map<string, ReturnType<typeof catalogFor>[number]>()
+    for (const item of items) {
       item.image ??= hallIcons[item.id] ?? settlementIcon?.(buildingArt('building', civilization, item.id)) ?? null
-    catalogs.set(key, items)
+      byId.set(item.id, item)
+    }
+    cached = { list: items, byId }
+    catalogs.set(key, cached)
   }
-  return catalogs.get(key)!
+  return cached
+}
+function catalogOf(session: Session, me = PLAYER, locale: SupportedLocale = 'en') {
+  return catalogEntryOf(session, me, locale).list
+}
+function catalogItem(session: Session, id: string, me = PLAYER, locale: SupportedLocale = 'en') {
+  return catalogEntryOf(session, me, locale).byId.get(id)
 }
 /** Sprite keys of the loaded atlas; null until it has loaded. */
 let importedArt: ReadonlySet<string> | null = null
@@ -174,37 +185,46 @@ function missionTip(session: Session, view: PlayerView, slot: string | null, spe
   const settings = session.state.players[view.player - 1]!.settings
   if (slot === 'tutorial') return tutorialTip(session, view, settings.stored.includes('plank'), speed, locale)
   if (spec?.archetype === 'economy-gold' || race?.startsWith('skirmish-gold-')) return goldTip(session, view, speed, locale)
+  const isTerritory = spec?.archetype === 'territory-expansion' || !!race?.startsWith('skirmish-territory-')
+  const isLandBattle = !!spec && !!landBattle(session)
+  const isArchipelago = spec?.template === 'archipelago'
+  if (!isTerritory && !isLandBattle && !isArchipelago) return ''
+  if (isLandBattle) return armyTip(session, view, spec!, assignments(session, view.player).length, speed, locale)
   const own = view.buildings.filter(b => b.owner === view.player)
   const tower = own.find(b => b.type === 'small-tower')
-  if (spec?.archetype === 'territory-expansion' || race?.startsWith('skirmish-territory-')) {
+  if (isTerritory) {
     if (!tower) return t('tip.tower', locale)
     if (tower.phase !== 'active') return speed ? t('tip.claim', locale) : t('tip.buildTower', locale)
     return t('tip.extend', locale)
   }
-  if (spec && landBattle(session)) return armyTip(session, view, spec, assignments(session, view.player).length, speed, locale)
-  if (spec?.template !== 'archipelago') return ''
   const yard = own.find(b => b.type === 'shipyard')
-  if (!yard && spec.size !== 'small') {
+  if (!yard && spec!.size !== 'small') {
     if (!tower) return t('tip.coast', locale)
     if (tower.phase !== 'active') return t('tip.coastalTower', locale)
   }
   const ferry = view.ships?.find(s => s.owner === view.player && s.kind === 'ferry')
-  const soldiers = [...session.state.settlers.values()].filter(s => s.owner === view.player && s.soldier)
-  if (soldiers.some(s => s.aboard === undefined && s.x > view.width / 2))
+  let soldierCount = 0, landed = false
+  const halfWidth = view.width / 2
+  for (const s of session.state.settlers.values()) {
+    if (s.owner !== view.player || !s.soldier) continue
+    soldierCount++
+    if (s.aboard === undefined && s.x > halfWidth) landed = true
+  }
+  if (landed)
     return t('tip.landed', locale)
   if (ferry?.passengers.length)
     return t('tip.sail', locale)
   if (!own.some(b => b.type === 'barracks')) return t('tip.barracks', locale)
   if (!yard && !ferry) return t('tip.yard', locale)
   const ordered = settings.recruit?.queue.swordsman ?? 0
-  if (soldiers.length + ordered < 5 && (view.goods.sword ?? 0) > ordered && !settings.recruit?.automatic)
+  if (soldierCount + ordered < 5 && (view.goods.sword ?? 0) > ordered && !settings.recruit?.automatic)
     return t('tip.train', locale)
   if (!ferry && yard) {
     if (yard.phase !== 'active') return t('tip.finishYard', locale)
     if (session.state.buildings.get(yard.id)?.shipQueue?.includes('ferry')) return t('tip.ferryCost', locale)
     return t('tip.ferry', locale)
   }
-  if (ferry && soldiers.length > 1) {
+  if (ferry && soldierCount > 1) {
     const ready = embarkCandidates(session, view.player, ferry).length
     if (ready) return t('tip.ready', locale, { n: ready })
     return t('tip.rally', locale)
@@ -306,37 +326,65 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const map = mapName(session)
   const seconds = Math.floor(session.state.tick / session.rules.tickRate)
   const { siege: ownSiege, siegeTargets } = siegePanel(view, session.rules)
-  const capacity = session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
-  const ownShips = (session.state.ships ?? []).filter(s => s.owner === me).map(s => {
-    const room = s.kind === 'ferry' ? seats(session, s) : 0
-    const aboard = s.passengers.map(id => session.state.settlers.get(id)?.profession)
-    return {
-      sailing: s.next >= 0 || s.path.length > 0, room,
-      incoming: s.kind === 'ferry' ? Math.max(0, capacity - room - aboard.length) : 0,
-      carriers: aboard.filter(p => p === 'carrier').length, pioneers: aboard.filter(p => p === 'pioneer').length,
-      readyPioneers: room && session.rules.ferryCrews ? embarkCandidates(session, me, s, [], true).length : 0,
-      id: s.id, kind: s.kind, x: s.x, y: s.y, health: s.health, passengers: s.passengers.length, cargoCount: s.cargo.length,
-      boarding: s.kind === 'ferry' ? embarkCandidates(session, me, s, Array.isArray(selection) ? selection : []).length : 0,
+  const ownShips: { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[] = []
+  let ferryCount = 0, cargoShipCount = 0
+  if (session.state.ships?.length) {
+    const capacity = session.rules.buildings.find(b => b.shipyard)?.shipyard?.ferryCapacity ?? 15
+    const selectedIds = Array.isArray(selection) ? selection : []
+    for (let i = 0; i < session.state.ships.length; i++) {
+      const s = session.state.ships[i]!
+      if (s.owner !== me) continue
+      const isFerry = s.kind === 'ferry'
+      if (isFerry) ferryCount++
+      else cargoShipCount++
+      const room = isFerry ? seats(session, s) : 0
+      let carriers = 0, pioneers = 0
+      for (let j = 0; j < s.passengers.length; j++) {
+        const prof = session.state.settlers.get(s.passengers[j]!)?.profession
+        if (prof === 'carrier') carriers++
+        else if (prof === 'pioneer') pioneers++
+      }
+      ownShips.push({
+        sailing: s.next >= 0 || s.path.length > 0, room,
+        incoming: isFerry ? Math.max(0, capacity - room - s.passengers.length) : 0,
+        carriers, pioneers,
+        readyPioneers: room && session.rules.ferryCrews ? embarkCandidates(session, me, s, [], true).length : 0,
+        id: s.id, kind: s.kind, x: s.x, y: s.y, health: s.health, passengers: s.passengers.length, cargoCount: s.cargo.length,
+        boarding: isFerry ? embarkCandidates(session, me, s, selectedIds).length : 0,
+      })
     }
-  })
-  const ownDonkeys = (session.state.donkeys ?? []).filter(d => d.owner === me).map(d => ({ id: d.id, x: d.x, y: d.y, cargo: d.cargo, leg: d.leg }))
-  const diplomacy: DiplomaticPartner[] = session.state.players.filter(p => p.id !== me && p.controller !== 'observer').map(p => {
+  }
+  const ownDonkeys: { id: number, x: number, y: number, cargo: string | null, leg: string }[] = []
+  if (session.state.donkeys?.length) {
+    for (let i = 0; i < session.state.donkeys.length; i++) {
+      const d = session.state.donkeys[i]!
+      if (d.owner === me) ownDonkeys.push({ id: d.id, x: d.x, y: d.y, cargo: d.cargo, leg: d.leg })
+    }
+  }
+  const diplomacy: DiplomaticPartner[] = []
+  const mutual = !!session.rules.diplomacyConsent
+  const replies = !!session.rules.diplomacyReplies
+  for (let i = 0; i < session.state.players.length; i++) {
+    const p = session.state.players[i]!
+    if (p.id === me || p.controller === 'observer') continue
     const terms: Negotiation = {
       status: view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war',
       offered: view.diplomacyOffers?.made[p.id] ?? null,
       offer: view.diplomacyOffers?.received[p.id] ?? null,
     }
-    return {
+    diplomacy.push({
       player: p.id, name: p.name, civilization: p.civilization, human: p.controller === 'human',
-      ...terms, actions: session.rules.diplomacyReplies ? diplomaticActions(terms) : [], mutual: !!session.rules.diplomacyConsent,
-    }
-  })
+      ...terms, actions: replies ? diplomaticActions(terms) : [], mutual,
+    })
+  }
+  let ownBuildingCount = 0
+  for (let i = 0; i < view.buildings.length; i++) if (view.buildings[i]!.owner === me) ownBuildingCount++
   return {
     aim, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
-    buildings: view.buildings.filter(b => b.owner === me).length,
+    buildings: ownBuildingCount,
     carrierRatio: player.settings.carrierRatio,
     trade: tradeNetwork(session, me, view, locale),
     rescue: session.identity.content.id === HIGH_MEADOW && !speed && clinic.canOrder && clinic.huts.some(h => h.status === 'ready')
@@ -366,7 +414,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
     ships: ownShips,
     donkeys: ownDonkeys,
     diplomacy,
-    fleet: { siege: ownSiege.length, ferries: ownShips.filter(s => s.kind === 'ferry').length, cargoShips: ownShips.filter(s => s.kind === 'cargo').length, donkeys: ownDonkeys.length },
+    fleet: { siege: ownSiege.length, ferries: ferryCount, cargoShips: cargoShipCount, donkeys: ownDonkeys.length },
     canRestart: false, mapDigest: session.identity.content.digest,
     lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
     soundPending: false, audioFailed: false,
@@ -378,10 +426,18 @@ export function snapshot(session: Session | null, selected: number | null, messa
   }
 }
 
-const craftedCache = new WeakMap<RulesProfile, { list: string[], tools: Set<string> }>()
+const craftedCache = new WeakMap<RulesProfile, { list: string[], tools: Set<string>, soldiers: { name: string, weapon: string }[] }>()
 function craftedMeta(profile: RulesProfile) {
   let cached = craftedCache.get(profile)
-  if (!cached) { cached = { list: crafted(profile), tools: new Set(profile.tools) }; craftedCache.set(profile, cached) }
+  if (!cached) {
+    const soldiers: { name: string, weapon: string }[] = []
+    for (let i = 0; i < profile.professions.length; i++) {
+      const p = profile.professions[i]!
+      if (p.soldier) soldiers.push({ name: p.id, weapon: p.soldier.weapon })
+    }
+    cached = { list: crafted(profile), tools: new Set(profile.tools), soldiers }
+    craftedCache.set(profile, cached)
+  }
   return cached
 }
 
@@ -403,21 +459,29 @@ function controls(session: Session, me: number) {
 
 /** Soldiers by class and rank, and the barracks orders that make more. */
 function army(session: Session | null, me: number, religion?: PlayerView['religion']) {
-  const classes = (session?.rules ?? rules).professions.filter(p => p.soldier).map(p => ({ name: p.id, weapon: p.soldier!.weapon }))
+  const classes = craftedMeta(session?.rules ?? rules).soldiers
   if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, manna: 0, next: null as number | null }
-  const player = session.state.players[me - 1]!, own = [...session.state.settlers.values()].filter(s => s.owner === me && s.soldier)
+  const player = session.state.players[me - 1]!
+  const counts = new Map<string, number>()
+  let outside = 0
+  for (const s of session.state.settlers.values()) {
+    if (s.owner !== me || !s.soldier) continue
+    counts.set(s.profession, (counts.get(s.profession) ?? 0) + 1)
+    if (!s.inside && s.aboard === undefined) outside++
+  }
   // The manual's recruitment figures count weapons delivered to barracks,
   // not warehouse stock, goods still being carried, or equipped soldiers.
   const weapons = new Map<string, number>()
   for (const stack of session.state.stacks.values()) {
+    if (stack.owner !== me || stack.role !== 'input') continue
     const building = session.state.buildings.get(stack.building)
-    if (stack.owner === me && stack.role === 'input' && building?.owner === me && building.type === 'barracks')
+    if (building?.owner === me && building.type === 'barracks')
       weapons.set(stack.good, (weapons.get(stack.good) ?? 0) + stack.amount)
   }
   // Profiles with religion buy ranks with manna; older saved games keep the rank setting they were made with.
   return {
-    soldiers: classes.map(({ name, weapon }) => ({ name, weapon, weapons: weapons.get(weapon) ?? 0, count: own.filter(s => s.profession === name).length, queued: player.settings.recruit?.queue[name] ?? 0, rank: religion?.ranks[name] ?? player.settings.rank ?? 1 })),
-    outside: own.filter(s => !s.inside && s.aboard === undefined).length,
+    soldiers: classes.map(({ name, weapon }) => ({ name, weapon, weapons: weapons.get(weapon) ?? 0, count: counts.get(name) ?? 0, queued: player.settings.recruit?.queue[name] ?? 0, rank: religion?.ranks[name] ?? player.settings.rank ?? 1 })),
+    outside,
     ranks: session.rules.military?.ranks ?? 1,
     automatic: player.settings.recruit?.automatic ?? false,
     manna: religion?.manna ?? 0, next: religion ? religion.next : null,
@@ -467,6 +531,11 @@ export function unclaimedAt(session: Session, player: number, point: Point, loca
 export function inspectBuildingAt(session: Session, player: number, point: Point): number | null {
   const { width, height } = session.state.map
   if (!Number.isInteger(point.x) || !Number.isInteger(point.y) || point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return null
+  const directId = session.context.index.buildingAt[point.y * width + point.x]
+  if (directId) {
+    const direct = session.state.buildings.get(directId)
+    if (direct && direct.owner === player) return direct.id
+  }
   for (const b of session.state.buildings.values()) {
     if (b.owner !== player) continue
     if (Math.abs(point.x - b.x) > 10 || Math.abs(point.y - b.y) > 10) continue
@@ -482,7 +551,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
   const b = session.state.buildings.get(id)
   if (!b || b.owner !== me) return null
   const rule = session.context.building.get(b.type)!
-  const entry = catalogOf(session, me, locale).find(item => item.id === b.type)
+  const entry = catalogItem(session, b.type, me, locale)
   const route = b.tradeRoute ? { target: b.tradeRoute.target, orders: b.tradeRoute.orders.map(o => ({ ...o })), donkeys: (session.state.donkeys ?? []).filter(d => d.marketplace === b.id).length } : null
   const dockedShips = b.type === 'shipyard' || b.type === 'harbor'
     ? (session.state.ships ?? []).filter(s => s.owner === me && Math.abs(s.x - b.x) <= 6 && Math.abs(s.y - b.y) <= 6).length
@@ -727,7 +796,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (tool === 'march' || tool === 'mobilize') return t('map.march', accessibility.locale)
     if (tool?.startsWith('sea-landing:')) return t('map.shore', accessibility.locale)
     if (tool?.startsWith('spell:')) return t('faith.target', accessibility.locale)
-    if (tool && session?.context.building.has(tool)) return t('play.enter', accessibility.locale, { name: accessibility.locale === 'en' ? catalogOf(session, me).find(item => item.id === tool)?.name ?? tool : t('building.' + tool, accessibility.locale) })
+    if (tool && session?.context.building.has(tool)) return t('play.enter', accessibility.locale, { name: accessibility.locale === 'en' ? catalogItem(session, tool, me)?.name ?? tool : t('building.' + tool, accessibility.locale) })
     return t('map.inspect', accessibility.locale)
   }
   let healerRefusal = ''
@@ -889,11 +958,17 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   // The castle on generated starts, otherwise the first building or settler an original map gives the player.
   const castle = (): Point | null => {
     if (!session) return null
-    const own = [...session.state.buildings.values()].filter(b => b.owner === me)
-    const b = own.find(b => b.type === 'castle') ?? own[0]
-    if (b) return { x: b.x, y: b.y }
-    const s = [...session.state.settlers.values()].find(s => s.owner === me)
-    return s ? { x: s.x, y: s.y } : null
+    let fallback: Point | null = null
+    for (const b of session.state.buildings.values()) {
+      if (b.owner !== me) continue
+      if (b.type === 'castle') return { x: b.x, y: b.y }
+      fallback ??= { x: b.x, y: b.y }
+    }
+    if (fallback) return fallback
+    for (const s of session.state.settlers.values()) {
+      if (s.owner === me) return { x: s.x, y: s.y }
+    }
+    return null
   }
   const center = (): void => { const c = castle(); if (c && session) renderer.home(c, session.state.map.elevation[c.y * session.state.map.width + c.x]) }
   const syncPlayerColors = (next: Session): void => {
@@ -1275,7 +1350,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (tool) {
       const { x, y } = cursor, building = tool
       const error = send('build', { building, x, y })
-      const name = catalogOf(session, me).find(item => item.id === building)?.name ?? building
+      const name = catalogItem(session, building, me)?.name ?? building
       if (!error) {
         suggestion = null
         if (releaseTool) tool = null
@@ -1483,45 +1558,73 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   canvas.addEventListener('keydown', event => {
     if (!session) return
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', ' '].includes(event.key)) event.preventDefault()
-    const map = session.state.map
-    cursor ??= castle() ?? { x: 0, y: 0 }
-    if (event.key === 'ArrowUp') cursor = { x: cursor.x, y: Math.max(0, cursor.y - 1) }
-    if (event.key === 'ArrowDown') cursor = { x: cursor.x, y: Math.min(map.height - 1, cursor.y + 1) }
-    if (event.key === 'ArrowLeft') cursor = { x: Math.max(0, cursor.x - 1), y: cursor.y }
-    if (event.key === 'ArrowRight') cursor = { x: Math.min(map.width - 1, cursor.x + 1), y: cursor.y }
-    if (event.key.startsWith('Arrow')) followTarget = true
-    if (event.key === 'Enter' && ready && assetsReady && !event.repeat) {
-      if (preciseTool) confirmAim()
-      else act(placeOnce(event))
+    const key = event.key
+    const hasMod = event.ctrlKey || event.metaKey || event.altKey
+    if (key === 'ArrowUp' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowRight') {
+      event.preventDefault()
+      const map = session.state.map
+      cursor ??= castle() ?? { x: 0, y: 0 }
+      if (key === 'ArrowUp') cursor = { x: cursor.x, y: Math.max(0, cursor.y - 1) }
+      else if (key === 'ArrowDown') cursor = { x: cursor.x, y: Math.min(map.height - 1, cursor.y + 1) }
+      else if (key === 'ArrowLeft') cursor = { x: Math.max(0, cursor.x - 1), y: cursor.y }
+      else cursor = { x: Math.min(map.width - 1, cursor.x + 1), y: cursor.y }
+      followTarget = true
+      emit()
+      return
     }
-    if (event.key === 'Tab' && !event.shiftKey && troops.selected().length) {
+    if (key === 'Enter') {
+      event.preventDefault()
+      cursor ??= castle() ?? { x: 0, y: 0 }
+      if (ready && assetsReady && !event.repeat) {
+        if (preciseTool) confirmAim()
+        else act(placeOnce(event))
+      }
+      return
+    }
+    if (key === 'Tab' && !event.shiftKey && troops.selected().length) {
       // Preserve the wounded filter shortcut, then let Tab leave the map.
       const before = troops.selected().length
       wounded()
       if (troops.selected().length !== before) event.preventDefault()
-    }
-    const digit = /^Digit([1-9])$/.exec(event.code)
-    if (digit && ready) {
-      event.preventDefault()
-      useGroup(Number(digit[1]), event.altKey)
-    }
-    if (event.key === ' ' && !link) speed = speed === 0 ? 1 : 0
-    if (event.key === 'Escape' && tool) {
-      // A cancelled route point reopens the trade planner.
-      event.preventDefault()
-      event.stopPropagation()
-      cancelOrder()
       return
     }
-    if (event.key === 'Escape') { gestures.cancel(); tool = null; selected = null; thief = null; troops.clear() }
-    if (event.key.toLowerCase() === 'h') { cursor = castle(); center() }
-    if (event.key.toLowerCase() === 's') void persist()
-    if (['+', '=', '-', '_'].includes(event.key) && !event.ctrlKey && !event.metaKey) {
+    const digit = /^Digit([1-9])$/.exec(event.code)
+    if (digit && ready && !event.ctrlKey && !event.metaKey) {
       event.preventDefault()
-      gestures.zoom(['+', '='].includes(event.key) ? 1.15 : 1 / 1.15)
+      useGroup(Number(digit[1]), event.altKey)
+      return
     }
-    emit()
+    if (key === ' ' && !hasMod) {
+      event.preventDefault()
+      if (!link) { speed = speed === 0 ? 1 : 0; emit() }
+      return
+    }
+    if (key === 'Escape') {
+      if (tool) {
+        // A cancelled route point reopens the trade planner.
+        event.preventDefault()
+        event.stopPropagation()
+        cancelOrder()
+        return
+      }
+      gestures.cancel(); tool = null; selected = null; thief = null; troops.clear()
+      emit()
+      return
+    }
+    if (!hasMod && (key === 'h' || key === 'H')) {
+      cursor = castle(); center()
+      emit()
+      return
+    }
+    if (!hasMod && (key === 's' || key === 'S')) {
+      void persist()
+      return
+    }
+    if ((key === '+' || key === '=' || key === '-' || key === '_') && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      gestures.zoom(key === '+' || key === '=' ? 1.15 : 1 / 1.15)
+      emit()
+    }
   }, { signal: lifetime.signal })
   const emptyMarked: ReadonlySet<number> = new Set()
   let drawDirty = true
@@ -1545,8 +1648,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (speed > 0) elapsed += delta / 1000
     if (session && ready && assetsReady && speed > 0) {
       // Fixed simulation ticks make the economy independent of the display refresh rate.
+      const tickRate = session.rules.tickRate
       sinceUpdate += delta; sinceSave += delta
-      accumulator = Math.min(accumulator + delta / 1000 * speed * rules.tickRate, rules.tickRate * 2)
+      accumulator = Math.min(accumulator + delta / 1000 * speed * tickRate, tickRate * 2)
       const ticks = Math.floor(accumulator)
       if (link) { runMatch(); accumulator = 0 }
       else if (ticks > 0 && localGame) {
@@ -1694,7 +1798,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           : found && harvest && !observe(session, me).harvestable(kind, found.x, found.y)
             ? t('play.noResources', accessibility.locale)
             : t('play.clear', accessibility.locale)
-        const entry = catalogOf(session, me, accessibility.locale).find(item => item.id === kind)
+        const entry = catalogItem(session, kind, me, accessibility.locale)
         if (!found && mine && (goldTarget(session, me) || landBattle(session))) report(t('map.ore', accessibility.locale))
         else {
           const name = accessibility.locale === 'en' ? entry?.name ?? kind : t('building.' + kind, accessibility.locale)

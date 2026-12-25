@@ -140,6 +140,7 @@ export function createTroops(session: () => Session | null, player: number, save
   let marked: number[] = [], lastRecall = 0
   const groups = new Map<number, number[]>(saved.map((ids, i) => [i + 1, [...ids]]))
   const alive = (ids: number[]): number[] => {
+    if (!ids.length) return ids
     const s = session()
     return s ? ids.filter(id => { const p = s.state.settlers.get(id); return p?.owner === player && !!p.soldier }) : []
   }
