@@ -3050,7 +3050,7 @@ button.stock:hover,.stock-row:hover { background:#ffffff0c; }
 .aim-panel { position:absolute; top:70px; right:12px; width:min(310px,calc(100% - 24px)); padding:6px 8px; border:1px solid #bda76e; border-radius:4px; background:#142b23f7; color:var(--gold); }
 .aim-location { padding:0 5px; min-width:44px; min-height:44px; text-align:left; color:var(--gold); }
 .aim-location output { text-decoration:underline dotted; text-underline-offset:3px; }
-.hud-content .open-places { min-height:44px; gap:10px; }
+.hud-content .open-places { min-height:44px; gap:4px 8px; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere; max-width:100%; padding:6px; }
 .open-places kbd { border:1px solid var(--line); border-radius:3px; padding:2px 5px; }
 [data-map-places] :is(label,h3,.place-visit) { font-size:15px; color:var(--gold); }
 [data-map-places] input { display:block; margin-top:5px; width:100%; padding:8px; color:var(--ink); background:#10241d; border:1px solid var(--line); border-radius:3px; font-size:16px; }
