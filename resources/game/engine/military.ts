@@ -165,19 +165,46 @@ export function orderGarrison(ctx: Context, player: number, value: Record<string
 /** Soldiers without orders walk to their own military buildings with free places, infantry and bowmen separately. */
 function station(ctx: Context): void {
   const { state } = ctx
+  const forts: Building[] = []
+  for (const b of state.buildings.values()) if (b.phase === 'active' && ruleOf(ctx, b).garrison) forts.push(b)
+  if (!forts.length) return
+  forts.sort((a, c) => a.id - c.id)
+  const assignedByFort = new Map<number, Settler[]>()
+  const freeByOwner = new Map<number, Settler[]>()
+  for (const s of state.settlers.values()) {
+    const soldier = s.soldier
+    if (!soldier) continue
+    if (soldier.garrison) {
+      let list = assignedByFort.get(soldier.garrison)
+      if (!list) { list = []; assignedByFort.set(soldier.garrison, list) }
+      list.push(s)
+    }
+    else if (!s.inside && !s.aboard && !s.program && soldier.order === NO_ORDER && !soldier.attack) {
+      let list = freeByOwner.get(s.owner)
+      if (!list) { list = []; freeByOwner.set(s.owner, list) }
+      list.push(s)
+    }
+  }
+  if (!freeByOwner.size) return
   // Use the navigation cache without a territorial restriction. A soldier
   // may cross a border but must not reserve a place across open water.
   const reaches = ctx.rules.garrisonOrders ? cachedReach(ctx, 0) : null
-  for (const b of [...state.buildings.values()].filter(b => b.phase === 'active' && ruleOf(ctx, b).garrison).sort((a, c) => a.id - c.id)) {
-    const places = ruleOf(ctx, b).garrison!, there = assigned(ctx, b)
-    const door = pointAt(ctx, doorOf(ctx, b))
-    const free = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.aboard && !s.program && s.soldier.order === NO_ORDER && !s.soldier.attack && !s.soldier.garrison)
-      .sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)
+  for (const b of forts) {
+    const candidates = freeByOwner.get(b.owner)
+    if (!candidates?.length) continue
+    const places = ruleOf(ctx, b).garrison!, there = assignedByFort.get(b.id) ?? []
+    const doorTile = doorOf(ctx, b), door = pointAt(ctx, doorTile)
+    const free = candidates.filter(s => !s.soldier!.garrison).sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)
+    if (!free.length) continue
     for (const bow of [false, true]) {
-      let open = (bow ? places.bowmen : places.infantry) - there.filter(s => ranged(ctx, s) === bow).length
-      for (const s of free.filter(s => ranged(ctx, s) === bow)) {
+      let taken = 0
+      for (let i = 0; i < there.length; i++) if (ranged(ctx, there[i]!) === bow) taken++
+      let open = (bow ? places.bowmen : places.infantry) - taken
+      if (open <= 0) continue
+      for (const s of free) {
+        if (ranged(ctx, s) !== bow) continue
         if (open <= 0) break
-        if (reaches && !reaches(s.next >= 0 ? s.next : tileOf(ctx, s), doorOf(ctx, b))) continue
+        if (reaches && !reaches(s.next >= 0 ? s.next : tileOf(ctx, s), doorTile)) continue
         open--
         sendGuard(ctx, s, b)
       }
@@ -271,9 +298,12 @@ function treat(ctx: Context): void {
     }
     if (s.soldier?.treatment && (!b || b.owner !== s.owner || !ruleOf(ctx, b).heal)) delete s.soldier.treatment
   }
-  for (const b of [...state.buildings.values()].sort((a, c) => a.id - c.id)) {
-    const heal = ruleOf(ctx, b).heal
-    if (!heal || !healerStaffed(ctx, b)) continue
+  const huts: Building[] = []
+  for (const b of state.buildings.values()) if (ruleOf(ctx, b).heal && healerStaffed(ctx, b)) huts.push(b)
+  if (!huts.length) return
+  huts.sort((a, c) => a.id - c.id)
+  for (const b of huts) {
+    const heal = ruleOf(ctx, b).heal!
     if (b.cycle > 0) { b.cycle--; continue }
     const spot = offsetTile(ctx, b, heal.spot), around = new Set([spot, ...neighbours(map, spot)])
     const own = [...state.settlers.values()].filter(s => s.owner === b.owner && s.soldier && !s.inside && !s.aboard && s.soldier.health < full(s)).sort((a, c) => a.id - c.id)
@@ -308,17 +338,26 @@ export function leave(ctx: Context, s: Settler): boolean {
   return true
 }
 
-function enemiesNear(ctx: Context, s: Settler, from: { x: number, y: number }, radius: number): Settler[] {
-  const player = ctx.state.players.find(p => p.id === s.owner)!
-  const found: Settler[] = []
-  for (const other of ctx.state.settlers.values()) {
-    // Soldiers fight soldiers, and pursue thieves whose disguise they have seen through.
-    const foe = !!other.soldier || !!other.thief?.uncovered.includes(s.owner)
-    if (!hostile(ctx.state, s.owner, other.owner) || !foe || other.inside || other.aboard || distance(from, other) > radius) continue
-    // Soldiers fight only what their player can see.
-    if (player.visible[tileOf(ctx, other)] === 1) found.push(other)
+function nearestEnemy(ctx: Context, s: Settler, from: { x: number, y: number }, radius: number, pool?: readonly Settler[]): Settler | undefined {
+  const player = ctx.state.players[s.owner - 1]!
+  const visible = player.visible, width = ctx.state.map.width
+  const fx = from.x, fy = from.y, owner = s.owner
+  let best: Settler | undefined, bestDist = radius + 1
+  const candidates = pool ?? ctx.state.settlers.values()
+  for (const other of candidates) {
+    if (other.owner === owner || other.inside || other.aboard) continue
+    if (!other.soldier && !other.thief) continue
+    const dx = other.x - fx, dy = other.y - fy
+    if (dx > radius || dx < -radius || dy > radius || dy < -radius) continue
+    const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : Math.abs(dx) + Math.abs(dy)
+    if (d > radius || (best && (d > bestDist || (d === bestDist && other.id >= best.id)))) continue
+    if (!other.soldier && !other.thief!.uncovered.includes(owner)) continue
+    if (!hostile(ctx.state, owner, other.owner)) continue
+    if (visible[other.y * width + other.x] !== 1) continue
+    if (!ctx.state.settlers.has(other.id)) continue
+    best = other; bestDist = d
   }
-  return found.sort((a, b) => distance(from, a) - distance(from, b) || a.id - b.id)
+  return best
 }
 
 /**
@@ -446,7 +485,7 @@ function fly(ctx: Context): void {
 }
 
 /** One decision for a soldier outside: fight what is in reach, close in on what is seen, then follow orders. */
-function act(ctx: Context, s: Settler): void {
+function act(ctx: Context, s: Settler, combatants: Settler[]): void {
   if (s.effects?.some(e => e.kind === 'frozen' && e.until > ctx.state.tick)) return
   const soldier = s.soldier!, rule = soldierRule(ctx, s)!
   if (soldier.cooldown > 0 && --soldier.cooldown > 0) return
@@ -456,7 +495,7 @@ function act(ctx: Context, s: Settler): void {
   const marching = s.program?.kind === 'march' && soldier.order >= 0
   const disarmed = rule.ranged && s.effects?.some(e => e.kind === 'no-arrows' && e.until > ctx.state.tick)
   // A forced move ignores every enemy until it arrives (manual: "Ignoring the Opponent").
-  const target = (soldier.forced && soldier.order >= 0) || disarmed ? undefined : enemiesNear(ctx, s, s, marching ? rule.range[1] : military(ctx).searchRadius)[0]
+  const target = (soldier.forced && soldier.order >= 0) || disarmed ? undefined : nearestEnemy(ctx, s, s, marching ? rule.range[1] : military(ctx).searchRadius, combatants)
   if (s.action === 'walking') {
     // A step cannot be interrupted: stop on the tile being entered once the target is in reach from there,
     // or turn toward a newly seen enemy after this step.
@@ -509,7 +548,7 @@ function act(ctx: Context, s: Settler): void {
     return
   }
   if (s.program?.kind === 'chase') s.program = null
-  if (soldier.attack) { assault(ctx, s); return }
+  if (soldier.attack) { assault(ctx, s, combatants); return }
   // A target covered by a building, site or tree is reached beside it.
   if (soldier.order >= 0 && !s.program) start(ctx, s, 'march', soldier.order, [{ op: 'go', tile: soldier.order, adjacent: !passable(ctx, soldier.order) }])
 }
@@ -525,7 +564,7 @@ export function visibleAttackTarget(ctx: Context, player: number, id: number): B
 }
 
 /** At an enemy military building: its soldiers come out one at a time to fight; with none left inside, it is taken. */
-function assault(ctx: Context, s: Settler): void {
+function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
   const b = ctx.state.buildings.get(s.soldier!.attack)
   if (!attackable(ctx, b, s.owner)) { s.soldier!.attack = 0; stand(s.soldier!, NO_ORDER); return }
   const door = doorOf(ctx, b)
@@ -541,6 +580,7 @@ function assault(ctx: Context, s: Settler): void {
     const p = pointAt(ctx, freeTileNear(ctx, door) ?? door)
     defender.x = p.x; defender.y = p.y; defender.action = 'idle'; defender.program = null
     occupy(ctx, defender, tileOf(ctx, defender))
+    combatants.push(defender)
     return
   }
   capture(ctx, b, s)
@@ -606,27 +646,47 @@ export function redraw(ctx: Context, captured: Building): void {
 }
 
 /** Bowmen on the walls shoot at visible enemies in reach of their building. */
-function walls(ctx: Context): void {
-  for (const b of [...ctx.state.buildings.values()].sort((a, c) => a.id - c.id)) {
-    if (b.phase !== 'active' || !ruleOf(ctx, b).garrison) continue
-    const door = doorOf(ctx, b)
-    for (const archer of garrisonOf(ctx, b)) {
-      if (!ranged(ctx, archer) || archer.effects?.some(e => (e.kind === 'frozen' || e.kind === 'no-arrows') && e.until > ctx.state.tick)) continue
+function walls(ctx: Context, combatants: readonly Settler[]): void {
+  const archersByFort = new Map<number, Settler[]>()
+  for (const s of ctx.state.settlers.values()) {
+    if (s.inside && s.soldier?.garrison === s.inside && ranged(ctx, s)) {
+      let list = archersByFort.get(s.inside)
+      if (!list) { list = []; archersByFort.set(s.inside, list) }
+      list.push(s)
+    }
+  }
+  if (!archersByFort.size) return
+  const fortIds = [...archersByFort.keys()].sort((a, c) => a - c)
+  const towerRange = military(ctx).towerRange
+  for (const id of fortIds) {
+    const b = ctx.state.buildings.get(id)
+    if (!b || b.phase !== 'active' || !ruleOf(ctx, b).garrison) continue
+    const door = doorOf(ctx, b), doorPoint = pointAt(ctx, door)
+    const archers = archersByFort.get(id)!
+    archers.sort((a, c) => a.id - c.id)
+    for (const archer of archers) {
+      if (archer.effects?.some(e => (e.kind === 'frozen' || e.kind === 'no-arrows') && e.until > ctx.state.tick)) continue
       if (archer.soldier!.cooldown > 0 && --archer.soldier!.cooldown > 0) continue
-      const target = enemiesNear(ctx, archer, pointAt(ctx, door), military(ctx).towerRange)[0]
+      const target = nearestEnemy(ctx, archer, doorPoint, towerRange, combatants)
       if (target) strike(ctx, archer, target, door)
     }
   }
 }
 
 /** Defenders with no enemy in sight go back inside. */
-function regroup(ctx: Context): void {
-  for (const s of [...ctx.state.settlers.values()].sort((a, c) => a.id - c.id)) {
+function regroup(ctx: Context, combatants: readonly Settler[]): void {
+  const candidates: Settler[] = []
+  for (const s of ctx.state.settlers.values()) {
     const soldier = s.soldier
-    if (!soldier?.garrison || s.inside || s.aboard || s.program || soldier.cooldown > 0) continue
-    const b = ctx.state.buildings.get(soldier.garrison)
-    if (!b || b.owner !== s.owner) { soldier.garrison = 0; continue }
-    if (!enemiesNear(ctx, s, s, military(ctx).searchRadius).length) start(ctx, s, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
+    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0) candidates.push(s)
+  }
+  if (!candidates.length) return
+  candidates.sort((a, c) => a.id - c.id)
+  const searchRadius = military(ctx).searchRadius
+  for (const s of candidates) {
+    const b = ctx.state.buildings.get(s.soldier!.garrison)
+    if (!b || b.owner !== s.owner) { s.soldier!.garrison = 0; continue }
+    if (!nearestEnemy(ctx, s, s, searchRadius, combatants)) start(ctx, s, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
   }
 }
 
@@ -636,9 +696,19 @@ export function wage(ctx: Context): void {
   fly(ctx)
   if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx) }
   treat(ctx)
-  walls(ctx)
-  for (const s of [...ctx.state.settlers.values()].sort((a, c) => a.id - c.id)) if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s)
-  regroup(ctx)
+  const combatants: Settler[] = []
+  const outsideSoldiers: Settler[] = []
+  for (const s of ctx.state.settlers.values()) {
+    if (s.inside || s.aboard) continue
+    if (s.soldier) { combatants.push(s); outsideSoldiers.push(s) }
+    else if (s.thief) combatants.push(s)
+  }
+  walls(ctx, combatants)
+  if (outsideSoldiers.length) {
+    outsideSoldiers.sort((a, c) => a.id - c.id)
+    for (const s of outsideSoldiers) if (ctx.state.settlers.has(s.id)) act(ctx, s, combatants)
+  }
+  regroup(ctx, combatants)
 }
 
 /** Most moves one order may hold: three waypoints plus the final destination (manual: "Setting Waypoints"). */
