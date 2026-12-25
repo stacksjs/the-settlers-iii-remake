@@ -15,8 +15,32 @@ import { carrierReserve } from './workforce'
 import { perceivedHeight, perceivedObject, perceivedRouting, perceivedTerrain } from './perception'
 import type { RoutingSurface } from './routing'
 
+interface TerrainGroupCache {
+  sea: Set<string>
+  river: Set<string>
+  mountain: Set<string>
+  walkable: Set<string>
+}
+const terrainGroupCache = new WeakMap<RulesProfile, TerrainGroupCache>()
+function terrainGroupsOf(rules: RulesProfile): TerrainGroupCache {
+  let cached = terrainGroupCache.get(rules)
+  if (!cached) {
+    const sea = new Set<string>(), river = new Set<string>(), mountain = new Set<string>(), walkable = new Set<string>()
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const t = rules.terrain[i]!
+      if (t.water) sea.add(t.id)
+      if (suppliesWater(t)) river.add(t.id)
+      if (terrainIs(t, 'mountain')) mountain.add(t.id)
+      if (t.walkable) walkable.add(t.id)
+    }
+    cached = { sea, river, mountain, walkable }
+    terrainGroupCache.set(rules, cached)
+  }
+  return cached
+}
+
 function terrainPredicate(o: Observation, group: 'sea' | 'river' | 'mountain'): (tile: number) => boolean {
-  const ids = new Set(o.rules.terrain.filter(t => group === 'sea' ? t.water : group === 'river' ? suppliesWater(t) : terrainIs(t, group)).map(t => t.id))
+  const ids = terrainGroupsOf(o.rules)[group]
   return tile => ids.has(o.terrain(tile) ?? '')
 }
 
@@ -423,24 +447,44 @@ export interface Diagnosis {
 export const PLANK_RESERVE = 10
 const HARVESTERS = new Set(['woodcutter', 'stonecutter', 'fisher', 'coal-mine', 'iron-mine', 'gold-mine'])
 /** Goods any player can hand out: loose piles, doorsteps and storage, not what sites and inputs already hold. */
-const free = (o: Observation, good: string): number => o.view.stacks.filter(st => st.owner === o.player && st.good === good && (st.role === 'ground' || st.role === 'output' || st.role === 'storage')).reduce((n, st) => n + st.amount, 0)
+function free(o: Observation, good: string): number {
+  let total = 0
+  const stacks = o.view.stacks, player = o.player
+  for (let i = 0; i < stacks.length; i++) {
+    const st = stacks[i]!
+    if (st.owner === player && st.good === good && (st.role === 'ground' || st.role === 'output' || st.role === 'storage')) total += st.amount
+  }
+  return total
+}
 
 /** Own unreserved tools can be offered to a new job; committed tools cannot be taken by a survey. */
-const offered = (o: Observation, good: string): number => o.view.stacks.filter(st => st.owner === o.player && st.good === good && ['ground', 'output', 'storage'].includes(st.role)).reduce((n, st) => n + (st.available ?? st.amount), 0)
+function offered(o: Observation, good: string): number {
+  let total = 0
+  const stacks = o.view.stacks, player = o.player
+  for (let i = 0; i < stacks.length; i++) {
+    const st = stacks[i]!
+    if (st.owner === player && st.good === good && (st.role === 'ground' || st.role === 'output' || st.role === 'storage')) total += st.available ?? st.amount
+  }
+  return total
+}
 
 /** Bootstrap checks use only owned people, available goods and known residence capacity. */
 function recoveryCapacity(o: Observation) {
   const mine = o.view.buildings.filter(b => b.owner === o.player)
   const people = o.view.settlers.filter(s => s.owner === o.player)
   const births = mine.some(b => b.phase === 'active' && (b.residentsRemaining ?? 0) > 0)
-  const staffedSmith = mine.some(b => b.phase === 'active' && b.worker && o.rules.buildings.find(r => r.id === b.type)?.workflow.kind === 'craft'
-    && (o.rules.buildings.find(r => r.id === b.type)!.workflow as { choices: string[] }).choices.includes('hammer'))
+  const staffedSmith = mine.some(b => {
+    if (b.phase !== 'active' || !b.worker) return false
+    const work = ruleById(o.rules, b.type)?.workflow
+    return work?.kind === 'craft' && work.choices.includes('hammer')
+  })
   const smithProfessions = o.rules.buildings.filter(b => b.workflow.kind === 'craft' && b.workflow.choices.includes('hammer') && mine.some(m => m.type === b.id && m.phase === 'active')).map(b => b.worker)
   const equippedSmith = people.some(s => smithProfessions.includes(s.profession) && s.tool === 'hammer')
-  const specialists = people.filter(s => ['geologist', 'pioneer'].includes(s.profession))
+  const specialists = people.filter(s => s.profession === 'geologist' || s.profession === 'pioneer')
   const idle = specialists.filter(s => !s.inside && !s.cargo && s.action !== 'walking' && (!s.busy || s.diagnostic === 'duty complete'))
   const reclaim = idle.find(s => s.tool === 'hammer')
-  const carriers = people.filter(s => s.profession === 'carrier').length
+  let carriers = 0
+  for (let i = 0; i < people.length; i++) if (people[i]!.profession === 'carrier') carriers++
   const carry = carriers > 0 || births || specialists.length > 0
   const hammer = free(o, 'hammer') > 0 || people.some(s => s.profession === 'geologist' && s.tool === 'hammer')
   const forge = staffedSmith || equippedSmith || hammer
@@ -453,7 +497,7 @@ function recoveryCapacity(o: Observation) {
   // Preserve the surveyor while the metal chain still needs deposits. Once a
   // smith has its inputs, its hammer can create replacements for the surveyor.
   const smithReady = mine.some(b => {
-    const work = o.rules.buildings.find(r => r.id === b.type)?.workflow
+    const work = ruleById(o.rules, b.type)?.workflow
     return b.phase === 'active' && work?.kind === 'craft' && work.choices.includes('hammer')
       && Object.entries(work.inputs).every(([good, amount]) => o.view.stacks.some(st => st.building === b.id && st.role === 'input' && st.good === good && st.amount >= amount))
   })
@@ -474,7 +518,7 @@ function recoveryCapacity(o: Observation) {
  */
 export function diagnose(o: Observation): Diagnosis[] {
   const found: Diagnosis[] = [], mine = o.view.buildings.filter(b => b.owner === o.player)
-  const rules = new Map(o.rules.buildings.map(b => [b.id, b])), active = (type: string): boolean => mine.some(b => b.type === type && b.phase === 'active')
+  const active = (type: string): boolean => mine.some(b => b.type === type && b.phase === 'active')
   const capacity = recoveryCapacity(o), hasPeople = capacity.workforce && capacity.carry
   if (!hasPeople) found.push({ kind: 'population', building: 0, detail: 'no carriers, returning specialists or future residents can deliver construction materials', recovery: null, recoverable: false })
   if (hasPeople && !capacity.build) found.push({ kind: 'tool', building: 0, detail: 'no builder, available hammer or equipped tool smith can bootstrap construction', recovery: null, recoverable: false })
@@ -493,9 +537,13 @@ export function diagnose(o: Observation): Diagnosis[] {
       // A tool lying free will be fetched; otherwise only a working smith can make one. A smith that lacks
       // its own tool cannot, so with no other smith and none lying free that building can never be staffed.
       const tool = shortage.slice(5), spare = free(o, tool) > 0
-      const makers = mine.filter(m => m.phase === 'active' && m.id !== b.id && rules.get(m.type)?.workflow.kind === 'craft' && (rules.get(m.type)!.workflow as { choices: string[] }).choices.includes(tool))
+      const makers = mine.filter(m => {
+        if (m.phase !== 'active' || m.id === b.id) return false
+        const work = ruleById(o.rules, m.type)?.workflow
+        return work?.kind === 'craft' && work.choices.includes(tool)
+      })
       // A known smith, a loose hammer, or a reusable worker is a bootstrap route; an absent smith alone is not.
-      const later = capacity.forge || capacity.people.some(s => s.profession === (b.phase === 'active' ? rules.get(b.type)?.worker : b.phase === 'leveling' ? 'digger' : 'builder'))
+      const later = capacity.forge || capacity.people.some(s => s.profession === (b.phase === 'active' ? ruleById(o.rules, b.type)?.worker : b.phase === 'leveling' ? 'digger' : 'builder'))
       found.push({ kind: 'tool', building: b.id, detail: `needs ${tool}`, recovery: !spare && capacity.forge && makers.length && !urgent.has(tool) ? { type: 'urgent-tool', tool } : null, recoverable: hasPeople && (spare || makers.some(m => m.worker) || later) })
       urgent.add(tool)
     }
@@ -505,13 +553,14 @@ export function diagnose(o: Observation): Diagnosis[] {
     else if ((shortage === 'no-resources' || shortage === 'exhausted') && HARVESTERS.has(b.type)) {
       // Keep the cleared hut while a nearby forester finishes construction and
       // replants. Demolishing it can let saplings occupy its rebuilding site.
-      const harvest = rules.get(b.type)?.workflow
+      const rule = ruleById(o.rules, b.type)
+      const harvest = rule?.workflow
       const waits = b.type === 'woodcutter' && harvest?.kind === 'harvest' && mine.some(f => {
-        const planting = rules.get(f.type)?.workflow
+        const planting = ruleById(o.rules, f.type)?.workflow
         return f.type === 'forester' && !f.suspended && planting?.kind === 'plant'
           && distance(b.workArea, f.workArea) <= harvest.radius + planting.radius
       })
-      found.push({ kind: 'exhausted', building: b.id, detail: `${rules.get(b.type)?.name ?? b.type} has nothing left to work`, recovery: waits ? null : { type: 'demolish', building: b.id }, recoverable: true })
+      found.push({ kind: 'exhausted', building: b.id, detail: `${rule?.name ?? b.type} has nothing left to work`, recovery: waits ? null : { type: 'demolish', building: b.id }, recoverable: true })
     }
   }
   // Building materials: planks come only from a sawmill fed by woodcutters, and both cost planks to build.
@@ -519,11 +568,11 @@ export function diagnose(o: Observation): Diagnosis[] {
   const wood = active('sawmill') && (logs > 0 || active('woodcutter'))
   if (!wood) {
     const missing = ['sawmill', ...(logs > 0 ? [] : ['woodcutter'])].filter(t => !active(t))
-    const need = missing.reduce((n, t) => n + Math.max(0, (rules.get(t)?.cost.plank ?? 0) - stocked(o, t)), 0)
+    const need = missing.reduce((n, t) => n + Math.max(0, (ruleById(o.rules, t)?.cost.plank ?? 0) - stocked(o, t)), 0)
     // Refunds: half the cost of active buildings, everything already delivered to unfinished sites.
     // The wood chain itself, the castle and military buildings are never torn down for planks.
-    const spare = mine.filter(b => !['castle', 'woodcutter', 'forester', 'sawmill'].includes(b.type) && !rules.get(b.type)?.military)
-      .map(b => ({ id: b.id, planks: b.phase === 'active' ? Math.floor((rules.get(b.type)?.cost.plank ?? 0) * num / den) : constructionPlanks(o, b.id) }))
+    const spare = mine.filter(b => !['castle', 'woodcutter', 'forester', 'sawmill'].includes(b.type) && !ruleById(o.rules, b.type)?.military)
+      .map(b => ({ id: b.id, planks: b.phase === 'active' ? Math.floor((ruleById(o.rules, b.type)?.cost.plank ?? 0) * num / den) : constructionPlanks(o, b.id) }))
       .filter(b => b.planks > 0).sort((a, b) => b.planks - a.planks || a.id - b.id)
     if (planks >= need) { /* Enough planks: the build policy places the missing producer. */ }
     else if (planks + spare.reduce((n, b) => n + b.planks, 0) >= need) found.push({ kind: 'materials', building: spare[0]!.id, detail: `${need} planks needed for ${missing.join(' and ')}; tearing down for its refund`, recovery: { type: 'demolish', building: spare[0]!.id }, recoverable: true })
@@ -532,10 +581,10 @@ export function diagnose(o: Observation): Diagnosis[] {
   // A finite granite patch can run out while the site limit is occupied by
   // buildings waiting for stone. Recover a real bootstrap budget before
   // ordering more sites. Only observed own or neutral granite establishes this route.
-  const stoneCost = rules.get('stonecutter')?.cost.stone ?? 0
+  const stoneCost = ruleById(o.rules, 'stonecutter')?.cost.stone ?? 0
   if (!own(o, 'stonecutter') && find(o, t => o.object(t) === 'stone', 1, { neutral: true }).length && free(o, 'stone') < stoneCost) {
-    const spare = mine.filter(b => b.phase === 'active' && !['castle', 'woodcutter', 'forester', 'sawmill'].includes(b.type) && !rules.get(b.type)?.military)
-      .map(b => ({ id: b.id, stone: Math.floor((rules.get(b.type)?.cost.stone ?? 0) * num / den) }))
+    const spare = mine.filter(b => b.phase === 'active' && !['castle', 'woodcutter', 'forester', 'sawmill'].includes(b.type) && !ruleById(o.rules, b.type)?.military)
+      .map(b => ({ id: b.id, stone: Math.floor((ruleById(o.rules, b.type)?.cost.stone ?? 0) * num / den) }))
       .filter(b => b.stone > 0).sort((a, b) => b.stone - a.stone || a.id - b.id)
     const recoverable = free(o, 'stone') + spare.reduce((n, b) => n + b.stone, 0) >= stoneCost
     found.push({ kind: 'materials', material: 'stone', building: recoverable ? spare[0]!.id : 0,
@@ -545,8 +594,24 @@ export function diagnose(o: Observation): Diagnosis[] {
   return found
 }
 /** Planks already delivered to the computer's own unfinished sites of a type. */
-const stocked = (o: Observation, type: string): number => o.view.buildings.filter(b => b.owner === o.player && b.type === type && b.phase !== 'active').reduce((n, b) => n + constructionPlanks(o, b.id), 0)
-const constructionPlanks = (o: Observation, building: number): number => o.view.stacks.filter(st => st.building === building && st.role === 'construction' && st.good === 'plank').reduce((n, st) => n + st.amount, 0)
+function stocked(o: Observation, type: string): number {
+  let total = 0
+  const buildings = o.view.buildings, player = o.player
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner === player && b.type === type && b.phase !== 'active') total += constructionPlanks(o, b.id)
+  }
+  return total
+}
+function constructionPlanks(o: Observation, building: number): number {
+  let total = 0
+  const stacks = o.view.stacks
+  for (let i = 0; i < stacks.length; i++) {
+    const st = stacks[i]!
+    if (st.building === building && st.role === 'construction' && st.good === 'plank') total += st.amount
+  }
+  return total
+}
 
 /**
  * Declared military difficulty: how many soldiers the computer gathers before it
@@ -563,10 +628,21 @@ export interface MilitaryPolicy {
 
 /** Optional buildings must leave enough stock for existing sites and material recovery. */
 function canExpand(o: Observation, plan: string[]): boolean {
-  const pending = o.view.buildings.filter(b => b.owner === o.player && b.phase !== 'active').map(b => b.type)
-  const required = [...pending, ...plan].map(id => o.rules.buildings.find(b => b.id === id)!.cost)
-  const total = (good: string) => required.reduce((n, cost) => n + (cost[good] ?? 0), 0)
-  return offered(o, 'plank') >= PLANK_RESERVE + total('plank') && offered(o, 'stone') >= total('stone') + 4
+  let needPlank = 0, needStone = 0
+  const buildings = o.view.buildings, player = o.player, rules = o.rules
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner !== player || b.phase === 'active') continue
+    const cost = ruleById(rules, b.type)!.cost
+    needPlank += cost.plank ?? 0
+    needStone += cost.stone ?? 0
+  }
+  for (let i = 0; i < plan.length; i++) {
+    const cost = ruleById(rules, plan[i]!)!.cost
+    needPlank += cost.plank ?? 0
+    needStone += cost.stone ?? 0
+  }
+  return offered(o, 'plank') >= PLANK_RESERVE + needPlank && offered(o, 'stone') >= needStone + 4
 }
 
 function clinicPlan(o: Observation): Want[] {
@@ -636,14 +712,14 @@ function siegeWorkshop(o: Observation): Want[] {
   if (!o.civilization || !o.rules.siegeSupply) return []
   const hall = o.rules.buildings.find(b => b.siege && (!b.civilizations || b.civilizations.includes(o.civilization!)))
   if (!hall?.siege || own(o, hall.id) || o.view.siege?.some(e => e.owner === o.player)) return []
-  const target = o.view.buildings.find(b => atWar(o, b.owner) && b.phase === 'active' && o.rules.buildings.find(r => r.id === b.type)?.military)
+  const target = o.view.buildings.find(b => atWar(o, b.owner) && b.phase === 'active' && ruleById(o.rules, b.type)?.military)
   if (!target) return []
-  const hp = target.health ?? structuralHealth(o.rules.buildings.find(r => r.id === target.type)!)
+  const hp = target.health ?? structuralHealth(ruleById(o.rules, target.type)!)
   const { ammoGood, ammoPerGood, damage, buildInputs } = hall.siege
   const cost = { ...hall.cost }
-  for (const [good, n] of Object.entries(buildInputs)) cost[good] = (cost[good] ?? 0) + n
+  for (const good in buildInputs) cost[good] = (cost[good] ?? 0) + buildInputs[good]!
   cost[ammoGood] = (cost[ammoGood] ?? 0) + Math.ceil(hp / (damage * ammoPerGood))
-  if (Object.entries(cost).some(([g, n]) => offered(o, g) < n)) return []
+  for (const g in cost) if (offered(o, g) < cost[g]!) return []
   return [{ building: hall.id, count: 1, near: home }]
 }
 
@@ -663,14 +739,30 @@ const atWar = (o: Observation, other: number): boolean => other !== o.player && 
  * player it is still at war with. It never offers first. An engineering policy: the original's computer players are not observed.
  */
 export function diplomacyOrders(o: Observation, policy?: MilitaryPolicy): Order[] {
-  const orders: Order[] = [], received = o.view.diplomacyOffers?.received ?? {}
-  const soldiers = o.view.settlers.filter(s => s.owner === o.player && s.rank !== undefined).length
+  const received = o.view.diplomacyOffers?.received
+  if (!received) return []
+  const keys = Object.keys(received)
+  if (!keys.length) return []
+  const orders: Order[] = []
+  let soldiers = 0
+  for (let i = 0; i < o.view.settlers.length; i++) {
+    const s = o.view.settlers[i]!
+    if (s.owner === o.player && s.rank !== undefined) soldiers++
+  }
   // The players it knows of are those whose buildings or settlers it sees.
-  const known = [...new Set([...o.view.buildings.map(b => b.owner), ...o.view.settlers.map(s => s.owner)])]
-  for (const from of Object.keys(received).map(Number).sort((a, b) => a - b)) {
+  const known = new Set<number>()
+  for (let i = 0; i < o.view.buildings.length; i++) known.add(o.view.buildings[i]!.owner)
+  for (let i = 0; i < o.view.settlers.length; i++) known.add(o.view.settlers[i]!.owner)
+  const sorted = keys.map(Number).sort((a, b) => a - b)
+  for (let i = 0; i < sorted.length; i++) {
+    const from = sorted[i]!
     const now = relation(o, from)
     if (now === 'war' && (!policy || soldiers < policy.attackAt)) orders.push({ type: 'diplomacy', target: from, status: 'peace' })
-    else if (now === 'peace' && received[from] === 'ally' && known.some(p => p !== from && atWar(o, p))) orders.push({ type: 'diplomacy', target: from, status: 'ally' })
+    else if (now === 'peace' && received[from] === 'ally') {
+      let otherEnemy = false
+      for (const p of known) if (p !== from && atWar(o, p)) { otherEnemy = true; break }
+      if (otherEnemy) orders.push({ type: 'diplomacy', target: from, status: 'ally' })
+    }
   }
   return orders
 }
@@ -1205,13 +1297,19 @@ const MAX_RESIDENCES = 8
  * or the materials.
  */
 export function residenceForCarriers(o: Observation): Order | null {
-  const rule = o.rules.buildings.find(b => b.id === 'small-residence')
+  const rule = ruleById(o.rules, 'small-residence')
   if (!rule) return null
   const carriers = o.view.professions.carrier ?? 0
   if ((o.spareCarriers ?? (carriers - Math.ceil(o.view.population * o.settings.carrierRatio / 100))) >= 1) return null
-  const homes = o.view.buildings.filter(b => b.owner === o.player && rule.residents && o.rules.buildings.find(r => r.id === b.type)?.residents)
-  if (homes.length >= MAX_RESIDENCES || homes.some(b => b.phase !== 'active')) return null
-  if (Object.entries(rule.cost).some(([good, n]) => free(o, good) < n)) return null
+  let homeCount = 0
+  for (let i = 0; i < o.view.buildings.length; i++) {
+    const b = o.view.buildings[i]!
+    if (b.owner !== o.player || !rule.residents || !ruleById(o.rules, b.type)?.residents) continue
+    if (b.phase !== 'active') return null
+    homeCount++
+  }
+  if (homeCount >= MAX_RESIDENCES) return null
+  for (const good in rule.cost) if (free(o, good) < rule.cost[good]!) return null
   const at = placeNear(o, 'small-residence', holdings(o))
   return at ? { type: 'build', building: 'small-residence', ...at } : null
 }
@@ -1224,7 +1322,7 @@ const mainlands = new WeakMap<object, ReadonlySet<number>>()
 export function mainland(o: Observation): ReadonlySet<number> {
   const known = mainlands.get(o.view)
   if (known) return known
-  const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
+  const walkable = terrainGroupsOf(o.rules).walkable
   const keep = homeKeep(o)
   const joined = new Set<number>(), open: number[] = []
   const { width, height, explored } = o
@@ -1251,7 +1349,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   // occurrence so the same pure placement check runs once per search.
   const checked = new Uint8Array(width * height)
   // Harvesting and extracting buildings must have their resource within their working radius.
-  const building = o.rules.buildings.find(b => b.id === type)
+  const building = ruleById(o.rules, type)
   const workflow = building?.workflow
   const mine = workflow?.kind === 'extract' && !!workflow.food
   const forecast = mine ? surveyedMineForecast(o.view, o.rules, type) : null
