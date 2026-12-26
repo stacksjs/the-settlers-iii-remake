@@ -208,7 +208,7 @@ onDestroy(() => demoGame?.dispose())
             <div class="aspect-[16/10] relative bg-stone-950">
               <canvas ref="demoMap" id="demo-map" tabindex="0" role="application" aria-label="Demo settlement map. Drag with the right button to pan, hold Ctrl or Cmd and scroll to zoom. Arrow keys select a tile and Enter builds or inspects." class="block h-full w-full cursor-crosshair touch-none"></canvas>
               <div :class="demo().ready ? 'hidden' : 'flex'" class="absolute inset-0 flex-col gap-3 items-center justify-center text-amber-50 bg-center bg-cover bg-stone-950/90" style="background-image: linear-gradient(rgba(16,11,7,.88), rgba(16,11,7,.88)), url('/showcase/settlement.webp')">
-                <img src="/images/app-icon-128.png" alt="" width="56" height="56" class="object-cover h-14 w-14 ring-2 ring-amber-400/75 rounded-xl shadow-lg">
+                <span class="block p-[2px] rounded-xl s3-crest-frame"><img src="/images/logo-heads.webp" alt="" width="56" height="56" class="block object-cover h-14 w-14 rounded-[10px]"></span>
                 <p class="m-0 text-sm" role="status">{{ demo().message }}</p>
                 <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-bold text-stone-950 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60 s3-btn-gold" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
