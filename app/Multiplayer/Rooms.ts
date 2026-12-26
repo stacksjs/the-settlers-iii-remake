@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import process from 'node:process'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
-import type { JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
+import type { BotOptions, JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Chat } from './Chat'
 import { Room, RoomError, TURN_TICKS } from './Room'
 
@@ -127,6 +127,20 @@ export class Rooms {
   updateSeat(code: string, userId: number, options: JoinOptions): Room {
     const room = this.get(code)
     room.updateSeat(userId, options)
+    this.publish(room.code, 'lobby', room.describe())
+    return room
+  }
+
+  addBot(code: string, hostUserId: number, options: BotOptions = {}): Room {
+    const room = this.get(code)
+    room.addBot(hostUserId, options)
+    this.publish(room.code, 'lobby', room.describe())
+    return room
+  }
+
+  removeBot(code: string, hostUserId: number, playerNumber: number): Room {
+    const room = this.get(code)
+    room.removeBot(hostUserId, playerNumber)
     this.publish(room.code, 'lobby', room.describe())
     return room
   }

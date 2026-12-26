@@ -275,3 +275,48 @@ test('starting a match clears any stale lobby disconnect state and reaping clear
   registry.reap()
   expect(registry.size).toBe(0)
 })
+
+test('hosts can add and remove AI bot seats for co-op or skirmish, bots act during server turns, and network saves preserve AI seats', () => {
+  const room = new Room('COOP1', host, 42, { maxPlayers: 4, template: 'continent', size: 'small' })
+  try {
+    room.join(guest, { civilization: 'egyptian', team: 1 })
+    // Non-host cannot add or remove AI players.
+    expect(() => room.addBot(guest.id, { civilization: 'asian', team: 2, difficulty: 'normal' })).toThrow('Only the host')
+    const bot1 = room.addBot(host.id, { civilization: 'asian', team: 2, difficulty: 'hard' })
+    const bot2 = room.addBot(host.id, { civilization: 'amazon', team: 2, difficulty: 'easy' })
+    expect(bot1.player).toBe(3)
+    expect(bot1.bot).toEqual({ difficulty: 'hard' })
+    expect(bot2.player).toBe(4)
+    expect(room.describe().seats.map(s => ({ p: s.player, team: s.team, bot: s.bot }))).toEqual([
+      { p: 1, team: 1, bot: null },
+      { p: 2, team: 1, bot: null },
+      { p: 3, team: 2, bot: { difficulty: 'hard' } },
+      { p: 4, team: 2, bot: { difficulty: 'easy' } },
+    ])
+    expect(() => room.addBot(host.id, { civilization: 'roman', team: 2 })).toThrow('full')
+    expect(() => room.removeBot(guest.id, 4)).toThrow('Only the host')
+    room.removeBot(host.id, 4)
+    expect(room.seats).toHaveLength(3)
+    room.addBot(host.id, { civilization: 'amazon', team: 2, difficulty: 'normal' })
+
+    room.start(host.id)
+    expect(room.describe().setup.kind).toBe('skirmish')
+    // Run enough turns for the deterministic AI players to start building.
+    for (let i = 0; i < 40; i++) room.step()
+    const snap = sessionFromSnapshot(room.snapshot().envelope)
+    const botBuildings = [...snap.state.buildings.values()].filter(b => (b.owner === 3 || b.owner === 4) && b.type !== 'castle')
+    snap.dispose()
+    expect(botBuildings.length).toBeGreaterThan(0)
+
+    // Sealed network save + restore must preserve bot seats and keep advancing turns cleanly.
+    const saved = room.networkSave()
+    const restored = Room.fromNetworkSave(saved)
+    try {
+      expect(restored.describe().seats.filter(s => s.bot !== null)).toHaveLength(2)
+      const nextTurn = restored.step()
+      expect(nextTurn.n).toBe(room.turn + 1)
+    }
+    finally { restored.close() }
+  }
+  finally { room.close() }
+})

@@ -1,4 +1,6 @@
 import type { Command, Session } from '../../resources/game/engine'
+import type { AIDifficulty } from '../../resources/game/engine/ai-advanced'
+import { createFullAI } from '../../resources/game/engine/ai-advanced'
 import { encodeFrame, SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
 import { projectSeat } from './SeatView'
 import { watchMap } from './Watch'
@@ -7,7 +9,7 @@ import type { ChatPolicy } from '../../resources/game/match-chat'
 import type { MatchSetup } from '../../resources/game/match-setup'
 import { RACES, type Race } from '../../resources/game/engine/faction-names'
 import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
-import { PUBLISHED_RULES, restore, rulesIdentity, save } from '../../resources/game/engine'
+import { PUBLISHED_RULES, restore, rulesIdentity, save, stepAI } from '../../resources/game/engine'
 import { duelSession } from '../../resources/game/duel'
 import { createSkirmishSession, skirmishRules } from '../../resources/game/skirmish-generator'
 
@@ -19,7 +21,14 @@ const MAX_FIELD_BYTES = 2048
 const RESERVED = new Set(['tick', 'player', 'seq', 'type', '__proto__', 'constructor', 'prototype'])
 const TYPE = /^[a-z][a-z0-9-]{0,31}$/
 
-export interface Seat { sharing?: Sharing, userId: number, name: string, player: number, civilization?: Race, team?: number }
+export interface Seat { sharing?: Sharing, userId: number, name: string, player: number, civilization?: Race, team?: number, bot?: { difficulty: AIDifficulty } }
+export interface BotOptions {
+  civilization?: Race
+  team?: number
+  difficulty?: AIDifficulty
+}
+const BOT_NAMES: Record<Race, string> = { roman: 'Roman AI', egyptian: 'Egyptian AI', asian: 'Asian AI', amazon: 'Amazon AI' }
+const DIFFICULTIES = ['easy', 'normal', 'hard'] as const
 export interface RoomOptions {
   sharing?: Sharing
   chat?: ChatPolicy
@@ -54,6 +63,13 @@ export function seatOptions(raw: Partial<Record<keyof JoinOptions, unknown>>): J
     civilization: choice(raw.civilization, RACES, 'civilization'),
     team: choice(raw.team, [1, 2, 3, 4], 'team'),
     rulesDigest,
+  }
+}
+export function botOptions(raw: Partial<Record<keyof BotOptions, unknown>>): BotOptions {
+  return {
+    civilization: choice(raw.civilization, RACES, 'civilization'),
+    team: choice(raw.team, [1, 2, 3, 4], 'team'),
+    difficulty: choice(raw.difficulty, DIFFICULTIES, 'AI difficulty'),
   }
 }
 export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): RoomOptions {
@@ -122,6 +138,7 @@ export class Room {
   private pending: Order[] = []
   private counts = new Map<number, number>()
   private next = new Map<number, number>()
+  private bots: { player: number, ai: ReturnType<typeof createFullAI>, sequence: { next: number } }[] = []
   private history: Turn[] = []
   private disconnected = new Set<number>()
   private feeds = new Map<number, { full: SeatPacket, recent: SeatPacket[] }>()
@@ -154,7 +171,7 @@ export class Room {
   private get setup(): MatchSetup {
     if (this.restoredSetup) return this.restoredSetup
     const { template, size, resources, army, victory } = this.options
-    if (this.maxPlayers === 2 && !template && !size && !resources && !army && !victory && this.seats.every(s => s.civilization === 'roman'))
+    if (this.maxPlayers === 2 && !template && !size && !resources && !army && !victory && this.seats.every(s => s.civilization === 'roman' && !s.bot))
       return { kind: 'duel' }
     return {
       kind: 'skirmish', template: template ?? 'continent', size: size ?? 'small',
@@ -218,6 +235,46 @@ export class Room {
     this.touched = Date.now()
   }
 
+  /** Adds a server-driven deterministic AI player to a free seat in the lobby (host only). */
+  addBot(hostUserId: number, raw: BotOptions = {}): Seat {
+    if (hostUserId !== this.host.userId) throw new RoomError('Only the host can add AI players.', 403)
+    if (this.status !== 'lobby') throw new RoomError('The match has already started.', 409)
+    if (this.seats.length >= this.maxPlayers) throw new RoomError('This room is full.', 409)
+    const choice = botOptions(raw)
+    const civilization: Race = choice.civilization ?? 'roman'
+    const difficulty: AIDifficulty = choice.difficulty ?? 'normal'
+    const team = choice.team ?? [1, 2, 3, 4].find(n => !this.seats.some(s => s.team === n)) ?? 2
+    const player = this.seats.length + 1
+    let botId = -1
+    while (this.seats.some(s => s.userId === botId)) botId--
+    const existingSame = this.seats.filter(s => s.bot && s.civilization === civilization).length
+    const name = `${BOT_NAMES[civilization]}${existingSame ? ` ${existingSame + 1}` : ''}`
+    const seat: Seat = { sharing: 'off', userId: botId, name, player, civilization, team, bot: { difficulty } }
+    this.checkRules([...this.seats, seat])
+    this.seats.push(seat)
+    this.touched = Date.now()
+    return seat
+  }
+
+  /** Removes a server-driven AI seat from the lobby (host only). */
+  removeBot(hostUserId: number, playerNumber: number): void {
+    if (hostUserId !== this.host.userId) throw new RoomError('Only the host can remove AI players.', 403)
+    if (this.status !== 'lobby') throw new RoomError('The match has already started.', 409)
+    const at = this.seats.findIndex(seat => seat.player === playerNumber && !!seat.bot)
+    if (at < 0) throw new RoomError('That seat is not an AI player.', 404)
+    this.seats.splice(at, 1)
+    this.seats.forEach((seat, index) => { seat.player = index + 1 })
+    this.touched = Date.now()
+  }
+
+  private initBots(): void {
+    this.bots = this.seats.flatMap(seat => {
+      if (!seat.bot) return []
+      const next = this.next.get(seat.player) ?? 0
+      return [{ player: seat.player, ai: createFullAI(seat.player, { difficulty: seat.bot.difficulty }), sequence: { next } }]
+    })
+  }
+
   start(userId: number): void {
     if (userId !== this.host.userId) throw new RoomError('Only the host can start the match.', 403)
     if (this.status !== 'lobby') throw new RoomError('The match has already started.', 409)
@@ -231,14 +288,16 @@ export class Room {
         players: this.seats.map((s, idx) => ({
           name: s.name,
           civilization: s.civilization ?? 'roman',
-          controller: 'human' as const,
+          controller: s.bot ? 'computer' as const : 'human' as const,
           team: s.team ?? idx + 1,
+          ...(s.bot ? { difficulty: s.bot.difficulty } : {}),
         })),
       })
     }
     else {
       this.session = duelSession(this.seed)
     }
+    this.initBots()
     this.disconnected.clear()
     this.status = 'running'
     this.touched = Date.now()
@@ -278,7 +337,20 @@ export class Room {
     }
     this.pending.length = 0
     this.counts.clear()
-    session.advance(TURN_TICKS)
+    if (this.bots.length) {
+      for (let t = 0; t < TURN_TICKS; t++) {
+        for (const computer of this.bots) stepAI(session, computer.ai, computer.sequence)
+        session.advance(1)
+      }
+      for (const seat of this.seats) {
+        if (!seat.bot) continue
+        const bot = this.bots.find(entry => entry.player === seat.player)
+        if (bot) this.next.set(seat.player, bot.sequence.next)
+      }
+    }
+    else {
+      session.advance(TURN_TICKS)
+    }
     const turn: Turn = { n: ++this.n, from, ticks: TURN_TICKS, commands, checksum: session.checksum() }
     this.history.push(turn)
     if (this.history.length > 240) this.history.shift()
@@ -456,7 +528,9 @@ export class Room {
       }
       const civ = s.civilization === 'roman' || s.civilization === 'egyptian' || s.civilization === 'asian' || s.civilization === 'amazon' ? s.civilization : 'roman'
       const team = typeof s.team === 'number' && Number.isInteger(s.team) ? s.team : s.player
-      seats.push({ sharing: choice(s.sharing, ['map', 'off'] as const, 'map sharing') ?? 'off', userId: s.userId as number, name: s.name, player: s.player, civilization: civ, team })
+      const rawBot = s.bot && typeof s.bot === 'object' ? (s.bot as Record<string, unknown>) : null
+      const botDifficulty = rawBot ? choice(rawBot.difficulty, DIFFICULTIES, 'AI difficulty') : undefined
+      seats.push({ sharing: choice(s.sharing, ['map', 'off'] as const, 'map sharing') ?? 'off', userId: s.userId as number, name: s.name, player: s.player, civilization: civ, team, ...(botDifficulty ? { bot: { difficulty: botDifficulty } } : {}) })
     }
     const maxPlayers = choice(data.maxPlayers, [2, 3, 4] as const, 'room capacity') ?? seats.length as 2 | 3 | 4
     if (maxPlayers < seats.length || new Set(seats.map(s => s.userId)).size !== seats.length) throw new RoomError('Network save seats are invalid.', 422)
@@ -485,6 +559,7 @@ export class Room {
         }
       }
     }
+    room.initBots()
     return room
   }
 
@@ -503,7 +578,7 @@ export class Room {
     return {
       code: this.code, status: this.status, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
-      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, connected: !this.disconnected.has(seat.userId) })),
+      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
       outcome,
     }
   }
