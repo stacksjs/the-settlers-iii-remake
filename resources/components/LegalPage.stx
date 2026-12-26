@@ -8,11 +8,23 @@ const { title, summary } = defineProps<LegalPageProps>()
 </script>
 <SiteShell>
   <article class="mx-auto pb-12 pt-10 px-4 sm:px-6 max-w-3xl">
-    <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">The Settlers III Remake</p>
-    <h1 class="m-0 mb-3 font-bold font-serif text-4xl text-indigo-950 tracking-tight dark:text-amber-200">{{ title }}</h1>
-    <p class="m-0 mb-8 text-lg text-slate-700 dark:text-amber-100/80">{{ summary }}</p>
-    <div class="p-6 space-y-5 leading-7 bg-white dark:bg-slate-900 border border-amber-300/70 rounded-2xl dark:border-amber-500/20 shadow-sm">
+    <p class="flex gap-2 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>The Settlers III · Remake &amp; Fan Project</p>
+    <h1 class="m-0 mb-3 font-bold font-serif text-4xl text-stone-950 tracking-tight dark:text-amber-100">{{ title }}</h1>
+    <p class="m-0 mb-8 text-lg text-stone-700 dark:text-stone-300">{{ summary }}</p>
+    <div class="p-6 sm:p-8 space-y-6 leading-7 rounded-2xl s3-legal-card">
       <slot />
     </div>
   </article>
 </SiteShell>
+<style>
+.s3-legal-card {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%);
+  border: 1px solid rgba(164, 114, 42, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 12px 28px -16px rgba(68, 38, 10, 0.25);
+}
+.dark .s3-legal-card {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%);
+  border-color: rgba(214, 158, 64, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12), 0 16px 32px -14px rgba(0, 0, 0, 0.8);
+}
+</style>

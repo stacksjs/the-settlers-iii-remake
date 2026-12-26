@@ -190,6 +190,16 @@ function reviewScenario(): void {
   }
 }
 
+const FACTION_PORTRAITS: Record<string, string> = {
+  roman: '/images/factions/romans.webp',
+  egyptian: '/images/factions/egyptians.webp',
+  asian: '/images/factions/asians.webp',
+  amazon: '/images/factions/amazons.webp',
+}
+function factionPortrait(civ?: string): string {
+  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-heads.webp'
+}
+
 onMount(() => {
   previous.set(reviewedScenario() ?? '')
   focusTile(24, 24)
@@ -206,13 +216,15 @@ onDestroy(() => editor.dispose())
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Map and scenario editor | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-editor-body">
   <SiteShell>
     <section class="mx-auto pb-12 pt-6 px-4 sm:px-6 max-w-6xl workshop" aria-labelledby="editor-title">
       <div class="gap-3 justify-between mb-4 line">
         <div class="flex gap-3 items-center">
-          <img src="/images/logo-512.png" alt="" width="44" height="44" class="object-cover shrink-0 h-11 w-11 ring-2 ring-amber-500/80 rounded-xl shadow-md">
-          <h1 id="editor-title" class="m-0 text-indigo-950 dark:text-amber-200">Map and scenario editor</h1>
+          <span class="block shrink-0 p-[2px] rounded-xl s3-editor-bezel">
+            <img src="/images/logo-heads.webp" alt="" width="44" height="44" class="block object-cover h-11 w-11 rounded-[10px]">
+          </span>
+          <h1 id="editor-title" class="m-0 text-stone-950 dark:text-amber-100">Map and scenario editor</h1>
         </div>
         <div class="line">
           <button id="verify-scenario" @click="sync(editor.testPlay().state)">Check opening</button>
@@ -271,7 +283,10 @@ onDestroy(() => editor.dispose())
             <div class="line">
               <button :for="p in view().players" :aria-pressed="view().activePlayer === p.id" @click="sync(editor.setActivePlayer(p.id))">P{{ p.id }}</button>
             </div>
-            <h2>{{ view().player.name }} · {{ view().player.controller }}</h2>
+            <div class="line">
+              <img :src="factionPortrait(view().player.civilization)" alt="" width="38" height="38" class="block object-cover h-9.5 w-9.5 rounded-lg ring-1 ring-amber-400/60">
+              <h2>{{ view().player.name }} · {{ view().player.controller }}</h2>
+            </div>
             <div class="line">
               <select id="race" aria-label="Civilization" :value="view().player.civilization" @change="sync(editor.configurePlayer({ civilization: $event.target.value }))">
                 <option :for="race in options().races" :value="race" :selected="view().player.civilization === race">{{ race }}</option>
@@ -409,29 +424,32 @@ onDestroy(() => editor.dispose())
 </html>
 
 <style>
-.workshop h1,.workshop h2 { font-family:Georgia,serif; letter-spacing:-.025em; font-weight:600 }
+.s3-editor-body { background-color: #f4e8ce; color: #1f150c; }
+.dark .s3-editor-body { background-color: #0e0b08; color: #f6ead4; }
+.s3-editor-bezel { background: linear-gradient(145deg, #fce28b 0%, #c8831c 48%, #6e3508 100%); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45); }
+.workshop h1,.workshop h2 { font-family:Georgia,serif; letter-spacing:-.025em; font-weight:700 }
 .workshop h1 { font-size:clamp(1.65rem,3vw,2.5rem) }
-.workshop h2 { margin:5px 0 0; font-size:1.22rem; color:#f6ce82 }
+.workshop h2 { margin:5px 0 0; font-size:1.22rem; color:#f2c66d }
 .workshop .line { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
-.workshop .bench { display:grid; grid-template-columns:minmax(355px,2fr) minmax(0,3fr); grid-template-rows:auto 1fr; grid-template-areas:"tools board" "feedback board"; background:#0f1b3f; border:2px solid #c98b2c88; box-shadow:0 18px 42px #09102438; border-radius:12px; color:#fff8e7; font-size:14px; line-height:1.45; overflow:hidden; color-scheme:dark }
+.workshop .bench { display:grid; grid-template-columns:minmax(355px,2fr) minmax(0,3fr); grid-template-rows:auto 1fr; grid-template-areas:"tools board" "feedback board"; background:linear-gradient(180deg,#201711 0%,#140e0a 100%); border:2px solid rgba(218,162,64,.48); box-shadow:0 22px 48px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,228,158,.14); border-radius:14px; color:#f7ebd2; font-size:14px; line-height:1.45; overflow:hidden; color-scheme:dark }
 .workshop .tools { grid-area:tools; padding:18px; min-width:0 }
-.workshop .board { grid-area:board; min-width:0; padding:16px 22px; background:#09112b; border-left:1px solid #c98b2c44; display:grid; align-content:start; gap:12px }
-.workshop canvas { aspect-ratio:1; max-width:min(100%,max(412px,61vh)); box-shadow:0 0 0 1px #d4973a99; border-radius:4px; background:#060c1f }
-.workshop .board strong { text-transform:capitalize; color:#f6ce82 }
-.workshop .feedback { grid-area:feedback; padding:12px 18px; background:#14234f; overflow-wrap:anywhere; border-top:1px solid #c98b2c44 }
-.workshop .bench p { margin:0; color:#cfd9ee }
-.workshop .feedback p { color:#fde68a }
+.workshop .board { grid-area:board; min-width:0; padding:16px 22px; background:#0d0907; border-left:1px solid rgba(218,162,64,.26); display:grid; align-content:start; gap:12px }
+.workshop canvas { aspect-ratio:1; max-width:min(100%,max(412px,61vh)); box-shadow:0 0 0 1px rgba(218,162,64,.55); border-radius:6px; background:#080604 }
+.workshop .board strong { text-transform:capitalize; color:#f2c66d }
+.workshop .feedback { grid-area:feedback; padding:12px 18px; background:#231810; overflow-wrap:anywhere; border-top:1px solid rgba(218,162,64,.28) }
+.workshop .bench p { margin:0; color:#cfc0a8 }
+.workshop .feedback p { color:#f8d47b }
 .workshop .feedback .problem { color:#fca5a5 }
 .workshop .stack { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
-.workshop .tabs { margin:16px 0 12px; border-bottom:1px solid #c98b2c55 }
-.workshop button,.workshop input,.workshop textarea,.workshop select { min-width:0; max-width:100%; min-height:36px; border-radius:6px; padding:6px 10px; color:#fff8e7; background:#081028; border:1px solid #c98b2c55; font:inherit; box-sizing:border-box }
+.workshop .tabs { margin:16px 0 12px; border-bottom:1px solid rgba(218,162,64,.35) }
+.workshop button,.workshop input,.workshop textarea,.workshop select { min-width:0; max-width:100%; min-height:36px; border-radius:6px; padding:6px 10px; color:#f7ebd2; background:#140e0a; border:1px solid rgba(218,162,64,.35); font:inherit; box-sizing:border-box }
 .workshop .tabs button { background:none; border:0; border-bottom:3px solid transparent; border-radius:0; padding-inline:4px }
-.workshop button { background:#182652; cursor:pointer; font-weight:600; font-size:14px }
-.workshop button:hover:not(:disabled) { background:#22346c; border-color:#f6ce8299 }
+.workshop button { background:linear-gradient(180deg,#302014 0%,#1d130c 100%); cursor:pointer; font-weight:600; font-size:14px }
+.workshop button:hover:not(:disabled) { background:linear-gradient(180deg,#442d1c 0%,#291a10 100%); border-color:rgba(242,190,88,.72) }
 .workshop button:disabled { opacity:.48; cursor:default }
-.workshop button.gold,.workshop button.gold:hover { background:linear-gradient(180deg,#f5b93d 0%,#de7c16 100%); color:#0d142b; border-color:#f6ce82 }
-.workshop button[aria-pressed="true"] { border-color:#f6ce82; color:#fde68a; background:#24356b }
-.workshop :focus-visible { outline:3px solid #f6ce82; outline-offset:2px }
+.workshop button.gold,.workshop button.gold:hover { background:linear-gradient(180deg,#f9d571 0%,#df921e 58%,#b96a0d 100%); color:#1a1008; border-color:rgba(255,238,184,.72); box-shadow:inset 0 1px 0 rgba(255,250,224,.75) }
+.workshop button[aria-pressed="true"] { border-color:#f2c66d; color:#fde68a; background:#452d17 }
+.workshop :focus-visible { outline:3px solid #f2c66d; outline-offset:2px }
 .workshop label { display:flex; gap:8px; align-items:center; min-width:0 }
 .workshop .title,.workshop select,.workshop label input { flex:1; width:0 }
 .workshop .stack > select { width:100% }

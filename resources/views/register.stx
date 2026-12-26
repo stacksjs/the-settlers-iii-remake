@@ -7,7 +7,7 @@
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Create account | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <SiteShell>
       <AuthFrame>
         <RegisterDashboard />
@@ -15,3 +15,7 @@
   </SiteShell>
 </body>
 </html>
+<style>
+.s3-page-body { background-color: #f4e8ce; color: #1f150c; }
+.dark .s3-page-body { background-color: #0e0b08; color: #f6ead4; }
+</style>

@@ -7,6 +7,16 @@ import { CIVILIZATIONS } from '../game/match-setup'
 import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
 import type { WatchFrame } from '../game/watch-frame'
 
+const FACTION_PORTRAITS: Record<string, string> = {
+  roman: '/images/factions/romans.webp',
+  egyptian: '/images/factions/egyptians.webp',
+  asian: '/images/factions/asians.webp',
+  amazon: '/images/factions/amazons.webp',
+}
+function factionPortrait(civ?: string): string {
+  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-heads.webp'
+}
+
 const code = String(useRoute().query.room ?? '').trim().toUpperCase()
 const map = useRef<HTMLCanvasElement>('map')
 const reduced = usePreferredReducedMotion()
@@ -45,7 +55,7 @@ onDestroy(() => viewer?.dispose())
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1433">
+  <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Watch a match | The Settlers III Remake</title>
 </head>
@@ -53,7 +63,7 @@ onDestroy(() => viewer?.dispose())
   <main class="watch-shell">
     <header class="flex flex-wrap gap-3 items-center justify-between">
       <div class="flex gap-3 items-center">
-        <img src="/images/logo-512.png" alt="" width="34" height="34" class="watch-emblem">
+        <span class="watch-bezel"><img src="/images/logo-heads.webp" alt="" width="36" height="36" class="watch-emblem"></span>
         <h1 class="m-0 text-xl">Watching <span class="font-mono">{{ code }}</span></h1>
       </div>
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
@@ -62,23 +72,26 @@ onDestroy(() => viewer?.dispose())
     <div class="map-area">
       <canvas ref="map" tabindex="0" id="watch-map" :data-turn="current()?.turn" :data-player="current()?.player" aria-label="Shared map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. H centers the camera.">This view needs Canvas 2D.</canvas>
       <div :if="!current()?.map || problem()" class="map-notice">
-        <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map…' }}</p>
+        <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map...' }}</p>
         <p :if="problem()" role="alert">{{ problem() }}</p>
         <button :if="problem()" type="button" @click="start()">Retry</button>
       </div>
     </div>
     <footer class="flex flex-wrap gap-3 items-center justify-between">
-      <div class="min-w-0">
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Shared maps">
-          <button :for="seat in views()" type="button" class="flex gap-2 items-center" :data-follow="seat.player" :aria-pressed="current()?.player === seat.player" :disabled="current()?.status === 'lobby'" @click="viewer?.follow(seat.player)">
-            <span class="inline-block shrink-0 h-3 w-3 rounded-full" :style="{ backgroundColor: seat.color }"></span>
-            <bdi>{{ seat.name }}</bdi>
-          </button>
+      <div class="flex gap-3 items-center min-w-0">
+        <img :if="focus()" :src="factionPortrait(focus()?.civilization)" alt="" width="40" height="40" class="watch-faction">
+        <div class="min-w-0">
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Shared maps">
+            <button :for="seat in views()" type="button" class="flex gap-2 items-center" :data-follow="seat.player" :aria-pressed="current()?.player === seat.player" :disabled="current()?.status === 'lobby'" @click="viewer?.follow(seat.player)">
+              <span class="inline-block shrink-0 h-3 w-3 rounded-full" :style="{ backgroundColor: seat.color }"></span>
+              <bdi>{{ seat.name }}</bdi>
+            </button>
+          </div>
+          <p :if="focus()" class="m-0 mt-2 text-sm">{{ focus()?.people }} · Team {{ focus()?.team }} · Turn {{ current()?.turn }}</p>
         </div>
-        <p :if="focus()" class="m-0 mt-2 text-sm">{{ focus()?.people }} · Team {{ focus()?.team }} · Turn {{ current()?.turn }}</p>
       </div>
       <div class="flex gap-2 items-center" :if="current()?.map">
-        <button type="button" aria-label="Zoom out" @click="viewer?.zoom(1 / 1.2)">−</button>
+        <button type="button" aria-label="Zoom out" @click="viewer?.zoom(1 / 1.2)">-</button>
         <button type="button" @click="viewer?.home()">Center</button>
         <button type="button" aria-label="Zoom in" @click="viewer?.zoom(1.2)">+</button>
       </div>
@@ -87,23 +100,25 @@ onDestroy(() => viewer?.dispose())
 </body>
 </html>
 <style>
-.watch-shell { --gold:#f6ce82; --line:#c98b2c55; display:grid; grid-template-rows:auto minmax(180px,1fr) auto; height:100dvh; background:#0b1433; color:#fff8e7; font:16px/1.4 system-ui,sans-serif; }
-.watch-shell header,.watch-shell footer { padding:12px clamp(12px,3vw,32px); background:linear-gradient(180deg,#121e47 0%,#0b1433 100%); }
+.watch-shell { --gold:#f0c464; --line:rgba(222,168,72,.34); display:grid; grid-template-rows:auto minmax(180px,1fr) auto; height:100dvh; background:#0d0907; color:#f7ebd2; font:16px/1.4 system-ui,sans-serif; }
+.watch-shell header,.watch-shell footer { padding:12px clamp(12px,3vw,32px); background:linear-gradient(180deg,#23170e 0%,#140d08 100%); }
 .watch-shell h1 { font-family:Georgia,serif; color:var(--gold); }
-.watch-emblem { width:34px; height:34px; border-radius:8px; object-fit:cover; border:1px solid #f6ce8299; box-shadow:0 3px 10px #0008; }
-.watch-shell header { border-bottom:1px solid var(--line); }
+.watch-bezel { display:block; padding:2px; border-radius:10px; background:linear-gradient(145deg,#fce28b 0%,#c8831c 48%,#6e3508 100%); box-shadow:0 3px 10px rgba(0,0,0,.6); }
+.watch-emblem { display:block; width:36px; height:36px; border-radius:8px; object-fit:cover; }
+.watch-faction { display:block; width:40px; height:40px; border-radius:8px; object-fit:cover; border:1px solid rgba(232,174,68,.6); flex:none; }
+.watch-shell header { border-top:2px solid #c98622; border-bottom:1px solid var(--line); }
 .watch-shell footer { border-top:1px solid var(--line); }
-.watch-shell footer p { color:#d6dfef; }
-.watch-shell button,.watch-shell a { min-height:44px; min-width:44px; max-width:100%; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:#182652; color:inherit; text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
+.watch-shell footer p { color:#d2c1a6; }
+.watch-shell button,.watch-shell a { min-height:44px; min-width:44px; max-width:100%; padding:6px 12px; border:1px solid var(--line); border-radius:8px; background:linear-gradient(180deg,#2e1f14 0%,#1a110b 100%); color:inherit; text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
 .watch-shell bdi { overflow-wrap:anywhere; }
-.watch-shell button:hover,.watch-shell a:hover,.watch-shell [aria-pressed=true] { color:var(--gold); border-color:var(--gold); background:#1f3066; }
+.watch-shell button:hover,.watch-shell a:hover,.watch-shell [aria-pressed=true] { color:#1a1008; border-color:var(--gold); background:linear-gradient(180deg,#f8d470 0%,#df921e 100%); font-weight:600; }
 .watch-shell :focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
-.watch-shell .map-area { position:relative; min-height:0; background:#081028; }
+.watch-shell .map-area { position:relative; min-height:0; background:#090705; }
 #watch-map { display:block; width:100%; height:100%; position:absolute; inset:0; touch-action:none; cursor:grab; }
 #watch-map:active { cursor:grabbing; }
-.map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); text-align:center; background:#0b1433f5; padding:18px; border:1px solid var(--line); border-radius:10px; box-shadow:0 16px 40px #000a; }
+.map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:18px; border:1px solid var(--line); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
 #watch-status { color:var(--gold); font-weight:600; }
-#watch-status[data-state=running] { color:#b6e2ac; }
+#watch-status[data-state=running] { color:#9ae6b4; }
 @media(max-width:600px) {
   .watch-shell { font-size:14px; }
   .watch-shell header,.watch-shell footer { gap:8px; }

@@ -18,40 +18,60 @@ const rest = posts.slice(1)
   <link rel="alternate" type="application/rss+xml" title="The Settlers III Remake blog" href="/blog/feed.xml">
   <title>Blog | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <SiteShell>
     <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-5xl" aria-labelledby="blog-title">
-      <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Blog</p>
-      <h1 id="blog-title" class="m-0 mb-3 font-bold font-serif text-4xl text-indigo-950 tracking-tight sm:text-5xl dark:text-amber-200">Dispatches from the settlement</h1>
-      <p class="m-0 mb-10 max-w-2xl text-lg text-slate-700 dark:text-amber-100/80">We are fans who grew up with The Settlers III and want it to carry on. Here is what we are building, what works, what does not yet, and why we think the game is still fun.</p>
+      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Settlement Chronicle</p>
+      <h1 id="blog-title" class="m-0 mb-3 font-bold font-serif text-4xl text-stone-950 tracking-tight sm:text-5xl dark:text-amber-100">Dispatches from the settlement</h1>
+      <p class="m-0 mb-10 max-w-2xl text-lg text-stone-700 dark:text-stone-300">We are fans who grew up with The Settlers III and want it to carry on. Here is what we are building, what works, what does not yet, and why we think the game is still fun.</p>
 
       @if (lead)
-      <a href="/blog/{{ lead.slug }}" class="block mb-8 p-8 no-underline text-amber-50 bg-gradient-to-br from-indigo-950 to-indigo-950 via-slate-900 border border-amber-400/50 rounded-3xl shadow-xl hover:shadow-2xl transition hover:-translate-y-0.5">
-        <span class="inline-flex gap-2 items-center mb-4 px-3 py-1 font-semibold text-amber-200 text-xs bg-amber-400/15 ring-1 ring-amber-400/40 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-crown" aria-hidden="true"></span>Start here</span>
-        <h2 class="m-0 mb-3 font-bold font-serif leading-tight text-3xl text-amber-200 tracking-tight">{{ lead.title }}</h2>
+      <a href="/blog/{{ lead.slug }}" class="block mb-8 p-8 no-underline text-amber-50 rounded-3xl transition hover:-translate-y-0.5 s3-blog-lead">
+        <span class="inline-flex gap-2 items-center mb-4 px-3 py-1 font-bold text-amber-200 text-xs tracking-wider uppercase bg-amber-400/15 border border-amber-400/45 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-crown" aria-hidden="true"></span>Start here</span>
+        <h2 class="m-0 mb-3 font-bold font-serif leading-tight text-3xl text-amber-100 tracking-tight">{{ lead.title }}</h2>
         <p class="m-0 mb-5 max-w-2xl text-amber-100/85 text-lg">{{ lead.description }}</p>
         <span class="flex flex-wrap gap-x-4 gap-y-1 items-center text-amber-200/75 text-sm"><span>{{ lead.author }}</span><span>{{ lead.when }}</span><span>{{ lead.minutes }} min read</span><span class="flex gap-1 items-center font-semibold text-amber-300">Read the post<span class="h-4 w-4 i-hugeicons-arrow-right-01" aria-hidden="true"></span></span></span>
       </a>
       @endif
 
       @if (rest.length)
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid gap-5 sm:grid-cols-2">
         @foreach (rest as post)
-          <a href="/blog/{{ post.slug }}" class="flex flex-col gap-2 p-6 no-underline text-slate-950 dark:text-amber-50 bg-white dark:bg-slate-900 border border-amber-300/70 rounded-2xl dark:border-amber-500/20 shadow-sm hover:shadow-md transition hover:-translate-y-0.5">
-            <h2 class="m-0 font-bold font-serif text-indigo-950 text-xl dark:text-amber-200">{{ post.title }}</h2>
-            <p class="m-0 text-slate-700 dark:text-amber-100/80">{{ post.description }}</p>
-            <span class="mt-auto pt-2 text-slate-600 text-sm dark:text-amber-200/70">{{ post.when }} - {{ post.minutes }} min read</span>
+          <a href="/blog/{{ post.slug }}" class="flex flex-col gap-2.5 p-6 no-underline text-stone-950 dark:text-amber-50 rounded-2xl transition hover:-translate-y-0.5 s3-blog-card">
+            <h2 class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">{{ post.title }}</h2>
+            <p class="m-0 text-stone-700 text-sm leading-relaxed dark:text-stone-300">{{ post.description }}</p>
+            <span class="mt-auto pt-3 font-medium text-stone-600 text-xs dark:text-amber-200/70">{{ post.when }} · {{ post.minutes }} min read</span>
           </a>
         @endforeach
       </div>
       @endif
 
       @if (!lead)
-      <p class="m-0 p-6 text-slate-700 dark:text-amber-100/80 bg-white dark:bg-slate-900 border border-amber-300/70 rounded-2xl dark:border-amber-500/20">The first post is on its way.</p>
+      <p class="m-0 p-6 text-stone-700 dark:text-stone-300 rounded-2xl s3-blog-card">The first post is on its way.</p>
       @endif
 
-      <p class="mb-0 mt-10 text-slate-600 text-sm dark:text-amber-200/70"><a href="/blog/feed.xml" class="flex gap-2 items-center w-fit text-red-800 dark:text-amber-400"><span class="h-4 w-4 i-hugeicons-rss" aria-hidden="true"></span>Subscribe with RSS</a></p>
+      <p class="mb-0 mt-10 text-stone-600 text-sm dark:text-amber-200/70"><a href="/blog/feed.xml" class="flex gap-2 items-center w-fit font-semibold text-red-900 dark:text-amber-400"><span class="h-4 w-4 i-hugeicons-rss" aria-hidden="true"></span>Subscribe with RSS</a></p>
     </section>
   </SiteShell>
 </body>
 </html>
+<style>
+.s3-page-body { background-color: #f4e8ce; color: #1f150c; }
+.dark .s3-page-body { background-color: #0e0b08; color: #f6ead4; }
+.s3-blog-lead {
+  background: radial-gradient(circle at 18% 20%, rgba(232, 156, 40, 0.25), transparent 52%),
+    linear-gradient(135deg, #21150e 0%, #3d1910 55%, #19110b 100%);
+  border: 2px solid rgba(232, 174, 68, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.24), 0 22px 46px -16px rgba(0, 0, 0, 0.7);
+}
+.s3-blog-card {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%);
+  border: 1px solid rgba(164, 114, 42, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 10px 24px -14px rgba(68, 38, 10, 0.25);
+}
+.dark .s3-blog-card {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%);
+  border-color: rgba(214, 158, 64, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12), 0 14px 28px -14px rgba(0, 0, 0, 0.78);
+}
+</style>

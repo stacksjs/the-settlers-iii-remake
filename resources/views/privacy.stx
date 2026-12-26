@@ -7,24 +7,28 @@
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Privacy | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <LegalPage title="Privacy" summary="What this site keeps about you, and what it does not.">
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">What we store</h2>
-      <p class="m-0">Your name, email address and a hashed password, plus the session token that keeps you signed in. Nothing else about you is collected on the server.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">What we store</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Your name, email address and a hashed password, plus the session token that keeps you signed in. Nothing else about you is collected on the server.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">Your game</h2>
-      <p class="m-0">Settlements are saved in your browser on your device and are not uploaded.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Your game</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Settlements are saved in your browser on your device and are not uploaded.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">Cookies</h2>
-      <p class="m-0">A sign-in cookie and a security token that protects forms. There is no advertising or tracking cookie.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Cookies</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">A sign-in cookie and a security token that protects forms. There is no advertising or tracking cookie.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">Your choices</h2>
-      <p class="m-0">Email <a href="mailto:chris@stacksjs.com" class="text-amber-800 dark:text-amber-400">chris@stacksjs.com</a> to see or delete your account data.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Your choices</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Email <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a> to see or delete your account data.</p>
     </section>
   </LegalPage>
 </body>
 </html>
+<style>
+.s3-page-body { background-color: #f4e8ce; color: #1f150c; }
+.dark .s3-page-body { background-color: #0e0b08; color: #f6ead4; }
+</style>

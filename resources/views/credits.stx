@@ -7,28 +7,32 @@
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Credits | The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <LegalPage title="Credits" summary="This remake stands on the work of the people who made The Settlers III, and says so everywhere it shows their art.">
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">The original game</h2>
-      <p class="m-0">The Settlers III (Die Siedler III) was created by Blue Byte and published by Ubisoft. The graphics, sound and map data you see and hear in this remake come from the free Amazons demo of that game. They are the property of Blue Byte, Ubisoft and the artists, musicians and designers who made them, and they are credited on every page that shows or plays them.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">The original game</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">The Settlers III (Die Siedler III) was created by Blue Byte and published by Ubisoft. The graphics, sound and map data you see and hear in this remake come from the free Amazons demo of that game. They are the property of Blue Byte, Ubisoft and the artists, musicians and designers who made them, and they are credited on every page that shows or plays them.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">What this project is</h2>
-      <p class="m-0">An unofficial, non-commercial fan project. It is not affiliated with, sponsored by or endorsed by Blue Byte or Ubisoft. The simulation, interface code and this website are original work, open source on <a href="https://github.com/stacksjs/the-settlers-iii-remake" class="text-amber-800 dark:text-amber-400">GitHub</a>. The original art is converted from your own copy of the demo files and carries its provenance, hashes and source in <code>docs/content</code>.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">What this project is</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">An unofficial, non-commercial fan project. It is not affiliated with, sponsored by or endorsed by Blue Byte or Ubisoft. The simulation, interface code and this website are original work, open source on <a href="https://github.com/stacksjs/the-settlers-iii-remake" class="font-semibold text-red-900 dark:text-amber-400">GitHub</a>. The original art is converted from your own copy of the demo files and carries its provenance, hashes and source in <code>docs/content</code>.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">Reference work</h2>
-      <p class="m-0">Original rules are checked against the preserved Settlers III manual and against the open JSettlers project. Both are reference only; neither provides balance numbers this project copies unverified.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Reference work</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">Original rules are checked against the preserved Settlers III manual and against the open JSettlers project. Both are reference only; neither provides balance numbers this project copies unverified.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">Built with</h2>
-      <p class="m-0"><a href="https://stacksjs.com" class="text-amber-800 dark:text-amber-400">Stacks</a>, stx, ts-css and Craft, with Hugeicons for interface icons.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">Built with</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300"><a href="https://stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">Stacks</a>, stx, ts-css and Craft, with Hugeicons for interface icons.</p>
     </section>
     <section>
-      <h2 class="m-0 mb-2 font-semibold text-xl">If you hold rights in any of it</h2>
-      <p class="m-0">If you are a rights holder and have a concern about anything shown or played here, please reach out at <a href="mailto:chris@stacksjs.com" class="text-amber-800 dark:text-amber-400">chris@stacksjs.com</a> or open an issue on GitHub. The material in question will be removed promptly.</p>
+      <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">If you hold rights in any of it</h2>
+      <p class="m-0 text-stone-700 dark:text-stone-300">If you are a rights holder and have a concern about anything shown or played here, please reach out at <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">chris@stacksjs.com</a> or open an issue on GitHub. The material in question will be removed promptly.</p>
     </section>
   </LegalPage>
 </body>
 </html>
+<style>
+.s3-page-body { background-color: #f4e8ce; color: #1f150c; }
+.dark .s3-page-body { background-color: #0e0b08; color: #f6ead4; }
+</style>
