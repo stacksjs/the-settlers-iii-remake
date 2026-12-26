@@ -94,8 +94,15 @@ const modes = [
 const stats = [
   { value: '36', label: 'Roman construction choices' },
   { value: '26', label: 'goods, carried one at a time' },
-  { value: '4', label: 'civilizations in skirmish mode' },
-  { value: '73', label: 'generated campaign missions' },
+  { value: '4', label: 'civilizations & AI bots' },
+  { value: '73', label: 'illustrated story chapters' },
+]
+
+const storyArcs = [
+  { badge: 'Prologue', title: 'Guided Tutorial', count: '1 chapter', deity: 'Jupiter', body: 'Learn the complete wood, stone, tool, and troop chain on a hand-tuned island.' },
+  { badge: 'Base Trilogy', title: 'Romans, Egyptians & Asians', count: '24 chapters', deity: 'Triad', body: 'Three eight-chapter campaigns across Mediterranean coasts, desert oases, and misted terraces.' },
+  { badge: 'Mission CD', title: 'The Second Trials', count: '24 chapters', deity: 'Triad', body: 'Harder multi-island sieges, maritime logistics, and allied fronts for seasoned commanders.' },
+  { badge: 'Expansions', title: 'Amazons & Three Gods', count: '24 chapters', deity: "Q'nqüra", body: 'Lead the highland Amazon campaign and the twelve-chapter Three Gods grand finale.' },
 ]
 
 const steps = [
@@ -157,6 +164,8 @@ const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }>
   settlement: { src: '/showcase/settlement.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
   tutorial: { src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo.', title: 'The original tutorial map' },
   rival: { src: '/showcase/rival.webp', alt: 'Skirmish against a computer rival in The Settlers III Remake.', title: 'Skirmish against a computer rival' },
+  olympus: { src: '/images/story/olympus-trial.webp', alt: 'The Trial of the Gods marble war table flanked by Roman, Egyptian, Asian, and Amazon relics.', title: 'Story Mode: Trial of the Gods' },
+  triumph: { src: '/images/story/victory-triumph.webp', alt: 'A golden-hour triumphant coastal settlement with harbor, citadel, and wheat fields.', title: 'Chapter Victory Chronicle' },
 }
 const lightbox = state<{ src: string, alt: string, title: string } | null>(null)
 function openLightbox(id?: string): void {
@@ -210,9 +219,9 @@ onDestroy(() => demoGame?.dispose())
             <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
           </p>
           <ul class="grid gap-x-4 gap-y-2 grid-cols-2 m-0 px-4 py-3 list-none text-stone-800 text-xs dark:text-amber-100/85 rounded-xl s3-hero-ledger">
-            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Keyboard-first controls</li>
+            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>9-campaign story chronicle</li>
             <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Native macOS &amp; iOS apps</li>
-            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Skirmish computer rivals</li>
+            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>2v2 co-op &amp; AI bots</li>
             <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Online 4-player matches</li>
           </ul>
         </div>
@@ -329,6 +338,58 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
+    <section id="story" aria-labelledby="story-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl" @click="handleGalleryClick($event)">
+      <div class="overflow-hidden relative p-6 sm:p-10 rounded-3xl s3-warroom">
+        <div class="pointer-events-none absolute inset-0 s3-warroom-glow" aria-hidden="true"></div>
+        <div class="grid relative gap-8 items-center lg:grid-cols-12">
+          <div class="lg:col-span-6">
+            <div class="grid gap-3">
+              <button type="button" data-preview="olympus" aria-label="View full size: Story Mode: Trial of the Gods" class="block overflow-hidden relative p-0 w-full text-left bg-stone-950 border-2 border-amber-500/55 rounded-2xl shadow-2xl cursor-zoom-in group">
+                <img src="/images/story/olympus-trial.webp" alt="The Trial of the Gods marble war table flanked by Roman, Egyptian, Asian, and Amazon relics" width="1200" height="675" loading="lazy" decoding="async" class="block aspect-[16/9] object-cover w-full transition duration-500 group-hover:scale-[1.03]">
+                <div class="pointer-events-none absolute inset-0 s3-civ-portrait-fade" aria-hidden="true"></div>
+                <span class="absolute bottom-3 left-3.5 inline-flex gap-1.5 items-center px-3 py-1 font-bold text-[11px] text-amber-100 tracking-wider uppercase rounded-md bg-black/70 border border-amber-400/45">Trial of the Gods · Illustrated Scroll</span>
+              </button>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <button type="button" data-preview="triumph" aria-label="View full size: Chapter Victory Chronicle" class="block overflow-hidden relative p-0 w-full text-left bg-stone-950 border border-amber-500/40 rounded-xl shadow-lg cursor-zoom-in group">
+                  <img src="/images/story/victory-triumph.webp" alt="A golden-hour triumphant coastal settlement with harbor, citadel, and wheat fields" width="1200" height="675" loading="lazy" decoding="async" class="block aspect-[16/9] object-cover w-full transition duration-500 group-hover:scale-[1.03]">
+                  <span class="absolute bottom-2 left-2.5 px-2 py-0.5 font-bold text-[10px] text-amber-100 tracking-wider uppercase rounded bg-black/75 border border-amber-400/40">Victory Epilogues</span>
+                </button>
+                <div class="flex flex-col justify-center p-4 rounded-xl s3-warroom-tile">
+                  <p class="m-0 font-bold text-[10px] text-amber-300 tracking-[0.18em] uppercase">Original Fan Chronicle</p>
+                  <p class="m-0 mt-1.5 font-serif italic text-amber-100 text-sm leading-relaxed">"Build with timber and stone, and let the smoke of your hearths answer the wager of the gods."</p>
+                  <p class="m-0 mt-1.5 text-[11px] text-amber-200/70">Every chapter opens with deity decrees, herald counsel, and tracked progression.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-6">
+            <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">
+              <span class="inline-block h-1.5 w-1.5 bg-amber-400 rotate-45" aria-hidden="true"></span>
+              <span>Illustrated Story Mode</span>
+            </p>
+            <h2 id="story-title" class="m-0 mb-3 font-bold font-serif text-3xl text-amber-50 tracking-tight sm:text-4xl s3-balance">Nine campaigns. Seventy-three illustrated chapters.</h2>
+            <p class="m-0 mb-5 leading-relaxed text-amber-100/85">Summoned before the High God to prove their worth, Jupiter, Horus, Ch'ih-Yu, and Q'nqüra stake their honour on mortal settlers. Play an original fan-written story chronicle with faction crests, deity quotes, herald guidance, and chapter victory scrolls from the Guided Tutorial through the Three Gods finale.</p>
+            <div class="grid gap-3 sm:grid-cols-2 mb-6">
+              @foreach (storyArcs as arc)
+                <div class="p-3.5 rounded-xl s3-warroom-tile">
+                  <div class="flex gap-2 items-center justify-between mb-1">
+                    <span class="font-bold text-[10px] text-amber-300 tracking-[0.16em] uppercase">{{ arc.badge }}</span>
+                    <span class="text-[11px] text-amber-200/75 tabular-nums">{{ arc.count }}</span>
+                  </div>
+                  <strong class="block font-serif text-amber-100 text-base">{{ arc.title }}</strong>
+                  <p class="m-0 mt-1 text-amber-100/75 text-xs leading-relaxed">{{ arc.body }}</p>
+                </div>
+              @endforeach
+            </div>
+            <p class="flex flex-wrap gap-3 m-0">
+              <a href="/play?mode=campaigns" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-book-open-01" aria-hidden="true"></span>Play Story Mode</a>
+              <a href="/play?mode=skirmish" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-sword-01" aria-hidden="true"></span>Custom Skirmish</a>
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="how" aria-labelledby="how-title" class="mx-auto px-4 py-16 sm:px-6 max-w-7xl">
       <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
         <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
@@ -390,10 +451,11 @@ onDestroy(() => demoGame?.dispose())
               <span class="inline-block h-1.5 w-1.5 bg-amber-400 rotate-45" aria-hidden="true"></span>
               <span>Online &amp; Native Editions</span>
             </p>
-            <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-amber-50 tracking-tight sm:text-4xl s3-balance">Play online with friends, or natively on macOS and iOS</h2>
-            <p class="m-0 mb-4 leading-relaxed text-amber-100/85">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves, or launch our standalone Craft native builds for macOS and iOS running the exact same deterministic engine offline.</p>
+            <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-amber-50 tracking-tight sm:text-4xl s3-balance">Online PvP, 2v2 Co-op vs. AI, and native macOS &amp; iOS apps</h2>
+            <p class="m-0 mb-4 leading-relaxed text-amber-100/85">Host a Roman duel, team up with friends in 2v2 co-op against server-driven AI rivals, or battle four-player skirmishes with verified turns, live spectators, and sealed saves. Or play completely offline on macOS and iOS with the exact same deterministic engine.</p>
             <ul class="flex flex-wrap gap-2 m-0 mb-6 p-0 list-none text-[11px] text-amber-200/90">
-              <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Browser (Web)</li>
+              <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Online PvP &amp; 2v2 Co-op vs. AI</li>
+              <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Same-WiFi &amp; Local LAN</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">macOS v0.1.0 (.dmg)</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">iOS &amp; macOS TestFlight</li>
             </ul>
