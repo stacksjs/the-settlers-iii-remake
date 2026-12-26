@@ -31,10 +31,46 @@
   border-color: rgba(214, 158, 64, 0.3);
   box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12);
 }
-/* The Stacks auth card centres itself in a full-height box and carries its own
-   blue cube tile. Inside the game's frame it sits directly under the triad
-   emblem instead, so the box shrinks to its content and the stock tile steps aside. */
+/* Align the framework auth card with the carved parchment & obsidian-bronze theme. */
 .auth-frame .min-h-screen { min-height: 0; }
-.auth-frame .py-12 { padding-top: 0.75rem; padding-bottom: 1.25rem; }
+.auth-frame .py-12 { padding-top: 0.5rem; padding-bottom: 1.25rem; }
 .auth-frame [class*="from-blue-500"][class*="rounded-xl"] { display: none; }
+.auth-frame h1,
+.auth-frame h2 {
+  font-family: Georgia, "Times New Roman", serif;
+}
+.auth-frame form {
+  border-radius: 16px;
+}
+.auth-frame [class*="shadow"][class*="rounded-2xl"],
+.auth-frame [class*="shadow"][class*="rounded-xl"] {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%) !important;
+  border-color: rgba(164, 114, 42, 0.48) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 16px 36px -16px rgba(56, 28, 6, 0.3) !important;
+}
+.dark .auth-frame [class*="shadow"][class*="rounded-2xl"],
+.dark .auth-frame [class*="shadow"][class*="rounded-xl"] {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%) !important;
+  border-color: rgba(218, 162, 64, 0.36) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14), 0 20px 44px -14px rgba(0, 0, 0, 0.85) !important;
+}
+.dark .auth-frame input:not([type="checkbox"]) {
+  background-color: #120d09 !important;
+  border-color: rgba(214, 158, 64, 0.34) !important;
+  color: #f6ead4 !important;
+}
+.auth-frame input:not([type="checkbox"]):focus {
+  border-color: #e6a938 !important;
+  box-shadow: 0 0 0 2px rgba(230, 169, 56, 0.28) !important;
+}
+.auth-frame button[type="submit"] {
+  background: linear-gradient(180deg, #f9d571 0%, #e19621 56%, #b96a0d 100%) !important;
+  color: #1a1008 !important;
+  font-weight: 700 !important;
+  border: 1px solid rgba(118, 54, 8, 0.78) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 249, 218, 0.78), inset 0 -2px 0 rgba(88, 38, 4, 0.45), 0 8px 20px -6px rgba(180, 96, 12, 0.48) !important;
+}
+.auth-frame button[type="submit"]:hover:not(:disabled) {
+  background: linear-gradient(180deg, #fde28e 0%, #eea732 56%, #ca7914 100%) !important;
+}
 </style>

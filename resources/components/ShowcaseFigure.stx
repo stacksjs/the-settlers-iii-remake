@@ -22,7 +22,7 @@ const { id, src, alt, title, caption, badge = 'In-game capture', priority = true
   <button type="button" data-preview="{{ id }}" aria-label="Inspect full-size screenshot: {{ title }}" class="block aspect-[16/10] overflow-hidden relative p-0 w-full bg-stone-950 border-0 border-amber-500/30 border-y cursor-zoom-in group">
     <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full transition duration-500 group-hover:scale-[1.02]">
     <div class="pointer-events-none absolute inset-0 s3-gallery-vignette" aria-hidden="true"></div>
-    <span class="pointer-events-none absolute bottom-3 right-3 inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-[11px] text-amber-100 rounded-md opacity-85 group-hover:opacity-100 transition s3-gallery-zoom" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-view"></span>Expand</span>
+    <span class="pointer-events-none absolute bottom-3 right-3 inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-[11px] text-amber-100 rounded-md opacity-85 group-hover:opacity-100 transition s3-gallery-zoom" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-maximize-02"></span>Expand</span>
   </button>
   <figcaption class="px-5 py-4">
     <strong class="block font-serif text-base text-stone-950 dark:text-amber-100">{{ title }}</strong>

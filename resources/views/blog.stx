@@ -35,7 +35,7 @@ const rest = posts.slice(1)
       @endif
 
       @if (rest.length)
-      <div class="grid gap-5 sm:grid-cols-2">
+      <div class="{{ rest.length > 1 ? 'grid gap-5 sm:grid-cols-2' : 'grid gap-5' }}">
         @foreach (rest as post)
           <a href="/blog/{{ post.slug }}" class="flex flex-col gap-2.5 p-6 no-underline text-stone-950 dark:text-amber-50 rounded-2xl transition hover:-translate-y-0.5 s3-blog-card">
             <h2 class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">{{ post.title }}</h2>

@@ -3,6 +3,28 @@
 // player from being invited to sign in again; every gated page and route still validates the session itself.
 const signedIn = !!cookies['auth-token']
 </script>
+<script client>
+const signingOut = state(false)
+async function signOut(): Promise<void> {
+  if (signingOut()) return
+  signingOut.set(true)
+  try {
+    let token = document.cookie.split('; ').find(entry => entry.startsWith('X-CSRF-Token='))?.slice('X-CSRF-Token='.length) ?? ''
+    if (!token) {
+      await fetch('/login', { credentials: 'same-origin' })
+      token = document.cookie.split('; ').find(entry => entry.startsWith('X-CSRF-Token='))?.slice('X-CSRF-Token='.length) ?? ''
+    }
+    await fetch('/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: token ? { 'X-CSRF-Token': decodeURIComponent(token) } : {},
+    })
+  }
+  finally {
+    location.assign('/')
+  }
+}
+</script>
 <header class="sticky top-0 z-40 border-amber-700/35 border-b dark:border-amber-500/25 shadow-md backdrop-blur s3-header">
   <div class="h-1.5 w-full s3-header-trim" aria-hidden="true"></div>
   <div class="flex gap-2 sm:gap-3 items-center justify-between mx-auto px-3 py-2 sm:px-6 max-w-7xl">
@@ -24,6 +46,9 @@ const signedIn = !!cookies['auth-token']
       <a href="/multiplayer" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Multiplayer</a>
       <a href="/credits" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Credits</a>
       <a href="/login?redirect=/play" class="{{ signedIn ? 'hidden ' : '' }}px-2 sm:px-3 py-1.5 font-medium no-underline text-stone-800 text-xs sm:text-sm whitespace-nowrap dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Sign in</a>
+      @if (signedIn)
+      <button type="button" class="inline-flex gap-1 items-center px-2 sm:px-3 py-1.5 font-medium text-stone-800 text-xs sm:text-sm whitespace-nowrap dark:text-amber-100/85 bg-transparent border-0 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg cursor-pointer transition disabled:opacity-50" :disabled="signingOut()" @click="signOut()"><span class="hidden sm:inline-block h-3.5 w-3.5 i-hugeicons-logout-01" aria-hidden="true"></span>{{ signingOut() ? 'Signing out...' : 'Sign out' }}</button>
+      @endif
       <a href="/play" class="flex gap-1 sm:gap-1.5 items-center ml-0.5 sm:ml-1 px-2.5 py-1.5 sm:px-4 font-bold no-underline text-stone-950 text-xs sm:text-sm whitespace-nowrap rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
       <details class="relative lg:hidden ml-0.5 sm:ml-1">
         <summary class="flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 dark:border-amber-500/35 rounded-lg cursor-pointer list-none" aria-label="More navigation links">
