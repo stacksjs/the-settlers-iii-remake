@@ -3,6 +3,7 @@ import { readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { S3Dat } from '../../scripts/lib/s3-dat'
 import { isPlayerSprite } from '../../resources/game/player-colors'
+import { shadowSequence } from '../../resources/game/shadow-images'
 import { referenceFrames, referenceImage } from '../fixtures/reference-dat'
 import { png } from '@stacksjs/ts-png'
 import type { AtlasFrame } from '../../resources/game/assets'
@@ -52,13 +53,15 @@ test('published shadow masks keep original pixels, physical selectors, anchors a
       if (!name) throw new Error(`Missing original DAT ${file}`)
       files.set(file, Buffer.from(await Bun.file(resolve(source, name)).arrayBuffer()))
     }
-    const bytes = files.get(file)!, at = referenceFrames(bytes, 0x5982, actualSequence)[sourceFrame]
+    const shadowGold = shadowSequence(file, body.source.sequence)
+    if (shadowGold === null) { expect(body.shadow).toBeNull(); continue }
+    const bytes = files.get(file)!, at = referenceFrames(bytes, 0x5982, shadowGold)[sourceFrame]
     if (at === undefined) { expect(body.shadow).toBeNull(); continue }
     const mask = manifest.sprites.find(mask => mask.key === body.shadow && mask.frame === body.frame)!
     expect(mask).toBeDefined()
     const expected = referenceImage(bytes, at, 'shadow')
     expect([mask.width, mask.height, mask.offsetX, mask.offsetY]).toEqual([expected.width, expected.height, expected.offsetX, expected.offsetY])
-    expect(mask.source).toMatchObject({ ...body.source, section: 0x5982 })
+    expect(mask.source).toMatchObject({ file, sequence: shadowGold, actualSequence: shadowGold, frame: sourceFrame, section: 0x5982 })
     expect(Number.isInteger(mask.source.layerSequence)).toBe(true)
     const table = Array.from({ length: 6 }, (_, index) => bytes.readUInt32LE(56 + index * 4)).find(offset => bytes.readUInt32LE(offset) === 0x5982)!
     expect(mask.source.layerSequence!).toBeLessThan(bytes.readUInt16LE(table + 6))

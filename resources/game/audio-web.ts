@@ -40,26 +40,33 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
   amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
 }
 
-// The supplied demo has six samples. These are presentation choices, not
-// observed Gold Edition event timings or an original voice recording.
+// The supplied demo sound bank has ten decoded original samples. These are
+// presentation choices, not observed Gold Edition event timings or voice recordings.
 export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.hammer': 'build',
   'sfx.building-complete': 'wood',
+  'sfx.combat-clash': 'combat',
+  'sfx.siege-impact': 'siege',
   'sfx.ui-reject': 'click',
   'voice.under-attack': 'raid',
   'ambience.meadow': 'birds',
   'ambience.coast': 'river',
+  'ambience.desert': 'desert',
+  'ambience.mountain': 'mountain',
 }
 
 interface WebAudioBackend extends AudioBackend {
   prepare: () => Promise<void>
   setSpokenAlerts: (enabled: boolean) => void
+  setCustomSounds?: (wavs: Record<string, ArrayBuffer> | null) => Promise<void>
 }
 
 export function createWebAudioBackend(): WebAudioBackend {
   let context: AudioContext | null = null
   let breezeBuffer: AudioBuffer | null = null
   const buffers = new Map<string, AudioBuffer>()
+  const customBuffers = new Map<string, AudioBuffer>()
+  let pendingCustomWavs: Record<string, ArrayBuffer> | null = null
   const active = new Set<AudioPlaybackHandle>()
   const lifetime = new AbortController()
   let loading: Promise<void> | undefined
@@ -169,9 +176,9 @@ export function createWebAudioBackend(): WebAudioBackend {
       return handle
     }
 
-    const decoded = buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
+    const decoded = customBuffers.get(DEMO_WAV_MAP[cue.id] ?? '') ?? buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
     if (cue.channel === 'ambience') {
-      if (decoded && cue.id === 'ambience.coast') sample(decoded, 0.22, true)
+      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain')) sample(decoded, cue.id === 'ambience.coast' ? 0.22 : 0.16, true)
       else {
         if (!breezeBuffer) {
           const breeze = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
@@ -236,6 +243,18 @@ export function createWebAudioBackend(): WebAudioBackend {
     return handle
   }
 
+  async function decodeCustomSounds(ctx: AudioContext, wavs: Record<string, ArrayBuffer> | null): Promise<void> {
+    customBuffers.clear()
+    if (!wavs || disposed) return
+    await Promise.allSettled(Object.entries(wavs).map(async ([key, data]) => {
+      try {
+        const buffer = await ctx.decodeAudioData(data.slice(0))
+        if (!disposed) customBuffers.set(key, buffer)
+      }
+      catch { /* Skip invalid custom sample */ }
+    }))
+  }
+
   return {
     // Unlock in the button gesture, before awaiting any I/O. Share the
     // context and decoded samples across all channels and repeated toggles.
@@ -247,9 +266,14 @@ export function createWebAudioBackend(): WebAudioBackend {
       if (ctx.state !== 'running') await ctx.resume()
       if (disposed) return
       await (loading ??= loadSamples(ctx))
+      if (pendingCustomWavs) await decodeCustomSounds(ctx, pendingCustomWavs)
       if (!suspended && ctx.state !== 'running') throw new Error('Audio interrupted')
     },
     play,
+    async setCustomSounds(wavs) {
+      pendingCustomWavs = wavs
+      if (context && !disposed) await decodeCustomSounds(context, wavs)
+    },
     setSpokenAlerts(enabled) {
       if (spoken === enabled) return
       spoken = enabled
@@ -272,6 +296,8 @@ export function createWebAudioBackend(): WebAudioBackend {
       lifetime.abort()
       for (const handle of active) handle.stop()
       buffers.clear()
+      customBuffers.clear()
+      pendingCustomWavs = null
       breezeBuffer = null
       if (context) { void context.close().catch(() => {}); context = null }
     },

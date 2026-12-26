@@ -33,7 +33,7 @@ const animation = manifest.sprites.map(frame => {
   }
   return [frame.key, frame.frame, frame.width, frame.height, frame.offsetX, frame.offsetY, hash.digest('hex')]
 })
-if (Bun.SHA256.hash(JSON.stringify(animation), 'hex') !== '5ea92c95bb2853c126110160afc467315f5ad500b5c8ae78cde3f2ef55ba83ad')
+if (Bun.SHA256.hash(JSON.stringify(animation), 'hex') !== '4446d5b2be32af578ec5ad6ebb6275f30041944c3fdb26ee1b0e25ff552ddf13')
   throw new Error('Converted frame pixels, anchors or animation order differ from the pinned demo')
 for (const mask of manifest.sprites.filter(frame => frame.key.startsWith('torso:'))) for (let y = 0; y < mask.height; y++) for (let x = 0; x < mask.width; x++) { const at = ((mask.y + y) * atlas.width + mask.x + x) * 4; if (atlas.data[at] !== atlas.data[at + 1] || atlas.data[at] !== atlas.data[at + 2]) throw new Error('Original clothing is not grayscale') }
 for (const mask of manifest.sprites.filter(frame => frame.key.startsWith('shadow:'))) {
@@ -47,7 +47,14 @@ const buildings = ['castle', 'storage', 'small-residence', 'medium-residence', '
 const goods = ['log', 'plank', 'stone', 'grain', 'flour', 'water', 'bread', 'pig', 'meat', 'fish', 'coal', 'ironore', 'goldore', 'iron', 'gold', 'hammer', 'shovel', 'axe', 'saw', 'pickaxe', 'scythe', 'fishingrod', 'sword']
 // The Amazons' buildings use the demo's own Amazon artwork; they are everything the Roman set has, less the Roman winery and charcoal maker, plus their own.
 const amazonBuildings = [...buildings.filter(id => !['winery', 'charcoal-maker'].includes(id)), 'beekeeper', 'mead-brewery', 'alchemist', 'gem-mine', 'sulfur-mine']
-const required = [...buildings.map(id => `building:${id}`), ...amazonBuildings.map(id => `building:amazon/${id}`), ...goods.flatMap(id => [`stack:${id}`, `carry:${id}`]), 'worker', 'sapling', 'crop', 'stone-deposit', ...REFERENCE_TERRAIN.positions.map((_, image) => materialKey(image))]
+const required = [
+  ...buildings.map(id => `building:${id}`),
+  ...amazonBuildings.map(id => `building:amazon/${id}`),
+  ...goods.flatMap(id => [`stack:${id}`, `carry:${id}`]),
+  'worker', 'amazon/worker', 'amazon/carry:honey', 'amazon/carry:mead',
+  'amazon/soldier:swordsman-1', 'amazon/soldier:pikeman-1', 'amazon/soldier:bowman-1', 'amazon/priest',
+  'sapling', 'crop', 'stone-deposit', ...REFERENCE_TERRAIN.positions.map((_, image) => materialKey(image)),
+]
 for (const expected of surveySigns) {
   const images = frames.get(expected.key) ?? []
   if (images.length !== expected.frames || images.some((frame, index) => frame.frame !== index || frame.width !== 14 || frame.height !== 24 || frame.offsetX !== -8 || frame.offsetY !== -21)) throw new Error(`Invalid original survey frames ${expected.key}`)

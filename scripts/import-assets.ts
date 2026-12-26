@@ -189,7 +189,12 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     keg: { stack: 70, carry: 55 }, gems: { stack: 79, carry: 57 }, rice: { stack: 78, carry: 58 }, sulfur: { stack: 80, carry: 59 }, liquor: { stack: 71, carry: 55 },
     mead: { stack: 90, carry: -1 }, honey: { stack: 89, carry: -1 },
   }
-  const materialTables = ['jsettlers.common/src/main/java/jsettlers/common/material/EMaterialType.java', 'jsettlers.graphics/src/main/resources/jsettlers/graphics/map/draw/settlerimages/movables-ROMAN.txt', 'jsettlers.graphics/src/main/resources/jsettlers/graphics/map/draw/settlerimages/movables.txt']
+  const materialTables = [
+    'jsettlers.common/src/main/java/jsettlers/common/material/EMaterialType.java',
+    'jsettlers.graphics/src/main/resources/jsettlers/graphics/map/draw/settlerimages/movables-ROMAN.txt',
+    'jsettlers.graphics/src/main/resources/jsettlers/graphics/map/draw/settlerimages/movables-AMAZON.txt',
+    'jsettlers.graphics/src/main/resources/jsettlers/graphics/map/draw/settlerimages/movables.txt',
+  ]
   for (const path of materialTables) await getReference(path)
   const materialRefs = materialTables.map(path => `reference:${path}`)
   for (const [good, { stack, carry }] of Object.entries(goodsSprites)) {
@@ -223,6 +228,15 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   for (const [profession, ranks] of Object.entries(strikeSprites)) for (const [rank, seq] of ranks.entries()) await sequence(`strike:${profession}-${rank + 1}`, 12, seq, 'all', materialRefs, true)
   // Roman priests (the reference's MAGE): file 11, walking sequence 195.
   await sequence('priest', 11, 195, 'all', materialRefs, true)
+  // Amazon workers, signature carriers (plank, log, stone, honey, mead), warriors and priests from the demo's Amazon DATs (files 40-42).
+  await sequence('amazon/worker', 40, 0, 'all', materialRefs, true)
+  const amazonCarries: Record<string, number> = {
+    plank: 1, stone: 2, log: 4, mead: 54, honey: 60,
+  }
+  for (const [good, seq] of Object.entries(amazonCarries)) await sequence(`amazon/carry:${good}`, 40, seq, 'all', materialRefs, true)
+  const amazonSoldiers: Record<string, number> = { swordsman: 7, pikeman: 13, bowman: 19 }
+  for (const [profession, seq] of Object.entries(amazonSoldiers)) await sequence(`amazon/soldier:${profession}-1`, 42, seq, 'all', materialRefs, true)
+  await sequence('amazon/priest', 41, 202, 'all', materialRefs, true)
   const torsoReferences = [
     'jsettlers.graphics/src/main/java/jsettlers/graphics/image/reader/AdvancedDatFileReader.java',
     'jsettlers.graphics/src/main/java/jsettlers/graphics/image/reader/translator/TorsoTranslator.java',
@@ -332,7 +346,9 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   const sounds = await readFile(resolve(source, 'Snd/Siedler3_00.dat'))
   const soundInput = addInput('demo:Snd/Siedler3_00.dat', 'original-file', 'Snd/Siedler3_00.dat', sounds)
   const soundFiles: Record<string, string> = {}
-  for (const [name, id] of Object.entries({ build: 1, wood: 0, click: 62, birds: 69, river: 71, raid: 80 })) {
+  const soundGroups = { build: 1, wood: 0, combat: 35, click: 62, desert: 67, birds: 69, river: 71, mountain: 73, raid: 80, siege: 93 }
+  const ambienceSounds = new Set(['birds', 'river', 'desert', 'mountain'])
+  for (const [name, id] of Object.entries(soundGroups)) {
     const group = sounds.readUInt32LE(0x24 + id * 4)
     if (group + 8 > sounds.length || sounds.readUInt32LE(group) < 1) throw new Error(`Missing original sound ${id}`)
     const at = sounds.readUInt32LE(group + 4), length = Math.floor(sounds.readUInt32LE(at) / 2) * 2 - 32, rate = sounds.readUInt32LE(at + 8)
@@ -344,10 +360,10 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     sounds.copy(wav, 44, at + 20, at + 20 + length)
     soundFiles[name] = `${name}.wav`
     await Bun.write(resolve(output, `${name}.wav`), wav)
-    addOutput(`${name}.wav`, [name === 'birds' || name === 'river' ? 'ambience' : 'sound-effects'], [soundInput], [`${soundInput}:group=${id},sample=0,pcm-offset=${at + 20},pcm-bytes=${length},rate=${rate},channels=1,bits=16`])
+    addOutput(`${name}.wav`, [ambienceSounds.has(name) ? 'ambience' : 'sound-effects'], [soundInput], [`${soundInput}:group=${id},sample=0,pcm-offset=${at + 20},pcm-bytes=${length},rate=${rate},channels=1,bits=16`])
   }
   await Bun.write(resolve(output, 'sounds.json'), JSON.stringify(soundFiles, null, 2))
-  addOutput('sounds.json', ['generated-metadata'], [soundInput], ['Names and source group selectors for six converted PCM WAV files'])
+  addOutput('sounds.json', ['generated-metadata'], [soundInput], ['Names and source group selectors for ten converted PCM WAV files'])
   // The demo's Roman tutorial map, decoded once so the browser can build an engine world from it.
   // Original codes are kept; resources/game/engine/original.ts maps them with reference-remake evidence.
 

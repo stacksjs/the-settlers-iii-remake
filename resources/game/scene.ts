@@ -81,6 +81,9 @@ export interface SceneOptions { player: number, motion?: SeatMotion, shared?: bo
  */
 /** Sprite key of a building or site: the Romans' art is keyed by building, any other civilization's by civilization and building. */
 export const buildingArt = (kind: 'building' | 'site', civilization: string, type: string): string => civilization === 'roman' ? `${kind}:${type}` : `${kind}:${civilization}/${type}`
+/** Sprite key of a settler or ship: Romans use the base key, other civilizations use `<civ>/<key>` with graceful fallback in the renderer. */
+export const settlerArt = (civilization: string, key: string): string => civilization === 'roman' ? key : `${civilization}/${key}`
+export const shipArt = (civilization: string, kind: string): string => civilization === 'roman' ? `ship:${kind}` : `ship:${civilization}/${kind}`
 /** The original draws a stone block smaller with every cut: frame 0 is a full block of 12, frame 11 the last stone. */
 export const stoneFrame = (amount: number): number => Math.max(0, Math.min(11, 12 - amount))
 export const spriteDirection = (direction: number): number => (direction + 3) % 6
@@ -306,7 +309,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const soldier = s.soldier ? professionMap.get(s.profession)?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
     const striking = !!soldier && s.action === 'working' && s.soldier!.cooldown > 0
-    let sprite = soldier ? `${striking ? 'strike' : 'soldier'}:${s.profession}-${s.soldier!.rank}` : s.cargo ? `carry:${s.cargo}` : s.profession === priestProfession ? 'priest' : s.profession === 'geologist' ? 'geologist' : 'worker'
+    const baseSprite = soldier ? `${striking ? 'strike' : 'soldier'}:${s.profession}-${s.soldier!.rank}` : s.cargo ? `carry:${s.cargo}` : s.profession === priestProfession ? 'priest' : s.profession === 'geologist' ? 'geologist' : 'worker'
+    let sprite = baseSprite === 'geologist' ? baseSprite : settlerArt(civilization(s.owner), baseSprite)
     if (!s.cargo && s.profession === 'geologist' && s.action === 'working' && s.program?.kind === 'duty') {
       const work = s.program.steps[s.program.pc]
       if (work?.op === 'work') {
@@ -338,7 +342,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const prior = findById(previous?.ships, prevShipMap, sh.id)
     const view = resolveView(sh, prior, false, false)
     const cargoCount = sh.cargo.length
-    items.push({ kind: 'ship', sprite: `ship:${sh.kind}`, frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
+    items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
   }
   const prevDonkeyMap = state.donkeys?.length ? indexById(previous?.donkeys) : null
   for (const d of state.donkeys ?? []) {
