@@ -16,6 +16,7 @@ import { RESOURCE_PRESETS } from '../game/skirmish-generator'
 import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress, type CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
+import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
 import { createDemoLibrary, type DemoLibraryStatus } from '../game/demo-library'
 import { DEMO_MAPS, type DemoMapId } from '../game/demo-maps'
 import { prepareUserS3Map, StartingSpaceError, type LoadedOriginalMap, type OriginalMapReview } from '../game/original-map-loader'
@@ -209,6 +210,17 @@ const suggestedMission = campaignSelection(campaignProgress(), savedCampaign()?.
 const campaignSlot = state(suggestedMission.slot)
 const campaignGroup = derived(() => CAMPAIGN_BY_SLOT.get(campaignSlot())!.campaign)
 const briefing = derived(() => campaignBriefing(CAMPAIGN_BY_SLOT.get(campaignSlot())!, campaignProgress(), locale()))
+const story = derived(() => campaignStoryFor(CAMPAIGN_BY_SLOT.get(campaignSlot())!))
+const activeStory = derived(() => {
+  const slot = view().campaignSlot
+  const spec = slot ? CAMPAIGN_BY_SLOT.get(slot) : null
+  return spec ? campaignStoryFor(spec) : null
+})
+const campaignArcCards = derived(() => CAMPAIGN_GROUPS.map(g => ({
+  ...g,
+  arc: CAMPAIGN_ARCS[g.id],
+  done: CAMPAIGN_MISSIONS.filter(m => m.campaign === g.id && campaignProgress().completed.has(m.slot)).length,
+})))
 const completedCampaignCount = derived(() => campaignProgress().completed.size)
 const nextCampaignSlot = derived(() => {
   const active = view().campaignSlot
@@ -398,6 +410,7 @@ const REQUESTED_CIV_LANDSCAPE: Record<string, { race: Race, landscape: Landscape
 const room = String(useRoute().query.room ?? '').trim().toUpperCase()
 const online = room !== ''
 let requestedCiv = online ? '' : String(useRoute().query.civ ?? '').trim().toLowerCase()
+let requestedMode = online ? '' : String(useRoute().query.mode ?? '').trim().toLowerCase()
 if (REQUESTED_CIV_LANDSCAPE[requestedCiv]) skirmishCiv.set(REQUESTED_CIV_LANDSCAPE[requestedCiv]!.race)
 const opponent = state('')
 const onlineSeat = state('')
@@ -1275,7 +1288,14 @@ function update(value: Parameters<typeof view.set>[0]): void {
   })
   if (!online && becameReady) {
     reviewPendingScenario()
-    if (requestedCiv) {
+    if (requestedMode === 'campaigns' || requestedMode === 'skirmish') {
+      const targetTab = requestedMode
+      requestedMode = ''
+      if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+      selectSetupTab(targetTab)
+      openSetup()
+    }
+    else if (requestedCiv) {
       const choice = REQUESTED_CIV_LANDSCAPE[requestedCiv]
       requestedCiv = ''
       if (choice) {
@@ -1463,9 +1483,15 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
         </div>
         <div :if="!online && view().outcome !== 'playing' && !outcomeDismissed()" id="mission-over" class="match-over" role="status" :data-outcome="view().outcome">
-          <span class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
+          <div :if="activeStory() && view().outcome === 'won'" class="story-victory-banner">
+            <img :src="activeStory()?.victoryPlate" alt="" width="600" height="338" class="story-victory-img">
+            <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
+          </div>
+          <span :if="!activeStory() || view().outcome !== 'won'" class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
           <strong>{{ label('outcome.' + view().outcome) }}</strong>
-          <p>{{ label(view().resultLabel) }}</p>
+          <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
+          <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
+          <p :if="!activeStory()">{{ label(view().resultLabel) }}</p>
           <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
           <div class="flex flex-wrap gap-2 justify-center mt-2">
             <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
@@ -1677,8 +1703,17 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
             <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
           </div>
-          <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2">
-            <div class="text-xs">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}</div>
+          <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2.5">
+            <div class="flex gap-2 items-center justify-between text-xs">
+              <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
+              <span>{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}</span>
+            </div>
+            <div class="story-arc-strip" role="group" aria-label="Story campaigns">
+              <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
+                <img :src="arcCard.arc.crest" alt="" width="26" height="26" class="story-arc-icon">
+                <span><strong>{{ label('campaign.' + arcCard.id, arcCard.name) }}</strong><small>{{ arcCard.done }}/{{ arcCard.count }}</small></span>
+              </button>
+            </div>
             <div class="grid gap-2 sm:grid-cols-2">
               <label class="min-w-0 text-xs">{{ label('campaign.group') }}
                 <select id="campaign-group" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
@@ -1691,12 +1726,27 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
                 </select>
               </label>
             </div>
-            <section class="flex flex-col gap-1 mt-1 leading-relaxed text-xs" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
-              <strong class="text-sm">{{ briefing().objective }}</strong>
-              <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
-              <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
-              <div>{{ briefing().opening }}</div>
-              <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
+            <section class="story-briefing-scroll" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
+              <div class="story-plate-wrap">
+                <img :src="story().arc.plate" alt="" width="600" height="338" class="story-plate-img">
+                <div class="story-plate-overlay">
+                  <img :src="story().arc.crest" alt="" width="44" height="44" class="story-plate-crest">
+                  <div>
+                    <span class="story-plate-eyebrow">{{ story().arc.sagaTitle }} · {{ story().chapterLabel }}</span>
+                    <h3>{{ story().chapterTitle }}</h3>
+                  </div>
+                </div>
+              </div>
+              <blockquote class="story-quote">{{ story().deityQuote }} <cite>{{ story().arc.deity }}</cite></blockquote>
+              <p class="story-narrative">{{ story().opening }}</p>
+              <p class="story-counsel"><strong>Herald's counsel:</strong> {{ story().counsel }}</p>
+              <div class="story-ledger">
+                <strong class="text-sm">{{ briefing().objective }}</strong>
+                <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
+                <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
+                <div>{{ briefing().opening }}</div>
+                <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
+              </div>
             </section>
             <div class="flex flex-wrap gap-2 mt-1">
               <button type="button" class="primary-button" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
@@ -2806,7 +2856,15 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <p class="worker-line" :if="view().selected?.tradeRoute">Active caravan donkeys: {{ view().selected?.tradeRoute?.donkeys }}</p>
           <div class="flex flex-wrap gap-3 mt-2" :if="!view().selected?.castle"><button :if="!view().selected?.fort || view().selected?.suspended" type="button" class="text-button toggle-work" @click="game?.toggle()">{{ selectedStore() ? label(view().selected?.suspended ? 'storage.resume' : 'storage.pause') : view().selected?.suspended ? 'Resume work' : 'Pause work' }}</button><button ref="tearDownButton" type="button" class="text-button tear-down" aria-haspopup="dialog" :aria-expanded="demolition() !== null" @click="requestDemolition()">{{ label('demolition.confirm') }}</button></div>
         </section>
-        <section class="objectives" :if="view().objectives.length" :aria-label="label('campaign.objectives')" aria-live="polite" :data-outcome="view().outcome"><h2>{{ label('campaign.' + view().outcome) }}</h2><ol><li :for="goal in view().objectives" :class="goal.status === 'complete' ? 'complete' : ''"><span :class="goal.status === 'complete' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-circle'" aria-hidden="true"></span><span>{{ goal.text }}</span><span class="sr-only">{{ label('campaign.' + goal.status) }}</span></li></ol></section>
+        <section class="objectives" :if="view().objectives.length" :aria-label="label('campaign.objectives')" aria-live="polite" :data-outcome="view().outcome">
+          <h2>{{ label('campaign.' + view().outcome) }}</h2>
+          <details :if="activeStory()" class="story-sidebar-scroll">
+            <summary>{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</summary>
+            <p class="story-sidebar-quote">{{ activeStory()?.deityQuote }}</p>
+            <p>{{ activeStory()?.counsel }}</p>
+          </details>
+          <ol><li :for="goal in view().objectives" :class="goal.status === 'complete' ? 'complete' : ''"><span :class="goal.status === 'complete' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-circle'" aria-hidden="true"></span><span>{{ goal.text }}</span><span class="sr-only">{{ label('campaign.' + goal.status) }}</span></li></ol>
+        </section>
         <section class="site-list workplace-list" :if="view().sites.length" :aria-label="label('site.queue')">
           <h2>{{ label('site.queue') }}</h2>
           <button :for="site in view().sites" type="button" @click="visitBuilding(site.id)"><strong>{{ site.position }}. {{ label('building.' + site.type, site.name) }}</strong> ({{ site.x }}, {{ site.y }})<span class="workplace-status">{{ site.status }}</span></button>
@@ -3261,6 +3319,38 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .restart-panel .setup-matchup { display:flex; align-items:center; gap:8px; padding:8px 10px; margin-bottom:4px; border-radius:8px; background:rgba(10,7,4,.55); border:1px solid rgba(220,164,64,.3); }
 .restart-panel .setup-crest-you { width:40px; height:40px; border-color:var(--gold); box-shadow:0 0 12px -3px rgba(240,196,100,.45); }
 .restart-panel .setup-vs { font:700 11px/1 Georgia,serif; letter-spacing:.18em; color:var(--gold); padding:0 4px; }
+.story-saga-heading { color:var(--gold); font:700 13px/1.2 Georgia,serif; letter-spacing:.03em; }
+.story-arc-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+@media(max-width:520px) { .story-arc-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.story-arc-pill { display:flex; align-items:center; gap:7px; padding:5px 7px; text-align:left; border-radius:7px; background:#19120c; border:1px solid rgba(214,158,64,.26); color:#e4d3b6; min-height:40px; }
+.story-arc-pill:hover { border-color:rgba(240,196,100,.6); background:#281b11; }
+.story-arc-pill[aria-pressed="true"] { border-color:var(--gold); background:linear-gradient(180deg,#3d2714 0%,#22150a 100%); color:#fff4d8; box-shadow:inset 0 1px 0 rgba(255,232,168,.24); }
+.story-arc-icon { display:block; width:26px; height:26px; border-radius:5px; object-fit:cover; border:1px solid rgba(232,174,68,.55); flex:none; }
+.story-arc-pill strong { display:block; font-size:10.5px; line-height:1.2; color:inherit; }
+.story-arc-pill small { display:block; font-size:9.5px; color:var(--gold); font-variant-numeric:tabular-nums; }
+.story-briefing-scroll { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); font-size:12px; line-height:1.5; }
+.story-plate-wrap { position:relative; border-radius:8px; overflow:hidden; aspect-ratio:16/7; background:#0b0806; border:1px solid rgba(226,170,68,.35); }
+.story-plate-img { display:block; width:100%; height:100%; object-fit:cover; }
+.story-plate-overlay { position:absolute; inset:0; display:flex; align-items:flex-end; gap:10px; padding:10px 12px; background:linear-gradient(180deg,rgba(14,10,6,.1) 0%,rgba(14,10,6,.55) 55%,rgba(14,10,6,.94) 100%); }
+.story-plate-crest { display:block; width:42px; height:42px; border-radius:8px; object-fit:cover; border:1.5px solid rgba(246,204,106,.75); box-shadow:0 4px 12px rgba(0,0,0,.65); flex:none; }
+.story-plate-eyebrow { display:block; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); }
+.story-plate-overlay h3 { margin:2px 0 0; font:700 17px/1.15 Georgia,serif; color:#fbf0d6; text-shadow:0 1px 8px rgba(0,0,0,.9); }
+.story-quote { margin:0; padding:6px 10px; border-left:2px solid var(--gold); background:rgba(240,196,100,.06); font-style:italic; color:#f4e3bd; border-radius:0 6px 6px 0; }
+.story-quote cite { display:block; margin-top:2px; font-style:normal; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); }
+.story-narrative { margin:0!important; color:#dfd0b6!important; font-size:12px!important; line-height:1.55!important; }
+.story-counsel { margin:0!important; padding:6px 9px; border-radius:6px; background:rgba(214,158,64,.09); color:#e9dbb9!important; font-size:11.5px!important; line-height:1.45!important; }
+.story-counsel strong { color:var(--gold); }
+.story-ledger { display:flex; flex-direction:column; gap:3px; padding-top:8px; border-top:1px solid rgba(226,170,68,.22); font-size:11.5px; color:#c9b89c; }
+.story-ledger strong { color:var(--gold); }
+.story-victory-banner { position:relative; width:100%; border-radius:10px; overflow:hidden; aspect-ratio:16/8; border:1px solid rgba(240,196,100,.55); margin-bottom:4px; }
+.story-victory-img { display:block; width:100%; height:100%; object-fit:cover; }
+.story-victory-crest { position:absolute; left:10px; bottom:10px; width:44px; height:44px; border-radius:9px; object-fit:cover; border:2px solid var(--gold); box-shadow:0 6px 16px rgba(0,0,0,.75); }
+.story-epilogue-title { font:700 13px/1.3 Georgia,serif; color:var(--gold)!important; }
+.story-epilogue-body { font-size:12.5px; line-height:1.55; color:#efe2c6!important; max-width:44ch!important; }
+.story-sidebar-scroll { margin:8px 0 6px; padding:6px 8px; border-radius:6px; background:rgba(240,196,100,.07); border:1px solid rgba(226,170,68,.26); font-size:10.5px; }
+.story-sidebar-scroll summary { cursor:pointer; font-weight:600; color:var(--gold); }
+.story-sidebar-scroll p { margin:5px 0 0; color:#dcd0b8; line-height:1.45; }
+.story-sidebar-quote { font-style:italic; color:#f3e2bc!important; }
 .restart-panel p { margin:8px 0 0; color:#c5cebc; font-size:12px; line-height:1.75; }
 .restart-panel .guide-note { margin:8px 0 12px; }
 .restart-panel input::placeholder { color:var(--muted); opacity:1; }
