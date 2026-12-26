@@ -506,7 +506,7 @@ onDestroy(() => demoGame?.dispose())
           <span>Project Chronicle</span>
         </p>
         <h2 id="status-title" class="m-0 mb-3 font-bold font-serif text-3xl text-stone-950 tracking-tight dark:text-amber-50 s3-balance">Where it stands</h2>
-        <p class="mb-8 mt-0 max-w-3xl leading-relaxed text-stone-800 dark:text-stone-300">Sign in and choose New settlement to play the guided tutorial, start a generated campaign or set up a skirmish with Romans, Egyptians, Asians or Amazons. Some buildings use stand-in artwork. Original campaign maps, films and verified timings are still missing.</p>
+        <p class="mb-8 mt-0 max-w-3xl leading-relaxed text-stone-800 dark:text-stone-300">Sign in and choose New settlement to play the guided tutorial, start a story campaign, or set up a skirmish with Romans, Egyptians, Asians or Amazons. Roman and Amazon settlements ship with original demo buildings, units and sounds out of the box. Own Settlers III Gold or History Edition? Open Custom map to load your local Gfx, Snd and Map folder directly on your device (just like JSettlers, never uploaded) to unlock original Egyptian and Asian graphics, ships and campaign maps.</p>
         <div class="grid gap-4 md:grid-cols-3">
           @foreach (status as item)
             <div class="flex flex-col gap-2.5 p-5 rounded-2xl s3-plaque">

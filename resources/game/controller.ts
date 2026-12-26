@@ -8,7 +8,7 @@ import type { Condition, PlayerView, Point, Session } from './engine'
 import type { Renderer } from './renderer'
 import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
-import { loadOriginalAssets, type Atlas } from './assets'
+import { loadOriginalAssets, type Atlas, type AtlasOverlay } from './assets'
 import type { Replay } from './engine'
 import { mountReplay, type PlaybackStatus, type ReplayViewer } from './replay-viewer'
 import type { Checkpoints } from './checkpoint'
@@ -736,6 +736,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let localGame: LocalGame | null = null
   let awaitingOutcome = false
   let lastRecording: Replay | null = null, atlasForReplay: Atlas | null = null
+  let pendingOverlay: AtlasOverlay | null = null
   let viewer: ReplayViewer | null = null
   let viewerFailure: ((error: unknown) => void) | null = null
   function closeReplay(): void {
@@ -1050,6 +1051,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   const assetsLoaded = loadOriginalAssets(lifetime.signal).then(atlas => {
     if (disposed) return false
+    if (pendingOverlay) atlas.overlay = pendingOverlay
     renderer.setAssets(atlas)
     atlasForReplay = atlas
     artLoaded(atlas.frames.keys(), renderer.siegeIcons(), renderer.settlementIcon)
@@ -2112,6 +2114,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return viewer
     },
     closeReplay,
+    setAssetOverlay(overlay: AtlasOverlay | null) {
+      pendingOverlay = overlay
+      if (atlasForReplay) atlasForReplay.overlay = overlay
+      renderer.setOverlay(overlay)
+      drawDirty = true
+      emit()
+    },
+    setCustomSounds(wavs: Record<string, ArrayBuffer> | null) {
+      void audio.setCustomSounds?.(wavs)
+    },
     saveCopy(name: string, progress: CampaignProgress) {
       requireLocalLaunch()
       if (options.guest || !localGame || !session) throw new Error('Open a single-player settlement to save a copy.')

@@ -8,7 +8,8 @@ import { borderPostImage } from './border-posts'
 import { arrowImages } from './arrow-images'
 
 export interface AtlasFrame { key: string, frame: number, x: number, y: number, width: number, height: number, offsetX: number, offsetY: number, torso?: string | null, shadow?: string | null }
-export interface Atlas { image: HTMLImageElement, frames: Map<string, AtlasFrame[]>, playerSlots: PlayerSlotCatalog }
+export interface AtlasOverlay { image: CanvasImageSource, frames: Map<string, AtlasFrame[]> }
+export interface Atlas { image: HTMLImageElement, frames: Map<string, AtlasFrame[]>, playerSlots: PlayerSlotCatalog, overlay?: AtlasOverlay | null }
 /** Index original layers once for the browser and build verifier. */
 export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, height: number): Map<string, AtlasFrame[]> {
   // Match the published PNG decoder's 256 MiB per-buffer RGBA ceiling.

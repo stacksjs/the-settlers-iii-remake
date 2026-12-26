@@ -3,7 +3,7 @@ import { createSiegeArt } from './siege-art'
 import { applySourceTerrainFace } from './terrain-faces'
 import { createTerrainMaterials } from './terrain-materials'
 import { colorTorsoPixels, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
-import type { Atlas, AtlasFrame } from './assets'
+import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
 import { pick, toView } from './engine'
@@ -91,14 +91,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (lastFont !== font) { ctx!.font = font; lastFont = font }
   }
   const colRange: [number, number] = [0, 0]
-  function clothing(frame: AtlasFrame, slot: number): HTMLCanvasElement | null {
-    if (!atlas || !frame.width || !frame.height) return null
-    const key = `${frame.key}:${frame.frame}:${slot}`, cached = tinted.get(key)
+  function clothing(frame: AtlasFrame, slot: number, sourceImage?: CanvasImageSource): HTMLCanvasElement | null {
+    const img = sourceImage ?? atlas?.image
+    if (!img || !frame.width || !frame.height) return null
+    const key = `${frame.key}:${frame.frame}:${slot}:${img === atlas?.overlay?.image ? 'o' : 'b'}`, cached = tinted.get(key)
     if (cached) { tinted.delete(key); tinted.set(key, cached); return cached }
     const surface = canvas.ownerDocument.createElement('canvas')
     surface.width = frame.width; surface.height = frame.height
     const context = surface.getContext('2d')!
-    context.drawImage(atlas.image, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
+    context.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
     const data = context.getImageData(0, 0, frame.width, frame.height)
     data.data.set(colorTorsoPixels(data.data, slot)); context.putImageData(data, 0, 0)
     if (tinted.size >= tintLimit) { const first = tinted.keys().next().value!; const old = tinted.get(first)!; old.width = 0; old.height = 0; tinted.delete(first) }
@@ -218,32 +219,71 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     finally { if (!complete) surface.width = surface.height = 0 }
   }
 
-  function frame(key: string, index = 0): AtlasFrame | null {
-    const frames = atlas?.frames.get(key)
-    if (!frames?.length) return null
-    return frames[((index % frames.length) + frames.length) % frames.length]!
+  function lookupDirect(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
+    if (!atlas) return null
+    const over = atlas.overlay?.frames.get(key)
+    if (over?.length && atlas.overlay) return { frames: over, image: atlas.overlay.image }
+    const base = atlas.frames.get(key)
+    if (base?.length) return { frames: base, image: atlas.image }
+    return null
   }
-  function drawFrame(f: AtlasFrame, view: Point, alpha = 1, reveal = 1): void {
-    if (!f.width || !atlas) return
+  function resolveGroup(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
+    const exact = lookupDirect(key)
+    if (exact) return exact
+    // Faction-prefixed ships fall back to base ship key if only base ships are loaded.
+    if (key.startsWith('ship:')) {
+      const stripped = key.replace(/^ship:(?:amazon|egyptian|asian)\//, 'ship:')
+      if (stripped !== key) return lookupDirect(stripped)
+      return null
+    }
+    // Faction-prefixed settlers/warriors gracefully fall back: rank 2/3 -> faction rank 1 -> base Roman key.
+    const prefixMatch = /^(amazon|egyptian|asian)\/(.+)$/.exec(key)
+    if (prefixMatch) {
+      const [, civ, rest] = prefixMatch
+      if (rest!.startsWith('soldier:') && !rest!.endsWith('-1')) {
+        const rank1 = lookupDirect(`${civ}/${rest!.replace(/-[23]$/, '-1')}`)
+        if (rank1) return rank1
+      }
+      if (rest!.startsWith('strike:')) {
+        const baseStrike = lookupDirect(rest!)
+        if (baseStrike) return baseStrike
+      }
+      return lookupDirect(rest!)
+    }
+    return null
+  }
+  function frameWithSource(key: string, index = 0): { frame: AtlasFrame, image: CanvasImageSource } | null {
+    const resolved = resolveGroup(key)
+    if (!resolved) return null
+    const list = resolved.frames
+    return { frame: list[((index % list.length) + list.length) % list.length]!, image: resolved.image }
+  }
+  function frame(key: string, index = 0): AtlasFrame | null {
+    return frameWithSource(key, index)?.frame ?? null
+  }
+  function drawFrame(f: AtlasFrame, view: Point, alpha = 1, reveal = 1, sourceImage?: CanvasImageSource): void {
+    const img = sourceImage ?? atlas?.image
+    if (!f.width || !img) return
     const z = camera.zoom, x = camera.x + (view.x + f.offsetX) * z, y = camera.y + (view.y + f.offsetY) * z
     if (alpha !== 1) ctx!.globalAlpha = alpha
     if (reveal < 1) {
       // Construction stages rise from the ground as material is built in.
       const visible = Math.max(1, Math.round(f.height * reveal))
-      ctx!.drawImage(atlas.image, f.x, f.y + f.height - visible, f.width, visible, x, y + (f.height - visible) * z, f.width * z, visible * z)
+      ctx!.drawImage(img, f.x, f.y + f.height - visible, f.width, visible, x, y + (f.height - visible) * z, f.width * z, visible * z)
     }
-    else ctx!.drawImage(atlas.image, f.x, f.y, f.width, f.height, x, y, f.width * z, f.height * z)
+    else ctx!.drawImage(img, f.x, f.y, f.width, f.height, x, y, f.width * z, f.height * z)
     if (alpha !== 1) ctx!.globalAlpha = 1
   }
   function sprite(key: string, view: Point, index = 0, alpha = 1, reveal = 1): void {
-    const f = frame(key, index)
-    if (f) drawFrame(f, view, alpha, reveal)
+    const hit = frameWithSource(key, index)
+    if (hit) drawFrame(hit.frame, view, alpha, reveal, hit.image)
   }
-  function frameByNumber(key: string, number: number): AtlasFrame | null {
-    const group = atlas!.frames.get(key)
-    if (!group?.length) return null
+  function frameByNumber(key: string, number: number): { frame: AtlasFrame, image: CanvasImageSource } | null {
+    const resolved = lookupDirect(key)
+    if (!resolved) return null
+    const group = resolved.frames
     const direct = group[number]
-    if (direct?.frame === number) return direct
+    if (direct?.frame === number) return { frame: direct, image: resolved.image }
     let byNum = frameIndexCache.get(key)
     if (!byNum) {
       byNum = new Map()
@@ -253,18 +293,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       frameIndexCache.set(key, byNum)
     }
-    return byNum.get(number) ?? null
+    const found = byNum.get(number)
+    return found ? { frame: found, image: resolved.image } : null
   }
   function playerSprite(item: PaintItem, index: number): void {
-    const body = frame(item.sprite, index)
-    if (!body) return
-    const mask = body.torso ? frameByNumber(body.torso, body.frame) : null
-    if (mask) {
-      const source = clothing(mask, playerSlots[item.owner - 1]!)
-      if (source) ctx!.drawImage(source, camera.x + (item.view.x + mask.offsetX) * camera.zoom, camera.y + (item.view.y + mask.offsetY) * camera.zoom, mask.width * camera.zoom, mask.height * camera.zoom)
+    const bodyHit = frameWithSource(item.sprite, index)
+    if (!bodyHit) return
+    const body = bodyHit.frame
+    const maskHit = body.torso ? frameByNumber(body.torso, body.frame) : null
+    if (maskHit) {
+      const source = clothing(maskHit.frame, playerSlots[item.owner - 1]!, maskHit.image)
+      if (source) ctx!.drawImage(source, camera.x + (item.view.x + maskHit.frame.offsetX) * camera.zoom, camera.y + (item.view.y + maskHit.frame.offsetY) * camera.zoom, maskHit.frame.width * camera.zoom, maskHit.frame.height * camera.zoom)
     }
     // The reference gives opaque body pixels precedence over the mask.
-    drawFrame(body, item.view)
+    drawFrame(body, item.view, 1, 1, bodyHit.image)
   }
   const toScreen = (view: Point): Point => ({ x: camera.x + view.x * camera.zoom, y: camera.y + view.y * camera.zoom })
 
@@ -463,7 +505,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
   let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false
   function posedIndex(item: PaintItem): number {
-    const per = Math.max(1, Math.floor((atlas!.frames.get(item.sprite)?.length ?? 6) / 6))
+    const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
   }
   function paint(item: PaintItem, player: number): void {
@@ -471,19 +513,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     switch (item.kind) {
       case 'border': playerSprite(item, item.frame); return
       case 'sapling': {
-        const frames = atlas!.frames.get(item.sprite)
-        if (frames?.length) drawFrame(frames[Math.floor((item.growth ?? 0) * frames.length) % frames.length]!, item.view)
+        const group = resolveGroup(item.sprite)
+        if (group?.frames.length) drawFrame(group.frames[Math.floor((item.growth ?? 0) * group.frames.length) % group.frames.length]!, item.view, 1, 1, group.image)
         return
       }
       case 'shadow': {
-        const body = frame(item.sprite, posedIndex(item)), shadow = body?.shadow ? frameByNumber(body.shadow, body.frame) : null
-        if (shadow?.width && shadow.height) ctx!.drawImage(atlas!.image, shadow.x, shadow.y, shadow.width, shadow.height, camera.x + (item.view.x + shadow.offsetX) * z, camera.y + (item.view.y + shadow.offsetY) * z, shadow.width * z, shadow.height * z)
+        const bodyHit = frameWithSource(item.sprite, posedIndex(item)), shadowHit = bodyHit?.frame.shadow ? frameByNumber(bodyHit.frame.shadow, bodyHit.frame.frame) : null
+        if (shadowHit?.frame.width && shadowHit.frame.height) ctx!.drawImage(shadowHit.image, shadowHit.frame.x, shadowHit.frame.y, shadowHit.frame.width, shadowHit.frame.height, camera.x + (item.view.x + shadowHit.frame.offsetX) * z, camera.y + (item.view.y + shadowHit.frame.offsetY) * z, shadowHit.frame.width * z, shadowHit.frame.height * z)
         return
       }
       case 'building': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        const frames = atlas!.frames.get(item.sprite)
-        if (frames?.length) for (let i = 0; i < frames.length; i++) drawFrame(frames[i]!, item.view)
+        const group = lookupDirect(item.sprite)
+        if (group?.frames.length) for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
         else drawFallbackBuilding(item, z, px, py, 1)
         if (item.working && !frameReduceMotion) drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
         if (item.health !== undefined && item.health < 1) {
@@ -498,10 +540,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'site': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         if (item.phase === 'building') {
-          const frames = atlas!.frames.get(item.sprite)
-          if (frames?.length) {
+          const group = lookupDirect(item.sprite)
+          if (group?.frames.length) {
             const reveal = Math.max(0.08, item.reveal ?? 0)
-            for (let i = 0; i < frames.length; i++) drawFrame(frames[i]!, item.view, 1, reveal)
+            for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, reveal, group.image)
           }
           else drawFallbackBuilding(item, z, px, py, Math.max(0.15, item.reveal ?? 0.15))
         }
@@ -526,8 +568,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'siege': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        const f = frame(item.sprite, item.frame)
-        if (f) drawFrame(f, item.view)
+        const hit = frameWithSource(item.sprite, item.frame)
+        if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
         else paintLocalArt(item.sprite, item.frame, item.owner, px, py)
         if (item.health !== undefined) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z, 2 * z)
@@ -541,8 +583,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'ship': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        const f = frame(item.sprite, item.frame)
-        if (f) drawFrame(f, item.view)
+        const hit = frameWithSource(item.sprite, item.frame)
+        if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
         else {
           ctx!.fillStyle = '#7a4d2b'; ctx!.beginPath(); ctx!.ellipse(px, py - 3 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 16 * z, 8 * z, 10 * z)
@@ -784,6 +826,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     siegeIcons: siegeArt.icons,
     settlementIcon: settlementArt.icon,
     setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
+    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); frameIndexCache.clear() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */

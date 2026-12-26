@@ -19,6 +19,7 @@ import { campaignBriefing, campaignSelection, missionOptions } from '../game/cam
 import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
 import { createDemoLibrary, type DemoLibraryStatus } from '../game/demo-library'
 import { DEMO_MAPS, type DemoMapId } from '../game/demo-maps'
+import { createOriginalInstallLibrary, type OriginalInstallStatus, type OriginalMapCategory } from '../game/original-install'
 import { prepareUserS3Map, StartingSpaceError, type LoadedOriginalMap, type OriginalMapReview } from '../game/original-map-loader'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile, type SaveCopy, type SaveInfo, type SaveLibrary } from '../game/saved-games'
@@ -83,6 +84,20 @@ const pendingMap = createMapLaunch()
 let pendingOriginal: ReturnType<typeof prepareUserS3Map> | null = null
 const demoStatus = state<DemoLibraryStatus>({ ready: false, saved: false, busy: false, problem: null })
 const demoLibrary = createDemoLibrary(status => demoStatus.set(status))
+const installStatus = state<OriginalInstallStatus>({ ready: false, saved: false, busy: false, problem: null, summary: null, maps: [] })
+const installMapFilter = state<OriginalMapCategory | 'all'>('all')
+const filteredInstallMaps = derived(() => {
+  const filter = installMapFilter()
+  const list = installStatus().maps
+  return filter === 'all' ? list : list.filter(m => m.category === filter)
+})
+const originalInstall = createOriginalInstallLibrary(
+  status => installStatus.set(status),
+  (overlay, sounds) => {
+    game?.setAssetOverlay(overlay)
+    game?.setCustomSounds(sounds)
+  },
+)
 const teamLayout = state(0)
 const originalPreview = state<OriginalMapReview | null>(null)
 const demoSelection = derived(() => DEMO_MAPS.find(entry => entry.sha256 === originalPreview()?.mapDigest)?.id)
@@ -263,7 +278,10 @@ function selectSetupTab(tab: ReturnType<typeof setupTab>): void {
   seedError.set('')
   battleProgress.set(null)
   setupTab.set(tab)
-  if (tab === 'custom') void demoLibrary.restore()
+  if (tab === 'custom') {
+    void demoLibrary.restore()
+    void originalInstall.restore()
+  }
 }
 function localGame(): Game {
   if (!game) throw new Error('The settlement is not ready.')
@@ -383,6 +401,24 @@ function reviewDemoMap(id: DemoMapId): void {
     chooseLayout(0)
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : label('demo.archive')) }
+}
+async function onOriginalFolderSelected(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const files = input.files ? [...input.files] : []
+  input.value = ''
+  if (!files.length) return
+  cancelMap()
+  seedError.set('')
+  await originalInstall.openFolder(files, pendingMap.begin())
+}
+function reviewInstallMap(id: string): void {
+  cancelMap()
+  try {
+    const { bytes, path } = originalInstall.selectMap(id)
+    pendingOriginal = prepareUserS3Map(bytes, path)
+    chooseLayout(0)
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not open that original map.') }
 }
 async function onOriginalMapUpload(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement | null
@@ -1399,7 +1435,7 @@ async function startPlay(): Promise<void> {
     void nextTick(() => retryButton.current?.focus())
   }
 }
-onMount(() => { void startPlay() })
+onMount(() => { void startPlay(); void originalInstall.restore() })
 const savingMatch = state(false)
 async function saveOnlineMatch(): Promise<void> {
   if (!online || savingMatch()) return
@@ -1775,6 +1811,47 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
               <div :if="demoStatus().ready || demoStatus().saved" class="flex flex-wrap gap-2 mt-2">
                 <button :if="demoStatus().ready && !demoStatus().saved" type="button" class="primary-button" :disabled="demoStatus().busy" @click="demoLibrary.keep()">{{ label('demo.keep') }}</button>
                 <button type="button" class="quiet-button" :disabled="demoStatus().busy" @click="demoLibrary.remove()">{{ label('demo.forget') }}</button>
+              </div>
+            </section>
+            <section :if="!originalPreview()" class="original-install-panel" aria-labelledby="install-title" :aria-busy="installStatus().busy">
+              <div class="flex flex-wrap gap-2 items-center justify-between">
+                <h3 id="install-title">Original Settlers III Gold / History Edition folder</h3>
+                <span :if="installStatus().summary" class="install-edition-pill">{{ installStatus().summary?.edition }}</span>
+              </div>
+              <p class="guide-note">Just like JSettlers, point to your own local Settlers III folder (with <code>Gfx/</code>, <code>Snd/</code>, and <code>Map/</code>) to unlock original Egyptian &amp; Asian buildings, units, ships, sounds, and campaign maps. Everything is decoded locally on your device and never uploaded.</p>
+              <p role="status" :if="installStatus().busy">Decoding your original Settlers III Gfx, Snd, and Map files locally...</p>
+              <p role="alert" :if="installStatus().problem">{{ installStatus().problem }}</p>
+              <label class="block mt-2 text-xs">
+                Choose your Settlers III folder (Gfx / Snd / Map)
+                <input type="file" id="original-folder-input" webkitdirectory multiple class="block mt-1 p-1.5 min-h-11 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="installStatus().busy" @change="onOriginalFolderSelected($event)">
+              </label>
+              <div :if="installStatus().summary" class="install-stats-grid mt-2">
+                <span><strong>Egyptians</strong> {{ installStatus().summary?.egyptianBuildings }} buildings</span>
+                <span><strong>Asians</strong> {{ installStatus().summary?.asianBuildings }} buildings</span>
+                <span><strong>Amazons</strong> {{ installStatus().summary?.amazonBuildings }} buildings</span>
+                <span><strong>Units &amp; Ships</strong> {{ (installStatus().summary?.factionUnits ?? 0) + (installStatus().summary?.shipsAndSiege ?? 0) }} sets</span>
+                <span><strong>Sounds</strong> {{ installStatus().summary?.soundCount }} clips</span>
+                <span><strong>Original Maps</strong> {{ installStatus().summary?.mapCount }} found</span>
+              </div>
+              <div :if="installStatus().maps.length" class="mt-2">
+                <div class="flex flex-wrap gap-1 mb-1.5" role="group" aria-label="Filter original maps">
+                  <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'all'" @click="installMapFilter.set('all')">All ({{ installStatus().maps.length }})</button>
+                  <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'mission'" @click="installMapFilter.set('mission')">Mission</button>
+                  <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'single'" @click="installMapFilter.set('single')">Single</button>
+                  <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'multi'" @click="installMapFilter.set('multi')">Multi</button>
+                  <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'tutorial'" @click="installMapFilter.set('tutorial')">Tutorial</button>
+                </div>
+                <div class="install-map-list">
+                  <button :for="entry in filteredInstallMaps()" type="button" class="demo-choice quiet-button" :data-install-map="entry.id" :disabled="installStatus().busy" @click="reviewInstallMap(entry.id)">
+                    <strong>{{ entry.name }}</strong>
+                    <small>{{ entry.category }} · {{ entry.path }}</small>
+                  </button>
+                </div>
+              </div>
+              <p :if="installStatus().ready" class="guide-note">{{ installStatus().saved ? 'Original Settlers III assets are saved locally on this device and load automatically.' : 'Loaded for this session. Keep them on this device so they load automatically next time.' }}</p>
+              <div :if="installStatus().ready || installStatus().saved" class="flex flex-wrap gap-2 mt-2">
+                <button :if="installStatus().ready && !installStatus().saved" type="button" id="install-keep" class="primary-button" :disabled="installStatus().busy" @click="originalInstall.keep()">Keep on this device</button>
+                <button type="button" id="install-remove" class="quiet-button" :disabled="installStatus().busy" @click="originalInstall.remove()">Remove original files</button>
               </div>
             </section>
             <section :if="originalPreview()" class="original-briefing" data-map-review aria-label="Map review">
@@ -3290,6 +3367,16 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .restart-dialog .restart-panel :is(.quiet-button,.primary-button,input[type="file"]) { min-height:44px; white-space:normal; }
 .demo-library { min-width:0; padding-block:12px; border-block:1px solid var(--line); overflow-wrap:anywhere; }
 .demo-library h3 { color:var(--gold); font:20px/1.2 Georgia,serif; }
+.original-install-panel { min-width:0; padding:12px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); overflow-wrap:anywhere; }
+.original-install-panel h3 { margin:0; color:var(--gold); font:700 16px/1.25 Georgia,serif; }
+.install-edition-pill { padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#1a1008; background:var(--gold); }
+.install-stats-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; font-size:11px; color:#d8c9ae; }
+@media(max-width:520px) { .install-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.install-stats-grid span { padding:5px 7px; border-radius:6px; background:rgba(240,196,100,.07); border:1px solid rgba(226,170,68,.24); }
+.install-stats-grid strong { display:block; font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--gold); }
+.install-filter-btn { min-height:34px!important; padding:4px 9px!important; font-size:11px!important; }
+.install-filter-btn[aria-pressed="true"] { border-color:var(--gold); color:var(--gold); background:rgba(240,196,100,.12); }
+.install-map-list { display:flex; flex-direction:column; gap:5px; max-height:190px; overflow-y:auto; padding-right:2px; }
 .demo-library .demo-choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 12px; text-align:left; white-space:normal; }
 .demo-choice strong { font-size:13px; }
 .demo-choice small { font-size:12px; color:#c5cebc; }
