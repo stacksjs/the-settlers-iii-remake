@@ -193,6 +193,56 @@ jobs:
           # the extraction on the server noisy and occasionally fatal.
           COPYFILE_DISABLE: '1'
 
+      - name: Purge Cloudflare edge cache after cutover
+        if: steps.check.outputs.configured == 'true'
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$APP_DOMAIN" ]; then
+            echo "Skipping Cloudflare cache purge (missing token or APP_DOMAIN)"
+            exit 0
+          fi
+          bun -e '
+            const token = process.env.CLOUDFLARE_API_TOKEN!
+            const domain = process.env.APP_DOMAIN!.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+            const parts = domain.split(".")
+            let zoneId = ""
+            for (let i = 0; i <= parts.length - 2; i++) {
+              const candidate = parts.slice(i).join(".")
+              const res = await fetch(`https://api.cloudflare.com/client/v4/zones?name=${encodeURIComponent(candidate)}`, {
+                headers: { Authorization: `Bearer ${token}` },
+              }).then(r => r.json()) as { success?: boolean, result?: Array<{ id: string, name: string }> }
+              if (res.success && res.result?.[0]?.id) {
+                zoneId = res.result[0].id
+                console.log(`Found Cloudflare zone ${res.result[0].name} (${zoneId})`)
+                break
+              }
+            }
+            if (!zoneId) {
+              console.log(`No Cloudflare zone found for ${domain}; skipping purge`)
+              process.exit(0)
+            }
+            const urls = ["/", "/blog", "/credits", "/login", "/register", "/multiplayer", "/editor", "/terms", "/privacy", "/play"]
+              .map(p => `https://${domain}${p}`)
+            const purge = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
+              method: "POST",
+              headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+              body: JSON.stringify({ files: urls }),
+            }).then(r => r.json()) as { success?: boolean, errors?: unknown[] }
+            if (!purge.success) {
+              const fallback = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+                body: JSON.stringify({ purge_everything: true }),
+              }).then(r => r.json()) as { success?: boolean, errors?: unknown[] }
+              if (!fallback.success) throw new Error(`Cloudflare purge failed: ${JSON.stringify(fallback.errors)}`)
+              console.log(`Purged Cloudflare zone cache for ${domain}`)
+            } else {
+              console.log(`Purged ${urls.length} Cloudflare edge URL(s) for ${domain}`)
+            }
+          '
+
       - name: Verify the public site after deployment
         id: smoke
         if: steps.check.outputs.configured == 'true'

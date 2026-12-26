@@ -45,3 +45,16 @@ test('public deployment smoke requires a clean HTTPS origin', async () => {
     await expect(verifyDeployment(base)).rejects.toThrow('Deployment URL')
   }
 })
+
+test('stale CDN HTML referencing missing or mistyped /_stx/ bundles fails deployment smoke', async () => {
+  const staleHtml = `${home}<link rel="stylesheet" href="/_stx/css.deadbeef.css"><script src="/_stx/modules.deadbeef.js"></script>`
+  await expect(check({
+    '/': () => new Response(staleHtml, { headers: { 'content-type': 'text/html' } }),
+    '/_stx/css.deadbeef.css': () => new Response('Not Found', { status: 404, headers: { 'content-type': 'application/octet-stream' } }),
+  })).rejects.toThrow('Referenced STX asset /_stx/css.deadbeef.css returned HTTP 404')
+
+  await expect(check({
+    '/': () => new Response(staleHtml, { headers: { 'content-type': 'text/html' } }),
+    '/_stx/css.deadbeef.css': () => new Response('body{}', { status: 200, headers: { 'content-type': 'application/octet-stream' } }),
+  })).rejects.toThrow('unexpected Content-Type')
+})

@@ -34,8 +34,26 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     }
     const html = await result.text()
     if (!result.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${path} is not an HTML page`)
-    if (path === '/' && (!html.includes('<title>The Settlers III Remake</title>') || !html.includes('id="demo-map"') || !html.includes('Blue Byte') || !html.includes('Ubisoft') || !html.includes('/credits')))
-      throw new Error('Home page identity, guest demo or original-game credit is missing')
+    if (path === '/') {
+      if (!html.includes('<title>The Settlers III Remake</title>') || !html.includes('id="demo-map"') || !html.includes('Blue Byte') || !html.includes('Ubisoft') || !html.includes('/credits'))
+        throw new Error('Home page identity, guest demo or original-game credit is missing')
+
+      // Verify every /_stx/ stylesheet and script bundle referenced by the live HTML
+      // resolves with HTTP 200 and the expected MIME type (catches stale CDN HTML caches).
+      const assets = Array.from(new Set(html.match(/\/_stx\/[A-Za-z0-9._-]+\.(?:css|js)/g) ?? []))
+      for (const asset of assets) {
+        const assetRes = await fetch(new URL(asset, origin), { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
+        await assetRes.body?.cancel()
+        results.push({ path: asset, status: assetRes.status })
+        const contentType = assetRes.headers.get('content-type') ?? ''
+        if (assetRes.status !== 200)
+          throw new Error(`Referenced STX asset ${asset} returned HTTP ${assetRes.status} (stale CDN HTML cache?)`)
+        if (asset.endsWith('.css') && !contentType.includes('text/css'))
+          throw new Error(`Referenced stylesheet ${asset} served unexpected Content-Type: ${contentType}`)
+        if (asset.endsWith('.js') && !contentType.includes('javascript'))
+          throw new Error(`Referenced script ${asset} served unexpected Content-Type: ${contentType}`)
+      }
+    }
   }
   return results
 }
