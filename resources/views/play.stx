@@ -388,9 +388,17 @@ async function onOriginalMapUpload(event: Event): Promise<void> {
   catch (error) { if (!signal.aborted) seedError.set(error instanceof Error ? error.message : 'Could not read map file.') }
   finally { if (input) input.value = '' }
 }
+const REQUESTED_CIV_LANDSCAPE: Record<string, { race: Race, landscape: Landscape }> = {
+  roman: { race: 'roman', landscape: 'generated' },
+  egyptian: { race: 'egyptian', landscape: 'egyptians' },
+  asian: { race: 'asian', landscape: 'asians' },
+  amazon: { race: 'amazon', landscape: 'amazons' },
+}
 // An online match is addressed by its code in the URL; its absence is the ordinary single-player game.
 const room = String(useRoute().query.room ?? '').trim().toUpperCase()
 const online = room !== ''
+let requestedCiv = online ? '' : String(useRoute().query.civ ?? '').trim().toLowerCase()
+if (REQUESTED_CIV_LANDSCAPE[requestedCiv]) skirmishCiv.set(REQUESTED_CIV_LANDSCAPE[requestedCiv]!.race)
 const opponent = state('')
 const onlineSeat = state('')
 const chatInfo = state<RoomInfo | null>(null)
@@ -1265,7 +1273,20 @@ function update(value: Parameters<typeof view.set>[0]): void {
     if (recordingActive() !== nextRecording) recordingActive.set(nextRecording)
     if (recordingAvailable() !== nextHasReplay) recordingAvailable.set(nextHasReplay)
   })
-  if (!online && becameReady) reviewPendingScenario()
+  if (!online && becameReady) {
+    reviewPendingScenario()
+    if (requestedCiv) {
+      const choice = REQUESTED_CIV_LANDSCAPE[requestedCiv]
+      requestedCiv = ''
+      if (choice) {
+        if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+        if (value.civilization !== choice.race) {
+          if (value.buildings <= 1 && value.time === '0:00') void restart(choice.landscape)
+          else { selectSetupTab('quick'); openSetup() }
+        }
+      }
+    }
+  }
   if (!online && changedMission) {
     outcomeDismissed.set(false)
     if (value.outcome !== 'playing')
@@ -1402,24 +1423,24 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
       </a>
       <div class="flex gap-4 items-center campaign"><span class="campaign-pip" aria-hidden="true"></span><span class="campaign-name">{{ mapTitle() }}</span><span :if="online" id="match-sync" class="online-badge" title="Online match" :data-turn="view().match?.turn" :data-verified="view().match?.verified" :data-resyncs="view().match?.resyncs" :data-buildings="view().match?.buildings" :data-connected="view().match?.connected"><span class="i-hugeicons-user-multiple" aria-hidden="true"></span><span class="room-code">{{ room }}</span><span :if="opponent()" class="opponent">vs {{ opponent() }}</span><span class="sync-dot" :class="view().match?.connected === false ? 'is-down' : ''" :title="view().match?.connected === false ? 'Reconnecting' : 'In step with the server'"></span></span><span class="day"><span class="day-icon i-hugeicons-hourglass" aria-hidden="true"></span>{{ view().time }}</span></div>
       <nav class="flex gap-2 items-center" :aria-label="label('a11y.controls')">
-        <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.save()" :title="label('hud.saveTip')"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>{{ label('hud.save', 'Save') }}</span></button>
-        <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.load()" :title="label('hud.loadTip')">{{ label('hud.load', 'Load') }}</button>
-        <button :if="!online" ref="savedButton" type="button" :data-recording="recordingActive()" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="showSaves()" @click="openSaves()">{{ label('hud.savedGames') }}</button>
-        <button type="button" class="quiet-button" :disabled="!view().ready || view().soundPending" :aria-busy="view().soundPending" :aria-pressed="view().sound" @click="game?.toggleSound()">{{ label(view().soundPending ? 'audio.starting' : view().sound ? 'hud.soundOn' : 'hud.soundOff') }}</button>
-        <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()">{{ label('hud.guide') }}</button>
+        <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.save()" :title="label('hud.saveTip') + ' (S)'"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>{{ label('hud.save', 'Save') }}</span></button>
+        <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.load()" :title="label('hud.loadTip')"><span class="i-hugeicons-folder-01" aria-hidden="true"></span><span>{{ label('hud.load', 'Load') }}</span></button>
+        <button :if="!online" ref="savedButton" type="button" :data-recording="recordingActive()" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="showSaves()" @click="openSaves()"><span class="i-hugeicons-layers-01" aria-hidden="true"></span><span>{{ label('hud.savedGames') }}</span></button>
+        <button type="button" class="quiet-button" :disabled="!view().ready || view().soundPending" :aria-busy="view().soundPending" :aria-pressed="view().sound" @click="game?.toggleSound()"><span :class="view().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span><span>{{ label(view().soundPending ? 'audio.starting' : view().sound ? 'hud.soundOn' : 'hud.soundOff') }}</span></button>
+        <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()"><span class="i-hugeicons-book-open-01" aria-hidden="true"></span><span>{{ label('hud.guide') }}</span></button>
         <button :if="online && chatOptions().length" ref="chatButton" id="chat-toggle" type="button" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="chatOpen()" @click="showChat()">
           {{ label('chat.name') }}<span :if="unread().total" class="history-count" :aria-label="t('chat.unread', locale(), { n: unread().total })">{{ unread().total }}</span>
         </button>
         <button :if="online" type="button" id="save-match" class="quiet-button" :disabled="!view().ready || savingMatch()" title="Keep this match on this device, to restore from the lobby if the server loses it" @click="saveOnlineMatch()"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>Save match</span></button>
          <a :if="online" href="/multiplayer" class="leave-match quiet-button" title="Leave the match and return to the lobby">Leave match</a>
-        <button :if="!online" type="button" class="new-island quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="confirmRestart()" @click="openSetup()">{{ label('hud.new') }}</button>
+        <button :if="!online" type="button" class="new-island quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="confirmRestart()" @click="openSetup()"><span class="i-hugeicons-castle-01" aria-hidden="true"></span><span>{{ label('hud.new') }}</span></button>
       </nav>
     </header>
 
     <section class="flex items-center resource-strip" :aria-label="label('a11y.goods')">
       <div class="flex gap-2 items-center population" title="Settlers in your settlement"><span class="i-hugeicons-user-group" aria-hidden="true"></span><strong>{{ view().population }}</strong><small>{{ label('tab.settlers', 'settlers') }}</small></div>
       <div class="flex items-center stocks">
-        <button :for="item in stocked()" type="button" class="stock" :data-good="item.key" :title="stockName(item.key)" :aria-label="stockName(item.key) + ' · ' + item.amount" @click="openInventory(item.key)"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong></button>
+        <button :for="item in stocked()" type="button" class="stock" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') · Click to inspect and locate on map'" :aria-label="stockName(item.key) + ' · ' + item.amount" @click="openInventory(item.key)"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong></button>
       </div>
     </section>
 
