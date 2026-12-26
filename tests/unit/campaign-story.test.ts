@@ -38,4 +38,7 @@ test('every one of the 73 campaign missions resolves to a complete illustrated s
     seenChapters.add(spec.slot)
   }
   expect(seenChapters.size).toBe(73)
+  const tutorial = campaignStoryFor(CAMPAIGN_MISSIONS.find(m => m.slot === 'tutorial')!)
+  expect(tutorial.deityQuote.toLowerCase()).toContain('plank')
+  expect(tutorial.deityQuote.toLowerCase()).not.toContain('gold')
 })

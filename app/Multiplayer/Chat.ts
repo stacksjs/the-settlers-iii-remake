@@ -13,7 +13,7 @@ export class Chat {
     if (!seat) throw new RoomError('You are not in this match.', 403)
     if (room.status === 'lobby') throw new RoomError('The match has not started.', 409)
     const team = seat.team ?? seat.player
-    const size = room.seats.filter(s => (s.team ?? s.player) === team).length
+    const size = room.seats.filter(s => !s.bot && (s.team ?? s.player) === team).length
     return { player: seat.player, team, allowed: chatAudiences(room.chat, size) }
   }
 

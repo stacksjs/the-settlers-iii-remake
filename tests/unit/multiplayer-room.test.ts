@@ -320,3 +320,17 @@ test('hosts can add and remove AI bot seats for co-op or skirmish, bots act duri
   }
   finally { room.close() }
 })
+
+test('Rooms.tick publishes turn frames only to human seats and skips AI bot seats', () => {
+  const turnSeats: number[] = []
+  const registry = new Rooms((_code, event, _data, _team, seat) => {
+    if (event === 'turn' && seat !== undefined) turnSeats.push(seat)
+  })
+  registries.push(registry)
+  const room = registry.create(host, 42, { maxPlayers: 4 })
+  registry.addBot(room.code, host.id, { civilization: 'egyptian', team: 2, difficulty: 'normal' })
+  registry.start(room.code, host.id)
+  registry.tick(room)
+  expect(turnSeats).toContain(1)
+  expect(turnSeats).not.toContain(2)
+})

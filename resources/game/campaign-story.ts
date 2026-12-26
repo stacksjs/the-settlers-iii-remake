@@ -215,31 +215,47 @@ const CHAPTER_TITLES: Record<CampaignId, readonly string[]> = {
   ],
 }
 
-const DEITY_QUOTES: Record<string, readonly string[]> = {
-  roman: [
-    '"Fill the treasury with honest gold, Captain, and Jupiter shall toast your name with amphorae of Falernian wine."',
-    '"Every watchtower planted on fresh soil proves Roman order outshines their chaos."',
-    '"Forge iron, train disciplined legions, and leave not a single rival banner standing."',
-    '"Build sturdy ferries, load your finest swordsmen, and show them that Rome commands sea as well as land."',
-  ],
-  egyptian: [
-    '"Gold gleaming in the sunlight is the truest prayer to Horus. Mine the peaks and smelt without pause."',
-    '"Raise stone towers across the valley until the horizon itself bears the mark of Egypt."',
-    '"Brew fine beer for the temples and march with steady shields until every enemy fortress yields."',
-    '"Launch vessels from the harbor and carry the banner of Horus across the bright waters."',
-  ],
-  asian: [
-    '"Quiet discipline outlasts loud boasting. Stoke the charcoal kilns and smelt the gold we owe the council."',
-    '"Expand with patience and foresight. A well-placed tower protects ten workshops behind it."',
-    '"Sharpen your bows, honor the temple with rice spirits, and shatter the rival strongholds."',
-    '"No channel is too wide for a determined shipyard. Cross the water and claim the distant shore."',
-  ],
-  amazon: [
-    '"Let the three gods argue over statues while our forests flourish and our gold vaults fill."',
-    '"Push the woodland border forward, guard every apiary, and let no outsider trespass unchallenged."',
-    '"Brew honey mead for Q\'nqüra\'s blessing and strike swiftly before their stone walls grow tall."',
-    '"Take to the sea with fearless warriors and carry the emerald crest to the enemy\'s own beach."',
-  ],
+const DEITY_QUOTES: Record<string, Record<CampaignMissionSpec['archetype'], string>> = {
+  roman: {
+    'tutorial-economy': '"Start with sharp axes and straight planks, Captain. Even Rome rose from its first clearing of pine."',
+    'economy-gold': '"Fill the treasury with honest gold, Captain, and Jupiter shall toast your name with amphorae of Falernian wine."',
+    'territory-expansion': '"Every watchtower planted on fresh soil proves Roman order outshines their chaos."',
+    elimination: '"Forge iron, train disciplined legions, and leave not a single rival banner standing."',
+    'allied-coalition': '"Stand shoulder to shoulder with your allies; two eagles hunting together break any shieldwall."',
+    'island-conquest': '"Build sturdy ferries, load your finest swordsmen, and show them that Rome commands sea as well as land."',
+    'timed-defense': '"Hold the frontier towers until the last trumpet sounds. A true Roman fort yields neither stone nor ground."',
+    'three-gods-showdown': '"The whole council watches this reckoning. Raise the eagle over every bastion and settle the wager once and for all."',
+  },
+  egyptian: {
+    'tutorial-economy': '"Shape timber and quarry stone with steady hands, for even the grandest temple begins with one clear road."',
+    'economy-gold': '"Gold gleaming in the sunlight is the truest prayer to Horus. Mine the peaks and smelt without pause."',
+    'territory-expansion': '"Raise stone towers across the valley until the horizon itself bears the mark of Egypt."',
+    elimination: '"Brew fine beer for the temples and march with steady shields until every enemy fortress yields."',
+    'allied-coalition': '"Honor your sworn ally in battle; united beneath the sun, no rival host can break your line."',
+    'island-conquest': '"Launch vessels from the harbor and carry the banner of Horus across the bright waters."',
+    'timed-defense': '"Stand firm behind your stone walls as the desert storm breaks. Endure, and victory belongs to Horus."',
+    'three-gods-showdown': '"Let every rival witness the permanence of Egypt. Outbuild, outfight, and claim the solar crown."',
+  },
+  asian: {
+    'tutorial-economy': '"Patience turns raw logs into shelter. Master the simplest craft first, and no empire will outlast you."',
+    'economy-gold': '"Quiet discipline outlasts loud boasting. Stoke the charcoal kilns and smelt the gold we owe the council."',
+    'territory-expansion': '"Expand with patience and foresight. A well-placed tower protects ten workshops behind it."',
+    elimination: '"Sharpen your bows, honor the temple with rice spirits, and shatter the rival strongholds."',
+    'allied-coalition': '"Move in harmony with your ally; when two dragons strike as one, even iron gates splinter."',
+    'island-conquest': '"No channel is too wide for a determined shipyard. Cross the water and claim the distant shore."',
+    'timed-defense': '"Keep watchfires burning and quivers full. Hold your ridge through every assault until the hour passes."',
+    'three-gods-showdown': '"Now the dragon banner faces every challenger at once. Strike swiftly and prove Ch\'ih-Yu supreme."',
+  },
+  amazon: {
+    'tutorial-economy': '"Respect the forest and it will build your hall. Gather timber cleanly and let the glade thrive."',
+    'economy-gold': '"Let the three gods argue over statues while our forests flourish and our gold vaults fill."',
+    'territory-expansion': '"Push the woodland border forward, guard every apiary, and let no outsider trespass unchallenged."',
+    elimination: '"Brew honey mead for Q\'nqüra\'s blessing and strike swiftly before their stone walls grow tall."',
+    'allied-coalition': '"Ride alongside your highland allies and surround their forts before they can muster a reply."',
+    'island-conquest': '"Take to the sea with fearless warriors and carry the emerald crest to the enemy\'s own beach."',
+    'timed-defense': '"Defend the sacred grove with iron resolve. Every invader who crosses the treeline will regret it."',
+    'three-gods-showdown': '"The old gods underestimated the Amazons. Topple every rival citadel and claim the crown of the trial."',
+  },
 }
 
 const ARCHETYPE_OPENING: Record<CampaignMissionSpec['archetype'], string> = {
@@ -269,7 +285,7 @@ export function campaignStoryFor(spec: CampaignMissionSpec): MissionStory {
   const titles = CHAPTER_TITLES[spec.campaign]
   const chapterTitle = titles[spec.index - 1] ?? spec.title
   const quotes = DEITY_QUOTES[spec.civilization] ?? DEITY_QUOTES.roman!
-  const deityQuote = quotes[(spec.index - 1) % quotes.length]!
+  const deityQuote = quotes[spec.archetype]
   const chapterLabel = spec.campaign === 'tutorial'
     ? 'Prologue'
     : `Chapter ${spec.index} of ${titles.length}`
@@ -279,6 +295,10 @@ export function campaignStoryFor(spec: CampaignMissionSpec): MissionStory {
   const opponentContext = enemyNames.length
     ? ` Opposing you across the ${spec.template}: ${enemyNames.join(', ')}.${allyNames.length ? ` Fighting beside you: ${allyNames.join(', ')}.` : ''}`
     : ''
+  const baseCounsel = ARCHETYPE_COUNSEL[spec.archetype]
+  const counsel = spec.template === 'archipelago' && spec.archetype !== 'island-conquest'
+    ? `${baseCounsel} Because this map is an archipelago, raise a Shipyard and Ferry early if you need to cross water.`
+    : baseCounsel
 
   const victoryEpilogue = spec.campaign === 'tutorial'
     ? 'Fresh planks stack neatly beside the castle yard and every carrier knows their path. The council nods in approval: your captain is ready for the true Trial of the Gods.'
@@ -297,7 +317,7 @@ export function campaignStoryFor(spec: CampaignMissionSpec): MissionStory {
     chapterTitle,
     deityQuote,
     opening: ARCHETYPE_OPENING[spec.archetype] + opponentContext,
-    counsel: ARCHETYPE_COUNSEL[spec.archetype],
+    counsel,
     victoryEpilogue,
     defeatReflection,
     victoryPlate: '/images/story/victory-triumph.webp',

@@ -265,8 +265,10 @@ export class Rooms {
     this.ticking.add(room.code)
     try {
       const turn = room.step()
-      for (const seat of room.seats)
+      for (const seat of room.seats) {
+        if (seat.bot) continue
         this.publish(room.code, 'turn', room.turnFor(seat.userId), undefined, seat.player)
+      }
       if (room.status === 'over') this.finish(room)
       return turn
     }

@@ -1490,8 +1490,8 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <span :if="!activeStory() || view().outcome !== 'won'" class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
           <strong>{{ label('outcome.' + view().outcome) }}</strong>
           <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
+          <p>{{ label(view().resultLabel) }}</p>
           <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
-          <p :if="!activeStory()">{{ label(view().resultLabel) }}</p>
           <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
           <div class="flex flex-wrap gap-2 justify-center mt-2">
             <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
@@ -3346,7 +3346,15 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .story-victory-img { display:block; width:100%; height:100%; object-fit:cover; }
 .story-victory-crest { position:absolute; left:10px; bottom:10px; width:44px; height:44px; border-radius:9px; object-fit:cover; border:2px solid var(--gold); box-shadow:0 6px 16px rgba(0,0,0,.75); }
 .story-epilogue-title { font:700 13px/1.3 Georgia,serif; color:var(--gold)!important; }
-.story-epilogue-body { font-size:12.5px; line-height:1.55; color:#efe2c6!important; max-width:44ch!important; }
+.story-epilogue-body { font-size:12.5px; line-height:1.45; color:#efe2c6!important; max-width:44ch!important; }
+@media(max-width:600px), (max-height:680px) {
+  #mission-over { padding:14px 16px; gap:5px; }
+  #mission-over .match-over-icon { width:26px; height:26px; }
+  #mission-over strong { font-size:20px; }
+  #mission-over .story-victory-banner { aspect-ratio:16/6; max-height:96px; }
+  #mission-over .story-victory-crest { width:34px; height:34px; left:8px; bottom:8px; }
+  #mission-over .story-epilogue-body { font-size:11.5px; line-height:1.38; }
+}
 .story-sidebar-scroll { margin:8px 0 6px; padding:6px 8px; border-radius:6px; background:rgba(240,196,100,.07); border:1px solid rgba(226,170,68,.26); font-size:10.5px; }
 .story-sidebar-scroll summary { cursor:pointer; font-weight:600; color:var(--gold); }
 .story-sidebar-scroll p { margin:5px 0 0; color:#dcd0b8; line-height:1.45; }
