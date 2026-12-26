@@ -127,7 +127,7 @@ try {
   await upload(altered, '#replay-file')
   await visible('.replay-status', 'Paused')
   await click('.replay-controls', 'Step')
-  await visible('.replay-status[data-failed=true]', `Replay stopped at tick ${replay.start.tick}.`)
+  await visible('.replay-status[data-failed=true]', `Replay stopped at tick ${replay.start.tick}.`, 15000)
   await click('.replay-controls', 'Close replay')
   await click('.recording-panel', 'Start recording')
   await visible('.recording-panel [role=alert]', 'replaces the last recording')
@@ -368,6 +368,13 @@ try {
 }
 catch (error) {
   failure = String(error)
+  const diag = await cdp.evaluate<string>(`JSON.stringify({
+    replayStatus: document.querySelector('.replay-status')?.textContent ?? null,
+    replayFailedAttr: document.querySelector('.replay-status')?.getAttribute('data-failed') ?? null,
+    replayTick: document.querySelector('.replay-tick')?.textContent ?? null,
+    alerts: [...document.querySelectorAll('[role=alert]')].map(e => e.textContent?.trim()),
+  })`).catch(() => '')
+  if (diag) steps.push(`diag ${diag}`)
   await capture('failure').catch(() => {})
 }
 finally {

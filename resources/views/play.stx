@@ -1104,7 +1104,7 @@ async function watchRecording(input?: Replay): Promise<void> {
     if (!canvas) throw new Error('The replay canvas is unavailable.')
     const active = localGame()
     viewer = active.watchReplay(canvas, input ?? active.recording(), value => playback.set(value), replayFailed)
-    canvas.focus()
+    canvas.focus({ preventScroll: true })
   }
   catch (error) { replayFailed(error) }
 }
