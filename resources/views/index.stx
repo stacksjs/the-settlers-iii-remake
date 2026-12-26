@@ -131,7 +131,6 @@ const demo = state(snapshot(null, null, 'Preparing the original graphics and you
 const tool = state('')
 const shown = derived(() => demo().goods.filter(item => item.amount > 0).slice(0, 8))
 const stockText = derived(() => shown().slice(0, 6).map(item => `${item.key} ${item.amount}`).join(', ') || 'none yet')
-useColorMode()
 const reduceMotion = usePreferredReducedMotion()
 let demoGame: Game | null = null
 
