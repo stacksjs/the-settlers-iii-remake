@@ -9,13 +9,39 @@ interface ShowcaseFigureProps {
 
 const { src, alt, title, caption, priority = true } = defineProps<ShowcaseFigureProps>()
 </script>
-<figure class="overflow-hidden m-0 bg-white/95 dark:bg-slate-900/90 border-2 border-amber-500/40 rounded-2xl dark:border-amber-500/25 shadow-amber-950/15 shadow-lg">
-  <div class="aspect-[16/10] overflow-hidden bg-slate-950 border-amber-500/35 border-b">
+<figure class="overflow-hidden m-0 rounded-2xl s3-gallery-frame">
+  <div class="flex gap-2 items-center justify-between px-4 py-2 text-amber-200/90 text-xs s3-gallery-header">
+    <span class="flex gap-2 items-center font-serif font-semibold tracking-wide">
+      <span class="h-1.5 w-1.5 bg-amber-400 rounded-full" aria-hidden="true"></span>
+      <span>{{ title }}</span>
+    </span>
+    <span class="font-semibold text-[10px] text-amber-300/75 tracking-[0.18em] uppercase">In-game capture</span>
+  </div>
+  <div class="aspect-[16/10] overflow-hidden relative bg-stone-950 border-amber-500/30 border-y">
     <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full">
+    <div class="pointer-events-none absolute inset-0 s3-gallery-vignette" aria-hidden="true"></div>
   </div>
   <figcaption class="px-5 py-4">
-    <strong class="block font-serif text-base text-indigo-950 dark:text-amber-100">{{ title }}</strong>
-    <span class="block mt-1 text-slate-700 text-sm dark:text-slate-300">{{ caption }}</span>
-    <span class="block mt-2 text-slate-500 text-xs dark:text-slate-400">Screenshot of this remake running in a browser. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). <a href="/credits" class="text-red-800 dark:text-amber-400">Credits</a></span>
+    <strong class="block font-serif text-base text-stone-950 dark:text-amber-100">{{ title }}</strong>
+    <span class="block mt-1.5 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ caption }}</span>
+    <span class="block mt-2.5 text-stone-500 text-xs dark:text-stone-400">Screenshot of this remake running in a browser. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). <a href="/credits" class="font-medium text-red-900 dark:text-amber-400">Credits</a></span>
   </figcaption>
 </figure>
+<style>
+.s3-gallery-frame {
+  background: linear-gradient(180deg, #fcf5e6 0%, #efe0be 100%);
+  border: 2px solid rgba(176, 122, 42, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.8), 0 18px 40px -18px rgba(48, 24, 6, 0.35);
+}
+.dark .s3-gallery-frame {
+  background: linear-gradient(180deg, #211913 0%, #140f0b 100%);
+  border-color: rgba(214, 158, 64, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14), 0 22px 44px -16px rgba(0, 0, 0, 0.8);
+}
+.s3-gallery-header {
+  background: linear-gradient(90deg, #24170e 0%, #3a2313 50%, #24170e 100%);
+}
+.s3-gallery-vignette {
+  box-shadow: inset 0 0 24px rgba(10, 6, 2, 0.45);
+}
+</style>

@@ -15,44 +15,56 @@ const features = [
 
 const civilizations = [
   {
+    id: 'romans',
     name: 'Romans',
-    crest: 'Golden centurion helm',
+    crest: 'Golden Centurion Galea',
     specialty: 'Timber & Wine',
-    icon: 'i-hugeicons-shield-01',
-    border: 'border-t-amber-500',
-    accent: 'from-amber-400 to-orange-500 text-slate-950',
-    badgeBg: 'bg-amber-500/15 text-red-900 dark:text-amber-300 ring-amber-500/40',
-    body: 'Balanced timber, stone and wine temples built for steady expansion and disciplined legions.',
+    offering: 'Wine',
+    strength: 'Balanced legions',
+    portrait: '/images/factions/romans.webp',
+    alt: 'Illustrated golden Roman centurion helmet with crimson plume and winged eagle brow',
+    themeClass: 's3-civ-romans',
+    ribbonClass: 's3-ribbon-romans',
+    body: 'Balanced timber, stone and wine temples built for steady expansion, iron foundries and disciplined legions.',
   },
   {
+    id: 'egyptians',
     name: 'Egyptians',
-    crest: 'Royal-blue nemes crown',
+    crest: 'Royal Nemes & Uraeus',
     specialty: 'Stone & Beer',
-    icon: 'i-hugeicons-pyramid',
-    border: 'border-t-indigo-700',
-    accent: 'from-blue-800 to-indigo-950 text-amber-200',
-    badgeBg: 'bg-indigo-900/15 text-indigo-950 dark:text-blue-200 ring-indigo-500/40',
-    body: 'Master stonemasons raising desert monuments, breweries and desert-forged gold economies.',
+    offering: 'Beer',
+    strength: 'Desert stonework',
+    portrait: '/images/factions/egyptians.webp',
+    alt: 'Illustrated royal-blue and white striped Egyptian Pharaoh nemes crown with golden falcon diadem',
+    themeClass: 's3-civ-egyptians',
+    ribbonClass: 's3-ribbon-egyptians',
+    body: 'Master stonemasons raising desert monuments, breweries and sunlit gold economies along fertile rivers.',
   },
   {
+    id: 'asians',
     name: 'Asians',
-    crest: 'Jade-steel dragon kabuto',
+    crest: 'Jade-Steel Dragon Kabuto',
     specialty: 'Rice & Archery',
-    icon: 'i-hugeicons-sword-01',
-    border: 'border-t-teal-600',
-    accent: 'from-teal-700 to-emerald-900 text-amber-200',
-    badgeBg: 'bg-teal-700/15 text-teal-950 dark:text-teal-200 ring-teal-600/40',
-    body: 'Efficient charcoal burners, rice terraces and sharp archery powered by distilled offerings.',
+    offering: 'Rice Spirits',
+    strength: 'Charcoal & bows',
+    portrait: '/images/factions/asians.webp',
+    alt: 'Illustrated polished jade-steel Asian samurai kabuto helmet with crimson laces and sculpted golden dragon crest',
+    themeClass: 's3-civ-asians',
+    ribbonClass: 's3-ribbon-asians',
+    body: 'Resourceful charcoal burners, rice terraces and sharp archery powered by distilled temple offerings.',
   },
   {
+    id: 'amazons',
     name: 'Amazons',
-    crest: 'Emerald highland crest',
+    crest: 'Emerald Winged Diadem',
     specialty: 'Honey & Mead',
-    icon: 'i-hugeicons-tree-01',
-    border: 'border-t-emerald-600',
-    accent: 'from-emerald-700 to-lime-900 text-amber-100',
-    badgeBg: 'bg-emerald-700/15 text-emerald-950 dark:text-emerald-200 ring-emerald-600/40',
-    body: 'Forest-bound beekeepers, honey mead temples and agile raiding parties from the classic expansion.',
+    offering: 'Honey Mead',
+    strength: 'Forest raids',
+    portrait: '/images/factions/amazons.webp',
+    alt: 'Illustrated burnished gold and emerald-bronze Amazon warrior-queen helmet with emerald gem and forest feather plume',
+    themeClass: 's3-civ-amazons',
+    ribbonClass: 's3-ribbon-amazons',
+    body: 'Forest-bound beekeepers, honey mead sanctuaries and agile raiding parties from the classic expansion.',
   },
 ]
 
@@ -63,16 +75,16 @@ const modes = [
 
 // Every figure here is traceable to the content policy and the rules profile.
 const stats = [
-  { value: '36', label: 'Roman construction choices', icon: 'i-hugeicons-home-01' },
-  { value: '26', label: 'goods, carried one at a time', icon: 'i-hugeicons-package-01' },
-  { value: '4', label: 'civilizations in skirmish mode', icon: 'i-hugeicons-flag-01' },
-  { value: '73', label: 'generated campaign missions', icon: 'i-hugeicons-shield-01' },
+  { value: '36', label: 'Roman construction choices' },
+  { value: '26', label: 'goods, carried one at a time' },
+  { value: '4', label: 'civilizations in skirmish mode' },
+  { value: '73', label: 'generated campaign missions' },
 ]
 
 const steps = [
-  { n: 'I', icon: 'i-hugeicons-hammer', title: 'Place a building', body: 'Pick a hut and click open ground. Diggers level the site and builders raise it from delivered planks and stone.' },
-  { n: 'II', icon: 'i-hugeicons-user-multiple', title: 'Settlers walk to work', body: 'When a trade needs a tool, a new worker collects it first. Missing tools are shown at the workplace.' },
-  { n: 'III', icon: 'i-hugeicons-package-01', title: 'Goods flow', body: 'Logs become planks, planks become buildings. Every good is carried by a carrier across the landscape, one at a time.' },
+  { n: 'I', label: 'Foundation', title: 'Place a building', body: 'Pick a hut and click open ground. Diggers level the site and builders raise it from delivered planks and stone.' },
+  { n: 'II', label: 'Craftsmen', title: 'Settlers walk to work', body: 'When a trade needs a tool, a new worker collects it first. Missing tools are shown at the workplace.' },
+  { n: 'III', label: 'Supply Chain', title: 'Goods flow', body: 'Logs become planks, planks become buildings. Every good is carried by a carrier across the landscape, one at a time.' },
 ]
 
 // The newest post, for the card above the sign-up band.
@@ -143,124 +155,159 @@ onDestroy(() => demoGame?.dispose())
   <meta property="og:image" content="/images/logo-512.png">
   <title>The Settlers III Remake</title>
 </head>
-<body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-body">
   <SiteShell>
     <section id="try" aria-labelledby="try-title" class="overflow-hidden relative s3-hero">
-      <div class="grid relative gap-8 items-center lg:grid-cols-12 mx-auto pb-10 pt-6 px-4 sm:px-6 lg:pt-10 max-w-7xl">
+      <div class="pointer-events-none absolute inset-0 s3-hero-backdrop" aria-hidden="true"></div>
+      <div class="grid relative gap-8 items-center lg:grid-cols-12 mx-auto pb-12 pt-7 px-4 sm:px-6 lg:pt-11 max-w-7xl">
         <div class="lg:col-span-5">
           <div class="flex gap-4 items-center mb-5">
-            <img src="/images/logo-512.png" alt="The Settlers III emblem" width="96" height="96" class="object-cover shrink-0 h-20 w-20 sm:h-24 sm:w-24 ring-2 ring-amber-500/80 rounded-2xl shadow-amber-950/35 shadow-xl">
+            <div class="shrink-0 p-1 rounded-2xl s3-crest-frame">
+              <img src="/images/logo-512.png" alt="The Settlers III triad helmet emblem featuring Egyptian, Roman, and Asian crests" width="96" height="96" class="block object-cover h-20 w-20 sm:h-24 sm:w-24 rounded-xl">
+            </div>
             <div class="min-w-0">
-              <p class="inline-flex gap-2 items-center m-0 mb-2 px-3 py-1 font-semibold text-[11px] text-amber-100 tracking-widest uppercase bg-indigo-950 ring-1 ring-amber-400/50 rounded-full"><span class="h-2 w-2 bg-amber-400 rounded-full" aria-hidden="true"></span>Web, macOS &amp; iOS</p>
-              <p class="m-0 font-bold font-serif leading-tight text-red-800 text-xl dark:text-amber-300">THE SETTLERS <span class="text-indigo-950 dark:text-orange-400">III</span></p>
+              <p class="inline-flex gap-2 items-center m-0 mb-2 px-3 py-1 font-bold text-[10px] text-amber-200 tracking-[0.2em] uppercase rounded-md s3-edition-tag"><span class="h-1.5 w-1.5 bg-amber-400 rounded-full" aria-hidden="true"></span>Web, macOS &amp; iOS</p>
+              <p class="m-0 font-bold font-serif leading-tight text-red-900 text-2xl tracking-tight dark:text-amber-200">THE SETTLERS <span class="text-amber-700 dark:text-amber-400">III</span></p>
+              <p class="m-0 mt-0.5 font-semibold text-[11px] text-stone-600 tracking-[0.18em] uppercase dark:text-amber-200/65">Deterministic Classic Remake</p>
             </div>
           </div>
-          <h1 id="try-title" class="m-0 mb-4 font-bold font-serif leading-tight text-3xl text-indigo-950 tracking-tight xl:text-4xl dark:text-amber-50 s3-balance">Every settler walks. Every plank is carried.</h1>
-          <p class="m-0 mb-6 text-base text-slate-700 sm:text-lg dark:text-amber-100/85">Command Romans, Egyptians, Asians, and Amazons in a deterministic settlement simulation, playable live in your browser, online with friends, or natively on macOS and iOS.</p>
-          <p class="flex flex-wrap gap-3 m-0 mb-5">
-            <a href="/register?redirect=/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/35 rounded-xl shadow-amber-800/30 shadow-lg transition"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span>Create a free account</a>
-            <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl shadow-md transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
+          <h1 id="try-title" class="m-0 mb-4 font-bold font-serif leading-[1.12] text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Every settler walks. Every plank is carried.</h1>
+          <p class="m-0 mb-6 leading-relaxed text-base text-stone-700 sm:text-lg dark:text-stone-300">Command Romans, Egyptians, Asians, and Amazons in a faithful settlement simulation, playable live in your browser, online with friends, or natively on macOS and iOS.</p>
+          <p class="flex flex-wrap gap-3 m-0 mb-6">
+            <a href="/register?redirect=/play" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span>Create a free account</a>
+            <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
           </p>
-          <ul class="flex flex-wrap gap-2 m-0 p-0 list-none text-slate-800 text-xs dark:text-amber-100/85">
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-keyboard" aria-hidden="true"></span>Keyboard first</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-floppy-disk" aria-hidden="true"></span>Native macOS &amp; iOS</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-sword-01" aria-hidden="true"></span>Computer rivals</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-user-multiple" aria-hidden="true"></span>Online 4-player matches</li>
+          <ul class="grid gap-x-4 gap-y-2 grid-cols-2 m-0 px-4 py-3 list-none text-stone-800 text-xs dark:text-amber-100/85 rounded-xl s3-hero-ledger">
+            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Keyboard-first controls</li>
+            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Native macOS &amp; iOS apps</li>
+            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Skirmish computer rivals</li>
+            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Online 4-player matches</li>
           </ul>
         </div>
 
         <div class="lg:col-span-7">
-          <div class="overflow-hidden bg-slate-950 border-2 border-amber-500/70 ring-4 ring-amber-900/15 rounded-2xl dark:ring-amber-500/15 shadow-2xl s3-stage-frame">
-            <div class="flex gap-3 items-center justify-between px-4 py-2 text-amber-100 text-xs border-amber-500/40 border-b s3-stage-bar">
-              <span class="flex gap-2 items-center font-serif font-semibold text-amber-200 tracking-wide">
-                <span class="inline-flex items-center justify-center h-5 w-5 text-slate-950 bg-gradient-to-br from-amber-300 to-orange-500 rounded-md shadow-sm" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-castle-01"></span></span>
-                <span>Roman Settlement <span class="font-normal font-sans text-amber-200/70">(live demo)</span></span>
+          <div class="overflow-hidden rounded-2xl s3-stage-frame">
+            <div class="flex gap-3 items-center justify-between px-4 py-2.5 text-amber-100 text-xs border-amber-500/35 border-b s3-stage-bar">
+              <span class="flex gap-2.5 items-center font-serif font-semibold text-amber-100 tracking-wide">
+                <span class="inline-flex items-center justify-center h-6 w-6 text-stone-950 rounded-md s3-stage-emblem" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-castle-01"></span></span>
+                <span>Roman Settlement</span>
+                <span class="hidden sm:inline-flex gap-1.5 items-center px-2 py-0.5 font-sans font-semibold text-[10px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-500/40 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live Demo</span>
               </span>
               <span class="flex gap-2 items-center">
-                <span class="flex gap-1 items-center px-2.5 py-0.5 tabular-nums text-amber-200 bg-amber-400/15 ring-1 ring-amber-400/35 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
+                <span class="flex gap-1.5 items-center px-2.5 py-0.5 tabular-nums text-amber-200 bg-black/45 border border-amber-500/40 rounded-md"><span class="h-3.5 w-3.5 text-amber-400 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
               </span>
             </div>
-            <div class="aspect-[16/10] relative bg-slate-950">
+            <div class="aspect-[16/10] relative bg-stone-950">
               <canvas ref="demoMap" id="demo-map" tabindex="0" role="application" aria-label="Demo settlement map. Drag with the right button to pan, hold Ctrl or Cmd and scroll to zoom. Arrow keys select a tile and Enter builds or inspects." class="block h-full w-full cursor-crosshair touch-none"></canvas>
-              <div :class="demo().ready ? 'hidden' : 'flex'" class="absolute inset-0 flex-col gap-3 items-center justify-center text-amber-50 bg-center bg-cover bg-slate-950/90" style="background-image: linear-gradient(rgba(12,20,42,.88), rgba(12,20,42,.88)), url('/showcase/settlement.webp')">
-                <img src="/images/app-icon-128.png" alt="" width="56" height="56" class="object-cover h-14 w-14 ring-2 ring-amber-400/70 rounded-xl shadow-lg">
+              <div :class="demo().ready ? 'hidden' : 'flex'" class="absolute inset-0 flex-col gap-3 items-center justify-center text-amber-50 bg-center bg-cover bg-stone-950/90" style="background-image: linear-gradient(rgba(16,11,7,.88), rgba(16,11,7,.88)), url('/showcase/settlement.webp')">
+                <img src="/images/app-icon-128.png" alt="" width="56" height="56" class="object-cover h-14 w-14 ring-2 ring-amber-400/75 rounded-xl shadow-lg">
                 <p class="m-0 text-sm" role="status">{{ demo().message }}</p>
-                <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-semibold text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
+                <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-bold text-stone-950 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60 s3-btn-gold" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
             </div>
-            <div class="flex flex-wrap gap-1.5 items-center px-3 py-2.5 bg-indigo-950/95 border-amber-500/30 border-t" role="toolbar" aria-label="Demo build tools">
-              <button :for="item in tools" type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-xs border rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 border-amber-200 font-semibold shadow-sm' : 'bg-slate-900/90 text-amber-50 border-amber-500/35 hover:border-amber-400'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5" :class="item.icon" aria-hidden="true"></span>{{ item.label }}</button>
-              <button type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg hover:border-amber-400 disabled:opacity-40" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 i-hugeicons-mouse-01" aria-hidden="true"></span>Inspect</button>
+            <div class="flex flex-wrap gap-1.5 items-center px-3 py-2.5 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
+              <button :for="item in tools" type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-xs rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5" :class="item.icon" aria-hidden="true"></span>{{ item.label }}</button>
+              <button type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-amber-100 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 i-hugeicons-mouse-01" aria-hidden="true"></span>Inspect</button>
               <span class="flex gap-1 items-center ml-auto" role="group" aria-label="Game speed">
-                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 0 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
-                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 1 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
-                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 2 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 2" :disabled="!demo().ready" @click="setSpeed(2)">2x</button>
-                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 4 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 4" :disabled="!demo().ready" @click="setSpeed(4)">4x</button>
+                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 0 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
+                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 1 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
+                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 2 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 2" :disabled="!demo().ready" @click="setSpeed(2)">2x</button>
+                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 4 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 4" :disabled="!demo().ready" @click="setSpeed(4)">4x</button>
               </span>
             </div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 items-center justify-between px-4 py-2 text-amber-100/85 text-xs bg-slate-950 border-amber-500/20 border-t" aria-live="polite">
+            <div class="flex flex-wrap gap-x-5 gap-y-1 items-center justify-between px-4 py-2 text-amber-100/85 text-xs border-amber-500/20 border-t s3-hud-status" aria-live="polite">
               <p id="demo-message" class="m-0 font-medium text-amber-200">{{ demo().message }}</p>
               <p :if="demo().selected" id="demo-building" class="m-0 text-amber-100">{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</p>
               <p class="flex flex-wrap gap-x-3.5 gap-y-1 items-center m-0 tabular-nums text-amber-200/75"><span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="flex gap-1 items-center text-amber-100" :title="goodName(item.key)"><span class="h-3.5 w-3.5 text-amber-400" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ goodName(item.key) }} {{ item.amount }}</span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
             </div>
           </div>
-          <p class="mb-0 mt-2.5 text-slate-600 text-xs dark:text-slate-400">This guest settlement resets when you leave. Sign in to start your own settlement with device saves. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). Choose a hut, then tap or click open ground inside your border, or press Enter. Drag with a finger or the right mouse button to pan. Arrow keys select a tile; Enter builds or inspects. Hold Ctrl or Cmd and scroll to zoom. <a href="/credits" class="text-red-800 dark:text-amber-400">Credits and removal requests</a>.</p>
+          <p class="mb-0 mt-2.5 leading-relaxed text-stone-600 text-xs dark:text-stone-400">This guest settlement resets when you leave. Sign in to start your own settlement with device saves. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). Choose a hut, then tap or click open ground inside your border, or press Enter. Drag with a finger or the right mouse button to pan. Arrow keys select a tile; Enter builds or inspects. Hold Ctrl or Cmd and scroll to zoom. <a href="/credits" class="font-medium text-red-900 dark:text-amber-400">Credits and removal requests</a>.</p>
         </div>
       </div>
       <div class="s3-meander-bar" aria-hidden="true"></div>
     </section>
 
     <section aria-label="Facts" class="mx-auto pt-8 px-4 sm:px-6 max-w-7xl">
-      <dl class="grid gap-3 grid-cols-2 lg:grid-cols-4 m-0">
+      <dl class="grid grid-cols-2 lg:grid-cols-4 m-0 overflow-hidden rounded-2xl s3-chronicle-strip">
         @foreach (stats as stat)
-          <div class="flex gap-3 items-center p-4 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-2xl dark:border-amber-500/20 shadow-amber-950/5 shadow-sm">
-            <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/45 rounded-xl shadow-sm"><span class="h-5 w-5 {{ stat.icon }}" aria-hidden="true"></span></span>
-            <div><dt class="font-bold font-serif leading-none tabular-nums text-2xl text-red-800 dark:text-amber-300">{{ stat.value }}</dt><dd class="m-0 mt-1 text-slate-700 text-xs dark:text-slate-300">{{ stat.label }}</dd></div>
+          <div class="flex flex-col justify-center px-5 py-5 text-center sm:px-6 s3-chronicle-cell">
+            <dt class="font-bold font-serif leading-none tabular-nums text-3xl text-red-900 sm:text-4xl dark:text-amber-300">{{ stat.value }}</dt>
+            <dd class="m-0 mt-2 font-medium text-stone-700 text-xs sm:text-sm dark:text-stone-300">{{ stat.label }}</dd>
           </div>
         @endforeach
       </dl>
     </section>
 
     <section id="civilizations" aria-labelledby="civ-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl">
-      <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Four Civilizations</p>
-      <h2 id="civ-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Inspired by the classic triad and the Amazons</h2>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
+        <div>
+          <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+            <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+            <span>Four Civilizations</span>
+          </p>
+          <h2 id="civ-title" class="m-0 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Choose your banner from the classic triad and the Amazons</h2>
+        </div>
+        <p class="m-0 max-w-md text-sm text-stone-700 dark:text-stone-300">Each people brings its own architecture, temple offerings, trade chains and battlefield strengths.</p>
+      </div>
+      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         @foreach (civilizations as civ)
-          <article class="flex flex-col gap-3 p-5 bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 border-t-4 {{ civ.border }} rounded-2xl dark:border-amber-500/20 shadow-amber-950/5 shadow-sm hover:shadow-md transition hover:-translate-y-0.5">
-            <div class="flex gap-3 items-center justify-between">
-              <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 bg-gradient-to-br {{ civ.accent }} ring-1 ring-amber-400/50 rounded-xl shadow-md">
-                <span class="h-5 w-5 {{ civ.icon }}" aria-hidden="true"></span>
-              </span>
-              <span class="inline-flex px-2.5 py-1 font-semibold text-[11px] {{ civ.badgeBg }} ring-1 rounded-full">{{ civ.specialty }}</span>
+          <article class="flex overflow-hidden relative flex-col rounded-2xl transition duration-300 group hover:-translate-y-1 s3-civ-card {{ civ.themeClass }}">
+            <div class="aspect-square overflow-hidden relative bg-stone-950 s3-civ-portrait-box">
+              <img src="{{ civ.portrait }}" alt="{{ civ.alt }}" width="640" height="640" loading="lazy" decoding="async" class="block object-cover h-full w-full transition duration-500 group-hover:scale-[1.05]">
+              <div class="pointer-events-none absolute inset-0 s3-civ-portrait-fade" aria-hidden="true"></div>
+              <div class="pointer-events-none absolute inset-2.5 border border-amber-300/25 rounded-xl" aria-hidden="true"></div>
+              <span class="absolute bottom-3 left-3.5 inline-flex items-center px-3 py-1 font-bold text-[11px] tracking-wider uppercase rounded-md shadow-lg {{ civ.ribbonClass }}">{{ civ.specialty }}</span>
             </div>
-            <div>
-              <h3 class="m-0 font-bold font-serif text-indigo-950 text-xl dark:text-amber-100">{{ civ.name }}</h3>
-              <p class="m-0 mt-0.5 font-medium text-amber-800/80 text-xs dark:text-amber-300/75">{{ civ.crest }}</p>
+            <div class="flex flex-1 flex-col gap-3 p-5">
+              <div>
+                <h3 class="m-0 font-bold font-serif text-2xl text-stone-950 tracking-tight dark:text-amber-100">{{ civ.name }}</h3>
+                <p class="m-0 mt-0.5 font-semibold text-amber-800 text-xs tracking-wide uppercase dark:text-amber-400/85">{{ civ.crest }}</p>
+              </div>
+              <p class="m-0 flex-1 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ civ.body }}</p>
+              <dl class="grid gap-2 grid-cols-2 m-0 pt-3 text-xs border-amber-700/25 border-t dark:border-amber-500/20">
+                <div>
+                  <dt class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-amber-200/55">Offering</dt>
+                  <dd class="m-0 mt-0.5 font-semibold text-stone-900 dark:text-amber-100">{{ civ.offering }}</dd>
+                </div>
+                <div>
+                  <dt class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-amber-200/55">Edge</dt>
+                  <dd class="m-0 mt-0.5 font-semibold text-stone-900 dark:text-amber-100">{{ civ.strength }}</dd>
+                </div>
+              </dl>
             </div>
-            <p class="m-0 text-slate-700 text-sm dark:text-slate-300">{{ civ.body }}</p>
           </article>
         @endforeach
       </div>
     </section>
 
     <section id="how" aria-labelledby="how-title" class="mx-auto px-4 py-16 sm:px-6 max-w-7xl">
-      <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">How it plays</p>
-      <h2 id="how-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Three steps from a patch of grass to a working economy</h2>
-      <ol class="grid gap-4 md:grid-cols-3 m-0 p-0 list-none">
+      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+        <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+        <span>How it plays</span>
+      </p>
+      <h2 id="how-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Three steps from a patch of grass to a working economy</h2>
+      <ol class="grid gap-5 md:grid-cols-3 m-0 p-0 list-none">
         @foreach (steps as step)
-          <li class="relative p-6 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-2xl dark:border-amber-500/20 shadow-amber-950/5 shadow-sm">
-            <span class="absolute right-5 top-4 font-bold font-serif text-5xl text-amber-600/20 dark:text-amber-400/15 select-none" aria-hidden="true">{{ step.n }}</span>
-            <span class="inline-flex items-center justify-center mb-4 h-11 w-11 text-slate-950 bg-gradient-to-br from-amber-400 to-orange-500 ring-1 ring-amber-800/30 rounded-xl shadow-md"><span class="h-6 w-6 {{ step.icon }}" aria-hidden="true"></span></span>
-            <h3 class="m-0 mb-2 font-bold font-serif text-indigo-950 text-lg dark:text-amber-100">{{ step.title }}</h3>
-            <p class="m-0 text-slate-700 dark:text-slate-300">{{ step.body }}</p>
+          <li class="relative p-6 rounded-2xl s3-plaque">
+            <div class="flex gap-3.5 items-center mb-4">
+              <span class="inline-flex items-center justify-center shrink-0 h-12 w-12 font-bold font-serif text-amber-100 text-lg rounded-full s3-seal">{{ step.n }}</span>
+              <div>
+                <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.2em] uppercase dark:text-amber-400/80">{{ step.label }}</p>
+                <h3 class="m-0 mt-0.5 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">{{ step.title }}</h3>
+              </div>
+            </div>
+            <p class="m-0 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ step.body }}</p>
           </li>
         @endforeach
       </ol>
     </section>
 
     <section id="screens" aria-labelledby="screens-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
-      <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Modes</p>
-      <h2 id="screens-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Beyond the sandbox: the original map and a rival</h2>
+      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+        <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+        <span>Modes</span>
+      </p>
+      <h2 id="screens-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Beyond the sandbox: the original map and a rival</h2>
       <div class="grid gap-6 lg:grid-cols-2">
         @foreach (modes as shot)
           <ShowcaseFigure src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" caption="{{ shot.caption }}" priority />
@@ -269,88 +316,107 @@ onDestroy(() => demoGame?.dispose())
     </section>
 
     <section id="online" aria-labelledby="online-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
-      <div class="grid gap-8 items-center lg:grid-cols-2 p-6 sm:p-8 bg-white/95 dark:bg-slate-900/90 border border-amber-500/45 rounded-3xl dark:border-amber-500/25 shadow-amber-950/10 shadow-md">
-        <div>
-          <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Online &amp; Native Apps</p>
-          <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Play online with friends, or natively on macOS and iOS</h2>
-          <p class="m-0 mb-6 text-slate-700 dark:text-slate-300">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves, or launch our standalone Craft native builds for macOS and iOS with the same deterministic simulation completely offline.</p>
-          <p class="flex flex-wrap gap-3 m-0">
-            <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/30 rounded-xl shadow-amber-700/30 shadow-lg transition"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>
-            <a href="{{ latestRelease }}" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-download-01" aria-hidden="true"></span>Download macOS v0.1.0</a>
-            <a href="/editor" class="flex gap-2 items-center px-4 py-3 font-semibold no-underline text-red-900 dark:text-amber-200 bg-amber-100/90 dark:bg-slate-800/90 hover:bg-amber-200/80 dark:hover:bg-slate-800 border border-amber-500/45 rounded-xl transition"><span class="h-5 w-5 i-hugeicons-tools" aria-hidden="true"></span>Map editor</a>
-          </p>
+      <div class="overflow-hidden relative p-6 sm:p-10 rounded-3xl s3-warroom">
+        <div class="pointer-events-none absolute inset-0 s3-warroom-glow" aria-hidden="true"></div>
+        <div class="grid relative gap-8 items-center lg:grid-cols-12">
+          <div class="lg:col-span-7">
+            <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">
+              <span class="inline-block h-1.5 w-1.5 bg-amber-400 rotate-45" aria-hidden="true"></span>
+              <span>Online &amp; Native Editions</span>
+            </p>
+            <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-amber-50 tracking-tight sm:text-4xl s3-balance">Play online with friends, or natively on macOS and iOS</h2>
+            <p class="m-0 mb-6 leading-relaxed text-amber-100/85">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves, or launch our standalone Craft native builds for macOS and iOS running the exact same deterministic engine offline.</p>
+            <p class="flex flex-wrap gap-3 m-0">
+              <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>
+              <a href="{{ latestRelease }}" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-download-01" aria-hidden="true"></span>Download macOS v0.1.0</a>
+              <a href="/editor" class="flex gap-2 items-center px-4 py-3 font-semibold no-underline text-amber-200 bg-black/35 hover:bg-black/55 border border-amber-400/35 rounded-xl transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-tools" aria-hidden="true"></span>Map editor</a>
+            </p>
+          </div>
+          <ol class="grid gap-3 sm:grid-cols-3 lg:col-span-5 m-0 p-0 list-none">
+            <li class="p-4 text-center rounded-2xl s3-warroom-tile">
+              <span class="inline-flex items-center justify-center mb-3 h-10 w-10 font-bold font-serif text-amber-200 rounded-full s3-seal">I</span>
+              <strong class="block font-serif text-amber-100 text-base">Host</strong>
+              <span class="block mt-1.5 text-amber-100/75 text-xs leading-relaxed">Choose a landscape, teams, and victory goal.</span>
+            </li>
+            <li class="p-4 text-center rounded-2xl s3-warroom-tile">
+              <span class="inline-flex items-center justify-center mb-3 h-10 w-10 font-bold font-serif text-amber-200 rounded-full s3-seal">II</span>
+              <strong class="block font-serif text-amber-100 text-base">Invite</strong>
+              <span class="block mt-1.5 text-amber-100/75 text-xs leading-relaxed">Share a 5-character code or spectator link.</span>
+            </li>
+            <li class="p-4 text-center rounded-2xl s3-warroom-tile">
+              <span class="inline-flex items-center justify-center mb-3 h-10 w-10 font-bold font-serif text-amber-200 rounded-full s3-seal">III</span>
+              <strong class="block font-serif text-amber-100 text-base">Battle</strong>
+              <span class="block mt-1.5 text-amber-100/75 text-xs leading-relaxed">Win by forts, gold, or territory control.</span>
+            </li>
+          </ol>
         </div>
-        <ol class="grid gap-3 sm:grid-cols-3 m-0 p-0 list-none">
-          <li class="p-4 text-center bg-amber-50 dark:bg-slate-950/90 border border-amber-500/45 rounded-2xl dark:border-amber-500/25 shadow-sm">
-            <span class="inline-flex items-center justify-center mb-3 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 i-hugeicons-castle-01" aria-hidden="true"></span></span>
-            <strong class="block font-serif text-indigo-950 dark:text-amber-100">Host</strong>
-            <span class="block mt-1 text-slate-700 text-xs dark:text-slate-300">Choose a landscape, teams, and victory goal.</span>
-          </li>
-          <li class="p-4 text-center bg-amber-50 dark:bg-slate-950/90 border border-amber-500/45 rounded-2xl dark:border-amber-500/25 shadow-sm">
-            <span class="inline-flex items-center justify-center mb-3 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span></span>
-            <strong class="block font-serif text-indigo-950 dark:text-amber-100">Invite</strong>
-            <span class="block mt-1 text-slate-700 text-xs dark:text-slate-300">Share a 5-character code or spectator link.</span>
-          </li>
-          <li class="p-4 text-center bg-amber-50 dark:bg-slate-950/90 border border-amber-500/45 rounded-2xl dark:border-amber-500/25 shadow-sm">
-            <span class="inline-flex items-center justify-center mb-3 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 i-hugeicons-sword-01" aria-hidden="true"></span></span>
-            <strong class="block font-serif text-indigo-950 dark:text-amber-100">Battle</strong>
-            <span class="block mt-1 text-slate-700 text-xs dark:text-slate-300">Win by forts, gold, or territory control.</span>
-          </li>
-        </ol>
       </div>
     </section>
 
     <section id="simulation" aria-labelledby="simulation-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
-      <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Simulation</p>
-      <h2 id="simulation-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">A settlement that works the way it looks</h2>
-      <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+        <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+        <span>Simulation</span>
+      </p>
+      <h2 id="simulation-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">A settlement that works the way it looks</h2>
+      <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         @foreach (features as feature)
           <FeatureCard title="{{ feature.title }}" body="{{ feature.body }}" icon="{{ feature.icon }}" />
         @endforeach
       </div>
     </section>
 
-    <section id="status" aria-labelledby="status-title" class="mb-10 mx-auto px-5 py-10 sm:px-10 max-w-7xl bg-amber-100/85 dark:bg-slate-900/90 border border-amber-500/45 rounded-3xl dark:border-amber-500/25">
-      <h2 id="status-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Where it stands</h2>
-      <p class="mb-8 mt-0 max-w-3xl text-slate-800 dark:text-slate-200">Sign in and choose New settlement to play the guided tutorial, start a generated campaign or set up a skirmish with Romans, Egyptians, Asians or Amazons. Some buildings use stand-in artwork. Original campaign maps, films and verified timings are still missing.</p>
-      <div class="grid gap-4 md:grid-cols-3">
-        @foreach (status as item)
-          <div class="flex flex-col gap-2 p-5 bg-white/95 dark:bg-slate-950/75 border border-amber-500/40 rounded-2xl dark:border-amber-500/20 shadow-sm">
-            <span class="h-6 w-6 text-red-800 dark:text-amber-400 {{ item.icon }}" aria-hidden="true"></span>
-            <h3 class="m-0 font-bold font-serif text-indigo-950 dark:text-amber-100">{{ item.title }}</h3>
-            <p class="m-0 text-slate-700 text-sm dark:text-slate-300">{{ item.body }}</p>
-          </div>
-        @endforeach
+    <section id="status" aria-labelledby="status-title" class="mb-12 mx-auto px-4 sm:px-6 max-w-7xl">
+      <div class="p-6 sm:p-10 rounded-3xl s3-chronicle-box">
+        <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+          <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+          <span>Project Chronicle</span>
+        </p>
+        <h2 id="status-title" class="m-0 mb-3 font-bold font-serif text-3xl text-stone-950 tracking-tight dark:text-amber-50 s3-balance">Where it stands</h2>
+        <p class="mb-8 mt-0 max-w-3xl leading-relaxed text-stone-800 dark:text-stone-300">Sign in and choose New settlement to play the guided tutorial, start a generated campaign or set up a skirmish with Romans, Egyptians, Asians or Amazons. Some buildings use stand-in artwork. Original campaign maps, films and verified timings are still missing.</p>
+        <div class="grid gap-4 md:grid-cols-3">
+          @foreach (status as item)
+            <div class="flex flex-col gap-2.5 p-5 rounded-2xl s3-plaque">
+              <span class="inline-flex items-center justify-center h-9 w-9 text-amber-200 rounded-lg s3-brass-dot"><span class="h-5 w-5 {{ item.icon }}" aria-hidden="true"></span></span>
+              <h3 class="m-0 font-bold font-serif text-stone-950 text-lg dark:text-amber-100">{{ item.title }}</h3>
+              <p class="m-0 leading-relaxed text-stone-700 text-sm dark:text-stone-300">{{ item.body }}</p>
+            </div>
+          @endforeach
+        </div>
+        <p class="mb-0 mt-6 max-w-3xl text-stone-700 text-sm dark:text-stone-300">Open source, built with <a href="https://stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400">Stacks</a>, stx and Craft. <a href="{{ repository }}/tree/main/docs/roadmap" class="font-semibold text-red-900 dark:text-amber-400">Read the roadmap</a>.</p>
       </div>
-      <p class="mb-0 mt-6 max-w-3xl text-slate-700 text-sm dark:text-slate-300">Open source, built with <a href="https://stacksjs.com" class="font-medium text-red-800 dark:text-amber-400">Stacks</a>, stx and Craft. <a href="{{ repository }}/tree/main/docs/roadmap" class="font-medium text-red-800 dark:text-amber-400">Read the roadmap</a>.</p>
     </section>
 
     @if (latest)
-    <section aria-labelledby="latest-title" class="mb-10 mx-auto px-4 sm:px-6 max-w-7xl">
-      <a href="/blog/{{ latest.slug }}" class="flex flex-wrap gap-6 items-center justify-between p-8 no-underline text-slate-950 dark:text-amber-50 bg-white/95 dark:bg-slate-900/90 border border-amber-500/45 rounded-3xl dark:border-amber-500/25 hover:border-amber-500/75 shadow-sm hover:shadow-md transition hover:-translate-y-0.5">
+    <section aria-labelledby="latest-title" class="mb-12 mx-auto px-4 sm:px-6 max-w-7xl">
+      <a href="/blog/{{ latest.slug }}" class="flex flex-wrap gap-6 items-center justify-between p-7 sm:p-8 no-underline text-stone-950 dark:text-amber-50 rounded-3xl transition hover:-translate-y-0.5 s3-plaque">
         <div class="max-w-2xl">
-          <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">From the blog</p>
-          <h2 id="latest-title" class="m-0 mb-2 font-bold font-serif text-2xl text-indigo-950 tracking-tight dark:text-amber-100 s3-balance">{{ latest.title }}</h2>
-          <p class="m-0 text-slate-700 dark:text-slate-300">{{ latest.description }}</p>
+          <p class="flex gap-2 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>From the blog</p>
+          <h2 id="latest-title" class="m-0 mb-2 font-bold font-serif text-2xl text-stone-950 tracking-tight dark:text-amber-100 s3-balance">{{ latest.title }}</h2>
+          <p class="m-0 leading-relaxed text-stone-700 dark:text-stone-300">{{ latest.description }}</p>
         </div>
-        <span class="flex gap-2 items-center font-semibold text-red-800 dark:text-amber-400">Read the post<span class="h-5 w-5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></span>
+        <span class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold text-amber-100 text-sm rounded-xl s3-btn-bronze">Read the post<span class="h-4 w-4 text-amber-300 i-hugeicons-arrow-right-01" aria-hidden="true"></span></span>
       </a>
     </section>
     @endif
 
     <section aria-labelledby="cta-title" class="mb-4 mx-auto px-4 sm:px-6 max-w-7xl">
-      <div class="overflow-hidden relative p-8 text-amber-50 border-2 border-amber-400/60 rounded-3xl shadow-2xl s3-cta-card">
+      <div class="overflow-hidden relative p-7 sm:p-10 text-amber-50 rounded-3xl shadow-2xl s3-cta-card">
+        <div class="pointer-events-none absolute inset-0 s3-cta-backdrop" aria-hidden="true"></div>
         <div class="flex relative flex-wrap gap-6 items-center justify-between">
           <div class="flex gap-5 items-center max-w-2xl">
-            <img src="/images/logo-512.png" alt="" width="88" height="88" class="hidden sm:block object-cover shrink-0 h-22 w-22 ring-2 ring-amber-300/80 rounded-2xl shadow-xl">
+            <div class="hidden sm:block shrink-0 p-1 rounded-2xl s3-crest-frame">
+              <img src="/images/logo-512.png" alt="" width="88" height="88" class="block object-cover h-20 w-20 rounded-xl">
+            </div>
             <div>
-              <h2 id="cta-title" class="m-0 mb-2 font-bold font-serif text-3xl text-amber-200 tracking-tight s3-balance">Found your own settlement</h2>
-              <p class="m-0 text-amber-100/90">A free account unlocks the full online game: custom map seeds, the original Amazons demo tutorial, computer rivals, live multiplayer, and device saves.</p>
+              <p class="m-0 mb-1.5 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">Begin Your Settlement</p>
+              <h2 id="cta-title" class="m-0 mb-2 font-bold font-serif text-3xl text-amber-100 tracking-tight sm:text-4xl s3-balance">Found your own settlement</h2>
+              <p class="m-0 leading-relaxed text-amber-100/85">A free account unlocks the full online game: custom map seeds, the original Amazons demo tutorial, computer rivals, live multiplayer, and device saves.</p>
             </div>
           </div>
           <p class="flex flex-wrap gap-3 m-0">
-            <a href="/register?redirect=/play" class="px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-300 to-orange-400 hover:from-amber-200 hover:to-orange-300 ring-1 ring-amber-950/30 rounded-xl shadow-lg transition">Create a free account</a>
-            <a href="/login?redirect=/play" class="px-5 py-3 font-semibold no-underline text-amber-50 bg-indigo-950/75 hover:bg-indigo-950 border border-amber-300/60 rounded-xl transition">Sign in</a>
+            <a href="/register?redirect=/play" class="px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold">Create a free account</a>
+            <a href="/login?redirect=/play" class="px-5 py-3 font-semibold no-underline text-amber-50 rounded-xl transition s3-btn-bronze">Sign in</a>
           </p>
         </div>
       </div>
@@ -362,44 +428,236 @@ onDestroy(() => demoGame?.dispose())
 .s3-balance {
   text-wrap: balance;
 }
+.s3-body {
+  background-color: #f4e8ce;
+  color: #1f150c;
+}
+.dark .s3-body {
+  background-color: #0e0b08;
+  color: #f6ead4;
+}
 .s3-hero {
-  background: radial-gradient(circle at 20% 10%, rgba(245, 158, 11, 0.28), transparent 55%),
-    radial-gradient(circle at 85% 20%, rgba(234, 88, 12, 0.2), transparent 50%),
-    linear-gradient(180deg, rgba(254, 243, 199, 0.92) 0%, rgba(255, 251, 235, 0) 100%);
+  background: radial-gradient(ellipse at 18% 12%, rgba(226, 152, 42, 0.28), transparent 54%),
+    radial-gradient(ellipse at 86% 18%, rgba(164, 52, 24, 0.16), transparent 50%),
+    linear-gradient(180deg, #f0dfb9 0%, #f4e8ce 100%);
 }
 .dark .s3-hero {
-  background: radial-gradient(circle at 20% 10%, rgba(245, 158, 11, 0.16), transparent 52%),
-    radial-gradient(circle at 85% 20%, rgba(234, 88, 12, 0.12), transparent 48%),
-    linear-gradient(180deg, rgba(15, 23, 56, 0.92) 0%, rgba(2, 6, 23, 0) 100%);
+  background: radial-gradient(ellipse at 18% 12%, rgba(214, 134, 30, 0.19), transparent 52%),
+    radial-gradient(ellipse at 86% 20%, rgba(138, 34, 18, 0.18), transparent 50%),
+    linear-gradient(180deg, #1b130c 0%, #0e0b08 100%);
 }
-.s3-stage-bar {
-  background: linear-gradient(90deg, #101a42 0%, #261626 55%, #101a42 100%);
+.s3-hero-backdrop {
+  background-image: url('/showcase/settlement.webp');
+  background-size: cover;
+  background-position: center;
+  opacity: 0.06;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, transparent 90%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, transparent 90%);
+}
+.dark .s3-hero-backdrop {
+  opacity: 0.11;
+}
+.s3-crest-frame {
+  background: linear-gradient(145deg, #f7d272 0%, #a56414 50%, #5c2c06 100%);
+  box-shadow: 0 12px 28px -8px rgba(40, 18, 4, 0.55), inset 0 1px 0 rgba(255, 245, 200, 0.7);
+}
+.s3-edition-tag {
+  background: linear-gradient(180deg, #2d1b10 0%, #190f09 100%);
+  border: 1px solid rgba(224, 166, 64, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 160, 0.25);
+}
+.s3-hero-ledger {
+  background: linear-gradient(180deg, rgba(253, 246, 230, 0.88) 0%, rgba(240, 224, 189, 0.88) 100%);
+  border: 1px solid rgba(164, 114, 42, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.8);
+}
+.dark .s3-hero-ledger {
+  background: linear-gradient(180deg, rgba(34, 25, 18, 0.88) 0%, rgba(20, 15, 11, 0.92) 100%);
+  border-color: rgba(214, 158, 64, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12);
+}
+.s3-btn-gold {
+  background: linear-gradient(180deg, #f9d571 0%, #e19621 55%, #b96a0d 100%);
+  border: 1px solid rgba(118, 54, 8, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 249, 218, 0.78), inset 0 -2px 0 rgba(88, 38, 4, 0.48), 0 10px 22px -6px rgba(180, 96, 12, 0.48);
+}
+.s3-btn-gold:hover {
+  background: linear-gradient(180deg, #fde28e 0%, #eea732 55%, #ca7914 100%);
+}
+.s3-btn-bronze {
+  background: linear-gradient(180deg, #322115 0%, #1c120b 100%);
+  border: 1px solid rgba(218, 162, 64, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 156, 0.24), inset 0 -2px 0 rgba(0, 0, 0, 0.55), 0 8px 18px -6px rgba(0, 0, 0, 0.45);
+}
+.s3-btn-bronze:hover {
+  background: linear-gradient(180deg, #432c1c 0%, #27190f 100%);
+  border-color: rgba(242, 188, 86, 0.78);
 }
 .s3-stage-frame {
-  box-shadow: 0 24px 55px -16px rgba(16, 26, 66, 0.45), 0 0 0 1px rgba(245, 158, 11, 0.35);
+  background: #140f0b;
+  border: 2px solid rgba(216, 160, 62, 0.68);
+  box-shadow: 0 28px 60px -16px rgba(18, 10, 4, 0.65), 0 0 0 4px rgba(180, 118, 28, 0.14), inset 0 1px 0 rgba(255, 232, 170, 0.35);
+}
+.s3-stage-bar {
+  background: linear-gradient(90deg, #1f140d 0%, #3a2013 50%, #1f140d 100%);
+}
+.s3-stage-emblem {
+  background: linear-gradient(180deg, #f8d46f 0%, #d48216 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 214, 0.75);
+}
+.s3-hud-bar {
+  background: linear-gradient(180deg, #271a11 0%, #18100a 100%);
+}
+.s3-hud-status {
+  background: #110c08;
+}
+.s3-hud-btn {
+  background: linear-gradient(180deg, #332216 0%, #1e140d 100%);
+  border: 1px solid rgba(214, 158, 64, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+}
+.s3-hud-btn:hover:not(:disabled) {
+  border-color: rgba(242, 188, 86, 0.72);
+  background: linear-gradient(180deg, #422c1d 0%, #291b11 100%);
+}
+.s3-hud-btn-active {
+  background: linear-gradient(180deg, #f8d470 0%, #df921e 100%);
+  border: 1px solid rgba(255, 236, 178, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 224, 0.8), 0 2px 8px rgba(217, 134, 24, 0.45);
 }
 .s3-meander-bar {
   height: 12px;
   width: 100%;
-  background-color: #f59e0b;
+  background-color: #d89628;
   background-image: repeating-linear-gradient(
     90deg,
-    #111b48 0 12px,
-    #f59e0b 12px 16px,
-    #b91c1c 16px 20px,
-    #f59e0b 20px 24px
+    #1d120a 0 12px,
+    #e5ab3e 12px 16px,
+    #881b12 16px 20px,
+    #e5ab3e 20px 24px
   );
-  opacity: 0.92;
-  border-top: 2px solid #111b48;
-  border-bottom: 2px solid #111b48;
+  border-top: 2px solid #2b1a0e;
+  border-bottom: 2px solid #2b1a0e;
 }
 .dark .s3-meander-bar {
-  border-top-color: rgba(251, 191, 36, 0.45);
-  border-bottom-color: rgba(251, 191, 36, 0.45);
-  opacity: 0.85;
+  border-top-color: rgba(226, 170, 72, 0.45);
+  border-bottom-color: rgba(226, 170, 72, 0.45);
+}
+.s3-chronicle-strip {
+  background: linear-gradient(180deg, #fcf5e6 0%, #efe0be 100%);
+  border: 1px solid rgba(168, 116, 40, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.92), 0 12px 26px -14px rgba(68, 36, 8, 0.28);
+}
+.dark .s3-chronicle-strip {
+  background: linear-gradient(180deg, #211913 0%, #140f0b 100%);
+  border-color: rgba(214, 158, 64, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14), 0 16px 32px -14px rgba(0, 0, 0, 0.8);
+}
+.s3-chronicle-cell {
+  border-right: 1px solid rgba(168, 116, 40, 0.22);
+  border-bottom: 1px solid rgba(168, 116, 40, 0.22);
+}
+.dark .s3-chronicle-cell {
+  border-right-color: rgba(214, 158, 64, 0.18);
+  border-bottom-color: rgba(214, 158, 64, 0.18);
+}
+.s3-civ-card {
+  background: linear-gradient(180deg, #fcf5e6 0%, #efe0be 100%);
+  border: 1px solid rgba(168, 116, 40, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 14px 30px -16px rgba(56, 28, 6, 0.32);
+}
+.dark .s3-civ-card {
+  background: linear-gradient(180deg, #211913 0%, #140f0b 100%);
+  border-color: rgba(214, 158, 64, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14), 0 18px 36px -14px rgba(0, 0, 0, 0.85);
+}
+.s3-civ-card:hover {
+  border-color: rgba(226, 164, 58, 0.82);
+  box-shadow: 0 22px 42px -14px rgba(120, 62, 8, 0.35);
+}
+.dark .s3-civ-card:hover {
+  border-color: rgba(242, 188, 86, 0.72);
+  box-shadow: 0 24px 46px -12px rgba(0, 0, 0, 0.9), 0 0 28px -6px rgba(218, 146, 34, 0.28);
+}
+.s3-civ-portrait-box {
+  border-bottom: 2px solid rgba(216, 160, 62, 0.45);
+}
+.s3-civ-portrait-fade {
+  background: linear-gradient(180deg, rgba(12, 8, 4, 0.1) 0%, transparent 45%, rgba(16, 11, 7, 0.72) 100%);
+}
+.s3-ribbon-romans {
+  background: linear-gradient(180deg, #9f2014 0%, #681109 100%);
+  color: #fde8b2;
+  border: 1px solid rgba(246, 198, 98, 0.7);
+}
+.s3-ribbon-egyptians {
+  background: linear-gradient(180deg, #1b347a 0%, #101e4a 100%);
+  color: #fde8b2;
+  border: 1px solid rgba(246, 198, 98, 0.7);
+}
+.s3-ribbon-asians {
+  background: linear-gradient(180deg, #15534a 0%, #0d342e 100%);
+  color: #fde8b2;
+  border: 1px solid rgba(246, 198, 98, 0.7);
+}
+.s3-ribbon-amazons {
+  background: linear-gradient(180deg, #255a2b 0%, #153719 100%);
+  color: #fde8b2;
+  border: 1px solid rgba(246, 198, 98, 0.7);
+}
+.s3-plaque {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%);
+  border: 1px solid rgba(164, 114, 42, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 10px 24px -14px rgba(68, 38, 10, 0.25);
+}
+.dark .s3-plaque {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%);
+  border-color: rgba(212, 158, 66, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12), 0 14px 28px -14px rgba(0, 0, 0, 0.75);
+}
+.s3-seal {
+  background: radial-gradient(circle at 35% 30%, #6d3c16 0%, #2c1709 75%, #190d05 100%);
+  border: 2px solid rgba(232, 174, 68, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.42), 0 4px 12px rgba(0, 0, 0, 0.42);
+}
+.s3-brass-dot {
+  background: linear-gradient(145deg, #3b2616 0%, #1c120a 100%);
+  border: 1px solid rgba(226, 168, 66, 0.55);
+}
+.s3-warroom {
+  background: linear-gradient(135deg, #1b130d 0%, #2d1810 48%, #16100b 100%);
+  border: 2px solid rgba(218, 162, 64, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 226, 156, 0.18), 0 24px 52px -18px rgba(0, 0, 0, 0.72);
+}
+.s3-warroom-glow {
+  background: radial-gradient(circle at 18% 20%, rgba(232, 156, 40, 0.22), transparent 52%),
+    radial-gradient(circle at 88% 80%, rgba(154, 42, 18, 0.2), transparent 48%);
+}
+.s3-warroom-tile {
+  background: linear-gradient(180deg, rgba(44, 30, 19, 0.85) 0%, rgba(22, 15, 10, 0.92) 100%);
+  border: 1px solid rgba(218, 162, 64, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14);
+}
+.s3-chronicle-box {
+  background: linear-gradient(180deg, #f3e4c2 0%, #e7d1a4 100%);
+  border: 1px solid rgba(164, 114, 42, 0.48);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 224, 0.85);
+}
+.dark .s3-chronicle-box {
+  background: linear-gradient(180deg, #1b1510 0%, #120e0a 100%);
+  border-color: rgba(214, 158, 64, 0.3);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.1);
 }
 .s3-cta-card {
-  background: radial-gradient(circle at 15% 25%, rgba(245, 158, 11, 0.35), transparent 52%),
-    linear-gradient(135deg, #101a42 0%, #3b1414 55%, #b45309 100%);
+  background: linear-gradient(135deg, #24150d 0%, #4b1810 52%, #7c3f0c 100%);
+  border: 2px solid rgba(236, 178, 72, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.32), 0 26px 56px -16px rgba(18, 8, 2, 0.72);
+}
+.s3-cta-backdrop {
+  background-image: radial-gradient(circle at 18% 25%, rgba(246, 184, 58, 0.3), transparent 52%),
+    url('/showcase/settlement.webp');
+  background-size: cover;
+  background-position: center;
+  opacity: 0.14;
 }
 </style>

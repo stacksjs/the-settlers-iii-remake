@@ -7,10 +7,37 @@ interface FeatureCardProps {
 
 const { title, body, icon } = defineProps<FeatureCardProps>()
 </script>
-<article class="flex flex-col gap-3 p-5 h-full bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20 hover:border-amber-500/70 shadow-amber-950/5 shadow-sm hover:shadow-md transition group hover:-translate-y-0.5">
-  <span class="inline-flex items-center justify-center h-11 w-11 text-amber-300 bg-indigo-950 dark:bg-amber-500/15 ring-1 ring-amber-500/40 rounded-xl shadow-sm">
-    <span class="h-6 w-6 {{ icon }}" aria-hidden="true"></span>
-  </span>
-  <h3 class="m-0 font-bold font-serif text-indigo-950 text-lg dark:text-amber-100">{{ title }}</h3>
-  <p class="m-0 text-slate-700 dark:text-slate-300">{{ body }}</p>
+<article class="flex relative flex-col gap-3 p-6 h-full rounded-2xl transition group hover:-translate-y-0.5 s3-feature-plaque">
+  <div class="flex gap-3.5 items-center">
+    <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 text-amber-200 rounded-xl s3-brass-medallion">
+      <span class="h-5 w-5 {{ icon }}" aria-hidden="true"></span>
+    </span>
+    <h3 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ title }}</h3>
+  </div>
+  <p class="m-0 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ body }}</p>
 </article>
+<style>
+.s3-feature-plaque {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%);
+  border: 1px solid rgba(164, 114, 42, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.9), 0 8px 22px -12px rgba(68, 38, 10, 0.25);
+}
+.s3-feature-plaque:hover {
+  border-color: rgba(186, 122, 28, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 235, 0.95), 0 14px 28px -12px rgba(98, 52, 10, 0.32);
+}
+.dark .s3-feature-plaque {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%);
+  border-color: rgba(212, 158, 66, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12), 0 12px 26px -14px rgba(0, 0, 0, 0.75);
+}
+.dark .s3-feature-plaque:hover {
+  border-color: rgba(235, 178, 76, 0.56);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.2), 0 16px 32px -12px rgba(0, 0, 0, 0.85), 0 0 20px -6px rgba(217, 146, 36, 0.2);
+}
+.s3-brass-medallion {
+  background: linear-gradient(145deg, #3b2616 0%, #1d120a 100%);
+  border: 1px solid rgba(226, 168, 66, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 230, 160, 0.35), 0 4px 10px -3px rgba(0, 0, 0, 0.5);
+}
+</style>

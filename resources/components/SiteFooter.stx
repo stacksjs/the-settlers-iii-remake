@@ -1,23 +1,46 @@
-<footer class="mt-16 text-slate-700 text-sm dark:text-slate-300 bg-amber-100/80 dark:bg-slate-900/90 border-amber-500/35 border-t dark:border-amber-500/20">
-  <div class="grid gap-8 sm:grid-cols-3 mx-auto px-4 py-10 sm:px-6 max-w-7xl">
-    <div class="sm:col-span-2">
-      <p class="flex gap-3 items-center m-0 mb-3 font-bold font-serif text-base text-red-800 dark:text-amber-300"><img src="/images/app-icon-128.png" alt="" width="28" height="28" class="object-cover h-7 w-7 ring-1 ring-amber-700/40 rounded-lg"><span>The Settlers <span class="text-indigo-950 dark:text-orange-400">III</span> Remake</span></p>
-      <p class="my-2 max-w-2xl"><strong class="text-slate-900 dark:text-amber-100">Credit.</strong> The Settlers III is a game by Blue Byte, published by Ubisoft. The original graphics, sound and map data shown and played here come from the free Amazons demo and belong to their owners. This is an unofficial, non-commercial fan remake and is not affiliated with or endorsed by them.</p>
-      <p class="my-2 max-w-2xl">If you hold rights in any of it and have a concern, please reach out at <a href="mailto:chris@stacksjs.com" class="font-medium text-red-800 dark:text-amber-400">chris@stacksjs.com</a> and it will be removed promptly.</p>
+<footer class="mt-20 text-stone-700 text-sm dark:text-stone-300 border-amber-700/35 border-t dark:border-amber-500/25 s3-footer">
+  <div class="s3-footer-meander" aria-hidden="true"></div>
+  <div class="grid gap-10 md:grid-cols-12 mx-auto px-4 py-12 sm:px-6 max-w-7xl">
+    <div class="md:col-span-7">
+      <p class="flex gap-3 items-center m-0 mb-3 font-bold font-serif text-lg text-red-900 dark:text-amber-200"><img src="/images/app-icon-128.png" alt="" width="34" height="34" class="object-cover h-8.5 w-8.5 ring-2 ring-amber-600/60 rounded-lg shadow-sm"><span>The Settlers <span class="text-amber-800 dark:text-amber-400">III</span> Remake</span></p>
+      <p class="my-2 max-w-2xl leading-relaxed"><strong class="text-stone-950 dark:text-amber-100">Credit.</strong> The Settlers III is a game by Blue Byte, published by Ubisoft. The original graphics, sound and map data shown and played here come from the free Amazons demo and belong to their owners. This is an unofficial, non-commercial fan remake and is not affiliated with or endorsed by them.</p>
+      <p class="my-2 max-w-2xl leading-relaxed">If you hold rights in any of it and have a concern, please reach out at <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400 underline decoration-amber-600/50 underline-offset-2">chris@stacksjs.com</a> and it will be removed promptly.</p>
     </div>
-    <nav aria-label="Footer">
-      <p class="m-0 mb-3 font-semibold text-indigo-950 text-xs tracking-widest uppercase dark:text-amber-300">Explore</p>
-      <ul class="grid gap-2 m-0 p-0 list-none">
-        <li><a href="/#try" class="text-red-800 dark:text-amber-400">Play the demo</a></li>
-        <li><a href="/multiplayer" class="text-red-800 dark:text-amber-400">Play online</a></li>
-        <li><a href="/editor" class="text-red-800 dark:text-amber-400">Map editor</a></li>
-        <li><a href="/blog" class="text-red-800 dark:text-amber-400">Blog</a></li>
-        <li><a href="/register?redirect=/play" class="text-red-800 dark:text-amber-400">Create an account</a></li>
-        <li><a href="/credits" class="text-red-800 dark:text-amber-400">Credits</a></li>
-        <li><a href="/terms" class="text-red-800 dark:text-amber-400">Terms</a></li>
-        <li><a href="/privacy" class="text-red-800 dark:text-amber-400">Privacy</a></li>
-        <li><a href="https://github.com/stacksjs/the-settlers-iii-remake" class="text-red-800 dark:text-amber-400">Source on GitHub</a></li>
+    <nav class="md:col-span-5" aria-label="Footer">
+      <p class="m-0 mb-3 font-bold text-red-900 text-xs tracking-[0.2em] uppercase dark:text-amber-400">Explore</p>
+      <ul class="grid gap-x-6 gap-y-2.5 grid-cols-2 m-0 p-0 list-none">
+        <li><a href="/#try" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Play the demo</a></li>
+        <li><a href="/#civilizations" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Four civilizations</a></li>
+        <li><a href="/multiplayer" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Play online</a></li>
+        <li><a href="/editor" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Map editor</a></li>
+        <li><a href="/blog" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Blog</a></li>
+        <li><a href="/register?redirect=/play" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Create an account</a></li>
+        <li><a href="/credits" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Credits</a></li>
+        <li><a href="/terms" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Terms</a></li>
+        <li><a href="/privacy" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Privacy</a></li>
+        <li><a href="https://github.com/stacksjs/the-settlers-iii-remake" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Source on GitHub</a></li>
       </ul>
     </nav>
   </div>
 </footer>
+<style>
+.s3-footer {
+  background: linear-gradient(180deg, #ecdab6 0%, #e4ce9f 100%);
+}
+.dark .s3-footer {
+  background: linear-gradient(180deg, #15100c 0%, #0d0a08 100%);
+}
+.s3-footer-meander {
+  height: 8px;
+  width: 100%;
+  background-color: #d6962a;
+  background-image: repeating-linear-gradient(
+    90deg,
+    #1d130b 0 10px,
+    #e2a83c 10px 14px,
+    #881b12 14px 18px,
+    #e2a83c 18px 22px
+  );
+  opacity: 0.85;
+}
+</style>
