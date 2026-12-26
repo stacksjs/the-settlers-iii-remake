@@ -223,24 +223,26 @@ jobs:
               console.log(`No Cloudflare zone found for ${domain}; skipping purge`)
               process.exit(0)
             }
-            const urls = ["/", "/blog", "/credits", "/login", "/register", "/multiplayer", "/editor", "/terms", "/privacy", "/play"]
-              .map(p => `https://${domain}${p}`)
-            const purge = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
+            // STX HTML responses carry custom Vary headers (X-STX-Router, etc.),
+            // so Cloudflare file-URL purges can miss cached variants. Use host
+            // purge when supported (Enterprise), else zone purge_everything.
+            let mode = "hosts"
+            let purge = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
               method: "POST",
               headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-              body: JSON.stringify({ files: urls }),
+              body: JSON.stringify({ hosts: [domain] }),
             }).then(r => r.json()) as { success?: boolean, errors?: unknown[] }
             if (!purge.success) {
-              const fallback = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
+              mode = "purge_everything"
+              purge = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
                 method: "POST",
                 headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
                 body: JSON.stringify({ purge_everything: true }),
               }).then(r => r.json()) as { success?: boolean, errors?: unknown[] }
-              if (!fallback.success) throw new Error(`Cloudflare purge failed: ${JSON.stringify(fallback.errors)}`)
-              console.log(`Purged Cloudflare zone cache for ${domain}`)
-            } else {
-              console.log(`Purged ${urls.length} Cloudflare edge URL(s) for ${domain}`)
             }
+            if (!purge.success) throw new Error(`Cloudflare purge failed: ${JSON.stringify(purge.errors)}`)
+            console.log(`Purged Cloudflare cache for ${domain} (${mode}); waiting 5s for edge propagation...`)
+            await Bun.sleep(5000)
           '
 
       - name: Verify the public site after deployment
