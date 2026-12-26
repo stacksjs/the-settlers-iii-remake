@@ -2,7 +2,15 @@
   <div class="s3-footer-meander" aria-hidden="true"></div>
   <div class="grid gap-10 md:grid-cols-12 mx-auto px-4 py-12 sm:px-6 max-w-7xl">
     <div class="md:col-span-7">
-      <p class="flex gap-3 items-center m-0 mb-3 font-bold font-serif text-lg text-red-900 dark:text-amber-200"><img src="/images/app-icon-128.png" alt="" width="34" height="34" class="object-cover h-8.5 w-8.5 ring-2 ring-amber-600/60 rounded-lg shadow-sm"><span>The Settlers <span class="text-amber-800 dark:text-amber-400">III</span> Remake</span></p>
+      <div class="flex gap-3 items-center mb-3">
+        <span class="block shrink-0 p-[2px] rounded-lg s3-footer-bezel">
+          <img src="/images/logo-heads.webp" alt="" width="34" height="34" class="block object-cover h-8.5 w-8.5 rounded-[6px]">
+        </span>
+        <div>
+          <p class="m-0 font-bold font-serif leading-none text-lg text-red-950 dark:text-amber-100">The Settlers <span class="text-amber-700 dark:text-amber-400">III</span></p>
+          <p class="m-0 mt-1 font-bold text-[10px] text-amber-900/80 tracking-[0.18em] uppercase dark:text-amber-300/75">Remake &amp; Fan Project</p>
+        </div>
+      </div>
       <p class="my-2 max-w-2xl leading-relaxed"><strong class="text-stone-950 dark:text-amber-100">Credit.</strong> The Settlers III is a game by Blue Byte, published by Ubisoft. The original graphics, sound and map data shown and played here come from the free Amazons demo and belong to their owners. This is an unofficial, non-commercial fan remake and is not affiliated with or endorsed by them.</p>
       <p class="my-2 max-w-2xl leading-relaxed">If you hold rights in any of it and have a concern, please reach out at <a href="mailto:chris@stacksjs.com" class="font-semibold text-red-900 dark:text-amber-400 underline decoration-amber-600/50 underline-offset-2">chris@stacksjs.com</a> and it will be removed promptly.</p>
     </div>
@@ -29,6 +37,10 @@
 }
 .dark .s3-footer {
   background: linear-gradient(180deg, #15100c 0%, #0d0a08 100%);
+}
+.s3-footer-bezel {
+  background: linear-gradient(145deg, #fce28b 0%, #c8831c 48%, #6e3508 100%);
+  box-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.55);
 }
 .s3-footer-meander {
   height: 8px;

@@ -4,18 +4,19 @@ interface ShowcaseFigureProps {
   alt: string
   title: string
   caption: string
+  badge?: string
   priority?: boolean
 }
 
-const { src, alt, title, caption, priority = true } = defineProps<ShowcaseFigureProps>()
+const { src, alt, title, caption, badge = 'In-game capture', priority = true } = defineProps<ShowcaseFigureProps>()
 </script>
 <figure class="overflow-hidden m-0 rounded-2xl s3-gallery-frame">
-  <div class="flex gap-2 items-center justify-between px-4 py-2 text-amber-200/90 text-xs s3-gallery-header">
+  <div class="flex gap-2 items-center justify-between px-4 py-2.5 text-amber-200/95 text-xs s3-gallery-header">
     <span class="flex gap-2 items-center font-serif font-semibold tracking-wide">
-      <span class="h-1.5 w-1.5 bg-amber-400 rounded-full" aria-hidden="true"></span>
+      <span class="inline-block h-1.5 w-1.5 bg-amber-400 rotate-45" aria-hidden="true"></span>
       <span>{{ title }}</span>
     </span>
-    <span class="font-semibold text-[10px] text-amber-300/75 tracking-[0.18em] uppercase">In-game capture</span>
+    <span class="px-2 py-0.5 font-bold text-[10px] text-amber-200/90 tracking-[0.16em] uppercase bg-black/40 border border-amber-500/35 rounded-md">{{ badge }}</span>
   </div>
   <div class="aspect-[16/10] overflow-hidden relative bg-stone-950 border-amber-500/30 border-y">
     <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full">
@@ -42,6 +43,6 @@ const { src, alt, title, caption, priority = true } = defineProps<ShowcaseFigure
   background: linear-gradient(90deg, #24170e 0%, #3a2313 50%, #24170e 100%);
 }
 .s3-gallery-vignette {
-  box-shadow: inset 0 0 24px rgba(10, 6, 2, 0.45);
+  box-shadow: inset 0 0 22px rgba(10, 6, 2, 0.4);
 }
 </style>
