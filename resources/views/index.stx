@@ -2,6 +2,7 @@
 import { formatPostDate, loadPosts } from '@stacksjs/cms/blog'
 
 const repository = 'https://github.com/stacksjs/the-settlers-iii-remake'
+const latestRelease = 'https://github.com/stacksjs/the-settlers-iii-remake/releases/tag/v0.1.0'
 
 const features = [
   { icon: 'i-hugeicons-package-01', title: 'Real logistics', body: 'Carriers fetch each plank and stone from where it lies, diggers level the site, and builders build from delivered material. Construction deliveries come before storage.' },
@@ -13,10 +14,46 @@ const features = [
 ]
 
 const civilizations = [
-  { name: 'Romans', crest: 'Golden centurion helm', accent: 'from-amber-400 to-orange-500 text-slate-950', body: 'Balanced timber, stone and wine temples built for steady expansion and disciplined legions.' },
-  { name: 'Egyptians', crest: 'Royal-blue nemes crown', accent: 'from-blue-800 to-indigo-950 text-amber-200', body: 'Master stonemasons raising desert monuments, breweries and desert-forged gold economies.' },
-  { name: 'Asians', crest: 'Jade-steel dragon kabuto', accent: 'from-teal-700 to-emerald-900 text-amber-200', body: 'Efficient charcoal burners, rice terraces and sharp archery powered by distilled offerings.' },
-  { name: 'Amazons', crest: 'Emerald highland crest', accent: 'from-emerald-700 to-lime-900 text-amber-100', body: 'Forest-bound beekeepers, honey mead temples and agile raiding parties from the classic expansion.' },
+  {
+    name: 'Romans',
+    crest: 'Golden centurion helm',
+    specialty: 'Timber & Wine',
+    icon: 'i-hugeicons-shield-01',
+    border: 'border-t-amber-500',
+    accent: 'from-amber-400 to-orange-500 text-slate-950',
+    badgeBg: 'bg-amber-500/15 text-red-900 dark:text-amber-300 ring-amber-500/40',
+    body: 'Balanced timber, stone and wine temples built for steady expansion and disciplined legions.',
+  },
+  {
+    name: 'Egyptians',
+    crest: 'Royal-blue nemes crown',
+    specialty: 'Stone & Beer',
+    icon: 'i-hugeicons-pyramid',
+    border: 'border-t-indigo-700',
+    accent: 'from-blue-800 to-indigo-950 text-amber-200',
+    badgeBg: 'bg-indigo-900/15 text-indigo-950 dark:text-blue-200 ring-indigo-500/40',
+    body: 'Master stonemasons raising desert monuments, breweries and desert-forged gold economies.',
+  },
+  {
+    name: 'Asians',
+    crest: 'Jade-steel dragon kabuto',
+    specialty: 'Rice & Archery',
+    icon: 'i-hugeicons-sword-01',
+    border: 'border-t-teal-600',
+    accent: 'from-teal-700 to-emerald-900 text-amber-200',
+    badgeBg: 'bg-teal-700/15 text-teal-950 dark:text-teal-200 ring-teal-600/40',
+    body: 'Efficient charcoal burners, rice terraces and sharp archery powered by distilled offerings.',
+  },
+  {
+    name: 'Amazons',
+    crest: 'Emerald highland crest',
+    specialty: 'Honey & Mead',
+    icon: 'i-hugeicons-tree-01',
+    border: 'border-t-emerald-600',
+    accent: 'from-emerald-700 to-lime-900 text-amber-100',
+    badgeBg: 'bg-emerald-700/15 text-emerald-950 dark:text-emerald-200 ring-emerald-600/40',
+    body: 'Forest-bound beekeepers, honey mead temples and agile raiding parties from the classic expansion.',
+  },
 ]
 
 const modes = [
@@ -33,9 +70,9 @@ const stats = [
 ]
 
 const steps = [
-  { n: '1', icon: 'i-hugeicons-hammer', title: 'Place a building', body: 'Pick a hut and click open ground. Diggers level the site and builders raise it from delivered planks and stone.' },
-  { n: '2', icon: 'i-hugeicons-user-multiple', title: 'Settlers walk to work', body: 'When a trade needs a tool, a new worker collects it first. Missing tools are shown at the workplace.' },
-  { n: '3', icon: 'i-hugeicons-package-01', title: 'Goods flow', body: 'Logs become planks, planks become buildings. Every good is carried by a carrier across the landscape, one at a time.' },
+  { n: 'I', icon: 'i-hugeicons-hammer', title: 'Place a building', body: 'Pick a hut and click open ground. Diggers level the site and builders raise it from delivered planks and stone.' },
+  { n: 'II', icon: 'i-hugeicons-user-multiple', title: 'Settlers walk to work', body: 'When a trade needs a tool, a new worker collects it first. Missing tools are shown at the workplace.' },
+  { n: 'III', icon: 'i-hugeicons-package-01', title: 'Goods flow', body: 'Logs become planks, planks become buildings. Every good is carried by a carrier across the landscape, one at a time.' },
 ]
 
 // The newest post, for the card above the sign-up band.
@@ -100,7 +137,7 @@ onDestroy(() => demoGame?.dispose())
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-  <meta name="description" content="A free browser remake of The Settlers III. Play a small settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic settlement simulation.">
+  <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
   <meta property="og:title" content="The Settlers III Remake">
   <meta property="og:description" content="Play a Roman settlement where every settler walks and every plank is carried.">
   <meta property="og:image" content="/images/logo-512.png">
@@ -109,36 +146,39 @@ onDestroy(() => demoGame?.dispose())
 <body class="m-0 antialiased text-slate-950 dark:text-amber-50 bg-amber-50 dark:bg-slate-950">
   <SiteShell>
     <section id="try" aria-labelledby="try-title" class="overflow-hidden relative s3-hero">
-      <div class="s3-hero-glow" aria-hidden="true"></div>
-      <div class="grid relative gap-8 items-center lg:grid-cols-12 mx-auto pb-12 pt-8 px-4 sm:px-6 lg:pt-12 max-w-7xl">
+      <div class="grid relative gap-8 items-center lg:grid-cols-12 mx-auto pb-10 pt-6 px-4 sm:px-6 lg:pt-10 max-w-7xl">
         <div class="lg:col-span-5">
           <div class="flex gap-4 items-center mb-5">
             <img src="/images/logo-512.png" alt="The Settlers III emblem" width="96" height="96" class="object-cover shrink-0 h-20 w-20 sm:h-24 sm:w-24 ring-2 ring-amber-500/80 rounded-2xl shadow-amber-950/35 shadow-xl">
             <div class="min-w-0">
-              <p class="inline-flex gap-2 items-center m-0 mb-2 px-3 py-1 font-semibold text-[11px] text-amber-100 tracking-widest uppercase bg-indigo-950 ring-1 ring-amber-400/50 rounded-full"><span class="h-2 w-2 bg-amber-400 rounded-full" aria-hidden="true"></span>Browser &amp; macOS App</p>
+              <p class="inline-flex gap-2 items-center m-0 mb-2 px-3 py-1 font-semibold text-[11px] text-amber-100 tracking-widest uppercase bg-indigo-950 ring-1 ring-amber-400/50 rounded-full"><span class="h-2 w-2 bg-amber-400 rounded-full" aria-hidden="true"></span>Web, macOS &amp; iOS</p>
               <p class="m-0 font-bold font-serif leading-tight text-red-800 text-xl dark:text-amber-300">THE SETTLERS <span class="text-indigo-950 dark:text-orange-400">III</span></p>
             </div>
           </div>
-          <h1 id="try-title" class="m-0 mb-4 font-bold font-serif leading-tight text-3xl text-indigo-950 tracking-tight xl:text-4xl dark:text-amber-50">Every settler walks. Every plank is carried.</h1>
-          <p class="m-0 mb-6 text-lg text-slate-700 dark:text-amber-100/85">Command Romans, Egyptians, Asians, and Amazons in a deterministic settlement simulation, playable live in your browser, online with friends, or installed natively on macOS.</p>
+          <h1 id="try-title" class="m-0 mb-4 font-bold font-serif leading-tight text-3xl text-indigo-950 tracking-tight xl:text-4xl dark:text-amber-50 s3-balance">Every settler walks. Every plank is carried.</h1>
+          <p class="m-0 mb-6 text-base text-slate-700 sm:text-lg dark:text-amber-100/85">Command Romans, Egyptians, Asians, and Amazons in a deterministic settlement simulation, playable live in your browser, online with friends, or natively on macOS and iOS.</p>
           <p class="flex flex-wrap gap-3 m-0 mb-5">
             <a href="/register?redirect=/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/35 rounded-xl shadow-amber-800/30 shadow-lg transition"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span>Create a free account</a>
             <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl shadow-md transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
           </p>
           <ul class="flex flex-wrap gap-2 m-0 p-0 list-none text-slate-800 text-xs dark:text-amber-100/85">
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/85 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-keyboard" aria-hidden="true"></span>Keyboard first</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/85 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-floppy-disk" aria-hidden="true"></span>Offline macOS &amp; device saves</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/85 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-sword-01" aria-hidden="true"></span>Computer rivals</li>
-            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/85 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-user-multiple" aria-hidden="true"></span>Online 4-player matches</li>
+            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-keyboard" aria-hidden="true"></span>Keyboard first</li>
+            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-floppy-disk" aria-hidden="true"></span>Native macOS &amp; iOS</li>
+            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-sword-01" aria-hidden="true"></span>Computer rivals</li>
+            <li class="flex gap-1.5 items-center px-2.5 py-1 bg-white/90 dark:bg-slate-900/85 border border-amber-500/40 rounded-full dark:border-amber-500/25"><span class="h-3.5 w-3.5 text-red-700 dark:text-amber-400 i-hugeicons-user-multiple" aria-hidden="true"></span>Online 4-player matches</li>
           </ul>
         </div>
 
         <div class="lg:col-span-7">
-          <div class="overflow-hidden bg-slate-950 border-2 border-amber-500/60 ring-4 ring-indigo-950/15 rounded-2xl dark:ring-amber-500/10 shadow-2xl">
-            <div class="flex gap-3 items-center justify-between px-4 py-2.5 text-amber-100 text-xs bg-indigo-950 border-amber-500/30 border-b">
-              <span class="flex gap-1.5" aria-hidden="true"><span class="h-2.5 w-2.5 bg-red-500 rounded-full"></span><span class="h-2.5 w-2.5 bg-amber-400 rounded-full"></span><span class="h-2.5 w-2.5 bg-emerald-400 rounded-full"></span></span>
-              <span class="font-semibold font-serif text-amber-200 tracking-wide">Guest settlement <span class="font-normal font-sans text-amber-200/60">(live demo)</span></span>
-              <span class="flex gap-1.5 items-center px-2 py-0.5 tabular-nums text-amber-200 bg-amber-400/15 ring-1 ring-amber-400/30 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
+          <div class="overflow-hidden bg-slate-950 border-2 border-amber-500/70 ring-4 ring-amber-900/15 rounded-2xl dark:ring-amber-500/15 shadow-2xl s3-stage-frame">
+            <div class="flex gap-3 items-center justify-between px-4 py-2 text-amber-100 text-xs border-amber-500/40 border-b s3-stage-bar">
+              <span class="flex gap-2 items-center font-serif font-semibold text-amber-200 tracking-wide">
+                <span class="inline-flex items-center justify-center h-5 w-5 text-slate-950 bg-gradient-to-br from-amber-300 to-orange-500 rounded-md shadow-sm" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-castle-01"></span></span>
+                <span>Roman Settlement <span class="font-normal font-sans text-amber-200/70">(live demo)</span></span>
+              </span>
+              <span class="flex gap-2 items-center">
+                <span class="flex gap-1 items-center px-2.5 py-0.5 tabular-nums text-amber-200 bg-amber-400/15 ring-1 ring-amber-400/35 rounded-full"><span class="h-3.5 w-3.5 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
+              </span>
             </div>
             <div class="aspect-[16/10] relative bg-slate-950">
               <canvas ref="demoMap" id="demo-map" tabindex="0" role="application" aria-label="Demo settlement map. Drag with the right button to pan, hold Ctrl or Cmd and scroll to zoom. Arrow keys select a tile and Enter builds or inspects." class="block h-full w-full cursor-crosshair touch-none"></canvas>
@@ -148,23 +188,23 @@ onDestroy(() => demoGame?.dispose())
                 <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-semibold text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
             </div>
-            <div class="flex flex-wrap gap-2 items-center p-3 bg-indigo-950/95 border-amber-500/25 border-t" role="toolbar" aria-label="Demo build tools">
-              <button :for="item in tools" type="button" class="flex gap-2 items-center px-3 py-2 font-medium text-sm border rounded-xl disabled:opacity-40 transition" :class="tool() === item.id ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 border-amber-200 font-semibold' : 'bg-slate-900 text-amber-50 border-amber-500/30 hover:border-amber-400'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-4 w-4" :class="item.icon" aria-hidden="true"></span>{{ item.label }}</button>
-              <button type="button" class="flex gap-2 items-center px-3 py-2 font-medium text-amber-50 text-sm bg-slate-900 border border-amber-500/30 rounded-xl hover:border-amber-400 disabled:opacity-40" :disabled="!demo().ready" @click="inspect()"><span class="h-4 w-4 i-hugeicons-mouse-01" aria-hidden="true"></span>Inspect</button>
+            <div class="flex flex-wrap gap-1.5 items-center px-3 py-2.5 bg-indigo-950/95 border-amber-500/30 border-t" role="toolbar" aria-label="Demo build tools">
+              <button :for="item in tools" type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-xs border rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 'bg-gradient-to-b from-amber-400 to-orange-500 text-slate-950 border-amber-200 font-semibold shadow-sm' : 'bg-slate-900/90 text-amber-50 border-amber-500/35 hover:border-amber-400'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5" :class="item.icon" aria-hidden="true"></span>{{ item.label }}</button>
+              <button type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg hover:border-amber-400 disabled:opacity-40" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 i-hugeicons-mouse-01" aria-hidden="true"></span>Inspect</button>
               <span class="flex gap-1 items-center ml-auto" role="group" aria-label="Game speed">
-                <button type="button" class="px-2.5 py-2 text-amber-50 text-sm bg-slate-900 border border-amber-500/30 rounded-lg disabled:opacity-40" :class="demo().speed === 0 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-4 w-4 i-hugeicons-pause" aria-hidden="true"></span></button>
-                <button type="button" class="px-2.5 py-2 text-amber-50 text-sm bg-slate-900 border border-amber-500/30 rounded-lg disabled:opacity-40" :class="demo().speed === 1 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
-                <button type="button" class="px-2.5 py-2 text-amber-50 text-sm bg-slate-900 border border-amber-500/30 rounded-lg disabled:opacity-40" :class="demo().speed === 2 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 2" :disabled="!demo().ready" @click="setSpeed(2)">2x</button>
-                <button type="button" class="px-2.5 py-2 text-amber-50 text-sm bg-slate-900 border border-amber-500/30 rounded-lg disabled:opacity-40" :class="demo().speed === 4 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 4" :disabled="!demo().ready" @click="setSpeed(4)">4x</button>
+                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 0 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
+                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 1 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
+                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 2 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 2" :disabled="!demo().ready" @click="setSpeed(2)">2x</button>
+                <button type="button" class="px-2 py-1.5 text-amber-50 text-xs bg-slate-900/90 border border-amber-500/35 rounded-lg disabled:opacity-40" :class="demo().speed === 4 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 4" :disabled="!demo().ready" @click="setSpeed(4)">4x</button>
               </span>
             </div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 items-center justify-between px-4 py-2.5 text-amber-100/85 text-xs bg-slate-950 border-amber-500/20 border-t" aria-live="polite">
+            <div class="flex flex-wrap gap-x-5 gap-y-1 items-center justify-between px-4 py-2 text-amber-100/85 text-xs bg-slate-950 border-amber-500/20 border-t" aria-live="polite">
               <p id="demo-message" class="m-0 font-medium text-amber-200">{{ demo().message }}</p>
               <p :if="demo().selected" id="demo-building" class="m-0 text-amber-100">{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</p>
-              <p class="flex flex-wrap gap-x-4 gap-y-1 items-center m-0 tabular-nums text-amber-200/75"><span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="flex gap-1.5 items-center text-amber-100" :title="goodName(item.key)"><span class="h-4 w-4 text-amber-400" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ goodName(item.key) }} {{ item.amount }}</span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
+              <p class="flex flex-wrap gap-x-3.5 gap-y-1 items-center m-0 tabular-nums text-amber-200/75"><span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="flex gap-1 items-center text-amber-100" :title="goodName(item.key)"><span class="h-3.5 w-3.5 text-amber-400" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ goodName(item.key) }} {{ item.amount }}</span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
             </div>
           </div>
-          <p class="mb-0 mt-3 text-slate-600 text-xs dark:text-slate-400">This guest settlement resets when you leave. Sign in to start your own settlement with device saves. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). Choose a hut, then tap or click open ground inside your border, or press Enter. Drag with a finger or the right mouse button to pan. Arrow keys select a tile; Enter builds or inspects. Hold Ctrl or Cmd and scroll to zoom. <a href="/credits" class="text-red-800 dark:text-amber-400">Credits and removal requests</a>.</p>
+          <p class="mb-0 mt-2.5 text-slate-600 text-xs dark:text-slate-400">This guest settlement resets when you leave. Sign in to start your own settlement with device saves. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). Choose a hut, then tap or click open ground inside your border, or press Enter. Drag with a finger or the right mouse button to pan. Arrow keys select a tile; Enter builds or inspects. Hold Ctrl or Cmd and scroll to zoom. <a href="/credits" class="text-red-800 dark:text-amber-400">Credits and removal requests</a>.</p>
         </div>
       </div>
       <div class="s3-meander-bar" aria-hidden="true"></div>
@@ -173,8 +213,8 @@ onDestroy(() => demoGame?.dispose())
     <section aria-label="Facts" class="mx-auto pt-8 px-4 sm:px-6 max-w-7xl">
       <dl class="grid gap-3 grid-cols-2 lg:grid-cols-4 m-0">
         @foreach (stats as stat)
-          <div class="flex gap-3 items-center p-4 bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20 shadow-sm">
-            <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 {{ stat.icon }}" aria-hidden="true"></span></span>
+          <div class="flex gap-3 items-center p-4 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-2xl dark:border-amber-500/20 shadow-amber-950/5 shadow-sm">
+            <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/45 rounded-xl shadow-sm"><span class="h-5 w-5 {{ stat.icon }}" aria-hidden="true"></span></span>
             <div><dt class="font-bold font-serif leading-none tabular-nums text-2xl text-red-800 dark:text-amber-300">{{ stat.value }}</dt><dd class="m-0 mt-1 text-slate-700 text-xs dark:text-slate-300">{{ stat.label }}</dd></div>
           </div>
         @endforeach
@@ -183,12 +223,20 @@ onDestroy(() => demoGame?.dispose())
 
     <section id="civilizations" aria-labelledby="civ-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl">
       <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Four Civilizations</p>
-      <h2 id="civ-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Inspired by the classic triad and the Amazons</h2>
+      <h2 id="civ-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Inspired by the classic triad and the Amazons</h2>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach (civilizations as civ)
-          <article class="flex flex-col gap-3 p-5 bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20 shadow-sm">
-            <span class="inline-flex self-start px-3 py-1 font-semibold text-xs bg-gradient-to-r {{ civ.accent }} rounded-full shadow-sm">{{ civ.crest }}</span>
-            <h3 class="m-0 font-bold font-serif text-indigo-950 text-xl dark:text-amber-100">{{ civ.name }}</h3>
+          <article class="flex flex-col gap-3 p-5 bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 border-t-4 {{ civ.border }} rounded-2xl dark:border-amber-500/20 shadow-amber-950/5 shadow-sm hover:shadow-md transition hover:-translate-y-0.5">
+            <div class="flex gap-3 items-center justify-between">
+              <span class="inline-flex items-center justify-center shrink-0 h-11 w-11 bg-gradient-to-br {{ civ.accent }} ring-1 ring-amber-400/50 rounded-xl shadow-md">
+                <span class="h-5 w-5 {{ civ.icon }}" aria-hidden="true"></span>
+              </span>
+              <span class="inline-flex px-2.5 py-1 font-semibold text-[11px] {{ civ.badgeBg }} ring-1 rounded-full">{{ civ.specialty }}</span>
+            </div>
+            <div>
+              <h3 class="m-0 font-bold font-serif text-indigo-950 text-xl dark:text-amber-100">{{ civ.name }}</h3>
+              <p class="m-0 mt-0.5 font-medium text-amber-800/80 text-xs dark:text-amber-300/75">{{ civ.crest }}</p>
+            </div>
             <p class="m-0 text-slate-700 text-sm dark:text-slate-300">{{ civ.body }}</p>
           </article>
         @endforeach
@@ -197,11 +245,11 @@ onDestroy(() => demoGame?.dispose())
 
     <section id="how" aria-labelledby="how-title" class="mx-auto px-4 py-16 sm:px-6 max-w-7xl">
       <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">How it plays</p>
-      <h2 id="how-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Three steps from a patch of grass to a working economy</h2>
+      <h2 id="how-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Three steps from a patch of grass to a working economy</h2>
       <ol class="grid gap-4 md:grid-cols-3 m-0 p-0 list-none">
         @foreach (steps as step)
-          <li class="relative p-6 bg-white/95 dark:bg-slate-900/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20 shadow-sm">
-            <span class="absolute right-5 top-4 font-bold font-serif text-5xl text-amber-500/25 dark:text-amber-400/15 select-none" aria-hidden="true">{{ step.n }}</span>
+          <li class="relative p-6 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-2xl dark:border-amber-500/20 shadow-amber-950/5 shadow-sm">
+            <span class="absolute right-5 top-4 font-bold font-serif text-5xl text-amber-600/20 dark:text-amber-400/15 select-none" aria-hidden="true">{{ step.n }}</span>
             <span class="inline-flex items-center justify-center mb-4 h-11 w-11 text-slate-950 bg-gradient-to-br from-amber-400 to-orange-500 ring-1 ring-amber-800/30 rounded-xl shadow-md"><span class="h-6 w-6 {{ step.icon }}" aria-hidden="true"></span></span>
             <h3 class="m-0 mb-2 font-bold font-serif text-indigo-950 text-lg dark:text-amber-100">{{ step.title }}</h3>
             <p class="m-0 text-slate-700 dark:text-slate-300">{{ step.body }}</p>
@@ -212,36 +260,49 @@ onDestroy(() => demoGame?.dispose())
 
     <section id="screens" aria-labelledby="screens-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
       <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Modes</p>
-      <h2 id="screens-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Beyond the sandbox: the original map and a rival</h2>
+      <h2 id="screens-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Beyond the sandbox: the original map and a rival</h2>
       <div class="grid gap-6 lg:grid-cols-2">
         @foreach (modes as shot)
-          <ShowcaseFigure src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" caption="{{ shot.caption }}" />
+          <ShowcaseFigure src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" caption="{{ shot.caption }}" priority />
         @endforeach
       </div>
     </section>
 
     <section id="online" aria-labelledby="online-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
-      <div class="grid gap-8 items-center lg:grid-cols-2 p-8 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-3xl dark:border-amber-500/25 shadow-md">
+      <div class="grid gap-8 items-center lg:grid-cols-2 p-6 sm:p-8 bg-white/95 dark:bg-slate-900/90 border border-amber-500/45 rounded-3xl dark:border-amber-500/25 shadow-amber-950/10 shadow-md">
         <div>
-          <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Online &amp; Desktop</p>
-          <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Play online with friends, or installed offline on macOS</h2>
-          <p class="m-0 mb-6 text-slate-700 dark:text-slate-300">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves, or launch the signed native macOS app with embedded sprites, audio, campaigns, and map editor completely offline.</p>
+          <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Online &amp; Native Apps</p>
+          <h2 id="online-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Play online with friends, or natively on macOS and iOS</h2>
+          <p class="m-0 mb-6 text-slate-700 dark:text-slate-300">Host a Roman duel or 4-player team skirmish with verified server turns, live spectators, and sealed match saves, or launch our standalone Craft native builds for macOS and iOS with the same deterministic simulation completely offline.</p>
           <p class="flex flex-wrap gap-3 m-0">
             <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/30 rounded-xl shadow-amber-700/30 shadow-lg transition"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>
-            <a href="/editor" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-tools" aria-hidden="true"></span>Open map editor</a>
+            <a href="{{ latestRelease }}" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 bg-indigo-950 hover:bg-indigo-900 border border-amber-400/40 rounded-xl transition"><span class="h-5 w-5 text-amber-300 i-hugeicons-download-01" aria-hidden="true"></span>Download macOS v0.1.0</a>
+            <a href="/editor" class="flex gap-2 items-center px-4 py-3 font-semibold no-underline text-red-900 dark:text-amber-200 bg-amber-100/90 dark:bg-slate-800/90 hover:bg-amber-200/80 dark:hover:bg-slate-800 border border-amber-500/45 rounded-xl transition"><span class="h-5 w-5 i-hugeicons-tools" aria-hidden="true"></span>Map editor</a>
           </p>
         </div>
         <ol class="grid gap-3 sm:grid-cols-3 m-0 p-0 list-none">
-          <li class="p-4 text-center bg-amber-50/90 dark:bg-slate-950/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20"><span class="block mb-2 mx-auto h-7 w-7 text-red-800 dark:text-amber-400 i-hugeicons-castle-01" aria-hidden="true"></span><strong class="block font-serif text-indigo-950 dark:text-amber-100">Host</strong><span class="text-slate-700 text-sm dark:text-slate-300">Choose a landscape, teams, and victory goal.</span></li>
-          <li class="p-4 text-center bg-amber-50/90 dark:bg-slate-950/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20"><span class="block mb-2 mx-auto h-7 w-7 text-red-800 dark:text-amber-400 i-hugeicons-user-add-01" aria-hidden="true"></span><strong class="block font-serif text-indigo-950 dark:text-amber-100">Invite</strong><span class="text-slate-700 text-sm dark:text-slate-300">Share a 5-character code or spectator link.</span></li>
-          <li class="p-4 text-center bg-amber-50/90 dark:bg-slate-950/90 border border-amber-500/35 rounded-2xl dark:border-amber-500/20"><span class="block mb-2 mx-auto h-7 w-7 text-red-800 dark:text-amber-400 i-hugeicons-sword-01" aria-hidden="true"></span><strong class="block font-serif text-indigo-950 dark:text-amber-100">Battle</strong><span class="text-slate-700 text-sm dark:text-slate-300">Win by forts, gold, or territory control.</span></li>
+          <li class="p-4 text-center bg-amber-50 dark:bg-slate-950/90 border border-amber-500/45 rounded-2xl dark:border-amber-500/25 shadow-sm">
+            <span class="inline-flex items-center justify-center mb-3 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 i-hugeicons-castle-01" aria-hidden="true"></span></span>
+            <strong class="block font-serif text-indigo-950 dark:text-amber-100">Host</strong>
+            <span class="block mt-1 text-slate-700 text-xs dark:text-slate-300">Choose a landscape, teams, and victory goal.</span>
+          </li>
+          <li class="p-4 text-center bg-amber-50 dark:bg-slate-950/90 border border-amber-500/45 rounded-2xl dark:border-amber-500/25 shadow-sm">
+            <span class="inline-flex items-center justify-center mb-3 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span></span>
+            <strong class="block font-serif text-indigo-950 dark:text-amber-100">Invite</strong>
+            <span class="block mt-1 text-slate-700 text-xs dark:text-slate-300">Share a 5-character code or spectator link.</span>
+          </li>
+          <li class="p-4 text-center bg-amber-50 dark:bg-slate-950/90 border border-amber-500/45 rounded-2xl dark:border-amber-500/25 shadow-sm">
+            <span class="inline-flex items-center justify-center mb-3 h-10 w-10 text-amber-300 bg-indigo-950 ring-1 ring-amber-400/40 rounded-xl"><span class="h-5 w-5 i-hugeicons-sword-01" aria-hidden="true"></span></span>
+            <strong class="block font-serif text-indigo-950 dark:text-amber-100">Battle</strong>
+            <span class="block mt-1 text-slate-700 text-xs dark:text-slate-300">Win by forts, gold, or territory control.</span>
+          </li>
         </ol>
       </div>
     </section>
 
     <section id="simulation" aria-labelledby="simulation-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
       <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">Simulation</p>
-      <h2 id="simulation-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">A settlement that works the way it looks</h2>
+      <h2 id="simulation-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">A settlement that works the way it looks</h2>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         @foreach (features as feature)
           <FeatureCard title="{{ feature.title }}" body="{{ feature.body }}" icon="{{ feature.icon }}" />
@@ -249,12 +310,12 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
-    <section id="status" aria-labelledby="status-title" class="mb-10 mx-auto px-5 py-10 sm:px-10 max-w-7xl bg-amber-100/80 dark:bg-slate-900/90 border border-amber-500/40 rounded-3xl dark:border-amber-500/25">
-      <h2 id="status-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50">Where it stands</h2>
+    <section id="status" aria-labelledby="status-title" class="mb-10 mx-auto px-5 py-10 sm:px-10 max-w-7xl bg-amber-100/85 dark:bg-slate-900/90 border border-amber-500/45 rounded-3xl dark:border-amber-500/25">
+      <h2 id="status-title" class="m-0 mb-3 font-bold font-serif text-3xl text-indigo-950 tracking-tight dark:text-amber-50 s3-balance">Where it stands</h2>
       <p class="mb-8 mt-0 max-w-3xl text-slate-800 dark:text-slate-200">Sign in and choose New settlement to play the guided tutorial, start a generated campaign or set up a skirmish with Romans, Egyptians, Asians or Amazons. Some buildings use stand-in artwork. Original campaign maps, films and verified timings are still missing.</p>
       <div class="grid gap-4 md:grid-cols-3">
         @foreach (status as item)
-          <div class="flex flex-col gap-2 p-5 bg-white/90 dark:bg-slate-950/75 border border-amber-500/35 rounded-2xl dark:border-amber-500/20">
+          <div class="flex flex-col gap-2 p-5 bg-white/95 dark:bg-slate-950/75 border border-amber-500/40 rounded-2xl dark:border-amber-500/20 shadow-sm">
             <span class="h-6 w-6 text-red-800 dark:text-amber-400 {{ item.icon }}" aria-hidden="true"></span>
             <h3 class="m-0 font-bold font-serif text-indigo-950 dark:text-amber-100">{{ item.title }}</h3>
             <p class="m-0 text-slate-700 text-sm dark:text-slate-300">{{ item.body }}</p>
@@ -266,10 +327,10 @@ onDestroy(() => demoGame?.dispose())
 
     @if (latest)
     <section aria-labelledby="latest-title" class="mb-10 mx-auto px-4 sm:px-6 max-w-7xl">
-      <a href="/blog/{{ latest.slug }}" class="flex flex-wrap gap-6 items-center justify-between p-8 no-underline text-slate-950 dark:text-amber-50 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-3xl dark:border-amber-500/25 hover:border-amber-500/75 shadow-sm hover:shadow-md transition hover:-translate-y-0.5">
+      <a href="/blog/{{ latest.slug }}" class="flex flex-wrap gap-6 items-center justify-between p-8 no-underline text-slate-950 dark:text-amber-50 bg-white/95 dark:bg-slate-900/90 border border-amber-500/45 rounded-3xl dark:border-amber-500/25 hover:border-amber-500/75 shadow-sm hover:shadow-md transition hover:-translate-y-0.5">
         <div class="max-w-2xl">
           <p class="m-0 mb-2 font-semibold text-red-800 text-xs tracking-widest uppercase dark:text-amber-400">From the blog</p>
-          <h2 id="latest-title" class="m-0 mb-2 font-bold font-serif text-2xl text-indigo-950 tracking-tight dark:text-amber-100">{{ latest.title }}</h2>
+          <h2 id="latest-title" class="m-0 mb-2 font-bold font-serif text-2xl text-indigo-950 tracking-tight dark:text-amber-100 s3-balance">{{ latest.title }}</h2>
           <p class="m-0 text-slate-700 dark:text-slate-300">{{ latest.description }}</p>
         </div>
         <span class="flex gap-2 items-center font-semibold text-red-800 dark:text-amber-400">Read the post<span class="h-5 w-5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></span>
@@ -283,7 +344,7 @@ onDestroy(() => demoGame?.dispose())
           <div class="flex gap-5 items-center max-w-2xl">
             <img src="/images/logo-512.png" alt="" width="88" height="88" class="hidden sm:block object-cover shrink-0 h-22 w-22 ring-2 ring-amber-300/80 rounded-2xl shadow-xl">
             <div>
-              <h2 id="cta-title" class="m-0 mb-2 font-bold font-serif text-3xl text-amber-200 tracking-tight">Found your own settlement</h2>
+              <h2 id="cta-title" class="m-0 mb-2 font-bold font-serif text-3xl text-amber-200 tracking-tight s3-balance">Found your own settlement</h2>
               <p class="m-0 text-amber-100/90">A free account unlocks the full online game: custom map seeds, the original Amazons demo tutorial, computer rivals, live multiplayer, and device saves.</p>
             </div>
           </div>
@@ -298,15 +359,24 @@ onDestroy(() => demoGame?.dispose())
 </body>
 </html>
 <style>
+.s3-balance {
+  text-wrap: balance;
+}
 .s3-hero {
-  background: radial-gradient(circle at 20% 10%, rgba(245, 158, 11, 0.26), transparent 55%),
-    radial-gradient(circle at 85% 20%, rgba(234, 88, 12, 0.18), transparent 50%),
-    linear-gradient(180deg, rgba(254, 243, 199, 0.9) 0%, rgba(255, 251, 235, 0) 100%);
+  background: radial-gradient(circle at 20% 10%, rgba(245, 158, 11, 0.28), transparent 55%),
+    radial-gradient(circle at 85% 20%, rgba(234, 88, 12, 0.2), transparent 50%),
+    linear-gradient(180deg, rgba(254, 243, 199, 0.92) 0%, rgba(255, 251, 235, 0) 100%);
 }
 .dark .s3-hero {
   background: radial-gradient(circle at 20% 10%, rgba(245, 158, 11, 0.16), transparent 52%),
     radial-gradient(circle at 85% 20%, rgba(234, 88, 12, 0.12), transparent 48%),
     linear-gradient(180deg, rgba(15, 23, 56, 0.92) 0%, rgba(2, 6, 23, 0) 100%);
+}
+.s3-stage-bar {
+  background: linear-gradient(90deg, #101a42 0%, #261626 55%, #101a42 100%);
+}
+.s3-stage-frame {
+  box-shadow: 0 24px 55px -16px rgba(16, 26, 66, 0.45), 0 0 0 1px rgba(245, 158, 11, 0.35);
 }
 .s3-meander-bar {
   height: 12px;
@@ -319,7 +389,7 @@ onDestroy(() => demoGame?.dispose())
     #b91c1c 16px 20px,
     #f59e0b 20px 24px
   );
-  opacity: 0.9;
+  opacity: 0.92;
   border-top: 2px solid #111b48;
   border-bottom: 2px solid #111b48;
 }

@@ -3,23 +3,38 @@
 // player from being invited to sign in again; every gated page and route still validates the session itself.
 const signedIn = !!cookies['auth-token']
 </script>
-<header class="sticky top-0 z-40 bg-amber-50/92 dark:bg-slate-950/92 border-amber-500/40 border-b dark:border-amber-500/25 backdrop-blur">
-  <div class="h-1.5 w-full bg-gradient-to-r from-amber-600 to-amber-600 via-orange-500 border-b border-indigo-950/40 dark:border-amber-300/20" aria-hidden="true"></div>
-  <div class="flex flex-wrap gap-x-6 gap-y-2 items-center justify-between mx-auto px-4 py-3 sm:px-6 max-w-7xl">
-    <a href="/" class="flex gap-3 items-center font-bold no-underline text-base text-slate-950 dark:text-amber-50" aria-label="The Settlers III Remake home">
-      <img src="/images/app-icon-128.png" alt="" width="40" height="40" class="object-cover h-10 w-10 ring-2 ring-amber-600/50 rounded-xl shadow-amber-900/25 shadow-md">
-      <span class="font-serif leading-tight text-lg text-red-800 tracking-tight dark:text-amber-300">The Settlers <span class="font-extrabold text-indigo-950 dark:text-orange-400">III</span><small class="block font-sans font-semibold text-[10px] text-slate-600 tracking-[0.22em] uppercase dark:text-amber-200/75">Remake</small></span>
+<header class="sticky top-0 z-40 bg-amber-50/95 dark:bg-slate-950/95 border-amber-500/40 border-b dark:border-amber-500/25 shadow-amber-950/5 shadow-sm backdrop-blur">
+  <div class="h-1.5 w-full bg-gradient-to-r from-red-800 to-red-800 via-amber-400 border-b border-indigo-950/40 dark:border-amber-300/20" aria-hidden="true"></div>
+  <div class="flex gap-3 items-center justify-between mx-auto px-4 py-2.5 sm:px-6 max-w-7xl">
+    <a href="/" class="flex gap-2.5 items-center shrink-0 font-bold no-underline text-base text-slate-950 dark:text-amber-50" aria-label="The Settlers III Remake home">
+      <img src="/images/app-icon-128.png" alt="" width="40" height="40" class="object-cover h-9 w-9 sm:h-10 sm:w-10 ring-2 ring-amber-600/60 rounded-xl shadow-amber-900/25 shadow-md">
+      <span class="font-serif leading-tight text-base text-red-800 tracking-tight sm:text-lg dark:text-amber-300">The Settlers <span class="font-extrabold text-indigo-950 dark:text-orange-400">III</span><small class="block font-sans font-semibold text-[10px] text-slate-600 tracking-[0.22em] uppercase dark:text-amber-200/75">Remake</small></span>
     </a>
-    <nav class="flex flex-wrap gap-x-1 gap-y-1 items-center" aria-label="Primary">
-      <a href="/#try" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Demo</a>
-      <a href="/#civilizations" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Civilizations</a>
-      <a href="/#screens" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Modes</a>
-      <a href="/#simulation" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Simulation</a>
-      <a href="/blog" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Blog</a>
-      <a href="/multiplayer" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Multiplayer</a>
-      <a href="/credits" class="px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Credits</a>
-      <a href="/login?redirect=/play" class="{{ signedIn ? 'hidden ' : '' }}px-3 py-1.5 font-medium no-underline text-slate-800 dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Sign in</a>
-      <a href="/play" class="flex gap-1.5 items-center ml-1 px-4 py-1.5 font-semibold no-underline text-slate-950 bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/30 rounded-full shadow-amber-700/30 shadow-md transition"><span class="h-4 w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
+    <nav class="flex gap-x-1 items-center" aria-label="Primary">
+      <a href="/#try" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Demo</a>
+      <a href="/#civilizations" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Civilizations</a>
+      <a href="/#screens" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Modes</a>
+      <a href="/#simulation" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Simulation</a>
+      <a href="/blog" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Blog</a>
+      <a href="/multiplayer" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Multiplayer</a>
+      <a href="/credits" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Credits</a>
+      <a href="/login?redirect=/play" class="{{ signedIn ? 'hidden ' : '' }}px-2.5 sm:px-3 py-1.5 font-medium no-underline text-slate-800 text-sm dark:text-amber-100/90 hover:bg-amber-200/70 dark:hover:bg-indigo-950/80 rounded-full transition">Sign in</a>
+      <a href="/play" class="flex gap-1.5 items-center ml-1 px-3.5 py-1.5 sm:px-4 font-semibold no-underline text-slate-950 text-sm bg-gradient-to-b from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 ring-1 ring-amber-800/35 rounded-full shadow-amber-700/30 shadow-md transition"><span class="h-4 w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
+      <details class="relative lg:hidden ml-1">
+        <summary class="flex items-center justify-center h-9 w-9 text-indigo-950 dark:text-amber-200 bg-amber-100/80 dark:bg-slate-900 border border-amber-500/40 rounded-full cursor-pointer list-none" aria-label="More navigation links">
+          <span class="h-4 w-4 i-hugeicons-menu-01" aria-hidden="true"></span>
+        </summary>
+        <div class="absolute right-0 mt-2 p-2 w-48 bg-amber-50 dark:bg-slate-900 border border-amber-500/40 rounded-2xl shadow-xl">
+          <a href="/#try" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Demo</a>
+          <a href="/#civilizations" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Civilizations</a>
+          <a href="/#screens" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Modes</a>
+          <a href="/#simulation" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Simulation</a>
+          <a href="/multiplayer" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Multiplayer</a>
+          <a href="/editor" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Map editor</a>
+          <a href="/blog" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Blog</a>
+          <a href="/credits" class="block px-3 py-2 font-medium no-underline text-slate-800 text-sm dark:text-amber-100 hover:bg-amber-200/60 dark:hover:bg-indigo-950 rounded-xl">Credits</a>
+        </div>
+      </details>
     </nav>
   </div>
 </header>

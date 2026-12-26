@@ -7,10 +7,12 @@ interface ShowcaseFigureProps {
   priority?: boolean
 }
 
-const { src, alt, title, caption, priority = false } = defineProps<ShowcaseFigureProps>()
+const { src, alt, title, caption, priority = true } = defineProps<ShowcaseFigureProps>()
 </script>
-<figure class="overflow-hidden m-0 bg-white/95 dark:bg-slate-900/90 border border-amber-500/40 rounded-2xl dark:border-amber-500/25 shadow-amber-950/10 shadow-lg">
-  <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block h-auto w-full border-amber-500/30 border-b">
+<figure class="overflow-hidden m-0 bg-white/95 dark:bg-slate-900/90 border-2 border-amber-500/40 rounded-2xl dark:border-amber-500/25 shadow-amber-950/15 shadow-lg">
+  <div class="aspect-[16/10] overflow-hidden bg-slate-950 border-amber-500/35 border-b">
+    <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full">
+  </div>
   <figcaption class="px-5 py-4">
     <strong class="block font-serif text-base text-indigo-950 dark:text-amber-100">{{ title }}</strong>
     <span class="block mt-1 text-slate-700 text-sm dark:text-slate-300">{{ caption }}</span>
