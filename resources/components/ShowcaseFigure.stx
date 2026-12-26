@@ -1,5 +1,6 @@
 <script>
 interface ShowcaseFigureProps {
+  id: string
   src: string
   alt: string
   title: string
@@ -8,7 +9,7 @@ interface ShowcaseFigureProps {
   priority?: boolean
 }
 
-const { src, alt, title, caption, badge = 'In-game capture', priority = true } = defineProps<ShowcaseFigureProps>()
+const { id, src, alt, title, caption, badge = 'In-game capture', priority = true } = defineProps<ShowcaseFigureProps>()
 </script>
 <figure class="overflow-hidden m-0 rounded-2xl s3-gallery-frame">
   <div class="flex gap-2 items-center justify-between px-4 py-2.5 text-amber-200/95 text-xs s3-gallery-header">
@@ -18,10 +19,11 @@ const { src, alt, title, caption, badge = 'In-game capture', priority = true } =
     </span>
     <span class="px-2 py-0.5 font-bold text-[10px] text-amber-200/90 tracking-[0.16em] uppercase bg-black/40 border border-amber-500/35 rounded-md">{{ badge }}</span>
   </div>
-  <div class="aspect-[16/10] overflow-hidden relative bg-stone-950 border-amber-500/30 border-y">
-    <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full">
+  <button type="button" data-preview="{{ id }}" aria-label="Inspect full-size screenshot: {{ title }}" class="block aspect-[16/10] overflow-hidden relative p-0 w-full bg-stone-950 border-0 border-amber-500/30 border-y cursor-zoom-in group">
+    <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full transition duration-500 group-hover:scale-[1.02]">
     <div class="pointer-events-none absolute inset-0 s3-gallery-vignette" aria-hidden="true"></div>
-  </div>
+    <span class="pointer-events-none absolute bottom-3 right-3 inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-[11px] text-amber-100 rounded-md opacity-85 group-hover:opacity-100 transition s3-gallery-zoom" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-view"></span>Expand</span>
+  </button>
   <figcaption class="px-5 py-4">
     <strong class="block font-serif text-base text-stone-950 dark:text-amber-100">{{ title }}</strong>
     <span class="block mt-1.5 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ caption }}</span>
@@ -44,5 +46,10 @@ const { src, alt, title, caption, badge = 'In-game capture', priority = true } =
 }
 .s3-gallery-vignette {
   box-shadow: inset 0 0 22px rgba(10, 6, 2, 0.4);
+}
+.s3-gallery-zoom {
+  background: linear-gradient(180deg, rgba(36, 24, 15, 0.92) 0%, rgba(18, 12, 8, 0.95) 100%);
+  border: 1px solid rgba(232, 174, 68, 0.5);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
 }
 </style>

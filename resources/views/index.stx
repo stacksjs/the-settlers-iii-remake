@@ -17,6 +17,7 @@ const civilizations = [
   {
     id: 'romans',
     name: 'Romans',
+    deity: 'Jupiter',
     crest: 'Golden Centurion Galea',
     specialty: 'Timber & Wine',
     offering: 'Wine',
@@ -30,6 +31,7 @@ const civilizations = [
   {
     id: 'egyptians',
     name: 'Egyptians',
+    deity: 'Horus',
     crest: 'Royal Nemes & Uraeus',
     specialty: 'Stone & Beer',
     offering: 'Beer',
@@ -43,6 +45,7 @@ const civilizations = [
   {
     id: 'asians',
     name: 'Asians',
+    deity: "Ch'ih-Yu",
     crest: 'Jade-Steel Dragon Kabuto',
     specialty: 'Rice & Archery',
     offering: 'Rice Spirits',
@@ -56,6 +59,7 @@ const civilizations = [
   {
     id: 'amazons',
     name: 'Amazons',
+    deity: "Q'nqüra",
     crest: 'Emerald Winged Diadem',
     specialty: 'Honey & Mead',
     offering: 'Honey Mead',
@@ -69,6 +73,7 @@ const civilizations = [
 ]
 
 const featuredCapture = {
+  id: 'settlement',
   src: '/showcase/settlement.webp',
   alt: 'A thriving Roman settlement with woodcutters, foresters, stonecutters, a sawmill, and settlers carrying planks and stone inside the carved-bronze game HUD.',
   title: 'A living Roman supply chain',
@@ -77,8 +82,8 @@ const featuredCapture = {
 }
 
 const modes = [
-  { src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo, with a guard tower, goods on the ground and many soldiers standing around.', title: 'The original tutorial map', badge: 'Amazons Demo Map', caption: 'Decoded from the free Amazons demo, with its own terrain, tower, tools and starting goods.' },
-  { src: '/showcase/rival.webp', alt: 'A Roman castle with a sawmill and other workshops among trees, with the objectives panel open.', title: 'Skirmish against a computer rival', badge: 'AI Skirmish', caption: 'The rival expands, builds and fights through the same commands you use. Capture every enemy castle and tower to win.' },
+  { id: 'tutorial', src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo, with a guard tower, goods on the ground and many soldiers standing around.', title: 'The original tutorial map', badge: 'Amazons Demo Map', caption: 'Decoded from the free Amazons demo, with its own terrain, tower, tools and starting goods.' },
+  { id: 'rival', src: '/showcase/rival.webp', alt: 'A Roman castle with a sawmill and other workshops among trees, with the objectives panel open.', title: 'Skirmish against a computer rival', badge: 'AI Skirmish', caption: 'The rival expands, builds and fights through the same commands you use. Capture every enemy castle and tower to win.' },
 ]
 
 // Every figure here is traceable to the content policy and the rules profile.
@@ -144,6 +149,21 @@ function startDemo(): void {
 }
 function pick(kind: string): void { tool.set(kind); demoGame?.choose(kind) }
 function inspect(): void { tool.set(''); demoGame?.choose(null) }
+const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }> = {
+  settlement: { src: '/showcase/settlement.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
+  tutorial: { src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo.', title: 'The original tutorial map' },
+  rival: { src: '/showcase/rival.webp', alt: 'Skirmish against a computer rival in The Settlers III Remake.', title: 'Skirmish against a computer rival' },
+}
+const lightbox = state<{ src: string, alt: string, title: string } | null>(null)
+function openLightbox(id?: string): void {
+  const shot = id ? GALLERY_SHOTS[id] : null
+  if (shot) lightbox.set(shot)
+}
+function handleGalleryClick(event: MouseEvent): void {
+  const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-preview]')
+  if (button?.dataset.preview) openLightbox(button.dataset.preview)
+}
+function closeLightbox(): void { lightbox.set(null) }
 function setSpeed(value: number): void { demoGame?.speed(value) }
 // The demo is the first thing on the page, so it starts as soon as the page does.
 onMount(() => startDemo())
@@ -229,7 +249,13 @@ onDestroy(() => demoGame?.dispose())
               <p class="flex flex-wrap gap-x-3.5 gap-y-1 items-center m-0 tabular-nums text-amber-200/75"><span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="flex gap-1 items-center text-amber-100" :title="goodName(item.key)"><span class="h-3.5 w-3.5 text-amber-400" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ goodName(item.key) }} {{ item.amount }}</span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
             </div>
           </div>
-          <p class="mb-0 mt-2.5 leading-relaxed text-stone-600 text-xs dark:text-stone-400">This guest settlement resets when you leave. Sign in to start your own settlement with device saves. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). Choose a hut, then tap or click open ground inside your border, or press Enter. Drag with a finger or the right mouse button to pan. Arrow keys select a tile; Enter builds or inspects. Hold Ctrl or Cmd and scroll to zoom. <a href="/credits" class="font-medium text-red-900 dark:text-amber-400">Credits and removal requests</a>.</p>
+          <div class="flex flex-wrap gap-x-3 gap-y-1.5 items-center mt-3 text-[11px] text-stone-700 dark:text-amber-100/75">
+            <span class="inline-flex gap-1.5 items-center"><kbd class="s3-kbd">Right-drag</kbd>Pan</span>
+            <span class="inline-flex gap-1.5 items-center"><kbd class="s3-kbd">Arrows</kbd>Select tile</span>
+            <span class="inline-flex gap-1.5 items-center"><kbd class="s3-kbd">Enter</kbd>Build / inspect</span>
+            <span class="inline-flex gap-1.5 items-center"><kbd class="s3-kbd">Ctrl / Cmd + Scroll</kbd>Zoom</span>
+          </div>
+          <p class="mb-0 mt-2 leading-relaxed text-stone-600 text-xs dark:text-stone-400">This guest settlement resets when you leave. Sign in to start your own settlement with device saves. Original art and sound: The Settlers III, Blue Byte / Ubisoft (free Amazons demo). <a href="/credits" class="font-medium text-red-900 dark:text-amber-400">Credits and removal requests</a>.</p>
         </div>
       </div>
       <div class="s3-meander-bar" aria-hidden="true"></div>
@@ -272,7 +298,11 @@ onDestroy(() => demoGame?.dispose())
                 <p class="m-0 mt-0.5 font-semibold text-amber-800 text-xs tracking-wide uppercase dark:text-amber-400/85">{{ civ.crest }}</p>
               </div>
               <p class="m-0 flex-1 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ civ.body }}</p>
-              <dl class="grid gap-2 grid-cols-2 m-0 pt-3 text-xs border-amber-700/25 border-t dark:border-amber-500/20">
+              <dl class="grid gap-2 grid-cols-3 m-0 pt-3 text-xs border-amber-700/25 border-t dark:border-amber-500/20">
+                <div>
+                  <dt class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-amber-200/55">Deity</dt>
+                  <dd class="m-0 mt-0.5 font-semibold text-stone-900 dark:text-amber-100">{{ civ.deity }}</dd>
+                </div>
                 <div>
                   <dt class="font-semibold text-[10px] text-stone-500 tracking-wider uppercase dark:text-amber-200/55">Offering</dt>
                   <dd class="m-0 mt-0.5 font-semibold text-stone-900 dark:text-amber-100">{{ civ.offering }}</dd>
@@ -282,6 +312,7 @@ onDestroy(() => demoGame?.dispose())
                   <dd class="m-0 mt-0.5 font-semibold text-stone-900 dark:text-amber-100">{{ civ.strength }}</dd>
                 </div>
               </dl>
+              <a href="/play" class="inline-flex gap-1.5 items-center mt-1 font-semibold no-underline text-red-900 text-xs dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition">Command {{ civ.name }}<span class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></a>
             </div>
           </article>
         @endforeach
@@ -310,7 +341,7 @@ onDestroy(() => demoGame?.dispose())
       </ol>
     </section>
 
-    <section id="screens" aria-labelledby="screens-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
+    <section id="screens" aria-labelledby="screens-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl" @click="handleGalleryClick($event)">
       <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
         <div>
           <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
@@ -322,12 +353,21 @@ onDestroy(() => demoGame?.dispose())
         <p class="m-0 max-w-md text-sm text-stone-700 dark:text-stone-300">Captured directly from the live browser build with the original stone control frame and rebuilt simulation.</p>
       </div>
       <div class="mb-6">
-        <ShowcaseFigure src="{{ featuredCapture.src }}" alt="{{ featuredCapture.alt }}" title="{{ featuredCapture.title }}" badge="{{ featuredCapture.badge }}" caption="{{ featuredCapture.caption }}" priority />
+        <ShowcaseFigure id="{{ featuredCapture.id }}" src="{{ featuredCapture.src }}" alt="{{ featuredCapture.alt }}" title="{{ featuredCapture.title }}" badge="{{ featuredCapture.badge }}" caption="{{ featuredCapture.caption }}" priority />
       </div>
       <div class="grid gap-6 lg:grid-cols-2">
         @foreach (modes as shot)
-          <ShowcaseFigure src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" priority />
+          <ShowcaseFigure id="{{ shot.id }}" src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" priority />
         @endforeach
+      </div>
+      <div :if="lightbox()" role="dialog" aria-modal="true" :aria-label="lightbox()?.title" class="fixed inset-0 z-50 flex flex-col gap-3 items-center justify-center p-4 sm:p-8 bg-black/90 backdrop-blur-sm" @click="closeLightbox()" @keydown.escape="closeLightbox()">
+        <div class="flex gap-4 items-center justify-between w-full max-w-6xl text-amber-100" @click.stop>
+          <strong class="font-serif text-lg sm:text-xl">{{ lightbox()?.title }}</strong>
+          <button type="button" class="px-3.5 py-1.5 font-semibold text-amber-100 text-sm rounded-lg s3-btn-bronze" @click="closeLightbox()">Close</button>
+        </div>
+        <div class="overflow-hidden max-w-6xl w-full rounded-xl border-2 border-amber-500/55 shadow-2xl bg-stone-950" @click.stop>
+          <img :src="lightbox()?.src" :alt="lightbox()?.alt" width="1440" height="900" class="block h-auto max-h-[82vh] w-full object-contain">
+        </div>
       </div>
     </section>
 
@@ -528,6 +568,24 @@ onDestroy(() => demoGame?.dispose())
 }
 .s3-hud-status {
   background: #110c08;
+}
+.s3-kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 5px;
+  background: rgba(255, 250, 236, 0.9);
+  border: 1px solid rgba(164, 114, 42, 0.45);
+  box-shadow: inset 0 -1px 0 rgba(120, 74, 16, 0.25);
+  color: #29180a;
+}
+.dark .s3-kbd {
+  background: #1f160f;
+  border-color: rgba(218, 162, 64, 0.38);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
+  color: #f6d482;
 }
 .s3-hud-btn {
   background: linear-gradient(180deg, #332216 0%, #1e140d 100%);
