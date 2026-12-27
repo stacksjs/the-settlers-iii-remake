@@ -609,6 +609,13 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     return notify()
   }
 
+  function setCameraZoom(zoom: number): NativeSettlementSnapshot {
+    if (!Number.isFinite(zoom) || zoom <= 0) return snapshot()
+    cameraZoom = Math.max(1, Math.min(4, zoom))
+    lastAction = `Camera zoom ${cameraZoom.toFixed(1)}x`
+    return notify()
+  }
+
   function resetCamera(): NativeSettlementSnapshot {
     cameraX = Math.floor(mapWidth / 2)
     cameraY = Math.floor(mapHeight / 2)
@@ -1118,6 +1125,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     promoteSoldiers,
     panCamera,
     zoomCamera,
+    setCameraZoom,
     resetCamera,
     tapSurface,
     longPressSurface,

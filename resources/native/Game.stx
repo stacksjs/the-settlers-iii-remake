@@ -115,6 +115,16 @@ function zoomStep(factor: number) {
   settlement.zoomCamera(factor)
 }
 
+function setZoomPreset(level: number) {
+  triggerNativeHaptic('selection')
+  settlement.setCameraZoom(level)
+}
+
+function recenterCamera() {
+  triggerNativeHaptic('light')
+  settlement.resetCamera()
+}
+
 function toggleRenderStyle() {
   triggerNativeHaptic('selection')
   settlement.setRenderStyle(renderStyle() === 'minimap' ? 'isometric' : 'minimap')
@@ -177,6 +187,10 @@ function onSurfaceTap(event: Record<string, unknown> | undefined) {
   const nx = typeof e.nx === 'number' ? e.nx : (typeof e.x === 'number' && typeof e.width === 'number' && e.width > 0 ? e.x / e.width : 0.5)
   const ny = typeof e.ny === 'number' ? e.ny : (typeof e.y === 'number' && typeof e.height === 'number' && e.height > 0 ? e.y / e.height : 0.5)
   settlement.tapSurface(nx, ny)
+}
+
+function onSurfaceDoubleTap() {
+  recenterCamera()
 }
 
 function onSurfaceLongPress(event: Record<string, unknown> | undefined) {
@@ -290,6 +304,7 @@ onDestroy(() => {
       @restored="onSurfaceRestored()"
       @error="onSurfaceError($event)"
       @press="onSurfaceTap($event)"
+      @doubletap="onSurfaceDoubleTap()"
       @longpress="onSurfaceLongPress($event)"
       @pan="onSurfacePan($event)"
       @pinch="onSurfacePinch($event)"
@@ -304,6 +319,10 @@ onDestroy(() => {
       <button type="button" testID="btn-skirmish-ai" class="px-2 py-1 bg-amber-700/80 border border-amber-500/40 rounded" @click="launchQuickSkirmish()">{{ skirmishActive() ? 'AI Live' : 'vs AI' }}</button>
       <button type="button" testID="btn-march" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="marchTroops()">March ({{ soldiers() }})</button>
       <button type="button" testID="btn-recruit" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="recruitSwordsman()">+Troop</button>
+      <button type="button" testID="btn-zoom-1x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(1)">1x</button>
+      <button type="button" testID="btn-zoom-15x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(1.5)">1.5x</button>
+      <button type="button" testID="btn-zoom-2x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(2)">2x</button>
+      <button type="button" testID="btn-recenter" class="px-2 py-1 bg-stone-800 border border-amber-500/30 rounded" @click="recenterCamera()">Center</button>
       <button type="button" testID="btn-zoom-in" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(1.35)">+</button>
       <button type="button" testID="btn-zoom-out" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(0.75)">-</button>
     </View>
