@@ -4,6 +4,7 @@ import { route } from '@stacksjs/router'
  * Online matches. Every route needs a signed-in account. Only the watch route
  * can read an active match without a seat. Mounted under `/api/multiplayer` by `app/Routes.ts`.
  */
+route.get('/rooms', 'Actions/Multiplayer/ListRoomsAction')
 route.post('/rooms', 'Actions/Multiplayer/CreateRoomAction')
 route.post('/rooms/restore', 'Actions/Multiplayer/RestoreRoomAction')
 route.get('/rooms/:code', 'Actions/Multiplayer/ShowRoomAction')

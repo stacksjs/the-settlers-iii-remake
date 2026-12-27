@@ -15,7 +15,8 @@ const localModes = [
 ]
 </script>
 <script client>
-import { addMatchBot, copyText, createMatch, enterMatch, enterSpectator, forgetMatchSave, inviteLink, joinMatch, keptMatchSave, leaveMatch, removeMatchBot, restoreMatch, spectatorLink, startMatch, updateMatchSeat, watchLobby } from '../game/multiplayer'
+import { addMatchBot, copyText, createMatch, enterMatch, enterSpectator, forgetMatchSave, inviteLink, joinMatch, keptMatchSave, leaveMatch, listPublicMatches, removeMatchBot, restoreMatch, spectatorLink, startMatch, updateMatchSeat, watchLobby } from '../game/multiplayer'
+import type { PublicRoomSummary, RoomInfo, SealedMatchSave } from '../game/multiplayer'
 import { castlePosition, CIVILIZATIONS, matchSummary } from '../game/match-setup'
 import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
 import { parseMapSeed } from '../game/setup'
@@ -23,7 +24,6 @@ import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, S
 import type { Race } from '../game/engine/faction-names'
 import type { Sharing } from '../game/watch-frame'
 import type { ChatPolicy } from '../game/match-chat'
-import type { RoomInfo, SealedMatchSave } from '../game/multiplayer'
 import {
   dismissRoomInvite,
   fetchFriendsOverview,
@@ -51,6 +51,10 @@ const hostArmy = state<SkirmishArmy>('none')
 const hostVictory = state<SkirmishVictory>('elimination')
 const hostChat = state<ChatPolicy>('all')
 const hostSharing = state<Sharing>('off')
+const hostPublic = state(true)
+const publicRooms = state<PublicRoomSummary[]>([])
+const loadingRooms = state(false)
+let lobbyPoll: ReturnType<typeof setInterval> | undefined
 const sharing = derived(() => room()?.seats[0]?.sharing === 'map')
 const copiedWatch = state(false)
 const hostSeed = state('')
@@ -224,10 +228,24 @@ function host(): void {
   void attempt(async () => {
     const seed = custom() ? parseMapSeed(hostSeed()) : undefined
     return createMatch({
-      seed, chat: hostChat(), sharing: hostSharing(), maxPlayers: Number(hostMaxPlayers()), civilization: hostCiv(),
+      seed, chat: hostChat(), sharing: hostSharing(), isPublic: hostPublic(), maxPlayers: Number(hostMaxPlayers()), civilization: hostCiv(),
       ...(custom() ? { template: hostTemplate() || 'continent', size: hostSize(), resources: hostResources(), victory: hostVictory(), army: hostArmy() } : {}),
     })
   })
+}
+async function refreshPublicRooms(): Promise<void> {
+  if (loadingRooms() || room()) return
+  loadingRooms.set(true)
+  try {
+    const data = await listPublicMatches()
+    publicRooms.set(data.rooms ?? [])
+  }
+  catch { /* ignore transient poll errors */ }
+  finally { loadingRooms.set(false) }
+}
+function joinPublicRoom(code: string): void {
+  draft.set(code)
+  join()
 }
 function chooseCivilization(civilization: Race): void { changeSeat({ civilization }) }
 function changeSeat(options: { civilization?: Race, team?: number, sharing?: Sharing }): void {
@@ -298,10 +316,12 @@ async function leave(): Promise<void> {
 onMount(() => {
   kept.set(keptMatchSave())
   void loadSocial()
+  void refreshPublicRooms()
+  lobbyPoll = setInterval(() => { if (!room()) void refreshPublicRooms() }, 12000)
   const wanted = String(useRoute().query.join ?? '').trim().toUpperCase()
   if (wanted) { draft.set(wanted); join() }
 })
-onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.() })
+onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearInterval(lobbyPoll); stop?.() })
 </script>
 
 <!doctype html>
@@ -434,6 +454,10 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
                   <option value="map">Share my map with viewers</option>
                 </select>
               </label>
+              <label class="flex gap-2 items-center min-h-9 text-stone-700 text-xs dark:text-amber-100/85 cursor-pointer">
+                <input id="host-public" type="checkbox" class="h-4 w-4 accent-amber-500" :checked="hostPublic()" @change="hostPublic.set($event.target.checked)">
+                <span>List in public lobby browser (unchecked = invite code only)</span>
+              </label>
               <p :if="hostSharing() === 'map'" class="m-0 text-sm text-stone-700 dark:text-stone-300">Anyone signed in with the code can watch your map. Other players choose whether to share theirs.</p>
               <button type="button" id="host-match" class="mt-auto px-4 py-2.5 min-h-11 font-bold text-stone-950 rounded-xl disabled:opacity-50 transition s3-mp-gold" :disabled="busy()" @click="host()">Host a match</button>
             </div>
@@ -460,6 +484,31 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
               <button type="button" id="watch-match" class="flex gap-2 items-center justify-center px-4 py-2 min-h-11 font-semibold text-red-900 dark:text-amber-300 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 border border-amber-700/45 rounded-xl dark:border-amber-500/35 transition" :disabled="busy()" @click="spectate()"><span class="h-5 w-5 i-hugeicons-view" aria-hidden="true"></span>Watch</button>
             </div>
           </div>
+
+          <section :if="!room()" id="public-lobbies" class="mt-5 p-6 rounded-2xl s3-mp-card" aria-labelledby="public-lobbies-title">
+            <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
+              <div>
+                <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.2em] uppercase dark:text-amber-400">Server Browser</p>
+                <h2 id="public-lobbies-title" class="m-0 mt-0.5 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">Open public lobbies &amp; live matches</h2>
+              </div>
+              <button type="button" class="px-3 py-1.5 min-h-9 font-semibold text-stone-800 text-xs dark:text-amber-100 border border-amber-700/40 rounded-lg dark:border-amber-500/35 hover:border-amber-400 transition" :disabled="loadingRooms()" @click="refreshPublicRooms()">{{ loadingRooms() ? 'Refreshing...' : 'Refresh' }}</button>
+            </div>
+            <p :if="!publicRooms().length" class="m-0 text-stone-700 text-sm dark:text-stone-300">No public lobbies are open right now. Click <strong>Host a match</strong> above to open one, and anyone browsing this page can join with a single click.</p>
+            <ul :if="publicRooms().length" class="grid gap-3 sm:grid-cols-2 m-0 p-0 list-none">
+              <li :for="entry in publicRooms()" class="flex gap-3 items-center justify-between p-3.5 rounded-xl s3-mp-seat" :data-public-room="entry.code">
+                <div class="flex gap-3 items-center min-w-0">
+                  <img :src="factionPortrait(entry.hostCivilization)" alt="" width="40" height="40" class="block shrink-0 object-cover h-10 w-10 rounded-lg ring-1 ring-amber-500/50">
+                  <div class="min-w-0">
+                    <strong class="block font-serif text-stone-950 text-sm truncate dark:text-amber-100">{{ entry.hostName }} · <span class="font-mono">{{ entry.code }}</span></strong>
+                    <span class="block text-stone-700 text-xs dark:text-amber-200/80">{{ matchSummary(entry.setup) }}</span>
+                    <small class="text-stone-600 text-[11px] dark:text-stone-400">{{ entry.seatsFilled }}/{{ entry.maxPlayers }} seats{{ entry.bots ? ' (' + entry.bots + ' AI)' : '' }} · {{ entry.status === 'lobby' ? 'Open lobby' : 'Live match' }}</small>
+                  </div>
+                </div>
+                <button :if="entry.status === 'lobby'" type="button" class="shrink-0 px-3.5 py-2 min-h-9 font-bold text-stone-950 text-xs rounded-lg transition s3-mp-gold" :disabled="busy()" @click="joinPublicRoom(entry.code)">Join</button>
+                <button :if="entry.status === 'running'" type="button" class="shrink-0 px-3.5 py-2 min-h-9 font-semibold text-amber-100 text-xs rounded-lg transition s3-mp-bronze" @click="enterSpectator(entry.code)">Watch</button>
+              </li>
+            </ul>
+          </section>
 
           <div :if="room()" class="p-6 rounded-2xl shadow-xl s3-mp-card" aria-live="polite">
             <div class="flex flex-wrap gap-4 items-center justify-between p-4 text-amber-50 rounded-xl s3-mp-banner">

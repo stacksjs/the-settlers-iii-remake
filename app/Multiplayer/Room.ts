@@ -41,6 +41,7 @@ export interface RoomOptions {
   civilization?: Race
   team?: number
   rulesDigest?: string
+  isPublic?: boolean
 }
 export interface JoinOptions {
   sharing?: Sharing
@@ -82,6 +83,7 @@ export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): R
     resources: choice(raw.resources, ['low', 'medium', 'high'] as const, 'starting resources'),
     victory: choice(raw.victory, ['elimination', 'economic-gold', 'territory'] as const, 'victory condition'),
     army: choice(raw.army, ['none', 'patrol'] as const, 'starting army'),
+    isPublic: raw.isPublic === undefined ? undefined : Boolean(raw.isPublic),
   }
 }
 
@@ -187,6 +189,7 @@ export class Room {
   }
 
   get chat(): ChatPolicy { return this.options.chat ?? 'all' }
+  get isPublic(): boolean { return this.options.isPublic !== false }
   get host(): Seat { return this.seats[0]! }
   get turn(): number { return this.n }
   get tick(): number { return this.session?.state.tick ?? 0 }
@@ -576,7 +579,7 @@ export class Room {
     const outcome: Record<number, Outcome> = { 1: this.outcomeOf(1), 2: this.outcomeOf(2) }
     for (const seat of this.seats) outcome[seat.player] = this.outcomeOf(seat.player)
     return {
-      code: this.code, status: this.status, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
+      code: this.code, status: this.status, isPublic: this.isPublic, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
       seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
       outcome,

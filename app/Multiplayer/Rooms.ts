@@ -142,6 +142,43 @@ export class Rooms {
     return !!room && room.status === 'lobby' && room.seats.length < room.maxPlayers
   }
 
+  /** Lists open public lobbies and live spectatable matches for the public lobby browser. */
+  listPublicRooms() {
+    this.reap()
+    const list: {
+      code: string
+      status: 'lobby' | 'running'
+      hostName: string
+      hostCivilization: string
+      seatsFilled: number
+      maxPlayers: number
+      bots: number
+      setup: ReturnType<Room['describe']>['setup']
+      sharing: boolean
+      touched: number
+    }[] = []
+    for (const room of this.rooms.values()) {
+      if (!room.isPublic) continue
+      const desc = room.describe()
+      const canJoin = room.status === 'lobby' && desc.seats.length < desc.maxPlayers
+      const canWatch = room.status === 'running' && desc.seats.some(s => s.sharing === 'map')
+      if (!canJoin && !canWatch) continue
+      list.push({
+        code: room.code,
+        status: room.status === 'lobby' ? 'lobby' : 'running',
+        hostName: room.host.name,
+        hostCivilization: room.host.civilization ?? 'roman',
+        seatsFilled: desc.seats.length,
+        maxPlayers: desc.maxPlayers,
+        bots: desc.seats.filter(s => !!s.bot).length,
+        setup: desc.setup,
+        sharing: desc.seats.some(s => s.sharing === 'map'),
+        touched: room.touched,
+      })
+    }
+    return list.sort((a, b) => Number(b.status === 'lobby') - Number(a.status === 'lobby') || b.touched - a.touched).slice(0, 30)
+  }
+
   readChat(code: string, userId: number) {
     const room = this.get(code)
     return this.chat(room).read(room, userId)

@@ -74,6 +74,20 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
   return data as T
 }
 
+export interface PublicRoomSummary {
+  code: string
+  status: 'lobby' | 'running'
+  hostName: string
+  hostCivilization: Race
+  seatsFilled: number
+  maxPlayers: number
+  bots: number
+  setup: MatchSetup
+  sharing: boolean
+  touched: number
+}
+
+export const listPublicMatches = (): Promise<{ rooms: PublicRoomSummary[] }> => call('GET', '')
 export const createMatch = (options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', '', options)
 export const joinMatch = (code: string, options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`, options)
 export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)
