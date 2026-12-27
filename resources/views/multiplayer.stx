@@ -24,6 +24,17 @@ import type { Race } from '../game/engine/faction-names'
 import type { Sharing } from '../game/watch-frame'
 import type { ChatPolicy } from '../game/match-chat'
 import type { RoomInfo, SealedMatchSave } from '../game/multiplayer'
+import {
+  dismissRoomInvite,
+  fetchFriendsOverview,
+  postLobbyChat,
+  profileUrl,
+  readLobbyChat,
+  sendFriendRequest,
+  sendRoomInvite,
+  type FriendsOverview,
+  type LobbyChatMessage,
+} from '../game/social'
 
 const room = state<RoomInfo | null>(null)
 const draft = state('')
@@ -48,6 +59,16 @@ const joinCiv = state<Race>('roman')
 const botCiv = state<Race>('egyptian')
 const botDifficulty = state<'easy' | 'normal' | 'hard'>('normal')
 const botTeam = state('2')
+const social = state<FriendsOverview>({ friends: [], incoming: [], outgoing: [], blocked: [], invites: [] })
+const invitedIds = state<number[]>([])
+const addedSeatIds = state<number[]>([])
+const lobbyMessages = state<LobbyChatMessage[]>([])
+const lobbyChatDraft = state('')
+const lobbyChatSending = state(false)
+const lobbyChatLog = useRef<HTMLElement>('lobbyChatLog')
+const activeInvites = derived(() => social().invites.filter(inv => inv.active))
+const onlineFriends = derived(() => social().friends.filter(f => f.online || !!f.activeRoomCode))
+const friendUserIds = derived(() => new Set(social().friends.map(f => f.userId)))
 let stop: (() => void) | null = null
 let entered = false
 let copyTimer: ReturnType<typeof setTimeout> | undefined
@@ -77,9 +98,76 @@ const summary = derived(() => {
   const current = room()
   return current ? matchSummary(current.setup) : ''
 })
+async function loadSocial(): Promise<void> {
+  try { social.set(await fetchFriendsOverview()) }
+  catch { /* ignore if unavailable */ }
+}
+async function refreshLobbyChat(): Promise<void> {
+  const code = room()?.code
+  if (!code || room()?.chat === 'off') return
+  try {
+    const res = await readLobbyChat(code)
+    lobbyMessages.set(res.messages)
+    void nextTick(() => {
+      const el = lobbyChatLog.current
+      if (el) el.scrollTop = el.scrollHeight
+    })
+  }
+  catch { /* ignore transient fetch errors */ }
+}
+async function sendLobbyMessage(preset?: string): Promise<void> {
+  const code = room()?.code
+  const text = (preset ?? lobbyChatDraft()).trim()
+  if (!code || !text || lobbyChatSending()) return
+  lobbyChatSending.set(true)
+  try {
+    const res = await postLobbyChat(code, text)
+    lobbyMessages.set(res.messages)
+    if (!preset) lobbyChatDraft.set('')
+    void nextTick(() => {
+      const el = lobbyChatLog.current
+      if (el) el.scrollTop = el.scrollHeight
+    })
+  }
+  catch (err) { problem.set(err instanceof Error ? err.message : 'Could not send lobby message.') }
+  finally { lobbyChatSending.set(false) }
+}
+async function inviteFriendToRoom(friendUserId: number): Promise<void> {
+  const code = room()?.code
+  if (!code || invitedIds().includes(friendUserId)) return
+  try {
+    await sendRoomInvite(friendUserId, code, summary() || 'Online match')
+    invitedIds.update(ids => [...ids, friendUserId])
+  }
+  catch (err) { problem.set(err instanceof Error ? err.message : 'Could not send invite.') }
+}
+async function addSeatFriend(userId: number): Promise<void> {
+  if (addedSeatIds().includes(userId)) return
+  try {
+    await sendFriendRequest({ userId })
+    addedSeatIds.update(ids => [...ids, userId])
+    void loadSocial()
+  }
+  catch (err) { problem.set(err instanceof Error ? err.message : 'Could not send friend request.') }
+}
+async function joinInvitedRoom(code: string, inviteId?: number): Promise<void> {
+  if (inviteId) void dismissRoomInvite(inviteId).then(() => loadSocial())
+  draft.set(code)
+  join()
+}
+async function dismissInviteItem(id: number): Promise<void> {
+  await dismissRoomInvite(id)
+  void loadSocial()
+}
 function watch(code: string): void {
   stop?.()
-  stop = watchLobby(code, next => { if (next) room.set(next) }, () => { if (!entered) { entered = true; stop?.(); stop = null; enterMatch(code) } }, () => { stop?.(); stop = null; room.set(null); problem.set('The host closed the match.') })
+  stop = watchLobby(
+    code,
+    next => { if (next) room.set(next) },
+    () => { if (!entered) { entered = true; stop?.(); stop = null; enterMatch(code) } },
+    () => { stop?.(); stop = null; room.set(null); lobbyMessages.set([]); problem.set('The host closed the match.') },
+    () => { void refreshLobbyChat() },
+  )
 }
 async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
   if (busy()) return
@@ -209,6 +297,7 @@ async function leave(): Promise<void> {
 }
 onMount(() => {
   kept.set(keptMatchSave())
+  void loadSocial()
   const wanted = String(useRoute().query.join ?? '').trim().toUpperCase()
   if (wanted) { draft.set(wanted); join() }
 })
@@ -238,7 +327,33 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
             <p class="m-0 mt-1 max-w-2xl text-base text-stone-700 dark:text-stone-300">Host a duel, a 2v2 co-op battle against AI rivals, or a four-player skirmish. Everyone plays at the same authoritative server speed.</p>
           </div>
         </div>
-        <a href="/highscores" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-mp-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-crown" aria-hidden="true"></span>Hall of Fame</a>
+        <div class="flex flex-wrap gap-2">
+          <a href="/players?tab=friends" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-mp-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-user-multiple" aria-hidden="true"></span>Friends</a>
+          <a href="/highscores" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-mp-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-crown" aria-hidden="true"></span>Hall of Fame</a>
+        </div>
+      </div>
+
+      <div :if="!room() && (activeInvites().length || onlineFriends().length)" class="flex flex-col gap-3 mb-6">
+        <div :for="inv in activeInvites()" class="flex flex-wrap gap-3 items-center justify-between p-4 rounded-2xl s3-mp-banner text-amber-50">
+          <div>
+            <p class="m-0 text-xs font-bold tracking-widest uppercase text-amber-300">Match Invite from {{ inv.fromName }}</p>
+            <p class="m-0 mt-0.5 text-sm text-amber-100/90">Room <strong class="font-mono text-amber-300">{{ inv.roomCode }}</strong><span :if="inv.note"> · {{ inv.note }}</span></p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" class="px-4 py-2 min-h-10 font-bold text-xs text-stone-950 rounded-xl cursor-pointer s3-mp-gold" :disabled="busy()" @click="joinInvitedRoom(inv.roomCode, inv.id)">Join Match</button>
+            <button type="button" class="px-3 py-2 min-h-10 text-xs text-amber-200 rounded-xl cursor-pointer s3-mp-bronze" @click="dismissInviteItem(inv.id)">Dismiss</button>
+          </div>
+        </div>
+        <div :if="onlineFriends().length" class="flex flex-wrap gap-2 items-center justify-between p-3.5 rounded-2xl s3-mp-card">
+          <span class="font-bold text-xs text-amber-900 uppercase tracking-wider dark:text-amber-300">Friends Online</span>
+          <div class="flex flex-wrap gap-2 items-center">
+            <div :for="f in onlineFriends().slice(0, 6)" class="inline-flex gap-2 items-center px-2.5 py-1 rounded-xl text-xs s3-mp-seat">
+              <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+              <a :href="profileUrl(f.handle)" class="font-semibold no-underline text-stone-950 dark:text-amber-100 hover:underline">{{ f.displayName }}</a>
+              <button :if="f.activeRoomCode" type="button" class="px-2 py-0.5 font-bold text-[11px] text-stone-950 rounded-md cursor-pointer s3-mp-gold" @click="joinInvitedRoom(f.activeRoomCode!)">Join {{ f.activeRoomCode }}</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="grid gap-6">
@@ -368,12 +483,14 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
                 <img :src="factionPortrait(seat.civilization)" alt="" width="40" height="40" class="block shrink-0 object-cover h-10 w-10 rounded-lg ring-1 ring-amber-500/50">
                 <span class="min-w-0 flex-1 break-words">
                   <strong class="flex flex-wrap gap-1.5 items-center text-stone-950 dark:text-amber-100">
-                    <span>{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</span>
+                    <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.userId)" class="no-underline text-inherit hover:underline">{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</a>
+                    <span :if="!seat.userId || seat.bot">{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</span>
                     <span :if="seat.bot" class="inline-flex items-center px-1.5 py-0.5 font-bold text-[10px] text-amber-200 tracking-wider uppercase rounded bg-amber-950/90 border border-amber-400/45">AI · {{ seat.bot?.difficulty }}</span>
                   </strong>
                   <span class="block text-sm text-stone-800 dark:text-amber-200/90">{{ seat.people }} · Team {{ seat.team }}</span>
                   <small class="text-stone-600 dark:text-stone-400">{{ seat.castle }} castle{{ seat.host ? ', host' : '' }}{{ sharing() && seat.sharing === 'map' ? ' · Sharing map' : '' }}</small>
                 </span>
+                <button :if="!seat.yours && !seat.bot && seat.userId && !friendUserIds().has(seat.userId)" type="button" class="shrink-0 px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-950 rounded-lg cursor-pointer s3-mp-gold" :disabled="addedSeatIds().includes(seat.userId)" @click="addSeatFriend(seat.userId!)">{{ addedSeatIds().includes(seat.userId) ? 'Sent' : '+ Friend' }}</button>
                 <button :if="isHost() && seat.bot" type="button" class="shrink-0 px-2.5 py-1.5 min-h-9 font-semibold text-red-900 text-xs dark:text-amber-300 hover:bg-red-900/10 dark:hover:bg-amber-400/10 border border-amber-700/40 rounded-lg dark:border-amber-500/35 transition" :disabled="busy()" @click="removeBot(seat.player)">Remove</button>
               </li>
             </ul>
@@ -413,6 +530,37 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
                   </select>
                 </label>
                 <button type="button" id="add-bot" class="flex gap-1.5 items-center justify-center px-3 py-2 min-h-11 font-semibold text-amber-100 text-sm rounded-lg disabled:opacity-50 transition s3-mp-bronze" :disabled="busy()" @click="addBot()"><span class="h-4 w-4 text-amber-300 i-hugeicons-user-add-01" aria-hidden="true"></span>Add AI player</button>
+              </div>
+            </div>
+            <div :if="social().friends.length && lobby().length < (room()?.maxPlayers ?? 2)" id="invite-friends" class="mt-5 p-4 rounded-xl s3-mp-seat">
+              <p class="m-0 mb-2 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/85">Invite Friends Directly</p>
+              <div class="flex flex-wrap gap-2">
+                <button :for="f in social().friends.slice(0, 8)" type="button" class="inline-flex gap-2 items-center px-3 py-1.5 min-h-9 text-xs font-semibold rounded-lg border border-amber-700/35 dark:border-amber-500/30 cursor-pointer transition" :disabled="invitedIds().includes(f.userId)" @click="inviteFriendToRoom(f.userId)">
+                  <span :if="f.online" class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                  <span>{{ f.displayName }}</span>
+                  <span class="text-amber-800 dark:text-amber-300">{{ invitedIds().includes(f.userId) ? 'Invited ✓' : 'Invite' }}</span>
+                </button>
+              </div>
+            </div>
+            <div :if="room()?.chat !== 'off'" id="lobby-chat-box" class="mt-5 p-4 rounded-xl s3-mp-seat">
+              <div class="flex flex-wrap gap-2 items-center justify-between mb-2">
+                <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/85">Pre-Match Lobby Chat</p>
+                <div class="flex flex-wrap gap-1">
+                  <button type="button" class="px-2 py-0.5 text-[11px] rounded border border-amber-700/30 cursor-pointer" @click="sendLobbyMessage('Ready to start!')">Ready!</button>
+                  <button type="button" class="px-2 py-0.5 text-[11px] rounded border border-amber-700/30 cursor-pointer" @click="sendLobbyMessage('Let us coordinate teams!')">Teams?</button>
+                  <button type="button" class="px-2 py-0.5 text-[11px] rounded border border-amber-700/30 cursor-pointer" @click="sendLobbyMessage('Good luck, have fun!')">GLHF</button>
+                </div>
+              </div>
+              <div ref="lobbyChatLog" class="flex flex-col gap-1.5 mb-2.5 max-h-40 overflow-y-auto text-sm" role="log" aria-live="polite">
+                <p :if="!lobbyMessages().length" class="m-0 text-xs text-stone-600 dark:text-stone-400">Coordinate factions, teams, or map rules before the host starts.</p>
+                <div :for="msg in lobbyMessages()" class="text-xs leading-relaxed">
+                  <a :href="profileUrl(msg.handle)" class="font-bold text-red-900 dark:text-amber-300 no-underline hover:underline">{{ msg.name }}</a>:
+                  <span>{{ msg.text }}</span>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                <input id="lobby-chat-input" type="text" maxlength="240" placeholder="Message the lobby..." class="flex-1 px-3 py-1.5 min-h-10 text-sm rounded-lg s3-mp-input" :value="lobbyChatDraft()" @input="lobbyChatDraft.set($event.target.value)" @keydown.enter="sendLobbyMessage()">
+                <button type="button" id="lobby-chat-send" class="px-4 py-1.5 min-h-10 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-mp-gold" :disabled="lobbyChatSending() || !lobbyChatDraft().trim()" @click="sendLobbyMessage()">Send</button>
               </div>
             </div>
             <button :if="sharing() && !isHost()" type="button" id="share-seat" class="mt-3 px-3 min-h-11 text-sm border border-amber-700/45 rounded-xl dark:border-amber-500/35" :aria-pressed="own()?.sharing === 'map'" :disabled="busy()" @click="changeSeat({ sharing: own()?.sharing === 'map' ? 'off' : 'map' })">{{ own()?.sharing === 'map' ? 'Stop sharing my map' : 'Share my map with spectators' }}</button>
