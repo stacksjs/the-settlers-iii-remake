@@ -95,7 +95,7 @@ export const editorChoices = {
   races: RACES,
 }
 
-export type EditorTool = 'terrain' | 'fill' | 'elevation' | 'object' | 'deposit' | 'start' | 'site'
+export type EditorTool = 'terrain' | 'fill' | 'river' | 'elevation' | 'object' | 'deposit' | 'start' | 'site'
 
 export interface EditorViewState {
   id: string
@@ -121,6 +121,7 @@ export interface EditorViewState {
   depositGood: string
   brushRadius: number
   symmetry: SymmetryMode
+  heatmap: boolean
   activePlayer: number
   canUndo: boolean
   canRedo: boolean
@@ -180,6 +181,8 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   let depositGood = 'coal'
   let brushRadius = 2
   let symmetry: SymmetryMode = 'none'
+  let heatmap = false
+  let riverAnchor: { x: number, y: number } | null = null
   let activePlayer = 1
   let status = 'Select a brush and click the map preview to edit.'
   let previewCache: { canvas: HTMLCanvasElement, doc: ScenarioDocument, revision: number, size: number } | null = null
@@ -201,6 +204,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         site: buildingId ? `P${activePlayer} · ${buildingId}` : 'Remove site',
         terrain: `${terrainId} · radius ${brushRadius}`,
         fill: `Flood fill · ${terrainId}`,
+        river: riverAnchor ? `River from (${riverAnchor.x}, ${riverAnchor.y}) — click destination` : `River brush · click start tile`,
         elevation: `Height ${elevationDelta} · radius ${brushRadius}`,
         object: objectId ?? 'Erase object',
         deposit: depositAmount ? `${depositGood} × ${depositAmount}` : 'Erase deposit',
@@ -220,6 +224,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       depositGood,
       brushRadius,
       symmetry,
+      heatmap,
       activePlayer,
       canUndo: editor.canUndo,
       canRedo: editor.canRedo,
@@ -291,7 +296,9 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
     },
     setRadius(radius: number): EditorViewState { brushRadius = Math.max(0, Math.min(6, Math.floor(radius))); return snapshot() },
     setSymmetry(mode: SymmetryMode): EditorViewState { symmetry = mode; status = mode === 'none' ? 'Symmetry brush off.' : `Symmetry brush: ${mode === 'mirror-180' ? '180° Mirror' : '4-Way Quad'}.`; return snapshot() },
-    setFloodFill(): EditorViewState { tool = 'fill'; status = `Click any tile to flood-fill contiguous terrain with ${terrainId}.`; return snapshot() },
+    setFloodFill(): EditorViewState { tool = 'fill'; riverAnchor = null; status = `Click any tile to flood-fill contiguous terrain with ${terrainId}.`; return snapshot() },
+    setRiverTool(): EditorViewState { tool = 'river'; riverAnchor = null; status = 'River brush active: click start tile, then click end tile to carve a river with sandy banks.'; return snapshot() },
+    toggleHeatmap(): EditorViewState { heatmap = !heatmap; status = heatmap ? 'Resource & mineral density heatmap enabled.' : 'Resource heatmap hidden.'; return snapshot() },
     autoBeautify(): EditorViewState {
       const changed = editor.autoBeautifyTerrain()
       status = changed > 0 ? `Auto-beautified ${changed} coastline & elevation tiles (Ctrl+Z to undo).` : 'Terrain is already smooth and shores are blended.'
@@ -306,6 +313,17 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         else if (tool === 'fill') {
           const filled = editor.floodFillTerrain(x, y, terrainId, symmetry)
           status = filled ? `Flood-filled ${filled} tiles with ${terrainId}.` : 'Tile is already that terrain.'
+          return snapshot()
+        }
+        else if (tool === 'river') {
+          if (!riverAnchor) {
+            riverAnchor = { x, y }
+            status = `River start pinned at (${x}, ${y}). Click a second tile to carve the channel.`
+            return snapshot()
+          }
+          const carved = editor.carveRiverPath(riverAnchor, { x, y }, Math.max(1, Math.min(3, brushRadius || 1)), symmetry)
+          riverAnchor = null
+          status = carved ? `Carved river channel (${carved} tiles updated, Ctrl+Z to undo).` : 'River channel made no changes.'
           return snapshot()
         }
         else if (tool === 'elevation') editor.sculptElevation(x, y, brushRadius, elevationDelta, symmetry)
@@ -499,6 +517,40 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         ctx.drawImage(previewCache.canvas, 0, 0)
       }
       else drawBase(ctx)
+      if (heatmap) {
+        ctx.save()
+        for (let y = 0; y < height; y++) {
+          const row = y * width
+          for (let x = 0; x < width; x++) {
+            const obj = objects[row + x]
+            if (obj === 'tree') {
+              ctx.fillStyle = 'rgba(34, 197, 94, 0.24)'
+              ctx.beginPath(); ctx.arc((x + 0.5) * cell, (y + 0.5) * cell, cell * 1.4, 0, Math.PI * 2); ctx.fill()
+            }
+            else if (obj === 'stone') {
+              ctx.fillStyle = 'rgba(203, 213, 225, 0.34)'
+              ctx.beginPath(); ctx.arc((x + 0.5) * cell, (y + 0.5) * cell, cell * 1.3, 0, Math.PI * 2); ctx.fill()
+            }
+          }
+        }
+        for (const dep of deposits) {
+          ctx.fillStyle = dep.good === 'goldore' ? 'rgba(250, 204, 21, 0.42)' : dep.good === 'ironore' ? 'rgba(56, 189, 248, 0.38)' : 'rgba(251, 146, 60, 0.36)'
+          ctx.beginPath(); ctx.arc((dep.x + 0.5) * cell, (dep.y + 0.5) * cell, cell * 2.1, 0, Math.PI * 2); ctx.fill()
+        }
+        ctx.restore()
+      }
+      if (symmetry !== 'none') {
+        ctx.save()
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.65)'
+        ctx.lineWidth = 2
+        ctx.setLineDash([8, 6])
+        const midX = (width * cell) / 2, midY = (height * cell) / 2
+        ctx.beginPath()
+        ctx.moveTo(midX, 0); ctx.lineTo(midX, height * cell)
+        ctx.moveTo(0, midY); ctx.lineTo(width * cell, midY)
+        ctx.stroke()
+        ctx.restore()
+      }
       if (cursor) {
         ctx.lineWidth = 3
         ctx.strokeStyle = '#ffdf86'

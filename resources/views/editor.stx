@@ -326,6 +326,8 @@ onDestroy(() => editor.dispose())
             <div class="line" role="group" aria-label="Quick brush radius">
               <button type="button" :for="r in [0, 1, 2, 4, 6]" :aria-pressed="view().brushRadius === r" @click="sync(editor.setRadius(r))">{{ r === 0 ? '1×1' : `${r * 2 + 1}×${r * 2 + 1}` }}</button>
               <button type="button" id="flood-fill-tool" :aria-pressed="view().tool === 'fill'" @click="sync(editor.setFloodFill())">Flood fill</button>
+              <button type="button" id="river-brush-tool" :aria-pressed="view().tool === 'river'" @click="sync(editor.setRiverTool())">Carve River</button>
+              <button type="button" id="heatmap-toggle" :aria-pressed="view().heatmap" @click="sync(editor.toggleHeatmap())">Heatmap</button>
             </div>
             <div class="line" role="group" aria-label="Symmetry painting mode">
               <span class="text-xs opacity-80">Symmetry:</span>

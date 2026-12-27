@@ -773,6 +773,61 @@ export class ScenarioEditor {
     return deltas.length
   }
 
+  /**
+   * Carves a natural river channel with sandy shorelines between `from` and `to`
+   * inside a single atomic undo/redo transaction.
+   */
+  carveRiverPath(from: { x: number, y: number }, to: { x: number, y: number }, radius = 1, symmetry: SymmetryMode = 'none'): number {
+    const { width, height, terrain, elevation, objects } = this.doc
+    const sets = validationSets(this.rules)
+    const waterId = sets.terrains.has('water') ? 'water' : 'river-1'
+    const hasSand = sets.terrains.has('sand')
+    const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 2))
+    const planned = new Map<number, { terrain: string, elevation: number, object: string | null }>()
+    const r = Math.max(1, Math.min(3, Math.floor(radius)))
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps
+      const cx = Math.round(from.x + (to.x - from.x) * t)
+      const cy = Math.round(from.y + (to.y - from.y) * t)
+      for (const anchor of symmetryPoints(width, height, cx, cy, symmetry)) {
+        for (let dy = -(r + 1); dy <= r + 1; dy++) {
+          for (let dx = -(r + 1); dx <= r + 1; dx++) {
+            const x = anchor.x + dx, y = anchor.y + dy
+            if (!inside(this.doc, x, y)) continue
+            const dist = Math.hypot(dx, dy)
+            const idx = y * width + x
+            if (dist <= r) {
+              planned.set(idx, { terrain: waterId, elevation: 0, object: null })
+            }
+            else if (hasSand && dist <= r + 1.2 && !planned.has(idx) && terrain[idx] !== waterId) {
+              planned.set(idx, { terrain: 'sand', elevation: Math.min(elevation[idx]!, 2), object: null })
+            }
+          }
+        }
+      }
+    }
+
+    const deltas: TileDelta[] = []
+    for (const [idx, next] of planned) {
+      const curT = terrain[idx]!
+      const curE = elevation[idx]!
+      const curO = objects[idx] ?? null
+      if (curT === next.terrain && curE === next.elevation && curO === next.object) continue
+      deltas.push({
+        tile: idx,
+        prevTerrain: curT,
+        nextTerrain: next.terrain,
+        prevElevation: curE,
+        nextElevation: next.elevation,
+        prevObject: curO,
+        nextObject: next.object,
+      })
+    }
+    if (deltas.length) this.commit({ label: 'carve-river', tiles: deltas })
+    return deltas.length
+  }
+
   exportScenario(): string {
     const issues = this.validate()
     if (issues.length > 0) throw new Error(`Cannot export invalid scenario: ${issues.map(i => i.message).join('; ')}`)

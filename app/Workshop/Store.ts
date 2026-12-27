@@ -36,6 +36,12 @@ function ensureWorkshopTables(): void {
   if (!cols.some(c => c.name === 'preview_json')) {
     db.unsafe('ALTER TABLE "workshop_maps" ADD COLUMN "preview_json" TEXT NOT NULL DEFAULT \'\'').execute()
   }
+  if (!cols.some(c => c.name === 'version_num')) {
+    db.unsafe('ALTER TABLE "workshop_maps" ADD COLUMN "version_num" INTEGER NOT NULL DEFAULT 1').execute()
+  }
+  if (!cols.some(c => c.name === 'changelog')) {
+    db.unsafe('ALTER TABLE "workshop_maps" ADD COLUMN "changelog" TEXT NOT NULL DEFAULT \'\'').execute()
+  }
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "workshop_map_votes" (
       "map_id" INTEGER NOT NULL,
@@ -79,6 +85,8 @@ interface RawMapRow {
   preview_json?: string
   upvotes: number
   plays: number
+  version_num?: number
+  changelog?: string
   created_at: string
 }
 
@@ -128,6 +136,8 @@ function toSummary(row: RawMapRow, votedIds: Set<number>): WorkshopMapSummary {
     tags: splitTags(String(row.tags || '')),
     upvotes: Number(row.upvotes) || 0,
     plays: Number(row.plays) || 0,
+    versionNum: Math.max(1, Number(row.version_num ?? 1)),
+    ...(row.changelog ? { changelog: String(row.changelog) } : {}),
     upvoted: votedIds.has(Number(row.id)),
     ...(preview ? { preview } : {}),
     createdAt: String(row.created_at || ''),
@@ -240,12 +250,29 @@ export function publishWorkshopMap(
   const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Mapmaker'
   const goalCount = doc.mission?.objectives.filter(o => o.player === 1).length ?? 0
   const previewJson = JSON.stringify(buildWorkshopPreview(doc))
+  const changelog = String(fields.changelog ?? '').replace(/\r/g, '').trim().slice(0, 240)
+  const updateMapId = fields.updateMapId !== undefined && fields.updateMapId !== null && fields.updateMapId !== '' ? Number(fields.updateMapId) : 0
   const now = new Date().toISOString()
 
+  if (Number.isInteger(updateMapId) && updateMapId > 0) {
+    const existing = db.unsafe('SELECT * FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [updateMapId]).execute() as unknown as RawMapRow[]
+    const prior = existing[0]
+    if (!prior) throw new RoomError('Workshop map to update was not found.', 404)
+    if (Number(prior.user_id) !== player.id) throw new RoomError('Only the map author can publish a new version.', 403)
+    const nextVer = Math.max(1, Number(prior.version_num ?? 1)) + 1
+    db.unsafe(
+      `UPDATE "workshop_maps"
+       SET "title" = ?, "description" = ?, "width" = ?, "height" = ?, "player_count" = ?, "goal_count" = ?, "tags" = ?, "scenario_json" = ?, "preview_json" = ?, "version_num" = ?, "changelog" = ?, "updated_at" = ?
+       WHERE "id" = ?`,
+      [title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, previewJson, nextVer, changelog, now, updateMapId],
+    ).execute()
+    return getWorkshopMap(updateMapId, player.id)
+  }
+
   db.unsafe(
-    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "preview_json", "upvotes", "plays", "created_at", "updated_at")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, previewJson, now, now],
+    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "preview_json", "version_num", "changelog", "upvotes", "plays", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?, ?)`,
+    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, previewJson, changelog, now, now],
   ).execute()
 
   const inserted = db.unsafe(

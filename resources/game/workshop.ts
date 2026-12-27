@@ -13,6 +13,8 @@ export interface WorkshopMapSummary {
   tags: string[]
   upvotes: number
   plays: number
+  versionNum?: number
+  changelog?: string
   upvoted: boolean
   preview?: WorkshopPreview
   createdAt: string

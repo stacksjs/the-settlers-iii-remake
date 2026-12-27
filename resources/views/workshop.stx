@@ -245,6 +245,7 @@ onMount(() => { void refresh() })
           <div :if="entry.preview" class="overflow-hidden relative rounded-xl border border-amber-700/35 dark:border-amber-500/30 bg-stone-950 aspect-[16/10]">
             <img :src="previewToSvgDataUrl(entry.preview)" :alt="entry.title + ' terrain overview'" class="block object-cover w-full h-full">
             <span :if="entry.upvotes >= 3" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-400 rounded">Featured</span>
+            <span :if="(entry.versionNum ?? 1) > 1" class="absolute top-1.5 right-1.5 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-100 bg-emerald-950/85 border border-emerald-400/45 rounded">v{{ entry.versionNum }}</span>
             <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-100 bg-stone-950/80 rounded">{{ entry.width }}×{{ entry.height }}</span>
           </div>
           <div class="flex gap-2 items-start justify-between">
