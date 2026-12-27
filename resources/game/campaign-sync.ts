@@ -44,7 +44,10 @@ export function mergeCampaignProgress(
 
 export async function fetchCloudCampaignProgress(): Promise<CloudCampaignProgress | null> {
   try {
-    const res = await fetch('/api/campaigns/progress', { credentials: 'same-origin' })
+    const res = await fetch('/api/campaigns/progress', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
     if (!res.ok) return null
     return await res.json() as CloudCampaignProgress
   }
@@ -64,6 +67,7 @@ export async function pushCloudCampaignProgress(
       method: 'PUT',
       credentials: 'same-origin',
       headers: {
+        Accept: 'application/json',
         'Content-Type': 'application/json',
         ...(token ? { 'X-CSRF-Token': token } : {}),
       },

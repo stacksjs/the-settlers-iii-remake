@@ -24,17 +24,17 @@ route.get('/hello', () => response.text('hello world'))
 // Hall of Fame / Highscores: public leaderboard read, replay download, authenticated score submission.
 route.get('/highscores', 'Actions/Highscores/ListHighscoresAction')
 route.get('/highscores/:id/replay', 'Actions/Highscores/ShowHighscoreReplayAction')
-route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction')
+route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction').middleware('auth')
 
 // Cloud-synced campaign progress for signed-in commanders.
-route.get('/campaigns/progress', 'Actions/Campaigns/ShowCampaignProgressAction')
-route.put('/campaigns/progress', 'Actions/Campaigns/SaveCampaignProgressAction')
+route.get('/campaigns/progress', 'Actions/Campaigns/ShowCampaignProgressAction').middleware('auth')
+route.put('/campaigns/progress', 'Actions/Campaigns/SaveCampaignProgressAction').middleware('auth')
 
 // Community Map & Scenario Workshop.
 route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction')
 route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction')
-route.post('/workshop/maps', 'Actions/Workshop/PublishWorkshopMapAction')
-route.post('/workshop/maps/:id/upvote', 'Actions/Workshop/UpvoteWorkshopMapAction')
+route.post('/workshop/maps', 'Actions/Workshop/PublishWorkshopMapAction').middleware('auth')
+route.post('/workshop/maps/:id/upvote', 'Actions/Workshop/UpvoteWorkshopMapAction').middleware('auth')
 route.post('/workshop/maps/:id/play', 'Actions/Workshop/PlayWorkshopMapAction')
 
 // Public commander directory & public profiles (works signed-out too).
