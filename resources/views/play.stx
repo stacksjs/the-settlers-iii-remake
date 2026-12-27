@@ -2284,28 +2284,31 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.highContrast" @click="game?.setAccessibility({ highContrast: !view().accessibility.highContrast })">{{ label('a11y.highContrast') }}</button>
             <button :if="!online" type="button" class="quiet-button" :aria-pressed="autoPauseOnBlur()" @click="autoPauseOnBlur.set(!autoPauseOnBlur())">Auto-pause on tab switch</button>
           </div>
-          <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Atmosphere and weather">
-            <span class="guide-note">Atmosphere</span>
-            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'daylight'" @click="game?.setAtmosphere('daylight')">Daylight</button>
-            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">Dusk</button>
-            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">Mist</button>
-            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">Rain</button>
-          </div>
-          <div :if="!online" role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Peacetime truce rule">
-            <span class="guide-note">Peacetime Truce</span>
-            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 0" @click="game?.setPeacetime(0)">Off</button>
-            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 15" @click="game?.setPeacetime(15)">15m</button>
-            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 30" @click="game?.setPeacetime(30)">30m</button>
-            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 45" @click="game?.setPeacetime(45)">45m</button>
-          </div>
-          <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Camera bookmarks">
-            <span class="guide-note">Camera (Ctrl+F1–F4 save)</span>
-            <button type="button" class="quiet-button" @click="game?.jumpBookmark(1)" @contextmenu.prevent="game?.saveBookmark(1)">F1</button>
-            <button type="button" class="quiet-button" @click="game?.jumpBookmark(2)" @contextmenu.prevent="game?.saveBookmark(2)">F2</button>
-            <button type="button" class="quiet-button" @click="game?.jumpBookmark(3)" @contextmenu.prevent="game?.saveBookmark(3)">F3</button>
-            <button type="button" class="quiet-button" @click="game?.jumpBookmark(4)" @contextmenu.prevent="game?.saveBookmark(4)">F4</button>
-            <button type="button" class="quiet-button" @click="game?.dropFlare()" title="Alt+Click on map or minimap to flare">Map Flare</button>
-          </div>
+          <details class="my-2 sound-mixer">
+            <summary>Atmosphere, Truce &amp; Camera Bookmarks</summary>
+            <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Atmosphere and weather">
+              <span class="guide-note">Atmosphere</span>
+              <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'daylight'" @click="game?.setAtmosphere('daylight')">Daylight</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">Dusk</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">Mist</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">Rain</button>
+            </div>
+            <div :if="!online" role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Peacetime truce rule">
+              <span class="guide-note">Peacetime Truce</span>
+              <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 0" @click="game?.setPeacetime(0)">Off</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 15" @click="game?.setPeacetime(15)">15m</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 30" @click="game?.setPeacetime(30)">30m</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 45" @click="game?.setPeacetime(45)">45m</button>
+            </div>
+            <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Camera bookmarks">
+              <span class="guide-note">Camera (Ctrl+F1–F4 save)</span>
+              <button type="button" class="quiet-button" @click="game?.jumpBookmark(1)" @contextmenu.prevent="game?.saveBookmark(1)">F1</button>
+              <button type="button" class="quiet-button" @click="game?.jumpBookmark(2)" @contextmenu.prevent="game?.saveBookmark(2)">F2</button>
+              <button type="button" class="quiet-button" @click="game?.jumpBookmark(3)" @contextmenu.prevent="game?.saveBookmark(3)">F3</button>
+              <button type="button" class="quiet-button" @click="game?.jumpBookmark(4)" @contextmenu.prevent="game?.saveBookmark(4)">F4</button>
+              <button type="button" class="quiet-button" @click="game?.dropFlare()" title="Alt+Click on map or minimap to flare">Map Flare</button>
+            </div>
+          </details>
           <details class="my-3 sound-mixer">
             <summary>{{ label('audio.mixer') }}</summary>
             <div class="flex flex-wrap gap-2 items-center preferences">
