@@ -104,13 +104,13 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
         <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
       </div>
     </header>
-    <div :if="current()?.seatStats?.length" class="grid gap-2 px-3 py-2 text-xs bg-stone-950/95 border-amber-500/25 border-b sm:grid-cols-2 lg:grid-cols-4" aria-label="Live spectator standings">
-      <div :for="st in (current()?.seatStats ?? [])" class="flex flex-col gap-1 px-2.5 py-1.5 rounded-lg bg-stone-900/90 border border-amber-500/30">
+    <div :if="current()?.seatStats?.length" class="flex-none grid gap-1.5 px-3 py-1.5 text-xs bg-stone-950/95 border-amber-500/25 border-b sm:grid-cols-2 lg:grid-cols-4" aria-label="Live spectator standings">
+      <div :for="st in (current()?.seatStats ?? [])" class="flex flex-col gap-1 px-2.5 py-1 rounded-lg bg-stone-900/90 border border-amber-500/30">
         <div class="flex items-center justify-between gap-2">
           <strong class="text-amber-200 truncate">{{ st.name }}</strong>
           <span class="font-mono text-[10px] text-amber-100/80">Pop {{ st.settlers }} · Army {{ st.soldiers }} · Land {{ st.territory }}</span>
         </div>
-        <div class="grid grid-cols-5 gap-1 items-center text-[10px] text-stone-300">
+        <div class="hidden sm:grid grid-cols-5 gap-1 items-center text-[10px] text-stone-300">
           <div title="Population"><div class="h-1.5 rounded bg-stone-800 overflow-hidden"><div class="h-full bg-emerald-400 transition-all duration-300" :style="'width:' + statPct(st.settlers, 'settlers') + '%'"></div></div><span>Pop</span></div>
           <div title="Army"><div class="h-1.5 rounded bg-stone-800 overflow-hidden"><div class="h-full bg-red-400 transition-all duration-300" :style="'width:' + statPct(st.soldiers, 'soldiers') + '%'"></div></div><span>Army</span></div>
           <div title="Buildings"><div class="h-1.5 rounded bg-stone-800 overflow-hidden"><div class="h-full bg-sky-400 transition-all duration-300" :style="'width:' + statPct(st.buildings, 'buildings') + '%'"></div></div><span>Bld</span></div>
@@ -150,8 +150,8 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 </body>
 </html>
 <style>
-.watch-shell { --gold:#f0c464; --line:rgba(222,168,72,.34); display:grid; grid-template-rows:auto minmax(180px,1fr) auto; height:100dvh; background:#0d0907; color:#f7ebd2; font:16px/1.4 system-ui,sans-serif; }
-.watch-shell header,.watch-shell footer { padding:12px clamp(12px,3vw,32px); background:linear-gradient(180deg,#23170e 0%,#140d08 100%); }
+.watch-shell { --gold:#f0c464; --line:rgba(222,168,72,.34); display:flex; flex-direction:column; height:100dvh; background:#0d0907; color:#f7ebd2; font:16px/1.4 system-ui,sans-serif; }
+.watch-shell header,.watch-shell footer { flex:none; padding:12px clamp(12px,3vw,32px); background:linear-gradient(180deg,#23170e 0%,#140d08 100%); }
 .watch-shell h1 { font-family:Georgia,serif; color:var(--gold); }
 .watch-bezel { display:block; padding:2px; border-radius:10px; background:linear-gradient(145deg,#fce28b 0%,#c8831c 48%,#6e3508 100%); box-shadow:0 3px 10px rgba(0,0,0,.6); }
 .watch-emblem { display:block; width:36px; height:36px; border-radius:8px; object-fit:cover; }
@@ -163,7 +163,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 .watch-shell bdi { overflow-wrap:anywhere; }
 .watch-shell button:hover,.watch-shell a:hover,.watch-shell [aria-pressed=true] { color:#1a1008; border-color:var(--gold); background:linear-gradient(180deg,#f8d470 0%,#df921e 100%); font-weight:600; }
 .watch-shell :focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
-.watch-shell .map-area { position:relative; min-height:0; background:#090705; }
+.watch-shell .map-area { position:relative; flex:1 1 auto; min-height:180px; background:#090705; }
 #watch-map { display:block; width:100%; height:100%; position:absolute; inset:0; touch-action:none; cursor:grab; }
 #watch-map:active { cursor:grabbing; }
 .map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:18px; border:1px solid var(--line); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
