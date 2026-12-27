@@ -5,6 +5,8 @@ definePageMeta({ middleware: ['auth'] })
 <script client>
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
 import { filterCodex, type CodexCategory } from '../game/codex'
+import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
+import type { JukeboxTrack } from '../game/audio-scheduler'
 import { t } from '../game/i18n'
 import { HISTORY_FILTERS, type HistoryFilter } from '../game/minimap'
 import { parseCoordinates, PLACE_LIMIT } from '../game/map-places'
@@ -218,6 +220,41 @@ function confirmDemolition(): void {
   demolition.set(null)
   target?.confirm()
   void nextTick(() => map.current?.focus())
+}
+const keybinds = state(readKeybinds())
+const rebinding = state<KeybindAction | null>(null)
+const fullscreen = state(false)
+const jukeboxTracks: readonly { id: JukeboxTrack, label: string }[] = [
+  { id: 'auto', label: 'Auto' },
+  { id: 'roman', label: 'Roman' },
+  { id: 'egyptian', label: 'Egyptian' },
+  { id: 'asian', label: 'Asian' },
+  { id: 'amazon', label: 'Amazon' },
+  { id: 'battle', label: 'Battle' },
+]
+function toggleFullscreen(): void {
+  const doc = document as Document & { webkitFullscreenElement?: Element }
+  if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+    void doc.exitFullscreen?.().catch(() => {})
+    fullscreen.set(false)
+    return
+  }
+  const el = document.documentElement
+  void el.requestFullscreen?.().then(() => fullscreen.set(true)).catch(() => {})
+}
+function downloadPostcard(): void {
+  const url = game?.exportPostcard()
+  if (!url) return
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `settlers-iii-postcard-${Date.now()}.png`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+}
+function resetAllKeybinds(): void {
+  rebinding.set(null)
+  keybinds.set(resetKeybinds())
 }
 const seedDraft = state('')
 const seedError = state('')
@@ -1892,6 +1929,14 @@ function revealBuilding(selected: number): void {
   })
 }
 useEventListener('keydown', (event: KeyboardEvent) => {
+  if (rebinding()) {
+    event.preventDefault()
+    if (event.key === 'Escape') { rebinding.set(null); return }
+    const next = saveKeybinds({ [rebinding()!]: event.key })
+    keybinds.set(next)
+    rebinding.set(null)
+    return
+  }
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k' && !event.repeat && view().ready) {
     event.preventDefault()
     if (paletteOpen()) closePalette()
@@ -1915,27 +1960,33 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     return
   }
   if (event.ctrlKey || event.altKey || event.metaKey) return
-  if (event.key.toLowerCase() === 'v' && !event.repeat && view().ready) {
+  const kb = keybinds()
+  const lower = event.key.toLowerCase()
+  if (event.shiftKey && !event.repeat && view().ready) {
+    if (lower === kb.postcard) { event.preventDefault(); downloadPostcard(); return }
+    if (lower === kb.fullscreen) { event.preventDefault(); toggleFullscreen(); return }
+  }
+  if (lower === kb.overlay && !event.repeat && view().ready) {
     event.preventDefault()
     game?.toggleStatusOverlay()
     return
   }
-  if (event.key.toLowerCase() === 'r' && !event.repeat && view().ready) {
+  if (lower === kb.rally && !event.repeat && view().ready) {
     event.preventDefault()
     game?.setRallyPoint()
     return
   }
-  if (event.key.toLowerCase() === 'b' && !event.repeat && view().ready) {
+  if (lower === kb.codex && !event.repeat && view().ready) {
     event.preventDefault()
     openCodex()
     return
   }
-  if (event.key.toLowerCase() === 'e' && !event.repeat && view().ready) {
+  if (lower === kb.alert && !event.repeat && view().ready) {
     event.preventDefault()
     game?.jumpAlert()
     return
   }
-  if (event.key.toLowerCase() === 't' && !event.repeat && view().selected?.type) {
+  if (lower === kb.cycleType && !event.repeat && view().selected?.type) {
     event.preventDefault()
     game?.cycleOfType(view().selected?.type)
     return
@@ -2312,6 +2363,17 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <button type="button" class="quiet-button" @click="game?.jumpBookmark(4)" @contextmenu.prevent="game?.saveBookmark(4)">F4</button>
               <button type="button" class="quiet-button" @click="game?.dropFlare()" title="Alt+Click on map or minimap to flare">Map Flare</button>
             </div>
+            <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Display, controls and postcard">
+              <span class="guide-note">Display &amp; Controls</span>
+              <button type="button" class="quiet-button" :aria-pressed="fullscreen()" @click="toggleFullscreen()">{{ fullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().edgeScroll" @click="game?.setEdgeScroll(!view().edgeScroll)">Edge-Scroll</button>
+              <button type="button" class="quiet-button" :aria-pressed="view().colorblind" @click="game?.setColorblind(!view().colorblind)">Colorblind Palette</button>
+              <button type="button" class="quiet-button" :disabled="!view().ready" @click="downloadPostcard()" title="Save a framed settlement postcard PNG (Shift+P)">Postcard PNG</button>
+            </div>
+            <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Music jukebox">
+              <span class="guide-note">Music Jukebox</span>
+              <button :for="tr in jukeboxTracks" type="button" class="quiet-button" :aria-pressed="view().jukeboxTrack === tr.id" @click="game?.setMusicTrack(tr.id)">{{ tr.label }}</button>
+            </div>
           </details>
           <details class="my-3 sound-mixer">
             <summary>{{ label('audio.mixer') }}</summary>
@@ -2329,7 +2391,13 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <p class="guide-note">{{ label('audio.hint') }}</p>
           </details>
           <details class="my-3 hotkeys-reference">
-            <summary>Keyboard shortcuts</summary>
+            <summary>Keyboard shortcuts &amp; Keybind Remapper</summary>
+            <div class="flex flex-wrap gap-1.5 items-center my-2">
+              <button :for="act in KEYBIND_ACTIONS" type="button" class="quiet-button" :aria-pressed="rebinding() === act" @click="rebinding.set(rebinding() === act ? null : act)">
+                {{ KEYBIND_LABELS[act] }}: <kbd>{{ rebinding() === act ? 'Press key…' : keybinds()[act].toUpperCase() }}</kbd>
+              </button>
+              <button type="button" class="text-button" @click="resetAllKeybinds()">Reset defaults</button>
+            </div>
             <dl class="hotkey-grid">
               <dt><kbd>Space</kbd> / <kbd>P</kbd></dt><dd>Pause or resume simulation</dd>
               <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Step game speed down / up (Pause, 1x, 2x, 4x)</dd>

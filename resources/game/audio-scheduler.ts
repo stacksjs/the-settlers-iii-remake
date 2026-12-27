@@ -7,6 +7,7 @@ import type { GameEvent, Settler } from './engine/state'
 export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
 export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor'
+export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
 
 export interface SpatialContext {
@@ -232,6 +233,7 @@ export class AudioScheduler {
   private invaded?: boolean
   private battleTick = -1
   private currentRace: Race = 'roman'
+  private jukeboxTrack: JukeboxTrack = 'auto'
   private battleMusicUntil = -1
   private inBattleMusic = false
   private weatherHandle: AudioPlaybackHandle | null = null
@@ -351,7 +353,25 @@ export class AudioScheduler {
   startMusic(civilization: Race, tick = 0): AudioPlaybackHandle | null {
     this.currentRace = civilization
     this.inBattleMusic = false
+    if (this.jukeboxTrack !== 'auto') return this.setMusicTrack(this.jukeboxTrack, tick)
     return this.trigger({ id: `music.${civilization}`, channel: 'music', asset: FACTION_THEMES[civilization] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
+  }
+
+  getMusicTrack(): JukeboxTrack { return this.jukeboxTrack }
+
+  /** Switches the Music Jukebox to a specific civilization/battle soundtrack or returns to automatic dynamic scoring. */
+  setMusicTrack(track: JukeboxTrack, tick = 0): AudioPlaybackHandle | null {
+    this.jukeboxTrack = track
+    if (track === 'auto') {
+      this.inBattleMusic = false
+      return this.trigger({ id: `music.${this.currentRace}`, channel: 'music', asset: FACTION_THEMES[this.currentRace] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
+    }
+    if (track === 'battle') {
+      this.inBattleMusic = true
+      return this.trigger({ id: `music.battle.${this.currentRace}`, channel: 'music', asset: `audio/music/battle-${this.currentRace}`, priority: 12, loop: true, tick })
+    }
+    this.inBattleMusic = false
+    return this.trigger({ id: `music.${track}`, channel: 'music', asset: FACTION_THEMES[track], priority: 10, loop: true, tick })
   }
 
   startAmbience(biome: AmbienceBiome, tick = 0): AudioPlaybackHandle | null {
@@ -452,16 +472,18 @@ export class AudioScheduler {
     if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
     this.invaded = invaders > 0
     // Dynamic combat music transition: engage martial percussion during active clashes/raids and hold briefly.
-    if (clash || invaders > 0) {
-      this.battleMusicUntil = tick + 140
-      if (!this.inBattleMusic && this.activeByChannel.music.length > 0) {
-        this.inBattleMusic = true
-        this.trigger({ id: `music.battle.${this.currentRace}`, channel: 'music', asset: `audio/music/battle-${this.currentRace}`, priority: 12, loop: true, tick })
+    if (this.jukeboxTrack === 'auto') {
+      if (clash || invaders > 0) {
+        this.battleMusicUntil = tick + 140
+        if (!this.inBattleMusic && this.activeByChannel.music.length > 0) {
+          this.inBattleMusic = true
+          this.trigger({ id: `music.battle.${this.currentRace}`, channel: 'music', asset: `audio/music/battle-${this.currentRace}`, priority: 12, loop: true, tick })
+        }
       }
-    }
-    else if (this.inBattleMusic && tick > this.battleMusicUntil && this.activeByChannel.music.length > 0) {
-      this.inBattleMusic = false
-      this.trigger({ id: `music.${this.currentRace}`, channel: 'music', asset: FACTION_THEMES[this.currentRace] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
+      else if (this.inBattleMusic && tick > this.battleMusicUntil && this.activeByChannel.music.length > 0) {
+        this.inBattleMusic = false
+        this.trigger({ id: `music.${this.currentRace}`, channel: 'music', asset: FACTION_THEMES[this.currentRace] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
+      }
     }
   }
 

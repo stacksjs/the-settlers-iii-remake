@@ -37,6 +37,20 @@ const colors: readonly RGB[] = [
   [255, 87, 143],
 ]
 export const PLAYER_PALETTE: readonly RGB[] = Object.freeze(colors.map(color => Object.freeze(color)))
+/** Okabe-Ito colorblind-safe faction palette (deuteranopia, protanopia, tritanopia distinct). */
+export const COLORBLIND_PLAYER_PALETTE: readonly RGB[] = Object.freeze([
+  Object.freeze([0, 114, 178] as const), // Strong Blue
+  Object.freeze([230, 159, 0] as const), // Vivid Orange
+  Object.freeze([0, 158, 115] as const), // Bluish Green
+  Object.freeze([204, 121, 167] as const), // Reddish Purple
+  Object.freeze([86, 180, 233] as const), // Sky Blue
+  Object.freeze([213, 94, 0] as const), // Vermilion
+  Object.freeze([240, 228, 66] as const), // Bright Yellow
+  Object.freeze([235, 235, 235] as const), // White
+])
+let colorblindEnabled = false
+export function setColorblindMode(enabled: boolean): void { colorblindEnabled = enabled }
+export function isColorblindMode(): boolean { return colorblindEnabled }
 export const NEUTRAL_RGB: RGB = Object.freeze([0, 0, 0])
 export const DEFAULT_PLAYER_SLOTS: readonly number[] = Object.freeze(Array.from({ length: 20 }, (_, index) => index))
 export const playerColorReferences = [
@@ -48,6 +62,7 @@ export type PlayerSlotCatalog = readonly PlayerSlotEntry[]
 
 export function paletteRGB(slot: number): RGB {
   if (!Number.isInteger(slot) || slot < 0 || slot >= PLAYER_PALETTE.length) throw new RangeError('Invalid player palette slot')
+  if (colorblindEnabled) return COLORBLIND_PLAYER_PALETTE[slot % COLORBLIND_PLAYER_PALETTE.length]!
   return PLAYER_PALETTE[slot]!
 }
 export function playerRGB(slots: readonly number[], player: number): RGB {

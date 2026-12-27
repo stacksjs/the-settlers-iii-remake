@@ -280,6 +280,32 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.quadraticCurveTo(px + 1.5 * z, py - 2 * z, px + 4.5 * z, py + flap)
       ctx!.stroke()
     }
+    // Subtle ambient meadow butterflies & desert dust motes over currently visible terrain.
+    for (let i = 0; i < 6; i++) {
+      const fx = ((t * (0.45 + (i % 3) * 0.16) + i * 19.7 + Math.sin(t * 1.4 + i) * 1.6) % map.width + map.width) % map.width
+      const fy = ((t * (0.32 + (i % 2) * 0.21) + i * 17.3 + Math.cos(t * 1.1 + i) * 1.4) % map.height + map.height) % map.height
+      const tx = Math.floor(fx), ty = Math.floor(fy)
+      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue
+      const tile = ty * map.width + tx
+      if (viewer.visible[tile] !== 1) continue
+      const terrain = session.context.terrain[map.terrain[tile]!]
+      if (!terrain || terrain.water) continue
+      const px = camera.x + (fx * 16 - fy * 8) * z
+      const py = camera.y + (fy * 9 - (map.elevation[tile] ?? 0) * 2 - 4) * z
+      if (px < -12 || py < -12 || px > width + 12 || py > height + 12) continue
+      if (terrain.id === 'desert' || terrain.id === 'sand') {
+        ctx!.fillStyle = 'rgba(232, 206, 152, 0.32)'
+        ctx!.beginPath()
+        ctx!.arc(px, py + Math.sin(t * 2 + i) * 2 * z, 1.8 * z, 0, Math.PI * 2)
+        ctx!.fill()
+      }
+      else {
+        const wing = Math.abs(Math.sin(t * 11 + i * 1.7)) * 2.1 * z
+        ctx!.fillStyle = i % 2 === 0 ? 'rgba(255, 224, 122, 0.72)' : 'rgba(182, 232, 255, 0.68)'
+        ctx!.fillRect(px - wing, py - 1 * z, wing, 1.4 * z)
+        ctx!.fillRect(px + 0.4 * z, py - 1 * z, wing, 1.4 * z)
+      }
+    }
     ctx!.restore()
   }
   function drawAtmosphere(mode: AtmosphereMode): void {
@@ -1078,14 +1104,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (frameStatusOverlay && item.owner === player && item.productivity) {
           const ringColor = item.productivity === 'active' ? '#5fd47c' : item.productivity === 'waiting' ? '#f5c451' : '#f06a5a'
+          const mx = px + 13 * z, my = py - 38 * z
           ctx!.save()
           ctx!.strokeStyle = ringColor
           ctx!.lineWidth = Math.max(1.4, 2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, 19 * z, 9.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.fillStyle = '#18110be6'
-          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 4.5 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.arc(mx, my, 5 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = ringColor
-          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath()
+          if (item.productivity === 'active') {
+            ctx!.arc(mx, my, 2.8 * z, 0, Math.PI * 2)
+          }
+          else if (item.productivity === 'waiting') {
+            // Colorblind-safe diamond marker for waiting workshops
+            ctx!.moveTo(mx, my - 3.2 * z); ctx!.lineTo(mx + 3.2 * z, my); ctx!.lineTo(mx, my + 3.2 * z); ctx!.lineTo(mx - 3.2 * z, my); ctx!.closePath()
+          }
+          else {
+            // Colorblind-safe warning triangle marker for stalled workshops
+            ctx!.moveTo(mx, my - 3.3 * z); ctx!.lineTo(mx + 3.3 * z, my + 2.6 * z); ctx!.lineTo(mx - 3.3 * z, my + 2.6 * z); ctx!.closePath()
+          }
+          ctx!.fill()
           ctx!.restore()
         }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
@@ -1195,14 +1234,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (frameStatusOverlay && item.owner === player && item.productivity) {
           const ringColor = item.productivity === 'active' ? '#5fd47c' : item.productivity === 'waiting' ? '#f5c451' : '#f06a5a'
+          const mx = px + 13 * z, my = py - 38 * z
           ctx!.save()
           ctx!.strokeStyle = ringColor
           ctx!.lineWidth = Math.max(1.4, 2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, 19 * z, 9.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.fillStyle = '#18110be6'
-          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 4.5 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.arc(mx, my, 5 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = ringColor
-          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath()
+          if (item.productivity === 'active') {
+            ctx!.arc(mx, my, 2.8 * z, 0, Math.PI * 2)
+          }
+          else if (item.productivity === 'waiting') {
+            // Colorblind-safe diamond marker for waiting workshops
+            ctx!.moveTo(mx, my - 3.2 * z); ctx!.lineTo(mx + 3.2 * z, my); ctx!.lineTo(mx, my + 3.2 * z); ctx!.lineTo(mx - 3.2 * z, my); ctx!.closePath()
+          }
+          else {
+            // Colorblind-safe warning triangle marker for stalled workshops
+            ctx!.moveTo(mx, my - 3.3 * z); ctx!.lineTo(mx + 3.3 * z, my + 2.6 * z); ctx!.lineTo(mx - 3.3 * z, my + 2.6 * z); ctx!.closePath()
+          }
+          ctx!.fill()
           ctx!.restore()
         }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
@@ -1578,7 +1630,41 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     terrainFrameMemory: () => ({ bytes: terrainFrame.width * terrainFrame.height * 4, limit: 8 * 1024 * 1024 }),
     terrainMaterialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
     dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
-    invalidate() { clearChunks() },
+    invalidate() { ownerColors = []; clearTinted(); clearChunks() },
+    exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
+      if (canvas.width <= 0 || canvas.height <= 0) return null
+      try {
+        const footerH = Math.max(44, Math.round(canvas.height * 0.08))
+        const out = canvas.ownerDocument.createElement('canvas')
+        out.width = canvas.width
+        out.height = canvas.height + footerH
+        const c = out.getContext('2d')
+        if (!c) return null
+        c.drawImage(canvas, 0, 0)
+        c.fillStyle = '#140f0a'
+        c.fillRect(0, canvas.height, out.width, footerH)
+        c.strokeStyle = 'rgba(242, 200, 100, 0.55)'
+        c.lineWidth = Math.max(2, Math.round(footerH * 0.04))
+        c.strokeRect(2, 2, out.width - 4, out.height - 4)
+        c.beginPath()
+        c.moveTo(0, canvas.height + 1)
+        c.lineTo(out.width, canvas.height + 1)
+        c.stroke()
+        const fontSize = Math.max(13, Math.round(footerH * 0.36))
+        c.fillStyle = '#f5d27a'
+        c.font = `700 ${fontSize}px ui-serif, Georgia, serif`
+        c.textAlign = 'left'
+        c.textBaseline = 'middle'
+        c.fillText(`The Settlers III · ${meta.title}`, Math.round(footerH * 0.4), canvas.height + footerH / 2)
+        c.fillStyle = '#e7dfd2'
+        c.font = `500 ${Math.max(11, Math.round(footerH * 0.28))}px ui-sans-serif, system-ui`
+        c.textAlign = 'right'
+        const scorePart = meta.score !== undefined ? ` · Score ${meta.score}` : ''
+        c.fillText(`${meta.civilization} · Pop ${meta.population}${scorePart} · ${meta.time}`, out.width - Math.round(footerH * 0.4), canvas.height + footerH / 2)
+        return out.toDataURL('image/png')
+      }
+      catch { return null }
+    },
     tileScreen(session: Session, player: number, tile: Point): Point {
       const map = session.state.map
       const viewer = session.state.players[player - 1]!
