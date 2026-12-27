@@ -39,7 +39,7 @@ const outcome = `JSON.parse(${savedText}).state.mission.outcome[1]`
 const progress = async () => CampaignProgress.restore(await cdp.evaluate(`JSON.parse(localStorage.getItem('settlers-gold-campaign-progress'))`))
 let failure: string | undefined
 try {
-  await cdp.send('Network.setCookie', { ...await signInCookie(base), url: base, httpOnly: true })
+  await cdp.send('Network.setCookie', { ...await signInCookie(base, 'fourth'), url: base, httpOnly: true })
   await cdp.send('Emulation.setDeviceMetricsOverride', { ...viewport, mobile: true })
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 3 })
   if (!await navigate(cdp, new URL('login', base).href)) throw new Error('Login did not open')
