@@ -279,3 +279,62 @@ export function sparklinePoints(values: readonly number[], width = 180, height =
     return `${x.toFixed(1)},${y.toFixed(1)}`
   }).join(' ')
 }
+
+export interface WorkforceLedger {
+  carriersIdle: number
+  carriersBusy: number
+  diggers: number
+  builders: number
+  specialists: number
+  priests: number
+  ranks: [number, number, number]
+}
+
+/** Detailed Settlers III workforce & army rank breakdown from live world state. */
+export function computeWorkforceLedger(session: Session, player: number): WorkforceLedger {
+  const priestProf = session.rules.religion?.priest
+  let carriersIdle = 0, carriersBusy = 0, diggers = 0, builders = 0, specialists = 0, priests = 0
+  const ranks: [number, number, number] = [0, 0, 0]
+  for (const s of session.state.settlers.values()) {
+    if (s.owner !== player) continue
+    if (s.soldier) {
+      const idx = Math.max(0, Math.min(2, (s.soldier.rank ?? 1) - 1)) as 0 | 1 | 2
+      ranks[idx]++
+    }
+    else if (priestProf && s.profession === priestProf) priests++
+    else if (s.profession === 'carrier') {
+      if (s.action === 'idle' && !s.cargo) carriersIdle++
+      else carriersBusy++
+    }
+    else if (s.profession === 'digger') diggers++
+    else if (s.profession === 'builder') builders++
+    else if (s.profession === 'pioneer' || s.profession === 'geologist' || s.profession === 'thief') specialists++
+  }
+  return { carriersIdle, carriersBusy, diggers, builders, specialists, priests, ranks }
+}
+
+export interface EconomyRateRow {
+  good: string
+  netPerMin: number
+  producedPerMin: number
+  consumedPerMin: number
+}
+
+const KEY_RATE_GOODS = ['plank', 'stone', 'log', 'coal', 'iron', 'gold', 'bread', 'fish', 'meat', 'sword', 'bow', 'spear'] as const
+
+/** Computes average per-minute net production rates for core economy goods. */
+export function computeEconomyRates(session: Session, player: number): EconomyRateRow[] {
+  const minutes = Math.max(1, session.state.tick / (Math.max(1, session.rules.tickRate) * 60))
+  const stats = statistics(session, player)
+  const rows: EconomyRateRow[] = []
+  for (const good of KEY_RATE_GOODS) {
+    const prod = stats.produced[good] ?? 0
+    const cons = stats.consumed[good] ?? 0
+    if (!prod && !cons) continue
+    const producedPerMin = Math.round((prod / minutes) * 10) / 10
+    const consumedPerMin = Math.round((cons / minutes) * 10) / 10
+    const netPerMin = Math.round(((prod - cons) / minutes) * 10) / 10
+    rows.push({ good, netPerMin, producedPerMin, consumedPerMin })
+  }
+  return rows.sort((a, b) => Math.abs(b.netPerMin) - Math.abs(a.netPerMin)).slice(0, 8)
+}

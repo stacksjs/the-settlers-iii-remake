@@ -35,7 +35,7 @@ import { goodIcon, goodName } from '../game/good-icons'
 import { castlePosition } from '../game/match-setup'
 import { CHAT_LENGTH, chatAudiences, chatText, newerChat, type Audience, type ChatHistory } from '../game/match-chat'
 import { extractMapPin, parseSmartChatInput, splitMessagePins } from '../game/chat-commands'
-import { keepMatchSave, matchLink, postChat, readChat, showMatch, type RoomInfo } from '../game/multiplayer'
+import { keepMatchSave, matchLink, postChat, readChat, rematchMatch, showMatch, type RoomInfo } from '../game/multiplayer'
 import {
   fetchDirectMessages,
   fetchFriendsOverview,
@@ -50,6 +50,7 @@ import { fetchCloudCampaignProgress, mergeCampaignProgress, pushCloudCampaignPro
 import { sparklinePoints, type ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones, type DoctrineId, type SettlementMilestone } from '../game/doctrines'
+import { campaignMedalFor, dailyChallengeFor } from '../game/daily-challenge'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -60,7 +61,7 @@ const settlementDetails = useRef<HTMLElement>('settlementDetails')
 const clinicPanel = useRef<HTMLElement>('clinicPanel')
 const armyPanel = useRef<HTMLElement>('armyPanel')
 const inspectedBuilding = useRef<HTMLElement>('inspectedBuilding')
-const TERRITORY = ['players', 'simple', 'topographic'] as const
+const TERRITORY = ['players', 'simple', 'topographic', 'resources'] as const
 const SETTLERS = ['all', 'military', 'none'] as const
 function nextTerritory(): void { const at = TERRITORY.indexOf(view().minimap.territory); game?.overview({ territory: TERRITORY[(at + 1) % TERRITORY.length] }) }
 function nextSettlers(): void { const at = SETTLERS.indexOf(view().minimap.settlers); game?.overview({ settlers: SETTLERS[(at + 1) % SETTLERS.length] }) }
@@ -238,16 +239,40 @@ function configureComputer(index: number, choice: Partial<ComputerChoice>): void
   computerChoices.update(choices => choices.map((current, i) => i === index ? { ...current, ...choice } : current))
 }
 const outcomeDismissed = state(false)
-const savedCampaign = useLocalStorage<(CampaignProgressSnapshot & { lastGroup?: string }) | null>('settlers-gold-campaign-progress', null)
+const todayChallenge = dailyChallengeFor()
+const rematching = state(false)
+function haptic(ms = 12): void {
+  try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(ms) }
+  catch { /* unsupported */ }
+}
+function launchDailyChallenge(): void {
+  try {
+    localGame().startDailyChallenge(todayChallenge)
+    finishLaunch()
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not launch today\'s Daily Challenge.') }
+}
+async function requestRematch(): Promise<void> {
+  if (!room || rematching()) return
+  rematching.set(true)
+  try {
+    const next = await rematchMatch(room)
+    navigate(`/multiplayer?join=${encodeURIComponent(next.code)}`, { reload: true })
+  }
+  catch (err) { scoreError.set(err instanceof Error ? err.message : 'Could not create rematch.') }
+  finally { rematching.set(false) }
+}
+const savedCampaign = useLocalStorage<(CampaignProgressSnapshot & { lastGroup?: string, bestTimes?: Record<string, number> }) | null>('settlers-gold-campaign-progress', null)
 const cloudCampaignSynced = state(false)
-function persistCampaignState(progress: CampaignProgress, lastGroup?: string): void {
+function persistCampaignState(progress: CampaignProgress, lastGroup?: string, bestTimes?: Record<string, number>): void {
   const snap = progress.snapshot()
-  savedCampaign.set({ ...snap, lastGroup })
-  void pushCloudCampaignProgress(snap.completed, lastGroup).then(cloud => {
+  const times = bestTimes ?? savedCampaign()?.bestTimes ?? {}
+  savedCampaign.set({ ...snap, lastGroup, bestTimes: times })
+  void pushCloudCampaignProgress(snap.completed, lastGroup, times).then(cloud => {
     if (!cloud) return
     cloudCampaignSynced.set(true)
-    const merged = mergeCampaignProgress({ ...snap, lastGroup }, cloud)
-    if (merged.completed.length > snap.completed.length) {
+    const merged = mergeCampaignProgress({ ...snap, lastGroup, bestTimes: times }, cloud)
+    if (merged.completed.length > snap.completed.length || Object.keys(merged.bestTimes).length > Object.keys(times).length) {
       savedCampaign.set(merged)
     }
   })
@@ -258,15 +283,20 @@ async function syncCampaignFromCloud(): Promise<void> {
   cloudCampaignSynced.set(true)
   const local = savedCampaign()
   const merged = mergeCampaignProgress(local, cloud)
-  if (merged.completed.length !== (local?.completed.length ?? 0) || merged.lastGroup !== local?.lastGroup) {
+  if (merged.completed.length !== (local?.completed.length ?? 0) || merged.lastGroup !== local?.lastGroup || Object.keys(merged.bestTimes).length !== Object.keys(local?.bestTimes ?? {}).length) {
     savedCampaign.set(merged)
     const restored = CampaignProgress.restore(merged)
     campaignSlot.set(campaignSelection(restored, merged.lastGroup).slot)
   }
-  if (merged.completed.length > cloud.completed.length) {
-    void pushCloudCampaignProgress(merged.completed, merged.lastGroup)
+  if (merged.completed.length > cloud.completed.length || Object.keys(merged.bestTimes).length > Object.keys(cloud.bestTimes ?? {}).length) {
+    void pushCloudCampaignProgress(merged.completed, merged.lastGroup, merged.bestTimes)
   }
 }
+const activeSlotMedal = derived(() => {
+  const slot = campaignSlot()
+  const done = campaignProgress().completed.has(slot)
+  return campaignMedalFor(slot, done, savedCampaign()?.bestTimes?.[slot])
+})
 const campaignProgress = derived(() => {
   const raw = savedCampaign()
   if (!raw) return new CampaignProgress()
@@ -1791,12 +1821,22 @@ function update(value: Parameters<typeof view.set>[0]): void {
       const spec = CAMPAIGN_BY_SLOT.get(active)!
       const progress = CampaignProgress.restore(campaignProgress().snapshot())
       progress.recordOutcome(active, value.outcome)
-      persistCampaignState(progress, spec.campaign)
+      const bestTimes = { ...(savedCampaign()?.bestTimes ?? {}) }
+      if (value.outcome === 'won' && value.score?.durationSeconds && value.score.durationSeconds > 0) {
+        const secs = value.score.durationSeconds
+        if (!bestTimes[active] || secs < bestTimes[active]!) bestTimes[active] = secs
+      }
+      persistCampaignState(progress, spec.campaign, bestTimes)
       if (!confirmRestart()) campaignSlot.set(campaignSelection(progress, spec.campaign).slot)
     }
   }
   const selected = value.selected?.id
   if (selected !== undefined && selected !== previous) revealBuilding(selected)
+  if (value.ready && !online && requestedMode === 'daily') {
+    requestedMode = ''
+    launchDailyChallenge()
+    return
+  }
   if (value.ready && !watchedQueryReplay && Number.isInteger(requestedWatchReplay) && requestedWatchReplay > 0) {
     watchedQueryReplay = true
     void watchHallOfFameReplay(requestedWatchReplay)
@@ -1814,6 +1854,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       soldiers: value.score?.soldiers ?? 0,
     }, seenMilestones)
     if (newlyUnlocked.length) {
+      haptic(18)
       milestoneBanner.set(newlyUnlocked[0]!)
       clearTimeout(milestoneTimer)
       milestoneTimer = setTimeout(() => milestoneBanner.set(null), 5500)
@@ -2068,6 +2109,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
           <div class="flex flex-wrap gap-2 justify-center mt-2">
             <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+            <button type="button" class="primary-button" :disabled="rematching()" @click="requestRematch()">{{ rematching() ? 'Opening rematch...' : 'Instant Rematch' }}</button>
             <a href="/highscores" class="quiet-button">Hall of Fame</a>
             <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
           </div>
@@ -2132,6 +2174,13 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button :if="toast.pin" type="button" class="chat-pin-chip" @click="jumpToChatPin(toast.pin!.x, toast.pin!.y)">📍 {{ toast.pin!.x }},{{ toast.pin!.y }}</button>
           </div>
         </div>
+        <div :if="view().hoverTip && !aim()" class="hover-micro-tip" aria-hidden="true">{{ view().hoverTip }}</div>
+        <div :if="touchHud() && view().ready && !aim()" class="touch-thumb-bar" role="toolbar" aria-label="Quick touch actions">
+          <button type="button" class="map-button" @click="haptic(10); switchMenu('buildings')">Build</button>
+          <button type="button" class="map-button" @click="haptic(10); openOrders()">Orders</button>
+          <button type="button" class="map-button" @click="haptic(10); game?.jumpAlert()">Alert</button>
+          <button type="button" class="map-button" @click="haptic(10); openPalette()">⌘K</button>
+        </div>
         <div :if="aim()" class="aim-panel" role="group" :aria-label="label('aim.open')">
           <div class="flex gap-2 items-center justify-between">
             <button type="button" class="aim-location" aria-haspopup="dialog" :title="label('places.open')" :aria-label="label('places.open') + ' ' + aim()?.x + ', ' + aim()?.y" @click="openPlaces()">
@@ -2190,6 +2239,13 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.textScale > 1" @click="game?.setAccessibility({ textScale: view().accessibility.textScale > 1 ? 1 : 1.25 })">{{ label('a11y.large') }}</button>
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.highContrast" @click="game?.setAccessibility({ highContrast: !view().accessibility.highContrast })">{{ label('a11y.highContrast') }}</button>
             <button :if="!online" type="button" class="quiet-button" :aria-pressed="autoPauseOnBlur()" @click="autoPauseOnBlur.set(!autoPauseOnBlur())">Auto-pause on tab switch</button>
+          </div>
+          <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Atmosphere and weather">
+            <span class="guide-note">Atmosphere</span>
+            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'daylight'" @click="game?.setAtmosphere('daylight')">Daylight</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">Dusk</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">Mist</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">Rain</button>
           </div>
           <details class="my-3 sound-mixer">
             <summary>{{ label('audio.mixer') }}</summary>
@@ -2309,6 +2365,11 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <button type="button" class="primary-button setup-choice" @click="restart('asians')"><img src="/images/factions/asians.webp" alt="" width="34" height="34" class="setup-crest"><span>Play Asians</span></button>
             </div>
             <section class="mt-3 pt-3 border-t border-white/20">
+              <h3>{{ todayChallenge.title }}</h3>
+              <p>Shared worldwide seed #{{ todayChallenge.seed }} · {{ todayChallenge.civilization }} vs {{ todayChallenge.rivalCiv }} ({{ todayChallenge.rivalPersonality }}) on {{ todayChallenge.template }}.</p>
+              <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchDailyChallenge()">Play Daily Challenge</button><a href="/highscores" class="quiet-button">Daily Leaderboard</a></div>
+            </section>
+            <section class="mt-3 pt-3 border-t border-white/20">
               <h3>High Meadow · Roman patrol</h3>
               <p>Take command mid-battle on a fixed map. Send wounded pikeman #58 to the healer before you resume, then capture the Egyptian forts.</p>
               <p class="guide-note">Group 1 is the patrol. Group 2 covers the retreat. Group 3 calls both.</p>
@@ -2385,7 +2446,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2.5">
             <div class="flex gap-2 items-center justify-between text-xs">
               <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
-              <span>{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
+              <span>{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="ml-1.5 uppercase font-bold text-amber-300">· {{ activeSlotMedal() }} medal</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
             </div>
             <div class="story-arc-strip" role="group" aria-label="Story campaigns">
               <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
@@ -3176,7 +3237,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button :if="view().training?.survey" type="button" class="mt-2 w-full quiet-button" data-training-survey @click="trainingTool('geologist')">{{ label('labor.geologist') }} ({{ view().training?.survey?.count }}/5)</button>
           </section>
           <div class="flex gap-1 mt-2 overview-modes">
-            <button type="button" class="text-button" @click="nextTerritory()" :title="label('overview.' + view().minimap.territory)">{{ label('overview.' + view().minimap.territory) }}</button>
+            <button type="button" class="text-button" @click="nextTerritory()" :title="view().minimap.territory === 'resources' ? 'Surveyed Ores' : label('overview.' + view().minimap.territory)">{{ view().minimap.territory === 'resources' ? 'Ores' : label('overview.' + view().minimap.territory) }}</button>
             <button type="button" class="text-button" @click="nextSettlers()" :title="label('overview.' + view().minimap.settlers)">{{ label('overview.' + view().minimap.settlers) }}</button>
             <button type="button" class="text-button" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
           </div>
@@ -3361,6 +3422,17 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
               <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
             </div>
+            <div :if="view().workforceLedger" class="workforce-ledger-card" aria-label="Workforce and soldier rank breakdown">
+              <div class="flex justify-between text-[11px]"><span>Carriers</span><strong>{{ view().workforceLedger?.carriersIdle }} idle · {{ view().workforceLedger?.carriersBusy }} hauling</strong></div>
+              <div class="flex justify-between text-[11px]"><span>Crews</span><strong>{{ view().workforceLedger?.diggers }} dig · {{ view().workforceLedger?.builders }} build · {{ view().workforceLedger?.specialists }} spec</strong></div>
+              <div class="flex justify-between text-[11px]"><span>Army ranks</span><strong>R1 {{ view().workforceLedger?.ranks[0] }} · R2 {{ view().workforceLedger?.ranks[1] }} · R3 {{ view().workforceLedger?.ranks[2] }}</strong></div>
+            </div>
+            <div :if="view().economyRates.length" class="rates-card" aria-label="Net production rates per minute">
+              <strong class="block text-[10.5px] mb-1">Net rates (/min)</strong>
+              <div class="flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
+                <span :for="r in view().economyRates" class="rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'">{{ r.good }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
+              </div>
+            </div>
             <div :if="view().timeline.length" class="economy-graph-card">
               <div class="flex items-center justify-between gap-1 mb-1">
                 <strong class="text-xs">Live trend</strong>
@@ -3525,6 +3597,8 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Attack-move (A)" @click="choose('orders:attack-move')">Attack-Move</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('line')">Battle Line</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('defend')">Defend Fort</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('fill')">Fill Forts</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('strip')">Spare Guards</button>
           </div>
           <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
           <div class="flex gap-2 mt-3 specialists">
@@ -3644,6 +3718,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <div class="flex items-center justify-between gap-2">
             <button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }} ↻</button>
             <span class="building-status">{{ view().selected?.status }}</span>
+          </div>
+          <div :if="view().selected?.phase === 'active'" class="flex flex-wrap gap-1.5 my-1">
+            <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', true)">Pause all</button>
+            <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', false)">Resume all</button>
           </div>
           <p>{{ view().selected?.description }}</p>
           <progress :if="view().selected?.progress != null" :value="view().selected?.progress" max="1" :aria-label="label('play.progress')"></progress>
@@ -4434,4 +4512,11 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .leg-score { background:#f5c451; }
 .leg-pop { background:#7dd3fc; }
 .leg-army { background:#f87171; }
+.hover-micro-tip { position:absolute; left:14px; bottom:46px; z-index:11; pointer-events:none; padding:4px 9px; border-radius:8px; background:rgba(16,11,7,.86); border:1px solid rgba(236,178,72,.42); color:#f7ebd2; font-size:11px; font-weight:600; box-shadow:0 6px 16px rgba(0,0,0,.6); }
+.touch-thumb-bar { position:absolute; left:50%; transform:translateX(-50%); bottom:48px; z-index:13; display:flex; gap:6px; padding:5px 8px; border-radius:12px; background:rgba(16,11,7,.9); border:1px solid rgba(236,178,72,.5); box-shadow:0 10px 24px rgba(0,0,0,.75); }
+.workforce-ledger-card,.rates-card { margin:6px 0; padding:6px 8px; border-radius:6px; background:rgba(16,11,7,.72); border:1px solid rgba(226,170,68,.24); color:#e6d6b8; font-variant-numeric:tabular-nums; }
+.workforce-ledger-card strong,.rates-card strong { color:var(--gold); }
+.rate-chip { padding:1px 6px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); }
+.rate-chip[data-sign="pos"] { color:#8ee6a8; border-color:rgba(142,230,168,.35); }
+.rate-chip[data-sign="neg"] { color:#f6a28c; border-color:rgba(246,162,140,.35); }
 </style>

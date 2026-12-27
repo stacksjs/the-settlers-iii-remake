@@ -5,7 +5,7 @@ import { DEFAULT_PLAYER_SLOTS, playerSlotsForContent } from './player-colors'
 import type { BrowserPlatform } from 'craft-native/browser'
 import { SeatReader, type SeatPacket } from './seat-frame'
 import type { Condition, PlayerView, Point, Session } from './engine'
-import type { Renderer } from './renderer'
+import type { AtmosphereMode, Renderer } from './renderer'
 import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
 import { loadOriginalAssets, type Atlas, type AtlasOverlay } from './assets'
@@ -49,6 +49,7 @@ import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
 import { ambienceAt, AudioScheduler, workshopAmbienceAt } from './audio-scheduler'
 import { buildDoctrineSettings, ECONOMY_DOCTRINES, type DoctrineId } from './doctrines'
+import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
 import { createWebAudioBackend } from './audio-web'
 import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
 import { editorProgress } from './editor-mission'
@@ -71,7 +72,7 @@ import { RIVAL_MISSION } from './skirmish'
 import { validateMapSeed } from './setup'
 import { prepareDemolition } from './demolition'
 import { computeSettlementScore, type HighscoreSubmission, type ScoreBreakdown, type ScoreMode } from './highscore'
-import { computeFightingPower, diagnoseSupplyChains, EconomyTimeline, type FightingPower, type SupplyChainDiagnosis, type TimelineSample } from './analytics'
+import { computeEconomyRates, computeFightingPower, computeWorkforceLedger, diagnoseSupplyChains, EconomyTimeline, type EconomyRateRow, type FightingPower, type SupplyChainDiagnosis, type TimelineSample, type WorkforceLedger } from './analytics'
 import type { SitrepSnapshot } from './chat-commands'
 
 const rules = ROMAN_ENGINEERING
@@ -336,7 +337,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const forts = session ? garrisons(session, me) : []
   const aim = null as ReturnType<typeof targetPanel> | null
   const placementHint = null as PlacementHint | null
-  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, statusOverlay: false, idleSpecialists: 0, score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, hoverTip: '', idleSpecialists: 0, workforceLedger: null as WorkforceLedger | null, economyRates: [] as EconomyRateRow[], score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
     soundPending: false, audioFailed: false }
   const view = session.view(me), player = session.state.players[me - 1]!
   const { needs, sites, detail, forge, distribution } = workplaces(session, me, selected, locale)
@@ -409,6 +410,8 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const score = computeSettlementScore(session, me, view.mission?.outcome === 'won')
   const fightingPower = computeFightingPower(session, me)
   const supplyChains = diagnoseSupplyChains(session, me)
+  const workforceLedger = computeWorkforceLedger(session, me)
+  const economyRates = computeEconomyRates(session, me)
   const priestProf = session.rules.religion?.priest
   let idleSpecialists = 0
   for (const s of session.state.settlers.values()) {
@@ -416,7 +419,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
     if (s.profession === 'pioneer' || s.profession === 'geologist' || s.profession === 'thief' || (priestProf && s.profession === priestProf && !s.cast)) idleSpecialists++
   }
   return {
-    aim, placementHint, statusOverlay: false, idleSpecialists, score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
+    aim, placementHint, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, hoverTip: '', idleSpecialists, workforceLedger, economyRates, score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
@@ -784,6 +787,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let lastInvader: number | null = null
   let lastStock: StockCursor | null = null
   let statusOverlay = false
+  let atmosphere: AtmosphereMode = 'daylight'
   let lastWorkshopSfxAt = 0
   let lastAlertIndex = -1
   let lastSpecialistId: number | null = null
@@ -921,6 +925,42 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     value.audioFailed = audioFailed
     value.soundPending = soundPending
     value.statusOverlay = statusOverlay
+    value.atmosphere = atmosphere
+    if (session && ready && cursor && !tool) {
+      const tileIdx = cursor.y * session.state.map.width + cursor.x
+      const hoveredId = inspectBuildingAt(session, me, cursor)
+      if (hoveredId !== null) {
+        const hb = session.state.buildings.get(hoveredId)
+        if (hb) {
+          const rule = session.context.building.get(hb.type)
+          const bName = rule?.name ?? hb.type
+          const phase = hb.phase === 'active' ? (hb.suspended ? 'Paused' : hb.shortage ? `Needs ${hb.shortage}` : (hb.cycle ?? 0) > 0 ? 'Working' : 'Idle') : hb.phase === 'leveling' ? 'Leveling' : 'Under construction'
+          value.hoverTip = `${bName} · ${phase}`
+        }
+      }
+      else {
+        const viewerP = session.state.players[me - 1]
+        const sign = viewerP?.signs.find(sg => sg.tile === tileIdx && sg.until > session!.state.tick && sg.good)
+        if (sign?.good) {
+          value.hoverTip = `Surveyed ${sign.good} (${sign.amount} remaining)`
+        }
+        else {
+          for (const s of session.state.settlers.values()) {
+            if (s.inside || s.aboard !== undefined) continue
+            if (s.x === cursor.x && s.y === cursor.y && (s.owner === me || viewerP?.visible[tileIdx] === 1)) {
+              if (s.soldier) {
+                const maxHp = session.context.profession.get(s.profession)?.soldier?.health[(s.soldier.rank ?? 1) - 1] ?? 100
+                value.hoverTip = `${s.owner === me ? '' : 'Enemy '}${s.profession} Rank ${s.soldier.rank} · ${Math.round((s.soldier.health / maxHp) * 100)}% HP`
+              }
+              else {
+                value.hoverTip = `${s.profession}${s.cargo ? ' carrying ' + s.cargo : ''}`
+              }
+              break
+            }
+          }
+        }
+      }
+    }
     value.bootError = bootError; value.prototypeKept = prototypeKept; value.minimap = minimap; value.accessibility = accessibility
     if (session && sound) {
       audioScheduler.updateSession(session.state.events, me)
@@ -2048,7 +2088,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay })
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, atmosphere })
     }
   })
   emit()
@@ -2782,6 +2822,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(`Skirmish started on ${config.template} (${config.size}, seed ${config.seed}).`)
       void persist()
     },
+    startDailyChallenge(challenge: DailyChallenge) {
+      requireLocalLaunch()
+      const config = dailyChallengeConfig(challenge)
+      const next = createSkirmishSession(config)
+      next.identity.content = { id: `daily:${challenge.dateKey}`, digest: `seed:${challenge.seed}` }
+      startLocal(createLocalGame(next, config.players))
+      report(`Daily Challenge (${challenge.dateKey}) started on ${challenge.template} · seed ${challenge.seed}.`)
+      void persist()
+    },
     startCampaign(slot: string, progress = new CampaignProgress()) {
       requireLocalLaunch()
       const { spec, session: next } = progress.launch(slot, session)
@@ -2881,6 +2930,48 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       statusOverlay = !statusOverlay
       report(statusOverlay ? 'Workshop status overlay ON (green: active, amber: waiting, red: stalled).' : 'Workshop status overlay OFF.')
     },
+    setAtmosphere(mode: AtmosphereMode) {
+      atmosphere = mode
+      drawDirty = true
+      report(`Atmosphere set to ${mode}.`)
+    },
+    garrisonAll(policy: 'fill' | 'strip') {
+      if (!session || !ready) return
+      const forts = garrisons(session, me)
+      if (!forts.length) { report('No active towers or castles found.'); return }
+      let ordersIssued = 0
+      if (policy === 'fill') {
+        for (const f of forts) {
+          for (const role of f.roles) {
+            const missing = Math.max(0, role.capacity - role.assigned)
+            for (let i = 0; i < missing; i++) {
+              if (!send('garrison', { building: f.id, action: 'call', role: role.role })) ordersIssued++
+            }
+          }
+        }
+        report(ordersIssued ? `Called ${ordersIssued} soldier${ordersIssued === 1 ? '' : 's'} to reinforce your forts.` : 'All forts are already at full capacity or no field soldiers are free.')
+      }
+      else {
+        for (const f of forts) {
+          const inside = f.roster.filter(r => r.duty === 'inside')
+          // Always retain at least 1 guard in every fort so borders are never abandoned.
+          for (let i = 1; i < inside.length; i++) {
+            if (!send('garrison', { building: f.id, action: 'release', soldier: inside[i]!.id })) ordersIssued++
+          }
+        }
+        report(ordersIssued ? `Released ${ordersIssued} spare guard${ordersIssued === 1 ? '' : 's'} to the field army.` : 'Every fort is already down to a single skeleton guard.')
+      }
+    },
+    suspendAllOfType(type: string, suspended: boolean) {
+      if (!session || !ready) return
+      let count = 0
+      for (const b of session.state.buildings.values()) {
+        if (b.owner !== me || b.phase !== 'active' || b.type !== type || !!b.suspended === suspended) continue
+        if (!send('suspend', { building: b.id, suspended })) count++
+      }
+      const name = session.context.building.get(type)?.name ?? type
+      report(count ? `${suspended ? 'Paused' : 'Resumed'} ${count} ${name}${count === 1 ? '' : 's'}.` : `No active ${name}s needed changing.`)
+    },
     applyDoctrine(id: DoctrineId) {
       if (!session || !ready) return
       const doctrine = ECONOMY_DOCTRINES.find(d => d.id === id)
@@ -2945,7 +3036,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             : contentId.startsWith('rival') || session.state.mission?.definition.id.startsWith('skirmish-') || contentId === HIGH_MEADOW
               ? 'skirmish'
               : 'sandbox'
-      const title = slot ? (CAMPAIGN_BY_SLOT.get(slot)?.title ?? mapName(session)) : mapName(session)
+      const title = slot
+        ? (CAMPAIGN_BY_SLOT.get(slot)?.title ?? mapName(session))
+        : contentId.startsWith('daily:')
+          ? `Daily Challenge ${contentId.slice('daily:'.length)}`
+          : mapName(session)
       let replayJson: string | undefined
       try {
         const rec = localGame?.recording() ?? lastRecording
