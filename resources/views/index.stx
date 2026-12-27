@@ -178,9 +178,23 @@ function handleGalleryClick(event: MouseEvent): void {
 }
 function closeLightbox(): void { lightbox.set(null) }
 function setSpeed(value: number): void { demoGame?.speed(value) }
+let demoObserver: IntersectionObserver | null = null
 // The demo is the first thing on the page, so it starts as soon as the page does.
-onMount(() => startDemo())
-onDestroy(() => demoGame?.dispose())
+onMount(() => {
+  startDemo()
+  if (typeof IntersectionObserver !== 'undefined' && demoCanvas.current) {
+    demoObserver = new IntersectionObserver(entries => {
+      const visible = entries.some(entry => entry.isIntersecting)
+      demoGame?.setViewportVisible(visible)
+    }, { threshold: 0 })
+    demoObserver.observe(demoCanvas.current)
+  }
+})
+onDestroy(() => {
+  demoObserver?.disconnect()
+  demoObserver = null
+  demoGame?.dispose()
+})
 </script>
 
 <!doctype html>
@@ -204,7 +218,7 @@ onDestroy(() => demoGame?.dispose())
         <div class="lg:col-span-5">
           <div class="flex gap-4 items-center mb-5">
             <div class="shrink-0 p-1 rounded-2xl s3-crest-frame">
-              <img src="/images/logo-512.png" alt="The Settlers III triad helmet emblem featuring Egyptian, Roman, and Asian crests" width="96" height="96" class="block object-cover h-20 w-20 sm:h-24 sm:w-24 rounded-xl">
+              <img src="/images/logo-heads.webp" alt="The Settlers III triad helmet emblem featuring Egyptian, Roman, and Asian crests" width="96" height="96" decoding="async" class="block object-cover h-20 w-20 sm:h-24 sm:w-24 rounded-xl">
             </div>
             <div class="min-w-0">
               <p class="inline-flex gap-2 items-center m-0 mb-2 px-3 py-1 font-bold text-[10px] text-amber-200 tracking-[0.2em] uppercase rounded-md s3-edition-tag"><span class="h-1.5 w-1.5 bg-amber-400 rounded-full" aria-hidden="true"></span>Fan Remake · Web, macOS &amp; iOS</p>
@@ -293,7 +307,7 @@ onDestroy(() => demoGame?.dispose())
       </dl>
     </section>
 
-    <section id="civilizations" aria-labelledby="civ-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl">
+    <section id="civilizations" aria-labelledby="civ-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl s3-defer">
       <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
         <div>
           <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
@@ -306,7 +320,7 @@ onDestroy(() => demoGame?.dispose())
       </div>
       <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
         @foreach (civilizations as civ)
-          <article class="flex overflow-hidden relative flex-col rounded-2xl transition duration-300 group hover:-translate-y-1 s3-civ-card {{ civ.themeClass }}">
+          <article class="flex overflow-hidden relative flex-col rounded-2xl transition-transform duration-200 group hover:-translate-y-1 s3-civ-card {{ civ.themeClass }}">
             <div class="aspect-square overflow-hidden relative bg-stone-950 s3-civ-portrait-box">
               <img src="{{ civ.portrait }}" alt="{{ civ.alt }}" width="640" height="640" loading="lazy" decoding="async" class="block object-cover h-full w-full transition duration-500 group-hover:scale-[1.05]">
               <div class="pointer-events-none absolute inset-0 s3-civ-portrait-fade" aria-hidden="true"></div>
@@ -340,7 +354,7 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
-    <section id="story" aria-labelledby="story-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl" @click="handleGalleryClick($event)">
+    <section id="story" aria-labelledby="story-title" class="mx-auto pt-16 px-4 sm:px-6 max-w-7xl s3-defer" @click="handleGalleryClick($event)">
       <div class="overflow-hidden relative p-6 sm:p-10 rounded-3xl s3-warroom">
         <div class="pointer-events-none absolute inset-0 s3-warroom-glow" aria-hidden="true"></div>
         <div class="grid relative gap-8 items-center lg:grid-cols-12">
@@ -392,7 +406,7 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
-    <section id="how" aria-labelledby="how-title" class="mx-auto px-4 py-16 sm:px-6 max-w-7xl">
+    <section id="how" aria-labelledby="how-title" class="mx-auto px-4 py-16 sm:px-6 max-w-7xl s3-defer">
       <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
         <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
         <span>How it plays</span>
@@ -414,7 +428,7 @@ onDestroy(() => demoGame?.dispose())
       </ol>
     </section>
 
-    <section id="screens" aria-labelledby="screens-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl" @click="handleGalleryClick($event)">
+    <section id="screens" aria-labelledby="screens-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer" @click="handleGalleryClick($event)">
       <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
         <div>
           <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
@@ -444,7 +458,7 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
-    <section id="online" aria-labelledby="online-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
+    <section id="online" aria-labelledby="online-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
       <div class="overflow-hidden relative p-6 sm:p-10 rounded-3xl s3-warroom">
         <div class="pointer-events-none absolute inset-0 s3-warroom-glow" aria-hidden="true"></div>
         <div class="grid relative gap-8 items-center lg:grid-cols-12">
@@ -488,7 +502,7 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
-    <section id="simulation" aria-labelledby="simulation-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl">
+    <section id="simulation" aria-labelledby="simulation-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
       <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
         <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
         <span>Simulation</span>
@@ -501,7 +515,7 @@ onDestroy(() => demoGame?.dispose())
       </div>
     </section>
 
-    <section id="status" aria-labelledby="status-title" class="mb-12 mx-auto px-4 sm:px-6 max-w-7xl">
+    <section id="status" aria-labelledby="status-title" class="mb-12 mx-auto px-4 sm:px-6 max-w-7xl s3-defer">
       <div class="p-6 sm:p-10 rounded-3xl s3-chronicle-box">
         <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
           <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
@@ -535,13 +549,13 @@ onDestroy(() => demoGame?.dispose())
     </section>
     @endif
 
-    <section aria-labelledby="cta-title" class="mb-4 mx-auto px-4 sm:px-6 max-w-7xl">
-      <div class="overflow-hidden relative p-7 sm:p-10 text-amber-50 rounded-3xl shadow-2xl s3-cta-card">
+    <section aria-labelledby="cta-title" class="mb-4 mx-auto px-4 sm:px-6 max-w-7xl s3-defer">
+      <div class="overflow-hidden relative p-7 sm:p-10 text-amber-50 rounded-3xl s3-cta-card">
         <div class="pointer-events-none absolute inset-0 s3-cta-backdrop" aria-hidden="true"></div>
         <div class="flex relative flex-wrap gap-6 items-center justify-between">
           <div class="flex gap-5 items-center max-w-2xl">
             <div class="hidden sm:block shrink-0 p-1 rounded-2xl s3-crest-frame">
-              <img src="/images/logo-512.png" alt="" width="88" height="88" class="block object-cover h-20 w-20 rounded-xl">
+              <img src="/images/logo-helm.webp" alt="" width="88" height="88" loading="lazy" decoding="async" class="block object-cover h-20 w-20 rounded-xl">
             </div>
             <div>
               <p class="m-0 mb-1.5 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">Begin Your Settlement</p>
@@ -581,18 +595,17 @@ onDestroy(() => demoGame?.dispose())
     radial-gradient(ellipse at 86% 20%, rgba(138, 34, 18, 0.18), transparent 50%),
     linear-gradient(180deg, #1b130c 0%, #0e0b08 100%);
 }
+.s3-defer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
 .s3-hero-backdrop {
-  background-image: url('/showcase/settlement.webp');
-  background-size: cover;
-  background-position: center;
-  filter: blur(5px) saturate(0.85);
-  transform: scale(1.06);
-  opacity: 0.05;
-  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, transparent 85%);
-  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, transparent 85%);
+  background: radial-gradient(ellipse at 72% 35%, rgba(232, 168, 56, 0.14), transparent 58%),
+    radial-gradient(ellipse at 24% 68%, rgba(164, 58, 22, 0.1), transparent 54%);
 }
 .dark .s3-hero-backdrop {
-  opacity: 0.08;
+  background: radial-gradient(ellipse at 72% 35%, rgba(232, 168, 56, 0.12), transparent 58%),
+    radial-gradient(ellipse at 24% 68%, rgba(148, 44, 18, 0.14), transparent 54%);
 }
 .s3-crest-frame {
   background: linear-gradient(145deg, #f7d272 0%, #a56414 50%, #5c2c06 100%);
@@ -633,7 +646,7 @@ onDestroy(() => demoGame?.dispose())
 .s3-stage-frame {
   background: #140f0b;
   border: 2px solid rgba(216, 160, 62, 0.68);
-  box-shadow: 0 28px 60px -16px rgba(18, 10, 4, 0.65), 0 0 0 4px rgba(180, 118, 28, 0.14), inset 0 1px 0 rgba(255, 232, 170, 0.35);
+  box-shadow: 0 18px 36px -14px rgba(18, 10, 4, 0.6), inset 0 1px 0 rgba(255, 232, 170, 0.35);
 }
 .s3-stage-bar {
   background: linear-gradient(90deg, #1f140d 0%, #3a2013 50%, #1f140d 100%);
@@ -830,15 +843,10 @@ onDestroy(() => demoGame?.dispose())
 .s3-cta-card {
   background: linear-gradient(135deg, #24150d 0%, #4b1810 52%, #7c3f0c 100%);
   border: 2px solid rgba(236, 178, 72, 0.65);
-  box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.32), 0 26px 56px -16px rgba(18, 8, 2, 0.72);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.32), 0 18px 36px -14px rgba(18, 8, 2, 0.68);
 }
 .s3-cta-backdrop {
-  background-image: radial-gradient(circle at 18% 25%, rgba(246, 184, 58, 0.3), transparent 52%),
-    url('/showcase/settlement.webp');
-  background-size: cover;
-  background-position: center;
-  filter: blur(6px) saturate(0.8);
-  transform: scale(1.08);
-  opacity: 0.1;
+  background: radial-gradient(circle at 18% 25%, rgba(246, 184, 58, 0.22), transparent 55%),
+    radial-gradient(circle at 86% 80%, rgba(214, 112, 24, 0.16), transparent 50%);
 }
 </style>
