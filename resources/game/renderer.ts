@@ -128,6 +128,155 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const pings: { x: number, y: number, started: number, kind: PingKind }[] = []
   const trackedSites = new Set<number>()
   let trackedSession: object | null = null
+  let footTraffic: Uint8Array | null = null
+  let footTrafficTick = -1
+  function updateFootTraffic(session: Session, player: number): void {
+    const { map, settlers, tick } = session.state
+    const len = map.width * map.height
+    if (!footTraffic || footTraffic.length !== len) {
+      footTraffic = new Uint8Array(len)
+      footTrafficTick = -1
+    }
+    if (tick === footTrafficTick) return
+    footTrafficTick = tick
+    const viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const vis = viewer.visible, terr = map.terrain, terrains = session.rules.terrain
+    for (const s of settlers.values()) {
+      if (s.inside || s.aboard !== undefined || s.action !== 'walking') continue
+      const t = s.y * map.width + s.x
+      if (t < 0 || t >= len || (s.owner !== player && vis[t] !== 1)) continue
+      const ground = terrains[terr[t]!]
+      if (!ground || ground.water || ground.id === 'mountain' || ground.id === 'snow') continue
+      const cur = footTraffic[t]!
+      if (cur < 250) footTraffic[t] = Math.min(255, cur + 3)
+    }
+    // Gentle gradual grass regrowth on unused footpaths every 200 ticks.
+    if (tick > 0 && tick % 200 === 0) {
+      for (let i = 0; i < len; i++) {
+        if (footTraffic[i]! > 0) footTraffic[i] = footTraffic[i]! - 1
+      }
+    }
+  }
+  function drawLivingTerrain(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
+    const { map } = session.state, viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const { width: mapW, height: mapH, elevation: mapElev, terrain: mapTerr, resource: mapResource, resourceAmount: mapResourceAmount } = map
+    const fishGoodId = session.rules.goods.indexOf('fish') + 1
+    const exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation, memTerr = viewer.memory?.terrain
+    const terrains = session.rules.terrain
+    const z = camera.zoom, camX = camera.x, camY = camera.y
+    const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
+
+    // 1. Dynamic worn footpaths along frequent carrier corridors (Settlers III Wuselfaktor).
+    if (footTraffic && z >= 0.55) {
+      ctx!.save()
+      for (let y = rowStart; y <= rowEnd; y++) {
+        const [xMin, xMax] = columns(y)
+        const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
+        const row = y * mapW
+        for (let x = colStart; x <= colEnd; x++) {
+          const t = row + x
+          const wear = footTraffic[t]!
+          if (wear < 12 || exp[t] !== 1) continue
+          const alpha = Math.min(0.36, ((wear - 10) / 140) * (vis[t] === 1 ? 0.36 : 0.18))
+          const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
+          const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
+          ctx!.fillStyle = `rgba(154, 126, 86, ${alpha.toFixed(3)})`
+          ctx!.beginPath()
+          ctx!.ellipse(px, py, 6.2 * z, 3.2 * z, 0, 0, Math.PI * 2)
+          ctx!.fill()
+        }
+      }
+      ctx!.restore()
+    }
+
+    // 2. Animated water shimmer, coastal surf, and fish ripples (disabled under reduced motion).
+    if (frameReduceMotion || z < 0.45) return
+    ctx!.save()
+    const timeSec = frameTime * 0.001
+    for (let y = rowStart; y <= rowEnd; y++) {
+      const [xMin, xMax] = columns(y)
+      const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
+      const row = y * mapW
+      for (let x = colStart; x <= colEnd; x++) {
+        const t = row + x
+        if (exp[t] !== 1) continue
+        const kind = memTerr && vis[t] === 0 ? memTerr[t]! : mapTerr[t]!
+        const ground = terrains[kind]
+        if (!ground?.water) continue
+        const hash = ((x * 374761393 + y * 668265263) >>> 0)
+        const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
+        const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
+        const isVis = vis[t] === 1
+        // Shoreline foam where water borders dry land.
+        const bordersLand = !terrains[mapTerr[t - 1]!]?.water || !terrains[mapTerr[t + 1]!]?.water
+          || !terrains[mapTerr[t - mapW]!]?.water || !terrains[mapTerr[t + mapW]!]?.water
+        if (bordersLand && (hash & 1) === 0) {
+          const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)
+          const alpha = (0.14 + 0.1 * wave) * (isVis ? 1 : 0.45)
+          ctx!.strokeStyle = `rgba(225, 244, 255, ${alpha.toFixed(3)})`
+          ctx!.lineWidth = Math.max(1, 1.1 * z)
+          ctx!.beginPath()
+          ctx!.moveTo(px - 4.5 * z, py + wave * 0.8 * z)
+          ctx!.lineTo(px + 4.5 * z, py - wave * 0.6 * z)
+          ctx!.stroke()
+        }
+        else if ((hash & 7) === 0) {
+          const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
+          if (glint > 0.62) {
+            const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
+            ctx!.strokeStyle = `rgba(218, 240, 255, ${alpha.toFixed(3)})`
+            ctx!.lineWidth = Math.max(1, 1.0 * z)
+            ctx!.beginPath()
+            ctx!.moveTo(px - 3 * z, py)
+            ctx!.lineTo(px + 3 * z, py)
+            ctx!.stroke()
+          }
+        }
+        // Subtle fish ripples over active fish deposits in sight.
+        if (isVis && fishGoodId > 0 && mapResource[t] === fishGoodId && mapResourceAmount[t]! > 0 && (hash & 3) === 0) {
+          const phase = ((timeSec * 0.45 + (hash & 31) * 0.19) % 1 + 1) % 1
+          if (phase < 0.45) {
+            const p = phase / 0.45
+            ctx!.strokeStyle = `rgba(232, 248, 255, ${((1 - p) * 0.42).toFixed(3)})`
+            ctx!.lineWidth = Math.max(0.9, 1.0 * z)
+            ctx!.beginPath()
+            ctx!.ellipse(px, py, (2 + p * 6) * z, (1 + p * 3) * z, 0, 0, Math.PI * 2)
+            ctx!.stroke()
+          }
+        }
+      }
+    }
+    ctx!.restore()
+  }
+  function drawAmbientBirds(session: Session, player: number): void {
+    if (frameReduceMotion || camera.zoom < 0.55) return
+    const { map } = session.state, viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const z = camera.zoom, t = frameTime * 0.001
+    ctx!.save()
+    ctx!.strokeStyle = 'rgba(34, 26, 20, 0.52)'
+    ctx!.lineWidth = Math.max(1, 1.15 * z)
+    for (let i = 0; i < 4; i++) {
+      const fx = ((t * (1.8 + i * 0.35) + i * 29) % map.width + map.width) % map.width
+      const fy = ((t * (0.9 + (i % 2) * 0.4) + i * 23) % map.height + map.height) % map.height
+      const tx = Math.floor(fx), ty = Math.floor(fy)
+      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue
+      const tile = ty * map.width + tx
+      if (viewer.visible[tile] !== 1) continue
+      const px = camera.x + (fx * 16 - fy * 8) * z
+      const py = camera.y + (fy * 9 - 22) * z
+      if (px < -20 || py < -20 || px > width + 20 || py > height + 20) continue
+      const flap = Math.sin(t * 7.5 + i * 2.1) * 2.4 * z
+      ctx!.beginPath()
+      ctx!.moveTo(px - 4.5 * z, py + flap)
+      ctx!.quadraticCurveTo(px - 1.5 * z, py - 2 * z, px, py)
+      ctx!.quadraticCurveTo(px + 1.5 * z, py - 2 * z, px + 4.5 * z, py + flap)
+      ctx!.stroke()
+    }
+    ctx!.restore()
+  }
   function ping(tile: Point, kind: PingKind = 'gold'): void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     pings.push({ x: tile.x, y: tile.y, started: now, kind })
@@ -522,7 +671,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (trackedSession !== (options.terrainSource ?? session)) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()
+      footTraffic = null
+      footTrafficTick = -1
     }
+    marked = options.marked ?? null
+    frameTime = options.time
+    frameReduceMotion = options.reduceMotion
+    updateFootTraffic(session, options.player)
+    drawLivingTerrain(session, options.player, yMin, yMax, columns)
     for (const b of state.buildings.values()) {
       if (b.owner === options.player) {
         if (b.phase !== 'active') trackedSites.add(b.id)
@@ -563,10 +719,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
     }
-    marked = options.marked ?? null
-    frameTime = options.time
-    frameReduceMotion = options.reduceMotion
     for (const item of items) paint(item, options.player)
+    drawAmbientBirds(session, options.player)
     if (options.band) {
       const { x0, y0, x1, y1 } = options.band
       ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = 1; ctx!.fillStyle = '#f2df9c18'
