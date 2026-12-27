@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
-import { listHighscores, recordHighscore } from '../../app/Highscores/Store'
+import { getHighscoreReplay, listHighscores, recordHighscore } from '../../app/Highscores/Store'
+import { CAMPAIGN_MISSIONS } from '../../resources/game/campaigns'
 import { newSession } from '../../resources/game/controller'
 import {
   computeSettlementScore,
@@ -167,5 +168,57 @@ describe('settlement highscores', () => {
       mapName: 'Zero Score',
       score: 0,
     })).toThrow()
+  })
+
+  it('tracks campaign chapter speedruns and stores/fetches attached replay JSON', () => {
+    cleanupTestScores()
+
+    const slot = CAMPAIGN_MISSIONS[0]!.slot
+    const replayPayload = JSON.stringify({ version: 1, seed: 42, commands: [{ tick: 10, type: 'place-building' }] })
+
+    const slower = recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+      civilization: 'roman',
+      mode: 'campaign',
+      campaignSlot: slot,
+      mapName: CAMPAIGN_MISSIONS[0]!.title,
+      outcome: 'won',
+      score: 6400,
+      settlers: 80,
+      buildings: 18,
+      territory: 540,
+      goldBars: 5,
+      durationSeconds: 720,
+      checksum: 'aaa111222333',
+      replayJson: replayPayload,
+    })
+
+    const faster = recordHighscore({ id: TEST_USER_B, name: 'Livia' }, {
+      civilization: 'roman',
+      mode: 'campaign',
+      campaignSlot: slot,
+      mapName: CAMPAIGN_MISSIONS[0]!.title,
+      outcome: 'won',
+      score: 5900,
+      settlers: 64,
+      buildings: 14,
+      territory: 410,
+      goldBars: 3,
+      durationSeconds: 415,
+      checksum: 'bbb444555666',
+    })
+
+    const speedruns = listHighscores({ mode: 'campaign', campaignSlot: slot, sort: 'speedrun' })
+    const relevant = speedruns.entries.filter(e => e.id === slower.entry.id || e.id === faster.entry.id)
+    expect(relevant.length).toBe(2)
+    expect(relevant[0]?.id).toBe(faster.entry.id)
+    expect(relevant[0]?.hasReplay).toBe(false)
+    expect(relevant[1]?.id).toBe(slower.entry.id)
+    expect(relevant[1]?.hasReplay).toBe(true)
+
+    const fetchedReplay = getHighscoreReplay(slower.entry.id)
+    expect(fetchedReplay.replayJson).toBe(replayPayload)
+    expect(fetchedReplay.campaignSlot).toBe(slot)
+
+    expect(() => getHighscoreReplay(faster.entry.id)).toThrow()
   })
 })

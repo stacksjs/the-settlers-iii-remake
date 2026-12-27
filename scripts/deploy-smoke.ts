@@ -9,7 +9,7 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     throw new Error('Deployment URL must be a clean HTTPS origin (HTTP loopback is allowed for local acceptance)')
 
   const results: { path: string, status: number }[] = []
-  for (const path of ['/', '/login', '/register', '/highscores', '/api/highscores', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play']) {
+  for (const path of ['/', '/login', '/register', '/highscores', '/api/highscores', '/workshop', '/api/workshop/maps', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play']) {
     const result = await fetch(new URL(path, origin), { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
     results.push({ path, status: result.status })
     if (path === '/play') {
@@ -34,6 +34,12 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
       const body = await result.json() as { players?: unknown[], total?: number }
       if (!Array.isArray(body.players) || typeof body.total !== 'number')
         throw new Error('/api/players did not return a valid commander directory payload')
+      continue
+    }
+    if (path === '/api/workshop/maps') {
+      const body = await result.json() as { maps?: unknown[], total?: number }
+      if (!Array.isArray(body.maps) || typeof body.total !== 'number')
+        throw new Error('/api/workshop/maps did not return a valid workshop payload')
       continue
     }
     if (path.startsWith('/showcase/')) {

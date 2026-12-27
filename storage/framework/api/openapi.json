@@ -181,6 +181,9 @@
       "name": "Payments"
     },
     {
+      "name": "Players"
+    },
+    {
       "name": "Pledges"
     },
     {
@@ -214,6 +217,9 @@
       "name": "Products"
     },
     {
+      "name": "Profiles"
+    },
+    {
       "name": "Query Logs"
     },
     {
@@ -245,6 +251,9 @@
     },
     {
       "name": "Sites"
+    },
+    {
+      "name": "Social"
     },
     {
       "name": "Social Posts"
@@ -290,6 +299,9 @@
     },
     {
       "name": "Websockets"
+    },
+    {
+      "name": "Workshop"
     }
   ],
   "paths": {
@@ -9337,6 +9349,62 @@
             "cookieAuth": []
           }
         ]
+      }
+    },
+    "/api/campaigns/progress": {
+      "get": {
+        "summary": "/api/campaigns/progress",
+        "operationId": "get__api_campaigns_progress",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ],
+        "security": []
+      },
+      "put": {
+        "summary": "/api/campaigns/progress",
+        "operationId": "put__api_campaigns_progress",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Campaigns"
+        ],
+        "security": []
       }
     },
     "/api/campaigns/{id}": {
@@ -27804,6 +27872,44 @@
         "security": []
       }
     },
+    "/api/highscores/{id}/replay": {
+      "get": {
+        "summary": "/api/highscores/{id}/replay",
+        "operationId": "get__api_highscores__id__replay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Highscores"
+        ],
+        "security": []
+      }
+    },
     "/api/labels": {
       "get": {
         "summary": "/api/labels",
@@ -33358,6 +33464,43 @@
       }
     },
     "/api/multiplayer/rooms": {
+      "get": {
+        "summary": "/api/multiplayer/rooms",
+        "operationId": "get__api_multiplayer_rooms",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
       "post": {
         "summary": "/api/multiplayer/rooms",
         "operationId": "post__api_multiplayer_rooms",
@@ -33773,6 +33916,100 @@
       "post": {
         "summary": "/api/multiplayer/rooms/{code}/leave",
         "operationId": "post__api_multiplayer_rooms__code__leave",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/lobby-chat": {
+      "get": {
+        "summary": "/api/multiplayer/rooms/{code}/lobby-chat",
+        "operationId": "get__api_multiplayer_rooms__code__lobby_chat",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/lobby-chat",
+        "operationId": "post__api_multiplayer_rooms__code__lobby_chat",
         "parameters": [
           {
             "name": "code",
@@ -37294,6 +37531,35 @@
             "cookieAuth": []
           }
         ]
+      }
+    },
+    "/api/players": {
+      "get": {
+        "summary": "/api/players",
+        "operationId": "get__api_players",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Players"
+        ],
+        "security": []
       }
     },
     "/api/pledges": {
@@ -47090,6 +47356,44 @@
         ]
       }
     },
+    "/api/profiles/{handle}": {
+      "get": {
+        "summary": "/api/profiles/{handle}",
+        "operationId": "get__api_profiles__handle_",
+        "parameters": [
+          {
+            "name": "handle",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Profiles"
+        ],
+        "security": []
+      }
+    },
     "/api/query-logs": {
       "get": {
         "summary": "/api/query-logs",
@@ -55045,6 +55349,602 @@
         ]
       }
     },
+    "/api/social/chat/{userId}": {
+      "get": {
+        "summary": "/api/social/chat/{userId}",
+        "operationId": "get__api_social_chat__userId_",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "/api/social/chat/{userId}",
+        "operationId": "post__api_social_chat__userId_",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends": {
+      "get": {
+        "summary": "/api/social/friends",
+        "operationId": "get__api_social_friends",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends/block": {
+      "post": {
+        "summary": "/api/social/friends/block",
+        "operationId": "post__api_social_friends_block",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends/request": {
+      "post": {
+        "summary": "/api/social/friends/request",
+        "operationId": "post__api_social_friends_request",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends/unblock": {
+      "post": {
+        "summary": "/api/social/friends/unblock",
+        "operationId": "post__api_social_friends_unblock",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends/{id}/accept": {
+      "post": {
+        "summary": "/api/social/friends/{id}/accept",
+        "operationId": "post__api_social_friends__id__accept",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends/{id}/decline": {
+      "post": {
+        "summary": "/api/social/friends/{id}/decline",
+        "operationId": "post__api_social_friends__id__decline",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/friends/{id}/remove": {
+      "post": {
+        "summary": "/api/social/friends/{id}/remove",
+        "operationId": "post__api_social_friends__id__remove",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/invites": {
+      "post": {
+        "summary": "/api/social/invites",
+        "operationId": "post__api_social_invites",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/invites/{id}/dismiss": {
+      "post": {
+        "summary": "/api/social/invites/{id}/dismiss",
+        "operationId": "post__api_social_invites__id__dismiss",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/profile": {
+      "get": {
+        "summary": "/api/social/profile",
+        "operationId": "get__api_social_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "/api/social/profile",
+        "operationId": "post__api_social_profile",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/social/unread": {
+      "get": {
+        "summary": "/api/social/unread",
+        "operationId": "get__api_social_unread",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Social"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/subscriber-emails": {
       "get": {
         "summary": "/api/subscriber-emails",
@@ -61907,6 +62807,176 @@
             "cookieAuth": []
           }
         ]
+      }
+    },
+    "/api/workshop/maps": {
+      "get": {
+        "summary": "/api/workshop/maps",
+        "operationId": "get__api_workshop_maps",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": []
+      },
+      "post": {
+        "summary": "/api/workshop/maps",
+        "operationId": "post__api_workshop_maps",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": []
+      }
+    },
+    "/api/workshop/maps/{id}": {
+      "get": {
+        "summary": "/api/workshop/maps/{id}",
+        "operationId": "get__api_workshop_maps__id_",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": []
+      }
+    },
+    "/api/workshop/maps/{id}/play": {
+      "post": {
+        "summary": "/api/workshop/maps/{id}/play",
+        "operationId": "post__api_workshop_maps__id__play",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": []
+      }
+    },
+    "/api/workshop/maps/{id}/upvote": {
+      "post": {
+        "summary": "/api/workshop/maps/{id}/upvote",
+        "operationId": "post__api_workshop_maps__id__upvote",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": []
       }
     },
     "/locale/{locale}": {

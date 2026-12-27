@@ -19,6 +19,7 @@ export default defineModel({
     { name: 'idx_highscores_mode_score', columns: ['mode', 'score'] },
     { name: 'idx_highscores_civ_score', columns: ['civilization', 'score'] },
     { name: 'idx_highscores_user_checksum', columns: ['user_id', 'checksum', 'mode'] },
+    { name: 'idx_highscores_campaign_speedrun', columns: ['campaign_slot', 'outcome', 'duration_seconds'] },
   ],
 
   attributes: {
@@ -99,6 +100,20 @@ export default defineModel({
       fillable: true,
       default: '',
       validation: { rule: schema.string().max(64) },
+      factory: () => '',
+    },
+    campaignSlot: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(48) },
+      factory: () => '',
+    },
+    replayJson: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(524288) },
       factory: () => '',
     },
   },

@@ -828,6 +828,20 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/campaigns/progress
+   */
+  getCampaignsProgress(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/campaigns/progress", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * PUT /api/campaigns/progress
+   */
+  putCampaignsProgress(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "PUT", "/api/campaigns/progress", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/campaigns/{id}
    */
   getCampaignsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "name": string; "description"?: string; "type": "email" | "sms" | "push" | "social" | "multi-channel"; "status": "draft" | "scheduled" | "sending" | "sent" | "paused" | "cancelled" | "failed" | "active" | "completed" | "archived"; "subject"?: string; "template"?: string; "text"?: string; "content"?: string; "channel_settings"?: string; "segment_definition"?: string; "from_name"?: string; "from_address"?: string; "reply_to"?: string; "timezone": string; "recurrence"?: string; "experiment_metric"?: "open_rate" | "click_rate" | "conversion_rate"; "email_list_id"?: number; "scheduled_at"?: string; "sent_at"?: string; "audience_size"?: number; "sent_count"?: number; "open_rate"?: number; "click_rate"?: number; "conversion_rate"?: number; "budget"?: number; "spent"?: number; "currency": string; "start_date"?: string; "end_date"?: string; "team_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
@@ -1780,6 +1794,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/highscores/{id}/replay
+   */
+  getHighscoresIdReplay(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/highscores/{id}/replay", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/labels
    */
   getLabels(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "uuid": string; "board_id"?: number; "name"?: string; "color"?: string; "created_at"?: string; "updated_at"?: string }> }>> {
@@ -2067,6 +2088,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/multiplayer/rooms
+   */
+  getMultiplayerRooms(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/multiplayer/rooms", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/multiplayer/rooms
    */
   postMultiplayerRooms(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -2134,6 +2162,20 @@ export function createClient(config: ClientConfig) {
    */
   postMultiplayerRoomsCodeLeave(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "POST", "/api/multiplayer/rooms/{code}/leave", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/multiplayer/rooms/{code}/lobby-chat
+   */
+  getMultiplayerRoomsCodeLobbyChat(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/multiplayer/rooms/{code}/lobby-chat", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/multiplayer/rooms/{code}/lobby-chat
+   */
+  postMultiplayerRoomsCodeLobbyChat(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/lobby-chat", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
@@ -2358,6 +2400,13 @@ export function createClient(config: ClientConfig) {
    */
   getPaymentsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "amount"?: number; "method"?: "cash" | "creditCard" | "debitCard" | "paypal" | "applePay" | "googlePay" | "bankTransfer" | "giftCard"; "status"?: "pending" | "processing" | "completed" | "failed" | "refunded" | "partiallyRefunded" | "succeeded"; "currency"?: string; "reference_number"?: string; "card_last_four"?: string; "card_brand"?: string; "billing_email"?: string; "transaction_id"?: string; "payment_provider"?: string; "refund_amount"?: number; "notes"?: string; "failure_reason"?: string; "order_id"?: number; "customer_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "GET", "/api/payments/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/players
+   */
+  getPlayers(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/players", {}, [], null, "application/json", [], options)
   },
 
   /**
@@ -2900,6 +2949,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/profiles/{handle}
+   */
+  getProfilesHandle(input: { "handle": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/profiles/{handle}", input ?? {}, [{"name":"handle","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/query-logs
    */
   getQueryLogs(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "query": string; "normalized_query"?: string; "duration"?: number; "connection"?: string; "status"?: "completed" | "failed" | "slow"; "error"?: string; "executed_at": string; "model"?: string; "method"?: string; "line"?: number; "memory_usage"?: number; "rows_affected"?: number; "transaction_id"?: string; "tags"?: string; "affected_tables"?: string; "indexes_used"?: string; "missing_indexes"?: string; "explain_plan"?: string; "optimization_suggestions"?: string; "created_at"?: string; "updated_at"?: string }> }>> {
@@ -3369,6 +3425,104 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/social/chat/{userId}
+   */
+  getSocialChatUserId(input: { "userId": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/social/chat/{userId}", input ?? {}, [{"name":"userId","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/chat/{userId}
+   */
+  postSocialChatUserId(input: { "userId": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/chat/{userId}", input ?? {}, [{"name":"userId","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/social/friends
+   */
+  getSocialFriends(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/social/friends", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/friends/block
+   */
+  postSocialFriendsBlock(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/friends/block", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/friends/request
+   */
+  postSocialFriendsRequest(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/friends/request", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/friends/unblock
+   */
+  postSocialFriendsUnblock(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/friends/unblock", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/friends/{id}/accept
+   */
+  postSocialFriendsIdAccept(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/friends/{id}/accept", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/friends/{id}/decline
+   */
+  postSocialFriendsIdDecline(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/friends/{id}/decline", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/friends/{id}/remove
+   */
+  postSocialFriendsIdRemove(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/friends/{id}/remove", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/invites
+   */
+  postSocialInvites(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/invites", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/invites/{id}/dismiss
+   */
+  postSocialInvitesIdDismiss(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/invites/{id}/dismiss", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/social/profile
+   */
+  getSocialProfile(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/social/profile", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/social/profile
+   */
+  postSocialProfile(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/social/profile", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/social/unread
+   */
+  getSocialUnread(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/social/unread", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/subscriber-emails
    */
   getSubscriberEmails(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "uuid": string; "email": string; "source"?: string; "subscriber_id"?: number; "created_at"?: string; "updated_at"?: string }> }>> {
@@ -3737,6 +3891,41 @@ export function createClient(config: ClientConfig) {
    */
   getWebsocketsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "type": "disconnection" | "error" | "success"; "socket": string; "details": string; "time": number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "GET", "/api/websockets/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/workshop/maps
+   */
+  getWorkshopMaps(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/workshop/maps", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/workshop/maps
+   */
+  postWorkshopMaps(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/workshop/maps", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/workshop/maps/{id}
+   */
+  getWorkshopMapsId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/workshop/maps/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/workshop/maps/{id}/play
+   */
+  postWorkshopMapsIdPlay(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/workshop/maps/{id}/play", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/workshop/maps/{id}/upvote
+   */
+  postWorkshopMapsIdUpvote(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/workshop/maps/{id}/upvote", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**

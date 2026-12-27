@@ -1,12 +1,14 @@
 import { db } from '@stacksjs/database'
+import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
 import type { Race } from '../../resources/game/engine/faction-names'
-import type { HighscoreBoardResponse, HighscoreRecord, ScoreMode } from '../../resources/game/highscore'
+import type { HighscoreBoardResponse, HighscoreRecord, HighscoreReplayResponse, ScoreMode } from '../../resources/game/highscore'
 import { RoomError } from '../Multiplayer/Room'
 import { handleForUser } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
 const VALID_MODES = new Set<ScoreMode>(['campaign', 'skirmish', 'multiplayer', 'original', 'sandbox'])
 const VALID_OUTCOMES = new Set<'won' | 'milestone'>(['won', 'milestone'])
+const MAX_REPLAY_BYTES = 512 * 1024
 
 let schemaReady = false
 
@@ -28,15 +30,31 @@ function ensureHighscoreTable(): void {
       "gold_bars" INTEGER NOT NULL DEFAULT 0,
       "duration_seconds" INTEGER NOT NULL DEFAULT 0,
       "checksum" TEXT NOT NULL DEFAULT '',
+      "campaign_slot" TEXT NOT NULL DEFAULT '',
+      "replay_json" TEXT NOT NULL DEFAULT '',
       "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).execute()
+
+  // Idempotently upgrade existing SQLite tables created before Slice 6.
+  const cols = db.unsafe('PRAGMA table_info("highscores")').execute() as unknown as { name: string }[]
+  const colNames = new Set(cols.map(c => c.name))
+  if (!colNames.has('campaign_slot')) {
+    db.unsafe('ALTER TABLE "highscores" ADD COLUMN "campaign_slot" TEXT NOT NULL DEFAULT \'\'').execute()
+  }
+  if (!colNames.has('replay_json')) {
+    db.unsafe('ALTER TABLE "highscores" ADD COLUMN "replay_json" TEXT NOT NULL DEFAULT \'\'').execute()
+  }
+
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_mode_score" ON "highscores" ("mode", "score" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_civ_score" ON "highscores" ("civilization", "score" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_user_checksum" ON "highscores" ("user_id", "checksum", "mode")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_campaign_speedrun" ON "highscores" ("campaign_slot", "outcome", "duration_seconds" ASC, "score" DESC)').execute()
   schemaReady = true
 }
+
+const LIST_COLUMNS = `"id", "user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "campaign_slot", CASE WHEN LENGTH("replay_json") > 2 THEN 1 ELSE 0 END AS "has_replay", "created_at"`
 
 interface RawRow {
   id: number
@@ -53,6 +71,9 @@ interface RawRow {
   gold_bars: number
   duration_seconds: number
   checksum: string
+  campaign_slot?: string
+  has_replay?: number
+  replay_json?: string
   created_at: string
 }
 
@@ -60,6 +81,8 @@ function toRecord(row: RawRow, rank: number): HighscoreRecord {
   const playerName = String(row.player_name || 'Commander')
   const userId = Number(row.user_id)
   const playerHandle = Number.isInteger(userId) && userId > 0 ? handleForUser(userId, playerName) : undefined
+  const campaignSlot = String(row.campaign_slot || '').trim()
+  const hasReplay = Boolean(row.has_replay) || (typeof row.replay_json === 'string' && row.replay_json.length > 2)
   return {
     id: Number(row.id),
     rank,
@@ -75,6 +98,8 @@ function toRecord(row: RawRow, rank: number): HighscoreRecord {
     territory: Number(row.territory) || 0,
     goldBars: Number(row.gold_bars) || 0,
     durationSeconds: Number(row.duration_seconds) || 0,
+    ...(campaignSlot ? { campaignSlot } : {}),
+    hasReplay,
     createdAt: String(row.created_at || ''),
   }
 }
@@ -91,20 +116,41 @@ export function resetHighscoreSchemaCache(): void {
   schemaReady = false
 }
 
-export function listHighscores(options: { mode?: string, civilization?: string, limit?: number, userId?: number | null } = {}): HighscoreBoardResponse {
+export function listHighscores(options: {
+  mode?: string
+  civilization?: string
+  campaignSlot?: string
+  outcome?: string
+  sort?: string
+  limit?: number
+  userId?: number | null
+} = {}): HighscoreBoardResponse {
   ensureHighscoreTable()
   const limit = Math.max(1, Math.min(100, Math.round(Number(options.limit) || 50)))
   const mode = options.mode && VALID_MODES.has(options.mode as ScoreMode) ? (options.mode as ScoreMode) : null
   const civ = options.civilization && VALID_RACES.has(options.civilization as Race) ? (options.civilization as Race) : null
+  const slot = options.campaignSlot && CAMPAIGN_BY_SLOT.has(options.campaignSlot) ? options.campaignSlot : null
+  const outcome = options.outcome && VALID_OUTCOMES.has(options.outcome as 'won' | 'milestone') ? options.outcome : null
+  const speedrun = options.sort === 'speedrun'
 
   const clauses: string[] = []
   const params: unknown[] = []
   if (mode) { clauses.push('"mode" = ?'); params.push(mode) }
   if (civ) { clauses.push('"civilization" = ?'); params.push(civ) }
+  if (slot) { clauses.push('"campaign_slot" = ?'); params.push(slot) }
+  if (outcome) { clauses.push('"outcome" = ?'); params.push(outcome) }
+  if (speedrun && !outcome) {
+    clauses.push('"outcome" = ?')
+    params.push('won')
+    clauses.push('"duration_seconds" > 0')
+  }
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  const orderBy = speedrun
+    ? '"duration_seconds" ASC, "score" DESC, "id" ASC'
+    : '"score" DESC, "duration_seconds" ASC, "id" ASC'
 
   const rows = db.unsafe(
-    `SELECT * FROM "highscores" ${where} ORDER BY "score" DESC, "duration_seconds" ASC, "id" ASC LIMIT ?`,
+    `SELECT ${LIST_COLUMNS} FROM "highscores" ${where} ORDER BY ${orderBy} LIMIT ?`,
     [...params, limit],
   ).execute() as unknown as RawRow[]
 
@@ -124,7 +170,7 @@ export function listHighscores(options: { mode?: string, civilization?: string, 
   let personal: HighscoreRecord[] = []
   if (options.userId && Number.isInteger(options.userId)) {
     const mine = db.unsafe(
-      'SELECT * FROM "highscores" WHERE "user_id" = ? ORDER BY "score" DESC, "duration_seconds" ASC LIMIT 10',
+      `SELECT ${LIST_COLUMNS} FROM "highscores" WHERE "user_id" = ? ORDER BY "score" DESC, "duration_seconds" ASC LIMIT 10`,
       [options.userId],
     ).execute() as unknown as RawRow[]
     personal = mine.map((row, idx) => toRecord(row, idx + 1))
@@ -138,6 +184,30 @@ export function listHighscores(options: { mode?: string, civilization?: string, 
       byCivilization,
     },
     personal,
+  }
+}
+
+export function getHighscoreReplay(id: number): HighscoreReplayResponse {
+  ensureHighscoreTable()
+  if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid highscore ID.', 404)
+  const rows = db.unsafe(
+    'SELECT * FROM "highscores" WHERE "id" = ? LIMIT 1',
+    [id],
+  ).execute() as unknown as RawRow[]
+  const row = rows[0]
+  if (!row) throw new RoomError('Highscore record not found.', 404)
+  const replayJson = String(row.replay_json || '')
+  if (replayJson.length <= 2) throw new RoomError('This Hall of Fame record has no replay attached.', 404)
+  return {
+    id: Number(row.id),
+    playerName: String(row.player_name || 'Commander'),
+    mapName: String(row.map_name || 'Settlement'),
+    civilization: (VALID_RACES.has(row.civilization as Race) ? row.civilization : 'roman') as Race,
+    mode: (VALID_MODES.has(row.mode as ScoreMode) ? row.mode : 'skirmish') as ScoreMode,
+    score: Number(row.score) || 0,
+    durationSeconds: Number(row.duration_seconds) || 0,
+    ...(row.campaign_slot ? { campaignSlot: String(row.campaign_slot) } : {}),
+    replayJson,
   }
 }
 
@@ -165,11 +235,29 @@ export function recordHighscore(
   const goldBars = clampInt(fields.goldBars ?? 0, 0, 50_000, 'gold bars')
   const durationSeconds = clampInt(fields.durationSeconds ?? 0, 0, 864_000, 'duration')
   const checksum = String(fields.checksum ?? '').trim().replace(/[^a-f0-9]/gi, '').slice(0, 64)
+  const rawSlot = typeof fields.campaignSlot === 'string' ? fields.campaignSlot.trim() : ''
+  const campaignSlot = rawSlot && CAMPAIGN_BY_SLOT.has(rawSlot) ? rawSlot : ''
   const playerName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Commander'
+
+  let replayJson = ''
+  if (typeof fields.replayJson === 'string' && fields.replayJson.trim()) {
+    const candidate = fields.replayJson.trim()
+    if (candidate.length <= MAX_REPLAY_BYTES) {
+      try {
+        const parsed = JSON.parse(candidate)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          replayJson = candidate
+        }
+      }
+      catch {
+        // Ignore malformed optional replay attachment rather than failing a verified score.
+      }
+    }
+  }
 
   if (checksum) {
     const existing = db.unsafe(
-      'SELECT * FROM "highscores" WHERE "user_id" = ? AND "checksum" = ? AND "mode" = ? LIMIT 1',
+      `SELECT ${LIST_COLUMNS} FROM "highscores" WHERE "user_id" = ? AND "checksum" = ? AND "mode" = ? LIMIT 1`,
       [player.id, checksum, mode],
     ).execute() as unknown as RawRow[]
     if (existing[0]) {
@@ -184,13 +272,13 @@ export function recordHighscore(
 
   const now = new Date().toISOString()
   db.unsafe(
-    `INSERT INTO "highscores" ("user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "created_at", "updated_at")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [player.id, playerName, civilization, mode, mapName, outcome, score, settlers, buildings, territory, goldBars, durationSeconds, checksum, now, now],
+    `INSERT INTO "highscores" ("user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "campaign_slot", "replay_json", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [player.id, playerName, civilization, mode, mapName, outcome, score, settlers, buildings, territory, goldBars, durationSeconds, checksum, campaignSlot, replayJson, now, now],
   ).execute()
 
   const inserted = db.unsafe(
-    'SELECT * FROM "highscores" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1',
+    `SELECT ${LIST_COLUMNS} FROM "highscores" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1`,
     [player.id],
   ).execute() as unknown as RawRow[]
 

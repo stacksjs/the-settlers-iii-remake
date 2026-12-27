@@ -116,13 +116,13 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `useShippingZones`, `useTaxRates`, `useToasts`, `useUnits`, `useVariants`, `useWaitlistProducts`, `useWaitlistRestaurants` |
 | `auto-imports/functions.ts` | `useWindowControls`, `userInviteHref`, `verifyRecoveryPoint`, `withAuthReturn` |
 | `auto-imports/models.ts` + ORM proxies | `Activity`, `AnalyticsEvent`, `ApiKey`, `Auction`, `AuctionItem`, `Author`, `Automation`, `AutomationRun`, `Bid` |
-| `auto-imports/models.ts` + ORM proxies | `Board`, `BoardColumn`, `Campaign`, `CampaignSend`, `CampaignVariant`, `Card`, `CardAttachment`, `CardComment` |
-| `auto-imports/models.ts` + ORM proxies | `Cart`, `CartItem`, `Categorizable`, `Category`, `Comment`, `CommunicationSuppression`, `ConsentEvent`, `Coupon` |
-| `auto-imports/models.ts` + ORM proxies | `Courier`, `CourierPing`, `Customer`, `DashboardPreference`, `DashboardSetupToken`, `DeliveryRoute`, `DeliveryStop` |
-| `auto-imports/models.ts` + ORM proxies | `Deployment`, `DigitalDelivery`, `DirectMessage`, `Discount`, `EmailIdempotency`, `EmailList` |
-| `auto-imports/models.ts` + ORM proxies | `EmailListSubscriber`, `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob`, `FeedbackToken`, `Form` |
-| `auto-imports/models.ts` + ORM proxies | `FormField`, `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `Highscore`, `Job`, `Label` |
-| `auto-imports/models.ts` + ORM proxies | `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `Log`, `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken` |
+| `auto-imports/models.ts` + ORM proxies | `Board`, `BoardColumn`, `Campaign`, `CampaignSave`, `CampaignSend`, `CampaignVariant`, `Card`, `CardAttachment` |
+| `auto-imports/models.ts` + ORM proxies | `CardComment`, `Cart`, `CartItem`, `Categorizable`, `Category`, `Comment`, `CommunicationSuppression` |
+| `auto-imports/models.ts` + ORM proxies | `ConsentEvent`, `Coupon`, `Courier`, `CourierPing`, `Customer`, `DashboardPreference`, `DashboardSetupToken` |
+| `auto-imports/models.ts` + ORM proxies | `DeliveryRoute`, `DeliveryStop`, `Deployment`, `DigitalDelivery`, `DirectMessage`, `Discount`, `EmailIdempotency` |
+| `auto-imports/models.ts` + ORM proxies | `EmailList`, `EmailListSubscriber`, `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob` |
+| `auto-imports/models.ts` + ORM proxies | `FeedbackToken`, `Form`, `FormField`, `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `Highscore`, `Job` |
+| `auto-imports/models.ts` + ORM proxies | `Label`, `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `Log`, `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken` |
 | `auto-imports/models.ts` + ORM proxies | `MailPreference`, `Manufacturer`, `Menu`, `MenuItem`, `Notification`, `NotificationDelivery`, `Order` |
 | `auto-imports/models.ts` + ORM proxies | `OrderIdempotency`, `OrderItem`, `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision` |
 | `auto-imports/models.ts` + ORM proxies | `Payment`, `PaymentMethod`, `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken` |
@@ -131,7 +131,7 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `ReferralCode`, `Release`, `Review`, `RoomInvite`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone` |
 | `auto-imports/models.ts` + ORM proxies | `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask`, `Subscriber` |
 | `auto-imports/models.ts` + ORM proxies | `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction` |
-| `auto-imports/models.ts` + ORM proxies | `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
+| `auto-imports/models.ts` + ORM proxies | `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket`, `WorkshopMap` |
 | `auto-imports/jobs.ts` | `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire` |
 | `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob` |
 | `auto-imports/jobs.ts` | `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob` |

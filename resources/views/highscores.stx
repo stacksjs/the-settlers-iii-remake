@@ -24,13 +24,18 @@ const formula = [
 ]
 </script>
 <script client>
-import { fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore'
+import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore'
+import { CAMPAIGN_MISSIONS } from '../game/campaigns'
+import { downloadJSON } from '../game/saved-games'
 import { profileUrl } from '../game/social'
 
+const boardTab = state<'hall' | 'speedruns'>('hall')
 const modeFilter = state('all')
 const civFilter = state('all')
+const chapterFilter = state('all')
 const searchQuery = state('')
 const sortBy = state<'score' | 'time' | 'settlers'>('score')
+const downloadingReplayId = state<number | null>(null)
 const loading = state(true)
 const error = state('')
 const board = state<HighscoreBoardResponse>({
@@ -86,7 +91,14 @@ async function refresh(): Promise<void> {
   loading.set(true)
   error.set('')
   try {
-    const data = await fetchHighscores({ mode: modeFilter(), civilization: civFilter(), limit: 50 })
+    const isSpeedrun = boardTab() === 'speedruns'
+    const data = await fetchHighscores({
+      mode: isSpeedrun ? 'campaign' : modeFilter(),
+      civilization: civFilter(),
+      campaignSlot: isSpeedrun ? chapterFilter() : undefined,
+      sort: isSpeedrun ? 'speedrun' : 'score',
+      limit: 50,
+    })
     board.set(data)
   }
   catch (err) {
@@ -97,6 +109,11 @@ async function refresh(): Promise<void> {
   }
 }
 
+function setBoardTab(tab: 'hall' | 'speedruns'): void {
+  boardTab.set(tab)
+  sortBy.set(tab === 'speedruns' ? 'time' : 'score')
+  void refresh()
+}
 function setMode(id: string): void {
   modeFilter.set(id)
   void refresh()
@@ -104,6 +121,26 @@ function setMode(id: string): void {
 function setCiv(id: string): void {
   civFilter.set(id)
   void refresh()
+}
+function setChapter(slot: string): void {
+  chapterFilter.set(slot)
+  void refresh()
+}
+async function downloadRecordReplay(entry: HighscoreRecord): Promise<void> {
+  if (downloadingReplayId() !== null) return
+  downloadingReplayId.set(entry.id)
+  error.set('')
+  try {
+    const res = await fetchHighscoreReplay(entry.id)
+    const slug = `${entry.playerName}-${entry.mapName}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || `record-${entry.id}`
+    downloadJSON(`${slug}.replay.json`, res.replayJson)
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not download this replay.')
+  }
+  finally {
+    downloadingReplayId.set(null)
+  }
 }
 
 onMount(() => {
@@ -162,11 +199,23 @@ onMount(() => {
       </dl>
 
       <div class="flex flex-col gap-3 mb-7 p-4 rounded-2xl s3-hs-card">
-        <div class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter highscores by game mode">
+        <div class="flex flex-wrap gap-2 items-center pb-2 border-amber-700/20 border-b dark:border-amber-500/20" role="tablist" aria-label="Leaderboard views">
+          <button type="button" id="tab-hall" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'hall'" :aria-pressed="boardTab() === 'hall'" @click="setBoardTab('hall')">Hall of Fame (Highscores)</button>
+          <button type="button" id="tab-speedruns" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'speedruns'" :aria-pressed="boardTab() === 'speedruns'" @click="setBoardTab('speedruns')">Campaign Speedruns</button>
+        </div>
+        <div :if="boardTab() === 'hall'" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter highscores by game mode">
           <span class="mr-1 font-bold text-[11px] text-stone-700 tracking-wider uppercase dark:text-amber-300/80">Mode</span>
           @foreach (modes as m)
             <button type="button" class="px-3 py-1.5 min-h-9 font-semibold text-xs rounded-lg transition s3-hs-filter" :aria-pressed="modeFilter() === '{{ m.id }}'" @click="setMode('{{ m.id }}')">{{ m.label }}</button>
           @endforeach
+        </div>
+        <div :if="boardTab() === 'speedruns'" class="flex flex-wrap gap-2 items-center">
+          <label class="inline-flex gap-2 items-center text-stone-700 text-xs font-bold uppercase tracking-wider dark:text-amber-300/80">Chapter
+            <select id="hs-chapter" class="px-2.5 py-1.5 min-h-9 font-semibold text-stone-950 text-xs normal-case tracking-normal dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="chapterFilter()" @change="setChapter($event.target.value)">
+              <option value="all">All campaign chapters (fastest victories)</option>
+              <option :for="m in CAMPAIGN_MISSIONS" :value="m.slot">{{ m.title }}</option>
+            </select>
+          </label>
         </div>
         <div class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter highscores by civilization">
           <span class="mr-1 font-bold text-[11px] text-stone-700 tracking-wider uppercase dark:text-amber-300/80">Faction</span>
@@ -216,7 +265,7 @@ onMount(() => {
 
       <div class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
         <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
-          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Global Hall of Fame</h2>
+          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ boardTab() === 'speedruns' ? 'Campaign Chapter Speedruns' : 'Global Hall of Fame' }}</h2>
           <span class="text-stone-600 text-xs dark:text-amber-200/70">{{ loading() ? 'Loading ledger...' : (visibleEntries().length + ' entries shown') }}</span>
         </div>
         <div :if="!loading() && !visibleEntries().length" class="p-8 text-center">
@@ -237,6 +286,7 @@ onMount(() => {
                 <th class="px-4 py-3 text-right">Gold</th>
                 <th class="px-4 py-3 text-right">Time</th>
                 <th class="px-4 py-3 text-right">Score</th>
+                <th class="px-4 py-3 text-right">Replay</th>
               </tr>
             </thead>
             <tbody class="divide-amber-700/15 divide-y dark:divide-amber-500/15">
@@ -262,6 +312,10 @@ onMount(() => {
                 <td class="px-4 py-3 tabular-nums text-right text-amber-800 dark:text-amber-300">{{ entry.goldBars }}</td>
                 <td class="px-4 py-3 tabular-nums text-right text-stone-600 dark:text-stone-400">{{ formatScoreDuration(entry.durationSeconds) }}</td>
                 <td class="px-4 py-3 font-bold font-serif tabular-nums text-base text-red-900 text-right dark:text-amber-300">{{ fmtNum(entry.score) }}</td>
+                <td class="px-4 py-3 text-right">
+                  <button :if="entry.hasReplay" type="button" class="px-2.5 py-1 min-h-8 font-semibold text-xs rounded-lg transition s3-hs-filter" :disabled="downloadingReplayId() === entry.id" @click="downloadRecordReplay(entry)">{{ downloadingReplayId() === entry.id ? '...' : 'Replay' }}</button>
+                  <span :if="!entry.hasReplay" class="text-stone-500 text-xs dark:text-stone-600">-</span>
+                </td>
               </tr>
             </tbody>
           </table>
