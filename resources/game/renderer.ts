@@ -85,6 +85,76 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const ownerColor = (owner: number): string => ownerColors[owner] ?? (ownerColors[owner] = playerCSS(playerSlots, owner))
   const tinted = new Map<string, HTMLCanvasElement>(), tintLimit = 512
   const clearTinted = (): void => { for (const surface of tinted.values()) { surface.width = 0; surface.height = 0 }; tinted.clear() }
+  const overlayIcons = new Map<string, string | null>()
+  function overlayIcon(key: string): string | null {
+    const ov = atlas?.overlay
+    if (!ov) return null
+    if (overlayIcons.has(key)) return overlayIcons.get(key) ?? null
+    const list = ov.frames.get(key)
+    if (!list?.length) { overlayIcons.set(key, null); return null }
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+    for (const f of list) {
+      if (!f.width || !f.height) continue
+      minX = Math.min(minX, f.offsetX)
+      minY = Math.min(minY, f.offsetY)
+      maxX = Math.max(maxX, f.offsetX + f.width)
+      maxY = Math.max(maxY, f.offsetY + f.height)
+    }
+    if (!Number.isFinite(minX) || maxX <= minX || maxY <= minY) { overlayIcons.set(key, null); return null }
+    const bw = maxX - minX, bh = maxY - minY
+    const size = 72
+    const scale = Math.min((size - 6) / bw, (size - 6) / bh, 1)
+    const dw = Math.max(1, Math.round(bw * scale)), dh = Math.max(1, Math.round(bh * scale))
+    const ox = Math.floor((size - dw) / 2), oy = Math.floor((size - dh) / 2)
+    const surf = canvas.ownerDocument.createElement('canvas')
+    surf.width = size; surf.height = size
+    const g = surf.getContext('2d')
+    if (!g) { overlayIcons.set(key, null); return null }
+    g.imageSmoothingEnabled = scale < 1
+    for (const f of list) {
+      if (!f.width || !f.height) continue
+      g.drawImage(
+        ov.image, f.x, f.y, f.width, f.height,
+        ox + (f.offsetX - minX) * scale, oy + (f.offsetY - minY) * scale,
+        f.width * scale, f.height * scale,
+      )
+    }
+    const url = surf.toDataURL('image/png')
+    surf.width = 0; surf.height = 0
+    overlayIcons.set(key, url)
+    return url
+  }
+  const pings: { x: number, y: number, started: number }[] = []
+  function ping(tile: Point): void {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    pings.push({ x: tile.x, y: tile.y, started: now })
+    if (pings.length > 4) pings.shift()
+  }
+  function drawPings(session: Session): void {
+    if (!pings.length || frameReduceMotion) { if (frameReduceMotion) pings.length = 0; return }
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    const { map } = session.state
+    const viewer = session.state.players[terrainPlayer - 1]
+    if (!viewer) return
+    const z = camera.zoom
+    for (let i = pings.length - 1; i >= 0; i--) {
+      const p = pings[i]!
+      const age = (now - p.started) / 1400
+      if (age >= 1) { pings.splice(i, 1); continue }
+      if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
+      const tile = p.y * map.width + p.x
+      const elev = viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0
+      const v = toView(p.x, p.y, elev)
+      const px = camera.x + v.x * z, py = camera.y + v.y * z
+      const alpha = (1 - age) * 0.85
+      const r = (10 + age * 34) * z
+      ctx!.save()
+      ctx!.strokeStyle = `rgba(248, 212, 112, ${alpha.toFixed(3)})`
+      ctx!.lineWidth = Math.max(1.5, 2.2 * z)
+      ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
+      ctx!.restore()
+    }
+  }
   const frameIndexCache = new Map<string, Map<number, AtlasFrame>>()
   let lastFont = ''
   const setFont = (font: string): void => {
@@ -454,6 +524,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = 1; ctx!.fillStyle = '#f2df9c18'
       ctx!.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx!.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0))
     }
+    drawPings(session)
 
     if (rules.pioneerSites && !options.tool) {
       for (const s of state.settlers.values()) {
@@ -546,6 +617,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, reveal, group.image)
           }
           else drawFallbackBuilding(item, z, px, py, Math.max(0.15, item.reveal ?? 0.15))
+          const pct = Math.max(0, Math.min(1, item.reveal ?? 0))
+          if (pct > 0 && pct < 1) {
+            ctx!.fillStyle = '#18130dcc'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z, 3 * z)
+            ctx!.fillStyle = '#f2c864'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z * pct, 3 * z)
+          }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
@@ -554,15 +630,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'settler': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         if (item.entity !== undefined && marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(px, py, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
+        if (item.sprite.endsWith('priest')) {
+          ctx!.strokeStyle = '#f6df9688'; ctx!.lineWidth = Math.max(1, 1.2 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py, 6.5 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+        }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
         playerSprite(item, posedIndex(item))
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
         else if (item.action === 'working' && item.health === undefined) { ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z) }
         if (item.health !== undefined) {
-          // Soldiers show remaining health above their heads.
+          // Soldiers show remaining health above their heads, plus crisp gold pips for promoted rank 2/3 veterans.
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z, 2 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z * item.health, 2 * z)
+          const rank = item.sprite.endsWith('-3') ? 3 : item.sprite.endsWith('-2') ? 2 : 0
+          if (rank >= 2) {
+            ctx!.fillStyle = '#ffdf78'
+            const startX = px - ((rank - 1) * 2.8) * z / 2
+            for (let r = 0; r < rank; r++) {
+              ctx!.beginPath(); ctx!.arc(startX + r * 2.8 * z, py - 42.5 * z, 1.15 * z, 0, Math.PI * 2); ctx!.fill()
+            }
+          }
         }
         return
       }
@@ -825,8 +913,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     screen: toScreen,
     siegeIcons: siegeArt.icons,
     settlementIcon: settlementArt.icon,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
-    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); frameIndexCache.clear() },
+    overlayIcon,
+    ping,
+    hasActivePings: () => pings.length > 0,
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
+    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */

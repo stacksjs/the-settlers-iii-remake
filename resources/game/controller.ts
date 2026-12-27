@@ -137,7 +137,10 @@ function catalogEntryOf(session: Session, me = PLAYER, locale: SupportedLocale =
     const items = catalogFor(session.rules, civilization, importedArt ? sprite => importedArt!.has(sprite) : undefined, locale)
     const byId = new Map<string, ReturnType<typeof catalogFor>[number]>()
     for (const item of items) {
-      item.image ??= hallIcons[item.id] ?? settlementIcon?.(buildingArt('building', civilization, item.id)) ?? null
+      const bKey = buildingArt('building', civilization, item.id)
+      const fromOverlay = overlayIconFn?.(bKey) ?? null
+      if (fromOverlay) item.image = fromOverlay
+      else item.image ??= hallIcons[item.id] ?? settlementIcon?.(bKey) ?? null
       byId.set(item.id, item)
     }
     cached = { list: items, byId }
@@ -155,8 +158,10 @@ function catalogItem(session: Session, id: string, me = PLAYER, locale: Supporte
 let importedArt: ReadonlySet<string> | null = null
 let hallIcons: Record<string, string> = {}
 let settlementIcon: ((key: string) => string | null) | undefined
-function artLoaded(keys: Iterable<string>, icons: Record<string, string>, icon: NonNullable<typeof settlementIcon>): void {
+let overlayIconFn: ((key: string) => string | null) | undefined
+function artLoaded(keys: Iterable<string>, icons: Record<string, string>, icon: NonNullable<typeof settlementIcon>, ovIcon?: (key: string) => string | null): void {
   settlementIcon = icon
+  overlayIconFn = ovIcon
   importedArt = new Set(keys)
   hallIcons = icons
   catalogs.clear()
@@ -937,6 +942,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return
     const player = players[me - 1]!, at = y * map.width + x
     renderer.home(tile, player.explored[at] ? perceivedHeight(map, player, at) : 0)
+    renderer.ping(tile)
     cursor = tile
     drawOverview()
     emit()
@@ -1054,7 +1060,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (pendingOverlay) atlas.overlay = pendingOverlay
     renderer.setAssets(atlas)
     atlasForReplay = atlas
-    artLoaded(atlas.frames.keys(), renderer.siegeIcons(), renderer.settlementIcon)
+    artLoaded(atlas.frames.keys(), renderer.siegeIcons(), renderer.settlementIcon, renderer.overlayIcon)
     playerCatalog = atlas.playerSlots
     assetsReady = true
     drawOverview()
@@ -1667,6 +1673,28 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     if (!hasMod && (key === 'h' || key === 'H')) {
       cursor = castle(); center()
+      if (cursor) renderer.ping(cursor)
+      emit()
+      return
+    }
+    if (!hasMod && (key === '+' || key === '=')) {
+      event.preventDefault()
+      gestures.zoom(1.15)
+      drawDirty = true
+      return
+    }
+    if (!hasMod && (key === '-' || key === '_')) {
+      event.preventDefault()
+      gestures.zoom(1 / 1.15)
+      drawDirty = true
+      return
+    }
+    if (!hasMod && !link && (key === '[' || key === ']')) {
+      event.preventDefault()
+      const ladder = [0, 1, 2, 4] as const
+      const idx = ladder.indexOf(speed as 0 | 1 | 2 | 4)
+      const nextIdx = key === ']' ? Math.min(ladder.length - 1, Math.max(0, idx) + 1) : Math.max(0, (idx < 0 ? 1 : idx) - 1)
+      speed = ladder[nextIdx]!
       emit()
       return
     }
@@ -1763,7 +1791,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const cx = cursor ? cursor.x : NaN, cy = cursor ? cursor.y : NaN
       const tick = session.state.tick
       if (
-        !drawDirty && !transition && !band && !drawnHasBand && assetsReady === drawnAssets
+        !drawDirty && !renderer.hasActivePings() && !transition && !band && !drawnHasBand && assetsReady === drawnAssets
         && session === drawnSession && tick === drawnTick && elapsed === drawnTime
         && x === drawnCamX && y === drawnCamY && zoom === drawnCamZoom
         && canvas.width === drawnW && canvas.height === drawnH
@@ -2118,11 +2146,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       pendingOverlay = overlay
       if (atlasForReplay) atlasForReplay.overlay = overlay
       renderer.setOverlay(overlay)
+      overlayIconFn = renderer.overlayIcon
+      catalogs.clear()
       drawDirty = true
       emit()
     },
     setCustomSounds(wavs: Record<string, ArrayBuffer> | null) {
       void audio.setCustomSounds?.(wavs)
+    },
+    setCustomMusic(tracks: Parameters<NonNullable<typeof audio.setCustomMusic>>[0]) {
+      void audio.setCustomMusic?.(tracks)
     },
     saveCopy(name: string, progress: CampaignProgress) {
       requireLocalLaunch()
@@ -2522,6 +2555,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       closeReplay(); lastRecording = null; atlasForReplay = null
       if (settlementIcon === renderer.settlementIcon) {
         settlementIcon = undefined
+        overlayIconFn = undefined
         catalogs.clear()
       }
       if (scratch) { scratch.width = 0; scratch.height = 0 }

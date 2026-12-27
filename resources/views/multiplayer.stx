@@ -94,6 +94,33 @@ async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
   catch (error) { problem.set(error instanceof Error ? error.message : 'That did not work.') }
   finally { busy.set(false) }
 }
+function applyHostPreset(preset: 'duel' | 'coop' | 'ffa'): void {
+  if (preset === 'duel') {
+    hostCiv.set('roman')
+    hostMaxPlayers.set('2')
+    hostTemplate.set('')
+    hostSize.set('small')
+    hostResources.set('medium')
+    hostArmy.set('none')
+    hostVictory.set('elimination')
+    return
+  }
+  if (preset === 'coop') {
+    hostMaxPlayers.set('4')
+    hostTemplate.set('continent')
+    hostSize.set('medium')
+    hostResources.set('high')
+    hostArmy.set('patrol')
+    hostVictory.set('elimination')
+    return
+  }
+  hostMaxPlayers.set('4')
+  hostTemplate.set('riverlands')
+  hostSize.set('medium')
+  hostResources.set('medium')
+  hostArmy.set('none')
+  hostVictory.set('elimination')
+}
 function host(): void {
   void attempt(async () => {
     const seed = custom() ? parseMapSeed(hostSeed()) : undefined
@@ -213,6 +240,11 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
                   <h2 class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Host a match</h2>
                 </div>
               </div>
+              <div class="flex flex-wrap gap-1.5" role="group" aria-label="Quick match presets">
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('duel')">1v1 Classic Duel</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('coop')">2v2 Co-op vs AI</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('ffa')">4P Riverlands</button>
+              </div>
               <div class="grid gap-3 grid-cols-2">
                 <label class="min-w-0 text-stone-700 text-sm dark:text-amber-100/85">Civilization
                   <select id="host-civ" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" x-model="hostCiv">
@@ -233,7 +265,12 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
               <p :if="!custom()" class="m-0 text-stone-700 text-sm dark:text-stone-300">Two Romans play a classic duel with six soldiers each. A different civilization starts a skirmish on Continent with workers only.</p>
               <div :if="custom()" class="grid gap-3">
                 <p :if="!hostTemplate()" class="m-0 text-stone-700 text-sm dark:text-stone-300">Automatic uses the Continent landscape for this skirmish.</p>
-                <div class="grid gap-3 grid-cols-2">
+                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Quick match presets">
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('duel')">1v1 Classic Duel</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('coop')">2v2 Co-op vs AI</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('ffa')">4P Riverlands</button>
+              </div>
+              <div class="grid gap-3 grid-cols-2">
                   <label class="min-w-0 text-stone-700 text-sm dark:text-amber-100/85">Map size
                     <select id="host-size" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" x-model="hostSize">
                       <option value="small">96 × 96</option><option value="medium">128 × 128</option><option value="large">160 × 160</option>

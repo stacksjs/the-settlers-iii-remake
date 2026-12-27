@@ -19,7 +19,7 @@ import { campaignBriefing, campaignSelection, missionOptions } from '../game/cam
 import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
 import { createDemoLibrary, type DemoLibraryStatus } from '../game/demo-library'
 import { DEMO_MAPS, type DemoMapId } from '../game/demo-maps'
-import { createOriginalInstallLibrary, type OriginalInstallStatus, type OriginalMapCategory } from '../game/original-install'
+import { createOriginalInstallLibrary, matchOriginalCampaignMap, type InstallFileLike, type OriginalInstallStatus, type OriginalMapCategory } from '../game/original-install'
 import { prepareUserS3Map, StartingSpaceError, type LoadedOriginalMap, type OriginalMapReview } from '../game/original-map-loader'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile, type SaveCopy, type SaveInfo, type SaveLibrary } from '../game/saved-games'
@@ -86,16 +86,25 @@ const demoStatus = state<DemoLibraryStatus>({ ready: false, saved: false, busy: 
 const demoLibrary = createDemoLibrary(status => demoStatus.set(status))
 const installStatus = state<OriginalInstallStatus>({ ready: false, saved: false, busy: false, problem: null, summary: null, maps: [] })
 const installMapFilter = state<OriginalMapCategory | 'all'>('all')
+const installMapSearch = state('')
+const installDragOver = state(false)
 const filteredInstallMaps = derived(() => {
   const filter = installMapFilter()
+  const q = installMapSearch().trim().toLowerCase()
   const list = installStatus().maps
-  return filter === 'all' ? list : list.filter(m => m.category === filter)
+  return list.filter(m => (filter === 'all' || m.category === filter) && (!q || m.name.toLowerCase().includes(q) || m.path.toLowerCase().includes(q)))
+})
+const matchedCampaignOriginalMap = derived(() => {
+  const spec = CAMPAIGN_BY_SLOT.get(campaignSlot())
+  if (!spec) return null
+  return matchOriginalCampaignMap(installStatus().maps, spec.campaign, spec.index)
 })
 const originalInstall = createOriginalInstallLibrary(
   status => installStatus.set(status),
-  (overlay, sounds) => {
+  (overlay, sounds, music) => {
     game?.setAssetOverlay(overlay)
     game?.setCustomSounds(sounds)
+    game?.setCustomMusic(music ?? null)
   },
 )
 const teamLayout = state(0)
@@ -402,6 +411,52 @@ function reviewDemoMap(id: DemoMapId): void {
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : label('demo.archive')) }
 }
+async function collectDroppedFiles(items: DataTransferItemList): Promise<InstallFileLike[]> {
+  const collected: InstallFileLike[] = []
+  async function walk(entry: FileSystemEntry, prefix: string): Promise<void> {
+    if (collected.length >= 1200) return
+    if (entry.isFile) {
+      const fileEntry = entry as FileSystemFileEntry
+      const file = await new Promise<File | null>(resolve => fileEntry.file(f => resolve(f), () => resolve(null)))
+      if (file) {
+        const rel = prefix ? `${prefix}/${file.name}` : file.name
+        collected.push({ name: file.name, webkitRelativePath: rel, size: file.size, arrayBuffer: () => file.arrayBuffer() })
+      }
+    }
+    else if (entry.isDirectory) {
+      const dirEntry = entry as FileSystemDirectoryEntry
+      const reader = dirEntry.createReader()
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name
+      while (collected.length < 1200) {
+        const batch = await new Promise<FileSystemEntry[]>(resolve => reader.readEntries(e => resolve(e), () => resolve([])))
+        if (!batch.length) break
+        for (const child of batch) await walk(child, nextPrefix)
+      }
+    }
+  }
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
+    const entry = item?.webkitGetAsEntry?.()
+    if (entry) await walk(entry, '')
+    else {
+      const file = item?.getAsFile()
+      if (file) collected.push(file)
+    }
+  }
+  return collected
+}
+async function onOriginalFolderDrop(event: DragEvent): Promise<void> {
+  event.preventDefault()
+  installDragOver.set(false)
+  if (installStatus().busy) return
+  const dt = event.dataTransfer
+  if (!dt) return
+  const files: InstallFileLike[] = dt.items?.length ? await collectDroppedFiles(dt.items) : [...dt.files]
+  if (!files.length) return
+  cancelMap()
+  seedError.set('')
+  await originalInstall.openFolder(files, pendingMap.begin())
+}
 async function onOriginalFolderSelected(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement
   const files = input.files ? [...input.files] : []
@@ -419,6 +474,12 @@ function reviewInstallMap(id: string): void {
     chooseLayout(0)
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not open that original map.') }
+}
+function openMatchedCampaignMap(): void {
+  const hit = matchedCampaignOriginalMap()
+  if (!hit) return
+  setupTab.set('custom')
+  reviewInstallMap(hit.id)
 }
 async function onOriginalMapUpload(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement | null
@@ -1599,6 +1660,21 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             </label>
             <p class="guide-note">{{ label('audio.hint') }}</p>
           </details>
+          <details class="my-3 hotkeys-reference">
+            <summary>Keyboard shortcuts</summary>
+            <dl class="hotkey-grid">
+              <dt><kbd>Space</kbd></dt><dd>Pause or resume simulation</dd>
+              <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Step game speed down / up (Pause, 1x, 2x, 4x)</dd>
+              <dt><kbd>H</kbd></dt><dd>Center camera on your castle</dd>
+              <dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>Zoom map in / out</dd>
+              <dt><kbd>Arrows</kbd></dt><dd>Move tile cursor</dd>
+              <dt><kbd>Enter</kbd></dt><dd>Place building or confirm order</dd>
+              <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Recall squad (hold <kbd>Alt</kbd> to assign)</dd>
+              <dt><kbd>Tab</kbd></dt><dd>Filter wounded soldiers in selection</dd>
+              <dt><kbd>S</kbd></dt><dd>Quick-save settlement on this device</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Cancel current tool or deselect</dd>
+            </dl>
+          </details>
           <section :if="view().briefing" class="original-briefing" data-map-guide>
             <h2>{{ mapTitle() }}</h2>
             <p :if="view().briefing?.startingTeams">{{ label('map.teams') }} · {{ view().briefing?.startingTeams }}</p>
@@ -1786,6 +1862,7 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             </section>
             <div class="flex flex-wrap gap-2 mt-1">
               <button type="button" class="primary-button" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
+              <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">Play original .map ({{ matchedCampaignOriginalMap()?.name }})</button>
               <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
             </div>
           </div>
@@ -1813,16 +1890,16 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
                 <button type="button" class="quiet-button" :disabled="demoStatus().busy" @click="demoLibrary.remove()">{{ label('demo.forget') }}</button>
               </div>
             </section>
-            <section :if="!originalPreview()" class="original-install-panel" aria-labelledby="install-title" :aria-busy="installStatus().busy">
+            <section :if="!originalPreview()" class="original-install-panel" :data-dragover="installDragOver() ? 'true' : 'false'" aria-labelledby="install-title" :aria-busy="installStatus().busy" @dragover.prevent="installDragOver.set(true)" @dragleave="installDragOver.set(false)" @drop="onOriginalFolderDrop($event)">
               <div class="flex flex-wrap gap-2 items-center justify-between">
                 <h3 id="install-title">Original Settlers III Gold / History Edition folder</h3>
                 <span :if="installStatus().summary" class="install-edition-pill">{{ installStatus().summary?.edition }}</span>
               </div>
-              <p class="guide-note">Just like JSettlers, point to your own local Settlers III folder (with <code>Gfx/</code>, <code>Snd/</code>, and <code>Map/</code>) to unlock original Egyptian &amp; Asian buildings, units, ships, sounds, and campaign maps. Everything is decoded locally on your device and never uploaded.</p>
-              <p role="status" :if="installStatus().busy">Decoding your original Settlers III Gfx, Snd, and Map files locally...</p>
+              <p class="guide-note">Just like JSettlers, select or drag-and-drop your local Settlers III folder (with <code>Gfx/</code>, <code>Snd/</code>, <code>Theme/</code> or <code>Music/</code>, and <code>Map/</code>) to unlock original Egyptian &amp; Asian buildings, catalog icons, units, ships, 28 sound effects, CD faction soundtracks, and original campaign maps. Everything stays strictly on your device and is never uploaded.</p>
+              <p role="status" :if="installStatus().busy">Decoding your original Settlers III Gfx, Snd, Music, and Map files locally...</p>
               <p role="alert" :if="installStatus().problem">{{ installStatus().problem }}</p>
               <label class="block mt-2 text-xs">
-                Choose your Settlers III folder (Gfx / Snd / Map)
+                Choose or drop your Settlers III folder (Gfx / Snd / Theme / Map)
                 <input type="file" id="original-folder-input" webkitdirectory multiple class="block mt-1 p-1.5 min-h-11 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="installStatus().busy" @change="onOriginalFolderSelected($event)">
               </label>
               <div :if="installStatus().summary" class="install-stats-grid mt-2">
@@ -1830,7 +1907,7 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
                 <span><strong>Asians</strong> {{ installStatus().summary?.asianBuildings }} buildings</span>
                 <span><strong>Amazons</strong> {{ installStatus().summary?.amazonBuildings }} buildings</span>
                 <span><strong>Units &amp; Ships</strong> {{ (installStatus().summary?.factionUnits ?? 0) + (installStatus().summary?.shipsAndSiege ?? 0) }} sets</span>
-                <span><strong>Sounds</strong> {{ installStatus().summary?.soundCount }} clips</span>
+                <span><strong>Sounds &amp; CD</strong> {{ installStatus().summary?.soundCount }} SFX · {{ installStatus().summary?.musicCount ?? 0 }} tracks</span>
                 <span><strong>Original Maps</strong> {{ installStatus().summary?.mapCount }} found</span>
               </div>
               <div :if="installStatus().maps.length" class="mt-2">
@@ -1841,6 +1918,7 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
                   <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'multi'" @click="installMapFilter.set('multi')">Multi</button>
                   <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'tutorial'" @click="installMapFilter.set('tutorial')">Tutorial</button>
                 </div>
+                <input :if="installStatus().maps.length > 5" id="install-map-search" type="search" placeholder="Search original maps..." aria-label="Search original maps" class="block mb-1.5 px-2 py-1.5 min-h-9 w-full text-xs bg-stone-900 border border-white/20 rounded" :value="installMapSearch()" @input="installMapSearch.set($event.target.value)">
                 <div class="install-map-list">
                   <button :for="entry in filteredInstallMaps()" type="button" class="demo-choice quiet-button" :data-install-map="entry.id" :disabled="installStatus().busy" @click="reviewInstallMap(entry.id)">
                     <strong>{{ entry.name }}</strong>
@@ -3367,7 +3445,14 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .restart-dialog .restart-panel :is(.quiet-button,.primary-button,input[type="file"]) { min-height:44px; white-space:normal; }
 .demo-library { min-width:0; padding-block:12px; border-block:1px solid var(--line); overflow-wrap:anywhere; }
 .demo-library h3 { color:var(--gold); font:20px/1.2 Georgia,serif; }
-.original-install-panel { min-width:0; padding:12px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); overflow-wrap:anywhere; }
+.original-install-panel { min-width:0; padding:12px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); overflow-wrap:anywhere; transition:border-color .15s,background .15s; }
+.original-install-panel[data-dragover="true"] { border-color:#f8d470; background:#24180d; box-shadow:0 0 0 2px rgba(248,212,112,.35); }
+.hotkeys-reference { border-bottom:1px solid #c8ad6f55; padding-bottom:8px; }
+.hotkeys-reference summary { cursor:pointer; color:var(--gold); line-height:40px; font-weight:600; }
+.hotkey-grid { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 12px; margin:4px 0 8px; font-size:12px; align-items:center; }
+.hotkey-grid dt { margin:0; }
+.hotkey-grid dd { margin:0; color:#d8c8ad; }
+.hotkey-grid kbd { display:inline-block; padding:2px 6px; font-size:11px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#fff2cf; background:#23180f; border:1px solid rgba(226,170,68,.45); border-radius:4px; }
 .original-install-panel h3 { margin:0; color:var(--gold); font:700 16px/1.25 Georgia,serif; }
 .install-edition-pill { padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#1a1008; background:var(--gold); }
 .install-stats-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; font-size:11px; color:#d8c9ae; }
