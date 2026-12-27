@@ -28,10 +28,13 @@ async function check(message: string, inspect: () => Promise<boolean>, timeout =
 }
 const visible = (selector: string, text = '', timeout = 5000) => check(`${selector} shows ${text}`, () => cdp.evaluate<boolean>(`[...document.querySelectorAll(${JSON.stringify(selector)})].some(el => el.getClientRects().length && el.textContent.includes(${JSON.stringify(text)}))`), timeout)
 async function click(panel: string, label: string) {
-  const at = await cdp.evaluate<{ x: number, y: number } | null>(`(() => {
+  const at = await cdp.evaluate<{ x: number, y: number } | null>(`(async () => {
     const button = [...document.querySelectorAll(${JSON.stringify(panel + ' button')})].find(b => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled)
     if (!button) return null
-    button.scrollIntoView({block:'center', inline:'nearest'})
+    button.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'})
+    // Wait two frames so Chrome's compositor and ReplayViewer's ResizeObserver settle before hit-testing.
+    await new Promise(requestAnimationFrame)
+    await new Promise(requestAnimationFrame)
     const r = button.getBoundingClientRect(), x = r.left + r.width/2, y = r.top + r.height/2
     return button.contains(document.elementFromPoint(x,y)) ? { x, y } : null
   })()`)
