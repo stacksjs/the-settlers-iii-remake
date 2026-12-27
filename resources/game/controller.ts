@@ -1807,7 +1807,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   })
   resize.observe(canvas)
   if (overview) resize.observe(overview)
+  let viewportHidden = false
+  let guestDrawElapsed = 0
   const clock = useAnimationFrame(delta => {
+    if (viewportHidden) return
     if (viewer) {
       drawDirty = true
       try { viewer.frame(delta, accessibility.reduceMotion || reduceMotion()) }
@@ -1859,15 +1862,22 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const markedSig = markedIds.length === 0 ? '' : markedIds.length === 1 ? String(markedIds[0]) : markedIds.join(',')
       const cx = cursor ? cursor.x : NaN, cy = cursor ? cursor.y : NaN
       const tick = session.state.tick
-      if (
-        !drawDirty && !renderer.hasActivePings() && !transition && !band && !drawnHasBand && assetsReady === drawnAssets
-        && session === drawnSession && tick === drawnTick && elapsed === drawnTime
-        && x === drawnCamX && y === drawnCamY && zoom === drawnCamZoom
-        && canvas.width === drawnW && canvas.height === drawnH
-        && Object.is(cx, drawnCursorX) && Object.is(cy, drawnCursorY)
-        && tool === drawnTool && selected === drawnSelected
-        && precise === drawnPrecise && reduced === drawnReduced && markedSig === drawnMarkedSig
-      ) return
+      const interactiveDirty = drawDirty || renderer.hasActivePings() || !!transition || !!band || drawnHasBand || assetsReady !== drawnAssets
+        || session !== drawnSession || x !== drawnCamX || y !== drawnCamY || zoom !== drawnCamZoom
+        || canvas.width !== drawnW || canvas.height !== drawnH
+        || !Object.is(cx, drawnCursorX) || !Object.is(cy, drawnCursorY)
+        || tool !== drawnTool || selected !== drawnSelected
+        || precise !== drawnPrecise || reduced !== drawnReduced || markedSig !== drawnMarkedSig
+      if (!interactiveDirty && tick === drawnTick && elapsed === drawnTime) return
+      // In the homepage guest preview, cap passive background redraws to ~20fps so page scrolling stays silky smooth.
+      if (options.guest && !interactiveDirty) {
+        guestDrawElapsed += delta
+        if (guestDrawElapsed < 50) return
+        guestDrawElapsed = 0
+      }
+      else {
+        guestDrawElapsed = 0
+      }
       drawDirty = false
       if (markedSig !== drawnMarkedSig) drawnMarkedSet = markedIds.length ? new Set(markedIds) : emptyMarked
       drawnSession = session; drawnTick = tick; drawnTime = elapsed
@@ -2631,6 +2641,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
       report(`Loaded ${loaded.mapName}. Open the Guide for the map briefing.`)
       void persist()
+    },
+    setViewportVisible(visible: boolean) {
+      viewportHidden = !visible
+      if (visible) { drawDirty = true; guestDrawElapsed = 0 }
     },
     dispose() {
       if (disposed) return
