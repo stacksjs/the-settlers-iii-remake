@@ -7,6 +7,8 @@ const image = Buffer.from('UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+hysi+h8A', 'b
 
 function response(path: string): Response {
   if (path === '/play') return new Response(null, { status: 302, headers: { location: '/login?next=%2Fplay' } })
+  if (path === '/api/highscores') return Response.json({ entries: [], summary: { totalEntries: 0 } })
+  if (path === '/api/players') return Response.json({ players: [], total: 0 })
   if (path.startsWith('/showcase/')) return new Response(image, { headers: { 'content-type': 'image/webp' } })
   return new Response(path === '/' ? home : '<title>The Settlers III Remake</title>', { headers: { 'content-type': 'text/html' } })
 }
@@ -21,7 +23,7 @@ async function check(overrides: Record<string, () => Response> = {}): Promise<Aw
 }
 
 test('deployment smoke checks public pages, showcase images and the signed-out game gate over real HTTP', async () => {
-  expect((await check()).map(result => result.path)).toEqual(['/', '/login', '/register', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play'])
+  expect((await check()).map(result => result.path)).toEqual(['/', '/login', '/register', '/highscores', '/api/highscores', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play'])
 })
 
 test('an unrelated page returning 200 does not qualify the deployment', async () => {

@@ -1,0 +1,40 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+</script>
+<script client>
+import { fetchMyProfile, profileUrl } from '../game/social'
+
+const loading = state(true)
+const error = state('')
+
+onMount(() => {
+  void fetchMyProfile()
+    .then(({ profile }) => {
+      location.replace(profileUrl(profile.handle))
+    })
+    .catch(err => {
+      error.set(err instanceof Error ? err.message : 'Could not open your commander profile.')
+      loading.set(false)
+    })
+})
+</script>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <title>My Profile | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950">
+  <SiteShell>
+    <section class="mx-auto py-16 px-4 max-w-xl text-center">
+      <p :if="loading()" class="text-base">Opening your commander dossier...</p>
+      <p :if="error()" role="alert" class="p-4 text-sm text-red-900 dark:text-amber-200 bg-red-100 dark:bg-red-950/60 border border-red-400/50 rounded-xl">{{ error() }}</p>
+      <a href="/players" class="inline-block mt-4 font-semibold text-red-900 dark:text-amber-300">Browse Commander Directory</a>
+    </section>
+  </SiteShell>
+</body>
+</html>

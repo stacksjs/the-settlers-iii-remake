@@ -25,6 +25,7 @@ const formula = [
 </script>
 <script client>
 import { fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore'
+import { profileUrl } from '../game/social'
 
 const modeFilter = state('all')
 const civFilter = state('all')
@@ -196,7 +197,10 @@ onMount(() => {
             </span>
             <div class="min-w-0">
               <span class="inline-block mb-1 px-2 py-0.5 font-bold text-[10px] tracking-widest uppercase rounded-full s3-rank-badge">#{{ entry.rank }} {{ entry.rank === 1 ? 'Champion' : entry.rank === 2 ? 'Commander' : 'Centurion' }}</span>
-              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 truncate dark:text-amber-50">{{ entry.playerName }}</h2>
+              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 truncate dark:text-amber-50">
+                <a :if="entry.playerHandle" :href="profileUrl(entry.playerHandle)" class="no-underline text-inherit hover:underline">{{ entry.playerName }}</a>
+                <span :if="!entry.playerHandle">{{ entry.playerName }}</span>
+              </h2>
             </div>
           </div>
           <p class="m-0 font-bold font-serif tabular-nums text-3xl text-red-900 dark:text-amber-300">{{ fmtNum(entry.score) }} <span class="font-sans font-semibold text-stone-600 text-xs uppercase dark:text-amber-200/70">pts</span></p>
@@ -239,7 +243,8 @@ onMount(() => {
               <tr :for="entry in visibleEntries()" class="hover:bg-amber-900/5 dark:hover:bg-amber-400/5">
                 <td class="px-4 py-3 font-bold tabular-nums text-red-900 dark:text-amber-400">#{{ entry.rank }}</td>
                 <td class="px-4 py-3 font-semibold text-stone-950 dark:text-amber-50">
-                  <span>{{ entry.playerName }}</span>
+                  <a :if="entry.playerHandle" :href="profileUrl(entry.playerHandle)" class="no-underline text-inherit hover:underline">{{ entry.playerName }}</a>
+                  <span :if="!entry.playerHandle">{{ entry.playerName }}</span>
                   <span :if="personalIds().has(entry.id)" class="ml-1.5 px-1.5 py-0.5 font-bold text-[10px] uppercase rounded s3-rank-badge">You</span>
                 </td>
                 <td class="px-4 py-3">
