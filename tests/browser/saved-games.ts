@@ -66,7 +66,7 @@ async function upload(path: string, selector = '#save-file') {
   await cdp.send('DOM.setFileInputFiles', { nodeId, files: [path] })
 }
 try {
-  const cookie = await signInCookie(base)
+  const cookie = await signInCookie(base, 'third')
   await cdp.send('Network.setCookie', { ...cookie, url: base, httpOnly: true })
   await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads })
   if (!await navigate(cdp, playUrl(base))) throw new Error('Play did not open')
