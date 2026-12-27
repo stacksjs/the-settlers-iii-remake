@@ -85,6 +85,7 @@ export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt
   return profile.buildings.filter(b => b.id !== 'castle' && (!b.civilizations || b.civilizations.includes(civilization))).map(b => ({
     id: b.id, name: b.temple ? labels.buildings.find(r => r.id === b.id)?.name ?? b.name : b.name, category: b.category, menu: BUILDING_MENU[b.id] ?? 'misc',
     cost: Object.entries(b.cost).map(([good, n]) => locale === 'en' ? `${n} ${good}` : `${t('good.' + good, locale)} × ${n}`).join(' + '),
+    rawCost: { ...b.cost } as Record<string, number>,
     description: describe(b.id, profile, civilization, locale),
     // The construction catalog shows the same original artwork as the map; a civilization's own is filed under its name.
     // Once the atlas is loaded, a building it has no artwork for is listed without a picture instead of a broken one.
@@ -331,7 +332,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const forts = session ? garrisons(session, me) : []
   const aim = null as ReturnType<typeof targetPanel> | null
   const placementHint = null as PlacementHint | null
-  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
     soundPending: false, audioFailed: false }
   const view = session.view(me), player = session.state.players[me - 1]!
   const { needs, sites, detail, forge, distribution } = workplaces(session, me, selected, locale)
@@ -392,9 +393,17 @@ export function snapshot(session: Session | null, selected: number | null, messa
     })
   }
   let ownBuildingCount = 0
-  for (let i = 0; i < view.buildings.length; i++) if (view.buildings[i]!.owner === me) ownBuildingCount++
+  const buildingCounts: Record<string, { active: number, sites: number }> = {}
+  for (let i = 0; i < view.buildings.length; i++) {
+    const b = view.buildings[i]!
+    if (b.owner !== me) continue
+    ownBuildingCount++
+    const rec = buildingCounts[b.type] ?? (buildingCounts[b.type] = { active: 0, sites: 0 })
+    if (b.phase === 'active') rec.active++
+    else rec.sites++
+  }
   return {
-    aim, placementHint, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
+    aim, placementHint, buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
@@ -2306,6 +2315,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       selected = id
       tool = null; suggestion = null; thief = null; troops.clear()
       visit({ x: b.x, y: b.y })
+      return true
+    },
+    cycleOfType(type?: string) {
+      if (!session || !ready || !assetsReady || viewer) return false
+      const ownBuildings = [...session.state.buildings.values()].filter(b => b.owner === me).sort((a, b) => a.id - b.id)
+      if (!ownBuildings.length) return false
+      const current = selected !== null ? session.state.buildings.get(selected) : null
+      const matchType = type ?? (current?.owner === me ? current.type : undefined)
+      const sameType = matchType ? ownBuildings.filter(b => b.type === matchType) : []
+      const pool = sameType.length ? sameType : ownBuildings
+      const idx = current ? pool.findIndex(b => b.id === current.id) : -1
+      const next = pool[(idx + 1) % pool.length]!
+      selected = next.id
+      tool = null; suggestion = null; thief = null; troops.clear()
+      visit({ x: next.x, y: next.y })
       return true
     },
     prioritizeSite() {
