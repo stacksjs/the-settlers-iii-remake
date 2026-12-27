@@ -35,6 +35,7 @@ import { goodIcon, goodName } from '../game/good-icons'
 import { castlePosition } from '../game/match-setup'
 import { CHAT_LENGTH, chatAudiences, chatText, newerChat, type Audience, type ChatHistory } from '../game/match-chat'
 import { keepMatchSave, matchLink, postChat, readChat, showMatch, type RoomInfo } from '../game/multiplayer'
+import { saveLocalHighscore, submitHighscore } from '../game/highscore'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -299,6 +300,9 @@ function localGame(): Game {
 function finishLaunch(): void {
   inventoryKey.set('')
   outcomeDismissed.set(false)
+  scoreNotice.set('')
+  scoreError.set('')
+  lastAutoSavedScore = ''
   closeSetup()
   selectedTool.set('')
   void nextTick(() => map.current?.focus())
@@ -1426,6 +1430,25 @@ function update(value: Parameters<typeof view.set>[0]): void {
   }
   if (!online && changedMission) {
     outcomeDismissed.set(false)
+    if (value.outcome === 'won' && game) {
+      const payload = game.scoreSubmission('won')
+      if (payload && payload.checksum !== lastAutoSavedScore) {
+        lastAutoSavedScore = payload.checksum
+        saveLocalHighscore({
+          playerName: seatName() || 'Commander',
+          civilization: payload.civilization,
+          mode: payload.mode,
+          mapName: payload.mapName,
+          outcome: 'won',
+          score: payload.score,
+          settlers: payload.settlers,
+          buildings: payload.buildings,
+          territory: payload.territory,
+          goldBars: payload.goldBars,
+          durationSeconds: payload.durationSeconds,
+        })
+      }
+    }
     if (value.outcome !== 'playing')
       void nextTick(() => map.current?.scrollIntoView({ block: 'center', behavior: 'instant' }))
     if (active) {
@@ -1518,6 +1541,43 @@ async function startPlay(): Promise<void> {
 }
 onMount(() => { void startPlay(); void originalInstall.restore() })
 const savingMatch = state(false)
+const submittingScore = state(false)
+const scoreNotice = state('')
+const scoreError = state('')
+let lastAutoSavedScore = ''
+async function recordHallOfFame(forcedOutcome?: 'won' | 'milestone'): Promise<void> {
+  if (submittingScore() || !game) return
+  const payload = game.scoreSubmission(forcedOutcome)
+  if (!payload) return
+  submittingScore.set(true)
+  scoreError.set('')
+  scoreNotice.set('')
+  saveLocalHighscore({
+    playerName: seatName() || 'Commander',
+    civilization: payload.civilization,
+    mode: payload.mode,
+    mapName: payload.mapName,
+    outcome: payload.outcome,
+    score: payload.score,
+    settlers: payload.settlers,
+    buildings: payload.buildings,
+    territory: payload.territory,
+    goldBars: payload.goldBars,
+    durationSeconds: payload.durationSeconds,
+  })
+  try {
+    const res = await submitHighscore(payload)
+    scoreNotice.set(res.duplicate
+      ? `Already recorded at Hall of Fame rank #${res.rank}.`
+      : `Recorded! Hall of Fame rank #${res.rank} (${payload.score.toLocaleString()} pts).`)
+  }
+  catch (error) {
+    scoreError.set(error instanceof Error ? error.message : 'Saved on this device; could not reach the Hall of Fame server.')
+  }
+  finally {
+    submittingScore.set(false)
+  }
+}
 async function saveOnlineMatch(): Promise<void> {
   if (!online || savingMatch()) return
   savingMatch.set(true)
@@ -1597,7 +1657,23 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <span class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
           <strong>{{ label('outcome.' + view().outcome) }}</strong>
           <p>{{ label(view().resultLabel === 'hud.goals' || view().resultLabel === 'hud.fallen' ? 'hud.forts.' + view().outcome : view().resultLabel) }}</p>
-          <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
+          <div :if="view().score" class="score-breakdown-card">
+            <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+            <dl class="score-grid">
+              <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
+              <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
+              <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
+              <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
+              <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+            </dl>
+          </div>
+          <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
+          <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
+          <div class="flex flex-wrap gap-2 justify-center mt-2">
+            <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+            <a href="/highscores" class="quiet-button">Hall of Fame</a>
+            <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
+          </div>
         </div>
         <div :if="!online && view().outcome !== 'playing' && !outcomeDismissed()" id="mission-over" class="match-over" role="status" :data-outcome="view().outcome">
           <div :if="activeStory() && view().outcome === 'won'" class="story-victory-banner">
@@ -1609,10 +1685,24 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
           <p>{{ label(view().resultLabel) }}</p>
           <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
+          <div :if="view().score" class="score-breakdown-card">
+            <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+            <dl class="score-grid">
+              <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
+              <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
+              <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
+              <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
+              <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+            </dl>
+          </div>
+          <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
+          <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
           <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
           <div class="flex flex-wrap gap-2 justify-center mt-2">
+            <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
             <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
             <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>
+            <a href="/highscores" class="quiet-button">Hall of Fame</a>
             <button type="button" class="quiet-button" @click="replayCurrentMission()">{{ label(view().campaignSlot ? 'hud.again' : 'hud.new') }}</button>
             <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">{{ label('hud.continue') }}</button>
           </div>
@@ -1738,9 +1828,13 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <p class="guide-note">{{ t('guide.rules', locale(), { version: view().rulesVersion }) }}</p>
           <p class="guide-note">{{ label('guide.rights') }} <a href="/credits">{{ label('guide.credits') }}</a> · {{ label('guide.contact') }} chris@stacksjs.com.</p>
           <div class="flex flex-wrap gap-2 items-center my-3">
+            <button type="button" class="quiet-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post score to Hall of Fame' }}</button>
+            <a href="/highscores" class="quiet-button">Hall of Fame</a>
             <a :if="!online" href="/editor" class="quiet-button">{{ label('hud.editor') }}</a>
             <a :if="!online" href="/multiplayer" class="quiet-button">{{ label('hud.online') }}</a>
           </div>
+          <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
+          <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
           <button type="button" class="primary-button" @click="closeGuide()">{{ label('hud.back') }}</button>
         </div>
         <Dialog :open="confirmRestart()" @close="closeSetup()" className="restart-dialog">
@@ -2523,7 +2617,7 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             <button type="button" class="text-button" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
           </div>
           <button type="button" class="w-full open-places quiet-button" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
-        <div class="settlement-heading" :if="menu().sub !== 'production'"><span class="eyebrow">{{ label('hud.settlement') }}</span><div class="flex items-center justify-between"><h1>{{ seatName() }}</h1><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span></div><p>{{ label('tab.settlers') }} <strong>{{ view().population }}</strong></p></div>
+        <div class="settlement-heading" :if="menu().sub !== 'production'"><span class="eyebrow">{{ label('hud.settlement') }}</span><div class="flex items-center justify-between"><h1>{{ seatName() }}</h1><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span></div><p>{{ label('tab.settlers') }} <strong>{{ view().population }}</strong></p><p :if="view().score">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></p></div>
         <section ref="controlCenter" class="control-center" :aria-label="label('a11y.controlCenter')">
           <div :if="menu().main === 'buildings'">
             <div class="flex items-center justify-between section-heading"><h2>{{ label('tab.' + menu().sub) }}{{ locale() === 'en' ? ' buildings' : '' }}</h2><button type="button" class="text-button" @click="inspect()">{{ label('hud.inspect') }}</button></div>
@@ -2677,6 +2771,16 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           </div>
           <div :if="menu().main === 'settlers' && menu().sub === 'statistics'">
             <h2>{{ label('tab.statistics', 'Settler statistics') }}</h2>
+            <div :if="view().score" class="score-sidebar-card">
+              <div class="flex items-center justify-between"><span>Settlement score</span><strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+              <small class="block mt-1">Settlers {{ view().score?.settlers }} · Buildings {{ view().score?.buildings }} · Economy {{ view().score?.economy }} · Land {{ view().score?.territory }}</small>
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" class="text-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+                <a href="/highscores" class="text-button">View leaderboard</a>
+              </div>
+              <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
+              <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
+            </div>
             <p class="menu-note">{{ label('stock.working') }}</p>
             <ul class="profession-list"><li :for="item in view().professions" :data-profession="item.name"><span>{{ item.name }}</span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
           </div>
@@ -3639,4 +3743,16 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
   .advisor { left:12px; right:12px; bottom:12px; padding:8px; }
   .guide-panel { left:12px; max-width:calc(100% - 24px); top:68px; max-height:calc(100% - 80px); }
 }
+.score-breakdown-card { width:100%; margin-top:4px; padding:10px 12px; border-radius:10px; background:rgba(12,8,5,.72); border:1px solid rgba(240,196,100,.42); text-align:left; font-variant-numeric:tabular-nums; }
+.score-total-row { display:flex; align-items:baseline; justify-content:space-between; padding-bottom:6px; margin-bottom:6px; border-bottom:1px solid rgba(240,196,100,.24); font-size:12px; color:#d8c4a0; }
+.score-total-row strong { font:700 20px/1 Georgia,serif; color:var(--gold); }
+.score-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; margin:0; font-size:11px; }
+.score-grid div { display:flex; justify-content:space-between; gap:6px; }
+.score-grid dt { color:var(--muted); }
+.score-grid dd { margin:0; font-weight:600; color:#f4e6c8; }
+.score-sidebar-card { margin:8px 0; padding:8px; border-radius:6px; background:rgba(240,196,100,.08); border:1px solid rgba(226,170,68,.28); font-size:11px; color:#dcd0b8; font-variant-numeric:tabular-nums; }
+.score-sidebar-card strong { color:var(--gold); font-size:13px; }
+.score-sidebar-card small { color:var(--muted); font-size:10px; line-height:1.4; }
+.score-status { margin:4px 0 0!important; font-size:11px!important; color:#8ee6a8!important; }
+.score-error { margin:4px 0 0!important; font-size:11px!important; color:#f6a28c!important; }
 </style>
