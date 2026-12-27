@@ -19,6 +19,7 @@ export const actions = {
   'Actions/Multiplayer/LobbyChatAction': '../../../app/Actions/Multiplayer/LobbyChatAction.ts',
   'Actions/Multiplayer/MatchChatAction': '../../../app/Actions/Multiplayer/MatchChatAction.ts',
   'Actions/Multiplayer/ReconnectRoomAction': '../../../app/Actions/Multiplayer/ReconnectRoomAction.ts',
+  'Actions/Multiplayer/RematchAction': '../../../app/Actions/Multiplayer/RematchAction.ts',
   'Actions/Multiplayer/RemoveBotAction': '../../../app/Actions/Multiplayer/RemoveBotAction.ts',
   'Actions/Multiplayer/RestoreRoomAction': '../../../app/Actions/Multiplayer/RestoreRoomAction.ts',
   'Actions/Multiplayer/SaveRoomAction': '../../../app/Actions/Multiplayer/SaveRoomAction.ts',

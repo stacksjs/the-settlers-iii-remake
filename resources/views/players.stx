@@ -334,7 +334,7 @@ onDestroy(() => { clearInterval(dmPoller) })
               </a>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap gap-1.5 items-center">
-                  <span class="px-2 py-0.5 font-bold text-[10px] tracking-widest uppercase rounded-full s3-soc-badge">{{ p.title }}</span>
+                  <span class="px-2 py-0.5 font-bold text-[10px] tracking-widest uppercase rounded-full s3-soc-badge">{{ p.title }} · {{ p.rankTier }} {{ p.eloRating }}</span>
                   <span :if="p.activeRoomCode" class="px-2 py-0.5 font-bold text-[10px] text-emerald-950 dark:text-emerald-100 bg-emerald-300/60 dark:bg-emerald-800/70 rounded-full">In Lobby</span>
                 </div>
                 <a :href="profileUrl(p.handle)" class="block mt-1 font-bold font-serif text-lg text-stone-950 truncate no-underline hover:underline dark:text-amber-50">{{ p.displayName }}</a>

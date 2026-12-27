@@ -24,6 +24,11 @@ const reduced = usePreferredReducedMotion()
 const current = state<WatchFrame | null>(null)
 const problem = state('')
 const copiedLink = state(false)
+const autoDirector = state(false)
+function toggleDirector(): void {
+  autoDirector.set(!autoDirector())
+  viewer?.setAutoDirector(autoDirector())
+}
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 async function copyWatchUrl(): Promise<void> {
   if (!code) return
@@ -88,10 +93,21 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       </div>
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
       <div class="flex gap-2 items-center">
+        <button :if="current()?.map" type="button" :aria-pressed="autoDirector()" @click="toggleDirector()">{{ autoDirector() ? 'Auto-Director ON' : 'Auto-Director' }}</button>
         <button :if="code" type="button" @click="copyWatchUrl()">{{ copiedLink() ? 'Link copied' : 'Share link' }}</button>
         <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
       </div>
     </header>
+    <div :if="current()?.seatStats?.length" class="flex flex-wrap gap-2 items-center px-3 py-1.5 text-xs bg-stone-950/95 border-amber-500/25 border-b" aria-label="Live spectator standings">
+      <div :for="st in (current()?.seatStats ?? [])" class="inline-flex gap-2 items-center px-2.5 py-1 rounded-lg bg-stone-900/90 border border-amber-500/30">
+        <strong class="text-amber-200">{{ st.name }}</strong>
+        <span>Pop {{ st.settlers }}</span>
+        <span>Army {{ st.soldiers }}</span>
+        <span>Bld {{ st.buildings }}</span>
+        <span>Gold {{ st.gold }}</span>
+        <span>Land {{ st.territory }}</span>
+      </div>
+    </div>
     <div class="map-area">
       <canvas ref="map" tabindex="0" id="watch-map" :data-turn="current()?.turn" :data-player="current()?.player" aria-label="Shared map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. H centers the camera.">This view needs Canvas 2D.</canvas>
       <div :if="!current()?.map || problem()" class="map-notice">

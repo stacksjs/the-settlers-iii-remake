@@ -25,6 +25,10 @@ export interface PlayerProfileSummary {
   bestScore: number
   victories: number
   matchesRecorded: number
+  eloRating: number
+  rankedWins: number
+  rankedLosses: number
+  rankTier: string
   friendCount: number
   online: boolean
   activeRoomCode: string | null
@@ -133,6 +137,14 @@ export interface CommanderStatsInput {
   maxBuildings: number
   maxGold: number
   fastestWinSeconds: number | null
+}
+
+export function rankTierForElo(elo: number): string {
+  if (elo >= 1750) return 'Imperator'
+  if (elo >= 1500) return 'Praetor'
+  if (elo >= 1300) return 'Tribune'
+  if (elo >= 1150) return 'Centurion'
+  return 'Recruit'
 }
 
 export function computeCommanderRank(stats: Pick<CommanderStatsInput, 'bestScore' | 'victories' | 'matchesRecorded'>): string {

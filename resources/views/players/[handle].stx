@@ -197,7 +197,7 @@ onMount(() => { void load() })
               </span>
               <div class="min-w-0">
                 <div class="flex flex-wrap gap-2 items-center mb-1">
-                  <span class="px-2.5 py-0.5 font-bold text-[10px] tracking-[0.18em] uppercase text-stone-950 bg-amber-300 rounded-full">{{ profile()!.title }}</span>
+                  <span class="px-2.5 py-0.5 font-bold text-[10px] tracking-[0.18em] uppercase text-stone-950 bg-amber-300 rounded-full">{{ profile()!.title }} · {{ profile()!.rankTier }} ({{ profile()!.eloRating }} ELO)</span>
                   <span class="text-xs text-amber-200/80">{{ civLabel(profile()!.favoriteCiv) }}</span>
                   <span :if="profile()!.mutualFriendsCount" class="text-xs text-amber-200/75">· {{ profile()!.mutualFriendsCount }} mutual ally{{ profile()!.mutualFriendsCount === 1 ? '' : 's' }}</span>
                 </div>

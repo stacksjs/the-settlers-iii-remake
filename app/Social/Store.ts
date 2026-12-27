@@ -14,7 +14,7 @@ import type {
   PublicProfileDetail,
   RoomInviteItem,
 } from '../../resources/game/social'
-import { computeCommanderBadges, computeCommanderRank, sanitizeHandle } from '../../resources/game/social'
+import { computeCommanderBadges, computeCommanderRank, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
 import { RoomError } from '../Multiplayer/Room'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
@@ -61,11 +61,19 @@ function ensureSocialTables(): void {
       "is_public" INTEGER NOT NULL DEFAULT 1,
       "allow_friend_requests" INTEGER NOT NULL DEFAULT 1,
       "status_message" TEXT NOT NULL DEFAULT '',
+      "elo_rating" INTEGER NOT NULL DEFAULT 1200,
+      "ranked_wins" INTEGER NOT NULL DEFAULT 0,
+      "ranked_losses" INTEGER NOT NULL DEFAULT 0,
       "last_seen_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).execute()
+  const pCols = db.unsafe('PRAGMA table_info("player_profiles")').execute() as unknown as { name: string }[]
+  const pNames = new Set(pCols.map(c => c.name))
+  if (!pNames.has('elo_rating')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "elo_rating" INTEGER NOT NULL DEFAULT 1200').execute()
+  if (!pNames.has('ranked_wins')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_wins" INTEGER NOT NULL DEFAULT 0').execute()
+  if (!pNames.has('ranked_losses')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_losses" INTEGER NOT NULL DEFAULT 0').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_user_id" ON "player_profiles" ("user_id")').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_handle" ON "player_profiles" ("handle")').execute()
 
@@ -125,6 +133,9 @@ interface RawProfile {
   is_public: number
   allow_friend_requests: number
   status_message: string
+  elo_rating?: number
+  ranked_wins?: number
+  ranked_losses?: number
   last_seen_at: string
   created_at: string
   updated_at: string
@@ -380,6 +391,10 @@ function buildSummary(row: RawProfile, viewerId: number | null): PlayerProfileSu
   const rawRoom = activeLobbyLookup?.(userId) ?? null
   const activeRoomCode = canSeeRoom ? rawRoom : null
 
+  const eloRating = Number(row.elo_rating ?? 1200) || 1200
+  const rankedWins = Number(row.ranked_wins ?? 0) || 0
+  const rankedLosses = Number(row.ranked_losses ?? 0) || 0
+
   return {
     userId,
     handle: String(row.handle),
@@ -394,6 +409,10 @@ function buildSummary(row: RawProfile, viewerId: number | null): PlayerProfileSu
     bestScore: stats.bestScore,
     victories: stats.victories,
     matchesRecorded: stats.matchesRecorded,
+    eloRating,
+    rankedWins,
+    rankedLosses,
+    rankTier: rankTierForElo(eloRating),
     friendCount,
     online: isOnline(String(row.last_seen_at || ''), rawRoom),
     activeRoomCode,
@@ -936,4 +955,38 @@ export function getUnreadSocialCounts(player: { id: number, name: string }): {
     activeInvites,
     total: unreadMessages + pendingRequests + activeInvites,
   }
+}
+
+/** Updates authoritative PvP ELO ratings (K = 32) after a completed human multiplayer match. */
+export function recordRankedMatchResult(
+  winners: { id: number, name: string }[],
+  losers: { id: number, name: string }[],
+): { delta: number } {
+  if (!winners.length || !losers.length) return { delta: 0 }
+  ensureSocialTables()
+  const readElo = (u: { id: number, name: string }): number => {
+    const profile = ensurePlayerProfile(u, false)
+    return Number(profile.elo_rating ?? 1200) || 1200
+  }
+  const winAvg = winners.reduce((s, u) => s + readElo(u), 0) / winners.length
+  const loseAvg = losers.reduce((s, u) => s + readElo(u), 0) / losers.length
+  const expectedWin = 1 / (1 + 10 ** ((loseAvg - winAvg) / 400))
+  const delta = Math.max(4, Math.round(32 * (1 - expectedWin)))
+  const now = new Date().toISOString()
+
+  for (const w of winners) {
+    const next = Math.min(3000, readElo(w) + delta)
+    db.unsafe(
+      'UPDATE "player_profiles" SET "elo_rating" = ?, "ranked_wins" = "ranked_wins" + 1, "updated_at" = ? WHERE "user_id" = ?',
+      [next, now, w.id],
+    ).execute()
+  }
+  for (const l of losers) {
+    const next = Math.max(600, readElo(l) - delta)
+    db.unsafe(
+      'UPDATE "player_profiles" SET "elo_rating" = ?, "ranked_losses" = "ranked_losses" + 1, "updated_at" = ? WHERE "user_id" = ?',
+      [next, now, l.id],
+    ).execute()
+  }
+  return { delta }
 }

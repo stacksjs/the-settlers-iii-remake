@@ -20,6 +20,8 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
   let atlasPromise: ReturnType<typeof loadOriginalAssets> | null = null
   let player = 1
   let failures = 0
+  let autoDirector = false
+  let lastActionJump = 0
   function draw() {
     if (drawing || signal.aborted) return
     drawing = requestAnimationFrame(() => {
@@ -109,6 +111,18 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
       problem('')
       update(frame)
       if (changed) home()
+      else if (autoDirector && frame.map) {
+        const now = Date.now()
+        if (now - lastActionJump >= 3500) {
+          const hotspot = frame.map.items.find(it => it.kind === 'arrow' || it.sprite.includes('strike:'))
+          if (hotspot) {
+            lastActionJump = now
+            const rect = canvas.getBoundingClientRect()
+            camera.x = rect.width / 2 - hotspot.view.x * camera.zoom
+            camera.y = rect.height / 2 - hotspot.view.y * camera.zoom
+          }
+        }
+      }
       draw()
       if (frame.status !== 'over') timer = setTimeout(refresh, frame.status === 'running' ? 250 : 1000)
     }
@@ -132,7 +146,9 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
   window.addEventListener('online', () => { failures = 0; void refresh() }, { signal })
   void refresh()
   return {
-    home, zoom, follow, retry() { failures = 0; void refresh() },
+    home, zoom, follow,
+    setAutoDirector(enabled: boolean) { autoDirector = enabled },
+    retry() { failures = 0; void refresh() },
     dispose() {
       lifetime.abort()
       stopRead()

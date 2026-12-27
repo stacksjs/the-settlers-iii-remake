@@ -1,7 +1,7 @@
 import type { Race } from './engine/faction-names'
 import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from './skirmish-generator'
 
-export type MatchSetup = { kind: 'duel' } | { kind: 'restored' } | {
+export type MatchSetup = { kind: 'duel' } | { kind: 'restored' } | { kind: 'workshop', mapId: number, title: string } | {
   kind: 'skirmish'
   template: SkirmishTemplate
   size: SkirmishSize
@@ -27,6 +27,7 @@ const VICTORY = { elimination: 'Capture enemy forts', 'economic-gold': 'Store 20
 export function matchSummary(setup: MatchSetup): string {
   if (setup.kind === 'duel') return 'Classic duel · 128 × 128 · 6 soldiers each · Capture enemy forts'
   if (setup.kind === 'restored') return 'Restored skirmish'
+  if (setup.kind === 'workshop') return `Workshop Map · ${setup.title}`
   const size = SIZE[setup.size]
   const army = setup.army === 'patrol' ? '7 soldiers each' : 'Workers only'
   return `${LANDSCAPES[setup.template]} · ${size} × ${size} · ${setup.resources} resources · ${army} · ${VICTORY[setup.victory]}`

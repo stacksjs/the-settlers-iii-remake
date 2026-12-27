@@ -4,14 +4,16 @@ import { createFullAI } from '../../resources/game/engine/ai-advanced'
 import { encodeFrame, SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
 import { projectSeat } from './SeatView'
 import { watchMap } from './Watch'
-import type { Sharing, WatchFrame, WatchMap } from '../../resources/game/watch-frame'
+import type { Sharing, WatchFrame, WatchMap, WatchSeatStats } from '../../resources/game/watch-frame'
 import type { ChatPolicy } from '../../resources/game/match-chat'
 import type { MatchSetup } from '../../resources/game/match-setup'
 import { RACES, type Race } from '../../resources/game/engine/faction-names'
 import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
-import { PUBLISHED_RULES, restore, rulesIdentity, save, stepAI } from '../../resources/game/engine'
+import { GOLD_ENGINEERING, PUBLISHED_RULES, restore, rulesIdentity, save, stepAI } from '../../resources/game/engine'
+import { createScenarioEditor, importScenario } from '../../resources/game/editor'
 import { duelSession } from '../../resources/game/duel'
 import { createSkirmishSession, SKIRMISH_TEMPLATES, skirmishRules } from '../../resources/game/skirmish-generator'
+import { getWorkshopMap, recordWorkshopPlay } from '../Workshop/Store'
 
 /** Simulation ticks per broadcast turn: a quarter of a second at the rules' 20 ticks a second. */
 export const TURN_TICKS = 5
@@ -42,6 +44,8 @@ export interface RoomOptions {
   team?: number
   rulesDigest?: string
   isPublic?: boolean
+  workshopMapId?: number
+  workshopMapTitle?: string
 }
 export interface JoinOptions {
   sharing?: Sharing
@@ -88,6 +92,12 @@ export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): R
     victory: choice(raw.victory, ['elimination', 'economic-gold', 'territory'] as const, 'victory condition'),
     army: choice(raw.army, ['none', 'patrol'] as const, 'starting army'),
     isPublic: raw.isPublic === undefined ? undefined : Boolean(raw.isPublic),
+    workshopMapId: raw.workshopMapId === undefined || raw.workshopMapId === null || raw.workshopMapId === '' ? undefined : (() => {
+      const id = Number(raw.workshopMapId)
+      if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 422)
+      return id
+    })(),
+    workshopMapTitle: typeof raw.workshopMapTitle === 'string' ? raw.workshopMapTitle.trim().slice(0, 120) : undefined,
   }
 }
 
@@ -176,6 +186,9 @@ export class Room {
 
   private get setup(): MatchSetup {
     if (this.restoredSetup) return this.restoredSetup
+    if (this.options.workshopMapId) {
+      return { kind: 'workshop', mapId: this.options.workshopMapId, title: this.options.workshopMapTitle || `Workshop Map #${this.options.workshopMapId}` }
+    }
     const { template, size, resources, army, victory } = this.options
     if (this.maxPlayers === 2 && !template && !size && !resources && !army && !victory && this.seats.every(s => s.civilization === 'roman' && !s.bot))
       return { kind: 'duel' }
@@ -291,7 +304,28 @@ export class Room {
     const problem = this.startProblem
     if (problem) throw new RoomError(problem, 409)
     const setup = this.setup
-    if (setup.kind === 'skirmish') {
+    if (setup.kind === 'workshop') {
+      const detail = getWorkshopMap(setup.mapId)
+      const doc = importScenario(detail.scenarioJson, GOLD_ENGINEERING)
+      const count = Math.min(this.seats.length, doc.players.length)
+      if (count < 2) throw new RoomError('This workshop map does not have enough player starts for multiplayer.', 422)
+      doc.players = doc.players.slice(0, count).map((p, idx) => {
+        const seat = this.seats[idx]!
+        return {
+          ...p,
+          id: idx + 1,
+          name: seat.name,
+          civilization: seat.civilization ?? p.civilization,
+          controller: seat.bot ? 'computer' as const : 'human' as const,
+          team: seat.team ?? idx + 1,
+        }
+      })
+      this.session = createScenarioEditor(GOLD_ENGINEERING, doc).compileToSession(this.seed)
+      this.session.identity.content = { id: `workshop:${setup.mapId}`, digest: `seed:${this.seed}` }
+      try { recordWorkshopPlay(setup.mapId) }
+      catch { /* non-blocking play counter */ }
+    }
+    else if (setup.kind === 'skirmish') {
       this.session = createSkirmishSession({
         ...setup,
         seed: this.seed,
@@ -411,6 +445,7 @@ export class Room {
     }))
     if (!views.some(v => v.player === player)) throw new RoomError('This player has not shared their map.', 403)
     let map: WatchMap | null = null
+    let seatStats: WatchSeatStats[] | undefined
     if (this.session) {
       const cached = this.sharedMaps.get(player)
       if (cached?.turn === this.n) map = cached.map
@@ -418,8 +453,25 @@ export class Room {
         map = watchMap(this.session, player)
         this.sharedMaps.set(player, { turn: this.n, map })
       }
+      // Compute compact live standings strictly for players who opted in to map sharing.
+      const { state } = this.session
+      const ownerArr = state.map.owner
+      seatStats = views.map(v => {
+        let settlers = 0, soldiers = 0, buildings = 0, territory = 0, gold = 0
+        for (const s of state.settlers.values()) {
+          if (s.owner !== v.player) continue
+          settlers++
+          if (s.soldier) soldiers++
+        }
+        for (const b of state.buildings.values()) {
+          if (b.owner === v.player && b.phase === 'active') buildings++
+        }
+        for (let i = 0; i < ownerArr.length; i++) if (ownerArr[i] === v.player) territory++
+        for (const st of state.stacks.values()) if (st.owner === v.player && st.good === 'gold') gold += st.amount
+        return { player: v.player, name: v.name, civilization: v.civilization, settlers, buildings, soldiers, territory, gold }
+      })
     }
-    return { player, views, turn: this.n, status: this.status, rules: this.negotiatedRules, outcome: this.outcomeOf(player), map }
+    return { player, views, ...(seatStats ? { seatStats } : {}), turn: this.n, status: this.status, rules: this.negotiatedRules, outcome: this.outcomeOf(player), map }
   }
 
   /** One complete observation and a short, bounded delta window per seat. */

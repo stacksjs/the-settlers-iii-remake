@@ -94,6 +94,7 @@ export const updateMatchSeat = (code: string, options: { civilization?: Race, te
 export const addMatchBot = (code: string, options: { civilization?: Race, team?: number, difficulty?: 'easy' | 'normal' | 'hard' }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/bots`, options)
 export const removeMatchBot = (code: string, player: number): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/bots/remove`, { player })
 export const startMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/start`)
+export const rematchMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/rematch`)
 export const readChat = (code: string): Promise<ChatHistory> => call('GET', `/${encodeURIComponent(code)}/chat`)
 export const postChat = (code: string, audience: Audience, text: string): Promise<ChatHistory> => call('POST', `/${encodeURIComponent(code)}/chat`, { audience, text })
 export const leaveMatch = (code: string): Promise<{ left: boolean }> => call('POST', `/${encodeURIComponent(code)}/leave`)

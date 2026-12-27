@@ -5194,6 +5194,30 @@ export interface paths {
     patch?: never
     trace?: never
   }
+  "/api/multiplayer/rooms/{code}/rematch": {
+    get?: never
+    put?: never
+    post: {
+    parameters: {
+      query?: never
+      header?: never
+      path: { "code": string }
+      cookie?: never
+    }
+    requestBody?: never
+    responses: {
+      "200": { content: { "application/json": Record<string, unknown> } }
+      "401": { content: never }
+      "422": { content: never }
+      "500": { content: never }
+    }
+  }
+    delete?: never
+    options?: never
+    head?: never
+    patch?: never
+    trace?: never
+  }
   "/api/multiplayer/rooms/{code}/save": {
     get: {
     parameters: {

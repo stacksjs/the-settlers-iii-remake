@@ -20,6 +20,7 @@ import type { PublicRoomSummary, RoomInfo, SealedMatchSave } from '../game/multi
 import { castlePosition, CIVILIZATIONS, matchSummary } from '../game/match-setup'
 import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
 import { parseMapSeed } from '../game/setup'
+import { fetchWorkshopMap, type WorkshopMapDetail } from '../game/workshop'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
 import type { Race } from '../game/engine/faction-names'
@@ -53,6 +54,7 @@ const hostVictory = state<SkirmishVictory>('elimination')
 const hostChat = state<ChatPolicy>('all')
 const hostSharing = state<Sharing>('off')
 const hostPublic = state(true)
+const workshopMap = state<WorkshopMapDetail | null>(null)
 const publicRooms = state<PublicRoomSummary[]>([])
 const loadingRooms = state(false)
 let lobbyPoll: ReturnType<typeof setInterval> | undefined
@@ -245,10 +247,11 @@ function applyHostPreset(preset: 'duel' | 'coop' | 'naval' | 'ffa'): void {
 }
 function host(): void {
   void attempt(async () => {
+    const ws = workshopMap()
     const seed = custom() ? parseMapSeed(hostSeed()) : undefined
     return createMatch({
-      seed, chat: hostChat(), sharing: hostSharing(), isPublic: hostPublic(), maxPlayers: Number(hostMaxPlayers()), civilization: hostCiv(),
-      ...(custom() ? { template: hostTemplate() || 'continent', size: hostSize(), resources: hostResources(), victory: hostVictory(), army: hostArmy() } : {}),
+      seed, chat: hostChat(), sharing: hostSharing(), isPublic: hostPublic(), maxPlayers: ws ? Math.max(2, Math.min(4, ws.playerCount)) : Number(hostMaxPlayers()), civilization: hostCiv(),
+      ...(ws ? { workshopMapId: ws.id, workshopMapTitle: ws.title } : custom() ? { template: hostTemplate() || 'continent', size: hostSize(), resources: hostResources(), victory: hostVictory(), army: hostArmy() } : {}),
     })
   })
 }
@@ -339,6 +342,13 @@ onMount(() => {
   lobbyPoll = setInterval(() => { if (!room()) void refreshPublicRooms() }, 12000)
   const wanted = String(useRoute().query.join ?? '').trim().toUpperCase()
   if (wanted) { draft.set(wanted); join() }
+  const wsId = Number(useRoute().query.workshopMap ?? 0)
+  if (Number.isInteger(wsId) && wsId > 0) {
+    void fetchWorkshopMap(wsId).then(detail => {
+      workshopMap.set(detail)
+      hostMaxPlayers.set(String(Math.max(2, Math.min(4, detail.playerCount))))
+    }).catch(() => {})
+  }
 })
 onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearInterval(lobbyPoll); stop?.() })
 </script>
@@ -407,6 +417,16 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                   <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Create Room</p>
                   <h2 class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Host a match</h2>
                 </div>
+              </div>
+              <div :if="workshopMap()" class="flex gap-3 items-center justify-between p-3 rounded-xl bg-amber-900/15 dark:bg-amber-400/10 border border-amber-600/45">
+                <div class="flex gap-2.5 items-center min-w-0">
+                  <img :if="workshopMap()?.preview" :src="previewToSvgDataUrl(workshopMap()?.preview)" alt="" width="48" height="48" class="block shrink-0 h-12 w-12 rounded-lg border border-amber-500/45">
+                  <div class="min-w-0 text-xs">
+                    <strong class="block text-stone-950 truncate dark:text-amber-100">Workshop: {{ workshopMap()?.title }}</strong>
+                    <span class="block text-stone-600 dark:text-amber-200/80">{{ workshopMap()?.width }}×{{ workshopMap()?.height }} · {{ workshopMap()?.playerCount }} players</span>
+                  </div>
+                </div>
+                <button type="button" class="shrink-0 px-2.5 py-1 text-xs rounded-lg border border-amber-700/40 dark:border-amber-500/35" @click="workshopMap.set(null)">Clear</button>
               </div>
               <div class="flex flex-wrap gap-1.5" role="group" aria-label="Quick match presets">
                 <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition s3-mp-preset" :aria-pressed="hostPreset() === 'duel'" @click="applyHostPreset('duel')">1v1 Classic Duel</button>

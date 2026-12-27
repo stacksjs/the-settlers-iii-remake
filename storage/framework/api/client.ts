@@ -2193,6 +2193,13 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/multiplayer/rooms/{code}/rematch
+   */
+  postMultiplayerRoomsCodeRematch(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/rematch", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/multiplayer/rooms/{code}/save
    */
   getMultiplayerRoomsCodeSave(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {

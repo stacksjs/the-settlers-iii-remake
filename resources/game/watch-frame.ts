@@ -11,9 +11,20 @@ export interface WatchMap {
   strips: number[][]
   items: WatchItem[]
 }
+export interface WatchSeatStats {
+  player: number
+  name: string
+  civilization: Race
+  settlers: number
+  buildings: number
+  soldiers: number
+  territory: number
+  gold: number
+}
 export interface WatchFrame {
   player: number
   views: { name: string, player: number, team: number, civilization: Race }[]
+  seatStats?: WatchSeatStats[]
   turn: number
   status: 'lobby' | 'running' | 'paused' | 'over'
   outcome: 'playing' | 'won' | 'lost'

@@ -3,7 +3,7 @@ import process from 'node:process'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
 import { CHAT_LENGTH, chatText } from '../../resources/game/match-chat'
 import type { LobbyChatMessage } from '../../resources/game/social'
-import { handleForUser, registerRoomPresenceHooks } from '../Social/Store'
+import { createRoomInviteFor, handleForUser, recordRankedMatchResult, registerRoomPresenceHooks } from '../Social/Store'
 import type { BotOptions, JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Chat } from './Chat'
 import { Room, RoomError, TURN_TICKS } from './Room'
@@ -382,12 +382,37 @@ export class Rooms {
     }
   }
 
+  /** Opens a fresh lobby reusing a finished match's settings and automatically invites former opponents. */
+  rematch(code: string, user: { id: number, name: string }): Room {
+    const prior = this.get(code)
+    const ownSeat = prior.seatOf(user.id)
+    if (!ownSeat) throw new RoomError('You were not in that match.', 403)
+    const next = this.create(user, undefined, {
+      ...prior.options,
+      civilization: ownSeat.civilization ?? 'roman',
+      team: ownSeat.team ?? 1,
+    })
+    for (const seat of prior.seats) {
+      if (seat.bot || seat.userId === user.id || seat.userId <= 0) continue
+      try { createRoomInviteFor(user, seat.userId, next.code, `Rematch from ${prior.code}`) }
+      catch { /* opponent may not be a friend or may have invites disabled */ }
+    }
+    return next
+  }
+
   private finish(room: Room): void {
     this.clearPause(room.code)
     const timer = this.timers.get(room.code)
     if (timer) clearInterval(timer)
     this.timers.delete(room.code)
-    this.publish(room.code, 'over', room.describe())
+    const desc = room.describe()
+    const humanWinners = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'won').map(s => ({ id: s.userId, name: s.name }))
+    const humanLosers = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'lost').map(s => ({ id: s.userId, name: s.name }))
+    if (humanWinners.length && humanLosers.length) {
+      try { recordRankedMatchResult(humanWinners, humanLosers) }
+      catch { /* never block match completion */ }
+    }
+    this.publish(room.code, 'over', desc)
   }
 
   private drop(code: string): void {

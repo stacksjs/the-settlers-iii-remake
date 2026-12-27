@@ -201,9 +201,10 @@ onMount(() => { void refresh() })
             <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.plays }} {{ entry.plays === 1 ? 'play' : 'plays' }}</span>
             <span :for="tag in entry.tags" class="px-2 py-0.5 rounded s3-ws-tag">#{{ tag }}</span>
           </div>
-          <div class="flex gap-2 pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
-            <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play in Browser' }}</button>
-            <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork in Editor</button>
+          <div class="flex flex-wrap gap-2 pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
+            <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play Solo' }}</button>
+            <a :if="entry.playerCount >= 2" :href="'/multiplayer?workshopMap=' + entry.id" class="inline-flex items-center justify-center px-3 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl transition s3-ws-bronze">Host Online</a>
+            <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork</button>
           </div>
         </article>
       </div>
