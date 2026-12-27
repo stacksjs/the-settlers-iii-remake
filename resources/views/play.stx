@@ -2274,6 +2274,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 4" @click="game?.speed(4)">4x</button>
         </div>
         <div class="guide-panel" :if="showGuide()" tabindex="0" role="region" :aria-label="label('a11y.guide')">
+          <button type="button" class="primary-button mb-2" @click="closeGuide()">{{ label('hud.back') }}</button>
           <div role="group" class="flex flex-wrap gap-2 items-center my-3 preferences" :aria-label="label('a11y.group')">
             <span class="guide-note">{{ label('a11y.language') }}</span>
             <button type="button" class="quiet-button" lang="en" title="English" :aria-pressed="locale() === 'en'" @click="game?.setAccessibility({ locale: 'en' })">EN</button>
@@ -2394,7 +2395,6 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           </div>
           <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
           <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
-          <button type="button" class="primary-button" @click="closeGuide()">{{ label('hud.back') }}</button>
         </div>
         <Dialog :open="confirmRestart()" @close="closeSetup()" className="restart-dialog">
           <DialogBackdrop />
