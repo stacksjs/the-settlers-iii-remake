@@ -18,6 +18,33 @@ export const MAX_UNDO_STEPS = 200
 export const MAX_START_SETTLERS = 1000
 export const MAX_START_GOODS = 9999
 
+export type SymmetryMode = 'none' | 'mirror-180' | 'quad'
+
+/** Returns deduplicated in-bounds coordinates for a brush stroke under the chosen symmetry mode. */
+export function symmetryPoints(width: number, height: number, x: number, y: number, mode: SymmetryMode): Point[] {
+  const candidates: Point[] = [{ x, y }]
+  if (mode === 'mirror-180') {
+    candidates.push({ x: width - 1 - x, y: height - 1 - y })
+  }
+  else if (mode === 'quad') {
+    candidates.push(
+      { x: width - 1 - x, y },
+      { x, y: height - 1 - y },
+      { x: width - 1 - x, y: height - 1 - y },
+    )
+  }
+  const seen = new Set<number>()
+  const out: Point[] = []
+  for (const pt of candidates) {
+    if (pt.x < 0 || pt.y < 0 || pt.x >= width || pt.y >= height) continue
+    const key = pt.y * width + pt.x
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(pt)
+  }
+  return out
+}
+
 export interface ScenarioDeposit {
   x: number
   y: number
@@ -424,71 +451,120 @@ export class ScenarioEditor {
     return true
   }
 
-  paintTerrain(cx: number, cy: number, radius: number, terrainId: string): void {
+  paintTerrain(cx: number, cy: number, radius: number, terrainId: string, symmetry: SymmetryMode = 'none'): void {
     const terrainRule = validationSets(this.rules).terrainById.get(terrainId)
     if (!terrainRule) throw new Error(`Unknown terrain: ${terrainId}`)
     const clearsObject = terrainRule.water || !terrainRule.walkable
     const tiles: TileDelta[] = []
+    const visited = new Set<number>()
     const { width, height, terrain, elevation, objects } = this.doc
-    const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
-    for (let y = y0; y <= y1; y++) {
-      const dy = y - cy, row = y * width
-      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
-      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
-      for (let x = x0; x <= x1; x++) {
-        const tile = row + x
-        const prevTerrain = terrain[tile]!
-        const prevObject = objects[tile]!
-        const nextObject = clearsObject ? null : prevObject
-        if (prevTerrain !== terrainId || prevObject !== nextObject) {
-          tiles.push({ tile, prevTerrain, nextTerrain: terrainId, prevElevation: elevation[tile]!, nextElevation: elevation[tile]!, prevObject, nextObject })
+    for (const center of symmetryPoints(width, height, cx, cy, symmetry)) {
+      const y0 = Math.max(0, center.y - radius), y1 = Math.min(height - 1, center.y + radius)
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - center.y, row = y * width
+        const x0 = Math.max(0, center.x + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, center.x + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          const tile = row + x
+          if (visited.has(tile)) continue
+          visited.add(tile)
+          const prevTerrain = terrain[tile]!
+          const prevObject = objects[tile]!
+          const nextObject = clearsObject ? null : prevObject
+          if (prevTerrain !== terrainId || prevObject !== nextObject) {
+            tiles.push({ tile, prevTerrain, nextTerrain: terrainId, prevElevation: elevation[tile]!, nextElevation: elevation[tile]!, prevObject, nextObject })
+          }
         }
       }
     }
     if (tiles.length) this.commit({ label: `paint:${terrainId}`, tiles })
   }
 
-  sculptElevation(cx: number, cy: number, radius: number, delta: number): void {
-    const tiles: TileDelta[] = []
+  /** Flood-fills contiguous tiles matching the target tile's terrain with `terrainId` (atomic undo). */
+  floodFillTerrain(cx: number, cy: number, terrainId: string, symmetry: SymmetryMode = 'none', maxTiles = 4096): number {
+    if (!inside(this.doc, cx, cy)) throw new RangeError(`Coordinate (${cx}, ${cy}) is out of bounds`)
+    const terrainRule = validationSets(this.rules).terrainById.get(terrainId)
+    if (!terrainRule) throw new Error(`Unknown terrain: ${terrainId}`)
+    const clearsObject = terrainRule.water || !terrainRule.walkable
     const { width, height, terrain, elevation, objects } = this.doc
-    const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
-    for (let y = y0; y <= y1; y++) {
-      const dy = y - cy, row = y * width
-      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
-      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
-      for (let x = x0; x <= x1; x++) {
-        const dx = x - cx
-        const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
-        const tile = row + x
-        const prevElevation = elevation[tile]!
-        const step = Math.round(delta * (1 - d / (radius + 1)))
-        const nextElevation = Math.max(0, Math.min(MAX_ELEVATION, prevElevation + step))
-        if (prevElevation !== nextElevation) {
-          tiles.push({ tile, prevTerrain: terrain[tile]!, nextTerrain: terrain[tile]!, prevElevation, nextElevation, prevObject: objects[tile]!, nextObject: objects[tile]! })
+    const tiles: TileDelta[] = []
+    const filled = new Set<number>()
+    for (const seed of symmetryPoints(width, height, cx, cy, symmetry)) {
+      const startTile = seed.y * width + seed.x
+      const targetTerrain = terrain[startTile]!
+      if (targetTerrain === terrainId) continue
+      const queue: number[] = [startTile]
+      let head = 0
+      while (head < queue.length && tiles.length < maxTiles) {
+        const t = queue[head++]!
+        if (filled.has(t) || terrain[t] !== targetTerrain) continue
+        filled.add(t)
+        const prevObject = objects[t]!
+        tiles.push({ tile: t, prevTerrain: targetTerrain, nextTerrain: terrainId, prevElevation: elevation[t]!, nextElevation: elevation[t]!, prevObject, nextObject: clearsObject ? null : prevObject })
+        const tx = t % width, ty = (t - tx) / width
+        if (tx > 0) queue.push(t - 1)
+        if (tx + 1 < width) queue.push(t + 1)
+        if (ty > 0) queue.push(t - width)
+        if (ty + 1 < height) queue.push(t + width)
+      }
+    }
+    if (tiles.length) this.commit({ label: `fill:${terrainId}`, tiles })
+    return tiles.length
+  }
+
+  sculptElevation(cx: number, cy: number, radius: number, delta: number, symmetry: SymmetryMode = 'none'): void {
+    const tiles: TileDelta[] = []
+    const visited = new Set<number>()
+    const { width, height, terrain, elevation, objects } = this.doc
+    for (const center of symmetryPoints(width, height, cx, cy, symmetry)) {
+      const y0 = Math.max(0, center.y - radius), y1 = Math.min(height - 1, center.y + radius)
+      for (let y = y0; y <= y1; y++) {
+        const dy = y - center.y, row = y * width
+        const x0 = Math.max(0, center.x + (dy >= 0 ? dy - radius : -radius))
+        const x1 = Math.min(width - 1, center.x + (dy >= 0 ? radius : radius + dy))
+        for (let x = x0; x <= x1; x++) {
+          const dx = x - center.x
+          const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+          const tile = row + x
+          if (visited.has(tile)) continue
+          visited.add(tile)
+          const prevElevation = elevation[tile]!
+          const step = Math.round(delta * (1 - d / (radius + 1)))
+          const nextElevation = Math.max(0, Math.min(MAX_ELEVATION, prevElevation + step))
+          if (prevElevation !== nextElevation) {
+            tiles.push({ tile, prevTerrain: terrain[tile]!, nextTerrain: terrain[tile]!, prevElevation, nextElevation, prevObject: objects[tile]!, nextObject: objects[tile]! })
+          }
         }
       }
     }
     if (tiles.length) this.commit({ label: `elevate:${delta}`, tiles })
   }
 
-  placeObject(x: number, y: number, objectId: string | null): void {
+  placeObject(x: number, y: number, objectId: string | null, symmetry: SymmetryMode = 'none'): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
     if (objectId !== null && !validationSets(this.rules).objects.has(objectId)) throw new Error(`Unknown object: ${objectId}`)
-    const tile = y * this.doc.width + x
-    const prevObject = this.doc.objects[tile]!
-    if (prevObject === objectId) return
-    this.commit({
-      label: `object:${objectId ?? 'clear'}`,
-      tiles: [{ tile, prevTerrain: this.doc.terrain[tile]!, nextTerrain: this.doc.terrain[tile]!, prevElevation: this.doc.elevation[tile]!, nextElevation: this.doc.elevation[tile]!, prevObject, nextObject: objectId }],
-    })
+    const tiles: TileDelta[] = []
+    for (const pt of symmetryPoints(this.doc.width, this.doc.height, x, y, symmetry)) {
+      const tile = pt.y * this.doc.width + pt.x
+      const prevObject = this.doc.objects[tile]!
+      if (prevObject !== objectId) {
+        tiles.push({ tile, prevTerrain: this.doc.terrain[tile]!, nextTerrain: this.doc.terrain[tile]!, prevElevation: this.doc.elevation[tile]!, nextElevation: this.doc.elevation[tile]!, prevObject, nextObject: objectId })
+      }
+    }
+    if (tiles.length) this.commit({ label: `object:${objectId ?? 'clear'}`, tiles })
   }
 
-  setDeposit(x: number, y: number, good: string, amount: number): void {
+  setDeposit(x: number, y: number, good: string, amount: number, symmetry: SymmetryMode = 'none'): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
     if (!validationSets(this.rules).goods.has(good)) throw new Error(`Unknown deposit good: ${good}`)
+    const pts = symmetryPoints(this.doc.width, this.doc.height, x, y, symmetry)
     const prevDeposits = structuredClone(this.doc.deposits)
-    const nextDeposits = prevDeposits.filter(d => d.x !== x || d.y !== y)
-    if (amount > 0) nextDeposits.push({ x, y, good, amount: Math.min(65535, Math.floor(amount)) })
+    const ptSet = new Set(pts.map(p => `${p.x}:${p.y}`))
+    const nextDeposits = prevDeposits.filter(d => !ptSet.has(`${d.x}:${d.y}`))
+    if (amount > 0) {
+      const clamped = Math.min(65535, Math.floor(amount))
+      for (const pt of pts) nextDeposits.push({ x: pt.x, y: pt.y, good, amount: clamped })
+    }
     this.commit({ label: `deposit:${good}`, prevDeposits, nextDeposits })
   }
 

@@ -1,4 +1,4 @@
-import type { EditorValidationIssue, ScenarioDocument, ScenarioPlayer } from './editor'
+import type { EditorValidationIssue, ScenarioDocument, ScenarioPlayer, SymmetryMode } from './editor'
 import { createScenarioEditor, importScenario } from './editor'
 import type { ScenarioGoal } from './editor-mission'
 import { goalText, readGoals, scenarioMission } from './editor-mission'
@@ -95,7 +95,7 @@ export const editorChoices = {
   races: RACES,
 }
 
-export type EditorTool = 'terrain' | 'elevation' | 'object' | 'deposit' | 'start' | 'site'
+export type EditorTool = 'terrain' | 'fill' | 'elevation' | 'object' | 'deposit' | 'start' | 'site'
 
 export interface EditorViewState {
   id: string
@@ -119,6 +119,7 @@ export interface EditorViewState {
   depositAmount: number
   depositGood: string
   brushRadius: number
+  symmetry: SymmetryMode
   activePlayer: number
   canUndo: boolean
   canRedo: boolean
@@ -176,6 +177,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   let depositAmount = 40
   let depositGood = 'coal'
   let brushRadius = 2
+  let symmetry: SymmetryMode = 'none'
   let activePlayer = 1
   let status = 'Select a brush and click the map preview to edit.'
   let previewCache: { canvas: HTMLCanvasElement, doc: ScenarioDocument, revision: number, size: number } | null = null
@@ -195,6 +197,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         start: `Player ${activePlayer} start`,
         site: buildingId ? `P${activePlayer} · ${buildingId}` : 'Remove site',
         terrain: `${terrainId} · radius ${brushRadius}`,
+        fill: `Flood fill · ${terrainId}`,
         elevation: `Height ${elevationDelta} · radius ${brushRadius}`,
         object: objectId ?? 'Erase object',
         deposit: depositAmount ? `${depositGood} × ${depositAmount}` : 'Erase deposit',
@@ -213,6 +216,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       objectId,
       depositGood,
       brushRadius,
+      symmetry,
       activePlayer,
       canUndo: editor.canUndo,
       canRedo: editor.canRedo,
@@ -280,15 +284,22 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       })
     },
     setRadius(radius: number): EditorViewState { brushRadius = Math.max(0, Math.min(6, Math.floor(radius))); return snapshot() },
+    setSymmetry(mode: SymmetryMode): EditorViewState { symmetry = mode; status = mode === 'none' ? 'Symmetry brush off.' : `Symmetry brush: ${mode === 'mirror-180' ? '180° Mirror' : '4-Way Quad'}.`; return snapshot() },
+    setFloodFill(): EditorViewState { tool = 'fill'; status = `Click any tile to flood-fill contiguous terrain with ${terrainId}.`; return snapshot() },
     setActivePlayer(playerId: number): EditorViewState { if (!editor.doc.players[playerId - 1]) return snapshot(); activePlayer = playerId; tool = 'start'; status = `Placing start for Player ${playerId}`; return snapshot() },
     setName(name: string): EditorViewState { return edit('Map renamed.', () => editor.setName(name)) },
 
     applyAt(x: number, y: number): EditorViewState {
       try {
-        if (tool === 'terrain') editor.paintTerrain(x, y, brushRadius, terrainId)
-        else if (tool === 'elevation') editor.sculptElevation(x, y, brushRadius, elevationDelta)
-        else if (tool === 'object') editor.placeObject(x, y, objectId)
-        else if (tool === 'deposit') editor.setDeposit(x, y, depositGood, depositAmount)
+        if (tool === 'terrain') editor.paintTerrain(x, y, brushRadius, terrainId, symmetry)
+        else if (tool === 'fill') {
+          const filled = editor.floodFillTerrain(x, y, terrainId, symmetry)
+          status = filled ? `Flood-filled ${filled} tiles with ${terrainId}.` : 'Tile is already that terrain.'
+          return snapshot()
+        }
+        else if (tool === 'elevation') editor.sculptElevation(x, y, brushRadius, elevationDelta, symmetry)
+        else if (tool === 'object') editor.placeObject(x, y, objectId, symmetry)
+        else if (tool === 'deposit') editor.setDeposit(x, y, depositGood, depositAmount, symmetry)
         else if (tool === 'site') {
           if (buildingId) editor.addBuilding(activePlayer, buildingId, x, y)
           else editor.removeBuilding(x, y)
