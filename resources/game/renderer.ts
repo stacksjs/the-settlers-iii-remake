@@ -124,13 +124,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  const pings: { x: number, y: number, started: number }[] = []
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert'
+  const pings: { x: number, y: number, started: number, kind: PingKind }[] = []
   const trackedSites = new Set<number>()
   let trackedSession: object | null = null
-  function ping(tile: Point): void {
+  function ping(tile: Point, kind: PingKind = 'gold'): void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    pings.push({ x: tile.x, y: tile.y, started: now })
-    if (pings.length > 4) pings.shift()
+    pings.push({ x: tile.x, y: tile.y, started: now, kind })
+    if (pings.length > 6) pings.shift()
   }
   function drawPings(session: Session): void {
     if (!pings.length || frameReduceMotion) { if (frameReduceMotion) pings.length = 0; return }
@@ -141,19 +142,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     for (let i = pings.length - 1; i >= 0; i--) {
       const p = pings[i]!
-      const age = (now - p.started) / 1400
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 950 : 1400
+      const age = (now - p.started) / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
       const tile = p.y * map.width + p.x
       const elev = viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0
       const v = toView(p.x, p.y, elev)
       const px = camera.x + v.x * z, py = camera.y + v.y * z
-      const alpha = (1 - age) * 0.85
-      const r = (10 + age * 34) * z
+      const alpha = (1 - age) * 0.88
+      const rgb = p.kind === 'move' ? '122, 232, 152' : p.kind === 'attack' ? '248, 114, 96' : p.kind === 'alert' ? '255, 178, 72' : '248, 212, 112'
+      const r = p.kind === 'move' ? (26 - age * 18) * z : (10 + age * 34) * z
       ctx!.save()
-      ctx!.strokeStyle = `rgba(248, 212, 112, ${alpha.toFixed(3)})`
+      ctx!.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
       ctx!.lineWidth = Math.max(1.5, 2.2 * z)
-      ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
+      ctx!.beginPath(); ctx!.ellipse(px, py, Math.max(3, r), Math.max(1.6, r * 0.54), 0, 0, Math.PI * 2); ctx!.stroke()
+      if (p.kind === 'attack' || p.kind === 'alert') {
+        const inner = Math.max(2, (6 + age * 16) * z)
+        ctx!.strokeStyle = `rgba(${rgb}, ${(alpha * 0.65).toFixed(3)})`
+        ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+        ctx!.beginPath(); ctx!.ellipse(px, py, inner, inner * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
+      }
       ctx!.restore()
     }
   }
@@ -523,7 +532,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
       if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
       outlineFootprint(session, b.x, b.y, rule.footprint, selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
-      if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) ring(session, options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea, rule.workflow.radius)
+      if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) {
+        const focus = options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea
+        ring(session, focus, rule.workflow.radius)
+        if (focus.x !== b.x || focus.y !== b.y) {
+          const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
+          const to = toScreen(toView(focus.x, focus.y, perceivedHeight(map, viewer, focus.y * map.width + focus.x)))
+          ctx!.save()
+          ctx!.strokeStyle = 'rgba(245, 212, 120, 0.72)'
+          ctx!.lineWidth = Math.max(1.2, 1.6 * z)
+          ctx!.setLineDash([5 * z, 4 * z])
+          ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
+          ctx!.setLineDash([])
+          ctx!.fillStyle = '#fce08b'
+          const pr = 3.5 * z
+          ctx!.beginPath()
+          ctx!.moveTo(to.x, to.y - pr); ctx!.lineTo(to.x + pr, to.y); ctx!.lineTo(to.x, to.y + pr); ctx!.lineTo(to.x - pr, to.y); ctx!.closePath()
+          ctx!.fill()
+          ctx!.restore()
+        }
+      }
     }
     marked = options.marked ?? null
     frameTime = options.time
