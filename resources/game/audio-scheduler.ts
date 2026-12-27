@@ -5,6 +5,26 @@ import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
 export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
+export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor'
+
+const SMITHY_TYPES = new Set(['weaponsmith', 'toolsmith', 'iron-smelter', 'gold-smelter'])
+
+/** Detects active nearby workshops around the camera center for subtle spatial settlement ambience. */
+export function workshopAmbienceAt(session: Session, player: number, center: Point | null, radius = 9): WorkshopAmbience | null {
+  if (!center) return null
+  let foundConstruction = false
+  let foundHarbor = false
+  for (const b of session.state.buildings.values()) {
+    if (b.owner !== player || b.suspended) continue
+    if (Math.abs(b.x - center.x) > radius || Math.abs(b.y - center.y) > radius) continue
+    if (b.phase === 'active' && (b.cycle ?? 0) > 0 && SMITHY_TYPES.has(b.type)) return 'smithy'
+    if (b.phase === 'building' && b.workers.length > 0) foundConstruction = true
+    if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) foundHarbor = true
+  }
+  if (foundConstruction) return 'construction'
+  if (foundHarbor) return 'harbor'
+  return null
+}
 
 /** The camera may cross the fog. Unknown ground never reveals a shore. */
 export function ambienceAt(session: Session, player: number, center: Point | null): AmbienceBiome {
@@ -182,6 +202,9 @@ export class AudioScheduler {
   private nextReadyAt = new Map<number, number>()
   private invaded?: boolean
   private battleTick = -1
+  private currentRace: Race = 'roman'
+  private battleMusicUntil = -1
+  private inBattleMusic = false
   private suspended = false
   private disposed = false
 
@@ -248,6 +271,8 @@ export class AudioScheduler {
   }
 
   startMusic(civilization: Race, tick = 0): AudioPlaybackHandle | null {
+    this.currentRace = civilization
+    this.inBattleMusic = false
     return this.trigger({ id: `music.${civilization}`, channel: 'music', asset: FACTION_THEMES[civilization] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
   }
 
@@ -255,11 +280,20 @@ export class AudioScheduler {
     return this.trigger({ id: `ambience.${biome}`, channel: 'ambience', asset: `audio/ambience/${biome}`, priority: 5, loop: true, tick })
   }
 
+  /** Plays a subtle camera-proximal settlement ambience cue (throttled via SFX cooldown). */
+  triggerWorkshopAmbience(kind: WorkshopAmbience, tick = 0): AudioPlaybackHandle | null {
+    if (kind === 'smithy') return this.trigger(effect('anvil-clang', 18, tick))
+    if (kind === 'construction') return this.trigger(effect('hammer', 15, tick))
+    return this.trigger(effect('harbor-bell', 15, tick))
+  }
+
   /** A restored event log is history. Keep the looping ambience and music running. */
   resetSession(events: readonly GameEvent[]): void {
     this.history = events.slice()
     this.readyAt.clear()
     this.battleTick = -1
+    this.battleMusicUntil = -1
+    this.inBattleMusic = false
     this.invaded = undefined
     this.lastPlayedTick.clear()
     for (const channel of ['voice', 'sfx'] as const) {
@@ -323,6 +357,18 @@ export class AudioScheduler {
     if (clash) this.trigger(effect('combat-clash', 70, tick))
     if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
     this.invaded = invaders > 0
+    // Dynamic combat music transition: engage martial percussion during active clashes/raids and hold briefly.
+    if (clash || invaders > 0) {
+      this.battleMusicUntil = tick + 140
+      if (!this.inBattleMusic && this.activeByChannel.music.length > 0) {
+        this.inBattleMusic = true
+        this.trigger({ id: `music.battle.${this.currentRace}`, channel: 'music', asset: `audio/music/battle-${this.currentRace}`, priority: 12, loop: true, tick })
+      }
+    }
+    else if (this.inBattleMusic && tick > this.battleMusicUntil && this.activeByChannel.music.length > 0) {
+      this.inBattleMusic = false
+      this.trigger({ id: `music.${this.currentRace}`, channel: 'music', asset: FACTION_THEMES[this.currentRace] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
+    }
   }
 
   /** Consumes real simulation GameEvents for a player and schedules matching audio cues. */

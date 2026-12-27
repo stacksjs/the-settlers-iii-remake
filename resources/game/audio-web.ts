@@ -24,6 +24,8 @@ const SYNTH_CUES: Record<string, SynthSpec> = {
   'sfx.ship-launch': { freq: 220, endFreq: 330, type: 'sine', duration: 0.28, gain: 0.18 },
   'sfx.ship-sink': { freq: 180, endFreq: 70, type: 'sawtooth', duration: 0.35, gain: 0.2 },
   'sfx.donkey-bell': { freq: 784, endFreq: 988, type: 'sine', duration: 0.16, gain: 0.12 },
+  'sfx.anvil-clang': { freq: 1180, endFreq: 860, type: 'triangle', duration: 0.14, gain: 0.09 },
+  'sfx.harbor-bell': { freq: 659.25, endFreq: 587.33, type: 'sine', duration: 0.3, gain: 0.08 },
   'sfx.ui-reject': { freq: 185, endFreq: 155, type: 'triangle', duration: 0.14, gain: 0.15 },
   'voice.preview': { freq: 493.88, endFreq: 659.25, type: 'triangle', duration: 0.4, gain: 0.2 },
   'voice.objective': { freq: 587.33, endFreq: 783.99, type: 'triangle', duration: 0.3, gain: 0.2 },
@@ -186,8 +188,9 @@ export function createWebAudioBackend(): WebAudioBackend {
     }
 
     if (cue.channel === 'music') {
-      const race = (cue.id.slice(6) as Race) || 'roman'
-      const raceTracks = customMusic.get(race)
+      const battleMode = cue.id.startsWith('music.battle.')
+      const race = ((battleMode ? cue.id.slice('music.battle.'.length) : cue.id.slice(6)) as Race) || 'roman'
+      const raceTracks = !battleMode ? customMusic.get(race) : undefined
       if (raceTracks?.length) {
         let trackIdx = 0
         const playNextTrack = () => {
@@ -235,13 +238,25 @@ export function createWebAudioBackend(): WebAudioBackend {
         level.gain.exponentialRampToValueAtTime(0.0001, now + decay)
         start(osc, level, decay + 0.04)
       }
+      const drum = () => {
+        const osc = ctx.createOscillator()
+        osc.type = 'triangle'
+        const now = ctx.currentTime, level = ctx.createGain()
+        osc.frequency.setValueAtTime(112, now)
+        osc.frequency.exponentialRampToValueAtTime(48, now + 0.18)
+        level.gain.setValueAtTime(0.0001, now)
+        level.gain.linearRampToValueAtTime(0.085, now + 0.015)
+        level.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
+        start(osc, level, 0.25)
+      }
       repeat(() => {
         const degree = pattern[step % pattern.length]! % scale.length
         note(scale[degree]!, false)
+        if (battleMode && step % 2 === 0) drum()
         if (step % 4 === 0) note(scale[0]! / 2, true)
         else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true)
         step++
-      }, 880)
+      }, battleMode ? 520 : 880)
       return handle
     }
 
