@@ -35,7 +35,8 @@ function toDataUrl(svg: string): string {
 
 /** Returns a crisp heraldic roundel SVG data URL for any Settlers III unit, specialist, siege engine, or ship. */
 export function unitIconDataUrl(kind: string): string {
-  const key = (kind in UNIT_SPECS ? kind : 'swordsman') as UnitVisualId
+  const normalized = kind === 'gong' ? 'war-gong' : kind
+  const key = (normalized in UNIT_SPECS ? normalized : 'swordsman') as UnitVisualId
   const { bg, stroke, glyph } = UNIT_SPECS[key]
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="${bg}" stroke="${stroke}" stroke-width="2"/><circle cx="16" cy="16" r="11" fill="none" stroke="${stroke}" stroke-opacity="0.3" stroke-width="1"/><text x="16" y="21" text-anchor="middle" font-size="14" font-family="ui-sans-serif,system-ui,sans-serif" fill="${stroke}">${glyph}</text></svg>`
   return toDataUrl(svg)

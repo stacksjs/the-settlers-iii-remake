@@ -101,8 +101,11 @@ export function scenarioMission(goals: ScenarioGoal[], deadline: number, events:
   })
   const fail: Action[] = [...objectives.map(o => ({ kind: 'fail-objective' as const, objective: o.id })), { kind: 'defeat', player: 1 }]
   const notWon: Condition = { kind: 'not', of: { kind: 'trigger-fired', trigger: 'won' } }
+  const fallenWhen: Condition = objectives.length
+    ? { kind: 'all', of: [notWon, { kind: 'player-defeated', player: 1 }] }
+    : { kind: 'player-defeated', player: 1 }
   const triggers: MissionDefinition['triggers'] = [
-    { id: 'fallen', when: { kind: 'all', of: [notWon, { kind: 'player-defeated', player: 1 }] }, then: fail },
+    { id: 'fallen', when: fallenWhen, then: fail },
     ...objectives.map((o, i) => ({ id: o.id, when: goals[i]!, then: [{ kind: 'complete-objective' as const, objective: o.id }] })),
   ]
   if (objectives.length) {

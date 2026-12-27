@@ -102,6 +102,15 @@ export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): R
     army: choice(raw.army, ['none', 'patrol'] as const, 'starting army'),
     isPublic: raw.isPublic === undefined ? undefined : Boolean(raw.isPublic),
     blindDraft: raw.blindDraft === undefined ? undefined : Boolean(raw.blindDraft),
+    series: (() => {
+      const s = raw.series as Partial<SeriesScore> | undefined
+      if (!s || typeof s !== 'object' || !Number.isInteger(s.game) || !Number.isInteger(s.bestOf) || !s.scores || typeof s.scores !== 'object') return undefined
+      const scores: Record<string, number> = {}
+      for (const [k, v] of Object.entries(s.scores)) {
+        if (typeof v === 'number' && Number.isInteger(v) && v >= 0) scores[String(k).slice(0, 64)] = v
+      }
+      return { game: Math.max(1, s.game!), bestOf: Math.max(1, Math.min(9, s.bestOf!)), scores }
+    })(),
     workshopMapId: raw.workshopMapId === undefined || raw.workshopMapId === null || raw.workshopMapId === '' ? undefined : (() => {
       const id = Number(raw.workshopMapId)
       if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 422)
