@@ -38,6 +38,8 @@ export type Condition =
   | { kind: 'thief-near', player: number, x: number, y: number, radius: number }
   | { kind: 'territory-at-least', player: number, tiles: number }
   | { kind: 'tile-owned', player: number, x: number, y: number }
+  | { kind: 'manna-at-least', player: number, amount: number }
+  | { kind: 'score-lead-at-tick', player: number, tick: number }
   | { kind: 'player-defeated', player: number }
   | { kind: 'trigger-fired', trigger: string }
   | { kind: 'objective-complete', objective: string }
@@ -100,6 +102,8 @@ export function validateMission(value: unknown, world: { players: number, width:
       case 'population-at-least': ok(['player', 'count'], player(c.player) && int(c.count, 1, 1e6)); break
       case 'territory-at-least': ok(['player', 'tiles'], player(c.player) && int(c.tiles, 1, world.width * world.height)); break
       case 'tile-owned': ok(['player', 'x', 'y'], player(c.player) && int(c.x, 0, world.width - 1) && int(c.y, 0, world.height - 1)); break
+      case 'manna-at-least': ok(['player', 'amount'], player(c.player) && int(c.amount, 1, 1e6)); break
+      case 'score-lead-at-tick': ok(['player', 'tick'], player(c.player) && int(c.tick, 1, 0xFFFFFFFF)); break
       case 'player-defeated': ok(['player'], player(c.player)); break
       case 'trigger-fired': ok(['trigger'], id(c.trigger) && triggerIds.has(c.trigger)); if (id(c.trigger)) references.get(owner)?.add(c.trigger); break
       case 'objective-complete': ok(['objective'], id(c.objective) && objectiveIds.has(c.objective)); break
@@ -148,6 +152,27 @@ export function startMission(definition: MissionDefinition, players: number): Mi
     objectives: Object.fromEntries(definition.objectives.map(o => [o.id, 'open' as const])),
     outcome: Object.fromEntries(Array.from({ length: players }, (_, i) => [String(i + 1), 'playing' as Outcome])),
   }
+}
+
+/** Deterministic composite settlement score for Timed Score matches and leaderboards. */
+export function computePlayerScore(state: State, player: number): number {
+  let territory = 0
+  const owner = state.map.owner
+  for (let i = 0; i < owner.length; i++) if (owner[i] === player) territory++
+  let buildings = 0
+  for (const b of state.buildings.values()) if (b.owner === player && b.phase === 'active') buildings++
+  let settlers = 0
+  let soldiers = 0
+  for (const s of state.settlers.values()) {
+    if (s.owner !== player) continue
+    settlers++
+    if (s.soldier) soldiers++
+  }
+  let gold = 0
+  for (const st of state.stacks.values()) if (st.owner === player && st.good === 'gold') gold += st.amount
+  for (const s of state.settlers.values()) if (s.owner === player && s.cargo === 'gold') gold++
+  const manna = state.players[player - 1]?.religion?.produced ?? 0
+  return territory + buildings * 25 + settlers * 10 + soldiers * 15 + gold * 50 + manna * 2
 }
 
 function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
@@ -221,6 +246,19 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
       return n >= target
     }
     case 'tile-owned': return state.map.owner[c.y * state.map.width + c.x] === c.player
+    case 'manna-at-least': {
+      const religion = state.players[c.player - 1]?.religion
+      return Math.max(religion?.manna ?? 0, religion?.produced ?? 0) >= c.amount
+    }
+    case 'score-lead-at-tick': {
+      if (state.tick < c.tick) return false
+      const scores = state.players.map(p => ({ id: p.id, score: computePlayerScore(state, p.id) }))
+      let best = scores[0]!
+      for (let i = 1; i < scores.length; i++) {
+        if (scores[i]!.score > best.score) best = scores[i]!
+      }
+      return best.id === c.player
+    }
     case 'player-defeated': {
       for (const b of state.buildings.values()) {
         if (b.owner === c.player && b.phase === 'active' && ctx.building.get(b.type)?.military) return false

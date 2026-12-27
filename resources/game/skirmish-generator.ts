@@ -4,6 +4,7 @@ import type { MapFeature } from './engine/map'
 import type { Race } from './engine/faction-names'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING } from './engine'
 import { diplomacyKey } from './engine/diplomacy'
+import { recordObservation } from './engine/perception'
 import { randomInt, seedRandom } from './engine/random'
 import { updateVisibility } from './engine/territory'
 import { validateMapSeed } from './setup'
@@ -13,7 +14,11 @@ export type SkirmishTemplate = typeof SKIRMISH_TEMPLATES[number]
 export type SkirmishSize = 'small' | 'medium' | 'large'
 export type SkirmishResources = 'low' | 'medium' | 'high'
 export type SkirmishArmy = 'none' | 'patrol'
-export type SkirmishVictory = 'elimination' | 'economic-gold' | 'territory'
+export type SkirmishVictory = 'elimination' | 'economic-gold' | 'territory' | 'timed-score' | 'temple-supremacy'
+export type SkirmishFog = 'shroud' | 'explored' | 'revealed'
+
+export const SKIRMISH_VICTORIES: readonly SkirmishVictory[] = ['elimination', 'economic-gold', 'territory', 'timed-score', 'temple-supremacy']
+export const SKIRMISH_FOG_MODES: readonly SkirmishFog[] = ['shroud', 'explored', 'revealed']
 
 export interface SkirmishPlayerConfig {
   name: string
@@ -31,6 +36,8 @@ export interface SkirmishConfig {
   resources: SkirmishResources
   army?: SkirmishArmy
   victory: SkirmishVictory
+  fog?: SkirmishFog
+  timeLimitMinutes?: number
   players: SkirmishPlayerConfig[]
 }
 
@@ -91,7 +98,9 @@ export function validateSkirmishConfig(config: SkirmishConfig): SkirmishConfig {
   if (!['small', 'medium', 'large'].includes(config.size)) throw new RangeError(`Unknown map size ${config.size}`)
   if (!isResourcePreset(config.resources)) throw new RangeError(`Unknown resource preset ${config.resources}`)
   if (config.army !== undefined && !isArmyPreset(config.army)) throw new RangeError('Unknown starting army preset.')
-  if (!['elimination', 'economic-gold', 'territory'].includes(config.victory)) throw new RangeError(`Unknown victory mode ${config.victory}`)
+  if (!SKIRMISH_VICTORIES.includes(config.victory)) throw new RangeError(`Unknown victory mode ${config.victory}`)
+  if (config.fog !== undefined && !SKIRMISH_FOG_MODES.includes(config.fog)) throw new RangeError(`Unknown fog of war mode ${config.fog}`)
+  if (config.timeLimitMinutes !== undefined && (!Number.isInteger(config.timeLimitMinutes) || config.timeLimitMinutes < 1 || config.timeLimitMinutes > 240)) throw new RangeError('Time limit must be between 1 and 240 minutes.')
   if (config.players.length < 2 || config.players.length > 4) throw new RangeError('Skirmish requires 2 to 4 players.')
   const teams = new Set(config.players.map(p => p.team))
   if (teams.size < 2) throw new RangeError('Skirmish requires at least two opposing teams.')
@@ -295,9 +304,19 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
 export function buildSkirmishMission(config: SkirmishConfig): MissionDefinition {
   const { players, victory, seed } = config
   const gold = victory === 'economic-gold'
-  const prefix = gold ? 'gold' : victory === 'territory' ? 'land' : 'elim'
+  const temple = victory === 'temple-supremacy'
+  const timed = victory === 'timed-score'
+  const timeLimitMinutes = config.timeLimitMinutes ?? 30
+  const timeLimitTicks = timeLimitMinutes * 60 * GOLD_ENGINEERING.tickRate
+  const prefix = gold ? 'gold' : victory === 'territory' ? 'land' : temple ? 'manna' : timed ? 'score' : 'elim'
   const tiles = Math.ceil(SIZE_DIMENSIONS[config.size] ** 2 * 35 / 100)
-  const target = gold ? 'Stockpile 20 gold bars' : `Hold at least ${tiles} tiles of territory`
+  const target = gold
+    ? 'Stockpile 20 gold bars'
+    : temple
+      ? 'Accumulate 150 divine manna'
+      : timed
+        ? `Hold the highest settlement score at ${timeLimitMinutes} min`
+        : `Hold at least ${tiles} tiles of territory`
   const goal = victory === 'elimination' ? 'Defeat every opposing team.' : `${target} or defeat every opposing team.`
   const seats = players.map((p, i) => ({ ...p, player: i + 1, objective: `${prefix}-p${i + 1}` }))
   const teams = [...new Set(players.map(p => p.team))]
@@ -326,11 +345,18 @@ export function buildSkirmishMission(config: SkirmishConfig): MissionDefinition 
   // and completing its objective prevents any later trigger awarding a second win.
   if (victory !== 'elimination') {
     for (const { player, team } of seats) {
+      const condition: Condition = gold
+        ? { kind: 'goods-at-least', player, good: 'gold', amount: 20 }
+        : temple
+          ? { kind: 'manna-at-least', player, amount: 150 }
+          : timed
+            ? { kind: 'score-lead-at-tick', player, tick: timeLimitTicks }
+            : { kind: 'territory-at-least', player, tiles }
       triggers.push({
         id: `win-${prefix}-p${player}`,
         when: { kind: 'all', of: [
           undecided, { kind: 'not', of: eliminated(team) }, { kind: 'not', of: { kind: 'player-defeated', player } },
-          gold ? { kind: 'goods-at-least', player, good: 'gold', amount: 20 } : { kind: 'territory-at-least', player, tiles },
+          condition,
         ] },
         then: win(team),
       })
@@ -376,6 +402,27 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
       ;(session.state.diplomacy ??= {})[diplomacyKey(i + 1, j + 1)] = status
     }
   }
-  if (hasAlly) updateVisibility(session.context)
+  const fog = config.fog ?? 'shroud'
+  if (fog === 'revealed') {
+    const eyes = (session.state.eyes ??= [])
+    const radius = Math.min(1024, Math.max(map.width, map.height))
+    for (let i = 0; i < session.state.players.length; i++) {
+      eyes.push({ player: i + 1, tile: 0, radius, until: 0xFFFFFFFF })
+    }
+    updateVisibility(session.context)
+  }
+  else {
+    if (hasAlly) updateVisibility(session.context)
+    if (fog === 'explored') {
+      const size = map.width * map.height
+      for (const player of session.state.players) {
+        for (let t = 0; t < size; t++) {
+          if (player.visible[t]) continue
+          if (!player.explored[t]) recordObservation(session.context, player, t)
+          player.explored[t] = 1
+        }
+      }
+    }
+  }
   return session
 }

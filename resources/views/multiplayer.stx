@@ -22,7 +22,7 @@ import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
 import { parseMapSeed } from '../game/setup'
 import { fetchWorkshopMap, type WorkshopMapDetail } from '../game/workshop'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
-import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
+import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
 import type { Race } from '../game/engine/faction-names'
 import type { Sharing } from '../game/watch-frame'
 import type { ChatPolicy } from '../game/match-chat'
@@ -51,6 +51,7 @@ const hostSize = state<SkirmishSize>('small')
 const hostResources = state<SkirmishResources>('medium')
 const hostArmy = state<SkirmishArmy>('none')
 const hostVictory = state<SkirmishVictory>('elimination')
+const hostFog = state<SkirmishFog>('shroud')
 const hostChat = state<ChatPolicy>('all')
 const hostSharing = state<Sharing>('off')
 const hostPublic = state(true)
@@ -251,7 +252,7 @@ function host(): void {
     const seed = custom() ? parseMapSeed(hostSeed()) : undefined
     return createMatch({
       seed, chat: hostChat(), sharing: hostSharing(), isPublic: hostPublic(), maxPlayers: ws ? Math.max(2, Math.min(4, ws.playerCount)) : Number(hostMaxPlayers()), civilization: hostCiv(),
-      ...(ws ? { workshopMapId: ws.id, workshopMapTitle: ws.title } : custom() ? { template: hostTemplate() || 'continent', size: hostSize(), resources: hostResources(), victory: hostVictory(), army: hostArmy() } : {}),
+      ...(ws ? { workshopMapId: ws.id, workshopMapTitle: ws.title } : custom() ? { template: hostTemplate() || 'continent', size: hostSize(), resources: hostResources(), victory: hostVictory(), fog: hostFog(), army: hostArmy() } : {}),
     })
   })
 }
@@ -473,7 +474,12 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                 </label>
                 <label class="min-w-0 text-stone-700 text-sm dark:text-amber-100/85">Victory condition
                   <select id="host-victory" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" x-model="hostVictory">
-                    <option value="elimination">Capture enemy forts</option><option value="economic-gold">Store 20 gold bars</option><option value="territory">Control 35% of the map</option>
+                    <option value="elimination">Capture enemy forts</option><option value="economic-gold">Store 20 gold bars</option><option value="territory">Control 35% of the map</option><option value="timed-score">Timed Score (30 min)</option><option value="temple-supremacy">Temple Supremacy (150 manna)</option>
+                  </select>
+                </label>
+                <label class="min-w-0 text-stone-700 text-sm dark:text-amber-100/85">Fog of War
+                  <select id="host-fog" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" x-model="hostFog">
+                    <option value="shroud">Classic Shroud</option><option value="explored">Explored Map</option><option value="revealed">Full Vision</option>
                   </select>
                 </label>
                 <label for="host-seed" class="text-stone-700 text-sm dark:text-amber-100/85">Map seed (optional)

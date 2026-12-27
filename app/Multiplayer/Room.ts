@@ -8,11 +8,11 @@ import type { Sharing, WatchFrame, WatchMap, WatchSeatStats } from '../../resour
 import type { ChatPolicy } from '../../resources/game/match-chat'
 import type { MatchSetup } from '../../resources/game/match-setup'
 import { RACES, type Race } from '../../resources/game/engine/faction-names'
-import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
+import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
 import { GOLD_ENGINEERING, PUBLISHED_RULES, restore, rulesIdentity, save, stepAI } from '../../resources/game/engine'
 import { createScenarioEditor, importScenario } from '../../resources/game/editor'
 import { duelSession } from '../../resources/game/duel'
-import { createSkirmishSession, SKIRMISH_TEMPLATES, skirmishRules } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession, SKIRMISH_FOG_MODES, SKIRMISH_TEMPLATES, SKIRMISH_VICTORIES, skirmishRules } from '../../resources/game/skirmish-generator'
 import { getWorkshopMap, recordWorkshopPlay } from '../Workshop/Store'
 
 /** Simulation ticks per broadcast turn: a quarter of a second at the rules' 20 ticks a second. */
@@ -40,6 +40,7 @@ export interface RoomOptions {
   resources?: SkirmishResources
   army?: SkirmishArmy
   victory?: SkirmishVictory
+  fog?: SkirmishFog
   civilization?: Race
   team?: number
   rulesDigest?: string
@@ -89,7 +90,8 @@ export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): R
     template: choice(raw.template, SKIRMISH_TEMPLATES, 'landscape'),
     size: choice(raw.size, ['small', 'medium', 'large'] as const, 'map size'),
     resources: choice(raw.resources, ['low', 'medium', 'high'] as const, 'starting resources'),
-    victory: choice(raw.victory, ['elimination', 'economic-gold', 'territory'] as const, 'victory condition'),
+    victory: choice(raw.victory, SKIRMISH_VICTORIES, 'victory condition'),
+    fog: choice(raw.fog, SKIRMISH_FOG_MODES, 'fog of war'),
     army: choice(raw.army, ['none', 'patrol'] as const, 'starting army'),
     isPublic: raw.isPublic === undefined ? undefined : Boolean(raw.isPublic),
     workshopMapId: raw.workshopMapId === undefined || raw.workshopMapId === null || raw.workshopMapId === '' ? undefined : (() => {
@@ -189,12 +191,13 @@ export class Room {
     if (this.options.workshopMapId) {
       return { kind: 'workshop', mapId: this.options.workshopMapId, title: this.options.workshopMapTitle || `Workshop Map #${this.options.workshopMapId}` }
     }
-    const { template, size, resources, army, victory } = this.options
-    if (this.maxPlayers === 2 && !template && !size && !resources && !army && !victory && this.seats.every(s => s.civilization === 'roman' && !s.bot))
+    const { template, size, resources, army, victory, fog } = this.options
+    if (this.maxPlayers === 2 && !template && !size && !resources && !army && !victory && (!fog || fog === 'shroud') && this.seats.every(s => s.civilization === 'roman' && !s.bot))
       return { kind: 'duel' }
     return {
       kind: 'skirmish', template: template ?? 'continent', size: size ?? 'small',
       resources: resources ?? 'medium', army: army ?? 'none', victory: victory ?? 'elimination',
+      ...(fog ? { fog } : {}),
     }
   }
 

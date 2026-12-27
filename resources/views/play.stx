@@ -14,7 +14,7 @@ import type { DiplomaticPartner, Game, Landscape } from '../game/controller'
 import { skirmishPlayers, skirmishSeats, type ComputerChoice, type SkirmishTeams } from '../game/skirmish-setup'
 import type { Race } from '../game/engine/faction-names'
 import { RESOURCE_PRESETS } from '../game/skirmish-generator'
-import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
+import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress, type CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
 import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
@@ -228,6 +228,7 @@ const skirmishSize = state<SkirmishSize>('small')
 const skirmishResources = state<SkirmishResources>('medium')
 const skirmishArmy = state<SkirmishArmy>('none')
 const skirmishVictory = state<SkirmishVictory>('elimination')
+const skirmishFog = state<SkirmishFog>('shroud')
 const skirmishSeed = state('')
 const skirmishTeams = state<SkirmishTeams>('1v1')
 const computerSeats = derived(() => skirmishSeats(skirmishTeams()))
@@ -408,6 +409,7 @@ function launchSkirmish(): void {
       resources: skirmishResources(),
       army: skirmishArmy(),
       victory: skirmishVictory(),
+      fog: skirmishFog(),
       players: skirmishPlayers(skirmishTeams(), skirmishCiv(), computerChoices()),
     })
     finishLaunch()
@@ -2499,7 +2501,12 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <p :if="skirmishArmy() === 'patrol'" class="guide-note">Each player gets 3 swordsmen, 2 pikemen and 2 bowmen. Open Orders to select troops in the field.</p>
             <label class="text-xs">Victory condition
               <select id="skirmish-victory" x-model="skirmishVictory" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                <option value="elimination">Capture all enemy castles and towers</option><option value="economic-gold">Stockpile 20 gold bars</option><option value="territory">Control 35% of the map</option>
+                <option value="elimination">Capture all enemy castles and towers</option><option value="economic-gold">Stockpile 20 gold bars</option><option value="territory">Control 35% of the map</option><option value="timed-score">Timed Score (highest score at 30 min)</option><option value="temple-supremacy">Temple Supremacy (150 divine manna)</option>
+              </select>
+            </label>
+            <label class="text-xs">Fog of War
+              <select id="skirmish-fog" x-model="skirmishFog" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                <option value="shroud">Classic Shroud (unexplored black)</option><option value="explored">Explored Map (terrain visible, units hidden)</option><option value="revealed">Full Vision (no fog of war)</option>
               </select>
             </label>
             <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
