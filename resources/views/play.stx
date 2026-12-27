@@ -1365,6 +1365,10 @@ function confirmCopy(): void {
 }
 const options = derived(() => menu().main === 'buildings' ? view().catalog.filter(item => item.menu === menu().sub) : [])
 const stocked = derived(() => view().goods.filter(item => item.amount > 0))
+const activeProductionOnly = state(false)
+const productionRows = derived(() => activeProductionOnly()
+  ? view().production.filter(item => item.stock > 0 || item.produced > 0 || item.consumed > 0)
+  : view().production)
 function openTraining(): void {
   const details = settlementDetails.current
   details?.scrollTo({ top: 0, behavior: 'instant' })
@@ -2790,12 +2794,15 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             <ul class="profession-list"><li :for="item in view().professions" :data-profession="item.name"><span>{{ item.name }}</span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
           </div>
           <div :if="menu().main === 'settlers' && menu().sub === 'production'" class="production-statistics">
-            <h2>{{ label('tab.production') }}</h2>
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <h2>{{ label('tab.production') }}</h2>
+              <button type="button" class="text-button" :aria-pressed="activeProductionOnly()" @click="activeProductionOnly.set(!activeProductionOnly())">{{ activeProductionOnly() ? 'Show all goods' : 'Active only' }}</button>
+            </div>
             <p class="menu-note">Made and used since settlement began. Stock includes carried goods.</p>
             <p :if="!view().ready" class="menu-note" role="status">Preparing production statistics...</p>
             <table class="production-table" aria-label="Goods stock, production and consumption">
               <thead><tr><th scope="col">Good</th><th scope="col">Stock</th><th scope="col">Made</th><th scope="col">Used</th></tr></thead>
-              <tbody><tr :for="item in view().production"><th scope="row">{{ item.key }}</th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
+              <tbody><tr :for="item in productionRows()"><th scope="row">{{ item.key }}</th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
             </table>
           </div>
           <div :if="menu().main === 'settlers' && menu().sub === 'occupations'">
