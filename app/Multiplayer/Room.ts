@@ -4,7 +4,7 @@ import { createFullAI } from '../../resources/game/engine/ai-advanced'
 import { encodeFrame, SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
 import { projectSeat } from './SeatView'
 import { watchMap } from './Watch'
-import type { Sharing, WatchFrame, WatchMap, WatchSeatStats } from '../../resources/game/watch-frame'
+import type { Sharing, WatchEvent, WatchFrame, WatchMap, WatchSeatStats } from '../../resources/game/watch-frame'
 import type { ChatPolicy } from '../../resources/game/match-chat'
 import type { MatchSetup } from '../../resources/game/match-setup'
 import { RACES, type Race } from '../../resources/game/engine/faction-names'
@@ -31,6 +31,11 @@ export interface BotOptions {
 }
 const BOT_NAMES: Record<Race, string> = { roman: 'Roman AI', egyptian: 'Egyptian AI', asian: 'Asian AI', amazon: 'Amazon AI' }
 const DIFFICULTIES = ['easy', 'normal', 'hard'] as const
+export interface SeriesScore {
+  game: number
+  bestOf: number
+  scores: Record<string, number>
+}
 export interface RoomOptions {
   sharing?: Sharing
   chat?: ChatPolicy
@@ -45,6 +50,8 @@ export interface RoomOptions {
   team?: number
   rulesDigest?: string
   isPublic?: boolean
+  blindDraft?: boolean
+  series?: SeriesScore
   workshopMapId?: number
   workshopMapTitle?: string
 }
@@ -94,6 +101,7 @@ export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): R
     fog: choice(raw.fog, SKIRMISH_FOG_MODES, 'fog of war'),
     army: choice(raw.army, ['none', 'patrol'] as const, 'starting army'),
     isPublic: raw.isPublic === undefined ? undefined : Boolean(raw.isPublic),
+    blindDraft: raw.blindDraft === undefined ? undefined : Boolean(raw.blindDraft),
     workshopMapId: raw.workshopMapId === undefined || raw.workshopMapId === null || raw.workshopMapId === '' ? undefined : (() => {
       const id = Number(raw.workshopMapId)
       if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 422)
@@ -449,6 +457,7 @@ export class Room {
     if (!views.some(v => v.player === player)) throw new RoomError('This player has not shared their map.', 403)
     let map: WatchMap | null = null
     let seatStats: WatchSeatStats[] | undefined
+    let events: WatchEvent[] | undefined
     if (this.session) {
       const cached = this.sharedMaps.get(player)
       if (cached?.turn === this.n) map = cached.map
@@ -459,6 +468,7 @@ export class Room {
       // Compute compact live standings strictly for players who opted in to map sharing.
       const { state } = this.session
       const ownerArr = state.map.owner
+      const sharedPlayers = new Set(views.map(v => v.player))
       seatStats = views.map(v => {
         let settlers = 0, soldiers = 0, buildings = 0, territory = 0, gold = 0
         for (const s of state.settlers.values()) {
@@ -473,8 +483,13 @@ export class Room {
         for (const st of state.stacks.values()) if (st.owner === v.player && st.good === 'gold') gold += st.amount
         return { player: v.player, name: v.name, civilization: v.civilization, settlers, buildings, soldiers, territory, gold }
       })
+      const notable = new Set(['capture', 'intervention', 'diplomacy', 'mission', 'attack', 'built'])
+      events = state.events
+        .filter(ev => sharedPlayers.has(ev.player) && (notable.has(ev.type) || ev.text.length > 0))
+        .slice(-6)
+        .map(ev => ({ tick: ev.tick, type: ev.type, text: ev.text }))
     }
-    return { player, views, ...(seatStats ? { seatStats } : {}), turn: this.n, status: this.status, rules: this.negotiatedRules, outcome: this.outcomeOf(player), map }
+    return { player, views, ...(seatStats ? { seatStats } : {}), ...(events?.length ? { events } : {}), turn: this.n, status: this.status, rules: this.negotiatedRules, outcome: this.outcomeOf(player), map }
   }
 
   /** One complete observation and a short, bounded delta window per seat. */
@@ -637,13 +652,17 @@ export class Room {
   }
 
   /** The room's public face: what the lobby shows, never the simulation. */
-  describe() {
+  describe(viewerUserId?: number) {
     const outcome: Record<number, Outcome> = { 1: this.outcomeOf(1), 2: this.outcomeOf(2) }
     for (const seat of this.seats) outcome[seat.player] = this.outcomeOf(seat.player)
+    const hideRivals = this.status === 'lobby' && !!this.options.blindDraft
     return {
-      code: this.code, status: this.status, isPublic: this.isPublic, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
+      code: this.code, status: this.status, isPublic: this.isPublic, blindDraft: !!this.options.blindDraft, series: this.options.series ?? null, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
-      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, ready: seat.bot ? true : !!seat.ready, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
+      seats: this.seats.map(seat => {
+        const masked = hideRivals && !seat.bot && (viewerUserId === undefined || seat.userId !== viewerUserId)
+        return { sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: masked ? ('hidden' as const) : (seat.civilization ?? 'roman'), team: seat.team ?? seat.player, ready: seat.bot ? true : !!seat.ready, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) }
+      }),
       outcome,
     }
   }

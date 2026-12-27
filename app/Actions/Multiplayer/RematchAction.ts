@@ -10,7 +10,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const room = rooms.rematch(request.getParam('code'), player)
-      return { ...room.describe(), you: room.seatOf(player.id)!.player }
+      return { ...room.describe(player.id), you: room.seatOf(player.id)!.player }
     })
   },
 })

@@ -21,10 +21,16 @@ export interface WatchSeatStats {
   territory: number
   gold: number
 }
+export interface WatchEvent {
+  tick: number
+  type: string
+  text: string
+}
 export interface WatchFrame {
   player: number
   views: { name: string, player: number, team: number, civilization: Race }[]
   seatStats?: WatchSeatStats[]
+  events?: WatchEvent[]
   turn: number
   status: 'lobby' | 'running' | 'paused' | 'over'
   outcome: 'playing' | 'won' | 'lost'

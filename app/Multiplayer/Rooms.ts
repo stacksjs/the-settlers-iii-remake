@@ -382,19 +382,27 @@ export class Rooms {
     }
   }
 
-  /** Opens a fresh lobby reusing a finished match's settings and automatically invites former opponents. */
+  /** Opens a fresh lobby reusing a finished match's settings, advancing Best-of-3 series scores, and inviting former opponents. */
   rematch(code: string, user: { id: number, name: string }): Room {
     const prior = this.get(code)
     const ownSeat = prior.seatOf(user.id)
     if (!ownSeat) throw new RoomError('You were not in that match.', 403)
+    const scores: Record<string, number> = { ...(prior.options.series?.scores ?? {}) }
+    for (const seat of prior.seats) {
+      scores[seat.name] ??= 0
+      if (prior.outcomeOf(seat.player) === 'won') scores[seat.name] = (scores[seat.name] ?? 0) + 1
+    }
+    const prevGame = prior.options.series?.game ?? 1
+    const bestOf = prior.options.series?.bestOf ?? 3
     const next = this.create(user, undefined, {
       ...prior.options,
       civilization: ownSeat.civilization ?? 'roman',
       team: ownSeat.team ?? 1,
+      series: { game: prevGame + 1, bestOf, scores },
     })
     for (const seat of prior.seats) {
       if (seat.bot || seat.userId === user.id || seat.userId <= 0) continue
-      try { createRoomInviteFor(user, seat.userId, next.code, `Rematch from ${prior.code}`) }
+      try { createRoomInviteFor(user, seat.userId, next.code, `Series Game ${prevGame + 1}/${bestOf} rematch from ${prior.code}`) }
       catch { /* opponent may not be a friend or may have invites disabled */ }
     }
     return next

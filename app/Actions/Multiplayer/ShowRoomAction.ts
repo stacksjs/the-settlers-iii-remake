@@ -13,7 +13,7 @@ export default new Action({
       const room = rooms.get(String(request.getParam('code') ?? ''))
       const seat = room.seatOf(player.id)
       if (!seat) throw new RoomError('You are not in this match.', 403)
-      return { ...room.describe(), you: seat.player }
+      return { ...room.describe(player.id), you: seat.player }
     })
   },
 })

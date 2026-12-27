@@ -12,7 +12,7 @@ export default new Action({
       const player = await playerOf(request)
       const options = seatOptions(request.all())
       const room = rooms.join(String(request.getParam('code') ?? ''), player, options)
-      return { ...room.describe(), you: room.seatOf(player.id)!.player }
+      return { ...room.describe(player.id), you: room.seatOf(player.id)!.player }
     })
   },
 })

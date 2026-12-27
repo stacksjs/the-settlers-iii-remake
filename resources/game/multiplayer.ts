@@ -17,6 +17,8 @@ interface Snapshot { turn: number, tick: number, envelope: unknown, you: number 
 export interface RoomInfo {
   code: string
   status: 'lobby' | 'running' | 'paused' | 'over'
+  blindDraft?: boolean
+  series?: { game: number, bestOf: number, scores: Record<string, number> } | null
   seed: number | null
   turn: number
   maxPlayers: number
@@ -24,7 +26,7 @@ export interface RoomInfo {
   chat: ChatPolicy
   startProblem: string | null
   rules?: { id: string, version: string, digest: string }
-  seats: { sharing: Sharing, userId?: number | null, name: string, player: number, host: boolean, civilization: Race, team: number, ready?: boolean, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
+  seats: { sharing: Sharing, userId?: number | null, name: string, player: number, host: boolean, civilization: Race | 'hidden', team: number, ready?: boolean, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
   outcome: Record<string, 'playing' | 'won' | 'lost'>
   you: number
 }

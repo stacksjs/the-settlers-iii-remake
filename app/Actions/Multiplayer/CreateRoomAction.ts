@@ -15,7 +15,7 @@ export default new Action({
       if (seed !== undefined && typeof seed !== 'number') throw new RoomError('Invalid map seed.', 422)
       const options = roomOptions(fields)
       const room = rooms.create(player, seed, options)
-      return { ...room.describe(), you: room.seatOf(player.id)!.player }
+      return { ...room.describe(player.id), you: room.seatOf(player.id)!.player }
     })
   },
 })

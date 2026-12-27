@@ -121,6 +121,10 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
     </div>
     <div class="map-area">
       <canvas ref="map" tabindex="0" id="watch-map" :data-turn="current()?.turn" :data-player="current()?.player" aria-label="Shared map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. H centers the camera.">This view needs Canvas 2D.</canvas>
+      <aside :if="current()?.events?.length && current()?.map && !problem()" class="hidden sm:flex flex-col gap-1 pointer-events-none absolute left-3 bottom-3 max-w-sm p-2.5 rounded-xl bg-stone-950/85 border border-amber-500/35 text-[11px] text-amber-100/90 shadow-lg" aria-label="Live match broadcast ticker">
+        <strong class="text-[10px] tracking-[0.16em] uppercase text-amber-300">Live Broadcast Feed</strong>
+        <div :for="ev in (current()?.events ?? []).slice(-4)" class="leading-snug truncate">• {{ ev.text }}</div>
+      </aside>
       <div :if="!current()?.map || problem()" class="map-notice">
         <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map...' }}</p>
         <p :if="problem()" role="alert">{{ problem() }}</p>

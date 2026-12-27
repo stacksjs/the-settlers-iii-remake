@@ -55,6 +55,7 @@ const hostFog = state<SkirmishFog>('shroud')
 const hostChat = state<ChatPolicy>('all')
 const hostSharing = state<Sharing>('off')
 const hostPublic = state(true)
+const hostBlindDraft = state(false)
 const workshopMap = state<WorkshopMapDetail | null>(null)
 const publicRooms = state<PublicRoomSummary[]>([])
 const loadingRooms = state(false)
@@ -124,9 +125,14 @@ const lobby = derived(() => {
   if (!current) return []
   return current.seats.map(seat => ({
     color: playerCSS(DEFAULT_PLAYER_SLOTS, seat.player),
-    ...seat, yours: seat.player === current.you, people: CIVILIZATIONS[seat.civilization],
+    ...seat, yours: seat.player === current.you, people: seat.civilization === 'hidden' ? 'Hidden (Blind Draft)' : CIVILIZATIONS[seat.civilization],
     castle: castlePosition(current.setup.kind === 'duel', seat.player),
   }))
+})
+const seriesStandings = derived(() => {
+  const ser = room()?.series
+  if (!ser) return ''
+  return Object.entries(ser.scores).map(([name, pts]) => `${name} ${pts}`).join(' · ')
 })
 const summary = derived(() => {
   const current = room()
@@ -197,7 +203,17 @@ function watch(code: string): void {
   stop?.()
   stop = watchLobby(
     code,
-    next => { if (next) room.set(next) },
+    next => {
+      if (!next) return
+      const prev = room()
+      if (next.blindDraft && next.status === 'lobby' && prev) {
+        const myPrev = prev.seats.find(s => s.player === prev.you)
+        if (myPrev && myPrev.civilization !== 'hidden') {
+          next = { ...next, seats: next.seats.map(s => s.player === next!.you && s.civilization === 'hidden' ? { ...s, civilization: myPrev.civilization } : s) }
+        }
+      }
+      room.set(next)
+    },
     () => { if (!entered) { entered = true; stop?.(); stop = null; enterMatch(code) } },
     () => { stop?.(); stop = null; room.set(null); lobbyMessages.set([]); problem.set('The host closed the match.') },
     () => { void refreshLobbyChat() },
@@ -259,7 +275,7 @@ function host(): void {
     const ws = workshopMap()
     const seed = custom() ? parseMapSeed(hostSeed()) : undefined
     return createMatch({
-      seed, chat: hostChat(), sharing: hostSharing(), isPublic: hostPublic(), maxPlayers: ws ? Math.max(2, Math.min(4, ws.playerCount)) : Number(hostMaxPlayers()), civilization: hostCiv(),
+      seed, chat: hostChat(), sharing: hostSharing(), isPublic: hostPublic(), blindDraft: hostBlindDraft(), maxPlayers: ws ? Math.max(2, Math.min(4, ws.playerCount)) : Number(hostMaxPlayers()), civilization: hostCiv(),
       ...(ws ? { workshopMapId: ws.id, workshopMapTitle: ws.title } : custom() ? { template: hostTemplate() || 'continent', size: hostSize(), resources: hostResources(), victory: hostVictory(), fog: hostFog(), army: hostArmy() } : {}),
     })
   })
@@ -574,6 +590,10 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                 <input id="host-public" type="checkbox" class="h-4 w-4 accent-amber-500" :checked="hostPublic()" @change="hostPublic.set($event.target.checked)">
                 <span>List in public lobby browser (unchecked = invite code only)</span>
               </label>
+              <label class="flex gap-2 items-center min-h-9 text-stone-700 text-xs dark:text-amber-100/85 cursor-pointer">
+                <input id="host-blind-draft" type="checkbox" class="h-4 w-4 accent-amber-500" :checked="hostBlindDraft()" @change="hostBlindDraft.set($event.target.checked)">
+                <span>Blind faction draft (hide rival civilizations until match starts)</span>
+              </label>
               <p :if="hostSharing() === 'map'" class="m-0 text-sm text-stone-700 dark:text-stone-300">Anyone signed in with the code can watch your map. Other players choose whether to share theirs.</p>
               <button type="button" id="host-match" class="mt-auto px-4 py-2.5 min-h-11 font-bold text-stone-950 rounded-xl disabled:opacity-50 transition s3-mp-gold" :disabled="busy()" @click="host()">Host a match</button>
             </div>
@@ -637,6 +657,13 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             <div :if="sharing()" class="flex flex-wrap gap-2 items-center justify-between mt-3 text-sm">
               <span id="watch-policy">Spectators can see shared maps. Chat stays private.</span>
               <button id="copy-watch" type="button" class="px-3 min-h-11 border border-amber-700/45 rounded-xl dark:border-amber-500/35" @click="copyWatch()">{{ copiedWatch() ? 'Link copied' : 'Copy spectator link' }}</button>
+            </div>
+            <div :if="room()?.series" class="flex flex-wrap gap-2 items-center justify-between mt-3 px-3.5 py-2 rounded-xl bg-amber-400/15 border border-amber-500/45 text-xs">
+              <strong class="font-serif text-amber-950 dark:text-amber-200">Best-of-{{ room()?.series?.bestOf }} Series · Game {{ room()?.series?.game }}</strong>
+              <span class="font-semibold text-amber-900 dark:text-amber-100">{{ seriesStandings() }}</span>
+            </div>
+            <div :if="room()?.blindDraft && room()?.status === 'lobby'" class="mt-2 px-3 py-1.5 rounded-lg bg-stone-900/10 dark:bg-stone-950/60 border border-amber-500/30 text-xs text-stone-700 dark:text-amber-200/85">
+              Blind Faction Draft active — rival civilizations stay hidden until the host starts the match.
             </div>
             <div class="flex flex-wrap gap-4 items-center justify-between mt-5">
               <div>
