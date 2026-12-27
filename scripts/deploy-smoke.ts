@@ -9,7 +9,7 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     throw new Error('Deployment URL must be a clean HTTPS origin (HTTP loopback is allowed for local acceptance)')
 
   const results: { path: string, status: number }[] = []
-  for (const path of ['/', '/login', '/register', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play']) {
+  for (const path of ['/', '/login', '/register', '/highscores', '/api/highscores', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play']) {
     const result = await fetch(new URL(path, origin), { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
     results.push({ path, status: result.status })
     if (path === '/play') {
@@ -23,6 +23,12 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     if (result.status !== 200) {
       await result.body?.cancel()
       throw new Error(`${path} returned ${result.status}`)
+    }
+    if (path === '/api/highscores') {
+      const body = await result.json() as { entries?: unknown[], summary?: { totalEntries?: number } }
+      if (!Array.isArray(body.entries) || typeof body.summary?.totalEntries !== 'number')
+        throw new Error('/api/highscores did not return a valid leaderboard payload')
+      continue
     }
     if (path.startsWith('/showcase/')) {
       const bytes = new Uint8Array(await result.arrayBuffer())

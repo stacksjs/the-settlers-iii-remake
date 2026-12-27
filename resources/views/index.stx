@@ -125,6 +125,7 @@ const status = [
 import { catalog, mountGame, snapshot } from '../game/controller'
 import type { Game } from '../game/controller'
 import { goodIcon, goodName } from '../game/good-icons'
+import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
 const kit = [
@@ -168,6 +169,25 @@ const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }>
   triumph: { src: '/images/story/victory-triumph.webp', alt: 'A golden-hour triumphant coastal settlement with harbor, citadel, and wheat fields.', title: 'Chapter Victory Chronicle' },
 }
 const lightbox = state<{ src: string, alt: string, title: string } | null>(null)
+const topScores = state<HighscoreRecord[]>([])
+const scoreSummary = state({ totalEntries: 0, topScore: 0 })
+const scoresLoaded = state(false)
+const SCORE_PORTRAITS: Record<string, string> = {
+  roman: '/images/factions/romans.webp',
+  egyptian: '/images/factions/egyptians.webp',
+  asian: '/images/factions/asians.webp',
+  amazon: '/images/factions/amazons.webp',
+}
+const SCORE_MODES: Record<string, string> = {
+  campaign: 'Campaign',
+  skirmish: 'Skirmish',
+  multiplayer: 'Multiplayer',
+  original: 'Original Map',
+  sandbox: 'Sandbox',
+}
+function scorePortrait(civ: string): string { return SCORE_PORTRAITS[civ] ?? '/images/logo-helm.webp' }
+function scoreModeLabel(mode: string): string { return SCORE_MODES[mode] ?? mode }
+function formatPoints(n: number): string { return Number(n || 0).toLocaleString('en-US') }
 function openLightbox(id?: string): void {
   const shot = id ? GALLERY_SHOTS[id] : null
   if (shot) lightbox.set(shot)
@@ -182,6 +202,13 @@ let demoObserver: IntersectionObserver | null = null
 // The demo is the first thing on the page, so it starts as soon as the page does.
 onMount(() => {
   startDemo()
+  void fetchHighscores({ limit: 5 })
+    .then(data => {
+      topScores.set(data.entries)
+      scoreSummary.set({ totalEntries: data.summary.totalEntries, topScore: data.summary.topScore })
+      scoresLoaded.set(true)
+    })
+    .catch(() => { scoresLoaded.set(true) })
   if (typeof IntersectionObserver !== 'undefined' && demoCanvas.current) {
     demoObserver = new IntersectionObserver(entries => {
       const visible = entries.some(entry => entry.isIntersecting)
@@ -498,6 +525,75 @@ onDestroy(() => {
               <span class="block mt-1.5 text-amber-100/75 text-xs leading-relaxed">Win by forts, gold, or territory control.</span>
             </li>
           </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="highscores" aria-labelledby="highscores-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
+      <div class="p-6 sm:p-10 rounded-3xl s3-chronicle-box">
+        <div class="flex flex-wrap gap-4 items-end justify-between mb-7">
+          <div>
+            <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+              <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+              <span>Hall of Fame</span>
+            </p>
+            <h2 id="highscores-title" class="m-0 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Top commanders &amp; settlement highscores</h2>
+            <p class="m-0 mt-2 max-w-2xl text-sm text-stone-700 dark:text-stone-300">Every completed campaign chapter, AI skirmish, original map, and online match computes a deterministic Settlers III score from settlers, buildings, treasury gold, territory, and victory speed.</p>
+          </div>
+          <div class="flex flex-wrap gap-2.5">
+            <a href="/highscores" class="inline-flex gap-2 items-center px-5 py-2.5 font-bold no-underline text-stone-950 text-sm rounded-xl transition s3-btn-gold"><span class="h-4 w-4 i-hugeicons-crown" aria-hidden="true"></span>Full Hall of Fame</a>
+            <a href="/play" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-btn-bronze">Post your score</a>
+          </div>
+        </div>
+
+        <div :if="topScores().length" class="overflow-x-auto rounded-2xl s3-plaque">
+          <table class="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr class="text-[11px] font-bold uppercase tracking-wider text-amber-900 dark:text-amber-400/90 border-b border-amber-700/25 dark:border-amber-500/20">
+                <th class="py-3 pl-5 pr-2">#</th>
+                <th class="py-3 px-2">Commander</th>
+                <th class="py-3 px-2">Faction</th>
+                <th class="py-3 px-2">Mode &amp; Map</th>
+                <th class="py-3 px-2 text-right">Settlers</th>
+                <th class="py-3 px-2 text-right">Time</th>
+                <th class="py-3 pl-2 pr-5 text-right">Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for="row in topScores()" class="border-b border-amber-700/15 dark:border-amber-500/10 last:border-b-0">
+                <td class="py-3 pl-5 pr-2 font-serif font-bold tabular-nums text-red-900 dark:text-amber-300">#{{ row.rank }}</td>
+                <td class="py-3 px-2 font-semibold text-stone-950 dark:text-amber-50">{{ row.playerName }}</td>
+                <td class="py-3 px-2">
+                  <span class="inline-flex gap-2 items-center capitalize text-stone-800 dark:text-amber-100/90">
+                    <img :src="scorePortrait(row.civilization)" alt="" width="24" height="24" loading="lazy" decoding="async" class="h-6 w-6 rounded-md object-cover border border-amber-500/45">
+                    <span>{{ row.civilization }}</span>
+                  </span>
+                </td>
+                <td class="py-3 px-2 text-xs text-stone-700 dark:text-stone-300"><strong class="font-semibold text-stone-900 dark:text-amber-200">{{ scoreModeLabel(row.mode) }}</strong> · {{ row.mapName }}</td>
+                <td class="py-3 px-2 text-right tabular-nums text-stone-700 dark:text-stone-300">{{ row.settlers }}</td>
+                <td class="py-3 px-2 text-right tabular-nums text-stone-700 dark:text-stone-300">{{ formatScoreDuration(row.durationSeconds) }}</td>
+                <td class="py-3 pl-2 pr-5 text-right font-serif font-bold tabular-nums text-base text-red-900 dark:text-amber-300">{{ formatPoints(row.score) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div :if="!topScores().length" class="grid gap-4 md:grid-cols-3">
+          <div class="p-5 rounded-2xl s3-plaque">
+            <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Rank #1 Available</p>
+            <h3 class="m-0 mt-1.5 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Claim the golden laurel</h3>
+            <p class="m-0 mt-1.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300">Complete any campaign chapter, AI skirmish, or settlement milestone in Play and post your deterministic score to the global Hall of Fame.</p>
+          </div>
+          <div class="p-5 rounded-2xl s3-plaque">
+            <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Classic Breakdown</p>
+            <h3 class="m-0 mt-1.5 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Settlers, Gold &amp; Land</h3>
+            <p class="m-0 mt-1.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300">Scored transparently from population, trained soldiers, priests, active buildings, produced goods, gold bars, territory tiles, and victory speed.</p>
+          </div>
+          <div class="p-5 rounded-2xl s3-plaque">
+            <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">All Four Peoples</p>
+            <h3 class="m-0 mt-1.5 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Filter by faction &amp; mode</h3>
+            <p class="m-0 mt-1.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300">Compare Roman, Egyptian, Asian, and Amazon records across Story Campaigns, Skirmish, Original Maps, Multiplayer, and device personal bests.</p>
+          </div>
         </div>
       </div>
     </section>
