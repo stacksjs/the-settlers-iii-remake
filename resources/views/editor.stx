@@ -34,6 +34,29 @@ const workshopDescription = state('')
 const workshopTags = state('')
 const publishingWorkshop = state(false)
 const publishedMapId = state<number | null>(null)
+const triggerWhen = state<'tick' | 'building' | 'manna'>('tick')
+const triggerMinutes = state(3)
+const triggerBuilding = state('small-temple')
+const triggerCount = state(1)
+const triggerAmount = state(60)
+const triggerAction = state<'message' | 'reveal' | 'victory'>('message')
+const triggerText = state('Scouts report an ancient shrine ahead!')
+const triggerRadius = state(10)
+
+function addVisualTrigger(): void {
+  sync(editor.addEventTrigger({
+    when: triggerWhen(),
+    minutes: triggerMinutes(),
+    building: triggerBuilding(),
+    count: triggerCount(),
+    amount: triggerAmount(),
+    action: triggerAction(),
+    text: triggerText(),
+    x: x(),
+    y: y(),
+    radius: triggerRadius(),
+  }))
+}
 
 function focusTile(col: number, row: number): void {
   x.set(Math.min(view().width - 1, Math.max(0, Math.floor(col))))
@@ -426,6 +449,36 @@ onDestroy(() => editor.dispose())
                 <input id="deadline" type="number" class="qty" min="0" max="1440" :value="view().deadline" @change="sync(editor.setDeadline(Number($event.target.value)))">
               </label>
               <p :if="view().goals.length > 0">Use 0 for no time limit.</p>
+              <hr class="border-white/15 my-2">
+              <h2>Story &amp; Event Triggers</h2>
+              <p>Add declarative timed reveals, temple milestones, or herald dispatches verified against the mission schema.</p>
+              <select id="trigger-when" aria-label="Trigger condition" :value="triggerWhen()" @change="triggerWhen.set($event.target.value)">
+                <option value="tick">At N minutes elapsed</option>
+                <option value="building">When building reaches count</option>
+                <option value="manna">When Manna reaches amount</option>
+              </select>
+              <div class="line">
+                <label :if="triggerWhen() === 'tick'">Minutes <input class="qty" type="number" min="1" max="1440" :value="triggerMinutes()" @input="triggerMinutes.set(Number($event.target.value))"></label>
+                <select :if="triggerWhen() === 'building'" aria-label="Trigger building" :value="triggerBuilding()" @change="triggerBuilding.set($event.target.value)">
+                  <option :for="b in view().targets" :value="b.id">{{ b.name }}</option>
+                </select>
+                <label :if="triggerWhen() === 'building'">Count <input class="qty" type="number" min="1" max="50" :value="triggerCount()" @input="triggerCount.set(Number($event.target.value))"></label>
+                <label :if="triggerWhen() === 'manna'">Manna <input class="qty" type="number" min="1" max="2000" :value="triggerAmount()" @input="triggerAmount.set(Number($event.target.value))"></label>
+              </div>
+              <select id="trigger-action" aria-label="Trigger effect" :value="triggerAction()" @change="triggerAction.set($event.target.value)">
+                <option value="message">Show advisor message</option>
+                <option value="reveal">Reveal map area at cursor ({{ x() }}, {{ y() }})</option>
+                <option value="victory">Declare Victory</option>
+              </select>
+              <input :if="triggerAction() !== 'victory'" id="trigger-text" type="text" maxlength="200" placeholder="Advisor dispatch message..." :value="triggerText()" @input="triggerText.set($event.target.value)">
+              <div class="justify-between line">
+                <label :if="triggerAction() === 'reveal'">Reveal radius <input class="qty" type="number" min="2" max="24" :value="triggerRadius()" @input="triggerRadius.set(Number($event.target.value))"></label>
+                <button type="button" id="add-trigger" class="gold" @click="addVisualTrigger()">Add trigger</button>
+              </div>
+              <div class="justify-between goal line" :for="ev in view().events">
+                <span>✦ {{ ev.text }}</span>
+                <button type="button" @click="sync(editor.removeEventTrigger(ev.index))">Remove</button>
+              </div>
             </div>
           </div>
 

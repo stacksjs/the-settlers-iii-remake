@@ -24,6 +24,21 @@ const playerFilter = state<string>('')
 const sortBy = state<'popular' | 'newest' | 'plays'>('popular')
 const busyId = state<number | null>(null)
 const quickTags = ['1v1', '2v2', 'mirror', 'naval', 'island', 'campaign', 'co-op'] as const
+const collections = [
+  { id: 'all', label: 'All Maps', query: '', players: '' },
+  { id: 'tournament', label: '1v1 Tournament', query: 'mirror', players: '2' },
+  { id: 'coop', label: '2v2 Co-op', query: '2v2', players: '4' },
+  { id: 'naval', label: 'Naval Islands', query: 'naval', players: '' },
+  { id: 'story', label: 'Story Scenarios', query: 'campaign', players: '' },
+] as const
+const activeCollection = state<string>('all')
+
+function selectCollection(col: typeof collections[number]): void {
+  activeCollection.set(col.id)
+  searchQuery.set(col.query)
+  playerFilter.set(col.players)
+  void refresh()
+}
 const openCommentsId = state<number | null>(null)
 const commentsByMap = state<Record<number, WorkshopComment[]>>({})
 const commentDraft = state('')
@@ -183,6 +198,9 @@ onMount(() => { void refresh() })
       </div>
 
       <div class="flex flex-col gap-3 mb-7 p-4 rounded-2xl s3-ws-card">
+        <div class="flex flex-wrap gap-1.5 items-center pb-2 border-b border-amber-700/20 dark:border-amber-500/20" role="tablist" aria-label="Curated Workshop collections">
+          <button :for="col in collections" type="button" role="tab" class="px-3 py-1.5 text-xs font-bold rounded-lg transition s3-ws-filter" :aria-selected="activeCollection() === col.id" :aria-pressed="activeCollection() === col.id" @click="selectCollection(col)">{{ col.label }}</button>
+        </div>
         <div class="flex flex-wrap gap-2 items-center">
           <input id="ws-search" type="search" placeholder="Search map title, author, or tag..." aria-label="Search workshop maps" class="flex-1 px-3 py-1.5 min-h-10 min-w-[200px] text-sm text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="searchQuery()" @input="searchQuery.set($event.target.value)" @keydown.enter="refresh()">
           <button type="button" class="px-3.5 py-1.5 min-h-10 font-semibold text-xs rounded-lg transition s3-ws-filter" :disabled="loading()" @click="refresh()">Search</button>

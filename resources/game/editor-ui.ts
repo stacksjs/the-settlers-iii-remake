@@ -1,7 +1,7 @@
 import type { EditorValidationIssue, MapBalanceReport, ScenarioDocument, ScenarioPlayer, SymmetryMode } from './editor'
 import { createScenarioEditor, importScenario } from './editor'
-import type { ScenarioGoal } from './editor-mission'
-import { goalText, readGoals, scenarioMission } from './editor-mission'
+import type { ScenarioEventTrigger, ScenarioGoal } from './editor-mission'
+import { eventTriggerText, goalText, readGoals, scenarioMission } from './editor-mission'
 import { createLocalGame, restoreLocalGame } from './local-game'
 import { paletteRGB } from './player-colors'
 import { RACES } from './engine/faction-names'
@@ -113,6 +113,7 @@ export interface EditorViewState {
   players: ScenarioPlayer[]
   buildings: ScenarioDocument['buildings']
   goals: { index: number, text: string }[]
+  events: { index: number, text: string }[]
   brush: string
   advanced: boolean
   deadline: number
@@ -185,7 +186,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
   const buildingsById = new Map(GOLD_ENGINEERING.buildings.map(b => [b.id, b]))
 
   function snapshot(): EditorViewState {
-    const { goals, advanced, deadline } = readGoals(editor.doc.mission)
+    const { goals, events, advanced, deadline } = readGoals(editor.doc.mission)
     const players = structuredClone(editor.doc.players)
     return {
       sites: sitesForCiv(players[activePlayer - 1]!.civilization),
@@ -194,6 +195,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       players,
       buildings: structuredClone(editor.doc.buildings),
       goals: goals.map((g, index) => ({ index, text: goalText(g) })),
+      events: events.map((ev, index) => ({ index, text: eventTriggerText(ev) })),
       brush: {
         start: `Player ${activePlayer} start`,
         site: buildingId ? `P${activePlayer} · ${buildingId}` : 'Remove site',
@@ -233,12 +235,12 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
     return snapshot()
   }
 
-  function objectives(change: (goals: ScenarioGoal[]) => void, minutes?: number) {
+  function objectives(change: (goals: ScenarioGoal[], events: ScenarioEventTrigger[]) => void, minutes?: number) {
     return edit('Updated mission objectives.', () => {
-      const { advanced, goals, deadline } = readGoals(editor.doc.mission)
+      const { advanced, goals, events, deadline } = readGoals(editor.doc.mission)
       if (advanced) throw new Error('Clear the imported script before creating new objectives.')
-      change(goals)
-      editor.setMission(scenarioMission(goals, minutes ?? deadline))
+      change(goals, events)
+      editor.setMission(scenarioMission(goals, minutes ?? deadline, events))
     })
   }
 
@@ -273,6 +275,8 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
     },
     addGoal(goal: ScenarioGoal) { return objectives(goals => goals.push(goal)) },
     removeGoal(index: number) { return objectives(goals => goals.splice(index, 1)) },
+    addEventTrigger(trigger: ScenarioEventTrigger) { return objectives((_goals, events) => events.push(trigger)) },
+    removeEventTrigger(index: number) { return objectives((_goals, events) => events.splice(index, 1)) },
     setDeadline(minutes: number) { return objectives(() => {}, minutes) },
     clearMission() { return edit('Cleared mission. Undo to restore it.', () => editor.setMission(null)) },
     configurePlayer(patch: Parameters<typeof editor.configurePlayer>[1]) {
