@@ -60,6 +60,7 @@ export interface JoinOptions {
   civilization?: Race
   team?: number
   ready?: boolean
+  vetoTemplate?: SkirmishTemplate
   rulesDigest?: string
 }
 function choice<T extends string | number>(value: unknown, choices: readonly T[], name: string): T | undefined {
@@ -79,6 +80,7 @@ export function seatOptions(raw: Partial<Record<keyof JoinOptions, unknown>>): J
     civilization: choice(raw.civilization, RACES, 'civilization'),
     team: choice(raw.team, [1, 2, 3, 4], 'team'),
     ready,
+    vetoTemplate: choice(raw.vetoTemplate, SKIRMISH_TEMPLATES, 'veto landscape'),
     rulesDigest,
   }
 }
@@ -167,6 +169,7 @@ export class Room {
   readonly maxPlayers: number
   readonly options: RoomOptions
   private readonly pinned = new Map<number, string>()
+  private readonly vetoed: SkirmishTemplate[] = []
   private restoredSetup?: MatchSetup
   status: RoomStatus = 'lobby'
   private session: Session | null = null
@@ -265,6 +268,13 @@ export class Room {
     this.checkRules(this.seats.map(s => s === seat ? next : s), choice.rulesDigest)
     if (choice.rulesDigest) this.pinned.set(userId, choice.rulesDigest)
     Object.assign(seat, next)
+    if (choice.vetoTemplate && !this.vetoed.includes(choice.vetoTemplate) && this.vetoed.length < 4) {
+      this.vetoed.push(choice.vetoTemplate)
+      if ((this.options.template ?? 'continent') === choice.vetoTemplate) {
+        const remaining = SKIRMISH_TEMPLATES.find(t => !this.vetoed.includes(t))
+        if (remaining) this.options.template = remaining
+      }
+    }
     this.touched = Date.now()
   }
 
@@ -666,7 +676,7 @@ export class Room {
     for (const seat of this.seats) outcome[seat.player] = this.outcomeOf(seat.player)
     const hideRivals = this.status === 'lobby' && !!this.options.blindDraft
     return {
-      code: this.code, status: this.status, isPublic: this.isPublic, blindDraft: !!this.options.blindDraft, series: this.options.series ?? null, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
+      code: this.code, status: this.status, isPublic: this.isPublic, blindDraft: !!this.options.blindDraft, series: this.options.series ?? null, vetoedMaps: [...this.vetoed], seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
       seats: this.seats.map(seat => {
         const masked = hideRivals && !seat.bot && (viewerUserId === undefined || seat.userId !== viewerUserId)

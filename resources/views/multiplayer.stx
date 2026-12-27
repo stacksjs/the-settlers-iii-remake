@@ -56,6 +56,8 @@ const hostChat = state<ChatPolicy>('all')
 const hostSharing = state<Sharing>('off')
 const hostPublic = state(true)
 const hostBlindDraft = state(false)
+const serverRttMs = state<number | null>(null)
+const VETO_POOL = ['continent', 'mirror', 'riverlands', 'archipelago', 'highlands', 'oasis', 'twin-fjords', 'volcanic-ring'] as const
 const workshopMap = state<WorkshopMapDetail | null>(null)
 const publicRooms = state<PublicRoomSummary[]>([])
 const loadingRooms = state(false)
@@ -283,8 +285,11 @@ function host(): void {
 async function refreshPublicRooms(): Promise<void> {
   if (loadingRooms() || room()) return
   loadingRooms.set(true)
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   try {
     const data = await listPublicMatches()
+    const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    serverRttMs.set(Math.max(1, Math.round(endedAt - startedAt)))
     publicRooms.set(data.rooms ?? [])
   }
   catch { /* ignore transient poll errors */ }
@@ -295,7 +300,7 @@ function joinPublicRoom(code: string): void {
   join()
 }
 function chooseCivilization(civilization: Race): void { changeSeat({ civilization }) }
-function changeSeat(options: { civilization?: Race, team?: number, sharing?: Sharing, ready?: boolean }): void {
+function changeSeat(options: { civilization?: Race, team?: number, sharing?: Sharing, ready?: boolean, vetoTemplate?: string }): void {
   const current = room()
   if (!current) return
   void attempt(async () => {
@@ -436,7 +441,8 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             <p class="m-0 mt-1 max-w-2xl text-sm sm:text-base text-amber-100/85">Host a duel, queue for 1v1 ranked Tournament Mirror, or team up in 2v2 co-op at authoritative server speed.</p>
           </div>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex flex-wrap gap-2 items-center">
+          <span :if="serverRttMs() !== null" class="inline-flex gap-1.5 items-center px-3 py-1.5 rounded-full text-xs font-mono bg-emerald-950/75 border border-emerald-400/45 text-emerald-200" title="Measured server round-trip latency">● {{ serverRttMs() }} ms · 20 Hz</span>
           <a href="/players?tab=friends" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-mp-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-user-multiple" aria-hidden="true"></span>Friends</a>
           <a href="/highscores" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-mp-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-crown" aria-hidden="true"></span>Hall of Fame</a>
         </div>
@@ -664,6 +670,15 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             </div>
             <div :if="room()?.blindDraft && room()?.status === 'lobby'" class="mt-2 px-3 py-1.5 rounded-lg bg-stone-900/10 dark:bg-stone-950/60 border border-amber-500/30 text-xs text-stone-700 dark:text-amber-200/85">
               Blind Faction Draft active — rival civilizations stay hidden until the host starts the match.
+            </div>
+            <div :if="room()?.status === 'lobby' && room()?.setup?.kind === 'skirmish'" class="mt-3 p-3 rounded-xl s3-mp-seat">
+              <div class="flex items-center justify-between gap-2 mb-1.5 text-xs">
+                <strong class="text-stone-900 dark:text-amber-200">Map Veto Pool ({{ (room()?.vetoedMaps ?? []).length }}/4 banned)</strong>
+                <span class="text-stone-600 dark:text-stone-400">Click a map to ban it</span>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button :for="tpl in VETO_POOL" type="button" class="px-2.5 py-1 text-xs rounded-lg border transition cursor-pointer" :class="(room()?.vetoedMaps ?? []).includes(tpl) ? 'line-through opacity-50 border-red-500/40 bg-red-950/30 text-red-300' : 'border-amber-600/35 bg-stone-900/10 dark:bg-stone-950/60 text-stone-900 dark:text-amber-100'" :disabled="busy() || (room()?.vetoedMaps ?? []).includes(tpl) || (room()?.vetoedMaps ?? []).length >= 4" @click="changeSeat({ vetoTemplate: tpl })">{{ tpl }}</button>
+              </div>
             </div>
             <div class="flex flex-wrap gap-4 items-center justify-between mt-5">
               <div>

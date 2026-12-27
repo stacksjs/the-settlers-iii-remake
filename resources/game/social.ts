@@ -19,6 +19,7 @@ export interface PlayerProfileSummary {
   title: string
   motto: string
   bannerStyle: BannerStyle
+  guildTag?: string
   isPublic: boolean
   allowFriendRequests: boolean
   statusMessage: string
@@ -346,6 +347,7 @@ export const updateMyProfile = (patch: {
   motto?: string
   bio?: string
   bannerStyle?: BannerStyle
+  guildTag?: string
   isPublic?: boolean
   allowFriendRequests?: boolean
   statusMessage?: string

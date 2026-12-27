@@ -75,6 +75,7 @@ function ensureSocialTables(): void {
   if (!pNames.has('elo_rating')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "elo_rating" INTEGER NOT NULL DEFAULT 1200').execute()
   if (!pNames.has('ranked_wins')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_wins" INTEGER NOT NULL DEFAULT 0').execute()
   if (!pNames.has('ranked_losses')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_losses" INTEGER NOT NULL DEFAULT 0').execute()
+  if (!pNames.has('guild_tag')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "guild_tag" TEXT NOT NULL DEFAULT \'\'').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_user_id" ON "player_profiles" ("user_id")').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_handle" ON "player_profiles" ("handle")').execute()
 
@@ -152,6 +153,7 @@ interface RawProfile {
   elo_rating?: number
   ranked_wins?: number
   ranked_losses?: number
+  guild_tag?: string
   last_seen_at: string
   created_at: string
   updated_at: string
@@ -419,6 +421,7 @@ function buildSummary(row: RawProfile, viewerId: number | null): PlayerProfileSu
     title: computeCommanderRank(stats),
     motto: String(row.motto || ''),
     bannerStyle: (VALID_BANNERS.has(row.banner_style as BannerStyle) ? row.banner_style : 'imperial') as BannerStyle,
+    guildTag: String(row.guild_tag ?? '').trim().toUpperCase().slice(0, 5),
     isPublic: Boolean(row.is_public),
     allowFriendRequests: Boolean(row.allow_friend_requests),
     statusMessage: String(row.status_message || ''),
@@ -550,15 +553,18 @@ export function updatePlayerProfile(
   const motto = patch.motto !== undefined ? cleanText(patch.motto, 120) : current.motto
   const bio = patch.bio !== undefined ? cleanText(patch.bio, 400) : current.bio
   const statusMessage = patch.statusMessage !== undefined ? cleanText(patch.statusMessage, 80) : current.status_message
+  const guildTag = patch.guildTag !== undefined
+    ? String(patch.guildTag).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
+    : String(current.guild_tag ?? '')
   const isPublic = patch.isPublic !== undefined ? (patch.isPublic ? 1 : 0) : current.is_public
   const allowFriendRequests = patch.allowFriendRequests !== undefined ? (patch.allowFriendRequests ? 1 : 0) : current.allow_friend_requests
   const now = new Date().toISOString()
 
   db.unsafe(
     `UPDATE "player_profiles"
-     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
+     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "guild_tag" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
      WHERE "user_id" = ?`,
-    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
+    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, guildTag, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
   ).execute()
 
   return getPublicProfile(handle, player.id)
@@ -1048,4 +1054,31 @@ export function recordRankedMatchResult(
     ).execute()
   }
   return { delta }
+}
+
+export interface GuildStanding {
+  tag: string
+  members: number
+  averageElo: number
+  rankedWins: number
+}
+
+/** Aggregates competitive Guild / Clan leaderboard standings by normalized `[TAG]`. */
+export function listGuildStandings(limit = 20): GuildStanding[] {
+  ensureSocialTables()
+  const rows = db.unsafe(
+    `SELECT UPPER(TRIM("guild_tag")) AS tag, COUNT(*) AS members, ROUND(AVG("elo_rating")) AS avg_elo, SUM("ranked_wins") AS wins
+     FROM "player_profiles"
+     WHERE TRIM("guild_tag") != '' AND "is_public" = 1
+     GROUP BY UPPER(TRIM("guild_tag"))
+     ORDER BY avg_elo DESC, wins DESC, members DESC
+     LIMIT ?`,
+    [Math.max(1, Math.min(50, limit))],
+  ).execute() as unknown as { tag: string, members: number, avg_elo: number, wins: number }[]
+  return rows.map(r => ({
+    tag: String(r.tag),
+    members: Number(r.members ?? 0),
+    averageElo: Number(r.avg_elo ?? 1200),
+    rankedWins: Number(r.wins ?? 0),
+  }))
 }

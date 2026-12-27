@@ -25,6 +25,14 @@ const current = state<WatchFrame | null>(null)
 const problem = state('')
 const copiedLink = state(false)
 const autoDirector = state(false)
+const reactions = state<{ id: number, glyph: string, left: number }[]>([])
+let nextReactionId = 1
+function sendReaction(glyph: string): void {
+  const id = nextReactionId++
+  const left = 18 + Math.floor(Math.random() * 64)
+  reactions.update(list => [...list.slice(-7), { id, glyph, left }])
+  setTimeout(() => reactions.update(list => list.filter(r => r.id !== id)), 1800)
+}
 function toggleDirector(): void {
   autoDirector.set(!autoDirector())
   viewer?.setAutoDirector(autoDirector())
@@ -125,6 +133,9 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
         <strong class="text-[10px] tracking-[0.16em] uppercase text-amber-300">Live Broadcast Feed</strong>
         <div :for="ev in (current()?.events ?? []).slice(-4)" class="leading-snug truncate">• {{ ev.text }}</div>
       </aside>
+      <div :if="reactions().length" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <span :for="rx in reactions()" class="watch-reaction-pop" :style="'left:' + rx.left + '%'">{{ rx.glyph }}</span>
+      </div>
       <div :if="!current()?.map || problem()" class="map-notice">
         <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map...' }}</p>
         <p :if="problem()" role="alert">{{ problem() }}</p>
@@ -145,6 +156,9 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
         </div>
       </div>
       <div class="flex gap-2 items-center" :if="current()?.map">
+        <span class="hidden sm:inline-flex gap-1 items-center" role="group" aria-label="Cheer reactions">
+          <button :for="g in ['⚔️', '👑', '🔥', '🏛️']" type="button" :aria-label="'React ' + g" @click="sendReaction(g)">{{ g }}</button>
+        </span>
         <button type="button" aria-label="Zoom out" @click="viewer?.zoom(1 / 1.2)">-</button>
         <button type="button" @click="viewer?.home()">Center</button>
         <button type="button" aria-label="Zoom in" @click="viewer?.zoom(1.2)">+</button>
@@ -173,6 +187,8 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 .map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:18px; border:1px solid var(--line); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
 #watch-status { color:var(--gold); font-weight:600; }
 #watch-status[data-state=running] { color:#9ae6b4; }
+.watch-reaction-pop { position:absolute; bottom:18px; font-size:28px; animation:watch-float 1.8s ease-out forwards; filter:drop-shadow(0 4px 10px rgba(0,0,0,0.75)); }
+@keyframes watch-float { 0% { opacity:0; transform:translateY(0) scale(0.75); } 18% { opacity:1; transform:translateY(-24px) scale(1.15); } 100% { opacity:0; transform:translateY(-140px) scale(0.95); } }
 @media(max-width:600px) {
   .watch-shell { font-size:14px; }
   .watch-shell header,.watch-shell footer { gap:8px; }

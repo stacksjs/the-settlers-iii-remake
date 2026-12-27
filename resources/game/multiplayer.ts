@@ -19,6 +19,7 @@ export interface RoomInfo {
   status: 'lobby' | 'running' | 'paused' | 'over'
   blindDraft?: boolean
   series?: { game: number, bestOf: number, scores: Record<string, number> } | null
+  vetoedMaps?: string[]
   seed: number | null
   turn: number
   maxPlayers: number
@@ -99,7 +100,7 @@ export const joinQuickMatch = (civilization: Race): Promise<QuickMatchResponse> 
 export const leaveQuickMatch = (): Promise<{ left: boolean }> => call('DELETE', '/quickmatch', undefined, false, MP_BASE)
 export const createMatch = (options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', '', options)
 export const joinMatch = (code: string, options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`, options)
-export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing, ready?: boolean }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)
+export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing, ready?: boolean, vetoTemplate?: string }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)
 export const addMatchBot = (code: string, options: { civilization?: Race, team?: number, difficulty?: 'easy' | 'normal' | 'hard' }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/bots`, options)
 export const removeMatchBot = (code: string, player: number): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/bots/remove`, { player })
 export const startMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/start`)
