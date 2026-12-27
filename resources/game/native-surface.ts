@@ -404,6 +404,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
 
     const soldiers = (view.professions.swordsman ?? 0)
       + (view.professions.bowman ?? 0)
+      + (view.professions.pikeman ?? 0)
       + (view.professions.spearman ?? 0)
       + (view.professions.soldier ?? 0)
 
@@ -703,8 +704,8 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       map,
       seed,
       players: [
-        { name: CIVILIZATION_PLAYER_NAMES[civilization], civilization, start: { x: 18, y: 20 } },
-        { name: `AI ${CIVILIZATION_PLAYER_NAMES[opponentCiv]}`, civilization: opponentCiv, start: { x: 46, y: 44 } },
+        { name: CIVILIZATION_PLAYER_NAMES[civilization], civilization, start: { x: 18, y: 20 }, settlers: { carrier: 24, digger: 4, builder: 4, swordsman: 3, pikeman: 2, bowman: 2 } },
+        { name: `AI ${CIVILIZATION_PLAYER_NAMES[opponentCiv]}`, civilization: opponentCiv, start: { x: 46, y: 44 }, settlers: { carrier: 24, digger: 4, builder: 4, swordsman: 3, pikeman: 2, bowman: 2 } },
       ],
     })
     recorder = record(session)
