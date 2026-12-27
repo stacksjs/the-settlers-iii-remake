@@ -70,6 +70,7 @@ import { RIVAL_MISSION } from './skirmish'
 import { validateMapSeed } from './setup'
 import { prepareDemolition } from './demolition'
 import { computeSettlementScore, type HighscoreSubmission, type ScoreBreakdown, type ScoreMode } from './highscore'
+import type { SitrepSnapshot } from './chat-commands'
 
 const rules = ROMAN_ENGINEERING
 export const PLAYER = 1
@@ -1768,6 +1769,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       useGroup(Number(digit[1]), event.altKey)
       return
     }
+    if (event.code === 'Digit0' && ready && !hasMod) {
+      event.preventDefault()
+      thief = null
+      tool = null; suggestion = null
+      troops.field('')
+      const count = troops.selected().length
+      report(count ? `${count} field ${count === 1 ? 'soldier' : 'soldiers'} marked. Right-click to march or attack.` : 'No soldiers standing in the field.')
+      return
+    }
     if ((key === ' ' || key === 'p' || key === 'P') && !hasMod) {
       event.preventDefault()
       if (!link) { speed = speed === 0 ? 1 : 0; emit() }
@@ -1812,6 +1822,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       emit()
       return
     }
+    if (!hasMod && (key === 'z' || key === 'Z')) {
+      event.preventDefault()
+      const factor = 1 / renderer.camera.zoom
+      if (Math.abs(factor - 1) > 0.01) gestures.zoom(factor)
+      drawDirty = true
+      report('Camera zoom reset to 100%.')
+      return
+    }
     if (!hasMod && (key === 'b' || key === 'B')) {
       event.preventDefault()
       const ownBuildings = [...session.state.buildings.values()].filter(b => b.owner === me).sort((a, b) => a.id - b.id)
@@ -1820,7 +1838,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const sameType = current && current.owner === me ? ownBuildings.filter(b => b.type === current.type) : []
         const pool = sameType.length > 1 ? sameType : ownBuildings
         const idx = current ? pool.findIndex(b => b.id === current.id) : -1
-        const next = pool[(idx + 1) % pool.length]!
+        const step = event.shiftKey ? -1 : 1
+        const next = pool[(idx + step + pool.length) % pool.length]!
         selected = next.id
         tool = null; suggestion = null; thief = null; troops.clear()
         visit(next)
@@ -2742,6 +2761,37 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     setViewportVisible(visible: boolean) {
       viewportHidden = !visible
       if (visible) { drawDirty = true; guestDrawElapsed = 0 }
+    },
+    chatSitrep(): SitrepSnapshot | null {
+      if (!session || !ready) return null
+      const view = session.view(me)
+      let soldiers = 0
+      for (const s of session.state.settlers.values()) {
+        if (s.owner === me && s.soldier) soldiers++
+      }
+      const center = cursor ?? castle() ?? { x: Math.floor(view.width / 2), y: Math.floor(view.height / 2) }
+      return {
+        settlers: view.population,
+        soldiers,
+        buildings: view.buildings.filter(b => b.owner === me && b.phase === 'active').length,
+        planks: view.goods.plank ?? 0,
+        stone: view.goods.stone ?? 0,
+        gold: view.goods.gold ?? 0,
+        iron: view.goods.iron ?? 0,
+        food: (view.goods.bread ?? 0) + (view.goods.fish ?? 0) + (view.goods.meat ?? 0),
+        tileX: Math.max(0, Math.min(view.width - 1, Math.round(center.x))),
+        tileY: Math.max(0, Math.min(view.height - 1, Math.round(center.y))),
+      }
+    },
+    focusChatPin(x: number, y: number): boolean {
+      if (!session || !ready || !assetsReady) return false
+      const { map } = session.state
+      const cx = Math.max(0, Math.min(map.width - 1, Math.round(x)))
+      const cy = Math.max(0, Math.min(map.height - 1, Math.round(y)))
+      const point = { x: cx, y: cy }
+      visit(point)
+      renderer.ping(point, 'gold')
+      return true
     },
     scoreSubmission(forcedOutcome?: 'won' | 'milestone'): HighscoreSubmission | null {
       if (!session || !ready) return null
