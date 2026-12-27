@@ -23,7 +23,7 @@ export interface RoomInfo {
   chat: ChatPolicy
   startProblem: string | null
   rules?: { id: string, version: string, digest: string }
-  seats: { sharing: Sharing, userId?: number | null, name: string, player: number, host: boolean, civilization: Race, team: number, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
+  seats: { sharing: Sharing, userId?: number | null, name: string, player: number, host: boolean, civilization: Race, team: number, ready?: boolean, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
   outcome: Record<string, 'playing' | 'won' | 'lost'>
   you: number
 }
@@ -90,7 +90,7 @@ export interface PublicRoomSummary {
 export const listPublicMatches = (): Promise<{ rooms: PublicRoomSummary[] }> => call('GET', '')
 export const createMatch = (options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', '', options)
 export const joinMatch = (code: string, options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`, options)
-export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)
+export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing, ready?: boolean }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)
 export const addMatchBot = (code: string, options: { civilization?: Race, team?: number, difficulty?: 'easy' | 'normal' | 'hard' }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/bots`, options)
 export const removeMatchBot = (code: string, player: number): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/bots/remove`, { player })
 export const startMatch = (code: string): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/start`)

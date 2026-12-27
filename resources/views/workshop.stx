@@ -8,6 +8,7 @@ import {
   type WorkshopMapSummary,
 } from '../game/workshop'
 import { stageScenario } from '../game/editor-ui'
+import { previewToSvgDataUrl } from '../game/workshop-preview'
 import { profileUrl } from '../game/social'
 
 const maps = state<WorkshopMapSummary[]>([])
@@ -175,6 +176,10 @@ onMount(() => { void refresh() })
 
       <div :if="maps().length" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         <article :for="entry in maps()" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :data-workshop-map="entry.id">
+          <div :if="entry.preview" class="overflow-hidden relative rounded-xl border border-amber-700/35 dark:border-amber-500/30 bg-stone-950 aspect-[16/10]">
+            <img :src="previewToSvgDataUrl(entry.preview)" :alt="entry.title + ' terrain overview'" class="block object-cover w-full h-full">
+            <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-100 bg-stone-950/80 rounded">{{ entry.width }}×{{ entry.height }}</span>
+          </div>
           <div class="flex gap-2 items-start justify-between">
             <div class="min-w-0">
               <h2 class="m-0 font-bold font-serif text-lg text-stone-950 truncate dark:text-amber-100">{{ entry.title }}</h2>

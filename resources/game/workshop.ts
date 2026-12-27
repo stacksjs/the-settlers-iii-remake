@@ -1,3 +1,5 @@
+import type { WorkshopPreview } from './workshop-preview'
+
 export interface WorkshopMapSummary {
   id: number
   authorName: string
@@ -12,6 +14,7 @@ export interface WorkshopMapSummary {
   upvotes: number
   plays: number
   upvoted: boolean
+  preview?: WorkshopPreview
   createdAt: string
 }
 

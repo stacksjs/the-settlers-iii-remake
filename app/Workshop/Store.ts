@@ -1,6 +1,7 @@
 import { db } from '@stacksjs/database'
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { importScenario } from '../../resources/game/editor'
+import { buildWorkshopPreview, type WorkshopPreview } from '../../resources/game/workshop-preview'
 import type { WorkshopListResponse, WorkshopMapDetail, WorkshopMapSummary } from '../../resources/game/workshop'
 import { RoomError } from '../Multiplayer/Room'
 import { handleForUser } from '../Social/Store'
@@ -24,12 +25,17 @@ function ensureWorkshopTables(): void {
       "goal_count" INTEGER NOT NULL DEFAULT 0,
       "tags" TEXT NOT NULL DEFAULT '',
       "scenario_json" TEXT NOT NULL,
+      "preview_json" TEXT NOT NULL DEFAULT '',
       "upvotes" INTEGER NOT NULL DEFAULT 0,
       "plays" INTEGER NOT NULL DEFAULT 0,
       "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
       "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).execute()
+  const cols = db.unsafe('PRAGMA table_info("workshop_maps")').execute() as unknown as { name: string }[]
+  if (!cols.some(c => c.name === 'preview_json')) {
+    db.unsafe('ALTER TABLE "workshop_maps" ADD COLUMN "preview_json" TEXT NOT NULL DEFAULT \'\'').execute()
+  }
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "workshop_map_votes" (
       "map_id" INTEGER NOT NULL,
@@ -59,6 +65,7 @@ interface RawMapRow {
   goal_count: number
   tags: string
   scenario_json?: string
+  preview_json?: string
   upvotes: number
   plays: number
   created_at: string
@@ -83,9 +90,20 @@ function normalizeTags(raw: unknown): string {
   return cleaned.join(', ')
 }
 
+function parsePreview(raw?: string): WorkshopPreview | undefined {
+  if (!raw || raw.length < 10) return undefined
+  try {
+    const parsed = JSON.parse(raw) as WorkshopPreview
+    if (parsed && typeof parsed.size === 'number' && typeof parsed.cells === 'string' && Array.isArray(parsed.starts)) return parsed
+  }
+  catch { /* ignore malformed preview */ }
+  return undefined
+}
+
 function toSummary(row: RawMapRow, votedIds: Set<number>): WorkshopMapSummary {
   const authorName = String(row.author_name || 'Mapmaker')
   const userId = Number(row.user_id)
+  const preview = parsePreview(row.preview_json)
   return {
     id: Number(row.id),
     authorName,
@@ -100,6 +118,7 @@ function toSummary(row: RawMapRow, votedIds: Set<number>): WorkshopMapSummary {
     upvotes: Number(row.upvotes) || 0,
     plays: Number(row.plays) || 0,
     upvoted: votedIds.has(Number(row.id)),
+    ...(preview ? { preview } : {}),
     createdAt: String(row.created_at || ''),
   }
 }
@@ -135,7 +154,7 @@ export function listWorkshopMaps(options: {
       : '"upvotes" DESC, "plays" DESC, "id" DESC'
 
   const rows = db.unsafe(
-    `SELECT "id", "user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "upvotes", "plays", "created_at"
+    `SELECT "id", "user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "preview_json", "upvotes", "plays", "created_at"
      FROM "workshop_maps" ${where} ORDER BY ${orderBy} LIMIT ?`,
     [...params, limit],
   ).execute() as unknown as RawMapRow[]
@@ -209,12 +228,13 @@ export function publishWorkshopMap(
   const tags = normalizeTags(fields.tags)
   const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Mapmaker'
   const goalCount = doc.mission?.objectives.filter(o => o.player === 1).length ?? 0
+  const previewJson = JSON.stringify(buildWorkshopPreview(doc))
   const now = new Date().toISOString()
 
   db.unsafe(
-    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "upvotes", "plays", "created_at", "updated_at")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
-    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, now, now],
+    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "preview_json", "upvotes", "plays", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, previewJson, now, now],
   ).execute()
 
   const inserted = db.unsafe(

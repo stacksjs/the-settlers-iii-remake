@@ -11,7 +11,7 @@ import { RACES, type Race } from '../../resources/game/engine/faction-names'
 import type { SkirmishArmy, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../../resources/game/skirmish-generator'
 import { PUBLISHED_RULES, restore, rulesIdentity, save, stepAI } from '../../resources/game/engine'
 import { duelSession } from '../../resources/game/duel'
-import { createSkirmishSession, skirmishRules } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession, SKIRMISH_TEMPLATES, skirmishRules } from '../../resources/game/skirmish-generator'
 
 /** Simulation ticks per broadcast turn: a quarter of a second at the rules' 20 ticks a second. */
 export const TURN_TICKS = 5
@@ -21,7 +21,7 @@ const MAX_FIELD_BYTES = 2048
 const RESERVED = new Set(['tick', 'player', 'seq', 'type', '__proto__', 'constructor', 'prototype'])
 const TYPE = /^[a-z][a-z0-9-]{0,31}$/
 
-export interface Seat { sharing?: Sharing, userId: number, name: string, player: number, civilization?: Race, team?: number, bot?: { difficulty: AIDifficulty } }
+export interface Seat { sharing?: Sharing, userId: number, name: string, player: number, civilization?: Race, team?: number, ready?: boolean, bot?: { difficulty: AIDifficulty } }
 export interface BotOptions {
   civilization?: Race
   team?: number
@@ -47,6 +47,7 @@ export interface JoinOptions {
   sharing?: Sharing
   civilization?: Race
   team?: number
+  ready?: boolean
   rulesDigest?: string
 }
 function choice<T extends string | number>(value: unknown, choices: readonly T[], name: string): T | undefined {
@@ -59,10 +60,13 @@ function choice<T extends string | number>(value: unknown, choices: readonly T[]
 export function seatOptions(raw: Partial<Record<keyof JoinOptions, unknown>>): JoinOptions {
   const rulesDigest = raw.rulesDigest
   if (rulesDigest !== undefined && (typeof rulesDigest !== 'string' || !rulesDigest)) throw new RoomError('Invalid rules digest.', 422)
+  const ready = raw.ready
+  if (ready !== undefined && typeof ready !== 'boolean') throw new RoomError('Invalid ready status.', 422)
   return {
     sharing: choice(raw.sharing, ['map', 'off'] as const, 'map sharing'),
     civilization: choice(raw.civilization, RACES, 'civilization'),
     team: choice(raw.team, [1, 2, 3, 4], 'team'),
+    ready,
     rulesDigest,
   }
 }
@@ -78,7 +82,7 @@ export function roomOptions(raw: Partial<Record<keyof RoomOptions, unknown>>): R
     ...seatOptions(raw),
     chat: choice(raw.chat, ['all', 'team', 'off'] as const, 'chat policy'),
     maxPlayers: choice(raw.maxPlayers, [2, 3, 4] as const, 'room capacity'),
-    template: choice(raw.template, ['continent', 'archipelago', 'riverlands', 'highlands'] as const, 'landscape'),
+    template: choice(raw.template, SKIRMISH_TEMPLATES, 'landscape'),
     size: choice(raw.size, ['small', 'medium', 'large'] as const, 'map size'),
     resources: choice(raw.resources, ['low', 'medium', 'high'] as const, 'starting resources'),
     victory: choice(raw.victory, ['elimination', 'economic-gold', 'territory'] as const, 'victory condition'),
@@ -221,7 +225,10 @@ export class Room {
     const seat = this.seatOf(userId)
     if (!seat) throw new RoomError('You are not in this match.', 403)
     const choice = seatOptions(options)
-    const next = { ...seat, sharing: choice.sharing ?? seat.sharing, team: choice.team ?? seat.team, civilization: choice.civilization ?? seat.civilization }
+    const changedSetup = (choice.civilization !== undefined && choice.civilization !== seat.civilization)
+      || (choice.team !== undefined && choice.team !== seat.team)
+    const nextReady = choice.ready !== undefined ? choice.ready : (changedSetup ? false : seat.ready)
+    const next = { ...seat, sharing: choice.sharing ?? seat.sharing, team: choice.team ?? seat.team, civilization: choice.civilization ?? seat.civilization, ready: nextReady }
     this.checkRules(this.seats.map(s => s === seat ? next : s), choice.rulesDigest)
     if (choice.rulesDigest) this.pinned.set(userId, choice.rulesDigest)
     Object.assign(seat, next)
@@ -252,7 +259,7 @@ export class Room {
     while (this.seats.some(s => s.userId === botId)) botId--
     const existingSame = this.seats.filter(s => s.bot && s.civilization === civilization).length
     const name = `${BOT_NAMES[civilization]}${existingSame ? ` ${existingSame + 1}` : ''}`
-    const seat: Seat = { sharing: 'off', userId: botId, name, player, civilization, team, bot: { difficulty } }
+    const seat: Seat = { sharing: 'off', userId: botId, name, player, civilization, team, ready: true, bot: { difficulty } }
     this.checkRules([...this.seats, seat])
     this.seats.push(seat)
     this.touched = Date.now()
@@ -581,7 +588,7 @@ export class Room {
     return {
       code: this.code, status: this.status, isPublic: this.isPublic, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
-      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
+      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, ready: seat.bot ? true : !!seat.ready, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
       outcome,
     }
   }
