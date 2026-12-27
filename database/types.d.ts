@@ -17,6 +17,9 @@ declare module '@stacksjs/database' {
       subject_id: number
       causer: string
       properties: string
+      team_id: number
+      request_id: string
+      changes: string
       ip_address: string
       user_id: number
     }
@@ -32,6 +35,27 @@ declare module '@stacksjs/database' {
       value: number
       currency: string
       properties: string
+    }
+    api_keys: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      uuid: string
+      owner_type: string
+      owner_id: string
+      name: string
+      kind: string
+      prefix: string
+      key_hash: string
+      hint: string
+      scopes: string
+      allowed_origins: string
+      allowed_ips: string
+      expires_at: string
+      last_used_at: string
+      revoked_at: string
+      suspended_at: string
     }
     auction_items: {
       // columns
@@ -535,6 +559,22 @@ declare module '@stacksjs/database' {
       avatar: string
       user_id: number
     }
+    dashboard_preferences: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      appearance: unknown
+      themes: unknown
+      onboarding: unknown
+    }
+    dashboard_setup_tokens: {
+      // columns
+      id: number
+      token: string
+      expires_at: string
+    }
     dead_letter_jobs: {
       // columns
       id: number
@@ -618,6 +658,17 @@ declare module '@stacksjs/database' {
       automatic_delivery: number
       status: "active" | "inactive"
     }
+    direct_messages: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      body: string
+      room_code: string
+      read_at: string | null
+      sender_id: number
+      recipient_id: number
+    }
     discounts: {
       // columns
       id: number
@@ -671,7 +722,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       email_list_id: number
       subscriber_id: number
-      status: "subscribed" | "unsubscribed" | "pending" | "bounced"
+      status: "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"
       source: string
       subscribed_at: string
       unsubscribed_at: string
@@ -796,6 +847,15 @@ declare module '@stacksjs/database' {
       settings: unknown
       site_id: number
     }
+    friendships: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      status: "pending" | "accepted" | "blocked"
+      requester_id: number
+      addressee_id: number
+    }
     gdpr_requests: {
       // columns
       id: number
@@ -831,6 +891,25 @@ declare module '@stacksjs/database' {
       last_used_date: string
       template_id: string
       customer_id: number
+    }
+    highscores: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      player_name: string
+      civilization: "roman" | "egyptian" | "asian" | "amazon"
+      mode: "campaign" | "skirmish" | "multiplayer" | "original" | "sandbox"
+      map_name: string
+      outcome: "won" | "milestone"
+      score: number
+      settlers: number
+      buildings: number
+      territory: number
+      gold_bars: number
+      duration_seconds: number
+      checksum: string
+      user_id: number
     }
     job_batches: {
       // columns
@@ -1149,6 +1228,39 @@ declare module '@stacksjs/database' {
       customer_id: number
       coupon_id: number
     }
+    outbound_webhook_deliveries: {
+      // columns
+      id: string
+      endpoint_id: string
+      event: string
+      message_id: string
+      payload: string
+      payload_hash: string
+      attempt: number
+      status: string
+      status_code: number
+      duration_ms: number
+      response_excerpt: string
+      scheduled_at: number | bigint
+      completed_at: number | bigint
+      created_at: number | bigint
+    }
+    outbound_webhook_endpoints: {
+      // columns
+      id: string
+      owner_type: string
+      owner_id: string
+      url: string
+      events: string
+      secret: string
+      previous_secret: string
+      previous_secret_expires_at: number | bigint
+      status: string
+      failure_count: number
+      disabled_at: number | bigint
+      disabled_reason: string
+      created_at: number | bigint
+    }
     page_revisions: {
       // columns
       id: number
@@ -1265,6 +1377,23 @@ declare module '@stacksjs/database' {
       description: string | null
       created_at: string | null
       updated_at: string | null
+    }
+    player_profiles: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      handle: string
+      display_name: string
+      favorite_civ: "roman" | "egyptian" | "asian" | "amazon"
+      motto: string
+      bio: string
+      banner_style: "imperial" | "nile" | "jade" | "amazon"
+      is_public: number
+      allow_friend_requests: number
+      status_message: string
+      last_seen_at: string
+      user_id: number
     }
     pledges: {
       // columns
@@ -1406,6 +1535,29 @@ declare module '@stacksjs/database' {
       nutritional_info: string
       category_id: number
       manufacturer_id: number
+    }
+    quarantined_files: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      quarantine_id: string
+      original_disk: string
+      original_path: string
+      original_name: string
+      quarantine_disk: string
+      storage_key: string
+      size: number
+      sha256: string
+      signature: string
+      verdict: string
+      driver: string
+      surface: string
+      uploader: string
+      status: string
+      quarantined_at: string
+      restored_at: string
     }
     query_logs: {
       // columns
@@ -1559,6 +1711,17 @@ declare module '@stacksjs/database' {
       created_at: string | null
       updated_at: string | null
     }
+    room_invites: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      room_code: string
+      note: string
+      dismissed: number
+      sender_id: number
+      recipient_id: number
+    }
     sender_domains: {
       // columns
       id: number
@@ -1680,7 +1843,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       disk: string
       path: string
-      kind: "optimize" | "transcode" | "tag" | "preview"
+      kind: "scan" | "optimize" | "transcode" | "tag" | "preview"
       state: "queued" | "running" | "done" | "failed" | "skipped"
       attempts: number
       error: string
@@ -1714,7 +1877,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       email: string
-      status: "subscribed" | "unsubscribed" | "pending" | "bounced"
+      status: "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"
       source: string
       unsubscribed_at: string
       user_id: number
@@ -1736,6 +1899,8 @@ declare module '@stacksjs/database' {
       trial_ends_at: string
       ends_at: string
       last_used_at: string
+      owner_type: string
+      owner_id: string
       user_id: number
     }
     taggable_models: {
@@ -1876,6 +2041,9 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       email_verified_at: string | null
       password_changed_at: string | null
+      last_login_at: string | null
+      disabled_at: string | null
+      password_change_required_at: string | null
       two_factor_secret: string | null
       two_factor_enabled: number | null
       two_factor_last_used_step: number | null
