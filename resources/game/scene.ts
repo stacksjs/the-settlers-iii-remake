@@ -282,7 +282,13 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         for (const k in rule.cost) total += rule.cost[k]!
         reveal = (total - b.workRemaining) / (total || 1)
       }
-      items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended })
+      else if (b.phase === 'leveling') {
+        const rem = (b as { levelRemaining?: number }).levelRemaining ?? 0
+        reveal = rem <= 0 ? 1 : Math.max(0.08, 1 / (1 + rem * 0.14))
+      }
+      const siteWorkers = (b as { workers?: number[] }).workers
+      const working = !remembered && !b.suspended && !!siteWorkers?.length
+      items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended, ...(working ? { working } : {}) })
     }
   }
   for (const b of state.buildings.values()) pushBuilding(b, false)

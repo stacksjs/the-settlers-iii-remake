@@ -125,6 +125,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return url
   }
   const pings: { x: number, y: number, started: number }[] = []
+  const trackedSites = new Set<number>()
+  let trackedSession: object | null = null
   function ping(tile: Point): void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     pings.push({ x: tile.x, y: tile.y, started: now })
@@ -508,7 +510,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       return colRange
     }
     const items = scene(session, { player: options.player, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
+    if (trackedSession !== (options.terrainSource ?? session)) {
+      trackedSession = options.terrainSource ?? session
+      trackedSites.clear()
+    }
     for (const b of state.buildings.values()) {
+      if (b.owner === options.player) {
+        if (b.phase !== 'active') trackedSites.add(b.id)
+        else if (trackedSites.delete(b.id)) ping({ x: b.x, y: b.y })
+      }
       if (options.selected !== b.id && b.phase !== 'leveling') continue
       const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
       if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
@@ -538,13 +548,43 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       else if (options.tool && session.context.building.has(options.tool)) {
         const rule = session.context.building.get(options.tool)!, allowed = options.placement === null
-        outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#f2df9c' : '#e4765a', 0.3)
+        // Classic Settlers III buildable-spot markers around the cursor so valid plots light up immediately.
+        const scanRadius = 7
+        const x0 = Math.max(1, c.x - scanRadius), x1 = Math.min(map.width - 2, c.x + scanRadius)
+        const y0 = Math.max(1, c.y - scanRadius), y1 = Math.min(map.height - 2, c.y + scanRadius)
+        const exp = viewer.explored, ownArr = map.owner, vis = viewer.visible, memElev = viewer.memory?.elevation, elevArr = map.elevation
+        ctx!.save()
+        for (let sy = y0; sy <= y1; sy++) {
+          const row = sy * map.width
+          for (let sx = x0; sx <= x1; sx++) {
+            if (sx === c.x && sy === c.y) continue
+            const t = row + sx
+            if (!exp[t] || ownArr[t] !== options.player) continue
+            if (session.placement(options.player, options.tool, sx, sy) !== null) continue
+            const el = memElev && vis[t] === 0 ? memElev[t]! : elevArr[t]!
+            const px = camera.x + (sx * 16 - sy * 8) * z, py = camera.y + (sy * 9 - el * 2) * z
+            const d = Math.max(Math.abs(sx - c.x), Math.abs(sy - c.y))
+            const alpha = Math.max(0.24, 0.72 - d * 0.065)
+            ctx!.fillStyle = `rgba(145, 228, 152, ${alpha.toFixed(3)})`
+            ctx!.strokeStyle = `rgba(24, 48, 28, ${(alpha * 0.9).toFixed(3)})`
+            ctx!.lineWidth = Math.max(1, 0.9 * z)
+            const r = 3.2 * z
+            ctx!.beginPath()
+            ctx!.moveTo(px, py - r); ctx!.lineTo(px + r * 1.35, py); ctx!.lineTo(px, py + r); ctx!.lineTo(px - r * 1.35, py); ctx!.closePath()
+            ctx!.fill(); ctx!.stroke()
+          }
+        }
+        ctx!.restore()
+        if (hasWorkingArea(rules, rule.workflow)) ring(session, c, rule.workflow.radius)
+        outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#98e6a0' : '#e4765a', 0.34)
+        // Highlight the building's entrance door tile so players see where carriers will deliver materials.
+        if (rule.door) outlinePoint(session, c.x + rule.door[0], c.y + rule.door[1], allowed ? '#ffdf78' : '#f09b7d', 0.42)
         if (allowed) {
           const key = buildingArt('building', viewer.civilization, options.tool)
           const view = toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x))
-          const ghost = frame(key, 0)
-          if (ghost) drawFrame(ghost, view, 0.55)
-          else paintLocalArt(key, 0, options.player, camera.x + view.x * z, camera.y + view.y * z, 1, 0.55)
+          const ghost = frameWithSource(key, 0)
+          if (ghost) drawFrame(ghost.frame, view, 0.58, 1, ghost.image)
+          else paintLocalArt(key, 0, options.player, camera.x + view.x * z, camera.y + view.y * z, 1, 0.58)
         }
       }
       else {
@@ -610,17 +650,68 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'site': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        if (item.phase === 'building') {
+        if (item.phase === 'leveling') {
+          // Corner foundation stakes & taut builder's rope while diggers flatten the plot.
+          const hw = 16 * z, hh = 8 * z
+          const corners: [number, number][] = [[px, py - hh], [px + hw, py], [px, py + hh], [px - hw, py]]
+          ctx!.save()
+          ctx!.strokeStyle = 'rgba(240, 210, 148, 0.72)'
+          ctx!.lineWidth = Math.max(1, 1.1 * z)
+          ctx!.beginPath()
+          ctx!.moveTo(corners[0]![0], corners[0]![1] - 4 * z)
+          for (let i = 1; i < 4; i++) ctx!.lineTo(corners[i]![0], corners[i]![1] - 4 * z)
+          ctx!.closePath(); ctx!.stroke()
+          for (const [cx, cy] of corners) {
+            ctx!.fillStyle = '#3b2412'; ctx!.fillRect(cx - 1.5 * z, cy - 7 * z, 3 * z, 8 * z)
+            ctx!.fillStyle = '#d4a15e'; ctx!.fillRect(cx - 0.8 * z, cy - 7 * z, 1.5 * z, 6.5 * z)
+          }
+          if (item.working && !frameReduceMotion) {
+            for (let i = 0; i < 2; i++) {
+              const phase = ((frameTime * 0.0012 + (item.entity ?? 0) * 0.31 + i * 0.5) % 1 + 1) % 1
+              const dx = (i === 0 ? -6 : 6) * z + Math.sin(phase * 6) * 3 * z
+              const dy = -phase * 9 * z
+              ctx!.fillStyle = `rgba(196, 168, 126, ${(0.55 * (1 - phase)).toFixed(3)})`
+              ctx!.beginPath(); ctx!.arc(px + dx, py + dy, (1.8 + phase * 2.4) * z, 0, Math.PI * 2); ctx!.fill()
+            }
+          }
+          const lvl = Math.max(0.06, Math.min(1, item.reveal ?? 0.1))
+          ctx!.fillStyle = '#18130dcc'; ctx!.fillRect(px - 14 * z, py + 10 * z, 28 * z, 3 * z)
+          ctx!.fillStyle = '#8cc7e8'; ctx!.fillRect(px - 14 * z, py + 10 * z, 28 * z * lvl, 3 * z)
+          ctx!.restore()
+        }
+        else if (item.phase === 'building') {
           const group = lookupDirect(item.sprite)
+          const pct = Math.max(0, Math.min(1, item.reveal ?? 0))
           if (group?.frames.length) {
-            const reveal = Math.max(0.08, item.reveal ?? 0)
+            const reveal = Math.max(0.08, pct)
             for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, reveal, group.image)
           }
-          else drawFallbackBuilding(item, z, px, py, Math.max(0.15, item.reveal ?? 0.15))
-          const pct = Math.max(0, Math.min(1, item.reveal ?? 0))
-          if (pct > 0 && pct < 1) {
+          else drawFallbackBuilding(item, z, px, py, Math.max(0.15, pct))
+          // Timber scaffolding poles & crossbeam framing the rising structure until nearly complete.
+          if (pct < 0.94) {
+            const sh = (12 + pct * 22) * z
+            ctx!.save()
+            ctx!.strokeStyle = 'rgba(196, 146, 86, 0.78)'
+            ctx!.lineWidth = Math.max(1, 1.5 * z)
+            ctx!.beginPath()
+            ctx!.moveTo(px - 16 * z, py + 3 * z); ctx!.lineTo(px - 16 * z, py - sh)
+            ctx!.moveTo(px + 16 * z, py + 3 * z); ctx!.lineTo(px + 16 * z, py - sh)
+            ctx!.moveTo(px - 16 * z, py - sh * 0.55); ctx!.lineTo(px + 16 * z, py - sh * 0.55)
+            ctx!.stroke()
+            if (item.working && !frameReduceMotion) {
+              const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.19) % 1 + 1) % 1
+              if (phase < 0.55) {
+                const sa = (1 - phase / 0.55) * 0.85
+                ctx!.fillStyle = `rgba(255, 228, 142, ${sa.toFixed(3)})`
+                ctx!.fillRect(px + (Math.sin(phase * 14) * 5) * z, py - sh - phase * 6 * z, 2 * z, 2 * z)
+                ctx!.fillRect(px - (Math.cos(phase * 11) * 4) * z, py - sh - phase * 8 * z, 1.6 * z, 1.6 * z)
+              }
+            }
+            ctx!.restore()
+          }
+          if (pct < 1) {
             ctx!.fillStyle = '#18130dcc'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z, 3 * z)
-            ctx!.fillStyle = '#f2c864'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z * pct, 3 * z)
+            ctx!.fillStyle = item.working ? '#f2c864' : '#d6894b'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z * Math.max(0.06, pct), 3 * z)
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
