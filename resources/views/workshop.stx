@@ -1,0 +1,267 @@
+<script client>
+import {
+  fetchWorkshopMap,
+  fetchWorkshopMaps,
+  incrementWorkshopPlay,
+  stageWorkshopFork,
+  toggleWorkshopUpvote,
+  type WorkshopMapSummary,
+} from '../game/workshop'
+import { stageScenario } from '../game/editor-ui'
+import { profileUrl } from '../game/social'
+
+const maps = state<WorkshopMapSummary[]>([])
+const total = state(0)
+const loading = state(true)
+const error = state('')
+const notice = state('')
+const searchQuery = state('')
+const playerFilter = state<string>('')
+const sortBy = state<'popular' | 'newest' | 'plays'>('popular')
+const busyId = state<number | null>(null)
+
+async function refresh(): Promise<void> {
+  loading.set(true)
+  error.set('')
+  try {
+    const players = playerFilter() ? Number(playerFilter()) : ''
+    const res = await fetchWorkshopMaps({
+      q: searchQuery(),
+      players,
+      sort: sortBy(),
+      limit: 40,
+    })
+    maps.set(res.maps)
+    total.set(res.total)
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not load the Community Workshop.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function playMap(entry: WorkshopMapSummary): Promise<void> {
+  if (busyId() !== null) return
+  busyId.set(entry.id)
+  error.set('')
+  try {
+    const detail = await fetchWorkshopMap(entry.id)
+    void incrementWorkshopPlay(entry.id)
+    stageScenario(detail.scenarioJson)
+    navigate('/play', { reload: true })
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not open that map in Play.')
+  }
+  finally {
+    busyId.set(null)
+  }
+}
+
+async function forkMap(entry: WorkshopMapSummary): Promise<void> {
+  if (busyId() !== null) return
+  busyId.set(entry.id)
+  error.set('')
+  try {
+    const detail = await fetchWorkshopMap(entry.id)
+    stageWorkshopFork(detail.scenarioJson)
+    navigate('/editor', { reload: true })
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not open that map in the Editor.')
+  }
+  finally {
+    busyId.set(null)
+  }
+}
+
+async function upvote(entry: WorkshopMapSummary): Promise<void> {
+  if (busyId() !== null) return
+  busyId.set(entry.id)
+  error.set('')
+  notice.set('')
+  try {
+    const res = await toggleWorkshopUpvote(entry.id)
+    maps.update(list => list.map(m => m.id === entry.id ? { ...m, upvotes: res.upvotes, upvoted: res.upvoted } : m))
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Sign in to upvote community maps.')
+  }
+  finally {
+    busyId.set(null)
+  }
+}
+
+function setPlayers(val: string): void {
+  playerFilter.set(val)
+  void refresh()
+}
+
+function setSort(val: 'popular' | 'newest' | 'plays'): void {
+  sortBy.set(val)
+  void refresh()
+}
+
+onMount(() => { void refresh() })
+</script>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <meta name="description" content="Community Map and Scenario Workshop for The Settlers III Remake. Browse, upvote, fork in the editor, and play custom player-made landscapes in one click.">
+  <title>Community Map Workshop | The Settlers III Remake</title>
+</head>
+<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-ws-body">
+  <SiteShell>
+    <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-6xl" aria-labelledby="ws-title">
+      <div class="flex flex-wrap gap-5 items-center justify-between mb-8">
+        <div class="flex gap-4 items-center">
+          <span class="block shrink-0 p-[2px] rounded-2xl s3-ws-bezel">
+            <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="64" height="64" class="block object-cover h-16 w-16 rounded-[14px]">
+          </span>
+          <div>
+            <p class="flex gap-2 items-center m-0 mb-1 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Cartographer's Guild</p>
+            <h1 id="ws-title" class="m-0 font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-100">Community Map Workshop</h1>
+            <p class="m-0 mt-1 max-w-2xl text-sm text-stone-700 sm:text-base dark:text-stone-300">Validated custom scenarios authored in the Settlers III map editor. Launch any map directly in Play or fork it into the editor to remix terrain, deposits, and victory goals.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2.5">
+          <a href="/editor" class="inline-flex gap-2 items-center px-4 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-ws-gold"><span class="h-4 w-4 i-hugeicons-compass-01" aria-hidden="true"></span>Create &amp; publish a map</a>
+          <a href="/play" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-ws-bronze">Open Play</a>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-3 mb-7 p-4 rounded-2xl s3-ws-card">
+        <div class="flex flex-wrap gap-2 items-center">
+          <input id="ws-search" type="search" placeholder="Search map title, author, or tag..." aria-label="Search workshop maps" class="flex-1 px-3 py-1.5 min-h-10 min-w-[200px] text-sm text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="searchQuery()" @input="searchQuery.set($event.target.value)" @keydown.enter="refresh()">
+          <button type="button" class="px-3.5 py-1.5 min-h-10 font-semibold text-xs rounded-lg transition s3-ws-filter" :disabled="loading()" @click="refresh()">Search</button>
+          <label class="inline-flex gap-1.5 items-center text-stone-700 text-xs dark:text-amber-200/80">Players
+            <select id="ws-players" class="px-2.5 py-1.5 min-h-10 font-semibold text-stone-950 text-xs dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="playerFilter()" @change="setPlayers($event.target.value)">
+              <option value="">Any count</option>
+              <option value="1">1 player (Solo)</option>
+              <option value="2">2 players</option>
+              <option value="3">3 players</option>
+              <option value="4">4 players</option>
+            </select>
+          </label>
+          <label class="inline-flex gap-1.5 items-center text-stone-700 text-xs dark:text-amber-200/80">Sort
+            <select id="ws-sort" class="px-2.5 py-1.5 min-h-10 font-semibold text-stone-950 text-xs dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="sortBy()" @change="setSort($event.target.value)">
+              <option value="popular">Most upvoted</option>
+              <option value="plays">Most played</option>
+              <option value="newest">Newest first</option>
+            </select>
+          </label>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center justify-between text-stone-600 text-xs dark:text-amber-200/75">
+          <span>{{ loading() ? 'Scanning cartographer scrolls...' : (maps().length + ' of ' + total() + ' community maps shown') }}</span>
+          <span>Every map is server-validated against the Settlers III scenario schema before listing.</span>
+        </div>
+      </div>
+
+      <p :if="error()" role="alert" class="mb-6 p-4 text-red-900 text-sm dark:text-amber-200 bg-red-100 dark:bg-red-950/60 border border-red-400/50 rounded-xl">{{ error() }}</p>
+      <p :if="notice()" role="status" class="mb-6 p-4 text-amber-950 text-sm dark:text-amber-100 bg-amber-200/70 dark:bg-amber-950/50 border border-amber-500/50 rounded-xl">{{ notice() }}</p>
+
+      <div :if="!loading() && !maps().length" class="p-10 text-center rounded-2xl s3-ws-card">
+        <p class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">No community maps match yet</p>
+        <p class="m-0 mb-5 mx-auto max-w-lg text-sm text-stone-700 dark:text-stone-300">Open the Map Editor, sculpt terrain, place deposits and victory objectives, and click <strong>Publish to Workshop</strong> under the Files tab to share the first community scenario.</p>
+        <a href="/editor" class="inline-flex gap-2 items-center px-5 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-ws-gold">Open Map Editor</a>
+      </div>
+
+      <div :if="maps().length" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <article :for="entry in maps()" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :data-workshop-map="entry.id">
+          <div class="flex gap-2 items-start justify-between">
+            <div class="min-w-0">
+              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 truncate dark:text-amber-100">{{ entry.title }}</h2>
+              <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">
+                by
+                <a :if="entry.authorHandle" :href="profileUrl(entry.authorHandle)" class="font-semibold text-red-900 dark:text-amber-300 no-underline hover:underline">{{ entry.authorName }}</a>
+                <span :if="!entry.authorHandle" class="font-semibold">{{ entry.authorName }}</span>
+              </p>
+            </div>
+            <button type="button" class="shrink-0 inline-flex gap-1.5 items-center px-2.5 py-1.5 min-h-9 font-bold tabular-nums text-xs rounded-lg transition s3-ws-filter" :aria-pressed="entry.upvoted" :disabled="busyId() === entry.id" @click="upvote(entry)" aria-label="Upvote map">
+              <span>▲</span><span>{{ entry.upvotes }}</span>
+            </button>
+          </div>
+          <p class="m-0 flex-1 leading-relaxed text-sm text-stone-700 dark:text-stone-300">{{ entry.description || 'Custom Settlers III landscape ready for immediate play or remixing.' }}</p>
+          <div class="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+            <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.width }} × {{ entry.height }}</span>
+            <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.playerCount }} {{ entry.playerCount === 1 ? 'player' : 'players' }}</span>
+            <span :if="entry.goalCount > 0" class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.goalCount }} {{ entry.goalCount === 1 ? 'goal' : 'goals' }}</span>
+            <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.plays }} {{ entry.plays === 1 ? 'play' : 'plays' }}</span>
+            <span :for="tag in entry.tags" class="px-2 py-0.5 rounded s3-ws-tag">#{{ tag }}</span>
+          </div>
+          <div class="flex gap-2 pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
+            <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play in Browser' }}</button>
+            <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork in Editor</button>
+          </div>
+        </article>
+      </div>
+    </section>
+  </SiteShell>
+</body>
+</html>
+
+<style>
+.s3-ws-body { background-color: #f4e8ce; color: #1f150c; }
+.dark .s3-ws-body { background-color: #0e0b08; color: #f6ead4; }
+.s3-ws-bezel {
+  background: linear-gradient(145deg, rgba(249, 218, 128, 0.85) 0%, rgba(196, 134, 42, 0.72) 50%, rgba(92, 46, 12, 0.85) 100%);
+  box-shadow: 0 8px 20px -6px rgba(48, 20, 4, 0.55);
+}
+.s3-ws-card {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%);
+  border: 1px solid rgba(164, 114, 42, 0.44);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 10px 22px -12px rgba(68, 36, 8, 0.25);
+}
+.dark .s3-ws-card {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%);
+  border-color: rgba(214, 158, 64, 0.32);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12), 0 14px 28px -12px rgba(0, 0, 0, 0.78);
+}
+.s3-ws-pill {
+  background: rgba(180, 122, 34, 0.14);
+  color: #7c4208;
+  border: 1px solid rgba(180, 122, 34, 0.32);
+}
+.dark .s3-ws-pill {
+  background: rgba(240, 196, 100, 0.12);
+  color: #f6d482;
+  border-color: rgba(240, 196, 100, 0.28);
+}
+.s3-ws-tag {
+  background: rgba(120, 86, 54, 0.12);
+  color: #5b4028;
+}
+.dark .s3-ws-tag {
+  background: rgba(255, 255, 255, 0.08);
+  color: #d6c5ae;
+}
+.s3-ws-filter {
+  background: transparent;
+  border: 1px solid rgba(164, 114, 42, 0.38);
+  color: inherit;
+  cursor: pointer;
+}
+.s3-ws-filter:hover { border-color: rgba(218, 162, 64, 0.76); }
+.s3-ws-filter[aria-pressed="true"] {
+  background: linear-gradient(180deg, #f9d571 0%, #e19621 58%, #b96a0d 100%);
+  color: #1a1008;
+  border-color: rgba(255, 238, 184, 0.75);
+}
+.s3-ws-gold {
+  background: linear-gradient(180deg, #f9d571 0%, #e19621 56%, #b96a0d 100%);
+  border: 1px solid rgba(118, 54, 8, 0.78);
+  box-shadow: inset 0 1px 0 rgba(255, 249, 218, 0.78), 0 6px 16px -4px rgba(180, 96, 12, 0.45);
+  cursor: pointer;
+}
+.s3-ws-bronze {
+  background: linear-gradient(180deg, #322115 0%, #1c120b 100%);
+  border: 1px solid rgba(218, 162, 64, 0.55);
+}
+</style>

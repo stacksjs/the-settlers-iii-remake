@@ -3,6 +3,7 @@ import { createEditorController, editorChoices, reviewedScenario, stageScenario 
 import type { EditorTemplate, EditorViewState } from '../game/editor-ui'
 import { MINUTE } from '../game/editor-mission'
 import { downloadJSON } from '../game/saved-games'
+import { publishWorkshopMap, takeWorkshopFork } from '../game/workshop'
 
 const editor = createEditorController()
 const view = state<EditorViewState>(editor.snapshot())
@@ -29,6 +30,10 @@ const target = state('woodcutter')
 const product = state('log')
 const count = state(1)
 const rival = state(2)
+const workshopDescription = state('')
+const workshopTags = state('')
+const publishingWorkshop = state(false)
+const publishedMapId = state<number | null>(null)
 
 function focusTile(col: number, row: number): void {
   x.set(Math.min(view().width - 1, Math.max(0, Math.floor(col))))
@@ -202,8 +207,42 @@ function factionPortrait(civ?: string): string {
   return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-helm.webp'
 }
 
+async function publishToWorkshop(): Promise<void> {
+  if (publishingWorkshop()) return
+  const check = editor.testPlay()
+  sync(check.state)
+  if (!check.ok) return
+  const exported = editor.exportJson()
+  if (!exported.ok) { sync(exported.state); return }
+  publishingWorkshop.set(true)
+  publishedMapId.set(null)
+  try {
+    const saved = await publishWorkshopMap({
+      title: view().name,
+      description: workshopDescription(),
+      tags: workshopTags(),
+      scenarioJson: exported.json,
+    })
+    publishedMapId.set(saved.id)
+    report(`Published "${saved.title}" to the Community Map Workshop (#${saved.id}).`)
+  }
+  catch (err) {
+    report(err instanceof Error ? err.message : 'Could not publish map to Workshop. Sign in first.')
+  }
+  finally {
+    publishingWorkshop.set(false)
+  }
+}
+
 onMount(() => {
   previous.set(reviewedScenario() ?? '')
+  const forked = takeWorkshopFork()
+  if (forked) {
+    const imported = editor.importJson(forked)
+    sync(imported.state)
+    report(imported.ok ? 'Loaded forked Workshop map. Edit freely and publish your remix!' : imported.state.status)
+    return
+  }
   focusTile(24, 24)
 })
 onDestroy(() => editor.dispose())
@@ -400,6 +439,14 @@ onDestroy(() => editor.dispose())
             <div class="line">
               <button type="button" id="import-scenario" :disabled="!jsonText()" @click="sync(editor.importJson(jsonText()).state)">Import JSON</button>
               <button type="button" :if="previous()" id="reopen" @click="sync(editor.importJson(previous()).state)">Reopen last review</button>
+            </div>
+            <h2>Community Map Workshop</h2>
+            <p>Share your verified map so other commanders can play or fork it in one click.</p>
+            <textarea id="workshop-desc" rows="2" maxlength="600" aria-label="Workshop map description" placeholder="Short description of terrain, resource layout, or challenge..." :value="workshopDescription()" @input="workshopDescription.set($event.target.value)"></textarea>
+            <input id="workshop-tags" type="text" maxlength="160" aria-label="Workshop tags" placeholder="Tags (e.g. naval, 2v2, gold rush)" :value="workshopTags()" @input="workshopTags.set($event.target.value)">
+            <div class="line">
+              <button type="button" id="publish-workshop" class="gold" :disabled="publishingWorkshop()" @click="publishToWorkshop()">{{ publishingWorkshop() ? 'Publishing...' : 'Publish to Workshop' }}</button>
+              <a href="/workshop" class="px-3 py-1.5 text-amber-300 text-xs no-underline hover:underline">{{ publishedMapId() ? 'View in Workshop →' : 'Browse Workshop' }}</a>
             </div>
           </div>
         </div>

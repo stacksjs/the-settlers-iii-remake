@@ -1,0 +1,270 @@
+import { db } from '@stacksjs/database'
+import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { importScenario } from '../../resources/game/editor'
+import type { WorkshopListResponse, WorkshopMapDetail, WorkshopMapSummary } from '../../resources/game/workshop'
+import { RoomError } from '../Multiplayer/Room'
+import { handleForUser } from '../Social/Store'
+
+const MAX_SCENARIO_BYTES = 2 * 1024 * 1024
+
+let schemaReady = false
+
+function ensureWorkshopTables(): void {
+  if (schemaReady) return
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "workshop_maps" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "user_id" INTEGER NOT NULL,
+      "author_name" TEXT NOT NULL,
+      "title" TEXT NOT NULL,
+      "description" TEXT NOT NULL DEFAULT '',
+      "width" INTEGER NOT NULL DEFAULT 48,
+      "height" INTEGER NOT NULL DEFAULT 48,
+      "player_count" INTEGER NOT NULL DEFAULT 2,
+      "goal_count" INTEGER NOT NULL DEFAULT 0,
+      "tags" TEXT NOT NULL DEFAULT '',
+      "scenario_json" TEXT NOT NULL,
+      "upvotes" INTEGER NOT NULL DEFAULT 0,
+      "plays" INTEGER NOT NULL DEFAULT 0,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "workshop_map_votes" (
+      "map_id" INTEGER NOT NULL,
+      "user_id" INTEGER NOT NULL,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY ("map_id", "user_id")
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_upvotes" ON "workshop_maps" ("upvotes" DESC, "plays" DESC)').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_players" ON "workshop_maps" ("player_count", "upvotes" DESC)').execute()
+  schemaReady = true
+}
+
+export function resetWorkshopSchemaCache(): void {
+  schemaReady = false
+}
+
+interface RawMapRow {
+  id: number
+  user_id: number
+  author_name: string
+  title: string
+  description: string
+  width: number
+  height: number
+  player_count: number
+  goal_count: number
+  tags: string
+  scenario_json?: string
+  upvotes: number
+  plays: number
+  created_at: string
+}
+
+function splitTags(raw: string): string[] {
+  return raw
+    .split(',')
+    .map(part => part.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 6)
+}
+
+function normalizeTags(raw: unknown): string {
+  const input = Array.isArray(raw) ? raw.join(',') : String(raw ?? '')
+  const cleaned = Array.from(new Set(
+    input
+      .split(',')
+      .map(t => t.replace(/[^a-z0-9 -]/gi, '').trim().toLowerCase().slice(0, 24))
+      .filter(Boolean),
+  )).slice(0, 6)
+  return cleaned.join(', ')
+}
+
+function toSummary(row: RawMapRow, votedIds: Set<number>): WorkshopMapSummary {
+  const authorName = String(row.author_name || 'Mapmaker')
+  const userId = Number(row.user_id)
+  return {
+    id: Number(row.id),
+    authorName,
+    authorHandle: Number.isInteger(userId) && userId > 0 ? handleForUser(userId, authorName) : undefined,
+    title: String(row.title || 'Untitled Map'),
+    description: String(row.description || ''),
+    width: Number(row.width) || 48,
+    height: Number(row.height) || 48,
+    playerCount: Number(row.player_count) || 2,
+    goalCount: Number(row.goal_count) || 0,
+    tags: splitTags(String(row.tags || '')),
+    upvotes: Number(row.upvotes) || 0,
+    plays: Number(row.plays) || 0,
+    upvoted: votedIds.has(Number(row.id)),
+    createdAt: String(row.created_at || ''),
+  }
+}
+
+export function listWorkshopMaps(options: {
+  q?: string
+  players?: number
+  sort?: string
+  limit?: number
+  userId?: number | null
+} = {}): WorkshopListResponse {
+  ensureWorkshopTables()
+  const limit = Math.max(1, Math.min(60, Math.round(Number(options.limit) || 30)))
+  const clauses: string[] = []
+  const params: unknown[] = []
+
+  const q = (options.q ?? '').trim().toLowerCase()
+  if (q) {
+    const pattern = `%${q}%`
+    clauses.push('(LOWER("title") LIKE ? OR LOWER("description") LIKE ? OR LOWER("author_name") LIKE ? OR LOWER("tags") LIKE ?)')
+    params.push(pattern, pattern, pattern, pattern)
+  }
+  if (options.players && Number.isInteger(options.players) && options.players >= 1 && options.players <= 8) {
+    clauses.push('"player_count" = ?')
+    params.push(options.players)
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+  const orderBy = options.sort === 'newest'
+    ? '"id" DESC'
+    : options.sort === 'plays'
+      ? '"plays" DESC, "upvotes" DESC, "id" DESC'
+      : '"upvotes" DESC, "plays" DESC, "id" DESC'
+
+  const rows = db.unsafe(
+    `SELECT "id", "user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "upvotes", "plays", "created_at"
+     FROM "workshop_maps" ${where} ORDER BY ${orderBy} LIMIT ?`,
+    [...params, limit],
+  ).execute() as unknown as RawMapRow[]
+
+  const totals = db.unsafe(
+    'SELECT COUNT(*) as total FROM "workshop_maps"',
+  ).execute() as unknown as { total: number }[]
+
+  const votedIds = new Set<number>()
+  if (options.userId && Number.isInteger(options.userId) && rows.length) {
+    const votes = db.unsafe(
+      'SELECT "map_id" FROM "workshop_map_votes" WHERE "user_id" = ?',
+      [options.userId],
+    ).execute() as unknown as { map_id: number }[]
+    for (const v of votes) votedIds.add(Number(v.map_id))
+  }
+
+  return {
+    maps: rows.map(row => toSummary(row, votedIds)),
+    total: Number(totals[0]?.total ?? 0),
+  }
+}
+
+export function getWorkshopMap(id: number, userId?: number | null): WorkshopMapDetail {
+  ensureWorkshopTables()
+  if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const rows = db.unsafe(
+    'SELECT * FROM "workshop_maps" WHERE "id" = ? LIMIT 1',
+    [id],
+  ).execute() as unknown as RawMapRow[]
+  const row = rows[0]
+  if (!row) throw new RoomError('Workshop map not found.', 404)
+
+  const votedIds = new Set<number>()
+  if (userId && Number.isInteger(userId)) {
+    const vote = db.unsafe(
+      'SELECT "map_id" FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ? LIMIT 1',
+      [id, userId],
+    ).execute() as unknown as { map_id: number }[]
+    if (vote[0]) votedIds.add(id)
+  }
+
+  return {
+    ...toSummary(row, votedIds),
+    scenarioJson: String(row.scenario_json || ''),
+  }
+}
+
+export function publishWorkshopMap(
+  player: { id: number, name: string },
+  fields: Record<string, unknown>,
+): WorkshopMapDetail {
+  ensureWorkshopTables()
+  const rawJson = typeof fields.scenarioJson === 'string' ? fields.scenarioJson.trim() : ''
+  if (!rawJson) throw new RoomError('Provide exported scenario JSON to publish.', 422)
+  if (rawJson.length > MAX_SCENARIO_BYTES) throw new RoomError('Scenario exceeds the 2 MB Workshop size limit.', 422)
+
+  // Validate against the live Settlers III engine schema before storing.
+  let doc: ReturnType<typeof importScenario>
+  try {
+    doc = importScenario(rawJson, GOLD_ENGINEERING)
+  }
+  catch (err) {
+    throw new RoomError(err instanceof Error ? err.message : 'Scenario JSON is not valid.', 422)
+  }
+
+  const title = String(fields.title ?? doc.name ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120)
+  if (title.length < 2) throw new RoomError('Give your map a title of at least 2 characters.', 422)
+
+  const description = String(fields.description ?? '').replace(/\r/g, '').trim().slice(0, 600)
+  const tags = normalizeTags(fields.tags)
+  const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Mapmaker'
+  const goalCount = doc.mission?.objectives.filter(o => o.player === 1).length ?? 0
+  const now = new Date().toISOString()
+
+  db.unsafe(
+    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "upvotes", "plays", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)`,
+    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, now, now],
+  ).execute()
+
+  const inserted = db.unsafe(
+    'SELECT * FROM "workshop_maps" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1',
+    [player.id],
+  ).execute() as unknown as RawMapRow[]
+  const row = inserted[0]
+  if (!row) throw new Error('Could not save workshop map.')
+
+  return {
+    ...toSummary(row, new Set()),
+    scenarioJson: String(row.scenario_json || ''),
+  }
+}
+
+export function upvoteWorkshopMap(id: number, userId: number): { id: number, upvotes: number, upvoted: boolean } {
+  ensureWorkshopTables()
+  if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const exists = db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { id: number }[]
+  if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
+
+  const existingVote = db.unsafe(
+    'SELECT "map_id" FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ? LIMIT 1',
+    [id, userId],
+  ).execute() as unknown as { map_id: number }[]
+
+  let upvoted: boolean
+  if (existingVote[0]) {
+    db.unsafe('DELETE FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ?', [id, userId]).execute()
+    upvoted = false
+  }
+  else {
+    db.unsafe('INSERT INTO "workshop_map_votes" ("map_id", "user_id", "created_at") VALUES (?, ?, ?)', [id, userId, new Date().toISOString()]).execute()
+    upvoted = true
+  }
+
+  const countRow = db.unsafe('SELECT COUNT(*) as cnt FROM "workshop_map_votes" WHERE "map_id" = ?', [id]).execute() as unknown as { cnt: number }[]
+  const upvotes = Number(countRow[0]?.cnt ?? 0)
+  db.unsafe('UPDATE "workshop_maps" SET "upvotes" = ?, "updated_at" = ? WHERE "id" = ?', [upvotes, new Date().toISOString(), id]).execute()
+
+  return { id, upvotes, upvoted }
+}
+
+export function recordWorkshopPlay(id: number): { id: number, plays: number } {
+  ensureWorkshopTables()
+  if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const exists = db.unsafe('SELECT "plays" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { plays: number }[]
+  if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
+
+  const plays = (Number(exists[0].plays) || 0) + 1
+  db.unsafe('UPDATE "workshop_maps" SET "plays" = ?, "updated_at" = ? WHERE "id" = ?', [plays, new Date().toISOString(), id]).execute()
+  return { id, plays }
+}
