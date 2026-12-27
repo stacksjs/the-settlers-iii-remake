@@ -2543,7 +2543,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                   <p class="m-0 mt-1 text-xs text-amber-50/90">Shared worldwide seed #{{ todayChallenge.seed }} · {{ todayChallenge.civilization }} vs {{ todayChallenge.rivalCiv }} ({{ todayChallenge.rivalPersonality }}) on {{ todayChallenge.template }}.</p>
                 </div>
               </div>
-              <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchDailyChallenge()">Play Daily Challenge</button><a href="/highscores" class="quiet-button">Daily Leaderboard</a></div>
+              <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchDailyChallenge()">Play Daily Challenge</button><button type="button" class="quiet-button" @click="navigate('/highscores', { reload: true })">Daily Leaderboard</button></div>
             </section>
             <section class="mt-3 pt-3 border-t border-white/20">
               <h3>High Meadow · Roman patrol</h3>
