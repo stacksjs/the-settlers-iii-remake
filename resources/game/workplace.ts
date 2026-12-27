@@ -379,7 +379,8 @@ export function workplaces(session: Session, me: number, selected: number | null
     }
   }
   type Entry = { id: number, type: string, name: string, x: number, y: number, status: string }
-  const needs: (Entry & { goods: string[] })[] = [], sites: (Entry & { position: number })[] = []
+  type SiteEntry = Entry & { position: number, phase: string, percent: number, materials: string }
+  const needs: (Entry & { goods: string[] })[] = [], sites: SiteEntry[] = []
   const forge = forgePanel(session, me)
   const current: { detail: ReturnType<typeof inspect> | null } = { detail: null }
   function include(b: Building) {
@@ -390,7 +391,15 @@ export function workplaces(session: Session, me: number, selected: number | null
       percent: b.cycle ? Math.floor((result.progress ?? 0) * 100) : 0, status: result.status,
     })
     const entry = { id: b.id, type: b.type, name: ruleOf(context, b).name, x: b.x, y: b.y }
-    if (b.phase !== 'active') sites.push({ ...entry, status: result.status, position: sites.length + 1 })
+    if (b.phase !== 'active') {
+      const percent = b.phase === 'leveling'
+        ? Math.round((b.levelRemaining <= 0 ? 1 : Math.max(0.05, 1 / (1 + b.levelRemaining * 0.14))) * 100)
+        : Math.round(Math.max(0, Math.min(1, result.progress ?? 0)) * 100)
+      const materials = result.supplies
+        .map(row => `${named(row.good)} ${Math.min(row.required, row.used + row.here)}/${row.required}`)
+        .join(' · ')
+      sites.push({ ...entry, status: result.status, position: sites.length + 1, phase: b.phase, percent, materials })
+    }
     if (result.problem) {
       const goods = new Set<string>()
       if (result.tool) goods.add(result.tool)
