@@ -21,8 +21,15 @@ const rest = posts.slice(1)
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <SiteShell>
     <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-5xl" aria-labelledby="blog-title">
-      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Settlement Chronicle</p>
-      <h1 id="blog-title" class="m-0 mb-3 font-bold font-serif text-4xl text-stone-950 tracking-tight sm:text-5xl dark:text-amber-100">Dispatches from the settlement</h1>
+      <div class="flex flex-wrap gap-4 items-center mb-8">
+        <span class="block shrink-0 p-[2px] rounded-2xl s3-blog-bezel">
+          <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="64" height="64" class="block object-cover h-16 w-16 rounded-[14px]">
+        </span>
+        <div>
+          <p class="flex gap-2.5 items-center m-0 mb-1 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Settlement Chronicle</p>
+          <h1 id="blog-title" class="m-0 font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-5xl dark:text-amber-100">Dispatches from the settlement</h1>
+        </div>
+      </div>
       <p class="m-0 mb-10 max-w-2xl text-lg text-stone-700 dark:text-stone-300">We are fans who grew up with The Settlers III and want it to carry on. Here is what we are building, what works, what does not yet, and why we think the game is still fun.</p>
 
       @if (lead)
@@ -58,6 +65,10 @@ const rest = posts.slice(1)
 <style>
 .s3-page-body { background-color: #f4e8ce; color: #1f150c; }
 .dark .s3-page-body { background-color: #0e0b08; color: #f6ead4; }
+.s3-blog-bezel {
+  background: linear-gradient(145deg, #fce28b 0%, #c8831c 48%, #6e3508 100%);
+  box-shadow: 0 8px 20px -6px rgba(48, 20, 4, 0.55);
+}
 .s3-blog-lead {
   background: radial-gradient(circle at 18% 20%, rgba(232, 156, 40, 0.25), transparent 52%),
     linear-gradient(135deg, #21150e 0%, #3d1910 55%, #19110b 100%);

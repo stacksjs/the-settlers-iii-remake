@@ -1,19 +1,22 @@
-<div class="mx-auto pb-16 pt-10 px-4 sm:pt-14 max-w-md auth-frame">
-  <div class="mb-4 text-center">
+<div class="relative mx-auto pb-16 pt-10 px-4 sm:pt-14 max-w-md auth-frame">
+  <div class="mb-5 text-center">
     <div class="inline-flex items-center justify-center mb-3 p-[2px] rounded-2xl s3-auth-bezel">
       <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="68" height="68" class="block object-cover h-16 w-16 rounded-[14px]">
     </div>
-    <p class="m-0 font-bold font-serif text-lg text-red-950 tracking-tight dark:text-amber-100">The Settlers <span class="text-amber-700 dark:text-amber-400">III</span></p>
-    <p class="m-0 mt-1 font-bold text-[10px] text-amber-900/80 tracking-[0.2em] uppercase dark:text-amber-300/75">Remake &amp; Fan Project</p>
+    <p class="m-0 font-bold font-serif text-xl text-red-950 tracking-tight dark:text-amber-50">The Settlers <span class="text-amber-700 dark:text-amber-400">III</span></p>
+    <p class="m-0 mt-1 font-bold text-[10px] text-amber-900/80 tracking-[0.22em] uppercase dark:text-amber-300/75">Remake · Fan Project</p>
   </div>
 
   <slot />
 
-  <ul class="grid gap-2.5 grid-cols-3 m-0 mt-4 p-0 list-none text-center text-stone-800 text-xs dark:text-amber-100/85">
-    <li class="px-2 py-3 rounded-xl s3-auth-pill"><span class="block mb-1.5 mx-auto h-5 w-5 text-red-900 dark:text-amber-400 i-hugeicons-hammer" aria-hidden="true"></span>Build a settlement</li>
-    <li class="px-2 py-3 rounded-xl s3-auth-pill"><span class="block mb-1.5 mx-auto h-5 w-5 text-red-900 dark:text-amber-400 i-hugeicons-floppy-disk" aria-hidden="true"></span>Saves on your device</li>
-    <li class="px-2 py-3 rounded-xl s3-auth-pill"><span class="block mb-1.5 mx-auto h-5 w-5 text-red-900 dark:text-amber-400 i-hugeicons-sword-01" aria-hidden="true"></span>Play solo or online</li>
+  <ul class="grid gap-2.5 grid-cols-3 m-0 mt-5 p-0 list-none text-center text-stone-800 text-xs dark:text-amber-100/85">
+    <li class="px-2 py-3 rounded-xl s3-auth-pill"><span class="block mb-1.5 mx-auto h-5 w-5 text-red-900 dark:text-amber-400 i-hugeicons-hammer" aria-hidden="true"></span>4 Civilizations</li>
+    <li class="px-2 py-3 rounded-xl s3-auth-pill"><span class="block mb-1.5 mx-auto h-5 w-5 text-red-900 dark:text-amber-400 i-hugeicons-floppy-disk" aria-hidden="true"></span>Device Saves</li>
+    <li class="px-2 py-3 rounded-xl s3-auth-pill"><span class="block mb-1.5 mx-auto h-5 w-5 text-red-900 dark:text-amber-400 i-hugeicons-crown" aria-hidden="true"></span>Hall of Fame</li>
   </ul>
+  <p class="m-0 mt-4 text-center text-stone-700 text-xs dark:text-stone-400">
+    Want to explore first? <a href="/#try" class="font-semibold no-underline text-red-900 hover:underline dark:text-amber-400">Play the live guest demo</a>
+  </p>
 </div>
 
 <style>
@@ -33,37 +36,80 @@
 }
 /* Align the framework auth card with the carved parchment & obsidian-bronze theme. */
 .auth-frame .min-h-screen { min-height: 0; }
-.auth-frame .py-12 { padding-top: 0.5rem; padding-bottom: 1.25rem; }
-.auth-frame [class*="from-blue-500"][class*="rounded-xl"] { display: none; }
+.auth-frame .py-12 { padding-top: 0.25rem; padding-bottom: 1rem; }
+.auth-frame [data-auth-mark],
+.auth-frame [class*="from-blue-500"][class*="rounded-xl"] { display: none !important; }
+.auth-frame [data-auth-eyebrow] {
+  color: #9a3412 !important;
+}
+.dark .auth-frame [data-auth-eyebrow] {
+  color: #f4c45a !important;
+}
 .auth-frame h1,
 .auth-frame h2 {
   font-family: Georgia, "Times New Roman", serif;
+  color: #2c1409 !important;
+  letter-spacing: -0.02em;
+}
+.dark .auth-frame h1,
+.dark .auth-frame h2 {
+  color: #fef0c7 !important;
 }
 .auth-frame form {
   border-radius: 16px;
 }
+.auth-frame [data-auth-surface],
 .auth-frame [class*="shadow"][class*="rounded-2xl"],
 .auth-frame [class*="shadow"][class*="rounded-xl"] {
   background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%) !important;
-  border-color: rgba(164, 114, 42, 0.48) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.9), 0 16px 36px -16px rgba(56, 28, 6, 0.3) !important;
+  border: 1px solid rgba(164, 114, 42, 0.52) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 250, 236, 0.92), 0 16px 36px -16px rgba(56, 28, 6, 0.32) !important;
 }
+.dark .auth-frame [data-auth-surface],
 .dark .auth-frame [class*="shadow"][class*="rounded-2xl"],
 .dark .auth-frame [class*="shadow"][class*="rounded-xl"] {
   background: linear-gradient(180deg, #211a14 0%, #15100c 100%) !important;
-  border-color: rgba(218, 162, 64, 0.36) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14), 0 20px 44px -14px rgba(0, 0, 0, 0.85) !important;
+  border: 1px solid rgba(218, 162, 64, 0.38) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.14), 0 22px 46px -14px rgba(0, 0, 0, 0.85) !important;
+}
+.auth-frame label {
+  color: #573a18 !important;
+}
+.dark .auth-frame label {
+  color: #dccaa9 !important;
+}
+.auth-frame input:not([type="checkbox"]) {
+  background-color: rgba(255, 251, 240, 0.92) !important;
+  border-color: rgba(164, 114, 42, 0.45) !important;
+  color: #1f150c !important;
 }
 .dark .auth-frame input:not([type="checkbox"]) {
   background-color: #120d09 !important;
-  border-color: rgba(214, 158, 64, 0.34) !important;
+  border-color: rgba(214, 158, 64, 0.36) !important;
   color: #f6ead4 !important;
 }
 .auth-frame input:not([type="checkbox"]):focus {
   border-color: #e6a938 !important;
-  box-shadow: 0 0 0 2px rgba(230, 169, 56, 0.28) !important;
+  box-shadow: 0 0 0 2px rgba(230, 169, 56, 0.3) !important;
+}
+.auth-frame input[type="checkbox"] {
+  accent-color: #d98a1c;
+  border-color: rgba(164, 114, 42, 0.55) !important;
+}
+.auth-frame a:not(.s3-auth-keep) {
+  color: #8f1d12 !important;
+}
+.auth-frame a:not(.s3-auth-keep):hover {
+  color: #b45309 !important;
+}
+.dark .auth-frame a:not(.s3-auth-keep) {
+  color: #f4c45a !important;
+}
+.dark .auth-frame a:not(.s3-auth-keep):hover {
+  color: #fde68a !important;
 }
 .auth-frame button[type="submit"] {
+  min-height: 42px;
   background: linear-gradient(180deg, #f9d571 0%, #e19621 56%, #b96a0d 100%) !important;
   color: #1a1008 !important;
   font-weight: 700 !important;
@@ -72,5 +118,23 @@
 }
 .auth-frame button[type="submit"]:hover:not(:disabled) {
   background: linear-gradient(180deg, #fde28e 0%, #eea732 56%, #ca7914 100%) !important;
+}
+.auth-frame [data-auth-surface] button:not([type="submit"]):not([aria-label*="password" i]) {
+  background: linear-gradient(180deg, #f6e7c7 0%, #ead3a4 100%) !important;
+  color: #2c180a !important;
+  border: 1px solid rgba(164, 114, 42, 0.48) !important;
+}
+.auth-frame [data-auth-surface] button:not([type="submit"]):not([aria-label*="password" i]):hover:not(:disabled) {
+  background: linear-gradient(180deg, #faefd7 0%, #f1ddb5 100%) !important;
+  border-color: rgba(186, 122, 28, 0.75) !important;
+}
+.dark .auth-frame [data-auth-surface] button:not([type="submit"]):not([aria-label*="password" i]) {
+  background: linear-gradient(180deg, #322115 0%, #1c120b 100%) !important;
+  color: #f7ebd2 !important;
+  border: 1px solid rgba(218, 162, 64, 0.48) !important;
+}
+.dark .auth-frame [data-auth-surface] button:not([type="submit"]):not([aria-label*="password" i]):hover:not(:disabled) {
+  background: linear-gradient(180deg, #432c1c 0%, #27190f 100%) !important;
+  border-color: rgba(242, 188, 86, 0.75) !important;
 }
 </style>

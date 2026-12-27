@@ -20,6 +20,7 @@
         <p class="flex flex-wrap gap-3 justify-center m-0">
           <a href="/" class="inline-flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-404-gold">Return home</a>
           <a href="/play" class="inline-flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-404-bronze">Play the game</a>
+          <a href="/highscores" class="inline-flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-404-bronze">Hall of Fame</a>
           <a href="/multiplayer" class="inline-flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-404-bronze">Multiplayer</a>
         </p>
       </div>
