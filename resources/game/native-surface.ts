@@ -393,9 +393,10 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     const identity = rulesIdentity(rules)
     const kampfkraft = computeFightingPower(session, 1)
     const chains = diagnoseSupplyChains(session, 1)
-    const advisorSummary = chains.length
-      ? `${chains[0]!.headline}: ${chains[0]!.detail}`
-      : `All supply chains running smoothly · Kampfkraft ${kampfkraft.percent}%`
+    const attention = chains.find(c => c.status !== 'healthy')
+    const advisorSummary = attention
+      ? `${attention.title}: ${attention.summary}`
+      : `All supply chains healthy · Kampfkraft ${kampfkraft.homePercent}%`
     const scoreTotal = territoryTiles * 2 + session.state.buildings.size * 25 + settlers * 5 + (view.goods.gold ?? 0) * 15
     return {
       presetId: activePreset.id,

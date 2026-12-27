@@ -1,0 +1,215 @@
+import type { Point, Session } from './engine'
+
+export type ParticleKind =
+  | 'spark'
+  | 'ember'
+  | 'dust'
+  | 'chip'
+  | 'wake'
+  | 'spell-bless'
+  | 'spell-freeze'
+  | 'spell-curse'
+  | 'splash'
+
+export interface VfxParticle {
+  active: boolean
+  kind: ParticleKind
+  /** Isometric view-space coordinates (pre-camera zoom/pan). */
+  vx: number
+  vy: number
+  /** Velocity in view-space units per second. */
+  dx: number
+  dy: number
+  gravity: number
+  age: number
+  life: number
+  size: number
+  color: string
+}
+
+export interface SupplyChainLink {
+  from: Point
+  to: Point
+  direction: 'upstream' | 'downstream'
+  label: string
+}
+
+const UPSTREAM_PARTNERS: Record<string, readonly { type: string, label: string }[]> = {
+  sawmill: [{ type: 'woodcutter', label: 'logs' }],
+  woodcutter: [{ type: 'forester', label: 'trees' }],
+  mill: [{ type: 'farm', label: 'grain' }],
+  bakery: [{ type: 'mill', label: 'flour' }, { type: 'waterworks', label: 'water' }],
+  slaughterhouse: [{ type: 'pig-farm', label: 'pigs' }],
+  'pig-farm': [{ type: 'farm', label: 'grain' }, { type: 'waterworks', label: 'water' }],
+  brewery: [{ type: 'farm', label: 'grain' }, { type: 'waterworks', label: 'water' }],
+  'rice-distillery': [{ type: 'rice-farm', label: 'rice' }, { type: 'waterworks', label: 'water' }],
+  'mead-maker': [{ type: 'apiary', label: 'honey' }, { type: 'waterworks', label: 'water' }],
+  'iron-smelter': [{ type: 'iron-mine', label: 'iron ore' }, { type: 'coal-mine', label: 'coal' }, { type: 'charcoal-burner', label: 'coal' }],
+  'gold-smelter': [{ type: 'gold-mine', label: 'gold ore' }, { type: 'coal-mine', label: 'coal' }, { type: 'charcoal-burner', label: 'coal' }],
+  weaponsmith: [{ type: 'iron-smelter', label: 'iron' }, { type: 'coal-mine', label: 'coal' }],
+  toolsmith: [{ type: 'iron-smelter', label: 'iron' }, { type: 'coal-mine', label: 'coal' }],
+  barracks: [{ type: 'weaponsmith', label: 'weapons' }],
+  'small-temple': [{ type: 'vineyard', label: 'wine' }, { type: 'brewery', label: 'beer' }, { type: 'rice-distillery', label: 'rice wine' }, { type: 'mead-maker', label: 'mead' }],
+  'big-temple': [{ type: 'vineyard', label: 'wine' }, { type: 'brewery', label: 'beer' }, { type: 'rice-distillery', label: 'rice wine' }, { type: 'mead-maker', label: 'mead' }],
+  shipyard: [{ type: 'sawmill', label: 'planks' }],
+  'siege-workshop': [{ type: 'sawmill', label: 'planks' }, { type: 'iron-smelter', label: 'iron' }],
+}
+
+/** Finds nearby active upstream & downstream supply-chain partners for a selected building. */
+export function supplyChainLinks(session: Session, player: number, buildingId: number, maxRange = 28): SupplyChainLink[] {
+  const focus = session.state.buildings.get(buildingId)
+  if (!focus || focus.owner !== player) return []
+  const links: SupplyChainLink[] = []
+  const upSpecs = UPSTREAM_PARTNERS[focus.type] ?? []
+
+  for (const spec of upSpecs) {
+    let best: { x: number, y: number, dist: number } | null = null
+    for (const b of session.state.buildings.values()) {
+      if (b.owner !== player || b.id === focus.id || b.type !== spec.type || b.phase !== 'active') continue
+      const d = Math.hypot(b.x - focus.x, b.y - focus.y)
+      if (d <= maxRange && (!best || d < best.dist)) best = { x: b.x, y: b.y, dist: d }
+    }
+    if (best) links.push({ from: { x: best.x, y: best.y }, to: { x: focus.x, y: focus.y }, direction: 'upstream', label: spec.label })
+  }
+
+  // Downstream consumers that depend on `focus.type`
+  for (const [consumerType, specs] of Object.entries(UPSTREAM_PARTNERS)) {
+    const match = specs.find(s => s.type === focus.type)
+    if (!match) continue
+    let best: { x: number, y: number, dist: number } | null = null
+    for (const b of session.state.buildings.values()) {
+      if (b.owner !== player || b.id === focus.id || b.type !== consumerType || b.phase !== 'active') continue
+      const d = Math.hypot(b.x - focus.x, b.y - focus.y)
+      if (d <= maxRange && (!best || d < best.dist)) best = { x: b.x, y: b.y, dist: d }
+    }
+    if (best) links.push({ from: { x: focus.x, y: focus.y }, to: { x: best.x, y: best.y }, direction: 'downstream', label: match.label })
+  }
+
+  return links.slice(0, 6)
+}
+
+/** Subtle damped camera shake offset in pixels (strictly 0 when reduceMotion is active). */
+export function cameraShakeOffset(intensity: number, timeMs: number, reduceMotion: boolean): { x: number, y: number } {
+  if (reduceMotion || intensity <= 0.02) return { x: 0, y: 0 }
+  const amp = Math.min(4.2, intensity)
+  return {
+    x: Math.sin(timeMs * 0.075) * amp,
+    y: Math.cos(timeMs * 0.095) * amp * 0.72,
+  }
+}
+
+/** Zero-GC fixed-capacity ring-buffer particle pool for world-space VFX. */
+export function createVfxPool(capacity = 320) {
+  const pool: VfxParticle[] = Array.from({ length: capacity }, () => ({
+    active: false,
+    kind: 'spark',
+    vx: 0,
+    vy: 0,
+    dx: 0,
+    dy: 0,
+    gravity: 0,
+    age: 0,
+    life: 0.5,
+    size: 2,
+    color: '#ffe082',
+  }))
+  let cursor = 0
+  let activeCount = 0
+  let shake = 0
+
+  function spawn(init: Omit<VfxParticle, 'active' | 'age'>): void {
+    const p = pool[cursor]!
+    cursor = (cursor + 1) % capacity
+    if (!p.active) activeCount++
+    p.active = true
+    p.kind = init.kind
+    p.vx = init.vx
+    p.vy = init.vy
+    p.dx = init.dx
+    p.dy = init.dy
+    p.gravity = init.gravity
+    p.age = 0
+    p.life = Math.max(0.08, init.life)
+    p.size = init.size
+    p.color = init.color
+  }
+
+  function burst(kind: ParticleKind, vx: number, vy: number, count = 8): void {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / Math.max(1, count) + (Math.random() - 0.5) * 0.5
+      if (kind === 'spark') {
+        const speed = 18 + Math.random() * 28
+        spawn({ kind, vx, vy: vy - 8, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed * 0.65 - 16, gravity: 58, life: 0.28 + Math.random() * 0.2, size: 1.8 + Math.random() * 1.4, color: Math.random() < 0.5 ? '#fff3b0' : '#ffbe55' })
+      }
+      else if (kind === 'ember') {
+        spawn({ kind, vx: vx + (Math.random() - 0.5) * 8, vy: vy - 26, dx: 4 + (Math.random() - 0.5) * 9, dy: -(14 + Math.random() * 14), gravity: -4, life: 0.75 + Math.random() * 0.5, size: 1.6 + Math.random() * 1.2, color: Math.random() < 0.5 ? '#ff9f43' : '#ffd166' })
+      }
+      else if (kind === 'dust') {
+        const speed = 6 + Math.random() * 14
+        spawn({ kind, vx: vx + (Math.random() - 0.5) * 14, vy: vy - 3, dx: Math.cos(angle) * speed, dy: -(6 + Math.random() * 10), gravity: -2, life: 0.55 + Math.random() * 0.4, size: 3.4 + Math.random() * 3.2, color: '#d8ccb4' })
+      }
+      else if (kind === 'chip') {
+        const speed = 12 + Math.random() * 18
+        spawn({ kind, vx, vy: vy - 6, dx: Math.cos(angle) * speed, dy: -(12 + Math.random() * 14), gravity: 52, life: 0.38 + Math.random() * 0.22, size: 2.1, color: '#b58752' })
+      }
+      else if (kind === 'wake') {
+        spawn({ kind, vx, vy: vy + 3, dx: (Math.random() - 0.5) * 4, dy: (Math.random() - 0.5) * 2, gravity: 0, life: 0.9, size: 5 + Math.random() * 4, color: '#e2f4ff' })
+      }
+      else if (kind === 'spell-bless') {
+        spawn({ kind, vx: vx + (Math.random() - 0.5) * 26, vy: vy + (Math.random() - 0.5) * 12, dx: (Math.random() - 0.5) * 6, dy: -(22 + Math.random() * 24), gravity: -6, life: 0.85 + Math.random() * 0.45, size: 2.2 + Math.random() * 1.8, color: Math.random() < 0.5 ? '#ffe896' : '#fff8d6' })
+      }
+      else if (kind === 'spell-freeze') {
+        const speed = 10 + Math.random() * 18
+        spawn({ kind, vx: vx + (Math.random() - 0.5) * 18, vy: vy - 4, dx: Math.cos(angle) * speed, dy: Math.sin(angle) * speed * 0.5 - 8, gravity: 10, life: 0.7 + Math.random() * 0.4, size: 2.6 + Math.random() * 1.6, color: Math.random() < 0.5 ? '#9ce7ff' : '#e6f9ff' })
+      }
+      else if (kind === 'spell-curse') {
+        const speed = 8 + Math.random() * 14
+        spawn({ kind, vx: vx + (Math.random() - 0.5) * 18, vy: vy - 2, dx: Math.cos(angle) * speed, dy: -(10 + Math.random() * 14), gravity: -3, life: 0.75 + Math.random() * 0.4, size: 3 + Math.random() * 2, color: Math.random() < 0.5 ? '#e05692' : '#9c3678' })
+      }
+      else if (kind === 'splash') {
+        spawn({ kind, vx, vy, dx: 0, dy: 0, gravity: 0, life: 0.34, size: 2.5, color: '#cce8fa' })
+      }
+    }
+  }
+
+  function addShake(amount: number): void {
+    shake = Math.min(4.2, Math.max(shake, amount))
+  }
+
+  function step(dtSeconds: number): void {
+    const dt = Math.max(0, Math.min(0.1, dtSeconds))
+    if (shake > 0) shake = Math.max(0, shake - dt * 11)
+    if (activeCount === 0) return
+    let live = 0
+    for (let i = 0; i < capacity; i++) {
+      const p = pool[i]!
+      if (!p.active) continue
+      p.age += dt
+      if (p.age >= p.life) {
+        p.active = false
+        continue
+      }
+      p.dy += p.gravity * dt
+      p.vx += p.dx * dt
+      p.vy += p.dy * dt
+      live++
+    }
+    activeCount = live
+  }
+
+  function clear(): void {
+    for (let i = 0; i < capacity; i++) pool[i]!.active = false
+    activeCount = 0
+    shake = 0
+  }
+
+  return {
+    pool,
+    get activeCount() { return activeCount },
+    get shake() { return shake },
+    burst,
+    addShake,
+    step,
+    clear,
+  }
+}

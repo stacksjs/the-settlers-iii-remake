@@ -12,6 +12,7 @@ import { buildingArt, scene, type SeatMotion } from './scene'
 import { plotTiles } from './engine/site-claim'
 import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
+import { createVfxPool, cameraShakeOffset, supplyChainLinks, type ParticleKind } from './vfx'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -125,8 +126,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'flare'
   const pings: { x: number, y: number, started: number, kind: PingKind }[] = []
+  const vfx = createVfxPool(320)
+  let lastVfxTime = 0
+  const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-burner'])
   const trackedSites = new Set<number>()
   let trackedSession: object | null = null
   let footTraffic: Uint8Array | null = null
@@ -323,12 +327,114 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.stroke()
       }
     }
+    if (mode === 'daylight' && !frameReduceMotion) {
+      // Soft drifting cloud shadows gliding slowly across daylight valleys
+      const t = frameTime * 0.00009
+      ctx!.fillStyle = 'rgba(18, 28, 22, 0.055)'
+      for (let i = 0; i < 3; i++) {
+        const cx = (((t * (75 + i * 22) + i * 340) % (width + 460)) - 230)
+        const cy = height * (0.2 + i * 0.28)
+        ctx!.beginPath()
+        ctx!.ellipse(cx, cy, 190 + i * 35, 62 + i * 16, -0.22, 0, Math.PI * 2)
+        ctx!.fill()
+      }
+    }
     ctx!.restore()
+  }
+  function drawTorchlight(session: Session, player: number, mode: AtmosphereMode): void {
+    if (mode !== 'dusk' && mode !== 'rain') return
+    const { map } = session.state, viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const z = camera.zoom
+    if (z < 0.45) return
+    const flicker = frameReduceMotion ? 1 : 0.92 + 0.08 * Math.sin(frameTime * 0.008)
+    ctx!.save()
+    ctx!.globalCompositeOperation = 'lighter'
+    for (const b of session.state.buildings.values()) {
+      if (b.phase !== 'active') continue
+      const tile = b.y * map.width + b.x
+      if (b.owner !== player && viewer.visible[tile] !== 1) continue
+      const v = toView(b.x, b.y, perceivedHeight(map, viewer, tile))
+      const px = camera.x + v.x * z, py = camera.y + (v.y - 12) * z
+      if (px < -60 || py < -60 || px > width + 60 || py > height + 60) continue
+      const r = (mode === 'dusk' ? 38 : 26) * z * flicker
+      const grad = ctx!.createRadialGradient(px, py, 2 * z, px, py, r)
+      grad.addColorStop(0, mode === 'dusk' ? 'rgba(255, 198, 102, 0.24)' : 'rgba(255, 192, 108, 0.14)')
+      grad.addColorStop(1, 'rgba(255, 160, 60, 0)')
+      ctx!.fillStyle = grad
+      ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+    }
+    ctx!.restore()
+  }
+  function drawSupplyChainArcs(session: Session, player: number, selectedId: number | null): void {
+    if (!selectedId) return
+    const links = supplyChainLinks(session, player, selectedId)
+    if (!links.length) return
+    const { map } = session.state, viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const z = camera.zoom
+    const dashOffset = frameReduceMotion ? 0 : -(frameTime * 0.025)
+    ctx!.save()
+    ctx!.lineWidth = Math.max(1.4, 2 * z)
+    ctx!.setLineDash([6 * z, 5 * z])
+    ctx!.lineDashOffset = dashOffset
+    for (const link of links) {
+      const ft = link.from.y * map.width + link.from.x
+      const tt = link.to.y * map.width + link.to.x
+      const p1 = toScreen(toView(link.from.x, link.from.y, perceivedHeight(map, viewer, ft)))
+      const p2 = toScreen(toView(link.to.x, link.to.y, perceivedHeight(map, viewer, tt)))
+      const mx = (p1.x + p2.x) * 0.5
+      const my = (p1.y + p2.y) * 0.5 - 24 * z
+      ctx!.strokeStyle = link.direction === 'upstream' ? 'rgba(116, 232, 162, 0.78)' : 'rgba(128, 206, 255, 0.78)'
+      ctx!.beginPath(); ctx!.moveTo(p1.x, p1.y); ctx!.quadraticCurveTo(mx, my, p2.x, p2.y); ctx!.stroke()
+      ctx!.fillStyle = link.direction === 'upstream' ? '#74e8a2' : '#80ceff'
+      ctx!.beginPath(); ctx!.arc(p2.x, p2.y, 3.2 * z, 0, Math.PI * 2); ctx!.fill()
+    }
+    ctx!.setLineDash([])
+    ctx!.restore()
+  }
+  function drawParticles(): void {
+    if (frameReduceMotion || vfx.activeCount === 0) return
+    const z = camera.zoom
+    ctx!.save()
+    for (let i = 0; i < vfx.pool.length; i++) {
+      const p = vfx.pool[i]!
+      if (!p.active) continue
+      const t = p.age / p.life
+      const alpha = Math.max(0, 1 - t)
+      const px = camera.x + p.vx * z
+      const py = camera.y + p.vy * z
+      if (px < -30 || py < -30 || px > width + 30 || py > height + 30) continue
+      ctx!.globalAlpha = alpha * (p.kind === 'dust' ? 0.45 : p.kind === 'wake' || p.kind === 'splash' ? 0.52 : 0.9)
+      if (p.kind === 'wake' || p.kind === 'splash') {
+        const r = (p.size + t * (p.kind === 'wake' ? 9 : 6)) * z
+        ctx!.strokeStyle = p.color
+        ctx!.lineWidth = Math.max(1, 1.3 * z)
+        ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
+      }
+      else {
+        ctx!.fillStyle = p.color
+        const r = Math.max(0.8, p.size * (p.kind === 'dust' ? (0.8 + t * 0.9) : (1 - t * 0.4)) * z)
+        ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+      }
+    }
+    ctx!.restore()
+  }
+  function triggerEffect(session: Session, tile: Point, kind: 'siege' | 'demolish' | 'combat' | 'spell-bless' | 'spell-freeze' | 'spell-curse' | 'flare'): void {
+    if (frameReduceMotion) return
+    const { map } = session.state
+    const idx = Math.max(0, Math.min(map.width * map.height - 1, tile.y * map.width + tile.x))
+    const v = toView(tile.x, tile.y, map.elevation[idx] ?? 0)
+    if (kind === 'siege') { vfx.burst('dust', v.x, v.y, 14); vfx.burst('spark', v.x, v.y, 10); vfx.addShake(3.6) }
+    else if (kind === 'demolish') { vfx.burst('dust', v.x, v.y, 16); vfx.burst('chip', v.x, v.y, 8); vfx.addShake(2.6) }
+    else if (kind === 'combat') { vfx.burst('spark', v.x, v.y, 6) }
+    else if (kind === 'flare') { ping(tile, 'flare'); vfx.burst('spell-bless', v.x, v.y, 10) }
+    else { vfx.burst(kind as ParticleKind, v.x, v.y, 16) }
   }
   function ping(tile: Point, kind: PingKind = 'gold'): void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     pings.push({ x: tile.x, y: tile.y, started: now, kind })
-    if (pings.length > 6) pings.shift()
+    if (pings.length > 8) pings.shift()
   }
   function drawPings(session: Session): void {
     if (!pings.length || frameReduceMotion) { if (frameReduceMotion) pings.length = 0; return }
@@ -339,7 +445,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     for (let i = pings.length - 1; i >= 0; i--) {
       const p = pings[i]!
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 950 : p.kind === 'spell' ? 1800 : 1400
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 950 : p.kind === 'spell' ? 1800 : p.kind === 'flare' ? 2400 : 1400
       const age = (now - p.started) / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -348,13 +454,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const v = toView(p.x, p.y, elev)
       const px = camera.x + v.x * z, py = camera.y + v.y * z
       const alpha = (1 - age) * 0.88
-      const rgb = p.kind === 'move' ? '122, 232, 152' : p.kind === 'attack' ? '248, 114, 96' : p.kind === 'alert' ? '255, 178, 72' : p.kind === 'spell' ? '255, 224, 128' : '248, 212, 112'
-      const r = p.kind === 'move' ? (26 - age * 18) * z : p.kind === 'spell' ? (12 + age * 52) * z : (10 + age * 34) * z
+      const rgb = p.kind === 'move' ? '122, 232, 152' : p.kind === 'attack' ? '248, 114, 96' : p.kind === 'alert' ? '255, 178, 72' : p.kind === 'spell' ? '255, 224, 128' : p.kind === 'flare' ? '110, 228, 255' : '248, 212, 112'
+      const r = p.kind === 'move' ? (26 - age * 18) * z : p.kind === 'spell' || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
-      if (p.kind === 'spell') {
-        const beamH = (42 + age * 34) * z
+      if (p.kind === 'spell' || p.kind === 'flare') {
+        const beamH = (p.kind === 'flare' ? 68 : 42 + age * 34) * z
         const grad = ctx!.createLinearGradient(px, py, px, py - beamH)
-        grad.addColorStop(0, `rgba(255, 236, 158, ${(alpha * 0.55).toFixed(3)})`)
+        grad.addColorStop(0, p.kind === 'flare' ? `rgba(110, 228, 255, ${(alpha * 0.62).toFixed(3)})` : `rgba(255, 236, 158, ${(alpha * 0.55).toFixed(3)})`)
         grad.addColorStop(1, 'rgba(255, 236, 158, 0)')
         ctx!.fillStyle = grad
         ctx!.fillRect(px - (10 * (1 - age * 0.5)) * z, py - beamH, (20 * (1 - age * 0.5)) * z, beamH)
@@ -731,10 +837,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (trackedSession !== (options.terrainSource ?? session)) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()
+      vfx.clear()
       footTraffic = null
       footTrafficTick = -1
     }
     marked = options.marked ?? null
+    const dtVfx = lastVfxTime > 0 ? Math.min(0.08, Math.max(0, (options.time - lastVfxTime) / 1000)) : 0.016
+    lastVfxTime = options.time
+    vfx.step(dtVfx)
+    const shake = cameraShakeOffset(vfx.shake, options.time, options.reduceMotion)
+    if (shake.x !== 0 || shake.y !== 0) { ctx!.save(); ctx!.translate(shake.x, shake.y) }
     frameTime = options.time
     frameReduceMotion = options.reduceMotion
     frameStatusOverlay = !!options.statusOverlay
@@ -743,7 +855,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     for (const b of state.buildings.values()) {
       if (b.owner === options.player) {
         if (b.phase !== 'active') trackedSites.add(b.id)
-        else if (trackedSites.delete(b.id)) ping({ x: b.x, y: b.y })
+        else if (trackedSites.delete(b.id)) {
+          ping({ x: b.x, y: b.y })
+          if (!frameReduceMotion) {
+            const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
+            vfx.burst('spell-bless', bv.x, bv.y, 10)
+          }
+        }
       }
       if (options.selected !== b.id && b.phase !== 'leveling') continue
       const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
@@ -780,15 +898,41 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
     }
-    for (const item of items) paint(item, options.player)
+    for (const item of items) {
+      paint(item, options.player)
+      // Emit subtle ambient living-world particles from active workshops, sites, ships, and combat
+      if (!frameReduceMotion && Math.random() < 0.065) {
+        if (item.kind === 'building' && item.working && FORGE_BUILDINGS.has(item.sprite.split('/').pop()?.replace(/^building:/, '') ?? '')) {
+          vfx.burst('ember', item.view.x, item.view.y, 1)
+        }
+        else if (item.kind === 'site' && item.working) {
+          vfx.burst('dust', item.view.x, item.view.y, 1)
+        }
+        else if (item.kind === 'ship') {
+          vfx.burst('wake', item.view.x, item.view.y, 1)
+        }
+        else if (item.kind === 'settler' && item.progress !== undefined && item.progress > 0.45 && item.progress < 0.62) {
+          vfx.burst('spark', item.view.x, item.view.y, 2)
+        }
+      }
+    }
+    if (!frameReduceMotion && options.atmosphere === 'rain' && Math.random() < 0.45) {
+      const rx = ((Math.random() * width) - camera.x) / z
+      const ry = ((Math.random() * height) - camera.y) / z
+      vfx.burst('splash', rx, ry, 1)
+    }
+    drawParticles()
+    drawSupplyChainArcs(session, options.player, options.selected ?? null)
+    drawTorchlight(session, options.player, options.atmosphere ?? 'daylight')
     drawAmbientBirds(session, options.player)
-    if (options.atmosphere && options.atmosphere !== 'daylight') drawAtmosphere(options.atmosphere)
+    drawAtmosphere(options.atmosphere ?? 'daylight')
     if (options.band) {
       const { x0, y0, x1, y1 } = options.band
       ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = 1; ctx!.fillStyle = '#f2df9c18'
       ctx!.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx!.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0))
     }
     drawPings(session)
+    if (shake.x !== 0 || shake.y !== 0) ctx!.restore()
 
     if (rules.pioneerSites && !options.tool) {
       for (const s of state.settlers.values()) {
@@ -1368,7 +1512,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     settlementIcon: settlementArt.icon,
     overlayIcon,
     ping,
-    hasActivePings: () => pings.length > 0,
+    effect: triggerEffect,
+    hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.shake > 0.05,
     setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
     setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },
@@ -1377,7 +1522,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     terrainCacheMemory: () => ({ entries: chunks.size, bytes: terrainBytes, inputBytes: terrainInputBytes, frameBytes: terrainFrameBytes, rebuiltChunks: terrainFrameBuilds, limit: TERRAIN_CACHE_BYTES }),
     terrainFrameMemory: () => ({ bytes: terrainFrame.width * terrainFrame.height * 4, limit: 8 * 1024 * 1024 }),
     terrainMaterialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
-    dispose() { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
+    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
     invalidate() { clearChunks() },
     tileScreen(session: Session, player: number, tile: Point): Point {
       const map = session.state.map

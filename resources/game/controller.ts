@@ -1571,7 +1571,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (missing > 0) { report(t('faith.short', accessibility.locale, { n: missing })); return }
       const error = send('cast', { priest: priest.id, spell, x: at.x, y: at.y })
       const outcome = session.state.events.at(-1)
-      if (!error) renderer.ping(at, 'spell')
+      if (!error) {
+        renderer.ping(at, 'spell')
+        const lower = (spell ?? '').toLowerCase()
+        const fx = /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
+          : /curse|ban|pest|plague|rot|spoil|weaken/.test(lower) ? 'spell-curse' : 'spell-bless'
+        renderer.effect(session, at, fx)
+        if (sound) audioScheduler.playSpell(spell ?? '', session.state.tick)
+      }
       if (error) report(error)
       else if (link) report(t('faith.sent', accessibility.locale))
       else if (session.state.settlers.get(priest.id)?.cast) report(t('faith.walking', accessibility.locale, { id: priest.id, x: at.x, y: at.y }))
@@ -2606,11 +2613,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     demolition() {
       if (!ready || disposed || selected === null) return null
+      const bPos = session?.state.buildings.get(selected)
+      const demolishAt = bPos ? { x: bPos.x, y: bPos.y } : null
       const target = prepareDemolition(() => disposed ? null : session, me, selected, id => send('demolish', { building: id }), link ? 'live-seat' : 'local', accessibility.locale)
       if (!target) return null
       return { name: target.name, lastFort: target.lastFort, confirm() {
         const error = target.confirm()
-        if (!error) selected = null
+        if (!error) {
+          if (session && demolishAt) renderer.effect(session, demolishAt, 'demolish')
+          selected = null
+        }
         report(error ?? t(link ? 'demolition.sent' : 'demolition.done', accessibility.locale))
         if (!error) void persist()
       } }
