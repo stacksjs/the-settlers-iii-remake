@@ -2,7 +2,7 @@ import type { SceneItem } from './scene'
 import type { Race } from './engine/faction-names'
 
 export type Sharing = 'off' | 'map'
-export type WatchItem = Pick<SceneItem, 'kind' | 'sprite' | 'frame' | 'view' | 'growth' | 'health' | 'working' | 'owner' | 'phase' | 'reveal' | 'suspended' | 'progress' | 'action' | 'ammo' | 'variant' | 'passengers' | 'good'>
+export type WatchItem = Pick<SceneItem, 'kind' | 'sprite' | 'frame' | 'view' | 'growth' | 'health' | 'working' | 'stalled' | 'owner' | 'phase' | 'reveal' | 'suspended' | 'progress' | 'action' | 'ammo' | 'variant' | 'passengers' | 'good'>
 
 export interface WatchMap {
   width: number

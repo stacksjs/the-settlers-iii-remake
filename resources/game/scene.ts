@@ -64,8 +64,10 @@ export interface SceneItem {
   rank?: number, health?: number
   /** Siege/ship/donkey metadata for presentation and verification. */
   ammo?: number, passengers?: number, cargoCount?: number, variant?: string
-  /** True when an active workshop is mid-production cycle (chimney smoke cue). */
+  /** True when an active workshop is mid-production cycle (chimney smoke cue) or a site has crew working. */
   working?: boolean
+  /** True when an active own building has an active shortage and is not paused. */
+  stalled?: boolean
   /** Share of a strike or shot completed; the frame is then the direction, and the painter picks the step within it. */
   progress?: number
   /** Where an arrow flies from and to, in view coordinates. */
@@ -272,8 +274,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const suspended = !remembered && b.owner === options.player && !!b.suspended
     if (b.phase === 'active') {
       const working = !remembered && !b.suspended && (b.cycle ?? 0) > 0 && SMOKY_BUILDINGS.has(b.type)
+      const stalled = !remembered && b.owner === options.player && !b.suspended && !!(b as { shortage?: string | null }).shortage
       const health = !remembered && b.health !== undefined ? Math.max(0, Math.min(1, b.health / maxBuildingHealth(context, b as Parameters<typeof maxBuildingHealth>[1]))) : undefined
-      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(health !== undefined ? { health } : {}) })
+      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(health !== undefined ? { health } : {}) })
     }
     else {
       let reveal = 0

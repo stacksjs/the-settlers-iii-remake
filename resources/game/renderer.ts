@@ -646,6 +646,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
+        else if (item.stalled && z >= 0.65) {
+          const by = py - 48 * z
+          ctx!.save()
+          ctx!.fillStyle = '#1b120ae0'
+          ctx!.strokeStyle = '#f4b54a'
+          ctx!.lineWidth = Math.max(1, 1.1 * z)
+          ctx!.beginPath(); ctx!.arc(px, by, 5.2 * z, 0, Math.PI * 2); ctx!.fill(); ctx!.stroke()
+          ctx!.fillStyle = '#ffdf78'
+          setFont(`700 ${Math.max(7, Math.round(7.5 * z))}px ui-sans-serif, system-ui`)
+          ctx!.textAlign = 'center'
+          ctx!.fillText('!', px, by + 2.6 * z)
+          ctx!.restore()
+        }
         return
       }
       case 'site': {
@@ -716,6 +729,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
+        else if (item.stalled && z >= 0.65) {
+          const by = py - 48 * z
+          ctx!.save()
+          ctx!.fillStyle = '#1b120ae0'
+          ctx!.strokeStyle = '#f4b54a'
+          ctx!.lineWidth = Math.max(1, 1.1 * z)
+          ctx!.beginPath(); ctx!.arc(px, by, 5.2 * z, 0, Math.PI * 2); ctx!.fill(); ctx!.stroke()
+          ctx!.fillStyle = '#ffdf78'
+          setFont(`700 ${Math.max(7, Math.round(7.5 * z))}px ui-sans-serif, system-ui`)
+          ctx!.textAlign = 'center'
+          ctx!.fillText('!', px, by + 2.6 * z)
+          ctx!.restore()
+        }
         return
       }
       case 'settler': {
