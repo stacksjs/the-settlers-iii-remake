@@ -8,7 +8,7 @@ import { hostile } from './engine/diplomacy'
 // and the buildings and settlers in the player's view. The map is sheared
 // the way the playing area is, so the view rectangle matches the screen.
 
-export type TerritoryMode = 'players' | 'simple' | 'topographic'
+export type TerritoryMode = 'players' | 'simple' | 'topographic' | 'resources'
 export type SettlerMode = 'military' | 'all' | 'none'
 export interface MinimapOptions { territory: TerritoryMode, settlers: SettlerMode, buildings: boolean }
 
@@ -37,6 +37,14 @@ const packOwnerLandFog = (pr: RGB): number => packRGBA(
 const PACK_UNKNOWN = packRGB(UNKNOWN)
 const PACK_LAND_VIS = packRGB(LAND), PACK_LAND_FOG = packFogRGB(LAND)
 const PACK_SEA_VIS = packRGB(SEA), PACK_SEA_FOG = packFogRGB(SEA)
+const RESOURCE_BEACONS: Record<string, number> = {
+  goldore: packRGB([255, 214, 82]),
+  ironore: packRGB([125, 211, 252]),
+  coal: packRGB([251, 146, 60]),
+  gems: packRGB([74, 222, 128]),
+  sulfur: packRGB([232, 121, 249]),
+  fish: packRGB([56, 189, 248]),
+}
 
 /** Pixel size of the sheared overview for a map. */
 export const minimapSize = (width: number, height: number): { width: number, height: number } => ({ width: width + Math.ceil(height / 2), height })
@@ -96,7 +104,7 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
   const out32 = new Uint32Array(pixels.buffer, pixels.byteOffset, outWidth * height)
   const { water, topoVis, topoFog } = terrainPalette(o.rules)
   const ownerArr = o.view.owner, visibleArr = o.view.visible
-  const isTopo = options.territory === 'topographic', isPlayers = options.territory === 'players'
+  const isTopo = options.territory === 'topographic' || options.territory === 'resources', isPlayers = options.territory === 'players', isResources = options.territory === 'resources'
   const me = o.player
   const ownerOpaque: number[] = []
   const ownerLandVis: number[] = []
@@ -192,6 +200,18 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
       putOpaque(s.x, s.y, opaqueFor(s.owner))
     }
   }
+  if (isResources) {
+    for (const sign of o.view.signs) {
+      if (!sign.good || sign.amount <= 0) continue
+      const color = RESOURCE_BEACONS[sign.good]
+      if (color === undefined) continue
+      const sx = sign.tile % width, sy = (sign.tile - sx) / width
+      putOpaque(sx, sy, color)
+      putOpaque(sx + 1, sy, color)
+      putOpaque(sx, sy + 1, color)
+      putOpaque(sx + 1, sy + 1, color)
+    }
+  }
   return pixels
 }
 
@@ -215,7 +235,7 @@ export function minimapPixelsForSession(
   const { waterByIndex, topoVisByIndex, topoFogByIndex } = terrainPalette(rules)
   const explored = viewer.explored, visible = viewer.visible, ownerArr = map.owner
   const mapTerrain = map.terrain, memTerrain = viewer.memory?.terrain
-  const isTopo = options.territory === 'topographic', isPlayers = options.territory === 'players'
+  const isTopo = options.territory === 'topographic' || options.territory === 'resources', isPlayers = options.territory === 'players', isResources = options.territory === 'resources'
   const isObserver = viewer.controller === 'observer'
   const ownerOpaque: number[] = []
   const ownerLandVis: number[] = []
@@ -316,6 +336,18 @@ export function minimapPixelsForSession(
       if (s.inside || (militaryOnly && !s.soldier)) continue
       if (s.owner !== playerId && !isObserver && visible[s.y * width + s.x] !== 1) continue
       putOpaque(s.x, s.y, opaqueFor(s.owner))
+    }
+  }
+  if (isResources) {
+    for (const sign of viewer.signs) {
+      if (sign.until <= state.tick || !sign.good || sign.amount <= 0) continue
+      const color = RESOURCE_BEACONS[sign.good]
+      if (color === undefined) continue
+      const sx = sign.tile % width, sy = (sign.tile - sx) / width
+      putOpaque(sx, sy, color)
+      putOpaque(sx + 1, sy, color)
+      putOpaque(sx, sy + 1, color)
+      putOpaque(sx + 1, sy + 1, color)
     }
   }
   return pixels

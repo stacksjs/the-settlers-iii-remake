@@ -17,6 +17,7 @@ import { perceivedHeight } from './engine/perception'
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
+export type AtmosphereMode = 'daylight' | 'dusk' | 'mist' | 'rain'
 type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen' }
 export interface TerrainLayer {
   width: number, height: number
@@ -274,6 +275,53 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.quadraticCurveTo(px - 1.5 * z, py - 2 * z, px, py)
       ctx!.quadraticCurveTo(px + 1.5 * z, py - 2 * z, px + 4.5 * z, py + flap)
       ctx!.stroke()
+    }
+    ctx!.restore()
+  }
+  function drawAtmosphere(mode: AtmosphereMode): void {
+    ctx!.save()
+    if (mode === 'dusk') {
+      const grad = ctx!.createLinearGradient(0, 0, 0, height)
+      grad.addColorStop(0, 'rgba(224, 128, 48, 0.14)')
+      grad.addColorStop(0.55, 'rgba(186, 98, 42, 0.08)')
+      grad.addColorStop(1, 'rgba(38, 22, 54, 0.2)')
+      ctx!.fillStyle = grad
+      ctx!.fillRect(0, 0, width, height)
+    }
+    else if (mode === 'mist') {
+      const grad = ctx!.createLinearGradient(0, 0, 0, height)
+      grad.addColorStop(0, 'rgba(208, 224, 232, 0.14)')
+      grad.addColorStop(1, 'rgba(180, 204, 214, 0.06)')
+      ctx!.fillStyle = grad
+      ctx!.fillRect(0, 0, width, height)
+      if (!frameReduceMotion) {
+        const t = frameTime * 0.00018
+        ctx!.fillStyle = 'rgba(226, 238, 244, 0.09)'
+        for (let i = 0; i < 4; i++) {
+          const cx = (((t * (90 + i * 24) + i * 240) % (width + 360)) - 180)
+          const cy = height * (0.18 + i * 0.22)
+          ctx!.beginPath()
+          ctx!.ellipse(cx, cy, 170 + i * 28, 42 + i * 10, 0, 0, Math.PI * 2)
+          ctx!.fill()
+        }
+      }
+    }
+    else if (mode === 'rain') {
+      ctx!.fillStyle = 'rgba(18, 32, 48, 0.14)'
+      ctx!.fillRect(0, 0, width, height)
+      if (!frameReduceMotion) {
+        const t = frameTime * 0.42
+        ctx!.strokeStyle = 'rgba(196, 226, 248, 0.28)'
+        ctx!.lineWidth = 1
+        ctx!.beginPath()
+        for (let i = 0; i < 64; i++) {
+          const rx = ((i * 97 + t * 0.35) % (width + 80)) - 40
+          const ry = ((i * 53 + t * 1.15) % (height + 60)) - 30
+          ctx!.moveTo(rx, ry)
+          ctx!.lineTo(rx - 5, ry + 14)
+        }
+        ctx!.stroke()
+      }
     }
     ctx!.restore()
   }
@@ -575,6 +623,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     precise?: boolean, marked?: ReadonlySet<number>, band?: { x0: number, y0: number, x1: number, y1: number } | null
     /** Optional productivity / shortage status overlay on own active workshops. */
     statusOverlay?: boolean
+    /** Optional visual time-of-day / weather atmosphere overlay (purely visual). */
+    atmosphere?: AtmosphereMode
   }
   function drawTerrain(map: TerrainLayer, player: number): void {
     terrainFrameBytes = 0; terrainFrameBuilds = 0
@@ -732,6 +782,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     for (const item of items) paint(item, options.player)
     drawAmbientBirds(session, options.player)
+    if (options.atmosphere && options.atmosphere !== 'daylight') drawAtmosphere(options.atmosphere)
     if (options.band) {
       const { x0, y0, x1, y1 } = options.band
       ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = 1; ctx!.fillStyle = '#f2df9c18'
