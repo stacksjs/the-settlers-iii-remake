@@ -161,6 +161,7 @@ function startDemo(): void {
 function pick(kind: string): void { tool.set(kind); demoGame?.choose(kind) }
 function inspect(): void { tool.set(''); demoGame?.choose(null) }
 function centerDemo(): void { demoGame?.home() }
+const GALLERY_ORDER = ['settlement', 'tutorial', 'rival', 'olympus', 'triumph'] as const
 const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }> = {
   settlement: { src: '/showcase/settlement.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
   tutorial: { src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo.', title: 'The original tutorial map' },
@@ -168,7 +169,25 @@ const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }>
   olympus: { src: '/images/story/olympus-trial.webp', alt: 'The Trial of the Gods marble war table flanked by Roman, Egyptian, Asian, and Amazon relics.', title: 'Story Mode: Trial of the Gods' },
   triumph: { src: '/images/story/victory-triumph.webp', alt: 'A golden-hour triumphant coastal settlement with harbor, citadel, and wheat fields.', title: 'Chapter Victory Chronicle' },
 }
-const lightbox = state<{ src: string, alt: string, title: string } | null>(null)
+const lightboxId = state<string | null>(null)
+const lightbox = derived(() => {
+  const id = lightboxId()
+  if (!id) return null
+  const shot = GALLERY_SHOTS[id]
+  if (!shot) return null
+  const idx = GALLERY_ORDER.indexOf(id as typeof GALLERY_ORDER[number])
+  return { ...shot, index: idx >= 0 ? idx + 1 : 1, total: GALLERY_ORDER.length }
+})
+const demoQuest = derived(() => {
+  const counts = demo().buildingCounts
+  const has = (id: string) => ((counts[id]?.active ?? 0) + (counts[id]?.sites ?? 0)) > 0
+  const steps = [
+    { id: 'woodcutter', label: '1. Woodcutter', done: has('woodcutter') },
+    { id: 'sawmill', label: '2. Sawmill', done: has('sawmill') },
+    { id: 'small-residence', label: '3. Residence', done: has('small-residence') },
+  ]
+  return { steps, done: steps.filter(s => s.done).length }
+})
 const topScores = state<HighscoreRecord[]>([])
 const scoreSummary = state({ totalEntries: 0, topScore: 0 })
 const scoresLoaded = state(false)
@@ -189,14 +208,26 @@ function scorePortrait(civ: string): string { return SCORE_PORTRAITS[civ] ?? '/i
 function scoreModeLabel(mode: string): string { return SCORE_MODES[mode] ?? mode }
 function formatPoints(n: number): string { return Number(n || 0).toLocaleString('en-US') }
 function openLightbox(id?: string): void {
-  const shot = id ? GALLERY_SHOTS[id] : null
-  if (shot) lightbox.set(shot)
+  if (id && GALLERY_SHOTS[id]) lightboxId.set(id)
+}
+function stepLightbox(delta: number): void {
+  const id = lightboxId()
+  if (!id) return
+  const idx = GALLERY_ORDER.indexOf(id as typeof GALLERY_ORDER[number])
+  const next = GALLERY_ORDER[(idx + delta + GALLERY_ORDER.length) % GALLERY_ORDER.length]!
+  lightboxId.set(next)
 }
 function handleGalleryClick(event: MouseEvent): void {
   const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-preview]')
   if (button?.dataset.preview) openLightbox(button.dataset.preview)
 }
-function closeLightbox(): void { lightbox.set(null) }
+function closeLightbox(): void { lightboxId.set(null) }
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if (!lightboxId()) return
+  if (event.key === 'Escape') { event.preventDefault(); closeLightbox() }
+  else if (event.key === 'ArrowRight') { event.preventDefault(); stepLightbox(1) }
+  else if (event.key === 'ArrowLeft') { event.preventDefault(); stepLightbox(-1) }
+})
 function setSpeed(value: number): void { demoGame?.speed(value) }
 let demoObserver: IntersectionObserver | null = null
 // The demo is the first thing on the page, so it starts as soon as the page does.
@@ -306,6 +337,11 @@ onDestroy(() => {
               <p id="demo-message" class="m-0 pl-2.5 font-medium leading-snug text-amber-100 border-amber-400/80 border-l-2">{{ demo().message }}</p>
               <p :if="demo().selected" id="demo-building" class="inline-flex gap-1.5 items-center self-start m-0 px-2.5 py-1 text-[11px] text-amber-200 rounded-md s3-demo-selected"><span class="h-3.5 w-3.5 shrink-0 text-amber-400 i-hugeicons-castle-01" aria-hidden="true"></span><span>{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</span></p>
               <p class="flex flex-wrap gap-1.5 items-center m-0 tabular-nums text-[11px]"><span class="inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-amber-200 rounded-md s3-stock-chip-accent"><span class="h-3 w-3 text-amber-400 i-hugeicons-home-01" aria-hidden="true"></span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="inline-flex gap-1 items-center px-2 py-0.5 text-amber-100/95 rounded-md s3-stock-chip" :title="goodName(item.key)"><span class="h-3 w-3 text-amber-400/90" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ goodName(item.key) }}</span><strong class="font-semibold text-amber-200">{{ item.amount }}</strong></span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
+              <div :if="demo().ready" class="flex flex-wrap gap-1.5 items-center pt-1.5 border-amber-500/15 border-t text-[11px]" aria-label="Starter quest checklist">
+                <span class="font-semibold text-amber-300/80 uppercase tracking-wider text-[10px]">Starter goal</span>
+                <button :for="step in demoQuest().steps" type="button" class="inline-flex gap-1 items-center px-2 py-0.5 font-medium rounded-md transition s3-quest-chip" :data-done="step.done ? 'yes' : 'no'" @click="pick(step.id)"><span class="h-3 w-3" :class="step.done ? 'i-hugeicons-checkmark-circle-02 text-emerald-400' : 'i-hugeicons-circle text-amber-300/60'" aria-hidden="true"></span><span>{{ step.label }}</span></button>
+                <span :if="demoQuest().done === 3" class="ml-auto font-bold text-emerald-300">Economy online!</span>
+              </div>
             </div>
             <div :if="demo().buildings >= 2" class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2 text-amber-100 text-xs border-amber-500/30 border-t s3-demo-upsell">
               <span class="flex gap-2 items-center min-w-0"><span class="h-4 w-4 shrink-0 text-amber-400 i-hugeicons-crown" aria-hidden="true"></span><span>Settlement growing! Unlock all 36 buildings, 4 civilizations, 73 campaigns &amp; saves.</span></span>
@@ -475,10 +511,17 @@ onDestroy(() => {
           <ShowcaseFigure id="{{ shot.id }}" src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" priority />
         @endforeach
       </div>
-      <div :if="lightbox()" role="dialog" aria-modal="true" :aria-label="lightbox()?.title" class="fixed inset-0 z-50 flex flex-col gap-3 items-center justify-center p-4 sm:p-8 bg-black/90 backdrop-blur-sm" @click="closeLightbox()" @keydown.escape="closeLightbox()">
-        <div class="flex gap-4 items-center justify-between w-full max-w-6xl text-amber-100" @click.stop>
-          <strong class="font-serif text-lg sm:text-xl">{{ lightbox()?.title }}</strong>
-          <button type="button" class="px-3.5 py-1.5 font-semibold text-amber-100 text-sm rounded-lg s3-btn-bronze" @click="closeLightbox()">Close</button>
+      <div :if="lightbox()" role="dialog" aria-modal="true" :aria-label="lightbox()?.title" class="fixed inset-0 z-50 flex flex-col gap-3 items-center justify-center p-4 sm:p-8 bg-black/90" @click="closeLightbox()">
+        <div class="flex flex-wrap gap-3 items-center justify-between w-full max-w-6xl text-amber-100" @click.stop>
+          <div class="flex gap-3 items-center">
+            <span class="px-2 py-0.5 font-bold tabular-nums text-amber-300 text-xs bg-amber-500/15 border border-amber-400/35 rounded-md">{{ lightbox()?.index }} / {{ lightbox()?.total }}</span>
+            <strong class="font-serif text-lg sm:text-xl">{{ lightbox()?.title }}</strong>
+          </div>
+          <div class="flex gap-2 items-center">
+            <button type="button" class="px-3 py-1.5 font-semibold text-amber-100 text-sm rounded-lg s3-btn-bronze" aria-label="Previous screenshot" @click="stepLightbox(-1)">Prev</button>
+            <button type="button" class="px-3 py-1.5 font-semibold text-amber-100 text-sm rounded-lg s3-btn-bronze" aria-label="Next screenshot" @click="stepLightbox(1)">Next</button>
+            <button type="button" class="px-3.5 py-1.5 font-semibold text-amber-100 text-sm rounded-lg s3-btn-bronze" @click="closeLightbox()">Close</button>
+          </div>
         </div>
         <div class="overflow-hidden max-w-6xl w-full rounded-xl border-2 border-amber-500/55 shadow-2xl bg-stone-950" @click.stop>
           <img :src="lightbox()?.src" :alt="lightbox()?.alt" width="1440" height="900" class="block h-auto max-h-[82vh] w-full object-contain">
@@ -778,6 +821,20 @@ onDestroy(() => {
 .s3-stock-chip-accent {
   background: rgba(240, 196, 100, 0.12);
   border: 1px solid rgba(226, 170, 68, 0.38);
+}
+.s3-quest-chip {
+  background: rgba(255, 232, 180, 0.05);
+  border: 1px solid rgba(214, 158, 64, 0.28);
+  color: rgba(254, 243, 199, 0.85);
+}
+.s3-quest-chip:hover {
+  border-color: rgba(245, 198, 92, 0.72);
+  color: #fff8e7;
+}
+.s3-quest-chip[data-done="yes"] {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #a7f3d0;
 }
 .s3-demo-upsell {
   background: linear-gradient(90deg, #27170c 0%, #3a2010 55%, #24150b 100%);
