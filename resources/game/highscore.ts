@@ -34,7 +34,21 @@ export interface HighscoreRecord {
   territory: number
   goldBars: number
   durationSeconds: number
+  campaignSlot?: string
+  hasReplay?: boolean
   createdAt: string
+}
+
+export interface HighscoreReplayResponse {
+  id: number
+  playerName: string
+  mapName: string
+  civilization: Race
+  mode: ScoreMode
+  score: number
+  durationSeconds: number
+  campaignSlot?: string
+  replayJson: string
 }
 
 export interface HighscoreBoardResponse {
@@ -59,6 +73,8 @@ export interface HighscoreSubmission {
   goldBars: number
   durationSeconds: number
   checksum: string
+  campaignSlot?: string
+  replayJson?: string
 }
 
 const LOCAL_STORAGE_KEY = 'the-settlers-iii-remake:highscores:v1'
@@ -178,15 +194,32 @@ export function saveLocalHighscore(
   return merged
 }
 
-export async function fetchHighscores(params: { mode?: string, civilization?: string, limit?: number } = {}): Promise<HighscoreBoardResponse> {
+export async function fetchHighscores(params: {
+  mode?: string
+  civilization?: string
+  campaignSlot?: string
+  outcome?: 'won' | 'milestone'
+  sort?: 'score' | 'speedrun'
+  limit?: number
+} = {}): Promise<HighscoreBoardResponse> {
   const query = new URLSearchParams()
   if (params.mode && params.mode !== 'all') query.set('mode', params.mode)
   if (params.civilization && params.civilization !== 'all') query.set('civilization', params.civilization)
+  if (params.campaignSlot && params.campaignSlot !== 'all') query.set('campaignSlot', params.campaignSlot)
+  if (params.outcome) query.set('outcome', params.outcome)
+  if (params.sort && params.sort !== 'score') query.set('sort', params.sort)
   if (params.limit) query.set('limit', String(params.limit))
   const qs = query.toString()
   const res = await fetch(`/api/highscores${qs ? '?' + qs : ''}`, { credentials: 'same-origin' })
   if (!res.ok) throw new Error('Could not load the Hall of Fame.')
   return await res.json() as HighscoreBoardResponse
+}
+
+export async function fetchHighscoreReplay(id: number): Promise<HighscoreReplayResponse> {
+  const res = await fetch(`/api/highscores/${id}/replay`, { credentials: 'same-origin' })
+  const data = await res.json().catch(() => ({})) as HighscoreReplayResponse & { message?: string }
+  if (!res.ok || !data.replayJson) throw new Error(data.message ?? 'Could not download this replay.')
+  return data
 }
 
 export async function submitHighscore(payload: HighscoreSubmission): Promise<{ entry: HighscoreRecord, rank: number, duplicate?: boolean }> {

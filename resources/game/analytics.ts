@@ -1,0 +1,281 @@
+import type { Session } from './engine'
+import { strength } from './engine/military'
+import { statistics } from './engine/statistics'
+import { computeSettlementScore } from './highscore'
+
+export interface FightingPower {
+  homePercent: number
+  foreignPercent: number
+  goldAvailable: number
+  good: string
+  nextMilestoneGold: number | null
+}
+
+export type ChainAction =
+  | { kind: 'build', building: string, label: string }
+  | { kind: 'locate', buildingId: number, label: string }
+  | { kind: 'craft', good: string, label: string }
+
+export interface SupplyChainDiagnosis {
+  id: string
+  title: string
+  status: 'healthy' | 'attention' | 'missing'
+  summary: string
+  action: ChainAction | null
+}
+
+export interface TimelineSample {
+  seconds: number
+  population: number
+  buildings: number
+  soldiers: number
+  territory: number
+  gold: number
+  score: number
+}
+
+/**
+ * Real Settlers III Fighting Power (Kampfkraft) derived directly from the
+ * engine's `strength()` wealth curve so the HUD always matches live combat math.
+ */
+export function computeFightingPower(session: Session, player: number): FightingPower {
+  const { state, rules, context } = session
+  const wealth = rules.military?.wealth
+  const good = wealth?.good ?? 'gold'
+  let goldAvailable = 0
+  for (const st of state.stacks.values()) {
+    if (st.owner === player && st.good === good && st.role !== 'input' && st.role !== 'construction') {
+      goldAvailable += st.amount - st.reservedOut
+    }
+  }
+  const ownerArr = state.map.owner
+  let ownTile = -1
+  let foreignTile = -1
+  for (let i = 0; i < ownerArr.length; i++) {
+    if (ownTile < 0 && ownerArr[i] === player) ownTile = i
+    else if (foreignTile < 0 && ownerArr[i] !== player) foreignTile = i
+    if (ownTile >= 0 && foreignTile >= 0) break
+  }
+  const homeRaw = ownTile >= 0 ? strength(context, player, ownTile) : (wealth?.ownGround ?? 1000)
+  const foreignRaw = foreignTile >= 0 ? strength(context, player, foreignTile) : homeRaw
+  const homePercent = Math.round(homeRaw / 10)
+  const foreignPercent = Math.round(foreignRaw / 10)
+  const nextMilestoneGold = wealth && foreignPercent < 150 ? Math.max(1, goldAvailable + 4) : null
+  return { homePercent, foreignPercent, goldAvailable, good, nextMilestoneGold }
+}
+
+/**
+ * Inspects core production chains directly against live buildings, stacks, and
+ * shortages to surface the exact bottleneck and a one-click remedy.
+ */
+export function diagnoseSupplyChains(session: Session, player: number): SupplyChainDiagnosis[] {
+  const { state, rules, context } = session
+  const civ = state.players[player - 1]?.civilization ?? 'roman'
+  const own = [...state.buildings.values()].filter(b => b.owner === player)
+  const byType = (type: string) => own.filter(b => b.type === type)
+  const activeOf = (type: string) => own.filter(b => b.type === type && b.phase === 'active')
+  const stalledOf = (types: string[]) => own.find(b => types.includes(b.type) && b.phase === 'active' && !b.suspended && !!b.shortage)
+  const hasRule = (type: string) => {
+    const r = context.building.get(type)
+    return !!r && (!r.civilizations || r.civilizations.includes(civ))
+  }
+  const stats = statistics(session, player)
+
+  const chains: SupplyChainDiagnosis[] = []
+
+  // 1. Timber & Planks
+  {
+    const woods = byType('woodcutter')
+    const saws = byType('sawmill')
+    const stalled = stalledOf(['woodcutter', 'sawmill', 'forester'])
+    if (!woods.length) {
+      chains.push({ id: 'timber', title: 'Timber & Planks', status: 'missing', summary: 'No woodcutter yet. Logs are needed for planks.', action: { kind: 'build', building: 'woodcutter', label: 'Build Woodcutter' } })
+    }
+    else if (!saws.length) {
+      chains.push({ id: 'timber', title: 'Timber & Planks', status: 'missing', summary: 'Woodcutters are felling logs, but no sawmill converts them.', action: { kind: 'build', building: 'sawmill', label: 'Build Sawmill' } })
+    }
+    else if (stalled) {
+      chains.push({
+        id: 'timber',
+        title: 'Timber & Planks',
+        status: 'attention',
+        summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage?.replace(/^tool:/, 'needs ') ?? 'stalled'}.`,
+        action: stalled.shortage?.startsWith('tool:')
+          ? { kind: 'craft', good: stalled.shortage.slice(5), label: `Order ${stalled.shortage.slice(5)}` }
+          : { kind: 'locate', buildingId: stalled.id, label: 'Locate' },
+      })
+    }
+    else {
+      chains.push({ id: 'timber', title: 'Timber & Planks', status: 'healthy', summary: `${activeOf('woodcutter').length} woodcutter, ${activeOf('sawmill').length} sawmill (${stats.total.plank ?? 0} planks).`, action: null })
+    }
+  }
+
+  // 2. Tools & Smiths
+  {
+    const shops = byType('toolsmith')
+    const stalled = own.find(b => !b.suspended && b.shortage?.startsWith('tool:'))
+    if (stalled) {
+      const tool = stalled.shortage!.slice(5)
+      const haveTool = (stats.free[tool] ?? 0) > 0
+      chains.push({
+        id: 'tools',
+        title: 'Tools & Craftsmen',
+        status: 'attention',
+        summary: `${context.building.get(stalled.type)?.name ?? stalled.type} needs a ${tool}${haveTool ? ' (carrier en route)' : ''}.`,
+        action: !shops.length && hasRule('toolsmith')
+          ? { kind: 'build', building: 'toolsmith', label: 'Build Toolsmith' }
+          : { kind: 'craft', good: tool, label: `Order ${tool}` },
+      })
+    }
+    else if (!shops.length && hasRule('toolsmith')) {
+      chains.push({ id: 'tools', title: 'Tools & Craftsmen', status: 'missing', summary: 'No toolsmith yet. Build one before starting tools run out.', action: { kind: 'build', building: 'toolsmith', label: 'Build Toolsmith' } })
+    }
+    else {
+      chains.push({ id: 'tools', title: 'Tools & Craftsmen', status: 'healthy', summary: `${activeOf('toolsmith').length} toolsmith active. All workplaces have tools.`, action: null })
+    }
+  }
+
+  // 3. Iron & Weapons
+  {
+    const smelter = byType('iron-smelter')
+    const smith = byType('weaponsmith')
+    const barracks = byType('barracks')
+    const stalled = stalledOf(['iron-mine', 'coal-mine', 'iron-smelter', 'weaponsmith', 'barracks'])
+    if (!smelter.length && hasRule('iron-smelter')) {
+      chains.push({ id: 'weapons', title: 'Iron & Army', status: 'missing', summary: 'No iron smelter yet. Iron bars fuel both tools and weapons.', action: { kind: 'build', building: 'iron-smelter', label: 'Build Iron Smelter' } })
+    }
+    else if (!smith.length && hasRule('weaponsmith')) {
+      chains.push({ id: 'weapons', title: 'Iron & Army', status: 'missing', summary: 'No weaponsmith yet to forge swords, spears, and bows.', action: { kind: 'build', building: 'weaponsmith', label: 'Build Weaponsmith' } })
+    }
+    else if (!barracks.length && hasRule('barracks')) {
+      chains.push({ id: 'weapons', title: 'Iron & Army', status: 'missing', summary: 'No barracks yet to recruit trained soldiers.', action: { kind: 'build', building: 'barracks', label: 'Build Barracks' } })
+    }
+    else if (stalled) {
+      chains.push({
+        id: 'weapons',
+        title: 'Iron & Army',
+        status: 'attention',
+        summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage?.replace(/^tool:/, 'needs ') ?? 'waiting for ore/coal'}.`,
+        action: { kind: 'locate', buildingId: stalled.id, label: 'Locate' },
+      })
+    }
+    else {
+      const weapons = (stats.total.sword ?? 0) + (stats.total.spear ?? 0) + (stats.total.bow ?? 0)
+      chains.push({ id: 'weapons', title: 'Iron & Army', status: 'healthy', summary: `${activeOf('weaponsmith').length} smith, ${activeOf('barracks').length} barracks (${weapons} weapons ready).`, action: null })
+    }
+  }
+
+  // 4. Food & Mines
+  {
+    const farm = byType('grain-farm')
+    const mill = byType('windmill')
+    const bakery = byType('bakery')
+    const foodTotal = (stats.total.bread ?? 0) + (stats.total.meat ?? 0) + (stats.total.fish ?? 0)
+    const stalled = stalledOf(['grain-farm', 'windmill', 'bakery', 'waterworks', 'fishery'])
+    if (!farm.length && foodTotal < 12 && hasRule('grain-farm')) {
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'missing', summary: `Food stock is low (${foodTotal}). Miners need steady bread, meat, or fish.`, action: { kind: 'build', building: 'grain-farm', label: 'Build Grain Farm' } })
+    }
+    else if (farm.length && !mill.length && hasRule('windmill')) {
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'missing', summary: 'Grain farm built; add a windmill to grind flour.', action: { kind: 'build', building: 'windmill', label: 'Build Windmill' } })
+    }
+    else if (mill.length && !bakery.length && hasRule('bakery')) {
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'missing', summary: 'Windmill grinding flour; add a bakery for bread.', action: { kind: 'build', building: 'bakery', label: 'Build Bakery' } })
+    }
+    else if (stalled) {
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'attention', summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage ?? 'stalled'}.`, action: { kind: 'locate', buildingId: stalled.id, label: 'Locate' } })
+    }
+    else {
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'healthy', summary: `${foodTotal} rations available (bread ${stats.total.bread ?? 0}, meat ${stats.total.meat ?? 0}, fish ${stats.total.fish ?? 0}).`, action: null })
+    }
+  }
+
+  // 5. Gold & Temple Faith
+  {
+    const offering = rules.religion?.offerings?.[civ] ?? rules.religion?.offering ?? 'wine'
+    const temple = byType('small-temple')
+    const goldSmelter = byType('gold-smelter')
+    const stalled = stalledOf(['gold-mine', 'gold-smelter', 'small-temple', 'big-temple'])
+    if (!goldSmelter.length && hasRule('gold-smelter')) {
+      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'missing', summary: 'Smelt gold bars to raise fighting power (Kampfkraft) above 100%.', action: { kind: 'build', building: 'gold-smelter', label: 'Build Gold Smelter' } })
+    }
+    else if (!temple.length && hasRule('small-temple')) {
+      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'missing', summary: `Build a small temple to offer ${offering} for manna & promotions.`, action: { kind: 'build', building: 'small-temple', label: 'Build Temple' } })
+    }
+    else if (stalled) {
+      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'attention', summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage ?? 'waiting'}.`, action: { kind: 'locate', buildingId: stalled.id, label: 'Locate' } })
+    }
+    else {
+      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'healthy', summary: `${stats.total.gold ?? 0} gold bars · ${state.players[player - 1]?.religion?.manna ?? 0} manna stored.`, action: null })
+    }
+  }
+
+  return chains
+}
+
+/**
+ * Bounded per-session economy timeline for live & post-game SVG line graphs.
+ */
+export class EconomyTimeline {
+  private samples: TimelineSample[] = []
+  private lastBucket = -1
+  private readonly intervalSeconds: number
+  private readonly maxSamples: number
+
+  constructor(intervalSeconds = 15, maxSamples = 60) {
+    this.intervalSeconds = intervalSeconds
+    this.maxSamples = maxSamples
+  }
+
+  reset(): void {
+    this.samples = []
+    this.lastBucket = -1
+  }
+
+  record(session: Session, player: number): void {
+    const seconds = Math.floor(session.state.tick / Math.max(1, session.rules.tickRate))
+    const bucket = Math.floor(seconds / this.intervalSeconds)
+    if (bucket === this.lastBucket && this.samples.length > 0) return
+    this.lastBucket = bucket
+    const breakdown = computeSettlementScore(session, player, false)
+    const entry: TimelineSample = {
+      seconds,
+      population: breakdown.population,
+      buildings: breakdown.activeBuildings,
+      soldiers: breakdown.soldiers,
+      territory: breakdown.ownedTiles,
+      gold: breakdown.goldBars,
+      score: breakdown.total,
+    }
+    this.samples.push(entry)
+    if (this.samples.length > this.maxSamples) {
+      // Compact every second sample when full so full-match trends stay visible.
+      const compacted: TimelineSample[] = []
+      for (let i = 0; i < this.samples.length; i += 2) compacted.push(this.samples[i]!)
+      if (compacted.at(-1) !== entry) compacted.push(entry)
+      this.samples = compacted
+    }
+  }
+
+  list(): TimelineSample[] {
+    return this.samples.slice()
+  }
+}
+
+/** Builds normalized SVG polyline coordinates (`"x,y x,y ..."`) for a metric series. */
+export function sparklinePoints(values: readonly number[], width = 180, height = 52, pad = 4): string {
+  if (!values.length) return ''
+  const max = Math.max(1, ...values)
+  const min = Math.min(0, ...values)
+  const span = Math.max(1, max - min)
+  const innerW = Math.max(1, width - pad * 2)
+  const innerH = Math.max(1, height - pad * 2)
+  if (values.length === 1) {
+    const y = pad + innerH - ((values[0]! - min) / span) * innerH
+    return `${pad},${y.toFixed(1)} ${(width - pad).toFixed(1)},${y.toFixed(1)}`
+  }
+  return values.map((v, i) => {
+    const x = pad + (i / (values.length - 1)) * innerW
+    const y = pad + innerH - ((v - min) / span) * innerH
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+}

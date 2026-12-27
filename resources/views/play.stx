@@ -46,6 +46,9 @@ import {
   type FriendItem,
 } from '../game/social'
 import { saveLocalHighscore, submitHighscore } from '../game/highscore'
+import { fetchCloudCampaignProgress, mergeCampaignProgress, pushCloudCampaignProgress } from '../game/campaign-sync'
+import { sparklinePoints, type ChainAction } from '../game/analytics'
+import { evaluateBlueprints } from '../game/blueprints'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -235,6 +238,34 @@ function configureComputer(index: number, choice: Partial<ComputerChoice>): void
 }
 const outcomeDismissed = state(false)
 const savedCampaign = useLocalStorage<(CampaignProgressSnapshot & { lastGroup?: string }) | null>('settlers-gold-campaign-progress', null)
+const cloudCampaignSynced = state(false)
+function persistCampaignState(progress: CampaignProgress, lastGroup?: string): void {
+  const snap = progress.snapshot()
+  savedCampaign.set({ ...snap, lastGroup })
+  void pushCloudCampaignProgress(snap.completed, lastGroup).then(cloud => {
+    if (!cloud) return
+    cloudCampaignSynced.set(true)
+    const merged = mergeCampaignProgress({ ...snap, lastGroup }, cloud)
+    if (merged.completed.length > snap.completed.length) {
+      savedCampaign.set(merged)
+    }
+  })
+}
+async function syncCampaignFromCloud(): Promise<void> {
+  const cloud = await fetchCloudCampaignProgress()
+  if (!cloud) return
+  cloudCampaignSynced.set(true)
+  const local = savedCampaign()
+  const merged = mergeCampaignProgress(local, cloud)
+  if (merged.completed.length !== (local?.completed.length ?? 0) || merged.lastGroup !== local?.lastGroup) {
+    savedCampaign.set(merged)
+    const restored = CampaignProgress.restore(merged)
+    campaignSlot.set(campaignSelection(restored, merged.lastGroup).slot)
+  }
+  if (merged.completed.length > cloud.completed.length) {
+    void pushCloudCampaignProgress(merged.completed, merged.lastGroup)
+  }
+}
 const campaignProgress = derived(() => {
   const raw = savedCampaign()
   if (!raw) return new CampaignProgress()
@@ -1525,7 +1556,7 @@ function confirmCopy(): void {
     const progress = localGame().restoreCopy(pendingCopy, campaignProgress())
     const slot = view().campaignSlot
     const lastGroup = slot ? CAMPAIGN_BY_SLOT.get(slot)?.campaign : savedCampaign()?.lastGroup
-    savedCampaign.set({ ...progress.snapshot(), lastGroup })
+    persistCampaignState(progress, lastGroup)
     campaignSlot.set(campaignSelection(progress, lastGroup).slot)
     outcomeDismissed.set(false)
     closeSaves(false)
@@ -1538,6 +1569,25 @@ const activeProductionOnly = state(false)
 const productionRows = derived(() => activeProductionOnly()
   ? view().production.filter(item => item.stock > 0 || item.produced > 0 || item.consumed > 0)
   : view().production)
+const graphMetric = state<'score' | 'population' | 'soldiers' | 'buildings' | 'territory'>('score')
+const graphPoints = derived(() => {
+  const metric = graphMetric()
+  const samples = view().timeline
+  return sparklinePoints(samples.map(s => s[metric]), 176, 48, 4)
+})
+const graphLatest = derived(() => {
+  const last = view().timeline.at(-1)
+  return last ? last[graphMetric()] : 0
+})
+const blueprints = derived(() => menu().main === 'buildings'
+  ? evaluateBlueprints(view().catalog, view().buildingCounts, view().goods)
+  : [])
+function applyChainAction(action: ChainAction | null): void {
+  if (!action) return
+  if (action.kind === 'build') { choose(action.building); return }
+  if (action.kind === 'locate') { visitBuilding(action.buildingId); return }
+  if (action.kind === 'craft') game?.urgent(action.good, 1)
+}
 function openTraining(): void {
   const details = settlementDetails.current
   details?.scrollTo({ top: 0, behavior: 'instant' })
@@ -1628,7 +1678,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       const spec = CAMPAIGN_BY_SLOT.get(active)!
       const progress = CampaignProgress.restore(campaignProgress().snapshot())
       progress.recordOutcome(active, value.outcome)
-      savedCampaign.set({ ...progress.snapshot(), lastGroup: spec.campaign })
+      persistCampaignState(progress, spec.campaign)
       if (!confirmRestart()) campaignSlot.set(campaignSelection(progress, spec.campaign).slot)
     }
   }
@@ -1727,7 +1777,7 @@ async function startPlay(): Promise<void> {
     void nextTick(() => retryButton.current?.focus())
   }
 }
-onMount(() => { void startPlay(); void originalInstall.restore() })
+onMount(() => { void startPlay(); void originalInstall.restore(); void syncCampaignFromCloud() })
 const savingMatch = state(false)
 const submittingScore = state(false)
 const scoreNotice = state('')
@@ -1991,6 +2041,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <dt><kbd>Shift+Click</kbd></dt><dd>Keep building tool active to place multiple sites</dd>
               <dt><kbd>Right-click</kbd></dt><dd>Cancel building placement or command marked troops</dd>
               <dt><kbd>0</kbd></dt><dd>Select all soldiers standing in the field</dd>
+              <dt><kbd>A</kbd></dt><dd>Attack-move marked (or field) soldiers to target</dd>
               <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Recall squad (hold <kbd>Alt</kbd> to assign)</dd>
               <dt><kbd>Tab</kbd></dt><dd>Filter wounded soldiers in selection</dd>
               <dt><kbd>S</kbd></dt><dd>Quick-save settlement on this device</dd>
@@ -2144,7 +2195,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2.5">
             <div class="flex gap-2 items-center justify-between text-xs">
               <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
-              <span>{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}</span>
+              <span>{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
             </div>
             <div class="story-arc-strip" role="group" aria-label="Story campaigns">
               <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
@@ -2925,6 +2976,19 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <span><strong>Builders</strong> {{ labor()?.crews.builder.free }} free</span>
               <span><strong>Carriers</strong> {{ labor()?.idle }} idle</span>
             </div>
+            <details class="blueprint-drawer">
+              <summary>Settlement blueprints ({{ blueprints().filter(b => b.completed === b.total).length }}/{{ blueprints().length }})</summary>
+              <div class="blueprint-list">
+                <div :for="bp in blueprints()" class="blueprint-item" :data-complete="bp.completed === bp.total ? 'yes' : 'no'">
+                  <div class="flex items-center justify-between gap-1">
+                    <strong>{{ bp.name }}</strong>
+                    <span class="tabular-nums">{{ bp.completed }}/{{ bp.total }}</span>
+                  </div>
+                  <small>{{ bp.description }}</small>
+                  <button :if="bp.nextBuilding" type="button" class="text-button blueprint-next" @click="choose(bp.nextBuilding ?? '')">Place next: {{ bp.nextName }}</button>
+                </div>
+              </div>
+            </details>
             <div class="building-catalog">
               <button :for="item in options()" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
                 <span :if="buildingCountLabel(item.id)" class="building-badge">{{ buildingCountLabel(item.id) }}</span>
@@ -3080,6 +3144,34 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
               <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
             </div>
+            <div :if="view().timeline.length" class="economy-graph-card">
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <strong class="text-xs">Live trend</strong>
+                <span class="tabular-nums text-xs">{{ graphLatest().toLocaleString() }}</span>
+              </div>
+              <div class="flex flex-wrap gap-1 mb-1.5" role="group" aria-label="Economy graph metric">
+                <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'score'" @click="graphMetric.set('score')">Score</button>
+                <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'population'" @click="graphMetric.set('population')">Pop</button>
+                <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'buildings'" @click="graphMetric.set('buildings')">Bld</button>
+                <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'soldiers'" @click="graphMetric.set('soldiers')">Army</button>
+                <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'territory'" @click="graphMetric.set('territory')">Land</button>
+              </div>
+              <svg viewBox="0 0 176 48" class="economy-svg" role="img" :aria-label="'Settlement ' + graphMetric() + ' over time'">
+                <polyline fill="none" stroke="#f0c464" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :points="graphPoints()"></polyline>
+              </svg>
+            </div>
+            <details :if="view().supplyChains.length" class="chain-advisor" open>
+              <summary>Supply-chain advisor</summary>
+              <ul class="chain-list">
+                <li :for="chain in view().supplyChains" :data-status="chain.status">
+                  <div class="flex items-center justify-between gap-1">
+                    <strong><span class="chain-dot" aria-hidden="true"></span>{{ chain.title }}</strong>
+                    <button :if="chain.action" type="button" class="text-button" @click="applyChainAction(chain.action)">{{ chain.action?.label }}</button>
+                  </div>
+                  <small>{{ chain.summary }}</small>
+                </li>
+              </ul>
+            </details>
             <p class="menu-note">{{ label('stock.working') }}</p>
             <ul class="profession-list"><li :for="item in view().professions" :data-profession="item.name"><span>{{ item.name }}</span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
           </div>
@@ -3200,6 +3292,18 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <div :if="menu().main === 'settlers' && menu().sub === 'military'" class="army-panel" ref="armyPanel" tabindex="-1" :aria-label="label('hud.army')">
             <button :if="view().diplomacy.length" type="button" class="diplomacy-button quiet-button" aria-haspopup="dialog" @click="openDiplomacy()">{{ label('hud.diplomacy') }}</button>
           <div class="flex items-center justify-between"><h2>{{ label('hud.army') }}</h2><span class="ratio">Manna {{ view().army.manna }}{{ view().army.next !== null ? ', next promotion ' + view().army.next : '' }}</span></div>
+          <div :if="view().fightingPower" class="kampfkraft-card" aria-label="Fighting strength from gold treasury">
+            <div class="flex items-center justify-between">
+              <span>Fighting power</span>
+              <strong class="tabular-nums">{{ view().fightingPower?.homePercent }}% home · {{ view().fightingPower?.foreignPercent }}% attack</strong>
+            </div>
+            <small class="block">Treasury gold: {{ view().fightingPower?.goldAvailable }} bars</small>
+          </div>
+          <div class="flex flex-wrap gap-1.5 my-2" role="group" aria-label="Tactical formations">
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Attack-move (A)" @click="choose('orders:attack-move')">Attack-Move</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('line')">Battle Line</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('defend')">Defend Fort</button>
+          </div>
           <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
           <div class="flex gap-2 mt-3 specialists">
             <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().army.automatic" @click="game?.recruitAutomatic()" title="Recruit whenever a barracks has weapons">{{ label('play.automatic') }}</button>
@@ -4070,4 +4174,22 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .paused-pill { padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#1a1008; background:linear-gradient(180deg,#f9d571 0%,#df921e 100%); }
 .story-arc-bar { display:block; width:100%; height:3px; margin-top:3px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; }
 .story-arc-fill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#d98a1c,#fde088); }
+.kampfkraft-card { margin:6px 0; padding:6px 8px; border-radius:6px; background:rgba(240,196,100,.08); border:1px solid rgba(226,170,68,.3); font-size:10.5px; color:#e6d6b8; }
+.kampfkraft-card strong { color:var(--gold); }
+.kampfkraft-card small { color:var(--muted); font-size:9.5px; margin-top:2px; }
+.formation-btn { flex:1 1 auto; min-height:30px; padding:4px 7px; font-size:10px; }
+.blueprint-drawer,.chain-advisor { margin:6px 0; padding:6px 8px; border-radius:6px; background:rgba(16,11,7,.72); border:1px solid rgba(226,170,68,.26); font-size:10.5px; }
+.blueprint-drawer summary,.chain-advisor summary { cursor:pointer; font-weight:600; color:var(--gold); }
+.blueprint-list,.chain-list { display:flex; flex-direction:column; gap:6px; margin:6px 0 0; padding:0; list-style:none; }
+.blueprint-item,.chain-list li { padding-top:5px; border-top:1px solid rgba(255,255,255,.08); }
+.blueprint-item strong,.chain-list strong { color:#f5e7c8; display:inline-flex; align-items:center; gap:5px; }
+.blueprint-item small,.chain-list small { display:block; color:var(--muted); font-size:9.5px; line-height:1.35; margin-top:2px; }
+.blueprint-item[data-complete="yes"] strong { color:#8ee6a8; }
+.chain-dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#8ee6a8; }
+.chain-list li[data-status="attention"] .chain-dot { background:#f5b942; }
+.chain-list li[data-status="missing"] .chain-dot { background:#f07e68; }
+.economy-graph-card { margin:8px 0; padding:7px 8px; border-radius:6px; background:rgba(16,11,7,.75); border:1px solid rgba(226,170,68,.28); color:#f3e5c6; }
+.economy-svg { display:block; width:100%; height:48px; background:rgba(255,255,255,.03); border-radius:4px; }
+.graph-tab { padding:2px 5px; font-size:9.5px; border-radius:4px; }
+.graph-tab[aria-pressed="true"] { background:rgba(240,196,100,.18); color:var(--gold); font-weight:700; }
 </style>

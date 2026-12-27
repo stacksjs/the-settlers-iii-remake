@@ -70,6 +70,7 @@ import { RIVAL_MISSION } from './skirmish'
 import { validateMapSeed } from './setup'
 import { prepareDemolition } from './demolition'
 import { computeSettlementScore, type HighscoreSubmission, type ScoreBreakdown, type ScoreMode } from './highscore'
+import { computeFightingPower, diagnoseSupplyChains, EconomyTimeline, type FightingPower, type SupplyChainDiagnosis, type TimelineSample } from './analytics'
 import type { SitrepSnapshot } from './chat-commands'
 
 const rules = ROMAN_ENGINEERING
@@ -334,7 +335,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const forts = session ? garrisons(session, me) : []
   const aim = null as ReturnType<typeof targetPanel> | null
   const placementHint = null as PlacementHint | null
-  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, score: null as ScoreBreakdown | null, buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
     soundPending: false, audioFailed: false }
   const view = session.view(me), player = session.state.players[me - 1]!
   const { needs, sites, detail, forge, distribution } = workplaces(session, me, selected, locale)
@@ -405,8 +406,10 @@ export function snapshot(session: Session | null, selected: number | null, messa
     else rec.sites++
   }
   const score = computeSettlementScore(session, me, view.mission?.outcome === 'won')
+  const fightingPower = computeFightingPower(session, me)
+  const supplyChains = diagnoseSupplyChains(session, me)
   return {
-    aim, placementHint, score, buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
+    aim, placementHint, score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
@@ -773,6 +776,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let lastEnemyFort: number | null = null
   let lastInvader: number | null = null
   let lastStock: StockCursor | null = null
+  const timeline = new EconomyTimeline(15, 60)
   const renderer: Renderer = createRenderer(canvas), lifetime = new AbortController()
   // Marked soldiers and numbered groups are interface state; only the orders they produce enter the simulation.
   let troops = createTroops(() => session, me)
@@ -856,6 +860,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     const dispatch = audioFailed ? t('audio.failed', accessibility.locale) : message || t(ready && assetsReady ? 'play.begin' : 'play.preparing', accessibility.locale)
     const value = snapshot(session, selected, dispatch, speed, tool, sound, ready && assetsReady, troops.selected(), me, accessibility.locale)
+    if (session && ready) {
+      timeline.record(session, me)
+      value.timeline = timeline.list()
+    }
     value.canRestart = !options.guest && !link && !value.campaignSlot && !!localGame?.canRestart()
     if (healerRefusal === message) value.clinic.refusal = message
     else healerRefusal = ''
@@ -1113,6 +1121,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     lastEnemyFort = null
     lastInvader = null
     lastStock = null
+    timeline.reset()
     const next = 'session' in game ? game.session : game
     const nextLocal = link ? null : 'session' in game ? game : createLocalGame(next)
     if (assetsReady) { try { syncPlayerColors(next) } catch (error) { next.dispose(); throw error } }
@@ -1632,6 +1641,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(error ?? ordersText('thiefSent'))
       return
     }
+    if (action === 'attack-move') {
+      command(tile, { ctrl: false, alt: false, shift: false }, true)
+      return
+    }
     command(tile, { ctrl: action === 'forced', alt: action === 'patrol', shift: action === 'waypoint' }, true)
   }
 
@@ -1820,6 +1833,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const nextIdx = key === ']' ? Math.min(ladder.length - 1, Math.max(0, idx) + 1) : Math.max(0, (idx < 0 ? 1 : idx) - 1)
       speed = ladder[nextIdx]!
       emit()
+      return
+    }
+    if (!hasMod && (key === 'a' || key === 'A') && ready) {
+      event.preventDefault()
+      if (!troops.selected().length) troops.field('')
+      if (!troops.selected().length) {
+        report('No soldiers standing in the field to attack-move.')
+        return
+      }
+      thief = null
+      tool = 'orders:attack-move'
+      suggestion = null
+      report('Attack-move: click a destination or enemy fort. Soldiers will engage enemies along the way.')
       return
     }
     if (!hasMod && (key === 'z' || key === 'Z')) {
@@ -2793,6 +2819,43 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       renderer.ping(point, 'gold')
       return true
     },
+    formation(stance: 'line' | 'defend') {
+      if (!session || !ready) return
+      let ids = ashore(session, troops.selected())
+      if (!ids.length) {
+        troops.field('')
+        ids = ashore(session, troops.selected())
+      }
+      ids = marchingParty(session, me, ids)
+      if (!ids.length) { report('No field soldiers available for formation orders.'); return }
+      const { map } = session.state
+      if (stance === 'defend') {
+        const forts = garrisons(session, me)
+        const anchor = forts[0] ? { x: forts[0].x, y: forts[0].y } : castle()
+        if (!anchor) return
+        const error = send('move-soldiers', { soldiers: ids, ...marchDestination(session, me, anchor) })
+        if (!error) renderer.ping(anchor, 'move')
+        report(error ?? `${ids.length} soldiers rallying to defend (${anchor.x}, ${anchor.y}).`)
+        return
+      }
+      let sx = 0, sy = 0, n = 0
+      for (const id of ids) {
+        const u = session.state.settlers.get(id)
+        if (!u) continue
+        sx += u.x; sy += u.y; n++
+      }
+      if (!n) return
+      const cx = Math.round(sx / n), cy = Math.round(sy / n)
+      const half = Math.floor(ids.length / 2)
+      let issued = 0
+      for (let i = 0; i < ids.length; i++) {
+        const tx = Math.max(1, Math.min(map.width - 2, cx + (i - half)))
+        const ty = Math.max(1, Math.min(map.height - 2, cy))
+        if (!send('move-soldiers', { soldiers: [ids[i]!], x: tx, y: ty })) issued++
+      }
+      renderer.ping({ x: cx, y: cy }, 'move')
+      report(issued ? `${issued} soldiers forming a defensive battle line.` : 'Could not form a battle line here.')
+    },
     scoreSubmission(forcedOutcome?: 'won' | 'milestone'): HighscoreSubmission | null {
       if (!session || !ready) return null
       const player = session.state.players[me - 1]
@@ -2812,6 +2875,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
               ? 'skirmish'
               : 'sandbox'
       const title = slot ? (CAMPAIGN_BY_SLOT.get(slot)?.title ?? mapName(session)) : mapName(session)
+      let replayJson: string | undefined
+      try {
+        const rec = localGame?.recording() ?? lastRecording
+        if (rec) {
+          const serialized = JSON.stringify(rec)
+          if (serialized.length <= 500_000) replayJson = serialized
+        }
+      }
+      catch { /* optional replay attachment */ }
       return {
         civilization: (player.civilization as HighscoreSubmission['civilization']) ?? 'roman',
         mode,
@@ -2824,6 +2896,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         goldBars: breakdown.goldBars,
         durationSeconds: breakdown.durationSeconds,
         checksum: session.checksum(),
+        ...(slot ? { campaignSlot: slot } : {}),
+        ...(replayJson ? { replayJson } : {}),
       }
     },
     dispose() {
