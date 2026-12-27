@@ -63,7 +63,9 @@ const meter = `(() => {
   };
   AudioBufferSourceNode.prototype.start = function(...args) {
     const result = start.apply(this, args);
-    m.samples.push(Math.round(this.buffer.duration * 1000));
+    const ms = Math.round(this.buffer.duration * 1000);
+    m.samples.push(ms);
+    if (Math.abs(ms - 531) <= 1) m.clashes++;
     return result;
   };
   OscillatorNode.prototype.start = function(...args) {
@@ -109,7 +111,7 @@ try {
   await button('.sound-mixer', 'Sound off')
   await check('One active context, audible output and live music', "meter.contexts.length === 1 && meter.contexts[0].state === 'running' && meter.peak() > 0.001 && meter.notes > 0")
   await check('Successful retry clears the error', "!document.querySelector('[role=status]').textContent.includes('Sound is unavailable') && !document.querySelector('.sound-mixer [role=alert]') && !document.querySelector('.sound-mixer button').disabled")
-  await check('All six supplied sound files loaded once', "performance.getEntriesByType('resource').filter(r=>r.name.includes('/settlers-original/') && r.name.endsWith('.wav')).length === 6")
+  await check('All ten supplied sound files loaded once', "performance.getEntriesByType('resource').filter(r=>r.name.includes('/settlers-original/') && r.name.endsWith('.wav')).length === 10")
   await slider('music', 51)
   await press('ArrowLeft')
   await check('Keyboard lowers volume one step', "document.querySelector('[data-channel=music]').getAttribute('aria-valuetext') === '50%'")
