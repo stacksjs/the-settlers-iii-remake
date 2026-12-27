@@ -1,5 +1,5 @@
 <script client>
-const DEFAULT_SERVER = 'https://settlers.stacksjs.com'
+const DEFAULT_SERVER = 'https://the-settlers-remake.stacksjs.com'
 const LOCAL_SERVER = 'http://127.0.0.1:3451'
 const serverUrl = useLocalStorage('settlers-online-server', DEFAULT_SERVER)
 const recentRaw = useLocalStorage('settlers-recent-servers', '[]')
@@ -106,7 +106,7 @@ async function connectOnline(): Promise<void> {
     const ms = result.latencyMs ?? 1
     latencyMs.set(ms)
     rememberServer(base)
-    notice.set(`Connected (${ms} ms) — opening online lobby…`)
+    notice.set(`Connected (${ms} ms). Opening online lobby...`)
     navigate(`${base}/multiplayer`, { reload: true })
   }
   catch {
@@ -137,7 +137,7 @@ function clearFeedback(): void {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b1433">
+  <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <title>Online Multiplayer | The Settlers III Remake</title>
 </head>
@@ -146,7 +146,7 @@ function clearFeedback(): void {
     <section class="online-card">
       <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
         <div class="flex gap-3 items-center">
-          <img src="/images/logo-512.png" alt="The Settlers III" width="52" height="52" class="brand-emblem">
+          <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="52" height="52" class="brand-emblem">
           <div>
             <h1 class="m-0 text-2xl">Online Multiplayer</h1>
             <span :if="latencyMs() !== null" class="latency-pill">Online · {{ latencyMs() }} ms</span>
@@ -155,14 +155,14 @@ function clearFeedback(): void {
         <a href="/play" class="action-link">Back to settlement</a>
       </div>
       <p class="m-0 mb-4 leading-relaxed text-sm intro">
-        This installed desktop build runs single-player campaigns, skirmishes, original maps, replays, and the map editor completely offline. To host or join a live online match, connect to a running Settlers III Remake server.
+        This installed desktop build runs single-player campaigns, skirmishes, original maps, replays, and the map editor completely offline. To host or join a live online match or browse the global Hall of Fame, connect to a running Settlers III Remake server.
       </p>
       <label for="online-server-url" class="block mb-2 text-sm">Multiplayer server address</label>
       <input
         id="online-server-url"
         type="url"
         x-model="serverUrl"
-        placeholder="https://settlers.stacksjs.com"
+        placeholder="https://the-settlers-remake.stacksjs.com"
         class="block mb-3 px-3 py-2 w-full rounded server-input"
         @keydown.enter="connectOnline()"
         @keydown.escape="clearFeedback()"
@@ -170,12 +170,13 @@ function clearFeedback(): void {
       <p :if="notice()" role="status" class="m-0 mb-3 text-sm status-note">{{ notice() }}</p>
       <p :if="error()" role="alert" class="m-0 mb-3 text-sm error-note">{{ error() }}</p>
       <div class="flex flex-wrap gap-2 mb-3">
-        <button type="button" class="primary-action" :disabled="probing()" @click="connectOnline()">{{ probing() ? 'Checking server…' : 'Open online lobby' }}</button>
+        <button type="button" class="primary-action" :disabled="probing()" @click="connectOnline()">{{ probing() ? 'Checking server...' : 'Open online lobby' }}</button>
         <button type="button" class="secondary-action" :disabled="probing()" @click="testConnection()">Test connection</button>
       </div>
       <div class="flex flex-wrap gap-2">
-        <button type="button" class="secondary-action" :disabled="probing()" @click="useServer(DEFAULT_SERVER)">Hosted server</button>
+        <button type="button" class="secondary-action" :disabled="probing()" @click="useServer(DEFAULT_SERVER)">Official server</button>
         <button type="button" class="secondary-action" :disabled="probing()" @click="useServer(LOCAL_SERVER)">Local server (127.0.0.1:3451)</button>
+        <a href="/highscores" class="action-link">Hall of Fame</a>
         <a href="/editor" class="action-link">Map editor</a>
         <a href="/credits" class="action-link">Credits</a>
       </div>
@@ -190,22 +191,22 @@ function clearFeedback(): void {
 </body>
 </html>
 <style>
-.desktop-online { --gold:#f6ce82; --line:#c98b2c55; min-height:100dvh; display:grid; place-items:center; padding:24px; background:radial-gradient(circle at 20% 15%, rgba(245, 158, 11, 0.2), transparent 50%), linear-gradient(180deg, #0b1433 0%, #091024 100%); color:#fff8e7; font:16px/1.5 system-ui,sans-serif; box-sizing:border-box; }
-.online-card { width:min(100%, 580px); padding:26px; border:2px solid #d4973a88; border-radius:14px; background:linear-gradient(180deg, #121e47 0%, #0d1636 100%); box-shadow:0 24px 54px rgba(0, 0, 0, 0.55); }
+.desktop-online { --gold:#f0c464; --line:rgba(218,162,64,.42); min-height:100dvh; display:grid; place-items:center; padding:24px; background:radial-gradient(circle at 20% 15%, rgba(232, 156, 40, 0.22), transparent 52%), linear-gradient(180deg, #1b130c 0%, #0e0a07 100%); color:#f7ebd2; font:16px/1.5 system-ui,sans-serif; box-sizing:border-box; }
+.online-card { width:min(100%, 580px); padding:26px; border:2px solid rgba(218,162,64,.52); border-radius:16px; background:linear-gradient(180deg, #221912 0%, #140f0b 100%); box-shadow:inset 0 1px 0 rgba(255,228,160,.15), 0 24px 54px rgba(0, 0, 0, 0.72); }
 .online-card h1 { font-family:Georgia,serif; color:var(--gold); }
-.brand-emblem { width:56px; height:56px; border-radius:12px; object-fit:cover; border:2px solid #f6ce82aa; box-shadow:0 6px 18px #0009; }
+.brand-emblem { width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid rgba(246,206,130,.72); box-shadow:0 6px 18px #0009; }
 .latency-pill { display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:#b6e2ac; background:#143524; border:1px solid #4ade8066; }
-.online-card .intro { color:#d6dfef; }
-.online-card .status-note { color:#b6e2ac; }
+.online-card .intro { color:#d8c8ad; }
+.online-card .status-note { color:#9ae6b4; }
 .online-card .error-note { color:#fca5a5; }
-.server-input { min-height:44px; background:#081028; color:#fff8e7; border:1px solid var(--line); font:inherit; box-sizing:border-box; }
-.primary-action,.secondary-action,.action-link,.recent-chip { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border-radius:8px; border:1px solid var(--line); text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
-.primary-action { background:linear-gradient(180deg, #f5b93d 0%, #de7c16 100%); border-color:#f6ce82; color:#0d142b; font-weight:700; }
+.server-input { min-height:44px; background:#100b08; color:#f7ebd2; border:1px solid var(--line); font:inherit; box-sizing:border-box; }
+.primary-action,.secondary-action,.action-link,.recent-chip { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border-radius:9px; border:1px solid var(--line); text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
+.primary-action { background:linear-gradient(180deg, #f9d571 0%, #e19621 56%, #b96a0d 100%); border-color:rgba(118,54,8,.78); color:#1a1008; font-weight:700; box-shadow:inset 0 1px 0 rgba(255,249,218,.78); }
 .primary-action:disabled,.secondary-action:disabled,.recent-chip:disabled { opacity:.6; cursor:wait; }
-.secondary-action,.action-link { background:#182652; color:#fff8e7; }
+.secondary-action,.action-link { background:linear-gradient(180deg, #322115 0%, #1c120b 100%); color:#f7ebd2; }
 .secondary-action:hover,.action-link:hover,.recent-chip:hover { border-color:var(--gold); color:var(--gold); }
 .recent-box { border-top:1px solid var(--line); }
-.recent-label { color:#f6ce82b8; }
-.recent-chip { min-height:36px; padding:4px 10px; font-size:13px; background:#0b1433; color:#d6dfef; }
+.recent-label { color:rgba(240,196,100,.75); }
+.recent-chip { min-height:36px; padding:4px 10px; font-size:13px; background:#140f0b; color:#e6d5b8; }
 .online-card :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
 </style>
