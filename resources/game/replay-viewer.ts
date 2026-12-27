@@ -103,7 +103,7 @@ export function createTimeline(input: Replay) {
     follow(value: boolean) { following = value },
     world: () => player.world(),
     speed(value: number) {
-      if (![0, 1, 2, 4].includes(value)) throw new RangeError('Unknown playback speed.')
+      if (![0, 0.5, 1, 2, 4, 8].includes(value)) throw new RangeError('Unknown playback speed.')
       pause()
       if (!progress.result) speed = value
     },

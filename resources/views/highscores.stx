@@ -313,7 +313,10 @@ onMount(() => {
                 <td class="px-4 py-3 tabular-nums text-right text-stone-600 dark:text-stone-400">{{ formatScoreDuration(entry.durationSeconds) }}</td>
                 <td class="px-4 py-3 font-bold font-serif tabular-nums text-base text-red-900 text-right dark:text-amber-300">{{ fmtNum(entry.score) }}</td>
                 <td class="px-4 py-3 text-right">
-                  <button :if="entry.hasReplay" type="button" class="px-2.5 py-1 min-h-8 font-semibold text-xs rounded-lg transition s3-hs-filter" :disabled="downloadingReplayId() === entry.id" @click="downloadRecordReplay(entry)">{{ downloadingReplayId() === entry.id ? '...' : 'Replay' }}</button>
+                  <div :if="entry.hasReplay" class="inline-flex gap-1.5 items-center justify-end">
+                    <a :href="'/play?watchReplay=' + entry.id" class="px-2.5 py-1 min-h-8 inline-flex items-center font-bold no-underline text-stone-950 text-xs rounded-lg transition s3-hs-gold">Watch</a>
+                    <button type="button" class="px-2 py-1 min-h-8 font-semibold text-xs rounded-lg transition s3-hs-filter" :disabled="downloadingReplayId() === entry.id" @click="downloadRecordReplay(entry)">{{ downloadingReplayId() === entry.id ? '...' : 'JSON' }}</button>
+                  </div>
                   <span :if="!entry.hasReplay" class="text-stone-500 text-xs dark:text-stone-600">-</span>
                 </td>
               </tr>

@@ -45,10 +45,11 @@ import {
   type DirectMessage,
   type FriendItem,
 } from '../game/social'
-import { saveLocalHighscore, submitHighscore } from '../game/highscore'
+import { fetchHighscoreReplay, saveLocalHighscore, submitHighscore } from '../game/highscore'
 import { fetchCloudCampaignProgress, mergeCampaignProgress, pushCloudCampaignProgress } from '../game/campaign-sync'
 import { sparklinePoints, type ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
+import { ECONOMY_DOCTRINES, evaluateMilestones, type DoctrineId, type SettlementMilestone } from '../game/doctrines'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -229,9 +230,9 @@ const skirmishSeed = state('')
 const skirmishTeams = state<SkirmishTeams>('1v1')
 const computerSeats = derived(() => skirmishSeats(skirmishTeams()))
 const computerChoices = state<ComputerChoice[]>([
-  { civilization: 'egyptian', difficulty: 'normal' },
-  { civilization: 'asian', difficulty: 'normal' },
-  { civilization: 'amazon', difficulty: 'normal' },
+  { civilization: 'egyptian', difficulty: 'normal', personality: 'balanced' },
+  { civilization: 'asian', difficulty: 'normal', personality: 'rusher' },
+  { civilization: 'amazon', difficulty: 'normal', personality: 'boomer' },
 ])
 function configureComputer(index: number, choice: Partial<ComputerChoice>): void {
   computerChoices.update(choices => choices.map((current, i) => i === index ? { ...current, ...choice } : current))
@@ -551,6 +552,8 @@ const REQUESTED_CIV_LANDSCAPE: Record<string, { race: Race, landscape: Landscape
 // An online match is addressed by its code in the URL; its absence is the ordinary single-player game.
 const room = String(useRoute().query.room ?? '').trim().toUpperCase()
 const online = room !== ''
+const requestedWatchReplay = Number(useRoute().query.watchReplay ?? 0)
+let watchedQueryReplay = false
 let requestedCiv = online ? '' : String(useRoute().query.civ ?? '').trim().toLowerCase()
 let requestedMode = online ? '' : String(useRoute().query.mode ?? '').trim().toLowerCase()
 if (REQUESTED_CIV_LANDSCAPE[requestedCiv]) skirmishCiv.set(REQUESTED_CIV_LANDSCAPE[requestedCiv]!.race)
@@ -1569,6 +1572,116 @@ const activeProductionOnly = state(false)
 const productionRows = derived(() => activeProductionOnly()
   ? view().production.filter(item => item.stock > 0 || item.produced > 0 || item.consumed > 0)
   : view().production)
+const autoPauseOnBlur = useLocalStorage<boolean>('settlers-auto-pause-blur', true)
+let autoPausedResumeSpeed: number | null = null
+const paletteOpen = state(false)
+const paletteQuery = state('')
+const paletteInput = useRef<HTMLInputElement>('paletteInput')
+const milestoneBanner = state<SettlementMilestone | null>(null)
+const seenMilestones = new Set<string>()
+let milestoneTimer: ReturnType<typeof setTimeout> | undefined
+interface PaletteItem {
+  key: string
+  category: string
+  title: string
+  subtitle: string
+  run: () => void
+}
+const paletteResults = derived<PaletteItem[]>(() => {
+  if (!paletteOpen()) return []
+  const q = paletteQuery().trim().toLowerCase()
+  const items: PaletteItem[] = []
+  for (const b of view().catalog) {
+    const name = label('building.' + b.id, b.name)
+    items.push({
+      key: 'b:' + b.id,
+      category: 'Build',
+      title: name,
+      subtitle: b.cost,
+      run: () => { switchMenu('buildings'); choose(b.id) },
+    })
+  }
+  items.push(
+    { key: 'sp:pioneer1', category: 'Specialist', title: 'Draft 1 Pioneer', subtitle: 'Expand territory borders', run: () => game?.draftSpecialists('pioneer', 1) },
+    { key: 'sp:pioneer5', category: 'Specialist', title: 'Draft 5 Pioneers', subtitle: 'Fast border push party', run: () => game?.draftSpecialists('pioneer', 5) },
+    { key: 'sp:geo1', category: 'Specialist', title: 'Draft 1 Geologist', subtitle: 'Survey mountain ore veins', run: () => game?.draftSpecialists('geologist', 1) },
+    { key: 'sp:thief1', category: 'Specialist', title: 'Draft 1 Thief', subtitle: 'Scout or steal enemy goods', run: () => game?.draftSpecialists('thief', 1) },
+    { key: 'act:overlay', category: 'View', title: 'Toggle Workshop Status Overlay (V)', subtitle: 'Highlight active, waiting, and stalled buildings', run: () => game?.toggleStatusOverlay() },
+    { key: 'act:alert', category: 'Jump', title: 'Jump to Latest Alert (E)', subtitle: 'Center camera on the most recent map event', run: () => game?.jumpAlert() },
+  )
+  for (const d of ECONOMY_DOCTRINES) {
+    items.push({
+      key: 'doc:' + d.id,
+      category: 'Doctrine',
+      title: d.name + ' Economy',
+      subtitle: d.tagline,
+      run: () => game?.applyDoctrine(d.id),
+    })
+  }
+  if (!q) return items.slice(0, 12)
+  return items.filter(it => it.title.toLowerCase().includes(q) || it.subtitle.toLowerCase().includes(q) || it.category.toLowerCase().includes(q)).slice(0, 12)
+})
+function openPalette(): void {
+  if (!view().ready) return
+  paletteQuery.set('')
+  paletteOpen.set(true)
+  void nextTick(() => paletteInput.current?.focus())
+}
+function closePalette(): void {
+  paletteOpen.set(false)
+  void nextTick(() => map.current?.focus())
+}
+function runPaletteItem(item: PaletteItem): void {
+  paletteOpen.set(false)
+  item.run()
+  void nextTick(() => map.current?.focus())
+}
+function triggerFirstPalette(): void {
+  const first = paletteResults()[0]
+  if (first) runPaletteItem(first)
+}
+const chronicleScoreLine = derived(() => sparklinePoints(view().timeline.map(p => p.score), 280, 74))
+const chroniclePopLine = derived(() => sparklinePoints(view().timeline.map(p => p.population), 280, 74))
+const chronicleArmyLine = derived(() => sparklinePoints(view().timeline.map(p => p.soldiers), 280, 74))
+async function watchHallOfFameReplay(id: number): Promise<void> {
+  if (!Number.isInteger(id) || id < 1 || !game) return
+  try {
+    const res = await fetchHighscoreReplay(id)
+    const parsed = JSON.parse(res.replayJson) as Replay
+    if (!online) game.speed(0)
+    showSaves.set(true)
+    replayTab.set(true)
+    await watchRecording(parsed)
+    saveNotice.set(`Watching Hall of Fame replay: ${res.playerName} on ${res.mapName}.`)
+  }
+  catch (err) {
+    showSaves.set(true)
+    replayTab.set(true)
+    saveProblem(err)
+  }
+}
+function watchEndMatchReplay(): void {
+  if (!game || !recordingAvailable()) return
+  outcomeDismissed.set(true)
+  showSaves.set(true)
+  replayTab.set(true)
+  void watchRecording()
+}
+function handleTabVisibility(): void {
+  if (online || !game || !view().ready || !autoPauseOnBlur()) return
+  if (document.hidden) {
+    if (view().speed > 0) {
+      autoPausedResumeSpeed = view().speed
+      game.speed(0)
+    }
+  }
+  else if (autoPausedResumeSpeed !== null) {
+    const restore = autoPausedResumeSpeed
+    autoPausedResumeSpeed = null
+    if (view().speed === 0 && view().outcome === 'playing') game.speed(restore)
+  }
+}
+useEventListener('visibilitychange', handleTabVisibility)
 const graphMetric = state<'score' | 'population' | 'soldiers' | 'buildings' | 'territory'>('score')
 const graphPoints = derived(() => {
   const metric = graphMetric()
@@ -1684,6 +1797,28 @@ function update(value: Parameters<typeof view.set>[0]): void {
   }
   const selected = value.selected?.id
   if (selected !== undefined && selected !== previous) revealBuilding(selected)
+  if (value.ready && !watchedQueryReplay && Number.isInteger(requestedWatchReplay) && requestedWatchReplay > 0) {
+    watchedQueryReplay = true
+    void watchHallOfFameReplay(requestedWatchReplay)
+  }
+  if (value.ready && value.outcome === 'playing') {
+    const temples = (value.buildingCounts['small-temple']?.active ?? 0) + (value.buildingCounts['large-temple']?.active ?? 0)
+    const ironBars = (value.goods.find(g => g.key === 'iron')?.amount ?? 0)
+    const newlyUnlocked = evaluateMilestones({
+      population: value.population,
+      goldBars: value.score?.goldBars ?? 0,
+      ironBars,
+      fightingPowerPercent: value.fightingPower?.homePercent ?? 100,
+      temples,
+      buildings: value.buildings,
+      soldiers: value.score?.soldiers ?? 0,
+    }, seenMilestones)
+    if (newlyUnlocked.length) {
+      milestoneBanner.set(newlyUnlocked[0]!)
+      clearTimeout(milestoneTimer)
+      milestoneTimer = setTimeout(() => milestoneBanner.set(null), 5500)
+    }
+  }
 }
 function revealBuilding(selected: number): void {
   void nextTick(() => {
@@ -1691,7 +1826,13 @@ function revealBuilding(selected: number): void {
   })
 }
 useEventListener('keydown', (event: KeyboardEvent) => {
-  if (placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'k' && !event.repeat && view().ready) {
+    event.preventDefault()
+    if (paletteOpen()) closePalette()
+    else openPalette()
+    return
+  }
+  if (paletteOpen() || placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
   if (event.key === 'Escape' && aiming()) {
@@ -1700,6 +1841,21 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     return
   }
   if (event.ctrlKey || event.altKey || event.metaKey) return
+  if (event.key.toLowerCase() === 'v' && !event.repeat && view().ready) {
+    event.preventDefault()
+    game?.toggleStatusOverlay()
+    return
+  }
+  if (event.key.toLowerCase() === 'e' && !event.repeat && view().ready) {
+    event.preventDefault()
+    game?.jumpAlert()
+    return
+  }
+  if (event.key.toLowerCase() === 't' && !event.repeat && view().selected?.type) {
+    event.preventDefault()
+    game?.cycleOfType(view().selected?.type)
+    return
+  }
   if (event.key.toLowerCase() === 'g' && !event.repeat) {
     event.preventDefault()
     openPlaces()
@@ -1935,18 +2091,38 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
               <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
             </dl>
+            <div :if="view().timeline.length >= 2" class="chronicle-chart">
+              <div class="flex items-center justify-between text-[11px] mb-1">
+                <span>Settlement Chronicle</span>
+                <span class="chronicle-legend"><i class="leg-score"></i>Score <i class="leg-pop"></i>Pop <i class="leg-army"></i>Army</span>
+              </div>
+              <svg viewBox="0 0 280 78" class="w-full h-18" aria-label="Post-match settlement timeline graph">
+                <polyline fill="none" stroke="#f5c451" stroke-width="2" :points="chronicleScoreLine()" />
+                <polyline fill="none" stroke="#7dd3fc" stroke-width="1.6" :points="chroniclePopLine()" />
+                <polyline fill="none" stroke="#f87171" stroke-width="1.6" :points="chronicleArmyLine()" />
+              </svg>
+            </div>
           </div>
           <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
           <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
           <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
           <div class="flex flex-wrap gap-2 justify-center mt-2">
             <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+            <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">Watch Replay</button>
             <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
             <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>
             <a href="/highscores" class="quiet-button">Hall of Fame</a>
             <button type="button" class="quiet-button" @click="replayCurrentMission()">{{ label(view().campaignSlot ? 'hud.again' : 'hud.new') }}</button>
             <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">{{ label('hud.continue') }}</button>
           </div>
+        </div>
+        <div :if="milestoneBanner()" class="milestone-toast" role="status" aria-live="polite">
+          <span class="milestone-star" aria-hidden="true">★</span>
+          <div>
+            <strong>{{ milestoneBanner()?.title }}</strong>
+            <small class="block">{{ milestoneBanner()?.detail }}</small>
+          </div>
+          <button type="button" class="text-button" aria-label="Dismiss milestone" @click="milestoneBanner.set(null)">×</button>
         </div>
         <div :if="!chatOpen() && chatToasts().length" class="chat-toast-stack" role="status" aria-live="polite">
           <div :for="toast in chatToasts()" class="chat-toast">
@@ -1994,6 +2170,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
         <div :if="view().ready" class="flex gap-1 map-controls" :aria-label="label('a11y.speed')">
           <button :if="!aiming()" type="button" class="map-button open-orders" :disabled="!view().ready" aria-keyshortcuts="O" aria-haspopup="dialog" @click="openOrders()">{{ label('orders.title') }}</button>
           <button :if="aiming()" type="button" class="cancel-orders map-button" @click="game?.cancelOrder()">{{ label('orders.cancel') }}</button>
+          <button type="button" class="map-button" @click="openPalette()" title="Quick-build command palette (Ctrl+K)" aria-label="Quick-build command palette">⌘K</button>
+          <button type="button" class="map-button" :aria-pressed="view().statusOverlay" @click="game?.toggleStatusOverlay()" title="Workshop status overlay (V)" aria-label="Toggle workshop status overlay">Status</button>
+          <button type="button" class="map-button" @click="game?.jumpAlert()" title="Jump to latest alert (E)" aria-label="Jump to latest alert">Alert</button>
+          <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" title="Jump to idle specialist" aria-label="Jump to idle specialist">Idle {{ view().idleSpecialists }}</button>
           <button type="button" class="map-button" @click="game?.home()" :title="label('a11y.center') + ' (H)'" :aria-label="label('a11y.center')"><span class="i-hugeicons-location-01" aria-hidden="true"></span></button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 0" @click="game?.speed(view().speed === 0 ? 1 : 0)" :aria-label="label('a11y.pause')">{{ view().speed === 0 ? label('hud.resume', 'Play') : label('hud.pause') }}</button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 1" @click="game?.speed(1)">1x</button>
@@ -2009,6 +2189,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.reduceMotion" @click="game?.setAccessibility({ reduceMotion: !view().accessibility.reduceMotion })">{{ label('a11y.reduceMotion', 'Reduce motion') }}</button>
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.textScale > 1" @click="game?.setAccessibility({ textScale: view().accessibility.textScale > 1 ? 1 : 1.25 })">{{ label('a11y.large') }}</button>
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.highContrast" @click="game?.setAccessibility({ highContrast: !view().accessibility.highContrast })">{{ label('a11y.highContrast') }}</button>
+            <button :if="!online" type="button" class="quiet-button" :aria-pressed="autoPauseOnBlur()" @click="autoPauseOnBlur.set(!autoPauseOnBlur())">Auto-pause on tab switch</button>
           </div>
           <details class="my-3 sound-mixer">
             <summary>{{ label('audio.mixer') }}</summary>
@@ -2042,6 +2223,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <dt><kbd>Right-click</kbd></dt><dd>Cancel building placement or command marked troops</dd>
               <dt><kbd>0</kbd></dt><dd>Select all soldiers standing in the field</dd>
               <dt><kbd>A</kbd></dt><dd>Attack-move marked (or field) soldiers to target</dd>
+              <dt><kbd>V</kbd></dt><dd>Toggle workshop productivity &amp; shortage overlay</dd>
+              <dt><kbd>E</kbd></dt><dd>Jump camera to latest map alert</dd>
+              <dt><kbd>T</kbd></dt><dd>Cycle through buildings of the inspected type</dd>
+              <dt><kbd>Ctrl+K</kbd></dt><dd>Open Quick-Build command palette</dd>
               <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Recall squad (hold <kbd>Alt</kbd> to assign)</dd>
               <dt><kbd>Tab</kbd></dt><dd>Filter wounded soldiers in selection</dd>
               <dt><kbd>S</kbd></dt><dd>Quick-save settlement on this device</dd>
@@ -2149,7 +2334,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               </label>
               <label class="text-xs">Map template
                 <select id="skirmish-template" x-model="skirmishTemplate" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-                  <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option>
+                  <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option><option value="mirror">Tournament Mirror (fair 180°)</option><option value="oasis">Desert Oasis</option><option value="twin-fjords">Twin Fjords</option><option value="volcanic-ring">Volcanic Ring</option>
                 </select>
               </label>
               <label class="text-xs">Map size
@@ -2166,15 +2351,20 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                 <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
               </label>
             </div>
-            <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-2">
-              <label class="text-xs">{{ seat.name }} civilization
+            <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-3">
+              <label class="text-xs">{{ seat.name }} civ
                 <select :id="'computer-civ-' + seat.index" :value="computerChoices()[seat.index]?.civilization" @change="configureComputer(seat.index, { civilization: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
                   <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
                 </select>
               </label>
-              <label class="text-xs">{{ seat.name }} difficulty
+              <label class="text-xs">Difficulty
                 <select :id="'computer-difficulty-' + seat.index" :value="computerChoices()[seat.index]?.difficulty" @change="configureComputer(seat.index, { difficulty: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
                   <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
+                </select>
+              </label>
+              <label class="text-xs">Style
+                <select :id="'computer-personality-' + seat.index" :value="computerChoices()[seat.index]?.personality || 'balanced'" @change="configureComputer(seat.index, { personality: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+                  <option value="balanced">Balanced</option><option value="rusher">Rusher</option><option value="boomer">Boomer</option><option value="mystic">Mystic</option>
                 </select>
               </label>
             </div>
@@ -2796,8 +2986,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                   <button type="button" class="quiet-button" @click="viewer?.seek(playback()?.start ?? 0)">Restart</button>
                   <button type="button" class="primary-button" :disabled="playback()?.finished" @click="viewer?.speed(playback()?.speed || playback()?.destination !== null ? 0 : 1)">{{ playback()?.speed || playback()?.destination !== null ? 'Pause' : 'Play' }}</button>
                   <button type="button" class="quiet-button" :disabled="playback()?.finished" @click="viewer?.seek((playback()?.tick ?? 0) + 1)">Step</button>
+                  <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 0.5" @click="viewer?.speed(0.5)">0.5x</button>
                   <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 2" @click="viewer?.speed(2)">2x</button>
                   <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 4" @click="viewer?.speed(4)">4x</button>
+                  <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 8" @click="viewer?.speed(8)">8x</button>
                   <button type="button" class="quiet-button" @click="viewer?.home()">Center</button>
                   <button type="button" class="quiet-button" aria-label="Zoom out" @click="viewer?.zoom(0.8)">-</button>
                   <button type="button" class="quiet-button" aria-label="Zoom in" @click="viewer?.zoom(1.25)">+</button>
@@ -2849,6 +3041,28 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             </div>
             <p :if="saveError()" role="alert">{{ saveError() }}</p>
             <button :if="!preview() && !watching()" type="button" class="mt-4 quiet-button" @click="closeSaves()">Back to game</button>
+          </DialogPanel>
+        </Dialog>
+        <Dialog :open="paletteOpen()" @close="closePalette()" className="restart-dialog">
+          <DialogBackdrop />
+          <DialogPanel :flush="true" variant="center" className="restart-panel palette-panel">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <DialogTitle as="h2">Quick-Build &amp; Command Palette</DialogTitle>
+              <button type="button" class="quiet-button" @click="closePalette()">Esc</button>
+            </div>
+            <input ref="paletteInput" id="command-palette-input" type="search" placeholder="Type building, specialist, or doctrine (e.g. bakery, pioneer, war)..." aria-label="Search commands and buildings" class="w-full px-3 py-2 text-sm bg-stone-900 border border-amber-500/40 rounded-lg text-amber-50" :value="paletteQuery()" @input="paletteQuery.set($event.target.value)" @keydown.enter="triggerFirstPalette()">
+            <ul class="palette-list">
+              <li :for="item in paletteResults()">
+                <button type="button" class="palette-row" @click="runPaletteItem(item)">
+                  <span class="palette-tag">{{ item.category }}</span>
+                  <span class="min-w-0 flex-1">
+                    <strong class="block">{{ item.title }}</strong>
+                    <small class="block opacity-75">{{ item.subtitle }}</small>
+                  </span>
+                </button>
+              </li>
+            </ul>
+            <p :if="!paletteResults().length" class="guide-note mt-2">No matching buildings or commands.</p>
           </DialogPanel>
         </Dialog>
         <Dialog :open="!!placeMap()" @close="closePlaces()" className="restart-dialog">
@@ -3091,6 +3305,9 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           </div>
           <div :if="menu().main === 'goods' && menu().sub === 'distribution'" class="distribution smith-panel">
             <h2>{{ label('tab.distribution') }}</h2>
+            <div class="doctrine-strip" role="group" aria-label="Economy doctrine presets">
+              <button :for="doc in ECONOMY_DOCTRINES" type="button" class="quiet-button doctrine-btn" :title="doc.tagline" @click="game?.applyDoctrine(doc.id)">{{ doc.name }}</button>
+            </div>
             <select class="w-full roster-filter" :aria-label="label('shares.pick')" :value="shareRow()?.good" @change="shareKey.set($event.target.value)">
               <option :for="entry in view().distribution" :value="entry.good" :selected="shareRow()?.good === entry.good">{{ stockName(entry.good) }}</option>
             </select>
@@ -3227,6 +3444,11 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'pioneer'" @click="choose('pioneer')" :title="label('labor.claim')">{{ label('crew.pioneer') }}</button>
               <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'geologist'" @click="choose('geologist')" :title="label('labor.survey')">{{ label('labor.geologist') }}</button>
               <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.thieves()" :title="label('thief.recruit')">{{ label('thief.name') }}</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mt-2 specialists" aria-label="Quick specialist drafts">
+              <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.draftSpecialists('pioneer', 5)">+5 Pioneers</button>
+              <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.draftSpecialists('geologist', 2)">+2 Geologists</button>
+              <button :if="view().idleSpecialists > 0" type="button" class="primary-button" @click="game?.jumpIdleSpecialist()">Find idle ({{ view().idleSpecialists }})</button>
             </div>
             <div class="flex gap-2 mt-2 specialists" :aria-label="label('labor.return')">
               <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.dismiss('pioneer')">{{ label('labor.returnPioneer') }}</button>
@@ -3419,7 +3641,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           </div>
         </section>
         <section ref="inspectedBuilding" class="inspector" tabindex="-1" :if="view().selected" :data-phase="view().selected?.phase" :aria-label="label('play.inspector')">
-          <div class="flex items-center justify-between"><h2>{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }}</h2><span class="building-status">{{ view().selected?.status }}</span></div>
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }} ↻</button>
+            <span class="building-status">{{ view().selected?.status }}</span>
+          </div>
           <p>{{ view().selected?.description }}</p>
           <progress :if="view().selected?.progress != null" :value="view().selected?.progress" max="1" :aria-label="label('play.progress')"></progress>
           <ol :if="view().selected?.position" class="build-stepper" aria-label="Construction stages">
@@ -4192,4 +4417,21 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .economy-svg { display:block; width:100%; height:48px; background:rgba(255,255,255,.03); border-radius:4px; }
 .graph-tab { padding:2px 5px; font-size:9.5px; border-radius:4px; }
 .graph-tab[aria-pressed="true"] { background:rgba(240,196,100,.18); color:var(--gold); font-weight:700; }
+.doctrine-strip { display:flex; flex-wrap:wrap; gap:4px; margin:6px 0 8px; }
+.doctrine-btn { padding:4px 7px; min-height:28px; font-size:10px; }
+.inspector-title-btn { padding:0; border:0; background:transparent; color:var(--gold); font:700 13px/1.2 Georgia,serif; text-align:left; cursor:pointer; }
+.inspector-title-btn:hover { text-decoration:underline; }
+.milestone-toast { position:absolute; left:50%; transform:translateX(-50%); top:54px; z-index:14; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:12px; background:linear-gradient(180deg, rgba(46,32,16,.96) 0%, rgba(22,15,9,.96) 100%); border:1px solid rgba(246,204,96,.72); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(420px, calc(100% - 24px)); }
+.milestone-star { font-size:18px; color:#f9d571; }
+.palette-panel { max-width:480px; }
+.palette-list { margin:10px 0 0; padding:0; list-style:none; max-height:320px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; }
+.palette-row { display:flex; align-items:center; gap:10px; width:100%; padding:8px 10px; border-radius:8px; border:1px solid rgba(226,170,68,.24); background:rgba(255,255,255,.03); color:#f7ebd2; text-align:left; font-size:12px; cursor:pointer; }
+.palette-row:hover { border-color:rgba(246,204,96,.75); background:rgba(240,196,100,.12); }
+.palette-tag { flex:none; padding:2px 6px; border-radius:999px; background:rgba(240,196,100,.16); color:#f6d482; font-size:9.5px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+.chronicle-chart { margin-top:8px; padding-top:8px; border-top:1px solid rgba(240,196,100,.24); }
+.chronicle-legend { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#cfc0a8; }
+.chronicle-legend i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:2px; }
+.leg-score { background:#f5c451; }
+.leg-pop { background:#7dd3fc; }
+.leg-army { background:#f87171; }
 </style>
