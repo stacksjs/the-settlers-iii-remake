@@ -57,6 +57,7 @@ import { fetchCloudCampaignProgress, mergeCampaignProgress, pushCloudCampaignPro
 import { sparklinePoints, type ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones, type DoctrineId, type SettlementMilestone } from '../game/doctrines'
+import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
 import { campaignMedalFor, dailyChallengeFor } from '../game/daily-challenge'
 
 const map = useRef<HTMLCanvasElement>('island')
@@ -2345,6 +2346,9 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" title="Reclaim exhausted mines">Dry Mines ({{ view().depletedMines.length }})</button>
           <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" title="Jump to idle specialist" aria-label="Jump to idle specialist">Idle {{ view().idleSpecialists }}</button>
           <button :for="chip in view().idleAlerts" type="button" class="map-button" :title="chip.detail" @click="chip.action === 'trade' ? openTrade() : showArmy()">{{ chip.label }}</button>
+          <span :if="view().groups.some(c => c > 0)" class="inline-flex gap-0.5 items-center" role="group" aria-label="Control groups">
+            <button :for="(cnt, idx) in view().groups" :if="cnt > 0" type="button" class="map-button tabular-nums" :title="'Control group ' + (idx + 1) + ' (' + cnt + ' soldiers) — click to select, click again to center'" @click="game?.useGroup(idx + 1, false)">G{{ idx + 1 }}·{{ cnt }}</button>
+          </span>
           <button type="button" class="map-button" @click="game?.home()" :title="label('a11y.center') + ' (H)'" :aria-label="label('a11y.center')"><span class="i-hugeicons-location-01" aria-hidden="true"></span></button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 0" @click="game?.speed(view().speed === 0 ? 1 : 0)" :aria-label="label('a11y.pause')">{{ view().speed === 0 ? label('hud.resume', 'Play') : label('hud.pause') }}</button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 1" @click="game?.speed(1)">1x</button>
@@ -3474,6 +3478,12 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <details class="blueprint-drawer">
               <summary>Settlement blueprints ({{ blueprints().filter(b => b.completed === b.total).length }}/{{ blueprints().length }})</summary>
               <div class="blueprint-list">
+                <div class="mb-2 pb-2 border-b border-white/15">
+                  <small class="block mb-1 opacity-80">One-click Economy Clusters (auto-places near keep/cursor)</small>
+                  <div class="flex flex-wrap gap-1">
+                    <button :for="cl in ECONOMY_CLUSTERS" type="button" class="quiet-button text-[11px]" :disabled="!view().ready" :title="cl.summary" @click="game?.placeCluster(cl.id)">+ {{ cl.name }}</button>
+                  </div>
+                </div>
                 <div :for="bp in blueprints()" class="blueprint-item" :data-complete="bp.completed === bp.total ? 'yes' : 'no'">
                   <div class="flex items-center justify-between gap-1">
                     <strong>{{ bp.name }}</strong>
@@ -3589,6 +3599,17 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <div class="doctrine-strip" role="group" aria-label="Economy doctrine presets">
               <button :for="doc in ECONOMY_DOCTRINES" type="button" class="quiet-button doctrine-btn" :title="doc.tagline" @click="game?.applyDoctrine(doc.id)">{{ doc.name }}</button>
             </div>
+            <details class="my-2 blueprint-drawer">
+              <summary>Stockpile production caps (auto-pause)</summary>
+              <div class="grid gap-1.5 mt-1.5">
+                <div :for="rule in DEFAULT_PRODUCTION_CAPS" class="flex flex-wrap gap-1 items-center justify-between text-xs">
+                  <span>{{ rule.label }}: <strong>{{ (view().productionCaps[rule.id] ?? 0) > 0 ? view().productionCaps[rule.id] : 'Off' }}</strong></span>
+                  <span class="inline-flex gap-1">
+                    <button :for="capVal in [0, 15, 30, 60]" type="button" class="text-button" :aria-pressed="(view().productionCaps[rule.id] ?? 0) === capVal" @click="game?.setProductionCap(rule.id, capVal)">{{ capVal === 0 ? 'Off' : capVal }}</button>
+                  </span>
+                </div>
+              </div>
+            </details>
             <select class="w-full roster-filter" :aria-label="label('shares.pick')" :value="shareRow()?.good" @change="shareKey.set($event.target.value)">
               <option :for="entry in view().distribution" :value="entry.good" :selected="shareRow()?.good === entry.good">{{ stockName(entry.good) }}</option>
             </select>
