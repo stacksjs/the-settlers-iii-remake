@@ -731,6 +731,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     statusOverlay?: boolean
     /** Optional visual time-of-day / weather atmosphere overlay (purely visual). */
     atmosphere?: AtmosphereMode
+    /** Optional barracks rally flag shown on the battlefield with a dashed guide line. */
+    rallyPoint?: Point | null
   }
   function drawTerrain(map: TerrainLayer, player: number): void {
     terrainFrameBytes = 0; terrainFrameBuilds = 0
@@ -923,6 +925,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     drawParticles()
     drawSupplyChainArcs(session, options.player, options.selected ?? null)
+    if (options.rallyPoint) {
+      const rp = options.rallyPoint
+      const rt = rp.y * map.width + rp.x
+      if (rt >= 0 && rt < map.width * map.height) {
+        const to = toScreen(toView(rp.x, rp.y, perceivedHeight(map, viewer, rt)))
+        ctx!.save()
+        // Dotted line from player's active barracks to the rally flag
+        for (const b of state.buildings.values()) {
+          if (b.owner !== options.player || b.phase !== 'active' || b.type !== 'barracks') continue
+          const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
+          ctx!.strokeStyle = 'rgba(245, 212, 118, 0.72)'
+          ctx!.lineWidth = Math.max(1.2, 1.6 * z)
+          ctx!.setLineDash([5 * z, 4 * z])
+          ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
+          ctx!.setLineDash([])
+        }
+        // Golden fluttering rally banner
+        ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.5, 2 * z)
+        ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 22 * z); ctx!.stroke()
+        const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.008) * 2 * z
+        ctx!.fillStyle = '#eab308'
+        ctx!.beginPath()
+        ctx!.moveTo(to.x, to.y - 22 * z)
+        ctx!.lineTo(to.x + 13 * z, to.y - 18 * z + wave)
+        ctx!.lineTo(to.x, to.y - 13 * z)
+        ctx!.closePath()
+        ctx!.fill()
+        ctx!.restore()
+      }
+    }
     drawTorchlight(session, options.player, options.atmosphere ?? 'daylight')
     drawAmbientBirds(session, options.player)
     drawAtmosphere(options.atmosphere ?? 'daylight')

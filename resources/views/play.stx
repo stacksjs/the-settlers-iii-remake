@@ -4,6 +4,7 @@ definePageMeta({ middleware: ['auth'] })
 </script>
 <script client>
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
+import { filterCodex, type CodexCategory } from '../game/codex'
 import { t } from '../game/i18n'
 import { HISTORY_FILTERS, type HistoryFilter } from '../game/minimap'
 import { parseCoordinates, PLACE_LIMIT } from '../game/map-places'
@@ -1638,6 +1639,11 @@ const paletteResults = derived<PaletteItem[]>(() => {
     { key: 'sp:thief1', category: 'Specialist', title: 'Draft 1 Thief', subtitle: 'Scout or steal enemy goods', run: () => game?.draftSpecialists('thief', 1) },
     { key: 'act:overlay', category: 'View', title: 'Toggle Workshop Status Overlay (V)', subtitle: 'Highlight active, waiting, and stalled buildings', run: () => game?.toggleStatusOverlay() },
     { key: 'act:alert', category: 'Jump', title: 'Jump to Latest Alert (E)', subtitle: 'Center camera on the most recent map event', run: () => game?.jumpAlert() },
+    { key: 'act:rally', category: 'Military', title: 'Place Barracks Rally Flag (R)', subtitle: 'New recruits assemble automatically at this flag', run: () => game?.setRallyPoint() },
+    { key: 'act:patrol', category: 'Military', title: 'Start Squad Patrol Route', subtitle: 'Selected soldiers shuttle A↔B automatically', run: () => game?.startPatrolTool() },
+    { key: 'act:autoheal', category: 'Military', title: 'Toggle Auto-Retreat Wounded', subtitle: 'Send injured field soldiers (<45% HP) to Healer\'s Huts', run: () => game?.toggleAutoHealWounded() },
+    { key: 'act:mines', category: 'Economy', title: 'Reclaim Depleted Mines', subtitle: 'Demolish exhausted mines to free workers & land', run: () => game?.demolishDepletedMines() },
+    { key: 'act:codex', category: 'Guide', title: 'Open Settlers Codex (B)', subtitle: 'Production chains, 32 divine spells, and combat guide', run: () => openCodex() },
   )
   for (const d of ECONOMY_DOCTRINES) {
     items.push({
@@ -1669,6 +1675,23 @@ function runPaletteItem(item: PaletteItem): void {
 function triggerFirstPalette(): void {
   const first = paletteResults()[0]
   if (first) runPaletteItem(first)
+}
+const codexOpen = state(false)
+const codexTab = state<CodexCategory>('chains')
+const codexQuery = state('')
+const codexFiltered = derived(() => filterCodex(codexQuery()))
+function openCodex(tab?: CodexCategory): void {
+  if (tab) codexTab.set(tab)
+  codexOpen.set(true)
+}
+function closeCodex(): void {
+  codexOpen.set(false)
+  void nextTick(() => map.current?.focus())
+}
+function buildFromCodex(buildingId: string): void {
+  codexOpen.set(false)
+  switchMenu('buildings')
+  choose(buildingId)
 }
 const chronicleScoreLine = derived(() => sparklinePoints(view().timeline.map(p => p.score), 280, 74))
 const chroniclePopLine = derived(() => sparklinePoints(view().timeline.map(p => p.population), 280, 74))
@@ -1873,7 +1896,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     else openPalette()
     return
   }
-  if (paletteOpen() || placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
+  if (paletteOpen() || codexOpen() || placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
   if (event.key === 'Escape' && aiming()) {
@@ -1881,10 +1904,28 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     game?.cancelOrder()
     return
   }
+  const fMatch = /^F([1-4])$/.exec(event.key)
+  if (fMatch && !event.repeat && view().ready) {
+    event.preventDefault()
+    const slot = Number(fMatch[1]) as 1 | 2 | 3 | 4
+    if (event.ctrlKey || event.metaKey || event.shiftKey) game?.saveBookmark(slot)
+    else game?.jumpBookmark(slot)
+    return
+  }
   if (event.ctrlKey || event.altKey || event.metaKey) return
   if (event.key.toLowerCase() === 'v' && !event.repeat && view().ready) {
     event.preventDefault()
     game?.toggleStatusOverlay()
+    return
+  }
+  if (event.key.toLowerCase() === 'r' && !event.repeat && view().ready) {
+    event.preventDefault()
+    game?.setRallyPoint()
+    return
+  }
+  if (event.key.toLowerCase() === 'b' && !event.repeat && view().ready) {
+    event.preventDefault()
+    openCodex()
     return
   }
   if (event.key.toLowerCase() === 'e' && !event.repeat && view().ready) {
@@ -2220,8 +2261,11 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <button :if="!aiming()" type="button" class="map-button open-orders" :disabled="!view().ready" aria-keyshortcuts="O" aria-haspopup="dialog" @click="openOrders()">{{ label('orders.title') }}</button>
           <button :if="aiming()" type="button" class="cancel-orders map-button" @click="game?.cancelOrder()">{{ label('orders.cancel') }}</button>
           <button type="button" class="map-button" @click="openPalette()" title="Quick-build command palette (Ctrl+K)" aria-label="Quick-build command palette">⌘K</button>
+          <button type="button" class="map-button" @click="openCodex()" title="Settlers Codex: chains & 32 spells (B)" aria-label="Open Settlers Codex">Codex</button>
           <button type="button" class="map-button" :aria-pressed="view().statusOverlay" @click="game?.toggleStatusOverlay()" title="Workshop status overlay (V)" aria-label="Toggle workshop status overlay">Status</button>
           <button type="button" class="map-button" @click="game?.jumpAlert()" title="Jump to latest alert (E)" aria-label="Jump to latest alert">Alert</button>
+          <button :if="view().peacetimeRemaining" type="button" class="map-button truce-pill" @click="game?.setPeacetime(0)" title="Peacetime truce countdown — click to lift early">Truce {{ view().peacetimeRemaining }}</button>
+          <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" title="Reclaim exhausted mines">Dry Mines ({{ view().depletedMines.length }})</button>
           <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" title="Jump to idle specialist" aria-label="Jump to idle specialist">Idle {{ view().idleSpecialists }}</button>
           <button type="button" class="map-button" @click="game?.home()" :title="label('a11y.center') + ' (H)'" :aria-label="label('a11y.center')"><span class="i-hugeicons-location-01" aria-hidden="true"></span></button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 0" @click="game?.speed(view().speed === 0 ? 1 : 0)" :aria-label="label('a11y.pause')">{{ view().speed === 0 ? label('hud.resume', 'Play') : label('hud.pause') }}</button>
@@ -2246,6 +2290,21 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">Dusk</button>
             <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">Mist</button>
             <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">Rain</button>
+          </div>
+          <div :if="!online" role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Peacetime truce rule">
+            <span class="guide-note">Peacetime Truce</span>
+            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 0" @click="game?.setPeacetime(0)">Off</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 15" @click="game?.setPeacetime(15)">15m</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 30" @click="game?.setPeacetime(30)">30m</button>
+            <button type="button" class="quiet-button" :aria-pressed="view().peacetimeMinutes === 45" @click="game?.setPeacetime(45)">45m</button>
+          </div>
+          <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Camera bookmarks">
+            <span class="guide-note">Camera (Ctrl+F1–F4 save)</span>
+            <button type="button" class="quiet-button" @click="game?.jumpBookmark(1)" @contextmenu.prevent="game?.saveBookmark(1)">F1</button>
+            <button type="button" class="quiet-button" @click="game?.jumpBookmark(2)" @contextmenu.prevent="game?.saveBookmark(2)">F2</button>
+            <button type="button" class="quiet-button" @click="game?.jumpBookmark(3)" @contextmenu.prevent="game?.saveBookmark(3)">F3</button>
+            <button type="button" class="quiet-button" @click="game?.jumpBookmark(4)" @contextmenu.prevent="game?.saveBookmark(4)">F4</button>
+            <button type="button" class="quiet-button" @click="game?.dropFlare()" title="Alt+Click on map or minimap to flare">Map Flare</button>
           </div>
           <details class="my-3 sound-mixer">
             <summary>{{ label('audio.mixer') }}</summary>
@@ -3126,6 +3185,46 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <p :if="!paletteResults().length" class="guide-note mt-2">No matching buildings or commands.</p>
           </DialogPanel>
         </Dialog>
+        <Dialog :open="codexOpen()" @close="closeCodex()" className="restart-dialog">
+          <DialogBackdrop />
+          <DialogPanel :flush="true" variant="center" className="restart-panel codex-panel">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <DialogTitle as="h2">Settlers III Codex</DialogTitle>
+              <button type="button" class="quiet-button" @click="closeCodex()">Close</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'chains'" @click="codexTab.set('chains')">Production Chains</button>
+              <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'pantheon'" @click="codexTab.set('pantheon')">32 Divine Spells</button>
+              <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'combat'" @click="codexTab.set('combat')">Combat &amp; Hotkeys</button>
+            </div>
+            <input type="search" placeholder="Filter chains, deities, spells, or tactics..." aria-label="Search Settlers Codex" class="w-full px-3 py-1.5 mb-2 text-sm bg-stone-900 border border-amber-500/40 rounded-lg text-amber-50" :value="codexQuery()" @input="codexQuery.set($event.target.value)">
+            <div :if="codexTab() === 'chains'" class="codex-scroll">
+              <article :for="chain in codexFiltered().chains" class="codex-card">
+                <div class="flex items-center justify-between gap-2">
+                  <strong>{{ chain.title }}</strong>
+                  <button type="button" class="text-button" :disabled="!view().ready" @click="buildFromCodex(chain.keyBuilding)">Build {{ chain.keyBuilding }}</button>
+                </div>
+                <p class="codex-steps">{{ chain.steps.join(' → ') }}</p>
+                <small>{{ chain.tip }}</small>
+              </article>
+            </div>
+            <div :if="codexTab() === 'pantheon'" class="codex-scroll">
+              <article :for="sp in codexFiltered().spells" class="codex-card">
+                <div class="flex items-center justify-between gap-2">
+                  <strong>{{ sp.name }}</strong>
+                  <span class="palette-tag">{{ sp.deity }} · {{ sp.mana }} mana</span>
+                </div>
+                <small>{{ sp.effect }}</small>
+              </article>
+            </div>
+            <div :if="codexTab() === 'combat'" class="codex-scroll">
+              <article :for="tac in codexFiltered().tactics" class="codex-card">
+                <strong>{{ tac.title }}</strong>
+                <small>{{ tac.summary }}</small>
+              </article>
+            </div>
+          </DialogPanel>
+        </Dialog>
         <Dialog :open="!!placeMap()" @close="closePlaces()" className="restart-dialog">
           <DialogBackdrop />
           <DialogPanel :flush="true" variant="center" className="restart-panel">
@@ -3599,6 +3698,9 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('defend')">Defend Fort</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('fill')">Fill Forts</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('strip')">Spare Guards</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="!!view().rallyPoint" title="Place Barracks Rally Flag (R)" @click="game?.setRallyPoint()">{{ view().rallyPoint ? 'Move Rally' : 'Rally Flag' }}</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.startPatrolTool()">Patrol{{ view().patrolCount ? ' (' + view().patrolCount + ')' : '' }}</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
           </div>
           <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
           <div class="flex gap-2 mt-3 specialists">
@@ -4519,4 +4621,11 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .rate-chip { padding:1px 6px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); }
 .rate-chip[data-sign="pos"] { color:#8ee6a8; border-color:rgba(142,230,168,.35); }
 .rate-chip[data-sign="neg"] { color:#f6a28c; border-color:rgba(246,162,140,.35); }
+.truce-pill { border-color:rgba(110,228,255,.65)!important; color:#b8f0ff!important; }
+.codex-panel { max-width:560px; }
+.codex-scroll { display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; padding-right:2px; }
+.codex-card { padding:9px 11px; border-radius:8px; background:rgba(255,255,255,.04); border:1px solid rgba(226,170,68,.26); text-align:left; }
+.codex-card strong { color:var(--gold); font-size:13px; }
+.codex-card small { display:block; margin-top:4px; color:#d8cbb2; font-size:11.5px; line-height:1.45; }
+.codex-steps { margin:4px 0 0; font-size:11.5px; font-weight:600; color:#8ee6a8; }
 </style>
