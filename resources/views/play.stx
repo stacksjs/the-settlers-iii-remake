@@ -34,7 +34,17 @@ import { stockRows, storageFor, storageWarning } from '../game/inventory'
 import { goodIcon, goodName } from '../game/good-icons'
 import { castlePosition } from '../game/match-setup'
 import { CHAT_LENGTH, chatAudiences, chatText, newerChat, type Audience, type ChatHistory } from '../game/match-chat'
+import { extractMapPin, parseSmartChatInput, splitMessagePins } from '../game/chat-commands'
 import { keepMatchSave, matchLink, postChat, readChat, showMatch, type RoomInfo } from '../game/multiplayer'
+import {
+  fetchDirectMessages,
+  fetchFriendsOverview,
+  profileUrl,
+  sendDirectMessage,
+  sendFriendRequest,
+  type DirectMessage,
+  type FriendItem,
+} from '../game/social'
 import { saveLocalHighscore, submitHighscore } from '../game/highscore'
 
 const map = useRef<HTMLCanvasElement>('island')
@@ -528,6 +538,19 @@ const chatMuted = state<number[]>([])
 const chatSending = state(false)
 const chatProblem = state('')
 const chatLoadFailed = state(false)
+const chatPanelTab = state<'match' | 'friends' | 'chronicle'>(online ? 'match' : 'chronicle')
+const chatToasts = state<{ key: string, author: string, scope: string, text: string, pin: { x: number, y: number } | null }[]>([])
+const localNotes = state<{ id: number, time: string, text: string, pin: { x: number, y: number } | null }[]>([])
+const localDraft = state('')
+const chatFriends = state<FriendItem[]>([])
+const activeWhisperFriend = state<FriendItem | null>(null)
+const whisperMessages = state<DirectMessage[]>([])
+const whisperDraft = state('')
+const whisperSending = state(false)
+const friendReqSent = state<number[]>([])
+let lastToastAllId = 0
+let lastToastTeamId = 0
+const toastTimers: ReturnType<typeof setTimeout>[] = []
 const chatSeat = derived(() => chatInfo()?.seats.find(s => s.player === chatInfo()?.you))
 const chatOthers = derived(() => (chatInfo()?.seats ?? []).filter(s => s.player !== chatInfo()?.you))
 const chatTeammates = derived(() => chatOthers().filter(s => s.team === chatSeat()?.team))
@@ -535,8 +558,12 @@ const chatOptions = derived(() => chatAudiences(chatInfo()?.chat ?? 'off', chatT
 const chatAudience = derived(() => (chatScope() === 'team' ? chatTeammates() : chatOthers()).map(s => s.name).join(', '))
 const chatDraft = derived(() => chatDrafts()[chatScope()])
 const chatLines = derived(() => chatHistory()[chatScope()].filter(m => !chatMuted().includes(m.player)).map(m => ({
-  ...m, self: m.player === chatInfo()?.you, name: chatInfo()?.seats.find(s => s.player === m.player)?.name ?? '',
+  ...m,
+  self: m.player === chatInfo()?.you,
+  name: chatInfo()?.seats.find(s => s.player === m.player)?.name ?? '',
+  parts: splitMessagePins(m.text),
 })))
+const friendUnreadTotal = derived(() => chatFriends().reduce((sum, f) => sum + f.unreadMessages, 0))
 const unread = derived(() => {
   function count(scope: Audience): number {
     return chatHistory()[scope].filter(m => m.id > chatRead()[scope] && m.player !== chatInfo()?.you && !chatMuted().includes(m.player)).length
@@ -545,6 +572,108 @@ const unread = derived(() => {
   const all = count('all')
   return { team, all, total: team + all }
 })
+function pushChatToast(author: string, scope: string, text: string): void {
+  const pin = extractMapPin(text)
+  const key = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  chatToasts.update(list => [...list.slice(-2), { key, author, scope, text, pin: pin ? { x: pin.x, y: pin.y } : null }])
+  const timer = setTimeout(() => {
+    chatToasts.update(list => list.filter(item => item.key !== key))
+  }, 8500)
+  toastTimers.push(timer)
+}
+function jumpToChatPin(x?: number, y?: number): void {
+  if (x === undefined || y === undefined) return
+  if (chatOpen()) chatOpen.set(false)
+  game?.focusChatPin(x, y)
+}
+async function loadInGameFriends(): Promise<void> {
+  try {
+    const ov = await fetchFriendsOverview()
+    chatFriends.set(ov.friends)
+    const cur = activeWhisperFriend()
+    if (cur) activeWhisperFriend.set(ov.friends.find(f => f.userId === cur.userId) ?? null)
+  }
+  catch { /* signed out or unavailable */ }
+}
+async function openWhisperInPlay(friend: FriendItem): Promise<void> {
+  activeWhisperFriend.set(friend)
+  chatProblem.set('')
+  try {
+    const res = await fetchDirectMessages(friend.userId)
+    whisperMessages.set(res.messages)
+    chatFriends.update(list => list.map(f => f.userId === friend.userId ? { ...f, unreadMessages: 0 } : f))
+  }
+  catch (err) { chatProblem.set(err instanceof Error ? err.message : 'Could not load whispers.') }
+}
+async function sendWhisperInPlay(): Promise<void> {
+  const friend = activeWhisperFriend()
+  const raw = whisperDraft().trim()
+  if (!friend || !raw || whisperSending()) return
+  const parsed = parseSmartChatInput(raw, game?.chatSitrep() ?? null)
+  if (parsed.kind === 'local') {
+    chatProblem.set(parsed.lines.join(' · '))
+    return
+  }
+  if (parsed.kind !== 'send') return
+  whisperSending.set(true)
+  chatProblem.set('')
+  try {
+    const res = await sendDirectMessage(friend.userId, parsed.text, online ? room : undefined)
+    whisperMessages.set(res.messages)
+    whisperDraft.set('')
+  }
+  catch (err) { chatProblem.set(err instanceof Error ? err.message : 'Could not send whisper.') }
+  finally { whisperSending.set(false) }
+}
+async function addMatchPlayerAsFriend(userId?: number | null): Promise<void> {
+  if (!userId || friendReqSent().includes(userId)) return
+  try {
+    await sendFriendRequest({ userId })
+    friendReqSent.update(ids => [...ids, userId])
+  }
+  catch (err) { chatProblem.set(err instanceof Error ? err.message : 'Could not send friend request.') }
+}
+function sendLocalCommand(rawOverride?: string): void {
+  const raw = (rawOverride ?? localDraft()).trim()
+  if (!raw) return
+  const parsed = parseSmartChatInput(raw, game?.chatSitrep() ?? null)
+  if (parsed.kind === 'empty') return
+  if (parsed.kind === 'local') {
+    for (const line of parsed.lines) {
+      localNotes.update(list => [...list.slice(-39), { id: Date.now() + Math.random(), time: view().time, text: line, pin: null }])
+    }
+  }
+  else {
+    localNotes.update(list => [...list.slice(-39), {
+      id: Date.now() + Math.random(),
+      time: view().time,
+      text: parsed.text,
+      pin: parsed.pin ? { x: parsed.pin.x, y: parsed.pin.y } : null,
+    }])
+    if (parsed.pin) game?.focusChatPin(parsed.pin.x, parsed.pin.y)
+  }
+  if (!rawOverride) localDraft.set('')
+}
+function openComms(initialTab?: 'match' | 'friends' | 'chronicle', prefill?: string, forceScope?: Audience): void {
+  const hasMatchChat = online && chatOptions().length > 0
+  const tab = initialTab ?? (hasMatchChat ? 'match' : 'chronicle')
+  chatPanelTab.set(tab === 'match' && !hasMatchChat ? 'chronicle' : tab)
+  if (forceScope && chatOptions().includes(forceScope)) chatScope.set(forceScope)
+  else if (hasMatchChat && !chatDraft() && !unread()[chatScope()] && unread().total) chatScope.set(unread().team ? 'team' : 'all')
+  if (prefill !== undefined) {
+    if (chatPanelTab() === 'match') chatDrafts.update(d => ({ ...d, [chatScope()]: prefill }))
+    else if (chatPanelTab() === 'chronicle') localDraft.set(prefill)
+  }
+  chatOpen.set(true)
+  void loadInGameFriends()
+  if (chatPanelTab() === 'match') {
+    readConversation(true)
+    void refreshConversation()
+  }
+  else {
+    void nextTick(() => chatInput.current?.focus({ preventScroll: true }))
+  }
+}
 function scopeUnread(scope: Audience): number { return unread()[scope] }
 let chatLifetime: AbortSignal | undefined
 let refreshing = false
@@ -572,6 +701,25 @@ function receiveChat(incoming: ChatHistory): void {
   chatFailures = 0
   chatLoadFailed.set(false)
   if (previous.all === latest.all && previous.team === latest.team) return
+  if (!chatOpen()) {
+    const seats = chatInfo()?.seats ?? []
+    const meId = chatInfo()?.you
+    const muted = chatMuted()
+    for (const msg of latest.all) {
+      if (msg.id > lastToastAllId && msg.player !== meId && !muted.includes(msg.player)) {
+        const who = seats.find(s => s.player === msg.player)?.name ?? 'Commander'
+        pushChatToast(who, 'All', msg.text)
+      }
+    }
+    for (const msg of latest.team) {
+      if (msg.id > lastToastTeamId && msg.player !== meId && !muted.includes(msg.player)) {
+        const who = seats.find(s => s.player === msg.player)?.name ?? 'Ally'
+        pushChatToast(who, 'Team', msg.text)
+      }
+    }
+  }
+  lastToastAllId = Math.max(lastToastAllId, latest.all.at(-1)?.id ?? 0)
+  lastToastTeamId = Math.max(lastToastTeamId, latest.team.at(-1)?.id ?? 0)
   chatHistory.set(latest)
   if (chatOpen() && previous[chatScope()] !== latest[chatScope()]) readConversation()
 }
@@ -603,11 +751,11 @@ async function refreshConversation(): Promise<void> {
 }
 useEventListener('online', () => { void refreshConversation() })
 function showChat(): void {
-  if (!chatOptions().length) return
-  if (!chatDraft() && !unread()[chatScope()] && unread().total) chatScope.set(unread().team ? 'team' : 'all')
-  chatOpen.set(true)
-  readConversation(true)
-  void refreshConversation()
+  if (online && chatOptions().length) {
+    openComms('match')
+    return
+  }
+  openComms('chronicle')
 }
 function closeChat(): void {
   chatOpen.set(false)
@@ -626,19 +774,28 @@ function editChat(value: string): void {
 function muteChat(player: number): void {
   chatMuted.update(ids => ids.includes(player) ? ids.filter(id => id !== player) : [...ids, player])
 }
-async function sendChat(event?: KeyboardEvent): Promise<void> {
+async function sendChat(event?: KeyboardEvent, overrideDraft?: string): Promise<void> {
   if (event?.isComposing || event?.repeat) return
   const signal = chatLifetime
-  const scope = chatScope()
-  const draft = chatDraft()
-  if (!signal || signal.aborted || chatSending() || !chatText(draft) || !chatOptions().includes(scope)) return
+  const rawDraft = overrideDraft ?? chatDraft()
+  const parsed = parseSmartChatInput(rawDraft, game?.chatSitrep() ?? null)
+  if (parsed.kind === 'local') {
+    chatProblem.set(parsed.lines.join(' · '))
+    if (!overrideDraft) chatDrafts.update(drafts => ({ ...drafts, [chatScope()]: '' }))
+    return
+  }
+  if (parsed.kind !== 'send') return
+  const requestedScope = parsed.audience && chatOptions().includes(parsed.audience) ? parsed.audience : chatScope()
+  if (!signal || signal.aborted || chatSending() || !chatText(parsed.text) || !chatOptions().includes(requestedScope)) return
+  if (requestedScope !== chatScope()) chatScope.set(requestedScope)
   chatSending.set(true)
   chatProblem.set('')
   try {
-    const history = await postChat(room, scope, draft)
+    const history = await postChat(room, requestedScope, parsed.text)
     if (signal.aborted) return
     receiveChat(history)
-    if (chatDrafts()[scope] === draft) chatDrafts.update(drafts => ({ ...drafts, [scope]: '' }))
+    if (parsed.pin) game?.focusChatPin(parsed.pin.x, parsed.pin.y)
+    if (!overrideDraft && chatDrafts()[requestedScope] === rawDraft) chatDrafts.update(drafts => ({ ...drafts, [requestedScope]: '' }))
   }
   catch (error) {
     if (!signal.aborted) chatProblem.set(error instanceof Error ? error.message : label('chat.sendFail'))
@@ -649,6 +806,18 @@ async function sendChat(event?: KeyboardEvent): Promise<void> {
       if (chatOpen()) readConversation(true)
     }
   }
+}
+function triggerQuickCallout(command: string): void {
+  if (chatPanelTab() === 'match' && online && chatOptions().length) {
+    void sendChat(undefined, command)
+    return
+  }
+  if (chatPanelTab() === 'friends' && activeWhisperFriend()) {
+    whisperDraft.set(command)
+    void sendWhisperInPlay()
+    return
+  }
+  sendLocalCommand(command)
 }
 
 const seatName = derived(() => {
@@ -1496,6 +1665,21 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     openHistory()
     return
   }
+  if (event.key === '/' && !event.repeat && view().ready) {
+    event.preventDefault()
+    openComms(online && chatOptions().length ? 'match' : 'chronicle', '/')
+    return
+  }
+  if (event.key.toLowerCase() === 'y' && !event.repeat && view().ready) {
+    event.preventDefault()
+    openComms(online && chatOptions().length ? 'match' : 'chronicle')
+    return
+  }
+  if (event.key === 'Enter' && event.shiftKey && !event.repeat && view().ready && online && chatOptions().includes('team')) {
+    event.preventDefault()
+    openComms('match', undefined, 'team')
+    return
+  }
   if (event.key === 'F1') { event.preventDefault(); switchMenu('buildings') }
   else if (event.key === 'F2') { event.preventDefault(); switchMenu('goods') }
   else if (event.key === 'F3') { event.preventDefault(); switchMenu('settlers') }
@@ -1601,7 +1785,7 @@ const FACTION_PORTRAITS: Record<string, string> = {
 function factionPortrait(civ?: string): string {
   return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-helm.webp'
 }
-onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.cancel(); cancelMap(); game?.dispose() })
+onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.cancel(); cancelMap(); game?.dispose() })
 </script>
 
 @nolayout
@@ -1629,8 +1813,11 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
         <button :if="!online" ref="savedButton" type="button" :data-recording="recordingActive()" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="showSaves()" @click="openSaves()"><span class="i-hugeicons-layers-01" aria-hidden="true"></span><span>{{ label('hud.savedGames') }}</span></button>
         <button type="button" class="quiet-button" :disabled="!view().ready || view().soundPending" :aria-busy="view().soundPending" :aria-pressed="view().sound" @click="game?.toggleSound()"><span :class="view().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span><span>{{ label(view().soundPending ? 'audio.starting' : view().sound ? 'hud.soundOn' : 'hud.soundOff') }}</span></button>
         <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()"><span class="i-hugeicons-book-open-01" aria-hidden="true"></span><span>{{ label('hud.guide') }}</span></button>
-        <button :if="online && chatOptions().length" ref="chatButton" id="chat-toggle" type="button" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="chatOpen()" @click="showChat()">
-          {{ label('chat.name') }}<span :if="unread().total" class="history-count" :aria-label="t('chat.unread', locale(), { n: unread().total })">{{ unread().total }}</span>
+        <button :if="online && chatOptions().length" ref="chatButton" id="chat-toggle" type="button" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="chatOpen()" title="Tactical Chat &amp; Friends (Y or /)" @click="showChat()">
+          {{ label('chat.name') }}<span :if="unread().total + friendUnreadTotal()" class="history-count" :aria-label="t('chat.unread', locale(), { n: unread().total + friendUnreadTotal() })">{{ unread().total + friendUnreadTotal() }}</span>
+        </button>
+        <button :if="!online || !chatOptions().length" id="comms-toggle" type="button" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="chatOpen()" title="Tactical Chronicle &amp; Friends Whispers (Y or /)" @click="showChat()">
+          <span class="i-hugeicons-message-01" aria-hidden="true"></span><span>Comms</span><span :if="friendUnreadTotal()" class="history-count">{{ friendUnreadTotal() }}</span>
         </button>
         <button :if="online" type="button" id="save-match" class="quiet-button" :disabled="!view().ready || savingMatch()" title="Keep this match on this device, to restore from the lobby if the server loses it" @click="saveOnlineMatch()"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>Save match</span></button>
          <a :if="online" href="/multiplayer" class="leave-match quiet-button" title="Leave the match and return to the lobby">Leave match</a>
@@ -1709,6 +1896,14 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             <a href="/highscores" class="quiet-button">Hall of Fame</a>
             <button type="button" class="quiet-button" @click="replayCurrentMission()">{{ label(view().campaignSlot ? 'hud.again' : 'hud.new') }}</button>
             <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">{{ label('hud.continue') }}</button>
+          </div>
+        </div>
+        <div :if="!chatOpen() && chatToasts().length" class="chat-toast-stack" role="status" aria-live="polite">
+          <div :for="toast in chatToasts()" class="chat-toast">
+            <span class="chat-toast-scope">{{ toast.scope }}</span>
+            <strong><bdi>{{ toast.author }}</bdi>:</strong>
+            <span><bdi>{{ toast.text }}</bdi></span>
+            <button :if="toast.pin" type="button" class="chat-pin-chip" @click="jumpToChatPin(toast.pin!.x, toast.pin!.y)">📍 {{ toast.pin!.x }},{{ toast.pin!.y }}</button>
           </div>
         </div>
         <div :if="aim()" class="aim-panel" role="group" :aria-label="label('aim.open')">
@@ -2235,42 +2430,132 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <DialogBackdrop />
           <DialogPanel :flush="true" variant="center" className="chat-panel restart-panel">
             <div class="flex flex-wrap gap-2 items-center justify-between">
-              <DialogTitle as="h2">{{ label('chat.title') }}</DialogTitle>
+              <DialogTitle as="h2">{{ chatPanelTab() === 'friends' ? 'Friends & Whispers' : chatPanelTab() === 'chronicle' ? 'Tactical Chronicle' : label('chat.title') }}</DialogTitle>
               <button type="button" class="quiet-button" @click="closeChat()">{{ label('trade.back') }}</button>
             </div>
-            <div class="flex flex-wrap gap-2 mt-3" role="group" :aria-label="label('chat.people')">
-              <button :for="scope in chatOptions()" type="button" class="quiet-button" :data-chat-scope="scope" :disabled="chatSending()" :aria-pressed="chatScope() === scope" @click="chooseAudience(scope)">
-                {{ scope === 'team' ? t('chat.team', locale(), { n: chatSeat()?.team ?? 0 }) : label('chat.all') }}
-                <span :if="scopeUnread(scope)" class="history-count">{{ scopeUnread(scope) }}</span>
+            <div class="flex flex-wrap gap-1.5 mt-2" role="tablist" aria-label="Comms channels">
+              <button :if="online && chatOptions().length" type="button" class="quiet-button" :aria-pressed="chatPanelTab() === 'match'" @click="chatPanelTab.set('match'); readConversation(true)">
+                Match Chat<span :if="unread().total" class="history-count">{{ unread().total }}</span>
               </button>
+              <button type="button" class="quiet-button" :aria-pressed="chatPanelTab() === 'friends'" @click="chatPanelTab.set('friends'); loadInGameFriends()">
+                Friends<span :if="friendUnreadTotal()" class="history-count">{{ friendUnreadTotal() }}</span>
+              </button>
+              <button :if="!online || !chatOptions().length" type="button" class="quiet-button" :aria-pressed="chatPanelTab() === 'chronicle'" @click="chatPanelTab.set('chronicle')">
+                Tactical Notes
+              </button>
+              <a href="/players?tab=friends" class="ml-auto text-xs text-amber-300/90 self-center no-underline hover:underline">Open Friends Hub →</a>
             </div>
-            <p id="chat-audience">{{ label(chatScope() === 'team' ? 'chat.scope' : 'chat.shared') }} {{ chatAudience() }}</p>
-            <div class="mt-3 chat-log" ref="chatLog" role="log" tabindex="0" :aria-label="label('chat.title')" aria-live="polite">
-              <p :if="!chatLines().length && !chatLoadFailed()">{{ label('chat.empty') }}</p>
-              <div :for="line in chatLines()" :data-chat-player="line.player" :data-own="line.self" class="chat-message">
-                <div class="flex gap-2 items-baseline justify-between">
-                  <strong><bdi>{{ line.self ? label('chat.you') : line.name }}</bdi></strong>
-                  <small class="shrink-0 tabular-nums">{{ t('chat.turn', locale(), { n: line.turn }) }}</small>
+
+            <div :if="chatPanelTab() === 'match' && online && chatOptions().length">
+              <div class="flex flex-wrap gap-2 mt-3" role="group" :aria-label="label('chat.people')">
+                <button :for="scope in chatOptions()" type="button" class="quiet-button" :data-chat-scope="scope" :disabled="chatSending()" :aria-pressed="chatScope() === scope" @click="chooseAudience(scope)">
+                  {{ scope === 'team' ? t('chat.team', locale(), { n: chatSeat()?.team ?? 0 }) : label('chat.all') }}
+                  <span :if="scopeUnread(scope)" class="history-count">{{ scopeUnread(scope) }}</span>
+                </button>
+              </div>
+              <p id="chat-audience">{{ label(chatScope() === 'team' ? 'chat.scope' : 'chat.shared') }} {{ chatAudience() }}</p>
+              <div class="flex flex-wrap gap-1.5 mt-2" aria-label="Quick tactical callouts">
+                <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/ping Look here!')">📍 Pin view</button>
+                <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/status')">📊 Sitrep</button>
+                <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/5')">⚔️ Need troops</button>
+                <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/7')">🛡️ Defend</button>
+                <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/8')">🤝 GLHF</button>
+                <button type="button" class="chat-quick-chip" :disabled="chatSending() || view().outcome !== 'playing'" @click="triggerQuickCallout('/9')">🏆 GG</button>
+                <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/help')">? Commands</button>
+              </div>
+              <div class="mt-3 chat-log" ref="chatLog" role="log" tabindex="0" :aria-label="label('chat.title')" aria-live="polite">
+                <p :if="!chatLines().length && !chatLoadFailed()">{{ label('chat.empty') }} Try /ping, /status, /res, /army, /t, or /help.</p>
+                <div :for="line in chatLines()" :data-chat-player="line.player" :data-own="line.self" class="chat-message">
+                  <div class="flex gap-2 items-baseline justify-between">
+                    <strong><bdi>{{ line.self ? label('chat.you') : line.name }}</bdi></strong>
+                    <small class="shrink-0 tabular-nums">{{ t('chat.turn', locale(), { n: line.turn }) }}</small>
+                  </div>
+                  <div class="chat-message-body">
+                    <span :for="part in line.parts">
+                      <bdi :if="part.kind === 'text'">{{ part.text }}</bdi>
+                      <button :if="part.kind === 'pin'" type="button" class="chat-pin-chip" @click="jumpToChatPin(part.x, part.y)">📍 {{ part.text }}</button>
+                    </span>
+                  </div>
                 </div>
-                <bdi class="block">{{ line.text }}</bdi>
+              </div>
+              <div :if="chatLoadFailed()" class="flex gap-2 items-center justify-between mt-2" role="alert">
+                {{ label('chat.readFail') }}<button type="button" class="quiet-button" @click="refreshConversation()">{{ label('chat.retry') }}</button>
+              </div>
+              <p :if="view().outcome !== 'playing'">{{ label('chat.end') }}</p>
+              <div :if="view().outcome === 'playing'" class="flex gap-2 mt-3">
+                <input ref="chatInput" id="chat-input" type="text" autocomplete="off" :maxlength="CHAT_LENGTH" :placeholder="label('chat.write') + ' (/ping, /status, /t...)'" :aria-label="label('chat.write')" aria-describedby="chat-audience" class="flex-1 px-3 min-w-0 text-base bg-transparent border border-white/20 rounded" :value="chatDraft()" @input="editChat($event.target.value)" @keydown.enter="sendChat($event)">
+                <button type="button" id="chat-send" class="primary-button" :disabled="chatSending() || !chatText(chatDraft())" @click="sendChat()">{{ label('chat.send') }}</button>
+              </div>
+              <details class="mt-2">
+                <summary class="py-3 text-sm cursor-pointer">{{ label('chat.muteList') }} &amp; Commanders</summary>
+                <div :for="seat in chatOthers()" class="flex flex-wrap gap-2 items-center justify-between mb-1.5">
+                  <bdi>{{ seat.name }}</bdi>
+                  <div class="flex gap-1.5">
+                    <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.userId)" target="_blank" rel="noopener" class="quiet-button no-underline">Profile</a>
+                    <button :if="seat.userId && !seat.bot" type="button" class="quiet-button" :disabled="friendReqSent().includes(seat.userId)" @click="addMatchPlayerAsFriend(seat.userId)">{{ friendReqSent().includes(seat.userId) ? 'Sent' : '+ Friend' }}</button>
+                    <button type="button" class="quiet-button" :data-chat-mute="seat.player" :aria-pressed="chatMuted().includes(seat.player)" @click="muteChat(seat.player)">{{ label(chatMuted().includes(seat.player) ? 'chat.unmute' : 'chat.mute') }}</button>
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div :if="chatPanelTab() === 'friends'" class="mt-3">
+              <p :if="!chatFriends().length" class="text-xs">No friends added yet. Visit the <a href="/players" class="text-amber-300 underline">Commanders Directory</a> to make allies and whisper right from the battlefield.</p>
+              <div :if="chatFriends().length" class="flex flex-wrap gap-1.5 mb-2">
+                <button :for="f in chatFriends()" type="button" class="chat-quick-chip" :aria-pressed="activeWhisperFriend()?.userId === f.userId" @click="openWhisperInPlay(f)">
+                  {{ f.online ? '● ' : '' }}{{ f.displayName }}<span :if="f.unreadMessages"> ({{ f.unreadMessages }})</span>
+                </button>
+              </div>
+              <div :if="activeWhisperFriend()" class="mt-2">
+                <div class="flex items-center justify-between mb-1.5 text-xs">
+                  <span>Whispering with <strong>{{ activeWhisperFriend()!.displayName }}</strong></span>
+                  <a :href="profileUrl(activeWhisperFriend()!.handle)" target="_blank" rel="noopener" class="text-amber-300 no-underline hover:underline">View profile</a>
+                </div>
+                <div class="chat-log" role="log" aria-live="polite">
+                  <p :if="!whisperMessages().length">Say hello or type /status to share your live settlement progress!</p>
+                  <div :for="wm in whisperMessages()" class="chat-message" :data-own="wm.senderId !== activeWhisperFriend()?.userId">
+                    <div class="flex gap-2 items-baseline justify-between">
+                      <strong><bdi>{{ wm.senderName }}</bdi></strong>
+                    </div>
+                    <bdi class="block">{{ wm.body }}</bdi>
+                  </div>
+                </div>
+                <div class="flex gap-2 mt-2">
+                  <input id="whisper-input" type="text" maxlength="320" placeholder="Whisper a friend (or /status)..." class="flex-1 px-3 min-w-0 text-sm bg-transparent border border-white/20 rounded" :value="whisperDraft()" @input="whisperDraft.set($event.target.value)" @keydown.enter="sendWhisperInPlay()">
+                  <button type="button" class="primary-button" :disabled="whisperSending() || !whisperDraft().trim()" @click="sendWhisperInPlay()">Send</button>
+                </div>
               </div>
             </div>
-            <div :if="chatLoadFailed()" class="flex gap-2 items-center justify-between mt-2" role="alert">
-              {{ label('chat.readFail') }}<button type="button" class="quiet-button" @click="refreshConversation()">{{ label('chat.retry') }}</button>
+
+            <div :if="chatPanelTab() === 'chronicle'" class="mt-3">
+              <p class="text-xs">Drop tactical map pins or query live settlement telemetry with <code>/ping</code>, <code>/status</code>, <code>/res</code>, <code>/army</code>, or <code>/help</code>.</p>
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/ping Bookmark')">📍 Bookmark view</button>
+                <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/status')">📊 Sitrep</button>
+                <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/res')">📦 Treasury</button>
+                <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/army')">⚔️ Army</button>
+                <button type="button" class="chat-quick-chip" @click="triggerQuickCallout('/help')">? Help</button>
+              </div>
+              <div class="mt-3 chat-log" role="log" aria-live="polite">
+                <p :if="!localNotes().length">No tactical notes yet. Click Bookmark view or type /status.</p>
+                <div :for="note in localNotes()" class="chat-message">
+                  <div class="flex gap-2 items-baseline justify-between">
+                    <strong>Chronicle</strong>
+                    <small class="tabular-nums">{{ note.time }}</small>
+                  </div>
+                  <div class="chat-message-body">
+                    <span>{{ note.text }}</span>
+                    <button :if="note.pin" type="button" class="chat-pin-chip ml-1.5" @click="jumpToChatPin(note.pin!.x, note.pin!.y)">📍 {{ note.pin!.x }},{{ note.pin!.y }}</button>
+                  </div>
+                </div>
+              </div>
+              <div class="flex gap-2 mt-3">
+                <input ref="chatInput" id="local-chat-input" type="text" autocomplete="off" maxlength="240" placeholder="Type /ping [label], /status, /res, /army, or a note..." class="flex-1 px-3 min-w-0 text-sm bg-transparent border border-white/20 rounded" :value="localDraft()" @input="localDraft.set($event.target.value)" @keydown.enter="sendLocalCommand()">
+                <button type="button" class="primary-button" :disabled="!localDraft().trim()" @click="sendLocalCommand()">Log</button>
+              </div>
             </div>
-            <p :if="view().outcome !== 'playing'">{{ label('chat.end') }}</p>
-            <div :if="view().outcome === 'playing'" class="flex gap-2 mt-3">
-              <input ref="chatInput" id="chat-input" type="text" autocomplete="off" :maxlength="CHAT_LENGTH" :placeholder="label('chat.write')" :aria-label="label('chat.write')" aria-describedby="chat-audience" class="flex-1 px-3 min-w-0 text-base bg-transparent border border-white/20 rounded" :value="chatDraft()" @input="editChat($event.target.value)" @keydown.enter="sendChat($event)">
-              <button type="button" id="chat-send" class="primary-button" :disabled="chatSending() || !chatText(chatDraft())" @click="sendChat()">{{ label('chat.send') }}</button>
-            </div>
+
             <p :if="chatProblem()" role="alert">{{ chatProblem() }}</p>
-            <details class="mt-2">
-              <summary class="py-3 text-sm cursor-pointer">{{ label('chat.muteList') }}</summary>
-              <div :for="seat in chatOthers()" class="flex gap-2 items-center justify-between mb-1">
-                <bdi>{{ seat.name }}</bdi>
-                <button type="button" class="quiet-button" :data-chat-mute="seat.player" :aria-pressed="chatMuted().includes(seat.player)" @click="muteChat(seat.player)">{{ label(chatMuted().includes(seat.player) ? 'chat.unmute' : 'chat.mute') }}</button>
-              </div>
-            </details>
           </DialogPanel>
         </Dialog>
         <Dialog :open="diplomacyOpen()" @close="closeDiplomacy()" className="restart-dialog">
@@ -3773,6 +4058,14 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .score-status { margin:4px 0 0!important; font-size:11px!important; color:#8ee6a8!important; }
 .score-error { margin:4px 0 0!important; font-size:11px!important; color:#f6a28c!important; }
 .score-jump { display:flex; align-items:center; justify-content:space-between; width:100%; padding:2px 0; border:0; background:transparent; color:inherit; font-size:inherit; text-align:left; }
+.chat-toast-stack { position:absolute; left:14px; bottom:74px; z-index:12; display:flex; flex-direction:column; gap:6px; max-width:min(360px, calc(100% - 28px)); pointer-events:none; }
+.chat-toast { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 11px; border-radius:10px; background:rgba(18,13,9,.86); border:1px solid rgba(236,178,72,.45); color:#f7ebd2; font-size:12px; line-height:1.35; box-shadow:0 10px 24px -8px rgba(0,0,0,.78); pointer-events:auto; }
+.chat-toast-scope { padding:1px 6px; border-radius:999px; background:rgba(240,196,100,.2); color:#f6d482; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+.chat-quick-chip { padding:4px 9px; border-radius:8px; border:1px solid rgba(226,170,68,.38); background:rgba(240,196,100,.1); color:#f3e2bc; font-size:11px; font-weight:600; cursor:pointer; }
+.chat-quick-chip:hover:not(:disabled), .chat-quick-chip[aria-pressed="true"] { background:rgba(240,196,100,.28); border-color:rgba(245,204,102,.8); color:#fff6dd; }
+.chat-pin-chip { display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; border:1px solid rgba(245,198,86,.65); background:rgba(240,180,58,.22); color:#fde39d; font-size:11px; font-weight:700; cursor:pointer; }
+.chat-pin-chip:hover { background:rgba(240,180,58,.4); }
+.chat-message-body { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:2px; }
 .score-jump:hover { color:var(--gold); }
 .paused-pill { padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#1a1008; background:linear-gradient(180deg,#f9d571 0%,#df921e 100%); }
 .story-arc-bar { display:block; width:100%; height:3px; margin-top:3px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; }
