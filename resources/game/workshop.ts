@@ -27,6 +27,15 @@ export interface WorkshopListResponse {
   total: number
 }
 
+export interface WorkshopComment {
+  id: number
+  mapId: number
+  authorName: string
+  authorHandle?: string
+  body: string
+  createdAt: string
+}
+
 const EDITOR_FORK_KEY = 'settlers-workshop-fork'
 
 function csrfToken(): string {
@@ -114,4 +123,28 @@ export async function incrementWorkshopPlay(id: number): Promise<void> {
     credentials: 'same-origin',
     headers: token ? { 'X-CSRF-Token': token } : {},
   }).catch(() => {})
+}
+
+export async function fetchWorkshopComments(id: number): Promise<WorkshopComment[]> {
+  const res = await fetch(`/api/workshop/maps/${id}/comments`, { credentials: 'same-origin' })
+  if (!res.ok) throw new Error('Could not load map comments.')
+  const data = await res.json() as { comments?: WorkshopComment[] }
+  return data.comments ?? []
+}
+
+export async function postWorkshopComment(id: number, body: string): Promise<WorkshopComment> {
+  const token = csrfToken()
+  const res = await fetch(`/api/workshop/maps/${id}/comments`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { 'X-CSRF-Token': token } : {}),
+    },
+    body: JSON.stringify({ body }),
+  })
+  const data = await res.json().catch(() => ({})) as { comment?: WorkshopComment, message?: string }
+  if (!res.ok || !data.comment) throw new Error(data.message ?? 'Sign in to post a map note or comment.')
+  return data.comment
 }

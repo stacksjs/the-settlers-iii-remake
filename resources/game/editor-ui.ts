@@ -1,4 +1,4 @@
-import type { EditorValidationIssue, ScenarioDocument, ScenarioPlayer, SymmetryMode } from './editor'
+import type { EditorValidationIssue, MapBalanceReport, ScenarioDocument, ScenarioPlayer, SymmetryMode } from './editor'
 import { createScenarioEditor, importScenario } from './editor'
 import type { ScenarioGoal } from './editor-mission'
 import { goalText, readGoals, scenarioMission } from './editor-mission'
@@ -124,6 +124,7 @@ export interface EditorViewState {
   canUndo: boolean
   canRedo: boolean
   issues: EditorValidationIssue[]
+  balance: MapBalanceReport
   status: string
 }
 
@@ -221,6 +222,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       canUndo: editor.canUndo,
       canRedo: editor.canRedo,
       issues: editor.validate(),
+      balance: editor.analyzeBalance(),
       status,
     }
   }
@@ -286,6 +288,11 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
     setRadius(radius: number): EditorViewState { brushRadius = Math.max(0, Math.min(6, Math.floor(radius))); return snapshot() },
     setSymmetry(mode: SymmetryMode): EditorViewState { symmetry = mode; status = mode === 'none' ? 'Symmetry brush off.' : `Symmetry brush: ${mode === 'mirror-180' ? '180° Mirror' : '4-Way Quad'}.`; return snapshot() },
     setFloodFill(): EditorViewState { tool = 'fill'; status = `Click any tile to flood-fill contiguous terrain with ${terrainId}.`; return snapshot() },
+    autoBeautify(): EditorViewState {
+      const changed = editor.autoBeautifyTerrain()
+      status = changed > 0 ? `Auto-beautified ${changed} coastline & elevation tiles (Ctrl+Z to undo).` : 'Terrain is already smooth and shores are blended.'
+      return snapshot()
+    },
     setActivePlayer(playerId: number): EditorViewState { if (!editor.doc.players[playerId - 1]) return snapshot(); activePlayer = playerId; tool = 'start'; status = `Placing start for Player ${playerId}`; return snapshot() },
     setName(name: string): EditorViewState { return edit('Map renamed.', () => editor.setName(name)) },
 

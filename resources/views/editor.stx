@@ -309,6 +309,19 @@ onDestroy(() => editor.dispose())
               <button type="button" :aria-pressed="view().symmetry === 'none'" @click="sync(editor.setSymmetry('none'))">Off</button>
               <button type="button" :aria-pressed="view().symmetry === 'mirror-180'" @click="sync(editor.setSymmetry('mirror-180'))">Mirror 180°</button>
               <button type="button" :aria-pressed="view().symmetry === 'quad'" @click="sync(editor.setSymmetry('quad'))">4-Way Quad</button>
+              <button type="button" id="auto-beautify" @click="sync(editor.autoBeautify())" title="Smooth elevation spikes and blend sandy coastlines">Auto-Beautify</button>
+            </div>
+            <div class="p-2.5 rounded-lg border border-amber-500/30 bg-stone-950/60 text-xs">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <strong class="text-amber-300">Map Balance Grade: {{ view().balance.grade }}</strong>
+                <span class="opacity-80">{{ view().balance.spreadPercent }}% spread</span>
+              </div>
+              <p class="m-0 text-[11px] opacity-85">{{ view().balance.summary }}</p>
+              <ul class="m-0 mt-1.5 pl-4 space-y-0.5 text-[11px] opacity-85">
+                <li :for="seat in view().balance.seats">
+                  P{{ seat.player }} ({{ seat.name }}): {{ seat.trees }} trees · {{ seat.stones }} stone · {{ seat.ores }} ore<span :if="seat.warnings.length" class="text-amber-300"> · {{ seat.warnings.join(', ') }}</span>
+                </li>
+              </ul>
             </div>
             <h2>Objects</h2>
             <div class="line">

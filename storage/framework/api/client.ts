@@ -3922,6 +3922,20 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * GET /api/workshop/maps/{id}/comments
+   */
+  getWorkshopMapsIdComments(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/workshop/maps/{id}/comments", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/workshop/maps/{id}/comments
+   */
+  postWorkshopMapsIdComments(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/workshop/maps/{id}/comments", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * POST /api/workshop/maps/{id}/play
    */
   postWorkshopMapsIdPlay(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {

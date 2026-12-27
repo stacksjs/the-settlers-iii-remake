@@ -50,6 +50,8 @@ export const actions = {
   'Actions/Social/UnblockPlayerAction': '../../../app/Actions/Social/UnblockPlayerAction.ts',
   'Actions/Social/UnreadSocialAction': '../../../app/Actions/Social/UnreadSocialAction.ts',
   'Actions/Social/UpdateProfileAction': '../../../app/Actions/Social/UpdateProfileAction.ts',
+  'Actions/Workshop/CreateWorkshopCommentAction': '../../../app/Actions/Workshop/CreateWorkshopCommentAction.ts',
+  'Actions/Workshop/ListWorkshopCommentsAction': '../../../app/Actions/Workshop/ListWorkshopCommentsAction.ts',
   'Actions/Workshop/ListWorkshopMapsAction': '../../../app/Actions/Workshop/ListWorkshopMapsAction.ts',
   'Actions/Workshop/PlayWorkshopMapAction': '../../../app/Actions/Workshop/PlayWorkshopMapAction.ts',
   'Actions/Workshop/PublishWorkshopMapAction': '../../../app/Actions/Workshop/PublishWorkshopMapAction.ts',

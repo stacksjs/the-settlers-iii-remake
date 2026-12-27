@@ -91,6 +91,90 @@ export interface EditorValidationIssue {
   message: string
 }
 
+export interface SeatBalanceReport {
+  player: number
+  name: string
+  buildableGrass: number
+  trees: number
+  stones: number
+  ores: number
+  coastTiles: number
+  score: number
+  warnings: string[]
+}
+
+export interface MapBalanceReport {
+  grade: 'A+' | 'A' | 'B' | 'C' | 'D'
+  spreadPercent: number
+  seats: SeatBalanceReport[]
+  summary: string
+}
+
+/**
+ * Evaluates homeland fairness across all starting seats (buildable grass, trees,
+ * stone, mineral veins, and coastline access) and returns a deterministic grade.
+ */
+export function analyzeMapBalance(doc: ScenarioDocument, radius = 16): MapBalanceReport {
+  const { width, height, terrain, objects, deposits, players } = doc
+  const seats: SeatBalanceReport[] = players.map(p => {
+    let buildableGrass = 0
+    let trees = 0
+    let stones = 0
+    let coastTiles = 0
+    const x0 = Math.max(0, p.start.x - radius)
+    const x1 = Math.min(width - 1, p.start.x + radius)
+    const y0 = Math.max(0, p.start.y - radius)
+    const y1 = Math.min(height - 1, p.start.y + radius)
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (Math.hypot(x - p.start.x, y - p.start.y) > radius) continue
+        const idx = y * width + x
+        const t = terrain[idx]
+        if (t === 'grass' || t === 'dry-grass' || t === 'sand') buildableGrass++
+        if (t === 'water' || t === 'river-1') coastTiles++
+        const obj = objects[idx]
+        if (obj === 'tree' || obj === 'sapling') trees++
+        else if (obj === 'stone') stones++
+      }
+    }
+    let ores = 0
+    for (const d of deposits) {
+      if (Math.hypot(d.x - p.start.x, d.y - p.start.y) <= radius + 4) ores += d.amount
+    }
+    const warnings: string[] = []
+    if (buildableGrass < 60) warnings.push('Tight build space')
+    if (trees < 8) warnings.push('Low timber')
+    if (stones < 4) warnings.push('Low granite')
+    if (ores < 20) warnings.push('Sparse ore veins')
+    const score = Math.round(buildableGrass * 0.4 + Math.min(trees, 80) * 1.5 + Math.min(stones, 40) * 2.5 + Math.min(ores, 160) * 0.6 + (coastTiles > 0 ? 15 : 0))
+    return { player: p.id, name: p.name, buildableGrass, trees, stones, ores, coastTiles, score, warnings }
+  })
+
+  if (seats.length <= 1) {
+    const solo = seats[0]
+    const warnCount = solo?.warnings.length ?? 0
+    const grade = warnCount === 0 ? 'A+' : warnCount === 1 ? 'A' : warnCount === 2 ? 'B' : 'C'
+    return { grade, spreadPercent: 0, seats, summary: warnCount ? `Solo map: ${solo!.warnings.join(', ')}` : 'Solo map has well-balanced starting resources.' }
+  }
+
+  const scores = seats.map(s => s.score)
+  const minScore = Math.min(...scores)
+  const maxScore = Math.max(...scores)
+  const spreadPercent = maxScore > 0 ? Math.round(((maxScore - minScore) / maxScore) * 100) : 0
+  const totalWarnings = seats.reduce((acc, s) => acc + s.warnings.length, 0)
+  const grade: MapBalanceReport['grade'] = spreadPercent <= 8 && totalWarnings === 0
+    ? 'A+'
+    : spreadPercent <= 16 && totalWarnings <= 2
+      ? 'A'
+      : spreadPercent <= 28
+        ? 'B'
+        : spreadPercent <= 45
+          ? 'C'
+          : 'D'
+  const summary = `Fairness ${grade} (${spreadPercent}% resource spread across ${seats.length} seats).`
+  return { grade, spreadPercent, seats, summary }
+}
+
 interface TileDelta {
   tile: number
   prevTerrain: string
@@ -626,6 +710,67 @@ export class ScenarioEditor {
 
   validate(): EditorValidationIssue[] {
     return validateScenarioIssues(this.doc, this.rules)
+  }
+
+  analyzeBalance(): MapBalanceReport {
+    return analyzeMapBalance(this.doc)
+  }
+
+  /**
+   * Smooths abrupt elevation spikes and paints natural sandy beaches along
+   * grass-to-water transitions inside a single atomic undo/redo transaction.
+   */
+  autoBeautifyTerrain(): number {
+    const { width, height, terrain, elevation, objects } = this.doc
+    const nextTerrain = terrain.slice()
+    const nextElevation = elevation.slice()
+    const hasSand = validationSets(this.rules).terrains.has('sand')
+    const protectedStarts = new Set<number>()
+    for (const p of this.doc.players) {
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -4; dx <= 4; dx++) {
+          const sx = p.start.x + dx, sy = p.start.y + dy
+          if (inside(this.doc, sx, sy)) protectedStarts.add(sy * width + sx)
+        }
+      }
+    }
+
+    const deltas: TileDelta[] = []
+    for (let y = 1; y < height - 1; y++) {
+      for (let x = 1; x < width - 1; x++) {
+        const idx = y * width + x
+        if (protectedStarts.has(idx)) continue
+        const curT = terrain[idx]!
+        const curE = elevation[idx]!
+        let targetT = curT
+        let targetE = curE
+
+        if (curT !== 'water' && curT !== 'river-1') {
+          const avg = Math.round((elevation[idx - 1]! + elevation[idx + 1]! + elevation[idx - width]! + elevation[idx + width]! + curE * 2) / 6)
+          if (Math.abs(curE - avg) >= 2) targetE = Math.max(0, Math.min(MAX_ELEVATION, avg))
+        }
+        if (hasSand && curT === 'grass' && objects[idx] === null) {
+          const touchesWater = terrain[idx - 1] === 'water' || terrain[idx + 1] === 'water' || terrain[idx - width] === 'water' || terrain[idx + width] === 'water'
+          if (touchesWater) targetT = 'sand'
+        }
+
+        if (targetT !== curT || targetE !== curE) {
+          nextTerrain[idx] = targetT
+          nextElevation[idx] = targetE
+          deltas.push({
+            tile: idx,
+            prevTerrain: curT,
+            nextTerrain: targetT,
+            prevElevation: curE,
+            nextElevation: targetE,
+            prevObject: objects[idx] ?? null,
+            nextObject: objects[idx] ?? null,
+          })
+        }
+      }
+    }
+    if (deltas.length) this.commit({ label: 'auto-beautify', tiles: deltas })
+    return deltas.length
   }
 
   exportScenario(): string {

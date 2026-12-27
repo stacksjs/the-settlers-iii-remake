@@ -1,10 +1,13 @@
 <script client>
 import {
+  fetchWorkshopComments,
   fetchWorkshopMap,
   fetchWorkshopMaps,
   incrementWorkshopPlay,
+  postWorkshopComment,
   stageWorkshopFork,
   toggleWorkshopUpvote,
+  type WorkshopComment,
   type WorkshopMapSummary,
 } from '../game/workshop'
 import { stageScenario } from '../game/editor-ui'
@@ -20,6 +23,47 @@ const searchQuery = state('')
 const playerFilter = state<string>('')
 const sortBy = state<'popular' | 'newest' | 'plays'>('popular')
 const busyId = state<number | null>(null)
+const quickTags = ['1v1', '2v2', 'mirror', 'naval', 'island', 'campaign', 'co-op'] as const
+const openCommentsId = state<number | null>(null)
+const commentsByMap = state<Record<number, WorkshopComment[]>>({})
+const commentDraft = state('')
+const commentSending = state(false)
+
+function filterByTag(tag: string): void {
+  searchQuery.set(searchQuery().trim().toLowerCase() === tag ? '' : tag)
+  void refresh()
+}
+
+async function toggleComments(id: number): Promise<void> {
+  if (openCommentsId() === id) { openCommentsId.set(null); return }
+  openCommentsId.set(id)
+  commentDraft.set('')
+  try {
+    const list = await fetchWorkshopComments(id)
+    commentsByMap.update(map => ({ ...map, [id]: list }))
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not load map comments.')
+  }
+}
+
+async function submitComment(id: number): Promise<void> {
+  const body = commentDraft().trim()
+  if (body.length < 2 || commentSending()) return
+  commentSending.set(true)
+  error.set('')
+  try {
+    const created = await postWorkshopComment(id, body)
+    commentDraft.set('')
+    commentsByMap.update(map => ({ ...map, [id]: [created, ...(map[id] ?? [])] }))
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Sign in to post a strategy note.')
+  }
+  finally {
+    commentSending.set(false)
+  }
+}
 
 async function refresh(): Promise<void> {
   loading.set(true)
@@ -159,6 +203,10 @@ onMount(() => { void refresh() })
             </select>
           </label>
         </div>
+        <div class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Quick tag filters">
+          <span class="text-xs font-semibold text-stone-600 dark:text-amber-200/75 mr-1">Tags:</span>
+          <button :for="tag in quickTags" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-full transition s3-ws-filter" :aria-pressed="searchQuery().trim().toLowerCase() === tag" @click="filterByTag(tag)">#{{ tag }}</button>
+        </div>
         <div class="flex flex-wrap gap-2 items-center justify-between text-stone-600 text-xs dark:text-amber-200/75">
           <span>{{ loading() ? 'Scanning cartographer scrolls...' : (maps().length + ' of ' + total() + ' community maps shown') }}</span>
           <span>Every map is server-validated against the Settlers III scenario schema before listing.</span>
@@ -178,6 +226,7 @@ onMount(() => { void refresh() })
         <article :for="entry in maps()" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :data-workshop-map="entry.id">
           <div :if="entry.preview" class="overflow-hidden relative rounded-xl border border-amber-700/35 dark:border-amber-500/30 bg-stone-950 aspect-[16/10]">
             <img :src="previewToSvgDataUrl(entry.preview)" :alt="entry.title + ' terrain overview'" class="block object-cover w-full h-full">
+            <span :if="entry.upvotes >= 3" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-400 rounded">Featured</span>
             <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-100 bg-stone-950/80 rounded">{{ entry.width }}×{{ entry.height }}</span>
           </div>
           <div class="flex gap-2 items-start justify-between">
@@ -199,12 +248,26 @@ onMount(() => { void refresh() })
             <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.playerCount }} {{ entry.playerCount === 1 ? 'player' : 'players' }}</span>
             <span :if="entry.goalCount > 0" class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.goalCount }} {{ entry.goalCount === 1 ? 'goal' : 'goals' }}</span>
             <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.plays }} {{ entry.plays === 1 ? 'play' : 'plays' }}</span>
-            <span :for="tag in entry.tags" class="px-2 py-0.5 rounded s3-ws-tag">#{{ tag }}</span>
+            <span :for="tag in entry.tags" class="px-2 py-0.5 rounded s3-ws-tag cursor-pointer" @click="filterByTag(tag)">#{{ tag }}</span>
           </div>
           <div class="flex flex-wrap gap-2 pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
             <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play Solo' }}</button>
             <a :if="entry.playerCount >= 2" :href="'/multiplayer?workshopMap=' + entry.id" class="inline-flex items-center justify-center px-3 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl transition s3-ws-bronze">Host Online</a>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork</button>
+            <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :aria-expanded="openCommentsId() === entry.id" @click="toggleComments(entry.id)">Notes</button>
+          </div>
+          <div :if="openCommentsId() === entry.id" class="flex flex-col gap-2 pt-2.5 border-amber-700/25 border-t dark:border-amber-500/25 text-xs">
+            <div class="flex gap-1.5">
+              <input type="text" maxlength="400" placeholder="Add a strategy note or review..." class="flex-1 px-2.5 py-1.5 text-xs text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="commentDraft()" @input="commentDraft.set($event.target.value)" @keydown.enter="submitComment(entry.id)">
+              <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs rounded-lg s3-ws-gold" :disabled="commentSending()" @click="submitComment(entry.id)">Post</button>
+            </div>
+            <p :if="!(commentsByMap()[entry.id]?.length)" class="m-0 text-stone-600 dark:text-stone-400">No strategy notes yet. Share your opening build or feedback!</p>
+            <ul :if="commentsByMap()[entry.id]?.length" class="m-0 p-0 list-none space-y-1.5 max-h-40 overflow-y-auto">
+              <li :for="c in (commentsByMap()[entry.id] ?? [])" class="p-2 rounded-lg bg-amber-900/10 dark:bg-stone-950/60 border border-amber-700/20">
+                <strong class="text-red-900 dark:text-amber-300">{{ c.authorName }}:</strong>
+                <span class="ml-1 text-stone-800 dark:text-stone-200">{{ c.body }}</span>
+              </li>
+            </ul>
           </div>
         </article>
       </div>

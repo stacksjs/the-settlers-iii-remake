@@ -36,6 +36,8 @@ route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction')
 route.post('/workshop/maps', 'Actions/Workshop/PublishWorkshopMapAction').middleware('auth')
 route.post('/workshop/maps/:id/upvote', 'Actions/Workshop/UpvoteWorkshopMapAction').middleware('auth')
 route.post('/workshop/maps/:id/play', 'Actions/Workshop/PlayWorkshopMapAction')
+route.get('/workshop/maps/:id/comments', 'Actions/Workshop/ListWorkshopCommentsAction')
+route.post('/workshop/maps/:id/comments', 'Actions/Workshop/CreateWorkshopCommentAction').middleware('auth')
 
 // Public commander directory & public profiles (works signed-out too).
 route.get('/players', 'Actions/Social/ListPlayersAction')

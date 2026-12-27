@@ -2,7 +2,7 @@ import { db } from '@stacksjs/database'
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { importScenario } from '../../resources/game/editor'
 import { buildWorkshopPreview, type WorkshopPreview } from '../../resources/game/workshop-preview'
-import type { WorkshopListResponse, WorkshopMapDetail, WorkshopMapSummary } from '../../resources/game/workshop'
+import type { WorkshopComment, WorkshopListResponse, WorkshopMapDetail, WorkshopMapSummary } from '../../resources/game/workshop'
 import { RoomError } from '../Multiplayer/Room'
 import { handleForUser } from '../Social/Store'
 
@@ -44,6 +44,17 @@ function ensureWorkshopTables(): void {
       PRIMARY KEY ("map_id", "user_id")
     )
   `).execute()
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "workshop_comments" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "map_id" INTEGER NOT NULL,
+      "user_id" INTEGER NOT NULL,
+      "author_name" TEXT NOT NULL,
+      "body" TEXT NOT NULL,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_comments_map" ON "workshop_comments" ("map_id", "id" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_upvotes" ON "workshop_maps" ("upvotes" DESC, "plays" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_players" ON "workshop_maps" ("player_count", "upvotes" DESC)').execute()
   schemaReady = true
@@ -287,4 +298,54 @@ export function recordWorkshopPlay(id: number): { id: number, plays: number } {
   const plays = (Number(exists[0].plays) || 0) + 1
   db.unsafe('UPDATE "workshop_maps" SET "plays" = ?, "updated_at" = ? WHERE "id" = ?', [plays, new Date().toISOString(), id]).execute()
   return { id, plays }
+}
+
+export function listWorkshopComments(mapId: number, limit = 40): WorkshopComment[] {
+  ensureWorkshopTables()
+  if (!Number.isInteger(mapId) || mapId < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const cap = Math.max(1, Math.min(100, Math.round(limit)))
+  const rows = db.unsafe(
+    'SELECT "id", "map_id", "user_id", "author_name", "body", "created_at" FROM "workshop_comments" WHERE "map_id" = ? ORDER BY "id" DESC LIMIT ?',
+    [mapId, cap],
+  ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[]
+  return rows.map(row => {
+    const authorName = String(row.author_name || 'Commander')
+    const userId = Number(row.user_id)
+    return {
+      id: Number(row.id),
+      mapId: Number(row.map_id),
+      authorName,
+      authorHandle: Number.isInteger(userId) && userId > 0 ? handleForUser(userId, authorName) : undefined,
+      body: String(row.body || ''),
+      createdAt: String(row.created_at || ''),
+    }
+  })
+}
+
+export function addWorkshopComment(mapId: number, player: { id: number, name: string }, rawBody: string): WorkshopComment {
+  ensureWorkshopTables()
+  if (!Number.isInteger(mapId) || mapId < 1) throw new RoomError('Invalid workshop map ID.', 404)
+  const exists = db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [mapId]).execute() as unknown as { id: number }[]
+  if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
+  const body = rawBody.replace(/\r/g, '').trim().slice(0, 400)
+  if (body.length < 2) throw new RoomError('Comment must be at least 2 characters long.', 422)
+  const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Commander'
+  const now = new Date().toISOString()
+  db.unsafe(
+    'INSERT INTO "workshop_comments" ("map_id", "user_id", "author_name", "body", "created_at") VALUES (?, ?, ?, ?, ?)',
+    [mapId, player.id, authorName, body, now],
+  ).execute()
+  const inserted = db.unsafe(
+    'SELECT "id", "map_id", "user_id", "author_name", "body", "created_at" FROM "workshop_comments" WHERE "map_id" = ? AND "user_id" = ? ORDER BY "id" DESC LIMIT 1',
+    [mapId, player.id],
+  ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[]
+  const row = inserted[0]!
+  return {
+    id: Number(row.id),
+    mapId: Number(row.map_id),
+    authorName,
+    authorHandle: handleForUser(player.id, authorName),
+    body: String(row.body),
+    createdAt: String(row.created_at),
+  }
 }

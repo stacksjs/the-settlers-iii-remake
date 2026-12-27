@@ -9367,6 +9367,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -9377,7 +9380,14 @@
         "tags": [
           "Campaigns"
         ],
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       },
       "put": {
         "summary": "/api/campaigns/progress",
@@ -9394,6 +9404,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -9404,7 +9417,14 @@
         "tags": [
           "Campaigns"
         ],
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/campaigns/{id}": {
@@ -27859,6 +27879,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -27869,7 +27892,14 @@
         "tags": [
           "Highscores"
         ],
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/highscores/{id}/replay": {
@@ -62900,6 +62930,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -62910,7 +62943,14 @@
         "tags": [
           "Workshop"
         ],
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/workshop/maps/{id}": {
@@ -62949,6 +62989,90 @@
           "Workshop"
         ],
         "security": []
+      }
+    },
+    "/api/workshop/maps/{id}/comments": {
+      "get": {
+        "summary": "/api/workshop/maps/{id}/comments",
+        "operationId": "get__api_workshop_maps__id__comments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": []
+      },
+      "post": {
+        "summary": "/api/workshop/maps/{id}/comments",
+        "operationId": "post__api_workshop_maps__id__comments",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Workshop"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/api/workshop/maps/{id}/play": {
@@ -63014,6 +63138,9 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
           "422": {
             "description": "Validation failed"
           },
@@ -63024,7 +63151,14 @@
         "tags": [
           "Workshop"
         ],
-        "security": []
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
       }
     },
     "/locale/{locale}": {
