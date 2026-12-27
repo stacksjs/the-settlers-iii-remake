@@ -17,7 +17,7 @@ import { perceivedHeight } from './engine/perception'
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
-type PaintItem = WatchItem & { entity?: number, cargoCount?: number }
+type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen' }
 export interface TerrainLayer {
   width: number, height: number
   explored: Uint8Array, visible: Uint8Array, owner?: Uint8Array
@@ -124,7 +124,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell'
   const pings: { x: number, y: number, started: number, kind: PingKind }[] = []
   const trackedSites = new Set<number>()
   let trackedSession: object | null = null
@@ -291,7 +291,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     for (let i = pings.length - 1; i >= 0; i--) {
       const p = pings[i]!
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 950 : 1400
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 950 : p.kind === 'spell' ? 1800 : 1400
       const age = (now - p.started) / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -300,15 +300,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const v = toView(p.x, p.y, elev)
       const px = camera.x + v.x * z, py = camera.y + v.y * z
       const alpha = (1 - age) * 0.88
-      const rgb = p.kind === 'move' ? '122, 232, 152' : p.kind === 'attack' ? '248, 114, 96' : p.kind === 'alert' ? '255, 178, 72' : '248, 212, 112'
-      const r = p.kind === 'move' ? (26 - age * 18) * z : (10 + age * 34) * z
+      const rgb = p.kind === 'move' ? '122, 232, 152' : p.kind === 'attack' ? '248, 114, 96' : p.kind === 'alert' ? '255, 178, 72' : p.kind === 'spell' ? '255, 224, 128' : '248, 212, 112'
+      const r = p.kind === 'move' ? (26 - age * 18) * z : p.kind === 'spell' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
+      if (p.kind === 'spell') {
+        const beamH = (42 + age * 34) * z
+        const grad = ctx!.createLinearGradient(px, py, px, py - beamH)
+        grad.addColorStop(0, `rgba(255, 236, 158, ${(alpha * 0.55).toFixed(3)})`)
+        grad.addColorStop(1, 'rgba(255, 236, 158, 0)')
+        ctx!.fillStyle = grad
+        ctx!.fillRect(px - (10 * (1 - age * 0.5)) * z, py - beamH, (20 * (1 - age * 0.5)) * z, beamH)
+      }
       ctx!.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
       ctx!.lineWidth = Math.max(1.5, 2.2 * z)
       ctx!.beginPath(); ctx!.ellipse(px, py, Math.max(3, r), Math.max(1.6, r * 0.54), 0, 0, Math.PI * 2); ctx!.stroke()
-      if (p.kind === 'attack' || p.kind === 'alert') {
-        const inner = Math.max(2, (6 + age * 16) * z)
-        ctx!.strokeStyle = `rgba(${rgb}, ${(alpha * 0.65).toFixed(3)})`
+      if (p.kind === 'attack' || p.kind === 'alert' || p.kind === 'spell') {
+        const inner = Math.max(2, (6 + age * (p.kind === 'spell' ? 28 : 16)) * z)
+        ctx!.strokeStyle = p.kind === 'spell' ? `rgba(170, 234, 255, ${(alpha * 0.78).toFixed(3)})` : `rgba(${rgb}, ${(alpha * 0.65).toFixed(3)})`
         ctx!.lineWidth = Math.max(1.2, 1.5 * z)
         ctx!.beginPath(); ctx!.ellipse(px, py, inner, inner * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
       }
@@ -565,6 +573,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     player: number, cursor: Point | null, tool: string | null, selected: number | null, time: number, reduceMotion: boolean, placement: string | null
     /** Marked soldiers and the rectangle being dragged to mark them, in canvas coordinates. */
     precise?: boolean, marked?: ReadonlySet<number>, band?: { x0: number, y0: number, x1: number, y1: number } | null
+    /** Optional productivity / shortage status overlay on own active workshops. */
+    statusOverlay?: boolean
   }
   function drawTerrain(map: TerrainLayer, player: number): void {
     terrainFrameBytes = 0; terrainFrameBuilds = 0
@@ -677,6 +687,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     marked = options.marked ?? null
     frameTime = options.time
     frameReduceMotion = options.reduceMotion
+    frameStatusOverlay = !!options.statusOverlay
     updateFootTraffic(session, options.player)
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
     for (const b of state.buildings.values()) {
@@ -806,7 +817,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false
+  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false
   function posedIndex(item: PaintItem): number {
     const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
@@ -837,6 +848,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z * item.health, 3 * z)
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
+        if (frameStatusOverlay && item.owner === player && item.productivity) {
+          const ringColor = item.productivity === 'active' ? '#5fd47c' : item.productivity === 'waiting' ? '#f5c451' : '#f06a5a'
+          ctx!.save()
+          ctx!.strokeStyle = ringColor
+          ctx!.lineWidth = Math.max(1.4, 2 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, 19 * z, 9.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.fillStyle = '#18110be6'
+          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 4.5 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = ringColor
+          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.restore()
+        }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         else if (item.stalled && z >= 0.65) {
           const by = py - 48 * z
@@ -920,6 +943,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
+        if (frameStatusOverlay && item.owner === player && item.productivity) {
+          const ringColor = item.productivity === 'active' ? '#5fd47c' : item.productivity === 'waiting' ? '#f5c451' : '#f06a5a'
+          ctx!.save()
+          ctx!.strokeStyle = ringColor
+          ctx!.lineWidth = Math.max(1.4, 2 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, 19 * z, 9.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.fillStyle = '#18110be6'
+          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 4.5 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = ringColor
+          ctx!.beginPath(); ctx!.arc(px + 13 * z, py - 38 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.restore()
+        }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         else if (item.stalled && z >= 0.65) {
           const by = py - 48 * z
@@ -947,6 +982,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.sprite.endsWith('priest')) {
           ctx!.strokeStyle = '#f6df9688'; ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 6.5 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+        }
+        if (item.aura) {
+          const pulse = frameReduceMotion ? 1 : 0.9 + 0.16 * Math.sin(frameTime * 0.008 + (item.entity ?? 0))
+          const auraColor = item.aura === 'bless' ? 'rgba(255, 224, 118, 0.85)' : item.aura === 'frozen' ? 'rgba(130, 218, 255, 0.88)' : 'rgba(232, 96, 152, 0.84)'
+          ctx!.save()
+          ctx!.strokeStyle = auraColor
+          ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 8.5 * z * pulse, 4 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          if (item.aura === 'bless' && !frameReduceMotion) {
+            const mote = ((frameTime * 0.0018 + (item.entity ?? 0) * 0.37) % 1 + 1) % 1
+            ctx!.fillStyle = `rgba(255, 238, 168, ${(0.85 * (1 - mote)).toFixed(3)})`
+            ctx!.beginPath(); ctx!.arc(px + Math.sin(mote * 8) * 4 * z, py - (6 + mote * 18) * z, 1.3 * z, 0, Math.PI * 2); ctx!.fill()
+          }
+          ctx!.restore()
         }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.

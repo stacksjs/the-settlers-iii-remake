@@ -68,6 +68,10 @@ export interface SceneItem {
   working?: boolean
   /** True when an active own building has an active shortage and is not paused. */
   stalled?: boolean
+  /** Workshop productivity indicator for the optional world status overlay. */
+  productivity?: 'active' | 'waiting' | 'stalled'
+  /** Active divine intervention aura on a settler/soldier. */
+  aura?: 'bless' | 'curse' | 'frozen'
   /** Share of a strike or shot completed; the frame is then the direction, and the painter picks the step within it. */
   progress?: number
   /** Where an arrow flies from and to, in view coordinates. */
@@ -275,8 +279,11 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (b.phase === 'active') {
       const working = !remembered && !b.suspended && (b.cycle ?? 0) > 0 && SMOKY_BUILDINGS.has(b.type)
       const stalled = !remembered && b.owner === options.player && !b.suspended && !!(b as { shortage?: string | null }).shortage
+      const productivity: SceneItem['productivity'] = !remembered && b.owner === options.player && !b.suspended
+        ? (stalled ? 'stalled' : ((b.cycle ?? 0) > 0 || !rule.workflow ? 'active' : 'waiting'))
+        : undefined
       const health = !remembered && b.health !== undefined ? Math.max(0, Math.min(1, b.health / maxBuildingHealth(context, b as Parameters<typeof maxBuildingHealth>[1]))) : undefined
-      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(health !== undefined ? { health } : {}) })
+      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}) })
     }
     else {
       let reveal = 0
@@ -327,8 +334,18 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         sprite = image.sprite; frame = image.frame
       }
     }
+    let aura: SceneItem['aura']
+    if (s.effects?.length) {
+      for (let ei = 0; ei < s.effects.length; ei++) {
+        const eff = s.effects[ei]!
+        if (eff.until <= tick) continue
+        if (eff.kind === 'frozen') { aura = 'frozen'; break }
+        if (eff.kind === 'fear' || eff.kind === 'no-arrows') aura = 'curse'
+        else if (!aura) aura = 'bless'
+      }
+    }
     const exposed = s.thief && (s.owner === options.player || s.thief.uncovered.includes(options.player))
-    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
+    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(aura ? { aura } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
