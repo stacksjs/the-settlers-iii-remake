@@ -77,9 +77,9 @@ export interface DifficultyProfile {
 }
 
 export const DIFFICULTY_PROFILES: Record<AIDifficulty, DifficultyProfile> = {
-  easy: { difficulty: 'easy', interval: 240, attackThreshold: 8, maxSiege: 1, maxFerries: 1, maxCargoShips: 1, useReligion: true, useSiege: true, useNaval: true },
-  normal: { difficulty: 'normal', interval: 120, attackThreshold: 5, maxSiege: 2, maxFerries: 1, maxCargoShips: 2, useReligion: true, useSiege: true, useNaval: true },
-  hard: { difficulty: 'hard', interval: 60, attackThreshold: 3, maxSiege: 3, maxFerries: 2, maxCargoShips: 2, useReligion: true, useSiege: true, useNaval: true },
+  easy: { difficulty: 'easy', personality: 'balanced', interval: 240, attackThreshold: 8, maxSiege: 1, maxFerries: 1, maxCargoShips: 1, useReligion: true, useSiege: true, useNaval: true },
+  normal: { difficulty: 'normal', personality: 'balanced', interval: 120, attackThreshold: 5, maxSiege: 2, maxFerries: 1, maxCargoShips: 2, useReligion: true, useSiege: true, useNaval: true },
+  hard: { difficulty: 'hard', personality: 'balanced', interval: 60, attackThreshold: 3, maxSiege: 3, maxFerries: 2, maxCargoShips: 2, useReligion: true, useSiege: true, useNaval: true },
 }
 
 type Order = Pick<Command, 'type'> & Record<string, unknown>
