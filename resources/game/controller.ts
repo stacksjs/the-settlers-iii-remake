@@ -924,6 +924,18 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         overviewCtx.stroke()
       }
     }
+    // Highlight visible enemy intruders on the minimap with a clear threat beacon.
+    const invaders = visibleInvaders(session.view(me))
+    if (invaders.length) {
+      overviewCtx.strokeStyle = '#ff6b52'
+      overviewCtx.lineWidth = 2.5
+      for (let i = 0; i < Math.min(8, invaders.length); i++) {
+        const p = toMinimap(invaders[i]!, map.height)
+        overviewCtx.beginPath()
+        overviewCtx.arc(p.x * sx, p.y * sy, 8, 0, Math.PI * 2)
+        overviewCtx.stroke()
+      }
+    }
     // Project off-map corners too. Let the canvas clip the outline at the edge.
     const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, x, y, rect)
       ?? fromView((x - camera.x) / camera.zoom, (y - camera.y) / camera.zoom), map.height)
@@ -1696,6 +1708,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const nextIdx = key === ']' ? Math.min(ladder.length - 1, Math.max(0, idx) + 1) : Math.max(0, (idx < 0 ? 1 : idx) - 1)
       speed = ladder[nextIdx]!
       emit()
+      return
+    }
+    if (!hasMod && (key === 'b' || key === 'B')) {
+      event.preventDefault()
+      const ownBuildings = [...session.state.buildings.values()].filter(b => b.owner === me).sort((a, b) => a.id - b.id)
+      if (ownBuildings.length) {
+        const current = selected !== null ? session.state.buildings.get(selected) : null
+        const sameType = current && current.owner === me ? ownBuildings.filter(b => b.type === current.type) : []
+        const pool = sameType.length > 1 ? sameType : ownBuildings
+        const idx = current ? pool.findIndex(b => b.id === current.id) : -1
+        const next = pool[(idx + 1) % pool.length]!
+        selected = next.id
+        tool = null; suggestion = null; thief = null; troops.clear()
+        visit(next)
+      }
       return
     }
     if (!hasMod && (key === 's' || key === 'S')) {

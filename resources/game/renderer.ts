@@ -637,6 +637,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
         playerSprite(item, posedIndex(item))
+        if (!frameReduceMotion && item.sprite.includes('strike:') && item.progress !== undefined && item.progress > 0.35 && item.progress < 0.72) {
+          const sparkAlpha = 1 - Math.abs(item.progress - 0.53) * 5
+          if (sparkAlpha > 0) {
+            ctx!.save()
+            ctx!.strokeStyle = `rgba(255, 236, 158, ${Math.min(0.9, sparkAlpha).toFixed(3)})`
+            ctx!.lineWidth = Math.max(1, 1.3 * z)
+            const sx = px + (item.frame < 3 ? 5 : -5) * z, sy = py - 15 * z
+            ctx!.beginPath()
+            ctx!.moveTo(sx - 3 * z, sy - 2 * z); ctx!.lineTo(sx + 3 * z, sy + 2 * z)
+            ctx!.moveTo(sx + 2 * z, sy - 3 * z); ctx!.lineTo(sx - 2 * z, sy + 3 * z)
+            ctx!.stroke()
+            ctx!.restore()
+          }
+        }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
         else if (item.action === 'working' && item.health === undefined) { ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z) }
         if (item.health !== undefined) {
@@ -701,11 +715,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'arrow': {
         if (item.variant === 'boulder') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          if (!frameReduceMotion) {
+            ctx!.fillStyle = 'rgba(180, 168, 146, 0.35)'
+            ctx!.beginPath(); ctx!.arc(px + 3.2 * z, py + 2.2 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
+          }
           ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(px, py, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(px - 1.2 * z, py - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
         }
         else if (item.variant === 'cannonball') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          if (!frameReduceMotion) {
+            ctx!.fillStyle = 'rgba(242, 159, 75, 0.32)'
+            ctx!.beginPath(); ctx!.arc(px + 4.5 * z, py + 3 * z, 3.4 * z, 0, Math.PI * 2); ctx!.fill()
+          }
           ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(px, py, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(px + 1.5 * z, py + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
         }

@@ -119,6 +119,8 @@ function moveCursor(event: KeyboardEvent): void {
   if (event.key === 'Enter' || event.key === ' ') {
     if (canPaintOnPage()) paint(x(), y())
   }
+  else if (event.key === '[') sync(editor.setRadius(Math.max(0, view().brushRadius - 1)))
+  else if (event.key === ']') sync(editor.setRadius(Math.min(6, view().brushRadius + 1)))
   else if (event.key === 'ArrowUp') focusTile(x(), y() - 1)
   else if (event.key === 'ArrowDown') focusTile(x(), y() + 1)
   else if (event.key === 'ArrowLeft') focusTile(x() - 1, y())
@@ -410,7 +412,7 @@ onDestroy(() => editor.dispose())
             <button id="apply" :if="page() === 'Land' || page() === 'Players'" @click="paint(x(), y())">Apply</button>
             <span class="tile">{{ tile() }}</span>
           </div>
-          <p id="map-guide">{{ page() === 'Goals' || page() === 'Files' ? 'Tap or use arrow keys to inspect a tile without painting.' : 'Click or drag to paint. Shift-click or use arrow keys to inspect. Press Enter to apply, or Ctrl/Cmd+Z to undo.' }}</p>
+          <p id="map-guide">{{ page() === 'Goals' || page() === 'Files' ? 'Tap or use arrow keys to inspect a tile without painting.' : 'Click or drag to paint. Shift-click or use arrow keys to inspect. Press Enter to apply, [ / ] for brush size, or Ctrl/Cmd+Z to undo.' }}</p>
         </div>
         <div class="feedback">
           <p role="status">{{ view().status }}</p>
