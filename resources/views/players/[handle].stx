@@ -6,6 +6,7 @@ const routeHandle = String(useRoute().params?.handle ?? '').trim()
 import { formatScoreDuration } from '../../game/highscore'
 import { copyText } from '../../game/multiplayer'
 import { rankCrestDataUrl } from '../../game/rank-crests'
+import { achievementMedallionDataUrl, evaluateCareerAchievements } from '../../game/unit-icons'
 import {
   acceptFriendRequest,
   blockPlayer,
@@ -28,6 +29,24 @@ const busy = state(false)
 const copied = state(false)
 const editing = state(false)
 const profile = state<PublicProfileDetail | null>(null)
+const careerAchievements = derived(() => {
+  const p = profile()
+  if (!p) return []
+  return evaluateCareerAchievements({
+    victories: p.victories,
+    matchesRecorded: p.matchesRecorded,
+    bestScore: p.bestScore,
+    fastestWinSeconds: p.fastestWinSeconds,
+    friendCount: p.friendCount,
+    rankedWins: p.rankedWins,
+    eloRating: p.eloRating,
+    civCounts: p.civCounts,
+    totalGold: p.recentScores.reduce((sum, s) => sum + s.goldBars, 0),
+    totalSettlers: p.recentScores.reduce((sum, s) => sum + s.settlers, 0),
+    totalBuildings: p.recentScores.reduce((sum, s) => sum + s.buildings, 0),
+  })
+})
+const unlockedAchievementsCount = derived(() => careerAchievements().filter(a => a.unlocked).length)
 
 const editHandle = state('')
 const editName = state('')
@@ -317,6 +336,26 @@ onMount(() => { void load() })
               <strong class="block font-serif text-sm text-stone-950 dark:text-amber-100">{{ b.label }}</strong>
               <span class="block mt-0.5 text-xs text-stone-700 dark:text-stone-300">{{ b.detail }}</span>
             </div>
+          </div>
+        </section>
+
+        <section class="p-5 rounded-2xl s3-prof-card" aria-label="Career achievements and medallions">
+          <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
+            <div>
+              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Career Achievements &amp; Medallions</h2>
+              <p class="m-0 mt-0.5 text-xs text-stone-600 dark:text-amber-200/75">Settlers III Gold career milestones earned across skirmish, campaign, and ranked play.</p>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-400/20 border border-amber-500/45 text-amber-950 dark:text-amber-200">{{ unlockedAchievementsCount() }} / {{ careerAchievements().length }} unlocked</span>
+          </div>
+          <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <article :for="ach in careerAchievements()" class="flex gap-2.5 items-start p-3 rounded-xl border transition" :class="ach.unlocked ? 'bg-amber-400/12 border-amber-500/50' : 'opacity-65 bg-stone-900/5 dark:bg-stone-950/40 border-stone-500/25'">
+              <img :src="achievementMedallionDataUrl(ach.tier, ach.glyph, ach.unlocked)" alt="" width="34" height="34" class="block h-8.5 w-8.5 shrink-0 mt-0.5">
+              <div class="min-w-0">
+                <strong class="block font-serif text-xs text-stone-950 dark:text-amber-100 leading-tight">{{ ach.title }}</strong>
+                <span class="block mt-0.5 text-[11px] text-stone-700 dark:text-stone-300 leading-snug">{{ ach.detail }}</span>
+                <span class="block mt-1 text-[10px] font-semibold uppercase tracking-wider" :class="ach.unlocked ? 'text-amber-800 dark:text-amber-300' : 'text-stone-500 dark:text-stone-400'">{{ ach.unlocked ? ach.tier + ' · Unlocked' : 'Locked' }}</span>
+              </div>
+            </article>
           </div>
         </section>
 

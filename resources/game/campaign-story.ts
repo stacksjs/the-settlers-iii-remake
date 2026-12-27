@@ -117,7 +117,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'The Three Gods Reckoning',
     deity: 'Jupiter, Horus & Ch\'ih-Yu',
     crest: '/images/logo-heads.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/three-gods-finale.webp',
     tagline: 'Uneasy alliances, rotating banners, and the grand finale of the trial.',
     prologue: 'Stunned by the rise of the Amazons, the three old rivals are forced to share the war table. Take command of Romans, Egyptians, and Asians in turn across twelve decisive chapters leading to the final judgment of the gods.',
     deityVoice: 'The Council',

@@ -260,7 +260,7 @@ onDestroy(() => editor.dispose())
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-editor-body">
   <SiteShell>
     <section class="mx-auto pb-12 pt-6 px-4 sm:px-6 max-w-6xl workshop" aria-labelledby="editor-title">
-      <div class="gap-3 justify-between mb-4 p-4 sm:p-5 rounded-2xl border border-amber-500/45 shadow-xl text-amber-50 line" style="background: linear-gradient(120deg, rgba(22, 16, 10, 0.9) 0%, rgba(36, 26, 14, 0.72) 55%, rgba(16, 11, 8, 0.88) 100%), url('/images/story/egyptian-saga.webp') center / cover no-repeat;">
+      <div class="gap-3 justify-between mb-4 p-4 sm:p-5 rounded-2xl border border-amber-500/45 shadow-xl text-amber-50 line" style="background: linear-gradient(120deg, rgba(22, 16, 10, 0.9) 0%, rgba(36, 26, 14, 0.72) 55%, rgba(16, 11, 8, 0.88) 100%), url('/images/banners/cartography-desk.webp') center / cover no-repeat;">
         <div class="flex gap-3 items-center">
           <span class="block shrink-0 p-[2px] rounded-xl s3-editor-bezel">
             <img src="/images/logo-helm.webp" alt="" width="44" height="44" class="block object-cover h-11 w-11 rounded-[10px]">

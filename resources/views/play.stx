@@ -7,6 +7,7 @@ import { registerPwa } from '../game/pwa'
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
 import { filterCodex, type CodexCategory } from '../game/codex'
 import { medalCrestDataUrl } from '../game/rank-crests'
+import { unitIconDataUrl } from '../game/unit-icons'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
 import type { JukeboxTrack } from '../game/audio-scheduler'
@@ -2521,8 +2522,12 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <button type="button" class="primary-button setup-choice" @click="restart('asians')"><img src="/images/factions/asians.webp" alt="" width="34" height="34" class="setup-crest"><span>Play Asians</span></button>
             </div>
             <section class="mt-3 pt-3 border-t border-white/20">
-              <h3>{{ todayChallenge.title }}</h3>
-              <p>Shared worldwide seed #{{ todayChallenge.seed }} · {{ todayChallenge.civilization }} vs {{ todayChallenge.rivalCiv }} ({{ todayChallenge.rivalPersonality }}) on {{ todayChallenge.template }}.</p>
+              <div class="overflow-hidden rounded-xl border border-amber-500/35 mb-2">
+                <div class="p-3 text-amber-50" style="background: linear-gradient(115deg, rgba(20, 14, 9, 0.88) 0%, rgba(32, 22, 12, 0.65) 60%, rgba(16, 11, 8, 0.82) 100%), url('/images/banners/daily-challenge.webp') center / cover no-repeat;">
+                  <h3 class="m-0 text-amber-200">{{ todayChallenge.title }}</h3>
+                  <p class="m-0 mt-1 text-xs text-amber-50/90">Shared worldwide seed #{{ todayChallenge.seed }} · {{ todayChallenge.civilization }} vs {{ todayChallenge.rivalCiv }} ({{ todayChallenge.rivalPersonality }}) on {{ todayChallenge.template }}.</p>
+                </div>
+              </div>
               <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchDailyChallenge()">Play Daily Challenge</button><a href="/highscores" class="quiet-button">Daily Leaderboard</a></div>
             </section>
             <section class="mt-3 pt-3 border-t border-white/20">
@@ -3745,7 +3750,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.dismiss('geologist')">{{ label('labor.returnGeo') }}</button>
             </div>
             <section :for="geo in view().geologists" class="survey-unit" :data-geologist="geo.id" :data-status="geo.mode">
-              <strong>{{ label('labor.geologist') }} #{{ geo.id }} · {{ geo.x }}, {{ geo.y }}</strong>
+              <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('geologist')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('labor.geologist') }} #{{ geo.id }} · {{ geo.x }}, {{ geo.y }}</span></strong>
               <div>{{ label('geo.' + geo.mode) }} <span :if="geo.target">· {{ geo.target?.x }}, {{ geo.target?.y }}</span></div>
               <div class="siege-actions">
                 <button type="button" class="quiet-button" @click="findEngine(geo.x, geo.y)">{{ label('crew.find') }}</button>
@@ -3762,7 +3767,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <small>{{ plannedBuilding()?.cost }}</small>
             </div>
             <section :for="p in view().pioneers" class="pioneer-unit shore-party" :data-pioneer="p.id" :data-home="p.home ? 'yes' : 'no'" :data-busy="p.busy ? 'yes' : 'no'">
-              <strong>{{ label('crew.pioneer') }} #{{ p.id }} · {{ p.x }}, {{ p.y }}</strong>
+              <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('pioneer')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('crew.pioneer') }} #{{ p.id }} · {{ p.x }}, {{ p.y }}</span></strong>
               <div>{{ label(p.busy ? 'crew.busy' : p.home ? 'crew.home' : 'crew.away') }}</div>
               <div :if="p.plot" class="site-plan" :data-plot="p.plot?.building" :data-ready="p.plot?.ready ? 'yes' : 'no'">
                 <strong>{{ label('building.' + p.plot?.building, p.plot?.name) }} · {{ p.plot?.x }}, {{ p.plot?.y }}</strong>
@@ -3787,7 +3792,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             </section>
             <p :if="view().thieves.canRecall && view().thieves.people.length" class="mt-3">{{ label('thief.hint') }}</p>
             <section :for="agent in view().thieves.people" class="thief-unit" :data-thief="agent.id" :data-status="agent.mode" :data-cargo="agent.cargo ?? ''">
-              <strong>{{ label('thief.name') }} #{{ agent.id }} · {{ agent.x }}, {{ agent.y }}</strong>
+              <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('thief')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('thief.name') }} #{{ agent.id }} · {{ agent.x }}, {{ agent.y }}</span></strong>
               <div>{{ label('siege.health') }} {{ agent.health }}/{{ view().thieves.health }} · {{ label(agent.detected ? 'thief.detected' : 'thief.hidden') }}</div>
               <div>{{ label('thief.' + agent.mode) }} <span :if="agent.destination">· {{ agent.destination?.x }}, {{ agent.destination?.y }}</span></div>
               <strong :if="agent.cargo">{{ t('thief.carrying', locale(), { good: label('good.' + agent.cargo, goodName(agent.cargo ?? '')) }) }}</strong>
@@ -3821,7 +3826,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.startPatrolTool()">Patrol{{ view().patrolCount ? ' (' + view().patrolCount + ')' : '' }}</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
           </div>
-          <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
+          <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span class="inline-flex items-start gap-2"><img :src="unitIconDataUrl(item.name)" alt="" width="22" height="22" class="block h-5.5 w-5.5 shrink-0 mt-0.5"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
           <div class="flex gap-2 mt-3 specialists">
             <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().army.automatic" @click="game?.recruitAutomatic()" title="Recruit whenever a barracks has weapons">{{ label('play.automatic') }}</button>
             <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'march'" @click="choose('march')" title="Send soldiers to a place or against an enemy building">Send soldiers</button>
@@ -3888,7 +3893,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <div :if="view().siege.length" class="mt-3" :aria-label="label('hud.siege')">
             <h3>{{ label('hud.siege') }} ({{ view().siege.length }})</h3>
             <div class="siege-unit" :for="eng in view().siege" :data-engine="eng.kind" :data-ammo="eng.ammo" :data-status="eng.status">
-              <strong>{{ label('siege.' + eng.kind) }} #{{ eng.id }}</strong>
+              <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(eng.kind)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0"><span>{{ label('siege.' + eng.kind) }} #{{ eng.id }}</span></strong>
               <span>{{ label('siege.' + eng.status) }} <span :if="eng.seconds && eng.status === 'firing'">· {{ eng.seconds }} s</span></span>
               <div>{{ label('siege.health') }} {{ eng.health }}/{{ eng.maxHealth }} · {{ label('siege.range') }} {{ eng.min }}-{{ eng.max }}</div>
               <div>{{ label('good.' + eng.ammoGood, goodName(eng.ammoGood)) }} {{ eng.ammo }}/{{ eng.maxAmmo }} · {{ label('siege.stock') }} {{ eng.stock }}</div>
@@ -3907,7 +3912,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <h3>{{ label('hud.fleet') }} ({{ view().ships.length }})</h3>
             <ul class="profession-list">
               <li :for="sh in view().ships" :data-ship="sh.kind" class="flex-wrap" :data-sailing="sh.sailing ? 'yes' : 'no'" :data-x="sh.x">
-                <span>{{ sh.kind }} #{{ sh.id }} ({{ sh.kind === 'ferry' ? sh.passengers + ' aboard' : sh.cargoCount + ' cargo' }})</span>
+                <span class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(sh.kind)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0"><span>{{ sh.kind }} #{{ sh.id }} ({{ sh.kind === 'ferry' ? sh.passengers + ' aboard' : sh.cargoCount + ' cargo' }})</span></span>
                 <button type="button" class="text-button" @click="locateTrade(sh.x, sh.y)" title="Center the map on this ship">Find</button>
                 <small :if="sh.kind === 'ferry'" class="w-full">{{ sh.boarding }} ready to board</small>
                 <span class="flex flex-wrap gap-2">
