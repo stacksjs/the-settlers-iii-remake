@@ -229,25 +229,25 @@ onDestroy(() => editor.dispose())
           <h1 id="editor-title" class="m-0 text-stone-950 dark:text-amber-100">Map and scenario editor</h1>
         </div>
         <div class="line">
-          <button id="verify-scenario" @click="sync(editor.testPlay().state)">Check opening</button>
-          <button id="play-scenario" class="gold" @click="reviewScenario()">Review in Play</button>
+          <button type="button" id="verify-scenario" @click="sync(editor.testPlay().state)">Check opening</button>
+          <button type="button" id="play-scenario" class="gold" @click="reviewScenario()">Review in Play</button>
         </div>
       </div>
       <div class="bench">
         <div class="tools">
           <div class="line">
             <input id="scenario-name" class="title" aria-label="Map name" maxlength="120" :value="view().name" @change="sync(editor.setName($event.target.value))">
-            <button id="undo" :disabled="!view().canUndo" @click="sync(editor.undo())">Undo</button>
-            <button id="redo" :disabled="!view().canRedo" @click="sync(editor.redo())">Redo</button>
+            <button type="button" id="undo" :disabled="!view().canUndo" @click="sync(editor.undo())">Undo</button>
+            <button type="button" id="redo" :disabled="!view().canRedo" @click="sync(editor.redo())">Redo</button>
           </div>
           <nav aria-label="Editing tools" class="grid gap-1 grid-cols-4 tabs">
-            <button :for="tab in pages()" :aria-pressed="page() === tab" @click="section(tab)">{{ tab }}</button>
+            <button type="button" :for="tab in pages()" :aria-pressed="page() === tab" @click="section(tab)">{{ tab }}</button>
           </nav>
 
           <div :if="page() === 'Land'" class="stack">
             <h2>Terrain</h2>
             <div class="grid gap-1 grid-cols-3 terrain">
-              <button :for="land in options().terrain.slice(0, 9)" :data-terrain="land" :aria-pressed="view().tool === 'terrain' && view().terrainId === land" @click="sync(editor.setTerrain(land))">{{ land }}</button>
+              <button type="button" :for="land in options().terrain.slice(0, 9)" :data-terrain="land" :aria-pressed="view().tool === 'terrain' && view().terrainId === land" @click="sync(editor.setTerrain(land))">{{ land }}</button>
             </div>
             <label>All terrain
               <select id="terrain" :value="view().terrainId" @change="sync(editor.setTerrain($event.target.value))">
@@ -255,19 +255,22 @@ onDestroy(() => editor.dispose())
               </select>
             </label>
             <div class="line">
-              <button @click="sync(editor.setElevationDelta(2))">Raise +2</button>
-              <button @click="sync(editor.setElevationDelta(-2))">Lower -2</button>
+              <button type="button" @click="sync(editor.setElevationDelta(2))">Raise +2</button>
+              <button type="button" @click="sync(editor.setElevationDelta(-2))">Lower -2</button>
               <label class="flex-1">Radius {{ view().brushRadius }}
                 <input type="range" min="0" max="6" :value="view().brushRadius" @input="sync(editor.setRadius(Number($event.target.value)))">
               </label>
+            </div>
+            <div class="line" role="group" aria-label="Quick brush radius">
+              <button type="button" :for="r in [0, 1, 2, 4, 6]" :aria-pressed="view().brushRadius === r" @click="sync(editor.setRadius(r))">{{ r === 0 ? '1×1' : `${r * 2 + 1}×${r * 2 + 1}` }}</button>
             </div>
             <h2>Objects</h2>
             <div class="line">
               <select id="object" aria-label="Object" :value="view().objectId || 'tree'" @change="sync(editor.setObject($event.target.value))">
                 <option :for="item in options().objects" :value="item">{{ item }}</option>
               </select>
-              <button id="place-object" @click="sync(editor.setObject(view().objectId || 'tree'))">Place</button>
-              <button @click="sync(editor.setObject(null))">Erase</button>
+              <button type="button" id="place-object" @click="sync(editor.setObject(view().objectId || 'tree'))">Place</button>
+              <button type="button" @click="sync(editor.setObject(null))">Erase</button>
             </div>
             <h2>Deposits</h2>
             <div class="line">
@@ -275,15 +278,15 @@ onDestroy(() => editor.dispose())
                 <option value="coal">Coal</option><option value="ironore">Iron ore</option><option value="goldore">Gold ore</option><option value="gems">Gems</option><option value="sulfur">Sulfur</option><option value="fish">Fish</option>
               </select>
               <input class="qty" type="number" aria-label="Deposit amount" min="1" max="65535" :value="amount()" @input="amount.set(Number($event.target.value))">
-              <button @click="sync(editor.setDeposit(mineral(), amount()))">Place</button>
-              <button @click="sync(editor.setDeposit(mineral(), 0))">Erase</button>
+              <button type="button" @click="sync(editor.setDeposit(mineral(), amount()))">Place</button>
+              <button type="button" @click="sync(editor.setDeposit(mineral(), 0))">Erase</button>
             </div>
             <p>For mining, add ore on mountain tiles. Place fish in water.</p>
           </div>
 
           <div :if="page() === 'Players'" class="stack">
             <div class="line">
-              <button :for="p in view().players" :aria-pressed="view().activePlayer === p.id" @click="sync(editor.setActivePlayer(p.id))">P{{ p.id }}</button>
+              <button type="button" :for="p in view().players" :aria-pressed="view().activePlayer === p.id" @click="sync(editor.setActivePlayer(p.id))">P{{ p.id }}</button>
             </div>
             <div class="line">
               <img :src="factionPortrait(view().player.civilization)" alt="" width="38" height="38" class="block object-cover h-9.5 w-9.5 rounded-lg ring-1 ring-amber-400/60">
@@ -296,19 +299,19 @@ onDestroy(() => editor.dispose())
               <label>Team <input id="team" class="qty" type="number" min="1" max="8" :value="view().player.team" @change="sync(editor.configurePlayer({ team: Number($event.target.value) }))"></label>
             </div>
             <p>Matching teams start allied. Each player starts with a castle.</p>
-            <button :aria-pressed="view().tool === 'start'" @click="sync(editor.setActivePlayer(view().activePlayer))">Move start ({{ view().player.start.x }}, {{ view().player.start.y }})</button>
+            <button type="button" :aria-pressed="view().tool === 'start'" @click="sync(editor.setActivePlayer(view().activePlayer))">Move start ({{ view().player.start.x }}, {{ view().player.start.y }})</button>
             <h2>Construction sites</h2>
             <div class="line">
               <select id="site" aria-label="Building site" :value="site()" @change="site.set($event.target.value)">
                 <option :for="b in view().sites" :value="b.id" :selected="site() === b.id">{{ b.name }}</option>
               </select>
-              <button id="place-site" @click="sync(editor.setBuilding(site()))">Place</button>
-              <button @click="sync(editor.setBuilding(null))">Erase</button>
+              <button type="button" id="place-site" @click="sync(editor.setBuilding(site()))">Place</button>
+              <button type="button" @click="sync(editor.setBuilding(null))">Erase</button>
             </div>
             <p>Place sites near the castle. Builders need time and materials to finish them.</p>
             <div class="line" :for="b in view().buildings">
-              <button @click="focusTile(b.x, b.y)">P{{ b.owner }} · {{ b.type }} ({{ b.x }}, {{ b.y }})</button>
-              <button @click="sync(editor.removeSite(b.x, b.y))">Remove</button>
+              <button type="button" @click="focusTile(b.x, b.y)">P{{ b.owner }} · {{ b.type }} ({{ b.x }}, {{ b.y }})</button>
+              <button type="button" @click="sync(editor.removeSite(b.x, b.y))">Remove</button>
             </div>
             <h2>Starting supplies</h2>
             <div class="line">
@@ -329,7 +332,7 @@ onDestroy(() => editor.dispose())
             <h2>Player 1 objectives</h2>
             <div :if="view().advanced" class="stack">
               <p>This file contains a custom script. Map edits preserve it. Clear it to design new objectives.</p>
-              <button @click="sync(editor.clearMission())">Clear imported script</button>
+              <button type="button" @click="sync(editor.clearMission())">Clear imported script</button>
             </div>
             <div :if="!view().advanced" class="stack">
               <p>Complete all goals in any order to win. Reached goals stay complete. Lose your last fort and the mission ends.</p>
@@ -353,12 +356,12 @@ onDestroy(() => editor.dispose())
                 <label :if="kind() !== 'tile' && kind() !== 'defeat'">{{ kind() === 'time' ? 'Minutes' : kind() === 'territory' ? 'Tiles' : 'Quantity' }}
                   <input id="goal-count" class="qty" type="number" min="1" :value="count()" @input="count.set(Number($event.target.value))">
                 </label>
-                <button id="add-goal" class="gold" @click="objective()">Add goal</button>
+                <button type="button" id="add-goal" class="gold" @click="objective()">Add goal</button>
               </div>
               <p :if="!view().goals.length">No goals yet. This map is open-ended.</p>
               <div class="justify-between goal line" :for="goal in view().goals">
                 <span>{{ goal.index + 1 }}. {{ goal.text }}</span>
-                <button @click="sync(editor.removeGoal(goal.index))">Remove</button>
+                <button type="button" @click="sync(editor.removeGoal(goal.index))">Remove</button>
               </div>
               <label :if="view().goals.length > 0">Time limit in minutes
                 <input id="deadline" type="number" class="qty" min="0" max="1440" :value="view().deadline" @change="sync(editor.setDeadline(Number($event.target.value)))">
@@ -378,24 +381,25 @@ onDestroy(() => editor.dispose())
             <p :if="template() === 'forest-watch'">Watch your builders complete a woodcutter’s hut and harvest a log in three minutes. Edit the site or goals to change the challenge.</p>
             <div :if="template() !== 'blank' && template() !== 'forest-watch'" class="line">
               <label class="flex-1">Seed <input type="number" min="0" max="4294967295" :value="seed()" @input="seed.set(Number($event.target.value))"></label>
+              <button type="button" title="Pick a random map seed" @click="seed.set(1 + Math.floor(Math.random() * 999999))">Random</button>
               <label>Players <input id="seats" type="number" min="2" max="4" class="qty" :value="seats()" @input="seats.set(Number($event.target.value))"></label>
             </div>
-            <button :if="!confirmNew()" @click="confirmNew.set(true)">Create map</button>
+            <button type="button" :if="!confirmNew()" @click="confirmNew.set(true)">Create map</button>
             <div :if="confirmNew()" class="line">
-              <button @click="confirmNew.set(false)">Cancel</button>
-              <button id="replace" @click="sync(editor.generate(template(), seed(), seats()))">Replace map and clear history</button>
+              <button type="button" @click="confirmNew.set(false)">Cancel</button>
+              <button type="button" id="replace" @click="sync(editor.generate(template(), seed(), seats()))">Replace map and clear history</button>
             </div>
             <h2>Scenario file</h2>
             <div class="line">
-              <button id="export-scenario" @click="exportScenario(false)">Export JSON</button>
-              <button id="download" @click="exportScenario(true)">Download</button>
+              <button type="button" id="export-scenario" @click="exportScenario(false)">Export JSON</button>
+              <button type="button" id="download" @click="exportScenario(true)">Download</button>
             </div>
             <input aria-label="Choose scenario file" type="file" accept=".json,application/json" @change="openFile($event.target.files[0])">
             <textarea id="scenario-json" rows="4" aria-label="Scenario JSON" placeholder="Paste or export scenario JSON" :value="jsonText()" @input="jsonText.set($event.target.value)"></textarea>
             <p>Importing or reopening replaces the map and clears undo history.</p>
             <div class="line">
-              <button id="import-scenario" :disabled="!jsonText()" @click="sync(editor.importJson(jsonText()).state)">Import JSON</button>
-              <button :if="previous()" id="reopen" @click="sync(editor.importJson(previous()).state)">Reopen last review</button>
+              <button type="button" id="import-scenario" :disabled="!jsonText()" @click="sync(editor.importJson(jsonText()).state)">Import JSON</button>
+              <button type="button" :if="previous()" id="reopen" @click="sync(editor.importJson(previous()).state)">Reopen last review</button>
             </div>
           </div>
         </div>
@@ -409,7 +413,7 @@ onDestroy(() => editor.dispose())
           <div class="line">
             <label>X <input id="col" class="qty" type="number" min="0" :max="view().width - 1" :value="x()" @change="focusTile(Number($event.target.value), y())"></label>
             <label>Y <input id="row" class="qty" type="number" min="0" :max="view().height - 1" :value="y()" @change="focusTile(x(), Number($event.target.value))"></label>
-            <button id="apply" :if="page() === 'Land' || page() === 'Players'" @click="paint(x(), y())">Apply</button>
+            <button type="button" id="apply" :if="page() === 'Land' || page() === 'Players'" @click="paint(x(), y())">Apply</button>
             <span class="tile">{{ tile() }}</span>
           </div>
           <p id="map-guide">{{ page() === 'Goals' || page() === 'Files' ? 'Tap or use arrow keys to inspect a tile without painting.' : 'Click or drag to paint. Shift-click or use arrow keys to inspect. Press Enter to apply, [ / ] for brush size, or Ctrl/Cmd+Z to undo.' }}</p>

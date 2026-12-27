@@ -28,6 +28,8 @@ import { fetchHighscores, formatScoreDuration, readLocalHighscores, type Highsco
 
 const modeFilter = state('all')
 const civFilter = state('all')
+const searchQuery = state('')
+const sortBy = state<'score' | 'time' | 'settlers'>('score')
 const loading = state(true)
 const error = state('')
 const board = state<HighscoreBoardResponse>({
@@ -62,6 +64,17 @@ function civLabel(civ: string): string { return CIV_LABELS[civ] ?? civ }
 function modeLabel(mode: string): string { return MODE_LABELS[mode] ?? mode }
 function fmtNum(n: number): string { return Number(n || 0).toLocaleString('en-US') }
 
+const personalIds = derived(() => new Set(board().personal.map(e => e.id)))
+const visibleEntries = derived(() => {
+  const q = searchQuery().trim().toLowerCase()
+  const list = q
+    ? board().entries.filter(e => e.playerName.toLowerCase().includes(q) || e.mapName.toLowerCase().includes(q))
+    : [...board().entries]
+  const order = sortBy()
+  if (order === 'time') list.sort((a, b) => a.durationSeconds - b.durationSeconds || b.score - a.score)
+  else if (order === 'settlers') list.sort((a, b) => b.settlers - a.settlers || b.score - a.score)
+  return list
+})
 const podium = derived(() => board().entries.slice(0, 3))
 const filteredLocal = derived(() => {
   const m = modeFilter(), c = civFilter()
@@ -160,6 +173,17 @@ onMount(() => {
             <button type="button" class="px-3 py-1.5 min-h-9 font-semibold text-xs rounded-lg transition s3-hs-filter" :aria-pressed="civFilter() === '{{ f.id }}'" @click="setCiv('{{ f.id }}')">{{ f.label }}</button>
           @endforeach
         </div>
+        <div class="flex flex-wrap gap-2 items-center pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
+          <input type="search" id="hs-search" placeholder="Search commander or map..." aria-label="Search commander or map" class="flex-1 px-3 py-1.5 min-h-9 min-w-[180px] text-sm text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="searchQuery()" @input="searchQuery.set($event.target.value)">
+          <label class="inline-flex gap-1.5 items-center text-stone-700 text-xs dark:text-amber-200/80">Sort
+            <select id="hs-sort" class="px-2.5 py-1.5 min-h-9 font-semibold text-stone-950 text-xs dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="sortBy()" @change="sortBy.set($event.target.value)">
+              <option value="score">Highest score</option>
+              <option value="time">Fastest completion</option>
+              <option value="settlers">Largest population</option>
+            </select>
+          </label>
+          <button type="button" class="px-3 py-1.5 min-h-9 font-semibold text-xs rounded-lg transition s3-hs-filter" :disabled="loading()" @click="refresh()">{{ loading() ? 'Refreshing...' : 'Refresh' }}</button>
+        </div>
       </div>
 
       <p :if="error()" role="alert" class="mb-6 p-4 text-red-900 text-sm dark:text-amber-200 bg-red-100 dark:bg-red-950/60 border border-red-400/50 rounded-xl">{{ error() }}</p>
@@ -189,14 +213,14 @@ onMount(() => {
       <div class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
         <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
           <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Global Hall of Fame</h2>
-          <span class="text-stone-600 text-xs dark:text-amber-200/70">{{ loading() ? 'Loading ledger...' : (board().entries.length + ' entries shown') }}</span>
+          <span class="text-stone-600 text-xs dark:text-amber-200/70">{{ loading() ? 'Loading ledger...' : (visibleEntries().length + ' entries shown') }}</span>
         </div>
-        <div :if="!loading() && !board().entries.length" class="p-8 text-center">
-          <p class="m-0 mb-2 font-bold font-serif text-lg text-stone-900 dark:text-amber-100">No scores recorded in this category yet</p>
-          <p class="m-0 mb-5 mx-auto max-w-lg text-sm text-stone-700 dark:text-stone-300">Complete a campaign chapter, win an AI skirmish, or open Play and submit your settlement's milestone score to claim the #1 spot on this board.</p>
+        <div :if="!loading() && !visibleEntries().length" class="p-8 text-center">
+          <p class="m-0 mb-2 font-bold font-serif text-lg text-stone-900 dark:text-amber-100">{{ searchQuery().trim() ? 'No matching commanders or maps' : 'No scores recorded in this category yet' }}</p>
+          <p class="m-0 mb-5 mx-auto max-w-lg text-sm text-stone-700 dark:text-stone-300">{{ searchQuery().trim() ? 'Try clearing your search filter or switching mode and civilization tabs.' : 'Complete a campaign chapter, win an AI skirmish, or open Play and submit your settlement\'s milestone score to claim the #1 spot on this board.' }}</p>
           <a href="/play" class="inline-flex gap-2 items-center px-5 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-hs-gold">Launch Play &amp; claim #1</a>
         </div>
-        <div :if="board().entries.length" class="overflow-x-auto">
+        <div :if="visibleEntries().length" class="overflow-x-auto">
           <table class="w-full text-left text-sm border-collapse">
             <thead>
               <tr class="text-[11px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b dark:border-amber-500/20">
@@ -206,14 +230,18 @@ onMount(() => {
                 <th class="px-4 py-3">Mode &amp; Map</th>
                 <th class="px-4 py-3 text-right">Settlers</th>
                 <th class="px-4 py-3 text-right">Buildings</th>
+                <th class="px-4 py-3 text-right">Gold</th>
                 <th class="px-4 py-3 text-right">Time</th>
                 <th class="px-4 py-3 text-right">Score</th>
               </tr>
             </thead>
             <tbody class="divide-amber-700/15 divide-y dark:divide-amber-500/15">
-              <tr :for="entry in board().entries" class="hover:bg-amber-900/5 dark:hover:bg-amber-400/5">
+              <tr :for="entry in visibleEntries()" class="hover:bg-amber-900/5 dark:hover:bg-amber-400/5">
                 <td class="px-4 py-3 font-bold tabular-nums text-red-900 dark:text-amber-400">#{{ entry.rank }}</td>
-                <td class="px-4 py-3 font-semibold text-stone-950 dark:text-amber-50">{{ entry.playerName }}</td>
+                <td class="px-4 py-3 font-semibold text-stone-950 dark:text-amber-50">
+                  <span>{{ entry.playerName }}</span>
+                  <span :if="personalIds().has(entry.id)" class="ml-1.5 px-1.5 py-0.5 font-bold text-[10px] uppercase rounded s3-rank-badge">You</span>
+                </td>
                 <td class="px-4 py-3">
                   <span class="inline-flex gap-2 items-center">
                     <img :src="portraitOf(entry.civilization)" alt="" width="24" height="24" class="block object-cover h-6 w-6 rounded-md">
@@ -226,6 +254,7 @@ onMount(() => {
                 </td>
                 <td class="px-4 py-3 tabular-nums text-right">{{ entry.settlers }}</td>
                 <td class="px-4 py-3 tabular-nums text-right">{{ entry.buildings }}</td>
+                <td class="px-4 py-3 tabular-nums text-right text-amber-800 dark:text-amber-300">{{ entry.goldBars }}</td>
                 <td class="px-4 py-3 tabular-nums text-right text-stone-600 dark:text-stone-400">{{ formatScoreDuration(entry.durationSeconds) }}</td>
                 <td class="px-4 py-3 font-bold font-serif tabular-nums text-base text-red-900 text-right dark:text-amber-300">{{ fmtNum(entry.score) }}</td>
               </tr>

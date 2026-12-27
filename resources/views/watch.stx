@@ -3,6 +3,7 @@ definePageMeta({ middleware: ['auth'] })
 </script>
 <script client>
 import { watchMatch } from '../game/watch-match'
+import { copyText, spectatorLink } from '../game/multiplayer'
 import { CIVILIZATIONS } from '../game/match-setup'
 import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
 import type { WatchFrame } from '../game/watch-frame'
@@ -22,6 +23,25 @@ const map = useRef<HTMLCanvasElement>('map')
 const reduced = usePreferredReducedMotion()
 const current = state<WatchFrame | null>(null)
 const problem = state('')
+const copiedLink = state(false)
+let copyTimer: ReturnType<typeof setTimeout> | undefined
+async function copyWatchUrl(): Promise<void> {
+  if (!code) return
+  clearTimeout(copyTimer)
+  copiedLink.set(await copyText(spectatorLink(code)))
+  if (copiedLink()) copyTimer = setTimeout(() => copiedLink.set(false), 2400)
+}
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key === 'h' || event.key === 'H') { viewer?.home(); return }
+  if (event.key === '+' || event.key === '=') { viewer?.zoom(1.2); return }
+  if (event.key === '-' || event.key === '_') { viewer?.zoom(1 / 1.2); return }
+  const seatIdx = Number(event.key)
+  if (seatIdx >= 1 && seatIdx <= 4 && current()?.status !== 'lobby') {
+    const target = views()[seatIdx - 1]
+    if (target) viewer?.follow(target.player)
+  }
+})
 const views = derived(() => (current()?.views ?? []).map(v => ({
   ...v, color: playerCSS(DEFAULT_PLAYER_SLOTS, v.player), people: CIVILIZATIONS[v.civilization],
 })))
@@ -47,7 +67,7 @@ function start(): void {
   catch (error) { problem.set(error instanceof Error ? error.message : 'Could not open the map.') }
 }
 onMount(start)
-onDestroy(() => viewer?.dispose())
+onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 </script>
 @nolayout
 <!doctype html>
@@ -67,7 +87,10 @@ onDestroy(() => viewer?.dispose())
         <h1 class="m-0 text-xl">Watching <span class="font-mono">{{ code }}</span></h1>
       </div>
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
-      <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
+      <div class="flex gap-2 items-center">
+        <button :if="code" type="button" @click="copyWatchUrl()">{{ copiedLink() ? 'Link copied' : 'Share link' }}</button>
+        <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
+      </div>
     </header>
     <div class="map-area">
       <canvas ref="map" tabindex="0" id="watch-map" :data-turn="current()?.turn" :data-player="current()?.player" aria-label="Shared map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. H centers the camera.">This view needs Canvas 2D.</canvas>

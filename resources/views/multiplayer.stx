@@ -94,7 +94,9 @@ async function attempt(action: () => Promise<RoomInfo>): Promise<void> {
   catch (error) { problem.set(error instanceof Error ? error.message : 'That did not work.') }
   finally { busy.set(false) }
 }
-function applyHostPreset(preset: 'duel' | 'coop' | 'ffa'): void {
+const hostPreset = state<'duel' | 'coop' | 'naval' | 'ffa' | ''>('duel')
+function applyHostPreset(preset: 'duel' | 'coop' | 'naval' | 'ffa'): void {
+  hostPreset.set(preset)
   if (preset === 'duel') {
     hostCiv.set('roman')
     hostMaxPlayers.set('2')
@@ -111,6 +113,15 @@ function applyHostPreset(preset: 'duel' | 'coop' | 'ffa'): void {
     hostSize.set('medium')
     hostResources.set('high')
     hostArmy.set('patrol')
+    hostVictory.set('elimination')
+    return
+  }
+  if (preset === 'naval') {
+    hostMaxPlayers.set('4')
+    hostTemplate.set('archipelago')
+    hostSize.set('medium')
+    hostResources.set('high')
+    hostArmy.set('none')
     hostVictory.set('elimination')
     return
   }
@@ -216,15 +227,18 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-mp-body">
   <SiteShell>
     <section class="mx-auto pb-16 pt-10 px-4 sm:px-6 max-w-5xl" aria-labelledby="mp-title">
-      <div class="flex flex-wrap gap-4 items-center mb-8">
-        <span class="block shrink-0 p-[2px] rounded-2xl s3-mp-bezel">
-          <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="64" height="64" class="block object-cover h-16 w-16 rounded-[14px]">
-        </span>
-        <div>
-          <p class="flex gap-2 items-center m-0 mb-1 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Online Multiplayer</p>
-          <h1 id="mp-title" class="m-0 font-bold font-serif text-4xl text-stone-950 tracking-tight dark:text-amber-100">Play online with friends</h1>
-          <p class="m-0 mt-1 max-w-2xl text-base text-stone-700 dark:text-stone-300">Host a duel, a 2v2 co-op battle against AI rivals, or a four-player skirmish. Everyone plays at the same authoritative server speed.</p>
+      <div class="flex flex-wrap gap-4 items-center justify-between mb-8">
+        <div class="flex flex-wrap gap-4 items-center">
+          <span class="block shrink-0 p-[2px] rounded-2xl s3-mp-bezel">
+            <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="64" height="64" class="block object-cover h-16 w-16 rounded-[14px]">
+          </span>
+          <div>
+            <p class="flex gap-2 items-center m-0 mb-1 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400"><span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Online Multiplayer</p>
+            <h1 id="mp-title" class="m-0 font-bold font-serif text-4xl text-stone-950 tracking-tight dark:text-amber-100">Play online with friends</h1>
+            <p class="m-0 mt-1 max-w-2xl text-base text-stone-700 dark:text-stone-300">Host a duel, a 2v2 co-op battle against AI rivals, or a four-player skirmish. Everyone plays at the same authoritative server speed.</p>
+          </div>
         </div>
+        <a href="/highscores" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-mp-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-crown" aria-hidden="true"></span>Hall of Fame</a>
       </div>
 
       <div class="grid gap-6">
@@ -241,9 +255,10 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
                 </div>
               </div>
               <div class="flex flex-wrap gap-1.5" role="group" aria-label="Quick match presets">
-                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('duel')">1v1 Classic Duel</button>
-                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('coop')">2v2 Co-op vs AI</button>
-                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('ffa')">4P Riverlands</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition s3-mp-preset" :aria-pressed="hostPreset() === 'duel'" @click="applyHostPreset('duel')">1v1 Classic Duel</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition s3-mp-preset" :aria-pressed="hostPreset() === 'coop'" @click="applyHostPreset('coop')">2v2 Co-op vs AI</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition s3-mp-preset" :aria-pressed="hostPreset() === 'naval'" @click="applyHostPreset('naval')">2v2 Naval Islands</button>
+                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition s3-mp-preset" :aria-pressed="hostPreset() === 'ffa'" @click="applyHostPreset('ffa')">4P Riverlands</button>
               </div>
               <div class="grid gap-3 grid-cols-2">
                 <label class="min-w-0 text-stone-700 text-sm dark:text-amber-100/85">Civilization
@@ -265,12 +280,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
               <p :if="!custom()" class="m-0 text-stone-700 text-sm dark:text-stone-300">Two Romans play a classic duel with six soldiers each. A different civilization starts a skirmish on Continent with workers only.</p>
               <div :if="custom()" class="grid gap-3">
                 <p :if="!hostTemplate()" class="m-0 text-stone-700 text-sm dark:text-stone-300">Automatic uses the Continent landscape for this skirmish.</p>
-                <div class="flex flex-wrap gap-1.5" role="group" aria-label="Quick match presets">
-                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('duel')">1v1 Classic Duel</button>
-                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('coop')">2v2 Co-op vs AI</button>
-                <button type="button" class="px-2.5 py-1.5 min-h-9 font-semibold text-xs text-stone-800 dark:text-amber-100 hover:border-amber-500 border border-amber-700/35 rounded-lg dark:border-amber-400/30 transition" @click="applyHostPreset('ffa')">4P Riverlands</button>
-              </div>
-              <div class="grid gap-3 grid-cols-2">
+                <div class="grid gap-3 grid-cols-2">
                   <label class="min-w-0 text-stone-700 text-sm dark:text-amber-100/85">Map size
                     <select id="host-size" class="block mt-1 px-2 min-h-11 min-w-0 w-full text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" x-model="hostSize">
                       <option value="small">96 × 96</option><option value="medium">128 × 128</option><option value="large">160 × 160</option>
@@ -520,5 +530,10 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); stop?.(
 }
 .s3-mp-bronze:hover:not(:disabled) {
   background: linear-gradient(180deg, #432c1c 0%, #27190f 100%);
+}
+.s3-mp-preset[aria-pressed="true"] {
+  background: linear-gradient(180deg, #f9d571 0%, #e19621 58%, #b96a0d 100%);
+  color: #1a1008;
+  border-color: rgba(118, 54, 8, 0.78);
 }
 </style>
