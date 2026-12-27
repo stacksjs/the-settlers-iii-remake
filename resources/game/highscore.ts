@@ -198,6 +198,7 @@ export async function fetchHighscores(params: {
   mode?: string
   civilization?: string
   campaignSlot?: string
+  mapName?: string
   outcome?: 'won' | 'milestone'
   sort?: 'score' | 'speedrun'
   limit?: number
@@ -206,6 +207,7 @@ export async function fetchHighscores(params: {
   if (params.mode && params.mode !== 'all') query.set('mode', params.mode)
   if (params.civilization && params.civilization !== 'all') query.set('civilization', params.civilization)
   if (params.campaignSlot && params.campaignSlot !== 'all') query.set('campaignSlot', params.campaignSlot)
+  if (params.mapName) query.set('mapName', params.mapName)
   if (params.outcome) query.set('outcome', params.outcome)
   if (params.sort && params.sort !== 'score') query.set('sort', params.sort)
   if (params.limit) query.set('limit', String(params.limit))

@@ -26,10 +26,12 @@ const formula = [
 <script client>
 import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore'
 import { CAMPAIGN_MISSIONS } from '../game/campaigns'
+import { dailyChallengeFor } from '../game/daily-challenge'
 import { downloadJSON } from '../game/saved-games'
 import { profileUrl } from '../game/social'
 
-const boardTab = state<'hall' | 'speedruns'>('hall')
+const todayChallenge = dailyChallengeFor()
+const boardTab = state<'hall' | 'speedruns' | 'daily'>('hall')
 const modeFilter = state('all')
 const civFilter = state('all')
 const chapterFilter = state('all')
@@ -91,11 +93,14 @@ async function refresh(): Promise<void> {
   loading.set(true)
   error.set('')
   try {
-    const isSpeedrun = boardTab() === 'speedruns'
+    const tab = boardTab()
+    const isSpeedrun = tab === 'speedruns'
+    const isDaily = tab === 'daily'
     const data = await fetchHighscores({
-      mode: isSpeedrun ? 'campaign' : modeFilter(),
-      civilization: civFilter(),
+      mode: isSpeedrun ? 'campaign' : isDaily ? 'skirmish' : modeFilter(),
+      civilization: isDaily ? 'all' : civFilter(),
       campaignSlot: isSpeedrun ? chapterFilter() : undefined,
+      mapName: isDaily ? todayChallenge.mapName : undefined,
       sort: isSpeedrun ? 'speedrun' : 'score',
       limit: 50,
     })
@@ -109,7 +114,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-function setBoardTab(tab: 'hall' | 'speedruns'): void {
+function setBoardTab(tab: 'hall' | 'speedruns' | 'daily'): void {
   boardTab.set(tab)
   sortBy.set(tab === 'speedruns' ? 'time' : 'score')
   void refresh()
@@ -202,6 +207,14 @@ onMount(() => {
         <div class="flex flex-wrap gap-2 items-center pb-2 border-amber-700/20 border-b dark:border-amber-500/20" role="tablist" aria-label="Leaderboard views">
           <button type="button" id="tab-hall" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'hall'" :aria-pressed="boardTab() === 'hall'" @click="setBoardTab('hall')">Hall of Fame (Highscores)</button>
           <button type="button" id="tab-speedruns" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'speedruns'" :aria-pressed="boardTab() === 'speedruns'" @click="setBoardTab('speedruns')">Campaign Speedruns</button>
+          <button type="button" id="tab-daily" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'daily'" :aria-pressed="boardTab() === 'daily'" @click="setBoardTab('daily')">Daily Challenge ({{ todayChallenge.dateKey }})</button>
+        </div>
+        <div :if="boardTab() === 'daily'" class="flex flex-wrap gap-3 items-center justify-between p-3 rounded-xl bg-amber-900/10 dark:bg-amber-400/10 border border-amber-700/30 dark:border-amber-400/25">
+          <div>
+            <strong class="block font-serif text-stone-950 text-base dark:text-amber-100">{{ todayChallenge.title }}</strong>
+            <span class="block text-xs text-stone-700 dark:text-amber-200/80">{{ civLabel(todayChallenge.civilization) }} vs {{ civLabel(todayChallenge.rivalCiv) }} ({{ todayChallenge.rivalPersonality }}) · {{ todayChallenge.template }} · Seed #{{ todayChallenge.seed }}</span>
+          </div>
+          <a href="/play?mode=daily" class="inline-flex gap-1.5 items-center px-4 py-2 font-bold no-underline text-xs text-stone-950 rounded-xl transition s3-hs-gold">Play Today's Challenge</a>
         </div>
         <div :if="boardTab() === 'hall'" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter highscores by game mode">
           <span class="mr-1 font-bold text-[11px] text-stone-700 tracking-wider uppercase dark:text-amber-300/80">Mode</span>
@@ -265,7 +278,7 @@ onMount(() => {
 
       <div class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
         <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
-          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ boardTab() === 'speedruns' ? 'Campaign Chapter Speedruns' : 'Global Hall of Fame' }}</h2>
+          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ boardTab() === 'speedruns' ? 'Campaign Chapter Speedruns' : boardTab() === 'daily' ? todayChallenge.title + ' Leaderboard' : 'Global Hall of Fame' }}</h2>
           <span class="text-stone-600 text-xs dark:text-amber-200/70">{{ loading() ? 'Loading ledger...' : (visibleEntries().length + ' entries shown') }}</span>
         </div>
         <div :if="!loading() && !visibleEntries().length" class="p-8 text-center">

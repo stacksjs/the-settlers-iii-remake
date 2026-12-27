@@ -120,6 +120,7 @@ export function listHighscores(options: {
   mode?: string
   civilization?: string
   campaignSlot?: string
+  mapName?: string
   outcome?: string
   sort?: string
   limit?: number
@@ -130,6 +131,7 @@ export function listHighscores(options: {
   const mode = options.mode && VALID_MODES.has(options.mode as ScoreMode) ? (options.mode as ScoreMode) : null
   const civ = options.civilization && VALID_RACES.has(options.civilization as Race) ? (options.civilization as Race) : null
   const slot = options.campaignSlot && CAMPAIGN_BY_SLOT.has(options.campaignSlot) ? options.campaignSlot : null
+  const mapName = typeof options.mapName === 'string' ? options.mapName.trim().slice(0, 120) : ''
   const outcome = options.outcome && VALID_OUTCOMES.has(options.outcome as 'won' | 'milestone') ? options.outcome : null
   const speedrun = options.sort === 'speedrun'
 
@@ -138,6 +140,7 @@ export function listHighscores(options: {
   if (mode) { clauses.push('"mode" = ?'); params.push(mode) }
   if (civ) { clauses.push('"civilization" = ?'); params.push(civ) }
   if (slot) { clauses.push('"campaign_slot" = ?'); params.push(slot) }
+  if (mapName) { clauses.push('"map_name" = ?'); params.push(mapName) }
   if (outcome) { clauses.push('"outcome" = ?'); params.push(outcome) }
   if (speedrun && !outcome) {
     clauses.push('"outcome" = ?')

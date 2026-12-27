@@ -12,6 +12,7 @@ export default new Action({
       const mode = request.get('mode')
       const civilization = request.get('civilization')
       const campaignSlot = request.get('campaignSlot')
+      const mapName = request.get('mapName')
       const outcome = request.get('outcome')
       const sort = request.get('sort')
       const limit = Number(request.get('limit') ?? 50)
@@ -19,6 +20,7 @@ export default new Action({
         mode: typeof mode === 'string' ? mode : undefined,
         civilization: typeof civilization === 'string' ? civilization : undefined,
         campaignSlot: typeof campaignSlot === 'string' ? campaignSlot : undefined,
+        mapName: typeof mapName === 'string' ? mapName : undefined,
         outcome: typeof outcome === 'string' ? outcome : undefined,
         sort: typeof sort === 'string' ? sort : undefined,
         limit: Number.isFinite(limit) ? limit : 50,

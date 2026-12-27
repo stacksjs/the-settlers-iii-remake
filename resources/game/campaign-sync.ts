@@ -2,6 +2,7 @@ import type { CampaignProgressSnapshot } from './campaigns'
 
 export interface CloudCampaignProgress {
   completed: string[]
+  bestTimes?: Record<string, number>
   lastGroup: string | null
   totalWins: number
   updatedAt: string | null
@@ -14,9 +15,9 @@ function csrfToken(): string {
 }
 
 export function mergeCampaignProgress(
-  local: (CampaignProgressSnapshot & { lastGroup?: string }) | null,
+  local: (CampaignProgressSnapshot & { lastGroup?: string, bestTimes?: Record<string, number> }) | null,
   cloud: CloudCampaignProgress | null,
-): CampaignProgressSnapshot & { lastGroup?: string } {
+): CampaignProgressSnapshot & { lastGroup?: string, bestTimes: Record<string, number> } {
   const merged = new Set<string>()
   for (const slot of local?.completed ?? []) merged.add(slot)
   for (const slot of cloud?.completed ?? []) merged.add(slot)
@@ -26,12 +27,17 @@ export function mergeCampaignProgress(
   for (const slot of merged) {
     if (!lastOutcomes[slot]) lastOutcomes[slot] = 'won'
   }
+  const bestTimes: Record<string, number> = { ...(local?.bestTimes ?? {}) }
+  for (const [slot, secs] of Object.entries(cloud?.bestTimes ?? {})) {
+    if (secs > 0 && (!bestTimes[slot] || secs < bestTimes[slot]!)) bestTimes[slot] = secs
+  }
   const lastGroup = local?.lastGroup || cloud?.lastGroup || undefined
   return {
     version: 1,
     completed: Array.from(merged).sort(),
     attempted: Array.from(attempted).sort(),
     lastOutcomes,
+    bestTimes,
     ...(lastGroup ? { lastGroup } : {}),
   }
 }
@@ -50,6 +56,7 @@ export async function fetchCloudCampaignProgress(): Promise<CloudCampaignProgres
 export async function pushCloudCampaignProgress(
   completed: string[],
   lastGroup?: string | null,
+  bestTimes?: Record<string, number>,
 ): Promise<CloudCampaignProgress | null> {
   try {
     const token = csrfToken()
@@ -60,7 +67,7 @@ export async function pushCloudCampaignProgress(
         'Content-Type': 'application/json',
         ...(token ? { 'X-CSRF-Token': token } : {}),
       },
-      body: JSON.stringify({ completed, lastGroup: lastGroup ?? '' }),
+      body: JSON.stringify({ completed, lastGroup: lastGroup ?? '', bestTimes: bestTimes ?? {} }),
     })
     if (!res.ok) return null
     return await res.json() as CloudCampaignProgress
