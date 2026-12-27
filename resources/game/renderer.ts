@@ -371,14 +371,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     if (mode === 'daylight' && !frameReduceMotion) {
-      // Soft drifting cloud shadows gliding slowly across daylight valleys
+      // Soft drifting cloud shadows anchored in world space so resizing or panning never jumps shadows across terrain
+      const z = camera.zoom
       const t = frameTime * 0.00009
+      const span = 1600
       ctx!.fillStyle = 'rgba(18, 28, 22, 0.055)'
       for (let i = 0; i < 3; i++) {
-        const cx = (((t * (75 + i * 22) + i * 340) % (width + 460)) - 230)
-        const cy = height * (0.2 + i * 0.28)
+        const wx = (((t * (75 + i * 22) + i * 520) % span) + span) % span - 240
+        const wy = 160 + i * 290
+        const cx = camera.x + wx * z
+        const cy = camera.y + wy * z
         ctx!.beginPath()
-        ctx!.ellipse(cx, cy, 190 + i * 35, 62 + i * 16, -0.22, 0, Math.PI * 2)
+        ctx!.ellipse(cx, cy, (190 + i * 35) * z, (62 + i * 16) * z, -0.22, 0, Math.PI * 2)
         ctx!.fill()
       }
     }
@@ -1032,8 +1036,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     for (const item of items) {
       paint(item, options.player)
-      // Emit subtle ambient living-world particles from active workshops, sites, ships, and combat
-      if (!frameReduceMotion && Math.random() < 0.065) {
+      // Emit subtle ambient living-world particles only while simulation time is advancing
+      if (dtVfx > 0 && !frameReduceMotion && Math.random() < 0.065) {
         if (item.kind === 'building' && item.working && FORGE_BUILDINGS.has(item.sprite.split('/').pop()?.replace(/^building:/, '') ?? '')) {
           vfx.burst('ember', item.view.x, item.view.y, 1)
         }
@@ -1048,7 +1052,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
     }
-    if (!frameReduceMotion && options.atmosphere === 'rain' && Math.random() < 0.45) {
+    if (dtVfx > 0 && !frameReduceMotion && options.atmosphere === 'rain' && Math.random() < 0.45) {
       const rx = ((Math.random() * width) - camera.x) / z
       const ry = ((Math.random() * height) - camera.y) / z
       vfx.burst('splash', rx, ry, 1)
