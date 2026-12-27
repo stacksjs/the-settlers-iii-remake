@@ -31,6 +31,7 @@ const verified = state(initial.verified)
 const surfaceState = state('waiting')
 const presentedFrames = state(0)
 const running = state(false)
+const quickWheelOpen = state(false)
 
 let surfaceReady = false
 let frameTimer: ReturnType<typeof setInterval> | null = null
@@ -199,6 +200,14 @@ function onSurfaceLongPress(event: Record<string, unknown> | undefined) {
   const nx = typeof e.nx === 'number' ? e.nx : 0.5
   const ny = typeof e.ny === 'number' ? e.ny : 0.5
   settlement.longPressSurface(nx, ny)
+  quickWheelOpen.set(true)
+}
+
+function quickWheelAction(action: NativeQuickBuilding | 'march' | 'close') {
+  quickWheelOpen.set(false)
+  if (action === 'close') return
+  if (action === 'march') { marchTroops(); return }
+  placeBuilding(action)
 }
 
 function onSurfacePan(event: Record<string, unknown> | undefined) {
@@ -309,6 +318,17 @@ onDestroy(() => {
       @pan="onSurfacePan($event)"
       @pinch="onSurfacePinch($event)"
     />
+  </View>
+
+  <View :if="quickWheelOpen()" testID="radial-quick-wheel" class="flex-row items-center justify-between gap-1.5 p-2 bg-stone-900 border border-amber-400/70 rounded-lg">
+    <Text class="text-amber-200 text-xs font-bold">Quick Build:</Text>
+    <View class="flex-row gap-1">
+      <button type="button" testID="wheel-wood" class="px-2 py-1 bg-amber-600 rounded" @click="quickWheelAction('woodcutter')">Wood</button>
+      <button type="button" testID="wheel-saw" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="quickWheelAction('sawmill')">Mill</button>
+      <button type="button" testID="wheel-tower" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="quickWheelAction('small-tower')">Tower</button>
+      <button type="button" testID="wheel-march" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="quickWheelAction('march')">March</button>
+      <button type="button" testID="wheel-close" class="px-2 py-1 bg-stone-800 rounded" @click="quickWheelAction('close')">✕</button>
+    </View>
   </View>
 
   <View class="flex-row items-center justify-between px-2 py-1 bg-stone-900/90 border border-stone-800 rounded-md">

@@ -137,8 +137,17 @@ onDestroy(() => {
         <button type="button" testID="btn-seed-next" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="bumpSeed(1)">Seed +1</button>
       </View>
       <View class="flex-row gap-1.5">
-        <button type="button" testID="btn-slot-save" class="flex-1 p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="saveCheckpoint('quick')">Save Quick Slot</button>
-        <button type="button" testID="btn-slot-load" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="loadCheckpoint('quick')">Load Quick Slot</button>
+        <button type="button" testID="btn-slot-save" class="flex-1 p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="saveCheckpoint('quick')">Save Quick</button>
+        <button type="button" testID="btn-slot-load" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="loadCheckpoint('quick')">Load Quick</button>
+      </View>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-slot1-save" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="saveCheckpoint('slot-1')">Save Slot 1</button>
+        <button type="button" testID="btn-slot1-load" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="loadCheckpoint('slot-1')">Load Slot 1</button>
+        <button type="button" testID="btn-slot2-save" class="flex-1 p-2 bg-stone-800 border border-amber-500/30 rounded-md" @click="saveCheckpoint('slot-2')">Save Slot 2</button>
+        <button type="button" testID="btn-slot2-load" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="loadCheckpoint('slot-2')">Load Slot 2</button>
+      </View>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-autosave-load" class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md" @click="loadCheckpoint('autosave')">Restore Background Autosave</button>
       </View>
       <Text testID="settings-seed" class="text-stone-400 text-xs">Speed: {{ snap().speed }}x · Seed: {{ snap().seed }} · Map: {{ snap().mapWidth }}x{{ snap().mapHeight }} · Slots: {{ snap().savedSlots.length }}</Text>
     </View>
