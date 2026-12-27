@@ -2285,7 +2285,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button" :aria-pressed="view().accessibility.highContrast" @click="game?.setAccessibility({ highContrast: !view().accessibility.highContrast })">{{ label('a11y.highContrast') }}</button>
             <button :if="!online" type="button" class="quiet-button" :aria-pressed="autoPauseOnBlur()" @click="autoPauseOnBlur.set(!autoPauseOnBlur())">Auto-pause on tab switch</button>
           </div>
-          <details class="my-2 sound-mixer">
+          <details class="my-2 hotkeys-reference">
             <summary>Atmosphere, Truce &amp; Camera Bookmarks</summary>
             <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Atmosphere and weather">
               <span class="guide-note">Atmosphere</span>

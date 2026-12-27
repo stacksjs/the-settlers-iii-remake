@@ -810,7 +810,7 @@ export function createWebAudioBackend(): WebAudioBackend {
     async prepare() {
       const AudioCtor = typeof AudioContext !== 'undefined'
         ? AudioContext
-        : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        : ('AudioContext' in globalThis ? undefined : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
       if (disposed || !AudioCtor) throw new Error('Audio unavailable')
       const created = !context
       const ctx = context ??= new AudioCtor()
