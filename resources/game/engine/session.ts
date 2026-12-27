@@ -7,7 +7,7 @@ import { available, changed, createContext, doorOf, emit, footprint, markFootpri
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
 import { arm, command as militaryCommand, orderGarrison, seekHealing, wage } from './military'
-import { landSiegeShots, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
+import { landSiegeShots, maxBuildingHealth, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
 import { negotiate, sendTribute, setDiplomacy } from './diplomacy'
@@ -392,6 +392,32 @@ function execute(ctx: Context, command: Command): CommandResult {
       return result(true)
     }
     case 'demolish': { const b = owned(); if (typeof b === 'string') return result(false, b); demolish(ctx, b); return result(true) }
+    case 'repair': {
+      const b = owned(); if (typeof b === 'string') return result(false, b)
+      if (b.phase !== 'active') return result(false, 'Only completed buildings can be repaired.')
+      const maxHp = maxBuildingHealth(ctx, b)
+      const current = b.health ?? maxHp
+      if (current >= maxHp) return result(false, 'This building is already at full structural integrity.')
+      let spentGood: string | null = null
+      for (const good of ['plank', 'stone']) {
+        for (const st of state.stacks.values()) {
+          if (st.owner !== b.owner || st.good !== good || available(st) < 1) continue
+          st.amount -= 1
+          if (st.amount <= 0) state.stacks.delete(st.id)
+          record(ctx, b.owner, 'consumed', good, 1)
+          spentGood = good
+          break
+        }
+        if (spentGood) break
+      }
+      if (!spentGood) return result(false, 'Need at least 1 free plank or stone to repair this building.')
+      const heal = Math.max(10, Math.round(maxHp * 0.35))
+      const nextHp = Math.min(maxHp, current + heal)
+      if (nextHp >= maxHp) delete b.health
+      else b.health = nextHp
+      emit(ctx, { player: b.owner, type: 'repaired', text: `${ruleOf(ctx, b).name} repaired using 1 ${spentGood}`, entity: b.id, tile: doorOf(ctx, b) })
+      return result(true)
+    }
     case 'prioritize-site': {
       const b = owned(); if (typeof b === 'string') return result(false, b)
       const error = prioritizeSite(ctx, b)
@@ -623,7 +649,7 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return any ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number

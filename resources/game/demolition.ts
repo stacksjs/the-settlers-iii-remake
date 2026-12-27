@@ -19,11 +19,41 @@ export function prepareDemolition(
 ) {
   const session = current(), building = session?.state.buildings.get(id)
   if (!session || !building || building.owner !== player || building.type === 'castle') return null
-  const name = locale === 'en' ? session.context.building.get(building.type)!.name : t('building.' + building.type, locale)
+  const rule = session.context.building.get(building.type)!
+  const name = locale === 'en' ? rule.name : t('building.' + building.type, locale)
   const warned = lastFort(session, player, id)
+  const [num, den] = session.rules.demolition.refundFraction
+  const basis = building.phase === 'active' ? rule.cost : building.used
+  const refund: { good: string, amount: number }[] = []
+  for (const [good, n] of Object.entries(basis)) {
+    const amount = Math.floor(n * num / den)
+    if (amount > 0) refund.push({ good, amount })
+  }
+  const producedGoods = new Set<string>()
+  const wf = rule.workflow
+  if (wf.kind === 'process' || wf.kind === 'extract' || wf.kind === 'harvest' || wf.kind === 'craft') {
+    if ('outputs' in wf && wf.outputs) for (const g of Object.keys(wf.outputs)) producedGoods.add(g)
+    if ('output' in wf && typeof wf.output === 'string') producedGoods.add(wf.output)
+    if ('resource' in wf && typeof wf.resource === 'string') producedGoods.add(wf.resource)
+  }
+  const downstreamSet = new Set<string>()
+  if (producedGoods.size > 0) {
+    for (const other of session.state.buildings.values()) {
+      if (other.owner !== player || other.id === id || other.phase !== 'active') continue
+      const oRule = session.context.building.get(other.type)
+      const oWf = oRule?.workflow
+      if (oWf && 'inputs' in oWf && oWf.inputs) {
+        for (const inp of Object.keys(oWf.inputs)) {
+          if (producedGoods.has(inp)) { downstreamSet.add(oRule!.name); break }
+        }
+      }
+    }
+  }
+  const territoryAtRisk = !!rule.military && building.phase === 'active'
+  const downstreamConsumers = [...downstreamSet]
   let answered = false
   return {
-    name, lastFort: warned,
+    name, lastFort: warned, refund, territoryAtRisk, downstreamConsumers,
     confirm(): string | null {
       if (answered) return t('demolition.answered', locale)
       answered = true

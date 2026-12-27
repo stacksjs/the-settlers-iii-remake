@@ -1246,6 +1246,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
           ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z * item.health, 3 * z)
+          // Battle-damage embers and dark smoke plumes when structure integrity drops below 65%
+          if (item.health < 0.65 && !frameReduceMotion && z >= 0.5) {
+            const dmgSeed = (item.entity ?? 1) * 0.61
+            ctx!.save()
+            for (let i = 0; i < 3; i++) {
+              const phase = ((frameTime * 0.85 + dmgSeed + i * 0.33) % 1 + 1) % 1
+              const sx = px + Math.sin(phase * 6 + i * 2) * 5 * z
+              const sy = py - 22 * z - phase * 22 * z
+              ctx!.fillStyle = `rgba(38, 30, 26, ${(0.52 * (1 - phase)).toFixed(3)})`
+              ctx!.beginPath(); ctx!.arc(sx, sy, (2.6 + phase * 3.8) * z, 0, Math.PI * 2); ctx!.fill()
+            }
+            const flicker = 0.65 + 0.35 * Math.sin(frameTime * 12 + dmgSeed)
+            ctx!.fillStyle = `rgba(255, 138, 42, ${(0.82 * flicker).toFixed(3)})`
+            ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 24 * z, 3.4 * z * flicker, 0, Math.PI * 2); ctx!.fill()
+            ctx!.fillStyle = `rgba(255, 224, 118, ${(0.9 * flicker).toFixed(3)})`
+            ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 25 * z, 1.8 * z * flicker, 0, Math.PI * 2); ctx!.fill()
+            ctx!.restore()
+          }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (frameStatusOverlay && item.owner === player && item.productivity) {

@@ -48,7 +48,7 @@ import type { AccessibilityPreferences, SupportedLocale } from './i18n'
 import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
 import { ambienceAt, AudioScheduler, type JukeboxTrack, type UiSoundKind, workshopAmbienceAt } from './audio-scheduler'
-import { advancePatrols, findDepletedMines, findWoundedFieldSoldiers, formatClock, truceRemainingSeconds, type CameraBookmark, type DepletedMineInfo, type PatrolGroup } from './tactics'
+import { advancePatrols, elevationAdvantage, findDepletedMines, findWoundedFieldSoldiers, formatClock, nextScoutWaypoint, planBuildLine, truceRemainingSeconds, type CameraBookmark, type DepletedMineInfo, type PatrolGroup } from './tactics'
 import { buildDoctrineSettings, ECONOMY_DOCTRINES, type DoctrineId } from './doctrines'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS, evaluateProductionCaps, planClusterSites, planFrontierGarrisons, type ClusterBlueprintId } from './clusters'
 import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
@@ -656,6 +656,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
       materials: Object.entries(rule.siege.buildInputs).map(([good, count]) => ({ good, count })),
     } : null,
     health: b.health ?? null,
+    damaged: b.phase === 'active' && b.health !== undefined,
     description: entry?.description ?? describe(b.type, session.rules, session.state.players[me - 1]!.civilization, locale),
   }
 }
@@ -1098,7 +1099,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             if (s.x === cursor.x && s.y === cursor.y && (s.owner === me || viewerP?.visible[tileIdx] === 1)) {
               if (s.soldier) {
                 const maxHp = session.context.profession.get(s.profession)?.soldier?.health[(s.soldier.rank ?? 1) - 1] ?? 100
-                value.hoverTip = `${s.owner === me ? '' : 'Enemy '}${s.profession} Rank ${s.soldier.rank} · ${Math.round((s.soldier.health / maxHp) * 100)}% HP`
+                const homePt = castle()
+                const elevInfo = homePt ? elevationAdvantage(session, cursor, homePt) : null
+                const ridgeTag = elevInfo && elevInfo.delta >= 2 ? ` · ${elevInfo.label}` : ''
+                value.hoverTip = `${s.owner === me ? '' : 'Enemy '}${s.profession} Rank ${s.soldier.rank} · ${Math.round((s.soldier.health / maxHp) * 100)}% HP${ridgeTag}`
               }
               else {
                 value.hoverTip = `${s.profession}${s.cargo ? ' carrying ' + s.cargo : ''}`
@@ -2794,7 +2798,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const demolishAt = bPos ? { x: bPos.x, y: bPos.y } : null
       const target = prepareDemolition(() => disposed ? null : session, me, selected, id => send('demolish', { building: id }), link ? 'live-seat' : 'local', accessibility.locale)
       if (!target) return null
-      return { name: target.name, lastFort: target.lastFort, confirm() {
+      return { name: target.name, lastFort: target.lastFort, refund: target.refund, territoryAtRisk: target.territoryAtRisk, downstreamConsumers: target.downstreamConsumers, confirm() {
         const error = target.confirm()
         if (!error) {
           if (session && demolishAt) renderer.effect(session, demolishAt, 'demolish')
@@ -3455,6 +3459,76 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(placed
         ? `Staked ${placed}/${blueprint?.buildings.length ?? placed} sites for ${blueprint?.name ?? clusterId}.`
         : `Could not stake ${blueprint?.name ?? clusterId} here.`)
+    },
+    repairBuilding(buildingId: number) {
+      if (!session || !ready) return
+      const b = session.state.buildings.get(buildingId)
+      const error = send('repair', { building: buildingId })
+      if (!error && b) {
+        renderer.ping({ x: b.x, y: b.y }, 'gold')
+        renderer.popup(session, { x: b.x, y: b.y }, 'Repaired!', '#86efac')
+        if (sound) audioScheduler.playUi('milestone', session.state.tick)
+      }
+      report(error ?? 'Building structural repairs completed.')
+    },
+    scoutAutoExplore() {
+      if (!session || !ready) return
+      const markedIds = troops.selected()
+      const scouts = markedIds.length
+        ? markedIds
+        : [...session.state.settlers.values()]
+            .filter(s => s.owner === me && s.soldier && !s.inside && s.aboard === undefined && s.path.length === 0)
+            .slice(0, 3)
+            .map(s => s.id)
+      const anchor = scouts.length ? session.state.settlers.get(scouts[0]!) : null
+      const origin = anchor ? { x: anchor.x, y: anchor.y } : (cursor ?? castle())
+      if (!origin) return
+      const target = nextScoutWaypoint(session, me, origin)
+      if (!target) { report('The entire reachable island is already explored!'); return }
+      if (scouts.length) {
+        const error = send('move-soldiers', { soldiers: scouts, x: target.x, y: target.y })
+        if (!error) {
+          renderer.ping(target, 'move')
+          renderer.popup(session, target, 'Scouting Fog', '#7dd3fc')
+        }
+        report(error ?? `Dispatched ${scouts.length} scout${scouts.length === 1 ? '' : 's'} into shrouded territory (${target.x}, ${target.y}).`)
+        return
+      }
+      const idleThief = [...session.state.settlers.values()].find(s => s.owner === me && s.profession === 'thief' && s.path.length === 0)
+      if (idleThief) {
+        const error = send('thief', { thief: idleThief.id, x: target.x, y: target.y, steal: false })
+        if (!error) {
+          renderer.ping(target, 'move')
+          renderer.popup(session, target, 'Thief Scouting', '#c4b5fd')
+        }
+        report(error ?? `Thief #${idleThief.id} scouting shrouded terrain (${target.x}, ${target.y}).`)
+        return
+      }
+      report('Select or recruit at least one field soldier or thief to auto-scout fog of war.')
+    },
+    stakeBuildRow(count = 3) {
+      if (!session || !ready || !tool || !session.context.building.has(tool)) {
+        report('Select a building from the catalog first to stake a row.')
+        return
+      }
+      const start = cursor ?? castle()
+      if (!start) return
+      const end = { x: Math.min(session.state.map.width - 2, start.x + count * 5), y: start.y }
+      const sites = planBuildLine(session, me, tool, start, end, count)
+      if (!sites.length) { report(`No open row of tiles starting at (${start.x}, ${start.y}).`); return }
+      let placed = 0
+      for (const pt of sites) {
+        if (!send('build', { building: tool, x: pt.x, y: pt.y })) {
+          placed++
+          renderer.ping(pt, 'gold')
+        }
+      }
+      const name = session.context.building.get(tool)?.name ?? tool
+      if (placed > 0) {
+        renderer.popup(session, sites[0]!, `+${placed} ${name}s`, '#fde68a')
+        if (sound) audioScheduler.playUi('milestone', session.state.tick)
+      }
+      report(placed ? `Staked a row of ${placed} ${name}${placed === 1 ? '' : 's'}.` : `Could not stake a row of ${name}s here.`)
     },
     setProductionCap(ruleId: string, cap: number) {
       if (!session || !ready) return

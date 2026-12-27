@@ -118,6 +118,80 @@ export function truceRemainingSeconds(peacetimeMinutes: number, elapsedTicks: nu
   return Math.max(0, totalSec - elapsedSec)
 }
 
+export interface ElevationAdvantage {
+  delta: number
+  multiplier: number
+  label: string
+}
+
+/** Evaluates Settlers III ridge/high-ground tactical advantage between two map tiles. */
+export function elevationAdvantage(session: Session, from: Point, reference: Point): ElevationAdvantage {
+  const { width, height, elevation } = session.state.map
+  const clamp = (p: Point) => Math.max(0, Math.min(height - 1, p.y)) * width + Math.max(0, Math.min(width - 1, p.x))
+  const eFrom = elevation[clamp(from)] ?? 0
+  const eRef = elevation[clamp(reference)] ?? 0
+  const delta = eFrom - eRef
+  if (delta >= 2) return { delta, multiplier: 1.12, label: 'High Ground (+12%)' }
+  if (delta <= -2) return { delta, multiplier: 0.92, label: 'Low Ground (−8%)' }
+  return { delta, multiplier: 1, label: 'Level Ground' }
+}
+
+/**
+ * Deterministically picks the nearest unexplored walkable land tile spiraling
+ * outward from `from` so scouts/pioneers/soldiers can auto-explore fog of war.
+ */
+export function nextScoutWaypoint(session: Session, player: number, from: Point, maxRadius = 42): Point | null {
+  const { map, players } = session.state
+  const viewer = players[player - 1]
+  if (!viewer) return null
+  const { width, height, terrain } = map
+  for (let r = 4; r <= maxRadius; r += 3) {
+    for (let dy = -r; dy <= r; dy += 2) {
+      for (let dx = -r; dx <= r; dx += 2) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < r - 2) continue
+        const x = from.x + dx
+        const y = from.y + dy
+        if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue
+        const idx = y * width + x
+        if (viewer.explored[idx] === 1) continue
+        const t = session.context.terrain[terrain[idx]!]
+        if (!t || t.water) continue
+        return { x, y }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * Plans up to `maxCount` evenly spaced, non-overlapping legal placement tiles
+ * along the segment from `from` to `to` for multi-building drag-line staking.
+ */
+export function planBuildLine(
+  session: Session,
+  player: number,
+  building: string,
+  from: Point,
+  to: Point,
+  maxCount = 5,
+): Point[] {
+  if (!session.context.building.has(building)) return []
+  const { width, height } = session.state.map
+  const dx = to.x - from.x
+  const dy = to.y - from.y
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy)))
+  const sites: Point[] = []
+  const limit = Math.max(1, Math.min(8, maxCount))
+  for (let i = 0; i <= steps && sites.length < limit; i++) {
+    const x = Math.round(from.x + (dx * i) / steps)
+    const y = Math.round(from.y + (dy * i) / steps)
+    if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) continue
+    if (sites.some(p => Math.hypot(p.x - x, p.y - y) < 4.2)) continue
+    if (session.placement(player, building, x, y) === null) sites.push({ x, y })
+  }
+  return sites
+}
+
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   const m = Math.floor(s / 60)
