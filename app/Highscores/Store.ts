@@ -2,6 +2,7 @@ import { db } from '@stacksjs/database'
 import type { Race } from '../../resources/game/engine/faction-names'
 import type { HighscoreBoardResponse, HighscoreRecord, ScoreMode } from '../../resources/game/highscore'
 import { RoomError } from '../Multiplayer/Room'
+import { handleForUser } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
 const VALID_MODES = new Set<ScoreMode>(['campaign', 'skirmish', 'multiplayer', 'original', 'sandbox'])
@@ -56,10 +57,14 @@ interface RawRow {
 }
 
 function toRecord(row: RawRow, rank: number): HighscoreRecord {
+  const playerName = String(row.player_name || 'Commander')
+  const userId = Number(row.user_id)
+  const playerHandle = Number.isInteger(userId) && userId > 0 ? handleForUser(userId, playerName) : undefined
   return {
     id: Number(row.id),
     rank,
-    playerName: String(row.player_name || 'Commander'),
+    playerName,
+    playerHandle,
     civilization: (VALID_RACES.has(row.civilization as Race) ? row.civilization : 'roman') as Race,
     mode: (VALID_MODES.has(row.mode as ScoreMode) ? row.mode : 'skirmish') as ScoreMode,
     mapName: String(row.map_name || 'Generated landscape'),

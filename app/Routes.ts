@@ -12,4 +12,5 @@ export * from '@stacksjs/defaults/app/Routes.ts'
 export default {
   ...defaults,
   multiplayer: { path: 'multiplayer', prefix: '/api/multiplayer', middleware: ['auth'] },
+  social: { path: 'social', prefix: '/api/social', middleware: ['auth'] },
 }

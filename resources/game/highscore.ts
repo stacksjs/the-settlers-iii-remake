@@ -23,6 +23,7 @@ export interface HighscoreRecord {
   id: number
   rank: number
   playerName: string
+  playerHandle?: string
   civilization: Race
   mode: ScoreMode
   mapName: string

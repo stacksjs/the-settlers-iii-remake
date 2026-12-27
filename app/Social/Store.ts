@@ -1,0 +1,939 @@
+import { db } from '@stacksjs/database'
+import type { Race } from '../../resources/game/engine/faction-names'
+import type { HighscoreRecord, ScoreMode } from '../../resources/game/highscore'
+import { chatText } from '../../resources/game/match-chat'
+import type {
+  BannerStyle,
+  BlockedPlayerItem,
+  DirectMessage,
+  FriendItem,
+  FriendRequestItem,
+  FriendshipStatus,
+  FriendsOverview,
+  PlayerProfileSummary,
+  PublicProfileDetail,
+  RoomInviteItem,
+} from '../../resources/game/social'
+import { computeCommanderBadges, computeCommanderRank, sanitizeHandle } from '../../resources/game/social'
+import { RoomError } from '../Multiplayer/Room'
+
+const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
+const VALID_BANNERS = new Set<BannerStyle>(['imperial', 'nile', 'jade', 'amazon'])
+const VALID_MODES = new Set<ScoreMode>(['campaign', 'skirmish', 'multiplayer', 'original', 'sandbox'])
+const ONLINE_WINDOW_MS = 5 * 60_000
+const DM_MAX_LENGTH = 320
+const DM_RATE_WINDOW_MS = 10_000
+const DM_RATE_LIMIT = 12
+
+const dmSentWindow = new Map<number, number[]>()
+
+let schemaReady = false
+
+/** Optional hook wired by Rooms so friends can see active joinable lobbies without circular imports. */
+let activeLobbyLookup: ((userId: number) => string | null) | null = null
+let activeRoomExistsLookup: ((code: string) => boolean) | null = null
+
+export function registerRoomPresenceHooks(hooks: {
+  activeLobbyForUser: (userId: number) => string | null
+  isRoomJoinable: (code: string) => boolean
+}): void {
+  activeLobbyLookup = hooks.activeLobbyForUser
+  activeRoomExistsLookup = hooks.isRoomJoinable
+}
+
+export function resetSocialSchemaCache(): void {
+  schemaReady = false
+  dmSentWindow.clear()
+}
+
+function ensureSocialTables(): void {
+  if (schemaReady) return
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "player_profiles" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "user_id" INTEGER NOT NULL UNIQUE,
+      "handle" TEXT NOT NULL UNIQUE,
+      "display_name" TEXT NOT NULL,
+      "favorite_civ" TEXT NOT NULL DEFAULT 'roman',
+      "motto" TEXT NOT NULL DEFAULT '',
+      "bio" TEXT NOT NULL DEFAULT '',
+      "banner_style" TEXT NOT NULL DEFAULT 'imperial',
+      "is_public" INTEGER NOT NULL DEFAULT 1,
+      "allow_friend_requests" INTEGER NOT NULL DEFAULT 1,
+      "status_message" TEXT NOT NULL DEFAULT '',
+      "last_seen_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_user_id" ON "player_profiles" ("user_id")').execute()
+  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_handle" ON "player_profiles" ("handle")').execute()
+
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "friendships" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "requester_id" INTEGER NOT NULL,
+      "addressee_id" INTEGER NOT NULL,
+      "status" TEXT NOT NULL DEFAULT 'pending',
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_friendships_pair" ON "friendships" ("requester_id", "addressee_id")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_friendships_addressee" ON "friendships" ("addressee_id", "status")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_friendships_requester" ON "friendships" ("requester_id", "status")').execute()
+
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "direct_messages" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "sender_id" INTEGER NOT NULL,
+      "recipient_id" INTEGER NOT NULL,
+      "body" TEXT NOT NULL,
+      "room_code" TEXT NOT NULL DEFAULT '',
+      "read_at" TEXT,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_dm_pair" ON "direct_messages" ("sender_id", "recipient_id", "id")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_dm_unread" ON "direct_messages" ("recipient_id", "read_at")').execute()
+
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "room_invites" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "room_code" TEXT NOT NULL,
+      "sender_id" INTEGER NOT NULL,
+      "recipient_id" INTEGER NOT NULL,
+      "note" TEXT NOT NULL DEFAULT '',
+      "dismissed" INTEGER NOT NULL DEFAULT 0,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_room_invites_recipient" ON "room_invites" ("recipient_id", "dismissed", "id")').execute()
+
+  schemaReady = true
+}
+
+interface RawProfile {
+  id: number
+  user_id: number
+  handle: string
+  display_name: string
+  favorite_civ: string
+  motto: string
+  bio: string
+  banner_style: string
+  is_public: number
+  allow_friend_requests: number
+  status_message: string
+  last_seen_at: string
+  created_at: string
+  updated_at: string
+}
+
+interface RawFriendship {
+  id: number
+  requester_id: number
+  addressee_id: number
+  status: 'pending' | 'accepted' | 'blocked'
+  created_at: string
+  updated_at: string
+}
+
+interface RawHighscore {
+  id: number
+  user_id: number
+  player_name: string
+  civilization: string
+  mode: string
+  map_name: string
+  outcome: string
+  score: number
+  settlers: number
+  buildings: number
+  territory: number
+  gold_bars: number
+  duration_seconds: number
+  created_at: string
+}
+
+interface RawDirectMessage {
+  id: number
+  sender_id: number
+  recipient_id: number
+  body: string
+  room_code: string
+  read_at: string | null
+  created_at: string
+}
+
+function cleanText(value: unknown, max: number): string {
+  return chatText(String(value ?? '')).slice(0, max)
+}
+
+function uniqueHandle(baseName: string, userId: number): string {
+  const base = sanitizeHandle(baseName) || `commander-${userId}`
+  const existing = db.unsafe('SELECT "user_id" FROM "player_profiles" WHERE "handle" = ? LIMIT 1', [base]).execute() as unknown as { user_id: number }[]
+  if (!existing[0] || Number(existing[0].user_id) === userId) return base
+  for (let suffix = 2; suffix < 999; suffix++) {
+    const candidate = `${base.slice(0, 23)}-${suffix}`
+    const hit = db.unsafe('SELECT "user_id" FROM "player_profiles" WHERE "handle" = ? LIMIT 1', [candidate]).execute() as unknown as { user_id: number }[]
+    if (!hit[0] || Number(hit[0].user_id) === userId) return candidate
+  }
+  return `commander-${userId}`
+}
+
+/** Ensures a user row has a companion profile row and refreshes last_seen_at when active. */
+export function ensurePlayerProfile(player: { id: number, name: string }, touch = false): RawProfile {
+  ensureSocialTables()
+  const existing = db.unsafe('SELECT * FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as RawProfile[]
+  const now = new Date().toISOString()
+  if (existing[0]) {
+    if (touch) {
+      db.unsafe('UPDATE "player_profiles" SET "last_seen_at" = ? WHERE "user_id" = ?', [now, player.id]).execute()
+      return { ...existing[0], last_seen_at: now }
+    }
+    return existing[0]
+  }
+  const displayName = cleanText(player.name, 64) || `Commander ${player.id}`
+  const handle = uniqueHandle(displayName, player.id)
+  db.unsafe(
+    `INSERT INTO "player_profiles" ("user_id", "handle", "display_name", "favorite_civ", "motto", "bio", "banner_style", "is_public", "allow_friend_requests", "status_message", "last_seen_at", "created_at", "updated_at")
+     VALUES (?, ?, ?, 'roman', '', '', 'imperial', 1, 1, '', ?, ?, ?)`,
+    [player.id, handle, displayName, now, now, now],
+  ).execute()
+  const created = db.unsafe('SELECT * FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as RawProfile[]
+  if (!created[0]) throw new Error('Could not initialize player profile.')
+  return created[0]
+}
+
+/** Syncs any existing `users` or `highscores` accounts into `player_profiles` so the directory is never empty. */
+function backfillProfilesFromUsersAndScores(): void {
+  ensureSocialTables()
+  try {
+    const users = db.unsafe('SELECT "id", "name" FROM "users" WHERE "id" NOT IN (SELECT "user_id" FROM "player_profiles") LIMIT 200').execute() as unknown as { id: number, name: string | null }[]
+    for (const u of users) {
+      if (Number.isInteger(Number(u.id)) && Number(u.id) > 0) {
+        ensurePlayerProfile({ id: Number(u.id), name: String(u.name || `Commander ${u.id}`) }, false)
+      }
+    }
+  }
+  catch { /* users table may not exist in isolated unit tests */ }
+  try {
+    const scorers = db.unsafe('SELECT DISTINCT "user_id", "player_name" FROM "highscores" WHERE "user_id" NOT IN (SELECT "user_id" FROM "player_profiles") LIMIT 200').execute() as unknown as { user_id: number, player_name: string }[]
+    for (const s of scorers) {
+      if (Number.isInteger(Number(s.user_id)) && Number(s.user_id) > 0) {
+        ensurePlayerProfile({ id: Number(s.user_id), name: String(s.player_name || `Commander ${s.user_id}`) }, false)
+      }
+    }
+  }
+  catch { /* highscores table may not exist yet */ }
+}
+
+export function handleForUser(userId: number, fallbackName = 'Commander'): string {
+  ensureSocialTables()
+  const row = db.unsafe('SELECT "handle" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as { handle: string }[]
+  if (row[0]?.handle) return row[0].handle
+  return ensurePlayerProfile({ id: userId, name: fallbackName }, false).handle
+}
+
+function readUserStats(userId: number): {
+  bestScore: number
+  victories: number
+  matchesRecorded: number
+  civCounts: Record<Race, number>
+  totalSettlers: number
+  totalBuildings: number
+  totalGold: number
+  maxSettlers: number
+  maxBuildings: number
+  maxGold: number
+  fastestWinSeconds: number | null
+  recentScores: HighscoreRecord[]
+} {
+  const civCounts: Record<Race, number> = { roman: 0, egyptian: 0, asian: 0, amazon: 0 }
+  try {
+    const rows = db.unsafe(
+      'SELECT * FROM "highscores" WHERE "user_id" = ? ORDER BY "score" DESC, "duration_seconds" ASC LIMIT 50',
+      [userId],
+    ).execute() as unknown as RawHighscore[]
+    let bestScore = 0
+    let victories = 0
+    let totalSettlers = 0
+    let totalBuildings = 0
+    let totalGold = 0
+    let maxSettlers = 0
+    let maxBuildings = 0
+    let maxGold = 0
+    let fastestWinSeconds: number | null = null
+
+    for (const r of rows) {
+      const score = Number(r.score) || 0
+      const settlers = Number(r.settlers) || 0
+      const buildings = Number(r.buildings) || 0
+      const gold = Number(r.gold_bars) || 0
+      const duration = Number(r.duration_seconds) || 0
+      if (score > bestScore) bestScore = score
+      if (r.outcome === 'won') {
+        victories++
+        if (duration > 0 && (fastestWinSeconds === null || duration < fastestWinSeconds)) fastestWinSeconds = duration
+      }
+      totalSettlers += settlers
+      totalBuildings += buildings
+      totalGold += gold
+      if (settlers > maxSettlers) maxSettlers = settlers
+      if (buildings > maxBuildings) maxBuildings = buildings
+      if (gold > maxGold) maxGold = gold
+      if (VALID_RACES.has(r.civilization as Race)) civCounts[r.civilization as Race]++
+    }
+
+    const recentScores: HighscoreRecord[] = rows.slice(0, 12).map((r, idx) => ({
+      id: Number(r.id),
+      rank: idx + 1,
+      playerName: String(r.player_name || 'Commander'),
+      civilization: (VALID_RACES.has(r.civilization as Race) ? r.civilization : 'roman') as Race,
+      mode: (VALID_MODES.has(r.mode as ScoreMode) ? r.mode : 'skirmish') as ScoreMode,
+      mapName: String(r.map_name || 'Generated landscape'),
+      outcome: r.outcome === 'milestone' ? 'milestone' : 'won',
+      score: Number(r.score) || 0,
+      settlers: Number(r.settlers) || 0,
+      buildings: Number(r.buildings) || 0,
+      territory: Number(r.territory) || 0,
+      goldBars: Number(r.gold_bars) || 0,
+      durationSeconds: Number(r.duration_seconds) || 0,
+      createdAt: String(r.created_at || ''),
+    }))
+
+    return {
+      bestScore,
+      victories,
+      matchesRecorded: rows.length,
+      civCounts,
+      totalSettlers,
+      totalBuildings,
+      totalGold,
+      maxSettlers,
+      maxBuildings,
+      maxGold,
+      fastestWinSeconds,
+      recentScores,
+    }
+  }
+  catch {
+    return {
+      bestScore: 0,
+      victories: 0,
+      matchesRecorded: 0,
+      civCounts,
+      totalSettlers: 0,
+      totalBuildings: 0,
+      totalGold: 0,
+      maxSettlers: 0,
+      maxBuildings: 0,
+      maxGold: 0,
+      fastestWinSeconds: null,
+      recentScores: [],
+    }
+  }
+}
+
+function friendCountOf(userId: number): number {
+  const rows = db.unsafe(
+    'SELECT COUNT(*) as cnt FROM "friendships" WHERE "status" = \'accepted\' AND ("requester_id" = ? OR "addressee_id" = ?)',
+    [userId, userId],
+  ).execute() as unknown as { cnt: number }[]
+  return Number(rows[0]?.cnt ?? 0)
+}
+
+function findRelation(a: number, b: number): RawFriendship | null {
+  const rows = db.unsafe(
+    'SELECT * FROM "friendships" WHERE ("requester_id" = ? AND "addressee_id" = ?) OR ("requester_id" = ? AND "addressee_id" = ?) LIMIT 1',
+    [a, b, b, a],
+  ).execute() as unknown as RawFriendship[]
+  return rows[0] ?? null
+}
+
+function relationForViewer(viewerId: number | null, targetId: number): { status: FriendshipStatus, friendshipId: number | null } {
+  if (!viewerId) return { status: 'none', friendshipId: null }
+  if (viewerId === targetId) return { status: 'self', friendshipId: null }
+  const rel = findRelation(viewerId, targetId)
+  if (!rel) return { status: 'none', friendshipId: null }
+  if (rel.status === 'accepted') return { status: 'friend', friendshipId: Number(rel.id) }
+  if (rel.status === 'blocked') {
+    return { status: Number(rel.requester_id) === viewerId ? 'blocked' : 'blocked_by', friendshipId: Number(rel.id) }
+  }
+  return { status: Number(rel.requester_id) === viewerId ? 'outgoing' : 'incoming', friendshipId: Number(rel.id) }
+}
+
+function isOnline(lastSeenAt: string, activeRoomCode: string | null): boolean {
+  if (activeRoomCode) return true
+  const parsed = Date.parse(lastSeenAt)
+  if (!Number.isFinite(parsed)) return false
+  return Date.now() - parsed <= ONLINE_WINDOW_MS
+}
+
+function buildSummary(row: RawProfile, viewerId: number | null): PlayerProfileSummary {
+  const userId = Number(row.user_id)
+  const stats = readUserStats(userId)
+  const friendCount = friendCountOf(userId)
+  const rel = relationForViewer(viewerId, userId)
+  const canSeeRoom = rel.status === 'self' || rel.status === 'friend'
+  const rawRoom = activeLobbyLookup?.(userId) ?? null
+  const activeRoomCode = canSeeRoom ? rawRoom : null
+
+  return {
+    userId,
+    handle: String(row.handle),
+    displayName: String(row.display_name || 'Commander'),
+    favoriteCiv: (VALID_RACES.has(row.favorite_civ as Race) ? row.favorite_civ : 'roman') as Race,
+    title: computeCommanderRank(stats),
+    motto: String(row.motto || ''),
+    bannerStyle: (VALID_BANNERS.has(row.banner_style as BannerStyle) ? row.banner_style : 'imperial') as BannerStyle,
+    isPublic: Boolean(row.is_public),
+    allowFriendRequests: Boolean(row.allow_friend_requests),
+    statusMessage: String(row.status_message || ''),
+    bestScore: stats.bestScore,
+    victories: stats.victories,
+    matchesRecorded: stats.matchesRecorded,
+    friendCount,
+    online: isOnline(String(row.last_seen_at || ''), rawRoom),
+    activeRoomCode,
+    friendshipStatus: rel.status,
+    friendshipId: rel.friendshipId,
+    lastSeenAt: String(row.last_seen_at || row.updated_at || ''),
+  }
+}
+
+function resolveProfileRow(handleOrId: string): RawProfile | null {
+  ensureSocialTables()
+  backfillProfilesFromUsersAndScores()
+  const raw = handleOrId.trim()
+  if (!raw) return null
+  const byHandle = db.unsafe('SELECT * FROM "player_profiles" WHERE LOWER("handle") = LOWER(?) LIMIT 1', [raw]).execute() as unknown as RawProfile[]
+  if (byHandle[0]) return byHandle[0]
+  if (/^\d+$/.test(raw)) {
+    const byId = db.unsafe('SELECT * FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [Number(raw)]).execute() as unknown as RawProfile[]
+    if (byId[0]) return byId[0]
+  }
+  return null
+}
+
+function mutualFriendsCount(userA: number, userB: number): number {
+  const getFriends = (id: number): Set<number> => {
+    const rows = db.unsafe(
+      'SELECT "requester_id", "addressee_id" FROM "friendships" WHERE "status" = \'accepted\' AND ("requester_id" = ? OR "addressee_id" = ?)',
+      [id, id],
+    ).execute() as unknown as { requester_id: number, addressee_id: number }[]
+    const set = new Set<number>()
+    for (const r of rows) set.add(Number(r.requester_id) === id ? Number(r.addressee_id) : Number(r.requester_id))
+    return set
+  }
+  const a = getFriends(userA)
+  const b = getFriends(userB)
+  let count = 0
+  for (const id of a) if (b.has(id)) count++
+  return count
+}
+
+export function getPublicProfile(handleOrId: string, viewerId: number | null): PublicProfileDetail {
+  const row = resolveProfileRow(handleOrId)
+  if (!row) throw new RoomError('Commander profile not found.', 404)
+  const targetId = Number(row.user_id)
+  const rel = relationForViewer(viewerId, targetId)
+  if (rel.status === 'blocked_by') throw new RoomError('This profile is unavailable.', 403)
+  if (!row.is_public && rel.status !== 'self' && rel.status !== 'friend') {
+    throw new RoomError('This commander keeps their profile private to friends.', 403)
+  }
+
+  const summary = buildSummary(row, viewerId)
+  const stats = readUserStats(targetId)
+  const badges = computeCommanderBadges({
+    bestScore: stats.bestScore,
+    victories: stats.victories,
+    matchesRecorded: stats.matchesRecorded,
+    friendCount: summary.friendCount,
+    civCounts: stats.civCounts,
+    maxSettlers: stats.maxSettlers,
+    maxBuildings: stats.maxBuildings,
+    maxGold: stats.maxGold,
+    fastestWinSeconds: stats.fastestWinSeconds,
+  })
+
+  return {
+    ...summary,
+    bio: String(row.bio || ''),
+    joinedAt: String(row.created_at || ''),
+    badges,
+    civCounts: stats.civCounts,
+    totalSettlers: stats.totalSettlers,
+    totalBuildings: stats.totalBuildings,
+    totalGold: stats.totalGold,
+    fastestWinSeconds: stats.fastestWinSeconds,
+    recentScores: stats.recentScores,
+    mutualFriendsCount: viewerId && viewerId !== targetId ? mutualFriendsCount(viewerId, targetId) : 0,
+  }
+}
+
+export function getMyProfile(player: { id: number, name: string }): PublicProfileDetail {
+  const row = ensurePlayerProfile(player, true)
+  return getPublicProfile(row.handle, player.id)
+}
+
+export function updatePlayerProfile(
+  player: { id: number, name: string },
+  patch: Record<string, unknown>,
+): PublicProfileDetail {
+  const current = ensurePlayerProfile(player, true)
+  let handle = current.handle
+  if (patch.handle !== undefined) {
+    const cleaned = sanitizeHandle(String(patch.handle))
+    if (cleaned.length < 2 || cleaned.length > 28) {
+      throw new RoomError('Handle must be 2–28 letters, numbers, or hyphens.', 422)
+    }
+    const taken = db.unsafe('SELECT "user_id" FROM "player_profiles" WHERE LOWER("handle") = LOWER(?) AND "user_id" != ? LIMIT 1', [cleaned, player.id]).execute() as unknown as { user_id: number }[]
+    if (taken[0]) throw new RoomError('That commander handle is already taken.', 409)
+    handle = cleaned
+  }
+
+  const displayName = patch.displayName !== undefined ? cleanText(patch.displayName, 64) : current.display_name
+  if (!displayName) throw new RoomError('Display name cannot be empty.', 422)
+
+  let favoriteCiv = current.favorite_civ as Race
+  if (patch.favoriteCiv !== undefined) {
+    const civ = String(patch.favoriteCiv).trim().toLowerCase() as Race
+    if (!VALID_RACES.has(civ)) throw new RoomError('Choose a valid civilization.', 422)
+    favoriteCiv = civ
+  }
+
+  let bannerStyle = current.banner_style as BannerStyle
+  if (patch.bannerStyle !== undefined) {
+    const style = String(patch.bannerStyle).trim().toLowerCase() as BannerStyle
+    if (!VALID_BANNERS.has(style)) throw new RoomError('Choose a valid banner style.', 422)
+    bannerStyle = style
+  }
+
+  const motto = patch.motto !== undefined ? cleanText(patch.motto, 120) : current.motto
+  const bio = patch.bio !== undefined ? cleanText(patch.bio, 400) : current.bio
+  const statusMessage = patch.statusMessage !== undefined ? cleanText(patch.statusMessage, 80) : current.status_message
+  const isPublic = patch.isPublic !== undefined ? (patch.isPublic ? 1 : 0) : current.is_public
+  const allowFriendRequests = patch.allowFriendRequests !== undefined ? (patch.allowFriendRequests ? 1 : 0) : current.allow_friend_requests
+  const now = new Date().toISOString()
+
+  db.unsafe(
+    `UPDATE "player_profiles"
+     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
+     WHERE "user_id" = ?`,
+    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
+  ).execute()
+
+  return getPublicProfile(handle, player.id)
+}
+
+export function listPublicPlayers(options: {
+  q?: string
+  civ?: string
+  sort?: string
+  limit?: number
+  viewerId?: number | null
+} = {}): { players: PlayerProfileSummary[], total: number } {
+  ensureSocialTables()
+  backfillProfilesFromUsersAndScores()
+  const limit = Math.max(1, Math.min(80, Math.round(Number(options.limit) || 36)))
+  const viewerId = options.viewerId ?? null
+  const q = String(options.q ?? '').trim().toLowerCase()
+  const civ = options.civ && VALID_RACES.has(options.civ as Race) ? options.civ : null
+
+  const clauses: string[] = ['"is_public" = 1']
+  const params: unknown[] = []
+  if (civ) {
+    clauses.push('"favorite_civ" = ?')
+    params.push(civ)
+  }
+  if (q) {
+    clauses.push('(LOWER("display_name") LIKE ? OR LOWER("handle") LIKE ? OR LOWER("motto") LIKE ?)')
+    const like = `%${q}%`
+    params.push(like, like, like)
+  }
+
+  const rows = db.unsafe(
+    `SELECT * FROM "player_profiles" WHERE ${clauses.join(' AND ')} ORDER BY "last_seen_at" DESC LIMIT 200`,
+    params,
+  ).execute() as unknown as RawProfile[]
+
+  const summaries = rows
+    .map(row => buildSummary(row, viewerId))
+    .filter(p => p.friendshipStatus !== 'blocked' && p.friendshipStatus !== 'blocked_by')
+
+  const sort = options.sort ?? 'score'
+  if (sort === 'recent') {
+    summaries.sort((a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt.localeCompare(a.lastSeenAt))
+  }
+  else if (sort === 'victories') {
+    summaries.sort((a, b) => b.victories - a.victories || b.bestScore - a.bestScore)
+  }
+  else {
+    summaries.sort((a, b) => b.bestScore - a.bestScore || b.victories - a.victories || Number(b.online) - Number(a.online))
+  }
+
+  return { players: summaries.slice(0, limit), total: summaries.length }
+}
+
+export function sendFriendRequestFor(
+  player: { id: number, name: string },
+  target: { userId?: unknown, handle?: unknown },
+): { status: FriendshipStatus, friendshipId: number, autoAccepted: boolean } {
+  ensurePlayerProfile(player, true)
+  let targetProfile: RawProfile | null = null
+  if (typeof target.handle === 'string' && target.handle.trim()) {
+    targetProfile = resolveProfileRow(target.handle)
+  }
+  else if (target.userId !== undefined && Number.isInteger(Number(target.userId))) {
+    targetProfile = resolveProfileRow(String(target.userId))
+  }
+  if (!targetProfile) throw new RoomError('Commander not found.', 404)
+  const targetId = Number(targetProfile.user_id)
+  if (targetId === player.id) throw new RoomError('You cannot add yourself as a friend.', 422)
+
+  const existing = findRelation(player.id, targetId)
+  const now = new Date().toISOString()
+  if (existing) {
+    if (existing.status === 'blocked') throw new RoomError('Unable to send a friend request to this commander.', 403)
+    if (existing.status === 'accepted') return { status: 'friend', friendshipId: Number(existing.id), autoAccepted: false }
+    if (Number(existing.requester_id) === player.id) {
+      return { status: 'outgoing', friendshipId: Number(existing.id), autoAccepted: false }
+    }
+    // Mutual request: auto-accept!
+    db.unsafe('UPDATE "friendships" SET "status" = \'accepted\', "updated_at" = ? WHERE "id" = ?', [now, existing.id]).execute()
+    return { status: 'friend', friendshipId: Number(existing.id), autoAccepted: true }
+  }
+
+  if (!targetProfile.allow_friend_requests) {
+    throw new RoomError('This commander is not accepting friend requests right now.', 403)
+  }
+
+  db.unsafe(
+    'INSERT INTO "friendships" ("requester_id", "addressee_id", "status", "created_at", "updated_at") VALUES (?, ?, \'pending\', ?, ?)',
+    [player.id, targetId, now, now],
+  ).execute()
+  const inserted = findRelation(player.id, targetId)
+  if (!inserted) throw new Error('Could not save friend request.')
+  return { status: 'outgoing', friendshipId: Number(inserted.id), autoAccepted: false }
+}
+
+export function acceptFriendRequestFor(player: { id: number, name: string }, friendshipId: number): void {
+  ensurePlayerProfile(player, true)
+  const rows = db.unsafe('SELECT * FROM "friendships" WHERE "id" = ? LIMIT 1', [friendshipId]).execute() as unknown as RawFriendship[]
+  const row = rows[0]
+  if (!row) throw new RoomError('Friend request not found.', 404)
+  if (Number(row.addressee_id) !== player.id) throw new RoomError('Only the recipient can accept this request.', 403)
+  if (row.status !== 'pending') throw new RoomError('This request is no longer pending.', 409)
+  db.unsafe('UPDATE "friendships" SET "status" = \'accepted\', "updated_at" = ? WHERE "id" = ?', [new Date().toISOString(), friendshipId]).execute()
+}
+
+export function declineOrRemoveFriendship(player: { id: number, name: string }, friendshipId: number): void {
+  ensurePlayerProfile(player, true)
+  const rows = db.unsafe('SELECT * FROM "friendships" WHERE "id" = ? LIMIT 1', [friendshipId]).execute() as unknown as RawFriendship[]
+  const row = rows[0]
+  if (!row) throw new RoomError('Friendship not found.', 404)
+  if (Number(row.requester_id) !== player.id && Number(row.addressee_id) !== player.id) {
+    throw new RoomError('You do not have permission to change this friendship.', 403)
+  }
+  if (row.status === 'blocked' && Number(row.requester_id) !== player.id) {
+    throw new RoomError('You do not have permission to change this entry.', 403)
+  }
+  db.unsafe('DELETE FROM "friendships" WHERE "id" = ?', [friendshipId]).execute()
+}
+
+export function blockUserFor(player: { id: number, name: string }, targetUserId: number): void {
+  ensurePlayerProfile(player, true)
+  if (!Number.isInteger(targetUserId) || targetUserId < 1) throw new RoomError('Invalid player.', 422)
+  if (targetUserId === player.id) throw new RoomError('You cannot block yourself.', 422)
+  const now = new Date().toISOString()
+  db.unsafe(
+    'DELETE FROM "friendships" WHERE ("requester_id" = ? AND "addressee_id" = ?) OR ("requester_id" = ? AND "addressee_id" = ?)',
+    [player.id, targetUserId, targetUserId, player.id],
+  ).execute()
+  db.unsafe(
+    'INSERT INTO "friendships" ("requester_id", "addressee_id", "status", "created_at", "updated_at") VALUES (?, ?, \'blocked\', ?, ?)',
+    [player.id, targetUserId, now, now],
+  ).execute()
+  db.unsafe('UPDATE "room_invites" SET "dismissed" = 1 WHERE "sender_id" = ? AND "recipient_id" = ?', [targetUserId, player.id]).execute()
+}
+
+export function unblockUserFor(player: { id: number, name: string }, targetUserId: number): void {
+  ensurePlayerProfile(player, true)
+  db.unsafe(
+    'DELETE FROM "friendships" WHERE "requester_id" = ? AND "addressee_id" = ? AND "status" = \'blocked\'',
+    [player.id, targetUserId],
+  ).execute()
+}
+
+export function getFriendsOverview(player: { id: number, name: string }): FriendsOverview {
+  ensurePlayerProfile(player, true)
+  const rows = db.unsafe(
+    'SELECT * FROM "friendships" WHERE "requester_id" = ? OR "addressee_id" = ? ORDER BY "updated_at" DESC',
+    [player.id, player.id],
+  ).execute() as unknown as RawFriendship[]
+
+  const friends: FriendItem[] = []
+  const incoming: FriendRequestItem[] = []
+  const outgoing: FriendRequestItem[] = []
+  const blocked: BlockedPlayerItem[] = []
+
+  for (const rel of rows) {
+    const otherId = Number(rel.requester_id) === player.id ? Number(rel.addressee_id) : Number(rel.requester_id)
+    const profileRow = resolveProfileRow(String(otherId))
+    if (!profileRow) continue
+
+    if (rel.status === 'blocked') {
+      if (Number(rel.requester_id) === player.id) {
+        blocked.push({
+          friendshipId: Number(rel.id),
+          userId: otherId,
+          handle: String(profileRow.handle),
+          displayName: String(profileRow.display_name),
+          createdAt: String(rel.created_at),
+        })
+      }
+      continue
+    }
+
+    const summary = buildSummary(profileRow, player.id)
+    if (rel.status === 'accepted') {
+      const unreadRow = db.unsafe(
+        'SELECT COUNT(*) as cnt FROM "direct_messages" WHERE "sender_id" = ? AND "recipient_id" = ? AND "read_at" IS NULL',
+        [otherId, player.id],
+      ).execute() as unknown as { cnt: number }[]
+      friends.push({
+        friendshipId: Number(rel.id),
+        userId: otherId,
+        handle: summary.handle,
+        displayName: summary.displayName,
+        favoriteCiv: summary.favoriteCiv,
+        title: summary.title,
+        bannerStyle: summary.bannerStyle,
+        statusMessage: summary.statusMessage,
+        bestScore: summary.bestScore,
+        victories: summary.victories,
+        online: summary.online,
+        activeRoomCode: summary.activeRoomCode,
+        unreadMessages: Number(unreadRow[0]?.cnt ?? 0),
+        since: String(rel.updated_at || rel.created_at),
+      })
+    }
+    else if (rel.status === 'pending') {
+      const item: FriendRequestItem = {
+        friendshipId: Number(rel.id),
+        direction: Number(rel.addressee_id) === player.id ? 'incoming' : 'outgoing',
+        userId: otherId,
+        handle: summary.handle,
+        displayName: summary.displayName,
+        favoriteCiv: summary.favoriteCiv,
+        title: summary.title,
+        createdAt: String(rel.created_at),
+      }
+      if (item.direction === 'incoming') incoming.push(item)
+      else outgoing.push(item)
+    }
+  }
+
+  friends.sort((a, b) => Number(Boolean(b.activeRoomCode)) - Number(Boolean(a.activeRoomCode)) || Number(b.online) - Number(a.online) || b.unreadMessages - a.unreadMessages || a.displayName.localeCompare(b.displayName))
+
+  const inviteRows = db.unsafe(
+    'SELECT * FROM "room_invites" WHERE "recipient_id" = ? AND "dismissed" = 0 ORDER BY "id" DESC LIMIT 12',
+    [player.id],
+  ).execute() as unknown as { id: number, room_code: string, sender_id: number, note: string, created_at: string }[]
+
+  const invites: RoomInviteItem[] = []
+  for (const inv of inviteRows) {
+    const senderProfile = resolveProfileRow(String(inv.sender_id))
+    if (!senderProfile) continue
+    const code = String(inv.room_code)
+    const active = activeRoomExistsLookup ? activeRoomExistsLookup(code) : true
+    invites.push({
+      id: Number(inv.id),
+      roomCode: code,
+      fromUserId: Number(inv.sender_id),
+      fromHandle: String(senderProfile.handle),
+      fromName: String(senderProfile.display_name),
+      note: String(inv.note || ''),
+      createdAt: String(inv.created_at),
+      active,
+    })
+  }
+
+  return { friends, incoming, outgoing, blocked, invites }
+}
+
+function assertFriends(userA: number, userB: number): void {
+  const rel = findRelation(userA, userB)
+  if (!rel || rel.status !== 'accepted') {
+    throw new RoomError('You can only message or invite accepted friends.', 403)
+  }
+}
+
+export function createRoomInviteFor(
+  player: { id: number, name: string },
+  recipientId: number,
+  roomCodeRaw: unknown,
+  noteRaw: unknown,
+): RoomInviteItem {
+  const sender = ensurePlayerProfile(player, true)
+  const code = String(roomCodeRaw ?? '').trim().toUpperCase()
+  if (!/^[A-Z0-9]{5}$/.test(code)) throw new RoomError('Provide a valid five-character match code.', 422)
+  assertFriends(player.id, recipientId)
+  const note = cleanText(noteRaw, 100)
+  const now = new Date().toISOString()
+
+  // Dismiss older duplicate invites to the same friend for the same room.
+  db.unsafe(
+    'UPDATE "room_invites" SET "dismissed" = 1 WHERE "sender_id" = ? AND "recipient_id" = ? AND "room_code" = ? AND "dismissed" = 0',
+    [player.id, recipientId, code],
+  ).execute()
+
+  db.unsafe(
+    'INSERT INTO "room_invites" ("room_code", "sender_id", "recipient_id", "note", "dismissed", "created_at") VALUES (?, ?, ?, ?, 0, ?)',
+    [code, player.id, recipientId, note, now],
+  ).execute()
+
+  const inserted = db.unsafe(
+    'SELECT * FROM "room_invites" WHERE "sender_id" = ? AND "recipient_id" = ? ORDER BY "id" DESC LIMIT 1',
+    [player.id, recipientId],
+  ).execute() as unknown as { id: number, room_code: string, note: string, created_at: string }[]
+
+  return {
+    id: Number(inserted[0]?.id ?? 0),
+    roomCode: code,
+    fromUserId: player.id,
+    fromHandle: sender.handle,
+    fromName: sender.display_name,
+    note,
+    createdAt: String(inserted[0]?.created_at ?? now),
+    active: activeRoomExistsLookup ? activeRoomExistsLookup(code) : true,
+  }
+}
+
+export function dismissRoomInviteFor(player: { id: number, name: string }, inviteId: number): void {
+  ensurePlayerProfile(player, true)
+  db.unsafe('UPDATE "room_invites" SET "dismissed" = 1 WHERE "id" = ? AND "recipient_id" = ?', [inviteId, player.id]).execute()
+}
+
+function hydrateMessages(rows: RawDirectMessage[]): DirectMessage[] {
+  const names = new Map<number, { name: string, handle: string }>()
+  const lookup = (uid: number) => {
+    const cached = names.get(uid)
+    if (cached) return cached
+    const p = resolveProfileRow(String(uid))
+    const val = { name: String(p?.display_name ?? 'Commander'), handle: String(p?.handle ?? String(uid)) }
+    names.set(uid, val)
+    return val
+  }
+  return rows.map(r => {
+    const sender = lookup(Number(r.sender_id))
+    return {
+      id: Number(r.id),
+      senderId: Number(r.sender_id),
+      recipientId: Number(r.recipient_id),
+      senderName: sender.name,
+      senderHandle: sender.handle,
+      body: String(r.body),
+      roomCode: r.room_code ? String(r.room_code) : null,
+      createdAt: String(r.created_at),
+      readAt: r.read_at ? String(r.read_at) : null,
+    }
+  })
+}
+
+export function readDirectMessagesFor(
+  player: { id: number, name: string },
+  friendUserId: number,
+): { messages: DirectMessage[], friend: PlayerProfileSummary } {
+  ensurePlayerProfile(player, true)
+  assertFriends(player.id, friendUserId)
+  const friendRow = resolveProfileRow(String(friendUserId))
+  if (!friendRow) throw new RoomError('Commander not found.', 404)
+
+  const now = new Date().toISOString()
+  db.unsafe(
+    'UPDATE "direct_messages" SET "read_at" = ? WHERE "sender_id" = ? AND "recipient_id" = ? AND "read_at" IS NULL',
+    [now, friendUserId, player.id],
+  ).execute()
+
+  const rows = db.unsafe(
+    `SELECT * FROM "direct_messages"
+     WHERE ("sender_id" = ? AND "recipient_id" = ?) OR ("sender_id" = ? AND "recipient_id" = ?)
+     ORDER BY "id" DESC LIMIT 60`,
+    [player.id, friendUserId, friendUserId, player.id],
+  ).execute() as unknown as RawDirectMessage[]
+
+  return {
+    messages: hydrateMessages(rows.reverse()),
+    friend: buildSummary(friendRow, player.id),
+  }
+}
+
+export function sendDirectMessageFor(
+  player: { id: number, name: string },
+  friendUserId: number,
+  bodyRaw: unknown,
+  roomCodeRaw?: unknown,
+): { message: DirectMessage, messages: DirectMessage[] } {
+  ensurePlayerProfile(player, true)
+  assertFriends(player.id, friendUserId)
+
+  if (typeof bodyRaw !== 'string' || bodyRaw.length > DM_MAX_LENGTH) {
+    throw new RoomError(`Enter up to ${DM_MAX_LENGTH} characters.`, 422)
+  }
+  const body = chatText(bodyRaw)
+  if (!/[^\p{Cf}\s]/u.test(body)) throw new RoomError('Enter a message.', 422)
+
+  const nowMs = Date.now()
+  const recent = (dmSentWindow.get(player.id) ?? []).filter(at => nowMs - at < DM_RATE_WINDOW_MS)
+  if (recent.length >= DM_RATE_LIMIT) throw new RoomError('Please wait before sending more messages.', 429)
+  dmSentWindow.set(player.id, [...recent, nowMs])
+
+  const roomCode = typeof roomCodeRaw === 'string' && /^[A-Z0-9]{5}$/i.test(roomCodeRaw.trim())
+    ? roomCodeRaw.trim().toUpperCase()
+    : ''
+
+  const now = new Date().toISOString()
+  db.unsafe(
+    'INSERT INTO "direct_messages" ("sender_id", "recipient_id", "body", "room_code", "created_at") VALUES (?, ?, ?, ?, ?)',
+    [player.id, friendUserId, body, roomCode, now],
+  ).execute()
+
+  const { messages } = readDirectMessagesFor(player, friendUserId)
+  const latest = messages.at(-1)
+  if (!latest) throw new Error('Could not read saved direct message.')
+  return { message: latest, messages }
+}
+
+export function getUnreadSocialCounts(player: { id: number, name: string }): {
+  unreadMessages: number
+  pendingRequests: number
+  activeInvites: number
+  total: number
+} {
+  ensurePlayerProfile(player, true)
+  const dmRow = db.unsafe(
+    'SELECT COUNT(*) as cnt FROM "direct_messages" WHERE "recipient_id" = ? AND "read_at" IS NULL',
+    [player.id],
+  ).execute() as unknown as { cnt: number }[]
+  const reqRow = db.unsafe(
+    'SELECT COUNT(*) as cnt FROM "friendships" WHERE "addressee_id" = ? AND "status" = \'pending\'',
+    [player.id],
+  ).execute() as unknown as { cnt: number }[]
+  const invRows = db.unsafe(
+    'SELECT "room_code" FROM "room_invites" WHERE "recipient_id" = ? AND "dismissed" = 0',
+    [player.id],
+  ).execute() as unknown as { room_code: string }[]
+
+  const unreadMessages = Number(dmRow[0]?.cnt ?? 0)
+  const pendingRequests = Number(reqRow[0]?.cnt ?? 0)
+  const activeInvites = invRows.filter(r => !activeRoomExistsLookup || activeRoomExistsLookup(String(r.room_code))).length
+  return {
+    unreadMessages,
+    pendingRequests,
+    activeInvites,
+    total: unreadMessages + pendingRequests + activeInvites,
+  }
+}

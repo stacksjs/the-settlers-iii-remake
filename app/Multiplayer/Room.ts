@@ -578,7 +578,7 @@ export class Room {
     return {
       code: this.code, status: this.status, seed: this.publicSeed ? this.seed : null, turn: this.n, tick: this.tick, maxPlayers: this.maxPlayers,
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
-      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
+      seats: this.seats.map(seat => ({ sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: seat.civilization ?? 'roman', team: seat.team ?? seat.player, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) })),
       outcome,
     }
   }

@@ -25,6 +25,10 @@ route.get('/hello', () => response.text('hello world'))
 route.get('/highscores', 'Actions/Highscores/ListHighscoresAction')
 route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction')
 
+// Public commander directory & public profiles (works signed-out too).
+route.get('/players', 'Actions/Social/ListPlayersAction')
+route.get('/profiles/:handle', 'Actions/Social/ShowProfileAction')
+
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
 // view auto-resolves through stx-serve, so no route registration is

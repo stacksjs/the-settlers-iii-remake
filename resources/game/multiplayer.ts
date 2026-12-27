@@ -23,7 +23,7 @@ export interface RoomInfo {
   chat: ChatPolicy
   startProblem: string | null
   rules?: { id: string, version: string, digest: string }
-  seats: { sharing: Sharing, name: string, player: number, host: boolean, civilization: Race, team: number, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
+  seats: { sharing: Sharing, userId?: number | null, name: string, player: number, host: boolean, civilization: Race, team: number, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
   outcome: Record<string, 'playing' | 'won' | 'lost'>
   you: number
 }
@@ -122,7 +122,7 @@ export const fetchMatchView = (code: string): Promise<unknown> => call('GET', `/
  * The lobby as a live view: every change to who is seated, and the host's start,
  * arrive on the room's stream. Returns a function that stops listening.
  */
-export function watchLobby(code: string, onRoom: (room: RoomInfo | null) => void, onStart: () => void, onClosed: () => void = () => {}): () => void {
+export function watchLobby(code: string, onRoom: (room: RoomInfo | null) => void, onStart: () => void, onClosed: () => void = () => {}, onLobbyChat?: () => void): () => void {
   // A departure may renumber seats. The public broadcast has no personal
   // 'you' field, so re-read it privately and ignore stale responses.
   let revision = 0
@@ -141,11 +141,12 @@ export function watchLobby(code: string, onRoom: (room: RoomInfo | null) => void
     onMessage: frame => {
       if (closed) return
       if (frame.event === 'lobby') refresh()
+      if (frame.event === 'lobby-chat') onLobbyChat?.()
       if (frame.event === 'start') onStart()
       if (frame.event === 'closed') onClosed()
     },
     // A reconnect may have missed the start, so the lobby is read again.
-    onConnected: refresh,
+    onConnected: () => { refresh(); onLobbyChat?.() },
   })
   return () => { closed = true; stream.close() }
 }

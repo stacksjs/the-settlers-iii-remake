@@ -1,6 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import process from 'node:process'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
+import { CHAT_LENGTH, chatText } from '../../resources/game/match-chat'
+import type { LobbyChatMessage } from '../../resources/game/social'
+import { handleForUser, registerRoomPresenceHooks } from '../Social/Store'
 import type { BotOptions, JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Chat } from './Chat'
 import { Room, RoomError, TURN_TICKS } from './Room'
@@ -66,6 +69,7 @@ export class Rooms {
   private reaper: ReturnType<typeof setInterval> | null = null
 
   private conversations = new WeakMap<Room, Chat>()
+  private lobbyConversations = new WeakMap<Room, { messages: LobbyChatMessage[], sent: Map<number, number[]> }>()
 
   constructor(
     private readonly publish: (code: string, event: string, data: unknown, team?: number, seat?: number) => void = defaultPublish,
@@ -79,6 +83,63 @@ export class Rooms {
       this.conversations.set(room, chat)
     }
     return chat
+  }
+
+  private lobbyChatState(room: Room): { messages: LobbyChatMessage[], sent: Map<number, number[]> } {
+    let state = this.lobbyConversations.get(room)
+    if (!state) {
+      state = { messages: [], sent: new Map() }
+      this.lobbyConversations.set(room, state)
+    }
+    return state
+  }
+
+  readLobbyChat(code: string, userId: number): LobbyChatMessage[] {
+    const room = this.get(code)
+    const seat = room.seatOf(userId)
+    if (!seat) throw new RoomError('You are not in this lobby.', 403)
+    return this.lobbyChatState(room).messages.map(m => ({ ...m }))
+  }
+
+  postLobbyChat(code: string, userId: number, value: unknown): LobbyChatMessage[] {
+    const room = this.get(code)
+    const seat = room.seatOf(userId)
+    if (!seat) throw new RoomError('You are not in this lobby.', 403)
+    if (room.status !== 'lobby') throw new RoomError('The match has already started.', 409)
+    if (room.chat === 'off') throw new RoomError('Chat is disabled for this room.', 403)
+    if (typeof value !== 'string' || value.length > CHAT_LENGTH) throw new RoomError(`Enter up to ${CHAT_LENGTH} characters.`, 422)
+    const text = chatText(value)
+    if (!/[^\p{Cf}\s]/u.test(text)) throw new RoomError('Enter a message.', 422)
+    const state = this.lobbyChatState(room)
+    const now = this.now()
+    const recent = (state.sent.get(seat.player) ?? []).filter(at => now - at < 10_000)
+    if (recent.length >= 6) throw new RoomError('Please wait before sending more messages.', 429)
+    state.sent.set(seat.player, [...recent, now])
+    const handle = handleForUser(userId, seat.name)
+    state.messages.push({
+      id: (state.messages.at(-1)?.id ?? 0) + 1,
+      player: seat.player,
+      userId,
+      name: seat.name,
+      handle,
+      text,
+      createdAt: new Date(now).toISOString(),
+    })
+    if (state.messages.length > 50) state.messages.shift()
+    this.publish(room.code, 'lobby-chat', {})
+    return state.messages.map(m => ({ ...m }))
+  }
+
+  activeLobbyForUser(userId: number): string | null {
+    for (const room of this.rooms.values()) {
+      if (room.status === 'lobby' && room.seats.some(s => !s.bot && s.userId === userId)) return room.code
+    }
+    return null
+  }
+
+  isRoomJoinable(code: string): boolean {
+    const room = this.rooms.get(code.trim().toUpperCase())
+    return !!room && room.status === 'lobby' && room.seats.length < room.maxPlayers
   }
 
   readChat(code: string, userId: number) {
@@ -339,3 +400,8 @@ function defaultPublish(code: string, event: string, data: unknown, team?: numbe
 }
 
 export const rooms = new Rooms()
+
+registerRoomPresenceHooks({
+  activeLobbyForUser: userId => rooms.activeLobbyForUser(userId),
+  isRoomJoinable: code => rooms.isRoomJoinable(code),
+})
