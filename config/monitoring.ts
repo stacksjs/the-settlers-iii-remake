@@ -1,12 +1,13 @@
 import type { BugHqMonitoringOptions, MonitoringConfig } from '@stacksjs/types'
 import { createBugHqReporter } from '@stacksjs/error-handling/bughq'
 import { env, initializeIntegration, REMOTE_TELEMETRY_ENVIRONMENTS } from '@stacksjs/env'
+import services from './services'
 
 const bughq = {
-  key: env.BUGHQ_KEY,
+  key: services.bughq.key,
   dsn: env.BUGHQ_DSN,
-  host: env.BUGHQ_HOST || undefined,
-  project: env.BUGHQ_PROJECT || env.APP_NAME,
+  host: services.bughq.url,
+  project: env.BUGHQ_PROJECT || services.bughq.project,
   release: env.BUGHQ_RELEASE || undefined,
   environments: REMOTE_TELEMETRY_ENVIRONMENTS,
 } satisfies BugHqMonitoringOptions

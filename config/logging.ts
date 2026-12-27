@@ -2,10 +2,11 @@ import type { LogHqLoggingOptions, LoggingConfig } from '@stacksjs/types'
 import { env, initializeIntegration, REMOTE_TELEMETRY_ENVIRONMENTS } from '@stacksjs/env'
 import { createLogHqTransport } from '@stacksjs/logging/loghq'
 import { storagePath } from '@stacksjs/path'
+import services from './services'
 
 const loghq = {
-  key: env.LOGHQ_KEY,
-  baseUrl: env.LOGHQ_BASE_URL || undefined,
+  key: services.loghq.key,
+  baseUrl: services.loghq.url,
   project: env.LOGHQ_PROJECT || env.APP_NAME,
   level: 'info',
   environments: REMOTE_TELEMETRY_ENVIRONMENTS,

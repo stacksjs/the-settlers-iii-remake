@@ -30,7 +30,32 @@ const envSchema = defineEnv({
     default: 'base64:1234567890',
   },
 
+  ANALYTICSHQ_SITE_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ANALYTICSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ANALYTICSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
   LOGHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_PROJECT_ID: {
     validation: schema.string(),
     default: '',
   },
@@ -46,6 +71,16 @@ const envSchema = defineEnv({
   },
 
   BUGHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_PROJECT_ID: {
     validation: schema.string(),
     default: '',
   },
@@ -66,6 +101,81 @@ const envSchema = defineEnv({
   },
 
   BUGHQ_RELEASE: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  COMMSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  COMMSHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  COMMSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STATUSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STATUSHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STATUSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SUPPORTHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SUPPORTHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SUPPORTHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SUPPORTHQ_PROJECT_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  SUPPORTHQ_ENABLED: {
+    validation: schema.boolean(),
+    default: false,
+  },
+
+  SUPPORTHQ_MESSENGER: {
+    validation: schema.boolean(),
+    default: false,
+  },
+
+  SUPPORTHQ_LOADER_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  REPORTSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  REPORTSHQ_LICENSE: {
     validation: schema.string(),
     default: '',
   },
@@ -251,7 +361,7 @@ const envSchema = defineEnv({
   },
 
   MAIL_MAILER: {
-    validation: schema.enum(['ses', 'sendgrid', 'mailgun', 'mailtrap', 'smtp', 'log', 'capture']),
+    validation: schema.enum(['ses', 'sendgrid', 'mailgun', 'mailtrap', 'smtp', 'log', 'capture', 'commshq', 'stacks-mail', 'mail']),
     default: 'ses',
   },
 

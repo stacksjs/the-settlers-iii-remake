@@ -205,4 +205,60 @@ export default {
     secretKey: String(env.STRIPE_SECRET_KEY || ''),
     publicKey: String(env.STRIPE_PUBLISHABLE_KEY || ''),
   },
+
+  /**
+   * HQ services connected via `./buddy hq:connect`.
+   * Each service owns its own credentials and allowance; `key` is used for
+   * ingestion/sending while `readKey` stays server-side for status/dashboard reads.
+   */
+  bughq: {
+    url: env.BUGHQ_HOST || 'https://bughq.org',
+    key: env.BUGHQ_KEY || undefined,
+    readKey: env.BUGHQ_READ_KEY || undefined,
+    project: env.BUGHQ_PROJECT_ID || undefined,
+  },
+
+  loghq: {
+    url: env.LOGHQ_BASE_URL || 'https://loghq.org',
+    key: env.LOGHQ_KEY || undefined,
+    readKey: env.LOGHQ_READ_KEY || undefined,
+    project: env.LOGHQ_PROJECT_ID || undefined,
+  },
+
+  analyticshq: {
+    url: env.ANALYTICSHQ_URL || 'https://analyticshq.org',
+    readKey: env.ANALYTICSHQ_READ_KEY || undefined,
+    project: env.ANALYTICSHQ_SITE_ID || undefined,
+  },
+
+  commshq: {
+    url: env.COMMSHQ_URL || 'https://commshq.org',
+    key: env.COMMSHQ_KEY || undefined,
+    readKey: env.COMMSHQ_READ_KEY || undefined,
+  },
+
+  statushq: {
+    url: env.STATUSHQ_URL || 'https://statushq.org',
+    key: env.STATUSHQ_KEY || undefined,
+    readKey: env.STATUSHQ_READ_KEY || undefined,
+  },
+
+  supporthq: {
+    url: env.SUPPORTHQ_URL || 'https://hq.support',
+    key: env.SUPPORTHQ_KEY || undefined,
+    readKey: env.SUPPORTHQ_READ_KEY || undefined,
+    project: env.SUPPORTHQ_PROJECT_ID || undefined,
+    enabled: String(env.SUPPORTHQ_ENABLED) === 'true',
+    expose: [],
+    messenger: {
+      enabled: String(env.SUPPORTHQ_MESSENGER) === 'true',
+      loaderUrl: env.SUPPORTHQ_LOADER_URL || `${(env.SUPPORTHQ_URL || 'https://hq.support').replace(/\/$/, '')}/support.js`,
+      locale: 'en',
+    },
+  },
+
+  reportshq: {
+    url: env.REPORTSHQ_URL || 'https://reportshq.org',
+    license: env.REPORTSHQ_LICENSE || undefined,
+  },
 } satisfies ServicesConfig
