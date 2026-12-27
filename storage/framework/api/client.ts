@@ -2088,6 +2088,20 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/multiplayer/quickmatch
+   */
+  postMultiplayerQuickmatch(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/quickmatch", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * DELETE /api/multiplayer/quickmatch
+   */
+  deleteMultiplayerQuickmatch(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "DELETE", "/api/multiplayer/quickmatch", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/multiplayer/rooms
    */
   getMultiplayerRooms(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {

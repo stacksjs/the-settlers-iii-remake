@@ -6,6 +6,8 @@ import { route } from '@stacksjs/router'
  */
 route.get('/rooms', 'Actions/Multiplayer/ListRoomsAction')
 route.post('/rooms', 'Actions/Multiplayer/CreateRoomAction')
+route.post('/quickmatch', 'Actions/Multiplayer/QuickMatchAction')
+route.delete('/quickmatch', 'Actions/Multiplayer/LeaveQuickMatchAction')
 route.post('/rooms/restore', 'Actions/Multiplayer/RestoreRoomAction')
 route.get('/rooms/:code', 'Actions/Multiplayer/ShowRoomAction')
 route.post('/rooms/:code/join', 'Actions/Multiplayer/JoinRoomAction')

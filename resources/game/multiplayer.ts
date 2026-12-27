@@ -10,7 +10,8 @@ import type { MatchLink, MatchTurn } from './controller'
  * match's HTTP routes, and the server's turns arrive on its authenticated
  * broadcast stream. The controller sees only the `MatchLink` it is given.
  */
-const BASE = '/api/multiplayer/rooms'
+const MP_BASE = '/api/multiplayer'
+const BASE = `${MP_BASE}/rooms`
 
 interface Snapshot { turn: number, tick: number, envelope: unknown, you: number }
 export interface RoomInfo {
@@ -49,7 +50,7 @@ async function csrf(forceRefresh = false): Promise<string> {
   return token
 }
 
-async function call<T>(method: string, path: string, body?: unknown, keepalive = false): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, keepalive = false, base = BASE): Promise<T> {
   const payload = body === undefined ? undefined : JSON.stringify(body)
   const send = async (forceCsrf: boolean): Promise<Response> => {
     const headers: Record<string, string> = { Accept: 'application/json' }
@@ -59,7 +60,7 @@ async function call<T>(method: string, path: string, body?: unknown, keepalive =
         ? (cookie('X-CSRF-Token') ?? await csrf())
         : await csrf(forceCsrf)
     }
-    return fetch(`${BASE}${path}`, { method, credentials: 'same-origin', headers, keepalive, body: payload })
+    return fetch(`${base}${path}`, { method, credentials: 'same-origin', headers, keepalive, body: payload })
   }
   let response = await send(false)
   // A rotated or expired CSRF token during a long match refreshes once transparently.
@@ -87,7 +88,13 @@ export interface PublicRoomSummary {
   touched: number
 }
 
+export type QuickMatchResponse =
+  | { status: 'queued', waiting: number, elo: number, window: number, elapsedSeconds: number }
+  | { status: 'matched', code: string, opponentName: string, opponentElo: number, room: RoomInfo }
+
 export const listPublicMatches = (): Promise<{ rooms: PublicRoomSummary[] }> => call('GET', '')
+export const joinQuickMatch = (civilization: Race): Promise<QuickMatchResponse> => call('POST', '/quickmatch', { civilization }, false, MP_BASE)
+export const leaveQuickMatch = (): Promise<{ left: boolean }> => call('DELETE', '/quickmatch', undefined, false, MP_BASE)
 export const createMatch = (options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', '', options)
 export const joinMatch = (code: string, options?: Record<string, unknown>): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/join`, options)
 export const updateMatchSeat = (code: string, options: { civilization?: Race, team?: number, sharing?: Sharing, ready?: boolean }): Promise<RoomInfo> => call('POST', `/${encodeURIComponent(code)}/seat`, options)

@@ -8,6 +8,7 @@ import { copyText } from '../../game/multiplayer'
 import {
   acceptFriendRequest,
   blockPlayer,
+  buildEloSparklinePoints,
   declineFriendRequest,
   fetchPublicProfile,
   removeFriend,
@@ -286,6 +287,26 @@ onMount(() => { void load() })
             <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.friendCount }}</dd>
           </div>
         </dl>
+
+        <section class="p-5 rounded-2xl s3-prof-card" aria-label="Ranked ladder progression">
+          <div class="flex flex-wrap gap-3 items-center justify-between mb-3">
+            <div>
+              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Ranked Ladder &amp; ELO History</h2>
+              <p class="m-0 mt-0.5 text-xs text-stone-600 dark:text-amber-200/75">{{ profile()!.rankTier }} · {{ profile()!.eloRating }} ELO · {{ profile()!.rankedWins }}W – {{ profile()!.rankedLosses }}L</p>
+            </div>
+            <svg width="240" height="56" viewBox="0 0 240 56" role="img" :aria-label="'ELO progression sparkline ending at ' + profile()!.eloRating" class="block rounded-lg bg-stone-950/85 border border-amber-500/30 p-1">
+              <polyline fill="none" stroke="#f2c66d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" :points="buildEloSparklinePoints(profile()!.eloHistory, profile()!.eloRating)" />
+            </svg>
+          </div>
+          <p :if="!profile()!.eloHistory.length" class="m-0 text-xs text-stone-600 dark:text-stone-400">No ranked online matches recorded yet. Queue for a 1v1 Ranked Match in Multiplayer to start climbing the ladder.</p>
+          <div :if="profile()!.eloHistory.length" class="flex flex-wrap gap-2">
+            <span :for="m in profile()!.eloHistory.slice(0, 8)" class="inline-flex gap-1.5 items-center px-2.5 py-1 rounded-lg text-xs border" :class="m.result === 'win' ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-800 dark:text-emerald-200' : 'bg-red-950/30 border-red-500/35 text-red-800 dark:text-red-200'">
+              <strong>{{ m.delta >= 0 ? '+' + m.delta : m.delta }}</strong>
+              <span>vs {{ m.opponentName }}</span>
+              <span class="opacity-75">({{ m.eloAfter }})</span>
+            </span>
+          </div>
+        </section>
 
         <section :if="profile()!.badges.length" class="p-5 rounded-2xl s3-prof-card" aria-label="Earned badges">
           <h2 class="m-0 mb-3 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Commander Honors</h2>

@@ -223,6 +223,11 @@ function confirmDemolition(): void {
   void nextTick(() => map.current?.focus())
 }
 const keybinds = state(readKeybinds())
+const keybindRows = derived(() => KEYBIND_ACTIONS.map(action => ({
+  action,
+  label: KEYBIND_LABELS[action],
+  key: keybinds()[action].toUpperCase(),
+})))
 const rebinding = state<KeybindAction | null>(null)
 const fullscreen = state(false)
 const jukeboxTracks: readonly { id: JukeboxTrack, label: string }[] = [
@@ -2396,8 +2401,8 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <details class="my-3 hotkeys-reference">
             <summary>Keyboard shortcuts &amp; Keybind Remapper</summary>
             <div class="flex flex-wrap gap-1.5 items-center my-2">
-              <button :for="act in KEYBIND_ACTIONS" type="button" class="quiet-button" :aria-pressed="rebinding() === act" @click="rebinding.set(rebinding() === act ? null : act)">
-                {{ KEYBIND_LABELS[act] }}: <kbd>{{ rebinding() === act ? 'Press key…' : keybinds()[act].toUpperCase() }}</kbd>
+              <button :for="row in keybindRows()" type="button" class="quiet-button" :aria-pressed="rebinding() === row.action" @click="rebinding.set(rebinding() === row.action ? null : row.action)">
+                {{ row.label }}: <kbd>{{ rebinding() === row.action ? 'Press key…' : row.key }}</kbd>
               </button>
               <button type="button" class="text-button" @click="resetAllKeybinds()">Reset defaults</button>
             </div>

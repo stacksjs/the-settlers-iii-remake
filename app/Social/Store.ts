@@ -12,6 +12,7 @@ import type {
   FriendsOverview,
   PlayerProfileSummary,
   PublicProfileDetail,
+  RankedMatchEntry,
   RoomInviteItem,
 } from '../../resources/game/social'
 import { computeCommanderBadges, computeCommanderRank, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
@@ -117,6 +118,21 @@ function ensureSocialTables(): void {
     )
   `).execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_room_invites_recipient" ON "room_invites" ("recipient_id", "dismissed", "id")').execute()
+
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "ranked_match_history" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "user_id" INTEGER NOT NULL,
+      "opponent_name" TEXT NOT NULL DEFAULT 'Rival',
+      "result" TEXT NOT NULL,
+      "elo_before" INTEGER NOT NULL,
+      "elo_after" INTEGER NOT NULL,
+      "delta" INTEGER NOT NULL,
+      "map_name" TEXT NOT NULL DEFAULT 'Ranked Match',
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_ranked_history_user" ON "ranked_match_history" ("user_id", "id" DESC)').execute()
 
   schemaReady = true
 }
@@ -488,6 +504,7 @@ export function getPublicProfile(handleOrId: string, viewerId: number | null): P
     totalGold: stats.totalGold,
     fastestWinSeconds: stats.fastestWinSeconds,
     recentScores: stats.recentScores,
+    eloHistory: readEloHistory(targetId),
     mutualFriendsCount: viewerId && viewerId !== targetId ? mutualFriendsCount(viewerId, targetId) : 0,
   }
 }
@@ -958,9 +975,38 @@ export function getUnreadSocialCounts(player: { id: number, name: string }): {
 }
 
 /** Updates authoritative PvP ELO ratings (K = 32) after a completed human multiplayer match. */
+export function readEloHistory(userId: number, limit = 20): RankedMatchEntry[] {
+  ensureSocialTables()
+  const cap = Math.max(1, Math.min(50, Math.round(limit)))
+  const rows = db.unsafe(
+    'SELECT "id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at" FROM "ranked_match_history" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT ?',
+    [userId, cap],
+  ).execute() as unknown as {
+    id: number
+    opponent_name: string
+    result: string
+    elo_before: number
+    elo_after: number
+    delta: number
+    map_name: string
+    created_at: string
+  }[]
+  return rows.map(r => ({
+    id: Number(r.id),
+    opponentName: String(r.opponent_name || 'Rival'),
+    result: r.result === 'win' ? 'win' : 'loss',
+    eloBefore: Number(r.elo_before) || 1200,
+    eloAfter: Number(r.elo_after) || 1200,
+    delta: Number(r.delta) || 0,
+    mapName: String(r.map_name || 'Ranked Match'),
+    createdAt: String(r.created_at || ''),
+  }))
+}
+
 export function recordRankedMatchResult(
   winners: { id: number, name: string }[],
   losers: { id: number, name: string }[],
+  mapName = 'Ranked Match',
 ): { delta: number } {
   if (!winners.length || !losers.length) return { delta: 0 }
   ensureSocialTables()
@@ -973,19 +1019,32 @@ export function recordRankedMatchResult(
   const expectedWin = 1 / (1 + 10 ** ((loseAvg - winAvg) / 400))
   const delta = Math.max(4, Math.round(32 * (1 - expectedWin)))
   const now = new Date().toISOString()
+  const winOpp = losers.map(l => l.name).join(', ').slice(0, 64) || 'Rival'
+  const loseOpp = winners.map(w => w.name).join(', ').slice(0, 64) || 'Rival'
+  const cleanMap = mapName.trim().slice(0, 80) || 'Ranked Match'
 
   for (const w of winners) {
-    const next = Math.min(3000, readElo(w) + delta)
+    const before = readElo(w)
+    const next = Math.min(3000, before + delta)
     db.unsafe(
       'UPDATE "player_profiles" SET "elo_rating" = ?, "ranked_wins" = "ranked_wins" + 1, "updated_at" = ? WHERE "user_id" = ?',
       [next, now, w.id],
     ).execute()
+    db.unsafe(
+      'INSERT INTO "ranked_match_history" ("user_id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [w.id, winOpp, 'win', before, next, next - before, cleanMap, now],
+    ).execute()
   }
   for (const l of losers) {
-    const next = Math.max(600, readElo(l) - delta)
+    const before = readElo(l)
+    const next = Math.max(600, before - delta)
     db.unsafe(
       'UPDATE "player_profiles" SET "elo_rating" = ?, "ranked_losses" = "ranked_losses" + 1, "updated_at" = ? WHERE "user_id" = ?',
       [next, now, l.id],
+    ).execute()
+    db.unsafe(
+      'INSERT INTO "ranked_match_history" ("user_id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [l.id, loseOpp, 'loss', before, next, next - before, cleanMap, now],
     ).execute()
   }
   return { delta }

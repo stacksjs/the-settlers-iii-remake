@@ -37,6 +37,17 @@ export interface PlayerProfileSummary {
   lastSeenAt: string
 }
 
+export interface RankedMatchEntry {
+  id: number
+  opponentName: string
+  result: 'win' | 'loss'
+  eloBefore: number
+  eloAfter: number
+  delta: number
+  mapName: string
+  createdAt: string
+}
+
 export interface PublicProfileDetail extends PlayerProfileSummary {
   bio: string
   joinedAt: string
@@ -47,7 +58,26 @@ export interface PublicProfileDetail extends PlayerProfileSummary {
   totalGold: number
   fastestWinSeconds: number | null
   recentScores: HighscoreRecord[]
+  eloHistory: RankedMatchEntry[]
   mutualFriendsCount: number
+}
+
+/** Builds normalized SVG polyline coordinates (viewBox 0 0 240 56) for an ELO history sparkline. */
+export function buildEloSparklinePoints(entries: readonly RankedMatchEntry[], currentElo = 1200): string {
+  const ordered = [...entries].reverse()
+  const values = ordered.length
+    ? [ordered[0]!.eloBefore, ...ordered.map(e => e.eloAfter)]
+    : [currentElo, currentElo]
+  const min = Math.min(...values) - 15
+  const max = Math.max(...values) + 15
+  const span = Math.max(1, max - min)
+  const w = 232
+  const h = 44
+  return values.map((v, i) => {
+    const x = 4 + (values.length === 1 ? w / 2 : (i / (values.length - 1)) * w)
+    const y = 6 + h - ((v - min) / span) * h
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
 }
 
 export interface FriendItem {
