@@ -3821,7 +3821,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
         </section>
         <section ref="inspectedBuilding" class="inspector" tabindex="-1" :if="view().selected" :data-phase="view().selected?.phase" :aria-label="label('play.inspector')">
           <div class="flex items-center justify-between gap-2">
-            <button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }} ↻</button>
+            <h2 class="m-0"><button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }} ↻</button></h2>
             <span class="building-status">{{ view().selected?.status }}</span>
           </div>
           <div :if="view().selected?.phase === 'active'" class="flex flex-wrap gap-1.5 my-1">
