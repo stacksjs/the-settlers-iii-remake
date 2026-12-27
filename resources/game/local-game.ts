@@ -1,5 +1,5 @@
 import type { Command, Session } from './engine'
-import type { AIDifficulty } from './engine/ai-advanced'
+import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
 import { CAMPAIGN_BY_SLOT, sessionCampaignSlot } from './campaigns'
 import { economicAI, PUBLISHED_RULES, record, restore, save, SaveError, stepAI } from './engine'
 import { createFullAI, DIFFICULTY_PROFILES } from './engine/ai-advanced'
@@ -13,7 +13,7 @@ import { createTroops, GROUP_COUNT } from './troops'
 export const RIVAL_MILITARY = { attackAt: 8, scoutEvery: 1600, scoutParty: 3 }
 
 type Policy = 'human' | 'observer' | 'rival' | AIDifficulty
-interface Seat { policy: Policy, next: number }
+interface Seat { policy: Policy, personality?: AIPersonality, next: number }
 
 export interface MapBriefing { mapName: string, questText: string | null, questTip: string | null, startingTeams?: string, opening?: SkirmishOpening }
 export const MAX_BRIEFING_TEXT = 32768
@@ -49,7 +49,7 @@ function runLocalGame(session: Session, seats: Seat[], groups?: number[][], brie
     if (seat.policy === 'human' || seat.policy === 'observer') return []
     const ai = seat.policy === 'rival'
       ? economicAI(i + 1, { military: RIVAL_MILITARY })
-      : createFullAI(i + 1, { difficulty: seat.policy })
+      : createFullAI(i + 1, { difficulty: seat.policy, personality: seat.personality })
     return [{ ai, sequence: seat }]
   })
 
@@ -124,7 +124,7 @@ function runLocalGame(session: Session, seats: Seat[], groups?: number[][], brie
 export type LocalGame = ReturnType<typeof runLocalGame>
 
 /** Seat order is the session player order, including all human players. */
-function initialSeats(session: Session, players?: readonly { difficulty?: AIDifficulty }[]): Seat[] {
+function initialSeats(session: Session, players?: readonly { difficulty?: AIDifficulty, personality?: AIPersonality }[]): Seat[] {
   const rival = session.identity.content.id.startsWith('rival-')
   // Earlier checkpoints did not record skirmish difficulty. A recognized
   // campaign still identifies its original opponents. Other maps use normal.
@@ -134,7 +134,8 @@ function initialSeats(session: Session, players?: readonly { difficulty?: AIDiff
     if (rival) return { policy: 'rival', next: 0 }
     const policy = players?.[i]?.difficulty ?? campaign?.opponents[i - 1]?.difficulty ?? 'normal'
     if (!isDifficulty(policy)) throw new RangeError(`Invalid difficulty for player ${i + 1}.`)
-    return { policy, next: 1 }
+    const personality = players?.[i]?.personality
+    return { policy, ...(personality && personality !== 'balanced' ? { personality } : {}), next: 1 }
   })
   for (const order of [...session.state.pending, ...session.state.results]) {
     const seat = seats[order.player - 1]
@@ -143,7 +144,7 @@ function initialSeats(session: Session, players?: readonly { difficulty?: AIDiff
   return seats
 }
 
-export function createLocalGame(session: Session, players?: readonly { difficulty?: AIDifficulty }[], briefing?: MapBriefing): LocalGame {
+export function createLocalGame(session: Session, players?: readonly { difficulty?: AIDifficulty, personality?: AIPersonality }[], briefing?: MapBriefing): LocalGame {
   try { return runLocalGame(session, initialSeats(session, players), undefined, briefing) }
   catch (error) { session.dispose(); throw error }
 }

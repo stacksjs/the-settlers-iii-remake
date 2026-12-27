@@ -54,9 +54,18 @@ function rulesCache(rules: Observation['rules']): RulesCache {
 }
 
 export type AIDifficulty = 'easy' | 'normal' | 'hard'
+export type AIPersonality = 'balanced' | 'rusher' | 'boomer' | 'mystic'
+
+export const AI_PERSONALITIES: Record<AIPersonality, { label: string, description: string }> = {
+  balanced: { label: 'Balanced', description: 'Steady economy, timely raids, and balanced magic.' },
+  rusher: { label: 'Rusher', description: 'Fast scouting, early attacks, and relentless border pressure.' },
+  boomer: { label: 'Boomer', description: 'Fortifies heavy industry, extra siege engines, and late-game waves.' },
+  mystic: { label: 'Mystic', description: 'Prioritizes temples, soldier promotions, and frequent divine interventions.' },
+}
 
 export interface DifficultyProfile {
   difficulty: AIDifficulty
+  personality?: AIPersonality
   interval: number
   attackThreshold: number
   maxSiege: number
@@ -787,16 +796,29 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
  */
 export const SCOUT_EVERY = 1600
 
-export function createFullAI(player: number, options: { difficulty?: AIDifficulty, military?: boolean, naval?: boolean, attackThreshold?: number } = {}): EconomicAI & { difficulty: DifficultyProfile } {
+export function createFullAI(player: number, options: { difficulty?: AIDifficulty, personality?: AIPersonality, military?: boolean, naval?: boolean, attackThreshold?: number } = {}): EconomicAI & { difficulty: DifficultyProfile } {
   const baseProfile = DIFFICULTY_PROFILES[options.difficulty ?? 'normal']
+  const personality: AIPersonality = options.personality ?? 'balanced'
+  const personalityAttack = personality === 'rusher'
+    ? Math.max(2, baseProfile.attackThreshold - 2)
+    : personality === 'boomer'
+      ? baseProfile.attackThreshold + 3
+      : baseProfile.attackThreshold
+  const personalitySiege = personality === 'boomer' ? baseProfile.maxSiege + 1 : baseProfile.maxSiege
+  const personalityInterval = personality === 'rusher' ? Math.max(40, Math.round(baseProfile.interval * 0.85)) : baseProfile.interval
+  const scoutCadence = personality === 'rusher' ? Math.round(SCOUT_EVERY * 0.6) : personality === 'boomer' ? Math.round(SCOUT_EVERY * 1.25) : SCOUT_EVERY
   const profile: DifficultyProfile = {
     ...baseProfile,
-    ...(options.attackThreshold !== undefined ? { attackThreshold: options.attackThreshold } : {}),
+    personality,
+    interval: personalityInterval,
+    attackThreshold: options.attackThreshold ?? personalityAttack,
+    maxSiege: personalitySiege,
+    useReligion: personality === 'mystic' ? true : baseProfile.useReligion,
     ...(options.naval !== undefined ? { useNaval: options.naval } : {}),
   }
   const base = economicAI(player, {
     interval: profile.interval,
-    military: (options.military ?? true) ? { attackAt: profile.attackThreshold, scoutEvery: SCOUT_EVERY, scoutParty: 3, march: true, siege: profile.useSiege, religion: profile.useReligion } : undefined,
+    military: (options.military ?? true) ? { attackAt: profile.attackThreshold, scoutEvery: scoutCadence, scoutParty: personality === 'rusher' ? 4 : 3, march: true, siege: profile.useSiege, religion: profile.useReligion } : undefined,
   })
   return {
     player,

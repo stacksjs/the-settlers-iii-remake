@@ -415,6 +415,8 @@ onDestroy(() => editor.dispose())
               <option value="forest-watch">Forest watch · starter mission</option>
               <option value="continent">Continent</option><option value="archipelago">Archipelago</option>
               <option value="highlands">Highlands</option><option value="riverlands">Riverlands</option>
+              <option value="mirror">Tournament Mirror</option><option value="oasis">Desert Oasis</option>
+              <option value="twin-fjords">Twin Fjords</option><option value="volcanic-ring">Volcanic Ring</option>
               <option value="blank">Blank grassland · 48 × 48</option>
             </select>
             <p :if="template() === 'forest-watch'">Watch your builders complete a woodcutter’s hut and harvest a log in three minutes. Edit the site or goals to change the challenge.</p>

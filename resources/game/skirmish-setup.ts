@@ -1,4 +1,4 @@
-import type { AIDifficulty } from './engine/ai-advanced'
+import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
 import type { Race } from './engine/faction-names'
 import type { SkirmishPlayerConfig } from './skirmish-generator'
 
@@ -15,7 +15,7 @@ const TEAMS = {
 }
 
 export type SkirmishTeams = keyof typeof TEAMS
-export interface ComputerChoice { civilization: Race, difficulty: AIDifficulty }
+export interface ComputerChoice { civilization: Race, difficulty: AIDifficulty, personality?: AIPersonality }
 
 export function skirmishSeats(mode: SkirmishTeams) {
   return TEAMS[mode].map((team, index) => ({ team, index, name: team === 1 ? 'Ally' : `Rival ${index + 1}` }))

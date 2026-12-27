@@ -11,7 +11,16 @@ export type MatchSetup = { kind: 'duel' } | { kind: 'restored' } | {
 }
 
 export const CIVILIZATIONS: Record<Race, string> = { roman: 'Romans', egyptian: 'Egyptians', asian: 'Asians', amazon: 'Amazons' }
-const LANDSCAPES = { continent: 'Continent', archipelago: 'Archipelago', riverlands: 'Riverlands', highlands: 'Highlands' }
+const LANDSCAPES: Record<SkirmishTemplate, string> = {
+  continent: 'Continent',
+  archipelago: 'Archipelago',
+  riverlands: 'Riverlands',
+  highlands: 'Highlands',
+  mirror: 'Tournament Mirror',
+  oasis: 'Desert Oasis',
+  'twin-fjords': 'Twin Fjords',
+  'volcanic-ring': 'Volcanic Ring',
+}
 const SIZE = { small: 96, medium: 128, large: 160 }
 const VICTORY = { elimination: 'Capture enemy forts', 'economic-gold': 'Store 20 gold bars or capture enemy forts', territory: 'Control 35% of the map or capture enemy forts' }
 

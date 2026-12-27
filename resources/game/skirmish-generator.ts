@@ -1,4 +1,4 @@
-import type { AIDifficulty } from './engine/ai-advanced'
+import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
 import type { Action, Condition, MapState, MissionDefinition, RulesProfile, Session, SessionSetup } from './engine'
 import type { MapFeature } from './engine/map'
 import type { Race } from './engine/faction-names'
@@ -8,7 +8,8 @@ import { randomInt, seedRandom } from './engine/random'
 import { updateVisibility } from './engine/territory'
 import { validateMapSeed } from './setup'
 
-export type SkirmishTemplate = 'continent' | 'archipelago' | 'riverlands' | 'highlands'
+export const SKIRMISH_TEMPLATES = ['continent', 'archipelago', 'riverlands', 'highlands', 'mirror', 'oasis', 'twin-fjords', 'volcanic-ring'] as const
+export type SkirmishTemplate = typeof SKIRMISH_TEMPLATES[number]
 export type SkirmishSize = 'small' | 'medium' | 'large'
 export type SkirmishResources = 'low' | 'medium' | 'high'
 export type SkirmishArmy = 'none' | 'patrol'
@@ -20,6 +21,7 @@ export interface SkirmishPlayerConfig {
   controller: 'human' | 'computer'
   team: number
   difficulty?: AIDifficulty
+  personality?: AIPersonality
 }
 
 export interface SkirmishConfig {
@@ -85,7 +87,7 @@ export function skirmishRules(players: readonly { civilization?: Race }[]): Rule
 /** Validates a skirmish configuration before generating the map or session. */
 export function validateSkirmishConfig(config: SkirmishConfig): SkirmishConfig {
   validateMapSeed(config.seed)
-  if (!['continent', 'archipelago', 'riverlands', 'highlands'].includes(config.template)) throw new RangeError(`Unknown map template ${config.template}`)
+  if (!SKIRMISH_TEMPLATES.includes(config.template)) throw new RangeError(`Unknown map template ${config.template}`)
   if (!['small', 'medium', 'large'].includes(config.size)) throw new RangeError(`Unknown map size ${config.size}`)
   if (!isResourcePreset(config.resources)) throw new RangeError(`Unknown resource preset ${config.resources}`)
   if (config.army !== undefined && !isArmyPreset(config.army)) throw new RangeError('Unknown starting army preset.')
@@ -179,6 +181,68 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
     features.push({ kind: 'terrain', id: 'mountain', x: mid, y: mid, radius: 7 })
     features.push({ kind: 'resource', id: 'goldore', x: mid, y: mid, radius: 6, amount: 4 })
   }
+  else if (config.template === 'oasis') {
+    const mid = Math.floor(dim / 2)
+    // Desert basin surrounding a fertile central oasis and rich outer mountain veins.
+    features.push(
+      { kind: 'terrain', id: 'desert', x: mid, y: mid, radius: Math.floor(dim * 0.34) },
+      { kind: 'terrain', id: 'grass', x: mid, y: mid, radius: Math.floor(dim * 0.14) },
+      { kind: 'terrain', id: 'water', x: mid, y: mid, radius: 4 },
+      { kind: 'resource', id: 'fish', x: mid, y: mid, radius: 4, amount: 6 },
+      { kind: 'object', id: 'tree', x: mid - 6, y: mid, radius: 3, density: 0.7 },
+      { kind: 'object', id: 'tree', x: mid + 6, y: mid, radius: 3, density: 0.7 },
+      { kind: 'terrain', id: 'mountain', x: mid, y: Math.max(10, Math.floor(dim * 0.14)), radius: 5 },
+      { kind: 'resource', id: 'goldore', x: mid, y: Math.max(10, Math.floor(dim * 0.14)), radius: 4, amount: 5 },
+      { kind: 'terrain', id: 'mountain', x: mid, y: Math.min(dim - 11, Math.floor(dim * 0.86)), radius: 5 },
+      { kind: 'resource', id: 'goldore', x: mid, y: Math.min(dim - 11, Math.floor(dim * 0.86)), radius: 4, amount: 5 },
+    )
+  }
+  else if (config.template === 'twin-fjords') {
+    const mid = Math.floor(dim / 2)
+    // Deep northern and southern sea channels leaving tactical central land bridges.
+    const bridgeGap = Math.max(10, Math.floor(dim * 0.13))
+    for (let y = 0; y < mid - bridgeGap; y += 5) {
+      features.push({ kind: 'terrain', id: 'water', x: mid, y, radius: 5 })
+      features.push({ kind: 'resource', id: 'fish', x: mid, y, radius: 3, amount: 5 })
+    }
+    for (let y = mid + bridgeGap; y < dim; y += 5) {
+      features.push({ kind: 'terrain', id: 'water', x: mid, y, radius: 5 })
+      features.push({ kind: 'resource', id: 'fish', x: mid, y, radius: 3, amount: 5 })
+    }
+    features.push(
+      { kind: 'terrain', id: 'mountain', x: mid, y: mid, radius: 4 },
+      { kind: 'resource', id: 'ironore', x: mid, y: mid, radius: 3, amount: 5 },
+      { kind: 'resource', id: 'coal', x: mid + 2, y: mid - 2, radius: 2, amount: 5 },
+    )
+  }
+  else if (config.template === 'volcanic-ring') {
+    const mid = Math.floor(dim / 2)
+    const ringR = Math.max(10, Math.floor(dim * 0.15))
+    // High-altitude central ring packed with gold, iron, and coal surrounding a lush valley.
+    for (let step = 0; step < 12; step++) {
+      const angle = (step / 12) * Math.PI * 2
+      const rx = Math.round(mid + Math.cos(angle) * ringR)
+      const ry = Math.round(mid + Math.sin(angle) * ringR)
+      features.push({ kind: 'terrain', id: 'mountain', x: rx, y: ry, radius: 4 })
+      const ore = step % 3 === 0 ? 'goldore' : step % 3 === 1 ? 'ironore' : 'coal'
+      features.push({ kind: 'resource', id: ore, x: rx, y: ry, radius: 3, amount: 6 })
+    }
+    features.push(
+      { kind: 'terrain', id: 'grass', x: mid, y: mid, radius: Math.max(5, ringR - 5) },
+      { kind: 'object', id: 'stone', x: mid, y: mid, radius: 2 },
+    )
+  }
+  else if (config.template === 'mirror') {
+    const mid = Math.floor(dim / 2)
+    // Tournament Mirror: rich central contested gold ridge + symmetric river flanks, mirrored 180 deg below.
+    features.push(
+      { kind: 'terrain', id: 'mountain', x: mid, y: mid, radius: 6 },
+      { kind: 'resource', id: 'goldore', x: mid, y: mid, radius: 4, amount: 6 },
+      { kind: 'terrain', id: 'river-1', x: Math.floor(dim * 0.35), y: mid, radius: 2 },
+      { kind: 'object', id: 'tree', x: Math.floor(dim * 0.28), y: Math.floor(dim * 0.5), radius: 4, density: 0.72 },
+      { kind: 'object', id: 'stone', x: Math.floor(dim * 0.42), y: Math.floor(dim * 0.32), radius: 2 },
+    )
+  }
 
   // Fair per-player homeland resources: forest, granite, river, sea fish, coal+iron mountain.
   for (const [seat, st] of starts.entries()) {
@@ -188,6 +252,21 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   }
 
   const map = describeMap(rules, { width: dim, height: dim, base: 'grass', seed: config.seed, features })
+
+  // Enforce exact 180-degree rotational symmetry on Tournament Mirror maps so every side has identical geography & veins.
+  if (config.template === 'mirror') {
+    const total = dim * dim
+    const half = Math.floor(total / 2)
+    for (let i = 0; i < half; i++) {
+      const opp = total - 1 - i
+      map.terrain[opp] = map.terrain[i]!
+      map.elevation[opp] = map.elevation[i]!
+      map.object[opp] = map.object[i]!
+      map.objectAmount[opp] = map.objectAmount[i]!
+      map.resource[opp] = map.resource[i]!
+      map.resourceAmount[opp] = map.resourceAmount[i]!
+    }
+  }
   const grassIdx = rules.terrain.findIndex(t => t.id === 'grass')
   const castleRule = rules.buildings.find(b => b.id === 'castle')
   const clearTile = (px: number, py: number): void => {
