@@ -54,7 +54,7 @@ import {
 } from '../game/social'
 import { fetchHighscoreReplay, saveLocalHighscore, submitHighscore } from '../game/highscore'
 import { fetchCloudCampaignProgress, mergeCampaignProgress, pushCloudCampaignProgress } from '../game/campaign-sync'
-import { sparklinePoints, type ChainAction } from '../game/analytics'
+import { goldParSparkline, sparklinePoints, topBottleneckFix, type ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones, type DoctrineId, type SettlementMilestone } from '../game/doctrines'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
@@ -1794,6 +1794,15 @@ function handleTabVisibility(): void {
 }
 useEventListener('visibilitychange', handleTabVisibility)
 const graphMetric = state<'score' | 'population' | 'soldiers' | 'buildings' | 'territory'>('score')
+const graphParPoints = derived(() => {
+  const m = graphMetric()
+  if (m === 'territory') return ''
+  return goldParSparkline(view().timeline, m, 176, 48)
+})
+const topFix = derived(() => {
+  const f = topBottleneckFix(view().supplyChains)
+  return f && f.status === 'attention' && f.action ? f : null
+})
 const graphPoints = derived(() => {
   const metric = graphMetric()
   const samples = view().timeline
@@ -2347,6 +2356,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" title="Reclaim exhausted mines">Dry Mines ({{ view().depletedMines.length }})</button>
           <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" title="Jump to idle specialist" aria-label="Jump to idle specialist">Idle {{ view().idleSpecialists }}</button>
           <button :for="chip in view().idleAlerts" type="button" class="map-button" :title="chip.detail" @click="chip.action === 'trade' ? openTrade() : showArmy()">{{ chip.label }}</button>
+          <button :if="topFix()" type="button" class="map-button" :title="topFix()?.summary" @click="topFix()?.action && applyChainAction(topFix()!.action!)">Fix: {{ topFix()?.action?.label }}</button>
           <span :if="view().groups.some(c => c > 0)" class="inline-flex gap-0.5 items-center" role="group" aria-label="Control groups">
             <button :for="(cnt, idx) in view().groups" :if="cnt > 0" type="button" class="map-button tabular-nums" :title="'Control group ' + (idx + 1) + ' (' + cnt + ' soldiers) — click to select, click again to center'" @click="game?.useGroup(idx + 1, false)">G{{ idx + 1 }}·{{ cnt }}</button>
           </span>
@@ -3342,7 +3352,16 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                   <strong>{{ chain.title }}</strong>
                   <button type="button" class="text-button" :disabled="!view().ready" @click="buildFromCodex(chain.keyBuilding)">Build {{ chain.keyBuilding }}</button>
                 </div>
-                <p class="codex-steps">{{ chain.steps.join(' → ') }}</p>
+                <div :if="chain.nodes?.length" class="flex flex-wrap items-center gap-1 my-1.5" role="group" :aria-label="chain.title + ' interactive supply graph'">
+                  <template :for="(node, nIdx) in (chain.nodes ?? [])">
+                    <span :if="nIdx > 0" class="text-amber-400/80 text-xs" aria-hidden="true">→</span>
+                    <button type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-stone-950/85 border cursor-pointer transition" :class="(view().buildingCounts[node.buildingId]?.active ?? 0) > 0 ? 'border-emerald-400/55 text-emerald-200' : 'border-amber-500/40 text-amber-100'" :disabled="!view().ready" :title="'Click to build ' + node.label" @click="buildFromCodex(node.buildingId)">
+                      <span>{{ node.label }}</span>
+                      <strong class="tabular-nums opacity-85">({{ view().buildingCounts[node.buildingId]?.active ?? 0 }})</strong>
+                    </button>
+                  </template>
+                </div>
+                <p :if="!chain.nodes?.length" class="codex-steps">{{ chain.steps.join(' → ') }}</p>
                 <small>{{ chain.tip }}</small>
               </article>
             </div>
@@ -3706,8 +3725,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                 <button type="button" class="text-button graph-tab" :aria-pressed="graphMetric() === 'territory'" @click="graphMetric.set('territory')">Land</button>
               </div>
               <svg viewBox="0 0 176 48" class="economy-svg" role="img" :aria-label="'Settlement ' + graphMetric() + ' over time'">
+                <polyline :if="graphParPoints()" fill="none" stroke="rgba(52, 211, 153, 0.55)" stroke-width="1.3" stroke-dasharray="3 2.5" :points="graphParPoints()"></polyline>
                 <polyline fill="none" stroke="#f0c464" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :points="graphPoints()"></polyline>
               </svg>
+              <small :if="graphParPoints()" class="block text-[10px] text-emerald-300/80 mt-0.5">Dashed line: Gold-medal par pace</small>
             </div>
             <details :if="view().supplyChains.length" class="chain-advisor" open>
               <summary>Supply-chain advisor</summary>

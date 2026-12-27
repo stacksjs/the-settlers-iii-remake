@@ -338,3 +338,61 @@ export function computeEconomyRates(session: Session, player: number): EconomyRa
   }
   return rows.sort((a, b) => Math.abs(b.netPerMin) - Math.abs(a.netPerMin)).slice(0, 8)
 }
+
+export interface GoldParPoint {
+  seconds: number
+  population: number
+  buildings: number
+  soldiers: number
+  score: number
+}
+
+/** Reference Gold-medal progression pacing benchmarks for 5m–30m Settlers III play. */
+export const GOLD_PAR_BENCHMARKS: readonly GoldParPoint[] = Object.freeze([
+  { seconds: 0, population: 38, buildings: 1, soldiers: 6, score: 500 },
+  { seconds: 300, population: 52, buildings: 7, soldiers: 8, score: 2400 },
+  { seconds: 600, population: 78, buildings: 14, soldiers: 14, score: 5600 },
+  { seconds: 900, population: 110, buildings: 22, soldiers: 24, score: 9800 },
+  { seconds: 1200, population: 145, buildings: 30, soldiers: 36, score: 14500 },
+  { seconds: 1800, population: 200, buildings: 44, soldiers: 55, score: 22000 },
+])
+
+/** Interpolates the Gold-medal par value for a given elapsed match time in seconds. */
+export function goldParAt(seconds: number, metric: 'population' | 'buildings' | 'soldiers' | 'score'): number {
+  const s = Math.max(0, seconds)
+  for (let i = 1; i < GOLD_PAR_BENCHMARKS.length; i++) {
+    const prev = GOLD_PAR_BENCHMARKS[i - 1]!
+    const next = GOLD_PAR_BENCHMARKS[i]!
+    if (s <= next.seconds) {
+      const t = (s - prev.seconds) / Math.max(1, next.seconds - prev.seconds)
+      return Math.round(prev[metric] + (next[metric] - prev[metric]) * t)
+    }
+  }
+  return GOLD_PAR_BENCHMARKS[GOLD_PAR_BENCHMARKS.length - 1]![metric]
+}
+
+/** Generates a dashed SVG polyline of Gold-par benchmark values aligned to the player's live timeline. */
+export function goldParSparkline(
+  samples: readonly TimelineSample[],
+  metric: 'population' | 'buildings' | 'soldiers' | 'score',
+  width = 240,
+  height = 56,
+): string {
+  if (samples.length < 2) return ''
+  const pad = 4
+  const liveMax = Math.max(1, ...samples.map(s => s[metric]))
+  const parValues = samples.map(s => goldParAt(s.seconds, metric))
+  const maxVal = Math.max(liveMax, ...parValues, 1)
+  return parValues.map((v, i) => {
+    const x = pad + (i / (parValues.length - 1)) * (width - pad * 2)
+    const y = height - pad - (v / maxVal) * (height - pad * 2)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+}
+
+/** Picks the single highest-priority actionable supply chain bottleneck for one-click HUD remediation. */
+export function topBottleneckFix(chains: readonly SupplyChainDiagnosis[]): SupplyChainDiagnosis | null {
+  const urgent = chains.find(c => c.status === 'attention' && c.action !== null)
+  if (urgent) return urgent
+  return chains.find(c => c.status === 'missing' && c.action !== null) ?? null
+}

@@ -1,10 +1,19 @@
 export type CodexCategory = 'chains' | 'pantheon' | 'combat'
 
+export interface CodexGraphNode {
+  buildingId: string
+  label: string
+  good: string
+  active: number
+  sites: number
+}
+
 export interface CodexChainEntry {
   id: string
   title: string
   factions: readonly ('roman' | 'egyptian' | 'asian' | 'amazon')[]
   steps: readonly string[]
+  nodes?: readonly { buildingId: string, label: string, good: string }[]
   keyBuilding: string
   tip: string
 }
@@ -29,6 +38,11 @@ export const CODEX_CHAINS: readonly CodexChainEntry[] = [
     title: 'Timber & Construction Loop',
     factions: ['roman', 'egyptian', 'asian', 'amazon'],
     steps: ['Forester (plants trees)', 'Woodcutter (chops logs)', 'Sawmill (cuts planks)'],
+    nodes: [
+      { buildingId: 'forester', label: 'Forester', good: 'trees' },
+      { buildingId: 'woodcutter', label: 'Woodcutter', good: 'log' },
+      { buildingId: 'sawmill', label: 'Sawmill', good: 'plank' },
+    ],
     keyBuilding: 'sawmill',
     tip: 'Place 1 Forester for every 2 Woodcutters near a Sawmill so timber never dries up. Egyptians rely heavily on Stone, so pair 2 Stonecutters early.',
   },
@@ -37,6 +51,12 @@ export const CODEX_CHAINS: readonly CodexChainEntry[] = [
     title: 'Grain & Bread Provisions',
     factions: ['roman', 'egyptian', 'asian', 'amazon'],
     steps: ['Grain Farm', 'Windmill (flour) + Waterworks (water)', 'Bakery (bread)'],
+    nodes: [
+      { buildingId: 'grain-farm', label: 'Grain Farm', good: 'grain' },
+      { buildingId: 'mill', label: 'Windmill', good: 'flour' },
+      { buildingId: 'waterworks', label: 'Waterworks', good: 'water' },
+      { buildingId: 'bakery', label: 'Bakery', good: 'bread' },
+    ],
     keyBuilding: 'bakery',
     tip: 'Coal miners love Bread! Keep 2 Farms per Mill and 1 Waterworks per 2 Bakeries to sustain heavy coal output.',
   },
@@ -45,6 +65,11 @@ export const CODEX_CHAINS: readonly CodexChainEntry[] = [
     title: 'Meat & Leather/Rations',
     factions: ['roman', 'egyptian', 'asian', 'amazon'],
     steps: ['Grain Farm + Waterworks', 'Pig Farm (pigs)', 'Slaughterhouse (meat)'],
+    nodes: [
+      { buildingId: 'grain-farm', label: 'Grain Farm', good: 'grain' },
+      { buildingId: 'pig-farm', label: 'Pig Farm', good: 'pig' },
+      { buildingId: 'slaughterhouse', label: 'Butcher', good: 'meat' },
+    ],
     keyBuilding: 'slaughterhouse',
     tip: 'Iron miners prefer Meat and Gold miners prefer Fish. Match mine food delivery shares in the Goods panel for maximum ore yield.',
   },
@@ -53,6 +78,13 @@ export const CODEX_CHAINS: readonly CodexChainEntry[] = [
     title: 'Metallurgy & Armaments',
     factions: ['roman', 'egyptian', 'asian', 'amazon'],
     steps: ['Coal Mine + Iron Mine', 'Iron Smelter (iron bars)', 'Weaponsmith & Toolsmith', 'Barracks (soldiers)'],
+    nodes: [
+      { buildingId: 'coal-mine', label: 'Coal Mine', good: 'coal' },
+      { buildingId: 'iron-mine', label: 'Iron Mine', good: 'ironore' },
+      { buildingId: 'iron-smelter', label: 'Iron Smelter', good: 'iron' },
+      { buildingId: 'weaponsmith', label: 'Weaponsmith', good: 'weapon' },
+      { buildingId: 'barracks', label: 'Barracks', good: 'soldier' },
+    ],
     keyBuilding: 'weaponsmith',
     tip: 'Asians can supplement scarce coal with Charcoal Burners. Always keep 1 Hammer, Saw, and Pickaxe in reserve before ramping up weapons.',
   },
@@ -61,6 +93,11 @@ export const CODEX_CHAINS: readonly CodexChainEntry[] = [
     title: 'Gold & Kampfkraft (Fighting Power)',
     factions: ['roman', 'egyptian', 'asian', 'amazon'],
     steps: ['Gold Mine + Coal Mine', 'Gold Smelter (gold bars)', 'Storage Area (hoard gold)'],
+    nodes: [
+      { buildingId: 'gold-mine', label: 'Gold Mine', good: 'goldore' },
+      { buildingId: 'gold-smelter', label: 'Gold Smelter', good: 'gold' },
+      { buildingId: 'storage', label: 'Storage', good: 'power' },
+    ],
     keyBuilding: 'gold-smelter',
     tip: 'Every Gold Bar (and Gem for Egyptians) raises your army Kampfkraft on a logarithmic curve — pushing fighting strength from 100% up toward 140%+!',
   },
