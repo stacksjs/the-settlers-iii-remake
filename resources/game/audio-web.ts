@@ -16,6 +16,8 @@ const SYNTH_CUES: Record<string, SynthSpec> = {
   'sfx.demolish': { freq: 140, endFreq: 55, type: 'triangle', duration: 0.28, gain: 0.22 },
   'sfx.geologist': { freq: 620, endFreq: 880, type: 'sine', duration: 0.16, gain: 0.12 },
   'sfx.healer': { freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.24, gain: 0.12 },
+  'sfx.recruit': { freq: 392, endFreq: 587.33, type: 'triangle', duration: 0.18, gain: 0.14 },
+  'sfx.promotion': { freq: 523.25, endFreq: 1046.5, type: 'triangle', duration: 0.34, gain: 0.18 },
   'sfx.combat-clash': { freq: 340, endFreq: 190, type: 'sawtooth', duration: 0.12, gain: 0.14 },
   'sfx.siege-impact': { freq: 110, endFreq: 48, type: 'triangle', duration: 0.32, gain: 0.28 },
   'sfx.divine-intervention': { freq: 440, endFreq: 880, type: 'sine', duration: 0.45, gain: 0.2 },

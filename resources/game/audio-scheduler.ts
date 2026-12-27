@@ -137,7 +137,11 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'geologist':
     case 'deposit-found': return effect('geologist', 45, tick)
     case 'heal':
+    case 'healed':
     case 'healer': return effect('healer', 40, tick)
+    case 'recruit': return effect('recruit', 45, tick)
+    case 'promotion': return effect('promotion', 65, tick)
+    case 'theft': return effect('ui-reject', 55, tick)
     case 'building': return effect(/complete/i.test(text) ? 'building-complete' : /demolish/i.test(text) ? 'demolish' : 'hammer', 50, tick)
     case 'siege-lost':
     case 'siege-hit':
@@ -146,6 +150,7 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'capture': return effect('combat-clash', 70, tick)
     case 'combat': return effect(/siege|destroyed/i.test(text) ? 'siege-impact' : 'combat-clash', 70, tick)
     case 'religion':
+    case 'converted':
     case 'intervention': return effect('divine-intervention', 80, tick)
     case 'ship-built': return effect('ship-launch', 65, tick)
     case 'ship-sunk': return effect('ship-sink', 65, tick)
