@@ -13,6 +13,9 @@ interface SynthSpec {
 const SYNTH_CUES: Record<string, SynthSpec> = {
   'sfx.building-complete': { freq: 523.25, endFreq: 659.25, type: 'triangle', duration: 0.22, gain: 0.22 },
   'sfx.hammer': { freq: 240, endFreq: 160, type: 'square', duration: 0.08, gain: 0.1 },
+  'sfx.demolish': { freq: 140, endFreq: 55, type: 'triangle', duration: 0.28, gain: 0.22 },
+  'sfx.geologist': { freq: 620, endFreq: 880, type: 'sine', duration: 0.16, gain: 0.12 },
+  'sfx.healer': { freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.24, gain: 0.12 },
   'sfx.combat-clash': { freq: 340, endFreq: 190, type: 'sawtooth', duration: 0.12, gain: 0.14 },
   'sfx.siege-impact': { freq: 110, endFreq: 48, type: 'triangle', duration: 0.32, gain: 0.28 },
   'sfx.divine-intervention': { freq: 440, endFreq: 880, type: 'sine', duration: 0.45, gain: 0.2 },
@@ -59,6 +62,9 @@ export const DEMO_WAV_MAP: Record<string, string> = {
 export const GOLD_WAV_MAP: Record<string, string> = {
   ...DEMO_WAV_MAP,
   'sfx.donkey-bell': 'donkey',
+  'sfx.demolish': 'demolish',
+  'sfx.geologist': 'geologist',
+  'sfx.healer': 'healer',
   'sfx.ship-launch': 'shipLaunch',
   'sfx.ship-sink': 'shipSink',
   'sfx.divine-intervention': 'divine',

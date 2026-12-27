@@ -131,7 +131,14 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'spell-failed': return effect('ui-reject', 30, tick)
     case 'site': return effect('hammer', 50, tick)
     case 'building-complete': return effect('building-complete', 50, tick)
-    case 'building': return effect(/complete/i.test(text) ? 'building-complete' : 'hammer', 50, tick)
+    case 'demolished':
+    case 'demolish': return effect('demolish', 60, tick)
+    case 'prospect':
+    case 'geologist':
+    case 'deposit-found': return effect('geologist', 45, tick)
+    case 'heal':
+    case 'healer': return effect('healer', 40, tick)
+    case 'building': return effect(/complete/i.test(text) ? 'building-complete' : /demolish/i.test(text) ? 'demolish' : 'hammer', 50, tick)
     case 'siege-lost':
     case 'siege-hit':
     case 'siege-destroyed-target': return effect('siege-impact', 70, tick)

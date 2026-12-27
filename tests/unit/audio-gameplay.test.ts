@@ -184,6 +184,7 @@ test('the real event vocabulary drives cues independently of the displayed descr
     'siege-destroyed-target': 'sfx.siege-impact', intervention: 'sfx.divine-intervention',
     'donkey-bred': 'sfx.donkey-bell', 'trade-interrupted': 'sfx.donkey-bell',
     'spell-failed': 'sfx.ui-reject', death: 'sfx.combat-clash', capture: 'sfx.combat-clash',
+    demolished: 'sfx.demolish', geologist: 'sfx.geologist', healer: 'sfx.healer',
   }
   for (const [type, id] of Object.entries(cases))
     expect(cueForEvent({ type, tick: 1, text: '...', player: 1 }, 'fr')?.id).toBe(id)
