@@ -1779,13 +1779,18 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           <details class="my-3 hotkeys-reference">
             <summary>Keyboard shortcuts</summary>
             <dl class="hotkey-grid">
-              <dt><kbd>Space</kbd></dt><dd>Pause or resume simulation</dd>
+              <dt><kbd>Space</kbd> / <kbd>P</kbd></dt><dd>Pause or resume simulation</dd>
               <dt><kbd>[</kbd> / <kbd>]</kbd></dt><dd>Step game speed down / up (Pause, 1x, 2x, 4x)</dd>
               <dt><kbd>H</kbd></dt><dd>Center camera on your castle</dd>
               <dt><kbd>B</kbd></dt><dd>Cycle through your buildings (or matching selected type)</dd>
+              <dt><kbd>N</kbd></dt><dd>Jump to next stalled workplace needing attention</dd>
+              <dt><kbd>C</kbd></dt><dd>Cycle through active construction sites</dd>
+              <dt><kbd>M</kbd></dt><dd>Cycle through military forts and towers</dd>
               <dt><kbd>+</kbd> / <kbd>-</kbd></dt><dd>Zoom map in / out</dd>
               <dt><kbd>Arrows</kbd></dt><dd>Move tile cursor</dd>
               <dt><kbd>Enter</kbd></dt><dd>Place building or confirm order</dd>
+              <dt><kbd>Shift+Click</kbd></dt><dd>Keep building tool active to place multiple sites</dd>
+              <dt><kbd>Right-click</kbd></dt><dd>Cancel building placement or command marked troops</dd>
               <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Recall squad (hold <kbd>Alt</kbd> to assign)</dd>
               <dt><kbd>Tab</kbd></dt><dd>Filter wounded soldiers in selection</dd>
               <dt><kbd>S</kbd></dt><dd>Quick-save settlement on this device</dd>
@@ -3178,7 +3183,7 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
           </button>
         </section>
         <section class="needs-panel workplace-list" :if="view().needs.length" :aria-label="label('hud.needs')">
-          <h2>{{ label('hud.needs') }}</h2>
+          <h2>{{ label('hud.needs') }} ({{ view().needs.length }})</h2>
           <button :for="need in view().needs" type="button" @click="visitBuilding(need.id)"><strong>{{ label('building.' + need.type, need.name) }}</strong> ({{ need.x }}, {{ need.y }})<span class="workplace-status">{{ need.status }}</span></button>
         </section>
         <details class="chronicle" open>

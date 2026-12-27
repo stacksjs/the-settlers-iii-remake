@@ -1435,7 +1435,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!soldiers.length) { report('You have no soldiers yet. Build a barracks and recruit some.'); return }
       const enemy = visibleFortAt(session, me, cursor)
       const error = enemy ? send('attack', { soldiers, building: enemy.id }) : send('move-soldiers', { soldiers, ...marchDestination(session, me, cursor) })
-      if (!error && releaseTool) tool = null
+      if (!error) {
+        renderer.ping(cursor, enemy ? 'attack' : 'move')
+        if (releaseTool) tool = null
+      }
       report(error ?? (enemy ? 'Your soldiers march to attack.' : 'Your soldiers march there and hold the position.'))
       return
     }
@@ -1501,6 +1504,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     fields.soldiers = marchingParty(session, me, landed)
     if (!fields.soldiers.length) { report(ordersText('lastGuard')); return }
     const error = send(type, fields)
+    if (!error) renderer.ping(target, type === 'attack' ? 'attack' : 'move')
     if (fromMenu) {
       if (!error) tool = null
       report(error ?? ordersText(link ? 'requested' : 'sent', { count: fields.soldiers.length }))
@@ -1641,6 +1645,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     else if (release.button === 2) {
       cursor = renderer.pick(session!, event.clientX, event.clientY)
+      // Right-clicking while placing a building cancels placement (classic Settlers III muscle memory).
+      if (tool && session!.context.building.has(tool)) {
+        cancelOrder()
+        return
+      }
       // A marked thief goes where he is sent; with ALT he pilfers there (manual: Moving and Using Thieves).
       if (cursor && thief !== null && session!.state.settlers.has(thief)) report(send('thief', { thief, x: cursor.x, y: cursor.y, steal: event.altKey }) ?? (event.altKey ? 'Your thief sets out to pilfer.' : 'Your thief is on his way.'))
       else if (cursor && (tool?.startsWith('siege-move:') || tool?.startsWith('siege-attack:') || tool?.startsWith('ship-move:') || tool?.startsWith('ship-disembark:'))) act()
@@ -1710,7 +1719,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       useGroup(Number(digit[1]), event.altKey)
       return
     }
-    if (key === ' ' && !hasMod) {
+    if ((key === ' ' || key === 'p' || key === 'P') && !hasMod) {
       event.preventDefault()
       if (!link) { speed = speed === 0 ? 1 : 0; emit() }
       return
@@ -1769,14 +1778,51 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       return
     }
+    if (!hasMod && (key === 'n' || key === 'N')) {
+      event.preventDefault()
+      const { needs } = workplaces(session, me, selected, accessibility.locale)
+      if (needs.length) {
+        const idx = selected !== null ? needs.findIndex(item => item.id === selected) : -1
+        const next = needs[(idx + 1) % needs.length]!
+        selected = next.id
+        tool = null; suggestion = null; thief = null; troops.clear()
+        visit(next)
+        renderer.ping(next, 'alert')
+      }
+      else report('All active workplaces are supplied and working.')
+      return
+    }
+    if (!hasMod && (key === 'c' || key === 'C')) {
+      event.preventDefault()
+      const { sites } = workplaces(session, me, selected, accessibility.locale)
+      if (sites.length) {
+        const idx = selected !== null ? sites.findIndex(item => item.id === selected) : -1
+        const next = sites[(idx + 1) % sites.length]!
+        selected = next.id
+        tool = null; suggestion = null; thief = null; troops.clear()
+        visit(next)
+        renderer.ping(next, 'gold')
+      }
+      else report('No construction sites are currently in progress.')
+      return
+    }
+    if (!hasMod && (key === 'm' || key === 'M')) {
+      event.preventDefault()
+      const forts = garrisons(session, me)
+      if (forts.length) {
+        const idx = selected !== null ? forts.findIndex(item => item.id === selected) : -1
+        const next = forts[(idx + 1) % forts.length]!
+        selected = next.id
+        tool = null; suggestion = null; thief = null; troops.clear()
+        visit(next)
+        renderer.ping(next, 'gold')
+      }
+      else report('No military forts or towers built yet.')
+      return
+    }
     if (!hasMod && (key === 's' || key === 'S')) {
       void persist()
       return
-    }
-    if ((key === '+' || key === '=' || key === '-' || key === '_') && !event.ctrlKey && !event.metaKey) {
-      event.preventDefault()
-      gestures.zoom(key === '+' || key === '=' ? 1.15 : 1 / 1.15)
-      emit()
     }
   }, { signal: lifetime.signal })
   const emptyMarked: ReadonlySet<number> = new Set()
