@@ -5,7 +5,30 @@ import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
 export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
+export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
 export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor'
+export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
+
+export interface SpatialContext {
+  center: Point | null
+  mapWidth: number
+  radius?: number
+}
+
+/** Computes stereo pan (-0.85..+0.85) and normalized distance (0..1) from camera center to a map tile. */
+export function spatializeTile(tile: number | undefined, spatial?: SpatialContext): { pan: number, distance: number } {
+  if (tile === undefined || !spatial?.center || spatial.mapWidth <= 0) return { pan: 0, distance: 0 }
+  const tx = tile % spatial.mapWidth
+  const ty = Math.floor(tile / spatial.mapWidth)
+  const dx = tx - spatial.center.x
+  const dy = ty - spatial.center.y
+  const radius = Math.max(8, spatial.radius ?? 26)
+  // Isometric screen-X projection: (dx - dy) maps naturally to left/right stereo field.
+  const screenX = (dx - dy) * 0.72
+  const pan = Math.max(-0.85, Math.min(0.85, screenX / (radius * 0.75)))
+  const dist = Math.min(1, Math.hypot(dx, dy) / radius)
+  return { pan, distance: dist }
+}
 
 const SMITHY_TYPES = new Set(['weaponsmith', 'toolsmith', 'iron-smelter', 'gold-smelter'])
 
@@ -58,6 +81,10 @@ export interface AudioCue {
   loop?: boolean
   gain: number
   tick: number
+  /** Stereo pan from -1 (left) to +1 (right). */
+  pan?: number
+  /** Normalized distance from camera center (0 = centered, 1 = far edge). */
+  distance?: number
 }
 
 export interface AudioPlaybackHandle {
@@ -65,6 +92,8 @@ export interface AudioPlaybackHandle {
   stopped: boolean
   suspended: boolean
   setGain?: (gain: number) => void
+  /** Smoothly fades out this handle over `seconds` before stopping its audio nodes. */
+  fadeOut?: (seconds: number) => void
   stop: () => void
   suspend: () => void
   resume: () => void
@@ -205,6 +234,8 @@ export class AudioScheduler {
   private currentRace: Race = 'roman'
   private battleMusicUntil = -1
   private inBattleMusic = false
+  private weatherHandle: AudioPlaybackHandle | null = null
+  private currentWeather: WeatherAmbience = 'daylight'
   private suspended = false
   private disposed = false
 
@@ -254,6 +285,10 @@ export class AudioScheduler {
         handle.setGain?.(gain)
       }
     }
+    if (channel === 'ambience' && this.weatherHandle && !this.weatherHandle.stopped) {
+      if (!gain) { this.weatherHandle.stop(); this.weatherHandle = null }
+      else { this.weatherHandle.cue.gain = gain * 0.72; this.weatherHandle.setGain?.(gain * 0.72) }
+    }
   }
 
   setMuted(muted: boolean): void {
@@ -263,7 +298,50 @@ export class AudioScheduler {
         for (const h of this.activeByChannel[ch]) h.stop()
         this.activeByChannel[ch].length = 0
       }
+      if (this.weatherHandle) { this.weatherHandle.stop(); this.weatherHandle = null }
     }
+  }
+
+  /** Layers subtle weather ambience (rain/dusk/mist) smoothly over the active biome soundscape. */
+  setWeather(mode: WeatherAmbience, tick = 0): AudioPlaybackHandle | null {
+    this.currentWeather = mode
+    if (this.weatherHandle && !this.weatherHandle.stopped) {
+      if (this.weatherHandle.cue.id === `weather.${mode}`) return this.weatherHandle
+      if (this.weatherHandle.fadeOut) this.weatherHandle.fadeOut(1.2)
+      else this.weatherHandle.stop()
+      this.weatherHandle = null
+    }
+    if (mode === 'daylight' || this.disposed || this.suspended) return null
+    const gain = this.effectiveGain('ambience') * 0.72
+    if (gain <= 0) return null
+    const cue: AudioCue = {
+      id: `weather.${mode}`,
+      channel: 'ambience',
+      asset: `audio/ambience/weather-${mode}`,
+      priority: 4,
+      loop: true,
+      gain,
+      tick,
+    }
+    this.weatherHandle = this.backend.play(cue)
+    return this.weatherHandle
+  }
+
+  /** Plays a crisp tactile UI or command micro-sound with optional stereo pan. */
+  playUi(kind: UiSoundKind, tick = 0, pan = 0): AudioPlaybackHandle | null {
+    const id = kind === 'reject' ? 'sfx.ui-reject' : `sfx.ui-${kind}`
+    const priority = kind === 'flare' || kind === 'milestone' ? 68 : kind === 'reject' ? 35 : 28
+    return this.trigger({ id, channel: 'sfx', asset: `audio/sfx/${id.slice(4)}`, priority, tick, pan })
+  }
+
+  /** Plays a distinct per-spell divine audio signature with optional stereo pan. */
+  playSpell(spellId: string, tick = 0, pan = 0): AudioPlaybackHandle | null {
+    const lower = spellId.toLowerCase()
+    const key = /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
+      : /curse|ban|pest|plague|rot|spoil|weaken/.test(lower) ? 'spell-curse'
+      : /heal|bless|strength|shield|light|mana/.test(lower) ? 'spell-bless'
+      : 'divine-intervention'
+    return this.trigger({ id: `sfx.${key}`, channel: 'sfx', asset: `audio/sfx/${key}`, priority: 82, tick, pan })
   }
 
   previewAlert(): AudioPlaybackHandle | null {
@@ -305,7 +383,7 @@ export class AudioScheduler {
   /** Local events retain identity. A network turn can replace the entire
    * bounded log with decoded objects. Match the overlapping suffix so that
    * a second event in the same tick is heard without replaying history. */
-  updateSession(events: readonly GameEvent[], player: number): void {
+  updateSession(events: readonly GameEvent[], player: number, spatial?: SpatialContext): void {
     const last = this.history.at(-1)
     if (events.at(-1) === last) return
     let start = last ? events.lastIndexOf(last) + 1 : 0
@@ -323,18 +401,27 @@ export class AudioScheduler {
       const ev = events[i]!
       if (ev.player !== player) continue
       const base = cueForEvent(ev, this.settings.locale)
-      if (base) this.trigger(base)
+      if (!base) continue
+      if (base.channel === 'sfx' && ev.tile !== undefined && spatial) {
+        const pos = spatializeTile(ev.tile, spatial)
+        this.trigger({ ...base, pan: pos.pan, distance: pos.distance })
+      }
+      else {
+        this.trigger(base)
+      }
     }
   }
 
   /** A strike resets the attacking soldier's cooldown. Use only our own
    * soldiers and the same visible intruder count as the map warning. */
-  updateBattle(settlers: Iterable<Settler>, player: number, invaders: number, tick: number): void {
+  updateBattle(settlers: Iterable<Settler>, player: number, invaders: number, tick: number, spatial?: SpatialContext): void {
     if (tick === this.battleTick) return
     this.battleTick = tick
     const current = this.nextReadyAt
     current.clear()
     let clash = false
+    let arrowShot = false
+    let clashTile: number | undefined
     for (const person of settlers) {
       if (person.owner !== player || !person.soldier || person.aboard) continue
       if (person.effects) {
@@ -349,12 +436,19 @@ export class AudioScheduler {
       // cooldown can be identical, but the next ready tick has moved.
       const cooldown = person.soldier.cooldown
       const previous = this.readyAt.get(person.id)
-      if (cooldown > 0 && previous !== undefined && tick + cooldown > previous) clash = true
+      if (cooldown > 0 && previous !== undefined && tick + cooldown > previous) {
+        clash = true
+        if (person.profession === 'bowman') arrowShot = true
+        if (clashTile === undefined && spatial?.mapWidth) clashTile = person.y * spatial.mapWidth + person.x
+      }
       current.set(person.id, tick + cooldown)
     }
     this.nextReadyAt = this.readyAt
     this.readyAt = current
-    if (clash) this.trigger(effect('combat-clash', 70, tick))
+    if (clash) {
+      const pos = spatializeTile(clashTile, spatial)
+      this.trigger({ ...effect(arrowShot ? 'arrow-shot' : 'combat-clash', 70, tick), pan: pos.pan, distance: pos.distance })
+    }
     if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
     this.invaded = invaders > 0
     // Dynamic combat music transition: engage martial percussion during active clashes/raids and hold briefly.
@@ -399,7 +493,10 @@ export class AudioScheduler {
 
     if (base.channel === 'music' || base.channel === 'ambience') {
       if (active.some(h => h.cue.id === base.id)) return active[0]!
-      for (const h of active) h.stop()
+      for (const h of active) {
+        if (h.fadeOut) h.fadeOut(base.channel === 'music' ? 1.4 : 1.1)
+        else h.stop()
+      }
       this.activeByChannel[base.channel] = []
     }
     else if (base.channel === 'voice') {
@@ -415,7 +512,8 @@ export class AudioScheduler {
       active.shift()!.stop()
     }
 
-    const cue: AudioCue = { ...base, gain }
+    const atten = base.channel === 'sfx' && base.distance !== undefined ? Math.max(0.32, 1 - base.distance * 0.65) : 1
+    const cue: AudioCue = { ...base, gain: gain * atten }
     const handle = this.backend.play(cue)
     this.activeByChannel[base.channel].push(handle)
     this.lastPlayedTick.set(base.id, base.tick)
@@ -430,6 +528,7 @@ export class AudioScheduler {
       this.prune(ch)
       for (const h of this.activeByChannel[ch]) h.suspend()
     }
+    if (this.weatherHandle && !this.weatherHandle.stopped) this.weatherHandle.suspend()
   }
 
   resume(): void {
@@ -440,6 +539,8 @@ export class AudioScheduler {
       this.prune(ch)
       for (const h of this.activeByChannel[ch]) h.resume()
     }
+    if (this.weatherHandle && !this.weatherHandle.stopped) this.weatherHandle.resume()
+    else if (this.currentWeather !== 'daylight') this.setWeather(this.currentWeather)
   }
 
   dispose(): void {
@@ -448,6 +549,7 @@ export class AudioScheduler {
       for (const h of this.activeByChannel[ch]) h.stop()
       this.activeByChannel[ch].length = 0
     }
+    if (this.weatherHandle) { this.weatherHandle.stop(); this.weatherHandle = null }
     this.backend.dispose?.()
     this.disposed = true
   }

@@ -2,37 +2,255 @@ import type { Race } from './engine/faction-names'
 import type { AudioBackend, AudioCue, AudioPlaybackHandle } from './audio-scheduler'
 import { t } from './i18n'
 
-interface SynthSpec {
+interface ToneLayer {
   freq: number
   endFreq?: number
   type: OscillatorType
+  delay?: number
+  duration: number
+  gain: number
+  attack?: number
+}
+
+interface NoiseLayer {
+  filterType: BiquadFilterType
+  frequency: number
+  q?: number
+  delay?: number
   duration: number
   gain: number
 }
 
-const SYNTH_CUES: Record<string, SynthSpec> = {
-  'sfx.building-complete': { freq: 523.25, endFreq: 659.25, type: 'triangle', duration: 0.22, gain: 0.22 },
-  'sfx.hammer': { freq: 240, endFreq: 160, type: 'square', duration: 0.08, gain: 0.1 },
-  'sfx.demolish': { freq: 140, endFreq: 55, type: 'triangle', duration: 0.28, gain: 0.22 },
-  'sfx.geologist': { freq: 620, endFreq: 880, type: 'sine', duration: 0.16, gain: 0.12 },
-  'sfx.healer': { freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.24, gain: 0.12 },
-  'sfx.recruit': { freq: 392, endFreq: 587.33, type: 'triangle', duration: 0.18, gain: 0.14 },
-  'sfx.promotion': { freq: 523.25, endFreq: 1046.5, type: 'triangle', duration: 0.34, gain: 0.18 },
-  'sfx.combat-clash': { freq: 340, endFreq: 190, type: 'sawtooth', duration: 0.12, gain: 0.14 },
-  'sfx.siege-impact': { freq: 110, endFreq: 48, type: 'triangle', duration: 0.32, gain: 0.28 },
-  'sfx.divine-intervention': { freq: 440, endFreq: 880, type: 'sine', duration: 0.45, gain: 0.2 },
-  'sfx.ship-launch': { freq: 220, endFreq: 330, type: 'sine', duration: 0.28, gain: 0.18 },
-  'sfx.ship-sink': { freq: 180, endFreq: 70, type: 'sawtooth', duration: 0.35, gain: 0.2 },
-  'sfx.donkey-bell': { freq: 784, endFreq: 988, type: 'sine', duration: 0.16, gain: 0.12 },
-  'sfx.anvil-clang': { freq: 1180, endFreq: 860, type: 'triangle', duration: 0.14, gain: 0.09 },
-  'sfx.harbor-bell': { freq: 659.25, endFreq: 587.33, type: 'sine', duration: 0.3, gain: 0.08 },
-  'sfx.ui-reject': { freq: 185, endFreq: 155, type: 'triangle', duration: 0.14, gain: 0.15 },
-  'voice.preview': { freq: 493.88, endFreq: 659.25, type: 'triangle', duration: 0.4, gain: 0.2 },
-  'voice.objective': { freq: 587.33, endFreq: 783.99, type: 'triangle', duration: 0.3, gain: 0.2 },
-  'voice.diplomacy': { freq: 392, endFreq: 493.88, type: 'sine', duration: 0.26, gain: 0.18 },
-  'voice.victory': { freq: 523.25, endFreq: 1046.5, type: 'triangle', duration: 0.6, gain: 0.25 },
-  'voice.defeat': { freq: 293.66, endFreq: 196, type: 'triangle', duration: 0.55, gain: 0.24 },
-  'voice.under-attack': { freq: 440, endFreq: 311.13, type: 'sawtooth', duration: 0.25, gain: 0.22 },
+interface FoleyRecipe {
+  tones?: readonly ToneLayer[]
+  noise?: readonly NoiseLayer[]
+}
+
+/** Multi-layered procedural sound design recipes (foley + musical stingers). */
+const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
+  'sfx.building-complete': {
+    tones: [
+      { freq: 140, endFreq: 92, type: 'triangle', duration: 0.14, gain: 0.18 },
+      { freq: 523.25, type: 'triangle', delay: 0.02, duration: 0.22, gain: 0.14 },
+      { freq: 659.25, type: 'triangle', delay: 0.09, duration: 0.24, gain: 0.14 },
+      { freq: 783.99, type: 'sine', delay: 0.16, duration: 0.34, gain: 0.16 },
+    ],
+  },
+  'sfx.hammer': {
+    tones: [{ freq: 220, endFreq: 118, type: 'triangle', duration: 0.075, gain: 0.13 }],
+    noise: [{ filterType: 'bandpass', frequency: 1450, q: 2.4, duration: 0.055, gain: 0.12 }],
+  },
+  'sfx.demolish': {
+    tones: [
+      { freq: 132, endFreq: 42, type: 'triangle', duration: 0.34, gain: 0.24 },
+      { freq: 88, endFreq: 34, type: 'sine', delay: 0.06, duration: 0.32, gain: 0.18 },
+    ],
+    noise: [
+      { filterType: 'lowpass', frequency: 680, duration: 0.34, gain: 0.22 },
+      { filterType: 'bandpass', frequency: 1900, q: 1.5, delay: 0.05, duration: 0.18, gain: 0.11 },
+    ],
+  },
+  'sfx.geologist': {
+    tones: [
+      { freq: 880, endFreq: 932, type: 'sine', duration: 0.12, gain: 0.11 },
+      { freq: 1318.5, type: 'triangle', delay: 0.08, duration: 0.18, gain: 0.12 },
+    ],
+    noise: [{ filterType: 'highpass', frequency: 3200, duration: 0.04, gain: 0.05 }],
+  },
+  'sfx.healer': {
+    tones: [
+      { freq: 523.25, type: 'sine', duration: 0.26, gain: 0.1 },
+      { freq: 659.25, type: 'sine', delay: 0.07, duration: 0.28, gain: 0.1 },
+      { freq: 783.99, type: 'sine', delay: 0.14, duration: 0.36, gain: 0.11 },
+    ],
+  },
+  'sfx.recruit': {
+    tones: [
+      { freq: 392, type: 'triangle', duration: 0.16, gain: 0.14 },
+      { freq: 523.25, type: 'triangle', delay: 0.09, duration: 0.22, gain: 0.15 },
+    ],
+    noise: [{ filterType: 'bandpass', frequency: 920, q: 1.6, duration: 0.07, gain: 0.09 }],
+  },
+  'sfx.promotion': {
+    tones: [
+      { freq: 523.25, type: 'triangle', duration: 0.22, gain: 0.15 },
+      { freq: 783.99, type: 'triangle', delay: 0.1, duration: 0.26, gain: 0.16 },
+      { freq: 1046.5, type: 'sine', delay: 0.2, duration: 0.44, gain: 0.18 },
+      { freq: 523.25, type: 'sawtooth', delay: 0.2, duration: 0.36, gain: 0.05 },
+    ],
+  },
+  'sfx.combat-clash': {
+    tones: [
+      { freq: 920, endFreq: 640, type: 'sawtooth', duration: 0.09, gain: 0.09 },
+      { freq: 1580, endFreq: 1120, type: 'triangle', duration: 0.12, gain: 0.08 },
+    ],
+    noise: [{ filterType: 'bandpass', frequency: 2600, q: 2.2, duration: 0.08, gain: 0.13 }],
+  },
+  'sfx.arrow-shot': {
+    tones: [{ freq: 270, endFreq: 135, type: 'triangle', duration: 0.09, gain: 0.1 }],
+    noise: [{ filterType: 'highpass', frequency: 2400, delay: 0.02, duration: 0.085, gain: 0.09 }],
+  },
+  'sfx.siege-impact': {
+    tones: [
+      { freq: 102, endFreq: 32, type: 'sine', duration: 0.42, gain: 0.3 },
+      { freq: 168, endFreq: 54, type: 'triangle', duration: 0.28, gain: 0.18 },
+    ],
+    noise: [{ filterType: 'lowpass', frequency: 520, duration: 0.38, gain: 0.26 }],
+  },
+  'sfx.divine-intervention': {
+    tones: [
+      { freq: 440, type: 'sine', duration: 0.55, gain: 0.13, attack: 0.06 },
+      { freq: 659.25, type: 'sine', delay: 0.05, duration: 0.55, gain: 0.12, attack: 0.06 },
+      { freq: 880, type: 'triangle', delay: 0.12, duration: 0.62, gain: 0.12, attack: 0.06 },
+      { freq: 1318.5, type: 'sine', delay: 0.18, duration: 0.52, gain: 0.08, attack: 0.08 },
+    ],
+  },
+  'sfx.spell-bless': {
+    tones: [
+      { freq: 523.25, type: 'sine', duration: 0.48, gain: 0.13, attack: 0.05 },
+      { freq: 659.25, type: 'sine', delay: 0.06, duration: 0.52, gain: 0.12, attack: 0.05 },
+      { freq: 783.99, type: 'triangle', delay: 0.12, duration: 0.58, gain: 0.12, attack: 0.05 },
+      { freq: 1046.5, type: 'sine', delay: 0.18, duration: 0.55, gain: 0.1, attack: 0.06 },
+    ],
+  },
+  'sfx.spell-freeze': {
+    tones: [
+      { freq: 1760, endFreq: 1320, type: 'sine', duration: 0.24, gain: 0.1 },
+      { freq: 2349, endFreq: 1975, type: 'triangle', delay: 0.05, duration: 0.28, gain: 0.09 },
+      { freq: 2793, endFreq: 2093, type: 'sine', delay: 0.11, duration: 0.32, gain: 0.08 },
+    ],
+    noise: [{ filterType: 'highpass', frequency: 4200, duration: 0.18, gain: 0.09 }],
+  },
+  'sfx.spell-curse': {
+    tones: [
+      { freq: 196, endFreq: 138.6, type: 'sawtooth', duration: 0.46, gain: 0.1, attack: 0.04 },
+      { freq: 277.2, endFreq: 185, type: 'triangle', delay: 0.04, duration: 0.48, gain: 0.11, attack: 0.04 },
+    ],
+    noise: [{ filterType: 'lowpass', frequency: 420, duration: 0.4, gain: 0.13 }],
+  },
+  'sfx.ship-launch': {
+    tones: [
+      { freq: 220, endFreq: 330, type: 'sine', duration: 0.34, gain: 0.14 },
+      { freq: 440, endFreq: 523.25, type: 'triangle', delay: 0.06, duration: 0.3, gain: 0.1 },
+    ],
+    noise: [{ filterType: 'bandpass', frequency: 760, q: 0.9, duration: 0.32, gain: 0.13 }],
+  },
+  'sfx.ship-sink': {
+    tones: [{ freq: 170, endFreq: 52, type: 'sawtooth', duration: 0.42, gain: 0.14 }],
+    noise: [{ filterType: 'lowpass', frequency: 620, duration: 0.45, gain: 0.2 }],
+  },
+  'sfx.donkey-bell': {
+    tones: [
+      { freq: 880, type: 'sine', duration: 0.14, gain: 0.1 },
+      { freq: 1174.66, type: 'sine', delay: 0.08, duration: 0.18, gain: 0.1 },
+    ],
+  },
+  'sfx.anvil-clang': {
+    tones: [
+      { freq: 1180, endFreq: 1140, type: 'triangle', duration: 0.18, gain: 0.09 },
+      { freq: 1775, endFreq: 1710, type: 'sine', duration: 0.15, gain: 0.06 },
+      { freq: 2890, endFreq: 2720, type: 'sine', duration: 0.09, gain: 0.04 },
+    ],
+  },
+  'sfx.harbor-bell': {
+    tones: [
+      { freq: 659.25, endFreq: 652, type: 'sine', duration: 0.42, gain: 0.08 },
+      { freq: 1318.5, type: 'sine', duration: 0.28, gain: 0.04 },
+    ],
+  },
+  'sfx.ui-reject': {
+    tones: [
+      { freq: 196, endFreq: 148, type: 'triangle', duration: 0.14, gain: 0.14 },
+      { freq: 146.8, endFreq: 118, type: 'sine', delay: 0.06, duration: 0.14, gain: 0.12 },
+    ],
+  },
+  'sfx.ui-click': {
+    tones: [{ freq: 540, endFreq: 310, type: 'triangle', duration: 0.038, gain: 0.08 }],
+    noise: [{ filterType: 'bandpass', frequency: 1800, q: 2, duration: 0.022, gain: 0.05 }],
+  },
+  'sfx.ui-place': {
+    tones: [
+      { freq: 180, endFreq: 96, type: 'triangle', duration: 0.11, gain: 0.15 },
+      { freq: 392, type: 'sine', delay: 0.02, duration: 0.09, gain: 0.08 },
+    ],
+    noise: [{ filterType: 'lowpass', frequency: 900, duration: 0.07, gain: 0.09 }],
+  },
+  'sfx.ui-select': {
+    tones: [{ freq: 440, endFreq: 587.33, type: 'sine', duration: 0.085, gain: 0.09 }],
+  },
+  'sfx.ui-order': {
+    tones: [
+      { freq: 329.63, type: 'triangle', duration: 0.1, gain: 0.11 },
+      { freq: 493.88, type: 'triangle', delay: 0.055, duration: 0.14, gain: 0.12 },
+    ],
+  },
+  'sfx.ui-rally': {
+    tones: [
+      { freq: 440, type: 'triangle', duration: 0.12, gain: 0.12 },
+      { freq: 659.25, type: 'triangle', delay: 0.07, duration: 0.18, gain: 0.13 },
+    ],
+  },
+  'sfx.ui-flare': {
+    tones: [
+      { freq: 587.33, type: 'triangle', duration: 0.16, gain: 0.14 },
+      { freq: 880, type: 'sine', delay: 0.09, duration: 0.24, gain: 0.14 },
+      { freq: 1174.66, type: 'sine', delay: 0.18, duration: 0.26, gain: 0.11 },
+    ],
+  },
+  'sfx.ui-milestone': {
+    tones: [
+      { freq: 523.25, type: 'triangle', duration: 0.2, gain: 0.13 },
+      { freq: 659.25, type: 'triangle', delay: 0.08, duration: 0.22, gain: 0.13 },
+      { freq: 783.99, type: 'triangle', delay: 0.16, duration: 0.28, gain: 0.14 },
+      { freq: 1046.5, type: 'sine', delay: 0.24, duration: 0.42, gain: 0.15 },
+    ],
+  },
+  'sfx.ui-ready': {
+    tones: [
+      { freq: 659.25, type: 'sine', duration: 0.14, gain: 0.12 },
+      { freq: 987.77, type: 'sine', delay: 0.09, duration: 0.22, gain: 0.13 },
+    ],
+  },
+  'voice.preview': {
+    tones: [
+      { freq: 493.88, type: 'triangle', duration: 0.2, gain: 0.16 },
+      { freq: 659.25, type: 'triangle', delay: 0.12, duration: 0.28, gain: 0.17 },
+    ],
+  },
+  'voice.objective': {
+    tones: [
+      { freq: 587.33, type: 'triangle', duration: 0.18, gain: 0.16 },
+      { freq: 783.99, type: 'triangle', delay: 0.1, duration: 0.28, gain: 0.17 },
+    ],
+  },
+  'voice.diplomacy': {
+    tones: [
+      { freq: 392, type: 'sine', duration: 0.18, gain: 0.14 },
+      { freq: 493.88, type: 'sine', delay: 0.09, duration: 0.24, gain: 0.15 },
+    ],
+  },
+  'voice.victory': {
+    tones: [
+      { freq: 523.25, type: 'triangle', duration: 0.24, gain: 0.18 },
+      { freq: 659.25, type: 'triangle', delay: 0.14, duration: 0.24, gain: 0.18 },
+      { freq: 783.99, type: 'triangle', delay: 0.28, duration: 0.28, gain: 0.2 },
+      { freq: 1046.5, type: 'sine', delay: 0.42, duration: 0.65, gain: 0.22 },
+    ],
+  },
+  'voice.defeat': {
+    tones: [
+      { freq: 349.23, type: 'triangle', duration: 0.26, gain: 0.18 },
+      { freq: 311.13, type: 'triangle', delay: 0.18, duration: 0.28, gain: 0.18 },
+      { freq: 261.63, endFreq: 196, type: 'sine', delay: 0.36, duration: 0.56, gain: 0.2 },
+    ],
+  },
+  'voice.under-attack': {
+    tones: [
+      { freq: 349.23, endFreq: 311.13, type: 'sawtooth', duration: 0.2, gain: 0.12 },
+      { freq: 261.63, type: 'triangle', delay: 0.04, duration: 0.26, gain: 0.16 },
+      { freq: 392, endFreq: 349.23, type: 'sawtooth', delay: 0.16, duration: 0.22, gain: 0.11 },
+    ],
+  },
 }
 
 /** Modal plucked-instrument background scales per civilization (Hz). */
@@ -93,7 +311,10 @@ interface WebAudioBackend extends AudioBackend {
 
 export function createWebAudioBackend(): WebAudioBackend {
   let context: AudioContext | null = null
+  let masterBus: AudioNode | null = null
   let breezeBuffer: AudioBuffer | null = null
+  let noiseBuffer: AudioBuffer | null = null
+  let rainBuffer: AudioBuffer | null = null
   const buffers = new Map<string, AudioBuffer>()
   const customBuffers = new Map<string, AudioBuffer>()
   const customMusic = new Map<Race, AudioBuffer[]>()
@@ -104,8 +325,74 @@ export function createWebAudioBackend(): WebAudioBackend {
   let loading: Promise<void> | undefined
   let disposed = false, suspended = false, spoken = false
 
+  function ensureMasterBus(ctx: AudioContext): AudioNode {
+    if (masterBus) return masterBus
+    try {
+      const bus = ctx.createGain()
+      bus.gain.value = 1
+      let tail: AudioNode = bus
+      if (typeof ctx.createBiquadFilter === 'function') {
+        const warmth = ctx.createBiquadFilter()
+        warmth.type = 'lowpass'
+        warmth.frequency.value = 10500
+        warmth.Q.value = 0.5
+        tail.connect(warmth)
+        tail = warmth
+      }
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const comp = ctx.createDynamicsCompressor()
+        comp.threshold.value = -14
+        comp.knee.value = 18
+        comp.ratio.value = 4
+        comp.attack.value = 0.004
+        comp.release.value = 0.18
+        tail.connect(comp)
+        tail = comp
+      }
+      tail.connect(ctx.destination)
+      masterBus = bus
+      return bus
+    }
+    catch {
+      return ctx.destination
+    }
+  }
+
+  function ensureNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (noiseBuffer) return noiseBuffer
+    const len = Math.max(1024, Math.floor(ctx.sampleRate * 0.6))
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate)
+    const ch = buf.getChannelData(0)
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1
+    noiseBuffer = buf
+    return buf
+  }
+
+  function ensureRainBuffer(ctx: AudioContext): AudioBuffer {
+    if (rainBuffer) return rainBuffer
+    const len = Math.max(4096, Math.floor(ctx.sampleRate * 3))
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate)
+    for (let c = 0; c < 2; c++) {
+      const ch = buf.getChannelData(c)
+      let b0 = 0, b1 = 0, b2 = 0
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1
+        b0 = 0.997 * b0 + white * 0.029
+        b1 = 0.985 * b1 + white * 0.032
+        b2 = 0.950 * b2 + white * 0.048
+        const droplet = Math.random() < 0.0018 ? (Math.random() * 0.45) : 0
+        ch[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.04 + droplet) * 1.15))
+      }
+    }
+    rainBuffer = buf
+    return buf
+  }
+
   async function loadSamples(ctx: AudioContext): Promise<void> {
-    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(3500)])
+    if (typeof fetch !== 'function') return
+    const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
+      ? AbortSignal.any([lifetime.signal, AbortSignal.timeout(3500)])
+      : lifetime.signal
     try {
       const response = await fetch('/assets/settlers-original/sounds.json', { signal })
       if (!response.ok) return
@@ -118,7 +405,7 @@ export function createWebAudioBackend(): WebAudioBackend {
         if (!disposed) buffers.set(key, buffer)
       }))
     }
-    catch { /* Missing samples use the tone and wind generators. */ }
+    catch { /* Missing samples use the multi-layered procedural foley generators. */ }
   }
 
   function play(cue: AudioCue): AudioPlaybackHandle {
@@ -139,38 +426,97 @@ export function createWebAudioBackend(): WebAudioBackend {
     if (disposed || silentOneShot) return handle
     active.add(handle)
     if (!ctx) return handle
+
     const output = ctx.createGain()
-    output.gain.value = cue.gain
-    output.connect(ctx.destination)
-    handle.setGain = gain => { output.gain.value = gain }
-    cleanup.push(() => output.disconnect())
+    const targetBus = ensureMasterBus(ctx)
+    const now0 = ctx.currentTime
+    // Smooth fade-in on looping channels eliminates click pops on biome/music changes.
+    if (cue.loop) {
+      output.gain.setValueAtTime(0.0001, now0)
+      output.gain.linearRampToValueAtTime(Math.max(0.0001, cue.gain), now0 + 0.65)
+    }
+    else {
+      output.gain.setValueAtTime(cue.gain, now0)
+    }
+
+    let panner: StereoPannerNode | null = null
+    if (cue.pan && Math.abs(cue.pan) > 0.02 && typeof ctx.createStereoPanner === 'function') {
+      try {
+        panner = ctx.createStereoPanner()
+        panner.pan.setValueAtTime(Math.max(-1, Math.min(1, cue.pan)), now0)
+        output.connect(panner)
+        panner.connect(targetBus)
+      }
+      catch {
+        panner = null
+        output.connect(targetBus)
+      }
+    }
+    else {
+      output.connect(targetBus)
+    }
+
+    handle.setGain = gain => {
+      try { output.gain.setTargetAtTime(Math.max(0.0001, gain), ctx.currentTime, 0.04) }
+      catch { output.gain.value = gain }
+    }
+    handle.fadeOut = seconds => {
+      if (handle.stopped) return
+      handle.stopped = true
+      active.delete(handle)
+      const dur = Math.max(0.08, seconds)
+      try {
+        const tNow = ctx.currentTime
+        output.gain.cancelScheduledValues(tNow)
+        output.gain.setValueAtTime(Math.max(0.0001, output.gain.value), tNow)
+        output.gain.exponentialRampToValueAtTime(0.0001, tNow + dur)
+      }
+      catch { /* Fallback to immediate release below */ }
+      const timer = setTimeout(() => {
+        for (const release of cleanup.splice(0)) release()
+      }, Math.ceil(dur * 1000) + 40)
+      cleanup.push(() => clearTimeout(timer))
+    }
+    cleanup.push(() => {
+      output.disconnect()
+      if (panner) panner.disconnect()
+    })
 
     // Each handle owns all of its currently sounding notes. Stopping a
     // loop also cuts its tails, even when the next note is already queued.
-    const sources = new Map<AudioScheduledSourceNode, GainNode>()
+    const sources = new Map<AudioScheduledSourceNode, AudioNode[]>()
     cleanup.push(() => {
-      for (const [source, level] of sources) {
+      for (const [source, chain] of sources) {
         source.onended = null
         try { source.stop() }
         catch { /* Already stopped or ended. */ }
         source.disconnect()
-        level.disconnect()
+        for (const node of chain) node.disconnect()
       }
       sources.clear()
     })
-    const start = (source: AudioScheduledSourceNode, level: GainNode, duration?: number) => {
-      source.connect(level)
+
+    const start = (source: AudioScheduledSourceNode, level: GainNode, duration?: number, delay = 0, extraNodes: AudioNode[] = []) => {
+      let last: AudioNode = source
+      for (const n of extraNodes) {
+        last.connect(n)
+        last = n
+      }
+      last.connect(level)
       level.connect(output)
-      sources.set(source, level)
+      const chain = [...extraNodes, level]
+      sources.set(source, chain)
       source.onended = () => {
         sources.delete(source)
         source.disconnect()
-        level.disconnect()
-        if (!cue.loop) handle.stop()
+        for (const n of chain) n.disconnect()
+        if (!cue.loop && sources.size === 0) handle.stop()
       }
-      source.start()
-      if (duration) source.stop(ctx.currentTime + duration)
+      const begin = ctx.currentTime + Math.max(0, delay)
+      source.start(begin)
+      if (duration) source.stop(begin + duration)
     }
+
     const repeat = (fn: () => void, interval: number) => {
       fn()
       const timer = setInterval(() => {
@@ -178,13 +524,60 @@ export function createWebAudioBackend(): WebAudioBackend {
       }, interval)
       cleanup.push(() => clearInterval(timer))
     }
-    const sample = (buffer: AudioBuffer, volume: number, loop = false) => {
+
+    const sample = (buffer: AudioBuffer, volume: number, loop = false, pitchJitter = false) => {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.loop = loop
+      if (pitchJitter && !loop) {
+        source.playbackRate.value = 0.94 + Math.random() * 0.12
+      }
       const level = ctx.createGain()
-      level.gain.value = volume
+      level.gain.value = pitchJitter ? volume * (0.92 + Math.random() * 0.14) : volume
       start(source, level)
+    }
+
+    const playRecipe = (recipe: FoleyRecipe) => {
+      const baseTime = ctx.currentTime
+      if (recipe.tones) {
+        for (const layer of recipe.tones) {
+          const osc = ctx.createOscillator()
+          osc.type = layer.type
+          const d = layer.delay ?? 0
+          const startAt = baseTime + d
+          const jitter = cue.channel === 'sfx' ? (0.985 + Math.random() * 0.03) : 1
+          osc.frequency.setValueAtTime(layer.freq * jitter, startAt)
+          if (layer.endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, layer.endFreq * jitter), startAt + layer.duration)
+          const level = ctx.createGain()
+          const attack = Math.min(layer.attack ?? 0.008, layer.duration * 0.35)
+          level.gain.setValueAtTime(0.0001, startAt)
+          level.gain.linearRampToValueAtTime(layer.gain, startAt + attack)
+          level.gain.exponentialRampToValueAtTime(0.0001, startAt + layer.duration)
+          start(osc, level, layer.duration + 0.03, d)
+        }
+      }
+      if (recipe.noise) {
+        const nb = ensureNoiseBuffer(ctx)
+        for (const nLayer of recipe.noise) {
+          const src = ctx.createBufferSource()
+          src.buffer = nb
+          const d = nLayer.delay ?? 0
+          const startAt = baseTime + d
+          const extras: AudioNode[] = []
+          if (typeof ctx.createBiquadFilter === 'function') {
+            const filter = ctx.createBiquadFilter()
+            filter.type = nLayer.filterType
+            filter.frequency.setValueAtTime(nLayer.frequency, startAt)
+            if (nLayer.q) filter.Q.setValueAtTime(nLayer.q, startAt)
+            extras.push(filter)
+          }
+          const level = ctx.createGain()
+          level.gain.setValueAtTime(0.0001, startAt)
+          level.gain.linearRampToValueAtTime(nLayer.gain, startAt + 0.006)
+          level.gain.exponentialRampToValueAtTime(0.0001, startAt + nLayer.duration)
+          start(src, level, nLayer.duration + 0.02, d, extras)
+        }
+      }
     }
 
     if (cue.channel === 'music') {
@@ -203,7 +596,7 @@ export function createWebAudioBackend(): WebAudioBackend {
           level.gain.value = 0.72
           source.connect(level)
           level.connect(output)
-          sources.set(source, level)
+          sources.set(source, [level])
           source.onended = () => {
             sources.delete(source)
             source.disconnect()
@@ -216,7 +609,6 @@ export function createWebAudioBackend(): WebAudioBackend {
         return handle
       }
       const scale = FACTION_SCALES[race] ?? FACTION_SCALES.roman
-      // Melodic phrase patterns per civilization give each settlement a distinct acoustic mood.
       const phrases: Record<Race, readonly number[]> = {
         roman: [0, 2, 4, 3, 2, 4, 5, 4, 3, 2, 1, 2, 0, 4, 2, 1],
         egyptian: [0, 1, 2, 4, 5, 4, 2, 1, 0, 2, 3, 2, 1, 0, 4, 1],
@@ -230,40 +622,100 @@ export function createWebAudioBackend(): WebAudioBackend {
         osc.type = bass ? 'sine' : harmonic ? 'sine' : 'triangle'
         osc.frequency.value = frequency
         const now = ctx.currentTime, level = ctx.createGain()
-        const peak = bass ? 0.044 : harmonic ? 0.026 : 0.068
-        const attack = bass ? 0.09 : 0.035
-        const decay = bass ? 1.55 : harmonic ? 1.05 : 0.78
+        const peak = bass ? 0.044 : harmonic ? 0.025 : 0.064
+        const attack = bass ? 0.1 : 0.028
+        const decay = bass ? 1.65 : harmonic ? 1.15 : 0.82
         level.gain.setValueAtTime(0.0001, now)
         level.gain.linearRampToValueAtTime(peak, now + attack)
         level.gain.exponentialRampToValueAtTime(0.0001, now + decay)
         start(osc, level, decay + 0.04)
       }
-      const drum = () => {
+      const drum = (accent: boolean) => {
         const osc = ctx.createOscillator()
         osc.type = 'triangle'
         const now = ctx.currentTime, level = ctx.createGain()
-        osc.frequency.setValueAtTime(112, now)
-        osc.frequency.exponentialRampToValueAtTime(48, now + 0.18)
+        osc.frequency.setValueAtTime(accent ? 124 : 96, now)
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.2)
         level.gain.setValueAtTime(0.0001, now)
-        level.gain.linearRampToValueAtTime(0.085, now + 0.015)
-        level.gain.exponentialRampToValueAtTime(0.0001, now + 0.22)
-        start(osc, level, 0.25)
+        level.gain.linearRampToValueAtTime(accent ? 0.095 : 0.06, now + 0.012)
+        level.gain.exponentialRampToValueAtTime(0.0001, now + 0.24)
+        start(osc, level, 0.26)
       }
       repeat(() => {
         const degree = pattern[step % pattern.length]! % scale.length
         note(scale[degree]!, false)
-        if (battleMode && step % 2 === 0) drum()
+        if (battleMode && step % 2 === 0) drum(step % 4 === 0)
         if (step % 4 === 0) note(scale[0]! / 2, true)
         else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true)
         step++
-      }, battleMode ? 520 : 880)
+      }, battleMode ? 500 : 860)
       return handle
     }
 
     const mappedKey = GOLD_WAV_MAP[cue.id] ?? DEMO_WAV_MAP[cue.id] ?? ''
     const decoded = customBuffers.get(mappedKey) ?? buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
     if (cue.channel === 'ambience') {
-      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain')) sample(decoded, cue.id === 'ambience.coast' ? 0.22 : 0.16, true)
+      if (cue.id === 'weather.rain') {
+        const rain = ensureRainBuffer(ctx)
+        const src = ctx.createBufferSource()
+        src.buffer = rain
+        src.loop = true
+        const extras: AudioNode[] = []
+        if (typeof ctx.createBiquadFilter === 'function') {
+          const lp = ctx.createBiquadFilter()
+          lp.type = 'lowpass'
+          lp.frequency.value = 3400
+          extras.push(lp)
+        }
+        const level = ctx.createGain()
+        level.gain.value = 0.22
+        start(src, level, undefined, 0, extras)
+        // Soft distant thunder roll every ~18s.
+        repeat(() => {
+          if (Math.random() < 0.45) {
+            playRecipe({
+              tones: [{ freq: 62, endFreq: 34, type: 'sine', duration: 1.4, gain: 0.08, attack: 0.25 }],
+              noise: [{ filterType: 'lowpass', frequency: 240, duration: 1.6, gain: 0.09 }],
+            })
+          }
+        }, 18000)
+        return handle
+      }
+      if (cue.id === 'weather.dusk') {
+        // Gentle twilight crickets chirp loop.
+        repeat(() => {
+          playRecipe({
+            tones: [
+              { freq: 3920, type: 'sine', duration: 0.06, gain: 0.018 },
+              { freq: 3960, type: 'sine', delay: 0.09, duration: 0.06, gain: 0.016 },
+              { freq: 3920, type: 'sine', delay: 0.18, duration: 0.07, gain: 0.014 },
+            ],
+          })
+        }, 4200)
+        return handle
+      }
+      if (cue.id === 'weather.mist') {
+        const nb = ensureNoiseBuffer(ctx)
+        const src = ctx.createBufferSource()
+        src.buffer = nb
+        src.loop = true
+        const extras: AudioNode[] = []
+        if (typeof ctx.createBiquadFilter === 'function') {
+          const bp = ctx.createBiquadFilter()
+          bp.type = 'bandpass'
+          bp.frequency.value = 460
+          bp.Q.value = 2.5
+          extras.push(bp)
+        }
+        const level = ctx.createGain()
+        level.gain.value = 0.055
+        start(src, level, undefined, 0, extras)
+        return handle
+      }
+
+      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain')) {
+        sample(decoded, cue.id === 'ambience.coast' ? 0.22 : 0.16, true)
+      }
       else {
         if (!breezeBuffer) {
           const breeze = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
@@ -276,24 +728,17 @@ export function createWebAudioBackend(): WebAudioBackend {
           breezeBuffer = breeze
         }
         sample(breezeBuffer, cue.id === 'ambience.mountain' ? 0.056 : 0.03, true)
-        if (decoded) repeat(() => sample(decoded, 0.28), 12500)
+        if (decoded) repeat(() => sample(decoded, 0.28, false, true), 12500)
       }
       return handle
     }
 
     const fallback = () => {
       if (handle.stopped || suspended || disposed) { handle.stop(); return }
-      if (decoded) { sample(decoded, 0.45); return }
-      const spec = SYNTH_CUES[cue.id]
-      if (!spec) { handle.stop(); return }
-      const now = ctx.currentTime
-      const osc = ctx.createOscillator(), level = ctx.createGain()
-      osc.type = spec.type
-      osc.frequency.setValueAtTime(spec.freq, now)
-      if (spec.endFreq) osc.frequency.exponentialRampToValueAtTime(spec.endFreq, now + spec.duration)
-      level.gain.setValueAtTime(spec.gain, now)
-      level.gain.exponentialRampToValueAtTime(0.0001, now + spec.duration)
-      start(osc, level, spec.duration + 0.02)
+      if (decoded) { sample(decoded, 0.45, false, true); return }
+      const recipe = FOLEY_RECIPES[cue.id]
+      if (!recipe) { handle.stop(); return }
+      playRecipe(recipe)
     }
 
     // Only fixed, translated game messages can reach an installed voice.
@@ -363,10 +808,14 @@ export function createWebAudioBackend(): WebAudioBackend {
     // Unlock in the button gesture, before awaiting any I/O. Share the
     // context and decoded samples across all channels and repeated toggles.
     async prepare() {
-      if (disposed || typeof AudioContext === 'undefined') throw new Error('Audio unavailable')
+      const AudioCtor = typeof AudioContext !== 'undefined'
+        ? AudioContext
+        : (globalThis as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (disposed || !AudioCtor) throw new Error('Audio unavailable')
       const created = !context
-      const ctx = context ??= new AudioContext()
+      const ctx = context ??= new AudioCtor()
       if (created) for (const handle of [...active]) handle.stop()
+      ensureMasterBus(ctx)
       if (ctx.state !== 'running') await ctx.resume()
       if (disposed) return
       await (loading ??= loadSamples(ctx))
@@ -398,7 +847,10 @@ export function createWebAudioBackend(): WebAudioBackend {
     },
     resume() {
       suspended = false
-      if (context) void context.resume().catch(() => {})
+      // Recover cleanly on Safari / iOS after phone calls or background interruptions.
+      if (context && (context.state === 'suspended' || (context.state as string) === 'interrupted')) {
+        void context.resume().catch(() => {})
+      }
     },
     dispose() {
       disposed = true
@@ -410,6 +862,9 @@ export function createWebAudioBackend(): WebAudioBackend {
       pendingCustomWavs = null
       pendingCustomMusic = null
       breezeBuffer = null
+      noiseBuffer = null
+      rainBuffer = null
+      masterBus = null
       if (context) { void context.close().catch(() => {}); context = null }
     },
   }

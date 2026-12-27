@@ -47,7 +47,7 @@ import { campaignObjective, campaignTitle } from './campaign-briefing'
 import type { AccessibilityPreferences, SupportedLocale } from './i18n'
 import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
-import { ambienceAt, AudioScheduler, workshopAmbienceAt } from './audio-scheduler'
+import { ambienceAt, AudioScheduler, type UiSoundKind, workshopAmbienceAt } from './audio-scheduler'
 import { buildDoctrineSettings, ECONOMY_DOCTRINES, type DoctrineId } from './doctrines'
 import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
 import { createWebAudioBackend } from './audio-web'
@@ -821,12 +821,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     return canvasBox
   }
   let sinceAmbience = 0
+  const spatialAudio = () => {
+    if (!session) return undefined
+    const rect = measureCanvas()
+    const center = renderer.pick(session, rect.width / 2, rect.height / 2, rect)
+    return { center, mapWidth: session.state.map.width }
+  }
   const refreshAmbience = () => {
     sinceAmbience = 0
     if (!sound || !session || audioScheduler.isSuspended || !accessibility.volumes.ambience) return
     const rect = measureCanvas()
     const at = renderer.pick(session, rect.width / 2, rect.height / 2, rect)
     audioScheduler.startAmbience(ambienceAt(session, me, at), session.state.tick)
+    audioScheduler.setWeather(atmosphere, session.state.tick)
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     if (now - lastWorkshopSfxAt >= 4200) {
       const ws = workshopAmbienceAt(session, me, at)
@@ -839,13 +846,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const startLoops = () => {
     if (!session || !sound || audioScheduler.isSuspended) return
     audioScheduler.startMusic(session.state.players[me - 1]!.civilization as Faction, session.state.tick)
+    audioScheduler.setWeather(atmosphere, session.state.tick)
     refreshAmbience()
   }
   const audioVisibility = (hidden: boolean) => {
     if (disposed) return
     if (hidden) audioScheduler.suspend()
     else if (audioScheduler.isSuspended) {
-      if (session && sound) audioScheduler.updateSession(session.state.events, me)
+      if (session && sound) audioScheduler.updateSession(session.state.events, me, spatialAudio())
       audioScheduler.resume()
       startLoops()
     }
@@ -853,6 +861,34 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   document.addEventListener('visibilitychange', () => audioVisibility(document.hidden), { signal: lifetime.signal })
   window.addEventListener('pagehide', () => audioVisibility(true), { signal: lifetime.signal })
   window.addEventListener('pageshow', () => audioVisibility(document.hidden), { signal: lifetime.signal })
+  window.addEventListener('focus', () => {
+    if (!disposed && sound && !document.hidden) audio.resume?.()
+  }, { signal: lifetime.signal })
+  // Auto-arm audio on the player's first gesture unless they explicitly muted it.
+  let autoArmed = false
+  const armAudioOnGesture = () => {
+    if (autoArmed || disposed || sound || soundPending || !ready) return
+    autoArmed = true
+    try {
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('settlers:soundMuted') === '1') return
+    }
+    catch { /* Ignore storage restrictions */ }
+    soundPending = true
+    void audio.prepare().then(() => {
+      if (disposed) return
+      audioScheduler.resetSession(session?.state.events ?? [])
+      applySoundSettings()
+      audioScheduler.setMuted(false)
+      sound = true
+      startLoops()
+    }).catch(() => {
+      sound = false
+    }).finally(() => {
+      soundPending = false
+      if (!disposed) emit()
+    })
+  }
+  canvas.addEventListener('pointerdown', armAudioOnGesture, { once: true, passive: true, signal: lifetime.signal })
   const mapInstruction = (): string => {
     if (tool?.startsWith('siege-')) return t(tool.startsWith('siege-attack:') ? 'siege.aim' : 'siege.drive', accessibility.locale)
     if (tool?.startsWith('orders:')) return orderHint()
@@ -963,8 +999,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     value.bootError = bootError; value.prototypeKept = prototypeKept; value.minimap = minimap; value.accessibility = accessibility
     if (session && sound) {
-      audioScheduler.updateSession(session.state.events, me)
-      audioScheduler.updateBattle(session.state.settlers.values(), me, value.invaders, session.state.tick)
+      const spatial = spatialAudio()
+      audioScheduler.updateSession(session.state.events, me, spatial)
+      audioScheduler.updateBattle(session.state.settlers.values(), me, value.invaders, session.state.tick, spatial)
     }
     if (link && session) value.match = { turn: lastTurn, verified, resyncs, buildings: session.state.buildings.size, connected: online }
     // A command can finish several ticks before the next objective check.
@@ -2284,9 +2321,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     async toggleSound() {
       if (!ready || soundPending || disposed) return
+      autoArmed = true
       if (sound) {
         sound = false
         audioScheduler.setMuted(true)
+        try { localStorage.setItem('settlers:soundMuted', '1') }
+        catch { /* ignore */ }
         emit()
         return
       }
@@ -2300,6 +2340,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         applySoundSettings()
         audioScheduler.setMuted(false)
         sound = true
+        try { localStorage.removeItem('settlers:soundMuted') }
+        catch { /* ignore */ }
         startLoops()
       }
       catch {
@@ -2311,6 +2353,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         soundPending = false
         if (!disposed) emit()
       }
+    },
+    playUiSound(kind: UiSoundKind) {
+      if (sound && session) audioScheduler.playUi(kind, session.state.tick)
     },
     speed(value: number) { if (link) { report('An online match runs at one speed for everyone.'); return } speed = value; emit() },
     /** Switches the overview's territory, settler or building display (manual: The Overview Map). */
@@ -2933,6 +2978,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     setAtmosphere(mode: AtmosphereMode) {
       atmosphere = mode
       drawDirty = true
+      if (sound && session) audioScheduler.setWeather(mode, session.state.tick)
       report(`Atmosphere set to ${mode}.`)
     },
     garrisonAll(policy: 'fill' | 'strip') {
