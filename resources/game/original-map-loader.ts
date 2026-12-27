@@ -9,6 +9,7 @@ import { updateVisibility } from './engine/territory'
 import { GOLD_ENGINEERING, createSession, worldFromOriginal } from './engine'
 import { goodName } from './good-icons'
 import { sha256 } from './engine/hash'
+import { DEFAULT_PLAYER_SLOTS, playerRGB } from './player-colors'
 import { FREE_CHOICE, originalBuilding, originalGood } from './engine/original'
 import { isDifficulty, MAX_BRIEFING_TEXT, type MapBriefing } from './local-game'
 import { isArmyPreset, isResourcePreset, startingSettlement, type SkirmishOpening } from './skirmish-generator'
@@ -29,6 +30,7 @@ interface MapSeat {
 export interface OriginalMapReview extends MapBriefing {
   training: boolean
   mapDigest: string
+  previewUrl?: string | null
   version: string
   playerCount: number
   civilization: string
@@ -40,6 +42,89 @@ export interface OriginalMapReview extends MapBriefing {
   goals: string[]
   warnings: string[]
   diagnostics: Record<string, number>
+}
+
+const PREVIEW_TERRAIN_RGB: Record<string, readonly [number, number, number]> = {
+  grass: [86, 134, 62],
+  water: [42, 86, 146],
+  river: [56, 108, 168],
+  mountain: [122, 114, 104],
+  desert: [198, 172, 114],
+  sand: [212, 192, 142],
+  moor: [94, 82, 58],
+  swamp: [62, 84, 60],
+  snow: [226, 232, 240],
+}
+
+/** Render a crisp downsampled terrain + elevation + player-start preview PNG data URL for any decoded S3 map. */
+export function renderOriginalMapPreview(
+  map: { width: number, height: number, terrain: Uint8Array, elevation: Uint8Array },
+  starts: readonly { x: number, y: number }[],
+): string | null {
+  if (typeof document === 'undefined' || !map.width || !map.height) return null
+  const outW = 192
+  const outH = 128
+  const canvas = document.createElement('canvas')
+  canvas.width = outW
+  canvas.height = outH
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const img = ctx.createImageData(outW, outH)
+  const data = img.data
+  const terrains = GOLD_ENGINEERING.terrain
+  const { width, height, terrain, elevation } = map
+  const halfH = Math.ceil(height / 2)
+  const shearedW = width + halfH
+
+  // Fill background with deep Settlers slate-obsidian
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 15; data[i + 1] = 12; data[i + 2] = 9; data[i + 3] = 255
+  }
+  for (let py = 0; py < outH; py++) {
+    const ty = Math.min(height - 1, Math.floor((py / outH) * height))
+    const row = ty * width
+    const prevRow = Math.max(0, ty - 1) * width
+    const shift = Math.floor(ty / 2)
+    for (let px = 0; px < outW; px++) {
+      const sx = Math.floor((px / outW) * shearedW)
+      const tx = sx + shift - halfH
+      if (tx < 0 || tx >= width) continue
+      const idx = row + tx
+      const tRule = terrains[terrain[idx]!]
+      const id = tRule?.id ?? 'grass'
+      let rgb = PREVIEW_TERRAIN_RGB[id]
+      if (!rgb && tRule?.landscape) {
+        const hex = tRule.landscape.color
+        rgb = [Number.parseInt(hex.slice(1, 3), 16), Number.parseInt(hex.slice(3, 5), 16), Number.parseInt(hex.slice(5, 7), 16)]
+      }
+      rgb ??= tRule?.water ? PREVIEW_TERRAIN_RGB.water! : PREVIEW_TERRAIN_RGB.grass!
+      const shade = tRule?.water ? 1 : Math.max(0.68, Math.min(1.24, 1 + (elevation[prevRow + tx]! - elevation[idx]!) * 0.045))
+      const p = (py * outW + px) * 4
+      data[p] = Math.min(255, Math.round(rgb[0] * shade))
+      data[p + 1] = Math.min(255, Math.round(rgb[1] * shade))
+      data[p + 2] = Math.min(255, Math.round(rgb[2] * shade))
+      data[p + 3] = 255
+    }
+  }
+  ctx.putImageData(img, 0, 0)
+  // Draw player starting castle markers
+  for (let i = 0; i < starts.length; i++) {
+    const s = starts[i]!
+    const sx = s.x - Math.floor(s.y / 2) + halfH
+    const cx = (sx / shearedW) * outW
+    const cy = (s.y / height) * outH
+    const [r, g, b] = playerRGB(DEFAULT_PLAYER_SLOTS, i + 1)
+    ctx.fillStyle = '#120d09'
+    ctx.beginPath(); ctx.arc(cx, cy, 4.6, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = `rgb(${r}, ${g}, ${b})`
+    ctx.beginPath(); ctx.arc(cx, cy, 3.1, 0, Math.PI * 2); ctx.fill()
+    ctx.strokeStyle = '#fff5d6'
+    ctx.lineWidth = 1
+    ctx.stroke()
+  }
+  const url = canvas.toDataURL('image/png')
+  canvas.width = 0; canvas.height = 0
+  return url
 }
 
 export interface LoadedOriginalMap extends OriginalMapReview {
@@ -223,6 +308,7 @@ export function prepareUserS3Map(bytes: Uint8Array, filename: string, seed = 1) 
   const briefing = { mapName: baseName.slice(0, 255), questText: brief(decoded.questText), questTip: brief(decoded.questTip) }
   if (briefing.questText !== decoded.questText || briefing.questTip !== decoded.questTip) warnings.push('Long briefing text was shortened.')
   const digest = sha256(bytes)
+  const previewUrl = renderOriginalMapPreview(world.map, players.map(p => p.start))
 
   const setup = {
     rules: GOLD_ENGINEERING,
@@ -257,7 +343,7 @@ export function prepareUserS3Map(bytes: Uint8Array, filename: string, seed = 1) 
       : buildVictoryMission(`s3-${safeId}`, decoded, teams)
     const intro = { ...briefing, ...(layout ? { startingTeams: layout.summary } : {}), ...(opening ? { opening: { ...opening } } : {}) }
     const review: OriginalMapReview = {
-      ...intro, training, mapDigest: digest, mode, warnings: [...warnings, ...notes], diagnostics: { ...diagnostics },
+      ...intro, training, mapDigest: digest, previewUrl, mode, warnings: [...warnings, ...notes], diagnostics: { ...diagnostics },
       version: decoded.format.versionReferenceName, playerCount: players.length, size: world.map.width,
       seats: seats.map((seat, i) => ({ ...seat, ally: i > 0 && teams[i] === teams[0] })),
       civilization: seats[0]!.civilization, vessels: session.state.ships?.filter(s => s.owner === 1).length ?? 0,
