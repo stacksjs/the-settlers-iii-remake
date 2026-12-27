@@ -12,6 +12,15 @@ test('the soundscape reads explored terrain without revealing a hidden coast', (
     expect(ambienceAt(s, 1, anchors.castle)).toBe('meadow')
     expect(ambienceAt(s, 1, anchors.water)).toBe('coast')
     expect(ambienceAt(s, 1, anchors.mountain)).toBe('mountain')
+    const desertId = s.context.terrain.findIndex(t => t.id === 'desert')
+    if (desertId >= 0) {
+      const tile = anchors.east.y * s.state.map.width + anchors.east.x
+      s.state.map.terrain[tile] = desertId
+      if (s.state.players[0]!.memory) s.state.players[0]!.memory.terrain[tile] = desertId
+      expect(ambienceAt(s, 1, anchors.east)).toBe('desert')
+      s.state.map.terrain[tile] = 0
+      if (s.state.players[0]!.memory) s.state.players[0]!.memory.terrain[tile] = 0
+    }
     const player = s.state.players[0]!
     player.explored.fill(0)
     player.visible.fill(0)

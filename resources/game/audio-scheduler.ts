@@ -4,8 +4,10 @@ import { terrainIs } from './engine/landscapes'
 import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
+export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
+
 /** The camera may cross the fog. Unknown ground never reveals a shore. */
-export function ambienceAt(session: Session, player: number, center: Point | null): 'meadow' | 'coast' | 'mountain' {
+export function ambienceAt(session: Session, player: number, center: Point | null): AmbienceBiome {
   if (!center) return 'meadow'
   const { map, players } = session.state
   const owner = players[player - 1]!
@@ -13,6 +15,7 @@ export function ambienceAt(session: Session, player: number, center: Point | nul
   if (!owner.explored[index]) return 'meadow'
   const ground = session.context.terrain[perceivedTerrain(map, owner, index)]!
   if (terrainIs(ground, 'mountain') || ground.id === 'snow') return 'mountain'
+  if (terrainIs(ground, 'desert') || ground.id === 'desert') return 'desert'
   for (let y = Math.max(0, center.y - 3); y <= Math.min(map.height - 1, center.y + 3); y++) {
     for (let x = Math.max(0, center.x - 3); x <= Math.min(map.width - 1, center.x + 3); x++) {
       const tile = y * map.width + x
@@ -236,7 +239,7 @@ export class AudioScheduler {
     return this.trigger({ id: `music.${civilization}`, channel: 'music', asset: FACTION_THEMES[civilization] ?? FACTION_THEMES.roman, priority: 10, loop: true, tick })
   }
 
-  startAmbience(biome: 'meadow' | 'coast' | 'mountain', tick = 0): AudioPlaybackHandle | null {
+  startAmbience(biome: AmbienceBiome, tick = 0): AudioPlaybackHandle | null {
     return this.trigger({ id: `ambience.${biome}`, channel: 'ambience', asset: `audio/ambience/${biome}`, priority: 5, loop: true, tick })
   }
 

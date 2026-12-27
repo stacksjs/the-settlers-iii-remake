@@ -55,10 +55,30 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'ambience.mountain': 'mountain',
 }
 
+// Additional sound keys unlocked when a player loads their own local Snd/Siedler3_00.dat.
+export const GOLD_WAV_MAP: Record<string, string> = {
+  ...DEMO_WAV_MAP,
+  'sfx.donkey-bell': 'donkey',
+  'sfx.ship-launch': 'shipLaunch',
+  'sfx.ship-sink': 'shipSink',
+  'sfx.divine-intervention': 'divine',
+  'voice.objective': 'objective',
+  'voice.diplomacy': 'diplomacy',
+  'voice.victory': 'victory',
+  'voice.defeat': 'defeat',
+}
+
+export interface CustomMusicTrack {
+  id: string
+  mime: string
+  bytes: ArrayBuffer
+}
+
 interface WebAudioBackend extends AudioBackend {
   prepare: () => Promise<void>
   setSpokenAlerts: (enabled: boolean) => void
   setCustomSounds?: (wavs: Record<string, ArrayBuffer> | null) => Promise<void>
+  setCustomMusic?: (tracks: Partial<Record<Race, CustomMusicTrack[]>> | null) => Promise<void>
 }
 
 export function createWebAudioBackend(): WebAudioBackend {
@@ -66,7 +86,9 @@ export function createWebAudioBackend(): WebAudioBackend {
   let breezeBuffer: AudioBuffer | null = null
   const buffers = new Map<string, AudioBuffer>()
   const customBuffers = new Map<string, AudioBuffer>()
+  const customMusic = new Map<Race, AudioBuffer[]>()
   let pendingCustomWavs: Record<string, ArrayBuffer> | null = null
+  let pendingCustomMusic: Partial<Record<Race, CustomMusicTrack[]>> | null = null
   const active = new Set<AudioPlaybackHandle>()
   const lifetime = new AbortController()
   let loading: Promise<void> | undefined
@@ -156,27 +178,67 @@ export function createWebAudioBackend(): WebAudioBackend {
     }
 
     if (cue.channel === 'music') {
-      const scale = FACTION_SCALES[cue.id.slice(6) as Race] ?? FACTION_SCALES.roman
+      const race = (cue.id.slice(6) as Race) || 'roman'
+      const raceTracks = customMusic.get(race)
+      if (raceTracks?.length) {
+        let trackIdx = 0
+        const playNextTrack = () => {
+          if (handle.stopped || disposed || !raceTracks.length) return
+          const buf = raceTracks[trackIdx % raceTracks.length]!
+          trackIdx++
+          const source = ctx.createBufferSource()
+          source.buffer = buf
+          const level = ctx.createGain()
+          level.gain.value = 0.72
+          source.connect(level)
+          level.connect(output)
+          sources.set(source, level)
+          source.onended = () => {
+            sources.delete(source)
+            source.disconnect()
+            level.disconnect()
+            if (!handle.stopped && !disposed) playNextTrack()
+          }
+          source.start()
+        }
+        playNextTrack()
+        return handle
+      }
+      const scale = FACTION_SCALES[race] ?? FACTION_SCALES.roman
+      // Melodic phrase patterns per civilization give each settlement a distinct acoustic mood.
+      const phrases: Record<Race, readonly number[]> = {
+        roman: [0, 2, 4, 3, 2, 4, 5, 4, 3, 2, 1, 2, 0, 4, 2, 1],
+        egyptian: [0, 1, 2, 4, 5, 4, 2, 1, 0, 2, 3, 2, 1, 0, 4, 1],
+        asian: [0, 2, 4, 5, 4, 2, 3, 2, 0, 4, 5, 6, 5, 4, 2, 0],
+        amazon: [0, 1, 3, 4, 5, 3, 2, 1, 0, 3, 4, 6, 5, 4, 2, 1],
+      }
+      const pattern = phrases[race] ?? phrases.roman
       let step = 0
-      const note = (frequency: number, bass: boolean) => {
+      const note = (frequency: number, bass: boolean, harmonic = false) => {
         const osc = ctx.createOscillator()
-        osc.type = bass ? 'sine' : 'triangle'
+        osc.type = bass ? 'sine' : harmonic ? 'sine' : 'triangle'
         osc.frequency.value = frequency
         const now = ctx.currentTime, level = ctx.createGain()
+        const peak = bass ? 0.044 : harmonic ? 0.026 : 0.068
+        const attack = bass ? 0.09 : 0.035
+        const decay = bass ? 1.55 : harmonic ? 1.05 : 0.78
         level.gain.setValueAtTime(0.0001, now)
-        level.gain.linearRampToValueAtTime(bass ? 0.042 : 0.07, now + (bass ? 0.08 : 0.04))
-        level.gain.exponentialRampToValueAtTime(0.0001, now + (bass ? 1.4 : 0.78))
-        start(osc, level, bass ? 1.45 : 0.82)
+        level.gain.linearRampToValueAtTime(peak, now + attack)
+        level.gain.exponentialRampToValueAtTime(0.0001, now + decay)
+        start(osc, level, decay + 0.04)
       }
       repeat(() => {
-        note(scale[step % scale.length]!, false)
+        const degree = pattern[step % pattern.length]! % scale.length
+        note(scale[degree]!, false)
         if (step % 4 === 0) note(scale[0]! / 2, true)
+        else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true)
         step++
-      }, 920)
+      }, 880)
       return handle
     }
 
-    const decoded = customBuffers.get(DEMO_WAV_MAP[cue.id] ?? '') ?? buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
+    const mappedKey = GOLD_WAV_MAP[cue.id] ?? DEMO_WAV_MAP[cue.id] ?? ''
+    const decoded = customBuffers.get(mappedKey) ?? buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
     if (cue.channel === 'ambience') {
       if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain')) sample(decoded, cue.id === 'ambience.coast' ? 0.22 : 0.16, true)
       else {
@@ -255,6 +317,25 @@ export function createWebAudioBackend(): WebAudioBackend {
     }))
   }
 
+  async function decodeCustomMusic(ctx: AudioContext, tracks: Partial<Record<Race, CustomMusicTrack[]>> | null): Promise<void> {
+    customMusic.clear()
+    if (!tracks || disposed) return
+    for (const race of ['roman', 'egyptian', 'asian', 'amazon'] as const) {
+      const list = tracks[race]
+      if (!list?.length) continue
+      const decodedList: AudioBuffer[] = []
+      for (const track of list) {
+        if (disposed) return
+        try {
+          const buf = await ctx.decodeAudioData(track.bytes.slice(0))
+          decodedList.push(buf)
+        }
+        catch { /* Skip undecodable track */ }
+      }
+      if (decodedList.length && !disposed) customMusic.set(race, decodedList)
+    }
+  }
+
   return {
     // Unlock in the button gesture, before awaiting any I/O. Share the
     // context and decoded samples across all channels and repeated toggles.
@@ -267,12 +348,17 @@ export function createWebAudioBackend(): WebAudioBackend {
       if (disposed) return
       await (loading ??= loadSamples(ctx))
       if (pendingCustomWavs) await decodeCustomSounds(ctx, pendingCustomWavs)
+      if (pendingCustomMusic) await decodeCustomMusic(ctx, pendingCustomMusic)
       if (!suspended && ctx.state !== 'running') throw new Error('Audio interrupted')
     },
     play,
     async setCustomSounds(wavs) {
       pendingCustomWavs = wavs
       if (context && !disposed) await decodeCustomSounds(context, wavs)
+    },
+    async setCustomMusic(tracks) {
+      pendingCustomMusic = tracks
+      if (context && !disposed) await decodeCustomMusic(context, tracks)
     },
     setSpokenAlerts(enabled) {
       if (spoken === enabled) return
@@ -297,7 +383,9 @@ export function createWebAudioBackend(): WebAudioBackend {
       for (const handle of active) handle.stop()
       buffers.clear()
       customBuffers.clear()
+      customMusic.clear()
       pendingCustomWavs = null
+      pendingCustomMusic = null
       breezeBuffer = null
       if (context) { void context.close().catch(() => {}); context = null }
     },

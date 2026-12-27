@@ -17,6 +17,14 @@ export interface OriginalDiscoveredMap {
   bytes: Uint8Array
 }
 
+export interface OriginalMusicTrack {
+  id: string
+  race: Race
+  name: string
+  mime: string
+  bytes: ArrayBuffer
+}
+
 export interface OriginalInstallSummary {
   edition: string
   datCount: number
@@ -27,6 +35,7 @@ export interface OriginalInstallSummary {
   factionUnits: number
   shipsAndSiege: number
   soundCount: number
+  musicCount: number
   mapCount: number
   spriteFrames: number
 }
@@ -41,6 +50,7 @@ export interface OriginalInstallBundle {
   atlasPixels?: Uint8ClampedArray
   frames: AtlasFrame[]
   sounds: Record<string, ArrayBuffer>
+  music?: OriginalMusicTrack[]
   maps: OriginalDiscoveredMap[]
 }
 
@@ -62,9 +72,84 @@ export interface InstallFileLike {
 
 const MAX_DAT_BYTES = 64 * 1024 * 1024
 const MAX_MAP_BYTES = 4 * 1024 * 1024
+const MAX_MUSIC_BYTES = 16 * 1024 * 1024
+const MAX_TOTAL_MUSIC_BYTES = 80 * 1024 * 1024
 const MAX_MAPS = 240
 const MAX_OVERLAY_WIDTH = 4096
 const MAX_OVERLAY_HEIGHT = 4096
+
+// Track-to-civilization tables from Settlers III History Edition (Theme/Track*.mp3)
+// and Gold / Ultimate Edition (Music/Track*.ogg), matching JSettlers MusicManager.
+const HISTORY_TRACK_RACE: Record<string, Race> = {
+  '02': 'roman', '03': 'roman', '04': 'roman',
+  '05': 'egyptian', '06': 'egyptian', '07': 'egyptian',
+  '08': 'asian', '09': 'asian', '10': 'asian',
+  '13': 'amazon', '14': 'amazon', '15': 'amazon',
+}
+const ULTIMATE_TRACK_RACE: Record<string, Race> = {
+  '02': 'roman', '03': 'roman', '12': 'roman',
+  '06': 'egyptian', '07': 'egyptian', '14': 'egyptian',
+  '04': 'asian', '05': 'asian', '13': 'asian',
+  '08': 'amazon', '09': 'amazon', '10': 'amazon',
+}
+
+export function classifyMusicTrack(relPath: string): { race: Race, mime: string } | null {
+  const lower = relPath.toLowerCase().replace(/\\/g, '/')
+  const base = lower.split('/').pop() ?? lower
+  const extMatch = /\.(mp3|ogg|wav)$/.exec(base)
+  if (!extMatch) return null
+  const ext = extMatch[1]!
+  const mime = ext === 'mp3' ? 'audio/mpeg' : ext === 'ogg' ? 'audio/ogg' : 'audio/wav'
+  const trackMatch = /^track(\d{2})\.(?:mp3|ogg|wav)$/.exec(base)
+  if (trackMatch) {
+    const num = trackMatch[1]!
+    const isHistory = lower.includes('/theme/') || lower.startsWith('theme/') || ext === 'mp3'
+    const race = (isHistory ? HISTORY_TRACK_RACE[num] : ULTIMATE_TRACK_RACE[num]) ?? HISTORY_TRACK_RACE[num] ?? ULTIMATE_TRACK_RACE[num]
+    if (race) return { race, mime }
+    return null
+  }
+  if (/roman/.test(base)) return { race: 'roman', mime }
+  if (/egypt|aegypt/.test(base)) return { race: 'egyptian', mime }
+  if (/asian|asia/.test(base)) return { race: 'asian', mime }
+  if (/amazon/.test(base)) return { race: 'amazon', mime }
+  return null
+}
+
+/** Match an imported original map file to a Story Mode campaign chapter if present in the player's folder. */
+export function matchOriginalCampaignMap(
+  maps: readonly { id: string, name: string, path: string, category: OriginalMapCategory }[],
+  campaignId: string,
+  missionIndex: number,
+): { id: string, name: string, path: string } | null {
+  if (!maps.length) return null
+  if (campaignId === 'tutorial') {
+    const hit = maps.find(m => m.category === 'tutorial' || /\btut(?:orial)?\b/i.test(m.name))
+    return hit ? { id: hit.id, name: hit.name, path: hit.path } : null
+  }
+  const num = String(missionIndex)
+  const padded = num.padStart(2, '0')
+  const isMissionCd = campaignId.startsWith('mission-')
+  const patterns: Record<string, RegExp[]> = {
+    'base-roman': [new RegExp(`(?:^|[^a-z])(?:rom(?:an)?|r)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'base-egyptian': [new RegExp(`(?:^|[^a-z])(?:egy(?:pt(?:ian)?)?|aeg(?:ypt)?|e)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'base-asian': [new RegExp(`(?:^|[^a-z])(?:asi(?:a|an)?|a)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'mission-roman': [new RegExp(`(?:mcd|mission[_ -]?cd|addon|cd).*(?:rom|r)[ _-]?0?${num}(?:$|[^0-9])`, 'i'), new RegExp(`(?:rom(?:an)?)[ _-]?(?:cd|m)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'mission-egyptian': [new RegExp(`(?:mcd|mission[_ -]?cd|addon|cd).*(?:egy|aeg|e)[ _-]?0?${num}(?:$|[^0-9])`, 'i'), new RegExp(`(?:egy(?:pt)?|aeg)[ _-]?(?:cd|m)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'mission-asian': [new RegExp(`(?:mcd|mission[_ -]?cd|addon|cd).*(?:asi|a)[ _-]?0?${num}(?:$|[^0-9])`, 'i'), new RegExp(`(?:asi(?:an)?)[ _-]?(?:cd|m)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'amazons': [new RegExp(`(?:^|[^a-z])(?:ama(?:zon(?:s)?)?)[ _-]?0?${num}(?:$|[^0-9])`, 'i')],
+    'three-gods': [new RegExp(`(?:three|3|drei)[ _-]?(?:god|gott|goett).*0?${num}(?:$|[^0-9])`, 'i'), new RegExp(`(?:gods|3g)[ _-]?${padded}(?:$|[^0-9])`, 'i')],
+  }
+  const matchers = patterns[campaignId] ?? []
+  if (!matchers.length) return null
+  const pool = maps.filter(m => m.category === 'mission' || m.category === 'single')
+  for (const m of pool) {
+    const target = `${m.path} ${m.name}`
+    const looksLikeMcd = /(?:mcd|mission[_ -]?cd)/i.test(target)
+    if (!isMissionCd && looksLikeMcd) continue
+    if (matchers.some(re => re.test(target))) return { id: m.id, name: m.name, path: m.path }
+  }
+  return null
+}
 
 function classifyMapPath(rawPath: string): OriginalMapCategory {
   const lower = rawPath.toLowerCase().replace(/\\/g, '/')
@@ -199,7 +284,10 @@ export async function importOriginalFolder(files: readonly InstallFileLike[], si
   const datReaders = new Map<number, S3DatBrowser>()
   let sndBytes: Uint8Array | null = null
   const maps: OriginalDiscoveredMap[] = []
+  const music: OriginalMusicTrack[] = []
+  let totalMusicBytes = 0
   const seenMapPaths = new Set<string>()
+  const seenMusicPaths = new Set<string>()
 
   for (const file of files) {
     signal?.throwIfAborted()
@@ -247,11 +335,28 @@ export async function importOriginalFolder(files: readonly InstallFileLike[], si
         category: classifyMapPath(normalized),
         bytes,
       })
+      continue
+    }
+
+    const trackMeta = classifyMusicTrack(rel)
+    if (trackMeta && file.size > 1024 && file.size <= MAX_MUSIC_BYTES && totalMusicBytes + file.size <= MAX_TOTAL_MUSIC_BYTES) {
+      const normalized = rel.replace(/^[^/]+\//, '')
+      if (seenMusicPaths.has(normalized.toLowerCase())) continue
+      seenMusicPaths.add(normalized.toLowerCase())
+      const bytes = await file.arrayBuffer()
+      totalMusicBytes += bytes.byteLength
+      music.push({
+        id: `music-${music.length + 1}`,
+        race: trackMeta.race,
+        name: displayMapTitle(normalized),
+        mime: trackMeta.mime,
+        bytes,
+      })
     }
   }
 
-  if (!datReaders.size && !maps.length && !sndBytes) {
-    throw new Error('No Settlers III Gfx (.dat), Snd (Siedler3_00.dat), or Map (.map/.s3m) files were found in that folder.')
+  if (!datReaders.size && !maps.length && !sndBytes && !music.length) {
+    throw new Error('No Settlers III Gfx (.dat), Snd (Siedler3_00.dat), Theme/Music tracks, or Map (.map/.s3m) files were found in that folder.')
   }
 
   maps.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
@@ -380,6 +485,7 @@ export async function importOriginalFolder(files: readonly InstallFileLike[], si
     factionUnits,
     shipsAndSiege,
     soundCount: Object.keys(sounds).length,
+    musicCount: music.length,
     mapCount: maps.length,
     spriteFrames: packed.frames.length,
   }
@@ -393,6 +499,7 @@ export async function importOriginalFolder(files: readonly InstallFileLike[], si
     ...(atlasBlob ? {} : { atlasPixels: packed.pixels }),
     frames: packed.frames,
     sounds,
+    ...(music.length ? { music } : {}),
     maps,
   }
 }
@@ -442,7 +549,7 @@ function deviceInstallStorage(action: 'read' | 'keep' | 'remove', bundle?: Origi
 
 export function createOriginalInstallLibrary(
   publish: (status: OriginalInstallStatus) => void,
-  onApplied: (overlay: AtlasOverlay | null, sounds: Record<string, ArrayBuffer> | null) => void,
+  onApplied: (overlay: AtlasOverlay | null, sounds: Record<string, ArrayBuffer> | null, music?: Partial<Record<Race, OriginalMusicTrack[]>> | null) => void,
   storage = deviceInstallStorage,
 ) {
   let bundle: OriginalInstallBundle | null = null
@@ -461,13 +568,23 @@ export function createOriginalInstallLibrary(
     })
   }
 
+  function groupMusic(tracks?: OriginalMusicTrack[]): Partial<Record<Race, OriginalMusicTrack[]>> | null {
+    if (!tracks?.length) return null
+    const grouped: Partial<Record<Race, OriginalMusicTrack[]>> = {}
+    for (const track of tracks) {
+      const list = grouped[track.race] ?? (grouped[track.race] = [])
+      list.push(track)
+    }
+    return grouped
+  }
+
   async function applyBundle(next: OriginalInstallBundle | null): Promise<void> {
     if (!next) {
-      onApplied(null, null)
+      onApplied(null, null, null)
       return
     }
     const overlay = await bundleToAtlasOverlay(next)
-    onApplied(overlay, Object.keys(next.sounds).length ? next.sounds : null)
+    onApplied(overlay, Object.keys(next.sounds).length ? next.sounds : null, groupMusic(next.music))
   }
 
   async function run(op: () => Promise<void>): Promise<void> {

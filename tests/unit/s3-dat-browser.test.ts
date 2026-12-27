@@ -49,7 +49,10 @@ test('decodeSndBank extracts valid PCM WAV buffers from Snd/Siedler3_00.dat', as
   if (!existsSync(sndPath)) return
   const buf = await readFile(sndPath)
   const wavs = decodeSndBank(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))
-  expect(Object.keys(wavs).length).toBe(10)
+  expect(Object.keys(wavs).length).toBeGreaterThanOrEqual(24)
+  for (const key of ['wood', 'build', 'combat', 'click', 'desert', 'birds', 'river', 'mountain', 'raid', 'siege', 'donkey', 'shipLaunch', 'divine', 'victory']) {
+    expect(wavs[key]).toBeDefined()
+  }
   for (const wav of Object.values(wavs)) {
     const view = new DataView(wav)
     expect(String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3))).toBe('RIFF')
