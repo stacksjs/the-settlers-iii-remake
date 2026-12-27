@@ -966,16 +966,40 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         overviewCtx.stroke()
       }
     }
+    // Highlight the currently selected building on the minimap with a gold diamond.
+    const selectedBuilding = selected !== null ? session.state.buildings.get(selected) : null
+    if (selectedBuilding && selectedBuilding.owner === me) {
+      const sp = toMinimap(selectedBuilding, map.height)
+      const mx = sp.x * sx, my = sp.y * sy
+      overviewCtx.fillStyle = '#fce08b'
+      overviewCtx.strokeStyle = '#181008'
+      overviewCtx.lineWidth = 2
+      overviewCtx.beginPath()
+      overviewCtx.moveTo(mx, my - 5); overviewCtx.lineTo(mx + 5, my); overviewCtx.lineTo(mx, my + 5); overviewCtx.lineTo(mx - 5, my); overviewCtx.closePath()
+      overviewCtx.fill(); overviewCtx.stroke()
+    }
     // Project off-map corners too. Let the canvas clip the outline at the edge.
     const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, x, y, rect)
       ?? fromView((x - camera.x) / camera.zoom, (y - camera.y) / camera.zoom), map.height)
     const c0 = corner(0, 0), c1 = corner(rect.width, 0), c2 = corner(rect.width, rect.height), c3 = corner(0, rect.height)
-    overviewCtx.strokeStyle = '#ffffff'; overviewCtx.lineWidth = 2; overviewCtx.beginPath()
+    overviewCtx.beginPath()
     overviewCtx.moveTo(c0.x * sx, c0.y * sy)
     overviewCtx.lineTo(c1.x * sx, c1.y * sy)
     overviewCtx.lineTo(c2.x * sx, c2.y * sy)
     overviewCtx.lineTo(c3.x * sx, c3.y * sy)
-    overviewCtx.closePath(); overviewCtx.stroke()
+    overviewCtx.closePath()
+    overviewCtx.strokeStyle = 'rgba(12, 8, 5, 0.72)'; overviewCtx.lineWidth = 4; overviewCtx.stroke()
+    overviewCtx.strokeStyle = '#ffffff'; overviewCtx.lineWidth = 2; overviewCtx.stroke()
+  }
+  function panOverviewTo(tile: Point): void {
+    if (!session || !ready || !assetsReady || viewer) return
+    const { map, players } = session.state
+    const { x, y } = tile
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= map.width || y >= map.height) return
+    const player = players[me - 1]!, at = y * map.width + x
+    renderer.home(tile, player.explored[at] ? perceivedHeight(map, player, at) : 0)
+    cursor = tile
+    drawOverview(false)
   }
   function visit(tile: Point): void {
     if (!session || !ready || !assetsReady || viewer) return
@@ -995,7 +1019,32 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const tile = fromMinimap({ x: Math.floor((event.clientX - rect.left) / rect.width * size.width), y: Math.floor((event.clientY - rect.top) / rect.height * size.height) }, map.height)
     return tile.x < 0 || tile.y < 0 || tile.x >= map.width || tile.y >= map.height ? null : tile
   }
+  let overviewDragging = false
+  let overviewDragged = false
+  overview?.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return
+    overviewDragging = true
+    overviewDragged = false
+    if (event.isTrusted) {
+      try { overview.setPointerCapture(event.pointerId) }
+      catch { /* Ignore synthetic or already-released pointers. */ }
+    }
+  }, { signal: lifetime.signal })
+  overview?.addEventListener('pointermove', event => {
+    if (!overviewDragging) return
+    const tile = overviewTile(event)
+    if (!tile) return
+    overviewDragged = true
+    panOverviewTo(tile)
+  }, { signal: lifetime.signal })
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    overview?.addEventListener(type, () => {
+      if (overviewDragging && overviewDragged) emit()
+      overviewDragging = false
+    }, { signal: lifetime.signal })
+  }
   overview?.addEventListener('click', event => {
+    if (overviewDragged) { overviewDragged = false; return }
     const tile = overviewTile(event)
     if (tile) visit(tile)
   }, { signal: lifetime.signal })
