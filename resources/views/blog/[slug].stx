@@ -1,6 +1,6 @@
 <script server>
 import { articleHead } from '@stacksjs/cms/article'
-import { formatPostDate, loadPost, renderPostBody } from '@stacksjs/cms/blog'
+import { formatPostDate, loadPost, loadPosts, renderPostBody } from '@stacksjs/cms/blog'
 
 // eslint-disable-next-line pickier/no-unused-vars
 async function getStaticPaths() {
@@ -11,6 +11,10 @@ async function getStaticPaths() {
 const post = loadPost(useRoute().params?.slug)
 if (!post) notFound()
 
+const allPosts = loadPosts()
+const postIndex = post ? allPosts.findIndex(entry => entry.slug === post.slug) : -1
+const newerPost = postIndex > 0 ? allPosts[postIndex - 1] : null
+const olderPost = postIndex >= 0 && postIndex < allPosts.length - 1 ? allPosts[postIndex + 1] : null
 const html = post ? renderPostBody(post.body) : ''
 const when = post ? formatPostDate(post.date) : ''
 const head = articleHead()
@@ -42,6 +46,22 @@ const head = articleHead()
         <span class="flex gap-1.5 items-center"><span class="h-4 w-4 i-hugeicons-clock-01" aria-hidden="true"></span>{{ post?.minutes }} min read</span>
       </p>
       <div class="post-body">{!! html !!}</div>
+      @if (newerPost || olderPost)
+      <nav aria-label="More dispatches" class="grid gap-3 sm:grid-cols-2 mt-10 pt-6 border-amber-700/25 border-t dark:border-amber-500/20">
+        @if (newerPost)
+        <a href="/blog/{{ newerPost.slug }}" class="block p-4 no-underline rounded-2xl transition hover:-translate-y-0.5 s3-post-nav">
+          <span class="block font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Newer dispatch</span>
+          <strong class="block mt-1 font-serif text-base text-stone-950 dark:text-amber-100">{{ newerPost.title }}</strong>
+        </a>
+        @endif
+        @if (olderPost)
+        <a href="/blog/{{ olderPost.slug }}" class="block p-4 no-underline rounded-2xl transition hover:-translate-y-0.5 s3-post-nav">
+          <span class="block font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400">Earlier dispatch</span>
+          <strong class="block mt-1 font-serif text-base text-stone-950 dark:text-amber-100">{{ olderPost.title }}</strong>
+        </a>
+        @endif
+      </nav>
+      @endif
     </article>
 
     <section class="mb-6 mx-auto px-4 sm:px-6 max-w-3xl" aria-label="Play">
@@ -50,10 +70,11 @@ const head = articleHead()
           <span class="block shrink-0 p-[2px] rounded-xl s3-post-bezel">
             <img src="/images/logo-helm.webp" alt="" width="56" height="56" class="block object-cover h-14 w-14 rounded-[10px]">
           </span>
-          <div><strong class="block mb-1 font-serif text-amber-100 text-xl">Come and build something</strong><span class="text-amber-100/85 text-sm">Try a settlement on the home page, or host a duel and bring a friend.</span></div>
+          <div><strong class="block mb-1 font-serif text-amber-100 text-xl">Come and build something</strong><span class="text-amber-100/85 text-sm">Try a settlement on the home page, climb the Hall of Fame, or host a duel with a friend.</span></div>
         </div>
-        <p class="flex flex-wrap gap-3 m-0">
+        <p class="flex flex-wrap gap-2.5 m-0">
           <a href="/#try" class="px-4 py-2.5 font-bold no-underline text-stone-950 rounded-xl s3-post-gold">Play the demo</a>
+          <a href="/highscores" class="px-4 py-2.5 font-semibold no-underline text-amber-100 rounded-xl s3-post-bronze">Hall of Fame</a>
           <a href="/multiplayer" class="px-4 py-2.5 font-semibold no-underline text-amber-100 rounded-xl s3-post-bronze">Play online</a>
         </p>
       </div>
@@ -94,6 +115,19 @@ const head = articleHead()
 .post-body a { color: #8c1d13; text-underline-offset: 3px; }
 .post-body blockquote { margin: 1.5rem 0; padding: 0.35rem 1.2rem; border-left: 4px solid #c6841f; color: #543e29; }
 .post-body code { padding: 0.1rem 0.38rem; font-size: 0.92em; background: rgba(180, 118, 28, 0.16); border-radius: 6px; }
+.s3-post-nav {
+  background: linear-gradient(180deg, #fcf5e6 0%, #f1e2c1 100%);
+  border: 1px solid rgba(164, 114, 42, 0.42);
+}
+.dark .s3-post-nav {
+  background: linear-gradient(180deg, #211a14 0%, #15100c 100%);
+  border-color: rgba(214, 158, 64, 0.3);
+}
+.dark .post-body { color: rgba(246, 234, 212, 0.88); }
+.dark .post-body h2, .dark .post-body strong { color: #fbe8bd; }
+.dark .post-body a { color: #f4bf54; }
+.dark .post-body blockquote { color: #d4c3a7; }
+.dark .post-body code { background: rgba(214, 158, 64, 0.16); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .post-body { color: rgba(246, 234, 212, 0.88); }
   :root:not([data-theme="light"]) .post-body h2, :root:not([data-theme="light"]) .post-body strong { color: #fbe8bd; }
