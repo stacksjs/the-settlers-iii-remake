@@ -1,0 +1,56 @@
+{
+  "name": "The Settlers III Remake",
+  "short_name": "Settlers III",
+  "description": "Fan-made Settlers III Gold browser & native remake with full logistics, 4 civilizations, campaigns, map editor, and online multiplayer.",
+  "start_url": "/play",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#140e0a",
+  "background_color": "#0c0a09",
+  "categories": ["games", "strategy"],
+  "icons": [
+    {
+      "src": "/images/app-icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png"
+    },
+    {
+      "src": "/images/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/images/app-icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Play Settlement",
+      "short_name": "Play",
+      "url": "/play",
+      "description": "Resume or start a Settlers III settlement"
+    },
+    {
+      "name": "Online Multiplayer",
+      "short_name": "Multiplayer",
+      "url": "/multiplayer",
+      "description": "Host, join, or queue for a 1v1 ranked match"
+    },
+    {
+      "name": "Map Workshop",
+      "short_name": "Workshop",
+      "url": "/workshop",
+      "description": "Browse community maps and challenges"
+    },
+    {
+      "name": "Map Editor",
+      "short_name": "Editor",
+      "url": "/editor",
+      "description": "Create custom scenarios and landscapes"
+    }
+  ]
+}

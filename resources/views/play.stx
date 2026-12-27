@@ -3,6 +3,7 @@
 definePageMeta({ middleware: ['auth'] })
 </script>
 <script client>
+import { registerPwa } from '../game/pwa'
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
 import { filterCodex, type CodexCategory } from '../game/codex'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
@@ -2068,7 +2069,7 @@ async function startPlay(): Promise<void> {
     void nextTick(() => retryButton.current?.focus())
   }
 }
-onMount(() => { void startPlay(); void originalInstall.restore(); void syncCampaignFromCloud() })
+onMount(() => { registerPwa(); void startPlay(); void originalInstall.restore(); void syncCampaignFromCloud() })
 const savingMatch = state(false)
 const submittingScore = state(false)
 const scoreNotice = state('')
@@ -2136,6 +2137,8 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#140e0a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/images/logo-512.png">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="Found a Roman settlement where every settler, tool and good is real: carriers deliver, diggers level, builders build and workers fetch their own resources.">
   <title>Play | The Settlers III Remake</title>
