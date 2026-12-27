@@ -132,6 +132,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let lastVfxTime = 0
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-burner'])
   const trackedSites = new Set<number>()
+  const lastSoldierHp = new Map<number, number>()
   let trackedSession: object | null = null
   let footTraffic: Uint8Array | null = null
   let footTrafficTick = -1
@@ -314,6 +315,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.fillStyle = 'rgba(232, 206, 152, 0.32)'
         ctx!.beginPath()
         ctx!.arc(px, py + Math.sin(t * 2 + i) * 2 * z, 1.8 * z, 0, Math.PI * 2)
+        ctx!.fill()
+      }
+      else if (terrain.id === 'snow') {
+        ctx!.fillStyle = 'rgba(240, 248, 255, 0.78)'
+        ctx!.beginPath()
+        ctx!.arc(px + Math.sin(t * 1.9 + i) * 3 * z, py + ((t * 5 + i * 2) % 8) * z, 1.5 * z, 0, Math.PI * 2)
+        ctx!.fill()
+      }
+      else if (frameAtmosphere === 'dusk') {
+        const pulse = 0.45 + 0.55 * Math.sin(t * 5.2 + i * 2.1)
+        ctx!.fillStyle = `rgba(255, 232, 128, ${(0.82 * pulse).toFixed(3)})`
+        ctx!.beginPath()
+        ctx!.arc(px, py + Math.sin(t * 2.4 + i) * 2.4 * z, (1.5 + pulse * 0.9) * z, 0, Math.PI * 2)
         ctx!.fill()
       }
       else {
@@ -971,6 +985,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (trackedSession !== (options.terrainSource ?? session)) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()
+      lastSoldierHp.clear()
       vfx.clear()
       footTraffic = null
       footTrafficTick = -1
@@ -985,6 +1000,28 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameReduceMotion = options.reduceMotion
     frameStatusOverlay = !!options.statusOverlay
     frameSelected = options.selected ?? null
+    frameAtmosphere = options.atmosphere ?? 'daylight'
+    // Emit crisp floating damage popups when visible soldiers take hits while simulation advances
+    if (dtVfx > 0 && !frameReduceMotion) {
+      const seenSoldiers = new Set<number>()
+      for (const s of state.settlers.values()) {
+        if (!s.soldier || s.inside || s.aboard !== undefined) continue
+        seenSoldiers.add(s.id)
+        const prev = lastSoldierHp.get(s.id)
+        const cur = s.soldier.health
+        if (prev !== undefined && cur < prev) {
+          const tile = s.y * map.width + s.x
+          if (s.owner === options.player || viewer.visible[tile] === 1) {
+            const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
+            vfx.popup(sv.x, sv.y - 18, `−${prev - cur}`, s.owner === options.player ? '#fca5a5' : '#fde047', 1.1)
+          }
+        }
+        lastSoldierHp.set(s.id, cur)
+      }
+      if (lastSoldierHp.size > seenSoldiers.size + 24) {
+        for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) lastSoldierHp.delete(id)
+      }
+    }
     updateFootTraffic(session, options.player)
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
     for (const b of state.buildings.values()) {
@@ -1214,7 +1251,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null
+  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null, frameAtmosphere: AtmosphereMode = 'daylight'
   function posedIndex(item: PaintItem): number {
     const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))

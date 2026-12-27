@@ -2626,6 +2626,15 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
               <span class="inline-flex items-center gap-1">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="inline-flex items-center gap-1 ml-1.5 uppercase font-bold text-amber-300"><img :src="medalCrestDataUrl(activeSlotMedal()!)" alt="" width="16" height="16" class="inline-block h-4 w-4">{{ activeSlotMedal() }}</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
             </div>
+            <div class="story-atlas-map relative overflow-hidden rounded-xl border border-amber-500/45" aria-label="Interactive Archipelago Campaign World Map">
+              <img src="/images/story/campaign-atlas.webp" alt="Painted archipelago world map of the four realms" width="600" height="338" class="block w-full h-36 sm:h-44 object-cover">
+              <div class="absolute inset-0 bg-gradient-to-t from-stone-950/65 via-transparent to-stone-950/20 pointer-events-none"></div>
+              <button type="button" class="atlas-pin" style="left:24%;top:34%;" :aria-pressed="campaignGroup() === 'base-roman' || campaignGroup() === 'mission-roman'" @click="selectCampaignGroup('base-roman')">🏛 Romans</button>
+              <button type="button" class="atlas-pin" style="left:77%;top:26%;" :aria-pressed="campaignGroup() === 'base-egyptian' || campaignGroup() === 'mission-egyptian'" @click="selectCampaignGroup('base-egyptian')">☀ Egyptians</button>
+              <button type="button" class="atlas-pin" style="left:69%;top:64%;" :aria-pressed="campaignGroup() === 'base-asian' || campaignGroup() === 'mission-asian'" @click="selectCampaignGroup('base-asian')">🐉 Asians</button>
+              <button type="button" class="atlas-pin" style="left:23%;top:72%;" :aria-pressed="campaignGroup() === 'amazons'" @click="selectCampaignGroup('amazons')">🌿 Amazons</button>
+              <button type="button" class="atlas-pin" style="left:48%;top:44%;" :aria-pressed="campaignGroup() === 'three-gods'" @click="selectCampaignGroup('three-gods')">⚡ Three Gods</button>
+            </div>
             <div class="story-arc-strip" role="group" aria-label="Story campaigns">
               <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
                 <img :src="arcCard.arc.crest" alt="" width="26" height="26" class="story-arc-icon">
@@ -3314,8 +3323,11 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
         <Dialog :open="codexOpen()" @close="closeCodex()" className="restart-dialog">
           <DialogBackdrop />
           <DialogPanel :flush="true" variant="center" className="restart-panel codex-panel">
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <DialogTitle as="h2">Settlers III Codex</DialogTitle>
+            <div class="overflow-hidden rounded-xl border border-amber-500/40 mb-3 p-3.5 text-amber-50 flex items-center justify-between gap-2" style="background: linear-gradient(115deg, rgba(20, 14, 9, 0.9) 0%, rgba(34, 24, 14, 0.65) 58%, rgba(16, 11, 8, 0.88) 100%), url('/images/banners/grand-codex.webp') center / cover no-repeat;">
+              <div>
+                <span class="block text-[10px] font-bold tracking-[0.2em] uppercase text-amber-300">Archive of the Four Realms</span>
+                <DialogTitle as="h2" class="m-0 text-amber-50">Settlers III Codex</DialogTitle>
+              </div>
               <button type="button" class="quiet-button" @click="closeCodex()">Close</button>
             </div>
             <div class="flex flex-wrap gap-1.5 mb-2">
@@ -4798,6 +4810,8 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .rate-chip[data-sign="neg"] { color:#f6a28c; border-color:rgba(246,162,140,.35); }
 .truce-pill { border-color:rgba(110,228,255,.65)!important; color:#b8f0ff!important; }
 .codex-panel { max-width:560px; }
+.atlas-pin { position:absolute; transform:translate(-50%,-50%); padding:3px 8px; border-radius:999px; font-size:10px; font-weight:700; color:#fef3c7; background:rgba(24,15,9,0.88); border:1px solid rgba(245,197,66,0.68); box-shadow:0 4px 12px rgba(0,0,0,0.65); cursor:pointer; white-space:nowrap; transition:transform .15s,background .15s; }
+.atlas-pin:hover,.atlas-pin[aria-pressed="true"] { background:linear-gradient(180deg,#f9d571 0%,#df921e 100%); color:#1a1008; border-color:#fff3c4; transform:translate(-50%,-50%) scale(1.08); }
 .codex-scroll { display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto; padding-right:2px; }
 .codex-card { padding:9px 11px; border-radius:8px; background:rgba(255,255,255,.04); border:1px solid rgba(226,170,68,.26); text-align:left; }
 .codex-card strong { color:var(--gold); font-size:13px; }

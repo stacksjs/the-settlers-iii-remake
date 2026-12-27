@@ -837,6 +837,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const knownSoldiers = new Set<number>()
   const patrols: PatrolGroup[] = []
   const bookmarks = new Map<1 | 2 | 3 | 4, CameraBookmark>()
+  const minimapPulses: { x: number, y: number, color: string, started: number }[] = []
+  const pushMinimapPulse = (point: Point, color: string): void => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+    minimapPulses.push({ x: point.x, y: point.y, color, started: now })
+    if (minimapPulses.length > 8) minimapPulses.shift()
+  }
   let lastTacticsTick = -1
   let lastWorkshopSfxAt = 0
   let lastAlertIndex = -1
@@ -1186,6 +1192,24 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         overviewCtx.beginPath()
         overviewCtx.arc(p.x * sx, p.y * sy, 8, 0, Math.PI * 2)
         overviewCtx.stroke()
+      }
+    }
+    // Draw animated radar pulse rings for recent flares & tactical pings on the minimap.
+    if (minimapPulses.length && !accessibility.reduceMotion) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      for (let i = minimapPulses.length - 1; i >= 0; i--) {
+        const pulse = minimapPulses[i]!
+        const age = (now - pulse.started) / 2400
+        if (age >= 1) { minimapPulses.splice(i, 1); continue }
+        const p = toMinimap(pulse, map.height)
+        overviewCtx.save()
+        overviewCtx.globalAlpha = Math.max(0, 1 - age)
+        overviewCtx.strokeStyle = pulse.color
+        overviewCtx.lineWidth = 2.5
+        overviewCtx.beginPath()
+        overviewCtx.arc(p.x * sx, p.y * sy, 5 + age * 22, 0, Math.PI * 2)
+        overviewCtx.stroke()
+        overviewCtx.restore()
       }
     }
     // Highlight the currently selected building on the minimap with a gold diamond.
@@ -3288,15 +3312,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (kind === 'attack') {
         renderer.ping(target, 'attack')
         renderer.popup(session, target, '⚔ Attack Here', '#fca5a5')
+        pushMinimapPulse(target, '#f87171')
       }
       else if (kind === 'defend') {
         renderer.ping(target, 'alert')
         renderer.popup(session, target, '🛡 Defend Here', '#fcd34d')
+        pushMinimapPulse(target, '#fbbf24')
       }
       else {
         renderer.effect(session, target, 'flare')
         renderer.popup(session, target, '⚑ Assist Here', '#7dd3fc')
+        pushMinimapPulse(target, '#38bdf8')
       }
+      drawOverview(false)
       if (sound) audioScheduler.playUi('flare', session.state.tick)
       const label = kind === 'attack' ? 'Attack' : kind === 'defend' ? 'Defend' : 'Assist'
       report(`Tactical ${label} ping dropped at (${target.x}, ${target.y}).`)
