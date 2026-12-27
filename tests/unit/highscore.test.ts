@@ -1,0 +1,171 @@
+import { afterAll, describe, expect, it } from 'bun:test'
+import { db } from '@stacksjs/database'
+import { listHighscores, recordHighscore } from '../../app/Highscores/Store'
+import { newSession } from '../../resources/game/controller'
+import {
+  computeSettlementScore,
+  formatScoreDuration,
+  readLocalHighscores,
+  saveLocalHighscore,
+} from '../../resources/game/highscore'
+
+const TEST_USER_A = 990_001
+const TEST_USER_B = 990_002
+
+function cleanupTestScores(): void {
+  try {
+    db.unsafe('DELETE FROM "highscores" WHERE "user_id" IN (?, ?)', [TEST_USER_A, TEST_USER_B]).execute()
+  }
+  catch {
+    // Table may not exist if test failed before creation
+  }
+}
+
+describe('settlement highscores', () => {
+  afterAll(() => {
+    cleanupTestScores()
+  })
+
+  it('computes a deterministic score breakdown and adds victory + speed bonuses on win', () => {
+    const session = newSession(42, 'roman')
+    const base = computeSettlementScore(session, 1, false)
+    const repeat = computeSettlementScore(session, 1, false)
+    const won = computeSettlementScore(session, 1, true)
+
+    expect(base).toEqual(repeat)
+    expect(base.population).toBeGreaterThan(0)
+    expect(base.activeBuildings).toBeGreaterThanOrEqual(1)
+    expect(base.ownedTiles).toBeGreaterThan(0)
+    expect(base.settlers).toBeGreaterThan(0)
+    expect(base.buildings).toBeGreaterThan(0)
+    expect(base.victoryBonus).toBe(0)
+    expect(base.total).toBe(base.settlers + base.buildings + base.economy + base.territory)
+
+    expect(won.victoryBonus).toBeGreaterThanOrEqual(2500)
+    expect(won.total).toBe(base.total + won.victoryBonus)
+    session.dispose()
+  })
+
+  it('formats durations cleanly across seconds, minutes, and hours', () => {
+    expect(formatScoreDuration(0)).toBe('0:00')
+    expect(formatScoreDuration(65)).toBe('1:05')
+    expect(formatScoreDuration(3665)).toBe('1h 01m')
+  })
+
+  it('stores, ranks, and caps local personal bests in storage', () => {
+    const bag = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => bag.get(key) ?? null,
+      setItem: (key: string, value: string) => { bag.set(key, value) },
+    }
+
+    saveLocalHighscore({
+      playerName: 'Julius',
+      civilization: 'roman',
+      mode: 'skirmish',
+      mapName: 'Continent',
+      outcome: 'won',
+      score: 4200,
+      settlers: 60,
+      buildings: 12,
+      territory: 420,
+      goldBars: 3,
+      durationSeconds: 700,
+    }, storage)
+
+    saveLocalHighscore({
+      playerName: 'Cleopatra',
+      civilization: 'egyptian',
+      mode: 'campaign',
+      mapName: 'Nile Crossing',
+      outcome: 'won',
+      score: 6850,
+      settlers: 92,
+      buildings: 19,
+      territory: 640,
+      goldBars: 8,
+      durationSeconds: 510,
+    }, storage)
+
+    const ranked = readLocalHighscores(storage)
+    expect(ranked.length).toBe(2)
+    expect(ranked[0]?.playerName).toBe('Cleopatra')
+    expect(ranked[0]?.rank).toBe(1)
+    expect(ranked[1]?.playerName).toBe('Julius')
+    expect(ranked[1]?.rank).toBe(2)
+  })
+
+  it('records, ranks, filters, and deduplicates scores in SQLite', () => {
+    cleanupTestScores()
+
+    const first = recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+      civilization: 'roman',
+      mode: 'campaign',
+      mapName: 'Roman I: Shore of Hope',
+      outcome: 'won',
+      score: 5400,
+      settlers: 74,
+      buildings: 16,
+      territory: 510,
+      goldBars: 4,
+      durationSeconds: 612,
+      checksum: 'abcdef0123456789',
+    })
+    expect(first.duplicate).toBe(false)
+    expect(first.entry.civilization).toBe('roman')
+    expect(first.entry.score).toBe(5400)
+
+    const dup = recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+      civilization: 'roman',
+      mode: 'campaign',
+      mapName: 'Roman I: Shore of Hope',
+      outcome: 'won',
+      score: 5400,
+      settlers: 74,
+      buildings: 16,
+      territory: 510,
+      goldBars: 4,
+      durationSeconds: 612,
+      checksum: 'abcdef0123456789',
+    })
+    expect(dup.duplicate).toBe(true)
+    expect(dup.entry.id).toBe(first.entry.id)
+
+    const higher = recordHighscore({ id: TEST_USER_B, name: 'Penthesilea' }, {
+      civilization: 'amazon',
+      mode: 'skirmish',
+      mapName: 'Highlands',
+      outcome: 'won',
+      score: 8120,
+      settlers: 110,
+      buildings: 24,
+      territory: 880,
+      goldBars: 12,
+      durationSeconds: 495,
+      checksum: '9988776655443322',
+    })
+    expect(higher.duplicate).toBe(false)
+    expect(higher.rank).toBe(1)
+
+    const amazonOnly = listHighscores({ civilization: 'amazon', limit: 10 })
+    expect(amazonOnly.entries.some(e => e.playerName === 'Penthesilea' && e.score === 8120)).toBe(true)
+    expect(amazonOnly.entries.every(e => e.civilization === 'amazon')).toBe(true)
+
+    const personalA = listHighscores({ userId: TEST_USER_A })
+    expect(personalA.personal.some(e => e.id === first.entry.id)).toBe(true)
+
+    expect(() => recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+      civilization: 'martian',
+      mode: 'skirmish',
+      mapName: 'Bad Civ',
+      score: 1000,
+    })).toThrow()
+
+    expect(() => recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+      civilization: 'roman',
+      mode: 'skirmish',
+      mapName: 'Zero Score',
+      score: 0,
+    })).toThrow()
+  })
+})

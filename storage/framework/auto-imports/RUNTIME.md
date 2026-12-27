@@ -121,17 +121,17 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `Courier`, `CourierPing`, `Customer`, `DashboardPreference`, `DashboardSetupToken`, `DeliveryRoute`, `DeliveryStop` |
 | `auto-imports/models.ts` + ORM proxies | `Deployment`, `DigitalDelivery`, `Discount`, `EmailIdempotency`, `EmailList`, `EmailListSubscriber` |
 | `auto-imports/models.ts` + ORM proxies | `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob`, `FeedbackToken`, `Form`, `FormField` |
-| `auto-imports/models.ts` + ORM proxies | `FormSubmission`, `GdprRequest`, `GiftCard`, `Job`, `Label`, `LicenseActivation`, `LicenseKey`, `LicenseSeat` |
-| `auto-imports/models.ts` + ORM proxies | `Log`, `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken`, `MailPreference`, `Manufacturer`, `Menu`, `MenuItem` |
-| `auto-imports/models.ts` + ORM proxies | `Notification`, `NotificationDelivery`, `Order`, `OrderIdempotency`, `OrderItem`, `OutboundWebhookDelivery` |
-| `auto-imports/models.ts` + ORM proxies | `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment`, `PaymentMethod`, `PaymentProduct` |
-| `auto-imports/models.ts` + ORM proxies | `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `Pledge`, `Post`, `PostPurchaseOffer` |
-| `auto-imports/models.ts` + ORM proxies | `PostPurchaseOfferResponse`, `PrintDevice`, `Product`, `ProductUnit`, `ProductVariant`, `QuarantinedFile` |
-| `auto-imports/models.ts` + ORM proxies | `QueryLog`, `QueueWorker`, `Receipt`, `Redirect`, `Referral`, `ReferralCode`, `Release`, `Review`, `SenderDomain` |
-| `auto-imports/models.ts` + ORM proxies | `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost` |
-| `auto-imports/models.ts` + ORM proxies | `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team` |
-| `auto-imports/models.ts` + ORM proxies | `TeamInvitation`, `TeamMember`, `Transaction`, `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant` |
-| `auto-imports/models.ts` + ORM proxies | `Websocket` |
+| `auto-imports/models.ts` + ORM proxies | `FormSubmission`, `GdprRequest`, `GiftCard`, `Highscore`, `Job`, `Label`, `LicenseActivation`, `LicenseKey` |
+| `auto-imports/models.ts` + ORM proxies | `LicenseSeat`, `Log`, `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken`, `MailPreference`, `Manufacturer`, `Menu` |
+| `auto-imports/models.ts` + ORM proxies | `MenuItem`, `Notification`, `NotificationDelivery`, `Order`, `OrderIdempotency`, `OrderItem` |
+| `auto-imports/models.ts` + ORM proxies | `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment`, `PaymentMethod` |
+| `auto-imports/models.ts` + ORM proxies | `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `Pledge`, `Post` |
+| `auto-imports/models.ts` + ORM proxies | `PostPurchaseOffer`, `PostPurchaseOfferResponse`, `PrintDevice`, `Product`, `ProductUnit`, `ProductVariant` |
+| `auto-imports/models.ts` + ORM proxies | `QuarantinedFile`, `QueryLog`, `QueueWorker`, `Receipt`, `Redirect`, `Referral`, `ReferralCode`, `Release` |
+| `auto-imports/models.ts` + ORM proxies | `Review`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain`, `SmsOptOut` |
+| `auto-imports/models.ts` + ORM proxies | `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription` |
+| `auto-imports/models.ts` + ORM proxies | `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction`, `UsageEvent`, `User`, `WaitlistProduct` |
+| `auto-imports/models.ts` + ORM proxies | `WaitlistRestaurant`, `Websocket` |
 | `auto-imports/jobs.ts` | `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire` |
 | `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob` |
 | `auto-imports/jobs.ts` | `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob` |

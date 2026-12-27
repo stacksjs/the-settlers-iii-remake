@@ -1,0 +1,23 @@
+import { Action } from '@stacksjs/actions'
+import { answer } from '../../Multiplayer/Http'
+import { listHighscores } from '../../Highscores/Store'
+
+export default new Action({
+  name: 'List Highscores',
+  description: 'Fetch the ranked Hall of Fame leaderboard with optional mode and civilization filters',
+  method: 'GET',
+  async handle(request) {
+    return answer(async () => {
+      const user = await request.user().catch(() => null)
+      const mode = request.get('mode')
+      const civilization = request.get('civilization')
+      const limit = Number(request.get('limit') ?? 50)
+      return listHighscores({
+        mode: typeof mode === 'string' ? mode : undefined,
+        civilization: typeof civilization === 'string' ? civilization : undefined,
+        limit: Number.isFinite(limit) ? limit : 50,
+        userId: user ? Number(user.id) : null,
+      })
+    })
+  },
+})

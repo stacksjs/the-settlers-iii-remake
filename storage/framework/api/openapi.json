@@ -130,6 +130,9 @@
       "name": "Hello"
     },
     {
+      "name": "Highscores"
+    },
+    {
       "name": "Labels"
     },
     {
@@ -23600,7 +23603,8 @@
                               "subscribed",
                               "unsubscribed",
                               "pending",
-                              "bounced"
+                              "bounced",
+                              "complained"
                             ]
                           },
                           "source": {
@@ -23739,7 +23743,8 @@
                             "subscribed",
                             "unsubscribed",
                             "pending",
-                            "bounced"
+                            "bounced",
+                            "complained"
                           ]
                         },
                         "source": {
@@ -27739,6 +27744,62 @@
         },
         "tags": [
           "Hello"
+        ],
+        "security": []
+      }
+    },
+    "/api/highscores": {
+      "get": {
+        "summary": "/api/highscores",
+        "operationId": "get__api_highscores",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Highscores"
+        ],
+        "security": []
+      },
+      "post": {
+        "summary": "/api/highscores",
+        "operationId": "post__api_highscores",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Highscores"
         ],
         "security": []
       }
@@ -33335,10 +33396,287 @@
         ]
       }
     },
+    "/api/multiplayer/rooms/restore": {
+      "post": {
+        "summary": "/api/multiplayer/rooms/restore",
+        "operationId": "post__api_multiplayer_rooms_restore",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/multiplayer/rooms/{code}": {
       "get": {
         "summary": "/api/multiplayer/rooms/{code}",
         "operationId": "get__api_multiplayer_rooms__code_",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/bots": {
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/bots",
+        "operationId": "post__api_multiplayer_rooms__code__bots",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/bots/remove": {
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/bots/remove",
+        "operationId": "post__api_multiplayer_rooms__code__bots_remove",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/chat": {
+      "get": {
+        "summary": "/api/multiplayer/rooms/{code}/chat",
+        "operationId": "get__api_multiplayer_rooms__code__chat",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/chat",
+        "operationId": "post__api_multiplayer_rooms__code__chat",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/disconnect": {
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/disconnect",
+        "operationId": "post__api_multiplayer_rooms__code__disconnect",
         "parameters": [
           {
             "name": "code",
@@ -33527,6 +33865,150 @@
         ]
       }
     },
+    "/api/multiplayer/rooms/{code}/reconnect": {
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/reconnect",
+        "operationId": "post__api_multiplayer_rooms__code__reconnect",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/save": {
+      "get": {
+        "summary": "/api/multiplayer/rooms/{code}/save",
+        "operationId": "get__api_multiplayer_rooms__code__save",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/seat": {
+      "post": {
+        "summary": "/api/multiplayer/rooms/{code}/seat",
+        "operationId": "post__api_multiplayer_rooms__code__seat",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
     "/api/multiplayer/rooms/{code}/snapshot": {
       "get": {
         "summary": "/api/multiplayer/rooms/{code}/snapshot",
@@ -33630,6 +34112,110 @@
         "parameters": [
           {
             "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/view": {
+      "get": {
+        "summary": "/api/multiplayer/rooms/{code}/view",
+        "operationId": "get__api_multiplayer_rooms__code__view",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthenticated: the request carried no valid credentials."
+          },
+          "422": {
+            "description": "Validation failed"
+          },
+          "500": {
+            "description": "Server error"
+          }
+        },
+        "tags": [
+          "Multiplayer"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "cookieAuth": []
+          }
+        ]
+      }
+    },
+    "/api/multiplayer/rooms/{code}/watch/{player}": {
+      "get": {
+        "summary": "/api/multiplayer/rooms/{code}/watch/{player}",
+        "operationId": "get__api_multiplayer_rooms__code__watch__player_",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "player",
             "in": "path",
             "required": true,
             "schema": {
@@ -54717,7 +55303,8 @@
                               "subscribed",
                               "unsubscribed",
                               "pending",
-                              "bounced"
+                              "bounced",
+                              "complained"
                             ]
                           },
                           "source": {
@@ -54837,7 +55424,8 @@
                             "subscribed",
                             "unsubscribed",
                             "pending",
-                            "bounced"
+                            "bounced",
+                            "complained"
                           ]
                         },
                         "source": {
@@ -55004,7 +55592,8 @@
                             "subscribed",
                             "unsubscribed",
                             "pending",
-                            "bounced"
+                            "bounced",
+                            "complained"
                           ]
                         },
                         "source": {
@@ -55130,7 +55719,8 @@
                             "subscribed",
                             "unsubscribed",
                             "pending",
-                            "bounced"
+                            "bounced",
+                            "complained"
                           ]
                         },
                         "source": {
@@ -55256,7 +55846,8 @@
                             "subscribed",
                             "unsubscribed",
                             "pending",
-                            "bounced"
+                            "bounced",
+                            "complained"
                           ]
                         },
                         "source": {
@@ -55382,7 +55973,8 @@
                             "subscribed",
                             "unsubscribed",
                             "pending",
-                            "bounced"
+                            "bounced",
+                            "complained"
                           ]
                         },
                         "source": {
@@ -64319,7 +64911,8 @@
               "subscribed",
               "unsubscribed",
               "pending",
-              "bounced"
+              "bounced",
+              "complained"
             ]
           },
           "source": {
@@ -67398,7 +67991,8 @@
               "subscribed",
               "unsubscribed",
               "pending",
-              "bounced"
+              "bounced",
+              "complained"
             ]
           },
           "source": {

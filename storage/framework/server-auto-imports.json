@@ -68,6 +68,7 @@
     "GenerateStoragePreviewJob": true,
     "GiftCard": true,
     "Health": true,
+    "Highscore": true,
     "Http": true,
     "HttpError": true,
     "I18n": true,

@@ -92,6 +92,7 @@ declare global {
   const now: typeof import('@stacksjs/datetime')['now']
   const CarbonPeriod: typeof import('@stacksjs/datetime')['CarbonPeriod']
   const CarbonInterval: typeof import('@stacksjs/datetime')['CarbonInterval']
+  const Highscore: typeof import('../../../app/Models/Highscore')['default']
   const Activity: typeof import('@stacksjs/defaults/app/Models/Activity.ts')['default']
   const AnalyticsEvent: typeof import('@stacksjs/defaults/app/Models/AnalyticsEvent.ts')['default']
   const ApiKey: typeof import('@stacksjs/defaults/app/Models/ApiKey.ts')['default']

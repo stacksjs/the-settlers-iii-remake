@@ -192,7 +192,7 @@ export interface components {
     "Discount": { "id": number; "uuid": string; "title": string; "code"?: string; "type": "percentage" | "fixed_amount" | "buy_x_get_y" | "volume" | "free_shipping"; "value"?: number; "scope"?: "product" | "order"; "per_item"?: boolean; "target"?: string; "buy_quantity"?: number; "buy_target"?: string; "get_quantity"?: number; "get_target"?: string; "get_percent"?: number; "max_applications"?: number; "tiers"?: string; "max_shipping"?: number; "minimum_subtotal"?: number; "minimum_quantity"?: number; "max_amount"?: number; "combines_with_product"?: boolean; "combines_with_order"?: boolean; "combines_with_shipping"?: boolean; "usage_limit"?: number; "usage_count"?: number; "is_active"?: boolean; "starts_at"?: string; "ends_at"?: string; "created_at"?: string; "updated_at"?: string }
     "EmailIdempotency": { "id": number; "message_id"?: string; "provider"?: string; "success": boolean; "created_at"?: string; "updated_at"?: string }
     "EmailList": { "id": number; "uuid": string; "name": string; "slug"?: string; "description"?: string; "subscriber_count"?: number; "active_count"?: number; "unsubscribed_count"?: number; "bounced_count"?: number; "status": "active" | "inactive" | "archived"; "is_public"?: boolean; "double_opt_in"?: boolean; "created_at"?: string; "updated_at"?: string }
-    "EmailListSubscriber": { "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string }
+    "EmailListSubscriber": { "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string }
     "EmailSuppression": { "id": number; "email": string; "type": "bounce" | "complaint" | "unsubscribe" | "manual"; "reason"?: string; "created_at"?: string; "updated_at"?: string }
     "EmailWebhookEvent": { "id": number; "provider": "mailgun" | "postmark" | "ses" | "sendgrid"; "processed_at": string; "created_at"?: string; "updated_at"?: string }
     "Form": { "id": number; "uuid": string; "name": string; "handle": string; "status"?: "draft" | "active" | "closed"; "settings"?: string; "site_id"?: number; "created_at"?: string; "updated_at"?: string }
@@ -232,7 +232,7 @@ export interface components {
     "Site": { "id": number; "uuid": string; "name": string; "subdomain": string; "status": "active" | "suspended" | "archived"; "settings"?: string; "timezone"?: string; "team_id"?: number; "created_at"?: string; "updated_at"?: string }
     "SiteDomain": { "id": number; "domain": string; "is_primary"?: boolean; "verified_at"?: string; "ssl_status"?: "pending" | "issued" | "failed"; "site_id"?: number; "created_at"?: string; "updated_at"?: string }
     "SocialPost": { "id": number; "uuid": string; "content": string; "platform": "twitter" | "facebook" | "instagram" | "linkedin" | "tiktok" | "youtube"; "status": "draft" | "scheduled" | "published" | "failed"; "scheduled_at"?: string; "published_at"?: string; "likes"?: number; "shares"?: number; "comments"?: number; "reach"?: number; "image_url"?: string; "external_id"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }
-    "Subscriber": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }
+    "Subscriber": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }
     "SubscriberEmail": { "id": number; "uuid": string; "email": string; "source"?: string; "subscriber_id"?: number; "created_at"?: string; "updated_at"?: string }
     "Tag": { "id": number; "uuid": string; "name": string; "slug": string; "description"?: string; "color"?: string; "created_at"?: string; "updated_at"?: string }
     "TaxRate": { "id": number; "uuid": string; "name"?: string; "rate"?: number; "type"?: string; "country"?: string; "region"?: "North America" | "South America" | "Europe" | "Asia" | "Africa" | "Oceania" | "Antarctica"; "status"?: "active" | "inactive"; "is_default"?: boolean; "code"?: string; "exemptible"?: boolean; "created_at"?: string; "updated_at"?: string }
@@ -278,7 +278,7 @@ export interface components {
     "Discount": { "id": number; "uuid": string; "title": string; "code"?: string; "type": "percentage" | "fixed_amount" | "buy_x_get_y" | "volume" | "free_shipping"; "value"?: number; "scope"?: "product" | "order"; "per_item"?: boolean; "target"?: string; "buy_quantity"?: number; "buy_target"?: string; "get_quantity"?: number; "get_target"?: string; "get_percent"?: number; "max_applications"?: number; "tiers"?: string; "max_shipping"?: number; "minimum_subtotal"?: number; "minimum_quantity"?: number; "max_amount"?: number; "combines_with_product"?: boolean; "combines_with_order"?: boolean; "combines_with_shipping"?: boolean; "usage_limit"?: number; "usage_count"?: number; "is_active"?: boolean; "starts_at"?: string; "ends_at"?: string; "created_at"?: string; "updated_at"?: string }
     "EmailIdempotency": { "id": number; "message_id"?: string; "provider"?: string; "success": boolean; "created_at"?: string; "updated_at"?: string }
     "EmailList": { "id": number; "uuid": string; "name": string; "slug"?: string; "description"?: string; "subscriber_count"?: number; "active_count"?: number; "unsubscribed_count"?: number; "bounced_count"?: number; "status": "active" | "inactive" | "archived"; "is_public"?: boolean; "double_opt_in"?: boolean; "created_at"?: string; "updated_at"?: string }
-    "EmailListSubscriber": { "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string }
+    "EmailListSubscriber": { "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string }
     "EmailSuppression": { "id": number; "email": string; "type": "bounce" | "complaint" | "unsubscribe" | "manual"; "reason"?: string; "created_at"?: string; "updated_at"?: string }
     "EmailWebhookEvent": { "id": number; "provider": "mailgun" | "postmark" | "ses" | "sendgrid"; "processed_at": string; "created_at"?: string; "updated_at"?: string }
     "Form": { "id": number; "uuid": string; "name": string; "handle": string; "status"?: "draft" | "active" | "closed"; "settings"?: string; "site_id"?: number; "created_at"?: string; "updated_at"?: string }
@@ -318,7 +318,7 @@ export interface components {
     "Site": { "id": number; "uuid": string; "name": string; "subdomain": string; "status": "active" | "suspended" | "archived"; "settings"?: string; "timezone"?: string; "team_id"?: number; "created_at"?: string; "updated_at"?: string }
     "SiteDomain": { "id": number; "domain": string; "is_primary"?: boolean; "verified_at"?: string; "ssl_status"?: "pending" | "issued" | "failed"; "site_id"?: number; "created_at"?: string; "updated_at"?: string }
     "SocialPost": { "id": number; "uuid": string; "content": string; "platform": "twitter" | "facebook" | "instagram" | "linkedin" | "tiktok" | "youtube"; "status": "draft" | "scheduled" | "published" | "failed"; "scheduled_at"?: string; "published_at"?: string; "likes"?: number; "shares"?: number; "comments"?: number; "reach"?: number; "image_url"?: string; "external_id"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }
-    "Subscriber": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }
+    "Subscriber": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }
     "SubscriberEmail": { "id": number; "uuid": string; "email": string; "source"?: string; "subscriber_id"?: number; "created_at"?: string; "updated_at"?: string }
     "Tag": { "id": number; "uuid": string; "name": string; "slug": string; "description"?: string; "color"?: string; "created_at"?: string; "updated_at"?: string }
     "TaxRate": { "id": number; "uuid": string; "name"?: string; "rate"?: number; "type"?: string; "country"?: string; "region"?: "North America" | "South America" | "Europe" | "Asia" | "Africa" | "Oceania" | "Antarctica"; "status"?: "active" | "inactive"; "is_default"?: boolean; "code"?: string; "exemptible"?: boolean; "created_at"?: string; "updated_at"?: string }
@@ -1502,14 +1502,14 @@ export function createClient(config: ClientConfig) {
   /**
    * GET /api/email-list-subscribers
    */
-  getEmailListSubscribers(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string }> }>> {
+  getEmailListSubscribers(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string }> }>> {
     return request(config, "GET", "/api/email-list-subscribers", {}, [], null, "application/json", [], options)
   },
 
   /**
    * GET /api/email-list-subscribers/{id}
    */
-  getEmailListSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string } }>> {
+  getEmailListSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email_list_id": number; "subscriber_id": number; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "subscribed_at"?: string; "unsubscribed_at"?: string; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "GET", "/api/email-list-subscribers/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 
@@ -1763,6 +1763,20 @@ export function createClient(config: ClientConfig) {
    */
   getHello(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/hello", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/highscores
+   */
+  getHighscores(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/highscores", {}, [], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/highscores
+   */
+  postHighscores(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/highscores", {}, [], null, "application/json", [], options)
   },
 
   /**
@@ -2060,10 +2074,52 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/multiplayer/rooms/restore
+   */
+  postMultiplayerRoomsRestore(options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/restore", {}, [], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/multiplayer/rooms/{code}
    */
   getMultiplayerRoomsCode(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/multiplayer/rooms/{code}", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/multiplayer/rooms/{code}/bots
+   */
+  postMultiplayerRoomsCodeBots(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/bots", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/multiplayer/rooms/{code}/bots/remove
+   */
+  postMultiplayerRoomsCodeBotsRemove(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/bots/remove", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/multiplayer/rooms/{code}/chat
+   */
+  getMultiplayerRoomsCodeChat(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/multiplayer/rooms/{code}/chat", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/multiplayer/rooms/{code}/chat
+   */
+  postMultiplayerRoomsCodeChat(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/chat", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/multiplayer/rooms/{code}/disconnect
+   */
+  postMultiplayerRoomsCodeDisconnect(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/disconnect", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
@@ -2088,6 +2144,27 @@ export function createClient(config: ClientConfig) {
   },
 
   /**
+   * POST /api/multiplayer/rooms/{code}/reconnect
+   */
+  postMultiplayerRoomsCodeReconnect(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/reconnect", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/multiplayer/rooms/{code}/save
+   */
+  getMultiplayerRoomsCodeSave(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/multiplayer/rooms/{code}/save", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * POST /api/multiplayer/rooms/{code}/seat
+   */
+  postMultiplayerRoomsCodeSeat(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "POST", "/api/multiplayer/rooms/{code}/seat", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
    * GET /api/multiplayer/rooms/{code}/snapshot
    */
   getMultiplayerRoomsCodeSnapshot(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
@@ -2106,6 +2183,20 @@ export function createClient(config: ClientConfig) {
    */
   getMultiplayerRoomsCodeStream(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
     return request(config, "GET", "/api/multiplayer/rooms/{code}/stream", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/multiplayer/rooms/{code}/view
+   */
+  getMultiplayerRoomsCodeView(input: { "code": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/multiplayer/rooms/{code}/view", input ?? {}, [{"name":"code","in":"path","required":true}], null, "application/json", [], options)
+  },
+
+  /**
+   * GET /api/multiplayer/rooms/{code}/watch/{player}
+   */
+  getMultiplayerRoomsCodeWatchPlayer(input: { "code": string; "player": string }, options?: RequestOptions): Promise<ApiResult<Record<string, unknown>>> {
+    return request(config, "GET", "/api/multiplayer/rooms/{code}/watch/{player}", input ?? {}, [{"name":"code","in":"path","required":true},{"name":"player","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
@@ -3294,14 +3385,14 @@ export function createClient(config: ClientConfig) {
   /**
    * GET /api/subscribers
    */
-  getSubscribers(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }> }>> {
+  getSubscribers(options?: RequestOptions): Promise<ApiResult<{ "data": Array<{ "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string }> }>> {
     return request(config, "GET", "/api/subscribers", {}, [], null, "application/json", [], options)
   },
 
   /**
    * POST /api/subscribers
    */
-  postSubscribers(options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
+  postSubscribers(options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "POST", "/api/subscribers", {}, [], null, "application/json", [], options)
   },
 
@@ -3315,28 +3406,28 @@ export function createClient(config: ClientConfig) {
   /**
    * GET /api/subscribers/{id}
    */
-  getSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
+  getSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "GET", "/api/subscribers/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
    * PUT /api/subscribers/{id}
    */
-  putSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
+  putSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "PUT", "/api/subscribers/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
    * DELETE /api/subscribers/{id}
    */
-  deleteSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
+  deleteSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "DELETE", "/api/subscribers/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 
   /**
    * PATCH /api/subscribers/{id}
    */
-  patchSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
+  patchSubscribersId(input: { "id": string }, options?: RequestOptions): Promise<ApiResult<{ "data": { "id": number; "uuid": string; "email": string; "status": "subscribed" | "unsubscribed" | "pending" | "bounced" | "complained"; "source"?: string; "unsubscribed_at"?: string; "user_id"?: number; "created_at"?: string; "updated_at"?: string } }>> {
     return request(config, "PATCH", "/api/subscribers/{id}", input ?? {}, [{"name":"id","in":"path","required":true}], null, "application/json", [], options)
   },
 

@@ -1,0 +1,202 @@
+import { db } from '@stacksjs/database'
+import type { Race } from '../../resources/game/engine/faction-names'
+import type { HighscoreBoardResponse, HighscoreRecord, ScoreMode } from '../../resources/game/highscore'
+import { RoomError } from '../Multiplayer/Room'
+
+const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
+const VALID_MODES = new Set<ScoreMode>(['campaign', 'skirmish', 'multiplayer', 'original', 'sandbox'])
+const VALID_OUTCOMES = new Set<'won' | 'milestone'>(['won', 'milestone'])
+
+let schemaReady = false
+
+function ensureHighscoreTable(): void {
+  if (schemaReady) return
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "highscores" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "user_id" INTEGER NOT NULL,
+      "player_name" TEXT NOT NULL,
+      "civilization" TEXT NOT NULL,
+      "mode" TEXT NOT NULL,
+      "map_name" TEXT NOT NULL,
+      "outcome" TEXT NOT NULL DEFAULT 'won',
+      "score" INTEGER NOT NULL,
+      "settlers" INTEGER NOT NULL DEFAULT 0,
+      "buildings" INTEGER NOT NULL DEFAULT 0,
+      "territory" INTEGER NOT NULL DEFAULT 0,
+      "gold_bars" INTEGER NOT NULL DEFAULT 0,
+      "duration_seconds" INTEGER NOT NULL DEFAULT 0,
+      "checksum" TEXT NOT NULL DEFAULT '',
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_mode_score" ON "highscores" ("mode", "score" DESC)').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_civ_score" ON "highscores" ("civilization", "score" DESC)').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_user_checksum" ON "highscores" ("user_id", "checksum", "mode")').execute()
+  schemaReady = true
+}
+
+interface RawRow {
+  id: number
+  user_id: number
+  player_name: string
+  civilization: string
+  mode: string
+  map_name: string
+  outcome: string
+  score: number
+  settlers: number
+  buildings: number
+  territory: number
+  gold_bars: number
+  duration_seconds: number
+  checksum: string
+  created_at: string
+}
+
+function toRecord(row: RawRow, rank: number): HighscoreRecord {
+  return {
+    id: Number(row.id),
+    rank,
+    playerName: String(row.player_name || 'Commander'),
+    civilization: (VALID_RACES.has(row.civilization as Race) ? row.civilization : 'roman') as Race,
+    mode: (VALID_MODES.has(row.mode as ScoreMode) ? row.mode : 'skirmish') as ScoreMode,
+    mapName: String(row.map_name || 'Generated landscape'),
+    outcome: row.outcome === 'milestone' ? 'milestone' : 'won',
+    score: Number(row.score) || 0,
+    settlers: Number(row.settlers) || 0,
+    buildings: Number(row.buildings) || 0,
+    territory: Number(row.territory) || 0,
+    goldBars: Number(row.gold_bars) || 0,
+    durationSeconds: Number(row.duration_seconds) || 0,
+    createdAt: String(row.created_at || ''),
+  }
+}
+
+function clampInt(value: unknown, min: number, max: number, label: string): number {
+  const n = typeof value === 'number' ? value : Number(value)
+  if (!Number.isFinite(n)) throw new RoomError(`Invalid ${label}.`, 422)
+  const rounded = Math.round(n)
+  if (rounded < min || rounded > max) throw new RoomError(`${label} is out of range.`, 422)
+  return rounded
+}
+
+export function resetHighscoreSchemaCache(): void {
+  schemaReady = false
+}
+
+export function listHighscores(options: { mode?: string, civilization?: string, limit?: number, userId?: number | null } = {}): HighscoreBoardResponse {
+  ensureHighscoreTable()
+  const limit = Math.max(1, Math.min(100, Math.round(Number(options.limit) || 50)))
+  const mode = options.mode && VALID_MODES.has(options.mode as ScoreMode) ? (options.mode as ScoreMode) : null
+  const civ = options.civilization && VALID_RACES.has(options.civilization as Race) ? (options.civilization as Race) : null
+
+  const clauses: string[] = []
+  const params: unknown[] = []
+  if (mode) { clauses.push('"mode" = ?'); params.push(mode) }
+  if (civ) { clauses.push('"civilization" = ?'); params.push(civ) }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''
+
+  const rows = db.unsafe(
+    `SELECT * FROM "highscores" ${where} ORDER BY "score" DESC, "duration_seconds" ASC, "id" ASC LIMIT ?`,
+    [...params, limit],
+  ).execute() as unknown as RawRow[]
+
+  const totals = db.unsafe(
+    'SELECT COUNT(*) as total, COALESCE(MAX("score"), 0) as top_score FROM "highscores"',
+  ).execute() as unknown as { total: number, top_score: number }[]
+
+  const civRows = db.unsafe(
+    'SELECT "civilization", COUNT(*) as cnt FROM "highscores" GROUP BY "civilization"',
+  ).execute() as unknown as { civilization: string, cnt: number }[]
+
+  const byCivilization: Record<Race, number> = { roman: 0, egyptian: 0, asian: 0, amazon: 0 }
+  for (const row of civRows) {
+    if (VALID_RACES.has(row.civilization as Race)) byCivilization[row.civilization as Race] = Number(row.cnt) || 0
+  }
+
+  let personal: HighscoreRecord[] = []
+  if (options.userId && Number.isInteger(options.userId)) {
+    const mine = db.unsafe(
+      'SELECT * FROM "highscores" WHERE "user_id" = ? ORDER BY "score" DESC, "duration_seconds" ASC LIMIT 10',
+      [options.userId],
+    ).execute() as unknown as RawRow[]
+    personal = mine.map((row, idx) => toRecord(row, idx + 1))
+  }
+
+  return {
+    entries: rows.map((row, idx) => toRecord(row, idx + 1)),
+    summary: {
+      totalEntries: Number(totals[0]?.total ?? 0),
+      topScore: Number(totals[0]?.top_score ?? 0),
+      byCivilization,
+    },
+    personal,
+  }
+}
+
+export function recordHighscore(
+  player: { id: number, name: string },
+  fields: Record<string, unknown>,
+): { entry: HighscoreRecord, rank: number, duplicate: boolean } {
+  ensureHighscoreTable()
+  const civilization = String(fields.civilization ?? '').trim().toLowerCase() as Race
+  if (!VALID_RACES.has(civilization)) throw new RoomError('Choose a valid civilization.', 422)
+
+  const mode = String(fields.mode ?? '').trim().toLowerCase() as ScoreMode
+  if (!VALID_MODES.has(mode)) throw new RoomError('Choose a valid game mode.', 422)
+
+  const outcome = String(fields.outcome ?? 'won').trim().toLowerCase() as 'won' | 'milestone'
+  if (!VALID_OUTCOMES.has(outcome)) throw new RoomError('Invalid match outcome.', 422)
+
+  const mapName = String(fields.mapName ?? '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 120)
+  if (!mapName) throw new RoomError('Provide a map or mission name.', 422)
+
+  const score = clampInt(fields.score, 1, 999_999, 'score')
+  const settlers = clampInt(fields.settlers ?? 0, 0, 50_000, 'settlers')
+  const buildings = clampInt(fields.buildings ?? 0, 0, 5_000, 'buildings')
+  const territory = clampInt(fields.territory ?? 0, 0, 1_048_576, 'territory')
+  const goldBars = clampInt(fields.goldBars ?? 0, 0, 50_000, 'gold bars')
+  const durationSeconds = clampInt(fields.durationSeconds ?? 0, 0, 864_000, 'duration')
+  const checksum = String(fields.checksum ?? '').trim().replace(/[^a-f0-9]/gi, '').slice(0, 64)
+  const playerName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Commander'
+
+  if (checksum) {
+    const existing = db.unsafe(
+      'SELECT * FROM "highscores" WHERE "user_id" = ? AND "checksum" = ? AND "mode" = ? LIMIT 1',
+      [player.id, checksum, mode],
+    ).execute() as unknown as RawRow[]
+    if (existing[0]) {
+      const rankRow = db.unsafe(
+        'SELECT COUNT(*) as above FROM "highscores" WHERE "score" > ? OR ("score" = ? AND "duration_seconds" < ?)',
+        [existing[0].score, existing[0].score, existing[0].duration_seconds],
+      ).execute() as unknown as { above: number }[]
+      const rank = Number(rankRow[0]?.above ?? 0) + 1
+      return { entry: toRecord(existing[0], rank), rank, duplicate: true }
+    }
+  }
+
+  const now = new Date().toISOString()
+  db.unsafe(
+    `INSERT INTO "highscores" ("user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [player.id, playerName, civilization, mode, mapName, outcome, score, settlers, buildings, territory, goldBars, durationSeconds, checksum, now, now],
+  ).execute()
+
+  const inserted = db.unsafe(
+    'SELECT * FROM "highscores" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1',
+    [player.id],
+  ).execute() as unknown as RawRow[]
+
+  const row = inserted[0]
+  if (!row) throw new Error('Could not save highscore.')
+
+  const rankRow = db.unsafe(
+    'SELECT COUNT(*) as above FROM "highscores" WHERE "score" > ? OR ("score" = ? AND "duration_seconds" < ?)',
+    [row.score, row.score, row.duration_seconds],
+  ).execute() as unknown as { above: number }[]
+  const rank = Number(rankRow[0]?.above ?? 0) + 1
+
+  return { entry: toRecord(row, rank), rank, duplicate: false }
+}

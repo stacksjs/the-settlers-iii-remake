@@ -21,6 +21,10 @@ import { response, route } from '@stacksjs/router'
 // Your custom routes go here. This one answers `GET /api/hello`:
 route.get('/hello', () => response.text('hello world'))
 
+// Hall of Fame / Highscores: public leaderboard read, authenticated score submission.
+route.get('/highscores', 'Actions/Highscores/ListHighscoresAction')
+route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction')
+
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
 // view auto-resolves through stx-serve, so no route registration is
