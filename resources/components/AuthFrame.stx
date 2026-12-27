@@ -1,7 +1,7 @@
 <div class="mx-auto pb-16 pt-10 px-4 sm:pt-14 max-w-md auth-frame">
   <div class="mb-4 text-center">
     <div class="inline-flex items-center justify-center mb-3 p-[2px] rounded-2xl s3-auth-bezel">
-      <img src="/images/logo-heads.webp" alt="The Settlers III triad emblem" width="68" height="68" class="block object-cover h-16 w-16 rounded-[14px]">
+      <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="68" height="68" class="block object-cover h-16 w-16 rounded-[14px]">
     </div>
     <p class="m-0 font-bold font-serif text-lg text-red-950 tracking-tight dark:text-amber-100">The Settlers <span class="text-amber-700 dark:text-amber-400">III</span></p>
     <p class="m-0 mt-1 font-bold text-[10px] text-amber-900/80 tracking-[0.2em] uppercase dark:text-amber-300/75">Remake &amp; Fan Project</p>

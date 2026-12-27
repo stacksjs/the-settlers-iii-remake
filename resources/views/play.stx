@@ -1535,7 +1535,7 @@ const FACTION_PORTRAITS: Record<string, string> = {
   amazon: '/images/factions/amazons.webp',
 }
 function factionPortrait(civ?: string): string {
-  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-heads.webp'
+  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-helm.webp'
 }
 onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.cancel(); cancelMap(); game?.dispose() })
 </script>
@@ -1767,7 +1767,7 @@ onDestroy(() => { pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.can
             <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
             <div class="setup-quick-grid">
               <button type="button" class="primary-button setup-choice" @click="restart('generated')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>Generated landscape</span></button>
-              <button type="button" class="primary-button setup-choice" @click="restart('tutorial')"><img src="/images/logo-heads.webp" alt="" width="34" height="34" class="setup-crest"><span>Original tutorial map</span></button>
+              <button type="button" class="primary-button setup-choice" @click="restart('tutorial')"><img src="/images/logo-helm.webp" alt="" width="34" height="34" class="setup-crest"><span>Original tutorial map</span></button>
               <button type="button" class="primary-button setup-choice" @click="restart('rival')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>Computer rival</span></button>
               <button type="button" class="primary-button setup-choice" @click="restart('amazons')"><img src="/images/factions/amazons.webp" alt="" width="34" height="34" class="setup-crest"><span>Play the Amazons</span></button>
               <button type="button" class="primary-button setup-choice" @click="restart('egyptians')"><img src="/images/factions/egyptians.webp" alt="" width="34" height="34" class="setup-crest"><span>Play Egyptians</span></button>

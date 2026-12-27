@@ -14,7 +14,7 @@ const FACTION_PORTRAITS: Record<string, string> = {
   amazon: '/images/factions/amazons.webp',
 }
 function factionPortrait(civ?: string): string {
-  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-heads.webp'
+  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-helm.webp'
 }
 
 const code = String(useRoute().query.room ?? '').trim().toUpperCase()
@@ -63,7 +63,7 @@ onDestroy(() => viewer?.dispose())
   <main class="watch-shell">
     <header class="flex flex-wrap gap-3 items-center justify-between">
       <div class="flex gap-3 items-center">
-        <span class="watch-bezel"><img src="/images/logo-heads.webp" alt="" width="36" height="36" class="watch-emblem"></span>
+        <span class="watch-bezel"><img src="/images/logo-helm.webp" alt="" width="36" height="36" class="watch-emblem"></span>
         <h1 class="m-0 text-xl">Watching <span class="font-mono">{{ code }}</span></h1>
       </div>
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>

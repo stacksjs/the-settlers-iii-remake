@@ -199,7 +199,7 @@ const FACTION_PORTRAITS: Record<string, string> = {
   amazon: '/images/factions/amazons.webp',
 }
 function factionPortrait(civ?: string): string {
-  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-heads.webp'
+  return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-helm.webp'
 }
 
 onMount(() => {
@@ -224,7 +224,7 @@ onDestroy(() => editor.dispose())
       <div class="gap-3 justify-between mb-4 line">
         <div class="flex gap-3 items-center">
           <span class="block shrink-0 p-[2px] rounded-xl s3-editor-bezel">
-            <img src="/images/logo-heads.webp" alt="" width="44" height="44" class="block object-cover h-11 w-11 rounded-[10px]">
+            <img src="/images/logo-helm.webp" alt="" width="44" height="44" class="block object-cover h-11 w-11 rounded-[10px]">
           </span>
           <h1 id="editor-title" class="m-0 text-stone-950 dark:text-amber-100">Map and scenario editor</h1>
         </div>

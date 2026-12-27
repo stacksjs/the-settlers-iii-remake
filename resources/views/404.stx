@@ -12,7 +12,7 @@
     <section class="mx-auto px-4 py-20 sm:px-6 max-w-2xl text-center">
       <div class="p-8 sm:p-10 rounded-3xl s3-404-card">
         <div class="inline-flex items-center justify-center mb-5 p-[2px] rounded-2xl s3-404-bezel">
-          <img src="/images/logo-heads.webp" alt="The Settlers III triad emblem" width="76" height="76" class="block object-cover h-18 w-18 rounded-[14px]">
+          <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="76" height="76" class="block object-cover h-18 w-18 rounded-[14px]">
         </div>
         <p class="m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">404 · Uncharted Territory</p>
         <h1 class="m-0 mb-3 font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-100">Your scouts found only fog of war</h1>
