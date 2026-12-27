@@ -276,6 +276,7 @@ onDestroy(() => {
                 <span class="hidden sm:inline-flex gap-1.5 items-center px-2 py-0.5 font-sans font-semibold text-[10px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-500/40 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live Demo</span>
               </span>
               <span class="flex gap-2 items-center">
+                <a :if="demo().ready && demo().score" href="#highscores" class="hidden md:inline-flex gap-1.5 items-center px-2.5 py-0.5 tabular-nums no-underline text-amber-200 hover:text-amber-100 bg-black/40 border border-amber-500/35 rounded-md transition" title="Live deterministic settlement score"><span class="h-3.5 w-3.5 text-amber-400 i-hugeicons-crown" aria-hidden="true"></span>{{ formatPoints(demo().score?.total ?? 0) }} pts</a>
                 <span :if="demo().ready" class="hidden sm:inline-flex gap-1.5 items-center px-2.5 py-0.5 tabular-nums text-amber-100/90 bg-black/40 border border-amber-500/30 rounded-md"><span class="h-3.5 w-3.5 text-amber-400 i-hugeicons-user-multiple" aria-hidden="true"></span>{{ demo().population }} settlers</span>
                 <span class="flex gap-1.5 items-center px-2.5 py-0.5 tabular-nums text-amber-200 bg-black/45 border border-amber-500/40 rounded-md"><span class="h-3.5 w-3.5 text-amber-400 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
               </span>
