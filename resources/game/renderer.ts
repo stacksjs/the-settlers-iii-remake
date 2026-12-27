@@ -532,6 +532,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
       if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
       outlineFootprint(session, b.x, b.y, rule.footprint, selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
+      if (selected) {
+        const bp = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
+        const rx = 22 * z, ry = 11 * z
+        ctx!.save()
+        ctx!.strokeStyle = 'rgba(20, 14, 8, 0.72)'; ctx!.lineWidth = Math.max(2.5, 3.2 * z)
+        ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
+        ctx!.strokeStyle = '#fce08b'; ctx!.lineWidth = Math.max(1.2, 1.6 * z)
+        ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
+        ctx!.restore()
+      }
       if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) {
         const focus = options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea
         ring(session, focus, rule.workflow.radius)
@@ -774,7 +784,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'settler': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        if (item.entity !== undefined && marked?.has(item.entity)) { ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = Math.max(1, z); ctx!.beginPath(); ctx!.ellipse(px, py, 7 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke() }
+        if (item.entity !== undefined && marked?.has(item.entity)) {
+          ctx!.strokeStyle = 'rgba(14, 10, 6, 0.75)'; ctx!.lineWidth = Math.max(2.2, 2.6 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py, 7 * z, 3.2 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.strokeStyle = '#fce08b'; ctx!.lineWidth = Math.max(1.1, 1.3 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py, 7 * z, 3.2 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+        }
         if (item.sprite.endsWith('priest')) {
           ctx!.strokeStyle = '#f6df9688'; ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 6.5 * z, 3 * z, 0, 0, Math.PI * 2); ctx!.stroke()
@@ -830,6 +845,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'ship': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+        if (!frameReduceMotion) {
+          const phase = ((frameTime * 0.001 + (item.entity ?? 0) * 0.27) % 1 + 1) % 1
+          const wr = (11 + phase * 10) * z
+          ctx!.save()
+          ctx!.strokeStyle = `rgba(218, 240, 255, ${(0.34 * (1 - phase)).toFixed(3)})`
+          ctx!.lineWidth = Math.max(1, 1.2 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, wr, wr * 0.42, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.restore()
+        }
         const hit = frameWithSource(item.sprite, item.frame)
         if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
         else {
@@ -848,10 +872,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'donkey': {
+        const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         const f = frame(item.sprite, item.frame)
-        if (f) drawFrame(f, item.view)
+        if (f) {
+          drawFrame(f, item.view)
+          if (item.good) {
+            ctx!.fillStyle = '#fce08b'
+            ctx!.strokeStyle = '#1b120a'
+            ctx!.lineWidth = Math.max(0.8, 0.9 * z)
+            ctx!.beginPath(); ctx!.arc(px, py - 14 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill(); ctx!.stroke()
+          }
+        }
         else {
-          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
           ctx!.fillStyle = '#8b7b6b'; ctx!.fillRect(px - 5 * z, py - 8 * z, 10 * z, 6 * z)
           if (item.good) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 11 * z, 6 * z, 3 * z) }
         }
