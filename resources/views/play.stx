@@ -2356,7 +2356,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 4" @click="game?.speed(4)">4x</button>
         </div>
         <div class="guide-panel" :if="showGuide()" tabindex="0" role="region" :aria-label="label('a11y.guide')">
-          <button type="button" class="primary-button mb-2" @click="closeGuide()">{{ label('hud.back') }}</button>
+          <button type="button" class="primary-button mb-2 sticky top-0 z-10" @click="closeGuide()">{{ label('hud.back') }}</button>
           <div role="group" class="flex flex-wrap gap-2 items-center my-3 preferences" :aria-label="label('a11y.group')">
             <span class="guide-note">{{ label('a11y.language') }}</span>
             <button type="button" class="quiet-button" lang="en" title="English" :aria-pressed="locale() === 'en'" @click="game?.setAccessibility({ locale: 'en' })">EN</button>
@@ -3843,9 +3843,24 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('defend')">Defend Fort</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('fill')">Fill Forts</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('strip')">Spare Guards</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Reinforce border forts closest to enemy territory and trim safe interior forts to 1 guard" @click="game?.balanceFrontierGarrisons()">Balance Frontier</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="!!view().rallyPoint" title="Place Barracks Rally Flag (R)" @click="game?.setRallyPoint()">{{ view().rallyPoint ? 'Move Rally' : 'Rally Flag' }}</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.startPatrolTool()">Patrol{{ view().patrolCount ? ' (' + view().patrolCount + ')' : '' }}</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Tactical map pings">
+            <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'attack')">⚔ Ping Attack</button>
+            <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'defend')">🛡 Ping Defend</button>
+            <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'assist')">⚑ Ping Assist</button>
+          </div>
+          <div :if="view().allyComputers.length && !online" class="mb-2 p-2 rounded border border-emerald-500/30 bg-emerald-950/20" role="group" aria-label="AI Ally orders">
+            <small class="block mb-1 text-emerald-200 font-semibold">AI Ally · {{ view().allyComputers[0]?.name }}</small>
+            <div class="flex flex-wrap gap-1">
+              <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('attack')">⚔ Attack</button>
+              <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('defend')">🛡 Defend Me</button>
+              <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('tribute')">📦 Tribute</button>
+              <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('economy')">🏗 Economy</button>
+            </div>
           </div>
           <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span class="inline-flex items-start gap-2"><img :src="unitIconDataUrl(item.name)" alt="" width="22" height="22" class="block h-5.5 w-5.5 shrink-0 mt-0.5"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
           <div class="flex gap-2 mt-3 specialists">

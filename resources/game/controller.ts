@@ -3277,13 +3277,95 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       report(count ? `Demolished ${count} depleted mine${count === 1 ? '' : 's'} to reclaim workers and territory.` : 'Could not demolish depleted mines.')
     },
-    dropFlare(point?: Point) {
+    dropFlare(point?: Point, kind: 'assist' | 'attack' | 'defend' = 'assist') {
       if (!session || !ready) return
       const target = point ?? cursor ?? castle()
       if (!target) return
-      renderer.effect(session, target, 'flare')
+      if (kind === 'attack') {
+        renderer.ping(target, 'attack')
+        renderer.popup(session, target, '⚔ Attack Here', '#fca5a5')
+      }
+      else if (kind === 'defend') {
+        renderer.ping(target, 'alert')
+        renderer.popup(session, target, '🛡 Defend Here', '#fcd34d')
+      }
+      else {
+        renderer.effect(session, target, 'flare')
+        renderer.popup(session, target, '⚑ Assist Here', '#7dd3fc')
+      }
       if (sound) audioScheduler.playUi('flare', session.state.tick)
-      report(`Tactical map flare dropped at (${target.x}, ${target.y}).`)
+      const label = kind === 'attack' ? 'Attack' : kind === 'defend' ? 'Defend' : 'Assist'
+      report(`Tactical ${label} ping dropped at (${target.x}, ${target.y}).`)
+    },
+    commandAlly(order: 'attack' | 'defend' | 'economy' | 'tribute') {
+      if (!session || !ready || !localGame) {
+        report('AI ally commands are available in local 2v2 skirmishes.')
+        return
+      }
+      const view = session.view(me)
+      const allies = session.state.players.filter(p =>
+        p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally',
+      )
+      if (!allies.length) {
+        report('You have no allied AI commanders in this match.')
+        return
+      }
+      const ally = allies[0]!
+      if (order === 'tribute') {
+        const allyView = session.view(ally.id)
+        const candidates = ['plank', 'stone', 'bread', 'iron', 'gold', 'coal']
+        const bestGood = candidates.reduce((best, g) => ((allyView.goods[g] ?? 0) > (allyView.goods[best] ?? 0) ? g : best), 'plank')
+        const have = allyView.goods[bestGood] ?? 0
+        if (have < 4) {
+          report(`${ally.name} has too few surplus resources to send tribute yet.`)
+          return
+        }
+        const amount = Math.min(8, Math.max(4, Math.floor(have / 3)))
+        const error = localGame.sendAs(ally.id, 'send-tribute', { target: me, good: bestGood, amount })
+        if (!error) {
+          const home = castle()
+          if (home) renderer.popup(session, home, `+${amount} ${bestGood} from ${ally.name}`, '#86efac')
+          if (sound) audioScheduler.playUi('milestone', session.state.tick)
+        }
+        report(error ?? `${ally.name} dispatched ${amount} ${bestGood} to your settlement!`)
+        return
+      }
+      if (order === 'economy') {
+        const error = localGame.sendAs(ally.id, 'settings', { settings: buildDoctrineSettings('boom', session.rules) })
+        report(error ?? `${ally.name} shifted focus to rapid settlement & resource expansion.`)
+        return
+      }
+      const allySoldiers = [...session.state.settlers.values()]
+        .filter(s => s.owner === ally.id && s.soldier && !s.inside && s.aboard === undefined)
+        .map(s => s.id)
+      if (!allySoldiers.length) {
+        report(`${ally.name} has no free field soldiers to march right now.`)
+        return
+      }
+      if (order === 'defend') {
+        const home = cursor ?? castle()
+        if (!home) return
+        const error = localGame.sendAs(ally.id, 'move-soldiers', { soldiers: allySoldiers, x: home.x, y: home.y })
+        if (!error) {
+          renderer.ping(home, 'alert')
+          renderer.popup(session, home, `${ally.name} Reinforcing`, '#93c5fd')
+        }
+        report(error ?? `${ally.name} is marching ${allySoldiers.length} soldiers to defend (${home.x}, ${home.y}).`)
+        return
+      }
+      // order === 'attack'
+      const enemyForts = [...session.state.buildings.values()].filter(b =>
+        b.phase === 'active' && !!session!.context.building.get(b.type)?.military
+        && (view.diplomacy?.[diplomacyKey(me, b.owner)] ?? 'war') === 'war' && b.owner !== me,
+      )
+      const target = enemyForts[0] ? { x: enemyForts[0].x, y: enemyForts[0].y } : cursor
+      if (!target) { report('No enemy target found for your ally.'); return }
+      const error = localGame.sendAs(ally.id, 'move-soldiers', { soldiers: allySoldiers, x: target.x, y: target.y })
+      if (!error) {
+        renderer.ping(target, 'attack')
+        renderer.popup(session, target, `${ally.name} Assault!`, '#fca5a5')
+      }
+      report(error ?? `${ally.name} launched an assault with ${allySoldiers.length} soldiers toward (${target.x}, ${target.y})!`)
     },
     saveBookmark(slot: 1 | 2 | 3 | 4) {
       if (!session || !ready) return

@@ -115,6 +115,21 @@ function runLocalGame(session: Session, seats: Seat[], groups?: number[][], brie
       }
       return result?.ok ? null : result?.reason ?? 'That order was refused.'
     },
+    sendAs(player: number, type: string, fields: Record<string, unknown>): string | null {
+      const seat = seats[player - 1]
+      if (!seat || seat.policy === 'human' || seat.policy === 'observer') return 'No computer ally at that seat.'
+      const command = { ...fields, tick: session.state.tick, player, seq: seat.next++, type } as Command
+      const rejected = simulation.enqueue(command)
+      if (rejected) return rejected.reason ?? 'Ally could not execute that order.'
+      advance(1)
+      const results = session.state.results
+      let result: typeof results[number] | undefined
+      for (let i = results.length - 1; i >= 0; i--) {
+        const r = results[i]!
+        if (r.seq === command.seq && r.player === command.player) { result = r; break }
+      }
+      return result?.ok ? null : result?.reason ?? 'Ally could not execute that order.'
+    },
     // Local controllers produce commands outside the simulation. Keep the engine
     // envelope readable by replay tools. The atomic checkpoint hashes both parts.
     save: serialize,
