@@ -25,13 +25,28 @@ function interventionRulesOf(rules?: RulesProfile): Map<string, InterventionRule
   return map
 }
 
+export type SpellElement = 'solar' | 'storm' | 'harvest' | 'shield' | 'frost' | 'curse' | 'gold' | 'vision'
+
+export function spellVisualFor(idOrName: string): { element: SpellElement, icon: string } {
+  const lower = idOrName.toLowerCase()
+  if (/fog|eye|vision|reveal|scout/.test(lower)) return { element: 'vision', icon: '👁' }
+  if (/freeze|frost|ice|snow|storm|tempest/.test(lower)) return { element: 'frost', icon: '❄' }
+  if (/gold|iron|stone|metal|fish|send|convert|transmut|alchemy|gift/.test(lower)) return { element: 'gold', icon: '✦' }
+  if (/forest|tree|growth|grain|harvest|honey|bread|food|fertile/.test(lower)) return { element: 'harvest', icon: '🌿' }
+  if (/shield|defend|armor|fort|arrow|ward/.test(lower)) return { element: 'shield', icon: '🛡' }
+  if (/fear|ban|curse|pest|plague|rot|spoil|weaken|melt|meltdown/.test(lower)) return { element: 'curse', icon: '⚡' }
+  if (/heal|aid|bless|strength|morale|motivate|sun|horus|light/.test(lower)) return { element: 'solar', icon: '☀' }
+  return { element: 'storm', icon: '✧' }
+}
+
 /** The player sees their own priest orders and ongoing effects on visible subjects only. */
 export function priestPanel(view?: PlayerView, rules?: RulesProfile, civilization = 'roman') {
   const religion = rules?.religion
   const ruleById = interventionRulesOf(rules)
   const spells = (view?.religion?.interventions ?? []).map(entry => {
     const rule = ruleById!.get(entry.id)!
-    return { ...entry, radius: rule.radius, presence: rule.presence, limit: rule.limit ?? 0, seconds: rule.seconds ?? 0 }
+    const visual = spellVisualFor(`${entry.id} ${entry.name}`)
+    return { ...entry, radius: rule.radius, presence: rule.presence, limit: rule.limit ?? 0, seconds: rule.seconds ?? 0, element: visual.element, icon: visual.icon }
   })
   const priests: { id: number, x: number, y: number, ready: boolean, order: { spell: string, x: number, y: number, name: string } | null }[] = []
   const effects: { id: string, name: string, count: number, seconds: number, x: number, y: number }[] = []

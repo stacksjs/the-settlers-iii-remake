@@ -3351,6 +3351,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       renderer.ping({ x: next.x, y: next.y }, 'gold')
       report(`Idle ${next.profession} #${next.id} at (${next.x}, ${next.y}).`)
     },
+    jumpStalled() {
+      if (!session || !ready) return
+      const stalled = [...session.state.buildings.values()]
+        .filter(b => b.owner === me && b.phase === 'active' && !b.suspended && !!b.shortage)
+        .sort((a, b) => a.id - b.id)
+      if (!stalled.length) { report('No stalled workplaces right now.'); return }
+      const next = stalled.find(b => selected === null || b.id > selected) ?? stalled[0]!
+      selected = next.id
+      visit({ x: next.x, y: next.y })
+      renderer.ping({ x: next.x, y: next.y }, 'alert')
+      const rule = session.context.building.get(next.type)
+      report(`${rule?.name ?? next.type} needs ${next.shortage}.`)
+    },
     draftSpecialists(profession: 'pioneer' | 'geologist' | 'thief', count: number) {
       if (!session || !ready) return
       const anchor = cursor ?? castle()

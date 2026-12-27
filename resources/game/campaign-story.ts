@@ -21,6 +21,7 @@ export interface MissionStory {
   victoryEpilogue: string
   defeatReflection: string
   victoryPlate: string
+  defeatPlate: string
 }
 
 const FACTION_CREST: Record<string, string> = {
@@ -46,7 +47,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Jupiter\'s Wager',
     deity: 'Jupiter',
     crest: '/images/factions/romans.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/roman-saga.webp',
     tagline: 'Timber, stone, wine, and the iron discipline of the Roman legions.',
     prologue: 'Jupiter swears that Roman industry and well-fed legions will outlast every desert pyramid and mountain shrine. Guide his mortal captain across eight uncharted realms, turning pine forests and vineyards into an unbreakable empire.',
     deityVoice: 'Jupiter',
@@ -56,7 +57,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Horus of the Nile',
     deity: 'Horus',
     crest: '/images/factions/egyptians.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/egyptian-saga.webp',
     tagline: 'Master stonework, sunlit breweries, and golden monuments built to endure.',
     prologue: 'Horus scoffs at wooden huts and sour wine. Under the blazing sun, his stonemasons quarry gleaming sandstone, brew rich temple beer, and forge gleaming gold bars to prove Egypt\'s eternal sovereignty across eight lands.',
     deityVoice: 'Horus',
@@ -66,7 +67,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Ch\'ih-Yu\'s Dragon Flame',
     deity: 'Ch\'ih-Yu',
     crest: '/images/factions/asians.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/asian-saga.webp',
     tagline: 'Charcoal kilns, terraced rice fields, and swift arrows carried on the wind.',
     prologue: 'Ch\'ih-Yu trusts neither Roman marble nor Egyptian gold, only disciplined craft and relentless preparation. Raise charcoal burners, distill sacred rice spirits, and march beneath the dragon banner across eight contested provinces.',
     deityVoice: 'Ch\'ih-Yu',
@@ -76,7 +77,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Eagles Beyond the Frontier',
     deity: 'Jupiter',
     crest: '/images/factions/romans.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/roman-saga.webp',
     tagline: 'Hard-fought frontier expeditions beyond the borders of the first trial.',
     prologue: 'The first wager settled nothing. Jupiter dispatches his veteran settlers across treacherous archipelagos, steep alpine passes, and contested river valleys where rival banners already wait behind stone watchtowers.',
     deityVoice: 'Jupiter',
@@ -86,7 +87,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Sands of the Forgotten Oasis',
     deity: 'Horus',
     crest: '/images/factions/egyptians.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/egyptian-saga.webp',
     tagline: 'Caravan routes, sacred oases, and fierce battles for scarce gold.',
     prologue: 'Horus sends his master builders far from the fertile delta into disputed borderlands. Every quarry matters, every brewery fuels the priesthood, and every guard tower holds the desert line against encroaching armies.',
     deityVoice: 'Horus',
@@ -96,7 +97,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Tempest of the Eastern Isles',
     deity: 'Ch\'ih-Yu',
     crest: '/images/factions/asians.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/asian-saga.webp',
     tagline: 'Amphibious crossings, mountain forges, and unbroken vigilance.',
     prologue: 'Storms sweep the outer islands where Ch\'ih-Yu\'s scouts have spotted rival ships on the horizon. Master the sea lanes, forge tempered weapons in mountain valleys, and defend the dragon shrines through eight stern tests.',
     deityVoice: 'Ch\'ih-Yu',
@@ -106,7 +107,7 @@ export const CAMPAIGN_ARCS: Record<CampaignId, CampaignArcStory> = {
     sagaTitle: 'Q\'nqüra\'s Awakening',
     deity: 'Q\'nqüra',
     crest: '/images/factions/amazons.webp',
-    plate: '/images/story/olympus-trial.webp',
+    plate: '/images/story/amazon-saga.webp',
     tagline: 'Honey mead sanctuaries, woodland apiaries, and fearless highland raids.',
     prologue: 'While the three boastful gods quarrel over islands and crowns, Q\'nqüra leads the Amazons out of the emerald highlands. Guided by forest wisdom, golden honey mead, and swift raiding hosts, they enter the trial on their own terms across twelve chapters.',
     deityVoice: 'Q\'nqüra',
@@ -321,5 +322,6 @@ export function campaignStoryFor(spec: CampaignMissionSpec): MissionStory {
     victoryEpilogue,
     defeatReflection,
     victoryPlate: '/images/story/victory-triumph.webp',
+    defeatPlate: '/images/story/defeat-citadel.webp',
   }
 }

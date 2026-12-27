@@ -280,6 +280,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.quadraticCurveTo(px + 1.5 * z, py - 2 * z, px + 4.5 * z, py + flap)
       ctx!.stroke()
     }
+    // Subtle sunlit water glints across visible ocean and river tiles.
+    if (z >= 0.65) {
+      for (let i = 0; i < 10; i++) {
+        const seedX = ((Math.floor(t * 0.35 + i * 7) * 37 + i * 53) % map.width + map.width) % map.width
+        const seedY = ((Math.floor(t * 0.25 + i * 11) * 41 + i * 29) % map.height + map.height) % map.height
+        const tile = seedY * map.width + seedX
+        if (viewer.visible[tile] !== 1) continue
+        const terrain = session.context.terrain[map.terrain[tile]!]
+        if (!terrain || (!terrain.water && terrain.id !== 'river-1')) continue
+        const px = camera.x + (seedX * 16 - seedY * 8) * z
+        const py = camera.y + (seedY * 9) * z
+        if (px < -16 || py < -16 || px > width + 16 || py > height + 16) continue
+        const shimmer = 0.16 + 0.34 * Math.abs(Math.sin(t * 2.6 + i * 1.3))
+        ctx!.fillStyle = `rgba(248, 240, 206, ${shimmer.toFixed(3)})`
+        ctx!.fillRect(px - 3.5 * z, py - 0.6 * z, 7 * z, 1.2 * z)
+      }
+    }
     // Subtle ambient meadow butterflies & desert dust motes over currently visible terrain.
     for (let i = 0; i < 6; i++) {
       const fx = ((t * (0.45 + (i % 3) * 0.16) + i * 19.7 + Math.sin(t * 1.4 + i) * 1.6) % map.width + map.width) % map.width
@@ -952,6 +969,41 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     drawParticles()
     drawSupplyChainArcs(session, options.player, options.selected ?? null)
+    // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
+    if (options.marked && options.marked.size > 0) {
+      ctx!.save()
+      ctx!.strokeStyle = 'rgba(246, 209, 114, 0.72)'
+      ctx!.lineWidth = Math.max(1.1, 1.4 * z)
+      ctx!.setLineDash([4 * z, 3.5 * z])
+      const drawnTargets = new Set<number>()
+      for (const id of options.marked) {
+        const s = state.settlers.get(id)
+        if (!s || s.owner !== options.player || !s.soldier || s.inside || s.aboard !== undefined) continue
+        const orderTile = s.soldier.order
+        if (orderTile < 0 || orderTile >= map.width * map.height) continue
+        const waypoints = [orderTile, ...(s.soldier.route ?? [])].filter(t => t >= 0 && t < map.width * map.height)
+        if (!waypoints.length) continue
+        let cur = toScreen(toView(s.x, s.y, perceivedHeight(map, viewer, s.y * map.width + s.x)))
+        ctx!.beginPath()
+        ctx!.moveTo(cur.x, cur.y)
+        for (const wt of waypoints) {
+          const wx = wt % map.width, wy = Math.floor(wt / map.width)
+          const pt = toScreen(toView(wx, wy, perceivedHeight(map, viewer, wt)))
+          ctx!.lineTo(pt.x, pt.y)
+          cur = pt
+        }
+        ctx!.stroke()
+        const finalTile = waypoints[waypoints.length - 1]!
+        if (!drawnTargets.has(finalTile)) {
+          drawnTargets.add(finalTile)
+          ctx!.setLineDash([])
+          ctx!.fillStyle = '#f5c542'
+          ctx!.beginPath(); ctx!.arc(cur.x, cur.y, 3.2 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.setLineDash([4 * z, 3.5 * z])
+        }
+      }
+      ctx!.restore()
+    }
     if (options.rallyPoint) {
       const rp = options.rallyPoint
       const rt = rp.y * map.width + rp.x
