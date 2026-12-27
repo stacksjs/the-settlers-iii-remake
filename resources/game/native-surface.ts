@@ -4,6 +4,7 @@ import type { AudioChannel } from './audio-scheduler'
 import { ambienceAt, AudioScheduler } from './audio-scheduler'
 import { createWebAudioBackend } from './audio-web'
 import { computeFightingPower, diagnoseSupplyChains } from './analytics'
+import { createFullAI, type AIDifficulty, type AIPersonality } from './engine/ai-advanced'
 import {
   AMAZON_ENGINEERING,
   ASIAN_ENGINEERING,
@@ -160,7 +161,16 @@ export function rulesForCivilization(civ: NativeCivilization): RulesProfile {
   }
 }
 
-export type NativeToolMode = 'inspect' | NativeQuickBuilding
+export type NativeToolMode = 'inspect' | 'march' | NativeQuickBuilding
+export type NativeRenderStyle = 'minimap' | 'isometric'
+
+export interface NativeSkirmishOptions {
+  civilization?: NativeCivilization
+  opponentCiv?: NativeCivilization
+  difficulty?: AIDifficulty
+  personality?: AIPersonality
+  seed?: number
+}
 
 export interface NativeSettlementSnapshot {
   presetId: string
@@ -214,6 +224,13 @@ export interface NativeSettlementSnapshot {
   scoreTotal: number
   advisorSummary: string
   savedSlots: string[]
+  renderStyle: NativeRenderStyle
+  skirmishActive: boolean
+  opponentCiv: NativeCivilization | null
+  opponentDifficulty: AIDifficulty
+  opponentPersonality: AIPersonality
+  manna: number
+  outcome: 'playing' | 'victory' | 'defeat'
   goods: Record<string, number>
   professions: Record<string, number>
   buildingCounts: Record<string, number>
@@ -263,6 +280,13 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let settlerMode: SettlerMode = 'all'
   let showBuildings = true
   let speed: NativeSimulationSpeed = 1
+  let renderStyle: NativeRenderStyle = 'minimap'
+  let skirmishActive = false
+  let opponentCiv: NativeCivilization | null = null
+  let opponentDifficulty: AIDifficulty = 'normal'
+  let opponentPersonality: AIPersonality = 'balanced'
+  let aiDriver: ReturnType<typeof createFullAI> | null = null
+  let aiSeq = 0
   let cameraX = Math.floor(mapWidth / 2)
   let cameraY = Math.floor(mapHeight / 2)
   let cameraZoom = 1
@@ -353,6 +377,10 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     })
     recorder = record(session)
     nextSeq = 0
+    aiSeq = 0
+    aiDriver = null
+    skirmishActive = false
+    opponentCiv = null
     replayOrders = 0
     cameraX = startX
     cameraY = startY
@@ -398,6 +426,8 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       ? `${attention.title}: ${attention.summary}`
       : `All supply chains healthy · Kampfkraft ${kampfkraft.homePercent}%`
     const scoreTotal = territoryTiles * 2 + session.state.buildings.size * 25 + settlers * 5 + (view.goods.gold ?? 0) * 15
+    const manna = view.religion?.manna ?? 0
+    const outcome = view.mission?.outcome === 'won' ? 'victory' : view.mission?.outcome === 'lost' ? 'defeat' : 'playing'
     return {
       presetId: activePreset.id,
       presetName: activePreset.name,
@@ -450,6 +480,13 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       scoreTotal,
       advisorSummary,
       savedSlots: listSavedSlots(),
+      renderStyle,
+      skirmishActive,
+      opponentCiv,
+      opponentDifficulty,
+      opponentPersonality,
+      manna,
+      outcome,
       goods: { ...view.goods },
       professions: { ...view.professions },
       buildingCounts,
@@ -459,7 +496,18 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   function advance(ticks = 5): NativeSettlementSnapshot {
     if (!Number.isInteger(ticks) || ticks < 1 || ticks > 5000)
       throw new RangeError('Ticks must be an integer between 1 and 5000.')
-    recorder.advance(ticks)
+    if (aiDriver && skirmishActive) {
+      for (let step = 0; step < ticks; step++) {
+        const orders = aiDriver.decide(observe(session, 2))
+        for (const order of orders) {
+          recorder.enqueue({ ...order, tick: session.state.tick, player: 2, seq: aiSeq++ } as Command)
+        }
+        recorder.advance(1)
+      }
+    }
+    else {
+      recorder.advance(ticks)
+    }
     if (soundEnabled) {
       audioScheduler.updateSession(session.state.events, 1, { center: { x: Math.round(cameraX), y: Math.round(cameraY) }, mapWidth })
     }
@@ -621,8 +669,102 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     return notify()
   }
 
+  function setRenderStyle(style: NativeRenderStyle): NativeSettlementSnapshot {
+    renderStyle = style
+    lastAction = style === 'isometric' ? 'Isometric shaded viewport active' : 'Classic tactical minimap active'
+    return notify()
+  }
+
+  function startSkirmish(opts: NativeSkirmishOptions = {}): NativeSettlementSnapshot {
+    session.dispose()
+    civilization = opts.civilization ?? civilization
+    opponentCiv = opts.opponentCiv ?? (civilization === 'roman' ? 'egyptian' : 'roman')
+    opponentDifficulty = opts.difficulty ?? 'normal'
+    opponentPersonality = opts.personality ?? 'balanced'
+    seed = opts.seed ?? (seed + 7)
+    mapWidth = 64
+    mapHeight = 64
+    rules = rulesForCivilization(civilization)
+    const map = describeMap(rules, {
+      width: mapWidth,
+      height: mapHeight,
+      base: 'grass',
+      seed,
+      features: [
+        { kind: 'object', id: 'tree', x: 14, y: 18, radius: 5, density: 0.72 },
+        { kind: 'object', id: 'stone', x: 24, y: 14, radius: 3, density: 0.8 },
+        { kind: 'object', id: 'tree', x: 48, y: 46, radius: 5, density: 0.72 },
+        { kind: 'object', id: 'stone', x: 40, y: 50, radius: 3, density: 0.8 },
+        { kind: 'terrain', id: 'mountain', x: 32, y: 32, radius: 6 },
+      ],
+    })
+    session = createSession({
+      rules,
+      map,
+      seed,
+      players: [
+        { name: CIVILIZATION_PLAYER_NAMES[civilization], civilization, start: { x: 18, y: 20 } },
+        { name: `AI ${CIVILIZATION_PLAYER_NAMES[opponentCiv]}`, civilization: opponentCiv, start: { x: 46, y: 44 } },
+      ],
+    })
+    recorder = record(session)
+    nextSeq = 0
+    aiSeq = 0
+    replayOrders = 0
+    skirmishActive = true
+    aiDriver = createFullAI(2, { difficulty: opponentDifficulty, personality: opponentPersonality })
+    cameraX = 18
+    cameraY = 20
+    cameraZoom = 1.4
+    cursorX = null
+    cursorY = null
+    verified = audit(session.context).length === 0
+    audioScheduler.resetSession(session.state.events)
+    if (soundEnabled) syncAudioLoops()
+    lastAction = `Skirmish started vs ${CIVILIZATION_LABELS[opponentCiv]} (${opponentDifficulty} · ${opponentPersonality})`
+    return notify()
+  }
+
+  function recruitSoldier(profession: 'swordsman' | 'bowman' | 'spearman' = 'swordsman'): NativeSettlementSnapshot {
+    const ok = enqueueInternal('recruit', { profession })
+    lastAction = ok ? `Ordered ${profession} recruitment` : `Need Barracks & weapon to recruit ${profession}`
+    if (soundEnabled) audioScheduler.playUi(ok ? 'order' : 'reject', session.state.tick)
+    return notify()
+  }
+
+  function marchArmy(targetX?: number, targetY?: number): NativeSettlementSnapshot {
+    const soldiers: number[] = []
+    for (const s of session.state.settlers.values()) {
+      if (s.owner === 1 && s.soldier && !s.inside && s.aboard === undefined) soldiers.push(s.id)
+    }
+    if (!soldiers.length) {
+      lastAction = 'No field soldiers ready to march'
+      if (soundEnabled) audioScheduler.playUi('reject', session.state.tick)
+      return notify()
+    }
+    const tx = targetX ?? (skirmishActive ? 46 : Math.min(mapWidth - 4, Math.round(cameraX) + 6))
+    const ty = targetY ?? (skirmishActive ? 44 : Math.round(cameraY))
+    const ok = enqueueInternal('move-soldiers', { soldiers, x: tx, y: ty })
+    lastAction = ok ? `Marched ${soldiers.length} soldier${soldiers.length === 1 ? '' : 's'} to (${tx}, ${ty})` : 'March order refused'
+    if (soundEnabled) audioScheduler.playUi(ok ? 'order' : 'reject', session.state.tick)
+    return notify()
+  }
+
+  function promoteSoldiers(profession: 'swordsman' | 'bowman' | 'spearman' = 'swordsman'): NativeSettlementSnapshot {
+    const ok = enqueueInternal('promote', { profession })
+    lastAction = ok ? `Promoted ${profession} rank!` : 'Not enough manna to promote yet'
+    if (soundEnabled) audioScheduler.playUi(ok ? 'milestone' : 'reject', session.state.tick)
+    return notify()
+  }
+
   function tapSurface(nx: number, ny: number): NativeSettlementSnapshot {
     const { x, y } = surfaceToTile(nx, ny)
+    if (selectedTool === 'march') {
+      triggerNativeHaptic('medium')
+      cursorX = x
+      cursorY = y
+      return marchArmy(x, y)
+    }
     if (selectedTool !== 'inspect') {
       triggerNativeHaptic('medium')
       return buildAt(selectedTool, x, y)
@@ -782,8 +924,104 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     return notify()
   }
 
+  /** Renders a shaded isometric hill-relief viewport with miniature faction buildings and walking settlers. */
+  function paintIsometricFrame(): NativeSettlementFrame {
+    const w = 192, h = 144
+    const pixelCount = w * h
+    if (!frameBuffer || frameWidth !== w || frameHeight !== h) {
+      frameBuffer = new Uint32Array(pixelCount)
+      frameWidth = w
+      frameHeight = h
+    }
+    frameBuffer.fill(0xFF0B0A09)
+    const { map, buildings, settlers } = session.state
+    const viewer = session.state.players[0]!
+    const viewSpan = Math.max(10, Math.round(28 / cameraZoom))
+    const x0 = Math.max(0, Math.floor(cameraX - viewSpan))
+    const x1 = Math.min(map.width - 1, Math.ceil(cameraX + viewSpan))
+    const y0 = Math.max(0, Math.floor(cameraY - viewSpan))
+    const y1 = Math.min(map.height - 1, Math.ceil(cameraY + viewSpan))
+    const tileW = Math.max(4, Math.round(6 * cameraZoom))
+    const tileH = Math.max(2, Math.round(3 * cameraZoom))
+    const cx = w >> 1, cy = h >> 1
+
+    const plot = (px: number, py: number, argb: number) => {
+      if (px >= 0 && px < w && py >= 0 && py < h) frameBuffer![py * w + px] = argb
+    }
+    const fillRect = (rx: number, ry: number, rw: number, rh: number, argb: number) => {
+      for (let dy = 0; dy < rh; dy++) {
+        const py = ry + dy
+        if (py < 0 || py >= h) continue
+        const off = py * w
+        for (let dx = 0; dx < rw; dx++) {
+          const px = rx + dx
+          if (px >= 0 && px < w) frameBuffer![off + px] = argb
+        }
+      }
+    }
+
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const idx = ty * map.width + tx
+        if (!viewer.explored[idx]) continue
+        const elev = map.elevation[idx] ?? 0
+        const elevRight = tx + 1 < map.width ? (map.elevation[idx + 1] ?? elev) : elev
+        const shade = Math.max(0.7, Math.min(1.25, 1 + (elev - elevRight) * 0.06))
+        const terr = session.context.terrain[map.terrain[idx] ?? 0]
+        const owner = map.owner[idx] ?? 0
+        let r = 82, g = 122, b = 56
+        if (terr?.water) { r = 34; g = 92; b = 136 }
+        else if (terr?.id === 'sand' || terr?.id === 'desert') { r = 186; g = 158; b = 104 }
+        else if (terr?.id === 'mountain' || terr?.id === 'rock') { r = 118; g = 114; b = 108 }
+        else if (terr?.id === 'snow') { r = 212; g = 220; b = 226 }
+        if (viewer.visible[idx] === 0) { r = (r * 0.55) | 0; g = (g * 0.55) | 0; b = (b * 0.55) | 0 }
+        const rr = Math.min(255, Math.max(0, (r * shade) | 0))
+        const gg = Math.min(255, Math.max(0, (g * shade) | 0))
+        const bb = Math.min(255, Math.max(0, (b * shade) | 0))
+        const argb = ((0xFF << 24) | (rr << 16) | (gg << 8) | bb) >>> 0
+        const sx = cx + Math.round(((tx - cameraX) - (ty - cameraY)) * (tileW * 0.5))
+        const sy = cy + Math.round(((tx - cameraX) + (ty - cameraY)) * (tileH * 0.5) - elev * 0.8)
+        fillRect(sx - (tileW >> 1), sy - (tileH >> 1), tileW, tileH, argb)
+        if (owner === 1 && (tx % 4 === 0 || ty % 4 === 0)) plot(sx, sy, 0xFFEAB308)
+        else if (owner === 2 && (tx % 4 === 0 || ty % 4 === 0)) plot(sx, sy, 0xFFEF4444)
+      }
+    }
+    if (showBuildings) {
+      for (const b of buildings.values()) {
+        const idx = b.y * map.width + b.x
+        if (b.owner !== 1 && viewer.visible[idx] !== 1) continue
+        const elev = map.elevation[idx] ?? 0
+        const sx = cx + Math.round(((b.x - cameraX) - (b.y - cameraY)) * (tileW * 0.5))
+        const sy = cy + Math.round(((b.x - cameraX) + (b.y - cameraY)) * (tileH * 0.5) - elev * 0.8)
+        const wall = b.phase === 'active' ? 0xFFD6C7AE : 0xFF9C8462
+        const roof = b.owner === 1 ? 0xFFB84A32 : 0xFF2E6B9E
+        fillRect(sx - 4, sy - 6, 8, 6, wall)
+        fillRect(sx - 5, sy - 9, 10, 3, roof)
+      }
+    }
+    for (const s of settlers.values()) {
+      if (s.inside || s.aboard !== undefined) continue
+      const idx = s.y * map.width + s.x
+      if (s.owner !== 1 && viewer.visible[idx] !== 1) continue
+      const elev = map.elevation[idx] ?? 0
+      const sx = cx + Math.round(((s.x - cameraX) - (s.y - cameraY)) * (tileW * 0.5))
+      const sy = cy + Math.round(((s.x - cameraX) + (s.y - cameraY)) * (tileH * 0.5) - elev * 0.8)
+      const col = s.soldier ? (s.owner === 1 ? 0xFFFDE047 : 0xFFF87171) : 0xFFF5F5F4
+      fillRect(sx - 1, sy - 3, 2, 3, col)
+    }
+    if (cursorX !== null && cursorY !== null) {
+      const idx = cursorY * map.width + cursorX
+      const elev = map.elevation[idx] ?? 0
+      const sx = cx + Math.round(((cursorX - cameraX) - (cursorY - cameraY)) * (tileW * 0.5))
+      const sy = cy + Math.round(((cursorX - cameraX) + (cursorY - cameraY)) * (tileH * 0.5) - elev * 0.8)
+      for (let d = -3; d <= 3; d++) { plot(sx + d, sy, 0xFFF5C451); plot(sx, sy + d, 0xFFF5C451) }
+    }
+    return { pixels: frameBuffer, width: w, height: h }
+  }
+
   /** Renders the live player observation (cropped/zoomed to camera with golden tile reticle) into 0xAARRGGBB words for `<RenderSurface>`. */
   function paintFrame(): NativeSettlementFrame {
+    if (renderStyle === 'isometric') return paintIsometricFrame()
     const observation = observe(session, 1)
     const size = minimapSize(observation.width, observation.height)
     const rgba = minimapPixels(observation, {
@@ -872,6 +1110,11 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     buildAt,
     buildSawmill,
     setTool,
+    setRenderStyle,
+    startSkirmish,
+    recruitSoldier,
+    marchArmy,
+    promoteSoldiers,
     panCamera,
     zoomCamera,
     resetCamera,

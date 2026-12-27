@@ -1,5 +1,5 @@
 <script client>
-import type { NativeQuickBuilding, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
+import type { NativeQuickBuilding, NativeRenderStyle, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
 import type { TerritoryMode } from '../game/minimap'
 import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
 
@@ -23,6 +23,10 @@ const inspectedTile = state(initial.inspectedTile)
 const selectedTool = state<NativeToolMode>(initial.selectedTool)
 const cameraZoom = state(initial.cameraZoom)
 const soundEnabled = state(initial.soundEnabled)
+const renderStyle = state<NativeRenderStyle>(initial.renderStyle)
+const skirmishActive = state(initial.skirmishActive)
+const soldiers = state(initial.soldiers)
+const manna = state(initial.manna)
 const verified = state(initial.verified)
 const surfaceState = state('waiting')
 const presentedFrames = state(0)
@@ -49,6 +53,10 @@ function sync(snap: NativeSettlementSnapshot = settlement.snapshot()) {
   selectedTool.set(snap.selectedTool)
   cameraZoom.set(snap.cameraZoom)
   soundEnabled.set(snap.soundEnabled)
+  renderStyle.set(snap.renderStyle)
+  skirmishActive.set(snap.skirmishActive)
+  soldiers.set(snap.soldiers)
+  manna.set(snap.manna)
   verified.set(snap.verified)
 }
 
@@ -105,6 +113,26 @@ function toggleNativeSound() {
 function zoomStep(factor: number) {
   triggerNativeHaptic('light')
   settlement.zoomCamera(factor)
+}
+
+function toggleRenderStyle() {
+  triggerNativeHaptic('selection')
+  settlement.setRenderStyle(renderStyle() === 'minimap' ? 'isometric' : 'minimap')
+}
+
+function launchQuickSkirmish() {
+  triggerNativeHaptic('medium')
+  settlement.startSkirmish({ difficulty: 'normal', personality: 'balanced' })
+}
+
+function marchTroops() {
+  triggerNativeHaptic('medium')
+  settlement.marchArmy()
+}
+
+function recruitSwordsman() {
+  triggerNativeHaptic('light')
+  settlement.recruitSoldier('swordsman')
 }
 
 function verifyCheckpoint() {
@@ -272,6 +300,10 @@ onDestroy(() => {
     <Text testID="hud-inspect" class="text-amber-100/90 text-xs">{{ inspectedTile() }}</Text>
     <View class="flex-row gap-1">
       <button type="button" testID="btn-tool-inspect" class="px-2 py-1 bg-stone-800 border border-amber-500/30 rounded" @click="selectTool('inspect')">Inspect</button>
+      <button type="button" testID="btn-render-style" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="toggleRenderStyle()">{{ renderStyle() === 'isometric' ? 'Iso' : 'Map' }}</button>
+      <button type="button" testID="btn-skirmish-ai" class="px-2 py-1 bg-amber-700/80 border border-amber-500/40 rounded" @click="launchQuickSkirmish()">{{ skirmishActive() ? 'AI Live' : 'vs AI' }}</button>
+      <button type="button" testID="btn-march" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="marchTroops()">March ({{ soldiers() }})</button>
+      <button type="button" testID="btn-recruit" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="recruitSwordsman()">+Troop</button>
       <button type="button" testID="btn-zoom-in" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(1.35)">+</button>
       <button type="button" testID="btn-zoom-out" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(0.75)">-</button>
     </View>
