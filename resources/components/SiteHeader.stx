@@ -44,6 +44,7 @@ async function signOut(): Promise<void> {
       <a href="/#simulation" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Simulation</a>
       <a href="/blog" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Blog</a>
       <a href="/multiplayer" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Multiplayer</a>
+      <a href="/highscores" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Highscores</a>
       <a href="/credits" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Credits</a>
       <a href="/login?redirect=/play" class="{{ signedIn ? 'hidden ' : '' }}px-2 sm:px-3 py-1.5 font-medium no-underline text-stone-800 text-xs sm:text-sm whitespace-nowrap dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Sign in</a>
       @if (signedIn)
@@ -60,6 +61,7 @@ async function signOut(): Promise<void> {
           <a href="/#screens" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Modes</a>
           <a href="/#simulation" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Simulation</a>
           <a href="/multiplayer" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Multiplayer</a>
+          <a href="/highscores" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Highscores</a>
           <a href="/editor" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Map editor</a>
           <a href="/blog" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Blog</a>
           <a href="/credits" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Credits</a>

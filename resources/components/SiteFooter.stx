@@ -20,6 +20,7 @@
         <li><a href="/#try" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Play the demo</a></li>
         <li><a href="/#civilizations" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Four civilizations</a></li>
         <li><a href="/multiplayer" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Play online</a></li>
+        <li><a href="/highscores" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Highscores</a></li>
         <li><a href="/editor" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Map editor</a></li>
         <li><a href="/blog" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Blog</a></li>
         <li><a href="/register?redirect=/play" class="font-medium no-underline text-stone-800 hover:text-red-900 dark:text-amber-200/90 dark:hover:text-amber-300 transition">Create an account</a></li>
