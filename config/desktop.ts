@@ -67,7 +67,7 @@ export default {
     version: pkg.version,
     description: 'The Settlers III Remake: settlement strategy game built with Stacks, stx, and Craft',
     publisher: 'Stacks.js',
-    homepage: 'https://settlers.stacksjs.com',
+    homepage: 'https://settlers-remake.app',
     icon: 'public/images/app-icon.png',
     window: {
       title: 'The Settlers III Remake',

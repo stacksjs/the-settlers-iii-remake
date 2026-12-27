@@ -1,5 +1,5 @@
 <script client>
-const DEFAULT_SERVER = 'https://the-settlers-remake.stacksjs.com'
+const DEFAULT_SERVER = 'https://settlers-remake.app'
 const LOCAL_SERVER = 'http://127.0.0.1:3451'
 const serverUrl = useLocalStorage('settlers-online-server', DEFAULT_SERVER)
 const recentRaw = useLocalStorage('settlers-recent-servers', '[]')
@@ -162,7 +162,7 @@ function clearFeedback(): void {
         id="online-server-url"
         type="url"
         x-model="serverUrl"
-        placeholder="https://the-settlers-remake.stacksjs.com"
+        placeholder="https://settlers-remake.app"
         class="block mb-3 px-3 py-2 w-full rounded server-input"
         @keydown.enter="connectOnline()"
         @keydown.escape="clearFeedback()"
