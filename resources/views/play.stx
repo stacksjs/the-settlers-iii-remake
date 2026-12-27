@@ -6,6 +6,8 @@ definePageMeta({ middleware: ['auth'] })
 import { registerPwa } from '../game/pwa'
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
 import { filterCodex, type CodexCategory } from '../game/codex'
+import { medalCrestDataUrl } from '../game/rank-crests'
+import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
 import type { JukeboxTrack } from '../game/audio-scheduler'
 import { t } from '../game/i18n'
@@ -274,6 +276,15 @@ const skirmishVictory = state<SkirmishVictory>('elimination')
 const skirmishFog = state<SkirmishFog>('shroud')
 const skirmishSeed = state('')
 const skirmishTeams = state<SkirmishTeams>('1v1')
+const skirmishPreviewUrl = derived(() => {
+  try {
+    const raw = skirmishSeed().trim()
+    const seed = raw ? (parseMapSeed(raw) ?? 42) : 42
+    const seats = 1 + skirmishSeats(skirmishTeams()).length
+    return previewToSvgDataUrl(buildSkirmishSeedPreview(skirmishTemplate(), seed, seats))
+  }
+  catch { return '' }
+})
 const computerSeats = derived(() => skirmishSeats(skirmishTeams()))
 const computerChoices = state<ComputerChoice[]>([
   { civilization: 'egyptian', difficulty: 'normal', personality: 'balanced' },
@@ -2221,7 +2232,11 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <img :src="activeStory()?.victoryPlate" alt="" width="600" height="338" class="story-victory-img">
             <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
           </div>
-          <span :if="!activeStory() || view().outcome !== 'won'" class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
+          <div :if="activeStory() && view().outcome === 'lost'" class="hidden sm:block story-victory-banner">
+            <img :src="activeStory()?.defeatPlate" alt="" width="600" height="338" class="story-victory-img">
+            <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
+          </div>
+          <span :if="!activeStory()" class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
           <strong>{{ label('outcome.' + view().outcome) }}</strong>
           <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
           <p>{{ label(view().resultLabel) }}</p>
@@ -2586,13 +2601,20 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                 <option value="shroud">Classic Shroud (unexplored black)</option><option value="explored">Explored Map (terrain visible, units hidden)</option><option value="revealed">Full Vision (no fog of war)</option>
               </select>
             </label>
+            <div :if="skirmishPreviewUrl()" class="flex gap-3 items-center p-2 rounded-lg bg-stone-950/75 border border-amber-500/35">
+              <img :src="skirmishPreviewUrl()" alt="Skirmish landscape topographic preview" width="64" height="64" class="block shrink-0 h-16 w-16 rounded-md border border-amber-500/45">
+              <div class="min-w-0 text-xs">
+                <strong class="block text-amber-200">Landscape Preview · {{ skirmishTemplate() }}</strong>
+                <span class="block opacity-80">{{ skirmishSeed().trim() ? 'Seed #' + skirmishSeed().trim() : 'Sample layout (random seed on launch)' }}</span>
+              </div>
+            </div>
             <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
             <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
           </div>
           <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2.5">
             <div class="flex gap-2 items-center justify-between text-xs">
               <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
-              <span>{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="ml-1.5 uppercase font-bold text-amber-300">· {{ activeSlotMedal() }} medal</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
+              <span class="inline-flex items-center gap-1">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="inline-flex items-center gap-1 ml-1.5 uppercase font-bold text-amber-300"><img :src="medalCrestDataUrl(activeSlotMedal()!)" alt="" width="16" height="16" class="inline-block h-4 w-4">{{ activeSlotMedal() }}</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
             </div>
             <div class="story-arc-strip" role="group" aria-label="Story campaigns">
               <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
@@ -3648,7 +3670,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                 <li :for="chain in view().supplyChains" :data-status="chain.status">
                   <div class="flex items-center justify-between gap-1">
                     <strong><span class="chain-dot" aria-hidden="true"></span>{{ chain.title }}</strong>
-                    <button :if="chain.action" type="button" class="text-button" @click="applyChainAction(chain.action)">{{ chain.action?.label }}</button>
+                    <div class="flex items-center gap-1">
+                      <button :if="chain.status !== 'ok'" type="button" class="text-button" @click="game?.jumpStalled()" title="Jump to stalled workplace">Find</button>
+                      <button :if="chain.action" type="button" class="text-button" @click="applyChainAction(chain.action)">{{ chain.action?.label }}</button>
+                    </div>
                   </div>
                   <small>{{ chain.summary }}</small>
                 </li>
@@ -3845,10 +3870,10 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
               <button :if="priest()?.order" type="button" class="flex-1 quiet-button" @click="game?.cancelCast(priest()?.id ?? 0)">{{ label('faith.stop') }}</button>
             </div>
             <select class="spell-select" :disabled="selectedTool().startsWith('spell:')" :aria-label="label('faith.title')" :value="spell()?.id" @change="spellChoice.set($event.target.value)">
-              <option :for="item in faith().spells" :value="item.id" :selected="item.id === spell()?.id">{{ item.cost }} · {{ item.name }}</option>
+              <option :for="item in faith().spells" :value="item.id" :selected="item.id === spell()?.id">{{ item.icon }} {{ item.cost }} · {{ item.name }}</option>
             </select>
             <div class="prayer-description" :data-spell="spell()?.id">
-              <strong>{{ spell()?.name }} · {{ spell()?.cost }} {{ label('faith.cost') }}</strong>
+              <strong><span aria-hidden="true">{{ spell()?.icon }} </span>{{ spell()?.name }} · {{ spell()?.cost }} {{ label('faith.cost') }}</strong>
               <p>{{ label('faith.' + spell()?.id) }}</p>
               <p>{{ spell()?.presence ? t('faith.range', locale(), { n: faith().distance }) : label('faith.remote') }}</p>
               <small :if="spell()?.id !== 'disperse-fog'">{{ label('faith.radius') }} {{ spell()?.radius }}</small><small :if="spell()?.limit"> · {{ label('faith.limit') }} {{ spell()?.limit }}</small><small :if="spell()?.seconds"> · {{ spell()?.seconds }} s</small>

@@ -5,6 +5,7 @@ const routeHandle = String(useRoute().params?.handle ?? '').trim()
 <script client>
 import { formatScoreDuration } from '../../game/highscore'
 import { copyText } from '../../game/multiplayer'
+import { rankCrestDataUrl } from '../../game/rank-crests'
 import {
   acceptFriendRequest,
   blockPlayer,
@@ -198,6 +199,7 @@ onMount(() => { void load() })
               </span>
               <div class="min-w-0">
                 <div class="flex flex-wrap gap-2 items-center mb-1">
+                  <img :src="rankCrestDataUrl(profile()!.rankTier)" alt="" width="24" height="24" class="block h-6 w-6 shrink-0">
                   <span class="px-2.5 py-0.5 font-bold text-[10px] tracking-[0.18em] uppercase text-stone-950 bg-amber-300 rounded-full">{{ profile()!.title }} · {{ profile()!.rankTier }} ({{ profile()!.eloRating }} ELO)</span>
                   <span class="text-xs text-amber-200/80">{{ civLabel(profile()!.favoriteCiv) }}</span>
                   <span :if="profile()!.mutualFriendsCount" class="text-xs text-amber-200/75">· {{ profile()!.mutualFriendsCount }} mutual ally{{ profile()!.mutualFriendsCount === 1 ? '' : 's' }}</span>
@@ -371,13 +373,13 @@ onMount(() => { void load() })
 .s3-prof-body { background-color: #f4e8ce; color: #1f150c; }
 .dark .s3-prof-body { background-color: #0e0b08; color: #f6ead4; }
 .s3-prof-banner {
-  background: linear-gradient(135deg, #3b130c 0%, #642112 45%, #1d120b 100%);
-  border: 1px solid rgba(232, 174, 68, 0.52);
-  box-shadow: 0 18px 38px -16px rgba(0, 0, 0, 0.7);
+  background: linear-gradient(125deg, rgba(38, 12, 8, 0.88) 0%, rgba(56, 20, 12, 0.72) 55%, rgba(20, 13, 9, 0.88) 100%), url('/images/story/roman-saga.webp') center / cover no-repeat;
+  border: 1px solid rgba(232, 174, 68, 0.56);
+  box-shadow: 0 18px 38px -16px rgba(0, 0, 0, 0.72);
 }
-.s3-prof-banner[data-banner="nile"] { background: linear-gradient(135deg, #1b2848 0%, #6c4a1d 55%, #17120c 100%); }
-.s3-prof-banner[data-banner="jade"] { background: linear-gradient(135deg, #11342c 0%, #244b3c 50%, #14110e 100%); }
-.s3-prof-banner[data-banner="amazon"] { background: linear-gradient(135deg, #1b3b1e 0%, #4e3b17 55%, #14110c 100%); }
+.s3-prof-banner[data-banner="nile"] { background: linear-gradient(125deg, rgba(20, 32, 58, 0.86) 0%, rgba(76, 52, 20, 0.72) 55%, rgba(18, 14, 10, 0.88) 100%), url('/images/story/egyptian-saga.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="jade"] { background: linear-gradient(125deg, rgba(14, 44, 38, 0.86) 0%, rgba(30, 62, 48, 0.72) 55%, rgba(16, 14, 11, 0.88) 100%), url('/images/story/asian-saga.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="amazon"] { background: linear-gradient(125deg, rgba(18, 48, 24, 0.86) 0%, rgba(62, 46, 18, 0.72) 55%, rgba(16, 14, 10, 0.88) 100%), url('/images/story/amazon-saga.webp') center / cover no-repeat; }
 .s3-prof-bezel {
   background: linear-gradient(145deg, #fce28b 0%, #c8831c 48%, #6e3508 100%);
   box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.65);

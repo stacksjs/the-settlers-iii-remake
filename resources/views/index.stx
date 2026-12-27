@@ -161,13 +161,18 @@ function startDemo(): void {
 function pick(kind: string): void { tool.set(kind); demoGame?.choose(kind) }
 function inspect(): void { tool.set(''); demoGame?.choose(null) }
 function centerDemo(): void { demoGame?.home() }
-const GALLERY_ORDER = ['settlement', 'tutorial', 'rival', 'olympus', 'triumph'] as const
+const GALLERY_ORDER = ['settlement', 'tutorial', 'rival', 'olympus', 'triumph', 'roman', 'egyptian', 'asian', 'amazon', 'arena'] as const
 const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }> = {
   settlement: { src: '/showcase/settlement.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
   tutorial: { src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo.', title: 'The original tutorial map' },
   rival: { src: '/showcase/rival.webp', alt: 'Skirmish against a computer rival in The Settlers III Remake.', title: 'Skirmish against a computer rival' },
   olympus: { src: '/images/story/olympus-trial.webp', alt: 'The Trial of the Gods marble war table flanked by Roman, Egyptian, Asian, and Amazon relics.', title: 'Story Mode: Trial of the Gods' },
   triumph: { src: '/images/story/victory-triumph.webp', alt: 'A golden-hour triumphant coastal settlement with harbor, citadel, and wheat fields.', title: 'Chapter Victory Chronicle' },
+  roman: { src: '/images/story/roman-saga.webp', alt: 'Jupiter\'s Roman island harbor with terracotta villas, waterwheel sawmill, and terraced vineyards.', title: 'Roman Saga · Jupiter\'s Wager' },
+  egyptian: { src: '/images/story/egyptian-saga.webp', alt: 'Horus\'s sunlit Nile realm with sandstone temples, palm oasis, granite quarries, and step pyramid.', title: 'Egyptian Saga · Horus of the Nile' },
+  asian: { src: '/images/story/asian-saga.webp', alt: 'Ch\'ih-Yu\'s jade-roofed mountain pagoda overlooking terraced rice paddies and wooden junks.', title: 'Asian Saga · Ch\'ih-Yu\'s Dragon Flame' },
+  amazon: { src: '/images/story/amazon-saga.webp', alt: 'Q\'nqüra\'s emerald highland sanctuary with woodland apiaries, carved stone arches, and watchtowers.', title: 'Amazon Saga · Q\'nqüra\'s Awakening' },
+  arena: { src: '/images/banners/multiplayer-arena.webp', alt: 'Four-civilization archipelago war theater converging around a golden-veined central mountain island.', title: 'Online Archipelago & Tournament Mirror' },
 }
 const lightboxId = state<string | null>(null)
 const lightbox = derived(() => {
@@ -439,6 +444,24 @@ onDestroy(() => {
                   <p class="m-0 mt-1.5 font-serif italic text-amber-100 text-sm leading-relaxed">"Build with timber and stone, and let the smoke of your hearths answer the wager of the gods."</p>
                   <p class="m-0 mt-1.5 text-[11px] text-amber-200/70">Every chapter opens with deity decrees, herald counsel, and tracked progression.</p>
                 </div>
+              </div>
+              <div class="grid gap-2.5 grid-cols-2 sm:grid-cols-4">
+                <button type="button" data-preview="roman" aria-label="View full size: Roman Saga" class="block overflow-hidden relative p-0 w-full text-left bg-stone-950 border border-amber-500/35 rounded-xl cursor-zoom-in group">
+                  <img src="/images/story/roman-saga.webp" alt="Roman island realm" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/10] object-cover w-full transition duration-500 group-hover:scale-[1.06]">
+                  <span class="absolute bottom-1 left-1.5 px-1.5 py-0.5 font-bold text-[9px] text-amber-100 tracking-wider uppercase rounded bg-black/75">Rome</span>
+                </button>
+                <button type="button" data-preview="egyptian" aria-label="View full size: Egyptian Saga" class="block overflow-hidden relative p-0 w-full text-left bg-stone-950 border border-amber-500/35 rounded-xl cursor-zoom-in group">
+                  <img src="/images/story/egyptian-saga.webp" alt="Egyptian Nile realm" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/10] object-cover w-full transition duration-500 group-hover:scale-[1.06]">
+                  <span class="absolute bottom-1 left-1.5 px-1.5 py-0.5 font-bold text-[9px] text-amber-100 tracking-wider uppercase rounded bg-black/75">Egypt</span>
+                </button>
+                <button type="button" data-preview="asian" aria-label="View full size: Asian Saga" class="block overflow-hidden relative p-0 w-full text-left bg-stone-950 border border-amber-500/35 rounded-xl cursor-zoom-in group">
+                  <img src="/images/story/asian-saga.webp" alt="Asian pagoda realm" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/10] object-cover w-full transition duration-500 group-hover:scale-[1.06]">
+                  <span class="absolute bottom-1 left-1.5 px-1.5 py-0.5 font-bold text-[9px] text-amber-100 tracking-wider uppercase rounded bg-black/75">Asia</span>
+                </button>
+                <button type="button" data-preview="amazon" aria-label="View full size: Amazon Saga" class="block overflow-hidden relative p-0 w-full text-left bg-stone-950 border border-amber-500/35 rounded-xl cursor-zoom-in group">
+                  <img src="/images/story/amazon-saga.webp" alt="Amazon highland sanctuary" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/10] object-cover w-full transition duration-500 group-hover:scale-[1.06]">
+                  <span class="absolute bottom-1 left-1.5 px-1.5 py-0.5 font-bold text-[9px] text-amber-100 tracking-wider uppercase rounded bg-black/75">Amazons</span>
+                </button>
               </div>
             </div>
           </div>
