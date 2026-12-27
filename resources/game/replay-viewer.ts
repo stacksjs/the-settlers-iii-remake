@@ -142,6 +142,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     renderer.setAssets(atlas)
     const camera = renderer.camera
     let dirty = true, previous: Session | null = null
+    let viewPlayer = 1
     let centeredOrder: number | null = null
     let lastCamX = camera.x, lastCamY = camera.y, lastCamZoom = camera.zoom
     function home() {
@@ -149,13 +150,13 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
       const map = world.state.map
       let center: { x: number, y: number } | undefined
       for (const b of world.state.buildings.values()) {
-        if (b.owner !== 1) continue
+        if (b.owner !== viewPlayer) continue
         if (b.type === 'castle') { center = b; break }
         center ??= b
       }
       if (!center) {
         for (const s of world.state.settlers.values()) {
-          if (s.owner === 1) { center = s; break }
+          if (s.owner === viewPlayer) { center = s; break }
         }
       }
       center ??= { x: Math.floor(map.width / 2), y: Math.floor(map.height / 2) }
@@ -209,6 +210,16 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
         dirty = true
       },
       jumpOrder,
+      players() {
+        return timeline.world().state.players.map(p => ({ id: p.id, name: p.name, civilization: p.civilization }))
+      },
+      perspective(player: number) {
+        const count = timeline.world().state.players.length
+        if (player < 1 || player > count) return
+        viewPlayer = player
+        home()
+        dirty = true
+      },
       speed(value: number) { timeline.speed(value); dirty = true },
       seek(tick: number) { timeline.seek(tick); dirty = true },
       frame(ms: number, reduceMotion: boolean) {
@@ -224,12 +235,12 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
         if (status.following && focus && focus.tick !== centeredOrder) {
           const { map, players } = world.state
           const tile = focus.y * map.width + focus.x
-          const player = players[0]!
+          const player = players[viewPlayer - 1] ?? players[0]!
           renderer.home(focus, player.explored[tile] ? perceivedHeight(map, player, tile) : 0)
           centeredOrder = focus.tick
         }
         lastCamX = camera.x; lastCamY = camera.y; lastCamZoom = camera.zoom
-        renderer.draw(world, { player: 1, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
+        renderer.draw(world, { player: viewPlayer, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
         previous = world
         dirty = false
         update(status)
