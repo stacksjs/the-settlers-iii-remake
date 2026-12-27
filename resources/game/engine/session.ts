@@ -10,7 +10,7 @@ import { arm, command as militaryCommand, orderGarrison, seekHealing, wage } fro
 import { landSiegeShots, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
-import { negotiate, setDiplomacy } from './diplomacy'
+import { negotiate, sendTribute, setDiplomacy } from './diplomacy'
 import { intervene, interventionCost, orderCast } from './interventions'
 import { disguise, orderThief, recruitThieves, sneak } from './thieves'
 import { promote, promotionCost, templeLost, worship } from './religion'
@@ -600,6 +600,10 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = setDiplomacy(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'send-tribute': {
+      const error = sendTribute(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
     default: return result(false, 'Unknown command.')
   }
 }
@@ -619,7 +623,7 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return any ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number

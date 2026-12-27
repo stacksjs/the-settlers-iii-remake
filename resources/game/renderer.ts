@@ -19,7 +19,7 @@ import { createVfxPool, cameraShakeOffset, supplyChainLinks, type ParticleKind }
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
 export type AtmosphereMode = 'daylight' | 'dusk' | 'mist' | 'rain'
-type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen' }
+type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', diggers?: number, builders?: number }
 export interface TerrainLayer {
   width: number, height: number
   explored: Uint8Array, visible: Uint8Array, owner?: Uint8Array
@@ -852,6 +852,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameTime = options.time
     frameReduceMotion = options.reduceMotion
     frameStatusOverlay = !!options.statusOverlay
+    frameSelected = options.selected ?? null
     updateFootTraffic(session, options.player)
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
     for (const b of state.buildings.values()) {
@@ -1044,7 +1045,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false
+  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null
   function posedIndex(item: PaintItem): number {
     const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
@@ -1168,6 +1169,28 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = '#18130dcc'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z, 3 * z)
             ctx!.fillStyle = item.working ? '#f2c864' : '#d6894b'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z * Math.max(0.06, pct), 3 * z)
           }
+        }
+        if (item.owner === player && (item.entity === frameSelected || z >= 0.95)) {
+          const pct = Math.max(0, Math.min(1, item.reveal ?? 0))
+          const stage = item.phase === 'leveling'
+            ? (pct < 0.35 ? 'Stakes' : 'Leveling')
+            : (pct < 0.5 ? 'Framing' : 'Masonry')
+          const crew = `D:${item.diggers ?? 0} B:${item.builders ?? 0}`
+          const badge = `${stage} · ${crew}`
+          ctx!.save()
+          setFont(`600 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`)
+          const bw = Math.max(46 * z, ctx!.measureText(badge).width + 8 * z)
+          const bh = 11 * z
+          const by = py + 13 * z
+          ctx!.fillStyle = 'rgba(18, 13, 9, 0.82)'
+          ctx!.strokeStyle = item.phase === 'leveling' ? 'rgba(140, 199, 232, 0.65)' : 'rgba(242, 200, 100, 0.65)'
+          ctx!.lineWidth = Math.max(0.8, 0.9 * z)
+          ctx!.fillRect(px - bw / 2, by, bw, bh)
+          ctx!.strokeRect(px - bw / 2, by, bw, bh)
+          ctx!.fillStyle = '#f8ecd4'
+          ctx!.textAlign = 'center'
+          ctx!.fillText(badge, px, by + 8.3 * z)
+          ctx!.restore()
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (frameStatusOverlay && item.owner === player && item.productivity) {

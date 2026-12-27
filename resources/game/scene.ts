@@ -57,6 +57,8 @@ export interface SceneItem {
   entity: number, owner: number
   /** Construction share built in, for sites. */
   reveal?: number
+  /** Active digger and builder counts assigned to a construction site. */
+  diggers?: number, builders?: number
   /** Growth share for saplings and crops. */
   growth?: number
   good?: string, amount?: number, action?: string, phase?: string, suspended?: boolean
@@ -297,8 +299,17 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         reveal = rem <= 0 ? 1 : Math.max(0.08, 1 / (1 + rem * 0.14))
       }
       const siteWorkers = (b as { workers?: number[] }).workers
+      let diggers = 0
+      let builders = 0
+      if (!remembered && siteWorkers?.length) {
+        for (let i = 0; i < siteWorkers.length; i++) {
+          const w = state.settlers.get(siteWorkers[i]!)
+          if (w?.profession === 'digger') diggers++
+          else if (w?.profession === 'builder') builders++
+        }
+      }
       const working = !remembered && !b.suspended && !!siteWorkers?.length
-      items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended, ...(working ? { working } : {}) })
+      items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended, ...(working ? { working } : {}), ...(diggers ? { diggers } : {}), ...(builders ? { builders } : {}) })
     }
   }
   for (const b of state.buildings.values()) pushBuilding(b, false)

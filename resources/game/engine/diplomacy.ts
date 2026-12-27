@@ -1,6 +1,7 @@
 import type { Context } from './context'
-import type { DiplomaticStatus, State } from './state'
-import { emit } from './context'
+import type { DiplomaticStatus, Stack, State } from './state'
+import { available, doorOf, emit, prune, transferGoods } from './context'
+import { dropToGround } from './logistics'
 
 const PAIR_KEY_LIMIT = 17
 const PAIR_KEYS: string[][] = Array.from({ length: PAIR_KEY_LIMIT }, (_, a) =>
@@ -133,6 +134,59 @@ export function setDiplomacy(ctx: Context, player: number, value: Record<string,
 function keepOffers(ctx: Context, offers: Record<string, 'peace' | 'ally'>): void {
   if (Object.keys(offers).length) ctx.state.diplomacyOffers = offers
   else delete ctx.state.diplomacyOffers
+}
+
+/**
+ * Transfers physical goods from the issuing player's open stock to a peaceful or
+ * allied partner's stronghold doorstep, conserving every unit in both ledgers.
+ */
+export function sendTribute(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  const state = ctx.state
+  const target = state.players.find(p => p.id === value.target)
+  if (!target || target.id === player || target.controller === 'observer') return 'Choose another player.'
+  if (hostile(state, player, target.id)) return 'You cannot send tribute to a hostile player.'
+  const good = typeof value.good === 'string' ? value.good : ''
+  if (!ctx.rules.goods.includes(good)) return 'Choose a valid good to send.'
+  const amount = Number(value.amount)
+  if (!Number.isInteger(amount) || amount < 1 || amount > 24) return 'Tribute amount must be between 1 and 24.'
+
+  let receiver = [...state.buildings.values()].find(b => b.owner === target.id && b.phase === 'active' && b.type === 'castle')
+  if (!receiver) receiver = [...state.buildings.values()].find(b => b.owner === target.id && b.phase === 'active')
+  if (!receiver) return `${target.name} has no active settlement to receive tribute.`
+
+  const sources: Stack[] = []
+  let totalAvail = 0
+  for (const st of state.stacks.values()) {
+    if (st.owner !== player || st.good !== good) continue
+    if (st.role === 'input' || st.role === 'construction') continue
+    const free = available(st)
+    if (free > 0) {
+      sources.push(st)
+      totalAvail += free
+    }
+  }
+  if (totalAvail < 1) return `No free ${good} available to send as tribute.`
+  sources.sort((a, b) => (a.role === 'storage' ? 0 : a.role === 'ground' ? 1 : 2) - (b.role === 'storage' ? 0 : b.role === 'ground' ? 1 : 2) || a.id - b.id)
+
+  const want = Math.min(amount, totalAvail)
+  const leftover = dropToGround(ctx, target.id, doorOf(ctx, receiver), good, want)
+  const delivered = want - leftover
+  if (delivered <= 0) return `${target.name} has no open ground to receive tribute.`
+
+  let remain = delivered
+  for (const st of sources) {
+    if (remain <= 0) break
+    const take = Math.min(remain, available(st))
+    if (take <= 0) continue
+    st.amount -= take
+    remain -= take
+    prune(ctx, st)
+  }
+  transferGoods(ctx, player, target.id, good, delivered)
+  const senderName = state.players[player - 1]?.name ?? `Player ${player}`
+  emit(ctx, { player, type: 'diplomacy', text: `Sent ${delivered} ${good} tribute to ${target.name}`, tile: doorOf(ctx, receiver) })
+  emit(ctx, { player: target.id, type: 'diplomacy', text: `Received ${delivered} ${good} tribute from ${senderName}`, tile: doorOf(ctx, receiver) })
+  return null
 }
 
 /** Puts a relation into effect, with everything that follows from it. */

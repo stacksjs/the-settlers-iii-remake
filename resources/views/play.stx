@@ -2269,6 +2269,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <button :if="view().peacetimeRemaining" type="button" class="map-button truce-pill" @click="game?.setPeacetime(0)" title="Peacetime truce countdown — click to lift early">Truce {{ view().peacetimeRemaining }}</button>
           <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" title="Reclaim exhausted mines">Dry Mines ({{ view().depletedMines.length }})</button>
           <button :if="view().idleSpecialists > 0" type="button" class="map-button" @click="game?.jumpIdleSpecialist()" title="Jump to idle specialist" aria-label="Jump to idle specialist">Idle {{ view().idleSpecialists }}</button>
+          <button :for="chip in view().idleAlerts" type="button" class="map-button" :title="chip.detail" @click="chip.action === 'trade' ? openTrade() : showArmy()">{{ chip.label }}</button>
           <button type="button" class="map-button" @click="game?.home()" :title="label('a11y.center') + ' (H)'" :aria-label="label('a11y.center')"><span class="i-hugeicons-location-01" aria-hidden="true"></span></button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 0" @click="game?.speed(view().speed === 0 ? 1 : 0)" :aria-label="label('a11y.pause')">{{ view().speed === 0 ? label('hud.resume', 'Play') : label('hud.pause') }}</button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 1" @click="game?.speed(1)">1x</button>
@@ -2960,6 +2961,13 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
                 <button type="button" class="quiet-button" :aria-pressed="rel.status === 'war'" @click="game?.setDiplomacy(rel.player, 'war')">{{ label('diplomacy.war') }}</button>
                 <button type="button" class="quiet-button" :aria-pressed="rel.status === 'peace'" @click="game?.setDiplomacy(rel.player, 'peace')">{{ label('diplomacy.peace') }}</button>
                 <button type="button" class="quiet-button" :aria-pressed="rel.status === 'ally'" @click="game?.setDiplomacy(rel.player, 'ally')">{{ label('diplomacy.ally') }}</button>
+              </div>
+              <div :if="rel.status !== 'war'" class="flex flex-wrap gap-1.5 items-center mt-2">
+                <span class="text-xs opacity-80">Send tribute:</span>
+                <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'plank', 8)">+8 Planks</button>
+                <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'stone', 8)">+8 Stone</button>
+                <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'gold', 4)">+4 Gold</button>
+                <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'bread', 8)">+8 Bread</button>
               </div>
             </section>
             <p :if="diplomacyOpen()" role="status" aria-live="polite">{{ treatyNotice() }}</p>
@@ -3929,6 +3937,12 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <div class="storage-detail" :if="selectedStore()">
             <strong>{{ t('storage.piles', locale(), { used: selectedStore()?.piles.length ?? 0, limit: selectedStore()?.limit ?? 0 }) }}</strong>
             <p class="menu-note" :if="!view().selected?.castle">{{ label('storage.policy') }}</p>
+            <div class="flex flex-wrap gap-1.5 mt-1.5" role="group" aria-label="Storage filter presets">
+              <button type="button" class="text-button" @click="game?.setStoragePreset('gold')">Gold only</button>
+              <button type="button" class="text-button" @click="game?.setStoragePreset('metals')">Metals &amp; Coal</button>
+              <button type="button" class="text-button" @click="game?.setStoragePreset('all')">All goods</button>
+              <button type="button" class="text-button" @click="game?.setStoragePreset('clear')">Empty</button>
+            </div>
           </div>
           <ul class="stock-list" :if="selectedStocks().length">
             <li :for="stock in selectedStocks()">

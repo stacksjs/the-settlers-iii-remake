@@ -331,6 +331,40 @@ export interface PlacementHint {
   costs: { good: string, need: number, have: number }[]
 }
 
+export interface IdleAlertChip {
+  id: string
+  label: string
+  detail: string
+  action: 'barracks' | 'promote' | 'trade'
+}
+
+function buildIdleAlerts(session: Session, me: number, view: ReturnType<Session['view']>): IdleAlertChip[] {
+  const chips: IdleAlertChip[] = []
+  const player = session.state.players[me - 1]
+  const settings = player?.settings
+  const hasBarracks = view.buildings.some(b => b.owner === me && b.phase === 'active' && b.type === 'barracks')
+  const weapons = (view.goods.sword ?? 0) + (view.goods.spear ?? 0) + (view.goods.bow ?? 0)
+  const queued = Object.values(settings?.recruit?.queue ?? {}).reduce((a, b) => a + b, 0)
+  if (hasBarracks && settings?.recruit && !settings.recruit.automatic && queued === 0 && weapons > 0) {
+    chips.push({ id: 'barracks-ready', label: 'Barracks Ready', detail: `${weapons} weapons waiting for manual recruit`, action: 'barracks' })
+  }
+  const promoCosts = session.rules.religion?.promotions
+  if (promoCosts?.length && player?.religion) {
+    const nextCost = promoCosts[player.religion.promotions]
+    if (nextCost !== undefined && player.religion.manna >= nextCost) {
+      chips.push({ id: 'promotion-ready', label: 'Promotion Ready', detail: `Enough divine manna (${player.religion.manna}/${nextCost}) to promote a soldier class`, action: 'promote' })
+    }
+  }
+  let pausedTrade = false
+  for (const b of session.state.buildings.values()) {
+    if (b.owner === me && b.tradeRoute?.paused) { pausedTrade = true; break }
+  }
+  if (pausedTrade) {
+    chips.push({ id: 'trade-paused', label: 'Trade Paused', detail: 'A marketplace trade route is paused', action: 'trade' })
+  }
+  return chips
+}
+
 export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, selection: number | number[] = 0, me = PLAYER, locale: AccessibilityPreferences['locale'] = 'en') {
   const marked = Array.isArray(selection) ? selection.length : selection
   const clinic = healing(session, me)
@@ -338,7 +372,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const forts = session ? garrisons(session, me) : []
   const aim = null as ReturnType<typeof targetPanel> | null
   const placementHint = null as PlacementHint | null
-  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, hoverTip: '', idleSpecialists: 0, workforceLedger: null as WorkforceLedger | null, economyRates: [] as EconomyRateRow[], rallyPoint: null as Point | null, autoHealWounded: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: [] as DepletedMineInfo[], bookmarks: [] as CameraBookmark[], patrolCount: 0, score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, hoverTip: '', idleSpecialists: 0, idleAlerts: [] as IdleAlertChip[], workforceLedger: null as WorkforceLedger | null, economyRates: [] as EconomyRateRow[], rallyPoint: null as Point | null, autoHealWounded: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: [] as DepletedMineInfo[], bookmarks: [] as CameraBookmark[], patrolCount: 0, score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
     soundPending: false, audioFailed: false }
   const view = session.view(me), player = session.state.players[me - 1]!
   const { needs, sites, detail, forge, distribution } = workplaces(session, me, selected, locale)
@@ -419,14 +453,16 @@ export function snapshot(session: Session | null, selected: number | null, messa
     if (s.owner !== me || s.inside || s.aboard !== undefined || s.action !== 'idle') continue
     if (s.profession === 'pioneer' || s.profession === 'geologist' || s.profession === 'thief' || (priestProf && s.profession === priestProf && !s.cast)) idleSpecialists++
   }
+  const tradeInfo = tradeNetwork(session, me, view, locale)
+  const idleAlerts = buildIdleAlerts(session, me, view)
   return {
-    aim, placementHint, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, hoverTip: '', idleSpecialists, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: findDepletedMines(session, me), bookmarks: [] as CameraBookmark[], patrolCount: 0, score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
+    aim, placementHint, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, hoverTip: '', idleSpecialists, idleAlerts, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: findDepletedMines(session, me), bookmarks: [] as CameraBookmark[], patrolCount: 0, score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
     buildings: ownBuildingCount,
     carrierRatio: player.settings.carrierRatio,
-    trade: tradeNetwork(session, me, view, locale),
+    trade: tradeInfo,
     rescue: session.identity.content.id === HIGH_MEADOW && !speed && clinic.canOrder && clinic.huts.some(h => h.status === 'ready')
       ? clinic.wounded.find(p => p.id === WOUNDED_PIKEMAN && p.field && !p.treatment)?.id ?? null : null,
     needs, sites, forts, clinic, selected: selected && detail ? inspect(session, selected, me, locale, detail, forts.find(f => f.id === selected), clinic.huts.find(h => h.id === selected)) : null,
@@ -2733,6 +2769,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const warning = stores && storageWarning(storageFor(stores, good))
       report(warning ? t('storage.waiting', locale, { good: name, reason: t(warning, locale) }) : t('play.deposit', locale, { good: name }))
     },
+    setStoragePreset(preset: 'all' | 'gold' | 'metals' | 'clear') {
+      if (!session) return
+      const goods = session.rules.goods
+      const next = preset === 'clear'
+        ? []
+        : preset === 'gold'
+          ? goods.filter(g => g === 'gold' || g === 'goldore' || g === 'gems')
+          : preset === 'metals'
+            ? goods.filter(g => ['iron', 'ironore', 'coal', 'gold', 'goldore', 'sulfur', 'gunpowder'].includes(g))
+            : [...goods]
+      const error = send('settings', { settings: { stored: next } })
+      const label = preset === 'clear' ? 'Storage cleared (no goods stored).' : preset === 'gold' ? 'Storage set to Gold & Gems only.' : preset === 'metals' ? 'Storage set to Metals & Coal.' : 'Storage set to accept all goods.'
+      report(error ?? label)
+    },
     recruit(profession: string) {
       if (!session) return
       report(send('recruit', { profession, count: 1 }) ?? `A ${profession} will be recruited when a barracks has the weapon and a carrier is free.`)
@@ -2944,6 +2994,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     setDiplomacy(target: number, status: 'war' | 'peace' | 'ally') {
       const error = send('diplomacy', { target, status })
       report(error ?? t(link ? 'diplomacy.sent' : 'diplomacy.recorded', accessibility.locale))
+    },
+    sendTribute(target: number, good: string, amount = 8) {
+      const error = send('send-tribute', { target, good, amount })
+      report(error ?? `Sent ${amount} ${good} tribute.`)
     },
     setAccessibility(change: Partial<AccessibilityPreferences>) {
       accessibility = normalizeAccessibility({ ...accessibility, ...change })
