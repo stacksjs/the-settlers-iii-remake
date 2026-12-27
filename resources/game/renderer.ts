@@ -463,6 +463,84 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
+  function drawPopups(): void {
+    if (frameReduceMotion || vfx.activePopups === 0) return
+    const z = camera.zoom
+    ctx!.save()
+    setFont(`700 ${Math.max(10, Math.round(11 * Math.min(1.4, Math.max(0.85, z))))}px ui-sans-serif, system-ui`)
+    ctx!.textAlign = 'center'
+    for (let i = 0; i < vfx.popups.length; i++) {
+      const item = vfx.popups[i]!
+      if (!item.active) continue
+      const t = item.age / item.life
+      const px = camera.x + item.vx * z
+      const py = camera.y + item.vy * z
+      if (px < -60 || py < -40 || px > width + 60 || py > height + 40) continue
+      ctx!.globalAlpha = Math.max(0, Math.min(1, (1 - t) * 1.45))
+      ctx!.lineWidth = 3
+      ctx!.strokeStyle = 'rgba(18, 12, 8, 0.88)'
+      ctx!.strokeText(item.text, px, py)
+      ctx!.fillStyle = item.color
+      ctx!.fillText(item.text, px, py)
+    }
+    ctx!.restore()
+  }
+  function drawBuildingMotion(item: PaintItem, px: number, py: number, z: number): void {
+    if (frameReduceMotion || z < 0.45) return
+    const slug = item.sprite.split('/').pop()?.replace(/^building:/, '') ?? ''
+    const seed = (item.entity ?? 1) * 0.73
+    if (slug === 'mill' || slug === 'windmill') {
+      const cx = px + 3 * z, cy = py - 27 * z
+      const angle = frameTime * 0.0022 + seed
+      const len = 13 * z
+      ctx!.save()
+      ctx!.translate(cx, cy)
+      ctx!.rotate(angle)
+      for (let b = 0; b < 4; b++) {
+        ctx!.rotate(Math.PI / 2)
+        ctx!.strokeStyle = '#5c3b1e'
+        ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+        ctx!.beginPath(); ctx!.moveTo(0, 0); ctx!.lineTo(len, 0); ctx!.stroke()
+        ctx!.fillStyle = 'rgba(246, 234, 206, 0.84)'
+        ctx!.fillRect(3.2 * z, 0.8 * z, len - 3.6 * z, 3.2 * z)
+      }
+      ctx!.fillStyle = '#3b2412'
+      ctx!.beginPath(); ctx!.arc(0, 0, 2 * z, 0, Math.PI * 2); ctx!.fill()
+      ctx!.restore()
+    }
+    else if (slug === 'waterworks' || slug === 'sawmill') {
+      const cx = px - 12 * z, cy = py - 8 * z
+      const r = 6.2 * z
+      const angle = frameTime * 0.0032 + seed
+      ctx!.save()
+      ctx!.translate(cx, cy)
+      ctx!.strokeStyle = '#6b4523'
+      ctx!.lineWidth = Math.max(1.1, 1.4 * z)
+      ctx!.beginPath(); ctx!.arc(0, 0, r, 0, Math.PI * 2); ctx!.stroke()
+      ctx!.rotate(angle)
+      for (let p = 0; p < 6; p++) {
+        ctx!.rotate(Math.PI / 3)
+        ctx!.beginPath(); ctx!.moveTo(0, 0); ctx!.lineTo(r + 1.5 * z, 0); ctx!.stroke()
+      }
+      ctx!.restore()
+      const splash = ((frameTime * 0.002 + seed) % 1 + 1) % 1
+      ctx!.save()
+      ctx!.fillStyle = `rgba(216, 242, 255, ${(0.55 * (1 - splash)).toFixed(3)})`
+      ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
+      ctx!.restore()
+    }
+    else if (slug === 'small-temple' || slug === 'big-temple') {
+      ctx!.save()
+      for (let i = 0; i < 3; i++) {
+        const phase = ((frameTime * 0.0007 + seed + i * 0.33) % 1 + 1) % 1
+        const ix = px + Math.sin(phase * 5 + i) * 4 * z
+        const iy = py - 34 * z - phase * 18 * z
+        ctx!.fillStyle = `rgba(255, 224, 130, ${(0.46 * (1 - phase)).toFixed(3)})`
+        ctx!.beginPath(); ctx!.arc(ix, iy, (1.4 + phase * 2.1) * z, 0, Math.PI * 2); ctx!.fill()
+      }
+      ctx!.restore()
+    }
+  }
   function triggerEffect(session: Session, tile: Point, kind: 'siege' | 'demolish' | 'combat' | 'spell-bless' | 'spell-freeze' | 'spell-curse' | 'flare'): void {
     if (frameReduceMotion) return
     const { map } = session.state
@@ -473,6 +551,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     else if (kind === 'combat') { vfx.burst('spark', v.x, v.y, 6) }
     else if (kind === 'flare') { ping(tile, 'flare'); vfx.burst('spell-bless', v.x, v.y, 10) }
     else { vfx.burst(kind as ParticleKind, v.x, v.y, 16) }
+  }
+  function popup(session: Session, tile: Point, text: string, color = '#ffe58f'): void {
+    if (frameReduceMotion || !text) return
+    const { map } = session.state
+    const idx = Math.max(0, Math.min(map.width * map.height - 1, tile.y * map.width + tile.x))
+    const v = toView(tile.x, tile.y, map.elevation[idx] ?? 0)
+    vfx.popup(v.x, v.y - 24, text, color)
   }
   function ping(tile: Point, kind: PingKind = 'gold'): void {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -906,6 +991,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (!frameReduceMotion) {
             const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
             vfx.burst('spell-bless', bv.x, bv.y, 10)
+            vfx.popup(bv.x, bv.y - 28, 'Built!', '#a7f3d0')
           }
         }
       }
@@ -968,6 +1054,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       vfx.burst('splash', rx, ry, 1)
     }
     drawParticles()
+    drawPopups()
     drawSupplyChainArcs(session, options.player, options.selected ?? null)
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
     if (options.marked && options.marked.size > 0) {
@@ -1147,7 +1234,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const group = lookupDirect(item.sprite)
         if (group?.frames.length) for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
         else drawFallbackBuilding(item, z, px, py, 1)
-        if (item.working && !frameReduceMotion) drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
+        if (item.working && !frameReduceMotion) {
+          drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
+          drawBuildingMotion(item, px, py, z)
+        }
         if (item.health !== undefined && item.health < 1) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
@@ -1671,8 +1761,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     settlementIcon: settlementArt.icon,
     overlayIcon,
     ping,
+    popup,
     effect: triggerEffect,
-    hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.shake > 0.05,
+    hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.activePopups > 0 || vfx.shake > 0.05,
     setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
     setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear() },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },

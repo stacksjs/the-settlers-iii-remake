@@ -27,6 +27,16 @@ export interface VfxParticle {
   color: string
 }
 
+export interface VfxPopup {
+  active: boolean
+  vx: number
+  vy: number
+  text: string
+  color: string
+  age: number
+  life: number
+}
+
 export interface SupplyChainLink {
   from: Point
   to: Point
@@ -98,8 +108,8 @@ export function cameraShakeOffset(intensity: number, timeMs: number, reduceMotio
   }
 }
 
-/** Zero-GC fixed-capacity ring-buffer particle pool for world-space VFX. */
-export function createVfxPool(capacity = 320) {
+/** Zero-GC fixed-capacity ring-buffer particle & floating-popup pool for world-space VFX. */
+export function createVfxPool(capacity = 320, popupCapacity = 24) {
   const pool: VfxParticle[] = Array.from({ length: capacity }, () => ({
     active: false,
     kind: 'spark',
@@ -113,8 +123,19 @@ export function createVfxPool(capacity = 320) {
     size: 2,
     color: '#ffe082',
   }))
+  const popups: VfxPopup[] = Array.from({ length: popupCapacity }, () => ({
+    active: false,
+    vx: 0,
+    vy: 0,
+    text: '',
+    color: '#ffe58f',
+    age: 0,
+    life: 1.4,
+  }))
   let cursor = 0
   let activeCount = 0
+  let popupCursor = 0
+  let activePopups = 0
   let shake = 0
 
   function spawn(init: Omit<VfxParticle, 'active' | 'age'>): void {
@@ -172,6 +193,20 @@ export function createVfxPool(capacity = 320) {
     }
   }
 
+  function popup(vx: number, vy: number, text: string, color = '#ffe58f', life = 1.45): void {
+    if (!text) return
+    const item = popups[popupCursor]!
+    popupCursor = (popupCursor + 1) % popupCapacity
+    if (!item.active) activePopups++
+    item.active = true
+    item.vx = vx
+    item.vy = vy
+    item.text = text
+    item.color = color
+    item.age = 0
+    item.life = Math.max(0.4, life)
+  }
+
   function addShake(amount: number): void {
     shake = Math.min(4.2, Math.max(shake, amount))
   }
@@ -179,35 +214,56 @@ export function createVfxPool(capacity = 320) {
   function step(dtSeconds: number): void {
     const dt = Math.max(0, Math.min(0.1, dtSeconds))
     if (shake > 0) shake = Math.max(0, shake - dt * 11)
-    if (activeCount === 0) return
-    let live = 0
-    for (let i = 0; i < capacity; i++) {
-      const p = pool[i]!
-      if (!p.active) continue
-      p.age += dt
-      if (p.age >= p.life) {
-        p.active = false
-        continue
+    if (activeCount > 0) {
+      let live = 0
+      for (let i = 0; i < capacity; i++) {
+        const p = pool[i]!
+        if (!p.active) continue
+        p.age += dt
+        if (p.age >= p.life) {
+          p.active = false
+          continue
+        }
+        p.dy += p.gravity * dt
+        p.vx += p.dx * dt
+        p.vy += p.dy * dt
+        live++
       }
-      p.dy += p.gravity * dt
-      p.vx += p.dx * dt
-      p.vy += p.dy * dt
-      live++
+      activeCount = live
     }
-    activeCount = live
+    if (activePopups > 0) {
+      let livePopups = 0
+      for (let i = 0; i < popupCapacity; i++) {
+        const item = popups[i]!
+        if (!item.active) continue
+        item.age += dt
+        if (item.age >= item.life) {
+          item.active = false
+          continue
+        }
+        item.vy -= 18 * dt
+        livePopups++
+      }
+      activePopups = livePopups
+    }
   }
 
   function clear(): void {
     for (let i = 0; i < capacity; i++) pool[i]!.active = false
+    for (let i = 0; i < popupCapacity; i++) popups[i]!.active = false
     activeCount = 0
+    activePopups = 0
     shake = 0
   }
 
   return {
     pool,
+    popups,
     get activeCount() { return activeCount },
+    get activePopups() { return activePopups },
     get shake() { return shake },
     burst,
+    popup,
     addShake,
     step,
     clear,

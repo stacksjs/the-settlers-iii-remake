@@ -1711,6 +1711,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const fx = /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
           : /curse|ban|pest|plague|rot|spoil|weaken/.test(lower) ? 'spell-curse' : 'spell-bless'
         renderer.effect(session, at, fx)
+        renderer.popup(session, at, `✦ ${chosen.name}`, '#fde68a')
         if (sound) audioScheduler.playSpell(spell ?? '', session.state.tick)
       }
       if (error) report(error)
@@ -3023,6 +3024,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     sendTribute(target: number, good: string, amount = 8) {
       const error = send('send-tribute', { target, good, amount })
+      if (!error && session) {
+        const home = castle()
+        if (home) renderer.popup(session, home, `−${amount} ${good} → P${target}`, '#93c5fd')
+      }
       report(error ?? `Sent ${amount} ${good} tribute.`)
     },
     setAccessibility(change: Partial<AccessibilityPreferences>) {
