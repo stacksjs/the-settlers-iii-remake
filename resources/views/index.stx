@@ -242,30 +242,32 @@ onDestroy(() => demoGame?.dispose())
             <div class="aspect-[16/10] relative bg-stone-950">
               <canvas ref="demoMap" id="demo-map" tabindex="0" role="application" aria-label="Demo settlement map. Drag with the right button to pan, hold Ctrl or Cmd and scroll to zoom. Arrow keys select a tile and Enter builds or inspects." class="block h-full w-full cursor-crosshair touch-none"></canvas>
               <div :class="demo().ready ? 'hidden' : 'flex'" class="absolute inset-0 flex-col gap-3 items-center justify-center text-amber-50 bg-center bg-cover bg-stone-950/90" style="background-image: linear-gradient(rgba(16,11,7,.88), rgba(16,11,7,.88)), url('/showcase/settlement.webp')">
-                <span class="block p-[2px] rounded-xl s3-crest-frame"><img src="/images/logo-heads.webp" alt="" width="56" height="56" class="block object-cover h-14 w-14 rounded-[10px]"></span>
+                <span class="block p-[2px] rounded-xl s3-crest-frame"><img src="/images/logo-helm.webp" alt="" width="56" height="56" class="block object-cover h-14 w-14 rounded-[10px]"></span>
                 <p class="m-0 text-sm" role="status">{{ demo().message }}</p>
                 <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-bold text-stone-950 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60 s3-btn-gold" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
             </div>
-            <div class="flex flex-wrap gap-1.5 items-center px-3 py-2.5 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
-              <button :for="item in tools" type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-xs rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5" :class="item.icon" aria-hidden="true"></span>{{ item.label }}</button>
-              <button type="button" class="flex gap-1.5 items-center px-2.5 py-1.5 font-medium text-amber-100 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 i-hugeicons-mouse-01" aria-hidden="true"></span>Inspect</button>
-              <button type="button" class="flex gap-1 items-center px-2 py-1.5 font-medium text-amber-100 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><span class="h-3.5 w-3.5 text-amber-300 i-hugeicons-location-01" aria-hidden="true"></span></button>
-              <span class="flex gap-1 items-center ml-auto" role="group" aria-label="Game speed">
-                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 0 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
-                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 1 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
-                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 2 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 2" :disabled="!demo().ready" @click="setSpeed(2)">2x</button>
-                <button type="button" class="px-2 py-1.5 text-amber-100 text-xs rounded-lg disabled:opacity-40 s3-hud-btn" :class="demo().speed === 4 ? 'ring-2 ring-amber-400' : ''" :aria-pressed="demo().speed === 4" :disabled="!demo().ready" @click="setSpeed(4)">4x</button>
+            <div class="flex flex-wrap gap-1.5 items-center justify-between px-3 py-2 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
+              <div class="flex flex-wrap gap-1 items-center">
+                <button :for="item in tools" type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5 shrink-0" :class="item.icon" aria-hidden="true"></span><span>{{ item.label }}</span></button>
+                <button type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-amber-100 text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 shrink-0 i-hugeicons-mouse-01" aria-hidden="true"></span><span>Inspect</span></button>
+                <button type="button" class="inline-flex items-center justify-center px-2 py-1.5 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><span class="h-3.5 w-3.5 text-amber-300 i-hugeicons-location-01" aria-hidden="true"></span></button>
+              </div>
+              <span class="inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-speed-group" role="group" aria-label="Game speed">
+                <button type="button" class="px-2 py-1 text-[11px] font-semibold rounded-md disabled:opacity-40 transition" :class="demo().speed === 0 ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/10'" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
+                <button type="button" class="px-2 py-1 text-[11px] font-semibold rounded-md disabled:opacity-40 transition" :class="demo().speed === 1 ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/10'" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
+                <button type="button" class="px-2 py-1 text-[11px] font-semibold rounded-md disabled:opacity-40 transition" :class="demo().speed === 2 ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/10'" :aria-pressed="demo().speed === 2" :disabled="!demo().ready" @click="setSpeed(2)">2x</button>
+                <button type="button" class="px-2 py-1 text-[11px] font-semibold rounded-md disabled:opacity-40 transition" :class="demo().speed === 4 ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/10'" :aria-pressed="demo().speed === 4" :disabled="!demo().ready" @click="setSpeed(4)">4x</button>
               </span>
             </div>
-            <div class="flex flex-wrap gap-x-5 gap-y-1 items-center justify-between px-4 py-2 text-amber-100/85 text-xs border-amber-500/20 border-t s3-hud-status" aria-live="polite">
-              <p id="demo-message" class="m-0 font-medium text-amber-200">{{ demo().message }}</p>
-              <p :if="demo().selected" id="demo-building" class="m-0 text-amber-100">{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</p>
-              <p class="flex flex-wrap gap-x-3.5 gap-y-1 items-center m-0 tabular-nums text-amber-200/75"><span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="flex gap-1 items-center text-amber-100" :title="goodName(item.key)"><span class="h-3.5 w-3.5 text-amber-400" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ goodName(item.key) }} {{ item.amount }}</span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
+            <div class="flex flex-col gap-2 px-3.5 py-2.5 text-amber-100/85 text-xs border-amber-500/20 border-t s3-hud-status" aria-live="polite">
+              <p id="demo-message" class="m-0 pl-2.5 font-medium leading-snug text-amber-100 border-amber-400/80 border-l-2">{{ demo().message }}</p>
+              <p :if="demo().selected" id="demo-building" class="inline-flex gap-1.5 items-center self-start m-0 px-2.5 py-1 text-[11px] text-amber-200 rounded-md s3-demo-selected"><span class="h-3.5 w-3.5 shrink-0 text-amber-400 i-hugeicons-castle-01" aria-hidden="true"></span><span>{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</span></p>
+              <p class="flex flex-wrap gap-1.5 items-center m-0 tabular-nums text-[11px]"><span class="inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-amber-200 rounded-md s3-stock-chip-accent"><span class="h-3 w-3 text-amber-400 i-hugeicons-home-01" aria-hidden="true"></span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="inline-flex gap-1 items-center px-2 py-0.5 text-amber-100/95 rounded-md s3-stock-chip" :title="goodName(item.key)"><span class="h-3 w-3 text-amber-400/90" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ goodName(item.key) }}</span><strong class="font-semibold text-amber-200">{{ item.amount }}</strong></span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
             </div>
-            <div :if="demo().buildings >= 2" class="flex flex-wrap gap-2 items-center justify-between px-4 py-2 text-amber-100 text-xs border-amber-500/30 border-t s3-demo-upsell">
-              <span>Settlement growing! Unlock all 36 buildings, 4 civilizations, campaigns and saves.</span>
-              <a href="/register?redirect=/play" class="inline-flex gap-1 items-center font-bold no-underline text-amber-300 hover:text-amber-200">Create free account<span class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></a>
+            <div :if="demo().buildings >= 2" class="flex flex-wrap gap-2 items-center justify-between px-3.5 py-2 text-amber-100 text-xs border-amber-500/30 border-t s3-demo-upsell">
+              <span class="flex gap-2 items-center min-w-0"><span class="h-4 w-4 shrink-0 text-amber-400 i-hugeicons-crown" aria-hidden="true"></span><span>Settlement growing! Unlock all 36 buildings, 4 civilizations, 73 campaigns &amp; saves.</span></span>
+              <a href="/register?redirect=/play" class="inline-flex gap-1 items-center shrink-0 px-3 py-1 font-bold no-underline text-stone-950 text-[11px] rounded-md transition s3-btn-gold">Create free account<span class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></a>
             </div>
           </div>
           <div class="flex flex-wrap gap-x-3 gap-y-1.5 items-center mt-3 text-[11px] text-stone-700 dark:text-amber-100/75">
@@ -644,10 +646,31 @@ onDestroy(() => demoGame?.dispose())
   background: linear-gradient(180deg, #271a11 0%, #18100a 100%);
 }
 .s3-hud-status {
-  background: #110c08;
+  background: linear-gradient(180deg, #130e0a 0%, #0e0a07 100%);
+}
+.s3-speed-group {
+  background: rgba(8, 6, 4, 0.72);
+  border: 1px solid rgba(214, 158, 64, 0.34);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.s3-speed-active {
+  background: linear-gradient(180deg, #f8d470 0%, #df921e 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 224, 0.75), 0 1px 6px rgba(217, 134, 24, 0.45);
+}
+.s3-demo-selected {
+  background: rgba(240, 196, 100, 0.09);
+  border: 1px solid rgba(226, 170, 68, 0.28);
+}
+.s3-stock-chip {
+  background: rgba(255, 232, 180, 0.045);
+  border: 1px solid rgba(214, 158, 64, 0.2);
+}
+.s3-stock-chip-accent {
+  background: rgba(240, 196, 100, 0.12);
+  border: 1px solid rgba(226, 170, 68, 0.38);
 }
 .s3-demo-upsell {
-  background: linear-gradient(90deg, #2b1a0e 0%, #3d2111 55%, #2b1a0e 100%);
+  background: linear-gradient(90deg, #27170c 0%, #3a2010 55%, #24150b 100%);
 }
 .s3-kbd {
   display: inline-block;
