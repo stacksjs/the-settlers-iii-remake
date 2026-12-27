@@ -1,5 +1,5 @@
 <script client>
-import type { NativeQuickBuilding, NativeSettlementSnapshot, NativeSimulationSpeed } from '../game/native-surface'
+import type { NativeQuickBuilding, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
 import type { TerritoryMode } from '../game/minimap'
 import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
 
@@ -19,6 +19,10 @@ const territoryTiles = state(initial.territoryTiles)
 const territoryMode = state<TerritoryMode>(initial.territoryMode)
 const speed = state<NativeSimulationSpeed>(initial.speed)
 const status = state(initial.lastAction)
+const inspectedTile = state(initial.inspectedTile)
+const selectedTool = state<NativeToolMode>(initial.selectedTool)
+const cameraZoom = state(initial.cameraZoom)
+const soundEnabled = state(initial.soundEnabled)
 const verified = state(initial.verified)
 const surfaceState = state('waiting')
 const presentedFrames = state(0)
@@ -41,6 +45,10 @@ function sync(snap: NativeSettlementSnapshot = settlement.snapshot()) {
   territoryMode.set(snap.territoryMode)
   speed.set(snap.speed)
   status.set(snap.lastAction)
+  inspectedTile.set(snap.inspectedTile)
+  selectedTool.set(snap.selectedTool)
+  cameraZoom.set(snap.cameraZoom)
+  soundEnabled.set(snap.soundEnabled)
   verified.set(snap.verified)
 }
 
@@ -72,6 +80,11 @@ function placeSawmill() {
   placeBuilding('sawmill')
 }
 
+function selectTool(tool: NativeToolMode) {
+  triggerNativeHaptic('selection')
+  settlement.setTool(tool)
+}
+
 function switchTerritory(mode: TerritoryMode) {
   triggerNativeHaptic('selection')
   settlement.setTerritoryMode(mode)
@@ -82,6 +95,16 @@ function cycleSpeed() {
   const current = speed()
   const next: NativeSimulationSpeed = current === 1 ? 2 : current === 2 ? 5 : 1
   settlement.setSpeed(next)
+}
+
+function toggleNativeSound() {
+  triggerNativeHaptic('selection')
+  void settlement.toggleSound()
+}
+
+function zoomStep(factor: number) {
+  triggerNativeHaptic('light')
+  settlement.zoomCamera(factor)
 }
 
 function verifyCheckpoint() {
@@ -117,6 +140,40 @@ function resetSettlement() {
   settlement.reset()
 }
 
+function readEvent(event: Record<string, unknown> | undefined): Record<string, unknown> {
+  return ((event && (event.nativeEvent as Record<string, unknown>)) || event || {})
+}
+
+function onSurfaceTap(event: Record<string, unknown> | undefined) {
+  const e = readEvent(event)
+  const nx = typeof e.nx === 'number' ? e.nx : (typeof e.x === 'number' && typeof e.width === 'number' && e.width > 0 ? e.x / e.width : 0.5)
+  const ny = typeof e.ny === 'number' ? e.ny : (typeof e.y === 'number' && typeof e.height === 'number' && e.height > 0 ? e.y / e.height : 0.5)
+  settlement.tapSurface(nx, ny)
+}
+
+function onSurfaceLongPress(event: Record<string, unknown> | undefined) {
+  const e = readEvent(event)
+  if (e.phase && e.phase !== 'began') return
+  const nx = typeof e.nx === 'number' ? e.nx : 0.5
+  const ny = typeof e.ny === 'number' ? e.ny : 0.5
+  settlement.longPressSurface(nx, ny)
+}
+
+function onSurfacePan(event: Record<string, unknown> | undefined) {
+  const e = readEvent(event)
+  const w = typeof e.width === 'number' && e.width > 0 ? e.width : 320
+  const h = typeof e.height === 'number' && e.height > 0 ? e.height : 240
+  const dx = typeof e.dx === 'number' ? e.dx : 0
+  const dy = typeof e.dy === 'number' ? e.dy : 0
+  if (dx !== 0 || dy !== 0) settlement.panCamera(dx / w, dy / h)
+}
+
+function onSurfacePinch(event: Record<string, unknown> | undefined) {
+  const e = readEvent(event)
+  const delta = typeof e.deltaScale === 'number' ? e.deltaScale : 1
+  if (Math.abs(delta - 1) > 0.005) settlement.zoomCamera(delta)
+}
+
 function onSurfaceReady() {
   surfaceReady = true
   surfaceState.set('ready')
@@ -126,6 +183,7 @@ function onSurfaceReady() {
 function onSurfaceLost() {
   surfaceReady = false
   surfaceState.set('lost')
+  settlement.saveSlot('autosave')
 }
 
 function onSurfaceRestored() {
@@ -148,19 +206,22 @@ onDestroy(() => {
 })
 </script>
 
-<View testID="settlers-native-root" class="flex-1 gap-2.5 p-4 bg-stone-950">
+<View testID="settlers-native-root" class="flex-1 gap-2 p-3.5 bg-stone-950">
   <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
     <View class="gap-0.5">
       <Text testID="game-title" class="font-bold text-amber-200 text-lg">The Settlers III Remake</Text>
-      <Text testID="game-subtitle" class="text-amber-100/80 text-xs">{{ presetName() }} · {{ civilization() }} · Native Surface</Text>
+      <Text testID="game-subtitle" class="text-amber-100/80 text-xs">{{ presetName() }} · {{ civilization() }} · {{ cameraZoom() }}x</Text>
     </View>
-    <View class="gap-0.5 items-end">
-      <Text testID="hud-tick" class="font-semibold text-amber-300 text-sm">Tick: {{ tick() }}</Text>
-      <Text testID="hud-checksum" class="text-stone-300 text-xs">Hash: {{ checksum() }}</Text>
+    <View class="flex-row items-center gap-2">
+      <button type="button" testID="btn-sound" class="px-2.5 py-1.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="toggleNativeSound()">{{ soundEnabled() ? 'Sound On' : 'Sound Off' }}</button>
+      <View class="gap-0.5 items-end">
+        <Text testID="hud-tick" class="font-semibold text-amber-300 text-sm">Tick: {{ tick() }}</Text>
+        <Text testID="hud-checksum" class="text-stone-300 text-xs">Hash: {{ checksum() }}</Text>
+      </View>
     </View>
   </View>
 
-  <View class="flex-row gap-2">
+  <View class="flex-row gap-1.5">
     <View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
       <Text class="text-stone-400 text-xs">Logs</Text>
       <Text testID="hud-logs" class="font-bold text-amber-100 text-base">{{ logs() }}</Text>
@@ -200,7 +261,20 @@ onDestroy(() => {
       @lost="onSurfaceLost()"
       @restored="onSurfaceRestored()"
       @error="onSurfaceError($event)"
+      @press="onSurfaceTap($event)"
+      @longpress="onSurfaceLongPress($event)"
+      @pan="onSurfacePan($event)"
+      @pinch="onSurfacePinch($event)"
     />
+  </View>
+
+  <View class="flex-row items-center justify-between px-2 py-1 bg-stone-900/90 border border-stone-800 rounded-md">
+    <Text testID="hud-inspect" class="text-amber-100/90 text-xs">{{ inspectedTile() }}</Text>
+    <View class="flex-row gap-1">
+      <button type="button" testID="btn-tool-inspect" class="px-2 py-1 bg-stone-800 border border-amber-500/30 rounded" @click="selectTool('inspect')">Inspect</button>
+      <button type="button" testID="btn-zoom-in" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(1.35)">+</button>
+      <button type="button" testID="btn-zoom-out" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(0.75)">-</button>
+    </View>
   </View>
 
   <View class="flex-row gap-1.5">
@@ -217,12 +291,13 @@ onDestroy(() => {
     <button type="button" testID="btn-speed" class="p-2.5 bg-stone-800 border border-amber-500/30 rounded-md" @click="cycleSpeed()">{{ speed() }}x</button>
     <button type="button" testID="btn-map-players" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="switchTerritory('players')">Borders</button>
     <button type="button" testID="btn-map-topo" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="switchTerritory('topographic')">Topo</button>
+    <button type="button" testID="btn-map-ores" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="switchTerritory('resources')">Ores</button>
     <button type="button" testID="btn-verify" class="p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="verifyCheckpoint()">Verify</button>
     <button type="button" testID="btn-reset" class="p-2.5 bg-stone-900 border border-stone-700 rounded-md" @click="resetSettlement()">Reset</button>
   </View>
 
   <View class="flex-row items-center justify-between">
     <Text testID="hud-status" class="text-amber-200 text-xs">{{ status() }}</Text>
-    <Text testID="hud-surface" class="text-stone-400 text-xs">Layer: {{ territoryMode() }} · Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
+    <Text testID="hud-surface" class="text-stone-400 text-xs">Layer: {{ territoryMode() }} · Tool: {{ selectedTool() }} · Surface: {{ surfaceState() }} · Frames: {{ presentedFrames() }} · {{ verified() ? 'OK' : 'Mismatch' }}</Text>
   </View>
 </View>

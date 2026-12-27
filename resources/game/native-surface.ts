@@ -1,5 +1,9 @@
 import type { Command, RulesProfile, Session } from './engine'
 import type { SettlerMode, TerritoryMode } from './minimap'
+import type { AudioChannel } from './audio-scheduler'
+import { ambienceAt, AudioScheduler } from './audio-scheduler'
+import { createWebAudioBackend } from './audio-web'
+import { computeFightingPower, diagnoseSupplyChains } from './analytics'
 import {
   AMAZON_ENGINEERING,
   ASIAN_ENGINEERING,
@@ -156,6 +160,8 @@ export function rulesForCivilization(civ: NativeCivilization): RulesProfile {
   }
 }
 
+export type NativeToolMode = 'inspect' | NativeQuickBuilding
+
 export interface NativeSettlementSnapshot {
   presetId: string
   presetName: string
@@ -194,6 +200,20 @@ export interface NativeSettlementSnapshot {
   showBuildings: boolean
   speed: NativeSimulationSpeed
   lastAction: string
+  cameraX: number
+  cameraY: number
+  cameraZoom: number
+  selectedTool: NativeToolMode
+  cursorX: number | null
+  cursorY: number | null
+  inspectedTile: string
+  soundEnabled: boolean
+  musicVolume: number
+  sfxVolume: number
+  ambienceVolume: number
+  scoreTotal: number
+  advisorSummary: string
+  savedSlots: string[]
   goods: Record<string, number>
   professions: Record<string, number>
   buildingCounts: Record<string, number>
@@ -243,6 +263,22 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let settlerMode: SettlerMode = 'all'
   let showBuildings = true
   let speed: NativeSimulationSpeed = 1
+  let cameraX = Math.floor(mapWidth / 2)
+  let cameraY = Math.floor(mapHeight / 2)
+  let cameraZoom = 1
+  let selectedTool: NativeToolMode = 'inspect'
+  let cursorX: number | null = null
+  let cursorY: number | null = null
+  let inspectedTile = 'Tap the map to inspect a tile or place a building'
+
+  // Native Craft audio integration (shares AudioScheduler + Craft native AudioContext)
+  const audioBackend = createWebAudioBackend()
+  const audioScheduler = new AudioScheduler(audioBackend, { locale: 'en', muted: true })
+  let soundEnabled = false
+  let musicVolume = 60
+  let sfxVolume = 90
+  let ambienceVolume = 45
+  const memorySlots = new Map<string, string>()
 
   let session!: Session
   let recorder!: Recorder
@@ -253,6 +289,34 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let frameBuffer: Uint32Array | null = null
   let frameWidth = 0
   let frameHeight = 0
+
+  function storageAdapter(): { getItem?: (k: string) => string | null, setItem?: (k: string, v: string) => void } | null {
+    const g = globalThis as { localStorage?: { getItem?: (k: string) => string | null, setItem?: (k: string, v: string) => void } }
+    return g.localStorage ?? null
+  }
+
+  function listSavedSlots(): string[] {
+    const names = new Set<string>(memorySlots.keys())
+    try {
+      const store = storageAdapter()
+      const indexRaw = store?.getItem?.('settlers:native:slots')
+      if (indexRaw) {
+        const parsed = JSON.parse(indexRaw) as string[]
+        if (Array.isArray(parsed)) for (const n of parsed) names.add(String(n))
+      }
+    }
+    catch { /* ignore */ }
+    return [...names].sort()
+  }
+
+  function syncAudioLoops(): void {
+    if (!soundEnabled || !session) return
+    audioScheduler.setVolume('music', musicVolume / 100)
+    audioScheduler.setVolume('sfx', sfxVolume / 100)
+    audioScheduler.setVolume('ambience', ambienceVolume / 100)
+    audioScheduler.startMusic(civilization, session.state.tick)
+    audioScheduler.startAmbience(ambienceAt(session, 1, { x: Math.round(cameraX), y: Math.round(cameraY) }), session.state.tick)
+  }
 
   const listeners = new Set<(snap: NativeSettlementSnapshot) => void>()
 
@@ -290,8 +354,16 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     recorder = record(session)
     nextSeq = 0
     replayOrders = 0
+    cameraX = startX
+    cameraY = startY
+    cameraZoom = 1
+    cursorX = null
+    cursorY = null
+    inspectedTile = 'Tap the map to inspect a tile or place a building'
     lastAction = reason
     verified = audit(session.context).length === 0
+    audioScheduler.resetSession(session.state.events)
+    if (soundEnabled) syncAudioLoops()
   }
 
   createFresh()
@@ -319,6 +391,12 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     }
 
     const identity = rulesIdentity(rules)
+    const kampfkraft = computeFightingPower(session, 1)
+    const chains = diagnoseSupplyChains(session, 1)
+    const advisorSummary = chains.length
+      ? `${chains[0]!.headline}: ${chains[0]!.detail}`
+      : `All supply chains running smoothly · Kampfkraft ${kampfkraft.percent}%`
+    const scoreTotal = territoryTiles * 2 + session.state.buildings.size * 25 + settlers * 5 + (view.goods.gold ?? 0) * 15
     return {
       presetId: activePreset.id,
       presetName: activePreset.name,
@@ -357,6 +435,20 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       showBuildings,
       speed,
       lastAction,
+      cameraX: Math.round(cameraX),
+      cameraY: Math.round(cameraY),
+      cameraZoom: Number(cameraZoom.toFixed(2)),
+      selectedTool,
+      cursorX,
+      cursorY,
+      inspectedTile,
+      soundEnabled,
+      musicVolume,
+      sfxVolume,
+      ambienceVolume,
+      scoreTotal,
+      advisorSummary,
+      savedSlots: listSavedSlots(),
       goods: { ...view.goods },
       professions: { ...view.professions },
       buildingCounts,
@@ -367,6 +459,9 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     if (!Number.isInteger(ticks) || ticks < 1 || ticks > 5000)
       throw new RangeError('Ticks must be an integer between 1 and 5000.')
     recorder.advance(ticks)
+    if (soundEnabled) {
+      audioScheduler.updateSession(session.state.events, 1, { center: { x: Math.round(cameraX), y: Math.round(cameraY) }, mapWidth })
+    }
     lastAction = `Advanced ${ticks} tick${ticks === 1 ? '' : 's'}`
     return notify()
   }
@@ -442,6 +537,192 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     return notify()
   }
 
+  function setTool(tool: NativeToolMode): NativeSettlementSnapshot {
+    selectedTool = tool
+    lastAction = tool === 'inspect' ? 'Inspect mode active' : `Tap map to place ${tool}`
+    if (soundEnabled) audioScheduler.playUi('click', session.state.tick)
+    return notify()
+  }
+
+  function panCamera(dxNorm: number, dyNorm: number): NativeSettlementSnapshot {
+    const viewSpanX = mapWidth / cameraZoom
+    const viewSpanY = mapHeight / cameraZoom
+    cameraX = Math.max(0, Math.min(mapWidth - 1, cameraX - dxNorm * viewSpanX))
+    cameraY = Math.max(0, Math.min(mapHeight - 1, cameraY - dyNorm * viewSpanY))
+    return notify()
+  }
+
+  function zoomCamera(deltaScale: number): NativeSettlementSnapshot {
+    if (!Number.isFinite(deltaScale) || deltaScale <= 0) return snapshot()
+    cameraZoom = Math.max(1, Math.min(4, cameraZoom * deltaScale))
+    lastAction = `Camera zoom ${cameraZoom.toFixed(1)}x`
+    return notify()
+  }
+
+  function resetCamera(): NativeSettlementSnapshot {
+    cameraX = Math.floor(mapWidth / 2)
+    cameraY = Math.floor(mapHeight / 2)
+    cameraZoom = 1
+    lastAction = 'Camera recentered'
+    return notify()
+  }
+
+  function surfaceToTile(nx: number, ny: number): { x: number, y: number } {
+    const clampedX = Math.max(0, Math.min(0.9999, nx))
+    const clampedY = Math.max(0, Math.min(0.9999, ny))
+    const viewW = mapWidth / cameraZoom
+    const viewH = mapHeight / cameraZoom
+    const left = Math.max(0, Math.min(mapWidth - viewW, cameraX - viewW / 2))
+    const top = Math.max(0, Math.min(mapHeight - viewH, cameraY - viewH / 2))
+    const x = Math.max(0, Math.min(mapWidth - 1, Math.floor(left + clampedX * viewW)))
+    const y = Math.max(0, Math.min(mapHeight - 1, Math.floor(top + clampedY * viewH)))
+    return { x, y }
+  }
+
+  function describeTile(x: number, y: number): string {
+    for (const b of session.state.buildings.values()) {
+      if (Math.abs(b.x - x) <= 1 && Math.abs(b.y - y) <= 1) {
+        return `${b.type} (${b.phase}) at (${b.x}, ${b.y})`
+      }
+    }
+    const idx = y * mapWidth + x
+    const owner = session.state.map.owner[idx] ?? 0
+    const ground = session.context.terrain[session.state.map.terrain[idx] ?? 0]?.id ?? 'land'
+    return `(${x}, ${y}) · ${ground} · ${owner === 1 ? 'Your territory' : owner === 0 ? 'Unclaimed' : `Seat ${owner}`}`
+  }
+
+  function buildAt(buildingId: NativeQuickBuilding, targetX: number, targetY: number): NativeSettlementSnapshot {
+    for (let radius = 0; radius <= 3; radius++) {
+      for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+          const x = targetX + dx
+          const y = targetY + dy
+          if (x < 2 || y < 2 || x >= mapWidth - 2 || y >= mapHeight - 2) continue
+          if (session.placement(1, buildingId, x, y) !== null) continue
+          const before = session.state.buildings.size
+          enqueueInternal('build', { building: buildingId, x, y })
+          if (session.state.buildings.size > before) {
+            cursorX = x
+            cursorY = y
+            inspectedTile = `Placed ${buildingId} at (${x}, ${y})`
+            lastAction = inspectedTile
+            if (soundEnabled) audioScheduler.playUi('place', session.state.tick)
+            return notify()
+          }
+        }
+      }
+    }
+    cursorX = targetX
+    cursorY = targetY
+    inspectedTile = `Cannot place ${buildingId} near (${targetX}, ${targetY})`
+    lastAction = inspectedTile
+    if (soundEnabled) audioScheduler.playUi('reject', session.state.tick)
+    return notify()
+  }
+
+  function tapSurface(nx: number, ny: number): NativeSettlementSnapshot {
+    const { x, y } = surfaceToTile(nx, ny)
+    if (selectedTool !== 'inspect') {
+      triggerNativeHaptic('medium')
+      return buildAt(selectedTool, x, y)
+    }
+    triggerNativeHaptic('selection')
+    cursorX = x
+    cursorY = y
+    inspectedTile = describeTile(x, y)
+    lastAction = inspectedTile
+    if (soundEnabled) audioScheduler.playUi('select', session.state.tick)
+    return notify()
+  }
+
+  function longPressSurface(nx: number, ny: number): NativeSettlementSnapshot {
+    const { x, y } = surfaceToTile(nx, ny)
+    triggerNativeHaptic('light')
+    cursorX = x
+    cursorY = y
+    inspectedTile = describeTile(x, y)
+    lastAction = inspectedTile
+    if (soundEnabled) audioScheduler.playUi('select', session.state.tick)
+    return notify()
+  }
+
+  async function toggleSound(): Promise<NativeSettlementSnapshot> {
+    if (soundEnabled) {
+      soundEnabled = false
+      audioScheduler.setMuted(true)
+      lastAction = 'Audio muted'
+      return notify()
+    }
+    try {
+      await audioBackend.prepare()
+    }
+    catch {
+      // Headless / desktop test hosts may lack AudioContext; scheduler still tracks state safely.
+    }
+    audioScheduler.resetSession(session.state.events)
+    audioScheduler.setMuted(false)
+    soundEnabled = true
+    syncAudioLoops()
+    lastAction = 'Native audio active'
+    return notify()
+  }
+
+  function setAudioVolume(channel: AudioChannel, percent: number): NativeSettlementSnapshot {
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)))
+    if (channel === 'music') musicVolume = clamped
+    else if (channel === 'sfx') sfxVolume = clamped
+    else if (channel === 'ambience') ambienceVolume = clamped
+    audioScheduler.setVolume(channel, clamped / 100)
+    lastAction = `${channel} volume ${clamped}%`
+    return notify()
+  }
+
+  function saveSlot(slotName = 'autosave'): NativeSettlementSnapshot {
+    const serialized = JSON.stringify({ presetId: activePreset.id, civilization, seed, mapWidth, mapHeight, envelope: save(session) })
+    memorySlots.set(slotName, serialized)
+    try {
+      const store = storageAdapter()
+      store?.setItem?.(`settlers:native:slot:${slotName}`, serialized)
+      store?.setItem?.('settlers:native:slots', JSON.stringify(listSavedSlots()))
+    }
+    catch { /* ignore */ }
+    lastAction = `Saved slot "${slotName}" (tick ${session.state.tick})`
+    return notify()
+  }
+
+  function loadSlot(slotName = 'autosave'): NativeSettlementSnapshot {
+    let raw = memorySlots.get(slotName) ?? null
+    if (!raw) {
+      try { raw = storageAdapter()?.getItem?.(`settlers:native:slot:${slotName}`) ?? null }
+      catch { raw = null }
+    }
+    if (!raw) {
+      lastAction = `No save found in "${slotName}"`
+      return notify()
+    }
+    try {
+      const parsed = JSON.parse(raw) as { civilization: NativeCivilization, seed: number, mapWidth: number, mapHeight: number, envelope: ReturnType<typeof save> }
+      const nextRules = rulesForCivilization(parsed.civilization ?? civilization)
+      const restored = restore(parsed.envelope, nextRules)
+      session.dispose()
+      civilization = parsed.civilization ?? civilization
+      rules = nextRules
+      seed = parsed.seed ?? seed
+      mapWidth = parsed.mapWidth ?? mapWidth
+      mapHeight = parsed.mapHeight ?? mapHeight
+      session = restored
+      recorder = record(session)
+      nextSeq = 0
+      audioScheduler.resetSession(session.state.events)
+      if (soundEnabled) syncAudioLoops()
+      lastAction = `Loaded slot "${slotName}" (tick ${session.state.tick})`
+    }
+    catch {
+      lastAction = `Could not restore slot "${slotName}"`
+    }
+    return notify()
+  }
+
   function loadPreset(presetId: string): NativeSettlementSnapshot {
     const preset = NATIVE_PRESETS.find(item => item.id === presetId)
     if (!preset) {
@@ -500,7 +781,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     return notify()
   }
 
-  /** Renders the live player observation into 0xAARRGGBB words for `<RenderSurface>`. */
+  /** Renders the live player observation (cropped/zoomed to camera with golden tile reticle) into 0xAARRGGBB words for `<RenderSurface>`. */
   function paintFrame(): NativeSettlementFrame {
     const observation = observe(session, 1)
     const size = minimapSize(observation.width, observation.height)
@@ -516,16 +797,53 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       frameHeight = size.height
     }
     const BACKDROP_ARGB = 0xFF0C0A09
-    for (let i = 0, j = 0; i < pixelCount; i++, j += 4) {
-      const a = rgba[j + 3]!
-      if (a === 0) {
-        frameBuffer[i] = BACKDROP_ARGB
+    if (cameraZoom <= 1.01) {
+      for (let i = 0, j = 0; i < pixelCount; i++, j += 4) {
+        const a = rgba[j + 3]!
+        if (a === 0) {
+          frameBuffer[i] = BACKDROP_ARGB
+        }
+        else {
+          const r = rgba[j]!
+          const g = rgba[j + 1]!
+          const b = rgba[j + 2]!
+          frameBuffer[i] = ((a << 24) | (r << 16) | (g << 8) | b) >>> 0
+        }
       }
-      else {
-        const r = rgba[j]!
-        const g = rgba[j + 1]!
-        const b = rgba[j + 2]!
-        frameBuffer[i] = ((a << 24) | (r << 16) | (g << 8) | b) >>> 0
+    }
+    else {
+      const viewW = size.width / cameraZoom
+      const viewH = size.height / cameraZoom
+      const camPx = (cameraX / Math.max(1, mapWidth)) * size.width
+      const camPy = (cameraY / Math.max(1, mapHeight)) * size.height
+      const left = Math.max(0, Math.min(size.width - viewW, camPx - viewW / 2))
+      const top = Math.max(0, Math.min(size.height - viewH, camPy - viewH / 2))
+      for (let py = 0; py < size.height; py++) {
+        const sy = Math.min(size.height - 1, Math.floor(top + (py / size.height) * viewH))
+        const rowOff = sy * size.width
+        const dstOff = py * size.width
+        for (let px = 0; px < size.width; px++) {
+          const sx = Math.min(size.width - 1, Math.floor(left + (px / size.width) * viewW))
+          const j = (rowOff + sx) * 4
+          const a = rgba[j + 3]!
+          frameBuffer[dstOff + px] = a === 0
+            ? BACKDROP_ARGB
+            : (((a << 24) | (rgba[j]! << 16) | (rgba[j + 1]! << 8) | rgba[j + 2]!) >>> 0)
+        }
+      }
+    }
+    // Draw a crisp golden cursor crosshair on the active tapped tile
+    if (cursorX !== null && cursorY !== null) {
+      const viewW = mapWidth / cameraZoom
+      const viewH = mapHeight / cameraZoom
+      const left = Math.max(0, Math.min(mapWidth - viewW, cameraX - viewW / 2))
+      const top = Math.max(0, Math.min(mapHeight - viewH, cameraY - viewH / 2))
+      const cx = Math.round(((cursorX - left) / viewW) * size.width)
+      const cy = Math.round(((cursorY - top) / viewH) * size.height)
+      const GOLD = 0xFFF5C451
+      for (let d = -2; d <= 2; d++) {
+        if (cx + d >= 0 && cx + d < size.width && cy >= 0 && cy < size.height) frameBuffer[cy * size.width + (cx + d)] = GOLD
+        if (cy + d >= 0 && cy + d < size.height && cx >= 0 && cx < size.width) frameBuffer[(cy + d) * size.width + cx] = GOLD
       }
     }
     return { pixels: frameBuffer, width: frameWidth, height: frameHeight }
@@ -540,6 +858,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
 
   function dispose(): void {
     listeners.clear()
+    audioScheduler.dispose()
     session.dispose()
   }
 
@@ -549,7 +868,18 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     advance,
     enqueue,
     build,
+    buildAt,
     buildSawmill,
+    setTool,
+    panCamera,
+    zoomCamera,
+    resetCamera,
+    tapSurface,
+    longPressSurface,
+    toggleSound,
+    setAudioVolume,
+    saveSlot,
+    loadSlot,
     setTerritoryMode,
     setSettlerMode,
     setShowBuildings,

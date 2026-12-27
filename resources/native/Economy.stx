@@ -31,9 +31,14 @@ onDestroy(() => {
     <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
       <View class="gap-0.5">
         <Text testID="economy-title" class="font-bold text-amber-200 text-lg">Settlement Economy</Text>
-        <Text class="text-amber-100/80 text-xs">{{ snap().presetName }} · {{ snap().civilization }} · Tick {{ snap().tick }}</Text>
+        <Text class="text-amber-100/80 text-xs">{{ snap().presetName }} · {{ snap().civilization }} · Tick {{ snap().tick }} · Score {{ snap().scoreTotal }}</Text>
       </View>
       <Text testID="economy-hash" class="font-semibold text-amber-300 text-xs">Hash: {{ snap().checksum }}</Text>
+    </View>
+
+    <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Supply-Chain Advisor</Text>
+      <Text testID="econ-advisor" class="text-amber-100/90 text-xs">{{ snap().advisorSummary }}</Text>
     </View>
 
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">

@@ -1,0 +1,16 @@
+<script server>
+export const title = $props.title || ''
+export const subtitle = $props.subtitle || ''
+</script>
+
+<View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+  @if(title)
+  <View class="flex-row items-center justify-between">
+    <Text class="font-semibold text-amber-200 text-sm">{{ title }}</Text>
+    @if(subtitle)
+    <Text class="text-stone-400 text-xs">{{ subtitle }}</Text>
+    @endif
+  </View>
+  @endif
+  <slot />
+</View>

@@ -1,0 +1,17 @@
+<script server>
+export const title = $props.title || ''
+export const meta = $props.meta || ''
+export const summary = $props.summary || ''
+export const buttonLabel = $props.buttonLabel || 'Launch'
+export const testID = $props.testID || ''
+export const accent = $bool($props.accent, false)
+</script>
+
+<View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
+  <View class="flex-row items-center justify-between">
+    <Text class="font-bold text-amber-100 text-sm">{{ title }}</Text>
+    <Text class="text-amber-300 text-xs">{{ meta }}</Text>
+  </View>
+  <Text class="text-stone-400 text-xs">{{ summary }}</Text>
+  <slot />
+</View>

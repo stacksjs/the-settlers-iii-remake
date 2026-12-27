@@ -1,0 +1,10 @@
+<script server>
+export const label = $props.label || ''
+export const value = $props.value ?? ''
+export const testID = $props.testID || ''
+</script>
+
+<View class="flex-1 p-2 bg-stone-900 border border-amber-500/30 rounded-md">
+  <Text class="text-stone-400 text-xs">{{ label }}</Text>
+  <Text @if(testID) testID="{{ testID }}" @endif class="font-bold text-amber-100 text-base">{{ value }}</Text>
+</View>
