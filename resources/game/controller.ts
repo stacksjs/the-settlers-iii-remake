@@ -4,7 +4,7 @@ import type { PlayerSlotCatalog } from './player-colors'
 import { DEFAULT_PLAYER_SLOTS, isColorblindMode, playerSlotsForContent, setColorblindMode } from './player-colors'
 import type { BrowserPlatform } from 'craft-native/browser'
 import { SeatReader, type SeatPacket } from './seat-frame'
-import type { Condition, PlayerView, Point, Session } from './engine'
+import type { PlayerView, Point, Session } from './engine'
 import type { AtmosphereMode, Renderer } from './renderer'
 import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
@@ -25,8 +25,8 @@ import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './
 import { garrisons, type GuardOrder } from './garrisons'
 import { diplomaticActions, diplomacyKey, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
 import { landRaceTower, surveyedMineSite } from './engine/ai'
-import { armyTip, landBattle, militaryMine, openingSettings } from './campaign-army'
-import { assignments, goldTarget, goldTip, suggestedSurvey, surveyTeam } from './prospecting'
+import { landBattle, militaryMine, openingSettings } from './campaign-army'
+import { assignments, goldTarget, suggestedSurvey, surveyTeam } from './prospecting'
 import type { StockCursor, StockPlace } from './inventory'
 import { economy, nextStockLocation, storageAreas, storageFor, storageWarning } from './inventory'
 import { suggestedPlot } from './site-plan'
@@ -42,7 +42,9 @@ import { effectiveSimSpeed, frameTickBudget, parseSimScale } from './sim-scale'
 import type { PlacementHint, SelectedUnitCard } from './controller-inspect'
 import { buildPlacementHint, buildSelectedUnitCard } from './controller-inspect'
 export type { PlacementHint, SelectedUnitCard } from './controller-inspect'
-import { findIdleUnitLocations, nextAutoPromoteProfession, planFleetRecallOrders } from './controller-tactics'
+import { findIdleUnitLocations, nextAutoPromoteProfession, nextUrgentMissingTool, planFleetRecallOrders } from './controller-tactics'
+import { buildIdleAlerts, clockTime, goalProgress, missionTip, resultLabel, type IdleAlertChip } from './controller-diagnostics'
+export type { IdleAlertChip } from './controller-diagnostics'
 import { loadOriginalMap } from './maps'
 import { loadingStock, markedRecipient, shipmentOrder, tradeNetwork, type Shipment } from './trade-planner'
 import { forgePanel, workforcePanel, workplaces } from './workplace'
@@ -60,7 +62,6 @@ import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS, evaluateProductionCaps, plan
 import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
 import { createWebAudioBackend } from './audio-web'
 import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
-import { editorProgress } from './editor-mission'
 import { compileLocalScenario } from './editor-ui'
 import type { LoadedOriginalMap } from './original-map-loader'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from './local-game'
@@ -183,145 +184,6 @@ function artLoaded(keys: Iterable<string>, icons: Record<string, string>, icon: 
 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
-function tutorialTip(session: Session, view: ReturnType<Session['view']>, stored: boolean, speed: number, locale: SupportedLocale): string {
-  const buildings = view.buildings.filter(b => b.owner === view.player)
-  const wood = buildings.find(b => b.type === 'woodcutter')
-  if (!wood) return t('tip.wood', locale)
-  if (!buildings.some(b => b.type === 'sawmill')) return t('tip.saw', locale)
-  if (!buildings.some(b => b.type === 'storage')) return t('tip.storage', locale)
-  if (!stored) return t('tip.plank', locale)
-  if (!speed) return t('tip.start', locale)
-  if (wood.shortage === 'no-resources' && !view.goods.log) return t('tip.area', locale)
-  const victory = session.state.mission?.definition.triggers.find(t => t.id === 'tutorial-victory')?.when
-  const goal = victory?.kind === 'all' && victory.of.find(c => c.kind === 'goods-at-least' && c.good === 'plank')
-  return goal && goal.kind === 'goods-at-least' ? t('tip.plankProgress', locale, { n: view.goods.plank ?? 0, target: goal.amount }) : t('tip.running', locale)
-}
-
-function missionTip(session: Session, view: PlayerView, slot: string | null, speed: number, locale: SupportedLocale): string {
-  if (view.mission?.outcome !== 'playing') return ''
-  const spec = slot ? CAMPAIGN_BY_SLOT.get(slot) : undefined
-  const race = session.state.mission?.definition.id
-  const settings = session.state.players[view.player - 1]!.settings
-  if (slot === 'tutorial') return tutorialTip(session, view, settings.stored.includes('plank'), speed, locale)
-  if (spec?.archetype === 'economy-gold' || race?.startsWith('skirmish-gold-')) return goldTip(session, view, speed, locale)
-  const isTerritory = spec?.archetype === 'territory-expansion' || !!race?.startsWith('skirmish-territory-')
-  const isLandBattle = !!spec && !!landBattle(session)
-  const isArchipelago = spec?.template === 'archipelago'
-  if (!isTerritory && !isLandBattle && !isArchipelago) return ''
-  if (isLandBattle) return armyTip(session, view, spec!, assignments(session, view.player).length, speed, locale)
-  const own = view.buildings.filter(b => b.owner === view.player)
-  const tower = own.find(b => b.type === 'small-tower')
-  if (isTerritory) {
-    if (!tower) return t('tip.tower', locale)
-    if (tower.phase !== 'active') return speed ? t('tip.claim', locale) : t('tip.buildTower', locale)
-    return t('tip.extend', locale)
-  }
-  const yard = own.find(b => b.type === 'shipyard')
-  if (!yard && spec!.size !== 'small') {
-    if (!tower) return t('tip.coast', locale)
-    if (tower.phase !== 'active') return t('tip.coastalTower', locale)
-  }
-  const ferry = view.ships?.find(s => s.owner === view.player && s.kind === 'ferry')
-  let soldierCount = 0, landed = false
-  const halfWidth = view.width / 2
-  for (const s of session.state.settlers.values()) {
-    if (s.owner !== view.player || !s.soldier) continue
-    soldierCount++
-    if (s.aboard === undefined && s.x > halfWidth) landed = true
-  }
-  if (landed)
-    return t('tip.landed', locale)
-  if (ferry?.passengers.length)
-    return t('tip.sail', locale)
-  if (!own.some(b => b.type === 'barracks')) return t('tip.barracks', locale)
-  if (!yard && !ferry) return t('tip.yard', locale)
-  const ordered = settings.recruit?.queue.swordsman ?? 0
-  if (soldierCount + ordered < 5 && (view.goods.sword ?? 0) > ordered && !settings.recruit?.automatic)
-    return t('tip.train', locale)
-  if (!ferry && yard) {
-    if (yard.phase !== 'active') return t('tip.finishYard', locale)
-    if (session.state.buildings.get(yard.id)?.shipQueue?.includes('ferry')) return t('tip.ferryCost', locale)
-    return t('tip.ferry', locale)
-  }
-  if (ferry && soldierCount > 1) {
-    const ready = embarkCandidates(session, view.player, ferry).length
-    if (ready) return t('tip.ready', locale, { n: ready })
-    return t('tip.rally', locale)
-  }
-  return t('tip.weapons', locale)
-}
-
-function clockTime(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
-}
-
-// Team victory triggers can refer to a different seat. Only show the player's own target.
-function goalProgress(session: Session, view: PlayerView): { label: string, value: string } | null {
-  if (view.mission?.outcome !== 'playing') return null
-  if (session.identity.content?.id.startsWith('user-map:')) {
-    const mission = session.state.mission
-    let next = Infinity
-    let production = null
-    for (const trigger of mission?.definition.triggers ?? []) {
-      const action = trigger.then.find(a => a.kind === 'complete-objective' && mission?.objectives[a.objective] === 'open')
-      if (action?.kind !== 'complete-objective') continue
-      const goal = trigger.when
-      if (goal.kind === 'tick-at-least') next = Math.min(next, goal.tick)
-      if (!production && goal.kind === 'goods-produced' && goal.player === view.player) {
-        const objective = view.mission.objectives.find(o => o.id === action.objective)
-        if (objective) production = { label: objective.text, value: `${session.state.ledger[view.player]?.produced[goal.good] ?? 0} / ${goal.amount}` }
-      }
-    }
-    if (Number.isFinite(next)) return { label: 'hud.holdOut', value: clockTime(Math.max(0, Math.ceil((next - view.tick) / session.rules.tickRate))) }
-    if (production) return production
-  }
-  const custom = editorProgress(session, view)
-  if (custom) return custom
-  function progress(c: Condition): { label: string, value: string } | null {
-    if (c.kind === 'all' || c.kind === 'any') {
-      for (const child of c.of) {
-        const result = progress(child)
-        if (result) return result
-      }
-    }
-    if (c.kind === 'tick-at-least')
-      return { label: 'hud.holdOut', value: clockTime(Math.max(0, Math.ceil((c.tick - view.tick) / session.rules.tickRate))) }
-    if (c.kind === 'territory-at-least' && c.player === view.player) {
-      const ownerArr = session.state.map.owner, targetPlayer = view.player
-      let tiles = 0
-      for (let i = 0, len = ownerArr.length; i < len; i++) if (ownerArr[i] === targetPlayer) tiles++
-      return { label: 'hud.territory', value: `${tiles} / ${c.tiles}` }
-    }
-    if (c.kind === 'goods-at-least' && c.player === view.player && c.good === 'gold')
-      return { label: 'hud.goldBars', value: `${view.goods.gold ?? 0} / ${c.amount}` }
-    return null
-  }
-  for (const trigger of session.state.mission?.definition.triggers ?? []) {
-    if (!trigger.then.some(a => a.kind === 'victory' && a.player === view.player)) continue
-    const result = progress(trigger.when)
-    if (result) return result
-  }
-  return null
-}
-
-function resultLabel(session: Session, view: PlayerView): string {
-  const outcome = view.mission?.outcome
-  const mission = session.state.mission
-  if (!mission || !outcome || outcome === 'playing') return ''
-  if (outcome === 'lost' && mission.definition.id === 'editor-objectives-v1' && mission.fired.find(id => id === 'deadline' || id === 'fallen') === 'deadline') return 'hud.deadline'
-  // The first outcome is final, even if the surviving teams keep playing.
-  if (mission.definition.id.startsWith('skirmish-')) {
-    for (const id of mission.fired) {
-      const trigger = mission.definition.triggers.find(t => t.id === id)
-      if (!trigger?.then.some(a => (a.kind === 'victory' || a.kind === 'defeat') && a.player === view.player)) continue
-      if (id.startsWith('win-gold-p')) return `hud.gold.${outcome}`
-      if (id.startsWith('win-land-p')) return `hud.territory.${outcome}`
-      break
-    }
-  }
-  return outcome === 'won' ? 'hud.goals' : 'hud.fallen'
-}
-
 export interface DiplomaticPartner extends Negotiation {
   player: number
   name: string
@@ -329,40 +191,6 @@ export interface DiplomaticPartner extends Negotiation {
   human: boolean
   actions: DiplomaticAction[]
   mutual: boolean
-}
-
-export interface IdleAlertChip {
-  id: string
-  label: string
-  detail: string
-  action: 'barracks' | 'promote' | 'trade'
-}
-
-function buildIdleAlerts(session: Session, me: number, view: ReturnType<Session['view']>): IdleAlertChip[] {
-  const chips: IdleAlertChip[] = []
-  const player = session.state.players[me - 1]
-  const settings = player?.settings
-  const hasBarracks = view.buildings.some(b => b.owner === me && b.phase === 'active' && b.type === 'barracks')
-  const weapons = (view.goods.sword ?? 0) + (view.goods.spear ?? 0) + (view.goods.bow ?? 0)
-  const queued = Object.values(settings?.recruit?.queue ?? {}).reduce((a, b) => a + b, 0)
-  if (hasBarracks && settings?.recruit && !settings.recruit.automatic && queued === 0 && weapons > 0) {
-    chips.push({ id: 'barracks-ready', label: 'Barracks Ready', detail: `${weapons} weapons waiting for manual recruit`, action: 'barracks' })
-  }
-  const promoCosts = session.rules.religion?.promotions
-  if (promoCosts?.length && player?.religion) {
-    const nextCost = promoCosts[player.religion.promotions]
-    if (nextCost !== undefined && player.religion.manna >= nextCost) {
-      chips.push({ id: 'promotion-ready', label: 'Promotion Ready', detail: `Enough divine manna (${player.religion.manna}/${nextCost}) to promote a soldier class`, action: 'promote' })
-    }
-  }
-  let pausedTrade = false
-  for (const b of session.state.buildings.values()) {
-    if (b.owner === me && b.tradeRoute?.paused) { pausedTrade = true; break }
-  }
-  if (pausedTrade) {
-    chips.push({ id: 'trade-paused', label: 'Trade Paused', detail: 'A marketplace trade route is paused', action: 'trade' })
-  }
-  return chips
 }
 
 export function snapshot(session: Session | null, selected: number | null, message: string, speed: number, tool: string | null = null, sound = false, ready = false, selection: number | number[] = 0, me = PLAYER, locale: AccessibilityPreferences['locale'] = 'en') {
@@ -373,7 +201,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const aim = null as ReturnType<typeof targetPanel> | null
   const placementHint = null as PlacementHint | null
   const selectedUnit = null as SelectedUnitCard | null
-  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, selectedUnit, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists: 0, idleAlerts: [] as IdleAlertChip[], workforceLedger: null as WorkforceLedger | null, economyRates: [] as EconomyRateRow[], rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: [] as DepletedMineInfo[], bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: [] as { id: number, name: string, civilization: string }[], score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
+  if (!session) return { canRestart: false, mapDigest: '', aim, placementHint, selectedUnit, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists: 0, idleAlerts: [] as IdleAlertChip[], workforceLedger: null as WorkforceLedger | null, economyRates: [] as EconomyRateRow[], rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, autoToolsmith: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: [] as DepletedMineInfo[], bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: [] as { id: number, name: string, civilization: string }[], score: null as ScoreBreakdown | null, fightingPower: null as FightingPower | null, supplyChains: [] as SupplyChainDiagnosis[], timeline: [] as TimelineSample[], buildingCounts: {} as Record<string, { active: number, sites: number }>, clinic, geologists, rescue: null as number | null, forts, groups: [] as number[], thiefMarked: false, trade: null as ReturnType<typeof tradeNetwork> | null, match: null as MatchStatus | null, civilization: 'roman', catalog, rulesVersion: rules.version, canReassignCrew: rules.constructionReassignment === 'surplus-idle', canLandOnShore: rules.seaLanding === 'own-shore', ...economy(null, me), distribution: [] as ReturnType<typeof workplaces>['distribution'], workforce: workforcePanel(null, me), forge: forgePanel(null, me), crafts: [] as { key: string, urgent: number, weight: number, weapon: boolean }[], transport: [] as { key: string, rank: number, stored: boolean }[], limits: { builders: 0, diggers: 0 }, minimap: DEFAULT_MINIMAP, marked, army: army(null, me), thiefId: 0, thieves: thiefPanel(), faith: priestPanel(), needs: [] as ReturnType<typeof workplaces>['needs'], sites: [] as ReturnType<typeof workplaces>['sites'], objectives: [] as { id: string, text: string, status: string }[], outcome: 'playing' as const, campaignSlot: null as string | null, armySetup: null as ReturnType<typeof openingSettings>, training: null as ReturnType<typeof trainingProgress>, goalProgress: null, resultLabel: '', tutorialTip: '', suggestedBuilding: '', surveySuggested: false, map: 'Generated landscape', seed: null as number | null, ready: false, bootError: false, message, speed, tool, sound, time: '0:00', population: 0, buildings: 0, carrierRatio: 0, selected: null as null | ReturnType<typeof inspect>, events: [] as ReturnType<typeof settlementHistory>, invaders: 0, enemyForts: 0, prototypeKept: false, siege: [] as ReturnType<typeof siegePanel>['siege'], siegeTargets: [] as ReturnType<typeof siegePanel>['siegeTargets'], pioneerSites: false, plotSuggestion: null as Point | null, ferryCrews: false, pioneers: pioneersAshore(null, me), ships: [] as { id: number, kind: string, x: number, y: number, health: number, passengers: number, cargoCount: number, boarding: number, sailing: boolean, incoming: number, room: number, carriers: number, pioneers: number, readyPioneers: number }[], donkeys: [] as { id: number, x: number, y: number, cargo: string | null, leg: string }[], diplomacy: [] as DiplomaticPartner[], fleet: { siege: 0, ferries: 0, cargoShips: 0, donkeys: 0 }, lineup: [] as LocalGame['lineup'], briefing: null as LocalGame['briefing'], accessibility: DEFAULT_ACCESSIBILITY,
     soundPending: false, audioFailed: false }
   const view = session.view(me), player = session.state.players[me - 1]!
   const { needs, sites, detail, forge, distribution } = workplaces(session, me, selected, locale)
@@ -457,7 +285,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const tradeInfo = tradeNetwork(session, me, view, locale)
   const idleAlerts = buildIdleAlerts(session, me, view)
   return {
-    aim, placementHint, selectedUnit, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists, idleAlerts, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: findDepletedMines(session, me), bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: session.state.players.filter(p => p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally').map(p => ({ id: p.id, name: p.name, civilization: p.civilization })), score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
+    aim, placementHint, selectedUnit, statusOverlay: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists, idleAlerts, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, autoToolsmith: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: findDepletedMines(session, me), bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: session.state.players.filter(p => p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally').map(p => ({ id: p.id, name: p.name, civilization: p.civilization })), score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
@@ -859,6 +687,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let rallyPoint: Point | null = null
   let autoHealWounded = false
   let autoPromote = false
+  let autoToolsmith = false
   let idleUnitCycleIndex = 0
   let peacetimeMinutes = 0
   let truceAnnouncedLifted = false
@@ -1052,6 +881,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     value.rallyPoint = rallyPoint
     value.autoHealWounded = autoHealWounded
     value.autoPromote = autoPromote
+    value.autoToolsmith = autoToolsmith
     value.peacetimeMinutes = peacetimeMinutes
     const truceSec = session ? truceRemainingSeconds(peacetimeMinutes, session.state.tick) : 0
     value.peacetimeRemaining = truceSec > 0 ? formatClock(truceSec) : ''
@@ -1103,6 +933,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const nextProf = nextAutoPromoteProfession(session, me)
         if (nextProf && !send('promote', { profession: nextProf })) {
           if (sound) audioScheduler.playUi('milestone', session.state.tick)
+        }
+      }
+      // Auto-Toolsmith Emergency Guard: queue one urgent missing tool when an active workplace stalls
+      if (autoToolsmith && session.state.tick % 30 === 0) {
+        const missingTool = nextUrgentMissingTool(session, me)
+        if (missingTool && !send('urgent-tool', { tool: missingTool })) {
+          if (sound) audioScheduler.playUi('click', session.state.tick)
         }
       }
       // Enforce player-configured stockpile production caps via legal suspend/resume commands
@@ -2362,7 +2199,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, atmosphere, colorblind, rallyPoint })
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, atmosphere, colorblind, rallyPoint, soldierGroups: troops.soldierGroupMap() })
     }
   })
   emit()
@@ -3320,6 +3157,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       autoPromote = !autoPromote
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
       report(autoPromote ? 'Auto-Promote soldier ranks ON when manna reaches each threshold.' : 'Auto-Promote soldier ranks OFF.')
+    },
+    toggleAutoToolsmith() {
+      autoToolsmith = !autoToolsmith
+      if (sound && session) audioScheduler.playUi('click', session.state.tick)
+      report(autoToolsmith ? 'Auto-Toolsmith Emergency Guard ON: missing craftable tools will be queued automatically.' : 'Auto-Toolsmith Emergency Guard OFF.')
     },
     recallFleet() {
       if (!session || !ready) return

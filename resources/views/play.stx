@@ -72,6 +72,8 @@ import type { ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
 import type { SettlementMilestone } from '../game/doctrines'
+import { deedProgressSummary, evaluateDeedUnlocks, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
+import { buildSeedChallengeUrl, renderBattleCardPngBlob } from '../game/battle-card'
 import { buildCommandPaletteItems } from '../game/play-palette'
 import type { PaletteItem } from '../game/play-palette'
 import { resolvePlayHotkey } from '../game/play-hotkeys'
@@ -311,6 +313,51 @@ function rollRandomSeed(target: 'quick' | 'skirmish'): void {
   seedError.set('')
   if (target === 'quick') seedDraft.set(next)
   else skirmishSeed.set(next)
+}
+async function downloadBattleCard(): Promise<void> {
+  const v = view()
+  const summary = deedProgressSummary()
+  const blob = await renderBattleCardPngBlob({
+    outcome: v.outcome,
+    commander: v.lineup[0]?.name || 'Commander',
+    civilization: v.civilization,
+    mapName: v.map,
+    seed: v.seed,
+    score: v.score?.total ?? 0,
+    duration: v.time,
+    settlers: v.population,
+    buildings: v.buildings,
+    soldiers: v.score?.soldiers ?? 0,
+    goldBars: v.score?.goldBars ?? 0,
+    territoryTiles: v.score?.ownedTiles ?? 0,
+    deedSummary: `Royal Deeds: ${summary.unlockedCount}/${summary.totalCount} (${summary.points} pts)`,
+  })
+  if (!blob) { scoreNotice.set('Could not render Battle Card PNG on this device.'); return }
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `settlers-iii-chronicle-${v.seed ?? 'match'}.png`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1500)
+  scoreNotice.set('Downloaded 1200x630 Battle Chronicle Card PNG!')
+}
+async function copySeedChallengeLink(): Promise<void> {
+  const v = view()
+  if (!v.seed) return
+  const link = buildSeedChallengeUrl(location.origin, {
+    seed: v.seed,
+    civilization: v.civilization,
+    mode: 'skirmish',
+  })
+  try {
+    await navigator.clipboard.writeText(link)
+    scoreNotice.set(`Copied Seed #${v.seed} Challenge Link! Send it to a friend to race the exact same map.`)
+  }
+  catch {
+    scoreNotice.set(link)
+  }
 }
 const setupTab = state<'quick' | 'skirmish' | 'campaigns' | 'custom'>('quick')
 const skirmishCiv = state<Race>('roman')
@@ -1735,6 +1782,10 @@ const paletteResults = derived<PaletteItem[]>(() => {
     setRallyPoint: () => { game?.setRallyPoint() },
     startPatrolTool: () => { game?.startPatrolTool() },
     toggleAutoHealWounded: () => { game?.toggleAutoHealWounded() },
+    toggleAutoPromote: () => { game?.toggleAutoPromote() },
+    toggleAutoToolsmith: () => { game?.toggleAutoToolsmith() },
+    recallFleet: () => { game?.recallFleet() },
+    jumpIdleUnit: () => { game?.jumpIdleUnit() },
     demolishDepletedMines: () => { game?.demolishDepletedMines() },
     openCodex: () => { openCodex() },
     applyDoctrine: (id) => { game?.applyDoctrine(id) },
@@ -1997,9 +2048,39 @@ function update(value: Parameters<typeof view.set>[0]): void {
       buildings: value.buildings,
       soldiers: value.score?.soldiers ?? 0,
     }, seenMilestones)
+    const maxSoldierRank = Math.max(1, ...value.army.soldiers.map(s => s.rank))
+    const newDeeds = recordDeedUnlocks(evaluateDeedUnlocks({
+      buildings: value.buildings,
+      population: value.population,
+      goldBars: value.score?.goldBars ?? 0,
+      soldiers: value.score?.soldiers ?? 0,
+      maxSoldierRank,
+      mannaProduced: value.army.manna,
+      ships: value.ships.length,
+      siegeEngines: value.siege.length,
+      territoryTiles: value.score?.ownedTiles ?? 0,
+      hasSawmill: (value.buildingCounts.sawmill?.active ?? 0) > 0,
+      hasStonecutter: (value.buildingCounts.stonecutter?.active ?? 0) > 0,
+      hasIronSmelter: (value.buildingCounts['iron-smelter']?.active ?? 0) > 0,
+      hasTemple: temples > 0,
+      outcome: value.outcome,
+      dailyStreak: dailyStreak().currentStreak,
+      campaignsCompleted: completedCampaignCount(),
+    }))
     if (newlyUnlocked.length) {
       haptic(18)
       milestoneBanner.set(newlyUnlocked[0]!)
+      clearTimeout(milestoneTimer)
+      milestoneTimer = setTimeout(() => milestoneBanner.set(null), 5500)
+    }
+    else if (newDeeds.length) {
+      const deed = newDeeds[0]!
+      haptic(18)
+      milestoneBanner.set({
+        id: `deed:${deed.id}`,
+        title: `${deed.icon} Royal Deed: ${deed.title} (+${deed.points} pts)`,
+        detail: `${deed.description} (${deedProgressSummary().unlockedCount}/${ROYAL_DEEDS.length} deeds)`,
+      })
       clearTimeout(milestoneTimer)
       milestoneTimer = setTimeout(() => milestoneBanner.set(null), 5500)
     }
@@ -2465,36 +2546,7 @@ onDestroy(() => {
 </head>
 <body class="m-0 antialiased">
   <div class="game-shell" :lang="locale()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
-    <header class="flex gap-4 items-center justify-between px-5 masthead">
-      <a href="/" class="flex gap-3 items-center brand" aria-label="The Settlers III Remake home">
-        <span class="brand-crest"><img :src="factionPortrait(view().civilization)" alt="" width="44" height="44" class="brand-mark"></span>
-        <span><strong>The Settlers <span class="roman">III</span></strong><small>{{ locale() === 'en' ? view().civilization.toUpperCase() + ' SETTLEMENT · FAN REMAKE' : label('civ.' + view().civilization).toUpperCase() }}</small></span>
-      </a>
-      <div class="flex gap-4 items-center campaign"><span class="campaign-pip" aria-hidden="true"></span><span class="campaign-name">{{ mapTitle() }}</span><span :if="online" id="match-sync" class="online-badge" title="Online match" :data-turn="view().match?.turn" :data-verified="view().match?.verified" :data-resyncs="view().match?.resyncs" :data-buildings="view().match?.buildings" :data-connected="view().match?.connected"><span class="i-hugeicons-user-multiple" aria-hidden="true"></span><span class="room-code">{{ room }}</span><span :if="opponent()" class="opponent">vs {{ opponent() }}</span><span class="sync-dot" :class="view().match?.connected === false ? 'is-down' : ''" :title="view().match?.connected === false ? 'Reconnecting' : 'In step with the server'"></span></span><span class="day"><span class="day-icon i-hugeicons-hourglass" aria-hidden="true"></span>{{ view().time }}</span><span :if="!online && view().ready && view().speed === 0" class="paused-pill">Paused</span></div>
-      <nav class="flex gap-2 items-center" :aria-label="label('a11y.controls')">
-        <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.save()" :title="label('hud.saveTip') + ' (S)'"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>{{ label('hud.save', 'Save') }}</span></button>
-        <button :if="!online" type="button" class="quiet-button" :disabled="!view().ready" @click="game?.load()" :title="label('hud.loadTip')"><span class="i-hugeicons-folder-01" aria-hidden="true"></span><span>{{ label('hud.load', 'Load') }}</span></button>
-        <button :if="!online" ref="savedButton" type="button" :data-recording="recordingActive()" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="showSaves()" @click="openSaves()"><span class="i-hugeicons-layers-01" aria-hidden="true"></span><span>{{ label('hud.savedGames') }}</span></button>
-        <button type="button" class="quiet-button" :disabled="!view().ready || view().soundPending" :aria-busy="view().soundPending" :aria-pressed="view().sound" @click="game?.toggleSound()"><span :class="view().sound ? 'i-hugeicons-volume-high' : 'i-hugeicons-volume-off'" aria-hidden="true"></span><span>{{ label(view().soundPending ? 'audio.starting' : view().sound ? 'hud.soundOn' : 'hud.soundOff') }}</span></button>
-        <button ref="guideButton" type="button" class="quiet-button" @click="showGuide.set(!showGuide())" :aria-expanded="showGuide()"><span class="i-hugeicons-book-open-01" aria-hidden="true"></span><span>{{ label('hud.guide') }}</span></button>
-        <button :if="online && chatOptions().length" ref="chatButton" id="chat-toggle" type="button" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="chatOpen()" title="Tactical Chat &amp; Friends (Y or /)" @click="showChat()">
-          {{ label('chat.name') }}<span :if="unread().total + friendUnreadTotal()" class="history-count" :aria-label="t('chat.unread', locale(), { n: unread().total + friendUnreadTotal() })">{{ unread().total + friendUnreadTotal() }}</span>
-        </button>
-        <button :if="!online || !chatOptions().length" id="comms-toggle" type="button" class="quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="chatOpen()" title="Tactical Chronicle &amp; Friends Whispers (Y or /)" @click="showChat()">
-          <span class="i-hugeicons-message-01" aria-hidden="true"></span><span>Comms</span><span :if="friendUnreadTotal()" class="history-count">{{ friendUnreadTotal() }}</span>
-        </button>
-        <button :if="online" type="button" id="save-match" class="quiet-button" :disabled="!view().ready || savingMatch()" title="Keep this match on this device, to restore from the lobby if the server loses it" @click="saveOnlineMatch()"><span class="i-hugeicons-floppy-disk" aria-hidden="true"></span><span>Save match</span></button>
-         <a :if="online" href="/multiplayer" class="leave-match quiet-button" title="Leave the match and return to the lobby">Leave match</a>
-        <button :if="!online" type="button" class="new-island quiet-button" :disabled="!view().ready" aria-haspopup="dialog" :aria-expanded="confirmRestart()" @click="openSetup()"><span class="i-hugeicons-castle-01" aria-hidden="true"></span><span>{{ label('hud.new') }}</span></button>
-      </nav>
-    </header>
-
-    <section class="flex items-center resource-strip" :aria-label="label('a11y.goods')">
-      <div class="flex gap-2 items-center population" title="Settlers in your settlement"><span class="i-hugeicons-user-group" aria-hidden="true"></span><strong>{{ view().population }}</strong><small>{{ label('tab.settlers', 'settlers') }}</small></div>
-      <div class="flex items-center stocks">
-        <button :for="item in stocked()" :key="item.key" type="button" class="stock" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') · Click to inspect and locate on map'" :aria-label="stockName(item.key) + ' · ' + item.amount" @click="openInventory(item.key)"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong></button>
-      </div>
-    </section>
+    @include('../components/game/TopCommandBar')
 
     <!-- A div with the main role, not <main>: the client router swaps only a <main>
          between pages and falls back to a full load without one, which is what a
@@ -2519,7 +2571,7 @@ onDestroy(() => {
           <button :if="view().suggestedBuilding" type="button" class="place-suggested primary-button" @click="game?.placeSuggested()">{{ t('play.place', locale(), { name: view().suggestedBuilding }) }}</button>
           <div :if="view().placementHint" class="placement-hud" :data-allowed="view().placementHint?.allowed ? 'yes' : 'no'" role="status">
             <strong>{{ view().placementHint?.allowed ? (view().placementHint?.name + ' · Click to build (Shift+Click for multiple)') : (view().placementHint?.name + ' · ' + (view().placementHint?.reason ?? 'Blocked')) }}</strong>
-            <span :if="view().placementHint?.yieldSummary" class="inline-block ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="view().placementHint?.yieldRating === 'rich' ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-400/50' : view().placementHint?.yieldRating === 'fair' ? 'bg-amber-950/80 text-amber-200 border border-amber-400/50' : 'bg-red-950/80 text-red-200 border border-red-400/50'">{{ view().placementHint?.yieldSummary }}</span>
+            <span :if="view().placementHint?.yieldSummary" class="inline-block ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="view().placementHint?.yieldRating === 'rich' ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-400/50' : view().placementHint?.yieldRating === 'fair' ? 'bg-amber-950/80 text-amber-200 border border-amber-400/50' : 'bg-red-950/80 text-red-200 border border-red-400/50'">{{ view().placementHint?.yieldGrade ? view().placementHint?.yieldGrade + ' · ' : '' }}{{ view().placementHint?.yieldSummary }}</span>
             <span class="placement-costs">
               <span :for="c in (view().placementHint?.costs ?? [])" :data-short="c.have < c.need ? 'yes' : 'no'">{{ stockName(c.good) }} {{ c.have }}/{{ c.need }}</span>
               <button :if="view().placementHint?.allowed" type="button" class="text-button ml-2" @click="game?.stakeBuildRow(3)">Stake 3× Row</button>

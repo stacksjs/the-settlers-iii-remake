@@ -49,6 +49,8 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'original-map', script: 'tests/browser/original-map.ts', needsBaseUrl: true, simScale: 4 },
       { id: 'startup', script: 'tests/browser/startup.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'play-recovery', script: 'tests/browser/play-recovery.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'restart-dialog', script: 'tests/browser/restart-dialog.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'demolition-dialog', script: 'tests/browser/demolition-dialog.ts', needsBaseUrl: true, simScale: 1 },
     ],
   },
   {
@@ -64,8 +66,6 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'demo-replay', script: 'tests/browser/demo-replay.ts', needsBaseUrl: true, globArg: 'storage/framework/runtime/settlements/training-*/04-Victory.replay.json', simScale: 1 },
       { id: 'audio', script: 'tests/browser/audio.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'home', script: 'tests/browser/home.ts', needsBaseUrl: true, simScale: 1 },
-      { id: 'restart-dialog', script: 'tests/browser/restart-dialog.ts', needsBaseUrl: true, simScale: 1 },
-      { id: 'demolition-dialog', script: 'tests/browser/demolition-dialog.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'resize', script: 'tests/browser/resize.ts', needsBaseUrl: true, simScale: 1 },
     ],
   },
@@ -83,7 +83,6 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'saved-games', script: 'tests/browser/saved-games.ts', needsBaseUrl: true, simScale: 4 },
       { id: 'editor', script: 'tests/browser/editor.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'editor-mission', script: 'tests/browser/editor-mission.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'amazons', script: 'tests/browser/amazons.ts', needsBaseUrl: true, simScale: 6 },
     ],
   },
   {
@@ -158,6 +157,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'control-frame', script: 'tests/browser/control-frame.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'siege-operations', script: 'tests/browser/siege-operations.ts', needsBaseUrl: true, simScale: 2 },
       { id: 'inventory', script: 'tests/browser/inventory.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'amazons', script: 'tests/browser/amazons.ts', needsBaseUrl: true, simScale: 6 },
     ],
   },
   {
