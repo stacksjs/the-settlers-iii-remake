@@ -2,6 +2,8 @@
 import type { NativeQuickBuilding, NativeRenderStyle, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
 import type { TerritoryMode } from '../game/minimap'
 import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+import { heraldForRace, HERALD_STEPS } from '../game/herald-tutorial'
+import { shareSocialPayload } from '../game/social-share'
 
 const settlement = getSharedNativeSettlement()
 const initial = settlement.snapshot()
@@ -32,6 +34,27 @@ const surfaceState = state('waiting')
 const presentedFrames = state(0)
 const running = state(false)
 const quickWheelOpen = state(false)
+const heraldIndex = state(0)
+const heraldLine = derived(() => {
+  const persona = heraldForRace(civilization().toLowerCase())
+  const step = HERALD_STEPS[Math.min(HERALD_STEPS.length - 1, heraldIndex())]!
+  return `${persona.name}: ${step.title} — ${step.lines(persona)}`
+})
+
+function nextHeraldTip() {
+  triggerNativeHaptic('light')
+  heraldIndex.set((heraldIndex() + 1) % HERALD_STEPS.length)
+}
+
+async function shareNativeSettlement() {
+  triggerNativeHaptic('medium')
+  const outcome = await shareSocialPayload({
+    title: 'The Settlers III Remake',
+    text: `Raising a ${civilization()} settlement on ${presetName()} (${settlers()} settlers, ${buildings()} buildings, ${territoryTiles()} land)!`,
+    url: 'https://settlers-remake.app',
+  })
+  status.set(outcome === 'native' || outcome === 'web-share' ? 'Shared settlement via OS Share Sheet!' : 'Copied settlement summary to clipboard!')
+}
 
 let surfaceReady = false
 let frameTimer: ReturnType<typeof setInterval> | null = null
@@ -342,10 +365,16 @@ onDestroy(() => {
       <button type="button" testID="btn-zoom-1x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(1)">1x</button>
       <button type="button" testID="btn-zoom-15x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(1.5)">1.5x</button>
       <button type="button" testID="btn-zoom-2x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(2)">2x</button>
+      <button type="button" testID="btn-share-native" class="px-2 py-1 bg-amber-600 rounded" @click="shareNativeSettlement()">Share</button>
       <button type="button" testID="btn-recenter" class="px-2 py-1 bg-stone-800 border border-amber-500/30 rounded" @click="recenterCamera()">Center</button>
       <button type="button" testID="btn-zoom-in" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(1.35)">+</button>
       <button type="button" testID="btn-zoom-out" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="zoomStep(0.75)">-</button>
     </View>
+  </View>
+
+  <View testID="native-herald-bar" class="flex-row items-center justify-between gap-2 px-2.5 py-1.5 bg-stone-900 border border-amber-500/45 rounded-md">
+    <Text class="flex-1 text-amber-100 text-xs">{{ heraldLine() }}</Text>
+    <button type="button" testID="btn-herald-next" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="nextHeraldTip()">Next Tip</button>
   </View>
 
   <View class="flex-row gap-1.5">
