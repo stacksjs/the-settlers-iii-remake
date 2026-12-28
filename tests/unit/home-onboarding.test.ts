@@ -41,9 +41,12 @@ describe('Homepage above-the-fold Royal Herald onboarding', () => {
   test('index.stx renders Marcus Aurelius inside the live playing field without em-dashes', () => {
     const html = readFileSync(join(ROOT, 'resources/views/index.stx'), 'utf8')
     const canvasPos = html.indexOf('id="demo-map"')
+    const topbarPos = html.indexOf('class="s3-field-topbar"')
     const heraldPos = html.indexOf('id="home-herald"')
     const toolbarPos = html.indexOf('role="toolbar"')
     expect(canvasPos).toBeGreaterThan(0)
+    expect(topbarPos).toBeGreaterThan(canvasPos)
+    expect(topbarPos).toBeLessThan(toolbarPos)
     expect(heraldPos).toBeGreaterThan(canvasPos)
     expect(heraldPos).toBeLessThan(toolbarPos)
     expect(html).toContain('/images/advisors/roman-herald.webp')
