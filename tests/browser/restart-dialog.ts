@@ -69,7 +69,8 @@ try {
       for (let n = 0; n < stops; n++) await key('Tab', 'Tab', 9)
       await check('forward navigation remains inside dialog', focused('#map-seed'))
       await input('invalid')
-      await key('Tab', 'Tab', 9)
+      const toSubmit = await cdp.evaluate<number>(`(() => { const all=${controls}; return all.indexOf(document.querySelector('[role="dialog"] button[type="submit"]')) - all.indexOf(document.querySelector('#map-seed')); })()`)
+      for (let n = 0; n < toSubmit; n++) await key('Tab', 'Tab', 9)
       await key('Enter', 'Enter', 13, 0, '\r')
       await check('invalid seed remains in dialog with focused error input', `(${shown}) && (${focused('#map-seed')}) && document.querySelector('#map-seed').getAttribute('aria-invalid') === 'true' && !!document.querySelector('#map-seed-error[role="alert"]')`)
       await check('invalid confirmation did not resume the world', `document.querySelector('[aria-label="Pause or resume simulation"]').getAttribute('aria-pressed') === 'true'`)
@@ -83,7 +84,7 @@ try {
       await check('Escape closes and restores the opener', `(${closed}) && (${focused('.new-island')}) && document.querySelector('.new-island').getAttribute('aria-expanded') === 'false'`)
       await key('Enter', 'Enter', 13, 0, '\r')
       await check('keyboard reopening restores the draft', `(${shown}) && (${focused('#map-seed')}) && document.querySelector('#map-seed').value === '2'`)
-      await key('Tab', 'Tab', 9)
+      for (let n = 0; n < toSubmit; n++) await key('Tab', 'Tab', 9)
       await key('Enter', 'Enter', 13, 0, '\r')
       await check('new seeded game closes dialog and focuses the map', `(${closed}) && (${focused('.island-map')}) && document.querySelector('.map-seed')?.textContent.includes('2')`, 30000)
       // The restart saves its checkpoint in the background and says so when it is written. Reloading before that
