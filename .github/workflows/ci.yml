@@ -11,9 +11,10 @@ concurrency:
   group: game-ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  game:
+  checks:
+    name: Lint, typecheck & assets
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7.0.1
       - name: Provision managed tools
@@ -28,181 +29,96 @@ jobs:
       # The original archive is verified per run and is not republished in a
       # shared Actions cache while redistribution evidence is unverified.
       - run: bun run assets:import
-      - run: ./buddy test --unit
       - run: bun run assets:verify
-      - run: bun scripts/demo-training.ts
-      - run: bun scripts/high-meadow.ts
-      - run: ./buddy build views
-      - name: Verify the production campaign in Chrome
+
+  unit:
+    name: Unit & engine suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Provision managed tools
+        uses: pantry-pm/pantry/packages/action@f29640d8ed6d0727692822049629d1e65e4c8308 # v0.11.238
+        with:
+          version: '0.11.238'
+          install: 'false'
+          packages: bun.com@1.4.4 git-scm.org@2.53.0 sqlite.org@3.54.1
+      - run: bun install --frozen-lockfile
+      - run: bun run assets:import
+      - run: ./buddy test --unit
+
+  browser:
+    name: Browser Chrome (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            label: campaign-core
+            server: true
+          - shard: 2
+            label: demo-and-audio
+            server: true
+          - shard: 3
+            label: story-and-editor
+            server: true
+          - shard: 4
+            label: multiplayer-and-frame
+            server: true
+          - shard: 5
+            label: economy-and-storage
+            server: true
+          - shard: 6
+            label: warfare-and-naval
+            server: true
+          - shard: 7
+            label: offline-render
+            server: false
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Provision managed tools
+        uses: pantry-pm/pantry/packages/action@f29640d8ed6d0727692822049629d1e65e4c8308 # v0.11.238
+        with:
+          version: '0.11.238'
+          install: 'false'
+          packages: bun.com@1.4.4 git-scm.org@2.53.0 sqlite.org@3.54.1
+      - run: bun install --frozen-lockfile
+      # The original archive is verified per run and is not republished in a
+      # shared Actions cache while redistribution evidence is unverified.
+      - run: bun run assets:import
+      - if: matrix.server
+        run: ./buddy build views
+      - name: Verify production campaign shard in Chrome
         env:
           APP_ENV: production
           STACKS_DEFAULT_ROUTES: auth
           APP_KEY: base64:MTExMTExMTExMTExMTExMTExMTExMTExMTExMTExMTE=
         run: |
           mkdir -p storage/framework/runtime
-          ./buddy migrate
-          # Sign-in is part of playing, so the API runs beside the views server
-          # exactly as the deployed app does.
-          PORT=3478 HOST=127.0.0.1 bun node_modules/@stacksjs/actions/dist/serve/api.js > storage/framework/runtime/api-server.log 2>&1 &
-          settlers_api_pid=$!
-          PORT_API=3478 API_URL=http://127.0.0.1:3478 ./buddy serve --port 3450 > storage/framework/runtime/browser-server.log 2>&1 &
-          settlers_server_pid=$!
-          trap 'kill "$settlers_server_pid" "$settlers_api_pid"' EXIT
-          for attempt in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3478/ && break; sleep 1; done
-          bun run test:browser http://127.0.0.1:3450/
-          bun tests/browser/smithies.ts http://127.0.0.1:3450/
-          bun tests/browser/mine-supply.ts http://127.0.0.1:3450/
-          bun tests/browser/geologist-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/carrier-reserve.ts http://127.0.0.1:3450/
-          bun tests/browser/original-map.ts http://127.0.0.1:3450/
-          bun tests/browser/demo-library.ts http://127.0.0.1:3450/
-          bun tests/browser/demo-conquest.ts http://127.0.0.1:3450/ storage/framework/runtime/settlements/training-*/03-Assault.settlers.json
-          bun tests/browser/demo-replay.ts http://127.0.0.1:3450/ storage/framework/runtime/settlements/training-*/04-Victory.replay.json
-          bun tests/browser/audio.ts http://127.0.0.1:3450/
-          bun tests/browser/tutorial.ts http://127.0.0.1:3450/
-          bun tests/browser/campaign-progression.ts http://127.0.0.1:3450/
-          bun tests/browser/campaign-defeat.ts http://127.0.0.1:3450/
-          bun tests/browser/campaign-army.ts http://127.0.0.1:3450/
-          bun tests/browser/saved-games.ts http://127.0.0.1:3450/
-          bun tests/browser/editor.ts http://127.0.0.1:3450/
-          bun tests/browser/editor-mission.ts http://127.0.0.1:3450/
-          bun tests/browser/startup.ts http://127.0.0.1:3450/
-          bun tests/browser/play-recovery.ts http://127.0.0.1:3450/
-          bun tests/browser/thief-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/priest-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/siege-art.ts
-          bun tests/browser/settlement-art.ts
-          bun tests/browser/siege-operations.ts http://127.0.0.1:3450/
-          bun tests/browser/home.ts http://127.0.0.1:3450/
-          bun tests/browser/replay.ts
-          bun tests/browser/watch.ts http://127.0.0.1:3450/
-          bun tests/browser/team-lobby.ts http://127.0.0.1:3450/
-          bun tests/browser/multiplayer.ts http://127.0.0.1:3450/
-          bun tests/browser/amazons.ts http://127.0.0.1:3450/
-          bun tests/browser/control-frame.ts http://127.0.0.1:3450/
-          bun tests/browser/resize.ts http://127.0.0.1:3450/
-          bun tests/browser/production.ts http://127.0.0.1:3450/
-          bun tests/browser/residences.ts http://127.0.0.1:3450/
-          bun tests/browser/selection.ts http://127.0.0.1:3450/
-          bun tests/browser/field-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/map-target.ts http://127.0.0.1:3450/
-          bun tests/browser/recruitment.ts http://127.0.0.1:3450/
-          bun tests/browser/working-area.ts http://127.0.0.1:3450/
-          bun tests/browser/storage-capacity.ts http://127.0.0.1:3450/
-          bun tests/browser/storage-inspection.ts http://127.0.0.1:3450/
-          bun tests/browser/mine-placement.ts http://127.0.0.1:3450/
-          bun tests/browser/skirmish.ts http://127.0.0.1:3450/
-          bun tests/browser/rival-battle.ts http://127.0.0.1:3450/
-          bun tests/browser/shore-landing.ts http://127.0.0.1:3450/
-          bun tests/browser/vehicle-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/inventory.ts http://127.0.0.1:3450/
-          bun tests/browser/trade-planner.ts http://127.0.0.1:3450/
-          bun tests/browser/ferry-crossing.ts http://127.0.0.1:3450/
-          bun tests/browser/colony.ts http://127.0.0.1:3450/
-          bun tests/browser/garrison-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/battle-starts.ts http://127.0.0.1:3450/ storage/framework/runtime/settlements/high-meadow-*
-          bun tests/browser/healer-orders.ts http://127.0.0.1:3450/
-          bun tests/browser/checkpoints.ts
-          bun tests/browser/player-colors.ts
-          bun tests/browser/shadows.ts
-          bun tests/browser/terrain-cache.ts
-          bun tests/browser/terrain.ts
-          bun tests/browser/restart-dialog.ts http://127.0.0.1:3450/
-          bun tests/browser/demolition-dialog.ts http://127.0.0.1:3450/
-          bun tests/browser/arrows.ts
-          bun tests/browser/border-posts.ts
+          if [ "${{ matrix.server }}" = "true" ]; then
+            ./buddy migrate
+            # Sign-in is part of playing, so the API runs beside the views server
+            # exactly as the deployed app does.
+            PORT=3478 HOST=127.0.0.1 bun node_modules/@stacksjs/actions/dist/serve/api.js > storage/framework/runtime/api-server.log 2>&1 &
+            settlers_api_pid=$!
+            PORT_API=3478 API_URL=http://127.0.0.1:3478 ./buddy serve --port 3450 > storage/framework/runtime/browser-server.log 2>&1 &
+            settlers_server_pid=$!
+            trap 'kill "$settlers_server_pid" "$settlers_api_pid"' EXIT
+            for attempt in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:3478/ && break; sleep 1; done
+          fi
+          bun scripts/run-ci-browser-shard.ts --shard ${{ matrix.shard }} --base http://127.0.0.1:3450/
       # Original-media rasters remain local until reviewed permission exists.
       # Any future raster upload must pass publication:check for its channel.
       - name: Retain non-media browser diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: campaign-browser-check
+          name: campaign-browser-check-${{ matrix.label }}
           path: |
             storage/framework/runtime/original-acquisition-receipt.json
-            storage/framework/runtime/shots/campaign.json
-            storage/framework/runtime/shots/smithies.json
-            storage/framework/runtime/shots/mine-supply.json
-            storage/framework/runtime/shots/geologist-orders.json
-            storage/framework/runtime/shots/carrier-reserve.json
-            storage/framework/runtime/shots/original-map.json
-            storage/framework/runtime/shots/demo-library.json
-            storage/framework/runtime/shots/training-conquest.json
-            storage/framework/runtime/shots/training-replay.json
-            storage/framework/runtime/shots/audio.json
-            storage/framework/runtime/shots/campaign-media.json
-            storage/framework/runtime/shots/tutorial.json
-            storage/framework/runtime/shots/campaign-progression.json
-            storage/framework/runtime/shots/campaign-defeat.json
-            storage/framework/runtime/shots/campaign-army.json
-            storage/framework/runtime/shots/saved-games.json
-            storage/framework/runtime/shots/tutorial-media.json
-            storage/framework/runtime/shots/editor.json
-            storage/framework/runtime/shots/editor-mission.json
-            storage/framework/runtime/shots/startup.json
-            storage/framework/runtime/shots/play-recovery.json
-            storage/framework/runtime/shots/thief-orders.json
-            storage/framework/runtime/shots/priest-orders.json
-            storage/framework/runtime/shots/siege-art.json
-            storage/framework/runtime/shots/settlement-art.json
-            storage/framework/runtime/shots/siege-operations.json
-            storage/framework/runtime/shots/home.json
-            storage/framework/runtime/shots/replay.json
-            storage/framework/runtime/shots/watch.json
-            storage/framework/runtime/shots/team-lobby.json
-            storage/framework/runtime/shots/multiplayer.json
-            storage/framework/runtime/shots/amazons.json
-            storage/framework/runtime/shots/control-frame.json
-            storage/framework/runtime/shots/shore-landing.json
-            storage/framework/runtime/shots/vehicle-orders.json
-            storage/framework/runtime/shots/inventory.json
-            storage/framework/runtime/shots/trade-planner.json
-            storage/framework/runtime/shots/ferry-crossing.json
-            storage/framework/runtime/shots/colony.json
-            storage/framework/runtime/shots/garrison-orders.json
-            storage/framework/runtime/shots/battle-starts.json
-            storage/framework/runtime/shots/healer-orders.json
-            storage/framework/runtime/shots/control-frame-media.json
-            storage/framework/runtime/shots/resize.json
-            storage/framework/runtime/shots/resize-media.json
-            storage/framework/runtime/shots/production.json
-            storage/framework/runtime/shots/production-media.json
-            storage/framework/runtime/shots/residences.json
-            storage/framework/runtime/shots/residences-media.json
-            storage/framework/runtime/shots/selection.json
-            storage/framework/runtime/shots/field-orders.json
-            storage/framework/runtime/shots/map-target.json
-            storage/framework/runtime/shots/selection-media.json
-            storage/framework/runtime/shots/recruitment.json
-            storage/framework/runtime/shots/recruitment-media.json
-            storage/framework/runtime/shots/working-area.json
-            storage/framework/runtime/shots/working-area-media.json
-            storage/framework/runtime/shots/storage-capacity.json
-            storage/framework/runtime/shots/storage-inspection.json
-            storage/framework/runtime/shots/storage-inspection-media.json
-            storage/framework/runtime/shots/mine-placement.json
-            storage/framework/runtime/shots/mine-placement-media.json
-            storage/framework/runtime/shots/skirmish.json
-            storage/framework/runtime/shots/skirmish-media.json
-            storage/framework/runtime/shots/rival-battle.json
-            storage/framework/runtime/shots/rival-battle-media.json
-            storage/framework/runtime/shots/checkpoints.json
-            storage/framework/runtime/shots/player-colors.json
-            storage/framework/runtime/shots/player-colors-media.json
-            storage/framework/runtime/shots/shadows.json
-            storage/framework/runtime/shots/shadows-media.json
-            storage/framework/runtime/shots/terrain-cache.json
-            storage/framework/runtime/shots/terrain-cache-media.json
-            storage/framework/runtime/shots/terrain.json
-            storage/framework/runtime/shots/terrain-media.json
-            storage/framework/runtime/shots/restart-dialog.json
-            storage/framework/runtime/shots/restart-dialog-media.json
-            storage/framework/runtime/shots/demolition-dialog.json
-            storage/framework/runtime/shots/demolition-dialog-media.json
-            storage/framework/runtime/shots/arrows.json
-            storage/framework/runtime/shots/arrows-media.json
-            storage/framework/runtime/shots/border-posts.json
-            storage/framework/runtime/shots/border-posts-media.json
+            storage/framework/runtime/shots/*.json
             storage/framework/runtime/browser-server.log
             storage/framework/runtime/api-server.log
           if-no-files-found: ignore
