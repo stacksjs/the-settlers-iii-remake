@@ -28,9 +28,9 @@ export interface BrowserShardSpec {
 }
 
 /**
- * Authoritative 7-shard browser acceptance manifest covering all 62 browser checks.
- * Shards 1-6 run server-backed Chrome checks in parallel across GitHub Actions runners;
- * Shard 7 runs the 10 stateless canvas/fixture checks 3-way concurrently with no server.
+ * Authoritative 8-shard browser acceptance manifest covering all 62 browser checks.
+ * Shards 1-7 run balanced server-backed Chrome checks in parallel across GitHub Actions
+ * runners; Shard 8 runs the 10 stateless canvas/fixture checks 3-way concurrently.
  */
 export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
   {
@@ -41,11 +41,11 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
     concurrency: 1,
     tests: [
       { id: 'campaign', script: 'test:browser', needsBaseUrl: true, simScale: 6 },
-      { id: 'smithies', script: 'tests/browser/smithies.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'mine-supply', script: 'tests/browser/mine-supply.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'geologist-orders', script: 'tests/browser/geologist-orders.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'carrier-reserve', script: 'tests/browser/carrier-reserve.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'original-map', script: 'tests/browser/original-map.ts', needsBaseUrl: true, simScale: 6 },
+      { id: 'smithies', script: 'tests/browser/smithies.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'mine-supply', script: 'tests/browser/mine-supply.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'geologist-orders', script: 'tests/browser/geologist-orders.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'carrier-reserve', script: 'tests/browser/carrier-reserve.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'original-map', script: 'tests/browser/original-map.ts', needsBaseUrl: true, simScale: 4 },
       { id: 'startup', script: 'tests/browser/startup.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'play-recovery', script: 'tests/browser/play-recovery.ts', needsBaseUrl: true, simScale: 1 },
     ],
@@ -87,7 +87,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
   },
   {
     id: 4,
-    name: 'multiplayer-and-frame',
+    name: 'multiplayer',
     needsServer: true,
     needsBuildViews: true,
     concurrency: 1,
@@ -95,11 +95,8 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'watch', script: 'tests/browser/watch.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'team-lobby', script: 'tests/browser/team-lobby.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'multiplayer', script: 'tests/browser/multiplayer.ts', needsBaseUrl: true, simScale: 1 },
-      { id: 'control-frame', script: 'tests/browser/control-frame.ts', needsBaseUrl: true, simScale: 1 },
-      { id: 'thief-orders', script: 'tests/browser/thief-orders.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'priest-orders', script: 'tests/browser/priest-orders.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'siege-operations', script: 'tests/browser/siege-operations.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'inventory', script: 'tests/browser/inventory.ts', needsBaseUrl: true, simScale: 4 },
+      { id: 'thief-orders', script: 'tests/browser/thief-orders.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'priest-orders', script: 'tests/browser/priest-orders.ts', needsBaseUrl: true, simScale: 1 },
     ],
   },
   {
@@ -129,20 +126,32 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
     preScripts: ['scripts/high-meadow.ts'],
     concurrency: 1,
     tests: [
-      { id: 'skirmish', script: 'tests/browser/skirmish.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'rival-battle', script: 'tests/browser/rival-battle.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'shore-landing', script: 'tests/browser/shore-landing.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'vehicle-orders', script: 'tests/browser/vehicle-orders.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'trade-planner', script: 'tests/browser/trade-planner.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'ferry-crossing', script: 'tests/browser/ferry-crossing.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'colony', script: 'tests/browser/colony.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'garrison-orders', script: 'tests/browser/garrison-orders.ts', needsBaseUrl: true, simScale: 6 },
-      { id: 'battle-starts', script: 'tests/browser/battle-starts.ts', needsBaseUrl: true, globArg: 'storage/framework/runtime/settlements/high-meadow-*', simScale: 4 },
-      { id: 'healer-orders', script: 'tests/browser/healer-orders.ts', needsBaseUrl: true, simScale: 6 },
+      { id: 'skirmish', script: 'tests/browser/skirmish.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'rival-battle', script: 'tests/browser/rival-battle.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'shore-landing', script: 'tests/browser/shore-landing.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'vehicle-orders', script: 'tests/browser/vehicle-orders.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'trade-planner', script: 'tests/browser/trade-planner.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'ferry-crossing', script: 'tests/browser/ferry-crossing.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'colony', script: 'tests/browser/colony.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'garrison-orders', script: 'tests/browser/garrison-orders.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'battle-starts', script: 'tests/browser/battle-starts.ts', needsBaseUrl: true, globArg: 'storage/framework/runtime/settlements/high-meadow-*', simScale: 2 },
+      { id: 'healer-orders', script: 'tests/browser/healer-orders.ts', needsBaseUrl: true, simScale: 1 },
     ],
   },
   {
     id: 7,
+    name: 'control-frame-and-siege',
+    needsServer: true,
+    needsBuildViews: true,
+    concurrency: 1,
+    tests: [
+      { id: 'control-frame', script: 'tests/browser/control-frame.ts', needsBaseUrl: true, simScale: 1 },
+      { id: 'siege-operations', script: 'tests/browser/siege-operations.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'inventory', script: 'tests/browser/inventory.ts', needsBaseUrl: true, simScale: 2 },
+    ],
+  },
+  {
+    id: 8,
     name: 'offline-render',
     needsServer: false,
     needsBuildViews: false,

@@ -65,7 +65,7 @@ jobs:
             label: story-and-editor
             server: true
           - shard: 4
-            label: multiplayer-and-frame
+            label: multiplayer
             server: true
           - shard: 5
             label: economy-and-storage
@@ -74,6 +74,9 @@ jobs:
             label: warfare-and-naval
             server: true
           - shard: 7
+            label: control-frame-and-siege
+            server: true
+          - shard: 8
             label: offline-render
             server: false
     steps:

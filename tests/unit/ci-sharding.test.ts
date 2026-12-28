@@ -84,15 +84,15 @@ describe('CI sharding & deterministic E2E simScale fast-forward', () => {
       }
     }
 
-    // Timing-sensitive suites must stay strictly at simScale 1 (or unset).
-    for (const timingSensitive of ['audio', 'demo-replay', 'watch', 'team-lobby', 'multiplayer', 'control-frame', 'resize']) {
+    // Timing-sensitive and intermediate-state suites must stay strictly at simScale 1 (or unset).
+    for (const timingSensitive of ['audio', 'demo-replay', 'watch', 'team-lobby', 'multiplayer', 'control-frame', 'resize', 'smithies', 'skirmish', 'thief-orders', 'priest-orders']) {
       const entry = all.find(t => t.id === timingSensitive)
       expect(entry).toBeDefined()
       expect(entry!.simScale ?? 1).toBe(1)
     }
 
-    // Shard 7 runs offline canvas tests concurrently with no server.
-    const offlineShard = BROWSER_SHARDS.find(s => s.id === 7)
+    // Shard 8 runs offline canvas tests concurrently with no server.
+    const offlineShard = BROWSER_SHARDS.find(s => s.id === 8)
     expect(offlineShard).toBeDefined()
     expect(offlineShard!.needsServer).toBe(false)
     expect(offlineShard!.concurrency).toBeGreaterThanOrEqual(2)
@@ -100,7 +100,7 @@ describe('CI sharding & deterministic E2E simScale fast-forward', () => {
 
     const ciYml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')
     expect(ciYml).toContain('run-ci-browser-shard.ts')
-    expect(ciYml).toContain('shard: 7')
+    expect(ciYml).toContain('shard: 8')
     expect(ciYml).not.toContain('.png')
   })
 })
