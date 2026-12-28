@@ -126,6 +126,8 @@ import { catalog, mountGame, snapshot } from '../game/controller'
 import type { Game } from '../game/controller'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
 import { goodIcon, goodName } from '../game/good-icons'
+import { typewriterSlice } from '../game/herald-tutorial'
+import { evaluateHomeOnboarding } from '../game/home-onboarding'
 import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
@@ -193,6 +195,86 @@ const demoQuest = derived(() => {
     { id: 'small-residence', label: '3. Residence', done: has('small-residence') },
   ]
   return { steps, done: steps.filter(s => s.done).length }
+})
+const manualOnboardingStep = state<number | null>(null)
+const onboarding = derived(() => {
+  const counts = demo().buildingCounts
+  const has = (id: string) => ((counts[id]?.active ?? 0) + (counts[id]?.sites ?? 0)) > 0
+  return evaluateHomeOnboarding({
+    hasWoodcutter: has('woodcutter'),
+    hasSawmill: has('sawmill'),
+    hasResidence: has('small-residence'),
+    speed: demo().speed,
+    buildings: demo().buildings,
+  })
+})
+const activeOnboardingIdx = derived(() => {
+  const manual = manualOnboardingStep()
+  const total = onboarding().totalCount
+  if (manual !== null && manual >= 0 && manual < total) return manual
+  return onboarding().recommendedIndex
+})
+const activeOnboardingStep = derived(() => onboarding().steps[activeOnboardingIdx()] ?? onboarding().steps[0]!)
+const heraldElapsedMs = state(0)
+const heraldCelebration = state('')
+let lastCompletedCount = 0
+let lastTypedStepId = ''
+let heraldTimer: ReturnType<typeof setInterval> | undefined
+let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
+
+function restartHomeHeraldTyping(): void {
+  heraldElapsedMs.set(0)
+  if (heraldTimer) clearInterval(heraldTimer)
+  if (reduceMotion()) { heraldElapsedMs.set(99999); return }
+  heraldTimer = setInterval(() => {
+    heraldElapsedMs.update(v => {
+      const next = v + 45
+      if (next >= 8000 && heraldTimer) { clearInterval(heraldTimer); heraldTimer = undefined }
+      return next
+    })
+  }, 45)
+}
+
+const heraldSubtitle = derived(() => typewriterSlice(activeOnboardingStep().subtitle, heraldElapsedMs(), reduceMotion(), 54))
+
+function revealHomeHeraldText(): void {
+  heraldElapsedMs.set(99999)
+  if (heraldTimer) { clearInterval(heraldTimer); heraldTimer = undefined }
+}
+
+function selectOnboardingStep(idx: number): void {
+  const total = onboarding().totalCount
+  const clamped = Math.max(0, Math.min(total - 1, idx))
+  manualOnboardingStep.set(clamped)
+  restartHomeHeraldTyping()
+}
+
+function runOnboardingAction(): void {
+  const step = activeOnboardingStep()
+  if (step.toolId) {
+    pick(step.toolId)
+    return
+  }
+  if (step.speedBoost) {
+    setSpeed(step.speedBoost)
+  }
+}
+
+effect(() => {
+  const ob = onboarding()
+  if (ob.completedCount > lastCompletedCount) {
+    const justDone = ob.steps[ob.completedCount - 1]
+    manualOnboardingStep.set(null)
+    heraldCelebration.set(ob.allComplete ? 'Settlement chain complete! Your Roman economy is alive.' : `Step ${ob.completedCount} complete: ${justDone?.title ?? 'Well done'}!`)
+    clearTimeout(heraldCelebrateTimer)
+    heraldCelebrateTimer = setTimeout(() => heraldCelebration.set(''), 4200)
+  }
+  lastCompletedCount = ob.completedCount
+  const curId = activeOnboardingStep().id
+  if (curId !== lastTypedStepId) {
+    lastTypedStepId = curId
+    restartHomeHeraldTyping()
+  }
 })
 const topScores = state<HighscoreRecord[]>([])
 const scoreSummary = state({ totalEntries: 0, topScore: 0 })
@@ -266,6 +348,8 @@ onMount(() => {
   }
 })
 onDestroy(() => {
+  if (heraldTimer) clearInterval(heraldTimer)
+  clearTimeout(heraldCelebrateTimer)
   demoObserver?.disconnect()
   demoObserver = null
   demoGame?.dispose()
@@ -331,18 +415,44 @@ onDestroy(() => {
               <p class="m-0 mt-0.5 font-semibold text-[11px] text-stone-600 tracking-[0.16em] uppercase dark:text-amber-200/70">Unofficial Open-Source Fan Project</p>
             </div>
           </div>
-          <h1 id="try-title" class="m-0 mb-4 font-bold font-serif leading-[1.12] text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Every settler walks. Every plank is carried.</h1>
-          <p class="m-0 mb-6 leading-relaxed text-base text-stone-700 sm:text-lg dark:text-stone-300">Command Romans, Egyptians, Asians, and Amazons in a faithful settlement simulation, playable live in your browser, online with friends, or natively on macOS and iOS.</p>
-          <p class="flex flex-wrap gap-3 m-0 mb-6">
+          <h1 id="try-title" class="m-0 mb-3 font-bold font-serif leading-[1.12] text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Every settler walks. Every plank is carried.</h1>
+          <p class="m-0 mb-5 leading-relaxed text-base text-stone-700 dark:text-stone-300">Command Romans, Egyptians, Asians, and Amazons in a faithful settlement simulation, playable live right here, online with friends, or natively on macOS and iOS.</p>
+          <p class="flex flex-wrap gap-3 m-0 mb-5">
             <a href="/register?redirect=/play" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-user-add-01" aria-hidden="true"></span>Create a free account</a>
             <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
           </p>
-          <ul class="grid gap-x-4 gap-y-2 grid-cols-2 m-0 px-4 py-3 list-none text-stone-800 text-xs dark:text-amber-100/85 rounded-xl s3-hero-ledger">
-            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>9-campaign story chronicle</li>
-            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Native macOS &amp; iOS apps</li>
-            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>2v2 co-op &amp; AI bots</li>
-            <li class="flex gap-2 items-center font-medium"><span class="h-1.5 w-1.5 shrink-0 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>Online 4-player matches</li>
-          </ul>
+
+          <aside id="home-herald" class="p-3.5 rounded-2xl s3-home-herald" :data-complete="onboarding().allComplete ? 'yes' : 'no'" aria-label="Interactive Royal Herald guided tutorial">
+            <div class="flex gap-3 items-start">
+              <div class="relative shrink-0 h-16 w-16 p-[2.5px] rounded-full s3-home-herald-ring" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
+                <img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius, Chief Roman Architect" width="64" height="64" decoding="async" class="block h-full w-full rounded-full object-cover s3-home-herald-portrait">
+                <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 font-mono font-bold text-[9px] text-amber-200 whitespace-nowrap bg-stone-950 border border-amber-500/60 rounded-full">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap gap-1.5 items-center justify-between mb-1">
+                  <div class="min-w-0">
+                    <span class="font-bold font-serif text-sm text-red-900 dark:text-amber-300">Marcus Aurelius</span>
+                    <span class="text-[11px] text-stone-600 dark:text-amber-200/75"> · Interactive Guide</span>
+                  </div>
+                  <span class="font-mono font-bold text-[10px] text-amber-900 dark:text-amber-300 tabular-nums">{{ onboarding().completedCount }}/{{ onboarding().totalCount }} done</span>
+                </div>
+                <div class="h-1.5 w-full mb-2 overflow-hidden rounded-full bg-amber-950/15 dark:bg-black/45" role="progressbar" :aria-valuenow="onboarding().percent" aria-valuemin="0" aria-valuemax="100" aria-label="Interactive tutorial progress">
+                  <div class="h-full rounded-full transition-all duration-300 s3-home-herald-bar" :style="'width:' + Math.max(8, onboarding().percent) + '%'"></div>
+                </div>
+                <p :if="heraldCelebration()" class="m-0 mb-1.5 px-2 py-0.5 font-bold text-[11px] text-emerald-950 dark:text-emerald-200 bg-emerald-500/20 border border-emerald-500/45 rounded-md" role="status">★ {{ heraldCelebration() }}</p>
+                <p class="m-0 mb-1 font-bold text-xs tracking-wide uppercase text-amber-900 dark:text-amber-300">{{ activeOnboardingStep().title }}</p>
+                <p class="m-0 min-h-[3.2em] leading-snug text-xs text-stone-800 dark:text-amber-50/95 cursor-pointer" title="Click to reveal full line" @click="revealHomeHeraldText()">{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="s3-home-herald-cursor" aria-hidden="true">▎</span></p>
+                <div class="flex flex-wrap gap-2 items-center justify-between mt-2.5">
+                  <button type="button" class="inline-flex gap-1.5 items-center px-3 py-1.5 font-bold text-xs text-stone-950 rounded-lg transition cursor-pointer disabled:opacity-45 s3-btn-gold" :disabled="!demo().ready" @click="runOnboardingAction()">{{ activeOnboardingStep().actionLabel }}<span class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></button>
+                  <div class="flex gap-1.5 items-center" role="group" aria-label="Tutorial steps">
+                    <button :for="(st, idx) in onboarding().steps" :key="st.id" type="button" class="s3-home-herald-pip" :data-done="st.done ? 'yes' : 'no'" :aria-pressed="activeOnboardingIdx() === idx" :title="'Step ' + st.number + ': ' + st.title" :aria-label="'Step ' + st.number + ': ' + st.title" @click="selectOnboardingStep(idx)"></button>
+                    <button type="button" class="ml-1 px-1.5 py-0.5 text-xs font-bold rounded border border-amber-700/35 dark:border-amber-500/40 bg-transparent text-inherit cursor-pointer disabled:opacity-35" :disabled="activeOnboardingIdx() <= 0" aria-label="Previous tutorial step" @click="selectOnboardingStep(activeOnboardingIdx() - 1)">‹</button>
+                    <button type="button" class="px-1.5 py-0.5 text-xs font-bold rounded border border-amber-700/35 dark:border-amber-500/40 bg-transparent text-inherit cursor-pointer disabled:opacity-35" :disabled="activeOnboardingIdx() >= onboarding().totalCount - 1" aria-label="Next tutorial step" @click="selectOnboardingStep(activeOnboardingIdx() + 1)">›</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
         </div>
 
         <div class="lg:col-span-7">
@@ -369,7 +479,7 @@ onDestroy(() => {
             </div>
             <div class="flex flex-wrap gap-1.5 items-center justify-between px-3 py-2 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
               <div class="flex flex-wrap gap-1 items-center">
-                <button :for="item in tools" type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5 shrink-0" :class="item.icon" aria-hidden="true"></span><span>{{ item.label }}</span></button>
+                <button :for="item in tools" type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :data-herald-recommended="(demo().ready && activeOnboardingStep().toolId === item.id && tool() !== item.id) ? 'yes' : 'no'" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5 shrink-0" :class="item.icon" aria-hidden="true"></span><span>{{ item.label }}</span></button>
                 <button type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-amber-100 text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 shrink-0 i-hugeicons-mouse-01" aria-hidden="true"></span><span>Inspect</span></button>
                 <button type="button" class="inline-flex items-center justify-center px-2 py-1.5 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><span class="h-3.5 w-3.5 text-amber-300 i-hugeicons-location-01" aria-hidden="true"></span></button>
               </div>
@@ -894,6 +1004,73 @@ onDestroy(() => {
   background: linear-gradient(180deg, rgba(34, 25, 18, 0.88) 0%, rgba(20, 15, 11, 0.92) 100%);
   border-color: rgba(214, 158, 64, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12);
+}
+.s3-home-herald {
+  background: linear-gradient(155deg, rgba(254, 248, 234, 0.96) 0%, rgba(241, 225, 190, 0.94) 100%);
+  border: 1.5px solid rgba(180, 120, 34, 0.58);
+  box-shadow: 0 14px 30px -12px rgba(64, 34, 8, 0.32), inset 0 1px 0 rgba(255, 252, 240, 0.92);
+}
+.dark .s3-home-herald {
+  background: linear-gradient(155deg, rgba(40, 27, 16, 0.96) 0%, rgba(20, 14, 9, 0.98) 100%);
+  border-color: rgba(236, 184, 78, 0.62);
+  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 234, 174, 0.18);
+}
+.s3-home-herald[data-complete="yes"] {
+  border-color: rgba(74, 222, 128, 0.75);
+}
+.s3-home-herald-ring {
+  background: linear-gradient(145deg, #fce28b 0%, #c8831c 52%, #6e3508 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.s3-home-herald-ring.is-speaking {
+  box-shadow: 0 0 0 3px rgba(249, 213, 113, 0.45), 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+.s3-home-herald-portrait {
+  animation: s3-herald-breathe 4.4s ease-in-out infinite;
+}
+.s3-home-herald-bar {
+  background: linear-gradient(90deg, #d98a1c 0%, #f9d571 100%);
+}
+.s3-home-herald-cursor {
+  color: #d98a1c;
+  animation: s3-herald-blink 0.85s steps(2) infinite;
+}
+.dark .s3-home-herald-cursor {
+  color: #f5c542;
+}
+.s3-home-herald-pip {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 1px solid rgba(180, 120, 34, 0.6);
+  background: rgba(180, 120, 34, 0.14);
+  transform: rotate(45deg);
+  cursor: pointer;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.s3-home-herald-pip[data-done="yes"] {
+  background: #22c55e;
+  border-color: #15803d;
+}
+.s3-home-herald-pip[aria-pressed="true"] {
+  background: #f5c542;
+  border-color: #92400e;
+  transform: rotate(45deg) scale(1.28);
+}
+button[data-herald-recommended="yes"] {
+  border-color: #f9d571 !important;
+  box-shadow: 0 0 0 2px rgba(249, 213, 113, 0.48), 0 0 14px rgba(245, 197, 66, 0.4);
+}
+@keyframes s3-herald-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+@keyframes s3-herald-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .s3-home-herald-portrait, .s3-home-herald-cursor { animation: none !important; }
 }
 .s3-btn-gold {
   background: linear-gradient(180deg, #f9d571 0%, #e19621 55%, #b96a0d 100%);
