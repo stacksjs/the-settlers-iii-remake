@@ -25,7 +25,7 @@
     </div>
   </details>
   <div class="building-catalog">
-    <button :for="item in options()" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
+    <button :for="item in options()" :key="item.id" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
       <span :if="buildingCountLabel(item.id)" class="building-badge">{{ buildingCountLabel(item.id) }}</span>
       <img :if="item.image" class="building-symbol" :src="item.image" width="42" height="42" alt=""><strong>{{ label('building.' + item.id, item.name) }}</strong><small>{{ item.cost }}</small>
     </button>
@@ -36,7 +36,7 @@
     <h2>{{ label('tab.inventory') }}</h2>
     <p class="menu-note">{{ t('stock.summary', locale(), { n: view().carried }) }}</p>
     <div class="inventory-list">
-      <button :for="item in view().goods" class="stock-row" type="button" :data-good="item.key" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
+      <button :for="item in view().goods" :key="item.key" class="stock-row" type="button" :data-good="item.key" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
         <span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span>
         <span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong>
         <span class="i-hugeicons-arrow-right-01" aria-hidden="true"></span>
@@ -112,7 +112,7 @@
   </div>
   <p class="menu-note">{{ label('forge.weights') }}</p>
   <ul class="smith-goods">
-    <li :for="item in smithRows()" :data-craft="item.key">
+    <li :for="item in smithRows()" :key="item.key" :data-craft="item.key">
       <span class="smith-name"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ stockName(item.key) }}{{ item.urgent ? ' × ' + item.urgent : '' }}</span>
       <button type="button" class="text-button smith-order" :disabled="!view().ready || queueSpace() < orderCount()" @click="game?.urgent(item.key, orderCount())" :aria-label="t('forge.add', locale(), { good: stockName(item.key), count: orderCount() })">{{ label('forge.order') }} × {{ orderCount() }}</button>
       <div class="smith-weight">
@@ -170,7 +170,7 @@
     <span :if="route.remaining">{{ label('trade.left') }} · {{ route.remaining }}</span>
   </div>
   <ul class="profession-list transport-order">
-    <li :for="item in view().transport" :data-transport="item.key">
+    <li :for="item in view().transport" :key="item.key" :data-transport="item.key">
       <span>{{ item.rank }}. {{ label('good.' + item.key, item.key) }}</span>
       <span class="flex flex-wrap gap-1 items-center">
         <button type="button" class="text-button" :aria-pressed="item.stored" @click="game?.store(item.key)">{{ label(item.stored ? 'play.stored' : 'play.store') }}</button>
@@ -226,7 +226,7 @@
   <details :if="view().supplyChains.length" class="chain-advisor" open>
     <summary>Supply-chain advisor</summary>
     <ul class="chain-list">
-      <li :for="chain in view().supplyChains" :data-status="chain.status">
+      <li :for="chain in view().supplyChains" :key="chain.id" :data-status="chain.status">
         <div class="flex items-center justify-between gap-1">
           <strong><span class="chain-dot" aria-hidden="true"></span>{{ chain.title }}</strong>
           <div class="flex items-center gap-1">
@@ -239,7 +239,7 @@
     </ul>
   </details>
   <p class="menu-note">{{ label('stock.working') }}</p>
-  <ul class="profession-list"><li :for="item in view().professions" :data-profession="item.name"><span>{{ item.name }}</span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
+  <ul class="profession-list"><li :for="item in view().professions" :key="item.name" :data-profession="item.name"><span>{{ item.name }}</span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'production'" class="production-statistics">
   <div class="flex flex-wrap gap-2 items-center justify-between">
@@ -250,7 +250,7 @@
   <p :if="!view().ready" class="menu-note" role="status">Preparing production statistics...</p>
   <table class="production-table" aria-label="Goods stock, production and consumption">
     <thead><tr><th scope="col">Good</th><th scope="col">Stock</th><th scope="col">Made</th><th scope="col">Used</th></tr></thead>
-    <tbody><tr :for="item in productionRows()"><th scope="row">{{ item.key }}</th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
+    <tbody><tr :for="item in productionRows()" :key="item.key"><th scope="row">{{ item.key }}</th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
   </table>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'occupations'">
@@ -303,7 +303,7 @@
     <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.dismiss('pioneer')">{{ label('labor.returnPioneer') }}</button>
     <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.dismiss('geologist')">{{ label('labor.returnGeo') }}</button>
   </div>
-  <section :for="geo in view().geologists" class="survey-unit" :data-geologist="geo.id" :data-status="geo.mode">
+  <section :for="geo in view().geologists" :key="geo.id" class="survey-unit" :data-geologist="geo.id" :data-status="geo.mode">
     <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('geologist')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('labor.geologist') }} #{{ geo.id }} · {{ geo.x }}, {{ geo.y }}</span></strong>
     <div>{{ label('geo.' + geo.mode) }} <span :if="geo.target">· {{ geo.target?.x }}, {{ geo.target?.y }}</span></div>
     <div class="siege-actions">
@@ -320,7 +320,7 @@
     </select>
     <small>{{ plannedBuilding()?.cost }}</small>
   </div>
-  <section :for="p in view().pioneers" class="pioneer-unit shore-party" :data-pioneer="p.id" :data-home="p.home ? 'yes' : 'no'" :data-busy="p.busy ? 'yes' : 'no'">
+  <section :for="p in view().pioneers" :key="p.id" class="pioneer-unit shore-party" :data-pioneer="p.id" :data-home="p.home ? 'yes' : 'no'" :data-busy="p.busy ? 'yes' : 'no'">
     <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('pioneer')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('crew.pioneer') }} #{{ p.id }} · {{ p.x }}, {{ p.y }}</span></strong>
     <div>{{ label(p.busy ? 'crew.busy' : p.home ? 'crew.home' : 'crew.away') }}</div>
     <div :if="p.plot" class="site-plan" :data-plot="p.plot?.building" :data-ready="p.plot?.ready ? 'yes' : 'no'">
@@ -345,7 +345,7 @@
     </div>
   </section>
   <p :if="view().thieves.canRecall && view().thieves.people.length" class="mt-3">{{ label('thief.hint') }}</p>
-  <section :for="agent in view().thieves.people" class="thief-unit" :data-thief="agent.id" :data-status="agent.mode" :data-cargo="agent.cargo ?? ''">
+  <section :for="agent in view().thieves.people" :key="agent.id" class="thief-unit" :data-thief="agent.id" :data-status="agent.mode" :data-cargo="agent.cargo ?? ''">
     <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('thief')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('thief.name') }} #{{ agent.id }} · {{ agent.x }}, {{ agent.y }}</span></strong>
     <div>{{ label('siege.health') }} {{ agent.health }}/{{ view().thieves.health }} · {{ label(agent.detected ? 'thief.detected' : 'thief.hidden') }}</div>
     <div>{{ label('thief.' + agent.mode) }} <span :if="agent.destination">· {{ agent.destination?.x }}, {{ agent.destination?.y }}</span></div>

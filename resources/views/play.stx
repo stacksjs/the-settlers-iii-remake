@@ -7,7 +7,7 @@ import { registerPwa } from '../game/pwa'
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
 import { filterCodex } from '../game/codex'
 import type { CodexCategory } from '../game/codex'
-import { medalCrestDataUrl } from '../game/rank-crests'
+import { factionEnvoySealDataUrl, medalCrestDataUrl } from '../game/rank-crests'
 import { unitIconDataUrl } from '../game/unit-icons'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds } from '../game/keybinds'
@@ -71,9 +71,12 @@ import { goldParSparkline, sparklinePoints, topBottleneckFix } from '../game/ana
 import type { ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
-import type { DoctrineId, SettlementMilestone } from '../game/doctrines'
+import type { SettlementMilestone } from '../game/doctrines'
+import { buildCommandPaletteItems } from '../game/play-palette'
+import type { PaletteItem } from '../game/play-palette'
+import { resolvePlayHotkey } from '../game/play-hotkeys'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
-import { campaignMedalFor, dailyChallengeFor } from '../game/daily-challenge'
+import { campaignMedalFor, dailyChallengeFor, loadDailyStreak, recordDailyCompletion } from '../game/daily-challenge'
 import {
   evaluateHeraldAlert,
   evaluateHeraldProgress,
@@ -332,7 +335,9 @@ function configureComputer(index: number, choice: Partial<ComputerChoice>): void
   computerChoices.update(choices => choices.map((current, i) => i === index ? { ...current, ...choice } : current))
 }
 const outcomeDismissed = state(false)
+const outcomeTab = state<'overview' | 'economy' | 'military' | 'timeline'>('overview')
 const todayChallenge = dailyChallengeFor()
+const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))
 const rematching = state(false)
 function haptic(ms = 12): void {
   try { if (typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive && typeof navigator.vibrate === 'function') navigator.vibrate(ms) }
@@ -1713,51 +1718,21 @@ const paletteInput = useRef<HTMLInputElement>('paletteInput')
 const milestoneBanner = state<SettlementMilestone | null>(null)
 const seenMilestones = new Set<string>()
 let milestoneTimer: ReturnType<typeof setTimeout> | undefined
-interface PaletteItem {
-  key: string
-  category: string
-  title: string
-  subtitle: string
-  run: () => void
-}
 const paletteResults = derived<PaletteItem[]>(() => {
   if (!paletteOpen()) return []
-  const q = paletteQuery().trim().toLowerCase()
-  const items: PaletteItem[] = []
-  for (const b of view().catalog) {
-    const name = label('building.' + b.id, b.name)
-    items.push({
-      key: 'b:' + b.id,
-      category: 'Build',
-      title: name,
-      subtitle: b.cost,
-      run: () => { switchMenu('buildings'); choose(b.id) },
-    })
-  }
-  items.push(
-    { key: 'sp:pioneer1', category: 'Specialist', title: 'Draft 1 Pioneer', subtitle: 'Expand territory borders', run: () => game?.draftSpecialists('pioneer', 1) },
-    { key: 'sp:pioneer5', category: 'Specialist', title: 'Draft 5 Pioneers', subtitle: 'Fast border push party', run: () => game?.draftSpecialists('pioneer', 5) },
-    { key: 'sp:geo1', category: 'Specialist', title: 'Draft 1 Geologist', subtitle: 'Survey mountain ore veins', run: () => game?.draftSpecialists('geologist', 1) },
-    { key: 'sp:thief1', category: 'Specialist', title: 'Draft 1 Thief', subtitle: 'Scout or steal enemy goods', run: () => game?.draftSpecialists('thief', 1) },
-    { key: 'act:overlay', category: 'View', title: 'Toggle Workshop Status Overlay (V)', subtitle: 'Highlight active, waiting, and stalled buildings', run: () => game?.toggleStatusOverlay() },
-    { key: 'act:alert', category: 'Jump', title: 'Jump to Latest Alert (E)', subtitle: 'Center camera on the most recent map event', run: () => game?.jumpAlert() },
-    { key: 'act:rally', category: 'Military', title: 'Place Barracks Rally Flag (R)', subtitle: 'New recruits assemble automatically at this flag', run: () => game?.setRallyPoint() },
-    { key: 'act:patrol', category: 'Military', title: 'Start Squad Patrol Route', subtitle: 'Selected soldiers shuttle A↔B automatically', run: () => game?.startPatrolTool() },
-    { key: 'act:autoheal', category: 'Military', title: 'Toggle Auto-Retreat Wounded', subtitle: 'Send injured field soldiers (<45% HP) to Healer\'s Huts', run: () => game?.toggleAutoHealWounded() },
-    { key: 'act:mines', category: 'Economy', title: 'Reclaim Depleted Mines', subtitle: 'Demolish exhausted mines to free workers & land', run: () => game?.demolishDepletedMines() },
-    { key: 'act:codex', category: 'Guide', title: 'Open Settlers Codex (B)', subtitle: 'Production chains, 32 divine spells, and combat guide', run: () => openCodex() },
-  )
-  for (const d of ECONOMY_DOCTRINES) {
-    items.push({
-      key: 'doc:' + d.id,
-      category: 'Doctrine',
-      title: d.name + ' Economy',
-      subtitle: d.tagline,
-      run: () => game?.applyDoctrine(d.id),
-    })
-  }
-  if (!q) return items.slice(0, 12)
-  return items.filter(it => it.title.toLowerCase().includes(q) || it.subtitle.toLowerCase().includes(q) || it.category.toLowerCase().includes(q)).slice(0, 12)
+  return buildCommandPaletteItems(view().catalog, paletteQuery(), {
+    label,
+    chooseBuilding: (id) => { switchMenu('buildings'); choose(id) },
+    draftSpecialists: (role, count) => { game?.draftSpecialists(role, count) },
+    toggleStatusOverlay: () => { game?.toggleStatusOverlay() },
+    jumpAlert: () => { game?.jumpAlert() },
+    setRallyPoint: () => { game?.setRallyPoint() },
+    startPatrolTool: () => { game?.startPatrolTool() },
+    toggleAutoHealWounded: () => { game?.toggleAutoHealWounded() },
+    demolishDepletedMines: () => { game?.demolishDepletedMines() },
+    openCodex: () => { openCodex() },
+    applyDoctrine: (id) => { game?.applyDoctrine(id) },
+  })
 })
 function openPalette(): void {
   if (!view().ready) return
@@ -1957,6 +1932,9 @@ function update(value: Parameters<typeof view.set>[0]): void {
   if (!online && changedMission) {
     outcomeDismissed.set(false)
     if (value.outcome === 'won' && game) {
+      if (value.map.startsWith('Daily Challenge')) {
+        dailyStreak.set(recordDailyCompletion(todayChallenge.dateKey, value.score?.total ?? 0))
+      }
       const payload = game.scoreSubmission('won')
       if (payload && payload.checksum !== lastAutoSavedScore) {
         lastAutoSavedScore = payload.checksum
@@ -2044,92 +2022,41 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   if (paletteOpen() || codexOpen() || placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-  if (event.key === 'Escape' && aiming()) {
-    event.preventDefault()
-    game?.cancelOrder()
-    return
+  const action = resolvePlayHotkey(event, {
+    ready: view().ready,
+    aiming: aiming(),
+    online,
+    hasTeamChat: chatOptions().includes('team'),
+    selectedType: view().selected?.type ?? null,
+    keybinds: keybinds(),
+  })
+  if (!action) return
+  if (action.kind !== 'zoom') event.preventDefault()
+  switch (action.kind) {
+    case 'cancel-order': game?.cancelOrder(); break
+    case 'bookmark':
+      if (action.save) game?.saveBookmark(action.slot)
+      else game?.jumpBookmark(action.slot)
+      break
+    case 'postcard': downloadPostcard(); break
+    case 'fullscreen': toggleFullscreen(); break
+    case 'overlay': game?.toggleStatusOverlay(); break
+    case 'rally': game?.setRallyPoint(); break
+    case 'codex': openCodex(); break
+    case 'alert': game?.jumpAlert(); break
+    case 'cycle-type': game?.cycleOfType(action.buildingType); break
+    case 'places': openPlaces(); break
+    case 'orders': openOrders(); break
+    case 'history': openHistory(); break
+    case 'comms':
+      if (action.teamOnly) openComms('match', undefined, 'team')
+      else openComms(online && chatOptions().length ? 'match' : 'chronicle', action.prefill)
+      break
+    case 'menu': switchMenu(action.tab); break
+    case 'share': void openShareSheet('chronicle'); break
+    case 'build-same': switchMenu('buildings'); choose(action.buildingType); break
+    case 'zoom': game?.zoom(action.factor); break
   }
-  const fMatch = /^F([1-4])$/.exec(event.key)
-  if (fMatch && !event.repeat && view().ready) {
-    event.preventDefault()
-    const slot = Number(fMatch[1]) as 1 | 2 | 3 | 4
-    if (event.ctrlKey || event.metaKey || event.shiftKey) game?.saveBookmark(slot)
-    else game?.jumpBookmark(slot)
-    return
-  }
-  if (event.ctrlKey || event.altKey || event.metaKey) return
-  const kb = keybinds()
-  const lower = event.key.toLowerCase()
-  if (event.shiftKey && !event.repeat && view().ready) {
-    if (lower === kb.postcard) { event.preventDefault(); downloadPostcard(); return }
-    if (lower === kb.fullscreen) { event.preventDefault(); toggleFullscreen(); return }
-  }
-  if (lower === kb.overlay && !event.repeat && view().ready) {
-    event.preventDefault()
-    game?.toggleStatusOverlay()
-    return
-  }
-  if (lower === kb.rally && !event.repeat && view().ready) {
-    event.preventDefault()
-    game?.setRallyPoint()
-    return
-  }
-  if (lower === kb.codex && !event.repeat && view().ready) {
-    event.preventDefault()
-    openCodex()
-    return
-  }
-  if (lower === kb.alert && !event.repeat && view().ready) {
-    event.preventDefault()
-    game?.jumpAlert()
-    return
-  }
-  if (lower === kb.cycleType && !event.repeat && view().selected?.type) {
-    event.preventDefault()
-    game?.cycleOfType(view().selected?.type)
-    return
-  }
-  if (event.key.toLowerCase() === 'g' && !event.repeat) {
-    event.preventDefault()
-    openPlaces()
-    return
-  }
-  if (event.key.toLowerCase() === 'o' && !event.repeat) {
-    event.preventDefault()
-    openOrders()
-    return
-  }
-  if (event.key.toLowerCase() === 'l' && !event.repeat) {
-    event.preventDefault()
-    openHistory()
-    return
-  }
-  if (event.key === '/' && !event.repeat && view().ready) {
-    event.preventDefault()
-    openComms(online && chatOptions().length ? 'match' : 'chronicle', '/')
-    return
-  }
-  if (event.key.toLowerCase() === 'y' && !event.repeat && view().ready) {
-    event.preventDefault()
-    openComms(online && chatOptions().length ? 'match' : 'chronicle')
-    return
-  }
-  if (event.key === 'Enter' && event.shiftKey && !event.repeat && view().ready && online && chatOptions().includes('team')) {
-    event.preventDefault()
-    openComms('match', undefined, 'team')
-    return
-  }
-  if (event.key === 'F1') { event.preventDefault(); switchMenu('buildings') }
-  else if (event.key === 'F2') { event.preventDefault(); switchMenu('goods') }
-  else if (event.key === 'F3') { event.preventDefault(); switchMenu('settlers') }
-  else if (event.key === 'F9') { event.preventDefault(); void openShareSheet('chronicle') }
-  else if ((event.key === 'd' || event.key === 'D') && !event.metaKey && !event.ctrlKey && !event.altKey && view().selected?.type) {
-    event.preventDefault()
-    switchMenu('buildings')
-    choose(view().selected!.type)
-  }
-  else if (event.key === '+' || event.key === '=') { game?.zoom(1.15) }
-  else if (event.key === '-' || event.key === '_') { game?.zoom(1 / 1.15) }
 })
 const pendingBoot = createMapLaunch()
 const retryButton = useRef<HTMLButtonElement>('retryButton')
@@ -2558,7 +2485,7 @@ onDestroy(() => {
     <section class="flex items-center resource-strip" :aria-label="label('a11y.goods')">
       <div class="flex gap-2 items-center population" title="Settlers in your settlement"><span class="i-hugeicons-user-group" aria-hidden="true"></span><strong>{{ view().population }}</strong><small>{{ label('tab.settlers', 'settlers') }}</small></div>
       <div class="flex items-center stocks">
-        <button :for="item in stocked()" type="button" class="stock" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') · Click to inspect and locate on map'" :aria-label="stockName(item.key) + ' · ' + item.amount" @click="openInventory(item.key)"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong></button>
+        <button :for="item in stocked()" :key="item.key" type="button" class="stock" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') · Click to inspect and locate on map'" :aria-label="stockName(item.key) + ' · ' + item.amount" @click="openInventory(item.key)"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong></button>
       </div>
     </section>
 
@@ -2585,6 +2512,7 @@ onDestroy(() => {
           <button :if="view().suggestedBuilding" type="button" class="place-suggested primary-button" @click="game?.placeSuggested()">{{ t('play.place', locale(), { name: view().suggestedBuilding }) }}</button>
           <div :if="view().placementHint" class="placement-hud" :data-allowed="view().placementHint?.allowed ? 'yes' : 'no'" role="status">
             <strong>{{ view().placementHint?.allowed ? (view().placementHint?.name + ' · Click to build (Shift+Click for multiple)') : (view().placementHint?.name + ' · ' + (view().placementHint?.reason ?? 'Blocked')) }}</strong>
+            <span :if="view().placementHint?.yieldSummary" class="inline-block ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="view().placementHint?.yieldRating === 'rich' ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-400/50' : view().placementHint?.yieldRating === 'fair' ? 'bg-amber-950/80 text-amber-200 border border-amber-400/50' : 'bg-red-950/80 text-red-200 border border-red-400/50'">{{ view().placementHint?.yieldSummary }}</span>
             <span class="placement-costs">
               <span :for="c in (view().placementHint?.costs ?? [])" :data-short="c.have < c.need ? 'yes' : 'no'">{{ stockName(c.good) }} {{ c.have }}/{{ c.need }}</span>
               <button :if="view().placementHint?.allowed" type="button" class="text-button ml-2" @click="game?.stakeBuildRow(3)">Stake 3× Row</button>
@@ -2750,14 +2678,6 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 @media(max-width:1100px) { .campaign-name { display:none; } .day { border:0; padding:0; } .playfield { grid-template-columns:minmax(0,1fr) 300px; } .stocks { gap:12px; padding:8px 12px; } .resource-strip { gap:12px; } .population small,.army small { display:none; } .map-caption { left:20px; top:72px; } }
 @media(max-width:760px) { .game-shell { height:auto; min-height:100dvh; grid-template-rows:118px 58px auto; } .masthead { padding:12px 14px; flex-wrap:wrap; gap:8px; } .masthead nav { min-width:0; width:100%; justify-content:space-between; gap:4px; } .brand strong { font-size:19px; } .brand-crest,.brand-mark,.campaign,.quiet-button>span[aria-hidden="true"] { display:none; } .brand small { font-size:8px; letter-spacing:2px; } .quiet-button { padding:7px 9px; font-size:11px; } .playfield { display:flex; flex-direction:column; } .map-region { height:65dvh; min-height:420px; } .sidebar { min-width:0; overflow:visible; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .settlement-heading { grid-column:span 2; } .sidebar section { min-width:0; padding:17px; } .building-catalog { grid-template-columns:1fr; } .building-choice { min-height:66px; } .sidebar-footer,.chronicle { grid-column:span 2; } .stocks { justify-content:flex-start; flex-shrink:1; } .population { font-size:11px; } .army { display:none; } .resource-strip { padding:0 12px; gap:9px; } .map-caption { top:75px; } .advisor { left:12px; right:12px; bottom:12px; padding:12px; } .guide-panel { left:14px; max-width:calc(100% - 28px); top:66px; padding:18px; max-height:calc(100% - 80px); overflow:auto; } .result-panel { max-width:calc(100% - 28px); } }
 @media(max-width:480px) { .sidebar { display:block; } .building-catalog { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .quiet-button { padding:7px; } .inspector>div:first-child,.border-report>div:first-child { flex-wrap:wrap; gap:6px; } }
-.sound-mixer { border-block:1px solid #c8ad6f55; }
-.sound-mixer summary { cursor:pointer; color:var(--gold); line-height:44px; font-weight:600; }
-.sound-mixer .preferences { margin:4px 0 12px; }
-.sound-level { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 8px; font-variant-numeric:tabular-nums; }
-.sound-level input { grid-column:1/-1; width:100%; min-height:44px; margin:0; accent-color:var(--gold); cursor:pointer; }
-.sound-level input:focus-visible,.sound-mixer summary:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
-.preferences .quiet-button { min-height:44px; min-width:44px; white-space:normal; }
-.preferences .quiet-button[aria-pressed="true"] { background:var(--gold); color:var(--surface); }
 .masthead nav { overflow-x:auto; }
 .primary-button > span { pointer-events:none; }
 @media(min-width:761px) and (max-width:1000px) {
@@ -2970,13 +2890,6 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .aim-location output { text-decoration:underline dotted; text-underline-offset:3px; }
 .hud-content .open-places { min-height:44px; gap:4px 8px; flex-wrap:wrap; white-space:normal; overflow-wrap:anywhere; max-width:100%; padding:6px; }
 .open-places kbd { border:1px solid var(--line); border-radius:3px; padding:2px 5px; }
-[data-map-places] :is(label,h3,.place-visit) { font-size:15px; color:var(--gold); }
-[data-map-places] input { display:block; margin-top:5px; width:100%; padding:8px; color:var(--ink); background:#18100a; border:1px solid var(--line); border-radius:5px; font-size:16px; }
-[data-map-places] :is(button,input) { min-height:44px; }
-[data-map-places] li { border-top:1px solid var(--line); }
-[data-map-places] .place-visit { overflow-wrap:anywhere; }
-[data-map-places] .place-visit span { color:var(--ink); white-space:nowrap; margin-left:6px; }
-[data-map-places] .place-remove { font-size:14px; }
 .aim-location .aim-name { display:block; font-size:13px; color:var(--ink); line-height:1.2; overflow-wrap:anywhere; }
 .aim-panel output { display:block; white-space:nowrap; font-size:18px; line-height:1.3; }
 .aim-panel .aim-confirm { min-height:44px; padding:5px 14px; }
@@ -2989,147 +2902,19 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .aim-panel button:disabled { opacity:.6; cursor:default; }
 .aim-panel button:focus-visible,.fine-aim:focus-visible { outline:2px solid var(--gold); outline-offset:-3px; }
 .map-controls .open-orders,.map-controls .cancel-orders { color:var(--gold); font-size:13px; border-right:1px solid #a7b78355; }
-.orders-panel h3 { font:18px/1.35 Georgia,serif; color:var(--gold); margin:16px 0 8px; }
-.order-actions,.unit-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.orders-panel button { min-height:44px; font-size:13px; white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
-.orders-panel button:disabled { opacity:.48; }
-.roster-filter { min-width:0; min-height:44px; color:var(--ink); background:#1d140d; border:1px solid var(--line); border-radius:5px; padding:6px; font:inherit; }
-.troop-roster p { margin:3px 0; }
-.troop-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(74px,24%); gap:6px; }
-.troop-row button { display:block; text-align:left; padding:7px 10px; font-variant-numeric:tabular-nums; }
-.troop-row button > span,.troop-row strong { display:block; }
-.troop-row .troop-find { text-align:center; padding-inline:3px; }
-.troop-mark[aria-pressed="true"] strong::before { content:"✓ "; }
-.roster-pages button { min-width:0; }
-.roster-pages > span { flex:none; }
-.orders-panel button[aria-pressed="true"] { background:#d2bd7920; border-color:#d3bc77; color:var(--gold); }
-.unit-groups { grid-template-columns:repeat(9,minmax(0,1fr)); }
-.unit-groups button { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:3px; font-variant-numeric:tabular-nums; }
-.unit-groups small { font-size:11px; color:var(--gold); }
-@media(max-width:550px) {
-  .unit-groups { grid-template-columns:repeat(5,minmax(0,1fr)); }
-  .restart-dialog .orders-panel { padding:16px; }
-}
 @media(pointer:coarse), (max-width:760px) {
   .map-controls { top:10px; right:10px; gap:1px; width:max-content; max-width:calc(100% - 20px); }
   .map-controls .map-button { display:inline-flex; align-items:center; justify-content:center; min-width:44px; min-height:44px; font-size:12px; padding:4px; }
   .map-controls .open-orders,.map-controls .cancel-orders { width:min(110px,calc(100vw - 256px)); line-height:1.2; overflow-wrap:break-word; }
 }
-.restart-dialog .chat-panel { overflow-wrap:anywhere; }
-.chat-panel button,.chat-panel input { min-height:44px; }
-.chat-panel [aria-pressed=true] { color:var(--gold); border-color:var(--gold); }
-.chat-panel .chat-log { overflow-y:auto; overscroll-behavior:contain; height:clamp(115px,30dvh,290px); border-block:1px solid var(--line); padding:4px 10px; background:#0002; }
-.chat-panel .chat-message { padding:8px 0; font-size:14px; line-height:1.45; }
-.chat-panel .chat-message + .chat-message { border-top:1px solid #ffffff17; }
-.chat-panel .chat-message strong { color:var(--gold); }
-.chat-panel .chat-message[data-own=true] strong { color:#afd7ae; }
-.chat-panel .chat-message small { color:#c5cebc; }
-.chat-panel [role=alert] { color:#ffcd9c; }
-.restart-dialog .diplomacy-panel { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
-.diplomacy-panel h3 { font:19px/1.3 Georgia,serif; color:var(--gold); }
-.diplomacy-panel p { margin:8px 0 12px; }
-.diplomacy-panel section { padding:14px 0; border-block:1px solid #d1b97c4a; }
-.diplomacy-panel section + section { border-top:0; }
-.diplomacy-panel strong { display:block; color:var(--gold); margin-bottom:8px; }
-.diplomacy-panel button,.diplomacy-button { font-size:14px; min-height:44px; max-width:100%; white-space:normal; }
-.diplomacy-panel button:focus-visible,.diplomacy-button:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
-.diplomacy-panel [data-treaty="confirm"],.diplomacy-panel [data-treaty="declareWar"] { color:#ffc7ae; border-color:#ba866a; }
-.diplomacy-panel [data-treaty="accept"] { color:#1a1008; background:var(--gold); }
-.diplomacy-button { margin-bottom:8px; }
-.restart-dialog .trade-panel { width:min(708px,calc(100vw - 32px)); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
-.trade-panel h3 { font:18px/1.35 Georgia,serif; color:var(--gold); margin:16px 0 8px; }
-.trade-panel button,.trade-panel input,.trade-panel select { min-height:44px; min-width:44px; max-width:100%; }
-.trade-panel button { white-space:normal; overflow-wrap:anywhere; }
-.trade-panel button[aria-pressed="true"] { background:var(--gold); border-color:var(--gold); color:#1a1008; }
-.trade-panel :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
-.trade-panel .text-button { font-size:13px; }
-.trade-panel button:disabled { opacity:0.58; }
-.trade-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
-.route-options { display:flex; flex-wrap:wrap; gap:6px; }
-.route-options button { text-align:left; }
-.trade-line { border-bottom:1px solid var(--line); padding:5px 0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
-.active-routes { margin-top:12px; border-top:1px solid var(--line); max-height:50dvh; overflow:auto; }
-.active-routes .trade-line { padding:10px 3px; color:#c5cebc; }
-.active-routes strong { color:var(--ink); }
-.trade-panel [role="alert"] { color:#ffcd9c; }
-.cargo-inputs { display:grid; align-items:end; gap:8px; grid-template-columns:minmax(0,1fr) 110px auto auto; }
-.cargo-inputs label { display:grid; gap:4px; min-width:0; }
-.cargo-inputs input,.cargo-inputs select { border-radius:5px; padding:6px 8px; width:100%; background:#18100a; color:var(--ink); border:1px solid rgba(220,164,64,.4); }
-@media(max-width:600px) {
-  .trade-columns { grid-template-columns:minmax(0,1fr); gap:0; }
-  .trade-panel .active-routes { max-height:none; overflow:visible; }
-  .cargo-inputs { grid-template-columns:minmax(0,1fr) minmax(92px,38%); }
-  .trade-panel .trade-line { gap:2px; }
-  .trade-panel .primary-button,.trade-panel .quiet-button { padding:6px 9px; }
-}
-.restart-dialog .history-panel { width:min(620px,calc(100vw - 32px)); }
-.history-panel button { min-width:44px; min-height:44px; }
-.history-filters button[aria-pressed="true"] { background:var(--gold); color:#1a1008; }
-.history-entries { list-style:none; padding:0; margin:0; max-height:clamp(120px,50dvh,540px); overflow:auto; border-block:1px solid var(--line); }
-.history-entries li { display:grid; grid-template-columns:5ch 1fr auto; gap:12px; align-items:center; padding:6px 0; min-height:56px; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
-.history-entries li + li { border-top:1px solid var(--line); }
-.history-entries li.history-empty { display:block; padding:18px 0; }
-.history-entries strong,.history-panel [role="alert"] { color:#ffcd9c; }
-.history-time { color:var(--muted); }
-.history-entries button { max-width:105px; white-space:normal; }
 @media(max-width:600px) {
   .advisor { gap:6px; }
   .advisor .history-button { padding:6px; }
   .history-button > span:first-child { display:none; }
-  .history-entries li { gap:6px; }
-  .history-entries button { max-width:72px; }
 }
 .masthead [data-recording="true"] { border-color:var(--gold); color:var(--gold); }
 .masthead [data-recording="true"]::before { content:''; width:7px; height:7px; flex:none; background:var(--gold); border-radius:50%; }
-.restart-dialog .saves-panel:has(.replay-controls) { width:min(1060px,calc(100vw - 32px)); }
-.replay-stage canvas { display:block; width:100%; height:clamp(145px,58dvh,690px); margin-top:12px; cursor:grab; touch-action:none; background:#101e19; }
-.replay-stage canvas:active { cursor:grabbing; }
-.replay-controls { font-size:13px; }
-.replay-controls input[type="range"] { accent-color:var(--gold); min-height:32px; }
-.replay-status { color:var(--gold); }
-.replay-status[data-failed="true"] { color:#ffcd9c; }
-.replay-order { overflow-wrap:anywhere; }
-.saves-panel .replay-navigation button { min-height:44px; padding:4px; }
-.replay-navigation [aria-pressed="true"] { color:var(--gold); border-color:var(--gold); }
-.replay-outcome { color:var(--gold); margin-inline-start:8px; }
-@media(max-width:600px) {
-  .replay-stage canvas { height:clamp(145px,calc(100dvh - 360px),52dvh); }
-  .replay-buttons { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
-  .saves-panel .replay-buttons button { min-height:44px; padding:4px 1px; }
-  .replay-buttons button:last-child { grid-column:span 2; }
-  .replay-controls input[type="range"] { min-height:44px; }
-}
-.save-list { list-style:none; margin:12px 0 0; padding:0; }
-.save-list li { padding:12px 0; border-bottom:1px solid var(--line); }
-.save-list strong,.save-preview h3 { overflow-wrap:anywhere; color:var(--gold); }
-.save-list small { margin-top:4px; color:#c5cebc; line-height:1.5; }
-.saves-panel [role="alert"] { color:#ffcd9c; }
 .restart-dialog .restart-panel :is(.quiet-button,.primary-button,input[type="file"]) { min-height:44px; white-space:normal; }
-.demo-library { min-width:0; padding-block:12px; border-block:1px solid var(--line); overflow-wrap:anywhere; }
-.demo-library h3 { color:var(--gold); font:20px/1.2 Georgia,serif; }
-.original-install-panel { min-width:0; padding:12px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); overflow-wrap:anywhere; transition:border-color .15s,background .15s; }
-.original-install-panel[data-dragover="true"] { border-color:#f8d470; background:#24180d; box-shadow:0 0 0 2px rgba(248,212,112,.35); }
-.hotkeys-reference { border-bottom:1px solid #c8ad6f55; padding-bottom:8px; }
-.hotkeys-reference summary { cursor:pointer; color:var(--gold); line-height:40px; font-weight:600; }
-.hotkey-grid { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 12px; margin:4px 0 8px; font-size:12px; align-items:center; }
-.hotkey-grid dt { margin:0; }
-.hotkey-grid dd { margin:0; color:#d8c8ad; }
-.hotkey-grid kbd { display:inline-block; padding:2px 6px; font-size:11px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#fff2cf; background:#23180f; border:1px solid rgba(226,170,68,.45); border-radius:4px; }
-.original-install-panel h3 { margin:0; color:var(--gold); font:700 16px/1.25 Georgia,serif; }
-.install-edition-pill { padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#1a1008; background:var(--gold); }
-.install-stats-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; font-size:11px; color:#d8c9ae; }
-@media(max-width:520px) { .install-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-.install-stats-grid span { padding:5px 7px; border-radius:6px; background:rgba(240,196,100,.07); border:1px solid rgba(226,170,68,.24); }
-.install-stats-grid strong { display:block; font-size:10px; text-transform:uppercase; letter-spacing:.08em; color:var(--gold); }
-.install-filter-btn { min-height:34px!important; padding:4px 9px!important; font-size:11px!important; }
-.install-filter-btn[aria-pressed="true"] { border-color:var(--gold); color:var(--gold); background:rgba(240,196,100,.12); }
-.install-map-list { display:flex; flex-direction:column; gap:5px; max-height:190px; overflow-y:auto; padding-right:2px; }
-.demo-library .demo-choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:3px 12px; text-align:left; white-space:normal; }
-.demo-choice strong { font-size:13px; }
-.demo-choice small { font-size:12px; color:#c5cebc; }
-.original-briefing { min-width:0; overflow-wrap:anywhere; padding-block:12px; border-top:1px solid var(--line); }
-.original-briefing :is(h3,h4,summary) { color:var(--gold); }
-.original-briefing h3 { font:22px/1.2 Georgia,serif; }
 .placement-hud { pointer-events:none; display:flex; flex-direction:column; gap:4px; max-width:min(360px,100%); padding:7px 11px; border-radius:8px; background:rgba(20,14,9,.92); border:1px solid rgba(152,230,160,.55); box-shadow:0 8px 22px rgba(0,0,0,.55); }
 .placement-hud[data-allowed="no"] { border-color:rgba(232,122,94,.72); }
 .placement-hud strong { font-size:11px; color:#d7f5da; line-height:1.35; }
@@ -3150,66 +2935,9 @@ button.stock:hover,.stock-row:hover { background:rgba(240,196,100,.1); border-co
 .building-choice { position:relative; }
 .building-badge { position:absolute; top:4px; right:5px; padding:1px 5px; border-radius:999px; font-size:9px; font-weight:700; font-variant-numeric:tabular-nums; color:#1a1008; background:var(--gold); box-shadow:0 1px 4px rgba(0,0,0,.55); }
 .building-choice[data-affordable="no"] small { color:#e29a76; }
-.map-review-thumb { display:block; width:192px; max-width:100%; height:auto; margin:8px 0; border-radius:8px; border:1px solid rgba(226,170,68,.55); box-shadow:0 6px 18px rgba(0,0,0,.55); image-rendering:pixelated; }
-.original-briefing h4,.original-briefing details { margin-top:12px; }
-.original-briefing p { white-space:pre-wrap; }
-.original-briefing [data-original-text] p { white-space:normal; }
-.map-seats { display:grid; margin-block:10px; }
-.map-seat { display:grid; grid-template-columns:minmax(50px,0.65fr) minmax(0,1.4fr) minmax(0,1fr); gap:6px; align-items:center; padding-block:5px; font-size:14px; border-top:1px solid var(--line); }
-.map-seat strong { color:var(--gold); }
-.map-seat small { display:block; font-size:12px; font-weight:400; color:var(--muted); }
-.map-opening label { display:flex; flex-direction:column; justify-content:space-between; min-width:0; font-size:13px; gap:4px; }
-.map-opening select,.map-seat select { min-width:0; width:100%; min-height:44px; background:#1c1917; border:1px solid var(--line); border-radius:4px; padding:4px; }
-.map-seat select[id^="map-level"] { text-transform:capitalize; }
-.original-briefing summary { cursor:pointer; font-size:13px; }
-.original-briefing ol,.original-briefing ul { list-style:disc; padding-left:18px; font-size:13px; line-height:1.6; }
 .restart-panel h2 { color:var(--ink); font:25px/1.2 Georgia,serif; }
 .restart-panel [role="tablist"] button[aria-selected="true"] { background:linear-gradient(180deg,#f9d571 0%,#e19621 58%,#b96a0d 100%); color:#1a1008; border-color:rgba(255,238,184,.78); font-weight:700; box-shadow:inset 0 1px 0 rgba(255,250,224,.78); }
 .restart-panel :is(select,input[type="text"],input[type="file"]) { background:#140e0a; color:var(--ink); border-color:rgba(218,162,64,.36); border-radius:6px; }
-.restart-panel .setup-quick-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:8px; }
-@media(max-width:460px) { .restart-panel .setup-quick-grid { grid-template-columns:1fr; } }
-.restart-panel .setup-choice { justify-content:flex-start; gap:10px; padding:7px 10px; text-align:left; background:linear-gradient(180deg,#332215 0%,#1d130b 100%); color:#f7e8c6; border-color:rgba(226,170,68,.46); box-shadow:inset 0 1px 0 rgba(255,232,168,.16),0 4px 12px rgba(0,0,0,.38); }
-.restart-panel .setup-choice:hover:not(:disabled) { background:linear-gradient(180deg,#4c311b 0%,#2c1a0d 100%); border-color:var(--gold); color:#fff6df; }
-.restart-panel .setup-crest { display:block; width:34px; height:34px; border-radius:7px; object-fit:cover; border:1px solid rgba(240,196,100,.6); flex:none; }
-.restart-panel .setup-matchup { display:flex; align-items:center; gap:8px; padding:8px 10px; margin-bottom:4px; border-radius:8px; background:rgba(10,7,4,.55); border:1px solid rgba(220,164,64,.3); }
-.restart-panel .setup-crest-you { width:40px; height:40px; border-color:var(--gold); box-shadow:0 0 12px -3px rgba(240,196,100,.45); }
-.restart-panel .setup-vs { font:700 11px/1 Georgia,serif; letter-spacing:.18em; color:var(--gold); padding:0 4px; }
-.story-saga-heading { color:var(--gold); font:700 13px/1.2 Georgia,serif; letter-spacing:.03em; }
-.story-arc-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
-@media(max-width:520px) { .story-arc-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-.story-arc-pill { display:flex; align-items:center; gap:7px; padding:5px 7px; text-align:left; border-radius:7px; background:#19120c; border:1px solid rgba(214,158,64,.26); color:#e4d3b6; min-height:40px; }
-.story-arc-pill:hover { border-color:rgba(240,196,100,.6); background:#281b11; }
-.story-arc-pill[aria-pressed="true"] { border-color:var(--gold); background:linear-gradient(180deg,#3d2714 0%,#22150a 100%); color:#fff4d8; box-shadow:inset 0 1px 0 rgba(255,232,168,.24); }
-.story-arc-icon { display:block; width:26px; height:26px; border-radius:5px; object-fit:cover; border:1px solid rgba(232,174,68,.55); flex:none; }
-.story-arc-pill strong { display:block; font-size:10.5px; line-height:1.2; color:inherit; }
-.story-arc-pill small { display:block; font-size:9.5px; color:var(--gold); font-variant-numeric:tabular-nums; }
-.story-briefing-scroll { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); font-size:12px; line-height:1.5; }
-.story-plate-wrap { position:relative; border-radius:8px; overflow:hidden; aspect-ratio:16/7; background:#0b0806; border:1px solid rgba(226,170,68,.35); }
-.story-plate-img { display:block; width:100%; height:100%; object-fit:cover; }
-.story-plate-overlay { position:absolute; inset:0; display:flex; align-items:flex-end; gap:10px; padding:10px 12px; background:linear-gradient(180deg,rgba(14,10,6,.1) 0%,rgba(14,10,6,.55) 55%,rgba(14,10,6,.94) 100%); }
-.story-plate-crest { display:block; width:42px; height:42px; border-radius:8px; object-fit:cover; border:1.5px solid rgba(246,204,106,.75); box-shadow:0 4px 12px rgba(0,0,0,.65); flex:none; }
-.story-plate-eyebrow { display:block; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); }
-.story-plate-overlay h3 { margin:2px 0 0; font:700 17px/1.15 Georgia,serif; color:#fbf0d6; text-shadow:0 1px 8px rgba(0,0,0,.9); }
-.story-quote { margin:0; padding:6px 10px; border-left:2px solid var(--gold); background:rgba(240,196,100,.06); font-style:italic; color:#f4e3bd; border-radius:0 6px 6px 0; }
-.story-quote cite { display:block; margin-top:2px; font-style:normal; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); }
-.story-narrative { margin:0!important; color:#dfd0b6!important; font-size:12px!important; line-height:1.55!important; }
-.story-counsel { margin:0!important; padding:6px 9px; border-radius:6px; background:rgba(214,158,64,.09); color:#e9dbb9!important; font-size:11.5px!important; line-height:1.45!important; }
-.story-counsel strong { color:var(--gold); }
-.story-ledger { display:flex; flex-direction:column; gap:3px; padding-top:8px; border-top:1px solid rgba(226,170,68,.22); font-size:11.5px; color:#c9b89c; }
-.story-ledger strong { color:var(--gold); }
-.story-victory-banner { position:relative; width:100%; border-radius:10px; overflow:hidden; aspect-ratio:16/8; border:1px solid rgba(240,196,100,.55); margin-bottom:4px; }
-.story-victory-img { display:block; width:100%; height:100%; object-fit:cover; }
-.story-victory-crest { position:absolute; left:10px; bottom:10px; width:44px; height:44px; border-radius:9px; object-fit:cover; border:2px solid var(--gold); box-shadow:0 6px 16px rgba(0,0,0,.75); }
-.story-epilogue-title { font:700 13px/1.3 Georgia,serif; color:var(--gold)!important; }
-.story-epilogue-body { font-size:12.5px; line-height:1.45; color:#efe2c6!important; max-width:44ch!important; }
-@media(max-width:600px), (max-height:680px) {
-  #mission-over { padding:14px 16px; gap:5px; }
-  #mission-over .match-over-icon { width:26px; height:26px; }
-  #mission-over strong { font-size:20px; }
-  #mission-over .story-victory-banner { aspect-ratio:16/6; max-height:96px; }
-  #mission-over .story-victory-crest { width:34px; height:34px; left:8px; bottom:8px; }
-  #mission-over .story-epilogue-body { font-size:11.5px; line-height:1.38; }
-}
 .story-sidebar-scroll { margin:8px 0 6px; padding:6px 8px; border-radius:6px; background:rgba(240,196,100,.07); border:1px solid rgba(226,170,68,.26); font-size:10.5px; }
 .story-sidebar-scroll summary { cursor:pointer; font-weight:600; color:var(--gold); }
 .story-sidebar-scroll p { margin:5px 0 0; color:#dcd0b8; line-height:1.45; }
@@ -3252,31 +2980,14 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
   .advisor { left:12px; right:12px; bottom:12px; padding:8px; }
   .guide-panel { left:12px; max-width:calc(100% - 24px); top:68px; max-height:calc(100% - 80px); }
 }
-.score-breakdown-card { width:100%; margin-top:4px; padding:10px 12px; border-radius:10px; background:rgba(12,8,5,.72); border:1px solid rgba(240,196,100,.42); text-align:left; font-variant-numeric:tabular-nums; }
-.score-total-row { display:flex; align-items:baseline; justify-content:space-between; padding-bottom:6px; margin-bottom:6px; border-bottom:1px solid rgba(240,196,100,.24); font-size:12px; color:#d8c4a0; }
-.score-total-row strong { font:700 20px/1 Georgia,serif; color:var(--gold); }
-.score-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; margin:0; font-size:11px; }
-.score-grid div { display:flex; justify-content:space-between; gap:6px; }
-.score-grid dt { color:var(--muted); }
-.score-grid dd { margin:0; font-weight:600; color:#f4e6c8; }
 .score-sidebar-card { margin:8px 0; padding:8px; border-radius:6px; background:rgba(240,196,100,.08); border:1px solid rgba(226,170,68,.28); font-size:11px; color:#dcd0b8; font-variant-numeric:tabular-nums; }
 .score-sidebar-card strong { color:var(--gold); font-size:13px; }
 .score-sidebar-card small { color:var(--muted); font-size:10px; line-height:1.4; }
 .score-status { margin:4px 0 0!important; font-size:11px!important; color:#8ee6a8!important; }
 .score-error { margin:4px 0 0!important; font-size:11px!important; color:#f6a28c!important; }
 .score-jump { display:flex; align-items:center; justify-content:space-between; width:100%; padding:2px 0; border:0; background:transparent; color:inherit; font-size:inherit; text-align:left; }
-.chat-toast-stack { position:absolute; left:14px; bottom:74px; z-index:12; display:flex; flex-direction:column; gap:6px; max-width:min(360px, calc(100% - 28px)); pointer-events:none; }
-.chat-toast { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 11px; border-radius:10px; background:rgba(18,13,9,.86); border:1px solid rgba(236,178,72,.45); color:#f7ebd2; font-size:12px; line-height:1.35; box-shadow:0 10px 24px -8px rgba(0,0,0,.78); pointer-events:auto; }
-.chat-toast-scope { padding:1px 6px; border-radius:999px; background:rgba(240,196,100,.2); color:#f6d482; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
-.chat-quick-chip { padding:4px 9px; border-radius:8px; border:1px solid rgba(226,170,68,.38); background:rgba(240,196,100,.1); color:#f3e2bc; font-size:11px; font-weight:600; cursor:pointer; }
-.chat-quick-chip:hover:not(:disabled), .chat-quick-chip[aria-pressed="true"] { background:rgba(240,196,100,.28); border-color:rgba(245,204,102,.8); color:#fff6dd; }
-.chat-pin-chip { display:inline-flex; align-items:center; gap:3px; padding:1px 7px; border-radius:999px; border:1px solid rgba(245,198,86,.65); background:rgba(240,180,58,.22); color:#fde39d; font-size:11px; font-weight:700; cursor:pointer; }
-.chat-pin-chip:hover { background:rgba(240,180,58,.4); }
-.chat-message-body { display:flex; flex-wrap:wrap; align-items:center; gap:4px; margin-top:2px; }
 .score-jump:hover { color:var(--gold); }
 .paused-pill { padding:2px 8px; border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:#1a1008; background:linear-gradient(180deg,#f9d571 0%,#df921e 100%); }
-.story-arc-bar { display:block; width:100%; height:3px; margin-top:3px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; }
-.story-arc-fill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#d98a1c,#fde088); }
 .kampfkraft-card { margin:6px 0; padding:6px 8px; border-radius:6px; background:rgba(240,196,100,.08); border:1px solid rgba(226,170,68,.3); font-size:10.5px; color:#e6d6b8; }
 .kampfkraft-card strong { color:var(--gold); }
 .kampfkraft-card small { color:var(--muted); font-size:9.5px; margin-top:2px; }
@@ -3299,16 +3010,6 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .doctrine-btn { padding:4px 7px; min-height:28px; font-size:10px; }
 .inspector-title-btn { padding:0; border:0; background:transparent; color:var(--gold); font:700 13px/1.2 Georgia,serif; text-align:left; cursor:pointer; }
 .inspector-title-btn:hover { text-decoration:underline; }
-.milestone-toast { position:absolute; right:18px; bottom:96px; z-index:14; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:12px; background:linear-gradient(180deg, rgba(46,32,16,.96) 0%, rgba(22,15,9,.96) 100%); border:1px solid rgba(246,204,96,.72); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(360px, calc(100% - 36px)); }
-.milestone-star { font-size:18px; color:#f9d571; }
-.chronicle-chart { margin-top:8px; padding-top:8px; border-top:1px solid rgba(240,196,100,.24); }
-.chronicle-legend { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#cfc0a8; }
-.chronicle-legend i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:2px; }
-.leg-score { background:#f5c451; }
-.leg-pop { background:#7dd3fc; }
-.leg-army { background:#f87171; }
-.hover-micro-tip { position:absolute; left:14px; bottom:46px; z-index:11; pointer-events:none; padding:4px 9px; border-radius:8px; background:rgba(16,11,7,.86); border:1px solid rgba(236,178,72,.42); color:#f7ebd2; font-size:11px; font-weight:600; box-shadow:0 6px 16px rgba(0,0,0,.6); }
-.touch-thumb-bar { position:absolute; left:50%; transform:translateX(-50%); bottom:48px; z-index:13; display:flex; gap:6px; padding:5px 8px; border-radius:12px; background:rgba(16,11,7,.9); border:1px solid rgba(236,178,72,.5); box-shadow:0 10px 24px rgba(0,0,0,.75); }
 .workforce-ledger-card,.rates-card { margin:6px 0; padding:6px 8px; border-radius:6px; background:rgba(16,11,7,.72); border:1px solid rgba(226,170,68,.24); color:#e6d6b8; font-variant-numeric:tabular-nums; }
 .workforce-ledger-card strong,.rates-card strong { color:var(--gold); }
 .rate-chip { padding:1px 6px; border-radius:999px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.1); }

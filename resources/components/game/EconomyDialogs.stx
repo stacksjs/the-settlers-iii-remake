@@ -8,9 +8,9 @@
     <p>{{ label(partners()[0]?.mutual ? 'diplomacy.consent' : 'diplomacy.legacy') }} {{ label('diplomacy.objectives') }}</p>
     <p :if="humanPartners()">{{ label('diplomacy.human') }}</p>
     <p :if="computerPartners()">{{ label('diplomacy.computer') }}</p>
-    <section :for="rel in partners()" :data-partner="rel.player" :data-relation="rel.status" :data-offer="rel.offer ?? ''" :data-offered="rel.offered ?? ''">
+    <section :for="rel in partners()" :key="rel.player" :data-partner="rel.player" :data-relation="rel.status" :data-offer="rel.offer ?? ''" :data-offered="rel.offered ?? ''">
       <div class="flex flex-wrap gap-2 items-center justify-between mb-2">
-        <h3>{{ rel.name }} · {{ label('diplomacy.' + rel.status) }}</h3>
+        <h3 class="inline-flex items-center gap-2"><img :src="factionEnvoySealDataUrl(rel.civilization)" alt="" width="24" height="24" class="inline-block h-6 w-6 shrink-0"><span>{{ rel.name }} · {{ label('diplomacy.' + rel.status) }}</span></h3>
         <span class="partner-civ">{{ label('civ.' + rel.civilization) }}</span>
       </div>
       <strong :if="rel.offered">{{ label(rel.offered === 'ally' ? 'diplomacy.waitAlliance' : 'diplomacy.waitPeace') }}</strong>
@@ -144,7 +144,7 @@
       <button :for="filter in HISTORY_FILTERS" type="button" class="quiet-button" :aria-pressed="historyFilter() === filter" @click="historyFilter.set(filter)">{{ label('history.' + filter) }}</button>
     </div>
     <ol class="history-entries" tabindex="0" :aria-label="label('hud.chronicle')">
-      <li :for="line in recentEvents()" :data-category="line.category" :data-warning="line.warning">
+      <li :for="line in recentEvents()" :key="line.key" :data-category="line.category" :data-warning="line.warning">
         <span class="tabular-nums history-time">{{ line.time }}</span>
         <span><strong :if="line.warning">{{ label('history.warning') }} · </strong>{{ line.text }}</span>
         <button :if="line.at" type="button" class="text-button" :aria-label="(line.building ? label('hud.inspect') : label('history.show')) + ' · ' + line.text" @click="visitEvent(line.key)">{{ line.building ? label('hud.inspect') : label('history.show') }}</button>
@@ -222,7 +222,7 @@
       <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
       <p :if="savingCopy()" role="status">Reading or saving a settlement...</p>
       <ul class="save-list">
-        <li :for="item in savedRows()">
+        <li :for="item in savedRows()" :key="item.id">
           <strong>{{ item.name }}</strong>
           <small class="block">{{ item.detail }} · {{ item.date }}</small>
           <div class="flex flex-wrap gap-2 mt-2">
@@ -249,3 +249,80 @@
     <button :if="!preview() && !watching()" type="button" class="mt-4 quiet-button" @click="closeSaves()">Back to game</button>
   </DialogPanel>
 </Dialog>
+
+<style>
+.restart-dialog .diplomacy-panel { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+.diplomacy-panel h3 { font:19px/1.3 Georgia,serif; color:var(--gold); }
+.diplomacy-panel p { margin:8px 0 12px; }
+.diplomacy-panel section { padding:14px 0; border-block:1px solid #d1b97c4a; }
+.diplomacy-panel section + section { border-top:0; }
+.diplomacy-panel strong { display:block; color:var(--gold); margin-bottom:8px; }
+.diplomacy-panel button,.diplomacy-button { font-size:14px; min-height:44px; max-width:100%; white-space:normal; }
+.diplomacy-panel button:focus-visible,.diplomacy-button:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.diplomacy-panel [data-treaty="confirm"],.diplomacy-panel [data-treaty="declareWar"] { color:#ffc7ae; border-color:#ba866a; }
+.diplomacy-panel [data-treaty="accept"] { color:#1a1008; background:var(--gold); }
+.diplomacy-button { margin-bottom:8px; }
+.restart-dialog .trade-panel { width:min(708px,calc(100vw - 32px)); font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.trade-panel h3 { font:18px/1.35 Georgia,serif; color:var(--gold); margin:16px 0 8px; }
+.trade-panel button,.trade-panel input,.trade-panel select { min-height:44px; min-width:44px; max-width:100%; }
+.trade-panel button { white-space:normal; overflow-wrap:anywhere; }
+.trade-panel button[aria-pressed="true"] { background:var(--gold); border-color:var(--gold); color:#1a1008; }
+.trade-panel :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.trade-panel .text-button { font-size:13px; }
+.trade-panel button:disabled { opacity:0.58; }
+.trade-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+.route-options { display:flex; flex-wrap:wrap; gap:6px; }
+.route-options button { text-align:left; }
+.trade-line { border-bottom:1px solid var(--line); padding:5px 0; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+.active-routes { margin-top:12px; border-top:1px solid var(--line); max-height:50dvh; overflow:auto; }
+.active-routes .trade-line { padding:10px 3px; color:#c5cebc; }
+.active-routes strong { color:var(--ink); }
+.trade-panel [role="alert"] { color:#ffcd9c; }
+.cargo-inputs { display:grid; align-items:end; gap:8px; grid-template-columns:minmax(0,1fr) 110px auto auto; }
+.cargo-inputs label { display:grid; gap:4px; min-width:0; }
+.cargo-inputs input,.cargo-inputs select { border-radius:5px; padding:6px 8px; width:100%; background:#18100a; color:var(--ink); border:1px solid rgba(220,164,64,.4); }
+@media(max-width:600px) {
+  .trade-columns { grid-template-columns:minmax(0,1fr); gap:0; }
+  .trade-panel .active-routes { max-height:none; overflow:visible; }
+  .cargo-inputs { grid-template-columns:minmax(0,1fr) minmax(92px,38%); }
+  .trade-panel .trade-line { gap:2px; }
+  .trade-panel .primary-button,.trade-panel .quiet-button { padding:6px 9px; }
+}
+.restart-dialog .history-panel { width:min(620px,calc(100vw - 32px)); }
+.history-panel button { min-width:44px; min-height:44px; }
+.history-filters button[aria-pressed="true"] { background:var(--gold); color:#1a1008; }
+.history-entries { list-style:none; padding:0; margin:0; max-height:clamp(120px,50dvh,540px); overflow:auto; border-block:1px solid var(--line); }
+.history-entries li { display:grid; grid-template-columns:5ch 1fr auto; gap:12px; align-items:center; padding:6px 0; min-height:56px; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+.history-entries li + li { border-top:1px solid var(--line); }
+.history-entries li.history-empty { display:block; padding:18px 0; }
+.history-entries strong,.history-panel [role="alert"] { color:#ffcd9c; }
+.history-time { color:var(--muted); }
+.history-entries button { max-width:105px; white-space:normal; }
+@media(max-width:600px) {
+  .history-entries li { gap:6px; }
+  .history-entries button { max-width:72px; }
+}
+.restart-dialog .saves-panel:has(.replay-controls) { width:min(1060px,calc(100vw - 32px)); }
+.replay-stage canvas { display:block; width:100%; height:clamp(145px,58dvh,690px); margin-top:12px; cursor:grab; touch-action:none; background:#101e19; }
+.replay-stage canvas:active { cursor:grabbing; }
+.replay-controls { font-size:13px; }
+.replay-controls input[type="range"] { accent-color:var(--gold); min-height:32px; }
+.replay-status { color:var(--gold); }
+.replay-status[data-failed="true"] { color:#ffcd9c; }
+.replay-order { overflow-wrap:anywhere; }
+.saves-panel .replay-navigation button { min-height:44px; padding:4px; }
+.replay-navigation [aria-pressed="true"] { color:var(--gold); border-color:var(--gold); }
+.replay-outcome { color:var(--gold); margin-inline-start:8px; }
+@media(max-width:600px) {
+  .replay-stage canvas { height:clamp(145px,calc(100dvh - 360px),52dvh); }
+  .replay-buttons { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:5px; }
+  .saves-panel .replay-buttons button { min-height:44px; padding:4px 1px; }
+  .replay-buttons button:last-child { grid-column:span 2; }
+  .replay-controls input[type="range"] { min-height:44px; }
+}
+.save-list { list-style:none; margin:12px 0 0; padding:0; }
+.save-list li { padding:12px 0; border-bottom:1px solid var(--line); }
+.save-list strong,.save-preview h3 { overflow-wrap:anywhere; color:var(--gold); }
+.save-list small { margin-top:4px; color:#c5cebc; line-height:1.5; }
+.saves-panel [role="alert"] { color:#ffcd9c; }
+</style>

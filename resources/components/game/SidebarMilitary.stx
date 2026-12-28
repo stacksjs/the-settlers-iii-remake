@@ -41,7 +41,7 @@
       <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('economy')">🏗 Economy</button>
     </div>
   </div>
-  <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span class="inline-flex items-start gap-2"><img :src="unitIconDataUrl(item.name)" alt="" width="22" height="22" class="block h-5.5 w-5.5 shrink-0 mt-0.5"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
+  <ul class="profession-list"><li :for="item in view().army.soldiers" :key="item.name" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span class="inline-flex items-start gap-2"><img :src="unitIconDataUrl(item.name)" alt="" width="22" height="22" class="block h-5.5 w-5.5 shrink-0 mt-0.5"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
   <div class="flex gap-2 mt-3 specialists">
     <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().army.automatic" @click="game?.recruitAutomatic()" title="Recruit whenever a barracks has weapons">{{ label('play.automatic') }}</button>
     <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'march'" @click="choose('march')" title="Send soldiers to a place or against an enemy building">Send soldiers</button>
@@ -53,11 +53,11 @@
     <p :if="!view().clinic.wounded.length">{{ label('clinic.none') }}</p>
     <p :if="!view().clinic.huts.length">{{ label('clinic.build') }}</p>
     <p :if="!view().clinic.canOrder && view().clinic.wounded.length && view().clinic.huts.length">{{ label('clinic.automatic') }}</p>
-    <button :for="hut in view().clinic.huts" type="button" class="quiet-button" :data-hut="hut.id" :data-status="hut.status" @click="visitBuilding(hut.id)">
+    <button :for="hut in view().clinic.huts" :key="hut.id" type="button" class="quiet-button" :data-hut="hut.id" :data-status="hut.status" @click="visitBuilding(hut.id)">
       <strong>{{ label('building.' + hut.type) }} #{{ hut.id }} · {{ hut.x }}, {{ hut.y }}</strong>
       <span>{{ t('clinic.' + hut.status, locale(), { seconds: hut.seconds }) }}{{ hut.patient ? ' · ' + t('clinic.patient', locale(), { id: hut.patient }) : '' }}</span>
     </button>
-    <div :for="p in view().clinic.wounded" class="guard-row" :data-wounded="p.id">
+    <div :for="p in view().clinic.wounded" :key="p.id" class="guard-row" :data-wounded="p.id">
       <strong>{{ label('guard.' + p.profession) }} #{{ p.id }}</strong>
       <div>{{ t('guard.rank', locale(), { rank: p.rank, hp: p.health, max: p.full }) }}</div>
       <span :if="p.treatment">{{ t('clinic.going', locale(), { id: p.treatment }) }}</span>
@@ -72,7 +72,7 @@
   </section>
   <section :if="view().forts.length" class="grid gap-2 mt-3 fort-list" :aria-label="label('guard.title')">
     <h3>{{ label('guard.title') }}</h3>
-    <button :for="post in view().forts" type="button" class="quiet-button" :data-fort="post.id" @click="visitBuilding(post.id)">
+    <button :for="post in view().forts" :key="post.id" type="button" class="quiet-button" :data-fort="post.id" @click="visitBuilding(post.id)">
       <strong>{{ label('building.' + post.type, post.name) }} · {{ post.x }}, {{ post.y }}</strong>
       <span>{{ post.inside ? label('guard.inside') + ' ' + post.inside + '/' + post.total : label('guard.empty') }}</span>
     </button>
@@ -107,7 +107,7 @@
   <p class="carried">{{ view().army.outside }} {{ view().army.outside === 1 ? 'soldier stands' : 'soldiers stand' }} outside the garrisons.{{ view().marked ? ' ' + view().marked + ' marked.' : '' }}</p>
   <div :if="view().siege.length" class="mt-3" :aria-label="label('hud.siege')">
     <h3>{{ label('hud.siege') }} ({{ view().siege.length }})</h3>
-    <div class="siege-unit" :for="eng in view().siege" :data-engine="eng.kind" :data-ammo="eng.ammo" :data-status="eng.status">
+    <div class="siege-unit" :for="eng in view().siege" :key="eng.id" :data-engine="eng.kind" :data-ammo="eng.ammo" :data-status="eng.status">
       <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(eng.kind)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0"><span>{{ label('siege.' + eng.kind) }} #{{ eng.id }}</span></strong>
       <span>{{ label('siege.' + eng.status) }} <span :if="eng.seconds && eng.status === 'firing'">· {{ eng.seconds }} s</span></span>
       <div>{{ label('siege.health') }} {{ eng.health }}/{{ eng.maxHealth }} · {{ label('siege.range') }} {{ eng.min }}-{{ eng.max }}</div>
@@ -126,7 +126,7 @@
   <div :if="view().ships.length" class="mt-3" :aria-label="label('hud.fleet')">
     <h3>{{ label('hud.fleet') }} ({{ view().ships.length }})</h3>
     <ul class="profession-list">
-      <li :for="sh in view().ships" :data-ship="sh.kind" class="flex-wrap" :data-sailing="sh.sailing ? 'yes' : 'no'" :data-x="sh.x">
+      <li :for="sh in view().ships" :key="sh.id" :data-ship="sh.kind" class="flex-wrap" :data-sailing="sh.sailing ? 'yes' : 'no'" :data-x="sh.x">
         <span class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(sh.kind)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0"><span>{{ sh.kind }} #{{ sh.id }} ({{ sh.kind === 'ferry' ? sh.passengers + ' aboard' : sh.cargoCount + ' cargo' }})</span></span>
         <button type="button" class="text-button" @click="locateTrade(sh.x, sh.y)" title="Center the map on this ship">Find</button>
         <small :if="sh.kind === 'ferry'" class="w-full">{{ sh.boarding }} ready to board</small>

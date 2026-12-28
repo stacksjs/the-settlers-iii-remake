@@ -43,7 +43,7 @@
     </div>
     <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Music jukebox">
       <span class="guide-note">Music Jukebox</span>
-      <button :for="tr in jukeboxTracks" type="button" class="quiet-button" :aria-pressed="view().jukeboxTrack === tr.id" @click="game?.setMusicTrack(tr.id)">{{ tr.label }}</button>
+      <button :for="tr in jukeboxTracks" :key="tr.id" type="button" class="quiet-button" :aria-pressed="view().jukeboxTrack === tr.id" @click="game?.setMusicTrack(tr.id)">{{ tr.label }}</button>
     </div>
   </details>
   <details class="my-3 sound-mixer">
@@ -64,7 +64,7 @@
   <details class="my-3 hotkeys-reference">
     <summary>Keyboard shortcuts &amp; Keybind Remapper</summary>
     <div class="flex flex-wrap gap-1.5 items-center my-2">
-      <button :for="row in keybindRows()" type="button" class="quiet-button" :aria-pressed="rebinding() === row.action" @click="rebinding.set(rebinding() === row.action ? null : row.action)">
+      <button :for="row in keybindRows()" :key="row.action" type="button" class="quiet-button" :aria-pressed="rebinding() === row.action" @click="rebinding.set(rebinding() === row.action ? null : row.action)">
         {{ row.label }}: <kbd>{{ rebinding() === row.action ? 'Press key…' : row.key }}</kbd>
       </button>
       <button type="button" class="text-button" @click="resetAllKeybinds()">Reset defaults</button>
@@ -152,3 +152,20 @@
   <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
   <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
 </div>
+
+<style>
+.sound-mixer { border-block:1px solid #c8ad6f55; }
+.sound-mixer summary { cursor:pointer; color:var(--gold); line-height:44px; font-weight:600; }
+.sound-mixer .preferences { margin:4px 0 12px; }
+.sound-level { display:grid; grid-template-columns:1fr auto; align-items:center; gap:0 8px; font-variant-numeric:tabular-nums; }
+.sound-level input { grid-column:1/-1; width:100%; min-height:44px; margin:0; accent-color:var(--gold); cursor:pointer; }
+.sound-level input:focus-visible,.sound-mixer summary:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+.preferences .quiet-button { min-height:44px; min-width:44px; white-space:normal; }
+.preferences .quiet-button[aria-pressed="true"] { background:var(--gold); color:var(--surface); }
+.hotkeys-reference { border-bottom:1px solid #c8ad6f55; padding-bottom:8px; }
+.hotkeys-reference summary { cursor:pointer; color:var(--gold); line-height:40px; font-weight:600; }
+.hotkey-grid { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px 12px; margin:4px 0 8px; font-size:12px; align-items:center; }
+.hotkey-grid dt { margin:0; }
+.hotkey-grid dd { margin:0; color:#d8c8ad; }
+.hotkey-grid kbd { display:inline-block; padding:2px 6px; font-size:11px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; color:#fff2cf; background:#23180f; border:1px solid rgba(226,170,68,.45); border-radius:4px; }
+</style>

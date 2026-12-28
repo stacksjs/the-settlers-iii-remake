@@ -20,7 +20,7 @@
       </div>
       <p>{{ label('roster.hint') }}</p>
       <p :if="!rosterRows().length">{{ label('roster.empty') }}</p>
-      <div class="troop-row" :for="row in currentTroops()" :data-troop="row.id" :data-task="row.duty">
+      <div class="troop-row" :for="row in currentTroops()" :key="row.id" :data-troop="row.id" :data-task="row.duty">
         <button type="button" class="quiet-button troop-mark" :aria-pressed="row.marked" @click="selectTroops(row.id)">
           <strong>{{ t('roster.mark', locale(), { role: label('guard.' + row.profession), id: row.id }) }}</strong>
           <span>{{ t('guard.rank', locale(), { rank: row.rank, hp: row.health, max: row.full }) }}</span>
@@ -62,7 +62,7 @@
       <button type="button" class="quiet-button" :aria-pressed="assigning()" :disabled="!view().marked" @click="assigning.set(true)">{{ label('orders.store') }}</button>
     </div>
     <div class="mt-2 unit-groups">
-      <button type="button" class="quiet-button" :for="group in groups()" :aria-label="group.title" :disabled="assigning() ? !view().marked : !group.count" @click="useGroup(group.number)">{{ group.number }}<small :if="group.count">{{ group.count }}</small></button>
+      <button type="button" class="quiet-button" :for="group in groups()" :key="group.number" :aria-label="group.title" :disabled="assigning() ? !view().marked : !group.count" @click="useGroup(group.number)">{{ group.number }}<small :if="group.count">{{ group.count }}</small></button>
     </div>
     <p>{{ label('orders.groupHint') }}{{ online ? '' : ' ' + label('orders.saved') }}</p>
     <div class="order-actions mt-4">
@@ -141,3 +141,34 @@
     </div>
   </DialogPanel>
 </Dialog>
+
+<style>
+[data-map-places] :is(label,h3,.place-visit) { font-size:15px; color:var(--gold); }
+[data-map-places] input { display:block; margin-top:5px; width:100%; padding:8px; color:var(--ink); background:#18100a; border:1px solid var(--line); border-radius:5px; font-size:16px; }
+[data-map-places] :is(button,input) { min-height:44px; }
+[data-map-places] li { border-top:1px solid var(--line); }
+[data-map-places] .place-visit { overflow-wrap:anywhere; }
+[data-map-places] .place-visit span { color:var(--ink); white-space:nowrap; margin-left:6px; }
+[data-map-places] .place-remove { font-size:14px; }
+.orders-panel h3 { font:18px/1.35 Georgia,serif; color:var(--gold); margin:16px 0 8px; }
+.order-actions,.unit-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.orders-panel button { min-height:44px; font-size:13px; white-space:normal; overflow-wrap:anywhere; line-height:1.35; }
+.orders-panel button:disabled { opacity:.48; }
+.roster-filter { min-width:0; min-height:44px; color:var(--ink); background:#1d140d; border:1px solid var(--line); border-radius:5px; padding:6px; font:inherit; }
+.troop-roster p { margin:3px 0; }
+.troop-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(74px,24%); gap:6px; }
+.troop-row button { display:block; text-align:left; padding:7px 10px; font-variant-numeric:tabular-nums; }
+.troop-row button > span,.troop-row strong { display:block; }
+.troop-row .troop-find { text-align:center; padding-inline:3px; }
+.troop-mark[aria-pressed="true"] strong::before { content:"✓ "; }
+.roster-pages button { min-width:0; }
+.roster-pages > span { flex:none; }
+.orders-panel button[aria-pressed="true"] { background:#d2bd7920; border-color:#d3bc77; color:var(--gold); }
+.unit-groups { grid-template-columns:repeat(9,minmax(0,1fr)); }
+.unit-groups button { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:3px; font-variant-numeric:tabular-nums; }
+.unit-groups small { font-size:11px; color:var(--gold); }
+@media(max-width:550px) {
+  .unit-groups { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .restart-dialog .orders-panel { padding:16px; }
+}
+</style>
