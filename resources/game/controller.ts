@@ -3558,16 +3558,20 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       report(placed ? `Staked a row of ${placed} ${name}${placed === 1 ? '' : 's'}.` : `Could not stake a row of ${name}s here.`)
     },
-    setBarracksRally(buildingId: number, target: Point | null) {
+    setBarracksRally(buildingId: number, target?: Point | null) {
       if (!session || !ready) return
-      const payload = target ? { building: buildingId, x: target.x, y: target.y } : { building: buildingId, clear: true }
+      const b = session.state.buildings.get(buildingId)
+      const resolved = target === undefined
+        ? (cursor ?? (b ? { x: Math.min(session.state.map.width - 2, b.x + 3), y: Math.min(session.state.map.height - 2, b.y + 2) } : null))
+        : target
+      const payload = resolved ? { building: buildingId, x: resolved.x, y: resolved.y } : { building: buildingId, clear: true }
       const error = send('set-rally', payload)
-      if (!error && target) {
-        renderer.ping(target, 'gold')
-        renderer.popup(session, target, 'Rally Flag', '#fde68a')
+      if (!error && resolved) {
+        renderer.ping(resolved, 'gold')
+        renderer.popup(session, resolved, 'Rally Flag', '#fde68a')
         if (sound) audioScheduler.playUi('rally', session.state.tick)
       }
-      report(error ?? (target ? `Barracks rally banner planted at (${target.x}, ${target.y}).` : 'Barracks rally flag cleared.'))
+      report(error ?? (resolved ? `Barracks rally banner planted at (${resolved.x}, ${resolved.y}).` : 'Barracks rally flag cleared.'))
     },
     setSoldierStance(stance: 'aggressive' | 'hold') {
       if (!session || !ready) return

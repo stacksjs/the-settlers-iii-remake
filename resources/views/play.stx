@@ -2052,6 +2052,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   if (event.key === 'F1') { event.preventDefault(); switchMenu('buildings') }
   else if (event.key === 'F2') { event.preventDefault(); switchMenu('goods') }
   else if (event.key === 'F3') { event.preventDefault(); switchMenu('settlers') }
+  else if (event.key === 'F9') { event.preventDefault(); game?.captureChroniclePostcard() }
   else if (event.key === '+' || event.key === '=') { game?.zoom(1.15) }
   else if (event.key === '-' || event.key === '_') { game?.zoom(1 / 1.15) }
 })
@@ -2499,10 +2500,23 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <p class="guide-note">{{ label('guide.rights') }} <a href="/credits">{{ label('guide.credits') }}</a> · {{ label('guide.contact') }} chris@stacksjs.com.</p>
           <div class="flex flex-wrap gap-2 items-center my-3">
             <button type="button" class="quiet-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post score to Hall of Fame' }}</button>
+            <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.captureChroniclePostcard()" title="Download a framed settlement postcard PNG (F9)">Chronicle Postcard (.png)</button>
             <a href="/highscores" class="quiet-button">Hall of Fame</a>
+            <a href="/replays" class="quiet-button">Replay Theater</a>
             <a :if="!online" href="/editor" class="quiet-button">{{ label('hud.editor') }}</a>
             <a :if="!online" href="/multiplayer" class="quiet-button">{{ label('hud.online') }}</a>
           </div>
+          <details class="my-2 p-2.5 rounded-lg border border-amber-500/30 bg-stone-950/60 text-xs">
+            <summary class="cursor-pointer font-semibold text-amber-200">First 3 Minutes · Starter Build Order &amp; Keyboard Shortcuts</summary>
+            <ol class="mt-2 mb-2 pl-4 space-y-1 text-amber-50/90">
+              <li><strong>Timber Chain:</strong> Place a Woodcutter's Hut near trees, a Forester beside it, and a Sawmill nearby.</li>
+              <li><strong>Stone &amp; Space:</strong> Place a Stonecutter beside boulders and a Small Residence before carriers drop below 15.</li>
+              <li><strong>Mountain Prospecting:</strong> Use <em>Survey Ridge</em> to send a Geologist to discover coal, iron, and gold veins.</li>
+              <li><strong>Steel &amp; Soldiers:</strong> Build Coal + Iron Mines → Iron Smelter → Weaponsmith → Barracks, then plant a Rally Flag.</li>
+              <li><strong>Expand &amp; Conquer:</strong> Stake a Guard Tower on your border or use <em>Sweep Frontier</em> with Pioneers.</li>
+            </ol>
+            <p class="m-0 text-amber-200/80"><strong>Hotkeys:</strong> <code>Space</code> Pause · <code>1–9</code> Control Groups · <code>Shift+Click</code> Multi-Build · <code>A</code> Attack-Move · <code>R</code> Rally Flag · <code>T</code> Cycle Building · <code>H</code> Home · <code>F9</code> Chronicle Postcard</p>
+          </details>
           <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
           <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
         </div>
@@ -3887,6 +3901,13 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="!!view().rallyPoint" title="Place Barracks Rally Flag (R)" @click="game?.setRallyPoint()">{{ view().rallyPoint ? 'Move Rally' : 'Rally Flag' }}</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.startPatrolTool()">Patrol{{ view().patrolCount ? ' (' + view().patrolCount + ')' : '' }}</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Send idle soldiers or thieves into nearest shrouded fog of war" @click="game?.scoutAutoExplore()">Scout Fog</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Arrange marked troops into a shieldwall line with bowmen behind" @click="game?.marchFormation('line')">Line</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Arrange marked troops into a spearhead V-wedge" @click="game?.marchFormation('wedge')">Wedge</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Arrange marked troops into a tight defensive box" @click="game?.marchFormation('box')">Box</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Hold Ground: fight foes in range without chasing" @click="game?.setSoldierStance('hold')">Hold Ground</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Aggressive: pursue spotted enemies automatically" @click="game?.setSoldierStance('aggressive')">Aggressive</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Dispatch a Geologist to the nearest unsurveyed mountain ridge" @click="game?.autoSurveyGeologist()">Survey Ridge</button>
+            <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Dispatch Pioneers to claim the nearest neutral border frontier" @click="game?.sweepFrontierPioneers()">Sweep Frontier</button>
             <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
           </div>
           <div class="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Tactical map pings">
@@ -4024,6 +4045,8 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           </div>
           <div :if="view().selected?.phase === 'active'" class="flex flex-wrap gap-1.5 my-1">
             <button :if="view().selected?.damaged" type="button" class="primary-button text-xs py-1 px-2 min-h-8" @click="game?.repairBuilding(view().selected?.id ?? 0)">Repair (1 timber/stone)</button>
+            <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0)">Set Rally Flag</button>
+            <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0, null)">Clear Rally</button>
             <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', true)">Pause all</button>
             <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', false)">Resume all</button>
           </div>
