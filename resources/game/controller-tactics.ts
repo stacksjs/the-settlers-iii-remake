@@ -142,3 +142,37 @@ export function findIdleUnitLocations(session: Session, player: number): IdleUni
   result.sort((a, b) => order[a.kind] - order[b.kind] || a.id - b.id)
   return result
 }
+
+/**
+ * Auto-Toolsmith Emergency Guard: returns a missing craftable tool needed by an
+ * unstaffed active workplace when the player has an active toolsmith, zero free
+ * copies of that tool in stock, and hasn't already queued it as urgent.
+ */
+export function nextUrgentMissingTool(session: Session, player: number): string | null {
+  const playerState = session.state.players[player - 1]
+  if (!playerState) return null
+  let hasToolsmith = false
+  for (const b of session.state.buildings.values()) {
+    if (b.owner === player && b.phase === 'active' && !b.suspended && b.type === 'toolsmith') {
+      hasToolsmith = true
+      break
+    }
+  }
+  if (!hasToolsmith) return null
+
+  const craftableTools = new Set(session.rules.tools ?? [])
+  const alreadyUrgent = new Set(playerState.settings.urgentTools ?? [])
+  const stock = session.view(player).goods
+
+  for (const b of session.state.buildings.values()) {
+    if (b.owner !== player || b.phase !== 'active' || b.suspended || b.worker) continue
+    const rule = session.context.building.get(b.type)
+    if (!rule?.worker) continue
+    const prof = session.context.profession.get(rule.worker)
+    const tool = prof?.tool
+    if (!tool || !craftableTools.has(tool)) continue
+    if ((stock[tool] ?? 0) > 0 || alreadyUrgent.has(tool)) continue
+    return tool
+  }
+  return null
+}

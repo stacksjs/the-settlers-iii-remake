@@ -14,7 +14,7 @@ import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
-import { drawPatrolWaypointOverlay, drawSupplyChainOverlay } from './renderer-overlays'
+import { drawLivingWorldEffects, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -869,6 +869,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     colorblind?: boolean
     /** Optional barracks rally flag shown on the battlefield with a dashed guide line. */
     rallyPoint?: Point | null
+    /** Optional map of soldier id -> control group digit (1..9) for battlefield badges. */
+    soldierGroups?: ReadonlyMap<number, number>
   }
   function drawTerrain(map: TerrainLayer, player: number): void {
     terrainFrameBytes = 0; terrainFrameBuilds = 0
@@ -1116,12 +1118,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawParticles()
     drawPopups()
     drawSupplyChainArcs(session, options.player, options.selected ?? null)
-    drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, {
+    const overlayProj = {
       toScreen,
       zoom: camera.zoom,
       frameTime,
       reduceMotion: frameReduceMotion,
-    })
+    }
+    drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, overlayProj)
+    drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
+    drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
     if (options.marked && options.marked.size > 0) {
       ctx!.save()

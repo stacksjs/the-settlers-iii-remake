@@ -24,6 +24,10 @@ export interface PaletteActions {
   setRallyPoint: () => void
   startPatrolTool: () => void
   toggleAutoHealWounded: () => void
+  toggleAutoPromote?: () => void
+  toggleAutoToolsmith?: () => void
+  recallFleet?: () => void
+  jumpIdleUnit?: () => void
   demolishDepletedMines: () => void
   openCodex: () => void
   applyDoctrine: (id: DoctrineId) => void
@@ -58,6 +62,10 @@ export function buildCommandPaletteItems(
     { key: 'act:rally', category: 'Military', title: 'Place Barracks Rally Flag (R)', subtitle: 'New recruits assemble automatically at this flag', run: () => actions.setRallyPoint() },
     { key: 'act:patrol', category: 'Military', title: 'Start Squad Patrol Route', subtitle: 'Selected soldiers shuttle A↔B automatically', run: () => actions.startPatrolTool() },
     { key: 'act:autoheal', category: 'Military', title: 'Toggle Auto-Retreat Wounded', subtitle: 'Send injured field soldiers (<45% HP) to Healer\'s Huts', run: () => actions.toggleAutoHealWounded() },
+    ...(actions.toggleAutoPromote ? [{ key: 'act:autopromote', category: 'Military', title: 'Toggle Auto-Promote Soldier Ranks', subtitle: 'Automatically spend manna on the next soldier rank promotion', run: () => actions.toggleAutoPromote!() }] : []),
+    ...(actions.toggleAutoToolsmith ? [{ key: 'act:autotool', category: 'Economy', title: 'Toggle Auto-Toolsmith Guard', subtitle: 'Auto-queue missing craftable tools for stalled workplaces', run: () => actions.toggleAutoToolsmith!() }] : []),
+    ...(actions.recallFleet ? [{ key: 'act:recallfleet', category: 'Military', title: 'Recall All Ships to Harbor', subtitle: 'Order all vessels at sea to return to your nearest harbor', run: () => actions.recallFleet!() }] : []),
+    ...(actions.jumpIdleUnit ? [{ key: 'act:idleunit', category: 'Jump', title: 'Cycle Next Idle Unit (W)', subtitle: 'Jump to idle geologists, pioneers, thieves, priests, ships or donkeys', run: () => actions.jumpIdleUnit!() }] : []),
     { key: 'act:mines', category: 'Economy', title: 'Reclaim Depleted Mines', subtitle: 'Demolish exhausted mines to free workers & land', run: () => actions.demolishDepletedMines() },
     { key: 'act:codex', category: 'Guide', title: 'Open Settlers Codex (B)', subtitle: 'Production chains, 32 divine spells, and combat guide', run: () => actions.openCodex() },
   )

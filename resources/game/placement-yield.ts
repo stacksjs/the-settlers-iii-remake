@@ -4,6 +4,15 @@ export interface PlacementYieldInfo {
   count: number
   label: string
   rating: 'rich' | 'fair' | 'scarce'
+  grade: 'S' | 'A' | 'B' | 'C'
+  radius: number
+}
+
+function gradeFromThresholds(count: number, s: number, a: number, b: number): 'S' | 'A' | 'B' | 'C' {
+  if (count >= s) return 'S'
+  if (count >= a) return 'A'
+  if (count >= b) return 'B'
+  return 'C'
 }
 
 /**
@@ -48,6 +57,8 @@ export function evaluatePlacementYield(
       count: veins,
       label: veins > 0 ? `${veins} ${wf.resource} deposit${veins === 1 ? '' : 's'}` : `No surveyed ${wf.resource}`,
       rating,
+      grade: gradeFromThresholds(veins, 14, 6, 1),
+      radius,
     }
   }
 
@@ -75,7 +86,7 @@ export function evaluatePlacementYield(
         ? 'stone'
         : `${targetObj} nodes`
     const rating = count >= 10 ? 'rich' : count >= 3 ? 'fair' : 'scarce'
-    return { count, label: `${count} ${noun}`, rating }
+    return { count, label: `${count} ${noun}`, rating, grade: gradeFromThresholds(count, 18, 10, 3), radius }
   }
 
   // Cultivators: forester / grain farm / winery / beekeeper arable tiles.
@@ -96,7 +107,7 @@ export function evaluatePlacementYield(
       }
     }
     const rating = count >= 24 ? 'rich' : count >= 8 ? 'fair' : 'scarce'
-    return { count, label: `${count} fertile tiles`, rating }
+    return { count, label: `${count} fertile tiles`, rating, grade: gradeFromThresholds(count, 40, 24, 8), radius }
   }
 
   return null

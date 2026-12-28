@@ -83,7 +83,10 @@
   </div>
 </div>
 <div :if="menu().main === 'goods' && menu().sub === 'tools'" class="smith-panel">
-  <h2>{{ label('tab.tools') }}</h2>
+  <div class="flex items-center justify-between gap-2">
+    <h2>{{ label('tab.tools') }}</h2>
+    <button type="button" class="quiet-button text-xs" :disabled="!view().ready" :aria-pressed="view().autoToolsmith" @click="game?.toggleAutoToolsmith()" title="Automatically queue one urgent tool at an active Toolsmith whenever a workplace stalls without its tool">Auto-Toolsmith</button>
+  </div>
   <p class="menu-note">{{ label('forge.work') }}</p>
   <p :if="!view().forge.shops.length" class="menu-note">{{ label('forge.noShop') }}</p>
   <button type="button" :for="shop in view().forge.shops" class="smith-shop" :data-workshop="shop.type" :data-making="shop.active" @click="visitBuilding(shop.id)">

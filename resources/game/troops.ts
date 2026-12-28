@@ -207,6 +207,16 @@ export function createTroops(session: () => Session | null, player: number, save
       const slots = Array.from({ length: GROUP_COUNT }, (_, i) => [...members(i + 1)])
       return slots.some(ids => ids.length) ? slots : undefined
     },
+    /** Maps each soldier id to its lowest assigned control group digit (1..9). */
+    soldierGroupMap(): Map<number, number> {
+      const map = new Map<number, number>()
+      for (let g = 1; g <= GROUP_COUNT; g++) {
+        for (const id of members(g)) {
+          if (!map.has(id)) map.set(id, g)
+        }
+      }
+      return map
+    },
     /** TAB keeps only the wounded marked, to send them to a healer (manual: Healers). */
     wounded(): void {
       const s = session()

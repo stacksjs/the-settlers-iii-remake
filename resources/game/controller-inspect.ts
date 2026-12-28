@@ -23,6 +23,8 @@ export interface PlacementHint {
   costs: { good: string, need: number, have: number }[]
   yieldSummary?: string
   yieldRating?: 'rich' | 'fair' | 'scarce'
+  yieldGrade?: 'S' | 'A' | 'B' | 'C'
+  yieldRadius?: number
 }
 
 /** Computes the live placement HUD hint (legality, material balance, and working-area resource yield). */
@@ -45,6 +47,8 @@ export function buildPlacementHint(
     costs: Object.entries(rule.cost).map(([good, need]) => ({ good, need, have: goods[good] ?? 0 })),
     yieldSummary: yieldInfo?.label,
     yieldRating: yieldInfo?.rating,
+    yieldGrade: yieldInfo?.grade,
+    yieldRadius: yieldInfo?.radius,
   }
 }
 
