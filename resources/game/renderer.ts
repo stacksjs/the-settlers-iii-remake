@@ -13,6 +13,7 @@ import { plotTiles } from './engine/site-claim'
 import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, supplyChainLinks, type ParticleKind } from './vfx'
+import { evaluatePlacementYield } from './placement-yield'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -1093,6 +1094,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     for (const item of items) {
       paint(item, options.player)
+      // Timber scaffolding frame on active building-phase construction sites proportional to progress.
+      if (item.kind === 'site' && item.progress !== undefined && item.progress > 0.08 && item.progress < 0.96) {
+        const sp = toScreen(item.view)
+        const h = (10 + item.progress * 18) * z
+        const w = 16 * z
+        ctx!.save()
+        ctx!.strokeStyle = 'rgba(216, 174, 102, 0.58)'
+        ctx!.lineWidth = Math.max(1, 1.3 * z)
+        ctx!.beginPath()
+        ctx!.moveTo(sp.x - w, sp.y + 4 * z); ctx!.lineTo(sp.x - w, sp.y - h)
+        ctx!.moveTo(sp.x + w, sp.y + 4 * z); ctx!.lineTo(sp.x + w, sp.y - h)
+        ctx!.moveTo(sp.x - w, sp.y - h * 0.55); ctx!.lineTo(sp.x + w, sp.y - h * 0.55)
+        ctx!.moveTo(sp.x - w, sp.y - h); ctx!.lineTo(sp.x + w, sp.y - h * 0.55)
+        ctx!.stroke()
+        ctx!.restore()
+      }
       // Emit subtle ambient living-world particles only while simulation time is advancing
       if (dtVfx > 0 && !frameReduceMotion && Math.random() < 0.065) {
         if (item.kind === 'building' && item.working && FORGE_BUILDINGS.has(item.sprite.split('/').pop()?.replace(/^building:/, '') ?? '')) {
@@ -1294,6 +1311,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const ghost = frameWithSource(key, 0)
           if (ghost) drawFrame(ghost.frame, view, 0.58, 1, ghost.image)
           else paintLocalArt(key, 0, options.player, camera.x + view.x * z, camera.y + view.y * z, 1, 0.58)
+        }
+        const yieldInfo = evaluatePlacementYield(session, options.player, options.tool, c)
+        if (yieldInfo) {
+          const pv = toScreen(toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x)))
+          ctx!.save()
+          ctx!.font = '700 11px system-ui, sans-serif'
+          const tw = ctx!.measureText(yieldInfo.label).width
+          const bx = pv.x + 16, by = pv.y - 26, bw = tw + 14, bh = 20
+          ctx!.fillStyle = 'rgba(18, 12, 8, 0.9)'
+          ctx!.strokeStyle = yieldInfo.rating === 'rich' ? '#4ade80' : yieldInfo.rating === 'fair' ? '#f5c542' : '#f87171'
+          ctx!.lineWidth = 1.25
+          ctx!.beginPath(); ctx!.roundRect(bx, by, bw, bh, 6); ctx!.fill(); ctx!.stroke()
+          ctx!.fillStyle = yieldInfo.rating === 'rich' ? '#bbf7d0' : yieldInfo.rating === 'fair' ? '#fef08a' : '#fecaca'
+          ctx!.textAlign = 'left'; ctx!.textBaseline = 'middle'
+          ctx!.fillText(yieldInfo.label, bx + 7, by + bh / 2)
+          ctx!.restore()
         }
       }
       else {

@@ -138,9 +138,15 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
           const d = distance(s, foe)
           if (d < allyDist || (d === allyDist && (!ally || s.id < ally.id))) { allyDist = d; ally = s }
         }
-        const combatSpell = affordable('festering-fear') ?? affordable('freeze-foes') ?? (ally ? affordable('strengthen-soldiers') ?? affordable('chih-yus-shield') : undefined)
+        const combatSpell = affordable('festering-fear')
+          ?? affordable('freeze-foes')
+          ?? affordable('conversion')
+          ?? affordable('banning-foes')
+          ?? affordable('destroy-arrows')
+          ?? (ally ? affordable('strengthen-soldiers') ?? affordable('chih-yus-shield') ?? affordable('motivate-swordsmen') : undefined)
         if (combatSpell) {
-          const target = (combatSpell.id === 'strengthen-soldiers' || combatSpell.id === 'chih-yus-shield') && ally ? ally : foe
+          const isFriendlyBuff = combatSpell.id === 'strengthen-soldiers' || combatSpell.id === 'chih-yus-shield' || combatSpell.id === 'motivate-swordsmen'
+          const target = isFriendlyBuff && ally ? ally : foe
           orders.push({ type: 'cast', priest: freePriest.id, spell: combatSpell.id, x: target.x, y: target.y })
         }
       }
@@ -190,7 +196,46 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
     }
   }
 
+  // 3. Hard-AI tactical salvage: demolish redundant interior guard towers fully enclosed by friendly land
+  // so their planks/stone and garrisoned soldiers reinforce the active frontier.
+  if (profile.difficulty === 'hard') {
+    const redundant = findRedundantInteriorFort(o)
+    if (redundant) orders.push({ type: 'demolish', building: redundant.id })
+  }
+
   return orders
+}
+
+/**
+ * Finds an active non-castle guard tower that sits deep inside friendly territory
+ * (every tile within radius 7 already owned by the player) when at least 4 active
+ * forts exist, so Hard AI can reclaim materials and redeploy guards forward.
+ */
+export function findRedundantInteriorFort(o: Observation): Observation['view']['buildings'][number] | null {
+  const { view, width, height, player } = o
+  const rc = rulesCache(o.rules)
+  const activeForts = view.buildings.filter(b => b.owner === player && b.phase === 'active' && !!rc.buildings.get(b.type)?.garrison)
+  if (activeForts.length < 4) return null
+  const radius = 7
+  for (const fort of activeForts) {
+    if (fort.type === 'castle' || fort.type === 'large-tower') continue
+    let enclosed = true
+    for (let dy = -radius; dy <= radius && enclosed; dy += 2) {
+      const y = fort.y + dy
+      if (y < 0 || y >= height) continue
+      for (let dx = -radius; dx <= radius; dx += 2) {
+        const x = fort.x + dx
+        if (x < 0 || x >= width) continue
+        if (dx * dx + dy * dy > radius * radius) continue
+        if (view.owner[y * width + x] !== player) {
+          enclosed = false
+          break
+        }
+      }
+    }
+    if (enclosed) return fort
+  }
+  return null
 }
 
 const DIR_DX = [0, 1, 1, 0, -1, -1] as const
