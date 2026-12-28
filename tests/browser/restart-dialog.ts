@@ -69,7 +69,7 @@ try {
       for (let n = 0; n < stops; n++) await key('Tab', 'Tab', 9)
       await check('forward navigation remains inside dialog', focused('#map-seed'))
       await input('invalid')
-      const toSubmit = await cdp.evaluate<number>(`(() => { const all=${controls}; return all.indexOf(document.querySelector('[role="dialog"] button[type="submit"]')) - all.indexOf(document.querySelector('#map-seed')); })()`)
+      const toSubmit = await cdp.evaluate<number>(`(() => { const all=${controls}; return all.indexOf(document.querySelector('[role="dialog"] button.setup-choice')) - all.indexOf(document.querySelector('#map-seed')); })()`)
       for (let n = 0; n < toSubmit; n++) await key('Tab', 'Tab', 9)
       await key('Enter', 'Enter', 13, 0, '\r')
       await check('invalid seed remains in dialog with focused error input', `(${shown}) && (${focused('#map-seed')}) && document.querySelector('#map-seed').getAttribute('aria-invalid') === 'true' && !!document.querySelector('#map-seed-error[role="alert"]')`)
