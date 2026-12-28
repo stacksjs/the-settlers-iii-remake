@@ -6,6 +6,8 @@ import { strength } from '../../resources/game/engine/military'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 import { createMatchHistory, HISTORY_METRICS, historyChartDataUrl, sampleMatchHistory } from '../../resources/game/engine/history'
+import { drawLivingWorldEffects } from '../../resources/game/renderer-overlays'
+import { createVfxPool } from '../../resources/game/vfx'
 
 describe('monogameSettlers parity — Slice 1: King of the Hill & Map Treasures', () => {
   test('king-of-the-hill generates elevated center, moat ring, carved land passes, and central treasure hoard', () => {
@@ -135,5 +137,48 @@ describe('monogameSettlers parity — Slice 4: Match History & Multi-Player Char
     const svgUrl = historyChartDataUrl(tracker.points(), 'score')
     expect(svgUrl.startsWith('data:image/svg+xml;utf8,')).toBe(true)
     expect(decodeURIComponent(svgUrl)).toContain('<polyline')
+  })
+})
+
+describe('monogameSettlers parity — Slice 5: Damage Fire/Smoke, Spell Badges, Swamp Bubbles, Ghosts', () => {
+  test('renders spell status badges, damaged fort fires, swamp bubbles, and spawns rising spirit ghosts', () => {
+    const session = createSkirmishSession({
+      seed: 555,
+      template: 'king-of-the-hill',
+      size: 'small',
+      resources: 'medium',
+      army: 'patrol',
+      victory: 'elimination',
+      fog: 'revealed',
+      players: [
+        { name: 'You', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Rival', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    // Apply an active spell effect to a player-1 soldier and damage player-1 castle below 50% HP
+    const soldier = [...session.state.settlers.values()].find(s => s.owner === 1 && s.soldier)!
+    soldier.effects = [{ kind: 'shield', until: session.state.tick + 100, caster: 1 }, { kind: 'motivate', until: session.state.tick + 100, caster: 1 }]
+    const castle = [...session.state.buildings.values()].find(b => b.owner === 1 && b.type === 'castle')!
+    castle.health = 20
+
+    const noop = () => {}
+    const fakeCtx = {
+      save: noop, restore: noop, beginPath: noop, arc: noop, fill: noop, stroke: noop, fillText: noop,
+      fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'center', textBaseline: 'middle',
+    } as unknown as CanvasRenderingContext2D
+
+    const counts = drawLivingWorldEffects(fakeCtx, session, 1, {
+      toScreen: p => p, zoom: 1, frameTime: 250, reduceMotion: false,
+    })
+    expect(counts.spellBadges).toBe(2)
+    expect(counts.buildingFires).toBeGreaterThanOrEqual(1)
+    expect(counts.swampBubbles).toBeGreaterThanOrEqual(1)
+
+    const vfx = createVfxPool()
+    vfx.spawnGhost(100, 120, '#fde68a')
+    expect(vfx.activeCount).toBe(1)
+    expect(vfx.pool[0]!.kind).toBe('ghost')
+    vfx.step(0.5)
+    expect(vfx.pool[0]!.vy).toBeLessThan(120)
   })
 })

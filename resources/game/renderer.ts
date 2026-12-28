@@ -135,6 +135,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-burner'])
   const trackedSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
+  const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number }>()
   let trackedSession: object | null = null
   let footTraffic: Uint8Array | null = null
   let footTrafficTick = -1
@@ -461,6 +462,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.strokeStyle = p.color
         ctx!.lineWidth = Math.max(1, 1.3 * z)
         ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
+      }
+      else if (p.kind === 'ghost') {
+        ctx!.globalAlpha = alpha * 0.72
+        ctx!.fillStyle = p.color
+        const r = p.size * z
+        ctx!.beginPath(); ctx!.arc(px, py - r * 0.6, r * 0.65, 0, Math.PI * 2); ctx!.fill()
+        ctx!.beginPath(); ctx!.ellipse(px, py + r * 0.35, r * 0.55, r * 0.9, 0, 0, Math.PI * 2); ctx!.fill()
       }
       else {
         ctx!.fillStyle = p.color
@@ -978,6 +986,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()
       lastSoldierHp.clear()
+      lastSoldierPos.clear()
       pings.length = 0
       lastVfxTime = null
       vfx.clear()
@@ -1002,12 +1011,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       for (const s of state.settlers.values()) {
         if (!s.soldier || s.inside || s.aboard !== undefined) continue
         seenSoldiers.add(s.id)
+        const tile = s.y * map.width + s.x
+        const visibleToMe = s.owner === options.player || viewer.visible[tile] === 1
         const prev = lastSoldierHp.get(s.id)
         const cur = s.soldier.health
-        if (prev !== undefined && cur < prev) {
-          const tile = s.y * map.width + s.x
-          if (s.owner === options.player || viewer.visible[tile] === 1) {
-            const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
+        if (visibleToMe) {
+          const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
+          lastSoldierPos.set(s.id, { vx: sv.x, vy: sv.y, owner: s.owner })
+          if (prev !== undefined && cur < prev) {
             const dmgColor = frameColorblind
               ? (s.owner === options.player ? '#d55e00' : '#56b4e9')
               : (s.owner === options.player ? '#fca5a5' : '#fde047')
@@ -1016,8 +1027,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         lastSoldierHp.set(s.id, cur)
       }
+      // Spawn rising player-tinted spirit ghosts when tracked field soldiers fall in combat
+      for (const [id, pos] of lastSoldierPos) {
+        if (!seenSoldiers.has(id) && !state.settlers.has(id)) {
+          const ghostColor = pos.owner === 1 ? '#fde68a' : pos.owner === 2 ? '#bae6fd' : pos.owner === 3 ? '#bbf7d0' : '#f5d0fe'
+          vfx.spawnGhost(pos.vx, pos.vy, ghostColor)
+          lastSoldierPos.delete(id)
+          lastSoldierHp.delete(id)
+        }
+      }
       if (lastSoldierHp.size > seenSoldiers.size + 24) {
-        for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) lastSoldierHp.delete(id)
+        for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) { lastSoldierHp.delete(id); lastSoldierPos.delete(id) }
       }
       // Victory golden fireworks & Defeat drifting ash cinders when match concludes
       const outcome = state.mission?.outcome?.[String(options.player)]

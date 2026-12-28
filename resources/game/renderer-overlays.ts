@@ -1,6 +1,7 @@
 import type { Point, Session } from './engine'
 import { toView } from './engine'
 import { perceivedHeight } from './engine/perception'
+import { structuralHealth } from './engine/siege'
 import { toMinimap } from './minimap'
 import { evaluatePlacementYield } from './placement-yield'
 import { supplyChainLinks } from './vfx'
@@ -277,10 +278,33 @@ export function drawPlacementWorkingAreaRing(
   return true
 }
 
+const SPELL_BADGE_META: Record<string, { glyph: string, bg: string, stroke: string, color: string }> = {
+  motivate: { glyph: '⚡', bg: 'rgba(113, 63, 18, 0.92)', stroke: '#facc15', color: '#fef08a' },
+  morale: { glyph: '⚔', bg: 'rgba(124, 45, 18, 0.92)', stroke: '#fb923c', color: '#ffedd5' },
+  fear: { glyph: '☠', bg: 'rgba(88, 28, 135, 0.92)', stroke: '#c084fc', color: '#f3e8ff' },
+  shield: { glyph: '🛡', bg: 'rgba(12, 74, 110, 0.92)', stroke: '#38bdf8', color: '#e0f2fe' },
+  frozen: { glyph: '❄', bg: 'rgba(22, 78, 99, 0.94)', stroke: '#67e8f9', color: '#cffafe' },
+  'no-arrows': { glyph: '🏹', bg: 'rgba(127, 29, 29, 0.92)', stroke: '#f87171', color: '#fee2e2' },
+  growth: { glyph: '✦', bg: 'rgba(20, 83, 45, 0.92)', stroke: '#4ade80', color: '#dcfce7' },
+}
+
+export interface LivingWorldCounts {
+  championAuras: number
+  groupBadges: number
+  healerPulses: number
+  shipWakes: number
+  spellBadges: number
+  buildingFires: number
+  swampBubbles: number
+}
+
 /**
  * Draws living-world polish indicators:
  * - Brass `1`-`9` control-group corner badges on grouped field soldiers
  * - Golden Champion aura pulse beneath Rank 3 veteran soldiers
+ * - Overhead divine spell status badges above affected settlers
+ * - Damaged military building smoke wisps and flickering fire flames
+ * - Animated bog bubbles on visible swamp/moor tiles
  * - Emerald `+HP` healing pulses rising above active Healer's Huts treating a patient
  * - Subtle white wake chevrons behind sailing ships
  */
@@ -290,74 +314,166 @@ export function drawLivingWorldEffects(
   player: number,
   proj: ScreenProjector,
   soldierGroups?: ReadonlyMap<number, number>,
-): { championAuras: number, groupBadges: number, healerPulses: number, shipWakes: number } {
+): LivingWorldCounts {
   const { map, settlers, buildings, ships } = session.state
   const viewer = session.state.players[player - 1]
-  if (!viewer) return { championAuras: 0, groupBadges: 0, healerPulses: 0, shipWakes: 0 }
+  if (!viewer) return { championAuras: 0, groupBadges: 0, healerPulses: 0, shipWakes: 0, spellBadges: 0, buildingFires: 0, swampBubbles: 0 }
   const z = proj.zoom
   const phase = proj.reduceMotion ? 0 : (proj.frameTime * 0.004)
+  const tick = session.state.tick
   let championAuras = 0
   let groupBadges = 0
   let healerPulses = 0
   let shipWakes = 0
+  let spellBadges = 0
+  let buildingFires = 0
+  let swampBubbles = 0
 
   ctx.save()
 
-  // 1. Rank-3 Champion golden aura + Control-Group brass badges on own field soldiers
+  // 1. Rank-3 Champion golden aura, Control-Group brass badges, and Overhead Spell Status Badges
   for (const s of settlers.values()) {
-    if (s.owner !== player || !s.soldier || s.inside || s.aboard !== undefined) continue
+    if (s.inside || s.aboard !== undefined) continue
     const tile = s.y * map.width + s.x
     if (tile < 0 || tile >= map.width * map.height) continue
+    if (s.owner !== player && !viewer.visible[tile]) continue
     const pt = proj.toScreen(toView(s.x, s.y, perceivedHeight(map, viewer, tile)))
 
-    if (s.soldier.rank >= 3) {
-      const pulseR = (8.5 + (proj.reduceMotion ? 0 : Math.sin(phase + s.id) * 1.4)) * z
-      ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)'
-      ctx.lineWidth = Math.max(1.2, 1.6 * z)
-      ctx.beginPath()
-      ctx.arc(pt.x, pt.y + 1 * z, pulseR, 0, Math.PI * 2)
-      ctx.stroke()
-      championAuras++
+    if (s.owner === player && s.soldier) {
+      if (s.soldier.rank >= 3) {
+        const pulseR = (8.5 + (proj.reduceMotion ? 0 : Math.sin(phase + s.id) * 1.4)) * z
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)'
+        ctx.lineWidth = Math.max(1.2, 1.6 * z)
+        ctx.beginPath()
+        ctx.arc(pt.x, pt.y + 1 * z, pulseR, 0, Math.PI * 2)
+        ctx.stroke()
+        championAuras++
+      }
+
+      const groupNum = soldierGroups?.get(s.id)
+      if (groupNum !== undefined && z >= 0.65) {
+        const gx = pt.x + 8 * z
+        const gy = pt.y - 16 * z
+        const r = Math.max(5.5, 6 * z)
+        ctx.fillStyle = '#1c1208'
+        ctx.strokeStyle = '#f5c542'
+        ctx.lineWidth = 1.2
+        ctx.beginPath()
+        ctx.arc(gx, gy, r, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+        ctx.fillStyle = '#fef08a'
+        ctx.font = `800 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(String(groupNum), gx, gy + 0.5)
+        groupBadges++
+      }
     }
 
-    const groupNum = soldierGroups?.get(s.id)
-    if (groupNum !== undefined && z >= 0.65) {
-      const gx = pt.x + 8 * z
-      const gy = pt.y - 16 * z
-      const r = Math.max(5.5, 6 * z)
-      ctx.fillStyle = '#1c1208'
-      ctx.strokeStyle = '#f5c542'
-      ctx.lineWidth = 1.2
-      ctx.beginPath()
-      ctx.arc(gx, gy, r, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
-      ctx.fillStyle = '#fef08a'
-      ctx.font = `800 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(String(groupNum), gx, gy + 0.5)
-      groupBadges++
+    if (s.effects?.length) {
+      const liveEffects = s.effects.filter(e => e.until > tick)
+      if (liveEffects.length > 0) {
+        const r = Math.max(5.5, 6.2 * z)
+        const spacing = r * 2.2
+        const startX = pt.x - ((liveEffects.length - 1) * spacing) / 2
+        const by = pt.y - 24 * z
+        for (let ei = 0; ei < liveEffects.length; ei++) {
+          const meta = SPELL_BADGE_META[liveEffects[ei]!.kind]
+          if (!meta) continue
+          const bx = startX + ei * spacing
+          ctx.fillStyle = meta.bg
+          ctx.strokeStyle = meta.stroke
+          ctx.lineWidth = 1.15
+          ctx.beginPath()
+          ctx.arc(bx, by, r, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.stroke()
+          ctx.fillStyle = meta.color
+          ctx.font = `700 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(meta.glyph, bx, by + 0.5)
+          spellBadges++
+        }
+      }
     }
   }
 
-  // 2. Active Healer's Hut emerald +HP rising pulse while treating a patient
+  // 2. Active Healer's Hut +HP pulses AND Damaged Military Building Fire/Smoke
   for (const b of buildings.values()) {
-    if (b.owner !== player || b.phase !== 'active' || b.suspended || b.type !== 'healer') continue
-    if (!b.cycle || b.cycle <= 0) continue
+    if (b.phase !== 'active') continue
     const tile = b.y * map.width + b.x
     if (tile < 0 || tile >= map.width * map.height) continue
+    if (b.owner !== player && !viewer.visible[tile]) continue
     const pt = proj.toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, tile)))
-    const lift = proj.reduceMotion ? 16 * z : (12 + ((proj.frameTime * 0.02 + b.id * 7) % 14)) * z
-    ctx.fillStyle = '#4ade80'
-    ctx.font = `800 ${Math.max(10, Math.round(11 * z))}px ui-sans-serif, system-ui`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('+HP', pt.x, pt.y - lift)
-    healerPulses++
+
+    if (b.owner === player && !b.suspended && b.type === 'healer' && b.cycle && b.cycle > 0) {
+      const lift = proj.reduceMotion ? 16 * z : (12 + ((proj.frameTime * 0.02 + b.id * 7) % 14)) * z
+      ctx.fillStyle = '#4ade80'
+      ctx.font = `800 ${Math.max(10, Math.round(11 * z))}px ui-sans-serif, system-ui`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('+HP', pt.x, pt.y - lift)
+      healerPulses++
+    }
+
+    const bRule = session.context.building.get(b.type)
+    const maxHp = bRule ? structuralHealth(bRule) : 0
+    if (maxHp > 0 && b.health !== undefined && b.health < maxHp) {
+      const ratio = b.health / maxHp
+      if (ratio < 0.75) {
+        const smokeLift = proj.reduceMotion ? 14 * z : (10 + ((proj.frameTime * 0.018 + b.id * 11) % 18)) * z
+        const smokeR = (ratio < 0.5 ? 6.5 : 4.8) * z
+        ctx.fillStyle = ratio < 0.5 ? 'rgba(40, 34, 30, 0.58)' : 'rgba(110, 102, 94, 0.45)'
+        ctx.beginPath()
+        ctx.arc(pt.x + 4 * z, pt.y - smokeLift - 10 * z, smokeR, 0, Math.PI * 2)
+        ctx.fill()
+        if (ratio < 0.5) {
+          const flicker = proj.reduceMotion ? 1 : 0.8 + 0.3 * Math.sin(phase * 3.1 + b.id * 5)
+          const flameH = (ratio < 0.25 ? 11 : 7.5) * z * flicker
+          ctx.fillStyle = ratio < 0.25 ? 'rgba(249, 115, 22, 0.88)' : 'rgba(251, 146, 60, 0.8)'
+          ctx.beginPath()
+          ctx.arc(pt.x - 3 * z, pt.y - 10 * z, flameH * 0.55, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.9)'
+          ctx.beginPath()
+          ctx.arc(pt.x - 3 * z, pt.y - 11 * z, flameH * 0.28, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        buildingFires++
+      }
+    }
   }
 
-  // 3. Subtle white wake foam chevrons behind sailing ships
+  // 3. Animated Swamp / Moor Bog Bubbles on visible marsh tiles
+  const swampIds = new Set<number>()
+  for (let ti = 0; ti < session.rules.terrain.length; ti++) {
+    const tid = session.rules.terrain[ti]!.id
+    if (tid === 'swamp' || tid === 'moor') swampIds.add(ti)
+  }
+  if (swampIds.size > 0 && !proj.reduceMotion) {
+    const stride = 2
+    for (let y = 0; y < map.height && swampBubbles < 24; y += stride) {
+      const row = y * map.width
+      for (let x = 0; x < map.width && swampBubbles < 24; x += stride) {
+        const tile = row + x
+        if (!viewer.visible[tile] || !swampIds.has(map.terrain[tile]!)) continue
+        const cycle = ((proj.frameTime * 0.0012 + ((x * 37 + y * 91) % 97) * 0.13) % 1)
+        if (cycle > 0.45) continue
+        const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        const r = (1.2 + cycle * 6.5) * z
+        ctx.strokeStyle = `rgba(190, 242, 100, ${(0.58 * (1 - cycle / 0.45)).toFixed(2)})`
+        ctx.lineWidth = Math.max(0.9, 1.2 * z)
+        ctx.beginPath()
+        ctx.arc(pt.x, pt.y - cycle * 3 * z, r, 0, Math.PI * 2)
+        ctx.stroke()
+        swampBubbles++
+      }
+    }
+  }
+
+  // 4. Subtle white wake foam chevrons behind sailing ships
   for (const sh of ships ?? []) {
     if (!sh.path?.length) continue
     const tile = sh.y * map.width + sh.x
@@ -376,5 +492,5 @@ export function drawLivingWorldEffects(
   }
 
   ctx.restore()
-  return { championAuras, groupBadges, healerPulses, shipWakes }
+  return { championAuras, groupBadges, healerPulses, shipWakes, spellBadges, buildingFires, swampBubbles }
 }

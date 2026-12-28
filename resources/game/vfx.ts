@@ -10,6 +10,7 @@ export type ParticleKind =
   | 'spell-freeze'
   | 'spell-curse'
   | 'splash'
+  | 'ghost'
 
 export interface VfxParticle {
   active: boolean
@@ -193,6 +194,10 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
     }
   }
 
+  function spawnGhost(vx: number, vy: number, color = '#f8fafc'): void {
+    spawn({ kind: 'ghost', vx, vy: vy - 6, dx: (Math.random() - 0.5) * 4, dy: -22, gravity: -2, life: 1.8, size: 5.5, color })
+  }
+
   function popup(vx: number, vy: number, text: string, color = '#ffe58f', life = 1.45): void {
     if (!text) return
     const item = popups[popupCursor]!
@@ -263,6 +268,7 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
     get activePopups() { return activePopups },
     get shake() { return shake },
     burst,
+    spawnGhost,
     popup,
     addShake,
     step,
