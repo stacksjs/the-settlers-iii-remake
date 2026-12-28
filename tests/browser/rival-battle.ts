@@ -24,13 +24,27 @@ const steps: Record<string, unknown>[] = [
   { action: 'assert', selector: '.map-seed', text: 'Map seed 2' },
   { action: 'assert', selector: '.objectives[data-outcome=playing]', text: 'Objectives' },
   { action: 'click', selector: '.map-button', text: '4x' },
-  { action: 'assert', selector: '.objectives[data-outcome=lost] h2', text: 'Mission lost', timeoutMs: 660000 },
-  { action: 'evaluate', expression: `(() => ({
-    time: document.querySelector('.day').textContent,
-    seed: document.querySelector('.map-seed').textContent,
-    outcome: document.querySelector('.objectives').dataset.outcome,
-    population: document.querySelector('.population strong').textContent,
-  }))()` },
+  { action: 'evaluate', expression: `new Promise((resolve, reject) => {
+    const start = Date.now()
+    const timer = setInterval(() => {
+      const obj = document.querySelector('.objectives')
+      if (obj?.dataset.outcome === 'lost') {
+        clearInterval(timer)
+        resolve({
+          elapsedMs: Date.now() - start,
+          time: document.querySelector('.day')?.textContent,
+          seed: document.querySelector('.map-seed')?.textContent,
+          outcome: obj.dataset.outcome,
+          population: document.querySelector('.population strong')?.textContent,
+        })
+      }
+      else if (Date.now() - start > 660000) {
+        clearInterval(timer)
+        reject(new Error('Rival did not win within 660s (outcome=' + (obj?.dataset.outcome ?? 'none') + ', time=' + (document.querySelector('.day')?.textContent ?? '') + ')'))
+      }
+    }, 500)
+  })` },
+  { action: 'assert', selector: '.objectives[data-outcome=lost] h2', text: 'Mission lost', timeoutMs: 10000 },
   { action: 'click', selector: '.map-button', text: 'Pause' },
   { action: 'click', selector: 'header button', text: 'Save' },
   { action: 'assert', selector: '[role=status]', text: 'Settlement saved on this device.', timeoutMs: 5000 },
