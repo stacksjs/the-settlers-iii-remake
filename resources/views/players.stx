@@ -11,6 +11,7 @@ const factions = [
 </script>
 <script client>
 import { rankCrestDataUrl } from '../game/rank-crests'
+import { shareSocialPayload } from '../game/social-share'
 import {
   acceptFriendRequest,
   declineFriendRequest,
@@ -77,6 +78,40 @@ function fmtTime(iso: string): string {
 }
 
 const pendingTotal = derived(() => overview().incoming.length + overview().invites.filter(i => i.active).length + overview().friends.reduce((sum, f) => sum + f.unreadMessages, 0))
+const compareHandles = state<string[]>(
+  String(useRoute().query.compare ?? '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean).slice(0, 2),
+)
+const comparePair = derived(() => {
+  const list = players()
+  return compareHandles().map(h => list.find(p => p.handle.toLowerCase() === h)).filter((p): p is NonNullable<typeof p> => !!p)
+})
+const compareNotice = state('')
+
+function toggleCompare(handle: string): void {
+  const clean = handle.toLowerCase()
+  const cur = compareHandles()
+  if (cur.includes(clean)) {
+    compareHandles.set(cur.filter(h => h !== clean))
+  }
+  else {
+    compareHandles.set([...cur.slice(-1), clean])
+  }
+  compareNotice.set('')
+}
+
+async function shareRivalry(): Promise<void> {
+  const pair = comparePair()
+  if (pair.length < 2) return
+  const [a, b] = [pair[0]!, pair[1]!]
+  const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
+  const url = `${origin}/players?compare=${encodeURIComponent(a.handle)},${encodeURIComponent(b.handle)}`
+  const res = await shareSocialPayload({
+    title: `${a.displayName} vs ${b.displayName} | Settlers III Rivalry`,
+    text: `⚔️ Settlers III Head-to-Head: ${a.displayName} (${a.eloRating} ELO, ${a.victories}W) vs ${b.displayName} (${b.eloRating} ELO, ${b.victories}W)!`,
+    url,
+  })
+  compareNotice.set(res === 'native' || res === 'web-share' ? 'Shared rivalry card!' : 'Copied Head-to-Head rivalry link!')
+}
 
 async function loadDirectory(): Promise<void> {
   loadingDir.set(true)
@@ -326,6 +361,36 @@ onDestroy(() => { clearInterval(dmPoller) })
           </div>
         </div>
 
+        <div :if="comparePair().length >= 1" class="mb-6 p-5 rounded-2xl s3-soc-card border-2 border-amber-500/55" aria-label="Head-to-Head Commander Comparison">
+          <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
+            <div>
+              <strong class="font-serif text-lg text-stone-950 dark:text-amber-100">⚔️ Head-to-Head Commander Compare</strong>
+              <span class="block text-xs text-stone-600 dark:text-amber-200/75">{{ comparePair().length === 1 ? 'Pick one more commander below to compare side-by-side.' : 'Side-by-side ELO, victories, and settlement peaks.' }}</span>
+            </div>
+            <div class="flex gap-2">
+              <button :if="comparePair().length === 2" type="button" class="px-3.5 py-1.5 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-soc-gold" @click="shareRivalry()">Share Rivalry</button>
+              <button type="button" class="px-3 py-1.5 text-xs font-semibold rounded-lg s3-soc-filter" @click="compareHandles.set([])">Clear</button>
+            </div>
+          </div>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div :for="c in comparePair()" class="p-3.5 rounded-xl bg-amber-900/10 dark:bg-stone-950/65 border border-amber-500/35">
+              <div class="flex gap-3 items-center mb-2">
+                <img :src="portraitOf(c.favoriteCiv)" alt="" width="40" height="40" class="block h-10 w-10 rounded-lg object-cover border border-amber-500/50">
+                <div class="min-w-0">
+                  <strong class="block font-serif text-base text-stone-950 dark:text-amber-100 truncate">{{ c.displayName }}</strong>
+                  <span class="text-xs text-stone-600 dark:text-amber-300/80">@{{ c.handle }} · {{ c.rankTier }}</span>
+                </div>
+              </div>
+              <dl class="grid grid-cols-3 gap-2 m-0 text-center text-xs">
+                <div><dt class="text-[10px] uppercase opacity-75">ELO</dt><dd class="m-0 font-bold text-amber-700 dark:text-amber-300 tabular-nums">{{ c.eloRating }}</dd></div>
+                <div><dt class="text-[10px] uppercase opacity-75">Wins</dt><dd class="m-0 font-bold tabular-nums">{{ c.victories }}</dd></div>
+                <div><dt class="text-[10px] uppercase opacity-75">Best</dt><dd class="m-0 font-bold tabular-nums">{{ fmtNum(c.bestScore) }}</dd></div>
+              </dl>
+            </div>
+          </div>
+          <p :if="compareNotice()" role="status" class="m-0 mt-2 text-xs text-amber-800 dark:text-amber-300">{{ compareNotice() }}</p>
+        </div>
+
         <div :if="!loadingDir() && !players().length" class="p-8 text-center rounded-2xl s3-soc-card">
           <p class="m-0 mb-2 font-bold font-serif text-lg text-stone-900 dark:text-amber-100">No public commanders matched your search</p>
           <p class="m-0 mb-5 text-sm text-stone-700 dark:text-stone-300">Create an account and finish a settlement to appear in the public commander directory.</p>
@@ -359,7 +424,10 @@ onDestroy(() => { clearInterval(dmPoller) })
             </dl>
 
             <div class="flex flex-wrap gap-2 items-center justify-between mt-auto pt-2">
-              <a :href="profileUrl(p.handle)" class="px-3 py-1.5 font-semibold no-underline text-xs text-stone-800 dark:text-amber-100 rounded-lg border border-amber-700/35 dark:border-amber-500/30 hover:border-amber-500">View profile</a>
+              <div class="flex gap-1.5 items-center">
+                <a :href="profileUrl(p.handle)" class="px-3 py-1.5 font-semibold no-underline text-xs text-stone-800 dark:text-amber-100 rounded-lg border border-amber-700/35 dark:border-amber-500/30 hover:border-amber-500">View profile</a>
+                <button type="button" class="px-2.5 py-1.5 font-semibold text-xs rounded-lg cursor-pointer s3-soc-filter" :aria-pressed="compareHandles().includes(p.handle.toLowerCase())" @click="toggleCompare(p.handle)">{{ compareHandles().includes(p.handle.toLowerCase()) ? 'Comparing ✓' : 'Compare' }}</button>
+              </div>
               <div class="flex gap-1.5 items-center">
                 <a :if="p.friendshipStatus === 'self'" href="/profile" class="px-3 py-1.5 font-bold no-underline text-xs text-stone-950 rounded-lg s3-soc-gold">Edit yours</a>
                 <button :if="isSignedIn() && p.friendshipStatus === 'none' && p.allowFriendRequests" type="button" class="px-3 py-1.5 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-soc-gold" :disabled="busyAction()" @click="addFriendTarget({ userId: p.userId })">+ Add friend</button>
