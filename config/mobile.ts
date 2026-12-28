@@ -8,6 +8,10 @@ const nativeScreens = {
   '/': 'Game',
   '/economy': 'Economy',
   '/campaigns': 'Campaigns',
+  '/multiplayer': 'Multiplayer',
+  '/replays': 'Replays',
+  '/workshop': 'Workshop',
+  '/highscores': 'Highscores',
   '/settings': 'Settings',
 } as const
 
@@ -15,6 +19,7 @@ const tabs = [
   { id: '/', title: 'Settlement', symbol: 'map.fill' },
   { id: '/economy', title: 'Economy', symbol: 'shippingbox.fill' },
   { id: '/campaigns', title: 'Scenarios', symbol: 'flag.2.crossed.fill' },
+  { id: '/highscores', title: 'Hall of Fame', symbol: 'trophy.fill' },
   { id: '/settings', title: 'Settings', symbol: 'gearshape.fill' },
 ]
 

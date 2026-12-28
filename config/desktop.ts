@@ -8,6 +8,10 @@ const nativeScreens = {
   '/': 'Game',
   '/economy': 'Economy',
   '/campaigns': 'Campaigns',
+  '/multiplayer': 'Multiplayer',
+  '/replays': 'Replays',
+  '/workshop': 'Workshop',
+  '/highscores': 'Highscores',
   '/settings': 'Settings',
 } as const
 

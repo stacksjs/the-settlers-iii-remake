@@ -263,6 +263,19 @@ export function triggerNativeHaptic(style: 'light' | 'medium' | 'selection' = 'l
   }
 }
 
+export function triggerNativeNotificationHaptic(style: 'success' | 'warning' | 'error' = 'success'): void {
+  const host = (globalThis as { craft?: { haptics?: { notification?: (kind: string) => void, impact?: (kind: string) => void } } }).craft?.haptics
+  try {
+    if (typeof host?.notification === 'function')
+      host.notification(style)
+    else if (typeof host?.impact === 'function')
+      host.impact(style === 'error' ? 'heavy' : 'medium')
+  }
+  catch {
+    // Haptics are optional on desktop hosts and headless test environments.
+  }
+}
+
 /**
  * Shared deterministic settlement controller and 0xAARRGGBB framebuffer
  * renderer for `<RenderSurface>` across native Craft hosts (macOS, iOS,
@@ -673,6 +686,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     cursorY = targetY
     inspectedTile = `Cannot place ${buildingId} near (${targetX}, ${targetY})`
     lastAction = inspectedTile
+    triggerNativeNotificationHaptic('error')
     if (soundEnabled) audioScheduler.playUi('reject', session.state.tick)
     return notify()
   }
@@ -914,6 +928,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     const issues = audit(session.context).length + audit(restored.context).length
     restored.dispose()
     verified = checksum === restoredChecksum && replay.ok && replay.checksum === checksum && issues === 0
+    triggerNativeNotificationHaptic(verified ? 'success' : 'error')
     lastAction = verified
       ? `Verified save & replay (${checksum})`
       : `Verification mismatch (${checksum} vs ${restoredChecksum})`
