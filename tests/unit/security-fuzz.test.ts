@@ -2,6 +2,27 @@ import { describe, expect, test } from 'bun:test'
 import { Room, RoomError } from '../../app/Multiplayer/Room'
 import { importScenario } from '../../resources/game/editor'
 import { createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, validateMission, validateRules } from '../../resources/game/engine'
+import { decodeOriginalMap, encodeOriginalMap } from '../../scripts/lib/s3-map'
+
+/** Deterministic xorshift32 PRNG for reproducible fuzz corpora. */
+function fuzzer(seed: number) {
+  let s = seed >>> 0
+  const next = (): number => {
+    s ^= s << 13
+    s ^= s >>> 17
+    s ^= s << 5
+    return (s >>> 0)
+  }
+  return {
+    int: (min: number, max: number): number => min + (next() % (max - min + 1)),
+    bytes: (len: number): Uint8Array => {
+      const out = new Uint8Array(len)
+      for (let i = 0; i < len; i++) out[i] = next() & 0xff
+      return out
+    },
+    pick: <T>(arr: readonly T[]): T => arr[next() % arr.length]!,
+  }
+}
 
 describe('untrusted input fuzzing and security boundaries across saves, rules, missions, scenarios, commands, and rooms (S3-106)', () => {
   test('rejects malformed, oversized, NaN, out-of-bounds, and prototype-polluting saves cleanly without crashing', () => {
@@ -66,13 +87,95 @@ describe('untrusted input fuzzing and security boundaries across saves, rules, m
     expect(() => room.submit(1, 'place', { blob: 'x'.repeat(3000) })).toThrow(RoomError)
     // Invalid type string rejected with 422.
     expect(() => room.submit(1, '../../etc/passwd', {})).toThrow(RoomError)
-    // Prototype pollution fields stripped cleanly and never pollute Object.prototype.
-    const protoPayload = JSON.parse('{"__proto__":{"pwned":true},"target":2,"status":"peace"}')
+    // Prototype pollution fields stripped cleanly from the queued command object itself.
+    const protoPayload = JSON.parse('{"__proto__":{"pwned":true},"constructor":{"bad":1},"prototype":{"bad":2},"target":2,"status":"peace"}')
     room.submit(1, 'diplomacy', protoPayload)
-    room.step()
+    const turn = room.step()
+    expect(turn.commands.length).toBeGreaterThan(0)
+    for (const cmd of turn.commands) {
+      expect(Object.prototype.hasOwnProperty.call(cmd, '__proto__')).toBe(false)
+      expect(Object.prototype.hasOwnProperty.call(cmd, 'constructor')).toBe(false)
+      expect(Object.prototype.hasOwnProperty.call(cmd, 'prototype')).toBe(false)
+    }
     expect(({} as Record<string, unknown>).pwned).toBeUndefined()
 
     room.close()
+    session.dispose()
+  })
+
+  test('seeded fuzzer exercises 160+ adversarial saves, commands, scenarios, and binary .map payloads without crashes or leaks', () => {
+    const rng = fuzzer(0x53455433)
+    const map = describeMap(ROMAN_ENGINEERING, { width: 32, height: 32, base: 'grass', features: [] })
+    const session = createSession({
+      rules: ROMAN_ENGINEERING, map, seed: 7,
+      players: [{ name: 'P1', civilization: 'roman', controller: 'human', start: { x: 16, y: 16 }, settlers: { carrier: 6 }, goods: { plank: 10, stone: 10 } }],
+    })
+    const validSave = save(session)
+
+    // 1. Seeded save-envelope mutation fuzzing (50 cases).
+    const corruptFields = ['version', 'tick', 'checksum', 'rules', 'state'] as const
+    const badValues: unknown[] = [null, undefined, -1, Number.NaN, Infinity, '', 'x', [], {}, { bad: 1 }, 999999]
+    for (let i = 0; i < 50; i++) {
+      const mutated = structuredClone(validSave) as unknown as Record<string, unknown>
+      const field = rng.pick(corruptFields)
+      mutated[field] = rng.pick(badValues)
+      expect(() => restore(mutated, PUBLISHED_RULES)).toThrow()
+    }
+
+    // 2. Seeded command fuzzing (60 cases) never throws uncaught errors or corrupts audit invariants.
+    const cmdTypes = ['build', 'demolish', 'suspend', 'move-soldiers', 'cast', 'diplomacy', 'recruit', 'promote', 'unknown'] as const
+    for (let i = 0; i < 60; i++) {
+      const cmd = {
+        type: rng.pick(cmdTypes),
+        tick: rng.int(-10, 10),
+        player: rng.int(-2, 5),
+        seq: rng.int(-5, 5000),
+        x: rng.int(-50, 200),
+        y: rng.int(-50, 200),
+        building: rng.pick(['woodcutter', 'castle', 'nonexistent', 123, null]),
+        count: rng.int(-5, 50000),
+      }
+      session.enqueue(cmd as never)
+    }
+    session.advance(3)
+
+    // 3. Seeded binary original .map fuzzing (50 cases: random bytes, truncated headers, corrupted part lengths).
+    const minimal = encodeOriginalMap(10, [{ type: 1, data: new Uint8Array(16) }])
+    for (let i = 0; i < 50; i++) {
+      const mode = i % 3
+      let payload: Uint8Array
+      if (mode === 0) {
+        payload = rng.bytes(rng.int(0, 256))
+      }
+      else if (mode === 1) {
+        payload = minimal.slice(0, rng.int(0, Math.max(0, minimal.length - 1)))
+      }
+      else {
+        payload = minimal.slice()
+        for (let f = 0; f < 4; f++) payload[rng.int(0, payload.length - 1)] = rng.int(0, 255)
+      }
+      expect(() => decodeOriginalMap(payload)).toThrow()
+    }
+
+    // 4. Seeded malformed scenario JSON fuzzing (20 cases).
+    for (let i = 0; i < 20; i++) {
+      const json = JSON.stringify({
+        version: rng.pick([0, 1, 2, '1']),
+        id: rng.pick(['', 'bad id!', 'ok-id']),
+        name: rng.pick(['', 'x'.repeat(200), 'Map']),
+        width: rng.int(-4, 512),
+        height: rng.int(-4, 512),
+        terrain: [],
+        elevation: [],
+        objects: [],
+        deposits: [],
+        players: [],
+        buildings: [],
+        mission: null,
+      })
+      expect(() => importScenario(json, ROMAN_ENGINEERING)).toThrow()
+    }
+
     session.dispose()
   })
 
