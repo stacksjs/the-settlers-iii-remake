@@ -34,3 +34,25 @@ export function medalCrestDataUrl(tier: MedalTier): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><path d="M12 22 L9 34 L18 29 L27 34 L24 22 Z" fill="${ribbon}"/><circle cx="18" cy="14" r="10.5" fill="${fill}" stroke="${rim}" stroke-width="2.2"/><circle cx="18" cy="14" r="7" fill="none" stroke="${rim}" stroke-opacity="0.55" stroke-width="1"/><text x="18" y="18" text-anchor="middle" font-size="10" font-family="Georgia,serif" font-weight="700" fill="#1c1208">★</text></svg>`
   return encodeSvg(svg)
 }
+
+/** Returns a gilded, silver, or bronze laurel podium emblem for Hall of Fame ranks #1-#3. */
+export function podiumLaurelDataUrl(place: 1 | 2 | 3): string {
+  const tier: MedalTier = place === 1 ? 'gold' : place === 2 ? 'silver' : 'bronze'
+  const { rim, fill, ribbon } = MEDAL_PALETTE[tier]
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="#1c1208" stroke="${fill}" stroke-width="2.2"/><path d="M8 22 C6 15 9 9 14 7 M28 22 C30 15 27 9 22 7" fill="none" stroke="${rim}" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="18" r="9.5" fill="${ribbon}" stroke="${rim}" stroke-width="1.4"/><text x="18" y="22.5" text-anchor="middle" font-size="13" font-family="Georgia,serif" font-weight="800" fill="${rim}">#${place}</text></svg>`
+  return encodeSvg(svg)
+}
+
+const ENVOY_SEALS: Record<string, { bg: string, rim: string, glyph: string }> = {
+  roman: { bg: '#7f1d1d', rim: '#f5c542', glyph: '🦅' },
+  egyptian: { bg: '#1e3a8a', rim: '#fde047', glyph: '☀' },
+  asian: { bg: '#064e3b', rim: '#6ee7b7', glyph: '🐉' },
+  amazon: { bg: '#14532d', rim: '#a3e635', glyph: '🌿' },
+}
+
+/** Returns a wax/heraldic envoy seal SVG data-URL for Diplomacy Council partners. */
+export function factionEnvoySealDataUrl(civilization: string): string {
+  const spec = ENVOY_SEALS[civilization] ?? ENVOY_SEALS.roman!
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14" fill="${spec.bg}" stroke="${spec.rim}" stroke-width="2"/><circle cx="16" cy="16" r="10.5" fill="none" stroke="${spec.rim}" stroke-opacity="0.45" stroke-dasharray="2 2"/><text x="16" y="20.5" text-anchor="middle" font-size="13">${spec.glyph}</text></svg>`
+  return encodeSvg(svg)
+}

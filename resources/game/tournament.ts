@@ -83,6 +83,46 @@ export function bracketChampion(bracket: TournamentBracket): string | null {
   return finalMatch?.winner ?? null
 }
 
+/** Encodes a Community Cup bracket into a compact URL-safe query parameter (`?cup=...`). */
+export function encodeBracketParam(bracket: TournamentBracket): string {
+  const compact = {
+    t: bracket.title.slice(0, 48),
+    e: bracket.matches.filter(m => m.round === 1).flatMap(m => [m.playerA ?? '', m.playerB ?? '']),
+    w: bracket.matches.filter(m => m.winner).map(m => [m.id, m.winner!]),
+  }
+  const json = JSON.stringify(compact)
+  const bytes = new TextEncoder().encode(json)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/** Restores a shared `?cup=...` URL parameter back into a verified TournamentBracket. */
+export function decodeBracketParam(encoded: string): TournamentBracket | null {
+  try {
+    const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4)
+    const bin = atob(padded)
+    const bytes = new Uint8Array(bin.length)
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { t?: unknown, e?: unknown, w?: unknown }
+    if (!Array.isArray(parsed.e) || parsed.e.length < 2) return null
+    const entrants = parsed.e.map(x => String(x ?? '').trim()).filter(Boolean)
+    if (entrants.length < 2) return null
+    let bracket = createBracket(entrants, typeof parsed.t === 'string' ? parsed.t : 'Settlers III Community Cup')
+    if (Array.isArray(parsed.w)) {
+      for (const pair of parsed.w) {
+        if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
+          bracket = advanceBracketMatch(bracket, pair[0], pair[1])
+        }
+      }
+    }
+    return bracket
+  }
+  catch {
+    return null
+  }
+}
+
 /** Plays a short, pleasant two-note brass ready-check horn via Web Audio API. */
 export function playReadyHorn(): boolean {
   try {

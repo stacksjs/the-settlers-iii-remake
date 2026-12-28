@@ -26,7 +26,7 @@ import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, Skirmi
 import type { Race } from '../game/engine/faction-names'
 import type { Sharing } from '../game/watch-frame'
 import type { ChatPolicy } from '../game/match-chat'
-import { advanceBracketMatch, bracketChampion, createBracket, playReadyHorn, type TournamentBracket } from '../game/tournament'
+import { advanceBracketMatch, bracketChampion, createBracket, decodeBracketParam, encodeBracketParam, playReadyHorn, type TournamentBracket } from '../game/tournament'
 import {
   dismissRoomInvite,
   fetchFriendsOverview,
@@ -65,16 +65,33 @@ const loadingRooms = state(false)
 const qmCiv = state<Race>('roman')
 const qmState = state<QuickMatchResponse | null>(null)
 const cupNames = state('Caesar, Cleopatra, Sun Tzu, Penthesilea')
-const cupBracket = state<TournamentBracket>(createBracket(['Caesar', 'Cleopatra', 'Sun Tzu', 'Penthesilea'], 'Trial of the Gods Cup'))
+const initialCupParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cup') : null
+const cupBracket = state<TournamentBracket>((initialCupParam && decodeBracketParam(initialCupParam)) || createBracket(['Caesar', 'Cleopatra', 'Sun Tzu', 'Penthesilea'], 'Trial of the Gods Cup'))
 const cupChampion = derived(() => bracketChampion(cupBracket()))
+const cupShareNotice = state('')
 function buildCup(): void {
   const list = cupNames().split(/[\n,]+/).map(s => s.trim()).filter(Boolean)
   if (list.length < 2) return
   cupBracket.set(createBracket(list, 'Trial of the Gods Cup'))
+  cupShareNotice.set('')
 }
 function pickCupWinner(matchId: string, winner: string | null): void {
   if (!winner) return
   cupBracket.set(advanceBracketMatch(cupBracket(), matchId, winner))
+}
+async function copyCupLink(): Promise<void> {
+  const encoded = encodeBracketParam(cupBracket())
+  const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
+  const url = `${origin}/multiplayer?cup=${encoded}`
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url)
+      cupShareNotice.set('Shareable Community Cup bracket URL copied!')
+      return
+    }
+  }
+  catch { /* ignore clipboard errors */ }
+  cupShareNotice.set(url)
 }
 const qmQueued = derived(() => {
   const s = qmState()
@@ -834,7 +851,9 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
           <div class="flex flex-wrap gap-2 mt-3">
             <input type="text" class="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg s3-mp-input" aria-label="Comma-separated tournament players" :value="cupNames()" @input="cupNames.set($event.target.value)" placeholder="Player 1, Player 2, Player 3, Player 4">
             <button type="button" class="px-4 py-2 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-mp-gold" @click="buildCup()">Seed Bracket</button>
+            <button type="button" class="px-3 py-2 font-bold text-xs rounded-lg border border-amber-500/40 text-amber-800 dark:text-amber-200 cursor-pointer" @click="copyCupLink()">Copy Cup Link</button>
           </div>
+          <p :if="cupShareNotice()" role="status" class="m-0 mt-2 text-xs font-semibold text-amber-800 dark:text-amber-300">{{ cupShareNotice() }}</p>
           <div class="grid gap-3 mt-4 sm:grid-cols-2 lg:grid-cols-3">
             <div :for="m in cupBracket().matches" class="p-3 rounded-xl s3-mp-seat text-xs">
               <div class="flex items-center justify-between mb-1.5 text-[10px] uppercase tracking-wider text-amber-800 dark:text-amber-300 font-bold">

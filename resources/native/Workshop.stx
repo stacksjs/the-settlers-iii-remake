@@ -1,0 +1,60 @@
+<script client>
+import type { NativeSettlementSnapshot } from '../game/native-surface'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+
+interface NativeWorkshopPreset {
+  id: string
+  title: string
+  template: string
+  civilization: 'roman' | 'egyptian' | 'asian' | 'amazon'
+  seed: number
+  summary: string
+}
+
+const FEATURED_MAPS: readonly NativeWorkshopPreset[] = [
+  { id: 'twin-fjords', title: 'Twin Fjords Skirmish', template: 'twin-fjords', civilization: 'roman', seed: 404219, summary: 'Balanced naval crossings with rich mountain coal and iron.' },
+  { id: 'desert-oasis', title: 'Sands of Horus Oasis', template: 'oasis', civilization: 'egyptian', seed: 771820, summary: 'Central oasis choke point surrounded by stone quarries.' },
+  { id: 'jade-highlands', title: 'Jade Highlands Pass', template: 'highlands', civilization: 'asian', seed: 912345, summary: 'Elevated bamboo ridges ideal for archery and distillation.' },
+  { id: 'emerald-grove', title: 'Emerald Amazon Isles', template: 'archipelago', civilization: 'amazon', seed: 558901, summary: 'Dense woodland coves for rapid bee-keeping and naval raids.' },
+]
+
+const settlement = getSharedNativeSettlement()
+const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+const status = state('Choose a community blueprint to launch offline in your native settlement.')
+
+const unsubscribe = settlement.subscribe((next) => {
+  snap.set(next)
+})
+
+function playPreset(preset: NativeWorkshopPreset): void {
+  triggerNativeHaptic('medium')
+  settlement.setCivilization(preset.civilization)
+  settlement.setSeed(preset.seed)
+  status.set(`Loaded "${preset.title}" (${preset.civilization} · Seed #${preset.seed}). Switch to Play tab!`)
+}
+
+onDestroy(() => {
+  unsubscribe()
+})
+</script>
+
+<ScrollView testID="native-workshop-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="pb-2 border-amber-500/40 border-b">
+      <Text testID="native-workshop-title" class="font-bold text-amber-200 text-lg">Community Map Workshop</Text>
+      <Text class="text-amber-100/80 text-xs">Featured Deterministic Islands · Offline Native Launch</Text>
+    </View>
+
+    <View class="p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="text-amber-200 text-xs">{{ status() }}</Text>
+      <Text class="mt-1 text-stone-400 text-xs">Active: {{ snap().presetName }} · Seed {{ snap().seed }}</Text>
+    </View>
+
+    <View :for="m in FEATURED_MAPS" :key="m.id" class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-bold text-amber-100 text-sm">{{ m.title }}</Text>
+      <Text class="text-stone-300 text-xs">{{ m.summary }}</Text>
+      <Text class="text-amber-300/85 text-xs">Faction: {{ m.civilization }} · Seed #{{ m.seed }}</Text>
+      <button type="button" class="mt-1 p-2 bg-amber-600 rounded-md" @click="playPreset(m)">Launch Island</button>
+    </View>
+  </View>
+</ScrollView>

@@ -86,8 +86,22 @@ export function formatDailyShareSnippet(stats: DailyShareStats, origin = 'https:
   ].join('\n')
 }
 
-/** Copies a PNG Blob directly onto the system clipboard for 1-paste sharing into Discord/Slack/X. */
+/** Copies a PNG Blob directly onto the system clipboard for 1-paste sharing into Discord/Slack/X (Craft native or Web Clipboard API). */
 export async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
+  const craftClipboard = (globalThis as unknown as {
+    craft?: { clipboard?: { writeImage?: (data: string) => Promise<boolean> | boolean } }
+  }).craft?.clipboard
+  if (typeof craftClipboard?.writeImage === 'function') {
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+      const base64 = typeof btoa === 'function' ? btoa(binary) : Buffer.from(bytes).toString('base64')
+      const ok = await craftClipboard.writeImage(base64)
+      if (ok) return true
+    }
+    catch { /* fall through to Web Clipboard API */ }
+  }
   if (typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.write !== 'function') return false
   const ItemCtor = (globalThis as unknown as { ClipboardItem?: new (items: Record<string, Blob>) => ClipboardItem }).ClipboardItem
   if (!ItemCtor) return false

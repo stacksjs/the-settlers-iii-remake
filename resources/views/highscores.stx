@@ -27,12 +27,13 @@ const formula = [
 import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore'
 import { shareSocialPayload } from '../game/social-share'
 import { CAMPAIGN_MISSIONS } from '../game/campaigns'
-import { dailyChallengeFor } from '../game/daily-challenge'
+import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
 import { downloadJSON } from '../game/saved-games'
-import { medalCrestDataUrl } from '../game/rank-crests'
+import { medalCrestDataUrl, podiumLaurelDataUrl } from '../game/rank-crests'
 import { profileUrl } from '../game/social'
 
 const todayChallenge = dailyChallengeFor()
+const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))
 const boardTab = state<'hall' | 'speedruns' | 'daily'>('hall')
 const modeFilter = state('all')
 const civFilter = state('all')
@@ -232,10 +233,10 @@ onMount(() => {
         </div>
         <div :if="boardTab() === 'daily'" class="flex flex-wrap gap-3 items-center justify-between p-3 rounded-xl bg-amber-900/10 dark:bg-amber-400/10 border border-amber-700/30 dark:border-amber-400/25">
           <div>
-            <strong class="block font-serif text-stone-950 text-base dark:text-amber-100">{{ todayChallenge.title }}</strong>
+            <strong class="block font-serif text-stone-950 text-base dark:text-amber-100">{{ todayChallenge.title }}<span :if="dailyStreak().currentStreak > 0" class="ml-2 px-2 py-0.5 text-[11px] font-sans font-bold rounded-full bg-amber-400/25 text-amber-950 dark:text-amber-200">🔥 {{ dailyStreak().currentStreak }}-day streak (Best {{ dailyStreak().bestStreak }}d)</span></strong>
             <span class="block text-xs text-stone-700 dark:text-amber-200/80">{{ civLabel(todayChallenge.civilization) }} vs {{ civLabel(todayChallenge.rivalCiv) }} ({{ todayChallenge.rivalPersonality }}) · {{ todayChallenge.template }} · Seed #{{ todayChallenge.seed }}</span>
           </div>
-          <a href="/play?mode=daily" class="inline-flex gap-1.5 items-center px-4 py-2 font-bold no-underline text-xs text-stone-950 rounded-xl transition s3-hs-gold">Play Today's Challenge</a>
+          <a href="/play?daily=1" class="inline-flex gap-1.5 items-center px-4 py-2 font-bold no-underline text-xs text-stone-950 rounded-xl transition s3-hs-gold">Play Today's Challenge</a>
         </div>
         <div :if="boardTab() === 'hall'" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Filter highscores by game mode">
           <span class="mr-1 font-bold text-[11px] text-stone-700 tracking-wider uppercase dark:text-amber-300/80">Mode</span>
@@ -326,8 +327,13 @@ onMount(() => {
               </tr>
             </thead>
             <tbody class="divide-amber-700/15 divide-y dark:divide-amber-500/15">
-              <tr :for="entry in visibleEntries()" class="hover:bg-amber-900/5 dark:hover:bg-amber-400/5">
-                <td class="px-4 py-3 font-bold tabular-nums text-red-900 dark:text-amber-400">#{{ entry.rank }}</td>
+              <tr :for="entry in visibleEntries()" :key="entry.id" class="hover:bg-amber-900/5 dark:hover:bg-amber-400/5">
+                <td class="px-4 py-3 font-bold tabular-nums text-red-900 dark:text-amber-400">
+                  <span class="inline-flex items-center gap-1.5">
+                    <img :if="entry.rank <= 3" :src="podiumLaurelDataUrl(entry.rank as 1 | 2 | 3)" :alt="'Rank #' + entry.rank" width="24" height="24" class="block h-6 w-6 shrink-0">
+                    <span :if="entry.rank > 3">#{{ entry.rank }}</span>
+                  </span>
+                </td>
                 <td class="px-4 py-3 font-semibold text-stone-950 dark:text-amber-50">
                   <a :if="entry.playerHandle" :href="profileUrl(entry.playerHandle)" class="no-underline text-inherit hover:underline">{{ entry.playerName }}</a>
                   <span :if="!entry.playerHandle">{{ entry.playerName }}</span>

@@ -1,0 +1,63 @@
+<script client>
+import type { NativeSettlementSnapshot } from '../game/native-surface'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
+import { shareSocialPayload } from '../game/social-share'
+
+const settlement = getSharedNativeSettlement()
+const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+const today = dailyChallengeFor()
+const streak = state(loadDailyStreak(today.dateKey))
+const notice = state('Offline Hall of Fame · Complete Daily Trials to grow your golden streak.')
+
+const unsubscribe = settlement.subscribe((next) => {
+  snap.set(next)
+})
+
+function playDailyNative(): void {
+  triggerNativeHaptic('medium')
+  settlement.setCivilization(today.civilization)
+  settlement.setSeed(today.seed)
+  notice.set(`Launched ${today.title} (${today.civilization} · Seed #${today.seed})!`)
+}
+
+async function shareProgress(): Promise<void> {
+  triggerNativeHaptic('light')
+  const s = snap()
+  await shareSocialPayload({
+    title: `The Settlers III · ${today.title}`,
+    text: `🏛 ${s.presetName} (${s.civilization}) · Seed #${s.seed} · Daily Streak ${streak().currentStreak}d! Play: https://settlers-remake.app/play?daily=1`,
+    url: 'https://settlers-remake.app/highscores',
+  })
+  notice.set('Opened native share sheet with your Hall of Fame card.')
+}
+
+onDestroy(() => {
+  unsubscribe()
+})
+</script>
+
+<ScrollView testID="native-highscores-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="pb-2 border-amber-500/40 border-b">
+      <Text testID="native-highscores-title" class="font-bold text-amber-200 text-lg">Hall of Fame &amp; Daily Trial</Text>
+      <Text class="text-amber-100/80 text-xs">Global Seed #{{ today.seed }} · Streak {{ streak().currentStreak }}d (Best {{ streak().bestStreak }}d)</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">{{ today.title }}</Text>
+      <Text class="text-stone-300 text-xs">{{ today.civilization }} vs {{ today.rivalCiv }} ({{ today.rivalPersonality }}) on {{ today.template }}</Text>
+      <Text class="text-amber-200 text-xs">{{ notice() }}</Text>
+      <View class="flex-row gap-2 mt-1">
+        <button type="button" testID="btn-native-daily" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="playDailyNative()">Play Daily Trial</button>
+        <button type="button" testID="btn-native-share-hof" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="shareProgress()">Share Streak</button>
+      </View>
+    </View>
+
+    <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Current Settlement Telemetry</Text>
+      <Text class="text-stone-200 text-xs">Map: {{ snap().presetName }} · Tick {{ snap().tick }}</Text>
+      <Text class="text-stone-300 text-xs">Settlers: {{ snap().settlers }} · Buildings: {{ snap().buildings }} · Soldiers: {{ snap().soldiers }}</Text>
+    </View>
+  </View>
+</ScrollView>

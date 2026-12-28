@@ -1165,3 +1165,18 @@ export function getSharedNativeSettlement(): NativeSettlementController {
   holder[SHARED_KEY] = created
   return created
 }
+
+/**
+ * Copies a base64-encoded PNG image to the native OS clipboard via Craft's
+ * `craft.clipboard.writeImage` bridge (iOS `UIPasteboard.general.image` / Android `ClipboardManager`).
+ */
+export async function copyNativeClipboardImage(imageBase64: string): Promise<boolean> {
+  const craft = (globalThis as { craft?: { clipboard?: { writeImage?: (data: string) => Promise<boolean> | boolean } } }).craft
+  if (typeof craft?.clipboard?.writeImage !== 'function') return false
+  try {
+    return Boolean(await craft.clipboard.writeImage(imageBase64))
+  }
+  catch {
+    return false
+  }
+}

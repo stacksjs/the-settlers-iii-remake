@@ -100,3 +100,88 @@ export function campaignMedalFor(slot: string, completed: boolean, bestSeconds?:
   if (bestSeconds <= silverSeconds) return 'silver'
   return 'bronze'
 }
+
+export interface DailyStreakState {
+  completedDates: string[]
+  currentStreak: number
+  bestStreak: number
+  bestScore: number
+}
+
+const DAILY_STREAK_KEY = 'settlers-daily-streak-v1'
+
+function previousUtcDateKey(dateKey: string): string {
+  const parts = dateKey.split('-').map(Number)
+  if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return ''
+  const dt = new Date(Date.UTC(parts[0]!, parts[1]! - 1, parts[2]!))
+  dt.setUTCDate(dt.getUTCDate() - 1)
+  return utcDateKey(dt)
+}
+
+/** Computes current and best consecutive UTC Daily Trial streaks from a list of `YYYY-MM-DD` keys. */
+export function computeDailyStreak(dates: readonly string[], todayKey: string = utcDateKey()): { currentStreak: number, bestStreak: number } {
+  const unique = [...new Set(dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort()
+  if (!unique.length) return { currentStreak: 0, bestStreak: 0 }
+  const set = new Set(unique)
+  let best = 0
+  for (const d of unique) {
+    if (!set.has(previousUtcDateKey(d))) {
+      let run = 1
+      let cursor = d
+      while (true) {
+        const parts = cursor.split('-').map(Number)
+        const dt = new Date(Date.UTC(parts[0]!, parts[1]! - 1, parts[2]!))
+        dt.setUTCDate(dt.getUTCDate() + 1)
+        const next = utcDateKey(dt)
+        if (!set.has(next)) break
+        run++
+        cursor = next
+      }
+      if (run > best) best = run
+    }
+  }
+  // Current streak counts backward from today (or yesterday if today isn't done yet).
+  let current = 0
+  let cur = set.has(todayKey) ? todayKey : previousUtcDateKey(todayKey)
+  while (cur && set.has(cur)) {
+    current++
+    cur = previousUtcDateKey(cur)
+  }
+  return { currentStreak: current, bestStreak: Math.max(best, current) }
+}
+
+export function loadDailyStreak(todayKey: string = utcDateKey()): DailyStreakState {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(DAILY_STREAK_KEY) : null
+    if (!raw) return { completedDates: [], currentStreak: 0, bestStreak: 0, bestScore: 0 }
+    const parsed = JSON.parse(raw) as Partial<DailyStreakState>
+    const completedDates = Array.isArray(parsed.completedDates) ? parsed.completedDates.filter((d): d is string => typeof d === 'string') : []
+    const { currentStreak, bestStreak } = computeDailyStreak(completedDates, todayKey)
+    return {
+      completedDates,
+      currentStreak,
+      bestStreak: Math.max(bestStreak, Number(parsed.bestStreak) || 0),
+      bestScore: Number(parsed.bestScore) || 0,
+    }
+  }
+  catch {
+    return { completedDates: [], currentStreak: 0, bestStreak: 0, bestScore: 0 }
+  }
+}
+
+export function recordDailyCompletion(dateKey: string, score = 0): DailyStreakState {
+  const prev = loadDailyStreak(dateKey)
+  const completedDates = [...new Set([...prev.completedDates, dateKey])].sort()
+  const { currentStreak, bestStreak } = computeDailyStreak(completedDates, dateKey)
+  const next: DailyStreakState = {
+    completedDates,
+    currentStreak,
+    bestStreak: Math.max(prev.bestStreak, bestStreak),
+    bestScore: Math.max(prev.bestScore, Math.round(score)),
+  }
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(DAILY_STREAK_KEY, JSON.stringify(next))
+  }
+  catch { /* ignore storage restrictions */ }
+  return next
+}
