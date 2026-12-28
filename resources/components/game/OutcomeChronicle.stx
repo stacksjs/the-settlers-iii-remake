@@ -87,6 +87,8 @@
   <div class="flex flex-wrap gap-2 justify-center mt-2">
     <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
     <button type="button" class="primary-button" @click="openShareSheet(view().outcome === 'won' ? 'victory' : 'defeat')">Share Victory Card</button>
+    <button type="button" class="quiet-button" @click="downloadBattleCard()">Download Card PNG</button>
+    <button :if="view().seed" type="button" class="quiet-button" @click="copySeedChallengeLink()">Challenge Friend (Seed)</button>
     <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">Watch Replay</button>
     <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
     <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>

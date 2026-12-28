@@ -103,6 +103,9 @@ let lobbyPoll: ReturnType<typeof setInterval> | undefined
 const sharing = derived(() => room()?.seats[0]?.sharing === 'map')
 const copiedWatch = state(false)
 const hostSeed = state('')
+function rollHostSeed(): void {
+  hostSeed.set(String(100_000 + Math.floor(Math.random() * 8_999_999)))
+}
 const custom = derived(() => hostCiv() !== 'roman' || hostMaxPlayers() !== '2' || hostTemplate() !== '')
 const hostPreviewUrl = derived(() => {
   if (!custom()) return ''
@@ -242,6 +245,12 @@ function watch(code: string): void {
         const myPrev = prev.seats.find(s => s.player === prev.you)
         if (myPrev && myPrev.civilization !== 'hidden') {
           next = { ...next, seats: next.seats.map(s => s.player === next!.you && s.civilization === 'hidden' ? { ...s, civilization: myPrev.civilization } : s) }
+        }
+      }
+      if (prev && next.seats.length > prev.seats.length) {
+        playReadyHorn()
+        if (typeof document !== 'undefined' && document.hidden) {
+          document.title = '[OPPONENT JOINED!] The Settlers III Remake'
         }
       }
       room.set(next)
@@ -605,7 +614,10 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                   </select>
                 </label>
                 <label for="host-seed" class="text-stone-700 text-sm dark:text-amber-100/85">Map seed (optional)
-                  <input class="block mt-1 px-2 min-h-11 min-w-0 w-full text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" id="host-seed" type="text" inputmode="numeric" maxlength="10" placeholder="Random" x-model.trim="hostSeed">
+                  <span class="flex gap-1.5 items-center mt-1">
+                    <input class="flex-1 px-2 min-h-11 min-w-0 text-stone-950 text-sm dark:text-amber-50 rounded-lg s3-mp-input" id="host-seed" type="text" inputmode="numeric" maxlength="10" placeholder="Random" x-model.trim="hostSeed">
+                    <button type="button" class="px-3 min-h-11 shrink-0 font-semibold text-sm rounded-lg s3-mp-btn" title="Roll a random multiplayer seed" @click="rollHostSeed()">🎲</button>
+                  </span>
                 </label>
                 <div :if="hostPreviewUrl()" class="flex gap-3 items-center p-2.5 rounded-xl s3-mp-seat">
                   <img :src="hostPreviewUrl()" alt="Landscape preview" width="72" height="72" class="block shrink-0 h-18 w-18 rounded-lg border border-amber-500/40">
