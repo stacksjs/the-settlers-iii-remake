@@ -207,9 +207,13 @@ function relocateGoods(ctx: Context, owner: number, tiles: number[], toTile: num
 function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: number): void {
   const { state } = ctx, player = state.players[priest.owner - 1]!
   const faith = religionOf(player), cost = interventionCost(ctx, player, rule.id)!
-  if (faith.manna < cost) { emit(ctx, { player: player.id, type: 'spell-failed', text: `${rule.name} needs ${cost} manna; you have ${faith.manna}`, entity: priest.id }); return }
-  faith.manna -= cost
-  ;(faith.casts ??= {})[rule.id] = (faith.casts[rule.id] ?? 0) + 1
+  if (faith.manna < cost) { emit(ctx, { player: player.id, type: 'spell-failed', text: `${rule.name} needs ${cost} manna; you have ${faith.manna}`, entity: priest.id, tile }); return }
+  const requireEffect = ctx.rules.interventionValidation === 'require-effect'
+  const spend = (): void => {
+    faith.manna -= cost
+    ;(faith.casts ??= {})[rule.id] = (faith.casts[rule.id] ?? 0) + 1
+  }
+  if (!requireEffect) spend()
   const target = pointAt(ctx, tile), seconds = (rule.seconds ?? 0) * ctx.rules.tickRate
   // Area effects reach the nearest first, measured from the priest, as the reference sorts them.
   const near = (tiles: number[]): number[] => tiles.sort((a, b) => distance(pointAt(ctx, a), priest) - distance(pointAt(ctx, b), priest) || a - b)
@@ -225,10 +229,13 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
     else if (current.until < effect.until) Object.assign(current, effect)
   }
   let detail = ''
+  let affected = 0
+  let noEffectReason = `${rule.name} found no valid target in range.`
   switch (rule.id) {
     case 'magic-eye':
     case 'disperse-fog':
       (state.eyes ??= []).push({ player: player.id, tile, radius: rule.radius, until: state.tick + seconds })
+      affected = 1
       break
     case 'grassland-galore':
     case 'horus-heat':
@@ -256,48 +263,75 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         changed(ctx, t); n++
       }
       if (n) state.navigation++
+      affected = n
       detail = `${n} tiles of ${rule.from} became ${rule.to}`
+      noEffectReason = `${rule.name} found no ${rule.from} terrain in range.`
       break
     }
-    case 'gorgeous-growth':
-      for (const s of people(s => s.owner === player.id && ['farmer', 'winegrower', 'forester', 'rice-farmer'].includes(s.profession))) apply(s, 'growth')
+    case 'gorgeous-growth': {
+      const growers = people(s => s.owner === player.id && ['farmer', 'winegrower', 'forester', 'rice-farmer'].includes(s.profession))
+      for (const s of growers) apply(s, 'growth')
+      affected = growers.length
+      detail = `${growers.length} growers were blessed`
+      noEffectReason = `${rule.name} found no farmers or foresters in range.`
       break
-    case 'festering-fear':
-      for (const s of people(s => enemy(s.owner) && !!s.soldier)) apply(s, 'fear')
+    }
+    case 'festering-fear': {
+      const foes = people(s => enemy(s.owner) && !!s.soldier)
+      for (const s of foes) apply(s, 'fear')
+      affected = foes.length
+      detail = `${foes.length} enemy soldiers were struck with fear`
+      noEffectReason = `${rule.name} found no enemy soldiers in range.`
       break
+    }
     case 'strengthen-soldiers': {
       const boosted = people(s => s.owner === player.id && !!s.soldier)
       for (const s of boosted) apply(s, 'morale')
+      affected = boosted.length
       detail = `${boosted.length} soldiers were strengthened`
+      noEffectReason = `${rule.name} found no allied soldiers in range.`
       break
     }
     case 'chih-yus-shield': {
       const shielded = people(s => s.owner === player.id && !!s.soldier)
       for (const s of shielded) apply(s, 'shield')
+      affected = shielded.length
       detail = `${shielded.length} soldiers were shielded`
+      noEffectReason = `${rule.name} found no allied soldiers in range.`
       break
     }
     case 'motivate-swordsmen': {
       const motivated = people(s => s.owner === player.id && s.profession === 'swordsman' && !!s.soldier)
       for (const s of motivated) apply(s, 'motivate')
+      affected = motivated.length
       detail = `${motivated.length} swordsmen were motivated`
+      noEffectReason = `${rule.name} found no allied swordsmen in range.`
       break
     }
     case 'freeze-foes': {
       const frozen = people(s => enemy(s.owner) && !!s.soldier)
       for (const s of frozen) apply(s, 'frozen')
+      affected = frozen.length
       detail = `${frozen.length} enemy soldiers were frozen`
+      noEffectReason = `${rule.name} found no enemy soldiers in range.`
       break
     }
     case 'destroy-arrows': {
       const disarmed = people(s => enemy(s.owner) && s.profession === 'bowman' && !!s.soldier)
       for (const s of disarmed) apply(s, 'no-arrows')
+      affected = disarmed.length
       detail = `${disarmed.length} enemy bowmen lost their arrows`
+      noEffectReason = `${rule.name} found no enemy bowmen in range.`
       break
     }
     case 'heavenly-presents': {
-      const piles = randomInt(state.random, rule.limit! + 1)
       const spots = area(state.map, target, rule.radius).filter(t => passable(ctx, t) && ctx.index.protectedAt[t] === 0 && (state.map.owner[t] === 0 || state.map.owner[t] === player.id))
+      if (requireEffect && spots.length === 0) {
+        affected = 0
+        noEffectReason = `${rule.name} found no open ground in range.`
+        break
+      }
+      const piles = randomInt(state.random, rule.limit! + 1)
       let n = 0
       for (const t of spots.slice(0, piles)) {
         const good = ctx.rules.goods[randomInt(state.random, ctx.rules.goods.length)]!, size = randomInt(state.random, rule.amount! + 1)
@@ -305,6 +339,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         const placed = size - dropToGround(ctx, player.id, t, good, size)
         if (placed) { record(ctx, player.id, 'created', good, placed); n += placed }
       }
+      affected = 1
       detail = n ? `${n} goods fell from the sky` : 'the sky stayed empty this time'
       break
     }
@@ -312,22 +347,30 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
     case 'fish-to-meat':
     case 'stone-to-iron': {
       const taken = transmuteGoods(ctx, owner => owner === player.id, near(area(state.map, target, rule.radius)), rule.from!, rule.to!, rule.limit!, tile)
+      affected = taken
       detail = `${taken} ${rule.from} became ${rule.to}`
+      noEffectReason = `${rule.name} found no ${rule.from} in range.`
       break
     }
     case 'gold-to-stone': {
       const taken = transmuteGoods(ctx, enemy, near(area(state.map, target, rule.radius)), rule.from!, rule.to!, rule.limit!)
+      affected = taken
       detail = `${taken} enemy ${rule.from} became ${rule.to}`
+      noEffectReason = `${rule.name} found no enemy ${rule.from} in range.`
       break
     }
     case 'send-goods': {
       const moved = relocateGoods(ctx, player.id, near(area(state.map, priest, rule.radius)), tile, rule.limit!)
+      affected = moved
       detail = `${moved} goods were sent`
+      noEffectReason = `${rule.name} found no goods near the priest to send.`
       break
     }
     case 'call-goods': {
       const moved = relocateGoods(ctx, player.id, near(area(state.map, target, rule.radius)), tileOf(ctx, priest), rule.limit!)
+      affected = moved
       detail = `${moved} goods were brought`
+      noEffectReason = `${rule.name} found no goods in range to bring.`
       break
     }
     case 'forest-fire': {
@@ -342,7 +385,9 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         changed(ctx, t); burned++
       }
       if (burned) state.navigation++
+      affected = burned
       detail = `${burned} trees burned`
+      noEffectReason = `${rule.name} found no trees in range.`
       break
     }
     case 'forest-favor': {
@@ -359,7 +404,9 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         }
         if (planted) state.navigation++
       }
+      affected = planted
       detail = `${planted} saplings sprouted`
+      noEffectReason = `${rule.name} found no clear ground in range.`
       break
     }
     case 'stone-curse': {
@@ -377,7 +424,9 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         }
         if (placed.length) state.navigation++
       }
+      affected = placed.length
       detail = `${placed.length} stone blocks appeared`
+      noEffectReason = `${rule.name} found no clear ground in range.`
       break
     }
     case 'flood-of-fish': {
@@ -391,19 +440,25 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
           if (next > prev) { state.map.resource[t] = fish; state.map.resourceAmount[t] = next; changed(ctx, t); added += next - prev }
         }
       }
+      affected = added
       detail = `${added} fish filled the waters`
+      noEffectReason = `${rule.name} found no water with room for fish in range.`
       break
     }
     case 'banning-foes': {
       const foes = people(s => enemy(s.owner) && !!s.soldier, priest)
       const moved = teleportSoldiers(ctx, foes, tile)
+      affected = moved
       detail = `${moved} enemy soldiers were banished`
+      noEffectReason = `${rule.name} found no enemy soldiers near the priest to banish.`
       break
     }
     case 'rushed-reinforcements': {
       const allies = people(s => s.owner === player.id && !!s.soldier, target)
       const moved = teleportSoldiers(ctx, allies, tileOf(ctx, priest))
+      affected = moved
       detail = `${moved} soldiers arrived`
+      noEffectReason = `${rule.name} found no allied soldiers in range to summon.`
       break
     }
     case 'bowmen-to-bordermen': {
@@ -418,16 +473,24 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         ledger(ctx, s.owner).transitions++
         emit(ctx, { player: s.owner, type: 'cursed', text: 'A bowman was turned into a pioneer', entity: s.id })
       }
+      affected = cursed.length
       detail = `${cursed.length} enemy bowmen became pioneers`
+      noEffectReason = `${rule.name} found no enemy bowmen in range.`
       break
     }
     case 'vanishing-resources': {
+      let reduced = 0
       for (const t of area(state.map, target, rule.radius)) {
         if (!enemy(state.map.owner[t]!) || !terrainIs(ctx.terrain[state.map.terrain[t]!]!, 'mountain') || !state.map.resourceAmount[t]) continue
-        state.map.resourceAmount[t] = Math.floor(state.map.resourceAmount[t]! * rule.percent! / 100)
+        const before = state.map.resourceAmount[t]!
+        state.map.resourceAmount[t] = Math.floor(before * rule.percent! / 100)
         if (!state.map.resourceAmount[t]) state.map.resource[t] = 0
+        if (state.map.resourceAmount[t]! < before) reduced++
         changed(ctx, t)
       }
+      affected = reduced
+      detail = `${reduced} enemy deposits shrank`
+      noEffectReason = `${rule.name} found no enemy mountain deposits in range.`
       break
     }
     case 'conversion': {
@@ -444,9 +507,16 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         if (ctx.rules.healerOrders) delete soldier.treatment
         delete s.effects
       }
+      affected = won.length
       detail = `${won.length} soldiers were converted`
+      noEffectReason = `${rule.name} found no enemy soldiers in range.`
       break
     }
   }
+  if (requireEffect && affected === 0) {
+    emit(ctx, { player: player.id, type: 'spell-failed', text: noEffectReason, entity: priest.id, tile })
+    return
+  }
+  if (requireEffect) spend()
   emit(ctx, { player: player.id, type: 'intervention', text: `${rule.name}${detail ? `: ${detail}` : ''}`, tile })
 }

@@ -121,6 +121,24 @@ describe('Egyptian interventions (Horus, S3-059)', () => {
     run(buffed, 30); run(copy, 30)
     expect(checksum(copy.state)).toBe(checksum(buffed.state))
   })
+
+  test('Egyptian spells refuse insufficient manna and spare manna on empty targets', () => {
+    const low = arena(egyptian, 'egyptian', { manna: 2 })
+    order(low, 'cast', { priest: priestId(low), spell: 'strengthen-soldiers', x: 30, y: 30 })
+    run(low, 5)
+    expect(low.state.players[0]!.religion!.manna).toBe(2)
+    expect(low.state.events.some(e => e.type === 'spell-failed' && e.text.includes('needs'))).toBe(true)
+
+    const empty = arena(egyptian, 'egyptian', { manna: 150 })
+    for (const spell of ['siphon-swamp', 'fish-to-meat', 'forest-fire', 'strengthen-soldiers', 'banning-foes', 'bowmen-to-bordermen']) {
+      order(empty, 'cast', { priest: priestId(empty), spell, x: 30, y: 30 })
+      run(empty, 5)
+    }
+    expect(empty.state.players[0]!.religion!.manna).toBe(150)
+    expect(empty.state.players[0]!.religion!.casts ?? {}).toEqual({})
+    expect(empty.state.events.filter(e => e.type === 'spell-failed')).toHaveLength(6)
+    expect(empty.state.events.filter(e => e.type === 'intervention')).toHaveLength(0)
+  })
 })
 
 describe('Asian interventions and special chains (Ch\'ih-Yu, S3-060)', () => {
@@ -195,25 +213,46 @@ describe('Asian interventions and special chains (Ch\'ih-Yu, S3-060)', () => {
     expect(audit(rush.context)).toEqual([])
   })
 
-  test('Asian gunpowder maker turns sulfur and coal into gunpowder and rice farms cultivate swamp terrain', () => {
+  test('Asian gunpowder maker turns sulfur and coal into gunpowder and rice farms cultivate swamp terrain (never sand or impassable moor)', () => {
+    // Base is sand (disallowed for rice) with a grass build pad, a passable swamp patch, and an impassable moor patch.
     const map = describeMap(asian, {
-      width: 96, height: 96, base: 'grass', seed: 5,
-      features: [{ kind: 'terrain', id: 'swamp', x: 38, y: 48, radius: 3 }],
+      width: 96, height: 96, base: 'sand', seed: 5,
+      features: [
+        { kind: 'terrain', id: 'grass', x: 40, y: 40, radius: 10 },
+        { kind: 'terrain', id: 'grass', x: 34, y: 48, radius: 7 },
+        { kind: 'terrain', id: 'swamp', x: 46, y: 50, radius: 3 },
+        { kind: 'terrain', id: 'moor', x: 26, y: 50, radius: 2 },
+      ],
     })
     const start = { x: 40, y: 40 }
-    const settlers = Array.from({ length: 14 }, (_, i) => ({ profession: 'carrier', x: 44 + (i % 7), y: 42 + Math.floor(i / 7) }))
+    const settlers = Array.from({ length: 14 }, (_, i) => ({ profession: 'carrier', x: 43 + (i % 5), y: 42 + Math.floor(i / 5) }))
     const piles = [{ good: 'sulfur', x: 44, y: 40, amount: 4 }, { good: 'coal', x: 45, y: 40, amount: 4 }, { good: 'scythe', x: 46, y: 40, amount: 2 }]
     const make = (buildings: { type: string, x: number, y: number }[]) => createSession({
       rules: asian, seed: 5, map,
       players: [{ name: 'Asia', civilization: 'asian', start, scenario: { buildings: [{ type: 'castle', ...start }, ...buildings], settlers } }],
       piles,
     })
-    const gpSpot = site(make([]), 'gunpowder-maker', { x: 34, y: 38 })
+    const gpSpot = site(make([]), 'gunpowder-maker', { x: 36, y: 38 })
     const rfSpot = site(make([{ type: 'gunpowder-maker', ...gpSpot }]), 'rice-farm', { x: 34, y: 48 })
     const s = make([{ type: 'gunpowder-maker', ...gpSpot }, { type: 'rice-farm', ...rfSpot }])
     const riceFarm = [...s.state.buildings.values()].find(b => b.type === 'rice-farm')!
-    order(s, 'work-area', { building: riceFarm.id, x: 38, y: 48 })
-    until(s, () => (s.state.ledger[1]?.produced?.gunpowder ?? 0) >= 2 && (s.state.ledger[1]?.produced?.rice ?? 0) >= 1, 12_000, false)
+    order(s, 'work-area', { building: riceFarm.id, x: 46, y: 50 })
+    const riceFieldId = s.context.objectIndex.get('rice-field')!
+    const ripeRiceId = s.context.objectIndex.get('ripe-rice')!
+    let plantedOnSwamp = false
+    until(s, () => {
+      for (let t = 0; t < s.state.map.object.length; t++) {
+        const obj = s.state.map.object[t]
+        if (obj === riceFieldId || obj === ripeRiceId) {
+          const terr = asian.terrain[s.state.map.terrain[t]!]!.id
+          expect(terr).not.toBe('sand')
+          expect(terr).not.toBe('moor')
+          if (terr === 'swamp') plantedOnSwamp = true
+        }
+      }
+      return plantedOnSwamp && (s.state.ledger[1]?.produced?.gunpowder ?? 0) >= 2 && (s.state.ledger[1]?.produced?.rice ?? 0) >= 1
+    }, 14_000, false)
+    expect(plantedOnSwamp).toBe(true)
     expect(s.state.ledger[1]!.consumed.sulfur).toBeGreaterThanOrEqual(2)
     expect(s.state.ledger[1]!.consumed.coal).toBeGreaterThanOrEqual(2)
     expect(conserved(s, 1)).toBe(true)

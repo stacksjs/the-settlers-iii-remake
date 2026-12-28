@@ -35,8 +35,12 @@ for (const [civilization, spell] of [
         order(s, 'diplomacy', { target: 2, status })
         order(s, 'diplomacy', { target: 1, status }, 2)
         const aim = spell === 'banning-foes' ? 60 : 35
+        const mannaBefore = s.state.players[0]!.religion!.manna
         order(s, 'cast', { priest: priest.id, spell, x: aim, y: aim })
-        expect(s.state.events.some(e => e.type === 'intervention')).toBe(true)
+        expect(s.state.events.some(e => e.type === 'spell-failed')).toBe(true)
+        expect(s.state.events.some(e => e.type === 'intervention')).toBe(false)
+        expect(s.state.players[0]!.religion!.manna).toBe(mannaBefore)
+        expect(s.state.players[0]!.religion!.casts?.[spell] ?? 0).toBe(0)
         expect(archer).toMatchObject({ owner: 2, profession: 'bowman', x: 35, y: 35 })
         expect(archer.effects).toBeUndefined()
         expect(audit(s.context)).toEqual([])

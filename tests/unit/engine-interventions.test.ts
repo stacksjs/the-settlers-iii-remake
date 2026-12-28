@@ -1,6 +1,6 @@
 import type { Session } from '../../resources/game/engine'
 import { describe, expect, test } from 'bun:test'
-import { audit, checksum, createSession, restore, save } from '../../resources/game/engine'
+import { audit, checksum, createSession, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
 import { anchors, building, conserved, landscape, order, place, rules, run, until } from '../fixtures/engine'
 
 type Placed = { profession: string, x: number, y: number }
@@ -151,6 +151,31 @@ describe('divine interventions', () => {
     expect(priest(copy).cast).toEqual(priest(s).cast)
     run(s, 400); copy.advance(400)
     expect(checksum(copy.state)).toBe(checksum(s.state))
+  })
+
+  test('interventions that affect nothing emit spell-failed without spending manna or raising cast cost, while 0.39.0 preserves historical spend', () => {
+    const s = withPriests([], [])
+    manna(s, 100)
+    // No desert at (44, 46), no iron, no enemy soldiers, no farmers/foresters.
+    for (const spell of ['grassland-galore', 'midas-touch', 'conversion', 'festering-fear', 'gorgeous-growth']) {
+      cast(s, spell, { x: 44, y: 46 })
+      until(s, () => !priest(s).cast, 100)
+    }
+    expect(s.state.players[0]!.religion!.manna).toBe(100)
+    expect(s.state.players[0]!.religion!.casts ?? {}).toEqual({})
+    expect(events(s, 'spell-failed')).toHaveLength(5)
+    expect(events(s, 'intervention')).toHaveLength(0)
+
+    // Frozen 0.39.0 retains historical behavior where manna is deducted on empty targets.
+    const legacy = PUBLISHED_RULES.find(p => p.id === 'roman-engineering' && p.version === '0.39.0')!
+    const old = createSession({
+      rules: legacy, map: landscape([]), seed: 4,
+      players: [{ name: 'Rome', civilization: 'roman', start: anchors.castle, scenario: { buildings: [{ type: 'castle', x: 40, y: 40 }], settlers: [{ profession: 'priest', x: 44, y: 46 }] } }],
+    })
+    manna(old, 100)
+    cast(old, 'midas-touch', { x: 44, y: 46 })
+    until(old, () => !priest(old).cast, 100)
+    expect(old.state.players[0]!.religion!.manna).toBe(80)
   })
 })
 

@@ -125,9 +125,9 @@ export function factionProfile(race: Exclude<Race, 'roman'>, options: {
   } as RulesProfile)
 }
 
-export const EGYPTIAN_VERSION = '0.22.0'
-export const ASIAN_VERSION = '0.22.0'
-export const AMAZON_VERSION = '0.23.0'
+export const EGYPTIAN_VERSION = '0.23.0'
+export const ASIAN_VERSION = '0.23.0'
+export const AMAZON_VERSION = '0.24.0'
 
 const at = (race: Race, file: string): string => `https://github.com/paulwedeck/settlers-remake/blob/${REVISION}/jsettlers.common/src/main/resources/jsettlers/common/buildings/${race}/${file}.xml`
 const E = (source: string, note: string): Evidence => ({ class: 'E', source, note })
@@ -221,7 +221,7 @@ export function asianProfile(): RulesProfile {
   const grain = ROMAN_ENGINEERING.buildings.find(b => b.id === 'grain-farm')!.workflow
   if (grain.kind !== 'cultivate') throw new RangeError('The Roman grain farm is expected to cultivate')
   const riceFarm: Own = { id: 'rice-farm', name: 'Rice farm', category: 'Asian', file: 'rice_farm', worker: 'rice-farmer', rest: {
-    outputs: doorstep('rice'), workflow: { ...grain, plant: 'rice-field', ripe: 'ripe-rice', output: 'rice', ground: ['swamp', 'moor', 'grass', 'earth'], groundRadius: 1 },
+    outputs: doorstep('rice'), workflow: { ...grain, plant: 'rice-field', ripe: 'ripe-rice', output: 'rice', ground: ['swamp', 'mud-border', 'grass', 'earth'], groundRadius: 1 },
   } }
   const distillery: Own = { id: 'distillery', name: 'Distillery', category: 'Asian', file: 'distillery', worker: 'distiller', rest: {
     inputs: { rice: 8, coal: 8 }, outputs: doorstep('liquor'), workflow: { kind: 'process' as const, inputs: { rice: 1, coal: 1 }, outputs: { liquor: 1 }, work: 60 },
@@ -248,8 +248,8 @@ export function asianProfile(): RulesProfile {
       ['religion.interventions', M(`${MILITARY_MANUAL}#Ch'ih-Yu's Acts of Divine Intervention`, 'Ch\'ih-Yu has eight divine interventions: Melting Snow, Stone Curse, Flood of Fish, Heavenly Gifts, Stone to Iron, Ch\'ih-Yu\'s Shield, Motivate Swordsmen, and Rushed Reinforcements.', 'S3-060')],
       ['religion.interventions.values', E(SPELL_REF, 'Asian intervention manna costs, presence flags, radii, limits, 66% shield damage and 133% / 2x speed swordsman motivation follow the pinned reference remake.')],
       ['religion.offerings', E(at('asian', 'temple'), 'The small pagoda takes liquor as its offering, as the reference defines.')],
-      ['objects.rice', U('Rice growth time is the Roman grain placeholder; swamp, moor, grass and earth are admitted for rice cultivation until observed.', 'S3-060')],
-      ['buildings.rice-farm.recipe', E(at('asian', 'rice_farm'), 'The rice farm offers rice; cultivation admits swamp/moor/grass ground with grain farm placeholders.')],
+      ['objects.rice', U('Rice growth time is the Roman grain placeholder; passable swamp, mud-border, grass and earth are admitted for rice cultivation while impassable moor is excluded until observed.', 'S3-060')],
+      ['buildings.rice-farm.recipe', E(at('asian', 'rice_farm'), 'The rice farm offers rice; cultivation admits passable swamp, mud-border, grass and earth ground with grain farm placeholders.')],
       ['buildings.distillery.recipe', E(at('asian', 'distillery'), 'The distillery requests rice and coal and offers liquor; quantities per cycle are unobserved.')],
       ['buildings.gunpowder-maker.recipe', M('docs/roadmap/evidence.md (building.htm)', 'The gunpowder maker turns sulfur and coal into gunpowder; cycle duration and exact ratios are unobserved.', 'S3-060')],
       ['buildings.cannon-hall.siege', M(MILITARY_MANUAL, 'Asian Cannon Hall builds cannons from iron and coal and fires gunpowder (manual cost 9 planks, 3 stone); quantities, damage and timing are engineering placeholders.', 'S3-062')],

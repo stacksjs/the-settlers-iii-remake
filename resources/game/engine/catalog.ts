@@ -51,6 +51,7 @@ const releases = [
   ['0.16.0', '0.38.0', '0.21.0'],
   ['0.17.0', '0.39.0', '0.22.0'],
   ['0.18.0', '0.39.0', '0.22.0', '0.23.0'],
+  ['0.19.0', '0.40.0', '0.23.0', '0.24.0'],
 ] as const
 
 export function publishedProfile(id: string, version: string): RulesProfile {

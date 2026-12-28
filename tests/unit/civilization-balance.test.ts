@@ -52,7 +52,8 @@ describe('civilization balance, construction asymmetries, and terrain behavior (
     const rice = asian.buildings.find(b => b.id === 'rice-farm')!.workflow
     expect(winery.kind === 'cultivate' && winery.slope).toBe(2)
     expect(rice.kind === 'cultivate' && rice.ground).toContain('swamp')
-    expect(rice.kind === 'cultivate' && rice.ground).toContain('moor')
+    expect(rice.kind === 'cultivate' && rice.ground).toContain('mud-border')
+    expect(rice.kind === 'cultivate' && rice.ground).not.toContain('moor')
   })
 
   test('qualification gaps explicitly surface every unverified and reference-remake placeholder per faction', () => {

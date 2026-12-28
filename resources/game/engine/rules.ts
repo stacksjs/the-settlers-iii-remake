@@ -155,6 +155,8 @@ export interface RulesProfile {
   siegeDamage?: 'impact'
   /** Earlier orders walked to the target itself and treated every other player as hostile. */
   priestOrders?: 'diplomatic'
+  /** Earlier profiles spent manna and raised cast cost even when an intervention affected nothing. */
+  interventionValidation?: 'require-effect'
   /** Site claims use normal pioneer work on the land a building needs. */
   pioneerSites?: 'claim-footprint'
   ferryCrews?: 'shore-parties'
@@ -519,7 +521,7 @@ export const workshopSource = (inputs: string[], output?: string): ReferenceSour
 
 export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   id: 'roman-engineering',
-  version: '0.39.0',
+  version: '0.40.0',
   fidelity: 'engineering',
   description: 'Roman M1 economy mechanics with manual-candidate costs and explicit placeholders for unobserved values.',
   tickRate: 20,
@@ -617,6 +619,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
   siegeSupply: 'queued',
   siegeDamage: 'impact',
   priestOrders: 'diplomatic',
+  interventionValidation: 'require-effect',
   pioneerSites: 'claim-footprint',
   ferryCrews: 'shore-parties',
   thiefOrders: 'hostile-raids',
@@ -753,6 +756,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'geologistOrders': U('An individual geologist can change surveys or walk back to reachable owned ground before returning to carrying. Recall destination and timing await original observations.', 'S3-048'),
     'thiefOrders': U('Only hostile goods are eligible for theft. Thieves can be recalled and carry loot to reachable home territory. Exact diplomacy, detection and return behavior are unverified.', 'S3-055'),
     'priestOrders': U('Walk within casting range, respect peace and alliances at cast time and refresh repeated effects. Exact intervention movement, cancellation and stacking behavior are unverified.', 'S3-057'),
+    'interventionValidation': U('An intervention that finds no eligible target or terrain in range fails without spending manna or raising its cast count. Exact original no-target behavior is unverified.', 'S3-058'),
     'siegeDamage': U('A shot spends ammunition on launch and damages its target on arrival only if the building is still hostile. Exact timing and ceasefire behavior are unverified.', 'S3-062'),
     'siegeSupply': U('Supply outstanding siege orders only, return unused goods, route to reachable ammunition and clear invalid targets before saving. Exact workshop, movement and cancellation behavior is unverified.', 'S3-062'),
     'dockSupply': U('Carriers bring a landing dock the goods its cargo ships still have on order, up to the dock\'s capacity of each, after every consumer and before storage. The manual has goods brought to the landing dock for shipping; amounts and priority are not observed.', 'S3-068'),
