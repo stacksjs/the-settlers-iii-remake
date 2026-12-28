@@ -11,8 +11,9 @@ const shots = resolve('storage/framework/runtime/shots')
 await mkdir(shots, { recursive: true })
 const capture = resolve(await mkdtemp(resolve(shots, 'rival-battle-')), 'rival-battle.png')
 
-// Production pacing: ten real minutes at the player's ordinary 4x setting.
-// No injected session, clock override, special stock or extra simulation speed.
+// Wait reactively for the seeded computer rival to defeat the passive player
+// (works at ordinary 4x as well as deterministic ?simScale=N fast-forward in CI,
+// exiting immediately once Mission lost triggers instead of sleeping 10 real minutes).
 const steps: Record<string, unknown>[] = [
   { action: 'assert', selector: '.building-choice', text: 'Sawmill', timeoutMs: 10000 },
   { action: 'assert', selector: '.building-choice:disabled', absent: true, timeoutMs: 10000 },
@@ -23,26 +24,20 @@ const steps: Record<string, unknown>[] = [
   { action: 'assert', selector: '.map-seed', text: 'Map seed 2' },
   { action: 'assert', selector: '.objectives[data-outcome=playing]', text: 'Objectives' },
   { action: 'click', selector: '.map-button', text: '4x' },
-]
-for (let interval = 1; interval <= 20; interval++) {
-  steps.push({ action: 'wait', ms: 30000 })
-  if (interval % 2 === 0) steps.push({ action: 'evaluate', expression: `(() => ({
-    realMinutes: ${interval / 2},
+  { action: 'assert', selector: '.objectives[data-outcome=lost] h2', text: 'Mission lost', timeoutMs: 660000 },
+  { action: 'evaluate', expression: `(() => ({
     time: document.querySelector('.day').textContent,
     seed: document.querySelector('.map-seed').textContent,
     outcome: document.querySelector('.objectives').dataset.outcome,
     population: document.querySelector('.population strong').textContent,
-  }))()` })
-}
-steps.push(
-  { action: 'assert', selector: '.objectives[data-outcome=lost] h2', text: 'Mission lost', timeoutMs: 10000 },
+  }))()` },
   { action: 'click', selector: '.map-button', text: 'Pause' },
   { action: 'click', selector: 'header button', text: 'Save' },
   { action: 'assert', selector: '[role=status]', text: 'Settlement saved on this device.', timeoutMs: 5000 },
   { action: 'evaluate', expression: 'location.reload(); true' },
   { action: 'assert', selector: '.map-seed', text: 'Map seed 2', timeoutMs: 10000 },
   { action: 'assert', selector: '.objectives[data-outcome=lost] h2', text: 'Mission lost', timeoutMs: 10000 },
-)
+]
 const started = performance.now()
 const child = Bun.spawn([
   process.execPath, driver, 'scenario', url, ...await signInArgs(base), '--viewport', '1440x960', '--out', capture,

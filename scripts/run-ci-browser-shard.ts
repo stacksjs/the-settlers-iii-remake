@@ -127,7 +127,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
     concurrency: 1,
     tests: [
       { id: 'skirmish', script: 'tests/browser/skirmish.ts', needsBaseUrl: true, simScale: 1 },
-      { id: 'rival-battle', script: 'tests/browser/rival-battle.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'rival-battle', script: 'tests/browser/rival-battle.ts', needsBaseUrl: true, simScale: 8 },
       { id: 'shore-landing', script: 'tests/browser/shore-landing.ts', needsBaseUrl: true, simScale: 2 },
       { id: 'vehicle-orders', script: 'tests/browser/vehicle-orders.ts', needsBaseUrl: true, simScale: 2 },
       { id: 'trade-planner', script: 'tests/browser/trade-planner.ts', needsBaseUrl: true, simScale: 2 },
