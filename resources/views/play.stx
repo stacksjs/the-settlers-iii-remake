@@ -2122,12 +2122,8 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
   const action = resolvePlayHotkey(event, {
-    ready: view().ready,
-    aiming: aiming(),
-    online,
-    hasTeamChat: chatOptions().includes('team'),
-    selectedType: view().selected?.type ?? null,
-    keybinds: keybinds(),
+    ready: view().ready, aiming: aiming(), online, hasTeamChat: chatOptions().includes('team'),
+    selectedType: view().selected?.type ?? null, keybinds: keybinds(), marked: view().marked, hasAlert: view().events.length > 0,
   })
   if (!action) return
   if (action.kind !== 'zoom') event.preventDefault()
@@ -2142,6 +2138,8 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'overlay': game?.toggleStatusOverlay(); break
     case 'rally': game?.setRallyPoint(); break
     case 'idle-unit': game?.jumpIdleUnit(); break
+    case 'filter-wounded': game?.filterWoundedSelection(); break
+    case 'turbo-speed': if (!online && turboPrevSpeed === null) { turboPrevSpeed = view().speed || 1; game?.speed(10) } break
     case 'codex': openCodex(); break
     case 'alert': game?.jumpAlert(); break
     case 'cycle-type': game?.cycleOfType(action.buildingType); break
@@ -2157,6 +2155,10 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'build-same': switchMenu('buildings'); choose(action.buildingType); break
     case 'zoom': game?.zoom(action.factor); break
   }
+})
+let turboPrevSpeed: number | null = null
+useEventListener('keyup', (event: KeyboardEvent) => {
+  if (event.key === 'F12' && turboPrevSpeed !== null) { game?.speed(turboPrevSpeed); turboPrevSpeed = null }
 })
 const pendingBoot = createMapLaunch()
 const retryButton = useRef<HTMLButtonElement>('retryButton')

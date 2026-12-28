@@ -4,6 +4,7 @@ import { doorOf, pointAt, ruleOf } from './engine/context'
 import { inside } from './engine/geometry'
 import type { Settler } from './engine/state'
 import { fieldSoldier, soldierRule, visibleAttackTarget } from './engine/military'
+import { soldierMaxHealthFor } from './engine/hardcore'
 
 // Troop selection and orders as the original manual describes them
 // (military.htm, "How to Direct Soldiers"): click or drag a rectangle to mark
@@ -222,7 +223,8 @@ export function createTroops(session: () => Session | null, player: number, save
       const s = session()
       if (!s) return
       marked = alive(marked).filter(id => {
-        const p = s.state.settlers.get(id)!, full = s.context.profession.get(p.profession)?.soldier?.health[p.soldier!.rank - 1]
+        const p = s.state.settlers.get(id)!, base = s.context.profession.get(p.profession)?.soldier?.health[p.soldier!.rank - 1]
+        const full = base === undefined ? undefined : soldierMaxHealthFor(s.context, p.owner, base)
         return full !== undefined && p.soldier!.health < full
       })
       lastRecall = 0

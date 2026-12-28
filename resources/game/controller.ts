@@ -3169,6 +3169,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (sound && session) audioScheduler.playUi('click', session.state.tick)
       report(autoHealWounded ? 'Auto-retreat wounded soldiers (<45% HP) to Healer\'s Huts ON.' : 'Auto-retreat wounded soldiers OFF.')
     },
+    filterWoundedSelection() {
+      if (!session || !ready) return
+      const before = troops.selected().length
+      if (before === 0) {
+        troops.field()
+        troops.wounded()
+      }
+      else {
+        troops.wounded()
+      }
+      const after = troops.selected().length
+      if (sound) audioScheduler.playUi('click', session.state.tick)
+      report(after ? `Selected ${after} wounded soldier${after === 1 ? '' : 's'} — send them to a Healer's Hut.` : 'No wounded field soldiers found.')
+      emit()
+    },
     toggleAutoPromote() {
       autoPromote = !autoPromote
       if (sound && session) audioScheduler.playUi('click', session.state.tick)

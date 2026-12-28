@@ -26,6 +26,7 @@
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Dispatch a Geologist to the nearest unsurveyed mountain ridge" @click="game?.autoSurveyGeologist()">Survey Ridge</button>
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Dispatch Pioneers to claim the nearest neutral border frontier" @click="game?.sweepFrontierPioneers()">Sweep Frontier</button>
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.filterWoundedSelection()" title="Filter marked soldiers to wounded only (Tab)">Wounded (Tab)</button>
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoPromote" @click="game?.toggleAutoPromote()" title="Automatically spend manna to promote soldier ranks when ready">Auto-Promote</button>
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.jumpIdleUnit()" title="Cycle idle geologists, pioneers, thieves, priests, ships and donkeys (W)">Idle Unit (W)</button>
   </div>

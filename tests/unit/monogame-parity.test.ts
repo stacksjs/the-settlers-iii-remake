@@ -3,6 +3,8 @@ import { createSkirmishSession, generateSkirmishMap, SKIRMISH_TEMPLATES, SKIRMIS
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { combatStrengthBonusFor, constructionGoodCost, residenceCapacityFor, soldierMaxHealthFor, workTicksFor } from '../../resources/game/engine/hardcore'
 import { strength } from '../../resources/game/engine/military'
+import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
+import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 
 describe('monogameSettlers parity — Slice 1: King of the Hill & Map Treasures', () => {
   test('king-of-the-hill generates elevated center, moat ring, carved land passes, and central treasure hoard', () => {
@@ -86,5 +88,19 @@ describe('monogameSettlers parity — Slice 2: Per-Player Hardcore Mode', () => 
     expect(soldierMaxHealthFor(ctx, 2, 100)).toBe(120)
     expect(workTicksFor(ctx, 1, 100)).toBe(100)
     expect(workTicksFor(ctx, 2, 100)).toBe(90)
+  })
+})
+
+describe('monogameSettlers parity — Slice 3: Tab Wounded Filter, F12 Turbo, Space Alert', () => {
+  test('resolves Tab wounded filter (only when marked > 0), F12 turbo (offline only), and Space alert jump', () => {
+    const baseCtx = { ready: true, aiming: false, online: false, hasTeamChat: false, selectedType: null, keybinds: DEFAULT_KEYBINDS }
+    const noMod = { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false }
+
+    expect(resolvePlayHotkey({ key: 'Tab', ...noMod }, { ...baseCtx, marked: 0 })).toBeNull()
+    expect(resolvePlayHotkey({ key: 'Tab', ...noMod }, { ...baseCtx, marked: 4 })).toEqual({ kind: 'filter-wounded' })
+    expect(resolvePlayHotkey({ key: 'F12', ...noMod }, baseCtx)).toEqual({ kind: 'turbo-speed', active: true })
+    expect(resolvePlayHotkey({ key: 'F12', ...noMod }, { ...baseCtx, online: true })).toBeNull()
+    expect(resolvePlayHotkey({ key: ' ', ...noMod }, { ...baseCtx, hasAlert: true })).toEqual({ kind: 'alert' })
+    expect(resolvePlayHotkey({ key: ' ', ...noMod }, { ...baseCtx, hasAlert: false })).toBeNull()
   })
 })

@@ -16,6 +16,8 @@ export interface PlayHotkeyContext {
   hasTeamChat: boolean
   selectedType: string | null
   keybinds: KeybindMap
+  marked?: number
+  hasAlert?: boolean
 }
 
 export type PlayHotkeyAction =
@@ -26,6 +28,8 @@ export type PlayHotkeyAction =
   | { kind: 'overlay' }
   | { kind: 'rally' }
   | { kind: 'idle-unit' }
+  | { kind: 'filter-wounded' }
+  | { kind: 'turbo-speed', active: boolean }
   | { kind: 'codex' }
   | { kind: 'alert' }
   | { kind: 'cycle-type', buildingType: string }
@@ -45,6 +49,15 @@ export function resolvePlayHotkey(
 ): PlayHotkeyAction | null {
   if (event.key === 'Escape' && ctx.aiming) {
     return { kind: 'cancel-order' }
+  }
+  if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !event.repeat && ctx.ready && (ctx.marked ?? 0) > 0) {
+    return { kind: 'filter-wounded' }
+  }
+  if (event.key === 'F12' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready && !ctx.online) {
+    return { kind: 'turbo-speed', active: true }
+  }
+  if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !event.repeat && ctx.ready && ctx.hasAlert) {
+    return { kind: 'alert' }
   }
   const fMatch = /^F([1-4])$/.exec(event.key)
   if (fMatch && !event.repeat && ctx.ready) {

@@ -21,6 +21,7 @@ const LANDSCAPES: Record<SkirmishTemplate, string> = {
   oasis: 'Desert Oasis',
   'twin-fjords': 'Twin Fjords',
   'volcanic-ring': 'Volcanic Ring',
+  'king-of-the-hill': 'King of the Hill',
 }
 const SIZE = { small: 96, medium: 128, large: 160 }
 const VICTORY: Record<SkirmishVictory, string> = {
