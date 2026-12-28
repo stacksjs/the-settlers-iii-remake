@@ -71,12 +71,15 @@ jobs:
             label: economy-and-storage
             server: true
           - shard: 6
-            label: warfare-and-naval
+            label: warfare
             server: true
           - shard: 7
-            label: control-frame-and-siege
+            label: naval
             server: true
           - shard: 8
+            label: control-frame-and-siege
+            server: true
+          - shard: 9
             label: offline-render
             server: false
     steps:

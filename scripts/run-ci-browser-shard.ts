@@ -28,9 +28,10 @@ export interface BrowserShardSpec {
 }
 
 /**
- * Authoritative 8-shard browser acceptance manifest covering all 62 browser checks.
- * Shards 1-7 run balanced server-backed Chrome checks in parallel across GitHub Actions
- * runners; Shard 8 runs the 10 stateless canvas/fixture checks 3-way concurrently.
+ * Authoritative 9-shard browser acceptance manifest covering all 62 browser checks.
+ * Shards 1-8 run balanced server-backed Chrome checks in parallel across GitHub Actions
+ * runners (splitting warfare and naval into separate shards so wall-clock stays ~6m);
+ * Shard 9 runs the 10 stateless canvas/fixture checks 3-way concurrently.
  */
 export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
   {
@@ -120,7 +121,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
   },
   {
     id: 6,
-    name: 'warfare-and-naval',
+    name: 'warfare',
     needsServer: true,
     needsBuildViews: true,
     preScripts: ['scripts/high-meadow.ts'],
@@ -128,11 +129,6 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
     tests: [
       { id: 'skirmish', script: 'tests/browser/skirmish.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'rival-battle', script: 'tests/browser/rival-battle.ts', needsBaseUrl: true, simScale: 8 },
-      { id: 'shore-landing', script: 'tests/browser/shore-landing.ts', needsBaseUrl: true, simScale: 2 },
-      { id: 'vehicle-orders', script: 'tests/browser/vehicle-orders.ts', needsBaseUrl: true, simScale: 2 },
-      { id: 'trade-planner', script: 'tests/browser/trade-planner.ts', needsBaseUrl: true, simScale: 2 },
-      { id: 'ferry-crossing', script: 'tests/browser/ferry-crossing.ts', needsBaseUrl: true, simScale: 2 },
-      { id: 'colony', script: 'tests/browser/colony.ts', needsBaseUrl: true, simScale: 2 },
       { id: 'garrison-orders', script: 'tests/browser/garrison-orders.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'battle-starts', script: 'tests/browser/battle-starts.ts', needsBaseUrl: true, globArg: 'storage/framework/runtime/settlements/high-meadow-*', simScale: 2 },
       { id: 'healer-orders', script: 'tests/browser/healer-orders.ts', needsBaseUrl: true, simScale: 1 },
@@ -140,6 +136,20 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
   },
   {
     id: 7,
+    name: 'naval',
+    needsServer: true,
+    needsBuildViews: true,
+    concurrency: 1,
+    tests: [
+      { id: 'shore-landing', script: 'tests/browser/shore-landing.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'vehicle-orders', script: 'tests/browser/vehicle-orders.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'trade-planner', script: 'tests/browser/trade-planner.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'ferry-crossing', script: 'tests/browser/ferry-crossing.ts', needsBaseUrl: true, simScale: 2 },
+      { id: 'colony', script: 'tests/browser/colony.ts', needsBaseUrl: true, simScale: 2 },
+    ],
+  },
+  {
+    id: 8,
     name: 'control-frame-and-siege',
     needsServer: true,
     needsBuildViews: true,
@@ -151,7 +161,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
     ],
   },
   {
-    id: 8,
+    id: 9,
     name: 'offline-render',
     needsServer: false,
     needsBuildViews: false,

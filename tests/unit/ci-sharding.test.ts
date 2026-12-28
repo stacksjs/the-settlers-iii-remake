@@ -91,8 +91,8 @@ describe('CI sharding & deterministic E2E simScale fast-forward', () => {
       expect(entry!.simScale ?? 1).toBe(1)
     }
 
-    // Shard 8 runs offline canvas tests concurrently with no server.
-    const offlineShard = BROWSER_SHARDS.find(s => s.id === 8)
+    // Shard 9 runs offline canvas tests concurrently with no server.
+    const offlineShard = BROWSER_SHARDS.find(s => s.id === 9)
     expect(offlineShard).toBeDefined()
     expect(offlineShard!.needsServer).toBe(false)
     expect(offlineShard!.concurrency).toBeGreaterThanOrEqual(2)
@@ -100,7 +100,7 @@ describe('CI sharding & deterministic E2E simScale fast-forward', () => {
 
     const ciYml = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')
     expect(ciYml).toContain('run-ci-browser-shard.ts')
-    expect(ciYml).toContain('shard: 8')
+    expect(ciYml).toContain('shard: 9')
     expect(ciYml).not.toContain('.png')
   })
 })
