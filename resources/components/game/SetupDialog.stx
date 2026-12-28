@@ -18,7 +18,10 @@
   <div :if="setupTab() === 'quick' && battleProgress() === null">
     <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a computer rival that builds its own economy and army with the same commands you use. Capture all enemy castles and towers to win. Losing your last castle or tower ends the match.</p>
     <label for="map-seed" class="block mt-3 text-sm">Map seed (optional)</label>
-    <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="mt-2 px-3 py-2 w-full bg-transparent border border-white/20 rounded">
+    <div class="flex gap-2 items-center mt-2">
+      <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="px-3 py-2 flex-1 min-w-0 bg-transparent border border-white/20 rounded">
+      <button type="button" class="quiet-button shrink-0" title="Generate a fresh random seed" @click="rollRandomSeed('quick')">🎲 Roll Seed</button>
+    </div>
     <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
     <div class="setup-quick-grid">
       <button type="button" class="primary-button setup-choice" @click="restart('generated')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>Generated landscape</span></button>
@@ -77,7 +80,10 @@
         </select>
       </label>
       <label class="text-xs">Map seed (optional)
-        <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+        <span class="flex gap-1.5 items-center mt-1">
+          <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="px-2 min-h-10 flex-1 min-w-0 bg-stone-900 border border-white/20 rounded">
+          <button type="button" class="quiet-button shrink-0" title="Roll a random skirmish seed" @click="rollRandomSeed('skirmish')">🎲</button>
+        </span>
       </label>
     </div>
     <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-3">

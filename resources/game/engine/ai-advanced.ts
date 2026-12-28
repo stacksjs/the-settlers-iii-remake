@@ -203,6 +203,84 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
     if (redundant) orders.push({ type: 'demolish', building: redundant.id })
   }
 
+  // 4. Tribute-reactive AI diplomacy: generous tribute from a peaceful partner earns an alliance offer.
+  const goodwillOrders = decideTributeDiplomacy(o)
+  if (goodwillOrders.length) orders.push(...goodwillOrders)
+
+  return orders
+}
+
+export interface TributeGoodwillSummary {
+  totalGoods: number
+  shipments: number
+  bySender: Record<string, { goods: number, shipments: number }>
+}
+
+const TRIBUTE_EVENT_RE = /^Received (\d+) \S+ tribute from (.+)$/
+
+/**
+ * Summarizes physical tribute shipments received by `player` from visible diplomacy events.
+ */
+export function evaluateTributeGoodwill(
+  events: readonly { player: number, type: string, text: string }[],
+  player: number,
+): TributeGoodwillSummary {
+  const bySender: Record<string, { goods: number, shipments: number }> = {}
+  let totalGoods = 0
+  let shipments = 0
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i]!
+    if (ev.player !== player || ev.type !== 'diplomacy') continue
+    const m = TRIBUTE_EVENT_RE.exec(ev.text)
+    if (!m) continue
+    const amount = Number(m[1])
+    const sender = m[2]!.trim()
+    if (!Number.isFinite(amount) || amount <= 0 || !sender) continue
+    const entry = bySender[sender] ??= { goods: 0, shipments: 0 }
+    entry.goods += amount
+    entry.shipments += 1
+    totalGoods += amount
+    shipments += 1
+  }
+  return { totalGoods, shipments, bySender }
+}
+
+/**
+ * Emits legal `diplomacy` alliance offers when a peaceful neighbor has sent generous physical tribute
+ * (at least 10 goods or 2 shipments), honoring mutual consent rules without reading concealed state.
+ */
+export function decideTributeDiplomacy(o: Observation): Order[] {
+  const summary = evaluateTributeGoodwill(o.view.events, o.player)
+  if (summary.totalGoods < 10 && summary.shipments < 2) return []
+  const diplomacy = o.view.diplomacy
+  if (!diplomacy) return []
+  const made = o.view.diplomacyOffers?.made ?? {}
+  const received = o.view.diplomacyOffers?.received ?? {}
+  const orders: Order[] = []
+
+  // First accept any standing alliance offer from a peaceful partner who sent tribute.
+  for (const [idStr, offer] of Object.entries(received)) {
+    const other = Number(idStr)
+    if (!Number.isInteger(other) || other === o.player || offer !== 'ally') continue
+    const key = o.player < other ? `${o.player}:${other}` : `${other}:${o.player}`
+    if ((diplomacy[key] ?? 'war') === 'peace' && made[idStr] !== 'ally') {
+      orders.push({ type: 'diplomacy', target: other, status: 'ally' })
+      return orders
+    }
+  }
+
+  // Otherwise proactively extend an alliance offer to a peaceful partner once goodwill threshold is met.
+  for (const [key, status] of Object.entries(diplomacy)) {
+    if (status !== 'peace') continue
+    const parts = key.split(':')
+    if (parts.length !== 2) continue
+    const a = Number(parts[0])
+    const b = Number(parts[1])
+    const other = a === o.player ? b : b === o.player ? a : 0
+    if (!other || made[String(other)] === 'ally') continue
+    orders.push({ type: 'diplomacy', target: other, status: 'ally' })
+    break
+  }
   return orders
 }
 

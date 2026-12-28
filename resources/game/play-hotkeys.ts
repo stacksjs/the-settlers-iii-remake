@@ -25,6 +25,7 @@ export type PlayHotkeyAction =
   | { kind: 'fullscreen' }
   | { kind: 'overlay' }
   | { kind: 'rally' }
+  | { kind: 'idle-unit' }
   | { kind: 'codex' }
   | { kind: 'alert' }
   | { kind: 'cycle-type', buildingType: string }
@@ -59,6 +60,7 @@ export function resolvePlayHotkey(
   }
   if (lower === kb.overlay && !event.repeat && ctx.ready) return { kind: 'overlay' }
   if (lower === kb.rally && !event.repeat && ctx.ready) return { kind: 'rally' }
+  if (lower === 'w' && !event.repeat && ctx.ready) return { kind: 'idle-unit' }
   if (lower === kb.codex && !event.repeat && ctx.ready) return { kind: 'codex' }
   if (lower === kb.alert && !event.repeat && ctx.ready) return { kind: 'alert' }
   if (lower === kb.cycleType && !event.repeat && ctx.selectedType) return { kind: 'cycle-type', buildingType: ctx.selectedType }

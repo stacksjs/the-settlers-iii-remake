@@ -12,8 +12,9 @@ import { buildingArt, scene, type SeatMotion } from './scene'
 import { plotTiles } from './engine/site-claim'
 import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
-import { createVfxPool, cameraShakeOffset, supplyChainLinks, type ParticleKind } from './vfx'
+import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
+import { drawPatrolWaypointOverlay, drawSupplyChainOverlay } from './renderer-overlays'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -435,31 +436,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx!.restore()
   }
   function drawSupplyChainArcs(session: Session, player: number, selectedId: number | null): void {
-    if (!selectedId) return
-    const links = supplyChainLinks(session, player, selectedId)
-    if (!links.length) return
-    const { map } = session.state, viewer = session.state.players[player - 1]
-    if (!viewer) return
-    const z = camera.zoom
-    const dashOffset = frameReduceMotion ? 0 : -(frameTime * 0.025)
-    ctx!.save()
-    ctx!.lineWidth = Math.max(1.4, 2 * z)
-    ctx!.setLineDash([6 * z, 5 * z])
-    ctx!.lineDashOffset = dashOffset
-    for (const link of links) {
-      const ft = link.from.y * map.width + link.from.x
-      const tt = link.to.y * map.width + link.to.x
-      const p1 = toScreen(toView(link.from.x, link.from.y, perceivedHeight(map, viewer, ft)))
-      const p2 = toScreen(toView(link.to.x, link.to.y, perceivedHeight(map, viewer, tt)))
-      const mx = (p1.x + p2.x) * 0.5
-      const my = (p1.y + p2.y) * 0.5 - 24 * z
-      ctx!.strokeStyle = link.direction === 'upstream' ? 'rgba(116, 232, 162, 0.78)' : 'rgba(128, 206, 255, 0.78)'
-      ctx!.beginPath(); ctx!.moveTo(p1.x, p1.y); ctx!.quadraticCurveTo(mx, my, p2.x, p2.y); ctx!.stroke()
-      ctx!.fillStyle = link.direction === 'upstream' ? '#74e8a2' : '#80ceff'
-      ctx!.beginPath(); ctx!.arc(p2.x, p2.y, 3.2 * z, 0, Math.PI * 2); ctx!.fill()
-    }
-    ctx!.setLineDash([])
-    ctx!.restore()
+    drawSupplyChainOverlay(ctx!, session, player, selectedId, {
+      toScreen,
+      zoom: camera.zoom,
+      frameTime,
+      reduceMotion: frameReduceMotion,
+    })
   }
   function drawParticles(): void {
     if (frameReduceMotion || vfx.activeCount === 0) return
@@ -1134,6 +1116,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawParticles()
     drawPopups()
     drawSupplyChainArcs(session, options.player, options.selected ?? null)
+    drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, {
+      toScreen,
+      zoom: camera.zoom,
+      frameTime,
+      reduceMotion: frameReduceMotion,
+    })
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
     if (options.marked && options.marked.size > 0) {
       ctx!.save()

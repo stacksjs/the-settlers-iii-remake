@@ -306,6 +306,12 @@ function resetAllKeybinds(): void {
 }
 const seedDraft = state('')
 const seedError = state('')
+function rollRandomSeed(target: 'quick' | 'skirmish'): void {
+  const next = String(100_000 + Math.floor(Math.random() * 8_999_999))
+  seedError.set('')
+  if (target === 'quick') seedDraft.set(next)
+  else skirmishSeed.set(next)
+}
 const setupTab = state<'quick' | 'skirmish' | 'campaigns' | 'custom'>('quick')
 const skirmishCiv = state<Race>('roman')
 const skirmishTemplate = state<SkirmishTemplate>('continent')
@@ -2042,6 +2048,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'fullscreen': toggleFullscreen(); break
     case 'overlay': game?.toggleStatusOverlay(); break
     case 'rally': game?.setRallyPoint(); break
+    case 'idle-unit': game?.jumpIdleUnit(); break
     case 'codex': openCodex(); break
     case 'alert': game?.jumpAlert(); break
     case 'cycle-type': game?.cycleOfType(action.buildingType); break
