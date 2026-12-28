@@ -336,6 +336,12 @@ onDestroy(() => editor.dispose())
               <button type="button" :aria-pressed="view().symmetry === 'quad'" @click="sync(editor.setSymmetry('quad'))">4-Way Quad</button>
               <button type="button" id="auto-beautify" @click="sync(editor.autoBeautify())" title="Smooth elevation spikes and blend sandy coastlines">Auto-Beautify</button>
             </div>
+            <div class="line" role="group" aria-label="Procedural landscape sculptor">
+              <span class="text-xs opacity-80">Sculpt:</span>
+              <button type="button" @click="sync(editor.sculptPreset('archipelago'))">Archipelago</button>
+              <button type="button" @click="sync(editor.sculptPreset('mountain-pass'))">Mountain Pass</button>
+              <button type="button" @click="sync(editor.sculptPreset('desert-oasis'))">Desert Oasis</button>
+            </div>
             <div class="p-2.5 rounded-lg border border-amber-500/30 bg-stone-950/60 text-xs">
               <div class="flex items-center justify-between gap-2 mb-1">
                 <strong class="text-amber-300">Map Balance Grade: {{ view().balance.grade }}</strong>

@@ -26,6 +26,7 @@ import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, Skirmi
 import type { Race } from '../game/engine/faction-names'
 import type { Sharing } from '../game/watch-frame'
 import type { ChatPolicy } from '../game/match-chat'
+import { advanceBracketMatch, bracketChampion, createBracket, playReadyHorn, type TournamentBracket } from '../game/tournament'
 import {
   dismissRoomInvite,
   fetchFriendsOverview,
@@ -63,6 +64,18 @@ const publicRooms = state<PublicRoomSummary[]>([])
 const loadingRooms = state(false)
 const qmCiv = state<Race>('roman')
 const qmState = state<QuickMatchResponse | null>(null)
+const cupNames = state('Caesar, Cleopatra, Sun Tzu, Penthesilea')
+const cupBracket = state<TournamentBracket>(createBracket(['Caesar', 'Cleopatra', 'Sun Tzu', 'Penthesilea'], 'Trial of the Gods Cup'))
+const cupChampion = derived(() => bracketChampion(cupBracket()))
+function buildCup(): void {
+  const list = cupNames().split(/[\n,]+/).map(s => s.trim()).filter(Boolean)
+  if (list.length < 2) return
+  cupBracket.set(createBracket(list, 'Trial of the Gods Cup'))
+}
+function pickCupWinner(matchId: string, winner: string | null): void {
+  if (!winner) return
+  cupBracket.set(advanceBracketMatch(cupBracket(), matchId, winner))
+}
 const qmQueued = derived(() => {
   const s = qmState()
   return s && s.status === 'queued' ? s : null
@@ -779,7 +792,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             <button :if="sharing() && !isHost()" type="button" id="share-seat" class="mt-3 px-3 min-h-11 text-sm border border-amber-700/45 rounded-xl dark:border-amber-500/35" :aria-pressed="own()?.sharing === 'map'" :disabled="busy()" @click="changeSeat({ sharing: own()?.sharing === 'map' ? 'off' : 'map' })">{{ own()?.sharing === 'map' ? 'Stop sharing my map' : 'Share my map with spectators' }}</button>
             <p :if="room()?.startProblem" id="start-problem" class="mb-0 text-red-800 dark:text-amber-300">{{ room()?.startProblem }}</p>
             <div class="flex flex-wrap gap-3 items-center mt-6">
-              <button type="button" id="toggle-ready" class="px-4 py-2.5 min-h-11 font-semibold text-sm rounded-xl border border-amber-700/45 dark:border-amber-500/40 cursor-pointer transition" :aria-pressed="!!own()?.ready" :disabled="busy()" @click="changeSeat({ ready: !own()?.ready })">{{ own()?.ready ? 'Ready ✓ (cancel)' : 'Mark ready' }}</button>
+              <button type="button" id="toggle-ready" class="px-4 py-2.5 min-h-11 font-semibold text-sm rounded-xl border border-amber-700/45 dark:border-amber-500/40 cursor-pointer transition" :aria-pressed="!!own()?.ready" :disabled="busy()" @click="if (!own()?.ready) { playReadyHorn() } changeSeat({ ready: !own()?.ready })">{{ own()?.ready ? 'Ready ✓ (cancel)' : 'Mark ready' }}</button>
               <button :if="isHost()" type="button" id="start-match" class="flex gap-2 items-center px-5 py-2.5 min-h-11 font-bold text-stone-950 rounded-xl disabled:opacity-50 transition s3-mp-gold" :disabled="!!room()?.startProblem || busy()" @click="begin()"><span class="h-5 w-5 i-hugeicons-play" aria-hidden="true"></span>Start the match</button>
               <p :if="!isHost()" id="waiting-host" class="m-0 text-stone-700 dark:text-stone-300">Waiting for the host to start the match...</p>
               <button type="button" class="px-4 py-2.5 min-h-11 text-stone-700 text-sm dark:text-amber-100/80 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-xl" @click="leave()" :disabled="busy()">Leave</button>
@@ -808,6 +821,27 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             </li>
           @endforeach
         </ol>
+
+        <details class="mt-2 p-5 rounded-2xl s3-mp-card">
+          <summary class="cursor-pointer font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Community Cup · 4/8-Player Tournament Bracket<span :if="cupChampion()" class="ml-2 text-xs font-sans text-amber-700 dark:text-amber-300">👑 Champion: {{ cupChampion() }}</span></summary>
+          <p class="m-0 mt-2 text-xs text-stone-700 dark:text-stone-300">Seed a 4-player or 8-player single-elimination cup for friends or guilds. Click a player in any matchup to advance them to the next round.</p>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <input type="text" class="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg s3-mp-input" aria-label="Comma-separated tournament players" :value="cupNames()" @input="cupNames.set($event.target.value)" placeholder="Player 1, Player 2, Player 3, Player 4">
+            <button type="button" class="px-4 py-2 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-mp-gold" @click="buildCup()">Seed Bracket</button>
+          </div>
+          <div class="grid gap-3 mt-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div :for="m in cupBracket().matches" class="p-3 rounded-xl s3-mp-seat text-xs">
+              <div class="flex items-center justify-between mb-1.5 text-[10px] uppercase tracking-wider text-amber-800 dark:text-amber-300 font-bold">
+                <span>Round {{ m.round }} · {{ m.id }}</span>
+                <span :if="m.winner" class="text-emerald-700 dark:text-emerald-300">Winner: {{ m.winner }}</span>
+              </div>
+              <div class="flex flex-col gap-1">
+                <button type="button" class="px-2.5 py-1.5 text-left rounded-lg border border-amber-700/30 dark:border-amber-500/30 cursor-pointer" :class="m.winner === m.playerA && m.playerA ? 'bg-amber-400/25 font-bold' : ''" :disabled="!m.playerA" @click="pickCupWinner(m.id, m.playerA)">{{ m.playerA ?? 'TBD / BYE' }}</button>
+                <button type="button" class="px-2.5 py-1.5 text-left rounded-lg border border-amber-700/30 dark:border-amber-500/30 cursor-pointer" :class="m.winner === m.playerB && m.playerB ? 'bg-amber-400/25 font-bold' : ''" :disabled="!m.playerB" @click="pickCupWinner(m.id, m.playerB)">{{ m.playerB ?? 'TBD / BYE' }}</button>
+              </div>
+            </div>
+          </div>
+        </details>
 
         <section aria-labelledby="local-play-title" class="mt-2 p-6 rounded-2xl s3-mp-card">
           <div class="flex flex-wrap gap-3 items-end justify-between mb-4">

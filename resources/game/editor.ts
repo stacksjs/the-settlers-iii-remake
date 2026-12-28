@@ -828,6 +828,99 @@ export class ScenarioEditor {
     return deltas.length
   }
 
+  /**
+   * Procedurally sculpts a balanced archipelago, alpine mountain pass, or desert
+   * oasis layout inside a single atomic undoable transaction while keeping player
+   * castle start clearings dry and walkable.
+   */
+  sculptPreset(preset: 'archipelago' | 'mountain-pass' | 'desert-oasis'): number {
+    const { width, height, terrain, elevation, objects, players } = this.doc
+    const sets = validationSets(this.rules)
+    const waterId = sets.terrains.has('water') ? 'water' : 'grass'
+    const sandId = sets.terrains.has('sand') ? 'sand' : 'grass'
+    const desertId = sets.terrains.has('desert') ? 'desert' : sandId
+    const mountainId = sets.terrains.has('mountain') ? 'mountain' : 'grass'
+    const cx = width / 2
+    const cy = height / 2
+    const deltas: TileDelta[] = []
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const idx = y * width + x
+        // Keep a walkable 5-tile radius safe around every player castle start
+        const nearStart = players.some(p => Math.hypot(x - p.start.x, y - p.start.y) <= 5.5)
+        let nextT = 'grass'
+        let nextE = 2
+        let nextO: string | null = objects[idx] ?? null
+
+        if (!nearStart) {
+          if (preset === 'archipelago') {
+            const distCenter = Math.hypot((x - cx) / (width * 0.45), (y - cy) / (height * 0.45))
+            const crossChannel = Math.abs(x - cx) < Math.max(2, width * 0.06) || Math.abs(y - cy) < Math.max(2, height * 0.06)
+            if (distCenter < 0.22) {
+              nextT = distCenter < 0.12 ? mountainId : 'grass'
+              nextE = distCenter < 0.12 ? 7 : 3
+            }
+            else if (distCenter > 0.92 || crossChannel) {
+              nextT = waterId
+              nextE = 0
+              nextO = null
+            }
+            else if (distCenter > 0.84) {
+              nextT = sandId
+              nextE = 1
+              nextO = null
+            }
+          }
+          else if (preset === 'mountain-pass') {
+            const ridgeDist = Math.abs(x - cx)
+            const inPass = Math.abs(y - height * 0.3) < 4 || Math.abs(y - height * 0.7) < 4
+            if (ridgeDist < Math.max(3, width * 0.1) && !inPass) {
+              nextT = mountainId
+              nextE = Math.min(MAX_ELEVATION, 5 + Math.round((Math.max(3, width * 0.1) - ridgeDist) * 1.4))
+              nextO = null
+            }
+          }
+          else {
+            const distCenter = Math.hypot(x - cx, y - cy)
+            const rOasis = Math.max(4, Math.min(width, height) * 0.14)
+            if (distCenter < rOasis * 0.55) {
+              nextT = waterId
+              nextE = 0
+              nextO = null
+            }
+            else if (distCenter < rOasis * 1.35) {
+              nextT = 'grass'
+              nextE = 2
+            }
+            else {
+              nextT = distCenter < rOasis * 1.85 ? sandId : desertId
+              nextE = 2 + (Math.round(Math.sin(x * 0.22) * Math.cos(y * 0.22) + 1))
+              if (nextT === desertId) nextO = null
+            }
+          }
+        }
+
+        const curT = terrain[idx]!
+        const curE = elevation[idx]!
+        const curO = objects[idx] ?? null
+        if (curT !== nextT || curE !== nextE || curO !== nextO) {
+          deltas.push({
+            tile: idx,
+            prevTerrain: curT,
+            nextTerrain: nextT,
+            prevElevation: curE,
+            nextElevation: nextE,
+            prevObject: curO,
+            nextObject: nextO,
+          })
+        }
+      }
+    }
+    if (deltas.length) this.commit({ label: `sculpt-${preset}`, tiles: deltas })
+    return deltas.length
+  }
+
   exportScenario(): string {
     const issues = this.validate()
     if (issues.length > 0) throw new Error(`Cannot export invalid scenario: ${issues.map(i => i.message).join('; ')}`)

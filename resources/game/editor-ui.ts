@@ -304,6 +304,11 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       status = changed > 0 ? `Auto-beautified ${changed} coastline & elevation tiles (Ctrl+Z to undo).` : 'Terrain is already smooth and shores are blended.'
       return snapshot()
     },
+    sculptPreset(preset: 'archipelago' | 'mountain-pass' | 'desert-oasis'): EditorViewState {
+      const changed = editor.sculptPreset(preset)
+      status = changed > 0 ? `Sculpted ${preset} landscape (${changed} tiles updated; Ctrl+Z reverts).` : `Map already matches ${preset}.`
+      return snapshot()
+    },
     setActivePlayer(playerId: number): EditorViewState { if (!editor.doc.players[playerId - 1]) return snapshot(); activePlayer = playerId; tool = 'start'; status = `Placing start for Player ${playerId}`; return snapshot() },
     setName(name: string): EditorViewState { return edit('Map renamed.', () => editor.setName(name)) },
 
