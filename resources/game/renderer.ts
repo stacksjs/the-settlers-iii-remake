@@ -127,9 +127,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return url
   }
   type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'flare'
-  const pings: { x: number, y: number, started: number, kind: PingKind }[] = []
+  const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   const vfx = createVfxPool(320)
-  let lastVfxTime = 0
+  let lastVfxTime: number | null = null
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-burner'])
   const trackedSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
@@ -578,21 +578,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     vfx.popup(v.x, v.y - 24, text, color)
   }
   function ping(tile: Point, kind: PingKind = 'gold'): void {
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    pings.push({ x: tile.x, y: tile.y, started: now, kind })
+    pings.push({ x: tile.x, y: tile.y, age: 0, kind })
     if (pings.length > 8) pings.shift()
   }
-  function drawPings(session: Session): void {
+  function drawPings(session: Session, dtSec: number): void {
     if (!pings.length || frameReduceMotion) { if (frameReduceMotion) pings.length = 0; return }
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     const { map } = session.state
     const viewer = session.state.players[terrainPlayer - 1]
     if (!viewer) return
     const z = camera.zoom
     for (let i = pings.length - 1; i >= 0; i--) {
       const p = pings[i]!
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 950 : p.kind === 'spell' ? 1800 : p.kind === 'flare' ? 2400 : 1400
-      const age = (now - p.started) / duration
+      p.age += dtSec
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'spell' ? 1.8 : p.kind === 'flare' ? 2.4 : 1.4
+      const age = p.age / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
       const tile = p.y * map.width + p.x
@@ -986,12 +985,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()
       lastSoldierHp.clear()
+      pings.length = 0
+      lastVfxTime = null
       vfx.clear()
       footTraffic = null
       footTrafficTick = -1
     }
     marked = options.marked ?? null
-    const dtVfx = lastVfxTime > 0 ? Math.min(0.08, Math.max(0, (options.time - lastVfxTime) / 1000)) : 0.016
+    const dtVfx = lastVfxTime !== null ? Math.min(0.08, Math.max(0, (options.time - lastVfxTime) / 1000)) : 0
     lastVfxTime = options.time
     vfx.step(dtVfx)
     const shake = cameraShakeOffset(vfx.shake, options.time, options.reduceMotion)
@@ -1027,7 +1028,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     for (const b of state.buildings.values()) {
       if (b.owner === options.player) {
         if (b.phase !== 'active') trackedSites.add(b.id)
-        else if (trackedSites.delete(b.id)) {
+        else if (trackedSites.delete(b.id) && dtVfx > 0) {
           ping({ x: b.x, y: b.y })
           if (!frameReduceMotion) {
             const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
@@ -1132,6 +1133,58 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       ctx!.restore()
     }
+    // Draw per-barracks persisted rally flags and selected Marketplace/Harbor route ribbons
+    for (const b of state.buildings.values()) {
+      if (b.owner !== options.player || b.phase !== 'active') continue
+      if (b.type === 'barracks' && b.rally) {
+        const rt = b.rally.y * map.width + b.rally.x
+        if (rt >= 0 && rt < map.width * map.height) {
+          const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
+          const to = toScreen(toView(b.rally.x, b.rally.y, perceivedHeight(map, viewer, rt)))
+          ctx!.save()
+          ctx!.strokeStyle = options.selected === b.id ? 'rgba(250, 218, 122, 0.85)' : 'rgba(245, 212, 118, 0.42)'
+          ctx!.lineWidth = Math.max(1.1, 1.5 * z)
+          ctx!.setLineDash([5 * z, 4 * z])
+          ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
+          ctx!.setLineDash([])
+          ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.4, 1.8 * z)
+          ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 20 * z); ctx!.stroke()
+          const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.007 + b.id) * 1.8 * z
+          ctx!.fillStyle = '#eab308'
+          ctx!.beginPath()
+          ctx!.moveTo(to.x, to.y - 20 * z)
+          ctx!.lineTo(to.x + 12 * z, to.y - 16 * z + wave)
+          ctx!.lineTo(to.x, to.y - 12 * z)
+          ctx!.closePath()
+          ctx!.fill()
+          ctx!.restore()
+        }
+      }
+      if (options.selected === b.id && b.tradeRoute) {
+        const tr = b.tradeRoute
+        const nodes = [...(tr.waypoints ?? []), tr.target].filter(t => t >= 0 && t < map.width * map.height)
+        if (nodes.length) {
+          let cur = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
+          ctx!.save()
+          ctx!.strokeStyle = tr.paused ? 'rgba(203, 213, 225, 0.55)' : 'rgba(94, 234, 212, 0.82)'
+          ctx!.lineWidth = Math.max(1.4, 1.8 * z)
+          ctx!.setLineDash([6 * z, 4 * z])
+          ctx!.beginPath()
+          ctx!.moveTo(cur.x, cur.y)
+          for (const nt of nodes) {
+            const nx = nt % map.width, ny = Math.floor(nt / map.width)
+            const pt = toScreen(toView(nx, ny, perceivedHeight(map, viewer, nt)))
+            ctx!.lineTo(pt.x, pt.y)
+            cur = pt
+          }
+          ctx!.stroke()
+          ctx!.setLineDash([])
+          ctx!.fillStyle = tr.paused ? '#cbd5e1' : '#5eead4'
+          ctx!.beginPath(); ctx!.arc(cur.x, cur.y, 4 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.restore()
+        }
+      }
+    }
     if (options.rallyPoint) {
       const rp = options.rallyPoint
       const rt = rp.y * map.width + rp.x
@@ -1170,7 +1223,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.strokeStyle = '#f2df9c'; ctx!.lineWidth = 1; ctx!.fillStyle = '#f2df9c18'
       ctx!.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx!.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0))
     }
-    drawPings(session)
+    drawPings(session, dtVfx)
     if (shake.x !== 0 || shake.y !== 0) ctx!.restore()
 
     if (rules.pioneerSites && !options.tool) {
