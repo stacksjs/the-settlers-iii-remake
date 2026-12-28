@@ -63,10 +63,10 @@ import {
   evaluateHeraldAlert,
   evaluateHeraldProgress,
   HERALD_STEPS,
+  heraldCadenceDue,
   heraldForRace,
   heraldOutcomeLine,
   loadHeraldProgress,
-  playHeraldSyllable,
   saveHeraldProgress,
   typewriterSlice,
   type HeraldProgress,
@@ -2259,10 +2259,10 @@ function restartHeraldTypewriter(): void {
     const elapsed = Date.now() - started
     heraldElapsedMs.set(elapsed)
     const slice = typewriterSlice(heraldFullLine(), elapsed, false)
-    if (view().sound && !heraldVoiceOn() && slice.text.length >= heraldLastTickChar + 5) {
-      heraldLastTickChar = slice.text.length
-      playHeraldSyllable(heraldPersona().race, heraldLastTickChar)
+    if (view().sound && !heraldVoiceOn() && heraldCadenceDue(heraldLastTickChar, slice.text.length, 7)) {
+      game?.playUi('click')
     }
+    heraldLastTickChar = slice.text.length
     if (slice.done && heraldTypeTimer) {
       clearInterval(heraldTypeTimer)
       heraldTypeTimer = undefined
@@ -2466,8 +2466,31 @@ async function copyChallengeLink(): Promise<void> {
   }
 }
 
+// Web Screen Wake Lock while an active settlement is running so long sessions do not dim
+let webWakeSentinel: { released: boolean, release: () => Promise<void> } | null = null
+async function syncWebWakeLock(active: boolean): Promise<void> {
+  if (typeof navigator === 'undefined') return
+  const wl = (navigator as unknown as { wakeLock?: { request?: (t: 'screen') => Promise<{ released: boolean, release: () => Promise<void> }> } }).wakeLock
+  if (!wl?.request) return
+  if (active) {
+    if (webWakeSentinel && !webWakeSentinel.released) return
+    try { webWakeSentinel = await wl.request('screen') }
+    catch { /* browser requires visibility / user activation */ }
+  }
+  else if (webWakeSentinel && !webWakeSentinel.released) {
+    try { await webWakeSentinel.release() }
+    catch { /* ignore */ }
+    webWakeSentinel = null
+  }
+}
+effect(() => {
+  const v = view()
+  void syncWebWakeLock(v.ready && v.speed > 0 && v.outcome === 'playing')
+})
+
 onMount(() => { restartHeraldTypewriter() })
 onDestroy(() => {
+  void syncWebWakeLock(false)
   if (heraldTypeTimer) clearInterval(heraldTypeTimer)
   clearTimeout(heraldCelebrateTimer)
   if (shareCardUrl()) URL.revokeObjectURL(shareCardUrl()!)
@@ -2613,6 +2636,7 @@ onDestroy(() => {
             <strong>{{ milestoneBanner()?.title }}</strong>
             <small class="block">{{ milestoneBanner()?.detail }}</small>
           </div>
+          <button type="button" class="text-button" @click="openShareSheet('chronicle')">Share</button>
           <button type="button" class="text-button" aria-label="Dismiss milestone" @click="milestoneBanner.set(null)">×</button>
         </div>
         <div :if="!chatOpen() && chatToasts().length" class="chat-toast-stack" role="status" aria-live="polite">
@@ -3940,7 +3964,7 @@ onDestroy(() => {
               </div>
             </details>
             <div class="building-catalog">
-              <button :for="item in options()" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
+              <button :for="item in options()" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
                 <span :if="buildingCountLabel(item.id)" class="building-badge">{{ buildingCountLabel(item.id) }}</span>
                 <img :if="item.image" class="building-symbol" :src="item.image" width="42" height="42" alt=""><strong>{{ label('building.' + item.id, item.name) }}</strong><small>{{ item.cost }}</small>
               </button>
@@ -4066,7 +4090,8 @@ onDestroy(() => {
                 <small :if="item.count">{{ label('site.here') }} {{ item.here }} · {{ label('site.incoming') }} {{ item.incoming }}</small>
                 <div class="smith-weight">
                   <button type="button" class="text-button" :disabled="!item.weight" @click="game?.distribute(shareRow()?.good ?? '', item.type, -1)" :aria-label="t('shares.less', locale(), { good: stockName(shareRow()?.good ?? ''), type: label('building.' + item.type, item.name) })">-</button>
-                  <span>{{ label('shares.label') }} · {{ item.weight || label('shares.zero') }}</span>
+                  <input type="range" min="0" max="10" class="flex-1 accent-amber-400" :aria-label="label('building.' + item.type, item.name) + ' share weight'" :value="item.weight" @input="const next = Number($event.target.value); if (next !== item.weight) game?.distribute(shareRow()?.good ?? '', item.type, next - item.weight)">
+                  <span>{{ item.weight || label('shares.zero') }}</span>
                   <button type="button" class="text-button" :disabled="item.weight === 10" @click="game?.distribute(shareRow()?.good ?? '', item.type, 1)" :aria-label="t('shares.more', locale(), { good: stockName(shareRow()?.good ?? ''), type: label('building.' + item.type, item.name) })">+</button>
                 </div>
               </li>
@@ -5288,6 +5313,8 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .herald-pip { width:9px; height:9px; padding:0; border:1px solid rgba(226,170,68,.55); background:rgba(255,255,255,.08); transform:rotate(45deg); cursor:pointer; transition:transform .15s, background .15s; }
 .herald-pip[data-done="yes"] { background:#86efac; border-color:#4ade80; }
 .herald-pip[aria-pressed="true"] { background:#f5c542; border-color:#fff3c4; transform:rotate(45deg) scale(1.28); }
+.building-choice[data-herald-recommended="yes"] { border-color:#f9d571!important; box-shadow:0 0 0 2px rgba(249,213,113,.38), 0 0 18px rgba(245,197,66,.32); animation:herald-beacon 2.2s ease-in-out infinite; }
+@keyframes herald-beacon { 0%,100% { box-shadow:0 0 0 2px rgba(249,213,113,.32), 0 0 12px rgba(245,197,66,.22); } 50% { box-shadow:0 0 0 3px rgba(253,224,71,.7), 0 0 22px rgba(245,197,66,.55); } }
 @keyframes herald-enter { from { opacity:0; transform:translateY(14px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
 @keyframes herald-breathe { 0%,100% { transform:scale(1) translateY(0); } 50% { transform:scale(1.035) translateY(-1.5px); } }
 @keyframes herald-speak-ring { 0% { border-color:rgba(249,213,113,.85); transform:scale(.98); opacity:1; } 100% { border-color:rgba(249,213,113,0); transform:scale(1.16); opacity:0; } }
