@@ -60,10 +60,13 @@ import { ECONOMY_DOCTRINES, evaluateMilestones, type DoctrineId, type Settlement
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
 import { campaignMedalFor, dailyChallengeFor } from '../game/daily-challenge'
 import {
+  evaluateHeraldAlert,
   evaluateHeraldProgress,
   HERALD_STEPS,
   heraldForRace,
+  heraldOutcomeLine,
   loadHeraldProgress,
+  playHeraldSyllable,
   saveHeraldProgress,
   typewriterSlice,
   type HeraldProgress,
@@ -662,7 +665,14 @@ const requestedWatchReplay = Number(useRoute().query.watchReplay ?? 0)
 let watchedQueryReplay = false
 let requestedCiv = online ? '' : String(useRoute().query.civ ?? '').trim().toLowerCase()
 let requestedMode = online ? '' : String(useRoute().query.mode ?? '').trim().toLowerCase()
+let requestedSeed = online ? '' : String(useRoute().query.seed ?? '').trim().replace(/[^0-9]/g, '').slice(0, 10)
+let requestedTemplate = online ? '' : String(useRoute().query.template ?? '').trim().toLowerCase()
+let requestedDaily = !online && (String(useRoute().query.daily ?? '') === '1' || String(useRoute().query.daily ?? '') === 'true')
 if (REQUESTED_CIV_LANDSCAPE[requestedCiv]) skirmishCiv.set(REQUESTED_CIV_LANDSCAPE[requestedCiv]!.race)
+if (requestedSeed) { seedDraft.set(requestedSeed); skirmishSeed.set(requestedSeed) }
+if (['continent', 'archipelago', 'riverlands', 'highlands', 'mirror', 'oasis', 'twin-fjords', 'volcanic-ring'].includes(requestedTemplate)) {
+  skirmishTemplate.set(requestedTemplate as SkirmishTemplate)
+}
 const opponent = state('')
 const onlineSeat = state('')
 const chatInfo = state<RoomInfo | null>(null)
@@ -1882,7 +1892,33 @@ function update(value: Parameters<typeof view.set>[0]): void {
   })
   if (!online && becameReady) {
     reviewPendingScenario()
-    if (requestedMode === 'campaigns' || requestedMode === 'skirmish') {
+    if (requestedDaily) {
+      requestedDaily = false
+      requestedSeed = ''
+      requestedCiv = ''
+      requestedTemplate = ''
+      if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+      void launchDailyChallenge()
+    }
+    else if (requestedSeed) {
+      const seedVal = requestedSeed
+      const civChoice = REQUESTED_CIV_LANDSCAPE[requestedCiv]
+      const tpl = requestedTemplate
+      requestedSeed = ''
+      requestedCiv = ''
+      requestedTemplate = ''
+      if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+      seedDraft.set(seedVal)
+      skirmishSeed.set(seedVal)
+      if (tpl && ['continent', 'archipelago', 'riverlands', 'highlands', 'mirror', 'oasis', 'twin-fjords', 'volcanic-ring'].includes(tpl)) {
+        skirmishTemplate.set(tpl as SkirmishTemplate)
+        void launchSkirmish()
+      }
+      else {
+        void restart(civChoice?.landscape ?? 'generated')
+      }
+    }
+    else if (requestedMode === 'campaigns' || requestedMode === 'skirmish') {
       const targetTab = requestedMode
       requestedMode = ''
       if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
@@ -2070,6 +2106,11 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   else if (event.key === 'F2') { event.preventDefault(); switchMenu('goods') }
   else if (event.key === 'F3') { event.preventDefault(); switchMenu('settlers') }
   else if (event.key === 'F9') { event.preventDefault(); void openShareSheet('chronicle') }
+  else if ((event.key === 'd' || event.key === 'D') && !event.metaKey && !event.ctrlKey && !event.altKey && view().selected?.type) {
+    event.preventDefault()
+    switchMenu('buildings')
+    choose(view().selected!.type)
+  }
   else if (event.key === '+' || event.key === '=') { game?.zoom(1.15) }
   else if (event.key === '-' || event.key === '_') { game?.zoom(1 / 1.15) }
 })
@@ -2180,11 +2221,17 @@ const heraldVoiceOn = state(false)
 const heraldAutoCompact = state(typeof window !== 'undefined' && window.innerWidth < 860)
 const heraldPersona = derived(() => heraldForRace(view().civilization))
 const heraldStep = derived(() => HERALD_STEPS[Math.min(HERALD_STEPS.length - 1, heraldProgress().activeIndex)]!)
-const heraldFullLine = derived(() => heraldStep().lines(heraldPersona()))
+const heraldAlert = derived(() => evaluateHeraldAlert(heraldPersona(), {
+  invaders: view().invaders,
+  depletedMines: view().depletedMines.length,
+  fightingPowerPercent: view().fightingPower?.homePercent ?? 100,
+}))
+const heraldFullLine = derived(() => heraldAlert()?.line ?? heraldStep().lines(heraldPersona()))
 const heraldSubtitle = derived(() => typewriterSlice(heraldFullLine(), heraldElapsedMs(), view().accessibility.reduceMotion))
 const heraldDoneCount = derived(() => heraldProgress().completedIds.length)
 let heraldTypeTimer: ReturnType<typeof setInterval> | undefined
 let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
+let heraldLastTickChar = 0
 
 function speakHeraldLine(line: string): void {
   if (!heraldVoiceOn() || typeof speechSynthesis === 'undefined') return
@@ -2207,10 +2254,16 @@ function restartHeraldTypewriter(): void {
     return
   }
   const started = Date.now()
+  heraldLastTickChar = 0
   heraldTypeTimer = setInterval(() => {
     const elapsed = Date.now() - started
     heraldElapsedMs.set(elapsed)
-    if (typewriterSlice(heraldFullLine(), elapsed, false).done && heraldTypeTimer) {
+    const slice = typewriterSlice(heraldFullLine(), elapsed, false)
+    if (view().sound && !heraldVoiceOn() && slice.text.length >= heraldLastTickChar + 5) {
+      heraldLastTickChar = slice.text.length
+      playHeraldSyllable(heraldPersona().race, heraldLastTickChar)
+    }
+    if (slice.done && heraldTypeTimer) {
       clearInterval(heraldTypeTimer)
       heraldTypeTimer = undefined
     }
@@ -2252,8 +2305,14 @@ function toggleHeraldVoice(): void {
 }
 
 function runHeraldQuickAction(): void {
-  const step = heraldStep()
+  const alert = heraldAlert()
   finishHeraldTyping()
+  if (alert) {
+    if (alert.actionKind === 'invader') { game?.visitInvader(); return }
+    if (alert.actionKind === 'mines') { game?.demolishDepletedMines(); return }
+    if (alert.actionKind === 'share') { void openShareSheet('chronicle'); return }
+  }
+  const step = heraldStep()
   if (step.quickTool) {
     switchMenu('buildings')
     choose(step.quickTool)
@@ -2512,6 +2571,7 @@ onDestroy(() => {
           <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
           <p>{{ label(view().resultLabel) }}</p>
           <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
+          <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 text-xs italic text-amber-200/90">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost') }}</p>
           <div :if="view().score" class="score-breakdown-card">
             <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
             <dl class="score-grid">
@@ -3759,7 +3819,7 @@ onDestroy(() => {
             <img :src="heraldPersona().portrait" :alt="heraldPersona().name" width="52" height="52" class="herald-fab-img">
             <span class="herald-fab-badge">{{ heraldDoneCount() }}/{{ HERALD_STEPS.length }}</span>
           </button>
-          <div :if="!heraldProgress().minimized && !heraldAutoCompact()" class="herald-card" :class="heraldCelebration() ? 'is-celebrating' : ''">
+          <div :if="!heraldProgress().minimized && !heraldAutoCompact()" class="herald-card" :class="heraldAlert()?.mood === 'urgent' ? 'is-urgent' : (heraldCelebration() || heraldAlert()?.mood === 'celebrating') ? 'is-celebrating' : ''">
             <div class="herald-portrait-wrap" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
               <span class="herald-aura" aria-hidden="true"></span>
               <img :src="heraldPersona().portrait" :alt="heraldPersona().name + ', ' + heraldPersona().title" width="76" height="76" class="herald-portrait-img">
@@ -3776,11 +3836,11 @@ onDestroy(() => {
                   <button type="button" class="herald-mini-btn" title="Minimize Royal Herald" aria-label="Minimize Royal Herald" @click="toggleHeraldMinimized(true)">−</button>
                 </div>
               </div>
-              <p :if="heraldCelebration()" class="herald-celebrate-banner" role="status">★ {{ heraldCelebration() }}</p>
-              <p class="herald-quest-title">{{ heraldStep().title }}</p>
+              <p :if="heraldCelebration()" class="herald-celebrate-banner" aria-live="polite">★ {{ heraldCelebration() }}</p>
+              <p class="herald-quest-title">{{ heraldAlert()?.title ?? heraldStep().title }}</p>
               <p class="herald-subtitle" @click="finishHeraldTyping()" title="Click to reveal full subtitle">{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="herald-cursor" aria-hidden="true">▎</span></p>
               <div class="herald-footer">
-                <button type="button" class="primary-button herald-cta" @click="runHeraldQuickAction()">{{ heraldStep().actionLabel }}</button>
+                <button type="button" class="primary-button herald-cta" @click="runHeraldQuickAction()">{{ heraldAlert()?.actionLabel ?? heraldStep().actionLabel }}</button>
                 <div class="herald-pips" role="group" aria-label="Guided onboarding chapters">
                   <button :for="(st, idx) in HERALD_STEPS" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="'Chapter ' + st.chapter + ': ' + st.title" @click="selectHeraldChapter(idx)"></button>
                 </div>
@@ -3843,6 +3903,12 @@ onDestroy(() => {
             <button type="button" class="text-button" @click="nextTerritory()" :title="view().minimap.territory === 'resources' ? 'Surveyed Ores' : label('overview.' + view().minimap.territory)">{{ view().minimap.territory === 'resources' ? 'Ores' : label('overview.' + view().minimap.territory) }}</button>
             <button type="button" class="text-button" @click="nextSettlers()" :title="label('overview.' + view().minimap.settlers)">{{ label('overview.' + view().minimap.settlers) }}</button>
             <button type="button" class="text-button" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
+          </div>
+          <div class="flex flex-wrap gap-1 mt-1" role="group" aria-label="Direct minimap layers">
+            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.territory === 'players'" @click="game?.overview({ territory: 'players' })">Borders</button>
+            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.territory === 'resources'" @click="game?.overview({ territory: 'resources' })">Ores</button>
+            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.settlers === 'military'" @click="game?.overview({ settlers: 'military' })">Military</button>
+            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.settlers === 'all'" @click="game?.overview({ settlers: 'all' })">All Units</button>
           </div>
           <button type="button" class="w-full open-places quiet-button" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
         <div class="settlement-heading" :if="menu().sub !== 'production'"><span class="eyebrow">{{ label('hud.settlement') }}</span><div class="flex items-center justify-between"><h1>{{ seatName() }}</h1><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span></div><p>{{ label('tab.settlers') }} <strong>{{ view().population }}</strong></p><p :if="view().score"><button type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button></p></div>
@@ -5190,7 +5256,9 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .codex-steps { margin:4px 0 0; font-size:11.5px; font-weight:600; color:#8ee6a8; }
 .share-studio-panel { max-width:560px; }
 .herald-dock { position:absolute; left:22px; bottom:92px; z-index:9; max-width:min(460px, calc(100% - 44px)); pointer-events:none; }
+@media(min-width:1024px) { .herald-dock { left:348px; max-width:min(460px, calc(100% - 372px)); } }
 .herald-fab,.herald-card { pointer-events:auto; }
+.herald-card.is-urgent { border-color:#f87171; box-shadow:0 18px 46px rgba(0,0,0,.85), 0 0 26px rgba(248,113,113,.45); }
 .herald-fab { position:relative; display:inline-flex; align-items:center; justify-content:center; width:58px; height:58px; padding:3px; border-radius:999px; border:2px solid #f0c464; background:linear-gradient(145deg,#3e2814,#1a110a); box-shadow:0 10px 26px rgba(0,0,0,.78),0 0 0 3px rgba(240,196,100,.16); cursor:pointer; transition:transform .2s ease, box-shadow .2s ease; }
 .herald-fab:hover { transform:scale(1.07); box-shadow:0 12px 30px rgba(0,0,0,.85),0 0 18px rgba(245,197,66,.45); }
 .herald-fab-img { width:100%; height:100%; border-radius:999px; object-fit:cover; display:block; }
