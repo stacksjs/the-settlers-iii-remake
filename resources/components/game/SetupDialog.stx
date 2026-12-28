@@ -66,7 +66,7 @@
       </label>
       <label class="text-xs">Map template
         <select id="skirmish-template" x-model="skirmishTemplate" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option><option value="mirror">Tournament Mirror (fair 180°)</option><option value="oasis">Desert Oasis</option><option value="twin-fjords">Twin Fjords</option><option value="volcanic-ring">Volcanic Ring</option>
+          <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option><option value="mirror">Tournament Mirror (fair 180°)</option><option value="oasis">Desert Oasis</option><option value="twin-fjords">Twin Fjords</option><option value="volcanic-ring">Volcanic Ring</option><option value="king-of-the-hill">King of the Hill (central hoard &amp; moat)</option>
         </select>
       </label>
       <label class="text-xs">Map size
@@ -117,6 +117,11 @@
     <label class="text-xs">Fog of War
       <select id="skirmish-fog" x-model="skirmishFog" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
         <option value="shroud">Classic Shroud (unexplored black)</option><option value="explored">Explored Map (terrain visible, units hidden)</option><option value="revealed">Full Vision (no fog of war)</option>
+      </select>
+    </label>
+    <label class="text-xs">Map treasures
+      <select id="skirmish-treasures" x-model="skirmishTreasures" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
+        <option value="off">None (classic economy)</option><option value="normal">Normal (scattered caches)</option><option value="many">Rich (many caches + central hoard)</option>
       </select>
     </label>
     <div :if="skirmishPreviewUrl()" class="flex gap-3 items-center p-2 rounded-lg bg-stone-950/75 border border-amber-500/35">

@@ -27,6 +27,7 @@ const CELL_COLORS: Record<string, string> = {
   w: '#255c8f',
   r: '#3d83bf',
   e: '#7c5d3f',
+  p: '#495c30',
 }
 
 const START_COLORS = ['#f8d26c', '#ef4444', '#38bdf8', '#c084fc']
@@ -34,6 +35,7 @@ const START_COLORS = ['#f8d26c', '#ef4444', '#38bdf8', '#c084fc']
 function terrainCode(terrain: string, object: string | null | undefined, hasDeposit: boolean): string {
   if (hasDeposit && terrain === 'mountain') return 'o'
   if (terrain.startsWith('water') || terrain === 'sea') return 'w'
+  if (terrain === 'moor' || terrain === 'swamp' || terrain === 'mud') return 'p'
   if (terrain.startsWith('river')) return 'r'
   if (terrain === 'mountain') return 'm'
   if (terrain === 'snow') return 's'

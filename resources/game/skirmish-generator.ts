@@ -4,21 +4,24 @@ import type { MapFeature } from './engine/map'
 import type { Race } from './engine/faction-names'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING } from './engine'
 import { diplomacyKey } from './engine/diplomacy'
+import { dropToGround } from './engine/logistics'
 import { recordObservation } from './engine/perception'
 import { randomInt, seedRandom } from './engine/random'
 import { updateVisibility } from './engine/territory'
 import { validateMapSeed } from './setup'
 
-export const SKIRMISH_TEMPLATES = ['continent', 'archipelago', 'riverlands', 'highlands', 'mirror', 'oasis', 'twin-fjords', 'volcanic-ring'] as const
+export const SKIRMISH_TEMPLATES = ['continent', 'archipelago', 'riverlands', 'highlands', 'mirror', 'oasis', 'twin-fjords', 'volcanic-ring', 'king-of-the-hill'] as const
 export type SkirmishTemplate = typeof SKIRMISH_TEMPLATES[number]
 export type SkirmishSize = 'small' | 'medium' | 'large'
 export type SkirmishResources = 'low' | 'medium' | 'high'
 export type SkirmishArmy = 'none' | 'patrol'
 export type SkirmishVictory = 'elimination' | 'economic-gold' | 'territory' | 'timed-score' | 'temple-supremacy'
 export type SkirmishFog = 'shroud' | 'explored' | 'revealed'
+export type SkirmishTreasures = 'off' | 'normal' | 'many'
 
 export const SKIRMISH_VICTORIES: readonly SkirmishVictory[] = ['elimination', 'economic-gold', 'territory', 'timed-score', 'temple-supremacy']
 export const SKIRMISH_FOG_MODES: readonly SkirmishFog[] = ['shroud', 'explored', 'revealed']
+export const SKIRMISH_TREASURES: readonly SkirmishTreasures[] = ['off', 'normal', 'many']
 
 export interface SkirmishPlayerConfig {
   name: string
@@ -37,6 +40,7 @@ export interface SkirmishConfig {
   army?: SkirmishArmy
   victory: SkirmishVictory
   fog?: SkirmishFog
+  treasures?: SkirmishTreasures
   timeLimitMinutes?: number
   players: SkirmishPlayerConfig[]
 }
@@ -100,6 +104,7 @@ export function validateSkirmishConfig(config: SkirmishConfig): SkirmishConfig {
   if (config.army !== undefined && !isArmyPreset(config.army)) throw new RangeError('Unknown starting army preset.')
   if (!SKIRMISH_VICTORIES.includes(config.victory)) throw new RangeError(`Unknown victory mode ${config.victory}`)
   if (config.fog !== undefined && !SKIRMISH_FOG_MODES.includes(config.fog)) throw new RangeError(`Unknown fog of war mode ${config.fog}`)
+  if (config.treasures !== undefined && !SKIRMISH_TREASURES.includes(config.treasures)) throw new RangeError(`Unknown treasure preset ${config.treasures}`)
   if (config.timeLimitMinutes !== undefined && (!Number.isInteger(config.timeLimitMinutes) || config.timeLimitMinutes < 1 || config.timeLimitMinutes > 240)) throw new RangeError('Time limit must be between 1 and 240 minutes.')
   if (config.players.length < 2 || config.players.length > 4) throw new RangeError('Skirmish requires 2 to 4 players.')
   const teams = new Set(config.players.map(p => p.team))
@@ -252,6 +257,50 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
       { kind: 'object', id: 'stone', x: Math.floor(dim * 0.42), y: Math.floor(dim * 0.32), radius: 2 },
     )
   }
+  else if (config.template === 'king-of-the-hill') {
+    const mid = Math.floor(dim / 2)
+    const moatR = Math.max(14, Math.floor(dim * 0.17))
+    const moatTerrain = rules.terrain.some(t => t.id === 'moor')
+      ? 'moor'
+      : rules.terrain.some(t => t.id === 'swamp') ? 'swamp' : 'water'
+    const hasGems = rules.goods.includes('gems')
+    // Impassable ring moat surrounding the contested hill.
+    for (let step = 0; step < 36; step++) {
+      const angle = (step / 36) * Math.PI * 2
+      const mx = Math.round(mid + Math.cos(angle) * moatR)
+      const my = Math.round(mid + Math.sin(angle) * moatR)
+      features.push({ kind: 'terrain', id: moatTerrain, x: mx, y: my, radius: 2 })
+    }
+    // Rich mineral mountains inside the ring, offset between the player approaches.
+    const mtnDist = Math.max(8, Math.floor(moatR * 0.62))
+    const mtnAngles = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]
+    for (const [idx, angle] of mtnAngles.entries()) {
+      const rx = Math.round(mid + Math.cos(angle) * mtnDist)
+      const ry = Math.round(mid + Math.sin(angle) * mtnDist)
+      features.push({ kind: 'terrain', id: 'mountain', x: rx, y: ry, radius: 3 })
+      const ore = idx % 3 === 0 ? 'goldore' : (idx % 3 === 1 && hasGems ? 'gems' : 'coal')
+      features.push({ kind: 'resource', id: ore, x: rx, y: ry, radius: 3, amount: 12 })
+    }
+    // Elevated central hill plateau ready for the treasure hoard.
+    features.push(
+      { kind: 'terrain', id: 'grass', x: mid, y: mid, radius: 6 },
+      { kind: 'elevation', x: mid, y: mid, radius: 6, amount: 12 },
+    )
+    // Carve one clean walkable land pass through the moat directly toward every start.
+    for (const st of starts) {
+      const vx = st.x - mid, vy = st.y - mid
+      const len = Math.max(1, Math.hypot(vx, vy))
+      for (let d = 5; d <= moatR + 4; d += 2) {
+        features.push({
+          kind: 'terrain',
+          id: 'grass',
+          x: Math.round(mid + (vx / len) * d),
+          y: Math.round(mid + (vy / len) * d),
+          radius: 2,
+        })
+      }
+    }
+  }
 
   // Fair per-player homeland resources: forest, granite, river, sea fish, coal+iron mountain.
   for (const [seat, st] of starts.entries()) {
@@ -393,6 +442,40 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
     })),
   }
   const session = createSession(setup)
+  // Place neutral treasure hoards (King of the Hill crown hoard and optional scattered map treasures).
+  const treasureMode: SkirmishTreasures = config.treasures ?? 'off'
+  const wantHoard = config.template === 'king-of-the-hill' || treasureMode === 'many'
+  if (wantHoard || treasureMode !== 'off') {
+    const tRng = seedRandom((config.seed ^ 0x5A3C9E21) >>> 0)
+    const validGood = (id: string): boolean => rules.goods.includes(id)
+    const mid = Math.floor(map.width / 2)
+    if (wantHoard) {
+      const hoardGoods = ['gold', 'sword', 'bow', 'spear', 'iron'].filter(validGood)
+      const offsets: readonly [number, number][] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]]
+      for (let i = 0; i < offsets.length && hoardGoods.length > 0; i++) {
+        const [ox, oy] = offsets[i]!
+        const tile = (mid + oy) * map.width + (mid + ox)
+        const good = hoardGoods[i % hoardGoods.length]!
+        dropToGround(session.context, 0, tile, good, 6)
+      }
+    }
+    if (treasureMode !== 'off') {
+      const pool = ['gold', 'iron', 'coal', 'stone', 'sword', 'bow', 'spear', 'hammer', 'axe', 'pickaxe', 'saw'].filter(validGood)
+      const sites = config.players.length * (treasureMode === 'many' ? 5 : 2)
+      let placed = 0
+      for (let attempt = 0; attempt < sites * 24 && placed < sites && pool.length > 0; attempt++) {
+        const tx = 8 + randomInt(tRng, Math.max(1, map.width - 16))
+        const ty = 8 + randomInt(tRng, Math.max(1, map.height - 16))
+        const tile = ty * map.width + tx
+        if (!rules.terrain[map.terrain[tile]!]?.walkable || map.object[tile] !== 0) continue
+        if (starts.some(st => Math.hypot(st.x - tx, st.y - ty) < 18)) continue
+        const good = pool[randomInt(tRng, pool.length)]!
+        const amt = 3 + randomInt(tRng, 5)
+        const left = dropToGround(session.context, 0, tile, good, amt)
+        if (left < amt) placed++
+      }
+    }
+  }
   // Wire team diplomacy cleanly into initial state.
   let hasAlly = false
   for (let i = 0; i < config.players.length; i++) {
