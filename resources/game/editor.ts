@@ -68,6 +68,17 @@ export interface ScenarioBuilding {
   type: string
   x: number
   y: number
+  /** When true, the building starts completed and active instead of as a construction site. */
+  finished?: boolean
+}
+
+export interface ScenarioUnit {
+  owner: number
+  profession: string
+  x: number
+  y: number
+  /** Optional soldier rank (1..3); ignored for non-soldier professions. */
+  rank?: number
 }
 
 export interface ScenarioDocument {
@@ -83,6 +94,8 @@ export interface ScenarioDocument {
   deposits: ScenarioDeposit[]
   players: ScenarioPlayer[]
   buildings: ScenarioBuilding[]
+  /** Optional individually placed settlers or military units on exact tiles. */
+  units?: ScenarioUnit[]
   mission: MissionDefinition | null
 }
 
@@ -196,6 +209,8 @@ interface EditorTransaction {
   nextPlayers?: ScenarioPlayer[]
   prevBuildings?: ScenarioBuilding[]
   nextBuildings?: ScenarioBuilding[]
+  prevUnits?: ScenarioUnit[]
+  nextUnits?: ScenarioUnit[]
   prevMission?: MissionDefinition | null
   nextMission?: MissionDefinition | null
 }
@@ -388,8 +403,25 @@ function validateScenarioIssues(raw: unknown, rules: RulesProfile): EditorValida
     for (const b of obj.buildings as unknown[]) {
       if (!b || typeof b !== 'object' || Array.isArray(b)) { issues.push({ code: 'building-entry', message: 'Malformed building entry.' }); break }
       const bld = b as Record<string, unknown>
-      if (!Number.isInteger(bld.owner) || (bld.owner as number) < 1 || (bld.owner as number) > playerCount || typeof bld.type !== 'string' || !validBuildings.has(bld.type) || !Number.isInteger(bld.x) || !Number.isInteger(bld.y) || (bld.x as number) < 0 || (bld.x as number) >= width || (bld.y as number) < 0 || (bld.y as number) >= height) {
+      if (!Number.isInteger(bld.owner) || (bld.owner as number) < 1 || (bld.owner as number) > playerCount || typeof bld.type !== 'string' || !validBuildings.has(bld.type) || !Number.isInteger(bld.x) || !Number.isInteger(bld.y) || (bld.x as number) < 0 || (bld.x as number) >= width || (bld.y as number) < 0 || (bld.y as number) >= height || (bld.finished !== undefined && typeof bld.finished !== 'boolean')) {
         issues.push({ code: 'building-invalid', message: `Invalid building placement ${String(bld.type)} at (${String(bld.x)}, ${String(bld.y)}).` }); break
+      }
+    }
+  }
+
+  if (obj.units !== undefined) {
+    if (!Array.isArray(obj.units) || obj.units.length > MAX_START_SETTLERS) {
+      issues.push({ code: 'units', message: `Units must be an array of at most ${MAX_START_SETTLERS} entries.` })
+    }
+    else {
+      const playerCount = Array.isArray(obj.players) ? obj.players.length : 0
+      for (const u of obj.units as unknown[]) {
+        if (!u || typeof u !== 'object' || Array.isArray(u)) { issues.push({ code: 'unit-entry', message: 'Malformed unit entry.' }); break }
+        const unit = u as Record<string, unknown>
+        const rankOk = unit.rank === undefined || (Number.isInteger(unit.rank) && (unit.rank as number) >= 1 && (unit.rank as number) <= 3)
+        if (!Number.isInteger(unit.owner) || (unit.owner as number) < 1 || (unit.owner as number) > playerCount || typeof unit.profession !== 'string' || !validProfessions.has(unit.profession) || !Number.isInteger(unit.x) || !Number.isInteger(unit.y) || (unit.x as number) < 0 || (unit.x as number) >= width || (unit.y as number) < 0 || (unit.y as number) >= height || !rankOk) {
+          issues.push({ code: 'unit-invalid', message: `Invalid unit placement ${String(unit.profession)} at (${String(unit.x)}, ${String(unit.y)}).` }); break
+        }
       }
     }
   }
@@ -516,6 +548,7 @@ export class ScenarioEditor {
     if (tx.nextName !== undefined && tx.prevName !== undefined) this.doc.name = forward ? tx.nextName : tx.prevName
     if (tx.nextPlayers && tx.prevPlayers) this.doc.players = structuredClone(forward ? tx.nextPlayers : tx.prevPlayers)
     if (tx.nextBuildings && tx.prevBuildings) this.doc.buildings = structuredClone(forward ? tx.nextBuildings : tx.prevBuildings)
+    if (tx.nextUnits && tx.prevUnits) this.doc.units = structuredClone(forward ? tx.nextUnits : tx.prevUnits)
     if ('nextMission' in tx && 'prevMission' in tx) this.doc.mission = structuredClone(forward ? tx.nextMission ?? null : tx.prevMission ?? null)
   }
 
@@ -679,12 +712,13 @@ export class ScenarioEditor {
     this.commit({ label: `start:${playerId}`, prevPlayers, nextPlayers })
   }
 
-  addBuilding(owner: number, type: string, x: number, y: number): void {
+  addBuilding(owner: number, type: string, x: number, y: number, finished = false): void {
     if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
     if (!validationSets(this.rules).buildings.has(type)) throw new Error(`Unknown building: ${type}`)
     if (!this.doc.players.some(p => p.id === owner)) throw new Error(`Unknown player: ${owner}`)
     const prevBuildings = structuredClone(this.doc.buildings)
-    const nextBuildings = [...prevBuildings.filter(b => b.x !== x || b.y !== y), { owner, type, x, y }]
+    const entry: ScenarioBuilding = finished ? { owner, type, x, y, finished: true } : { owner, type, x, y }
+    const nextBuildings = [...prevBuildings.filter(b => b.x !== x || b.y !== y), entry]
     this.commit({ label: `building:${type}`, prevBuildings, nextBuildings })
   }
 
@@ -693,6 +727,25 @@ export class ScenarioEditor {
     const nextBuildings = prevBuildings.filter(b => b.x !== x || b.y !== y)
     if (nextBuildings.length === prevBuildings.length) return
     this.commit({ label: 'building:remove', prevBuildings, nextBuildings })
+  }
+
+  addUnit(owner: number, profession: string, x: number, y: number, rank?: number): void {
+    if (!inside(this.doc, x, y)) throw new RangeError(`Coordinate (${x}, ${y}) is out of bounds`)
+    if (!validationSets(this.rules).professions.has(profession)) throw new Error(`Unknown profession: ${profession}`)
+    if (!this.doc.players.some(p => p.id === owner)) throw new Error(`Unknown player: ${owner}`)
+    if (rank !== undefined && (!Number.isInteger(rank) || rank < 1 || rank > 3)) throw new RangeError(`Invalid rank: ${rank}`)
+    const prevUnits = structuredClone(this.doc.units ?? [])
+    if (prevUnits.length >= MAX_START_SETTLERS) throw new RangeError(`At most ${MAX_START_SETTLERS} placed units are allowed.`)
+    const entry: ScenarioUnit = rank !== undefined ? { owner, profession, x, y, rank } : { owner, profession, x, y }
+    const nextUnits = [...prevUnits.filter(u => u.x !== x || u.y !== y), entry]
+    this.commit({ label: `unit:${profession}`, prevUnits, nextUnits })
+  }
+
+  removeUnit(x: number, y: number): void {
+    const prevUnits = structuredClone(this.doc.units ?? [])
+    const nextUnits = prevUnits.filter(u => u.x !== x || u.y !== y)
+    if (nextUnits.length === prevUnits.length) return
+    this.commit({ label: 'unit:remove', prevUnits, nextUnits })
   }
 
   setMission(mission: MissionDefinition | null): void {
@@ -931,6 +984,24 @@ export class ScenarioEditor {
     const issues = this.validate()
     if (issues.length > 0) throw new Error(`Cannot play invalid scenario: ${issues.map(i => i.message).join('; ')}`)
     const map = scenarioToMapState(this.doc, this.rules)
+    const finishedByPlayer = new Map<number, { type: string, x: number, y: number }[]>()
+    const siteBuildings: ScenarioBuilding[] = []
+    for (const b of this.doc.buildings) {
+      if (b.finished) {
+        const list = finishedByPlayer.get(b.owner) ?? []
+        list.push({ type: b.type, x: b.x, y: b.y })
+        finishedByPlayer.set(b.owner, list)
+      }
+      else {
+        siteBuildings.push(b)
+      }
+    }
+    const unitsByPlayer = new Map<number, { profession: string, x: number, y: number, rank?: number }[]>()
+    for (const u of this.doc.units ?? []) {
+      const list = unitsByPlayer.get(u.owner) ?? []
+      list.push(u.rank !== undefined ? { profession: u.profession, x: u.x, y: u.y, rank: u.rank } : { profession: u.profession, x: u.x, y: u.y })
+      unitsByPlayer.set(u.owner, list)
+    }
     const setup: SessionSetup = {
       rules: this.rules,
       map,
@@ -943,6 +1014,8 @@ export class ScenarioEditor {
         start: { ...p.start },
         settlers: { ...p.settlers },
         goods: { ...p.goods },
+        ...(finishedByPlayer.has(p.id) ? { extraBuildings: finishedByPlayer.get(p.id) } : {}),
+        ...(unitsByPlayer.has(p.id) ? { arrivals: unitsByPlayer.get(p.id) } : {}),
       })),
     }
     const session = createSession(setup)
@@ -959,17 +1032,17 @@ export class ScenarioEditor {
         ;(session.state.diplomacy ??= {})[diplomacyKey(a.id, b.id)] = a.team === b.team ? 'ally' : 'war'
       }
     }
-    // A scenario building is ordered like any other, so it starts as a site under the usual placement rules.
+    // Non-finished scenario buildings are ordered like any other, so they start as sites under the usual placement rules.
     // One the rules refuse is counted in the session's skipped records instead of vanishing unseen.
     const standing = new Set(session.state.buildings.keys())
     let seq = 1
-    for (const b of this.doc.buildings) session.enqueue({ type: 'build', building: b.type, x: b.x, y: b.y, tick: 0, player: b.owner, seq: seq++ })
-    if (this.doc.buildings.length > 0) {
+    for (const b of siteBuildings) session.enqueue({ type: 'build', building: b.type, x: b.x, y: b.y, tick: 0, player: b.owner, seq: seq++ })
+    if (siteBuildings.length > 0) {
       session.advance(1)
       const placed = new Map<string, number>()
       for (const [id, b] of session.state.buildings) if (!standing.has(id)) placed.set(b.type, (placed.get(b.type) ?? 0) + 1)
       const asked = new Map<string, number>()
-      for (const b of this.doc.buildings) asked.set(b.type, (asked.get(b.type) ?? 0) + 1)
+      for (const b of siteBuildings) asked.set(b.type, (asked.get(b.type) ?? 0) + 1)
       for (const [type, n] of asked) if (n > (placed.get(type) ?? 0)) session.skipped[`building ${type}`] = n - (placed.get(type) ?? 0)
     }
     return session

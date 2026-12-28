@@ -33,6 +33,8 @@ export interface PlayerSetup {
   name: string, civilization: string, controller?: Player['controller'], start: Point
   /** Placed units that count toward the workforce of a fallback start. */
   arrivals?: PlayerScenario['settlers']
+  /** Pre-placed completed buildings in addition to the starting castle. */
+  extraBuildings?: { type: string, x: number, y: number }[]
   ships?: (Point & { kind: Ship['kind'] })[]
   settlers?: Record<string, number>, goods?: Goods, settings?: Partial<PlayerSettings>, scenario?: PlayerScenario
 }
@@ -94,6 +96,7 @@ export function populate(ctx: Context, setup: SessionSetup): Record<string, numb
     }
     const start = setup.startBuilding ?? 'castle'
     if (!standing(owner, start, p.start.x, p.start.y)) throw new RangeError(`Player ${owner} start does not fit on open land`)
+    for (const b of p.extraBuildings ?? []) if (!standing(owner, b.type, b.x, b.y)) note(`building ${b.type} does not fit`)
   })
   setup.players.forEach((p, i) => {
     const owner = i + 1
