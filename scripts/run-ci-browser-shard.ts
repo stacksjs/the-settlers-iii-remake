@@ -110,7 +110,7 @@ export const BROWSER_SHARDS: readonly BrowserShardSpec[] = [
       { id: 'production', script: 'tests/browser/production.ts', needsBaseUrl: true, simScale: 6 },
       { id: 'residences', script: 'tests/browser/residences.ts', needsBaseUrl: true, simScale: 6 },
       { id: 'selection', script: 'tests/browser/selection.ts', needsBaseUrl: true, simScale: 4 },
-      { id: 'field-orders', script: 'tests/browser/field-orders.ts', needsBaseUrl: true, simScale: 6 },
+      { id: 'field-orders', script: 'tests/browser/field-orders.ts', needsBaseUrl: true, simScale: 1 },
       { id: 'map-target', script: 'tests/browser/map-target.ts', needsBaseUrl: true, simScale: 4 },
       { id: 'recruitment', script: 'tests/browser/recruitment.ts', needsBaseUrl: true, simScale: 6 },
       { id: 'working-area', script: 'tests/browser/working-area.ts', needsBaseUrl: true, simScale: 6 },
