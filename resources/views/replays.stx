@@ -6,21 +6,25 @@ import { copyText } from '../game/multiplayer'
 import { downloadReplay, mountReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'
 
 const scoreId = derived(() => Number(useRoute().query.score ?? 0))
+const initialTick = derived(() => Number(useRoute().query.t ?? 0))
 const canvasRef = useRef<HTMLCanvasElement>('canvasRef')
 const reduced = usePreferredReducedMotion()
 const loading = state(false)
 const error = state('')
 const copied = state(false)
+const copiedMoment = state(false)
 const title = state('Settlers III Replay Theater')
 const playback = state<PlaybackStatus | null>(null)
 const seats = state<{ id: number, name: string, civilization: string }[]>([])
 const activeSeat = state(1)
+const activityBuckets = state<Array<{ tick: number, count: number, pct: number }>>([])
 let currentReplay: Replay | null = null
 let viewer: ReplayViewer | null = null
 let cachedAtlas: Atlas | null = null
 let raf = 0
 let lastTime = 0
 let copyTimer: ReturnType<typeof setTimeout> | undefined
+let momentTimer: ReturnType<typeof setTimeout> | undefined
 
 function stopLoop(): void {
   if (raf) cancelAnimationFrame(raf)
@@ -48,6 +52,22 @@ async function openReplay(replay: Replay, label: string): Promise<void> {
     viewer = mountReplay(canvasRef.current, cachedAtlas, replay, status => playback.set(status))
     seats.set(viewer.players())
     activeSeat.set(1)
+    // Build a 32-bucket clickable order-activity histogram across the replay timeline
+    const startT = replay.start.tick
+    const endT = Math.max(startT + 1, replay.end)
+    const span = endT - startT
+    const buckets = Array.from({ length: 32 }, (_, idx) => ({ tick: Math.round(startT + (idx / 32) * span), count: 0, pct: 8 }))
+    const entries = 'commands' in replay ? replay.commands : replay.submissions
+    for (const cmd of entries) {
+      const cmdTick = 'tick' in cmd ? cmd.tick : cmd.command.tick
+      const bi = Math.max(0, Math.min(31, Math.floor(((cmdTick - startT) / span) * 32)))
+      buckets[bi]!.count++
+    }
+    const peak = Math.max(1, ...buckets.map(b => b.count))
+    for (const b of buckets) b.pct = Math.max(10, Math.round((b.count / peak) * 100))
+    activityBuckets.set(buckets)
+    const jump = initialTick()
+    if (Number.isInteger(jump) && jump > startT && jump <= endT) viewer.seek(jump)
     lastTime = 0
     raf = requestAnimationFrame(tickFrame)
   }
@@ -118,11 +138,22 @@ async function copyShareLink(): Promise<void> {
   if (copied()) copyTimer = setTimeout(() => copied.set(false), 2400)
 }
 
+async function copyMomentLink(): Promise<void> {
+  const p = playback()
+  if (!p) return
+  clearTimeout(momentTimer)
+  const url = new URL(location.href)
+  url.searchParams.set('t', String(p.tick))
+  copiedMoment.set(await copyText(url.toString()))
+  if (copiedMoment()) momentTimer = setTimeout(() => copiedMoment.set(false), 2400)
+}
+
 onMount(() => {
   if (scoreId() > 0) void loadFromScore(scoreId())
 })
 onDestroy(() => {
   clearTimeout(copyTimer)
+  clearTimeout(momentTimer)
   stopLoop()
 })
 </script>
@@ -153,6 +184,7 @@ onDestroy(() => {
           <input type="file" accept=".json,application/json" class="sr-only" @change="onFileSelected($event.target.files?.[0])">
         </label>
         <button :if="playback()" type="button" class="replay-btn" @click="exportCurrent()">Download JSON</button>
+        <button :if="playback()" type="button" class="replay-btn" @click="copyMomentLink()">{{ copiedMoment() ? 'Moment copied' : 'Copy Moment' }}</button>
         <button type="button" class="replay-btn" @click="copyShareLink()">{{ copied() ? 'Link copied' : 'Share' }}</button>
         <a href="/highscores" class="replay-btn inline-flex items-center">Hall of Fame</a>
       </div>
@@ -164,7 +196,7 @@ onDestroy(() => {
         <p :if="loading()" class="m-0 text-amber-200">Loading deterministic replay &amp; sprite atlas...</p>
         <p :if="error()" role="alert" class="m-0 text-red-300">{{ error() }}</p>
         <div :if="!loading() && !playback() && !error()" class="flex flex-col gap-3 items-center">
-          <img src="/images/banners/hall-of-fame.webp" alt="Hall of Champions" width="360" height="202" class="rounded-xl border border-amber-500/40 w-full max-w-sm object-cover">
+          <img src="/images/banners/replay-theater.webp" alt="Candlelit Roman marble war room table with archipelago map and miniature fleet" width="360" height="202" class="rounded-xl border border-amber-500/40 w-full max-w-sm object-cover">
           <h2 class="m-0 font-serif text-xl text-amber-200">Watch Any Recorded Match</h2>
           <p class="m-0 text-sm text-stone-300">Open a Hall of Fame replay from the leaderboard or load a saved <code>.replay.json</code> file from your computer.</p>
           <div class="flex flex-wrap gap-2 justify-center">
@@ -179,6 +211,9 @@ onDestroy(() => {
     </div>
 
     <footer :if="playback()" class="flex flex-col gap-2">
+      <div :if="activityBuckets().length" class="flex items-end gap-0.5 h-6 px-1" aria-label="Replay action density timeline — click any bar to jump">
+        <button :for="b in activityBuckets()" type="button" class="flex-1 min-w-0 rounded-t bg-amber-400/55 hover:bg-amber-300 border-0 p-0 cursor-pointer transition-colors" :style="'height:' + b.pct + '%'" :title="'Jump to tick ' + b.tick + ' (' + b.count + ' orders)'" @click="seekTo(b.tick)"></button>
+      </div>
       <div class="flex gap-3 items-center">
         <span class="font-mono text-xs text-amber-200 tabular-nums">{{ playback()?.time }}</span>
         <input type="range" class="flex-1 accent-amber-400" min="0" :max="playback()?.end ?? 1" :value="playback()?.tick ?? 0" aria-label="Replay timeline scrubber" @input="seekTo(Number($event.target.value))">

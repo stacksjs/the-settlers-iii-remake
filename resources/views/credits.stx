@@ -9,6 +9,9 @@
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <LegalPage title="Credits" summary="This remake stands on the work of the people who made The Settlers III, and says so everywhere it shows their art.">
+    <figure class="m-0 mb-6 overflow-hidden rounded-2xl border border-amber-500/40 shadow-lg">
+      <img src="/images/banners/credits-chronicle.webp" alt="Illuminated chronicle book resting on an olive-wood lectern beside bronze faction emblems and golden laurels" width="1200" height="675" class="block w-full aspect-[21/9] object-cover">
+    </figure>
     <section>
       <h2 class="m-0 mb-2 font-bold font-serif text-xl text-stone-950 dark:text-amber-200">The original game</h2>
       <p class="m-0 text-stone-700 dark:text-stone-300">The Settlers III (Die Siedler III) was created by Blue Byte and published by Ubisoft. The default graphics, sound effects and demo assets shown here come from the free Amazons demo of that game. Players who own Settlers III Gold Edition or History Edition can also load their own local Gfx, Snd, Theme/Music and Map folders directly in the browser; those files stay strictly on the player's device and are never uploaded or redistributed. All original game assets remain the property of Blue Byte, Ubisoft and the artists, musicians and designers who made them.</p>

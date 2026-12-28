@@ -665,6 +665,40 @@ onDestroy(() => {
       </div>
     </section>
 
+    <section id="community" aria-labelledby="community-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
+      <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
+        <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>
+        <span>Community &amp; Chronicles</span>
+      </p>
+      <h2 id="community-title" class="m-0 mb-8 max-w-2xl font-bold font-serif text-3xl text-stone-950 tracking-tight sm:text-4xl dark:text-amber-50 s3-balance">Replays, custom maps, and Guild standings</h2>
+      <div class="grid gap-5 md:grid-cols-3">
+        <a href="/replays" class="group overflow-hidden flex flex-col no-underline rounded-2xl border border-amber-700/25 dark:border-amber-500/30 bg-white/75 dark:bg-stone-900/75 shadow-lg transition hover:-translate-y-0.5">
+          <img src="/images/banners/replay-theater.webp" alt="Candlelit war-room table with parchment archipelago map and miniature fleet" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/9] w-full object-cover transition duration-500 group-hover:scale-[1.03]">
+          <div class="p-5">
+            <p class="m-0 font-bold text-[10px] text-amber-800 dark:text-amber-400 tracking-[0.18em] uppercase">Deterministic Playback</p>
+            <h3 class="m-0 mt-1 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">Replay Theater</h3>
+            <p class="m-0 mt-1.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300">Scrub any recorded match at up to 8× speed, switch player perspectives, jump via action density bars, and share timestamped moments.</p>
+          </div>
+        </a>
+        <a href="/workshop" class="group overflow-hidden flex flex-col no-underline rounded-2xl border border-amber-700/25 dark:border-amber-500/30 bg-white/75 dark:bg-stone-900/75 shadow-lg transition hover:-translate-y-0.5">
+          <img src="/images/banners/workshop-forge.webp" alt="Master cartographer workshop with miniature terrain dioramas and harbor view" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/9] w-full object-cover transition duration-500 group-hover:scale-[1.03]">
+          <div class="p-5">
+            <p class="m-0 font-bold text-[10px] text-amber-800 dark:text-amber-400 tracking-[0.18em] uppercase">Map Editor &amp; Publishing</p>
+            <h3 class="m-0 mt-1 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">Community Workshop</h3>
+            <p class="m-0 mt-1.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300">Sculpt custom islands with symmetry guides, river brushes, and resource heatmaps, then publish versioned maps for one-click play.</p>
+          </div>
+        </a>
+        <a href="/players" class="group overflow-hidden flex flex-col no-underline rounded-2xl border border-amber-700/25 dark:border-amber-500/30 bg-white/75 dark:bg-stone-900/75 shadow-lg transition hover:-translate-y-0.5">
+          <img src="/images/banners/commanders-guild.webp" alt="Commanders council war room with four civilization banners" width="600" height="338" loading="lazy" decoding="async" class="block aspect-[16/9] w-full object-cover transition duration-500 group-hover:scale-[1.03]">
+          <div class="p-5">
+            <p class="m-0 font-bold text-[10px] text-amber-800 dark:text-amber-400 tracking-[0.18em] uppercase">Guild Tags &amp; ELO Ladder</p>
+            <h3 class="m-0 mt-1 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">Commanders &amp; Guilds</h3>
+            <p class="m-0 mt-1.5 text-sm leading-relaxed text-stone-700 dark:text-stone-300">Represent a [TAG] guild, unlock 16 career achievement medallions, track your 1v1 ELO history, and invite allies into Bo3 series.</p>
+          </div>
+        </a>
+      </div>
+    </section>
+
     <section id="simulation" aria-labelledby="simulation-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
       <p class="flex gap-2.5 items-center m-0 mb-2 font-bold text-red-900 text-xs tracking-[0.22em] uppercase dark:text-amber-400">
         <span class="inline-block h-1.5 w-1.5 bg-amber-600 dark:bg-amber-400 rotate-45" aria-hidden="true"></span>

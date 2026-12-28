@@ -137,6 +137,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
         <span :for="rx in reactions()" class="watch-reaction-pop" :style="'left:' + rx.left + '%'">{{ rx.glyph }}</span>
       </div>
       <div :if="!current()?.map || problem()" class="map-notice">
+        <img src="/images/banners/spectator-gallery.webp" alt="Marble amphitheater overlooking an archipelago naval battle" width="360" height="202" class="block mx-auto mb-3 rounded-xl border border-amber-500/40 w-full max-w-xs object-cover">
         <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map...' }}</p>
         <p :if="problem()" role="alert">{{ problem() }}</p>
         <button :if="problem()" type="button" @click="start()">Retry</button>
