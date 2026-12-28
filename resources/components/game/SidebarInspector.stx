@@ -1,3 +1,26 @@
+<section :if="view().selectedUnit && !view().selected" class="inspector unit-inspector" aria-label="Selected unit or squad">
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="m-0 inline-flex items-center gap-2">
+      <img :src="unitIconDataUrl(view().selectedUnit!.profession)" alt="" width="24" height="24" class="block h-6 w-6 shrink-0">
+      <span class="capitalize">{{ view().selectedUnit!.count > 1 ? view().selectedUnit!.count + ' Marked Troops' : view().selectedUnit!.profession + ' #' + view().selectedUnit!.id }}</span>
+    </h2>
+    <span class="building-status">{{ '★'.repeat(Math.max(1, Math.min(3, view().selectedUnit!.rank))) }} · {{ view().selectedUnit!.duty }}</span>
+  </div>
+  <div class="mt-1.5">
+    <div class="flex justify-between text-[11px] mb-0.5 tabular-nums">
+      <span>Health {{ view().selectedUnit!.health }} / {{ view().selectedUnit!.maxHealth }}</span>
+      <span :if="view().fightingPower">Kampfkraft {{ view().fightingPower?.homePercent }}%</span>
+    </div>
+    <progress :value="view().selectedUnit!.health" :max="view().selectedUnit!.maxHealth" aria-label="Unit health"></progress>
+  </div>
+  <div class="flex flex-wrap gap-1.5 mt-2">
+    <button type="button" class="text-button" :aria-pressed="view().selectedUnit!.stance === 'aggressive'" @click="game?.setSoldierStance('aggressive')">Aggressive</button>
+    <button type="button" class="text-button" :aria-pressed="view().selectedUnit!.stance === 'hold'" @click="game?.setSoldierStance('hold')">Hold Ground</button>
+    <button :if="view().selectedUnit!.canHeal" type="button" class="text-button" @click="game?.seekHealing(view().selectedUnit!.id)">Seek Healer</button>
+    <button type="button" class="text-button" @click="findEngine(view().selectedUnit!.x, view().selectedUnit!.y)">Center</button>
+    <button type="button" class="text-button" @click="game?.clearMarks()">Clear</button>
+  </div>
+</section>
 <section ref="inspectedBuilding" class="inspector" tabindex="-1" :if="view().selected" :data-phase="view().selected?.phase" :aria-label="label('play.inspector')">
   <div class="flex items-center justify-between gap-2">
     <h2 class="m-0"><button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }}</button></h2>
@@ -52,7 +75,7 @@
       <button type="button" class="quiet-button" :for="slot in fortRoles()" :data-call="slot.role" :disabled="slot.assigned >= slot.capacity" @click="game?.guardOrder({ action: 'call', role: slot.role })">{{ label('guard.' + slot.role) }} · {{ slot.assigned }}/{{ slot.capacity }}</button>
     </div>
     <p class="guard-refusal" :if="view().selected?.fort?.refusal" role="alert">{{ view().selected?.fort?.refusal }}</p>
-    <div :for="guard in fortRoster()" class="guard-row" :data-guard="guard.id" :data-duty="guard.duty">
+    <div :for="guard in fortRoster()" :key="guard.id" class="guard-row" :data-guard="guard.id" :data-duty="guard.duty">
       <strong>{{ label('guard.' + guard.profession) }} #{{ guard.id }}</strong>
       <div>{{ t('guard.rank', locale(), { rank: guard.rank, hp: guard.health, max: guard.full }) }}</div>
       <span>{{ label('guard.' + guard.duty) }}</span>
@@ -172,18 +195,21 @@
 </section>
 <section class="site-list workplace-list" :if="view().sites.length" :aria-label="label('site.queue')">
   <h2>{{ label('site.queue') }} ({{ view().sites.length }})</h2>
-  <button :for="site in view().sites" type="button" @click="visitBuilding(site.id)">
-    <strong>{{ site.position }}. {{ label('building.' + site.type, site.name) }}</strong> ({{ site.x }}, {{ site.y }})
-    <span class="workplace-status">{{ site.status }}</span>
-    <span :if="site.materials" class="site-materials">{{ site.materials }}</span>
-    <span class="site-bar" aria-hidden="true"><span class="site-bar-fill" :data-phase="site.phase" :style="'width:' + site.percent + '%'"></span></span>
-  </button>
+  <div :for="site in view().sites" :key="site.id" class="flex items-start gap-1">
+    <button type="button" class="flex-1 min-w-0" @click="visitBuilding(site.id)">
+      <strong>{{ site.position }}. {{ label('building.' + site.type, site.name) }}</strong> ({{ site.x }}, {{ site.y }})
+      <span class="workplace-status">{{ site.status }}</span>
+      <span :if="site.materials" class="site-materials">{{ site.materials }}</span>
+      <span class="site-bar" aria-hidden="true"><span class="site-bar-fill" :data-phase="site.phase" :style="'width:' + site.percent + '%'"></span></span>
+    </button>
+    <button :if="site.position > 1" type="button" class="text-button shrink-0 mt-1" title="Move construction site to top of queue" @click="game?.prioritizeSiteById(site.id)">↑ Top</button>
+  </div>
 </section>
 <section class="needs-panel workplace-list" :if="view().needs.length" :aria-label="label('hud.needs')">
   <h2>{{ label('hud.needs') }} ({{ view().needs.length }})</h2>
-  <button :for="need in view().needs" type="button" @click="visitBuilding(need.id)"><strong>{{ label('building.' + need.type, need.name) }}</strong> ({{ need.x }}, {{ need.y }})<span class="workplace-status">{{ need.status }}</span></button>
+  <button :for="need in view().needs" :key="need.id" type="button" @click="visitBuilding(need.id)"><strong>{{ label('building.' + need.type, need.name) }}</strong> ({{ need.x }}, {{ need.y }})<span class="workplace-status">{{ need.status }}</span></button>
 </section>
 <details class="chronicle" open>
   <summary>{{ label('hud.chronicle') }}</summary>
-  <p :for="line in view().events.slice(0, 6)">{{ line.time }} · {{ line.text }} <button :if="line.at" type="button" class="text-button" @click="visitEvent(line.key)">{{ label('history.show') }}</button></p>
+  <p :for="line in view().events.slice(0, 6)" :key="line.key">{{ line.time }} · {{ line.text }} <button :if="line.at" type="button" class="text-button" @click="visitEvent(line.key)">{{ label('history.show') }}</button></p>
 </details>

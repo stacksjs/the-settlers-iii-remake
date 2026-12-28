@@ -205,6 +205,15 @@ const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
       { freq: 1046.5, type: 'sine', delay: 0.24, duration: 0.42, gain: 0.15 },
     ],
   },
+  'sfx.monument-fanfare': {
+    tones: [
+      { freq: 392, type: 'triangle', duration: 0.26, gain: 0.14 },
+      { freq: 523.25, type: 'triangle', delay: 0.1, duration: 0.28, gain: 0.14 },
+      { freq: 659.25, type: 'triangle', delay: 0.2, duration: 0.3, gain: 0.15 },
+      { freq: 783.99, type: 'sine', delay: 0.3, duration: 0.52, gain: 0.16 },
+      { freq: 1046.5, type: 'sine', delay: 0.34, duration: 0.56, gain: 0.12 },
+    ],
+  },
   'sfx.ui-ready': {
     tones: [
       { freq: 659.25, type: 'sine', duration: 0.14, gain: 0.12 },

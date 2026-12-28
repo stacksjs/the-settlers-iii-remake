@@ -1,0 +1,81 @@
+import type { Point, Session } from './engine'
+import { t } from './i18n'
+import { evaluatePlacementYield } from './placement-yield'
+
+export interface SelectedUnitCard {
+  id: number
+  count: number
+  profession: string
+  rank: number
+  health: number
+  maxHealth: number
+  stance: 'aggressive' | 'hold'
+  duty: string
+  x: number
+  y: number
+  canHeal: boolean
+}
+
+export interface PlacementHint {
+  allowed: boolean
+  reason: string | null
+  name: string
+  costs: { good: string, need: number, have: number }[]
+  yieldSummary?: string
+  yieldRating?: 'rich' | 'fair' | 'scarce'
+}
+
+/** Computes the live placement HUD hint (legality, material balance, and working-area resource yield). */
+export function buildPlacementHint(
+  session: Session,
+  player: number,
+  tool: string,
+  cursor: Point | null,
+  locale: Parameters<typeof t>[1],
+): PlacementHint | null {
+  const rule = session.context.building.get(tool)
+  if (!rule) return null
+  const reason = cursor ? session.placement(player, tool, cursor.x, cursor.y) : null
+  const goods = session.view(player).goods
+  const yieldInfo = cursor ? evaluatePlacementYield(session, player, tool, cursor) : null
+  return {
+    allowed: cursor ? reason === null : true,
+    reason,
+    name: locale === 'en' ? rule.name : t(`building.${tool}`, locale),
+    costs: Object.entries(rule.cost).map(([good, need]) => ({ good, need, have: goods[good] ?? 0 })),
+    yieldSummary: yieldInfo?.label,
+    yieldRating: yieldInfo?.rating,
+  }
+}
+
+/** Builds the sidebar Unit/Squad Inspector card for marked field soldiers or a marked thief. */
+export function buildSelectedUnitCard(
+  session: Session,
+  player: number,
+  troopIds: readonly number[],
+  thief: number | null,
+  hasHealerHut: boolean,
+): SelectedUnitCard | null {
+  if (troopIds.length === 0 && thief === null) return null
+  const leadId = troopIds.length > 0 ? troopIds[0]! : thief!
+  const s = session.state.settlers.get(leadId)
+  if (!s || s.owner !== player || s.inside || s.aboard !== undefined) return null
+  const rule = session.context.profession.get(s.profession)?.soldier
+  const rank = s.soldier?.rank ?? 1
+  const maxHp = rule ? (rule.health[Math.max(0, Math.min(rule.health.length - 1, rank - 1))] ?? 100) : (session.rules.thieves?.health ?? 100)
+  const hp = s.soldier?.health ?? s.thief?.health ?? maxHp
+  const thiefDuty = s.thief ? (s.thief.steal ? 'stealing' : s.thief.target >= 0 ? 'infiltrating' : 'scouting') : 'standing'
+  return {
+    id: s.id,
+    count: troopIds.length > 0 ? troopIds.length : 1,
+    profession: s.profession,
+    rank,
+    health: hp,
+    maxHealth: maxHp,
+    stance: s.soldier?.stance === 'hold' ? 'hold' : 'aggressive',
+    duty: s.soldier?.patrol ? 'patrol' : s.soldier && s.soldier.order >= 0 ? 'marching' : thiefDuty,
+    x: s.x,
+    y: s.y,
+    canHeal: Boolean(s.soldier && hp < maxHp && hasHealerHut),
+  }
+}

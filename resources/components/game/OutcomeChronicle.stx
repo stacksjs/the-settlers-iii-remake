@@ -37,15 +37,39 @@
   <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
   <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 text-xs italic text-amber-200/90">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost') }}</p>
   <div :if="view().score" class="score-breakdown-card">
-    <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
-    <dl class="score-grid">
-      <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
-      <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
-      <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
-      <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
-      <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
-    </dl>
-    <div :if="view().timeline.length >= 2" class="chronicle-chart">
+    <div class="flex flex-wrap gap-1 mb-2" role="tablist" aria-label="Post-match battle report tabs">
+      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'overview'" :aria-pressed="outcomeTab() === 'overview'" @click="outcomeTab.set('overview')">Overview</button>
+      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'economy'" :aria-pressed="outcomeTab() === 'economy'" @click="outcomeTab.set('economy')">Economy</button>
+      <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'military'" :aria-pressed="outcomeTab() === 'military'" @click="outcomeTab.set('military')">Military</button>
+      <button :if="view().timeline.length >= 2" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'timeline'" :aria-pressed="outcomeTab() === 'timeline'" @click="outcomeTab.set('timeline')">Timeline</button>
+    </div>
+    <div :if="outcomeTab() === 'overview'">
+      <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+      <dl class="score-grid">
+        <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
+        <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
+        <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
+        <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
+        <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+      </dl>
+    </div>
+    <div :if="outcomeTab() === 'economy'" class="text-xs">
+      <dl class="score-grid">
+        <div><dt>Gold Bars</dt><dd>{{ view().score?.goldBars ?? 0 }}</dd></div>
+        <div><dt>Buildings</dt><dd>{{ view().buildings }}</dd></div>
+        <div><dt>Goods Made</dt><dd>{{ view().production.reduce((sum, p) => sum + p.produced, 0) }}</dd></div>
+        <div><dt>Goods Used</dt><dd>{{ view().production.reduce((sum, p) => sum + p.consumed, 0) }}</dd></div>
+      </dl>
+    </div>
+    <div :if="outcomeTab() === 'military'" class="text-xs">
+      <dl class="score-grid">
+        <div><dt>Soldiers</dt><dd>{{ view().score?.soldiers ?? 0 }}</dd></div>
+        <div><dt>Kampfkraft</dt><dd>{{ view().fightingPower?.homePercent ?? 100 }}% / {{ view().fightingPower?.foreignPercent ?? 100 }}%</dd></div>
+        <div><dt>Divine Manna</dt><dd>{{ view().army.manna }}</dd></div>
+        <div><dt>Rank 3 Elites</dt><dd>{{ view().workforceLedger?.ranks[2] ?? 0 }}</dd></div>
+      </dl>
+    </div>
+    <div :if="view().timeline.length >= 2 && (outcomeTab() === 'overview' || outcomeTab() === 'timeline')" class="chronicle-chart">
       <div class="flex items-center justify-between text-[11px] mb-1">
         <span>Settlement Chronicle</span>
         <span class="chronicle-legend"><i class="leg-score"></i>Score <i class="leg-pop"></i>Pop <i class="leg-army"></i>Army</span>
@@ -81,7 +105,7 @@
   <button type="button" class="text-button" aria-label="Dismiss milestone" @click="milestoneBanner.set(null)">×</button>
 </div>
 <div :if="!chatOpen() && chatToasts().length" class="chat-toast-stack" aria-live="polite">
-  <div :for="toast in chatToasts()" class="chat-toast">
+  <div :for="toast in chatToasts()" :key="toast.key" class="chat-toast">
     <span class="chat-toast-scope">{{ toast.scope }}</span>
     <strong><bdi>{{ toast.author }}</bdi>:</strong>
     <span><bdi>{{ toast.text }}</bdi></span>
@@ -104,6 +128,42 @@
     <button type="button" class="aim-confirm primary-button" :disabled="aim()?.blocked" @click="game?.confirmAim()">{{ label(aim()?.blocked ? 'aim.blocked' : aim()?.building ? 'aim.build' : 'aim.confirm') }}</button>
   </div>
   <div class="flex justify-between">
-    <button :for="step in (aim()?.directions ?? [])" type="button" class="aim-step map-button" :disabled="step.disabled" :aria-label="label(step.label)" :title="label(step.label)" @click="game?.adjustAim(step.index)"><span class="i-hugeicons-arrow-right-02" :style="'transform:rotate(' + step.angle + 'deg)'" aria-hidden="true"></span></button>
+    <button :for="step in (aim()?.directions ?? [])" :key="step.index" type="button" class="aim-step map-button" :disabled="step.disabled" :aria-label="label(step.label)" :title="label(step.label)" @click="game?.adjustAim(step.index)"><span class="i-hugeicons-arrow-right-02" :style="'transform:rotate(' + step.angle + 'deg)'" aria-hidden="true"></span></button>
   </div>
 </div>
+
+<style>
+.story-victory-banner { position:relative; width:100%; border-radius:10px; overflow:hidden; aspect-ratio:16/8; border:1px solid rgba(240,196,100,.55); margin-bottom:4px; }
+.story-victory-img { display:block; width:100%; height:100%; object-fit:cover; }
+.story-victory-crest { position:absolute; left:10px; bottom:10px; width:44px; height:44px; border-radius:9px; object-fit:cover; border:2px solid var(--gold); box-shadow:0 6px 16px rgba(0,0,0,.75); }
+.story-epilogue-title { font:700 13px/1.3 Georgia,serif; color:var(--gold)!important; }
+.story-epilogue-body { font-size:12.5px; line-height:1.45; color:#efe2c6!important; max-width:44ch!important; }
+@media(max-width:600px), (max-height:680px) {
+  #mission-over { padding:14px 16px; gap:5px; }
+  #mission-over .match-over-icon { width:26px; height:26px; }
+  #mission-over strong { font-size:20px; }
+  #mission-over .story-victory-banner { aspect-ratio:16/6; max-height:96px; }
+  #mission-over .story-victory-crest { width:34px; height:34px; left:8px; bottom:8px; }
+  #mission-over .story-epilogue-body { font-size:11.5px; line-height:1.38; }
+}
+.score-breakdown-card { width:100%; margin-top:4px; padding:10px 12px; border-radius:10px; background:rgba(12,8,5,.72); border:1px solid rgba(240,196,100,.42); text-align:left; font-variant-numeric:tabular-nums; }
+.score-total-row { display:flex; align-items:baseline; justify-content:space-between; padding-bottom:6px; margin-bottom:6px; border-bottom:1px solid rgba(240,196,100,.24); font-size:12px; color:#d8c4a0; }
+.score-total-row strong { font:700 20px/1 Georgia,serif; color:var(--gold); }
+.score-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 12px; margin:0; font-size:11px; }
+.score-grid div { display:flex; justify-content:space-between; gap:6px; }
+.score-grid dt { color:var(--muted); }
+.score-grid dd { margin:0; font-weight:600; color:#f4e6c8; }
+.chat-toast-stack { position:absolute; left:14px; bottom:74px; z-index:12; display:flex; flex-direction:column; gap:6px; max-width:min(360px, calc(100% - 28px)); pointer-events:none; }
+.chat-toast { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 11px; border-radius:10px; background:rgba(18,13,9,.86); border:1px solid rgba(236,178,72,.45); color:#f7ebd2; font-size:12px; line-height:1.35; box-shadow:0 10px 24px -8px rgba(0,0,0,.78); pointer-events:auto; }
+.chat-toast-scope { padding:1px 6px; border-radius:999px; background:rgba(240,196,100,.2); color:#f6d482; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+.milestone-toast { position:absolute; right:18px; bottom:96px; z-index:14; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:12px; background:linear-gradient(180deg, rgba(46,32,16,.96) 0%, rgba(22,15,9,.96) 100%); border:1px solid rgba(246,204,96,.72); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(360px, calc(100% - 36px)); }
+.milestone-star { font-size:18px; color:#f9d571; }
+.chronicle-chart { margin-top:8px; padding-top:8px; border-top:1px solid rgba(240,196,100,.24); }
+.chronicle-legend { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#cfc0a8; }
+.chronicle-legend i { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:2px; }
+.leg-score { background:#f5c451; }
+.leg-pop { background:#7dd3fc; }
+.leg-army { background:#f87171; }
+.hover-micro-tip { position:absolute; left:14px; bottom:46px; z-index:11; pointer-events:none; padding:4px 9px; border-radius:8px; background:rgba(16,11,7,.86); border:1px solid rgba(236,178,72,.42); color:#f7ebd2; font-size:11px; font-weight:600; box-shadow:0 6px 16px rgba(0,0,0,.6); }
+.touch-thumb-bar { position:absolute; left:50%; transform:translateX(-50%); bottom:48px; z-index:13; display:flex; gap:6px; padding:5px 8px; border-radius:12px; background:rgba(16,11,7,.9); border:1px solid rgba(236,178,72,.5); box-shadow:0 10px 24px rgba(0,0,0,.75); }
+</style>

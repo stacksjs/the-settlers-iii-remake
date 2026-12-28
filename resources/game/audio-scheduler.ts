@@ -192,7 +192,12 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'recruit': return effect('recruit', 45, tick)
     case 'promotion': return effect('promotion', 65, tick)
     case 'theft': return effect('ui-reject', 55, tick)
-    case 'building': return effect(/complete/i.test(text) ? 'building-complete' : /demolish/i.test(text) ? 'demolish' : 'hammer', 50, tick)
+    case 'building': {
+      if (/complete/i.test(text)) {
+        return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple/i.test(text) ? 72 : 50, tick)
+      }
+      return effect(/demolish/i.test(text) ? 'demolish' : 'hammer', 50, tick)
+    }
     case 'siege-lost':
     case 'siege-hit':
     case 'siege-destroyed-target': return effect('siege-impact', 70, tick)
