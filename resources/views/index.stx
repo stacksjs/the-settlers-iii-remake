@@ -132,12 +132,23 @@ import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../g
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
 const kit = [
-  { id: 'woodcutter', label: 'Woodcutter', icon: 'i-hugeicons-axe' },
-  { id: 'forester', label: 'Forester', icon: 'i-hugeicons-tree-01' },
-  { id: 'sawmill', label: 'Sawmill', icon: 'i-hugeicons-tools' },
-  { id: 'stonecutter', label: 'Stonecutter', icon: 'i-hugeicons-pickaxe' },
-  { id: 'small-residence', label: 'Residence', icon: 'i-hugeicons-home-01' },
+  { id: 'woodcutter', label: 'Woodcutter', image: '/assets/settlers-original/woodcutter.png' },
+  { id: 'forester', label: 'Forester', image: '/assets/settlers-original/forester.png' },
+  { id: 'sawmill', label: 'Sawmill', image: '/assets/settlers-original/sawmill.png' },
+  { id: 'stonecutter', label: 'Stonecutter', image: '/assets/settlers-original/stonecutter.png' },
+  { id: 'small-residence', label: 'Residence', image: '/assets/settlers-original/small-residence.png' },
 ]
+const DEMO_SPRITES: Record<string, string> = {
+  castle: '/assets/settlers-original/castle.png',
+  woodcutter: '/assets/settlers-original/woodcutter.png',
+  forester: '/assets/settlers-original/forester.png',
+  sawmill: '/assets/settlers-original/sawmill.png',
+  stonecutter: '/assets/settlers-original/stonecutter.png',
+  'small-residence': '/assets/settlers-original/small-residence.png',
+}
+function demoBuildingSprite(type?: string | null): string {
+  return (type && DEMO_SPRITES[type]) ? DEMO_SPRITES[type]! : '/assets/settlers-original/castle.png'
+}
 // Costs come from the rules the simulation itself runs on.
 const tools = kit.map(item => ({ ...item, cost: catalog.find(entry => entry.id === item.id)?.cost ?? '' }))
 const demoCanvas = useRef<HTMLCanvasElement>('demoMap')
@@ -190,9 +201,9 @@ const demoQuest = derived(() => {
   const counts = demo().buildingCounts
   const has = (id: string) => ((counts[id]?.active ?? 0) + (counts[id]?.sites ?? 0)) > 0
   const steps = [
-    { id: 'woodcutter', label: '1. Woodcutter', done: has('woodcutter') },
-    { id: 'sawmill', label: '2. Sawmill', done: has('sawmill') },
-    { id: 'small-residence', label: '3. Residence', done: has('small-residence') },
+    { id: 'woodcutter', label: '1. Woodcutter', image: '/assets/settlers-original/woodcutter.png', done: has('woodcutter') },
+    { id: 'sawmill', label: '2. Sawmill', image: '/assets/settlers-original/sawmill.png', done: has('sawmill') },
+    { id: 'small-residence', label: '3. Residence', image: '/assets/settlers-original/small-residence.png', done: has('small-residence') },
   ]
   return { steps, done: steps.filter(s => s.done).length }
 })
@@ -477,7 +488,7 @@ onDestroy(() => {
           <div class="overflow-hidden rounded-2xl s3-stage-frame">
             <div class="flex gap-3 items-center justify-between px-4 py-2.5 text-amber-100 text-xs border-amber-500/35 border-b s3-stage-bar">
               <span class="flex gap-2.5 items-center font-serif font-semibold text-amber-100 tracking-wide">
-                <span class="inline-flex items-center justify-center h-6 w-6 text-stone-950 rounded-md s3-stage-emblem" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-castle-01"></span></span>
+                <span class="inline-flex items-center justify-center h-6 w-6 rounded-md s3-stage-emblem" aria-hidden="true"><img src="/assets/settlers-original/castle.png" alt="" width="20" height="20" decoding="async" class="h-5 w-5 s3-game-sprite"></span>
                 <span>Roman Settlement</span>
                 <span class="hidden sm:inline-flex gap-1.5 items-center px-2 py-0.5 font-sans font-semibold text-[10px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-500/40 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live Demo</span>
               </span>
@@ -554,9 +565,9 @@ onDestroy(() => {
             </div>
             <div class="flex flex-wrap gap-1.5 items-center justify-between px-3 py-2 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
               <div class="flex flex-wrap gap-1 items-center">
-                <button :for="item in tools" type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :data-herald-recommended="(demo().ready && activeOnboardingStep().toolId === item.id && tool() !== item.id) ? 'yes' : 'no'" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><span class="h-3.5 w-3.5 shrink-0" :class="item.icon" aria-hidden="true"></span><span>{{ item.label }}</span></button>
-                <button type="button" class="inline-flex gap-1 items-center px-2 py-1.5 font-medium text-amber-100 text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><span class="h-3.5 w-3.5 shrink-0 i-hugeicons-mouse-01" aria-hidden="true"></span><span>Inspect</span></button>
-                <button type="button" class="inline-flex items-center justify-center px-2 py-1.5 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><span class="h-3.5 w-3.5 text-amber-300 i-hugeicons-location-01" aria-hidden="true"></span></button>
+                <button :for="item in tools" type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition" :class="tool() === item.id ? 's3-hud-btn-active text-stone-950 font-bold' : 's3-hud-btn text-amber-100'" :aria-pressed="tool() === item.id" :data-herald-recommended="(demo().ready && activeOnboardingStep().toolId === item.id && tool() !== item.id) ? 'yes' : 'no'" :disabled="!demo().ready" :title="item.label + ': ' + item.cost" @click="pick(item.id)"><img :src="item.image" alt="" width="22" height="22" decoding="async" class="shrink-0 h-[22px] w-[22px] s3-game-sprite"><span>{{ item.label }}</span></button>
+                <button type="button" class="inline-flex gap-1.5 items-center px-2 py-1 font-medium text-amber-100 text-[11px] whitespace-nowrap rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" @click="inspect()"><img src="/assets/settlers-original/ui/lower-signpost-active.png" alt="" width="18" height="18" decoding="async" class="shrink-0 h-[18px] w-[18px] rounded-[3px] s3-game-sprite"><span>Inspect</span></button>
+                <button type="button" class="inline-flex items-center justify-center px-2 py-1 text-amber-200 text-xs rounded-lg disabled:opacity-40 transition s3-hud-btn" :disabled="!demo().ready" title="Center camera on castle" aria-label="Center camera on castle" @click="centerDemo()"><img src="/assets/settlers-original/castle.png" alt="" width="22" height="22" decoding="async" class="h-[22px] w-[22px] s3-game-sprite"></button>
               </div>
               <span class="inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-speed-group" role="group" aria-label="Game speed">
                 <button type="button" class="px-2 py-1 text-[11px] font-semibold rounded-md disabled:opacity-40 transition" :class="demo().speed === 0 ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/10'" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
@@ -567,11 +578,11 @@ onDestroy(() => {
             </div>
             <div class="flex flex-col gap-2 px-3.5 py-2.5 text-amber-100/85 text-xs border-amber-500/20 border-t s3-hud-status" aria-live="polite">
               <p id="demo-message" class="m-0 pl-2.5 font-medium leading-snug text-amber-100 border-amber-400/80 border-l-2">{{ demo().message }}</p>
-              <p :if="demo().selected" id="demo-building" class="inline-flex gap-1.5 items-center self-start m-0 px-2.5 py-1 text-[11px] text-amber-200 rounded-md s3-demo-selected"><span class="h-3.5 w-3.5 shrink-0 text-amber-400 i-hugeicons-castle-01" aria-hidden="true"></span><span>{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</span></p>
-              <p class="flex flex-wrap gap-1.5 items-center m-0 tabular-nums text-[11px]"><span class="inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-amber-200 rounded-md s3-stock-chip-accent"><span class="h-3 w-3 text-amber-400 i-hugeicons-home-01" aria-hidden="true"></span>{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="inline-flex gap-1 items-center px-2 py-0.5 text-amber-100/95 rounded-md s3-stock-chip" :title="goodName(item.key)"><span class="h-3 w-3 text-amber-400/90" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ goodName(item.key) }}</span><strong class="font-semibold text-amber-200">{{ item.amount }}</strong></span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
+              <p :if="demo().selected" id="demo-building" class="inline-flex gap-1.5 items-center self-start m-0 px-2.5 py-1 text-[11px] text-amber-200 rounded-md s3-demo-selected"><img :src="demoBuildingSprite(demo().selected?.type)" alt="" width="18" height="18" decoding="async" class="shrink-0 h-[18px] w-[18px] s3-game-sprite"><span>{{ demo().selected?.name }}: {{ demo().selected?.phase === 'active' ? 'Built' : 'Under construction' }}. {{ demo().selected?.status }}</span></p>
+              <p class="flex flex-wrap gap-1.5 items-center m-0 tabular-nums text-[11px]"><span class="inline-flex gap-1 items-center px-2 py-0.5 font-semibold text-amber-200 rounded-md s3-stock-chip-accent"><img src="/assets/settlers-original/small-residence.png" alt="" width="14" height="14" decoding="async" class="h-3.5 w-3.5 s3-game-sprite">{{ demo().buildings }} {{ demo().buildings === 1 ? 'building' : 'buildings' }}</span><span :for="item in shown()" class="inline-flex gap-1 items-center px-2 py-0.5 text-amber-100/95 rounded-md s3-stock-chip" :title="goodName(item.key)"><span class="h-3 w-3 text-amber-400/90" :class="goodIcon(item.key)" aria-hidden="true"></span><span>{{ goodName(item.key) }}</span><strong class="font-semibold text-amber-200">{{ item.amount }}</strong></span><span id="demo-stock" class="sr-only">{{ stockText() }}</span></p>
               <div :if="demo().ready" class="flex flex-wrap gap-1.5 items-center pt-1.5 border-amber-500/15 border-t text-[11px]" aria-label="Starter quest checklist">
                 <span class="font-semibold text-amber-300/80 uppercase tracking-wider text-[10px]">Starter goal</span>
-                <button :for="step in demoQuest().steps" type="button" class="inline-flex gap-1 items-center px-2 py-0.5 font-medium rounded-md transition s3-quest-chip" :data-done="step.done ? 'yes' : 'no'" @click="pick(step.id)"><span class="h-3 w-3" :class="step.done ? 'i-hugeicons-checkmark-circle-02 text-emerald-400' : 'i-hugeicons-circle text-amber-300/60'" aria-hidden="true"></span><span>{{ step.label }}</span></button>
+                <button :for="step in demoQuest().steps" type="button" class="inline-flex gap-1 items-center px-2 py-0.5 font-medium rounded-md transition s3-quest-chip" :data-done="step.done ? 'yes' : 'no'" @click="pick(step.id)"><img :src="step.image" alt="" width="15" height="15" decoding="async" class="h-3.5 w-3.5 s3-game-sprite"><span>{{ step.label }}</span><span :if="step.done" class="h-3 w-3 text-emerald-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span></button>
                 <span :if="demoQuest().done === 3" class="ml-auto font-bold text-emerald-300">Economy online!</span>
               </div>
             </div>
@@ -1341,6 +1352,11 @@ button[data-herald-recommended="yes"] {
   border-color: rgba(218, 162, 64, 0.38);
   box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.6);
   color: #f6d482;
+}
+.s3-game-sprite {
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.72));
 }
 .s3-hud-btn {
   background: linear-gradient(180deg, #332216 0%, #1e140d 100%);
