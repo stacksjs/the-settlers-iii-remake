@@ -14,7 +14,8 @@ import { mountReplay, type PlaybackStatus, type ReplayViewer } from './replay-vi
 import type { Checkpoints } from './checkpoint'
 import { browserCheckpointStore, createCheckpoints, SAVE_PROTECTED } from './checkpoint'
 import type { SaveCopy } from './saved-games'
-import { createSaveCopy, openSaveCopy } from './saved-games'
+import { openSaveCopy } from './saved-games'
+import { describeRestartLandscape, formatCheckpointLoadError, formatCheckpointSaveResult, packageLocalSaveCopy } from './controller-saves'
 import type { CaughtUp, Presence } from './match-presence'
 import { createPresence } from './match-presence'
 import type { LocalGame } from './local-game'
@@ -1160,6 +1161,25 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     visit(tile)
   }, { signal: lifetime.signal })
+  overview?.addEventListener('contextmenu', event => {
+    event.preventDefault()
+    if (!session || !ready) return
+    const tile = overviewTile(event)
+    if (!tile) return
+    if (troops.selected().length > 0) {
+      command(tile, modifiers(event))
+      pushMinimapPulse(tile, '#f5c542')
+      drawOverview(false)
+      return
+    }
+    if (thief !== null && session.state.settlers.has(thief)) {
+      report(send('thief', { thief, x: tile.x, y: tile.y, steal: event.altKey }) ?? 'Your thief is on his way.')
+      pushMinimapPulse(tile, '#38bdf8')
+      drawOverview(false)
+      return
+    }
+    visit(tile)
+  }, { signal: lifetime.signal })
   overview?.addEventListener('keydown', event => {
     if (!session || !ready || !assetsReady || event.altKey || event.metaKey || event.ctrlKey) return
     const { width, height } = session.state.map
@@ -1299,8 +1319,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const result = await checkpoints.save(saving.save())
     if (disposed || saving !== localGame) return
     // Success follows the host's acknowledgement of the atomic checkpoint commit.
-    if (result.ok) report(t(result.restartOmitted ? 'restart.omitted' : 'play.save', accessibility.locale))
-    else report(`Save failed. ${result.message} Your settlement is still running.`)
+    report(formatCheckpointSaveResult(result, accessibility.locale))
   }
   const load = async (): Promise<void> => {
     if (!ready || !checkpoints) { report('Device storage is not ready.'); return }
@@ -1310,7 +1329,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const saved = await checkpoints.load(text => { if (!disposed) adopt(restoreLocalGame(text)) })
       if (!disposed) report(t(saved === null ? 'play.empty' : 'play.load', accessibility.locale))
     }
-    catch (error) { if (!disposed) report(`${error instanceof Error ? error.message : 'Could not restore the settlement.'} ${SAVE_PROTECTED}`) }
+    catch (error) { if (!disposed) report(formatCheckpointLoadError(error)) }
     finally { loading = false }
   }
   const reader = new SeatReader(me)
@@ -2561,10 +2580,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     saveCopy(name: string, progress: CampaignProgress) {
       requireLocalLaunch()
       if (options.guest || !localGame || !session) throw new Error('Open a single-player settlement to save a copy.')
-      const seed = generatedSeed(session)
-      const time = clockTime(Math.floor(session.state.tick / session.rules.tickRate))
-      const detail = [localGame.briefing?.mapName.slice(0, 64) ?? mapName(session), session.state.players[0]!.civilization, seed !== null ? `Seed ${seed}` : '', time].filter(Boolean).join(' · ')
-      return createSaveCopy(name, detail, localGame.save(), progress)
+      return packageLocalSaveCopy(name, localGame, session, mapName(session), generatedSeed(session), progress)
     },
     restoreCopy(copy: SaveCopy, current: CampaignProgress) {
       requireLocalLaunch()
@@ -2628,7 +2644,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
           : newSession(seed, landscape === 'amazons' ? 'amazon' : landscape === 'egyptians' ? 'egyptian' : landscape === 'asians' ? 'asian' : 'roman')
       if (disposed || signal?.aborted) { next.dispose(); return }
       startLocal(next)
-      report(landscape === 'amazons' ? 'The Amazons settle a generated island. Their buildings use the original Amazon artwork; every timing is still an engineering placeholder.' : landscape === 'egyptians' ? 'Egypt settles a generated landscape with Horus interventions, breweries, gem mines and ballistas.' : landscape === 'asians' ? 'Asia settles a generated landscape with Ch\'ih-Yu interventions, swamp rice, gunpowder and cannons.' : landscape === 'tutorial' ? 'The original tutorial map. Your Roman settlers and their tower are ready.' : landscape === 'rival' ? 'A computer settlement grows to the east, building and fighting by the same rules. It scouts, raises an army and attacks the towers it finds. You only see it where your settlers can.' : 'A new landscape. Your settlers have arrived.')
+      report(describeRestartLandscape(landscape))
       void persist()
     },
     visitSoldier(id: number) {

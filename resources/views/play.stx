@@ -72,7 +72,7 @@ import type { ChainAction } from '../game/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
 import type { SettlementMilestone } from '../game/doctrines'
-import { deedProgressSummary, evaluateDeedUnlocks, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
+import { deedProgressSummary, evaluateDeedUnlocks, loadUnlockedDeeds, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
 import { buildSeedChallengeUrl, renderBattleCardPngBlob } from '../game/battle-card'
 import { buildCommandPaletteItems } from '../game/play-palette'
 import type { PaletteItem } from '../game/play-palette'
@@ -389,6 +389,7 @@ function configureComputer(index: number, choice: Partial<ComputerChoice>): void
 }
 const outcomeDismissed = state(false)
 const outcomeTab = state<'overview' | 'economy' | 'military' | 'timeline'>('overview')
+const tickerCollapsed = state(false)
 const todayChallenge = dailyChallengeFor()
 const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))
 const rematching = state(false)
@@ -1814,8 +1815,16 @@ const codexOpen = state(false)
 const codexTab = state<CodexCategory>('chains')
 const codexQuery = state('')
 const codexFiltered = derived(() => filterCodex(codexQuery()))
+const unlockedDeeds = state<Record<string, string>>(loadUnlockedDeeds().unlocked)
+const deedProgress = derived(() => deedProgressSummary(unlockedDeeds()))
+const filteredDeeds = derived(() => {
+  const q = codexQuery().trim().toLowerCase()
+  if (!q) return ROYAL_DEEDS
+  return ROYAL_DEEDS.filter(d => d.title.toLowerCase().includes(q) || d.description.toLowerCase().includes(q) || d.category.includes(q))
+})
 function openCodex(tab?: CodexCategory): void {
   if (tab) codexTab.set(tab)
+  unlockedDeeds.set(loadUnlockedDeeds().unlocked)
   codexOpen.set(true)
 }
 function closeCodex(): void {
@@ -2074,6 +2083,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       milestoneTimer = setTimeout(() => milestoneBanner.set(null), 5500)
     }
     else if (newDeeds.length) {
+      unlockedDeeds.set(loadUnlockedDeeds().unlocked)
       const deed = newDeeds[0]!
       haptic(18)
       milestoneBanner.set({
@@ -2607,6 +2617,7 @@ onDestroy(() => {
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 2" @click="game?.speed(2)">2x</button>
           <button :if="!online" type="button" class="map-button" :aria-pressed="view().speed === 4" @click="game?.speed(4)">4x</button>
         </div>
+        @include('../components/game/ConstructionTicker')
         @include('../components/game/GuidePanel')
         @include('../components/game/SetupDialog')
         @include('../components/game/OrdersDialogs')

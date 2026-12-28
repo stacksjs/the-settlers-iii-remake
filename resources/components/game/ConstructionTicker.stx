@@ -1,0 +1,19 @@
+<aside :if="view().ready && view().sites.length > 0 && !aim()" class="hidden lg:flex flex-col gap-1.5 construction-ticker" aria-label="Active construction queue">
+  <div class="flex items-center justify-between gap-2">
+    <strong class="text-[10px] tracking-[0.14em] uppercase text-amber-300">Building ({{ view().sites.length }})</strong>
+    <button type="button" class="text-[10px] text-amber-200/80 bg-transparent border-0 p-0 cursor-pointer" @click="tickerCollapsed.set(!tickerCollapsed())">{{ tickerCollapsed() ? 'Show' : 'Hide' }}</button>
+  </div>
+  <div :if="!tickerCollapsed()" class="flex flex-col gap-1">
+    <button :for="site in view().sites.slice(0, 3)" :key="site.id" type="button" class="flex flex-col gap-0.5 text-left px-2 py-1 rounded bg-black/45 hover:bg-amber-950/55 border border-amber-500/30 text-[11px] text-amber-50 cursor-pointer transition" @click="visitBuilding(site.id)">
+      <span class="flex items-center justify-between gap-2">
+        <span class="truncate font-semibold">{{ label('building.' + site.type, site.name) }}</span>
+        <span class="font-mono text-[10px] text-amber-300 tabular-nums">{{ site.percent ?? 0 }}%</span>
+      </span>
+      <span class="block h-1 w-full rounded bg-stone-800 overflow-hidden"><span class="block h-full bg-amber-400" :style="'width:' + (site.percent ?? 0) + '%'"></span></span>
+    </button>
+  </div>
+</aside>
+
+<style>
+.construction-ticker { position:absolute; right:18px; top:66px; z-index:4; width:196px; padding:7px 9px; border-radius:10px; background:rgba(16,11,7,.88); border:1px solid rgba(236,178,72,.42); box-shadow:0 10px 24px -8px rgba(0,0,0,.75); }
+</style>
