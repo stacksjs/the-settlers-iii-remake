@@ -182,3 +182,105 @@ describe('monogameSettlers parity — Slice 5: Damage Fire/Smoke, Spell Badges, 
     expect(vfx.pool[0]!.vy).toBeLessThan(120)
   })
 })
+
+describe('monogameSettlers parity — Slice 6: Storehouse Specialization, Footpath Trails, Infinite Deposits', () => {
+  test('specialize-storage command locks a warehouse to a single good and clears cleanly', () => {
+    const session = createSkirmishSession({
+      seed: 314,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      depletion: 'rich',
+      trails: true,
+      players: [
+        { name: 'You', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Rival', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    expect(session.state.depletion).toBe('rich')
+    expect(session.state.trails).toBeInstanceOf(Uint8Array)
+
+    // Place a completed storage building directly in state and issue specialize-storage
+    const castle = [...session.state.buildings.values()].find(b => b.owner === 1)!
+    const storageId = 9999
+    session.state.buildings.set(storageId, {
+      ...castle,
+      id: storageId,
+      type: 'storage',
+      x: castle.x + 5,
+      y: castle.y,
+      phase: 'active',
+    })
+    const rej1 = session.enqueue({ tick: session.state.tick, player: 1, seq: 1, type: 'specialize-storage', building: storageId, good: 'gold' })
+    expect(rej1).toBeNull()
+    session.advance(1)
+    expect(session.state.buildings.get(storageId)?.specializedGood).toBe('gold')
+
+    const rej2 = session.enqueue({ tick: session.state.tick, player: 1, seq: 2, type: 'specialize-storage', building: storageId, good: null })
+    expect(rej2).toBeNull()
+    session.advance(1)
+    expect(session.state.buildings.get(storageId)?.specializedGood).toBeUndefined()
+  })
+
+  test('infinite depletion preserves resource amounts and worn carrier trails speed travel by 20%', () => {
+    const normal = createSkirmishSession({
+      seed: 808,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      depletion: 'normal',
+      players: [
+        { name: 'You', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Rival', civilization: 'asian', controller: 'computer', team: 2 },
+      ],
+    })
+    const rich = createSkirmishSession({
+      seed: 808,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      depletion: 'rich',
+      trails: true,
+      players: [
+        { name: 'You', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Rival', civilization: 'asian', controller: 'computer', team: 2 },
+      ],
+    })
+    const totalRes = (arr: Uint16Array) => arr.reduce((a, b) => a + b, 0)
+    expect(totalRes(rich.state.map.resourceAmount)).toBe(totalRes(normal.state.map.resourceAmount) * 2)
+
+    // Pick a carrier with an open, walkable neighbor tile inside own territory and compare normal vs worn trail stepTicks
+    const findFreeStep = (sess: ReturnType<typeof createSkirmishSession>) => {
+      const w = sess.state.map.width
+      for (const s of sess.state.settlers.values()) {
+        if (s.owner !== 1 || s.profession !== 'carrier') continue
+        for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+          const nx = s.x + dx, ny = s.y + dy
+          const nt = ny * w + nx
+          if (sess.state.map.owner[nt] === 1 && !sess.context.index.buildingAt[nt] && !sess.context.index.settlerAt[nt] && sess.rules.terrain[sess.state.map.terrain[nt]!]?.walkable) {
+            return { settler: s, nextTile: nt }
+          }
+        }
+      }
+      throw new Error('Expected carrier with open adjacent tile')
+    }
+    const fastPick = findFreeStep(rich)
+    rich.state.trails![fastPick.nextTile] = 10
+    fastPick.settler.program = { kind: 'test', ref: 0, steps: [{ op: 'go', tile: fastPick.nextTile }], pc: 0 }
+    fastPick.settler.path = [fastPick.nextTile]
+    rich.advance(1)
+    const fastTicks = fastPick.settler.stepTicks
+
+    const normPick = findFreeStep(normal)
+    normPick.settler.program = { kind: 'test', ref: 0, steps: [{ op: 'go', tile: normPick.nextTile }], pc: 0 }
+    normPick.settler.path = [normPick.nextTile]
+    normal.advance(1)
+    const normalTicks = normPick.settler.stepTicks
+
+    expect(fastTicks).toBeGreaterThan(0)
+    expect(fastTicks).toBeLessThan(normalTicks)
+  })
+})

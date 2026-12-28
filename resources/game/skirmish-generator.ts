@@ -19,10 +19,12 @@ export type SkirmishArmy = 'none' | 'patrol'
 export type SkirmishVictory = 'elimination' | 'economic-gold' | 'territory' | 'timed-score' | 'temple-supremacy'
 export type SkirmishFog = 'shroud' | 'explored' | 'revealed'
 export type SkirmishTreasures = 'off' | 'normal' | 'many'
+export type SkirmishDepletion = 'normal' | 'rich' | 'infinite'
 
 export const SKIRMISH_VICTORIES: readonly SkirmishVictory[] = ['elimination', 'economic-gold', 'territory', 'timed-score', 'temple-supremacy']
 export const SKIRMISH_FOG_MODES: readonly SkirmishFog[] = ['shroud', 'explored', 'revealed']
 export const SKIRMISH_TREASURES: readonly SkirmishTreasures[] = ['off', 'normal', 'many']
+export const SKIRMISH_DEPLETIONS: readonly SkirmishDepletion[] = ['normal', 'rich', 'infinite']
 
 export interface SkirmishPlayerConfig {
   name: string
@@ -43,6 +45,8 @@ export interface SkirmishConfig {
   victory: SkirmishVictory
   fog?: SkirmishFog
   treasures?: SkirmishTreasures
+  depletion?: SkirmishDepletion
+  trails?: boolean
   timeLimitMinutes?: number
   players: SkirmishPlayerConfig[]
 }
@@ -107,6 +111,7 @@ export function validateSkirmishConfig(config: SkirmishConfig): SkirmishConfig {
   if (!SKIRMISH_VICTORIES.includes(config.victory)) throw new RangeError(`Unknown victory mode ${config.victory}`)
   if (config.fog !== undefined && !SKIRMISH_FOG_MODES.includes(config.fog)) throw new RangeError(`Unknown fog of war mode ${config.fog}`)
   if (config.treasures !== undefined && !SKIRMISH_TREASURES.includes(config.treasures)) throw new RangeError(`Unknown treasure preset ${config.treasures}`)
+  if (config.depletion !== undefined && !SKIRMISH_DEPLETIONS.includes(config.depletion)) throw new RangeError(`Unknown depletion mode ${config.depletion}`)
   if (config.timeLimitMinutes !== undefined && (!Number.isInteger(config.timeLimitMinutes) || config.timeLimitMinutes < 1 || config.timeLimitMinutes > 240)) throw new RangeError('Time limit must be between 1 and 240 minutes.')
   if (config.players.length < 2 || config.players.length > 4) throw new RangeError('Skirmish requires 2 to 4 players.')
   const teams = new Set(config.players.map(p => p.team))
@@ -312,6 +317,11 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   }
 
   const map = describeMap(rules, { width: dim, height: dim, base: 'grass', seed: config.seed, features })
+  if (config.depletion === 'rich') {
+    for (let i = 0; i < map.resourceAmount.length; i++) {
+      if (map.resourceAmount[i]! > 0) map.resourceAmount[i] = Math.min(65535, map.resourceAmount[i]! * 2)
+    }
+  }
 
   // Enforce exact 180-degree rotational symmetry on Tournament Mirror maps so every side has identical geography & veins.
   if (config.template === 'mirror') {
@@ -432,6 +442,8 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
   const mission = buildSkirmishMission(config)
   const setup: SessionSetup = {
     rules, map, seed: config.seed, mission,
+    ...(config.depletion && config.depletion !== 'normal' ? { depletion: config.depletion } : {}),
+    ...(config.trails ? { trails: true } : {}),
     players: config.players.map((p, i) => {
       const settlers: Record<string, number> = { ...opening.settlers }
       const goods: Record<string, number> = { ...opening.goods, ...startingGoods }

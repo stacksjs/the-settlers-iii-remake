@@ -343,29 +343,29 @@ function requests(ctx: Context, owner: number): Request[] {
     }
   }
   const storedGoods = player.settings.stored
-  if (storedGoods.length) {
-    for (let bi = 0; bi < buildings.length; bi++) {
-      const b = buildings[bi]!
-      const rule = ruleOf(ctx, b)
-      if (b.phase !== 'active' || !rule.storage || (ctx.rules.storageOrders && b.suspended)) continue
-      const bStacks = byBuilding.get(b.id)
-      let storageCount = 0
+  for (let bi = 0; bi < buildings.length; bi++) {
+    const b = buildings[bi]!
+    const rule = ruleOf(ctx, b)
+    if (b.phase !== 'active' || !rule.storage || (ctx.rules.storageOrders && b.suspended)) continue
+    const accepted = b.specializedGood ? [b.specializedGood] : storedGoods
+    if (!accepted.length) continue
+    const bStacks = byBuilding.get(b.id)
+    let storageCount = 0
+    if (bStacks) {
+      for (let i = 0; i < bStacks.length; i++) if (bStacks[i]!.role === 'storage') storageCount++
+    }
+    const door = doorOf(ctx, b)
+    for (let gi = 0; gi < accepted.length; gi++) {
+      const good = accepted[gi]!
+      let pile: Stack | undefined
       if (bStacks) {
-        for (let i = 0; i < bStacks.length; i++) if (bStacks[i]!.role === 'storage') storageCount++
-      }
-      const door = doorOf(ctx, b)
-      for (let gi = 0; gi < storedGoods.length; gi++) {
-        const good = storedGoods[gi]!
-        let pile: Stack | undefined
-        if (bStacks) {
-          for (let i = 0; i < bStacks.length; i++) {
-            const s = bStacks[i]!
-            if (s.role === 'storage' && s.good === good && room(s) > 0) { pile = s; break }
-          }
+        for (let i = 0; i < bStacks.length; i++) {
+          const s = bStacks[i]!
+          if (s.role === 'storage' && s.good === good && room(s) > 0) { pile = s; break }
         }
-        if (pile) list.push({ building: b, good, need: room(pile), rank: 4000 + rank(good), tile: door, storage: true })
-        else if (storageCount < rule.storage.piles) list.push({ building: b, good, need: rule.storage.capacity, rank: 4000 + rank(good), tile: door, storage: true })
       }
+      if (pile) list.push({ building: b, good, need: room(pile), rank: 4000 + rank(good), tile: door, storage: true })
+      else if (storageCount < rule.storage.piles) list.push({ building: b, good, need: rule.storage.capacity, rank: 4000 + rank(good), tile: door, storage: true })
     }
   }
   // Construction first (manual M-01), then consumers by transport priority and distribution share, then storage.

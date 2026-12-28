@@ -196,6 +196,8 @@ export interface Building {
   tradeRoute?: TradeRoute
   /** Optional rally flag point on a barracks where freshly recruited soldiers assemble. */
   rally?: Point
+  /** Optional single-good specialization on a storage building, overriding player.settings.stored. */
+  specializedGood?: string
 }
 
 export type Job =
@@ -252,6 +254,10 @@ export interface State {
   donkeys?: Donkey[]
   /** Diplomatic relations keyed by "minId:maxId". Absent pairs default to 'war'. */
   diplomacy?: Record<string, DiplomaticStatus>
+  /** Optional resource depletion mode ('normal' default, 'rich' 2x deposits, 'infinite' inexhaustible deposits). */
+  depletion?: 'normal' | 'rich' | 'infinite'
+  /** Optional per-tile carrier wear counters; worn tiles (>= 6) grant +20% footpath movement speed. */
+  trails?: Uint8Array
   /** Standing offers of peace or alliance keyed by "from>to", where the rules ask for mutual consent. */
   diplomacyOffers?: Record<string, 'peace' | 'ally'>
   /** Increments whenever static traversal changes, so cached paths can be revalidated. */

@@ -3193,6 +3193,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const pts = matchHistory.points()
       return pts.length ? pts : [sampleMatchHistory(session)]
     },
+    specializeStorage(buildingId: number, good: string | null) {
+      if (!session || !ready) return
+      const err = send('specialize-storage', { building: buildingId, good })
+      report(err ?? (good ? `Storehouse #${buildingId} specialized to ${good}.` : `Storehouse #${buildingId} returned to general storage.`))
+    },
     toggleAutoPromote() {
       autoPromote = !autoPromote
       if (sound && session) audioScheduler.playUi('click', session.state.tick)

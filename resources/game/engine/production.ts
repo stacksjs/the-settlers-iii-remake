@@ -244,8 +244,10 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
         b.meals = food === w.food.preferred ? w.food.preferredCycles : w.food.otherCycles
       }
       b.meals--
-      mapResAmt[deposit] = mapResAmt[deposit]! - 1
-      if (mapResAmt[deposit] === 0) mapRes[deposit] = 0
+      if (ctx.state.depletion !== 'infinite') {
+        mapResAmt[deposit] = mapResAmt[deposit]! - 1
+        if (mapResAmt[deposit] === 0) mapRes[deposit] = 0
+      }
       // The owner watched their own mine dig the last of it: their sign on that tile no longer promises ore.
       const miner = ctx.rules.spentSigns === 'cleared-by-own-mine' ? ctx.state.players[b.owner - 1] : undefined
       if (miner && mapResAmt[deposit] === 0) for (const sign of miner.signs) if (sign.tile === deposit) sign.amount = 0
@@ -321,8 +323,10 @@ effects.set('extract', (ctx, s, args) => {
   if (args.resource !== 'water') {
     const resource = ctx.goodIndex.get(String(args.resource))!
     if (map.resource[tile] !== resource || map.resourceAmount[tile]! < 1) return false
-    map.resourceAmount[tile] = map.resourceAmount[tile]! - 1
-    if (map.resourceAmount[tile] === 0) map.resource[tile] = 0
+    if (ctx.state.depletion !== 'infinite') {
+      map.resourceAmount[tile] = map.resourceAmount[tile]! - 1
+      if (map.resourceAmount[tile] === 0) map.resource[tile] = 0
+    }
     changed(ctx, tile)
   }
   s.cargo = String(args.output)

@@ -30,6 +30,12 @@
     <button :if="view().selected?.damaged" type="button" class="primary-button text-xs py-1 px-2 min-h-8" @click="game?.repairBuilding(view().selected?.id ?? 0)">Repair (1 timber/stone)</button>
     <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0)">Set Rally Flag</button>
     <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0, null)">Clear Rally</button>
+    <label :if="view().selected?.type === 'storage'" class="inline-flex items-center gap-1 text-[11px]">Specialize
+      <select class="px-1.5 py-0.5 bg-stone-900 border border-white/20 rounded text-[11px]" @change="game?.specializeStorage(view().selected?.id ?? 0, $event.target.value || null)">
+        <option value="">General storage</option>
+        <option :for="g in view().goods" :key="g.key" :value="g.key">{{ goodName(g.key) }}</option>
+      </select>
+    </label>
     <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', true)">Pause all</button>
     <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', false)">Resume all</button>
   </div>

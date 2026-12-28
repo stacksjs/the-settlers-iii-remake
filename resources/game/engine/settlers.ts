@@ -268,7 +268,13 @@ function walk(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): void {
   vacate(ctx, s, from)
   s.path.shift()
   s.next = next; s.action = 'walking'; s.step = 0
-  // Thieves carrying loot are slow (manual: Moving and Using Thieves).
-  s.stepTicks = cost * (s.thief && s.cargo ? ctx.rules.thieves?.slowdown ?? 1 : 1)
+  // Thieves carrying loot are slow (manual: Moving and Using Thieves); worn carrier trails speed travel by 20%.
+  let ticks = cost * (s.thief && s.cargo ? ctx.rules.thieves?.slowdown ?? 1 : 1)
+  if (ctx.state.trails) {
+    const wear = ctx.state.trails[next]!
+    if (wear >= 6) ticks = Math.max(1, Math.round(ticks * 0.8))
+    if (s.cargo && wear < 255) ctx.state.trails[next] = wear + 1
+  }
+  s.stepTicks = ticks
   s.dir = dirBetweenTiles(from, next, width, s.dir)
 }

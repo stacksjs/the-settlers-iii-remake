@@ -45,6 +45,10 @@ export interface SessionSetup {
   piles?: ScenarioPile[]
   /** Declarative mission data, validated before the session starts. */
   mission?: MissionDefinition
+  /** Optional resource depletion mode ('normal' default, 'rich' 2x deposits, 'infinite' inexhaustible deposits). */
+  depletion?: 'normal' | 'rich' | 'infinite'
+  /** Optional carrier footpath wear tracking (+20% walking speed on worn trails). */
+  trails?: boolean
 }
 
 /** Engineering start conditions; original start resources remain unverified (S3-074). */
@@ -68,6 +72,8 @@ export function createState(setup: SessionSetup): State {
     players: setup.players.map((p, i) => ({ id: i + 1, name: p.name, civilization: p.civilization, controller: p.controller ?? 'human', ...(p.hardcore ? { hardcore: true } : {}), settings: structuredClone({ ...defaultSettings(rules), ...p.settings }), explored: new Uint8Array(size), visible: new Uint8Array(size), ...(rules.worldMemory ? { memory: createWorldMemory(size) } : {}), signs: [], craftCursor: 0 })),
     settlers: new Map(), buildings: new Map(), stacks: new Map(), jobs: new Map(), claims: new Map(), growth: [], ledger: {}, events: [], results: [], cooldowns: new Map(), pending: [], navigation: 0,
     mission: setup.mission ? startMission(validateMission(setup.mission, { players: setup.players.length, width: map.width, height: map.height, goods: rules.goods, buildings: rules.buildings.map(b => b.id) }), setup.players.length) : null,
+    ...(setup.depletion && setup.depletion !== 'normal' ? { depletion: setup.depletion } : {}),
+    ...(setup.trails ? { trails: new Uint8Array(size) } : {}),
   }
 }
 
@@ -447,6 +453,18 @@ function execute(ctx: Context, command: Command): CommandResult {
       state.cooldowns.delete(`work:${b.id}`)
       return result(true)
     }
+    case 'specialize-storage': {
+      const b = owned(); if (typeof b === 'string') return result(false, b)
+      if (!ruleOf(ctx, b).storage) return result(false, 'Only storage buildings can specialize in one good.')
+      const good = command.good
+      if (good === null || good === undefined || good === '') {
+        delete b.specializedGood
+        return result(true)
+      }
+      if (typeof good !== 'string' || !rules.goods.includes(good)) return result(false, 'Unknown good for storehouse specialization.')
+      b.specializedGood = good
+      return result(true)
+    }
     case 'settings': {
       const error = settings(player, (command.settings ?? {}) as Record<string, unknown>, rules)
       return error ? result(false, error) : result(true)
@@ -672,7 +690,7 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return any ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'specialize-storage', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number
