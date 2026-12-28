@@ -166,4 +166,91 @@ describe('sustainable Roman economy proof (S3-050)', () => {
     recoveredCopy.advance(100)
     expect(checksum(recoveredCopy.state)).toBe(checksum(s.state))
   }, 120_000)
+
+  test('extends Roman economy through meat, gold smelting, winery, temple manna, and barracks recruitment with zero grants', () => {
+    const goldMountain = { x: 24, y: 34 }
+    const ironMountain = { x: 30, y: 20 }
+    const river = { x: 26, y: 50 }
+    const quarrySpot = { x: 36, y: 27 }
+    const map = landscape([
+      { kind: 'terrain', id: 'river-1', ...river, radius: 1 },
+      { kind: 'terrain', id: 'mountain', ...anchors.mountain, radius: 3 },
+      { kind: 'resource', id: 'coal', ...anchors.mountain, radius: 3, amount: 4 },
+      { kind: 'terrain', id: 'mountain', ...goldMountain, radius: 3 },
+      { kind: 'resource', id: 'goldore', ...goldMountain, radius: 3, amount: 4 },
+      { kind: 'terrain', id: 'mountain', ...ironMountain, radius: 3 },
+      { kind: 'resource', id: 'ironore', ...ironMountain, radius: 3, amount: 4 },
+      { kind: 'object', id: 'tree', ...anchors.forest, radius: 4, density: 0.85 },
+      { kind: 'object', id: 'stone', ...quarrySpot, radius: 3 },
+      // Hill east of the castle gives the slopes Roman vineyards require.
+      { kind: 'elevation', x: 52, y: 32, radius: 5, amount: 14 },
+    ])
+
+    const s = session({ map, seed: 43 })
+    expect(s.state.ledger[1]!.created).toEqual(DEFAULT_START.goods)
+    order(s, 'settings', { settings: { stored: ['plank', 'stone', 'meat', 'gold', 'wine'] } })
+    const findSpot = (type: string, near: { x: number, y: number }): number => {
+      for (let r = 0; r < 32; r++) {
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
+            const x = near.x + dx, y = near.y + dy
+            if (!s.placement(1, type, x, y)) {
+              order(s, 'build', { building: type, x, y }, 1)
+              return Math.max(...[...s.state.buildings.values()].filter(b => b.type === type && b.owner === 1).map(b => b.id))
+            }
+          }
+        }
+      }
+      throw new Error(`No valid ${type} site near ${near.x},${near.y}`)
+    }
+
+    // Timber, stone, residence, and tower expansion first.
+    place(s, 'woodcutter', anchors.forest)
+    const stonecutter = place(s, 'stonecutter', quarrySpot)
+    order(s, 'work-area', { building: stonecutter, ...quarrySpot })
+    place(s, 'sawmill', anchors.north)
+    place(s, 'small-residence', anchors.west)
+    until(s, () => (s.state.ledger[1]!.produced.plank ?? 0) >= 8 && (s.state.ledger[1]!.produced.stone ?? 0) >= 8, 18_000, false)
+    const tower = findSpot('small-tower', { x: 40, y: 20 })
+    until(s, () => s.state.buildings.get(tower)!.phase === 'active', 12_000, false)
+
+    // Meat chain (grain + water -> pig -> meat) + winery + small temple + gold + iron/weapons + barracks.
+    const waterworks = findSpot('waterworks', { x: 30, y: 46 })
+    order(s, 'work-area', { building: waterworks, ...river })
+    findSpot('grain-farm', { x: 42, y: 50 })
+    findSpot('pig-farm', { x: 42, y: 46 })
+    findSpot('slaughterhouse', { x: 36, y: 44 })
+    const winery = findSpot('winery', { x: 50, y: 32 })
+    order(s, 'work-area', { building: winery, x: 52, y: 32 })
+    findSpot('small-temple', { x: 46, y: 26 })
+    place(s, 'coal-mine', anchors.mountain)
+    place(s, 'gold-mine', goldMountain)
+    place(s, 'iron-mine', ironMountain)
+    const goldSmelter = findSpot('gold-smelter', { x: 32, y: 34 })
+    const ironSmelter = findSpot('iron-smelter', { x: 36, y: 24 })
+    const weaponsmith = findSpot('weaponsmith', { x: 42, y: 24 })
+    const barracks = findSpot('barracks', { x: 44, y: 20 })
+    const initialSoldiers = [...s.state.settlers.values()].filter(p => p.owner === 1 && p.soldier).length
+    order(s, 'settings', { settings: { recruitAutomatic: true } })
+
+    until(s, () => [goldSmelter, ironSmelter, weaponsmith, barracks].every(id => s.state.buildings.get(id)!.phase === 'active'), 35_000, false)
+    // Release surplus idle builder hammers through legal settings so smelters and weaponsmith are staffed.
+    order(s, 'settings', { settings: { builderLimit: 1 } })
+
+    until(s, () => {
+      const l = s.state.ledger[1]!
+      const soldiers = [...s.state.settlers.values()].filter(p => p.owner === 1 && p.soldier).length
+      return (l.produced.pig ?? 0) >= 1
+        && (l.produced.meat ?? 0) >= 1
+        && (l.produced.gold ?? 0) >= 1
+        && (l.produced.wine ?? 0) >= 1
+        && (s.state.players[0]!.religion?.manna ?? 0) >= 1
+        && soldiers > initialSoldiers
+    }, 55_000, false)
+
+    expect(s.state.ledger[1]!.created).toEqual(DEFAULT_START.goods)
+    expect(conserved(s)).toBe(true)
+    expect(audit(s.context)).toEqual([])
+  }, 120_000)
 })
