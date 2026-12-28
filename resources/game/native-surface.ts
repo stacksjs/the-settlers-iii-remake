@@ -4,7 +4,9 @@ import type { AudioChannel } from './audio-scheduler'
 import { ambienceAt, AudioScheduler } from './audio-scheduler'
 import { createWebAudioBackend } from './audio-web'
 import { computeFightingPower, diagnoseSupplyChains } from './analytics'
+import { dailyChallengeFor } from './daily-challenge'
 import { createFullAI, type AIDifficulty, type AIPersonality } from './engine/ai-advanced'
+import { encodeArgbFramebufferToPngDataUrl } from './png-encode'
 import {
   AMAZON_ENGINEERING,
   ASIAN_ENGINEERING,
@@ -1124,6 +1126,21 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     session.dispose()
   }
 
+  function loadDailyTrial(): NativeSettlementSnapshot {
+    const daily = dailyChallengeFor()
+    const presetByCiv: Record<string, string> = {
+      roman: 'roman-heartland',
+      egyptian: 'nile-delta',
+      asian: 'bamboo-valley',
+      amazon: 'amazon-sanctuary',
+    }
+    loadPreset(presetByCiv[daily.civilization] ?? 'roman-heartland')
+    setSeed(daily.seed)
+    startSkirmish({ difficulty: daily.rivalDifficulty, personality: daily.rivalPersonality })
+    triggerNativeNotificationHaptic('success')
+    return snapshot()
+  }
+
   return {
     get session() { return session },
     snapshot,
@@ -1135,6 +1152,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     setTool,
     setRenderStyle,
     startSkirmish,
+    loadDailyTrial,
     recruitSoldier,
     marchArmy,
     promoteSoldiers,
@@ -1179,6 +1197,48 @@ export function getSharedNativeSettlement(): NativeSettlementController {
   const created = createNativeSettlement({ presetId: 'roman-heartland' })
   holder[SHARED_KEY] = created
   return created
+}
+
+/**
+ * Encodes the live native `<RenderSurface>` pixel framebuffer into a real
+ * `data:image/png;base64,...` image URL using our zero-dependency PNG encoder.
+ */
+export function captureNativeSettlementPngDataUrl(settlement: NativeSettlementController): string {
+  const frame = settlement.paintFrame()
+  return encodeArgbFramebufferToPngDataUrl(frame.pixels, frame.width, frame.height)
+}
+
+/**
+ * Registers background/suspend auto-checkpoint handlers across Craft's native
+ * app lifecycle bridge and web visibility APIs so mobile/desktop players never
+ * lose ticks on swipe-away. Returns a cleanup function.
+ */
+export function installNativeLifecycleAutosave(settlement: NativeSettlementController): () => void {
+  const flush = () => {
+    try {
+      settlement.saveSlot('autosave')
+    }
+    catch { /* ignore storage errors on shutdown */ }
+  }
+  const cleanups: Array<() => void> = []
+  const craftApp = (globalThis as { craft?: { app?: { on?: (event: string, fn: () => void) => (() => void) | void } } }).craft?.app
+  if (typeof craftApp?.on === 'function') {
+    for (const ev of ['background', 'willResignActive', 'willTerminate']) {
+      const off = craftApp.on(ev, flush)
+      if (typeof off === 'function') cleanups.push(off)
+    }
+  }
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    const onVis = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', onVis)
+    cleanups.push(() => document.removeEventListener('visibilitychange', onVis))
+  }
+  return () => {
+    for (const fn of cleanups) {
+      try { fn() }
+      catch { /* ignore */ }
+    }
+  }
 }
 
 /**

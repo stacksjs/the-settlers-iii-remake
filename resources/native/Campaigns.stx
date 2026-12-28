@@ -1,9 +1,13 @@
 <script client>
 import type { NativeSettlementSnapshot } from '../game/native-surface'
+import { dailyChallengeFor, formatUtcMidnightCountdown } from '../game/daily-challenge'
 import { getSharedNativeSettlement, NATIVE_PRESETS, triggerNativeHaptic } from '../game/native-surface'
 
 const settlement = getSharedNativeSettlement()
 const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+const dailyTrial = dailyChallengeFor()
+const dailyCountdown = state(formatUtcMidnightCountdown())
+useInterval(() => { dailyCountdown.set(formatUtcMidnightCountdown()) }, 1000)
 
 const unsubscribe = settlement.subscribe((next) => {
   snap.set(next)
@@ -12,6 +16,11 @@ const unsubscribe = settlement.subscribe((next) => {
 function launchPreset(presetId: string) {
   triggerNativeHaptic('medium')
   settlement.loadPreset(presetId)
+}
+
+function launchNativeDailyTrial() {
+  triggerNativeHaptic('medium')
+  settlement.loadDailyTrial()
 }
 
 onDestroy(() => {
@@ -27,6 +36,15 @@ onDestroy(() => {
         <Text class="text-amber-100/80 text-xs">Offline Native Skirmish Presets · Gold Engine</Text>
       </View>
       <Text testID="campaigns-active" class="font-semibold text-amber-300 text-xs">Active: {{ snap().presetName }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-400/60 rounded-lg" testID="native-daily-trial-card">
+      <View class="flex-row items-center justify-between">
+        <Text class="font-bold text-amber-200 text-sm">{{ dailyTrial.title }}</Text>
+        <Text class="text-amber-300 text-xs">Resets {{ dailyCountdown() }} UTC</Text>
+      </View>
+      <Text class="text-stone-300 text-xs">Worldwide Seed #{{ dailyTrial.seed }} · {{ dailyTrial.civilization }} vs {{ dailyTrial.rivalCiv }} ({{ dailyTrial.rivalPersonality }})</Text>
+      <button type="button" testID="btn-daily-trial" class="p-2 bg-amber-600 rounded-md" @click="launchNativeDailyTrial()">Launch Today's Daily Trial</button>
     </View>
 
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">

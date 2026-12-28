@@ -1,7 +1,7 @@
 <script client>
 import type { NativeQuickBuilding, NativeRenderStyle, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
 import type { TerritoryMode } from '../game/minimap'
-import { copyNativeClipboardImage, getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+import { captureNativeSettlementPngDataUrl, copyNativeClipboardImage, getSharedNativeSettlement, installNativeLifecycleAutosave, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
 import { heraldForRace, HERALD_STEPS } from '../game/herald-tutorial'
 import { shareSocialPayload } from '../game/social-share'
 
@@ -48,8 +48,15 @@ function nextHeraldTip() {
 
 async function copyNativeSnapshot() {
   triggerNativeHaptic('light')
-  const ok = await copyNativeClipboardImage('')
-  status.set(ok ? 'Copied settlement snapshot to clipboard!' : 'Share Sheet ready for image export.')
+  const pngDataUrl = captureNativeSettlementPngDataUrl(settlement)
+  const ok = await copyNativeClipboardImage(pngDataUrl)
+  if (ok) triggerNativeNotificationHaptic('success')
+  status.set(ok ? 'Copied live settlement PNG to clipboard!' : 'Snapshot PNG encoded — Share Sheet ready.')
+}
+
+function promoteNativeRank() {
+  triggerNativeHaptic('medium')
+  settlement.promoteSoldiers('swordsman')
 }
 
 async function shareNativeSettlement() {
@@ -103,6 +110,7 @@ const unsubscribe = settlement.subscribe((snap) => {
   sync(snap)
   presentNow()
 })
+const uninstallLifecycleAutosave = installNativeLifecycleAutosave(settlement)
 
 function stepSimulation(ticks = 5) {
   triggerNativeHaptic('light')
@@ -289,6 +297,7 @@ function onSurfaceError(event: { message?: string } | undefined) {
 
 onDestroy(() => {
   setNativeWakeLock(false)
+  uninstallLifecycleAutosave()
   unsubscribe()
   if (frameTimer) {
     clearInterval(frameTimer)
@@ -379,6 +388,7 @@ onDestroy(() => {
       <button type="button" testID="btn-skirmish-ai" class="px-2 py-1 bg-amber-700/80 border border-amber-500/40 rounded" @click="launchQuickSkirmish()">{{ skirmishActive() ? 'AI Live' : 'vs AI' }}</button>
       <button type="button" testID="btn-march" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="marchTroops()">March ({{ soldiers() }})</button>
       <button type="button" testID="btn-recruit" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="recruitSwordsman()">+Troop</button>
+      <button type="button" testID="btn-promote" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="promoteNativeRank()">Rank↑</button>
       <button type="button" testID="btn-zoom-1x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(1)">1x</button>
       <button type="button" testID="btn-zoom-15x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(1.5)">1.5x</button>
       <button type="button" testID="btn-zoom-2x" class="px-1.5 py-1 bg-stone-800 border border-stone-700 rounded" @click="setZoomPreset(2)">2x</button>
