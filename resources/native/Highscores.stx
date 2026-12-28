@@ -2,12 +2,16 @@
 import type { NativeSettlementSnapshot } from '../game/native-surface'
 import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
 import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
+import { deedProgressSummary, loadUnlockedDeeds, ROYAL_DEEDS } from '../game/achievements'
 import { shareSocialPayload } from '../game/social-share'
 
 const settlement = getSharedNativeSettlement()
 const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
 const today = dailyChallengeFor()
 const streak = state(loadDailyStreak(today.dateKey))
+const deedUnlocked = state<Record<string, string>>(loadUnlockedDeeds().unlocked)
+const deedSummary = derived(() => deedProgressSummary(deedUnlocked()))
+const deedPreviewLine = derived(() => ROYAL_DEEDS.slice(0, 4).map(d => (deedUnlocked()[d.id] ? '✓ ' : '○ ') + d.title).join(' · '))
 const notice = state('Offline Hall of Fame · Complete Daily Trials to grow your golden streak.')
 
 const unsubscribe = settlement.subscribe((next) => {
@@ -58,6 +62,14 @@ onDestroy(() => {
       <Text class="font-semibold text-amber-200 text-sm">Current Settlement Telemetry</Text>
       <Text class="text-stone-200 text-xs">Map: {{ snap().presetName }} · Tick {{ snap().tick }}</Text>
       <Text class="text-stone-300 text-xs">Settlers: {{ snap().settlers }} · Buildings: {{ snap().buildings }} · Soldiers: {{ snap().soldiers }}</Text>
+    </View>
+
+    <View testID="native-deeds-shelf" class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <View class="flex-row items-center justify-between">
+        <Text class="font-semibold text-amber-200 text-sm">Royal Deeds</Text>
+        <Text class="text-amber-300 text-xs">{{ deedSummary().unlockedCount }}/{{ deedSummary().totalCount }} · {{ deedSummary().points }} pts</Text>
+      </View>
+      <Text class="text-stone-300 text-xs">{{ deedPreviewLine() }}</Text>
     </View>
   </View>
 </ScrollView>

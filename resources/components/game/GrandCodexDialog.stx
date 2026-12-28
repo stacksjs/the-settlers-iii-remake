@@ -12,6 +12,7 @@
       <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'chains'" @click="codexTab.set('chains')">Production Chains</button>
       <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'pantheon'" @click="codexTab.set('pantheon')">32 Divine Spells</button>
       <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'combat'" @click="codexTab.set('combat')">Combat &amp; Hotkeys</button>
+      <button type="button" class="quiet-button" :aria-pressed="codexTab() === 'deeds'" @click="codexTab.set('deeds')">Royal Deeds ({{ deedProgress().unlockedCount }}/{{ deedProgress().totalCount }})</button>
     </div>
     <input type="search" placeholder="Filter chains, deities, spells, or tactics..." aria-label="Search Settlers Codex" class="w-full px-3 py-1.5 mb-2 text-sm bg-stone-900 border border-amber-500/40 rounded-lg text-amber-50" :value="codexQuery()" @input="codexQuery.set($event.target.value)">
     <div :if="codexTab() === 'chains'" class="codex-scroll">
@@ -46,6 +47,19 @@
       <article :for="tac in codexFiltered().tactics" class="codex-card">
         <strong>{{ tac.title }}</strong>
         <small>{{ tac.summary }}</small>
+      </article>
+    </div>
+    <div :if="codexTab() === 'deeds'" class="codex-scroll">
+      <div class="flex items-center justify-between text-xs text-amber-200/90 px-1 mb-1">
+        <span>Unlocked {{ deedProgress().unlockedCount }} / {{ deedProgress().totalCount }} Royal Deeds</span>
+        <strong class="tabular-nums">{{ deedProgress().points }} / {{ deedProgress().maxPoints }} pts</strong>
+      </div>
+      <article :for="deed in filteredDeeds()" :key="deed.id" class="codex-card" :class="unlockedDeeds()[deed.id] ? 'border-amber-400/75 bg-amber-950/35' : 'opacity-70'">
+        <div class="flex items-center justify-between gap-2">
+          <strong><span aria-hidden="true">{{ deed.icon }} </span>{{ deed.title }}</strong>
+          <span class="palette-tag">{{ unlockedDeeds()[deed.id] ? 'Unlocked · +' + deed.points : deed.points + ' pts' }}</span>
+        </div>
+        <small>{{ deed.description }}</small>
       </article>
     </div>
   </DialogPanel>

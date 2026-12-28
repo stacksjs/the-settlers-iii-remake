@@ -28,12 +28,15 @@ import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHi
 import { shareSocialPayload } from '../game/social-share'
 import { CAMPAIGN_MISSIONS } from '../game/campaigns'
 import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
+import { deedProgressSummary, loadUnlockedDeeds, ROYAL_DEEDS } from '../game/achievements'
 import { downloadJSON } from '../game/saved-games'
 import { medalCrestDataUrl, podiumLaurelDataUrl } from '../game/rank-crests'
 import { profileUrl } from '../game/social'
 
 const todayChallenge = dailyChallengeFor()
 const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))
+const unlockedDeeds = state<Record<string, string>>(loadUnlockedDeeds().unlocked)
+const deedStats = derived(() => deedProgressSummary(unlockedDeeds()))
 const boardTab = state<'hall' | 'speedruns' | 'daily'>('hall')
 const modeFilter = state('all')
 const civFilter = state('all')
@@ -399,6 +402,25 @@ onMount(() => {
           </table>
         </div>
       </div>
+
+      <section class="p-6 mb-8 rounded-2xl s3-hs-card" aria-labelledby="deeds-title">
+        <div class="flex flex-wrap gap-3 items-baseline justify-between mb-4">
+          <div>
+            <h2 id="deeds-title" class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Royal Deeds Trophy Shelf</h2>
+            <p class="m-0 mt-1 text-stone-700 text-xs dark:text-stone-300">Classic Settlers III settlement milestones earned on this device.</p>
+          </div>
+          <span class="px-3 py-1 font-bold tabular-nums text-xs rounded-full s3-rank-badge">{{ deedStats().unlockedCount }} / {{ deedStats().totalCount }} Unlocked · {{ deedStats().points }} / {{ deedStats().maxPoints }} pts</span>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div :for="deed in ROYAL_DEEDS" :key="deed.id" class="p-3 rounded-xl border transition" :class="unlockedDeeds()[deed.id] ? 'bg-amber-500/15 border-amber-500/65 dark:bg-amber-500/10' : 'bg-amber-900/5 dark:bg-black/25 border-amber-700/20 dark:border-amber-500/15 opacity-70'">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <strong class="font-serif text-sm text-stone-950 dark:text-amber-100"><span aria-hidden="true">{{ deed.icon }} </span>{{ deed.title }}</strong>
+              <span class="font-mono text-[10px] font-bold text-amber-800 dark:text-amber-300">{{ unlockedDeeds()[deed.id] ? '✓' : deed.points + 'p' }}</span>
+            </div>
+            <p class="m-0 leading-relaxed text-stone-700 text-xs dark:text-stone-300">{{ deed.description }}</p>
+          </div>
+        </div>
+      </section>
 
       <section class="p-6 rounded-2xl s3-hs-card" aria-labelledby="formula-title">
         <h2 id="formula-title" class="m-0 mb-4 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">How settlement scores are calculated</h2>

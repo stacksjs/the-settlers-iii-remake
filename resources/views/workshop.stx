@@ -33,6 +33,9 @@ const collections = [
   { id: 'story', label: 'Story Scenarios', query: 'campaign', players: '' },
 ] as const
 const activeCollection = state<string>('all')
+const highlightedMapId = derived(() => Number(useRoute().query.map ?? 0))
+const initialQueryParam = String(useRoute().query.q ?? '').trim()
+if (initialQueryParam) searchQuery.set(initialQueryParam)
 
 function selectCollection(col: typeof collections[number]): void {
   activeCollection.set(col.id)
@@ -42,13 +45,13 @@ function selectCollection(col: typeof collections[number]): void {
 }
 async function shareMap(entry: WorkshopMapSummary): Promise<void> {
   const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
-  const url = `${origin}/workshop?q=${encodeURIComponent(entry.title)}`
+  const url = `${origin}/workshop?map=${entry.id}`
   const res = await shareSocialPayload({
-    title: `${entry.title} — Settlers III Workshop Map`,
+    title: `${entry.title} | Settlers III Workshop Map`,
     text: `Check out "${entry.title}" (${entry.width}×${entry.height}, ${entry.playerCount}P) by ${entry.authorName} in The Settlers III Remake Workshop!`,
     url,
   })
-  notice.set(res === 'native' || res === 'web-share' ? `Shared "${entry.title}"!` : `Copied share link for "${entry.title}"!`)
+  notice.set(res === 'native' || res === 'web-share' ? `Shared "${entry.title}"!` : `Copied direct link for "${entry.title}"!`)
 }
 
 const openCommentsId = state<number | null>(null)
@@ -259,7 +262,7 @@ onMount(() => { void refresh() })
       </div>
 
       <div :if="maps().length" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-        <article :for="entry in maps()" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :data-workshop-map="entry.id">
+        <article :for="entry in maps()" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :class="highlightedMapId() === entry.id ? 'ring-2 ring-amber-400 shadow-amber-500/30' : ''" :data-workshop-map="entry.id">
           <div :if="entry.preview" class="overflow-hidden relative rounded-xl border border-amber-700/35 dark:border-amber-500/30 bg-stone-950 aspect-[16/10]">
             <img :src="previewToSvgDataUrl(entry.preview)" :alt="entry.title + ' terrain overview'" class="block object-cover w-full h-full">
             <span :if="entry.upvotes >= 3" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-400 rounded">Featured</span>
