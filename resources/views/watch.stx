@@ -106,7 +106,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
         <h1 class="m-0 text-xl">Watching <span class="font-mono">{{ code }}</span></h1>
       </div>
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
-      <div class="flex gap-2 items-center">
+      <div class="flex flex-wrap gap-2 items-center">
         <button :if="current()?.map" type="button" :aria-pressed="autoDirector()" @click="toggleDirector()">{{ autoDirector() ? 'Auto-Director ON' : 'Auto-Director' }}</button>
         <button :if="code" type="button" @click="copyWatchUrl()">{{ copiedLink() ? 'Link copied' : 'Share link' }}</button>
         <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
@@ -156,8 +156,8 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
           <p :if="focus()" class="m-0 mt-2 text-sm">{{ focus()?.people }} · Team {{ focus()?.team }} · Turn {{ current()?.turn }}</p>
         </div>
       </div>
-      <div class="flex gap-2 items-center" :if="current()?.map">
-        <span class="hidden sm:inline-flex gap-1 items-center" role="group" aria-label="Cheer reactions">
+      <div class="flex flex-wrap gap-2 items-center" :if="current()?.map">
+        <span class="inline-flex flex-wrap gap-1 items-center" role="group" aria-label="Cheer reactions">
           <button :for="g in ['⚔️', '👑', '🔥', '🏛️']" type="button" :aria-label="'React ' + g" @click="sendReaction(g)">{{ g }}</button>
         </span>
         <button type="button" aria-label="Zoom out" @click="viewer?.zoom(1 / 1.2)">-</button>
