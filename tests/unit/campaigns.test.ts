@@ -169,8 +169,8 @@ describe('Settlers III Gold campaign catalog, mission progression, and inventory
     }
   }, 120_000)
 
-  test('a defense mission is not won by waiting: the computer opponent takes an undefended castle first', () => {
-    const { spec, session } = createCampaignSession('mission-roman-06')
+  test.each(['mission-roman-06', 'base-egyptian-06', 'mission-asian-06'])('defense mission %s is not won by waiting: the computer opponent takes an undefended castle first', slot => {
+    const { spec, session } = createCampaignSession(slot)
     const limit = DEFENSE_MINUTES * 60 * session.rules.tickRate
     expect(session.state.mission!.definition.objectives[0]!.text).toBe(`Hold your settlement for ${DEFENSE_MINUTES} minutes or defeat every invader.`)
     expect(JSON.stringify(session.state.mission!.definition.triggers)).toContain(`"tick":${limit}`)
