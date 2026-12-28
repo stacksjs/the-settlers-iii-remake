@@ -268,9 +268,17 @@ onDestroy(() => {
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
-  <meta property="og:title" content="The Settlers III Remake">
-  <meta property="og:description" content="Play a Roman settlement where every settler walks and every plank is carried.">
-  <meta property="og:image" content="/images/logo-512.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="The Settlers III Remake">
+  <meta property="og:title" content="The Settlers III Remake — Play Free in Your Browser, macOS &amp; iOS">
+  <meta property="og:description" content="Every settler walks. Every plank is carried. Play Romans, Egyptians, Asians &amp; Amazons with 9 story campaigns, online PvP, map editor, and Replay Theater.">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="The Settlers III Remake — Free Web, macOS &amp; iOS Fan Project">
+  <meta name="twitter:description" content="Every settler walks. Every plank is carried. 4 civilizations, 9 campaigns, online PvP &amp; Replay Theater.">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <title>The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-body">
@@ -757,6 +765,12 @@ onDestroy(() => {
             <div>
               <p class="m-0 mb-1.5 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">Begin Your Settlement</p>
               <h2 id="cta-title" class="m-0 mb-2 font-bold font-serif text-3xl text-amber-100 tracking-tight sm:text-4xl s3-balance">Found your own settlement</h2>
+              <p class="m-0 mb-3 text-xs text-amber-200/80">Love classic Settlers III? Spread the word with fellow commanders:</p>
+              <div class="flex flex-wrap gap-2">
+                <a href="https://twitter.com/intent/tweet?text=Just%20found%20this%20free%20open-source%20Settlers%20III%20remake%20playable%20right%20in%20the%20browser%2C%20macOS%20%26%20iOS%20%E2%80%94%20every%20settler%20walks%20and%20every%20plank%20is%20carried!&url=https%3A%2F%2Fsettlers-remake.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 text-xs font-semibold no-underline text-amber-100 bg-stone-950/75 border border-amber-500/45 rounded-lg hover:bg-amber-500/20 transition">Share on X</a>
+                <a href="https://bsky.app/intent/compose?text=Free%20open-source%20Settlers%20III%20Remake%20playable%20in%20the%20browser%2C%20macOS%20%26%20iOS%20https%3A%2F%2Fsettlers-remake.app" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 text-xs font-semibold no-underline text-amber-100 bg-stone-950/75 border border-amber-500/45 rounded-lg hover:bg-amber-500/20 transition">Bluesky</a>
+                <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fsettlers-remake.app&title=The%20Settlers%20III%20Remake%20%E2%80%94%20Free%20Web%2C%20macOS%20%26%20iOS%20Fan%20Project" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3 py-1.5 text-xs font-semibold no-underline text-amber-100 bg-stone-950/75 border border-amber-500/45 rounded-lg hover:bg-amber-500/20 transition">Reddit</a>
+              </div>
               <p class="m-0 leading-relaxed text-amber-100/85">A free account unlocks the full online game: custom map seeds, the original Amazons demo tutorial, computer rivals, live multiplayer, and device saves.</p>
             </div>
           </div>

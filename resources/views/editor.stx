@@ -278,6 +278,12 @@ onDestroy(() => editor.dispose())
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Map &amp; Scenario Editor | The Settlers III Remake">
+  <meta property="og:description" content="Sculpt custom islands with symmetry brushes, river splines, procedural presets, and mission triggers, then publish directly to the Workshop.">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/workshop.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/workshop.jpg">
   <title>Map and scenario editor | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-editor-body">

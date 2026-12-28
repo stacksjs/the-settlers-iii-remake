@@ -163,6 +163,12 @@ onMount(() => {
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="Hall of Fame and Highscores for The Settlers III Remake across campaigns, skirmishes, original maps, and online multiplayer.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Hall of Fame &amp; Highscores | The Settlers III Remake">
+  <meta property="og:description" content="Compare top Roman, Egyptian, Asian, and Amazon commanders across campaigns, Daily Challenges, and deterministic replays.">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/highscores.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/highscores.jpg">
   <title>Highscores &amp; Hall of Fame | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-hs-body">

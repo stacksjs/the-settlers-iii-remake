@@ -15,6 +15,11 @@ const rest = posts.slice(1)
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="News and notes from the fans rebuilding The Settlers III for the browser: what works, what is next and why the game is still fun.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Settlement Chronicle Blog | The Settlers III Remake">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <link rel="alternate" type="application/rss+xml" title="The Settlers III Remake blog" href="/blog/feed.xml">
   <title>Blog | The Settlers III Remake</title>
 </head>

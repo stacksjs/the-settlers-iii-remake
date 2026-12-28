@@ -166,6 +166,12 @@ onDestroy(() => {
   <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="Full-screen deterministic Replay Theater for The Settlers III Remake with timeline scrubbing, speed controls, and perspective switching.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Replay Theater | The Settlers III Remake">
+  <meta property="og:description" content="Watch deterministic Settlers III replays at up to 8× speed, switch player perspectives, and share timestamped battle moments.">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/replays.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/replays.jpg">
   <title>Replay Theater | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased">
@@ -185,6 +191,7 @@ onDestroy(() => {
         </label>
         <button :if="playback()" type="button" class="replay-btn" @click="exportCurrent()">Download JSON</button>
         <button :if="playback()" type="button" class="replay-btn" @click="copyMomentLink()">{{ copiedMoment() ? 'Moment copied' : 'Copy Moment' }}</button>
+        <a :if="playback()" :href="'https://twitter.com/intent/tweet?text=' + encodeURIComponent('Watch this deterministic Settlers III match replay!') + '&url=' + encodeURIComponent(location.href)" target="_blank" rel="noopener noreferrer" class="replay-btn inline-flex items-center">Post on X</a>
         <button type="button" class="replay-btn" @click="copyShareLink()">{{ copied() ? 'Link copied' : 'Share' }}</button>
         <a href="/highscores" class="replay-btn inline-flex items-center">Hall of Fame</a>
       </div>

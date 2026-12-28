@@ -175,6 +175,12 @@ onMount(() => { void refresh() })
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <meta name="description" content="Community Map and Scenario Workshop for The Settlers III Remake. Browse, upvote, fork in the editor, and play custom player-made landscapes in one click.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Community Map Workshop | The Settlers III Remake">
+  <meta property="og:description" content="Browse, fork, and launch player-made Settlers III maps in one click.">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/workshop.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/workshop.jpg">
   <title>Community Map Workshop | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-ws-body">
