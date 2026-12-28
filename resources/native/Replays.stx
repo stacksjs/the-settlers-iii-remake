@@ -1,0 +1,64 @@
+<script client>
+import type { NativeSettlementSnapshot } from '../game/native-surface'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+
+const settlement = getSharedNativeSettlement()
+const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+const playbackSpeed = state(1)
+const playing = state(false)
+const replayStatus = state('Deterministic tick verification active. Select speed or step ticks.')
+
+const unsubscribe = settlement.subscribe((next) => {
+  snap.set(next)
+})
+
+function setSpeed(speed: number): void {
+  triggerNativeHaptic('light')
+  playbackSpeed.set(speed)
+  playing.set(speed > 0)
+  if (speed > 0) {
+    settlement.advance(speed * 10)
+    replayStatus.set(`Stepped replay at ${speed}x speed · Checksum ${settlement.snapshot().checksum}.`)
+  }
+  else {
+    replayStatus.set('Replay paused at deterministic tick ' + settlement.snapshot().tick + '.')
+  }
+}
+
+function stepForward(): void {
+  triggerNativeHaptic('light')
+  settlement.advance(20)
+  replayStatus.set(`Advanced +20 ticks · Checksum ${settlement.snapshot().checksum}.`)
+}
+
+onDestroy(() => {
+  unsubscribe()
+})
+</script>
+
+<ScrollView testID="native-replays-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="pb-2 border-amber-500/40 border-b">
+      <Text testID="native-replays-title" class="font-bold text-amber-200 text-lg">Replay Theater</Text>
+      <Text class="text-amber-100/80 text-xs">Deterministic Checksum Playback · Offline Native Engine</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Active Recording · {{ snap().presetName }}</Text>
+      <Text testID="native-replays-meta" class="text-stone-300 text-xs">Tick {{ snap().tick }} · {{ snap().civilization }} · Seed {{ snap().seed }} · Checksum {{ snap().checksum }}</Text>
+      <Text class="text-amber-200 text-xs">{{ replayStatus() }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Playback Speed Controls</Text>
+      <View class="flex-row gap-2">
+        <button type="button" class="flex-1 p-2 rounded-md" :class="!playing() ? 'bg-amber-600' : 'bg-stone-800'" @click="setSpeed(0)">Pause</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="playing() && playbackSpeed() === 1 ? 'bg-amber-600' : 'bg-stone-800'" @click="setSpeed(1)">1x</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="playing() && playbackSpeed() === 2 ? 'bg-amber-600' : 'bg-stone-800'" @click="setSpeed(2)">2x</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="playing() && playbackSpeed() === 4 ? 'bg-amber-600' : 'bg-stone-800'" @click="setSpeed(4)">4x</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="playing() && playbackSpeed() === 8 ? 'bg-amber-600' : 'bg-stone-800'" @click="setSpeed(8)">8x</button>
+      </View>
+      <button type="button" testID="btn-native-replay-step" class="p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="stepForward()">Step Forward +20 Ticks</button>
+    </View>
+  </View>
+</ScrollView>

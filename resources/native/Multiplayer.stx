@@ -1,0 +1,94 @@
+<script client>
+import type { Race } from '../game/engine/faction-names'
+import { advanceBracketMatch, bracketChampion, createBracket, type TournamentBracket } from '../game/tournament'
+import { triggerNativeHaptic } from '../game/native-surface'
+
+const selectedCiv = state<Race>('roman')
+const roomCode = state('')
+const lobbyStatus = state('Ready for online Quick-Match, invite code, or local community cup.')
+const bracket = state<TournamentBracket>(createBracket(['You', 'Roman AI', 'Horus AI', 'Ch\'ih-Yu AI'], 'Mobile Cup'))
+const champion = derived(() => bracketChampion(bracket()))
+
+function pickCiv(civ: Race): void {
+  triggerNativeHaptic('light')
+  selectedCiv.set(civ)
+}
+
+function queueQuickMatch(): void {
+  triggerNativeHaptic('medium')
+  lobbyStatus.set(`Queued for 1v1 Ranked Quick-Match as ${selectedCiv()}.`)
+}
+
+function joinByCode(): void {
+  const clean = roomCode().trim().toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5)
+  roomCode.set(clean)
+  if (clean.length < 5) {
+    triggerNativeHaptic('selection')
+    lobbyStatus.set('Enter a 5-character lobby code to join.')
+    return
+  }
+  triggerNativeHaptic('medium')
+  lobbyStatus.set(`Joining lobby ${clean} as ${selectedCiv()}...`)
+}
+
+function advanceCup(matchId: string, winner: string | null): void {
+  if (!winner) return
+  triggerNativeHaptic('light')
+  bracket.set(advanceBracketMatch(bracket(), matchId, winner))
+}
+</script>
+
+<ScrollView testID="native-multiplayer-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="pb-2 border-amber-500/40 border-b">
+      <Text testID="native-mp-title" class="font-bold text-amber-200 text-lg">Multiplayer &amp; Arena</Text>
+      <Text class="text-amber-100/80 text-xs">Cross-Play Web &amp; Native · Bo3 Series &amp; Community Cups</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Civilization Banner</Text>
+      <View class="flex-row gap-2">
+        <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'roman' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('roman')">Romans</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'egyptian' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('egyptian')">Egypt</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'asian' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('asian')">Asians</button>
+        <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'amazon' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('amazon')">Amazons</button>
+      </View>
+      <button type="button" testID="btn-native-qm" class="p-2.5 bg-amber-600 rounded-md" @click="queueQuickMatch()">Find 1v1 Quick-Match</button>
+      <Text testID="native-mp-status" class="text-amber-200 text-xs">{{ lobbyStatus() }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Join Friend by 5-Letter Code</Text>
+      <View class="flex-row gap-2">
+        <button type="button" class="flex-1 p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="joinByCode()">Join Lobby {{ roomCode() || 'CODE' }}</button>
+      </View>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">4-Player Community Cup {{ champion() ? '· Champion: ' + champion() : '' }}</Text>
+      <View class="gap-1.5">
+        <View class="gap-1 p-2 bg-stone-950 rounded-md border border-stone-800">
+          <Text class="text-amber-300 text-xs">Semifinal 1 · {{ bracket().matches[0]?.playerA }} vs {{ bracket().matches[0]?.playerB }}</Text>
+          <View class="flex-row gap-2">
+            <button type="button" class="flex-1 p-1.5 bg-stone-800 rounded" @click="advanceCup('R1M1', bracket().matches[0]?.playerA ?? null)">Win: {{ bracket().matches[0]?.playerA }}</button>
+            <button type="button" class="flex-1 p-1.5 bg-stone-800 rounded" @click="advanceCup('R1M1', bracket().matches[0]?.playerB ?? null)">Win: {{ bracket().matches[0]?.playerB }}</button>
+          </View>
+        </View>
+        <View class="gap-1 p-2 bg-stone-950 rounded-md border border-stone-800">
+          <Text class="text-amber-300 text-xs">Semifinal 2 · {{ bracket().matches[1]?.playerA }} vs {{ bracket().matches[1]?.playerB }}</Text>
+          <View class="flex-row gap-2">
+            <button type="button" class="flex-1 p-1.5 bg-stone-800 rounded" @click="advanceCup('R1M2', bracket().matches[1]?.playerA ?? null)">Win: {{ bracket().matches[1]?.playerA }}</button>
+            <button type="button" class="flex-1 p-1.5 bg-stone-800 rounded" @click="advanceCup('R1M2', bracket().matches[1]?.playerB ?? null)">Win: {{ bracket().matches[1]?.playerB }}</button>
+          </View>
+        </View>
+        <View class="gap-1 p-2 bg-stone-950 rounded-md border border-amber-500/40">
+          <Text class="text-amber-200 text-xs">Grand Final · {{ bracket().matches[2]?.playerA ?? 'TBD' }} vs {{ bracket().matches[2]?.playerB ?? 'TBD' }}</Text>
+          <View class="flex-row gap-2">
+            <button type="button" class="flex-1 p-1.5 bg-amber-700 rounded" @click="advanceCup('R2M1', bracket().matches[2]?.playerA ?? null)">Crown {{ bracket().matches[2]?.playerA ?? 'TBD' }}</button>
+            <button type="button" class="flex-1 p-1.5 bg-amber-700 rounded" @click="advanceCup('R2M1', bracket().matches[2]?.playerB ?? null)">Crown {{ bracket().matches[2]?.playerB ?? 'TBD' }}</button>
+          </View>
+        </View>
+      </View>
+    </View>
+  </View>
+</ScrollView>
