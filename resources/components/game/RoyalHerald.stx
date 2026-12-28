@@ -38,8 +38,9 @@
 </aside>
 
 <style>
-.herald-dock { position:absolute; left:22px; bottom:92px; z-index:9; max-width:min(460px, calc(100% - 44px)); pointer-events:none; }
-@media(min-width:1024px) { .herald-dock { left:348px; max-width:min(460px, calc(100% - 372px)); } }
+.herald-dock { position:absolute; right:16px; left:auto; bottom:88px; z-index:9; max-width:min(420px, calc(100% - 32px)); pointer-events:none; }
+@media(min-width:1100px) { .herald-dock { right:22px; bottom:96px; max-width:min(430px, calc(100% - 380px)); } }
+@media(max-height:480px) { .herald-dock { right:12px; bottom:56px; } .herald-fab { width:44px; height:44px; } }
 .herald-fab,.herald-card { pointer-events:auto; }
 .herald-card.is-urgent { border-color:#f87171; box-shadow:0 18px 46px rgba(0,0,0,.85), 0 0 26px rgba(248,113,113,.45); }
 .herald-fab { position:relative; display:inline-flex; align-items:center; justify-content:center; width:58px; height:58px; padding:3px; border-radius:999px; border:2px solid #f0c464; background:linear-gradient(145deg,#3e2814,#1a110a); box-shadow:0 10px 26px rgba(0,0,0,.78),0 0 0 3px rgba(240,196,100,.16); cursor:pointer; transition:transform .2s ease, box-shadow .2s ease; }

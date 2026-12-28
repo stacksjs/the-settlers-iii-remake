@@ -53,6 +53,7 @@ describe('Wave 11: Royal Herald v2, ?seed/?daily deep links, visual polish, Comm
     expect(heraldUi).toContain('herald-celebrate-banner" aria-live="polite"')
     expect(heraldUi).not.toContain('herald-celebrate-banner" role="status"')
     expect(heraldUi).toContain('!view().training')
+    expect(heraldUi).toContain('right:16px; left:auto;')
     expect(outcomeUi).not.toContain('milestone-toast" role="status"')
     expect(outcomeUi).not.toContain('chat-toast-stack" role="status"')
     expect(play).toContain('heraldCadenceDue(')
