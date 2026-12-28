@@ -438,6 +438,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
       check(distance(b, b.workArea) <= rule.workflow.radius * 3, `building ${b.id} mining area is too far away`)
     check(int(b.worker, 0, e.nextId) && Array.isArray(b.workers) && b.workers.length <= 16 && b.workers.every(w => int(w, 1, e.nextId)), `building ${b.id} workers are invalid`)
     check((b.health === undefined || int(b.health, 1, 10_000)) && (b.siegeQueue === undefined || (!!rule.siege && int(b.siegeQueue, 1, 20))), `building ${b.id} siege or health state is invalid`)
+    check(b.rally === undefined || (b.type === 'barracks' && isObject(b.rally) && int(b.rally.x, 0, width - 1) && int(b.rally.y, 0, height - 1)), `building ${b.id} rally point is invalid`)
     check(b.shipQueue === undefined || (!!rule.shipyard && Array.isArray(b.shipQueue) && b.shipQueue.length <= 20 && b.shipQueue.every(k => k === 'ferry' || k === 'cargo')), `building ${b.id} ship queue is invalid`)
     if (b.tradeRoute !== undefined) {
       const tr = b.tradeRoute
@@ -482,7 +483,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     }
     if (s.soldier !== undefined) {
       const rule = profRule!.soldier, x = s.soldier
-      check(rule && rules.military && isObject(x) && int(x.rank, 1, rules.military.ranks) && int(x.health, 1, rule.health[x.rank - 1] ?? 0) && int(x.cooldown, 0, rule.attackTicks) && int(x.order, -2, size - 1) && int(x.attack, 0, e.nextId) && int(x.garrison, 0, e.nextId) && s.tool === rule.weapon, `settler ${s.id} soldier state is invalid`)
+      check(rule && rules.military && isObject(x) && int(x.rank, 1, rules.military.ranks) && int(x.health, 1, rule.health[x.rank - 1] ?? 0) && int(x.cooldown, 0, rule.attackTicks) && int(x.order, -2, size - 1) && int(x.attack, 0, e.nextId) && int(x.garrison, 0, e.nextId) && (x.stance === undefined || x.stance === 'aggressive' || x.stance === 'hold') && s.tool === rule.weapon, `settler ${s.id} soldier state is invalid`)
       if (rules.healerOrders && x.treatment !== undefined) {
         const hut = clinics.get(x.treatment)
         check(hut?.owner === s.owner && !treating.has(x.treatment) && x.health < rule.health[x.rank - 1]!

@@ -192,6 +192,166 @@ export function planBuildLine(
   return sites
 }
 
+export type FormationKind = 'line' | 'wedge' | 'box'
+
+/**
+ * Computes deterministic spread destinations for a squad of soldiers in
+ * Settlers III Line (melee front, bowmen rear), Wedge (spearhead), or Box
+ * (tight defensive square) formations around `target`.
+ */
+export function computeFormationTargets(
+  session: Session,
+  player: number,
+  soldierIds: readonly number[],
+  target: Point,
+  formation: FormationKind,
+): Array<{ id: number, to: Point }> {
+  const { map } = session.state
+  const { width, height, terrain } = map
+  const troops: Array<{ id: number, x: number, y: number, ranged: boolean }> = []
+  let cx = 0, cy = 0
+  for (const id of soldierIds) {
+    const s = session.state.settlers.get(id)
+    if (!s || s.owner !== player || !s.soldier || s.inside || s.aboard !== undefined) continue
+    const ranged = !!session.context.profession.get(s.profession)?.soldier?.ranged
+    troops.push({ id: s.id, x: s.x, y: s.y, ranged })
+    cx += s.x
+    cy += s.y
+  }
+  if (!troops.length) return []
+  cx /= troops.length
+  cy /= troops.length
+  // Frontline first: melee ahead of bowmen, deterministic tie-break by id.
+  troops.sort((a, b) => Number(a.ranged) - Number(b.ranged) || a.id - b.id)
+
+  const dx = target.x - cx
+  const dy = target.y - cy
+  const len = Math.hypot(dx, dy) || 1
+  const fx = dx / len
+  const fy = dy / len
+  const rx = -fy
+  const ry = fx
+
+  const isWalkable = (x: number, y: number): boolean => {
+    if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) return false
+    const t = session.context.terrain[terrain[y * width + x]!]
+    return !!t?.walkable
+  }
+
+  const used = new Set<number>()
+  const pickTile = (idealX: number, idealY: number): Point => {
+    const bx = Math.max(1, Math.min(width - 2, Math.round(idealX)))
+    const by = Math.max(1, Math.min(height - 2, Math.round(idealY)))
+    for (let radius = 0; radius <= 4; radius++) {
+      for (let oy = -radius; oy <= radius; oy++) {
+        for (let ox = -radius; ox <= radius; ox++) {
+          const tx = bx + ox, ty = by + oy
+          const key = ty * width + tx
+          if (used.has(key) || !isWalkable(tx, ty)) continue
+          used.add(key)
+          return { x: tx, y: ty }
+        }
+      }
+    }
+    return { x: Math.max(1, Math.min(width - 2, target.x)), y: Math.max(1, Math.min(height - 2, target.y)) }
+  }
+
+  const cols = formation === 'box' ? Math.max(2, Math.ceil(Math.sqrt(troops.length))) : Math.min(troops.length, 6)
+  return troops.map((t, index) => {
+    let forward = 0
+    let lateral = 0
+    if (formation === 'line') {
+      const row = Math.floor(index / cols)
+      const col = index % cols
+      const rowCount = Math.min(cols, troops.length - row * cols)
+      lateral = (col - (rowCount - 1) / 2) * 1.6
+      forward = (t.ranged ? -2.2 : 0) - row * 1.5
+    }
+    else if (formation === 'wedge') {
+      if (index === 0) { forward = 1.4; lateral = 0 }
+      else {
+        const tier = Math.ceil(index / 2)
+        const side = index % 2 === 1 ? -1 : 1
+        forward = 1.4 - tier * 1.35
+        lateral = side * tier * 1.35
+      }
+    }
+    else {
+      const row = Math.floor(index / cols)
+      const col = index % cols
+      const totalRows = Math.ceil(troops.length / cols)
+      lateral = (col - (cols - 1) / 2) * 1.4
+      forward = ((totalRows - 1) / 2 - row) * 1.4
+    }
+    const idealX = target.x + fx * forward + rx * lateral
+    const idealY = target.y + fy * forward + ry * lateral
+    return { id: t.id, to: pickTile(idealX, idealY) }
+  })
+}
+
+/**
+ * Finds the nearest unsurveyed mountain tile inside owned territory so a
+ * Geologist can auto-chain prospecting sweeps across mountain ridges.
+ */
+export function nextGeologistSite(session: Session, player: number, from: Point, maxRadius = 46): Point | null {
+  const { map, players } = session.state
+  const viewer = players[player - 1]
+  if (!viewer) return null
+  const signed = new Set(viewer.signs.map(s => s.tile))
+  const { width, height, terrain, owner } = map
+  let best: Point | null = null
+  let bestDist = Infinity
+  for (let r = 2; r <= maxRadius; r += 2) {
+    for (let dy = -r; dy <= r; dy += 2) {
+      for (let dx = -r; dx <= r; dx += 2) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < r - 1) continue
+        const x = from.x + dx
+        const y = from.y + dy
+        if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue
+        const idx = y * width + x
+        if (owner[idx] !== player || signed.has(idx)) continue
+        const t = session.context.terrain[terrain[idx]!]
+        if (!t || t.id !== 'mountain') continue
+        const d = Math.hypot(dx, dy)
+        if (d < bestDist) { bestDist = d; best = { x, y } }
+      }
+    }
+    if (best) return best
+  }
+  return null
+}
+
+/**
+ * Finds the nearest neutral walkable land tile bordering owned territory for
+ * 1-click Pioneer Border-Sweep expansion.
+ */
+export function nextPioneerFrontier(session: Session, player: number, from: Point, maxRadius = 36): Point | null {
+  const { map } = session.state
+  const { width, height, terrain, owner } = map
+  let best: Point | null = null
+  let bestDist = Infinity
+  for (let r = 2; r <= maxRadius; r += 2) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) < r - 1) continue
+        const x = from.x + dx
+        const y = from.y + dy
+        if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue
+        const idx = y * width + x
+        if (owner[idx] !== 0) continue
+        const t = session.context.terrain[terrain[idx]!]
+        if (!t || !t.walkable || t.water) continue
+        const bordersOwn = owner[idx - 1] === player || owner[idx + 1] === player || owner[idx - width] === player || owner[idx + width] === player
+        if (!bordersOwn) continue
+        const d = Math.hypot(dx, dy)
+        if (d < bestDist) { bestDist = d; best = { x, y } }
+      }
+    }
+    if (best) return best
+  }
+  return null
+}
+
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   const m = Math.floor(s / 60)

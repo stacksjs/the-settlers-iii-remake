@@ -6,7 +6,7 @@ import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
-import { arm, command as militaryCommand, orderGarrison, seekHealing, wage } from './military'
+import { arm, command as militaryCommand, orderGarrison, orderStance, seekHealing, wage } from './military'
 import { landSiegeShots, maxBuildingHealth, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
@@ -557,6 +557,24 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = militaryCommand(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'set-stance': {
+      const error = orderStance(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
+    case 'set-rally': {
+      const b = owned(); if (typeof b === 'string') return result(false, b)
+      if (b.type !== 'barracks' || b.phase !== 'active') return result(false, 'Only a completed barracks can hold a rally flag.')
+      if (command.clear === true) {
+        delete b.rally
+        return result(true)
+      }
+      if (!integer(command.x, 0, state.map.width - 1) || !integer(command.y, 0, state.map.height - 1)) return result(false, 'Choose a rally tile on the map.')
+      const tile = indexOf(state.map, command.x, command.y)
+      if (!terrainAt(ctx, tile).walkable) return result(false, 'Soldiers cannot rally on water or impassable ground.')
+      b.rally = { x: command.x, y: command.y }
+      emit(ctx, { player: player.id, type: 'rally', text: `Barracks rally point set at ${command.x}, ${command.y}`, entity: b.id, tile })
+      return result(true)
+    }
     case 'cancel-siege':
     case 'build-siege': {
       const error = orderBuildSiege(ctx, player.id, command)
@@ -649,18 +667,18 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return any ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number
   explored: Uint8Array, visible: Uint8Array, owner: Uint8Array
   /** Frozen map poses, without live inventories, availability or diagnostics. */
   remembered?: Pick<NonNullable<Player['memory']>, 'buildings' | 'stacks' | 'signs'>
-  settlers: (Pick<Settler, 'id' | 'owner' | 'profession' | 'x' | 'y' | 'next' | 'step' | 'stepTicks' | 'dir' | 'action' | 'cargo' | 'inside' | 'tool' | 'diagnostic'> & { rank?: number, health?: number, busy?: boolean,
+  settlers: (Pick<Settler, 'id' | 'owner' | 'profession' | 'x' | 'y' | 'next' | 'step' | 'stepTicks' | 'dir' | 'action' | 'cargo' | 'inside' | 'tool' | 'diagnostic'> & { rank?: number, health?: number, stance?: 'aggressive' | 'hold', busy?: boolean,
     thief?: { health: number, detected: boolean, target: number, home: number, stealing: boolean, returning: boolean },
     cast?: Settler['cast'], aboard?: number, effects?: Settler['effects'] })[]
   /** Garrison counts are known for the player's own buildings only. */
-  buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number, siegeQueue?: number, health?: number })[]
+  buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number, siegeQueue?: number, health?: number, rally?: Point })[]
   eyes?: { tile: number, until: number }[]
   /** Arrows in flight where the player can see them. */
   projectiles: { from: number, to: number, fired: number, arrives: number }[]
@@ -831,7 +849,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
         ...(s.aboard ? { aboard: s.aboard } : {}),
       } : {}),
       ...(activeEffects !== undefined ? { effects: activeEffects } : {}),
-      ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health } : {}),
+      ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health, ...(isOwn && s.soldier.stance ? { stance: s.soldier.stance } : {}) } : {}),
     })
   }
   const buildings: PlayerView['buildings'] = []
@@ -853,6 +871,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
       workArea: isOwn ? { ...b.workArea } : { x: b.x, y: b.y },
       cycle: isOwn ? b.cycle : 0, door: doorOf(ctx, b),
       ...(b.health !== undefined ? { health: b.health } : {}),
+      ...(isOwn && b.rally ? { rally: { ...b.rally } } : {}),
       ...(isOwn && b.siegeQueue ? { siegeQueue: b.siegeQueue } : {}),
       ...(isOwn && rule.garrison ? { garrison: garrisonCounts?.get(b.id) ?? 0 } : {}),
       ...(isOwn && rule.residents ? { residentsRemaining: Math.max(0, rule.residents.count - b.residents) } : {}),

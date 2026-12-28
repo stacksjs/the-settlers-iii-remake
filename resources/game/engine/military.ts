@@ -3,7 +3,7 @@ import type { RulesProfile, SoldierRule } from './rules'
 import type { Building, Donkey, Job, Projectile, Settler, Ship, SiegeEngine } from './state'
 import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, transferGoods, vacate } from './context'
 import type { Direction, Point } from './geometry'
-import { DIRECTIONS, distance, neighbours } from './geometry'
+import { DIRECTIONS, distance, indexOf, neighbours } from './geometry'
 import { cachedReach, reachableTiles, route } from './routing'
 import { hostile } from './diplomacy'
 import { sinkShip } from './naval'
@@ -123,6 +123,10 @@ effects.set('enlist', (ctx, s, args) => {
   s.cargo = null
   record(ctx, s.owner, 'equipped', job.tool!, 1)
   arm(ctx, s, job.profession, rank)
+  const barracks = ctx.state.buildings.get(job.building)
+  if (barracks?.rally && s.soldier) {
+    s.soldier.order = indexOf(ctx.state.map, barracks.rally.x, barracks.rally.y)
+  }
   ctx.state.jobs.delete(job.id)
   emit(ctx, { player: s.owner, type: 'recruit', text: `A ${job.profession} of rank ${rank} joined your army`, entity: s.id })
   return true
@@ -672,6 +676,7 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
       if (away !== undefined && distance(pointAt(ctx, away), target) > d) start(ctx, s, 'chase', target.id, [{ op: 'go', tile: away }])
       return
     }
+    if (soldier.stance === 'hold') return
     if (s.program?.kind !== 'chase' || s.program.ref !== target.id) start(ctx, s, 'chase', target.id, [{ op: 'go', tile: tileOf(ctx, target), adjacent: true }])
     return
   }
@@ -685,7 +690,7 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
     return
   }
   // Where the rules send soldiers after vehicles, one with no orders in hand goes to the nearest he sees.
-  const quarry = marching || soldier.attack || soldier.garrison || (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleToPursue(ctx, s)
+  const quarry = soldier.stance === 'hold' || marching || soldier.attack || soldier.garrison || (soldier.forced && soldier.order >= 0) || disarmed ? undefined : vehicleToPursue(ctx, s)
   if (quarry) {
     const d = distance(s, quarry.it)
     if (d < rule.range[0]) {
@@ -910,6 +915,26 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
   }
   if (sent) return null
   return full ? 'A move has at most three waypoints before its destination.' : 'Each garrison keeps its last soldier.'
+}
+
+export function orderStance(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  if (!ctx.rules.military) return 'These rules have no military.'
+  const stance = value.stance
+  if (stance !== 'aggressive' && stance !== 'hold') return 'Choose aggressive or hold stance.'
+  const ids = Array.isArray(value.soldiers) ? value.soldiers : []
+  if (!ids.length || ids.length > 500 || !ids.every(id => Number.isInteger(id))) return 'Choose at least one soldier.'
+  let updated = 0
+  for (const id of ids as number[]) {
+    const s = ctx.state.settlers.get(id)
+    if (!s || s.owner !== player || !s.soldier) continue
+    if (stance === 'aggressive') delete s.soldier.stance
+    else {
+      s.soldier.stance = 'hold'
+      if (s.program?.kind === 'chase') { s.program = null; s.path = [] }
+    }
+    updated++
+  }
+  return updated ? null : 'None of the chosen soldiers belong to you.'
 }
 
 export function garrisonCount(ctx: Context, b: Building): number {

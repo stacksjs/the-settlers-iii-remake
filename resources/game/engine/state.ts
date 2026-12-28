@@ -86,6 +86,8 @@ export interface Soldier {
   forced?: boolean
   /** The healer's hut that called this wounded soldier for treatment. */
   treatment?: number
+  /** Combat stance: aggressive (default) pursues spotted foes; hold fights in range without breaking rank. */
+  stance?: 'aggressive' | 'hold'
 }
 /**
  * Present only on thieves: remaining health, the players whose soldiers have seen
@@ -191,6 +193,8 @@ export interface Building {
   shipQueue?: ('ferry' | 'cargo')[]
   /** Active overland trade route configured on a marketplace. */
   tradeRoute?: TradeRoute
+  /** Optional rally flag point on a barracks where freshly recruited soldiers assemble. */
+  rally?: Point
 }
 
 export type Job =
