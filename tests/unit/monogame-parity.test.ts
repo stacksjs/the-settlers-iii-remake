@@ -5,6 +5,7 @@ import { combatStrengthBonusFor, constructionGoodCost, residenceCapacityFor, sol
 import { strength } from '../../resources/game/engine/military'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
+import { createMatchHistory, HISTORY_METRICS, historyChartDataUrl, sampleMatchHistory } from '../../resources/game/engine/history'
 
 describe('monogameSettlers parity — Slice 1: King of the Hill & Map Treasures', () => {
   test('king-of-the-hill generates elevated center, moat ring, carved land passes, and central treasure hoard', () => {
@@ -102,5 +103,37 @@ describe('monogameSettlers parity — Slice 3: Tab Wounded Filter, F12 Turbo, Sp
     expect(resolvePlayHotkey({ key: 'F12', ...noMod }, { ...baseCtx, online: true })).toBeNull()
     expect(resolvePlayHotkey({ key: ' ', ...noMod }, { ...baseCtx, hasAlert: true })).toEqual({ kind: 'alert' })
     expect(resolvePlayHotkey({ key: ' ', ...noMod }, { ...baseCtx, hasAlert: false })).toBeNull()
+  })
+})
+
+describe('monogameSettlers parity — Slice 4: Match History & Multi-Player Charts', () => {
+  test('samples deterministic multi-player time-series history and renders SVG data URLs across all 8 metrics', () => {
+    expect(HISTORY_METRICS.length).toBe(8)
+    const session = createSkirmishSession({
+      seed: 1234,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      players: [
+        { name: 'Romans', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Asians', civilization: 'asian', controller: 'computer', team: 2 },
+      ],
+    })
+    const tracker = createMatchHistory()
+    expect(tracker.record(session)).toBe(true)
+    expect(tracker.record(session)).toBe(false) // throttled within 300 ticks
+    session.advance(300)
+    expect(tracker.record(session)).toBe(true)
+    expect(tracker.points().length).toBe(2)
+
+    const latest = sampleMatchHistory(session)
+    expect(latest.players.length).toBe(2)
+    expect(latest.players[0]!.land).toBeGreaterThan(0)
+    expect(latest.players[0]!.settlers).toBeGreaterThan(0)
+
+    const svgUrl = historyChartDataUrl(tracker.points(), 'score')
+    expect(svgUrl.startsWith('data:image/svg+xml;utf8,')).toBe(true)
+    expect(decodeURIComponent(svgUrl)).toContain('<polyline')
   })
 })

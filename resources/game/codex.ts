@@ -1,4 +1,4 @@
-export type CodexCategory = 'chains' | 'pantheon' | 'combat' | 'deeds'
+export type CodexCategory = 'chains' | 'pantheon' | 'combat' | 'graphs' | 'deeds'
 
 export interface CodexGraphNode {
   buildingId: string

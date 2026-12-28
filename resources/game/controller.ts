@@ -25,6 +25,7 @@ import { healing } from './healing'
 import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './high-meadow'
 import { garrisons, type GuardOrder } from './garrisons'
 import { diplomaticActions, diplomacyKey, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
+import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from './engine/history'
 import { landRaceTower, surveyedMineSite } from './engine/ai'
 import { landBattle, militaryMine, openingSettings } from './campaign-army'
 import { assignments, goldTarget, suggestedSurvey, surveyTeam } from './prospecting'
@@ -687,6 +688,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let edgePointer: { x: number, y: number } | null = null
   let rallyPoint: Point | null = null
   let autoHealWounded = false
+  const matchHistory = createMatchHistory()
   let autoPromote = false
   let autoToolsmith = false
   let idleUnitCycleIndex = 0
@@ -843,6 +845,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const value = snapshot(session, selected, dispatch, speed, tool, sound, ready && assetsReady, troops.selected(), me, accessibility.locale)
     if (session && ready) {
       timeline.record(session, me)
+      matchHistory.record(session)
       value.timeline = timeline.list()
     }
     value.canRestart = !options.guest && !link && !value.campaignSlot && !!localGame?.canRestart()
@@ -3183,6 +3186,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (sound) audioScheduler.playUi('click', session.state.tick)
       report(after ? `Selected ${after} wounded soldier${after === 1 ? '' : 's'} — send them to a Healer's Hut.` : 'No wounded field soldiers found.')
       emit()
+    },
+    getMatchHistory(): readonly HistoryPoint[] {
+      if (!session) return []
+      matchHistory.record(session)
+      const pts = matchHistory.points()
+      return pts.length ? pts : [sampleMatchHistory(session)]
     },
     toggleAutoPromote() {
       autoPromote = !autoPromote
