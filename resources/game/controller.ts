@@ -641,6 +641,31 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
   const dockedShips = b.type === 'shipyard' || b.type === 'harbor'
     ? (session.state.ships ?? []).filter(s => s.owner === me && Math.abs(s.x - b.x) <= 6 && Math.abs(s.y - b.y) <= 6).length
     : null
+  const dockOrders = b.type === 'harbor'
+    ? (() => {
+        const wanted = new Map<string, { remaining: number, unlimited: boolean }>()
+        for (const sh of session.state.ships ?? []) {
+          if (sh.owner !== me || sh.route?.fromHarbor !== b.id) continue
+          for (const ord of sh.route.orders) {
+            if (ord.remaining === 0) continue
+            const cur = wanted.get(ord.good) ?? { remaining: 0, unlimited: false }
+            if (ord.remaining < 0) cur.unlimited = true
+            else cur.remaining += ord.remaining
+            wanted.set(ord.good, cur)
+          }
+        }
+        if (wanted.size === 0) return []
+        const staged = new Map<string, number>()
+        for (const st of session.state.stacks.values()) {
+          if (st.owner === me && st.building === b.id) staged.set(st.good, (staged.get(st.good) ?? 0) + st.amount)
+        }
+        return [...wanted.entries()].map(([good, info]) => ({
+          good,
+          remaining: info.unlimited ? -1 : info.remaining,
+          staged: staged.get(good) ?? 0,
+        }))
+      })()
+    : null
   return {
     id: b.id, type: b.type, name: entry?.name ?? rule.name, phase: b.phase, suspended: b.suspended, castle: b.type === 'castle',
     ...detail,
@@ -649,6 +674,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     workArea: hasWorkingArea(session.rules, rule.workflow) ? { ...b.workArea, radius: rule.workflow.radius } : null,
     tradeRoute: route, shipQueue: b.shipQueue?.slice() ?? [],
     dockedShips,
+    dockOrders,
     siege: rule.siege && b.phase === 'active' ? {
       kind: rule.siege.kind, ammoGood: rule.siege.ammoGood,
       queued: b.siegeQueue ?? 0, waiting: Math.max(0, (b.siegeQueue ?? 0) - Number(b.cycle > 0)),

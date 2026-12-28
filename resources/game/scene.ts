@@ -151,7 +151,7 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
   for (const sh of state.ships ?? []) {
     if (sh.owner !== player) continue
     const prior = findById(previous?.ships, prevShipMap, sh.id)
-    vehicles.push({ id: sh.id, kind: 'ship', view: resolveView(sh, prior, false, false) })
+    vehicles.push({ id: sh.id, kind: 'ship', view: resolveView(sh, prior, true, true) })
   }
   return { soldiers, thieves, vehicles }
 }
@@ -371,15 +371,16 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const view = resolveView(eng, prior, true, true)
     items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (siegeRuleFor(context, eng.kind)?.health ?? 100))), ammo: eng.ammo, variant: eng.kind })
   }
+  const shipMaxHealth = rules.buildings.find(b => b.shipyard)?.shipyard?.health ?? 200
   const prevShipMap = state.ships?.length ? indexById(previous?.ships) : null
   for (const sh of state.ships ?? []) {
     if (sh.y < yMin - 2 || sh.y > yMax + 2) continue
     const t = sh.y * width + sh.x
     if (sh.owner !== options.player && !seen(t)) continue
     const prior = findById(previous?.ships, prevShipMap, sh.id)
-    const view = resolveView(sh, prior, false, false)
+    const view = resolveView(sh, prior, true, true)
     const cargoCount = sh.cargo.length
-    items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / 120)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
+    items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
   }
   const prevDonkeyMap = state.donkeys?.length ? indexById(previous?.donkeys) : null
   for (const d of state.donkeys ?? []) {
@@ -387,7 +388,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const t = d.y * width + d.x
     if (d.owner !== options.player && !seen(t)) continue
     const prior = findById(previous?.donkeys, prevDonkeyMap, d.id)
-    const view = resolveView(d, prior, false, false)
+    const view = resolveView(d, prior, true, true)
     items.push({ kind: 'donkey', sprite: 'donkey', frame: spriteDirection(d.dir), view, depth: d.y, tile: t, entity: d.id, owner: d.owner, ...(d.cargo ? { good: d.cargo } : {}) })
   }
   for (const p of state.projectiles ?? []) {
