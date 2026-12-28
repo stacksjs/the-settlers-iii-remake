@@ -2337,7 +2337,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, atmosphere, rallyPoint })
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, atmosphere, colorblind, rallyPoint })
     }
   })
   emit()

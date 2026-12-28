@@ -424,6 +424,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       grad.addColorStop(1, 'rgba(255, 160, 60, 0)')
       ctx!.fillStyle = grad
       ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+      // Crisp warm window lantern gleam on residences, bakeries, taverns, and temples
+      if (z >= 0.65 && (b.type.includes('residence') || b.type === 'bakery' || b.type === 'castle' || b.type.includes('temple'))) {
+        ctx!.fillStyle = `rgba(255, 224, 138, ${(0.55 * flicker).toFixed(3)})`
+        ctx!.fillRect(px - 4 * z, py - 4 * z, 2.4 * z, 3 * z)
+        ctx!.fillRect(px + 2.5 * z, py - 4 * z, 2.4 * z, 3 * z)
+      }
     }
     ctx!.restore()
   }
@@ -876,6 +882,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     statusOverlay?: boolean
     /** Optional visual time-of-day / weather atmosphere overlay (purely visual). */
     atmosphere?: AtmosphereMode
+    /** Optional Okabe-Ito colorblind-safe palette for combat bars and popups. */
+    colorblind?: boolean
     /** Optional barracks rally flag shown on the battlefield with a dashed guide line. */
     rallyPoint?: Point | null
   }
@@ -1002,6 +1010,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameStatusOverlay = !!options.statusOverlay
     frameSelected = options.selected ?? null
     frameAtmosphere = options.atmosphere ?? 'daylight'
+    frameColorblind = !!options.colorblind
     // Emit crisp floating damage popups when visible soldiers take hits while simulation advances
     if (dtVfx > 0 && !frameReduceMotion) {
       const seenSoldiers = new Set<number>()
@@ -1014,13 +1023,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const tile = s.y * map.width + s.x
           if (s.owner === options.player || viewer.visible[tile] === 1) {
             const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
-            vfx.popup(sv.x, sv.y - 18, `−${prev - cur}`, s.owner === options.player ? '#fca5a5' : '#fde047', 1.1)
+            const dmgColor = frameColorblind
+              ? (s.owner === options.player ? '#d55e00' : '#56b4e9')
+              : (s.owner === options.player ? '#fca5a5' : '#fde047')
+            vfx.popup(sv.x, sv.y - 18, `−${prev - cur}`, dmgColor, 1.1)
           }
         }
         lastSoldierHp.set(s.id, cur)
       }
       if (lastSoldierHp.size > seenSoldiers.size + 24) {
         for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) lastSoldierHp.delete(id)
+      }
+      // Victory golden fireworks & Defeat drifting ash cinders when match concludes
+      const outcome = state.mission?.outcome?.[String(options.player)]
+      if ((outcome === 'won' || outcome === 'lost') && Math.random() < 0.08) {
+        const fx = ((Math.random() * width * 0.7 + width * 0.15) - camera.x) / z
+        const fy = ((Math.random() * height * 0.6 + height * 0.15) - camera.y) / z
+        vfx.burst(outcome === 'won' ? 'spell-bless' : 'ember', fx, fy, outcome === 'won' ? 9 : 4)
       }
     }
     updateFootTraffic(session, options.player)
@@ -1304,7 +1323,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
 
-  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null, frameAtmosphere: AtmosphereMode = 'daylight'
+  let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null, frameAtmosphere: AtmosphereMode = 'daylight', frameColorblind = false
   function posedIndex(item: PaintItem): number {
     const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
@@ -1573,15 +1592,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
         else if (item.action === 'working' && item.health === undefined) { ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z) }
         if (item.health !== undefined) {
-          // Soldiers show remaining health above their heads, plus crisp gold pips for promoted rank 2/3 veterans.
+          // Soldiers show remaining health above their heads (Okabe-Ito colorblind-safe when active), plus crisp gold diamond stars for Rank 2/3 veterans.
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z, 2 * z)
-          ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z * item.health, 2 * z)
+          ctx!.fillStyle = frameColorblind
+            ? (item.health > 0.5 ? '#56b4e9' : item.health > 0.25 ? '#e69f00' : '#d55e00')
+            : (item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a')
+          ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z * item.health, 2 * z)
           const rank = item.sprite.endsWith('-3') ? 3 : item.sprite.endsWith('-2') ? 2 : 0
           if (rank >= 2) {
-            ctx!.fillStyle = '#ffdf78'
-            const startX = px - ((rank - 1) * 2.8) * z / 2
+            const startX = px - ((rank - 1) * 3.2) * z / 2
+            const sy = py - 43 * z
+            const sr = 1.55 * z
             for (let r = 0; r < rank; r++) {
-              ctx!.beginPath(); ctx!.arc(startX + r * 2.8 * z, py - 42.5 * z, 1.15 * z, 0, Math.PI * 2); ctx!.fill()
+              const sx = startX + r * 3.2 * z
+              ctx!.fillStyle = '#1b120ae6'
+              ctx!.beginPath()
+              ctx!.moveTo(sx, sy - sr - 0.6 * z); ctx!.lineTo(sx + sr + 0.6 * z, sy); ctx!.lineTo(sx, sy + sr + 0.6 * z); ctx!.lineTo(sx - sr - 0.6 * z, sy); ctx!.closePath()
+              ctx!.fill()
+              ctx!.fillStyle = rank === 3 ? '#fff08a' : '#f5c542'
+              ctx!.beginPath()
+              ctx!.moveTo(sx, sy - sr); ctx!.lineTo(sx + sr, sy); ctx!.lineTo(sx, sy + sr); ctx!.lineTo(sx - sr, sy); ctx!.closePath()
+              ctx!.fill()
             }
           }
         }
