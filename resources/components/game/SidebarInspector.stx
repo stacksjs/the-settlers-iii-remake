@@ -1,4 +1,4 @@
-<section :if="view().selectedUnit && !view().selected" class="inspector unit-inspector" aria-label="Selected unit or squad">
+<section :if="view().selectedUnit && !view().selected" class="unit-inspector" aria-label="Selected unit or squad">
   <div class="flex items-center justify-between gap-2">
     <h2 class="m-0 inline-flex items-center gap-2">
       <img :src="unitIconDataUrl(view().selectedUnit!.profession)" alt="" width="24" height="24" class="block h-6 w-6 shrink-0">
@@ -202,7 +202,7 @@
       <span :if="site.materials" class="site-materials">{{ site.materials }}</span>
       <span class="site-bar" aria-hidden="true"><span class="site-bar-fill" :data-phase="site.phase" :style="'width:' + site.percent + '%'"></span></span>
     </button>
-    <button :if="site.position > 1" type="button" class="text-button shrink-0 mt-1" title="Move construction site to top of queue" @click="game?.prioritizeSiteById(site.id)">↑ Top</button>
+    <span :if="site.position > 1" role="button" tabindex="0" class="text-button shrink-0 mt-1 cursor-pointer" title="Move construction site to top of queue" @click="game?.prioritizeSiteById(site.id)" @keydown.enter="game?.prioritizeSiteById(site.id)" @keydown.space.prevent="game?.prioritizeSiteById(site.id)">↑ Top</span>
   </div>
 </section>
 <section class="needs-panel workplace-list" :if="view().needs.length" :aria-label="label('hud.needs')">
@@ -213,3 +213,9 @@
   <summary>{{ label('hud.chronicle') }}</summary>
   <p :for="line in view().events.slice(0, 6)" :key="line.key">{{ line.time }} · {{ line.text }} <button :if="line.at" type="button" class="text-button" @click="visitEvent(line.key)">{{ label('history.show') }}</button></p>
 </details>
+
+<style>
+.unit-inspector { padding:10px 6px; border-bottom:1px solid var(--line); }
+.unit-inspector .building-status { display:block; margin:4px 0 0; }
+.unit-inspector .text-button { white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+</style>
