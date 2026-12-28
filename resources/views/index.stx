@@ -217,10 +217,45 @@ const activeOnboardingIdx = derived(() => {
 const activeOnboardingStep = derived(() => onboarding().steps[activeOnboardingIdx()] ?? onboarding().steps[0]!)
 const heraldElapsedMs = state(0)
 const heraldCelebration = state('')
+const heraldMinimized = state(typeof window !== 'undefined' && window.innerWidth < 640)
+const heraldVoiceOn = state(false)
+const heraldPlacing = derived(() => tool().length > 0)
+const heraldToolLabel = derived(() => kit.find(item => item.id === tool())?.label ?? 'building')
+const heraldShowCard = derived(() => demo().ready && !heraldMinimized() && !heraldPlacing())
+const heraldShowCompanion = derived(() => demo().ready && heraldPlacing())
+const heraldShowCompact = derived(() => demo().ready && heraldMinimized() && !heraldPlacing())
 let lastCompletedCount = 0
 let lastTypedStepId = ''
+let wasDemoReady = false
 let heraldTimer: ReturnType<typeof setInterval> | undefined
 let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
+
+function speakHomeHerald(text: string): void {
+  if (!heraldVoiceOn() || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+  try {
+    window.speechSynthesis.cancel()
+    const utter = new SpeechSynthesisUtterance(text)
+    utter.rate = 1.02
+    utter.pitch = 0.96
+    window.speechSynthesis.speak(utter)
+  }
+  catch {}
+}
+
+function toggleHomeHeraldVoice(): void {
+  const next = !heraldVoiceOn()
+  heraldVoiceOn.set(next)
+  if (next) speakHomeHerald(activeOnboardingStep().subtitle)
+  else if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+}
+
+function toggleHomeHerald(min: boolean): void {
+  heraldMinimized.set(min)
+  if (!min) {
+    if (tool()) inspect()
+    restartHomeHeraldTyping()
+  }
+}
 
 function restartHomeHeraldTyping(): void {
   heraldElapsedMs.set(0)
@@ -247,6 +282,7 @@ function selectOnboardingStep(idx: number): void {
   const clamped = Math.max(0, Math.min(total - 1, idx))
   manualOnboardingStep.set(clamped)
   restartHomeHeraldTyping()
+  speakHomeHerald(onboarding().steps[clamped]?.subtitle ?? '')
 }
 
 function runOnboardingAction(): void {
@@ -261,6 +297,11 @@ function runOnboardingAction(): void {
 }
 
 effect(() => {
+  const ready = demo().ready
+  if (ready && !wasDemoReady) {
+    wasDemoReady = true
+    restartHomeHeraldTyping()
+  }
   const ob = onboarding()
   if (ob.completedCount > lastCompletedCount) {
     const justDone = ob.steps[ob.completedCount - 1]
@@ -268,6 +309,7 @@ effect(() => {
     heraldCelebration.set(ob.allComplete ? 'Settlement chain complete! Your Roman economy is alive.' : `Step ${ob.completedCount} complete: ${justDone?.title ?? 'Well done'}!`)
     clearTimeout(heraldCelebrateTimer)
     heraldCelebrateTimer = setTimeout(() => heraldCelebration.set(''), 4200)
+    speakHomeHerald(activeOnboardingStep().subtitle)
   }
   lastCompletedCount = ob.completedCount
   const curId = activeOnboardingStep().id
@@ -350,6 +392,7 @@ onMount(() => {
 onDestroy(() => {
   if (heraldTimer) clearInterval(heraldTimer)
   clearTimeout(heraldCelebrateTimer)
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
   demoObserver?.disconnect()
   demoObserver = null
   demoGame?.dispose()
@@ -422,37 +465,12 @@ onDestroy(() => {
             <a href="/play" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play the full game</a>
           </p>
 
-          <aside id="home-herald" class="p-3.5 rounded-2xl s3-home-herald" :data-complete="onboarding().allComplete ? 'yes' : 'no'" aria-label="Interactive Royal Herald guided tutorial">
-            <div class="flex gap-3 items-start">
-              <div class="relative shrink-0 h-16 w-16 p-[2.5px] rounded-full s3-home-herald-ring" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
-                <img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius, Chief Roman Architect" width="64" height="64" decoding="async" class="block h-full w-full rounded-full object-cover s3-home-herald-portrait">
-                <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-0.5 font-mono font-bold text-[9px] text-amber-200 whitespace-nowrap bg-stone-950 border border-amber-500/60 rounded-full">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
-              </div>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap gap-1.5 items-center justify-between mb-1">
-                  <div class="min-w-0">
-                    <span class="font-bold font-serif text-sm text-red-900 dark:text-amber-300">Marcus Aurelius</span>
-                    <span class="text-[11px] text-stone-600 dark:text-amber-200/75"> · Interactive Guide</span>
-                  </div>
-                  <span class="font-mono font-bold text-[10px] text-amber-900 dark:text-amber-300 tabular-nums">{{ onboarding().completedCount }}/{{ onboarding().totalCount }} done</span>
-                </div>
-                <div class="h-1.5 w-full mb-2 overflow-hidden rounded-full bg-amber-950/15 dark:bg-black/45" role="progressbar" :aria-valuenow="onboarding().percent" aria-valuemin="0" aria-valuemax="100" aria-label="Interactive tutorial progress">
-                  <div class="h-full rounded-full transition-all duration-300 s3-home-herald-bar" :style="'width:' + Math.max(8, onboarding().percent) + '%'"></div>
-                </div>
-                <p :if="heraldCelebration()" class="m-0 mb-1.5 px-2 py-0.5 font-bold text-[11px] text-emerald-950 dark:text-emerald-200 bg-emerald-500/20 border border-emerald-500/45 rounded-md" role="status">★ {{ heraldCelebration() }}</p>
-                <p class="m-0 mb-1 font-bold text-xs tracking-wide uppercase text-amber-900 dark:text-amber-300">{{ activeOnboardingStep().title }}</p>
-                <p class="m-0 min-h-[3.2em] leading-snug text-xs text-stone-800 dark:text-amber-50/95 cursor-pointer" title="Click to reveal full line" @click="revealHomeHeraldText()">{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="s3-home-herald-cursor" aria-hidden="true">▎</span></p>
-                <div class="flex flex-wrap gap-2 items-center justify-between mt-2.5">
-                  <button type="button" class="inline-flex gap-1.5 items-center px-3 py-1.5 font-bold text-xs text-stone-950 rounded-lg transition cursor-pointer disabled:opacity-45 s3-btn-gold" :disabled="!demo().ready" @click="runOnboardingAction()">{{ activeOnboardingStep().actionLabel }}<span class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></button>
-                  <div class="flex gap-1.5 items-center" role="group" aria-label="Tutorial steps">
-                    <button :for="(st, idx) in onboarding().steps" :key="st.id" type="button" class="s3-home-herald-pip" :data-done="st.done ? 'yes' : 'no'" :aria-pressed="activeOnboardingIdx() === idx" :title="'Step ' + st.number + ': ' + st.title" :aria-label="'Step ' + st.number + ': ' + st.title" @click="selectOnboardingStep(idx)"></button>
-                    <button type="button" class="ml-1 px-1.5 py-0.5 text-xs font-bold rounded border border-amber-700/35 dark:border-amber-500/40 bg-transparent text-inherit cursor-pointer disabled:opacity-35" :disabled="activeOnboardingIdx() <= 0" aria-label="Previous tutorial step" @click="selectOnboardingStep(activeOnboardingIdx() - 1)">‹</button>
-                    <button type="button" class="px-1.5 py-0.5 text-xs font-bold rounded border border-amber-700/35 dark:border-amber-500/40 bg-transparent text-inherit cursor-pointer disabled:opacity-35" :disabled="activeOnboardingIdx() >= onboarding().totalCount - 1" aria-label="Next tutorial step" @click="selectOnboardingStep(activeOnboardingIdx() + 1)">›</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </aside>
+          <ul class="grid gap-2.5 m-0 p-4 text-sm list-none rounded-2xl s3-hero-ledger">
+            <li class="flex gap-2.5 items-center text-stone-800 dark:text-amber-100/90"><span class="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span><span>Live 60 FPS Roman settlement with in-map advisor guide</span></li>
+            <li class="flex gap-2.5 items-center text-stone-800 dark:text-amber-100/90"><span class="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span><span>4 civilizations, 73 story chapters, AI skirmish &amp; online PvP</span></li>
+            <li class="flex gap-2.5 items-center text-stone-800 dark:text-amber-100/90"><span class="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span><span>Replay Theater, Map Workshop &amp; global Hall of Fame</span></li>
+            <li class="flex gap-2.5 items-center text-stone-800 dark:text-amber-100/90"><span class="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 i-hugeicons-checkmark-circle-02" aria-hidden="true"></span><span>Play in any browser or natively on macOS and iOS</span></li>
+          </ul>
         </div>
 
         <div class="lg:col-span-7">
@@ -476,6 +494,63 @@ onDestroy(() => {
                 <p class="m-0 text-sm" role="status">{{ demo().message }}</p>
                 <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-bold text-stone-950 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60 s3-btn-gold" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
+
+              <aside :if="demo().ready" id="home-herald" class="s3-field-herald" :data-complete="onboarding().allComplete ? 'yes' : 'no'" :data-mode="heraldShowCard() ? 'expanded' : (heraldShowCompanion() ? 'placing' : 'compact')" aria-label="Marcus Aurelius in-game guided advisor">
+                <div :if="heraldShowCard()" class="s3-field-herald-card">
+                  <div class="relative shrink-0 h-14 w-14 p-[2.5px] rounded-full s3-home-herald-ring" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
+                    <span class="s3-field-herald-aura" aria-hidden="true"></span>
+                    <img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius, Chief Roman Architect" width="56" height="56" decoding="async" class="block object-cover h-full w-full rounded-full s3-home-herald-portrait">
+                    <span class="absolute left-1/2 px-1.5 py-0.5 font-bold font-mono text-[9px] text-amber-200 whitespace-nowrap bg-stone-950 border border-amber-500/65 rounded-full -bottom-1.5 -translate-x-1/2">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex gap-1.5 items-center justify-between mb-1">
+                      <div class="min-w-0 truncate">
+                        <strong class="font-bold font-serif text-amber-300 text-xs sm:text-sm">Marcus Aurelius</strong>
+                        <span class="hidden sm:inline text-[10.5px] text-amber-200/70"> · Chief Architect</span>
+                      </div>
+                      <div class="flex gap-1 items-center shrink-0">
+                        <span class="font-bold font-mono tabular-nums text-[10px] text-amber-300/90 mr-0.5">{{ onboarding().completedCount }}/{{ onboarding().totalCount }}</span>
+                        <button type="button" class="s3-field-herald-mini" :aria-pressed="heraldVoiceOn()" title="Toggle spoken advisor voice" aria-label="Toggle spoken advisor voice" @click="toggleHomeHeraldVoice()">{{ heraldVoiceOn() ? '🔊' : '🔇' }}</button>
+                        <button type="button" class="s3-field-herald-mini" title="Minimize advisor" aria-label="Minimize advisor" @click="toggleHomeHerald(true)">−</button>
+                      </div>
+                    </div>
+                    <div class="overflow-hidden mb-1.5 h-1 w-full bg-black/55 rounded-full" role="progressbar" :aria-valuenow="onboarding().percent" aria-valuemin="0" aria-valuemax="100" aria-label="Interactive tutorial progress">
+                      <div class="h-full rounded-full duration-300 transition-all s3-home-herald-bar" :style="'width:' + Math.max(8, onboarding().percent) + '%'"></div>
+                    </div>
+                    <p :if="heraldCelebration()" class="m-0 mb-1 px-2 py-0.5 font-bold text-[10.5px] text-emerald-200 bg-emerald-500/20 border border-emerald-400/50 rounded-md" role="status">★ {{ heraldCelebration() }}</p>
+                    <p class="m-0 mb-0.5 font-bold text-[10.5px] text-amber-300 tracking-wider uppercase">{{ activeOnboardingStep().title }}</p>
+                    <p class="m-0 min-h-[2.8em] leading-snug text-amber-50/95 text-xs cursor-pointer" title="Click to reveal full line" @click="revealHomeHeraldText()">{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="s3-home-herald-cursor" aria-hidden="true">▎</span></p>
+                    <div class="flex flex-wrap gap-2 items-center justify-between mt-2">
+                      <button type="button" class="inline-flex gap-1 items-center px-2.5 py-1 font-bold text-stone-950 text-[11px] rounded-lg transition cursor-pointer s3-btn-gold" @click="runOnboardingAction()">{{ activeOnboardingStep().actionLabel }}<span class="h-3.5 w-3.5 i-hugeicons-arrow-right-01" aria-hidden="true"></span></button>
+                      <div class="flex gap-1.5 items-center" role="group" aria-label="Tutorial steps">
+                        <button :for="(st, idx) in onboarding().steps" :key="st.id" type="button" class="s3-home-herald-pip" :data-done="st.done ? 'yes' : 'no'" :aria-pressed="activeOnboardingIdx() === idx" :title="'Step ' + st.number + ': ' + st.title" :aria-label="'Step ' + st.number + ': ' + st.title" @click="selectOnboardingStep(idx)"></button>
+                        <button type="button" class="ml-0.5 s3-field-herald-mini" :disabled="activeOnboardingIdx() <= 0" aria-label="Previous tutorial step" @click="selectOnboardingStep(activeOnboardingIdx() - 1)">‹</button>
+                        <button type="button" class="s3-field-herald-mini" :disabled="activeOnboardingIdx() >= onboarding().totalCount - 1" aria-label="Next tutorial step" @click="selectOnboardingStep(activeOnboardingIdx() + 1)">›</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div :if="heraldShowCompanion()" class="s3-field-herald-companion">
+                  <button type="button" class="s3-field-herald-fab" title="Open Marcus Aurelius advisor" aria-label="Open Marcus Aurelius advisor" @click="toggleHomeHerald(false)">
+                    <img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius" width="44" height="44" decoding="async" class="block object-cover h-full w-full rounded-full">
+                    <span class="s3-field-herald-badge">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
+                  </button>
+                  <p class="m-0 px-2.5 py-1.5 text-[11px] text-amber-100 rounded-xl s3-field-herald-bubble"><strong class="text-amber-300">Marcus:</strong> Click open meadow (or press Enter) to place your {{ heraldToolLabel() }}.</p>
+                </div>
+
+                <button :if="heraldShowCompact()" type="button" class="s3-field-herald-pill" title="Talk to Marcus Aurelius" :aria-label="'Talk to Marcus Aurelius, step ' + activeOnboardingStep().number + ' of ' + onboarding().totalCount" @click="toggleHomeHerald(false)">
+                  <span class="relative shrink-0 h-10 w-10 p-[2px] rounded-full s3-home-herald-ring is-speaking">
+                    <img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius" width="40" height="40" decoding="async" class="block object-cover h-full w-full rounded-full">
+                    <span class="s3-field-herald-badge">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
+                  </span>
+                  <span class="min-w-0 text-left">
+                    <span class="block font-bold font-serif text-[11px] text-amber-300 leading-tight">Marcus Aurelius</span>
+                    <span class="block truncate max-w-[190px] text-[10.5px] text-amber-100/90 leading-tight">{{ activeOnboardingStep().title }}</span>
+                  </span>
+                  <span class="px-1.5 py-0.5 font-bold text-[10px] text-stone-950 rounded-md s3-btn-gold">Talk</span>
+                </button>
+              </aside>
             </div>
             <div class="flex flex-wrap gap-1.5 items-center justify-between px-3 py-2 border-amber-500/30 border-t s3-hud-bar" role="toolbar" aria-label="Demo build tools">
               <div class="flex flex-wrap gap-1 items-center">
@@ -1005,25 +1080,48 @@ onDestroy(() => {
   border-color: rgba(214, 158, 64, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 224, 154, 0.12);
 }
-.s3-home-herald {
-  background: linear-gradient(155deg, rgba(254, 248, 234, 0.96) 0%, rgba(241, 225, 190, 0.94) 100%);
-  border: 1.5px solid rgba(180, 120, 34, 0.58);
-  box-shadow: 0 14px 30px -12px rgba(64, 34, 8, 0.32), inset 0 1px 0 rgba(255, 252, 240, 0.92);
+.s3-field-herald {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 12;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
 }
-.dark .s3-home-herald {
-  background: linear-gradient(155deg, rgba(40, 27, 16, 0.96) 0%, rgba(20, 14, 9, 0.98) 100%);
-  border-color: rgba(236, 184, 78, 0.62);
-  box-shadow: 0 18px 36px -12px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 234, 174, 0.18);
+.s3-field-herald-card {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  width: 100%;
+  max-width: 416px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(150deg, rgba(36, 23, 13, 0.94) 0%, rgba(16, 11, 7, 0.96) 100%);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(236, 184, 78, 0.74);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 236, 178, 0.24);
+  animation: s3-herald-enter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-.s3-home-herald[data-complete="yes"] {
-  border-color: rgba(74, 222, 128, 0.75);
+.s3-field-herald[data-complete="yes"] .s3-field-herald-card {
+  border-color: rgba(74, 222, 128, 0.78);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.8), 0 0 22px rgba(74, 222, 128, 0.28);
+}
+.s3-field-herald-aura {
+  position: absolute;
+  inset: -4px;
+  border-radius: 999px;
+  border: 2px solid rgba(249, 213, 113, 0);
+  pointer-events: none;
 }
 .s3-home-herald-ring {
   background: linear-gradient(145deg, #fce28b 0%, #c8831c 52%, #6e3508 100%);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
 }
-.s3-home-herald-ring.is-speaking {
-  box-shadow: 0 0 0 3px rgba(249, 213, 113, 0.45), 0 6px 16px rgba(0, 0, 0, 0.45);
+.s3-home-herald-ring.is-speaking .s3-field-herald-aura {
+  animation: s3-herald-speak-ring 1.35s ease-out infinite;
 }
 .s3-home-herald-portrait {
   animation: s3-herald-breathe 4.4s ease-in-out infinite;
@@ -1032,34 +1130,115 @@ onDestroy(() => {
   background: linear-gradient(90deg, #d98a1c 0%, #f9d571 100%);
 }
 .s3-home-herald-cursor {
-  color: #d98a1c;
+  color: #f5c542;
   animation: s3-herald-blink 0.85s steps(2) infinite;
 }
-.dark .s3-home-herald-cursor {
-  color: #f5c542;
+.s3-field-herald-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  border: 1px solid rgba(226, 170, 68, 0.42);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f5e2ba;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.s3-field-herald-mini:hover:not(:disabled) {
+  border-color: #f5c542;
+  background: rgba(240, 196, 100, 0.2);
+}
+.s3-field-herald-mini:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.s3-field-herald-companion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  max-width: 100%;
+}
+.s3-field-herald-fab {
+  pointer-events: auto;
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 2px solid #f0c464;
+  background: linear-gradient(145deg, #3e2814, #1a110a);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.72);
+  cursor: pointer;
+}
+.s3-field-herald-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f9d571, #df921e);
+  color: #1a1008;
+  font-size: 9px;
+  font-weight: 800;
+  border: 1px solid #fff3c4;
+  line-height: 1.4;
+}
+.s3-field-herald-bubble {
+  pointer-events: none;
+  background: rgba(20, 13, 8, 0.88);
+  border: 1px solid rgba(236, 184, 78, 0.55);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(6px);
+}
+.s3-field-herald-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(236, 184, 78, 0.72);
+  background: linear-gradient(150deg, rgba(34, 22, 12, 0.94) 0%, rgba(16, 11, 7, 0.96) 100%);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.75);
+  cursor: pointer;
+  max-width: calc(100% - 4px);
 }
 .s3-home-herald-pip {
   width: 9px;
   height: 9px;
   padding: 0;
-  border: 1px solid rgba(180, 120, 34, 0.6);
-  background: rgba(180, 120, 34, 0.14);
+  border: 1px solid rgba(226, 170, 68, 0.6);
+  background: rgba(255, 255, 255, 0.1);
   transform: rotate(45deg);
   cursor: pointer;
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 .s3-home-herald-pip[data-done="yes"] {
-  background: #22c55e;
-  border-color: #15803d;
+  background: #4ade80;
+  border-color: #16a34a;
 }
 .s3-home-herald-pip[aria-pressed="true"] {
   background: #f5c542;
-  border-color: #92400e;
+  border-color: #fff3c4;
   transform: rotate(45deg) scale(1.28);
 }
 button[data-herald-recommended="yes"] {
   border-color: #f9d571 !important;
   box-shadow: 0 0 0 2px rgba(249, 213, 113, 0.48), 0 0 14px rgba(245, 197, 66, 0.4);
+}
+@keyframes s3-herald-enter {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes s3-herald-speak-ring {
+  0% { border-color: rgba(249, 213, 113, 0.85); transform: scale(0.98); opacity: 1; }
+  100% { border-color: rgba(249, 213, 113, 0); transform: scale(1.18); opacity: 0; }
 }
 @keyframes s3-herald-breathe {
   0%, 100% { transform: scale(1); }
@@ -1070,7 +1249,7 @@ button[data-herald-recommended="yes"] {
   50% { opacity: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .s3-home-herald-portrait, .s3-home-herald-cursor { animation: none !important; }
+  .s3-field-herald-card, .s3-field-herald-aura, .s3-home-herald-portrait, .s3-home-herald-cursor { animation: none !important; }
 }
 .s3-btn-gold {
   background: linear-gradient(180deg, #f9d571 0%, #e19621 55%, #b96a0d 100%);

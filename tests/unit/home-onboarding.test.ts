@@ -38,12 +38,18 @@ describe('Homepage above-the-fold Royal Herald onboarding', () => {
     expect(s4.allComplete).toBe(true)
   })
 
-  test('index.stx renders the interactive Royal Herald above the fold without em-dashes', () => {
+  test('index.stx renders Marcus Aurelius inside the live playing field without em-dashes', () => {
     const html = readFileSync(join(ROOT, 'resources/views/index.stx'), 'utf8')
-    expect(html).toContain('id="home-herald"')
+    const canvasPos = html.indexOf('id="demo-map"')
+    const heraldPos = html.indexOf('id="home-herald"')
+    const toolbarPos = html.indexOf('role="toolbar"')
+    expect(canvasPos).toBeGreaterThan(0)
+    expect(heraldPos).toBeGreaterThan(canvasPos)
+    expect(heraldPos).toBeLessThan(toolbarPos)
     expect(html).toContain('/images/advisors/roman-herald.webp')
     expect(html).toContain('evaluateHomeOnboarding')
     expect(html).toContain('data-herald-recommended')
+    expect(html).toContain('s3-field-herald-companion')
     expect(html).not.toMatch(/[—–]/)
   })
 })
