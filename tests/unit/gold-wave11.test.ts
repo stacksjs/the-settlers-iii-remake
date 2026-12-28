@@ -33,14 +33,20 @@ describe('Wave 11: Royal Herald v2, ?seed/?daily deep links, visual polish, Comm
     expect(heraldOutcomeLine(imhotep, 'lost')).toContain('Imhotep')
   })
 
-  test('wires end-to-end ?seed/?daily boot, D duplicate hotkey, Herald v2 without role=status collision, and native wake-lock', () => {
+  test('wires end-to-end ?seed/?daily boot, D duplicate hotkey, Herald v2 without extra AudioContext or role=status collision, and native wake-lock', () => {
+    const herald = readFileSync(resolve('resources/game/herald-tutorial.ts'), 'utf8')
+    expect(herald).not.toContain('new AudioContext')
+    expect(herald).not.toContain('webkitAudioContext')
+
     const play = readFileSync(resolve('resources/views/play.stx'), 'utf8')
     expect(play).toContain('useRoute().query.seed')
     expect(play).toContain('useRoute().query.daily')
     expect(play).toContain('useRoute().query.template')
     expect(play).toContain('herald-celebrate-banner" aria-live="polite"')
     expect(play).not.toContain('herald-celebrate-banner" role="status"')
-    expect(play).toContain('playHeraldSyllable(')
+    expect(play).toContain('heraldCadenceDue(')
+    expect(play).toContain('data-herald-recommended')
+    expect(play).toContain('syncWebWakeLock(')
 
     const renderer = readFileSync(resolve('resources/game/renderer.ts'), 'utf8')
     expect(renderer).toContain('frameColorblind')
@@ -49,6 +55,9 @@ describe('Wave 11: Royal Herald v2, ?seed/?daily deep links, visual polish, Comm
     const players = readFileSync(resolve('resources/views/players.stx'), 'utf8')
     expect(players).toContain('Head-to-Head Commander Compare')
     expect(players).toContain('shareRivalry()')
+
+    const highscores = readFileSync(resolve('resources/views/highscores.stx'), 'utf8')
+    expect(highscores).toContain('shareRecord(')
 
     const nativeGame = readFileSync(resolve('resources/native/Game.stx'), 'utf8')
     expect(nativeGame).toContain('setNativeWakeLock(')
