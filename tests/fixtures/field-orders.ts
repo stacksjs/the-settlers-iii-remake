@@ -16,5 +16,7 @@ export function fieldOrders() {
   })
   const soldiers = [...s.state.settlers.values()]
   for (const unit of soldiers) order(s, 'move-soldiers', { soldiers: [unit.id], x: unit.x, y: unit.y })
+  // Let each spawned soldier complete its initial step back onto its anchor tile so order settles to -2 before saving.
+  for (let i = 0; i < 64 && soldiers.some(u => u.soldier!.order !== -2); i++) s.advance(1)
   return { s, swords: soldiers.filter(u => u.profession === 'swordsman').map(u => u.id), bow: soldiers.find(u => u.profession === 'bowman')!.id }
 }
