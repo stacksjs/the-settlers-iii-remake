@@ -38,6 +38,7 @@ import { area, inside } from './engine/geometry'
 import { createMapPlaces } from './map-places'
 import { ashore, embarkCandidates, ferryRallyOrder, pioneerMuster, pioneersAshore, seats } from './ferry'
 import { advanceFrameTicks } from './frame-ticks'
+import { effectiveSimSpeed, frameTickBudget, parseSimScale } from './sim-scale'
 import type { PlacementHint, SelectedUnitCard } from './controller-inspect'
 import { buildPlacementHint, buildSelectedUnitCard } from './controller-inspect'
 export type { PlacementHint, SelectedUnitCard } from './controller-inspect'
@@ -2238,6 +2239,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   resize.observe(canvas)
   if (overview) resize.observe(overview)
   let viewportHidden = false
+  const simScale = typeof location !== 'undefined' ? parseSimScale(location.search) : 1
   let guestDrawElapsed = 0
   const clock = useAnimationFrame(delta => {
     if (viewportHidden) return
@@ -2256,8 +2258,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (session && ready && assetsReady && speed > 0) {
       // Fixed simulation ticks make the economy independent of the display refresh rate.
       const tickRate = session.rules.tickRate
+      const runSpeed = effectiveSimSpeed(speed, simScale, Boolean(link))
+      const budget = frameTickBudget(runSpeed, speed)
       sinceUpdate += delta; sinceSave += delta
-      accumulator = Math.min(accumulator + delta / 1000 * speed * tickRate, tickRate * 2)
+      accumulator = Math.min(accumulator + delta / 1000 * runSpeed * tickRate, tickRate * budget.maxAccumulatorFactor)
       const ticks = Math.floor(accumulator)
       if (link) { runMatch(); accumulator = 0 }
       else if (ticks > 0 && localGame) {
@@ -2268,9 +2272,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             if (marchBlocked(game.session, me, pendingMarch)) message = 'Your soldiers cannot reach that spot. Try nearby open ground.'
             pendingMarch = null
           }
-        })
+        }, undefined, { maxTicks: budget.maxTicks, budgetMs: budget.budgetMs })
       }
-      if (sinceUpdate >= 250) { sinceUpdate = 0; emit() }
+      if (sinceUpdate >= budget.hudEmitMs) { sinceUpdate = 0; emit() }
       sinceMinimap += delta
       if (sinceMinimap >= 500) { sinceMinimap = 0; drawOverview() }
       if (sinceSave >= 30000) { sinceSave = 0; void persist() }
