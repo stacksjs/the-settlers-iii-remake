@@ -124,6 +124,7 @@ const status = [
 <script client>
 import { catalog, mountGame, snapshot } from '../game/controller'
 import type { Game } from '../game/controller'
+import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
 import { goodIcon, goodName } from '../game/good-icons'
 import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
 
@@ -197,6 +198,10 @@ const topScores = state<HighscoreRecord[]>([])
 const scoreSummary = state({ totalEntries: 0, topScore: 0 })
 const scoresLoaded = state(false)
 const topGuild = state<{ tag: string, members: number, averageElo: number, rankedWins: number } | null>(null)
+const todayTrial = dailyChallengeFor()
+const dailyCountdown = state(formatUtcMidnightCountdown())
+const dailyStreak = state(loadDailyStreak(todayTrial.dateKey))
+useInterval(() => { dailyCountdown.set(formatUtcMidnightCountdown()) }, 1000)
 const SCORE_PORTRAITS: Record<string, string> = {
   roman: '/images/factions/romans.webp',
   egyptian: '/images/factions/egyptians.webp',
@@ -286,6 +291,28 @@ onDestroy(() => {
   <meta name="twitter:title" content="The Settlers III Remake | Free Web, macOS &amp; iOS Fan Project">
   <meta name="twitter:description" content="Every settler walks. Every plank is carried. 4 civilizations, 9 campaigns, online PvP &amp; Replay Theater.">
   <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
+  <link rel="canonical" href="https://settlers-remake.app/">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "The Settlers III Remake",
+    "alternateName": "Settlers III Gold Fan Remake",
+    "url": "https://settlers-remake.app/",
+    "image": "https://settlers-remake.app/images/og/settlers-home.jpg",
+    "description": "Free open-source browser, macOS, and iOS remake of The Settlers III with physical logistics, four civilizations, 73 illustrated story chapters, map editor, Replay Theater, and online multiplayer.",
+    "genre": ["Real-time strategy", "City-building", "Simulation"],
+    "gamePlatform": ["Web Browser", "macOS", "iOS"],
+    "playMode": ["SinglePlayer", "MultiPlayer", "CoOp"],
+    "applicationCategory": "Game",
+    "operatingSystem": "Web, macOS, iOS",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    }
+  }
+  </script>
   <title>The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-body">
@@ -626,6 +653,29 @@ onDestroy(() => {
           <div class="flex flex-wrap gap-2.5">
             <a href="/highscores" class="inline-flex gap-2 items-center px-5 py-2.5 font-bold no-underline text-stone-950 text-sm rounded-xl transition s3-btn-gold"><span class="h-4 w-4 i-hugeicons-crown" aria-hidden="true"></span>Full Hall of Fame</a>
             <a href="/play" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-btn-bronze">Post your score</a>
+          </div>
+        </div>
+
+        <div class="mb-7 overflow-hidden rounded-2xl border border-amber-500/45 shadow-lg" style="background: linear-gradient(115deg, rgba(22, 15, 10, 0.94) 0%, rgba(36, 24, 14, 0.82) 55%, rgba(18, 12, 8, 0.90) 100%), url('/images/banners/daily-challenge.webp') center / cover no-repeat;">
+          <div class="flex flex-wrap gap-4 items-center justify-between p-5 sm:p-6 text-amber-50">
+            <div class="flex gap-3.5 items-center min-w-0">
+              <div class="flex -space-x-2 shrink-0" aria-hidden="true">
+                <img :src="scorePortrait(todayTrial.civilization)" alt="" width="44" height="44" loading="lazy" decoding="async" class="h-11 w-11 rounded-xl object-cover border-2 border-amber-400/75 shadow">
+                <img :src="scorePortrait(todayTrial.rivalCiv)" alt="" width="44" height="44" loading="lazy" decoding="async" class="h-11 w-11 rounded-xl object-cover border-2 border-red-400/75 shadow">
+              </div>
+              <div class="min-w-0">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <span class="px-2 py-0.5 font-bold text-[10px] tracking-[0.16em] uppercase rounded bg-amber-400/20 border border-amber-300/45 text-amber-200">{{ todayTrial.title }}</span>
+                  <span class="font-mono text-xs text-amber-200/90 tabular-nums">Resets in {{ dailyCountdown() }} UTC</span>
+                  <span :if="dailyStreak().currentStreak > 0" class="px-2 py-0.5 font-bold text-[10px] rounded-full bg-amber-400/25 text-amber-100">🔥 {{ dailyStreak().currentStreak }}d streak</span>
+                </div>
+                <p class="m-0 mt-1.5 text-sm text-amber-100/90">Shared worldwide seed <strong>#{{ todayTrial.seed }}</strong> · <span class="capitalize">{{ todayTrial.civilization }}</span> vs <span class="capitalize">{{ todayTrial.rivalCiv }}</span> ({{ todayTrial.rivalPersonality }}) on {{ todayTrial.template }}.</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 shrink-0">
+              <a href="/play?daily=1" class="inline-flex gap-2 items-center px-5 py-2.5 font-bold no-underline text-stone-950 text-sm rounded-xl transition s3-btn-gold">Play Today's Trial</a>
+              <a href="/replays" class="inline-flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-btn-bronze">Replay Theater</a>
+            </div>
           </div>
         </div>
 

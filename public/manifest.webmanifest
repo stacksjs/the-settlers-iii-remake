@@ -35,6 +35,12 @@
       "description": "Resume or start a Settlers III settlement"
     },
     {
+      "name": "Daily Challenge",
+      "short_name": "Daily Trial",
+      "url": "/play?daily=1",
+      "description": "Play today's worldwide shared Settlers III Daily Trial seed"
+    },
+    {
       "name": "Online Multiplayer",
       "short_name": "Multiplayer",
       "url": "/multiplayer",

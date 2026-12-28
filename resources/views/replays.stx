@@ -1,8 +1,9 @@
 <script client>
 import { loadOriginalAssets, type Atlas } from '../game/assets'
 import type { Replay } from '../game/engine'
-import { fetchHighscoreReplay } from '../game/highscore'
+import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
 import { copyText } from '../game/multiplayer'
+import { podiumLaurelDataUrl } from '../game/rank-crests'
 import { downloadReplay, mountReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'
 
 const scoreId = derived(() => Number(useRoute().query.score ?? 0))
@@ -18,6 +19,23 @@ const playback = state<PlaybackStatus | null>(null)
 const seats = state<{ id: number, name: string, civilization: string }[]>([])
 const activeSeat = state(1)
 const activityBuckets = state<Array<{ tick: number, count: number, pct: number }>>([])
+const catalogEntries = state<HighscoreRecord[]>([])
+const catalogLoaded = state(false)
+const civFilter = state('all')
+const modeFilter = state('all')
+const searchQuery = state('')
+const copiedRowId = state(0)
+const filteredCatalog = derived(() => {
+  const q = searchQuery().trim().toLowerCase()
+  const civ = civFilter()
+  const mode = modeFilter()
+  return catalogEntries().filter(row => {
+    if (civ !== 'all' && row.civilization !== civ) return false
+    if (mode !== 'all' && row.mode !== mode) return false
+    if (q && !row.playerName.toLowerCase().includes(q) && !row.mapName.toLowerCase().includes(q)) return false
+    return true
+  })
+})
 let currentReplay: Replay | null = null
 let viewer: ReplayViewer | null = null
 let cachedAtlas: Atlas | null = null
@@ -148,8 +166,34 @@ async function copyMomentLink(): Promise<void> {
   if (copiedMoment()) momentTimer = setTimeout(() => copiedMoment.set(false), 2400)
 }
 
+async function copyCatalogLink(id: number): Promise<void> {
+  const url = new URL('/replays', location.origin)
+  url.searchParams.set('score', String(id))
+  if (await copyText(url.toString())) {
+    copiedRowId.set(id)
+    setTimeout(() => { if (copiedRowId() === id) copiedRowId.set(0) }, 2200)
+  }
+}
+
+async function downloadCatalogReplay(id: number): Promise<void> {
+  try {
+    const res = await fetchHighscoreReplay(id)
+    const parsed = JSON.parse(res.replayJson) as Replay
+    downloadReplay(parsed)
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not download this replay.')
+  }
+}
+
 onMount(() => {
   if (scoreId() > 0) void loadFromScore(scoreId())
+  void fetchHighscores({ limit: 30 })
+    .then(data => {
+      catalogEntries.set(data.entries.filter(row => row.hasReplay))
+      catalogLoaded.set(true)
+    })
+    .catch(() => { catalogLoaded.set(true) })
 })
 onDestroy(() => {
   clearTimeout(copyTimer)
@@ -205,7 +249,7 @@ onDestroy(() => {
         <div :if="!loading() && !playback() && !error()" class="flex flex-col gap-3 items-center">
           <img src="/images/banners/replay-theater.webp" alt="Candlelit Roman marble war room table with archipelago map and miniature fleet" width="360" height="202" class="rounded-xl border border-amber-500/40 w-full max-w-sm object-cover">
           <h2 class="m-0 font-serif text-xl text-amber-200">Watch Any Recorded Match</h2>
-          <p class="m-0 text-sm text-stone-300">Open a Hall of Fame replay from the leaderboard or load a saved <code>.replay.json</code> file from your computer.</p>
+          <p class="m-0 text-sm text-stone-300">Open a Hall of Fame replay below or load a saved <code>.replay.json</code> file from your computer.</p>
           <div class="flex flex-wrap gap-2 justify-center">
             <a href="/highscores" class="replay-btn-gold inline-flex items-center">Browse Hall of Fame</a>
             <label class="replay-btn cursor-pointer inline-flex items-center">
@@ -213,12 +257,38 @@ onDestroy(() => {
               <input type="file" accept=".json,application/json" class="sr-only" @change="onFileSelected($event.target.files?.[0])">
             </label>
           </div>
+          <div :if="catalogEntries().length" class="w-full mt-2 pt-3 border-t border-amber-500/25 text-left">
+            <div class="flex flex-wrap gap-1.5 items-center justify-between mb-2">
+              <div class="flex flex-wrap gap-1" role="group" aria-label="Filter replays by civilization">
+                <button :for="c in ['all', 'roman', 'egyptian', 'asian', 'amazon']" type="button" class="replay-chip" :aria-pressed="civFilter() === c" @click="civFilter.set(c)">{{ c === 'all' ? 'All Civs' : c }}</button>
+              </div>
+              <div class="flex flex-wrap gap-1" role="group" aria-label="Filter replays by mode">
+                <button :for="m in ['all', 'campaign', 'skirmish', 'multiplayer']" type="button" class="replay-chip" :aria-pressed="modeFilter() === m" @click="modeFilter.set(m)">{{ m === 'all' ? 'All Modes' : m }}</button>
+              </div>
+            </div>
+            <input type="search" x-model="searchQuery" placeholder="Search commander or map..." aria-label="Search recorded replays" class="w-full mb-2 px-2.5 py-1.5 rounded-lg bg-stone-950/90 border border-amber-500/30 text-xs text-amber-50">
+            <ul class="m-0 p-0 list-none grid gap-1.5 max-h-48 overflow-y-auto">
+              <li :for="row in filteredCatalog().slice(0, 12)" :key="row.id" class="flex flex-wrap gap-2 items-center justify-between px-2.5 py-1.5 rounded-lg bg-black/40 border border-amber-500/20 text-xs">
+                <span class="inline-flex items-center gap-2 min-w-0">
+                  <img :if="row.rank <= 3" :src="podiumLaurelDataUrl(row.rank === 1 ? 1 : row.rank === 2 ? 2 : 3)" alt="" width="20" height="20" class="h-5 w-5 shrink-0">
+                  <strong class="truncate text-amber-100">{{ row.playerName }}</strong>
+                  <span class="text-stone-400 capitalize">{{ row.civilization }} · {{ row.mapName }} · {{ formatScoreDuration(row.durationSeconds) }}</span>
+                </span>
+                <span class="inline-flex gap-1 shrink-0">
+                  <button type="button" class="replay-chip" @click="loadFromScore(row.id)">Watch</button>
+                  <button type="button" class="replay-chip" @click="copyCatalogLink(row.id)">{{ copiedRowId() === row.id ? 'Copied' : 'Copy Link' }}</button>
+                  <button type="button" class="replay-chip" @click="downloadCatalogReplay(row.id)">JSON</button>
+                </span>
+              </li>
+            </ul>
+            <p :if="catalogLoaded() && !filteredCatalog().length" class="m-0 mt-1 text-xs text-stone-400 text-center">No recorded replays match that filter yet.</p>
+          </div>
         </div>
       </div>
     </div>
 
     <footer :if="playback()" class="flex flex-col gap-2">
-      <div :if="activityBuckets().length" class="flex items-end gap-0.5 h-6 px-1" aria-label="Replay action density timeline — click any bar to jump">
+      <div :if="activityBuckets().length" class="flex items-end gap-0.5 h-6 px-1" aria-label="Replay action density timeline: click any bar to jump">
         <button :for="b in activityBuckets()" type="button" class="flex-1 min-w-0 rounded-t bg-amber-400/55 hover:bg-amber-300 border-0 p-0 cursor-pointer transition-colors" :style="'height:' + b.pct + '%'" :title="'Jump to tick ' + b.tick + ' (' + b.count + ' orders)'" @click="seekTo(b.tick)"></button>
       </div>
       <div class="flex gap-3 items-center">
@@ -256,7 +326,9 @@ onDestroy(() => {
 .replay-emblem { display:block; width:36px; height:36px; border-radius:8px; object-fit:cover; }
 .replay-stage { position:relative; flex:1 1 auto; min-height:200px; background:#090705; }
 #replay-canvas { display:block; width:100%; height:100%; position:absolute; inset:0; touch-action:none; cursor:grab; }
-.replay-overlay { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(90%,440px); text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:20px; border:1px solid var(--line); border-radius:14px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
+.replay-overlay { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(94%,620px); max-height:calc(100% - 24px); overflow-y:auto; text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:20px; border:1px solid var(--line); border-radius:14px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
+.replay-chip { min-height:28px; padding:2px 8px; border:1px solid var(--line); border-radius:6px; background:#1c130d; color:#f7ebd2; cursor:pointer; font-size:11px; font-weight:600; text-transform:capitalize; }
+.replay-chip[aria-pressed="true"] { background:#c98622; color:#180f07; border-color:#fce28b; }
 .replay-btn { min-height:36px; padding:5px 11px; border:1px solid var(--line); border-radius:8px; background:linear-gradient(180deg,#2e1f14 0%,#1a110b 100%); color:inherit; text-decoration:none; cursor:pointer; font-size:12px; font-weight:600; }
 .replay-btn:hover,.replay-btn[aria-pressed="true"],.replay-btn-gold { min-height:36px; padding:5px 12px; border:1px solid var(--gold); border-radius:8px; background:linear-gradient(180deg,#f8d470 0%,#df921e 100%); color:#1a1008; text-decoration:none; cursor:pointer; font-size:12px; font-weight:700; }
 .replay-btn:disabled { opacity:.45; cursor:default; }

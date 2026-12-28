@@ -185,3 +185,18 @@ export function recordDailyCompletion(dateKey: string, score = 0): DailyStreakSt
   catch { /* ignore storage restrictions */ }
   return next
 }
+
+/** Milliseconds remaining until the next UTC midnight reset for the Daily Trial. */
+export function msUntilUtcMidnight(now: Date = new Date()): number {
+  const nextUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0)
+  return Math.max(0, nextUtc - now.getTime())
+}
+
+/** Formats time remaining until the next UTC Daily Trial reset as `HHh MMm SSs`. */
+export function formatUtcMidnightCountdown(now: Date = new Date()): string {
+  const totalSec = Math.floor(msUntilUtcMidnight(now) / 1000)
+  const h = Math.floor(totalSec / 3600)
+  const m = Math.floor((totalSec % 3600) / 60)
+  const s = totalSec % 60
+  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`
+}

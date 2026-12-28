@@ -9,7 +9,7 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     throw new Error('Deployment URL must be a clean HTTPS origin (HTTP loopback is allowed for local acceptance)')
 
   const results: { path: string, status: number }[] = []
-  for (const path of ['/', '/login', '/register', '/highscores', '/api/highscores', '/workshop', '/api/workshop/maps', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/showcase/tutorial.webp', '/showcase/rival.webp', '/play']) {
+  for (const path of ['/', '/login', '/register', '/highscores', '/api/highscores', '/replays', '/api/guilds?limit=1', '/workshop', '/api/workshop/maps', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/robots.txt', '/sitemap.xml', '/showcase/tutorial.webp', '/showcase/rival.webp', '/images/advisors/roman-herald.webp', '/images/og/settlers-home.jpg', '/play']) {
     const result = await fetch(new URL(path, origin), { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
     results.push({ path, status: result.status })
     if (path === '/play') {
@@ -30,6 +30,12 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
         throw new Error('/api/highscores did not return a valid leaderboard payload')
       continue
     }
+    if (path === '/api/guilds?limit=1') {
+      const body = await result.json() as { guilds?: unknown[] }
+      if (!Array.isArray(body.guilds))
+        throw new Error('/api/guilds?limit=1 did not return a valid guild standings payload')
+      continue
+    }
     if (path === '/api/players') {
       const body = await result.json() as { players?: unknown[], total?: number }
       if (!Array.isArray(body.players) || typeof body.total !== 'number')
@@ -42,12 +48,26 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
         throw new Error('/api/workshop/maps did not return a valid workshop payload')
       continue
     }
-    if (path.startsWith('/showcase/')) {
+    if (path === '/robots.txt' || path === '/sitemap.xml') {
+      const text = await result.text()
+      if (path === '/robots.txt' && !text.includes('Sitemap:'))
+        throw new Error('/robots.txt is missing Sitemap declaration')
+      if (path === '/sitemap.xml' && !text.includes('<urlset'))
+        throw new Error('/sitemap.xml is missing <urlset>')
+      continue
+    }
+    if (path.startsWith('/showcase/') || path.endsWith('.webp')) {
       const bytes = new Uint8Array(await result.arrayBuffer())
       if (!result.headers.get('content-type')?.startsWith('image/webp'))
         throw new Error(`${path} is not a WebP image`)
       try { decode(bytes) }
       catch { throw new Error(`${path} is not a decodable WebP image`) }
+      continue
+    }
+    if (path.endsWith('.jpg')) {
+      const bytes = new Uint8Array(await result.arrayBuffer())
+      if (!result.headers.get('content-type')?.startsWith('image/jpeg') || bytes.length < 1024)
+        throw new Error(`${path} is not a valid JPEG image`)
       continue
     }
     const html = await result.text()
