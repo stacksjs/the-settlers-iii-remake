@@ -195,6 +195,21 @@ onMount(() => {
     })
     .catch(() => { catalogLoaded.set(true) })
 })
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  const tag = (event.target as HTMLElement | null)?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+  if (!viewer || !playback()) return
+  if (event.key === ' ' || event.code === 'Space') { event.preventDefault(); togglePlay(); return }
+  if (event.key === 'h' || event.key === 'H') { event.preventDefault(); viewer.home(); return }
+  if (event.key === '[') { event.preventDefault(); viewer.jumpOrder('previous'); return }
+  if (event.key === ']') { event.preventDefault(); viewer.jumpOrder('next'); return }
+  if (event.key === 'f' || event.key === 'F') { event.preventDefault(); viewer.follow(); return }
+  if (event.key === '+' || event.key === '=') { event.preventDefault(); viewer.zoom(1.2); return }
+  if (event.key === '-' || event.key === '_') { event.preventDefault(); viewer.zoom(1 / 1.2); return }
+  const speedMap: Record<string, number> = { '1': 1, '2': 2, '3': 4, '4': 8 }
+  if (speedMap[event.key] !== undefined) { event.preventDefault(); setSpeed(speedMap[event.key]!) }
+})
 onDestroy(() => {
   clearTimeout(copyTimer)
   clearTimeout(momentTimer)

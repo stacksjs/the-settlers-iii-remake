@@ -25,6 +25,7 @@ const current = state<WatchFrame | null>(null)
 const problem = state('')
 const copiedLink = state(false)
 const autoDirector = state(false)
+const casterMinimal = state(false)
 const reactions = state<{ id: number, glyph: string, left: number }[]>([])
 let nextReactionId = 1
 function sendReaction(glyph: string): void {
@@ -47,6 +48,7 @@ async function copyWatchUrl(): Promise<void> {
 useEventListener('keydown', (event: KeyboardEvent) => {
   if (event.ctrlKey || event.metaKey || event.altKey) return
   if (event.key === 'h' || event.key === 'H') { viewer?.home(); return }
+  if (event.key === 'c' || event.key === 'C') { casterMinimal.set(!casterMinimal()); return }
   if (event.key === '+' || event.key === '=') { viewer?.zoom(1.2); return }
   if (event.key === '-' || event.key === '_') { viewer?.zoom(1 / 1.2); return }
   const seatIdx = Number(event.key)
@@ -96,6 +98,13 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <meta name="description" content="Spectate live deterministic matches of The Settlers III Remake with Auto-Director, real-time standings, and perspective switching.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Live Match Spectator | The Settlers III Remake">
+  <meta property="og:description" content="Watch live Settlers III multiplayer matches with Auto-Director, standings bars, and instant perspective switching.">
+  <meta property="og:image" content="https://settlers-remake.app/images/banners/spectator-gallery.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/banners/spectator-gallery.webp">
   <title>Watch a match | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased">
@@ -108,11 +117,13 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
       <div class="flex flex-wrap gap-2 items-center">
         <button :if="current()?.map" type="button" :aria-pressed="autoDirector()" @click="toggleDirector()">{{ autoDirector() ? 'Auto-Director ON' : 'Auto-Director' }}</button>
+        <button :if="current()?.map" type="button" :aria-pressed="casterMinimal()" title="Toggle compact Caster HUD (C)" @click="casterMinimal.set(!casterMinimal())">{{ casterMinimal() ? 'Show HUD' : 'Caster Mode' }}</button>
         <button :if="code" type="button" @click="copyWatchUrl()">{{ copiedLink() ? 'Link copied' : 'Share link' }}</button>
+        <a :if="code" :href="'https://twitter.com/intent/tweet?text=' + encodeURIComponent('Watching a live Settlers III match (room ' + code + ')!') + '&url=' + encodeURIComponent(spectatorLink(code))" target="_blank" rel="noopener noreferrer" class="inline-flex items-center">Post on X</a>
         <a href="/multiplayer" class="inline-flex items-center">Back to lobby</a>
       </div>
     </header>
-    <div :if="current()?.seatStats?.length" class="flex-none grid gap-1.5 px-3 py-1.5 text-xs bg-stone-950/95 border-amber-500/25 border-b sm:grid-cols-2 lg:grid-cols-4" aria-label="Live spectator standings">
+    <div :if="!casterMinimal() && current()?.seatStats?.length" class="flex-none grid gap-1.5 px-3 py-1.5 text-xs bg-stone-950/95 border-amber-500/25 border-b sm:grid-cols-2 lg:grid-cols-4" aria-label="Live spectator standings">
       <div :for="st in (current()?.seatStats ?? [])" class="flex flex-col gap-1 px-2.5 py-1 rounded-lg bg-stone-900/90 border border-amber-500/30">
         <div class="flex items-center justify-between gap-2">
           <strong class="text-amber-200 truncate">{{ st.name }}</strong>
