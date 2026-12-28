@@ -218,3 +218,99 @@ export function typewriterSlice(fullText: string, elapsedMs: number, reduceMotio
   const count = Math.min(fullText.length, Math.floor((elapsedMs / 1000) * charsPerSecond))
   return { text: fullText.slice(0, count), done: count >= fullText.length }
 }
+
+export interface HeraldAlert {
+  id: string
+  mood: 'urgent' | 'advising' | 'celebrating'
+  title: string
+  line: string
+  actionLabel: string
+  actionKind: 'invader' | 'mines' | 'share'
+}
+
+/**
+ * Evaluates live mid-game settlement telemetry to surface reactive Herald alerts
+ * (border invasions, depleted mines, or high-morale Kampfkraft milestones).
+ */
+export function evaluateHeraldAlert(
+  persona: HeraldPersona,
+  telemetry: { invaders: number, depletedMines: number, fightingPowerPercent: number },
+): HeraldAlert | null {
+  if (telemetry.invaders > 0) {
+    return {
+      id: `invaders:${telemetry.invaders > 3 ? 'wave' : 'scout'}`,
+      mood: 'urgent',
+      title: 'Border Under Threat!',
+      line: `To arms! ${telemetry.invaders} hostile soldier${telemetry.invaders === 1 ? '' : 's'} crossed our frontier — rally our troops immediately!`,
+      actionLabel: 'Jump to Threat',
+      actionKind: 'invader',
+    }
+  }
+  if (telemetry.depletedMines > 0) {
+    return {
+      id: `dry-mines:${telemetry.depletedMines}`,
+      mood: 'advising',
+      title: 'Exhausted Mine Vein',
+      line: `${telemetry.depletedMines} mine${telemetry.depletedMines === 1 ? ' has' : 's have'} tapped dry. Salvage the timber and stone, and send a Geologist to a fresh ridge.`,
+      actionLabel: 'Salvage Mines',
+      actionKind: 'mines',
+    }
+  }
+  if (telemetry.fightingPowerPercent >= 120) {
+    return {
+      id: 'kampfkraft-120',
+      mood: 'celebrating',
+      title: 'Golden Legion Morale',
+      line: `Gleaming gold fills our vaults! ${persona.deity}'s warriors now strike at ${telemetry.fightingPowerPercent}% fighting power — a proud moment worth sharing!`,
+      actionLabel: 'Share Chronicle',
+      actionKind: 'share',
+    }
+  }
+  return null
+}
+
+/** Returns a faction-flavored Herald epilogue toast for the Victory or Defeat Chronicle screen. */
+export function heraldOutcomeLine(persona: HeraldPersona, outcome: 'won' | 'lost'): string {
+  if (outcome === 'won') {
+    return `${persona.name}: "Glory to ${persona.deity}! Every plank, loaf, and sword brought us to triumph — share your Chronicle Card with fellow commanders!"`
+  }
+  return `${persona.name}: "A hard lesson on the frontier, Governor. Hold the high ground, fortify early, and ${persona.deity} shall see us victorious next time."`
+}
+
+/** Plays a soft, warm faction-tuned harp/lute syllable blip while Herald subtitles typewrite. */
+let sharedHeraldAudioCtx: AudioContext | null = null
+export function playHeraldSyllable(race: Race, charIndex: number): boolean {
+  try {
+    const AudioCtor = typeof AudioContext !== 'undefined'
+      ? AudioContext
+      : (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtor) return false
+    sharedHeraldAudioCtx ??= new AudioCtor()
+    if (sharedHeraldAudioCtx.state === 'suspended') return false
+    const scales: Record<Race, readonly number[]> = {
+      roman: [293.66, 329.63, 392.0, 440.0],
+      egyptian: [277.18, 329.63, 369.99, 440.0],
+      asian: [261.63, 293.66, 329.63, 392.0],
+      amazon: [246.94, 293.66, 329.63, 392.0],
+    }
+    const notes = scales[race] ?? scales.roman
+    const freq = notes[charIndex % notes.length]!
+    const now = sharedHeraldAudioCtx.currentTime
+    const osc = sharedHeraldAudioCtx.createOscillator()
+    const gain = sharedHeraldAudioCtx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(freq, now)
+    gain.gain.setValueAtTime(0.0001, now)
+    gain.gain.linearRampToValueAtTime(0.026, now + 0.012)
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075)
+    osc.connect(gain)
+    gain.connect(sharedHeraldAudioCtx.destination)
+    osc.start(now)
+    osc.stop(now + 0.08)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
