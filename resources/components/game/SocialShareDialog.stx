@@ -14,6 +14,7 @@
       <button type="button" class="primary-button" @click="triggerNativeShare()">Share via Device / OS</button>
       <button type="button" class="quiet-button" :disabled="!shareCardUrl()" @click="copyBragCardImage()">Copy PNG (Discord/X)</button>
       <button type="button" class="quiet-button" :disabled="!shareCardUrl()" @click="downloadBragCard()">Download PNG</button>
+      <button type="button" class="quiet-button" @click="downloadBattleCard()">Download Chronicle Card</button>
     </div>
     <div class="flex flex-wrap gap-1.5 mb-2.5">
       <a :href="shareIntents().x" target="_blank" rel="noopener noreferrer" class="quiet-button">Post on X</a>
@@ -21,6 +22,7 @@
       <a :href="shareIntents().reddit" target="_blank" rel="noopener noreferrer" class="quiet-button">Reddit</a>
       <a :href="shareIntents().whatsapp" target="_blank" rel="noopener noreferrer" class="quiet-button">WhatsApp</a>
       <button type="button" class="quiet-button" @click="copyChallengeLink()">Copy Seed Link</button>
+      <button :if="view().seed" type="button" class="quiet-button" @click="copySeedChallengeLink()">Challenge Friend (Seed)</button>
       <button type="button" class="quiet-button" @click="copyDailySnippet()">Copy Daily Card</button>
     </div>
     <p :if="shareStatus()" role="status" class="m-0 text-xs text-amber-300">{{ shareStatus() }}</p>
