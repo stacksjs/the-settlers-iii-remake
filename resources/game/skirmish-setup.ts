@@ -15,15 +15,15 @@ const TEAMS = {
 }
 
 export type SkirmishTeams = keyof typeof TEAMS
-export interface ComputerChoice { civilization: Race, difficulty: AIDifficulty, personality?: AIPersonality }
+export interface ComputerChoice { civilization: Race, difficulty: AIDifficulty, personality?: AIPersonality, hardcore?: boolean }
 
 export function skirmishSeats(mode: SkirmishTeams) {
   return TEAMS[mode].map((team, index) => ({ team, index, name: team === 1 ? 'Ally' : `Rival ${index + 1}` }))
 }
 
-export function skirmishPlayers(mode: SkirmishTeams, civilization: Race, computers: ComputerChoice[]): SkirmishPlayerConfig[] {
+export function skirmishPlayers(mode: SkirmishTeams, civilization: Race, computers: ComputerChoice[], humanHardcore = false): SkirmishPlayerConfig[] {
   return [
-    { name: 'You', civilization, controller: 'human', team: 1 },
+    { name: 'You', civilization, controller: 'human', team: 1, ...(humanHardcore ? { hardcore: true } : {}) },
     ...skirmishSeats(mode).map(({ team, name, index }) => {
       const choice = computers[index]
       if (!choice) throw new RangeError(`Choose a civilization and difficulty for ${name}.`)

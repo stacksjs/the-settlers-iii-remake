@@ -2,6 +2,7 @@ import type { Context } from './context'
 import type { Goods, RulesProfile, Workflow } from './rules'
 import type { Building, Settler, Stack } from './state'
 import { changed, doorOf, emit, footprint, objectAt, passable, pointAt, record, room, ruleOf, terrainAt } from './context'
+import { workTicksFor } from './hardcore'
 import { holdsResource, suppliesWater, terrainIs } from './landscapes'
 import { area, DIRECTIONS, indexOf, inside, neighbours } from './geometry'
 import { dropCargo, groundStackAt, slot } from './logistics'
@@ -198,7 +199,7 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
       b.cycleGoods = goods
       for (const g in goods) output(ctx, b, g).reservedIn += goods[g]!
     }
-    if (++b.cycle < w.work) return null
+    if (++b.cycle < workTicksFor(ctx, b.owner, w.work)) return null
     for (const g in b.cycleGoods) output(ctx, b, g).reservedIn -= b.cycleGoods[g]!
     produce(ctx, b, b.cycleGoods)
     b.cycle = 0; b.cycleGoods = {}
@@ -253,7 +254,7 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
       b.cycleGoods = { [w.output]: 1 }
       output(ctx, b, w.output).reservedIn++
     }
-    if (++b.cycle < w.work) return null
+    if (++b.cycle < workTicksFor(ctx, b.owner, w.work)) return null
     output(ctx, b, w.output).reservedIn--
     produce(ctx, b, b.cycleGoods)
     b.cycle = 0; b.cycleGoods = {}

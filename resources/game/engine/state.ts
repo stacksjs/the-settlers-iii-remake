@@ -44,6 +44,7 @@ export interface WorldMemory {
 }
 export interface Player {
   id: number, name: string, civilization: string, controller: 'human' | 'computer' | 'observer'
+  hardcore?: boolean
   settings: PlayerSettings
   explored: Uint8Array, visible: Uint8Array
   /** Only populated while explored land is outside sight. Absent in earlier profiles. */

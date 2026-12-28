@@ -86,7 +86,7 @@
         </span>
       </label>
     </div>
-    <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-3">
+    <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-2 sm:grid-cols-4 items-end">
       <label class="text-xs">{{ seat.name }} civ
         <select :id="'computer-civ-' + seat.index" :value="computerChoices()[seat.index]?.civilization" @change="configureComputer(seat.index, { civilization: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
           <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
@@ -101,6 +101,10 @@
         <select :id="'computer-personality-' + seat.index" :value="computerChoices()[seat.index]?.personality || 'balanced'" @change="configureComputer(seat.index, { personality: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
           <option value="balanced">Balanced</option><option value="rusher">Rusher</option><option value="boomer">Boomer</option><option value="mystic">Mystic</option>
         </select>
+      </label>
+      <label class="flex items-center gap-1.5 min-h-10 text-xs cursor-pointer" title="Hardcore handicap: +10% combat strength, +20% soldier HP, +30% housing, -25% build cost, +2 swordsmen">
+        <input type="checkbox" :checked="!!computerChoices()[seat.index]?.hardcore" @change="configureComputer(seat.index, { hardcore: $event.target.checked })">
+        <span>Hardcore</span>
       </label>
     </div>
     <label class="text-xs">Starting army

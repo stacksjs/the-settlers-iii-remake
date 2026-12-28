@@ -4,6 +4,7 @@ import type { MapFeature } from './engine/map'
 import type { Race } from './engine/faction-names'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, DEFAULT_START, describeMap, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING } from './engine'
 import { diplomacyKey } from './engine/diplomacy'
+import { HARDCORE_START_BONUS } from './engine/hardcore'
 import { dropToGround } from './engine/logistics'
 import { recordObservation } from './engine/perception'
 import { randomInt, seedRandom } from './engine/random'
@@ -30,6 +31,7 @@ export interface SkirmishPlayerConfig {
   team: number
   difficulty?: AIDifficulty
   personality?: AIPersonality
+  hardcore?: boolean
 }
 
 export interface SkirmishConfig {
@@ -430,16 +432,25 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
   const mission = buildSkirmishMission(config)
   const setup: SessionSetup = {
     rules, map, seed: config.seed, mission,
-    players: config.players.map((p, i) => ({
-      name: p.name, civilization: p.civilization, controller: p.controller,
-      // The first mine can take all the opening meals. Reserve each preferred food for
-      // the other mine and store finished bars so the eight-bar doorstep stays clear.
-      ...(config.victory === 'economic-gold' ? { settings: {
-        stored: ['gold'],
-        distribution: { fish: { 'coal-mine': 0 }, bread: { 'gold-mine': 0 } },
-      } } : {}),
-      start: starts[i]!, settlers: { ...opening.settlers }, goods: { ...opening.goods, ...startingGoods },
-    })),
+    players: config.players.map((p, i) => {
+      const settlers: Record<string, number> = { ...opening.settlers }
+      const goods: Record<string, number> = { ...opening.goods, ...startingGoods }
+      if (p.hardcore) {
+        for (const [prof, bonus] of Object.entries(HARDCORE_START_BONUS.settlers)) settlers[prof] = (settlers[prof] ?? 0) + bonus
+        for (const [good, bonus] of Object.entries(HARDCORE_START_BONUS.goods)) goods[good] = (goods[good] ?? 0) + bonus
+      }
+      return {
+        name: p.name, civilization: p.civilization, controller: p.controller,
+        ...(p.hardcore ? { hardcore: true } : {}),
+        // The first mine can take all the opening meals. Reserve each preferred food for
+        // the other mine and store finished bars so the eight-bar doorstep stays clear.
+        ...(config.victory === 'economic-gold' ? { settings: {
+          stored: ['gold'],
+          distribution: { fish: { 'coal-mine': 0 }, bread: { 'gold-mine': 0 } },
+        } } : {}),
+        start: starts[i]!, settlers, goods,
+      }
+    }),
   }
   const session = createSession(setup)
   // Place neutral treasure hoards (King of the Hill crown hoard and optional scattered map treasures).

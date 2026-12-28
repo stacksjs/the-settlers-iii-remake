@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { createSkirmishSession, generateSkirmishMap, SKIRMISH_TEMPLATES, SKIRMISH_TREASURES } from '../../resources/game/skirmish-generator'
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { combatStrengthBonusFor, constructionGoodCost, residenceCapacityFor, soldierMaxHealthFor, workTicksFor } from '../../resources/game/engine/hardcore'
+import { strength } from '../../resources/game/engine/military'
 
 describe('monogameSettlers parity — Slice 1: King of the Hill & Map Treasures', () => {
   test('king-of-the-hill generates elevated center, moat ring, carved land passes, and central treasure hoard', () => {
@@ -46,5 +48,43 @@ describe('monogameSettlers parity — Slice 1: King of the Hill & Map Treasures'
     })
     const neutralStacks = [...session.state.stacks.values()].filter(s => s.owner === 0 && s.amount > 0)
     expect(neutralStacks.length).toBeGreaterThanOrEqual(10)
+  })
+})
+
+describe('monogameSettlers parity — Slice 2: Per-Player Hardcore Mode', () => {
+  test('hardcore player receives starting bonus, +10% combat strength, +20% soldier HP, +30% housing, -25% build cost, and -10% work ticks', () => {
+    const session = createSkirmishSession({
+      seed: 9001,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      army: 'patrol',
+      victory: 'elimination',
+      players: [
+        { name: 'Standard', civilization: 'roman', controller: 'human', team: 1, hardcore: false },
+        { name: 'Hardcore', civilization: 'roman', controller: 'computer', team: 2, hardcore: true },
+      ],
+    })
+    const ctx = session.context
+    const p1Swords = [...session.state.settlers.values()].filter(s => s.owner === 1 && s.profession === 'swordsman')
+    const p2Swords = [...session.state.settlers.values()].filter(s => s.owner === 2 && s.profession === 'swordsman')
+    // Hardcore starts with +2 extra swordsmen
+    expect(p2Swords.length).toBe(p1Swords.length + 2)
+    // Hardcore soldiers get +20% max HP
+    expect(p2Swords[0]!.soldier!.health).toBe(Math.round(p1Swords[0]!.soldier!.health * 1.2))
+    // Hardcore gets +10% flat combat strength (+100 thousandths) on neutral land
+    const neutralTile = Math.floor(session.state.map.width / 2) * session.state.map.width + Math.floor(session.state.map.width / 2)
+    expect(strength(ctx, 2, neutralTile) - strength(ctx, 1, neutralTile)).toBe(100)
+    expect(combatStrengthBonusFor(ctx, 1)).toBe(0)
+    expect(combatStrengthBonusFor(ctx, 2)).toBe(100)
+    // Construction cost -25% (min 1), housing +30%, soldier HP +20%, work ticks -10%
+    expect(constructionGoodCost(ctx, 1, 4)).toBe(4)
+    expect(constructionGoodCost(ctx, 2, 4)).toBe(3)
+    expect(constructionGoodCost(ctx, 2, 1)).toBe(1)
+    expect(residenceCapacityFor(ctx, 1, 10)).toBe(10)
+    expect(residenceCapacityFor(ctx, 2, 10)).toBe(13)
+    expect(soldierMaxHealthFor(ctx, 2, 100)).toBe(120)
+    expect(workTicksFor(ctx, 1, 100)).toBe(100)
+    expect(workTicksFor(ctx, 2, 100)).toBe(90)
   })
 })

@@ -2,6 +2,7 @@ import type { Context } from './context'
 import type { RulesProfile, SoldierRule } from './rules'
 import type { Building, Donkey, Job, Projectile, Settler, Ship, SiegeEngine } from './state'
 import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, transferGoods, vacate } from './context'
+import { combatStrengthBonusFor, soldierMaxHealthFor } from './hardcore'
 import type { Direction, Point } from './geometry'
 import { DIRECTIONS, distance, indexOf, neighbours } from './geometry'
 import { cachedReach, reachableTiles, route } from './routing'
@@ -61,7 +62,7 @@ export function arm(ctx: Context, s: Settler, profession: string, rank: number):
   const rule = ctx.profession.get(profession)!.soldier!
   changeProfession(ctx, s, profession)
   s.tool = rule.weapon
-  s.soldier = { rank, health: rule.health[rank - 1]!, cooldown: 0, order: NO_ORDER, attack: 0, garrison: 0 }
+  s.soldier = { rank, health: soldierMaxHealthFor(ctx, s.owner, rule.health[rank - 1]!), cooldown: 0, order: NO_ORDER, attack: 0, garrison: 0 }
 }
 
 /** Barracks turn carriers into soldiers with weapons delivered to them, by queue or automatically. */
@@ -347,7 +348,7 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
  */
 function treat(ctx: Context): void {
   const { state } = ctx
-  const full = (s: Settler): number => soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!
+  const full = (s: Settler): number => soldierMaxHealthFor(ctx, s.owner, soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!)
   const healerOrders = !!ctx.rules.healerOrders
   let woundedByOwner: Map<number, Settler[]> | null = null
   for (const s of state.settlers.values()) {
@@ -471,7 +472,8 @@ export function strength(ctx: Context, owner: number, tile: number): number {
   for (const st of ctx.state.stacks.values()) if (st.owner === owner && st.good === wealth.good && st.role !== 'input' && st.role !== 'construction') stock += st.amount - st.reservedOut
   const start = wealth.start[Math.min(wealth.start.length, ctx.state.players.length) - 1]!
   const value = Math.floor((log2Fixed(stock * 100 + start) - log2Fixed(100)) * 1000 / (wealth.doublings * 65536))
-  return ctx.state.map.owner[tile] === owner ? Math.max(value, wealth.ownGround) : value
+  const base = ctx.state.map.owner[tile] === owner ? Math.max(value, wealth.ownGround) : value
+  return base + combatStrengthBonusFor(ctx, owner)
 }
 
 /** The lattice direction that brings a step closest to a target, for facing it. */

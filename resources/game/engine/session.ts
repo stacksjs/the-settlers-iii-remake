@@ -23,6 +23,7 @@ import { spawn, tickSettler } from './settlers'
 import { orderClaim } from './site-claim'
 import { cancelSurvey, dismiss, dispatch, orderGeologist, updateVisibility } from './territory'
 import { complete, prioritizeSite, release, staff } from './workforce'
+import { constructionCostFor } from './hardcore'
 import { createWorldMemory } from './perception'
 
 /** Buildings and settlers a scenario places for one player, instead of the default start. */
@@ -30,7 +31,7 @@ import { createWorldMemory } from './perception'
 export interface PlayerScenario { buildings: { type: string, x: number, y: number }[], settlers: { profession: string, x: number, y: number, rank?: number }[] }
 export interface ScenarioPile { good: string, x: number, y: number, amount: number, unclaimed?: boolean }
 export interface PlayerSetup {
-  name: string, civilization: string, controller?: Player['controller'], start: Point
+  name: string, civilization: string, controller?: Player['controller'], start: Point, hardcore?: boolean
   /** Placed units that count toward the workforce of a fallback start. */
   arrivals?: PlayerScenario['settlers']
   /** Pre-placed completed buildings in addition to the starting castle. */
@@ -64,7 +65,7 @@ export function createState(setup: SessionSetup): State {
   for (const [name, array] of Object.entries(map)) if (ArrayBuffer.isView(array) && (array as unknown as ArrayLike<number>).length !== size) throw new RangeError(`Map layer ${name} has the wrong size`)
   return {
     schema: 1, tick: 0, random: seedRandom(setup.seed), nextId: 1, map,
-    players: setup.players.map((p, i) => ({ id: i + 1, name: p.name, civilization: p.civilization, controller: p.controller ?? 'human', settings: structuredClone({ ...defaultSettings(rules), ...p.settings }), explored: new Uint8Array(size), visible: new Uint8Array(size), ...(rules.worldMemory ? { memory: createWorldMemory(size) } : {}), signs: [], craftCursor: 0 })),
+    players: setup.players.map((p, i) => ({ id: i + 1, name: p.name, civilization: p.civilization, controller: p.controller ?? 'human', ...(p.hardcore ? { hardcore: true } : {}), settings: structuredClone({ ...defaultSettings(rules), ...p.settings }), explored: new Uint8Array(size), visible: new Uint8Array(size), ...(rules.worldMemory ? { memory: createWorldMemory(size) } : {}), signs: [], craftCursor: 0 })),
     settlers: new Map(), buildings: new Map(), stacks: new Map(), jobs: new Map(), claims: new Map(), growth: [], ledger: {}, events: [], results: [], cooldowns: new Map(), pending: [], navigation: 0,
     mission: setup.mission ? startMission(validateMission(setup.mission, { players: setup.players.length, width: map.width, height: map.height, goods: rules.goods, buildings: rules.buildings.map(b => b.id) }), setup.players.length) : null,
   }
@@ -171,7 +172,8 @@ function createBuilding(ctx: Context, owner: number, type: string, x: number, y:
   let maxOrder = 0
   for (const existing of ctx.state.buildings.values()) if (existing.order > maxOrder) maxOrder = existing.order
   let workRemaining = 0
-  for (const g in rule.cost) workRemaining += rule.cost[g]!
+  const cost = constructionCostFor(ctx, owner, rule.cost)
+  for (const g in cost) workRemaining += cost[g]!
   const b: Building = {
     id: nextId(ctx), owner, type, x, y, phase: levelRemaining ? 'leveling' : 'building', suspended: false, order: maxOrder + 1, target, levelRemaining,
     used: {}, workRemaining, worker: 0, workers: [], workArea: { x, y },

@@ -2,6 +2,7 @@ import type { Context } from './context'
 import type { BuildingRule } from './rules'
 import type { Building, Job, Settler, Stack } from './state'
 import { available, createStack, deleteStack, doorOf, emit, nextId, offsetTile, pointAt, prune, record, room, ruleOf, tileOf } from './context'
+import { constructionGoodCost } from './hardcore'
 import { distance } from './geometry'
 import { cachedReach } from './routing'
 import { effects, finishers, halt, start } from './settlers'
@@ -203,7 +204,7 @@ function requests(ctx: Context, owner: number): Request[] {
     if (b.phase !== 'active' && !b.suspended) {
       const rule = ruleOf(ctx, b), door = doorOf(ctx, b), cost = rule.cost
       for (const good in cost) {
-        const capacity = cost[good]! - (b.used[good] ?? 0)
+        const capacity = constructionGoodCost(ctx, owner, cost[good]!) - (b.used[good] ?? 0)
         if (capacity <= 0) continue
         const stack = slot(ctx, b, 'construction', good, capacity)
         const need = room(stack)
@@ -404,7 +405,7 @@ function target(ctx: Context, request: Request): Stack | number | null {
     }
     return request.tile
   }
-  if (request.building.phase !== 'active') return slot(ctx, request.building, 'construction', request.good, rule.cost[request.good]! - (request.building.used[request.good] ?? 0))
+  if (request.building.phase !== 'active') return slot(ctx, request.building, 'construction', request.good, constructionGoodCost(ctx, request.building.owner, rule.cost[request.good]!) - (request.building.used[request.good] ?? 0))
   return slot(ctx, request.building, 'input', request.good, rule.inputs[request.good] ?? rule.harbor?.capacity ?? 1)
 }
 

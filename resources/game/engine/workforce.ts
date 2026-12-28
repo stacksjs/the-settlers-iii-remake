@@ -1,6 +1,7 @@
 import type { Context } from './context'
 import type { Building, Job, Op, Settler, Stack } from './state'
 import { available, changed, deleteStack, doorOf, emit, footprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf } from './context'
+import { residenceCapacityFor } from './hardcore'
 import { DIRECTIONS, distance, neighbours } from './geometry'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finishers, halt, spawn, start } from './settlers'
@@ -367,7 +368,7 @@ export function staff(ctx: Context): void {
   const pending: Building[] = []
   for (const b of state.buildings.values()) {
     const rule = ruleOf(ctx, b)
-    const needsBirth = b.phase === 'active' && !!rule.residents && (!b.suspended || ctx.rules.residenceSuspension !== 'pause-arrivals') && b.residents < rule.residents.count && state.tick >= b.nextResident
+    const needsBirth = b.phase === 'active' && !!rule.residents && (!b.suspended || ctx.rules.residenceSuspension !== 'pause-arrivals') && b.residents < residenceCapacityFor(ctx, b.owner, rule.residents.count) && state.tick >= b.nextResident
     const needsStaff = !b.suspended && !state.cooldowns.has(`staff:${b.id}`) && (b.phase !== 'active' || (!!rule.worker && !b.worker))
     if (needsBirth || needsStaff) pending.push(b)
   }
@@ -375,7 +376,7 @@ export function staff(ctx: Context): void {
   if (pending.length > 1) pending.sort((a, c) => a.order - c.order || a.id - c.id)
   for (const b of pending) {
     const rule = ruleOf(ctx, b)
-    if (b.phase === 'active' && rule.residents && (!b.suspended || ctx.rules.residenceSuspension !== 'pause-arrivals') && b.residents < rule.residents.count && state.tick >= b.nextResident) {
+    if (b.phase === 'active' && rule.residents && (!b.suspended || ctx.rules.residenceSuspension !== 'pause-arrivals') && b.residents < residenceCapacityFor(ctx, b.owner, rule.residents.count) && state.tick >= b.nextResident) {
       if (spawn(ctx, b.owner, 'carrier', doorOf(ctx, b), 'birth')) { b.residents++; b.nextResident = state.tick + rule.residents.interval }
     }
     if (b.suspended || state.cooldowns.has(`staff:${b.id}`)) continue
