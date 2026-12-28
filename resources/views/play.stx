@@ -59,6 +59,23 @@ import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones, type DoctrineId, type SettlementMilestone } from '../game/doctrines'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
 import { campaignMedalFor, dailyChallengeFor } from '../game/daily-challenge'
+import {
+  evaluateHeraldProgress,
+  HERALD_STEPS,
+  heraldForRace,
+  loadHeraldProgress,
+  saveHeraldProgress,
+  typewriterSlice,
+  type HeraldProgress,
+} from '../game/herald-tutorial'
+import {
+  buildSocialIntents,
+  challengeSeedUrl,
+  copyImageBlobToClipboard,
+  formatDailyShareSnippet,
+  renderSocialBragCard,
+  shareSocialPayload,
+} from '../game/social-share'
 
 const map = useRef<HTMLCanvasElement>('island')
 const overview = useRef<HTMLCanvasElement>('overview')
@@ -2052,7 +2069,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
   if (event.key === 'F1') { event.preventDefault(); switchMenu('buildings') }
   else if (event.key === 'F2') { event.preventDefault(); switchMenu('goods') }
   else if (event.key === 'F3') { event.preventDefault(); switchMenu('settlers') }
-  else if (event.key === 'F9') { event.preventDefault(); game?.captureChroniclePostcard() }
+  else if (event.key === 'F9') { event.preventDefault(); void openShareSheet('chronicle') }
   else if (event.key === '+' || event.key === '=') { game?.zoom(1.15) }
   else if (event.key === '-' || event.key === '_') { game?.zoom(1 / 1.15) }
 })
@@ -2155,7 +2172,249 @@ const FACTION_PORTRAITS: Record<string, string> = {
 function factionPortrait(civ?: string): string {
   return FACTION_PORTRAITS[civ ?? 'roman'] ?? '/images/logo-helm.webp'
 }
-onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.cancel(); cancelMap(); game?.dispose() })
+// Animated Settlers III Royal Herald Persona & Live Guided Onboarding
+const heraldProgress = state<HeraldProgress>(loadHeraldProgress())
+const heraldCelebration = state<string | null>(null)
+const heraldElapsedMs = state(0)
+const heraldVoiceOn = state(false)
+const heraldAutoCompact = state(typeof window !== 'undefined' && window.innerWidth < 860)
+const heraldPersona = derived(() => heraldForRace(view().civilization))
+const heraldStep = derived(() => HERALD_STEPS[Math.min(HERALD_STEPS.length - 1, heraldProgress().activeIndex)]!)
+const heraldFullLine = derived(() => heraldStep().lines(heraldPersona()))
+const heraldSubtitle = derived(() => typewriterSlice(heraldFullLine(), heraldElapsedMs(), view().accessibility.reduceMotion))
+const heraldDoneCount = derived(() => heraldProgress().completedIds.length)
+let heraldTypeTimer: ReturnType<typeof setInterval> | undefined
+let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
+
+function speakHeraldLine(line: string): void {
+  if (!heraldVoiceOn() || typeof speechSynthesis === 'undefined') return
+  try {
+    speechSynthesis.cancel()
+    const u = new SpeechSynthesisUtterance(line)
+    u.rate = 0.98
+    u.pitch = 1.0
+    u.volume = 0.72
+    speechSynthesis.speak(u)
+  }
+  catch { /* ignore speech synthesis restrictions */ }
+}
+
+function restartHeraldTypewriter(): void {
+  if (heraldTypeTimer) clearInterval(heraldTypeTimer)
+  heraldElapsedMs.set(0)
+  if (view().accessibility.reduceMotion) {
+    heraldElapsedMs.set(60_000)
+    return
+  }
+  const started = Date.now()
+  heraldTypeTimer = setInterval(() => {
+    const elapsed = Date.now() - started
+    heraldElapsedMs.set(elapsed)
+    if (typewriterSlice(heraldFullLine(), elapsed, false).done && heraldTypeTimer) {
+      clearInterval(heraldTypeTimer)
+      heraldTypeTimer = undefined
+    }
+  }, 30)
+}
+
+function finishHeraldTyping(): void {
+  if (heraldTypeTimer) { clearInterval(heraldTypeTimer); heraldTypeTimer = undefined }
+  heraldElapsedMs.set(60_000)
+}
+
+function toggleHeraldMinimized(minimized?: boolean): void {
+  const nextMin = minimized ?? !heraldProgress().minimized
+  heraldAutoCompact.set(false)
+  const next = { ...heraldProgress(), minimized: nextMin }
+  heraldProgress.set(next)
+  saveHeraldProgress(next)
+  if (!nextMin) {
+    restartHeraldTypewriter()
+    speakHeraldLine(heraldFullLine())
+  }
+}
+
+function selectHeraldChapter(index: number): void {
+  const clamped = Math.max(0, Math.min(HERALD_STEPS.length - 1, index))
+  const next = { ...heraldProgress(), activeIndex: clamped, minimized: false }
+  heraldAutoCompact.set(false)
+  heraldProgress.set(next)
+  saveHeraldProgress(next)
+  restartHeraldTypewriter()
+  speakHeraldLine(HERALD_STEPS[clamped]!.lines(heraldPersona()))
+}
+
+function toggleHeraldVoice(): void {
+  const next = !heraldVoiceOn()
+  heraldVoiceOn.set(next)
+  if (next) speakHeraldLine(heraldFullLine())
+  else if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
+}
+
+function runHeraldQuickAction(): void {
+  const step = heraldStep()
+  finishHeraldTyping()
+  if (step.quickTool) {
+    switchMenu('buildings')
+    choose(step.quickTool)
+    return
+  }
+  if (step.quickAction === 'survey') { game?.autoSurveyGeologist(); return }
+  if (step.quickAction === 'sweep') { game?.sweepFrontierPioneers(); return }
+  if (step.quickAction === 'share') { void openShareSheet('chronicle'); return }
+  switchMenu(step.focusTarget === 'orders' ? 'buildings' : step.focusTarget)
+}
+
+effect(() => {
+  const v = view()
+  if (!v.ready || online) return
+  const buildingsList: Array<{ type: string, phase: string }> = []
+  for (const [type, counts] of Object.entries(v.buildingCounts ?? {})) {
+    for (let i = 0; i < counts.active; i++) buildingsList.push({ type, phase: 'active' })
+    for (let i = 0; i < counts.sites; i++) buildingsList.push({ type, phase: 'building' })
+  }
+  const evaluated = evaluateHeraldProgress(heraldProgress(), {
+    buildings: buildingsList,
+    settlers: v.population,
+    soldiers: v.army.soldiers.reduce((acc, s) => acc + s.count, 0),
+    signs: v.geologists.length,
+    hasRally: !!v.rallyPoint,
+  })
+  if (evaluated.newlyCompleted) {
+    heraldProgress.set(evaluated.next)
+    saveHeraldProgress(evaluated.next)
+    heraldCelebration.set(`Chapter ${evaluated.newlyCompleted.chapter} Complete · ${evaluated.newlyCompleted.title}`)
+    clearTimeout(heraldCelebrateTimer)
+    heraldCelebrateTimer = setTimeout(() => heraldCelebration.set(null), 3600)
+    restartHeraldTypewriter()
+    speakHeraldLine(evaluated.current.lines(heraldPersona()))
+  }
+})
+
+// Viral Social Media Share Sheet & 1200x630 Brag Card Generator
+const shareOpen = state(false)
+const shareCardUrl = state<string | null>(null)
+const shareStatus = state('')
+const shareOutcomeMode = state<'victory' | 'defeat' | 'chronicle'>('chronicle')
+let shareCardBlob: Blob | null = null
+
+const shareCaption = derived(() => {
+  const v = view()
+  const civ = (v.civilization || 'roman').charAt(0).toUpperCase() + (v.civilization || 'roman').slice(1)
+  const score = (v.score?.total ?? 0).toLocaleString()
+  const prefix = shareOutcomeMode() === 'victory' ? '🏆 Victory in The Settlers III Remake!' : shareOutcomeMode() === 'defeat' ? '⚔️ Hard-fought battle in The Settlers III Remake!' : '🏛️ Raising my settlement in The Settlers III Remake!'
+  return `${prefix} ${civ} · ${v.population} settlers · ${v.buildings} buildings · ${score} pts (${v.time}). Try my map seed:`
+})
+
+const shareChallengeUrl = derived(() => {
+  const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
+  return challengeSeedUrl(origin, { seed: view().seed, civ: view().civilization })
+})
+
+const shareIntents = derived(() => buildSocialIntents({
+  title: `The Settlers III Remake · ${view().civilization} settlement`,
+  text: shareCaption(),
+  url: shareChallengeUrl(),
+}))
+
+async function openShareSheet(mode: 'victory' | 'defeat' | 'chronicle' = 'chronicle'): Promise<void> {
+  shareOutcomeMode.set(mode)
+  shareStatus.set('')
+  shareOpen.set(true)
+  const v = view()
+  const blob = await renderSocialBragCard({
+    canvas: map.current,
+    title: activeStory()?.chapterTitle ?? (v.map || 'Settlers III Settlement'),
+    subtitle: `${v.civilization} · ${v.time}`,
+    civilization: v.civilization || 'roman',
+    outcome: mode,
+    score: v.score?.total ?? 0,
+    settlers: v.population,
+    soldiers: v.army.soldiers.reduce((acc, s) => acc + s.count, 0),
+    buildings: v.buildings,
+    durationLabel: v.time,
+    seed: v.seed,
+    mapName: v.map,
+  })
+  if (shareCardUrl()) URL.revokeObjectURL(shareCardUrl()!)
+  shareCardBlob = blob
+  shareCardUrl.set(blob ? URL.createObjectURL(blob) : null)
+}
+
+function closeShareSheet(): void {
+  shareOpen.set(false)
+}
+
+async function triggerNativeShare(): Promise<void> {
+  const outcome = await shareSocialPayload({
+    title: 'The Settlers III Remake',
+    text: shareCaption(),
+    url: shareChallengeUrl(),
+    imageBlob: shareCardBlob,
+    filename: `settlers-iii-${view().civilization || 'roman'}.png`,
+  })
+  shareStatus.set(
+    outcome === 'native' || outcome === 'web-share' ? 'Shared via your device share sheet!'
+      : outcome === 'clipboard' ? 'Caption & seed link copied to clipboard!'
+      : outcome === 'cancelled' ? 'Share cancelled.'
+      : 'Use the buttons below to download or post directly.',
+  )
+}
+
+async function copyBragCardImage(): Promise<void> {
+  if (!shareCardBlob) return
+  const ok = await copyImageBlobToClipboard(shareCardBlob)
+  shareStatus.set(ok ? '1200×630 PNG copied! Paste straight into Discord, X, or Slack (Cmd+V).' : 'Image clipboard unavailable in this browser — click Download PNG instead.')
+}
+
+function downloadBragCard(): void {
+  if (!shareCardUrl()) return
+  const link = document.createElement('a')
+  link.href = shareCardUrl()!
+  link.download = `settlers-iii-${view().civilization || 'roman'}-${view().seed ?? 'card'}.png`
+  link.click()
+  shareStatus.set('Downloaded 1200×630 Chronicle Card (.png)!')
+}
+
+async function copyDailySnippet(): Promise<void> {
+  const v = view()
+  const snippet = formatDailyShareSnippet({
+    dateKey: todayChallenge.dateKey,
+    title: todayChallenge.title,
+    civilization: v.civilization || 'roman',
+    seed: v.seed ?? todayChallenge.seed,
+    score: v.score?.total ?? 0,
+    settlers: v.population,
+    durationLabel: v.time,
+    won: v.outcome === 'won',
+  }, typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app')
+  try {
+    await navigator.clipboard.writeText(snippet)
+    shareStatus.set('Copied spoiler-free Daily Challenge card to clipboard!')
+  }
+  catch {
+    shareStatus.set('Could not access clipboard.')
+  }
+}
+
+async function copyChallengeLink(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(shareChallengeUrl())
+    shareStatus.set('Copied Play-My-Seed challenge link!')
+  }
+  catch {
+    shareStatus.set('Could not access clipboard.')
+  }
+}
+
+onMount(() => { restartHeraldTypewriter() })
+onDestroy(() => {
+  if (heraldTypeTimer) clearInterval(heraldTypeTimer)
+  clearTimeout(heraldCelebrateTimer)
+  if (shareCardUrl()) URL.revokeObjectURL(shareCardUrl()!)
+  for (const t of toastTimers.splice(0)) clearTimeout(t)
+  pendingBoot.cancel(); pendingImport.cancel(); pendingSaves.cancel(); cancelMap(); game?.dispose()
+})
 </script>
 
 @nolayout
@@ -2279,6 +2538,7 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
           <div class="flex flex-wrap gap-2 justify-center mt-2">
             <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+            <button type="button" class="primary-button" @click="openShareSheet(view().outcome === 'won' ? 'victory' : 'defeat')">Share Victory Card</button>
             <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">Watch Replay</button>
             <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
             <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>
@@ -2500,7 +2760,8 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
           <p class="guide-note">{{ label('guide.rights') }} <a href="/credits">{{ label('guide.credits') }}</a> · {{ label('guide.contact') }} chris@stacksjs.com.</p>
           <div class="flex flex-wrap gap-2 items-center my-3">
             <button type="button" class="quiet-button" :disabled="!view().ready || submittingScore()" @click="recordHallOfFame()">{{ submittingScore() ? 'Recording...' : 'Post score to Hall of Fame' }}</button>
-            <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.captureChroniclePostcard()" title="Download a framed settlement postcard PNG (F9)">Chronicle Postcard (.png)</button>
+            <button type="button" class="primary-button" :disabled="!view().ready" @click="openShareSheet('chronicle')" title="Open Social Share Studio with 1200×630 Chronicle Card (F9)">Share Postcard (F9)</button>
+            <button type="button" class="quiet-button" :disabled="!view().ready" @click="toggleHeraldMinimized(false)">Summon Royal Herald</button>
             <a href="/highscores" class="quiet-button">Hall of Fame</a>
             <a href="/replays" class="quiet-button">Replay Theater</a>
             <a :if="!online" href="/editor" class="quiet-button">{{ label('hud.editor') }}</a>
@@ -3465,6 +3726,72 @@ onDestroy(() => { for (const t of toastTimers.splice(0)) clearTimeout(t); pendin
             </div>
           </DialogPanel>
         </Dialog>
+        <Dialog :open="shareOpen()" @close="closeShareSheet()" className="restart-dialog">
+          <DialogBackdrop />
+          <DialogPanel :flush="true" variant="center" className="restart-panel share-studio-panel">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <DialogTitle as="h2">Share Your Settlement Chronicle</DialogTitle>
+              <button type="button" class="quiet-button" @click="closeShareSheet()">Close</button>
+            </div>
+            <p class="guide-note m-0 mb-3">1200×630 high-res social card framed with your live map, civilization, stats, and challenge seed.</p>
+            <div class="overflow-hidden rounded-xl border border-amber-500/45 bg-stone-950 mb-3">
+              <img :if="shareCardUrl()" :src="shareCardUrl()!" alt="Generated Settlers III Chronicle Social Card" width="600" height="315" class="block w-full aspect-[1200/630] object-cover">
+              <div :if="!shareCardUrl()" class="p-8 text-center text-xs text-amber-200/80">Painting your 1200×630 Chronicle Card...</div>
+            </div>
+            <div class="flex flex-wrap gap-2 mb-2.5">
+              <button type="button" class="primary-button" @click="triggerNativeShare()">Share via Device / OS</button>
+              <button type="button" class="quiet-button" :disabled="!shareCardUrl()" @click="copyBragCardImage()">Copy PNG (Discord/X)</button>
+              <button type="button" class="quiet-button" :disabled="!shareCardUrl()" @click="downloadBragCard()">Download PNG</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mb-2.5">
+              <a :href="shareIntents().x" target="_blank" rel="noopener noreferrer" class="quiet-button">Post on X</a>
+              <a :href="shareIntents().bluesky" target="_blank" rel="noopener noreferrer" class="quiet-button">Bluesky</a>
+              <a :href="shareIntents().reddit" target="_blank" rel="noopener noreferrer" class="quiet-button">Reddit</a>
+              <a :href="shareIntents().whatsapp" target="_blank" rel="noopener noreferrer" class="quiet-button">WhatsApp</a>
+              <button type="button" class="quiet-button" @click="copyChallengeLink()">Copy Seed Link</button>
+              <button type="button" class="quiet-button" @click="copyDailySnippet()">Copy Daily Card</button>
+            </div>
+            <p :if="shareStatus()" role="status" class="m-0 text-xs text-amber-300">{{ shareStatus() }}</p>
+          </DialogPanel>
+        </Dialog>
+        <aside :if="view().ready && !online && !aim() && !showGuide() && view().outcome === 'playing'" class="herald-dock" :data-minimized="(heraldProgress().minimized || heraldAutoCompact()) ? 'true' : 'false'" aria-label="Royal Herald guided onboarding">
+          <button :if="heraldProgress().minimized || heraldAutoCompact()" type="button" class="herald-fab" :title="'Summon ' + heraldPersona().name + ' (' + heraldDoneCount() + '/' + HERALD_STEPS.length + ' chapters)'" @click="toggleHeraldMinimized(false)">
+            <img :src="heraldPersona().portrait" :alt="heraldPersona().name" width="52" height="52" class="herald-fab-img">
+            <span class="herald-fab-badge">{{ heraldDoneCount() }}/{{ HERALD_STEPS.length }}</span>
+          </button>
+          <div :if="!heraldProgress().minimized && !heraldAutoCompact()" class="herald-card" :class="heraldCelebration() ? 'is-celebrating' : ''">
+            <div class="herald-portrait-wrap" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
+              <span class="herald-aura" aria-hidden="true"></span>
+              <img :src="heraldPersona().portrait" :alt="heraldPersona().name + ', ' + heraldPersona().title" width="76" height="76" class="herald-portrait-img">
+              <span class="herald-chapter-pill">{{ heraldStep().chapter }}/{{ HERALD_STEPS.length }}</span>
+            </div>
+            <div class="herald-body">
+              <div class="herald-head">
+                <div class="min-w-0">
+                  <strong class="herald-name">{{ heraldPersona().name }}</strong>
+                  <span class="herald-role"> · {{ heraldPersona().title }}</span>
+                </div>
+                <div class="herald-head-controls">
+                  <button type="button" class="herald-mini-btn" :aria-pressed="heraldVoiceOn()" title="Toggle spoken Herald voice" @click="toggleHeraldVoice()">{{ heraldVoiceOn() ? '🔊' : '🔇' }}</button>
+                  <button type="button" class="herald-mini-btn" title="Minimize Royal Herald" aria-label="Minimize Royal Herald" @click="toggleHeraldMinimized(true)">−</button>
+                </div>
+              </div>
+              <p :if="heraldCelebration()" class="herald-celebrate-banner" role="status">★ {{ heraldCelebration() }}</p>
+              <p class="herald-quest-title">{{ heraldStep().title }}</p>
+              <p class="herald-subtitle" @click="finishHeraldTyping()" title="Click to reveal full subtitle">{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="herald-cursor" aria-hidden="true">▎</span></p>
+              <div class="herald-footer">
+                <button type="button" class="primary-button herald-cta" @click="runHeraldQuickAction()">{{ heraldStep().actionLabel }}</button>
+                <div class="herald-pips" role="group" aria-label="Guided onboarding chapters">
+                  <button :for="(st, idx) in HERALD_STEPS" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="'Chapter ' + st.chapter + ': ' + st.title" @click="selectHeraldChapter(idx)"></button>
+                </div>
+                <div class="herald-nav">
+                  <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex <= 0" aria-label="Previous chapter" @click="selectHeraldChapter(heraldProgress().activeIndex - 1)">‹</button>
+                  <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex >= HERALD_STEPS.length - 1" aria-label="Next chapter" @click="selectHeraldChapter(heraldProgress().activeIndex + 1)">›</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
         <div :if="!view().bootError" class="advisor">
           <div>
             <strong :if="!view().invaders">{{ label('hud.dispatch') }}</strong>
@@ -4861,4 +5188,41 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
 .codex-card strong { color:var(--gold); font-size:13px; }
 .codex-card small { display:block; margin-top:4px; color:#d8cbb2; font-size:11.5px; line-height:1.45; }
 .codex-steps { margin:4px 0 0; font-size:11.5px; font-weight:600; color:#8ee6a8; }
+.share-studio-panel { max-width:560px; }
+.herald-dock { position:absolute; left:22px; bottom:92px; z-index:9; max-width:min(460px, calc(100% - 44px)); pointer-events:none; }
+.herald-fab,.herald-card { pointer-events:auto; }
+.herald-fab { position:relative; display:inline-flex; align-items:center; justify-content:center; width:58px; height:58px; padding:3px; border-radius:999px; border:2px solid #f0c464; background:linear-gradient(145deg,#3e2814,#1a110a); box-shadow:0 10px 26px rgba(0,0,0,.78),0 0 0 3px rgba(240,196,100,.16); cursor:pointer; transition:transform .2s ease, box-shadow .2s ease; }
+.herald-fab:hover { transform:scale(1.07); box-shadow:0 12px 30px rgba(0,0,0,.85),0 0 18px rgba(245,197,66,.45); }
+.herald-fab-img { width:100%; height:100%; border-radius:999px; object-fit:cover; display:block; }
+.herald-fab-badge { position:absolute; right:-5px; bottom:-3px; padding:1px 6px; border-radius:999px; background:linear-gradient(180deg,#f9d571,#df921e); color:#1a1008; font-size:9.5px; font-weight:800; border:1px solid #fff3c4; }
+.herald-card { display:flex; align-items:flex-start; gap:13px; padding:12px 14px; border-radius:14px; background:linear-gradient(145deg,rgba(40,26,15,.96) 0%,rgba(21,14,9,.97) 100%); border:1.5px solid rgba(236,184,78,.68); box-shadow:0 18px 44px rgba(0,0,0,.82), inset 0 1px 0 rgba(255,236,178,.22); animation:herald-enter .38s cubic-bezier(.22,1,.36,1) both; }
+.herald-card.is-celebrating { border-color:#fde047; box-shadow:0 18px 46px rgba(0,0,0,.85), 0 0 26px rgba(250,204,21,.45); }
+.herald-portrait-wrap { position:relative; flex:none; width:74px; height:74px; padding:3px; border-radius:999px; background:linear-gradient(145deg,#fce28b 0%,#c8831c 52%,#6e3508 100%); box-shadow:0 8px 20px rgba(0,0,0,.65); }
+.herald-portrait-img { width:100%; height:100%; border-radius:999px; object-fit:cover; display:block; animation:herald-breathe 4.4s ease-in-out infinite; }
+.herald-aura { position:absolute; inset:-5px; border-radius:999px; border:2px solid rgba(249,213,113,0); pointer-events:none; }
+.herald-portrait-wrap.is-speaking .herald-aura { animation:herald-speak-ring 1.3s ease-out infinite; }
+.herald-chapter-pill { position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); padding:1px 7px; border-radius:999px; background:#1c120a; border:1px solid #e8b34a; color:#f9d571; font-size:9.5px; font-weight:700; white-space:nowrap; }
+.herald-body { min-width:0; flex:1; }
+.herald-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.herald-name { font:700 13.5px/1.2 Georgia,serif; color:#fde28e; }
+.herald-role { font-size:10.5px; color:#c8b08a; }
+.herald-head-controls,.herald-nav { display:inline-flex; align-items:center; gap:4px; }
+.herald-mini-btn { min-width:26px; min-height:26px; padding:2px 6px; border-radius:6px; border:1px solid rgba(226,170,68,.35); background:rgba(255,255,255,.05); color:#f3e3c2; font-size:11px; font-weight:700; cursor:pointer; }
+.herald-mini-btn:hover:not(:disabled) { border-color:#f5c542; background:rgba(240,196,100,.18); }
+.herald-mini-btn:disabled { opacity:.35; cursor:default; }
+.herald-celebrate-banner { margin:4px 0 2px; padding:3px 8px; border-radius:6px; background:rgba(250,204,21,.18); border:1px solid rgba(250,204,21,.55); color:#fef08a; font-size:10.5px; font-weight:700; }
+.herald-quest-title { margin:3px 0 2px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#f2c662; }
+.herald-subtitle { margin:0; font-size:12.5px; line-height:1.48; color:#f8eed8; min-height:38px; cursor:pointer; }
+.herald-cursor { color:#f5c542; animation:herald-blink .85s steps(2) infinite; }
+.herald-footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.herald-cta { min-height:30px!important; padding:4px 10px!important; font-size:11px!important; }
+.herald-pips { display:inline-flex; align-items:center; gap:5px; margin-right:auto; }
+.herald-pip { width:9px; height:9px; padding:0; border:1px solid rgba(226,170,68,.55); background:rgba(255,255,255,.08); transform:rotate(45deg); cursor:pointer; transition:transform .15s, background .15s; }
+.herald-pip[data-done="yes"] { background:#86efac; border-color:#4ade80; }
+.herald-pip[aria-pressed="true"] { background:#f5c542; border-color:#fff3c4; transform:rotate(45deg) scale(1.28); }
+@keyframes herald-enter { from { opacity:0; transform:translateY(14px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes herald-breathe { 0%,100% { transform:scale(1) translateY(0); } 50% { transform:scale(1.035) translateY(-1.5px); } }
+@keyframes herald-speak-ring { 0% { border-color:rgba(249,213,113,.85); transform:scale(.98); opacity:1; } 100% { border-color:rgba(249,213,113,0); transform:scale(1.16); opacity:0; } }
+@keyframes herald-blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .herald-card,.herald-portrait-img,.herald-aura,.herald-cursor { animation:none!important; } }
 </style>
