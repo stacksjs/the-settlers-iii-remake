@@ -270,13 +270,13 @@ onDestroy(() => {
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="The Settlers III Remake">
-  <meta property="og:title" content="The Settlers III Remake — Play Free in Your Browser, macOS &amp; iOS">
+  <meta property="og:title" content="The Settlers III Remake | Play Free in Your Browser, macOS &amp; iOS">
   <meta property="og:description" content="Every settler walks. Every plank is carried. Play Romans, Egyptians, Asians &amp; Amazons with 9 story campaigns, online PvP, map editor, and Replay Theater.">
   <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="The Settlers III Remake — Free Web, macOS &amp; iOS Fan Project">
+  <meta name="twitter:title" content="The Settlers III Remake | Free Web, macOS &amp; iOS Fan Project">
   <meta name="twitter:description" content="Every settler walks. Every plank is carried. 4 civilizations, 9 campaigns, online PvP &amp; Replay Theater.">
   <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <title>The Settlers III Remake</title>
