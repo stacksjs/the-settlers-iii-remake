@@ -43,6 +43,7 @@ export const actions = {
   'Actions/Social/DeclineFriendAction': '../../../app/Actions/Social/DeclineFriendAction.ts',
   'Actions/Social/DismissRoomInviteAction': '../../../app/Actions/Social/DismissRoomInviteAction.ts',
   'Actions/Social/FriendsOverviewAction': '../../../app/Actions/Social/FriendsOverviewAction.ts',
+  'Actions/Social/ListGuildsAction': '../../../app/Actions/Social/ListGuildsAction.ts',
   'Actions/Social/ListPlayersAction': '../../../app/Actions/Social/ListPlayersAction.ts',
   'Actions/Social/MyProfileAction': '../../../app/Actions/Social/MyProfileAction.ts',
   'Actions/Social/ReadDirectMessagesAction': '../../../app/Actions/Social/ReadDirectMessagesAction.ts',
