@@ -3638,6 +3638,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     playBuildingInspectSound(buildingType: string) {
       if (sound && session) audioScheduler.playBuildingSignature(buildingType, session.state.tick)
     },
+    playUi(kind: 'click' | 'order' | 'rally' | 'milestone' | 'flare' | 'reject') {
+      if (sound && session) audioScheduler.playUi(kind, session.state.tick)
+    },
     captureChroniclePostcard(): string | null {
       if (!session || typeof document === 'undefined') return null
       try {

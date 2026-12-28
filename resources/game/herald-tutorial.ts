@@ -277,40 +277,12 @@ export function heraldOutcomeLine(persona: HeraldPersona, outcome: 'won' | 'lost
   return `${persona.name}: "A hard lesson on the frontier, Governor. Hold the high ground, fortify early, and ${persona.deity} shall see us victorious next time."`
 }
 
-/** Plays a soft, warm faction-tuned harp/lute syllable blip while Herald subtitles typewrite. */
-let sharedHeraldAudioCtx: AudioContext | null = null
-export function playHeraldSyllable(race: Race, charIndex: number): boolean {
-  try {
-    const AudioCtor = typeof AudioContext !== 'undefined'
-      ? AudioContext
-      : (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtor) return false
-    sharedHeraldAudioCtx ??= new AudioCtor()
-    if (sharedHeraldAudioCtx.state === 'suspended') return false
-    const scales: Record<Race, readonly number[]> = {
-      roman: [293.66, 329.63, 392.0, 440.0],
-      egyptian: [277.18, 329.63, 369.99, 440.0],
-      asian: [261.63, 293.66, 329.63, 392.0],
-      amazon: [246.94, 293.66, 329.63, 392.0],
-    }
-    const notes = scales[race] ?? scales.roman
-    const freq = notes[charIndex % notes.length]!
-    const now = sharedHeraldAudioCtx.currentTime
-    const osc = sharedHeraldAudioCtx.createOscillator()
-    const gain = sharedHeraldAudioCtx.createGain()
-    osc.type = 'triangle'
-    osc.frequency.setValueAtTime(freq, now)
-    gain.gain.setValueAtTime(0.0001, now)
-    gain.gain.linearRampToValueAtTime(0.026, now + 0.012)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075)
-    osc.connect(gain)
-    gain.connect(sharedHeraldAudioCtx.destination)
-    osc.start(now)
-    osc.stop(now + 0.08)
-    return true
-  }
-  catch {
-    return false
-  }
+/**
+ * Returns true when typewriter subtitle growth crosses a cadence stride boundary.
+ * Callers route the subtle acoustic tick through the game's single shared
+ * AudioScheduler so the page never allocates a second AudioContext.
+ */
+export function heraldCadenceDue(prevChars: number, nextChars: number, stride = 7): boolean {
+  return nextChars > prevChars && Math.floor(nextChars / stride) > Math.floor(prevChars / stride)
 }
 
