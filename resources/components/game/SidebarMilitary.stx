@@ -1,0 +1,156 @@
+<div :if="menu().main === 'settlers' && menu().sub === 'military'" class="army-panel" ref="armyPanel" tabindex="-1" :aria-label="label('hud.army')">
+  <button :if="view().diplomacy.length" type="button" class="diplomacy-button quiet-button" aria-haspopup="dialog" @click="openDiplomacy()">{{ label('hud.diplomacy') }}</button>
+  <div class="flex items-center justify-between"><h2>{{ label('hud.army') }}</h2><span class="ratio">Manna {{ view().army.manna }}{{ view().army.next !== null ? ', next promotion ' + view().army.next : '' }}</span></div>
+  <div :if="view().fightingPower" class="kampfkraft-card" aria-label="Fighting strength from gold treasury">
+    <div class="flex items-center justify-between">
+      <span>Fighting power</span>
+      <strong class="tabular-nums">{{ view().fightingPower?.homePercent }}% home · {{ view().fightingPower?.foreignPercent }}% attack</strong>
+    </div>
+    <small class="block">Treasury gold: {{ view().fightingPower?.goldAvailable }} bars</small>
+  </div>
+  <div class="flex flex-wrap gap-1.5 my-2" role="group" aria-label="Tactical formations">
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Attack-move (A)" @click="choose('orders:attack-move')">Attack-Move</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('line')">Battle Line</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.formation('defend')">Defend Fort</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('fill')">Fill Forts</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.garrisonAll('strip')">Spare Guards</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Reinforce border forts closest to enemy territory and trim safe interior forts to 1 guard" @click="game?.balanceFrontierGarrisons()">Balance Frontier</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="!!view().rallyPoint" title="Place Barracks Rally Flag (R)" @click="game?.setRallyPoint()">{{ view().rallyPoint ? 'Move Rally' : 'Rally Flag' }}</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.startPatrolTool()">Patrol{{ view().patrolCount ? ' (' + view().patrolCount + ')' : '' }}</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Send idle soldiers or thieves into nearest shrouded fog of war" @click="game?.scoutAutoExplore()">Scout Fog</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Arrange marked troops into a shieldwall line with bowmen behind" @click="game?.marchFormation('line')">Line</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Arrange marked troops into a spearhead V-wedge" @click="game?.marchFormation('wedge')">Wedge</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Arrange marked troops into a tight defensive box" @click="game?.marchFormation('box')">Box</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Hold Ground: fight foes in range without chasing" @click="game?.setSoldierStance('hold')">Hold Ground</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Aggressive: pursue spotted enemies automatically" @click="game?.setSoldierStance('aggressive')">Aggressive</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Dispatch a Geologist to the nearest unsurveyed mountain ridge" @click="game?.autoSurveyGeologist()">Survey Ridge</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Dispatch Pioneers to claim the nearest neutral border frontier" @click="game?.sweepFrontierPioneers()">Sweep Frontier</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
+  </div>
+  <div class="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Tactical map pings">
+    <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'attack')">⚔ Ping Attack</button>
+    <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'defend')">🛡 Ping Defend</button>
+    <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'assist')">⚑ Ping Assist</button>
+  </div>
+  <div :if="view().allyComputers.length && !online" class="mb-2 p-2 rounded border border-emerald-500/30 bg-emerald-950/20" role="group" aria-label="AI Ally orders">
+    <small class="block mb-1 text-emerald-200 font-semibold">AI Ally · {{ view().allyComputers[0]?.name }}</small>
+    <div class="flex flex-wrap gap-1">
+      <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('attack')">⚔ Attack</button>
+      <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('defend')">🛡 Defend Me</button>
+      <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('tribute')">📦 Tribute</button>
+      <button type="button" class="quiet-button formation-btn" @click="game?.commandAlly('economy')">🏗 Economy</button>
+    </div>
+  </div>
+  <ul class="profession-list"><li :for="item in view().army.soldiers" class="flex-wrap" :data-profession="item.name" :data-troops="item.count"><span class="inline-flex items-start gap-2"><img :src="unitIconDataUrl(item.name)" alt="" width="22" height="22" class="block h-5.5 w-5.5 shrink-0 mt-0.5"><span>{{ item.name }} <small>rank {{ item.rank }}</small>{{ item.queued ? ' (' + item.queued + ' ordered)' : '' }}<small class="block" :data-weapon="item.weapon">{{ item.weapon }} at barracks: {{ item.weapons }}</small></span></span><span class="flex gap-2 items-center"><strong>{{ item.count }}</strong><button type="button" class="text-button" :disabled="!view().ready" @click="game?.recruit(item.name)" :aria-label="'Recruit a ' + item.name">{{ label('play.recruit') }}</button><button type="button" class="text-button" :disabled="!view().ready || !item.queued" @click="game?.cancelRecruit(item.name)" :aria-label="'Cancel a waiting ' + item.name + ' order'" title="Cancel one waiting order">Cancel</button><button type="button" class="text-button" :disabled="!view().ready || item.rank >= view().army.ranks" @click="game?.promote(item.name)" :aria-label="'Promote new ' + item.name + ' recruits'">Promote</button></span></li></ul>
+  <div class="flex gap-2 mt-3 specialists">
+    <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="view().army.automatic" @click="game?.recruitAutomatic()" title="Recruit whenever a barracks has weapons">{{ label('play.automatic') }}</button>
+    <button type="button" class="quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'march'" @click="choose('march')" title="Send soldiers to a place or against an enemy building">Send soldiers</button>
+  </div>
+  <button type="button" class="mt-2 quiet-button" :disabled="!view().ready" :aria-pressed="selectedTool() === 'mobilize'" @click="choose('mobilize')" title="Send all soldiers on land, including spare guards. Each garrison keeps one soldier.">Mobilize army</button>
+  <button :if="view().enemyForts" type="button" class="mt-2 find-enemy-fort quiet-button" @click="game?.visitEnemyFort()">{{ t('army.find', locale(), { count: view().enemyForts }) }}</button>
+  <section :if="view().clinic.wounded.length || view().clinic.huts.length" ref="clinicPanel" tabindex="-1" class="grid gap-2 mt-3 clinic fort-list" :aria-label="label('clinic.title')">
+    <h3>{{ label('clinic.title') }} · {{ view().clinic.wounded.length }}</h3>
+    <p :if="!view().clinic.wounded.length">{{ label('clinic.none') }}</p>
+    <p :if="!view().clinic.huts.length">{{ label('clinic.build') }}</p>
+    <p :if="!view().clinic.canOrder && view().clinic.wounded.length && view().clinic.huts.length">{{ label('clinic.automatic') }}</p>
+    <button :for="hut in view().clinic.huts" type="button" class="quiet-button" :data-hut="hut.id" :data-status="hut.status" @click="visitBuilding(hut.id)">
+      <strong>{{ label('building.' + hut.type) }} #{{ hut.id }} · {{ hut.x }}, {{ hut.y }}</strong>
+      <span>{{ t('clinic.' + hut.status, locale(), { seconds: hut.seconds }) }}{{ hut.patient ? ' · ' + t('clinic.patient', locale(), { id: hut.patient }) : '' }}</span>
+    </button>
+    <div :for="p in view().clinic.wounded" class="guard-row" :data-wounded="p.id">
+      <strong>{{ label('guard.' + p.profession) }} #{{ p.id }}</strong>
+      <div>{{ t('guard.rank', locale(), { rank: p.rank, hp: p.health, max: p.full }) }}</div>
+      <span :if="p.treatment">{{ t('clinic.going', locale(), { id: p.treatment }) }}</span>
+      <span :if="!p.field && !p.garrison">{{ label(p.aboard ? 'clinic.aboard' : 'clinic.busy') }}</span>
+      <div class="flex flex-wrap gap-2 mt-1">
+        <button type="button" class="quiet-button" :if="p.field && !p.treatment && view().clinic.canOrder && view().clinic.huts.length" @click="game?.seekHealing(p.id)">{{ label('clinic.send') }}</button>
+        <button type="button" class="quiet-button" :if="p.field" @click="visitSoldier(p.id)">{{ label('clinic.find') }}</button>
+        <button type="button" class="quiet-button" :if="p.garrison" @click="visitBuilding(p.garrison)">{{ label('clinic.post') }} #{{ p.garrison }}</button>
+      </div>
+    </div>
+    <p :if="view().clinic.refusal" role="alert">{{ view().clinic.refusal }}</p>
+  </section>
+  <section :if="view().forts.length" class="grid gap-2 mt-3 fort-list" :aria-label="label('guard.title')">
+    <h3>{{ label('guard.title') }}</h3>
+    <button :for="post in view().forts" type="button" class="quiet-button" :data-fort="post.id" @click="visitBuilding(post.id)">
+      <strong>{{ label('building.' + post.type, post.name) }} · {{ post.x }}, {{ post.y }}</strong>
+      <span>{{ post.inside ? label('guard.inside') + ' ' + post.inside + '/' + post.total : label('guard.empty') }}</span>
+    </button>
+  </section>
+  <section :if="faith().spells.length" class="grid gap-2 mt-3 prayers" ref="prayerPanel" tabindex="-1" :aria-label="label('faith.title')" :data-manna="view().army.manna">
+    <h3>{{ label('faith.title') }}</h3>
+    <div class="flex justify-between"><strong>{{ faith().deity }}</strong><span class="ratio">{{ label('faith.cost') }} {{ view().army.manna }}</span></div>
+    <p :if="!faith().priests.length">{{ label('faith.first') }}</p>
+    <select :if="faith().priests.length" class="priest-select" :disabled="selectedTool().startsWith('spell:')" :aria-label="label('faith.priest')" :value="priest()?.id" @change="priestChoice.set(Number($event.target.value))">
+      <option :for="p in faith().priests" :value="p.id" :selected="p.id === priest()?.id">{{ label('faith.priest') }} #{{ p.id }} · {{ p.order?.name ?? (p.ready ? label('faith.ready') : label('faith.busy')) }}</option>
+    </select>
+    <p :if="priest()?.order" class="prayer-order">{{ priest()?.order?.name }} · {{ priest()?.order?.x }}, {{ priest()?.order?.y }}</p>
+    <div :if="priest()" class="flex gap-2">
+      <button type="button" class="flex-1 quiet-button" @click="findEngine(priest()?.x ?? 0, priest()?.y ?? 0)">{{ label('siege.find') }}</button>
+      <button :if="priest()?.order" type="button" class="flex-1 quiet-button" @click="game?.cancelCast(priest()?.id ?? 0)">{{ label('faith.stop') }}</button>
+    </div>
+    <select class="spell-select" :disabled="selectedTool().startsWith('spell:')" :aria-label="label('faith.title')" :value="spell()?.id" @change="spellChoice.set($event.target.value)">
+      <option :for="item in faith().spells" :value="item.id" :selected="item.id === spell()?.id">{{ item.icon }} {{ item.cost }} · {{ item.name }}</option>
+    </select>
+    <div class="prayer-description" :data-spell="spell()?.id">
+      <strong><span aria-hidden="true">{{ spell()?.icon }} </span>{{ spell()?.name }} · {{ spell()?.cost }} {{ label('faith.cost') }}</strong>
+      <p>{{ label('faith.' + spell()?.id) }}</p>
+      <p>{{ spell()?.presence ? t('faith.range', locale(), { n: faith().distance }) : label('faith.remote') }}</p>
+      <small :if="spell()?.id !== 'disperse-fog'">{{ label('faith.radius') }} {{ spell()?.radius }}</small><small :if="spell()?.limit"> · {{ label('faith.limit') }} {{ spell()?.limit }}</small><small :if="spell()?.seconds"> · {{ spell()?.seconds }} s</small>
+    </div>
+    <p :if="shortfall()">{{ t('faith.short', locale(), { n: shortfall() }) }} {{ t('faith.earn', locale(), { good: label('good.' + faith().offering, goodName(faith().offering)) }) }}</p>
+    <button type="button" class="prayer-aim quiet-button" :disabled="!view().ready || !priest()?.ready || shortfall() > 0" @click="aimSpell()">{{ label('faith.aim') }}</button>
+    <h4 :if="faith().effects.length">{{ label('faith.active') }}</h4>
+    <button :for="effect in faith().effects" type="button" class="quiet-button timed-spell" @click="findEngine(effect.x, effect.y)"><span>{{ effect.name }} × {{ effect.count }} · {{ effect.seconds }} s</span></button>
+    <p :if="faith().result" class="prayer-result" role="status"><small>{{ label('faith.last') }}</small><br>{{ faith().result }}</p>
+  </section>
+  <p class="carried">{{ view().army.outside }} {{ view().army.outside === 1 ? 'soldier stands' : 'soldiers stand' }} outside the garrisons.{{ view().marked ? ' ' + view().marked + ' marked.' : '' }}</p>
+  <div :if="view().siege.length" class="mt-3" :aria-label="label('hud.siege')">
+    <h3>{{ label('hud.siege') }} ({{ view().siege.length }})</h3>
+    <div class="siege-unit" :for="eng in view().siege" :data-engine="eng.kind" :data-ammo="eng.ammo" :data-status="eng.status">
+      <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(eng.kind)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0"><span>{{ label('siege.' + eng.kind) }} #{{ eng.id }}</span></strong>
+      <span>{{ label('siege.' + eng.status) }} <span :if="eng.seconds && eng.status === 'firing'">· {{ eng.seconds }} s</span></span>
+      <div>{{ label('siege.health') }} {{ eng.health }}/{{ eng.maxHealth }} · {{ label('siege.range') }} {{ eng.min }}-{{ eng.max }}</div>
+      <div>{{ label('good.' + eng.ammoGood, goodName(eng.ammoGood)) }} {{ eng.ammo }}/{{ eng.maxAmmo }} · {{ label('siege.stock') }} {{ eng.stock }}</div>
+      <div :if="eng.target">{{ label('building.' + eng.target?.type, eng.target?.name) }} {{ eng.target?.health }}/{{ eng.target?.max }}</div>
+      <div class="siege-actions">
+        <button type="button" class="quiet-button" @click="findEngine(eng.x, eng.y)">{{ label('siege.find') }}</button>
+        <button type="button" class="quiet-button" :aria-pressed="selectedTool() === 'siege-move:' + eng.id" @click="choose('siege-move:' + eng.id)">{{ label('siege.move') }}</button>
+        <button type="button" class="quiet-button" :disabled="eng.status === 'resupply' || eng.ammo >= eng.maxAmmo || !eng.stock" @click="game?.resupplySiege(eng.id)">{{ label('siege.load') }}</button>
+        <button type="button" class="quiet-button" :disabled="!eng.ammo || !view().siegeTargets.length" :aria-pressed="selectedTool() === 'siege-attack:' + eng.id" @click="choose('siege-attack:' + eng.id)">{{ label('siege.attack') }}</button>
+        <button type="button" class="quiet-button" :if="eng.busy" @click="game?.haltSiege(eng.id)">{{ label('siege.halt') }}</button>
+      </div>
+    </div>
+    <p :if="!view().siegeTargets.length">{{ label('siege.noTarget') }}</p>
+  </div>
+  <div :if="view().ships.length" class="mt-3" :aria-label="label('hud.fleet')">
+    <h3>{{ label('hud.fleet') }} ({{ view().ships.length }})</h3>
+    <ul class="profession-list">
+      <li :for="sh in view().ships" :data-ship="sh.kind" class="flex-wrap" :data-sailing="sh.sailing ? 'yes' : 'no'" :data-x="sh.x">
+        <span class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(sh.kind)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0"><span>{{ sh.kind }} #{{ sh.id }} ({{ sh.kind === 'ferry' ? sh.passengers + ' aboard' : sh.cargoCount + ' cargo' }})</span></span>
+        <button type="button" class="text-button" @click="locateTrade(sh.x, sh.y)" title="Center the map on this ship">Find</button>
+        <small :if="sh.kind === 'ferry'" class="w-full">{{ sh.boarding }} ready to board</small>
+        <span class="flex flex-wrap gap-2">
+          <button :if="sh.kind === 'ferry'" type="button" class="text-button" @click="game?.rallySoldiers(sh.id)" title="Gather marked soldiers, or nearby troops if none are marked, on the shore">{{ label('play.rally') }}</button>
+          <button :if="sh.kind === 'ferry'" type="button" class="text-button" :disabled="view().ferryCrews && sh.sailing" @click="game?.embarkNearby(sh.id)">{{ label('play.embark') }}</button>
+          <button :if="sh.kind === 'cargo'" type="button" class="text-button" aria-haspopup="dialog" @click="openTrade()">{{ label('trade.title') }}</button>
+          <button type="button" class="text-button" :aria-pressed="selectedTool() === 'ship-move:' + sh.id" @click="choose('ship-move:' + sh.id)">{{ label('play.sail') }}</button>
+          <button :if="sh.kind === 'ferry'" type="button" class="text-button" :disabled="view().ferryCrews && sh.sailing" :aria-pressed="selectedTool() === 'ship-disembark:' + sh.id" @click="choose('ship-disembark:' + sh.id)">{{ label('play.land') }}</button>
+        </span>
+        <div :if="view().ferryCrews && sh.kind === 'ferry'" class="w-full shore-party">
+          <div>{{ sh.x }}, {{ sh.y }} · {{ label(sh.sailing ? 'crew.moving' : 'crew.stopped') }}</div>
+          <div>{{ label('crew.carriers') }} {{ sh.carriers }} · {{ label('crew.pioneers') }} {{ sh.pioneers }} · {{ label('crew.free') }} {{ sh.room }}</div>
+          <div :if="sh.incoming">{{ label('crew.incoming') }} {{ sh.incoming }}</div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="text-button" :disabled="sh.sailing || !sh.room" @click="game?.carrierOrder(sh.id)">{{ label('crew.call') }}</button>
+            <button :if="sh.incoming" type="button" class="text-button" @click="game?.carrierOrder(sh.id, true)">{{ label('crew.cancel') }}</button>
+            <button type="button" class="text-button" :disabled="sh.sailing || !sh.room" @click="game?.gatherPioneer(sh.id)">{{ label('crew.muster') }}</button>
+            <button type="button" class="text-button" :disabled="sh.sailing || !sh.readyPioneers" @click="game?.boardPioneers(sh.id)">{{ label('crew.board') }} ({{ sh.readyPioneers }})</button>
+            <button type="button" class="text-button" :disabled="sh.sailing || !sh.passengers" @click="game?.landNearby(sh.id)">{{ label('crew.nearby') }}</button>
+          </div>
+          <small>{{ label('crew.hint') }}</small>
+        </div>
+      </li>
+    </ul>
+  </div>
+</div>

@@ -1,0 +1,109 @@
+<div :if="online && view().outcome !== 'playing'" id="match-over" class="match-over" role="status" :data-outcome="view().outcome">
+  <span class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
+  <strong>{{ label('outcome.' + view().outcome) }}</strong>
+  <p>{{ label(view().resultLabel === 'hud.goals' || view().resultLabel === 'hud.fallen' ? 'hud.forts.' + view().outcome : view().resultLabel) }}</p>
+  <div :if="view().score" class="score-breakdown-card">
+    <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+    <dl class="score-grid">
+      <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
+      <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
+      <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
+      <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
+      <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+    </dl>
+  </div>
+  <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
+  <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
+  <div class="flex flex-wrap gap-2 justify-center mt-2">
+    <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+    <button type="button" class="primary-button" :disabled="rematching()" @click="requestRematch()">{{ rematching() ? 'Opening rematch...' : 'Instant Rematch' }}</button>
+    <a href="/highscores" class="quiet-button">Hall of Fame</a>
+    <a href="/multiplayer" class="quiet-button">Back to the lobby</a>
+  </div>
+</div>
+<div :if="!online && view().outcome !== 'playing' && !outcomeDismissed()" id="mission-over" class="match-over" role="status" :data-outcome="view().outcome">
+  <div :if="activeStory() && view().outcome === 'won'" class="story-victory-banner">
+    <img :src="activeStory()?.victoryPlate" alt="" width="600" height="338" class="story-victory-img">
+    <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
+  </div>
+  <div :if="activeStory() && view().outcome === 'lost'" class="hidden sm:block story-victory-banner">
+    <img :src="activeStory()?.defeatPlate" alt="" width="600" height="338" class="story-victory-img">
+    <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
+  </div>
+  <span :if="!activeStory()" class="match-over-icon" :class="view().outcome === 'won' ? 'i-hugeicons-crown' : 'i-hugeicons-flag-01'" aria-hidden="true"></span>
+  <strong>{{ label('outcome.' + view().outcome) }}</strong>
+  <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
+  <p>{{ label(view().resultLabel) }}</p>
+  <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
+  <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 text-xs italic text-amber-200/90">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost') }}</p>
+  <div :if="view().score" class="score-breakdown-card">
+    <div class="score-total-row"><span>Settlement Score</span><strong>{{ (view().score?.total ?? 0).toLocaleString() }}</strong></div>
+    <dl class="score-grid">
+      <div><dt>Settlers</dt><dd>{{ view().score?.settlers }}</dd></div>
+      <div><dt>Buildings</dt><dd>{{ view().score?.buildings }}</dd></div>
+      <div><dt>Economy</dt><dd>{{ view().score?.economy }}</dd></div>
+      <div><dt>Territory</dt><dd>{{ view().score?.territory }}</dd></div>
+      <div :if="(view().score?.victoryBonus ?? 0) > 0"><dt>Victory Bonus</dt><dd>+{{ view().score?.victoryBonus }}</dd></div>
+    </dl>
+    <div :if="view().timeline.length >= 2" class="chronicle-chart">
+      <div class="flex items-center justify-between text-[11px] mb-1">
+        <span>Settlement Chronicle</span>
+        <span class="chronicle-legend"><i class="leg-score"></i>Score <i class="leg-pop"></i>Pop <i class="leg-army"></i>Army</span>
+      </div>
+      <svg viewBox="0 0 280 78" class="w-full h-18" aria-label="Post-match settlement timeline graph">
+        <polyline fill="none" stroke="#f5c451" stroke-width="2" :points="chronicleScoreLine()" />
+        <polyline fill="none" stroke="#7dd3fc" stroke-width="1.6" :points="chroniclePopLine()" />
+        <polyline fill="none" stroke="#f87171" stroke-width="1.6" :points="chronicleArmyLine()" />
+      </svg>
+    </div>
+  </div>
+  <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
+  <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
+  <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
+  <div class="flex flex-wrap gap-2 justify-center mt-2">
+    <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
+    <button type="button" class="primary-button" @click="openShareSheet(view().outcome === 'won' ? 'victory' : 'defeat')">Share Victory Card</button>
+    <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">Watch Replay</button>
+    <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
+    <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>
+    <a href="/highscores" class="quiet-button">Hall of Fame</a>
+    <button type="button" class="quiet-button" @click="replayCurrentMission()">{{ label(view().campaignSlot ? 'hud.again' : 'hud.new') }}</button>
+    <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">{{ label('hud.continue') }}</button>
+  </div>
+</div>
+<div :if="milestoneBanner()" class="milestone-toast" aria-live="polite">
+  <span class="milestone-star" aria-hidden="true">★</span>
+  <div>
+    <strong>{{ milestoneBanner()?.title }}</strong>
+    <small class="block">{{ milestoneBanner()?.detail }}</small>
+  </div>
+  <button type="button" class="text-button" @click="openShareSheet('chronicle')">Share</button>
+  <button type="button" class="text-button" aria-label="Dismiss milestone" @click="milestoneBanner.set(null)">×</button>
+</div>
+<div :if="!chatOpen() && chatToasts().length" class="chat-toast-stack" aria-live="polite">
+  <div :for="toast in chatToasts()" class="chat-toast">
+    <span class="chat-toast-scope">{{ toast.scope }}</span>
+    <strong><bdi>{{ toast.author }}</bdi>:</strong>
+    <span><bdi>{{ toast.text }}</bdi></span>
+    <button :if="toast.pin" type="button" class="chat-pin-chip" @click="jumpToChatPin(toast.pin!.x, toast.pin!.y)">📍 {{ toast.pin!.x }},{{ toast.pin!.y }}</button>
+  </div>
+</div>
+<div :if="view().hoverTip && !aim()" class="hover-micro-tip" aria-hidden="true">{{ view().hoverTip }}</div>
+<div :if="touchHud() && view().ready && !aim() && !showGuide()" class="touch-thumb-bar" role="toolbar" aria-label="Quick touch actions">
+  <button type="button" class="map-button" @click="haptic(10); switchMenu('buildings')">Build</button>
+  <button type="button" class="map-button" @click="haptic(10); openOrders()">Orders</button>
+  <button type="button" class="map-button" @click="haptic(10); game?.jumpAlert()">Alert</button>
+  <button type="button" class="map-button" @click="haptic(10); openPalette()">⌘K</button>
+</div>
+<div :if="aim()" class="aim-panel" role="group" :aria-label="label('aim.open')">
+  <div class="flex gap-2 items-center justify-between">
+    <button type="button" class="aim-location" aria-haspopup="dialog" :title="label('places.open')" :aria-label="label('places.open') + ' ' + aim()?.x + ', ' + aim()?.y" @click="openPlaces()">
+      <span :if="aimedBuilding()" class="aim-name">{{ label('building.' + selectedTool(), aimedBuilding()?.name) }}</span>
+      <output class="tabular-nums" :data-x="aim()?.x" :data-y="aim()?.y">{{ aim()?.x }}, {{ aim()?.y }}</output>
+    </button>
+    <button type="button" class="aim-confirm primary-button" :disabled="aim()?.blocked" @click="game?.confirmAim()">{{ label(aim()?.blocked ? 'aim.blocked' : aim()?.building ? 'aim.build' : 'aim.confirm') }}</button>
+  </div>
+  <div class="flex justify-between">
+    <button :for="step in (aim()?.directions ?? [])" type="button" class="aim-step map-button" :disabled="step.disabled" :aria-label="label(step.label)" :title="label(step.label)" @click="game?.adjustAim(step.index)"><span class="i-hugeicons-arrow-right-02" :style="'transform:rotate(' + step.angle + 'deg)'" aria-hidden="true"></span></button>
+  </div>
+</div>

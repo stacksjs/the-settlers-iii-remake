@@ -1,0 +1,81 @@
+<aside :if="view().ready && !online && !aim() && !showGuide() && !view().training && view().outcome === 'playing'" class="herald-dock" :data-minimized="(heraldProgress().minimized || heraldAutoCompact()) ? 'true' : 'false'" aria-label="Royal Herald guided onboarding">
+  <button :if="heraldProgress().minimized || heraldAutoCompact()" type="button" class="herald-fab" :title="'Summon ' + heraldPersona().name + ' (' + heraldDoneCount() + '/' + HERALD_STEPS.length + ' chapters)'" @click="toggleHeraldMinimized(false)">
+    <img :src="heraldPersona().portrait" :alt="heraldPersona().name" width="52" height="52" class="herald-fab-img">
+    <span class="herald-fab-badge">{{ heraldDoneCount() }}/{{ HERALD_STEPS.length }}</span>
+  </button>
+  <div :if="!heraldProgress().minimized && !heraldAutoCompact()" class="herald-card" :class="heraldAlert()?.mood === 'urgent' ? 'is-urgent' : (heraldCelebration() || heraldAlert()?.mood === 'celebrating') ? 'is-celebrating' : ''">
+    <div class="herald-portrait-wrap" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
+      <span class="herald-aura" aria-hidden="true"></span>
+      <img :src="heraldPersona().portrait" :alt="heraldPersona().name + ', ' + heraldPersona().title" width="76" height="76" class="herald-portrait-img">
+      <span class="herald-chapter-pill">{{ heraldStep().chapter }}/{{ HERALD_STEPS.length }}</span>
+    </div>
+    <div class="herald-body">
+      <div class="herald-head">
+        <div class="min-w-0">
+          <strong class="herald-name">{{ heraldPersona().name }}</strong>
+          <span class="herald-role"> · {{ heraldPersona().title }}</span>
+        </div>
+        <div class="herald-head-controls">
+          <button type="button" class="herald-mini-btn" :aria-pressed="heraldVoiceOn()" title="Toggle spoken Herald voice" @click="toggleHeraldVoice()">{{ heraldVoiceOn() ? '🔊' : '🔇' }}</button>
+          <button type="button" class="herald-mini-btn" title="Minimize Royal Herald" aria-label="Minimize Royal Herald" @click="toggleHeraldMinimized(true)">−</button>
+        </div>
+      </div>
+      <p :if="heraldCelebration()" class="herald-celebrate-banner" aria-live="polite">★ {{ heraldCelebration() }}</p>
+      <p class="herald-quest-title">{{ heraldAlert()?.title ?? heraldStep().title }}</p>
+      <p class="herald-subtitle" @click="finishHeraldTyping()" title="Click to reveal full subtitle">{{ heraldSubtitle().text }}<span :if="!heraldSubtitle().done" class="herald-cursor" aria-hidden="true">▎</span></p>
+      <div class="herald-footer">
+        <button type="button" class="primary-button herald-cta" @click="runHeraldQuickAction()">{{ heraldAlert()?.actionLabel ?? heraldStep().actionLabel }}</button>
+        <div class="herald-pips" role="group" aria-label="Guided onboarding chapters">
+          <button :for="(st, idx) in HERALD_STEPS" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="'Chapter ' + st.chapter + ': ' + st.title" @click="selectHeraldChapter(idx)"></button>
+        </div>
+        <div class="herald-nav">
+          <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex <= 0" aria-label="Previous chapter" @click="selectHeraldChapter(heraldProgress().activeIndex - 1)">‹</button>
+          <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex >= HERALD_STEPS.length - 1" aria-label="Next chapter" @click="selectHeraldChapter(heraldProgress().activeIndex + 1)">›</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<style>
+.herald-dock { position:absolute; left:22px; bottom:92px; z-index:9; max-width:min(460px, calc(100% - 44px)); pointer-events:none; }
+@media(min-width:1024px) { .herald-dock { left:348px; max-width:min(460px, calc(100% - 372px)); } }
+.herald-fab,.herald-card { pointer-events:auto; }
+.herald-card.is-urgent { border-color:#f87171; box-shadow:0 18px 46px rgba(0,0,0,.85), 0 0 26px rgba(248,113,113,.45); }
+.herald-fab { position:relative; display:inline-flex; align-items:center; justify-content:center; width:58px; height:58px; padding:3px; border-radius:999px; border:2px solid #f0c464; background:linear-gradient(145deg,#3e2814,#1a110a); box-shadow:0 10px 26px rgba(0,0,0,.78),0 0 0 3px rgba(240,196,100,.16); cursor:pointer; transition:transform .2s ease, box-shadow .2s ease; }
+.herald-fab:hover { transform:scale(1.07); box-shadow:0 12px 30px rgba(0,0,0,.85),0 0 18px rgba(245,197,66,.45); }
+.herald-fab-img { width:100%; height:100%; border-radius:999px; object-fit:cover; display:block; }
+.herald-fab-badge { position:absolute; right:-5px; bottom:-3px; padding:1px 6px; border-radius:999px; background:linear-gradient(180deg,#f9d571,#df921e); color:#1a1008; font-size:9.5px; font-weight:800; border:1px solid #fff3c4; }
+.herald-card { display:flex; align-items:flex-start; gap:13px; padding:12px 14px; border-radius:14px; background:linear-gradient(145deg,rgba(40,26,15,.96) 0%,rgba(21,14,9,.97) 100%); border:1.5px solid rgba(236,184,78,.68); box-shadow:0 18px 44px rgba(0,0,0,.82), inset 0 1px 0 rgba(255,236,178,.22); animation:herald-enter .38s cubic-bezier(.22,1,.36,1) both; }
+.herald-card.is-celebrating { border-color:#fde047; box-shadow:0 18px 46px rgba(0,0,0,.85), 0 0 26px rgba(250,204,21,.45); }
+.herald-portrait-wrap { position:relative; flex:none; width:74px; height:74px; padding:3px; border-radius:999px; background:linear-gradient(145deg,#fce28b 0%,#c8831c 52%,#6e3508 100%); box-shadow:0 8px 20px rgba(0,0,0,.65); }
+.herald-portrait-img { width:100%; height:100%; border-radius:999px; object-fit:cover; display:block; animation:herald-breathe 4.4s ease-in-out infinite; }
+.herald-aura { position:absolute; inset:-5px; border-radius:999px; border:2px solid rgba(249,213,113,0); pointer-events:none; }
+.herald-portrait-wrap.is-speaking .herald-aura { animation:herald-speak-ring 1.3s ease-out infinite; }
+.herald-chapter-pill { position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); padding:1px 7px; border-radius:999px; background:#1c120a; border:1px solid #e8b34a; color:#f9d571; font-size:9.5px; font-weight:700; white-space:nowrap; }
+.herald-body { min-width:0; flex:1; }
+.herald-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.herald-name { font:700 13.5px/1.2 Georgia,serif; color:#fde28e; }
+.herald-role { font-size:10.5px; color:#c8b08a; }
+.herald-head-controls,.herald-nav { display:inline-flex; align-items:center; gap:4px; }
+.herald-mini-btn { min-width:26px; min-height:26px; padding:2px 6px; border-radius:6px; border:1px solid rgba(226,170,68,.35); background:rgba(255,255,255,.05); color:#f3e3c2; font-size:11px; font-weight:700; cursor:pointer; }
+.herald-mini-btn:hover:not(:disabled) { border-color:#f5c542; background:rgba(240,196,100,.18); }
+.herald-mini-btn:disabled { opacity:.35; cursor:default; }
+.herald-celebrate-banner { margin:4px 0 2px; padding:3px 8px; border-radius:6px; background:rgba(250,204,21,.18); border:1px solid rgba(250,204,21,.55); color:#fef08a; font-size:10.5px; font-weight:700; }
+.herald-quest-title { margin:3px 0 2px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#f2c662; }
+.herald-subtitle { margin:0; font-size:12.5px; line-height:1.48; color:#f8eed8; min-height:38px; cursor:pointer; }
+.herald-cursor { color:#f5c542; animation:herald-blink .85s steps(2) infinite; }
+.herald-footer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+.herald-cta { min-height:30px!important; padding:4px 10px!important; font-size:11px!important; }
+.herald-pips { display:inline-flex; align-items:center; gap:5px; margin-right:auto; }
+.herald-pip { width:9px; height:9px; padding:0; border:1px solid rgba(226,170,68,.55); background:rgba(255,255,255,.08); transform:rotate(45deg); cursor:pointer; transition:transform .15s, background .15s; }
+.herald-pip[data-done="yes"] { background:#86efac; border-color:#4ade80; }
+.herald-pip[aria-pressed="true"] { background:#f5c542; border-color:#fff3c4; transform:rotate(45deg) scale(1.28); }
+.building-choice[data-herald-recommended="yes"] { border-color:#f9d571!important; box-shadow:0 0 0 2px rgba(249,213,113,.38), 0 0 18px rgba(245,197,66,.32); animation:herald-beacon 2.2s ease-in-out infinite; }
+@keyframes herald-beacon { 0%,100% { box-shadow:0 0 0 2px rgba(249,213,113,.32), 0 0 12px rgba(245,197,66,.22); } 50% { box-shadow:0 0 0 3px rgba(253,224,71,.7), 0 0 22px rgba(245,197,66,.55); } }
+@keyframes herald-enter { from { opacity:0; transform:translateY(14px) scale(.97); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes herald-breathe { 0%,100% { transform:scale(1) translateY(0); } 50% { transform:scale(1.035) translateY(-1.5px); } }
+@keyframes herald-speak-ring { 0% { border-color:rgba(249,213,113,.85); transform:scale(.98); opacity:1; } 100% { border-color:rgba(249,213,113,0); transform:scale(1.16); opacity:0; } }
+@keyframes herald-blink { 0%,100% { opacity:1; } 50% { opacity:0; } }
+@media (prefers-reduced-motion: reduce) { .herald-card,.herald-portrait-img,.herald-aura,.herald-cursor { animation:none!important; } }
+</style>

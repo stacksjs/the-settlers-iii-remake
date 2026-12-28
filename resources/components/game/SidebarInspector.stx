@@ -1,0 +1,189 @@
+<section ref="inspectedBuilding" class="inspector" tabindex="-1" :if="view().selected" :data-phase="view().selected?.phase" :aria-label="label('play.inspector')">
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="m-0"><button type="button" class="inspector-title-btn" title="Cycle to next building of this type (T)" @click="game?.cycleOfType(view().selected?.type)">{{ label('building.' + view().selected?.type, view().selected?.name ?? '') }}</button></h2>
+    <span class="building-status">{{ view().selected?.status }}</span>
+  </div>
+  <div :if="view().selected?.phase === 'active'" class="flex flex-wrap gap-1.5 my-1">
+    <button :if="view().selected?.damaged" type="button" class="primary-button text-xs py-1 px-2 min-h-8" @click="game?.repairBuilding(view().selected?.id ?? 0)">Repair (1 timber/stone)</button>
+    <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0)">Set Rally Flag</button>
+    <button :if="view().selected?.type === 'barracks'" type="button" class="text-button" @click="game?.setBarracksRally(view().selected?.id ?? 0, null)">Clear Rally</button>
+    <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', true)">Pause all</button>
+    <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', false)">Resume all</button>
+  </div>
+  <p>{{ view().selected?.description }}</p>
+  <progress :if="view().selected?.progress != null" :value="view().selected?.progress" max="1" :aria-label="label('play.progress')"></progress>
+  <ol :if="view().selected?.position" class="build-stepper" aria-label="Construction stages">
+    <li :data-state="view().selected?.phase === 'leveling' ? 'active' : 'done'">1. Level</li>
+    <li :data-state="view().selected?.phase === 'leveling' ? 'pending' : (view().selected?.supplies?.some(s => s.missing > 0) ? 'active' : 'done')">2. Supply</li>
+    <li :data-state="view().selected?.phase === 'building' && !view().selected?.supplies?.some(s => s.missing > 0 && s.here === 0 && s.used === 0) ? 'active' : 'pending'">3. Build</li>
+  </ol>
+  <div class="site-controls" :if="view().selected?.position">
+    <strong class="site-position">{{ t('site.position', locale(), { n: view().selected?.position ?? 0, total: view().sites.length }) }}</strong>
+    <button type="button" class="text-button priority-site" :if="(view().selected?.position ?? 0) > 1" @click="game?.prioritizeSite()">{{ label('site.first') }}</button>
+    <span :if="view().selected?.phase === 'leveling'">{{ label('site.level') }} {{ view().selected?.remainingLevel }}</span>
+    <button type="button" class="text-button enable-crew" :if="view().selected?.limit === 0" @click="game?.limit(view().selected?.phase === 'leveling' ? 'diggers' : 'builders', 1)">{{ label(view().selected?.phase === 'leveling' ? 'site.digger' : 'site.builder') }}</button>
+  </div>
+  <div :if="view().selected?.needsCarrier && labor()" class="labor-summary">
+    <strong>{{ label('labor.staying') }} {{ labor()?.remaining }} · {{ label('labor.minimum') }} {{ labor()?.minimum }}</strong>
+    <p>{{ label('labor.idle') }} {{ labor()?.idle }} · {{ label('labor.delivering') }} {{ labor()?.delivering }}</p>
+    <button type="button" class="quiet-button release-carrier" :if="labor()?.releaseRatio" @click="game?.lowerReserve(labor()?.releaseRatio ?? 0)">{{ t('labor.allow', locale(), { n: labor()?.releaseRatio ?? 0 }) }}</button>
+    <small :if="labor()?.releaseRatio">{{ label('labor.global') }}</small>
+  </div>
+  <p :if="!view().selected?.fort" class="worker-line">{{ view().selected?.position ? label('site.crew') + ' ' + selectedCrew().length : label('play.worker') + ' · ' + view().selected?.worker }}</p>
+  <div class="crew-line" :for="member in selectedCrew()">{{ member.profession }} #{{ member.id }} · {{ member.activity }}</div>
+  <button type="button" class="text-button" :if="view().selected?.tool" @click="game?.urgent(view().selected?.tool ?? '')">{{ label('site.order') }} · {{ label('good.' + view().selected?.tool, goodName(view().selected?.tool ?? '')) }}</button>
+  <span class="crew-line" :if="view().selected?.toolOrders">{{ label('site.ordered') }} {{ view().selected?.toolOrders }}</span>
+  <div :if="view().selected?.phase === 'active' && (view().selected?.type === 'barracks' || view().selected?.temple)" class="military-workplace">
+    <p :if="view().selected?.enlisting.length">{{ label('site.enlist') }} · {{ view().selected?.enlisting.join(', ') }}</p>
+    <p :if="view().selected?.temple">Manna {{ view().army.manna }}<span :if="!view().selected?.suspended && view().selected?.temple?.seconds && (view().selected?.temple?.arrivals ?? 0) < (view().selected?.temple?.limit ?? 0)"> · {{ label(view().selected?.temple?.kind === 'small' ? 'site.offering' : 'site.priest') }} {{ view().selected?.temple?.seconds }} s</span></p>
+    <button type="button" class="text-button" @click="showArmy()">{{ label('site.army') }}</button>
+    <button :if="view().selected?.temple && faith().spells.length" type="button" class="text-button" @click="showPrayers()">{{ label('faith.title') }}</button>
+  </div>
+  <section :if="view().selected?.hut" class="grid gap-2 clinic-detail guard-post">
+    <strong class="guard-count">{{ t('clinic.' + view().selected?.hut?.status, locale(), { seconds: view().selected?.hut?.seconds ?? 0 }) }}</strong>
+    <span :if="view().selected?.hut?.patient">{{ t('clinic.patient', locale(), { id: view().selected?.hut?.patient ?? 0 }) }}</span>
+    <span>{{ t('clinic.radius', locale(), { radius: view().selected?.hut?.radius ?? 0 }) }}</span>
+    <button type="button" class="quiet-button" @click="showArmy()">{{ label('clinic.title') }} · {{ view().clinic.wounded.length }}</button>
+  </section>
+  <section :if="view().selected?.fort" class="grid gap-2 guard-post" :aria-label="label('guard.title')">
+    <strong class="guard-count">{{ label('guard.inside') }} {{ view().selected?.fort?.inside }}/{{ view().selected?.fort?.total }}</strong>
+    <small>{{ label(view().selected?.fort?.canOrder ? 'guard.assigned' : 'guard.automatic') }}</small>
+    <div :if="view().selected?.fort?.canOrder" class="grid gap-2">
+      <button type="button" class="quiet-button" :for="slot in fortRoles()" :data-call="slot.role" :disabled="slot.assigned >= slot.capacity" @click="game?.guardOrder({ action: 'call', role: slot.role })">{{ label('guard.' + slot.role) }} · {{ slot.assigned }}/{{ slot.capacity }}</button>
+    </div>
+    <p class="guard-refusal" :if="view().selected?.fort?.refusal" role="alert">{{ view().selected?.fort?.refusal }}</p>
+    <div :for="guard in fortRoster()" class="guard-row" :data-guard="guard.id" :data-duty="guard.duty">
+      <strong>{{ label('guard.' + guard.profession) }} #{{ guard.id }}</strong>
+      <div>{{ t('guard.rank', locale(), { rank: guard.rank, hp: guard.health, max: guard.full }) }}</div>
+      <span>{{ label('guard.' + guard.duty) }}</span>
+      <button type="button" class="text-button" :if="view().selected?.fort?.canOrder && guard.duty === 'incoming'" data-duty-action="cancel" @click="game?.guardOrder({ action: 'cancel', soldier: guard.id })">{{ label('guard.cancel') }}</button>
+      <button type="button" class="text-button" :if="view().selected?.fort?.canOrder && guard.duty === 'inside'" data-duty-action="release" :disabled="(view().selected?.fort?.inside ?? 0) <= 1" @click="game?.guardOrder({ action: 'release', soldier: guard.id })">{{ label('guard.release') }}</button>
+    </div>
+  </section>
+  <div :if="view().selected?.workArea">
+    <p class="working-area">{{ t('play.area', locale(), { x: view().selected?.workArea?.x ?? 0, y: view().selected?.workArea?.y ?? 0, r: view().selected?.workArea?.radius ?? 0 }) }}</p>
+    <button type="button" class="text-button" :aria-pressed="selectedTool() === 'work-area:' + view().selected?.id" @click="game?.workArea()">{{ label('play.setArea') }}</button>
+  </div>
+  <section class="mine-panel smith-panel" :if="meal()" :data-remaining="meal()?.remaining">
+    <div class="mine-shift" :if="view().selected?.workArea">
+      <p class="menu-note">{{ label('mine.next') }}</p>
+      <button type="button" class="quiet-button" :if="meal()?.survey" @click="game?.workArea('survey')">{{ t('mine.survey', locale(), { x: meal()?.survey?.x ?? 0, y: meal()?.survey?.y ?? 0 }) }}</button>
+      <button type="button" class="quiet-button" :if="meal()?.shifted" @click="game?.workArea('shaft')">{{ label('mine.shaft') }}</button>
+    </div>
+    <strong>{{ label('mine.left') }} · {{ meal()?.remaining }}</strong>
+    <p class="menu-note">{{ label('mine.choice') }}</p>
+    <ul>
+      <li :for="food in meal()?.options" :data-meal="food.good" :data-share="food.share">
+        <button class="text-button smith-name" type="button" @click="openInventory(food.good)" :aria-label="label('tab.inventory') + ' · ' + stockName(food.good)"><span class="stock-icon" :class="goodIcon(food.good)" aria-hidden="true"></span>{{ stockName(food.good) }}</button>
+        <span :class="food.preferred ? 'deficit' : ''">{{ t('mine.cycles', locale(), { count: food.cycles }) }}</span>
+        <small>{{ label('site.here') }} {{ food.here }} · {{ label('site.free') }} {{ food.free }}</small>
+        <small :if="food.collecting">{{ label('site.collect') }} {{ food.collecting }}</small>
+        <small :if="food.carrying">{{ label('site.carried') }} {{ food.carrying }}</small>
+        <div class="smith-weight">
+          <button type="button" class="text-button" :disabled="!food.share" @click="game?.distribute(food.good, view().selected?.type ?? '', -1)" :aria-label="t('shares.less', locale(), { good: stockName(food.good), type: label('building.' + view().selected?.type, view().selected?.name ?? '') })">-</button>
+          <span>{{ label('shares.label') }} · {{ food.share || label('shares.zero') }}</span>
+          <button type="button" class="text-button" :disabled="food.share === 10" @click="game?.distribute(food.good, view().selected?.type ?? '', 1)" :aria-label="t('shares.more', locale(), { good: stockName(food.good), type: label('building.' + view().selected?.type, view().selected?.name ?? '') })">+</button>
+        </div>
+      </li>
+    </ul>
+  </section>
+  <div class="supply-list" :if="selectedSupplies().length">
+    <strong :if="!view().selected?.position">{{ label('site.batch') }}</strong>
+    <div class="supply-row" :for="supply in selectedSupplies()">
+      <strong><span class="stock-icon" :class="goodIcon(supply.good)" aria-hidden="true"></span>{{ label('good.' + supply.good, goodName(supply.good)) }} × {{ supply.required }}</strong>
+      <span :if="view().selected?.position">{{ label('site.used') }} {{ supply.used }}</span>
+      <span>{{ label('site.here') }} {{ supply.here }}</span>
+      <span :if="supply.collecting">{{ label('site.collect') }} {{ supply.collecting }}</span>
+      <span :if="supply.carrying">{{ label('site.carried') }} {{ supply.carrying }}</span>
+      <span class="deficit" :if="supply.missing">{{ label('site.missing') }} {{ supply.missing }}</span>
+      <span :if="supply.missing">{{ label('site.free') }} {{ supply.free }}</span>
+      <button type="button" class="text-button" :if="supply.missing" @click="openInventory(supply.good)">{{ label('tab.inventory') }} · {{ stockName(supply.good) }}</button>
+      <button type="button" class="text-button enable-delivery" :if="supply.share === 0" @click="game?.distribute(supply.good, view().selected?.type ?? '', 1)">{{ label('site.share') }} · {{ label('building.' + view().selected?.type, view().selected?.name ?? '') }}</button>
+    </div>
+  </div>
+  <div class="storage-detail" :if="selectedStore()">
+    <strong>{{ t('storage.piles', locale(), { used: selectedStore()?.piles.length ?? 0, limit: selectedStore()?.limit ?? 0 }) }}</strong>
+    <p class="menu-note" :if="!view().selected?.castle">{{ label('storage.policy') }}</p>
+    <div class="flex flex-wrap gap-1.5 mt-1.5" role="group" aria-label="Storage filter presets">
+      <button type="button" class="text-button" @click="game?.setStoragePreset('gold')">Gold only</button>
+      <button type="button" class="text-button" @click="game?.setStoragePreset('metals')">Metals &amp; Coal</button>
+      <button type="button" class="text-button" @click="game?.setStoragePreset('all')">All goods</button>
+      <button type="button" class="text-button" @click="game?.setStoragePreset('clear')">Empty</button>
+    </div>
+  </div>
+  <ul class="stock-list" :if="selectedStocks().length">
+    <li :for="stock in selectedStocks()">
+      <span>{{ stock.role === 'storage' ? label('stock.storage') : stock.role }} {{ label('good.' + stock.good, goodName(stock.good)) }}</span><strong>{{ stock.amount }}/{{ stock.capacity }}</strong>
+      <small :if="stock.incoming">{{ label('site.incoming') }} {{ stock.incoming }}</small>
+      <small :if="stock.reserved">{{ label('site.reserved') }} {{ stock.reserved }}</small>
+      <button type="button" class="text-button" :if="view().stores !== null && stock.role === 'output' && stock.amount === stock.capacity && !stock.canStore" @click="openInventory(stock.good)">{{ label('storage.check') }} · {{ stockName(stock.good) }}</button>
+      <button type="button" class="text-button" :if="stock.canStore" @click="game?.store(stock.good)">{{ label('site.store') }} · {{ label('good.' + stock.good, goodName(stock.good)) }}</button>
+    </li>
+  </ul>
+  <div :if="hall()" class="siege-unit" :data-queued="hall()?.queued">
+    <strong>{{ label('siege.' + hall()?.kind) }}</strong>
+    <div>{{ label('siege.cost') }}</div>
+    <span :for="part in hall()?.materials">{{ label('good.' + part.good, goodName(part.good)) }} × {{ part.count }}</span>
+    <div>{{ label('siege.ammo') }} · {{ label('good.' + hall()?.ammoGood, goodName(hall()?.ammoGood ?? '')) }}</div>
+    <div>{{ label('siege.queued') }} {{ hall()?.queued }} · {{ label('siege.waiting') }} {{ hall()?.waiting }} <span :if="hall()?.seconds">· {{ hall()?.seconds }} s</span></div>
+    <div class="siege-actions">
+      <button type="button" class="quiet-button" :disabled="hall()?.queued === 20" @click="game?.buildSiege(view().selected?.id ?? 0)">{{ label('siege.build') }}</button>
+      <button type="button" class="quiet-button" :disabled="!hall()?.waiting" @click="game?.cancelSiege(view().selected?.id ?? 0)">{{ label('siege.cancel') }}</button>
+      <button type="button" class="quiet-button" @click="showArmy()">{{ label('hud.siege') }} ({{ view().siege.length }})</button>
+    </div>
+  </div>
+  <div :if="view().selected?.phase === 'active' && view().selected?.type === 'shipyard'" class="flex flex-wrap gap-2 mt-2">
+    <p class="worker-line" :if="view().selected?.shipQueue.length">{{ label('site.ordered') }} · {{ view().selected?.shipQueue.join(', ') }}</p>
+    <button type="button" class="quiet-button" @click="game?.buildShip(view().selected?.id ?? 0, 'ferry')">{{ label('play.ferry') }}</button>
+    <button type="button" class="quiet-button" @click="game?.buildShip(view().selected?.id ?? 0, 'cargo')">Build cargo ship</button>
+  </div>
+  <button :if="view().selected?.phase === 'active' && (view().selected?.type === 'marketplace' || view().selected?.type === 'harbor')" type="button" class="quiet-button trade-button" aria-haspopup="dialog" @click="openTrade(view().selected?.id)">{{ label('trade.title') }}</button>
+  <div :if="view().selected?.phase === 'active' && view().selected?.type === 'marketplace'" class="flex flex-wrap gap-2 mt-2">
+    <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':plank')">Send planks</button>
+    <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':stone')">Send stone</button>
+    <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':iron')">Send iron</button>
+    <button type="button" class="text-button" @click="choose('trade-target:' + view().selected?.id + ':gold')">Send gold</button>
+  </div>
+  <div :if="view().canLandOnShore && view().selected?.phase === 'active' && view().selected?.type === 'harbor'" class="mt-2" aria-label="Land goods on your own shore">
+    <p class="worker-line">Land goods on your own shore, for land that has no landing dock yet. Choose the goods, then click the shore.</p>
+    <div class="flex flex-wrap gap-2 mt-2">
+      <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected?.id + ':plank+stone'" @click="choose('sea-landing:' + view().selected?.id + ':plank+stone')">Land planks and stone</button>
+      <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected?.id + ':plank'" @click="choose('sea-landing:' + view().selected?.id + ':plank')">Land planks</button>
+      <button type="button" class="text-button" :aria-pressed="selectedTool() === 'sea-landing:' + view().selected?.id + ':stone'" @click="choose('sea-landing:' + view().selected?.id + ':stone')">Land stone</button>
+    </div>
+  </div>
+  <p class="worker-line" :if="view().selected?.dockedShips !== null && view().selected?.dockedShips !== undefined">Docked vessels nearby: {{ view().selected?.dockedShips }}</p>
+  <p class="worker-line" :if="view().selected?.tradeRoute">Active caravan donkeys: {{ view().selected?.tradeRoute?.donkeys }}</p>
+  <div class="flex flex-wrap gap-3 mt-2" :if="!view().selected?.castle">
+    <button type="button" class="text-button" @click="choose(view().selected?.type ?? '')">Build another</button>
+    <button :if="selectedTypeTotal() > 1" type="button" class="text-button" @click="game?.cycleOfType(view().selected?.type)">Next ({{ selectedTypeTotal() }})</button>
+    <button :if="!view().selected?.fort || view().selected?.suspended" type="button" class="text-button toggle-work" @click="game?.toggle()">{{ selectedStore() ? label(view().selected?.suspended ? 'storage.resume' : 'storage.pause') : view().selected?.suspended ? 'Resume work' : 'Pause work' }}</button>
+    <button ref="tearDownButton" type="button" class="text-button tear-down" aria-haspopup="dialog" :aria-expanded="demolition() !== null" @click="requestDemolition()">{{ label('demolition.confirm') }}</button>
+  </div>
+</section>
+<section class="objectives" :if="view().objectives.length" :aria-label="label('campaign.objectives')" aria-live="polite" :data-outcome="view().outcome">
+  <h2>{{ label('campaign.' + view().outcome) }}</h2>
+  <details :if="activeStory()" class="story-sidebar-scroll">
+    <summary>{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</summary>
+    <p class="story-sidebar-quote">{{ activeStory()?.deityQuote }}</p>
+    <p>{{ activeStory()?.counsel }}</p>
+  </details>
+  <ol><li :for="goal in view().objectives" :class="goal.status === 'complete' ? 'complete' : ''"><span :class="goal.status === 'complete' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-circle'" aria-hidden="true"></span><span>{{ goal.text }}</span><span class="sr-only">{{ label('campaign.' + goal.status) }}</span></li></ol>
+</section>
+<section class="site-list workplace-list" :if="view().sites.length" :aria-label="label('site.queue')">
+  <h2>{{ label('site.queue') }} ({{ view().sites.length }})</h2>
+  <button :for="site in view().sites" type="button" @click="visitBuilding(site.id)">
+    <strong>{{ site.position }}. {{ label('building.' + site.type, site.name) }}</strong> ({{ site.x }}, {{ site.y }})
+    <span class="workplace-status">{{ site.status }}</span>
+    <span :if="site.materials" class="site-materials">{{ site.materials }}</span>
+    <span class="site-bar" aria-hidden="true"><span class="site-bar-fill" :data-phase="site.phase" :style="'width:' + site.percent + '%'"></span></span>
+  </button>
+</section>
+<section class="needs-panel workplace-list" :if="view().needs.length" :aria-label="label('hud.needs')">
+  <h2>{{ label('hud.needs') }} ({{ view().needs.length }})</h2>
+  <button :for="need in view().needs" type="button" @click="visitBuilding(need.id)"><strong>{{ label('building.' + need.type, need.name) }}</strong> ({{ need.x }}, {{ need.y }})<span class="workplace-status">{{ need.status }}</span></button>
+</section>
+<details class="chronicle" open>
+  <summary>{{ label('hud.chronicle') }}</summary>
+  <p :for="line in view().events.slice(0, 6)">{{ line.time }} · {{ line.text }} <button :if="line.at" type="button" class="text-button" @click="visitEvent(line.key)">{{ label('history.show') }}</button></p>
+</details>

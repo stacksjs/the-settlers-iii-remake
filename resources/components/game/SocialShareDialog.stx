@@ -1,0 +1,32 @@
+<Dialog :open="shareOpen()" @close="closeShareSheet()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="restart-panel share-studio-panel">
+    <div class="flex items-center justify-between gap-2 mb-2">
+      <DialogTitle as="h2">Share Your Settlement Chronicle</DialogTitle>
+      <button type="button" class="quiet-button" @click="closeShareSheet()">Close</button>
+    </div>
+    <p class="guide-note m-0 mb-3">1200×630 high-res social card framed with your live map, civilization, stats, and challenge seed.</p>
+    <div class="overflow-hidden rounded-xl border border-amber-500/45 bg-stone-950 mb-3">
+      <img :if="shareCardUrl()" :src="shareCardUrl()!" alt="Generated Settlers III Chronicle Social Card" width="600" height="315" class="block w-full aspect-[1200/630] object-cover">
+      <div :if="!shareCardUrl()" class="p-8 text-center text-xs text-amber-200/80">Painting your 1200×630 Chronicle Card...</div>
+    </div>
+    <div class="flex flex-wrap gap-2 mb-2.5">
+      <button type="button" class="primary-button" @click="triggerNativeShare()">Share via Device / OS</button>
+      <button type="button" class="quiet-button" :disabled="!shareCardUrl()" @click="copyBragCardImage()">Copy PNG (Discord/X)</button>
+      <button type="button" class="quiet-button" :disabled="!shareCardUrl()" @click="downloadBragCard()">Download PNG</button>
+    </div>
+    <div class="flex flex-wrap gap-1.5 mb-2.5">
+      <a :href="shareIntents().x" target="_blank" rel="noopener noreferrer" class="quiet-button">Post on X</a>
+      <a :href="shareIntents().bluesky" target="_blank" rel="noopener noreferrer" class="quiet-button">Bluesky</a>
+      <a :href="shareIntents().reddit" target="_blank" rel="noopener noreferrer" class="quiet-button">Reddit</a>
+      <a :href="shareIntents().whatsapp" target="_blank" rel="noopener noreferrer" class="quiet-button">WhatsApp</a>
+      <button type="button" class="quiet-button" @click="copyChallengeLink()">Copy Seed Link</button>
+      <button type="button" class="quiet-button" @click="copyDailySnippet()">Copy Daily Card</button>
+    </div>
+    <p :if="shareStatus()" role="status" class="m-0 text-xs text-amber-300">{{ shareStatus() }}</p>
+  </DialogPanel>
+</Dialog>
+
+<style>
+.share-studio-panel { max-width:560px; }
+</style>

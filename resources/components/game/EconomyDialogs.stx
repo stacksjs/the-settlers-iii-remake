@@ -1,0 +1,251 @@
+<Dialog :open="diplomacyOpen()" @close="closeDiplomacy()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="diplomacy-panel restart-panel">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <DialogTitle as="h2">{{ label('hud.diplomacy') }}</DialogTitle>
+      <span class="text-xs">{{ label(online ? 'history.live' : 'history.paused') }}</span>
+    </div>
+    <p>{{ label(partners()[0]?.mutual ? 'diplomacy.consent' : 'diplomacy.legacy') }} {{ label('diplomacy.objectives') }}</p>
+    <p :if="humanPartners()">{{ label('diplomacy.human') }}</p>
+    <p :if="computerPartners()">{{ label('diplomacy.computer') }}</p>
+    <section :for="rel in partners()" :data-partner="rel.player" :data-relation="rel.status" :data-offer="rel.offer ?? ''" :data-offered="rel.offered ?? ''">
+      <div class="flex flex-wrap gap-2 items-center justify-between mb-2">
+        <h3>{{ rel.name }} · {{ label('diplomacy.' + rel.status) }}</h3>
+        <span class="partner-civ">{{ label('civ.' + rel.civilization) }}</span>
+      </div>
+      <strong :if="rel.offered">{{ label(rel.offered === 'ally' ? 'diplomacy.waitAlliance' : 'diplomacy.waitPeace') }}</strong>
+      <strong :if="rel.offer">{{ label(rel.offer === 'ally' ? 'diplomacy.getAlliance' : 'diplomacy.getPeace') }}</strong>
+      <div :if="rel.actions.length && warTarget()?.player !== rel.player" class="route-options">
+        <button :for="act in rel.actions" type="button" class="quiet-button" :data-treaty="act" :disabled="!!playback() || !!warTarget()" @click="replyToPartner(rel, act)">{{ label('diplomacy.' + act) }}</button>
+      </div>
+      <div :if="warTarget()?.player === rel.player" class="war-confirm">
+        <p>{{ t(rel.human ? 'diplomacy.warning' : 'diplomacy.combat', locale(), { name: rel.name }) }}</p>
+        <div class="route-options">
+          <button type="button" class="quiet-button" data-treaty="cancel" @click="warTarget.set(null)">{{ label('diplomacy.cancel') }}</button>
+          <button type="button" class="quiet-button" data-treaty="confirm" @click="confirmWar()">{{ label('diplomacy.confirm') }}</button>
+        </div>
+      </div>
+      <div :if="!rel.actions.length" class="route-options">
+        <button type="button" class="quiet-button" :aria-pressed="rel.status === 'war'" @click="game?.setDiplomacy(rel.player, 'war')">{{ label('diplomacy.war') }}</button>
+        <button type="button" class="quiet-button" :aria-pressed="rel.status === 'peace'" @click="game?.setDiplomacy(rel.player, 'peace')">{{ label('diplomacy.peace') }}</button>
+        <button type="button" class="quiet-button" :aria-pressed="rel.status === 'ally'" @click="game?.setDiplomacy(rel.player, 'ally')">{{ label('diplomacy.ally') }}</button>
+      </div>
+      <div :if="rel.status !== 'war'" class="flex flex-wrap gap-1.5 items-center mt-2">
+        <span class="text-xs opacity-80">Send tribute:</span>
+        <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'plank', 8)">+8 Planks</button>
+        <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'stone', 8)">+8 Stone</button>
+        <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'gold', 4)">+4 Gold</button>
+        <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'bread', 8)">+8 Bread</button>
+      </div>
+    </section>
+    <p :if="diplomacyOpen()" role="status" aria-live="polite">{{ treatyNotice() }}</p>
+    <button type="button" class="quiet-button" data-treaty="close" @click="closeDiplomacy()">{{ label('trade.back') }}</button>
+  </DialogPanel>
+</Dialog>
+<Dialog :open="tradeOpen()" @close="closeTrade()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="restart-panel trade-panel">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <DialogTitle as="h2">{{ label('trade.title') }}</DialogTitle>
+      <span class="text-xs">{{ label(online ? 'history.live' : 'history.paused') }}</span>
+    </div>
+    <div class="active-routes" :if="tradeNet()?.routes.length">
+      <div class="trade-line" :for="route in tradeNet()?.routes">
+        <div>
+          <strong>{{ route.source }}{{ route.destination ? ' → ' + route.destination : '' }}</strong>
+          <div>{{ route.ship ? label('trade.ship') + ' #' + route.ship : label('trade.donkeys') + ' ' + route.units }} · {{ route.status }}</div>
+          <div :if="route.via">{{ label('trade.via') }} {{ route.via }}</div>
+          <div :if="route.remaining">{{ label('trade.left') }} · {{ route.remaining }}</div>
+          <div :if="route.cargo">{{ label('trade.cargo') }} · {{ route.cargo }}</div>
+        </div>
+        <div class="flex flex-wrap gap-2" :if="!route.recalling">
+          <button type="button" class="quiet-button" :if="!route.ship && !route.complete" @click="changeTrade(route.origin, 0, route.paused ? 'resume' : 'pause')">{{ label(route.paused ? 'trade.resume' : 'trade.pause') }}</button>
+          <button type="button" class="quiet-button" @click="changeTrade(route.origin, route.ship, 'stop')">{{ label(route.ship ? 'trade.recall' : 'trade.end') }}</button>
+        </div>
+      </div>
+    </div>
+    <p :if="!tradeNet()?.origins.length">{{ label('trade.empty') }}</p>
+    <div :if="tradeNet()?.origins.length">
+      <div class="trade-columns">
+        <div>
+          <h3>{{ label('trade.from') }}</h3>
+          <div class="route-options trade-origins">
+            <button type="button" class="quiet-button" :for="origin in tradeNet()?.origins" :aria-pressed="tradePlan().origin === origin.id" @click="changeOrigin(origin.id)">{{ origin.label }}</button>
+          </div>
+          <div :if="tradeOrigin()?.sea">
+            <h3>{{ label('trade.ship') }}</h3>
+            <div class="route-options trade-ships">
+              <button type="button" class="quiet-button" :for="ship in tradeNet()?.vessels" :disabled="!ship.free" :aria-pressed="ship.id === tradePlan().ship" @click="tradePlan.set({ ...tradePlan(), ship: ship.id })">#{{ ship.id }} · {{ ship.cargo }}/{{ tradeNet()?.capacity }} {{ pointLabel(ship) }}</button>
+            </div>
+            <button :for="vessel in strandedShips()" type="button" class="mt-2 quiet-button" @click="recoverCargo(vessel.id)">{{ label('trade.unload') }} #{{ vessel.id }} · {{ tradeOrigin()?.label }}</button>
+            <p :if="!tradeNet()?.vessels.length">{{ label('trade.build') }}</p>
+          </div>
+          <p :if="!tradeOrigin()?.sea">{{ label('trade.donkeys') }} {{ tradeNet()?.donkeys }}. {{ label('trade.farm') }}</p>
+        </div>
+        <div>
+          <h3>{{ label('trade.to') }}</h3>
+          <div class="route-options trade-targets">
+            <button type="button" class="quiet-button" :for="target in tradeTargets()" :aria-pressed="tradePlan().destination === target.id" @click="tradePlan.set({ ...tradePlan(), destination: target.id, recipient: target.recipient })">{{ target.label }}</button>
+            <button type="button" class="quiet-button" :if="!tradeOrigin()?.sea || tradeNet()?.shore" :aria-pressed="!!tradeStop()" @click="pickTradePoint(false)">{{ label(tradeOrigin()?.sea ? 'trade.shore' : 'trade.tile') }} {{ tradeStop() }}</button>
+          </div>
+          <p :if="tradePlan().recipient" class="shipment-recipient">{{ label('trade.recipient') }} · {{ tradePlan().recipient?.name }}</p>
+          <div :if="!tradeOrigin()?.sea" class="trade-waypoints">
+            <div class="trade-line" :for="point in tradePoints()"><span>{{ point.index + 1 }}. {{ point.label }}</span><button type="button" class="text-button" @click="tradePlan.set({ ...tradePlan(), waypoints: tradePlan().waypoints.filter((_, i) => i !== point.index) })">{{ label('trade.remove') }}</button></div>
+            <button type="button" class="text-button" :disabled="tradePoints().length >= 8" @click="pickTradePoint(true)">{{ label('trade.waypoint') }} ({{ tradePoints().length }}/8)</button>
+          </div>
+        </div>
+      </div>
+      <h3>{{ label('trade.priority') }}</h3>
+      <div :if="tradeOrigin()?.sea && !cargoRows().length">
+        <div :for="plan in tradeNet()?.plans" class="mb-3 site-cargo">
+          <strong>{{ label('building.' + plan.building, plan.name) }} · {{ pointLabel(plan) }}</strong>
+          <div class="route-options">
+            <button type="button" class="quiet-button" @click="packSite(plan.fresh)">{{ label('trade.fresh') }}</button>
+            <button type="button" class="quiet-button" @click="packSite(plan.existing)">{{ label('trade.existing') }}</button>
+          </div>
+        </div>
+      </div>
+      <div class="cargo-inputs">
+        <label>{{ label('trade.good') }}
+          <select id="trade-good" x-model="tradeGood"><option :for="good in tradeNet()?.goods" :value="good">{{ label('good.' + good, goodName(good)) }}</option></select>
+        </label>
+        <label>{{ label('trade.qty') }}
+          <input id="trade-quantity" type="number" min="1" max="10000" step="1" inputmode="numeric" :value="tradeQuantity()" :disabled="tradeRepeat()" @input="tradeQuantity.set($event.target.value)">
+        </label>
+        <button type="button" class="quiet-button" :aria-pressed="tradeRepeat()" @click="tradeRepeat.set(!tradeRepeat())">{{ label('trade.repeat') }}</button>
+        <button type="button" class="quiet-button" @click="addCargo()">{{ label(tradePlan().orders.some(row => row.good === tradeGood()) ? 'trade.update' : 'trade.add') }}</button>
+      </div>
+      <p class="loading-stock">{{ label('trade.near') }} · {{ label('good.' + tradeGood(), goodName(tradeGood())) }} × {{ tradeGoodStock() }}</p>
+      <div class="cargo-rows">
+        <div class="trade-line" :for="item in cargoRows()">
+          <strong>{{ item.index + 1 }}. {{ label('good.' + item.good, goodName(item.good)) }} × {{ item.amount === -1 ? '∞' : item.amount }}</strong>
+          <div class="flex gap-2">
+            <button type="button" class="text-button" :disabled="!item.index" @click="changeCargo(item.index, false)">{{ label('trade.up') }}</button>
+            <button type="button" class="text-button" @click="changeCargo(item.index, true)">{{ label('trade.remove') }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p role="alert" :if="tradeError()">{{ tradeError() }}</p>
+    <div class="flex flex-wrap gap-2 items-center justify-between mt-4">
+      <button type="button" class="quiet-button" @click="closeTrade()">{{ label('trade.back') }}</button>
+      <button type="button" class="primary-button" :if="tradeNet()?.origins.length" :disabled="!cargoRows().length || !tradePlan().destination || (tradeOrigin()?.sea && !tradePlan().ship)" @click="startTrade()">{{ label('trade.start') }}</button>
+    </div>
+  </DialogPanel>
+</Dialog>
+<Dialog :open="showHistory()" @close="closeHistory()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="history-panel restart-panel">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <DialogTitle as="h2">{{ label('hud.chronicle') }}</DialogTitle>
+      <span class="text-xs">{{ label(online ? 'history.live' : 'history.paused') }}</span>
+    </div>
+    <div role="group" class="flex flex-wrap gap-1 my-3 history-filters" :aria-label="label('history.filter')">
+      <button :for="filter in HISTORY_FILTERS" type="button" class="quiet-button" :aria-pressed="historyFilter() === filter" @click="historyFilter.set(filter)">{{ label('history.' + filter) }}</button>
+    </div>
+    <ol class="history-entries" tabindex="0" :aria-label="label('hud.chronicle')">
+      <li :for="line in recentEvents()" :data-category="line.category" :data-warning="line.warning">
+        <span class="tabular-nums history-time">{{ line.time }}</span>
+        <span><strong :if="line.warning">{{ label('history.warning') }} · </strong>{{ line.text }}</span>
+        <button :if="line.at" type="button" class="text-button" :aria-label="(line.building ? label('hud.inspect') : label('history.show')) + ' · ' + line.text" @click="visitEvent(line.key)">{{ line.building ? label('hud.inspect') : label('history.show') }}</button>
+      </li>
+      <li :if="!recentEvents().length" class="history-empty">{{ label('history.empty') }}</li>
+    </ol>
+    <p :if="historyExpired()" role="alert">{{ label('history.expired') }}</p>
+    <button type="button" class="mt-3 primary-button" @click="closeHistory()">{{ label('hud.back') }}</button>
+  </DialogPanel>
+</Dialog>
+<Dialog :open="showSaves()" @close="closeSaves()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="restart-panel saves-panel">
+    <DialogTitle as="h2">{{ watching() ? 'Replay viewer' : replayTab() ? 'Replays' : label('hud.savedGames') }}</DialogTitle>
+    <div :if="!preview() && !watching()" class="flex flex-wrap gap-2 mt-3" role="group" aria-label="Settlement files">
+      <button type="button" class="quiet-button" :aria-pressed="!replayTab()" :disabled="savingCopy()" @click="switchSavedTab(false)">{{ label('hud.savedGames') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="replayTab()" :disabled="savingCopy()" @click="switchSavedTab(true)">Replays</button>
+    </div>
+    <div :if="replayTab() && !watching()" class="recording-panel">
+      <p>Record from this moment, including computer orders. Recording stops when you change settlements. Download the replay before leaving or reloading Play.</p>
+      <p :if="recordingActive()" role="status">Recording is active. Your settlement is paused while this menu is open.</p>
+      <p :if="replaceRecording()" role="alert">Starting again replaces the last recording. Download it first to keep it.</p>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button :if="!recordingActive()" type="button" class="primary-button" @click="beginRecording()">{{ replaceRecording() ? 'Replace recording' : 'Start recording' }}</button>
+        <button :if="replaceRecording()" type="button" class="quiet-button" @click="replaceRecording.set(false)">Cancel</button>
+        <button :if="recordingActive()" type="button" class="primary-button" @click="stopRecording()">Stop recording</button>
+        <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchRecording()">Watch replay</button>
+        <button :if="recordingAvailable()" type="button" class="quiet-button" @click="exportReplay()">Download replay</button>
+      </div>
+      <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
+      <label for="replay-file" class="block mt-4 text-sm">Watch a replay file</label>
+      <input id="replay-file" type="file" accept=".json,application/json" class="block mt-1 p-2 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="savingCopy()" @change="importReplay($event)">
+      <p>Watching a file leaves your live settlement and saved games unchanged.</p>
+    </div>
+    <div class="replay-stage" :style="watching() ? '' : 'display:none'">
+      <canvas ref="replayCanvas" tabindex="0" aria-label="Replay map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. Space pauses or resumes. H centers the map."></canvas>
+      <div :if="playback()" class="replay-controls">
+        <div class="flex flex-wrap gap-2 items-center justify-between mt-2 tabular-nums">
+          <strong class="replay-time">{{ playback()?.time }}</strong>
+          <span class="replay-tick">Tick {{ playback()?.tick }} / {{ playback()?.end }}</span>
+          <span class="replay-status" role="status" :data-failed="playback()?.failed">{{ playback()?.status }}</span>
+        </div>
+        <input type="range" aria-label="Replay position" class="w-full" :min="playback()?.start" :max="playback()?.end" :value="playback()?.tick" @change="viewer?.seek(Number($event.target.value))">
+        <div class="flex flex-wrap gap-2 replay-buttons">
+          <button type="button" class="quiet-button" @click="viewer?.seek(playback()?.start ?? 0)">Restart</button>
+          <button type="button" class="primary-button" :disabled="playback()?.finished" @click="viewer?.speed(playback()?.speed || playback()?.destination !== null ? 0 : 1)">{{ playback()?.speed || playback()?.destination !== null ? 'Pause' : 'Play' }}</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.finished" @click="viewer?.seek((playback()?.tick ?? 0) + 1)">Step</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 0.5" @click="viewer?.speed(0.5)">0.5x</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 2" @click="viewer?.speed(2)">2x</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 4" @click="viewer?.speed(4)">4x</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 8" @click="viewer?.speed(8)">8x</button>
+          <button type="button" class="quiet-button" @click="viewer?.home()">Center</button>
+          <button type="button" class="quiet-button" aria-label="Zoom out" @click="viewer?.zoom(0.8)">-</button>
+          <button type="button" class="quiet-button" aria-label="Zoom in" @click="viewer?.zoom(1.25)">+</button>
+          <button type="button" class="quiet-button" @click="leaveReplay()">Close replay</button>
+        </div>
+        <div class="grid gap-1 grid-cols-3 mt-2 replay-navigation" role="group" :aria-label="label('orders.title')">
+          <button type="button" class="quiet-button" :disabled="playback()?.previousOrder == null" @click="viewer?.jumpOrder('previous')">{{ label('replay.previous') }}</button>
+          <button type="button" class="quiet-button" :aria-pressed="playback()?.following" @click="viewer?.follow()">{{ label('replay.follow') }}</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.nextOrder == null" @click="viewer?.jumpOrder('next')">{{ label('replay.next') }}</button>
+        </div>
+        <p class="replay-order">{{ playback()?.order ? 'Last order · ' + playback()?.order : 'Drag to pan. Use the slider to jump to another time.' }}</p>
+        <span class="tabular-nums replay-focus" :if="playback()?.following && playback()?.focus">{{ t('replay.focus', locale(), { x: playback()?.focus?.x ?? 0, y: playback()?.focus?.y ?? 0 }) }}</span>
+        <strong class="replay-outcome" :if="playback()?.outcome">{{ label('outcome.' + playback()?.outcome) }}</strong>
+      </div>
+    </div>
+    <div :if="!preview() && !replayTab()">
+      <p>Play is paused. Named copies stay in this browser when you start another settlement. Download a file to keep a backup or play on another device.</p>
+      <label for="save-name" class="block mt-3 text-sm">Save name</label>
+      <input id="save-name" type="text" maxlength="48" class="mt-1 p-2 w-full text-sm bg-stone-900 border border-white/20 rounded" :placeholder="view().map" :value="saveName()" @input="saveName.set($event.target.value)">
+      <div class="flex flex-wrap gap-2 mt-2">
+        <button type="button" class="primary-button" :disabled="savingCopy() || !canStore() || !saveName().trim()" @click="changeCopies(false)">Save a copy</button>
+        <button type="button" class="quiet-button" :disabled="savingCopy()" @click="exportSave()">Download current game</button>
+      </div>
+      <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
+      <p :if="savingCopy()" role="status">Reading or saving a settlement...</p>
+      <ul class="save-list">
+        <li :for="item in savedRows()">
+          <strong>{{ item.name }}</strong>
+          <small class="block">{{ item.detail }} · {{ item.date }}</small>
+          <div class="flex flex-wrap gap-2 mt-2">
+            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'load')">Load</button>
+            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'download')">Download</button>
+            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'remove')">Remove</button>
+          </div>
+        </li>
+      </ul>
+      <label for="save-file" class="block mt-4 text-sm">Open a settlement file</label>
+      <input id="save-file" type="file" accept=".json,application/json" class="block mt-1 p-2 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="savingCopy()" @change="importSave($event)">
+    </div>
+    <div :if="preview()" class="save-preview">
+      <h3 class="mt-4 text-base">{{ preview()?.name }}</h3>
+      <p>{{ preview()?.detail }} · {{ preview()?.date }}</p>
+      <p :if="saveAction() === 'load'">Loading replaces the current settlement and its autosave. Named copies stay intact. Completed missions in this copy ({{ preview()?.wins }}) will be added to your progress.</p>
+      <p :if="saveAction() === 'remove'">Permanently remove this copy from the browser? Your current settlement and other copies will stay intact.</p>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <button type="button" class="quiet-button" :disabled="savingCopy()" @click="clearPreview()">Cancel</button>
+        <button type="button" class="primary-button" :disabled="savingCopy()" @click="confirmCopy()">{{ saveAction() === 'load' ? 'Load settlement' : 'Remove copy' }}</button>
+      </div>
+    </div>
+    <p :if="saveError()" role="alert">{{ saveError() }}</p>
+    <button :if="!preview() && !watching()" type="button" class="mt-4 quiet-button" @click="closeSaves()">Back to game</button>
+  </DialogPanel>
+</Dialog>

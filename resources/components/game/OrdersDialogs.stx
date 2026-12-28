@@ -1,0 +1,143 @@
+<Dialog :open="ordersOpen()" @close="closeOrders()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="orders-panel restart-panel">
+    <div class="flex flex-wrap gap-2 items-center justify-between">
+      <DialogTitle as="h2">{{ label(rosterOpen() ? 'roster.title' : 'orders.title') }}</DialogTitle>
+      <span class="text-xs">{{ label(online ? 'history.live' : 'history.paused') }}</span>
+    </div>
+    <p aria-live="polite">{{ label('orders.units') }} <strong class="tabular-nums">{{ view().marked }}</strong></p>
+    <section :if="rosterOpen()" class="grid gap-2 troop-roster">
+      <div class="order-actions">
+        <button type="button" class="primary-button" ref="backToOrders" @click="showRoster(false)">{{ label('roster.return') }}</button>
+        <button type="button" class="quiet-button" :disabled="!view().marked" @click="game?.clearMarks()">{{ label('orders.clear') }}</button>
+      </div>
+      <div class="order-actions">
+        <select class="roster-filter" :aria-label="label('orders.selection')" :value="rosterRole()" @change="filterTroops($event.target.value)">
+          <option value="">{{ label('roster.all') }}</option>
+          <option :for="kind in view().army.soldiers" :value="kind.name" :selected="kind.name === rosterRole()">{{ label('guard.' + kind.name) }} ({{ kind.count }})</option>
+        </select>
+        <button type="button" class="quiet-button" :disabled="!rosterRows().some(row => row.field)" @click="selectTroops(rosterRole())">{{ label('roster.field') }}</button>
+      </div>
+      <p>{{ label('roster.hint') }}</p>
+      <p :if="!rosterRows().length">{{ label('roster.empty') }}</p>
+      <div class="troop-row" :for="row in currentTroops()" :data-troop="row.id" :data-task="row.duty">
+        <button type="button" class="quiet-button troop-mark" :aria-pressed="row.marked" @click="selectTroops(row.id)">
+          <strong>{{ t('roster.mark', locale(), { role: label('guard.' + row.profession), id: row.id }) }}</strong>
+          <span>{{ t('guard.rank', locale(), { rank: row.rank, hp: row.health, max: row.full }) }}</span>
+          <span>{{ label('roster.' + row.duty) }}{{ row.destination ? ' · ' + row.destination : '' }}</span>
+        </button>
+        <button type="button" class="quiet-button troop-find" :aria-label="t('roster.find', locale(), { id: row.id })" @click="locateTroop(row.id)">
+          <span>{{ label('clinic.find') }}</span>
+          <span>{{ row.x }}, {{ row.y }}</span>
+        </button>
+      </div>
+      <div :if="rosterPages() > 1" class="flex gap-2 items-center justify-between roster-pages">
+        <button type="button" class="quiet-button" :disabled="!rosterIndex()" @click="rosterPage.set(rosterIndex() - 1)">{{ label('roster.prev') }}</button>
+        <span class="tabular-nums">{{ rosterIndex() + 1 }} / {{ rosterPages() }}</span>
+        <button type="button" class="quiet-button" :disabled="rosterIndex() + 1 === rosterPages()" @click="rosterPage.set(rosterIndex() + 1)">{{ label('roster.next') }}</button>
+      </div>
+    </section>
+    <div :if="!rosterOpen()">
+    <h3>{{ label('orders.selection') }}</h3>
+    <div class="order-actions">
+      <button type="button" class="quiet-button" @click="issueOrder('box')">{{ label('orders.box') }}</button>
+      <button type="button" class="quiet-button" @click="issueOrder('add')">{{ label('orders.add') }}</button>
+      <button type="button" class="quiet-button" @click="issueOrder('type')">{{ label('orders.type') }}</button>
+      <button type="button" class="quiet-button" :disabled="!view().marked" @click="issueOrder('wounded')">{{ label('orders.wounded') }}</button>
+    </div>
+    <button type="button" ref="rosterButton" class="mt-2 w-full quiet-button" @click="showRoster(true)">{{ label('roster.title') }}</button>
+    <h3>{{ label('orders.orders') }}</h3>
+    <div class="order-actions">
+      <button type="button" class="quiet-button" :disabled="!view().marked" @click="issueOrder('move')">{{ label('orders.move') }}</button>
+      <button type="button" class="quiet-button" :disabled="!view().marked" @click="issueOrder('forced')">{{ label('orders.forced') }}</button>
+      <button type="button" class="quiet-button" :disabled="!view().marked" @click="issueOrder('patrol')">{{ label('orders.patrol') }}</button>
+      <button type="button" class="quiet-button" :disabled="!view().marked" @click="issueOrder('waypoint')">{{ label('orders.waypoint') }}</button>
+      <button :if="view().thiefMarked" type="button" class="quiet-button" @click="issueOrder('sneak')">{{ label('orders.sneak') }}</button>
+      <button :if="view().thiefMarked" type="button" class="quiet-button" :disabled="!!markedThief()?.cargo && view().thieves.canRecall" @click="issueOrder('steal')">{{ label('orders.steal') }}</button>
+      <button :if="view().thieves.canRecall && markedThief()?.canRecall" type="button" class="quiet-button" @click="issueOrder('recall')">{{ label('thief.recall') }}</button>
+    </div>
+    <h3>{{ label('orders.groups') }}</h3>
+    <div class="order-actions">
+      <button type="button" class="quiet-button" :aria-pressed="!assigning()" @click="assigning.set(false)">{{ label('orders.recall') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="assigning()" :disabled="!view().marked" @click="assigning.set(true)">{{ label('orders.store') }}</button>
+    </div>
+    <div class="mt-2 unit-groups">
+      <button type="button" class="quiet-button" :for="group in groups()" :aria-label="group.title" :disabled="assigning() ? !view().marked : !group.count" @click="useGroup(group.number)">{{ group.number }}<small :if="group.count">{{ group.count }}</small></button>
+    </div>
+    <p>{{ label('orders.groupHint') }}{{ online ? '' : ' ' + label('orders.saved') }}</p>
+    <div class="order-actions mt-4">
+      <button type="button" class="quiet-button" :disabled="!view().marked && !view().thiefMarked" @click="issueOrder('clear')">{{ label('orders.clear') }}</button>
+      <button type="button" class="primary-button" @click="closeOrders()">{{ label('trade.back') }}</button>
+    </div>
+    </div>
+  </DialogPanel>
+</Dialog>
+<Dialog :open="!!placeMap()" @close="closePlaces()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="restart-panel">
+    <div :if="placeMap()" data-map-places>
+      <DialogTitle as="h2">{{ label('places.open') }}</DialogTitle>
+      <div class="flex gap-3 mt-3">
+        <label class="flex-1 min-w-0">X (0 - {{ (placeMap()?.width ?? 1) - 1 }})
+          <input id="place-x" inputmode="numeric" autocomplete="off" :value="placeX()" @input="placeX.set($event.target.value)" @keydown.enter="visitPlace()">
+        </label>
+        <label class="flex-1 min-w-0">Y (0 - {{ (placeMap()?.height ?? 1) - 1 }})
+          <input id="place-y" inputmode="numeric" autocomplete="off" :value="placeY()" @input="placeY.set($event.target.value)" @keydown.enter="visitPlace()">
+        </label>
+      </div>
+      <p :if="!placeTarget()" role="status">{{ label('places.bounds') }}</p>
+      <div class="flex gap-2 mt-3">
+        <button type="button" class="flex-1 quiet-button" @click="closePlaces()">{{ label('setup.cancel') }}</button>
+        <button type="button" class="flex-1 place-preview primary-button" :disabled="!placeTarget()" @click="visitPlace()">{{ label('places.go') }}</button>
+      </div>
+      <h3 class="mt-5">{{ label('places.saved') }} ({{ placeMap()?.saved.length }} / {{ PLACE_LIMIT }})</h3>
+      <p>{{ label(online ? 'places.online' : 'places.local') }}</p>
+      <div :if="!placesFull()" class="flex flex-wrap gap-2 items-end mt-2">
+        <label class="flex-1 min-w-0">{{ label('places.name') }}
+          <input id="place-name" autocomplete="off" maxlength="32" :placeholder="existingPlace()?.name ?? ''" :value="placeName()" @input="placeName.set($event.target.value)" @keydown.enter="editPlace()">
+        </label>
+        <button type="button" class="place-save quiet-button" :disabled="!placeTarget() || !placeName().trim()" @click="editPlace()">{{ label(existingPlace() ? 'places.rename' : 'places.save') }}</button>
+      </div>
+      <p :if="placesFull()" role="status">{{ label('places.limit') }}</p>
+      <ul class="mt-3">
+        <li :for="place in (placeMap()?.saved ?? [])" class="flex gap-2 items-center">
+          <button type="button" class="flex-1 place-visit min-w-0 text-left" @click="visitPlace(place)">{{ place.name }} <span class="tabular-nums">{{ place.x }}, {{ place.y }}</span></button>
+          <button type="button" class="place-remove text-button" :aria-label="label('places.remove') + ' ' + place.name" @click="editPlace(place)">{{ label('places.remove') }}</button>
+        </li>
+      </ul>
+    </div>
+  </DialogPanel>
+</Dialog>
+<Dialog :open="retryOpening()" @close="closeSetup()" className="restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="restart-panel">
+    <div :if="retryOpening()" data-restart-confirm>
+      <DialogTitle as="h2">{{ t('restart.title', locale(), { name: mapTitle() }) }}</DialogTitle>
+      <p>{{ label('restart.detail') }}</p>
+      <p>{{ label('setup.replace') }}</p>
+      <p :if="seedError()" role="alert">{{ seedError() }}</p>
+      <div class="flex flex-wrap gap-2 my-3">
+        <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
+        <button type="button" class="primary-button" :disabled="restoringOpening()" @click="restartOpening()">{{ label(restoringOpening() ? 'restart.busy' : 'restart.open') }}</button>
+      </div>
+    </div>
+  </DialogPanel>
+</Dialog>
+<Dialog :open="demolition() !== null" @close="cancelDemolition()" className="demolition-dialog restart-dialog">
+  <DialogBackdrop />
+  <DialogPanel :flush="true" variant="center" className="demolition-panel restart-panel">
+    <DialogTitle as="h2">{{ t('demolition.title', locale(), { name: demolition()?.name ?? '' }) }}</DialogTitle>
+    <p :if="demolition()?.lastFort" class="font-bold" role="alert">{{ label('demolition.last') }}</p>
+    <p>{{ label('demolition.explain') }}</p>
+    <div :if="demolition()?.refund?.length" class="mt-2 p-2 rounded bg-amber-950/35 border border-amber-500/30 text-xs">
+      <strong class="block text-amber-200 mb-1">Salvage refund</strong>
+      <span :for="r in (demolition()?.refund ?? [])" class="inline-block mr-2">+{{ r.amount }} {{ stockName(r.good) }}</span>
+    </div>
+    <p :if="demolition()?.territoryAtRisk" class="mt-2 text-xs text-amber-300">Warning: tearing down this military post releases its surrounding border tiles.</p>
+    <p :if="demolition()?.downstreamConsumers?.length" class="mt-2 text-xs text-amber-200/90">Downstream workshops affected: {{ demolition()?.downstreamConsumers?.join(', ') }}</p>
+    <div class="flex flex-wrap gap-2 mt-4">
+      <button type="button" class="keep-building quiet-button" autofocus @click="cancelDemolition()">{{ label('demolition.keep') }}</button>
+      <button type="button" class="confirm-demolition primary-button" :disabled="demolition() === null" @click="confirmDemolition()">{{ label('demolition.confirm') }}</button>
+    </div>
+  </DialogPanel>
+</Dialog>
