@@ -196,7 +196,7 @@ const demoQuest = derived(() => {
 const topScores = state<HighscoreRecord[]>([])
 const scoreSummary = state({ totalEntries: 0, topScore: 0 })
 const scoresLoaded = state(false)
-const topGuild = state<{ tag: string, members: number, avgElo: number, victories: number } | null>(null)
+const topGuild = state<{ tag: string, members: number, averageElo: number, rankedWins: number } | null>(null)
 const SCORE_PORTRAITS: Record<string, string> = {
   roman: '/images/factions/romans.webp',
   egyptian: '/images/factions/egyptians.webp',
@@ -246,9 +246,9 @@ onMount(() => {
       scoresLoaded.set(true)
     })
     .catch(() => { scoresLoaded.set(true) })
-  void fetch('/api/social/guilds', { headers: { Accept: 'application/json' } })
+  void fetch('/api/guilds?limit=1', { headers: { Accept: 'application/json' } })
     .then(r => r.ok ? r.json() : null)
-    .then((data: { guilds?: Array<{ tag: string, members: number, avgElo: number, victories: number }> } | null) => {
+    .then((data: { guilds?: Array<{ tag: string, members: number, averageElo: number, rankedWins: number }> } | null) => {
       if (data?.guilds?.[0]) topGuild.set(data.guilds[0])
     })
     .catch(() => {})
@@ -583,7 +583,7 @@ onDestroy(() => {
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Same-WiFi &amp; Local LAN</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">macOS v0.1.0 (.dmg)</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">iOS &amp; macOS TestFlight</li>
-              <li :if="topGuild()" class="px-2.5 py-1 bg-amber-400/20 border border-amber-300/60 rounded-md text-amber-100 font-semibold">Top Guild [{{ topGuild()?.tag }}] · {{ topGuild()?.avgElo }} ELO · {{ topGuild()?.victories }}W</li>
+              <li :if="topGuild()" class="px-2.5 py-1 bg-amber-400/20 border border-amber-300/60 rounded-md text-amber-100 font-semibold">Top Guild [{{ topGuild()?.tag }}] · {{ topGuild()?.averageElo }} ELO · {{ topGuild()?.rankedWins }}W</li>
             </ul>
             <p class="flex flex-wrap gap-3 m-0">
               <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>

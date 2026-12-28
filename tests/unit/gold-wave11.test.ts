@@ -70,6 +70,12 @@ describe('Wave 11: Royal Herald v2, ?seed/?daily deep links, visual polish, Comm
     const highscores = readFileSync(resolve('resources/views/highscores.stx'), 'utf8')
     expect(highscores).toContain('shareRecord(')
 
+    const apiRoutes = readFileSync(resolve('routes/api.ts'), 'utf8')
+    const home = readFileSync(resolve('resources/views/index.stx'), 'utf8')
+    expect(apiRoutes).toContain("route.get('/guilds', 'Actions/Social/ListGuildsAction')")
+    expect(home).toContain("fetch('/api/guilds?limit=1'")
+    expect(home).not.toContain('/api/social/guilds')
+
     const nativeGame = readFileSync(resolve('resources/native/Game.stx'), 'utf8')
     expect(nativeGame).toContain('setNativeWakeLock(')
     expect(nativeGame).toContain('keepAwake')
