@@ -48,7 +48,7 @@ import type { AccessibilityPreferences, SupportedLocale } from './i18n'
 import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
 import { ambienceAt, AudioScheduler, type JukeboxTrack, type UiSoundKind, workshopAmbienceAt } from './audio-scheduler'
-import { advancePatrols, elevationAdvantage, findDepletedMines, findWoundedFieldSoldiers, formatClock, nextScoutWaypoint, planBuildLine, truceRemainingSeconds, type CameraBookmark, type DepletedMineInfo, type PatrolGroup } from './tactics'
+import { advancePatrols, computeFormationTargets, elevationAdvantage, findDepletedMines, findWoundedFieldSoldiers, formatClock, nextGeologistSite, nextPioneerFrontier, nextScoutWaypoint, planBuildLine, truceRemainingSeconds, type CameraBookmark, type DepletedMineInfo, type FormationKind, type PatrolGroup } from './tactics'
 import { buildDoctrineSettings, ECONOMY_DOCTRINES, type DoctrineId } from './doctrines'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS, evaluateProductionCaps, planClusterSites, planFrontierGarrisons, type ClusterBlueprintId } from './clusters'
 import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
@@ -3557,6 +3557,126 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (sound) audioScheduler.playUi('milestone', session.state.tick)
       }
       report(placed ? `Staked a row of ${placed} ${name}${placed === 1 ? '' : 's'}.` : `Could not stake a row of ${name}s here.`)
+    },
+    setBarracksRally(buildingId: number, target: Point | null) {
+      if (!session || !ready) return
+      const payload = target ? { building: buildingId, x: target.x, y: target.y } : { building: buildingId, clear: true }
+      const error = send('set-rally', payload)
+      if (!error && target) {
+        renderer.ping(target, 'gold')
+        renderer.popup(session, target, 'Rally Flag', '#fde68a')
+        if (sound) audioScheduler.playUi('rally', session.state.tick)
+      }
+      report(error ?? (target ? `Barracks rally banner planted at (${target.x}, ${target.y}).` : 'Barracks rally flag cleared.'))
+    },
+    setSoldierStance(stance: 'aggressive' | 'hold') {
+      if (!session || !ready) return
+      const markedIds = troops.selected()
+      if (!markedIds.length) { report('Mark one or more field soldiers first.'); return }
+      const error = send('set-stance', { soldiers: markedIds, stance })
+      if (!error) {
+        const lead = session.state.settlers.get(markedIds[0]!)
+        if (lead) renderer.popup(session, { x: lead.x, y: lead.y }, stance === 'hold' ? 'Hold Ground' : 'Aggressive', stance === 'hold' ? '#93c5fd' : '#fca5a5')
+        if (sound) audioScheduler.playUi('order', session.state.tick)
+      }
+      report(error ?? `${markedIds.length} soldier${markedIds.length === 1 ? '' : 's'} set to ${stance === 'hold' ? 'Hold Ground' : 'Aggressive'} stance.`)
+    },
+    marchFormation(formation: FormationKind, target?: Point) {
+      if (!session || !ready) return
+      const markedIds = troops.selected()
+      if (!markedIds.length) { report('Mark a squad of soldiers before ordering a formation.'); return }
+      const goal = target ?? cursor ?? castle()
+      if (!goal) return
+      const slots = computeFormationTargets(session, me, markedIds, goal, formation)
+      let ordered = 0
+      for (const slot of slots) {
+        if (!send('move-soldiers', { soldiers: [slot.id], x: slot.to.x, y: slot.to.y })) ordered++
+      }
+      if (ordered > 0) {
+        renderer.ping(goal, 'move')
+        renderer.popup(session, goal, `${formation.toUpperCase()} Formation`, '#fde68a')
+        if (sound) audioScheduler.playUi('order', session.state.tick)
+      }
+      report(ordered ? `Ordered ${ordered} soldiers into ${formation} formation at (${goal.x}, ${goal.y}).` : 'Could not form up at that tile.')
+    },
+    autoSurveyGeologist() {
+      if (!session || !ready) return
+      const geo = [...session.state.settlers.values()].find(s => s.owner === me && s.profession === 'geologist' && !s.inside && s.aboard === undefined)
+      const origin = geo ? { x: geo.x, y: geo.y } : (cursor ?? castle())
+      if (!origin) return
+      const site = nextGeologistSite(session, me, origin)
+      if (!site) { report('No unsurveyed owned mountain ridges found nearby.'); return }
+      const error = geo
+        ? send('geologist', { action: 'survey', settler: geo.id, x: site.x, y: site.y })
+        : send('specialists', { profession: 'geologist', x: site.x, y: site.y, count: 1 })
+      if (!error) {
+        renderer.ping(site, 'gold')
+        renderer.popup(session, site, 'Survey Ridge', '#fde68a')
+        if (sound) audioScheduler.playUi('order', session.state.tick)
+      }
+      report(error ?? `Dispatched geologist to survey mountain ridge at (${site.x}, ${site.y}).`)
+    },
+    sweepFrontierPioneers() {
+      if (!session || !ready) return
+      const pio = [...session.state.settlers.values()].find(s => s.owner === me && s.profession === 'pioneer' && !s.inside && s.aboard === undefined)
+      const origin = pio ? { x: pio.x, y: pio.y } : (cursor ?? castle())
+      if (!origin) return
+      const site = nextPioneerFrontier(session, me, origin)
+      if (!site) { report('No neutral frontier border tiles found nearby.'); return }
+      const error = send('specialists', { profession: 'pioneer', x: site.x, y: site.y, count: 2 })
+      if (!error) {
+        renderer.ping(site, 'gold')
+        renderer.popup(session, site, 'Claim Frontier', '#86efac')
+        if (sound) audioScheduler.playUi('order', session.state.tick)
+      }
+      report(error ?? `Dispatched pioneers to sweep neutral frontier at (${site.x}, ${site.y}).`)
+    },
+    playBuildingInspectSound(buildingType: string) {
+      if (sound && session) audioScheduler.playBuildingSignature(buildingType, session.state.tick)
+    },
+    captureChroniclePostcard(): string | null {
+      if (!session || typeof document === 'undefined') return null
+      try {
+        const out = document.createElement('canvas')
+        const w = Math.max(640, canvas.width || 960)
+        const h = Math.max(360, canvas.height || 540)
+        const barH = 56
+        out.width = w
+        out.height = h + barH
+        const octx = out.getContext('2d')
+        if (!octx) return null
+        octx.fillStyle = '#16110b'
+        octx.fillRect(0, 0, w, h + barH)
+        octx.drawImage(canvas, 0, 0, w, h)
+        // Golden parchment frame & chronicle footer bar
+        octx.strokeStyle = '#d4a24c'
+        octx.lineWidth = 4
+        octx.strokeRect(2, 2, w - 4, h + barH - 4)
+        octx.fillStyle = 'rgba(20, 14, 9, 0.96)'
+        octx.fillRect(4, h, w - 8, barH - 4)
+        const mePlayer = session.state.players[me - 1]
+        const civ = (mePlayer?.civilization ?? 'roman').toUpperCase()
+        const mins = Math.floor(session.state.tick / Math.max(1, session.rules.tickRate) / 60)
+        const buildingsCount = [...session.state.buildings.values()].filter(b => b.owner === me && b.phase === 'active').length
+        const popCount = [...session.state.settlers.values()].filter(s => s.owner === me).length
+        octx.fillStyle = '#f5d476'
+        octx.font = 'bold 17px Georgia, serif'
+        octx.fillText(`THE SETTLERS III REMAKE · ${civ} SETTLEMENT`, 18, h + 24)
+        octx.fillStyle = '#e7d7b8'
+        octx.font = '12px system-ui, sans-serif'
+        octx.fillText(`${mapName(session)} · ${popCount} settlers · ${buildingsCount} buildings · ${mins}m · settlers-remake.app`, 18, h + 43)
+        const url = out.toDataURL('image/png')
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `settlers-iii-chronicle-${civ.toLowerCase()}-${Date.now()}.png`
+        link.click()
+        report('Saved framed Chronicle Postcard (.png)!')
+        return url
+      }
+      catch {
+        report('Could not capture Chronicle Postcard.')
+        return null
+      }
     },
     setProductionCap(ruleId: string, cap: number) {
       if (!session || !ready) return

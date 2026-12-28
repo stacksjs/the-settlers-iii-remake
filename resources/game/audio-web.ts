@@ -439,21 +439,38 @@ export function createWebAudioBackend(): WebAudioBackend {
       output.gain.setValueAtTime(cue.gain, now0)
     }
 
+    // Subtle acoustic low-pass attenuation for distant off-screen spatial SFX
+    let sourceOut: AudioNode = output
+    if (cue.channel === 'sfx' && cue.distance !== undefined && cue.distance > 0.25 && typeof ctx.createBiquadFilter === 'function') {
+      try {
+        const lpf = ctx.createBiquadFilter()
+        lpf.type = 'lowpass'
+        const d = Math.max(0.25, Math.min(1, cue.distance))
+        lpf.frequency.setValueAtTime(Math.max(950, 14500 * (1 - d * 0.82)), now0)
+        lpf.Q.setValueAtTime(0.65, now0)
+        output.connect(lpf)
+        sourceOut = lpf
+      }
+      catch {
+        sourceOut = output
+      }
+    }
+
     let panner: StereoPannerNode | null = null
     if (cue.pan && Math.abs(cue.pan) > 0.02 && typeof ctx.createStereoPanner === 'function') {
       try {
         panner = ctx.createStereoPanner()
         panner.pan.setValueAtTime(Math.max(-1, Math.min(1, cue.pan)), now0)
-        output.connect(panner)
+        sourceOut.connect(panner)
         panner.connect(targetBus)
       }
       catch {
         panner = null
-        output.connect(targetBus)
+        sourceOut.connect(targetBus)
       }
     }
     else {
-      output.connect(targetBus)
+      sourceOut.connect(targetBus)
     }
 
     handle.setGain = gain => {

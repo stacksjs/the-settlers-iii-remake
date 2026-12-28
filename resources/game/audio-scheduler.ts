@@ -499,6 +499,26 @@ export class AudioScheduler {
     return started
   }
 
+  /** Subtle contextual acoustic signature when inspecting a completed building. */
+  playBuildingSignature(buildingType: string, tick: number): AudioPlaybackHandle | null {
+    let cueName = 'ui-click'
+    if (buildingType === 'sawmill' || buildingType === 'woodcutter' || buildingType === 'forester') cueName = 'hammer'
+    else if (buildingType === 'weaponsmith' || buildingType === 'toolsmith' || buildingType === 'iron-smelter' || buildingType === 'gold-smelter') cueName = 'geologist'
+    else if (buildingType === 'small-temple' || buildingType === 'big-temple') cueName = 'divine-intervention'
+    else if (buildingType === 'shipyard' || buildingType === 'harbor') cueName = 'ship-launch'
+    else if (buildingType === 'marketplace' || buildingType === 'donkey-farm') cueName = 'donkey-bell'
+    else if (buildingType === 'healer') cueName = 'healer'
+    else if (buildingType === 'barracks' || buildingType === 'castle' || buildingType.includes('tower')) cueName = 'recruit'
+    return this.trigger({
+      id: 'sfx.inspect.' + buildingType,
+      channel: 'sfx',
+      asset: 'audio/sfx/' + cueName,
+      priority: 18,
+      tick,
+      distance: 0.35,
+    })
+  }
+
   trigger(base: Omit<AudioCue, 'gain'>): AudioPlaybackHandle | null {
     if (this.disposed || this.suspended || (base.channel === 'sfx' && this.settings.maxConcurrentSfx <= 0)) return null
     const gain = this.effectiveGain(base.channel)
