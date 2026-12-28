@@ -1,0 +1,261 @@
+export interface SocialSharePayload {
+  title: string
+  text: string
+  url: string
+  imageBlob?: Blob | null
+  filename?: string
+}
+
+export interface BragCardOptions {
+  /** Optional live gameplay canvas to composite inside the framed postcard window. */
+  canvas?: HTMLCanvasElement | null
+  title: string
+  subtitle: string
+  civilization: string
+  outcome: 'victory' | 'defeat' | 'chronicle'
+  score: number
+  settlers: number
+  soldiers: number
+  buildings: number
+  durationLabel: string
+  seed?: number | null
+  mapName?: string
+}
+
+export interface DailyShareStats {
+  dateKey: string
+  title: string
+  civilization: string
+  seed: number
+  score: number
+  settlers: number
+  durationLabel: string
+  won: boolean
+}
+
+/** Builds clean direct social-media sharing URLs for X, Bluesky, Reddit, and WhatsApp. */
+export function buildSocialIntents(payload: Pick<SocialSharePayload, 'title' | 'text' | 'url'>): {
+  x: string
+  bluesky: string
+  reddit: string
+  whatsapp: string
+} {
+  const text = payload.text.trim()
+  const url = payload.url.trim()
+  const combined = [text, url].filter(Boolean).join(' ')
+  const xParams = new URLSearchParams()
+  if (text) xParams.set('text', text)
+  if (url) xParams.set('url', url)
+  const redditParams = new URLSearchParams()
+  if (url) redditParams.set('url', url)
+  if (payload.title || text) redditParams.set('title', payload.title || text)
+  return {
+    x: `https://twitter.com/intent/tweet?${xParams.toString()}`,
+    bluesky: `https://bsky.app/intent/compose?text=${encodeURIComponent(combined)}`,
+    reddit: `https://www.reddit.com/submit?${redditParams.toString()}`,
+    whatsapp: `https://wa.me/?text=${encodeURIComponent(combined)}`,
+  }
+}
+
+/** Creates a shareable deep link that drops a friend directly onto the exact map seed and faction. */
+export function challengeSeedUrl(
+  origin: string,
+  opts: { seed?: number | null, civ?: string, template?: string, daily?: boolean },
+): string {
+  const base = origin.replace(/\/$/, '')
+  const params = new URLSearchParams()
+  if (opts.daily) params.set('daily', '1')
+  if (opts.seed != null && Number.isFinite(opts.seed)) params.set('seed', String(opts.seed))
+  if (opts.civ) params.set('civ', opts.civ)
+  if (opts.template) params.set('template', opts.template)
+  const qs = params.toString()
+  return qs ? `${base}/play?${qs}` : `${base}/play`
+}
+
+/** Formats a spoiler-free, Wordle-style copyable Daily Challenge result block for social feeds. */
+export function formatDailyShareSnippet(stats: DailyShareStats, origin = 'https://settlers-remake.app'): string {
+  const badge = stats.won ? '🏆 Victory' : '⚔️ Settlement Chronicle'
+  const civEmoji = stats.civilization === 'egyptian' ? '☀️' : stats.civilization === 'asian' ? '🐉' : stats.civilization === 'amazon' ? '🌿' : '🏛️'
+  const medal = stats.score >= 3000 ? '🥇 Gold Par' : stats.score >= 1600 ? '🥈 Silver Par' : '🥉 Bronze Par'
+  const link = challengeSeedUrl(origin, { seed: stats.seed, civ: stats.civilization, daily: true })
+  return [
+    `${civEmoji} The Settlers III Daily · ${stats.dateKey}`,
+    `${badge} · ${stats.title}`,
+    `📊 ${stats.score.toLocaleString()} pts (${medal}) · 👥 ${stats.settlers} settlers · ⏱️ ${stats.durationLabel}`,
+    `🗺️ Seed #${stats.seed} — Play the same island: ${link}`,
+  ].join('\n')
+}
+
+/** Copies a PNG Blob directly onto the system clipboard for 1-paste sharing into Discord/Slack/X. */
+export async function copyImageBlobToClipboard(blob: Blob): Promise<boolean> {
+  if (typeof navigator === 'undefined' || !navigator.clipboard || typeof navigator.clipboard.write !== 'function') return false
+  const ItemCtor = (globalThis as unknown as { ClipboardItem?: new (items: Record<string, Blob>) => ClipboardItem }).ClipboardItem
+  if (!ItemCtor) return false
+  try {
+    await navigator.clipboard.write([new ItemCtor({ [blob.type || 'image/png']: blob })])
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+/** Uses native Craft share sheet, Web Share Level 2 (with PNG attachment), or graceful clipboard fallback. */
+export async function shareSocialPayload(payload: SocialSharePayload): Promise<'native' | 'web-share' | 'clipboard' | 'cancelled' | 'unsupported'> {
+  const filename = payload.filename ?? 'settlers-iii-chronicle.png'
+  const craftBridge = (globalThis as unknown as {
+    craft?: {
+      share?: {
+        present?: (args: { title?: string, text?: string, url?: string, imageBase64?: string, filename?: string }) => Promise<boolean> | boolean
+      }
+    }
+  }).craft?.share
+
+  if (craftBridge?.present) {
+    try {
+      let imageBase64: string | undefined
+      if (payload.imageBlob) {
+        const bytes = new Uint8Array(await payload.imageBlob.arrayBuffer())
+        let binary = ''
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+        imageBase64 = typeof btoa === 'function' ? btoa(binary) : Buffer.from(bytes).toString('base64')
+      }
+      const res = await craftBridge.present({ title: payload.title, text: payload.text, url: payload.url, imageBase64, filename })
+      return res === false ? 'cancelled' : 'native'
+    }
+    catch { /* fall through */ }
+  }
+
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    try {
+      const shareData: ShareData = { title: payload.title, text: payload.text, url: payload.url }
+      if (payload.imageBlob && typeof File !== 'undefined') {
+        const file = new File([payload.imageBlob], filename, { type: payload.imageBlob.type || 'image/png' })
+        if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+          shareData.files = [file]
+        }
+      }
+      await navigator.share(shareData)
+      return 'web-share'
+    }
+    catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'
+    }
+  }
+
+  const copyLine = [payload.text, payload.url].filter(Boolean).join('\n')
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(copyLine)
+      return 'clipboard'
+    }
+    catch { /* ignore */ }
+  }
+  return 'unsupported'
+}
+
+/**
+ * Renders a 1200×630 museum-grade OpenGraph-proportioned Settlers III Social Brag Card
+ * PNG combining the live settlement canvas with gilded framing, stats pills, and seed badge.
+ */
+export async function renderSocialBragCard(options: BragCardOptions): Promise<Blob | null> {
+  if (typeof document === 'undefined') return null
+  const W = 1200
+  const H = 630
+  const out = document.createElement('canvas')
+  out.width = W
+  out.height = H
+  const ctx = out.getContext('2d')
+  if (!ctx) return null
+
+  // Rich parchment-bronze backdrop
+  const bg = ctx.createLinearGradient(0, 0, W, H)
+  bg.addColorStop(0, '#1d130c')
+  bg.addColorStop(0.55, '#130d09')
+  bg.addColorStop(1, '#26180d')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, W, H)
+
+  // Live settlement capture window
+  const frameX = 26, frameY = 26, frameW = W - 52, frameH = 446
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(frameX, frameY, frameW, frameH)
+  ctx.clip()
+  if (options.canvas && options.canvas.width > 0 && options.canvas.height > 0) {
+    const scale = Math.max(frameW / options.canvas.width, frameH / options.canvas.height)
+    const dw = options.canvas.width * scale
+    const dh = options.canvas.height * scale
+    ctx.drawImage(options.canvas, frameX + (frameW - dw) / 2, frameY + (frameH - dh) / 2, dw, dh)
+  }
+  else {
+    ctx.fillStyle = '#241a10'
+    ctx.fillRect(frameX, frameY, frameW, frameH)
+  }
+  // Subtle cinematic bottom vignette inside frame
+  const vig = ctx.createLinearGradient(0, frameY + frameH - 130, 0, frameY + frameH)
+  vig.addColorStop(0, 'rgba(18, 12, 8, 0)')
+  vig.addColorStop(1, 'rgba(18, 12, 8, 0.92)')
+  ctx.fillStyle = vig
+  ctx.fillRect(frameX, frameY + frameH - 130, frameW, 130)
+  ctx.restore()
+
+  // Antique double gold frame border
+  ctx.strokeStyle = '#d8a348'
+  ctx.lineWidth = 3
+  ctx.strokeRect(14, 14, W - 28, H - 28)
+  ctx.strokeStyle = 'rgba(245, 212, 122, 0.45)'
+  ctx.lineWidth = 1.5
+  ctx.strokeRect(frameX, frameY, frameW, frameH)
+
+  // Outcome ribbon & headline
+  const ribbonText = options.outcome === 'victory' ? 'VICTORY CHRONICLE' : options.outcome === 'defeat' ? 'FALLEN CITADEL' : 'SETTLEMENT CHRONICLE'
+  ctx.fillStyle = options.outcome === 'victory' ? '#f5c542' : options.outcome === 'defeat' ? '#f87171' : '#fcd34d'
+  ctx.font = 'bold 14px system-ui, -apple-system, sans-serif'
+  ctx.fillText(`THE SETTLERS III REMAKE  ·  ${ribbonText}  ·  ${options.civilization.toUpperCase()}`, 42, 434)
+
+  ctx.fillStyle = '#fef3d6'
+  ctx.font = 'bold 34px Georgia, serif'
+  ctx.fillText(options.title.slice(0, 44), 42, 466)
+
+  // Footer stat badges
+  const stats = [
+    { label: 'SCORE', value: options.score.toLocaleString() },
+    { label: 'SETTLERS', value: String(options.settlers) },
+    { label: 'ARMY', value: String(options.soldiers) },
+    { label: 'BUILDINGS', value: String(options.buildings) },
+    { label: 'TIME', value: options.durationLabel },
+  ]
+  const cardW = 166
+  stats.forEach((st, idx) => {
+    const sx = 32 + idx * (cardW + 12)
+    const sy = 492
+    ctx.fillStyle = 'rgba(42, 28, 16, 0.92)'
+    ctx.fillRect(sx, sy, cardW, 74)
+    ctx.strokeStyle = 'rgba(222, 168, 72, 0.45)'
+    ctx.lineWidth = 1
+    ctx.strokeRect(sx, sy, cardW, 74)
+    ctx.fillStyle = '#d4aa62'
+    ctx.font = 'bold 11px system-ui, sans-serif'
+    ctx.fillText(st.label, sx + 14, sy + 24)
+    ctx.fillStyle = '#fff3d4'
+    ctx.font = 'bold 24px Georgia, serif'
+    ctx.fillText(st.value, sx + 14, sy + 56)
+  })
+
+  // Seed & URL stamp on right
+  ctx.fillStyle = '#f5d476'
+  ctx.font = 'bold 15px Georgia, serif'
+  ctx.textAlign = 'right'
+  ctx.fillText('settlers-remake.app', W - 36, 524)
+  ctx.fillStyle = '#cbb796'
+  ctx.font = '13px system-ui, sans-serif'
+  const meta = [options.mapName || options.subtitle, options.seed != null ? `Seed #${options.seed}` : ''].filter(Boolean).join(' · ')
+  ctx.fillText(meta.slice(0, 46), W - 36, 548)
+  ctx.fillStyle = '#a89270'
+  ctx.font = '11px system-ui, sans-serif'
+  ctx.fillText('Free open-source Settlers III fan project · Web, macOS & iOS', W - 36, 594)
+  ctx.textAlign = 'left'
+
+  return await new Promise<Blob | null>(resolve => out.toBlob(b => resolve(b), 'image/png'))
+}
