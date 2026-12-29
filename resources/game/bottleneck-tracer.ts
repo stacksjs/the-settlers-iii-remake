@@ -19,8 +19,6 @@ export function findUpstreamProducerTypes(rules: RulesProfile, good: string): st
   const out: string[] = []
   for (const rule of rules.buildings) {
     if ((rule.outputs?.[good] ?? 0) > 0) out.push(rule.id)
-    if (rule.harvest?.good === good && !out.includes(rule.id)) out.push(rule.id)
-    if (rule.mine?.good === good && !out.includes(rule.id)) out.push(rule.id)
   }
   return out
 }
@@ -61,7 +59,7 @@ export function traceBuildingBottleneck(
 
   // 2. Depleted mine / exhausted working area
   if (b.shortage === 'depleted' || b.shortage === 'no-work') {
-    const isMine = !!rule.mine
+    const isMine = rule.workflow.kind === 'extract'
     return {
       buildingId: b.id,
       from,
