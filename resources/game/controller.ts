@@ -2123,6 +2123,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             pendingMarch = null
           }
         }, undefined, { maxTicks: budget.maxTicks, budgetMs: budget.budgetMs })
+        if (sound) audioScheduler.updateWorkerSounds(game.session, me, spatialAudio())
       }
       if (sinceUpdate >= budget.hudEmitMs) { sinceUpdate = 0; emit() }
       sinceMinimap += delta

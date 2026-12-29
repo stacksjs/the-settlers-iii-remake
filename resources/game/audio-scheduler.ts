@@ -312,7 +312,8 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'rejected':
     case 'spell-failed': return effect('ui-reject', 30, tick)
     case 'site': return effect('hammer', 50, tick)
-    case 'building-complete': return effect('building-complete', 50, tick)
+    case 'site-levelled': return effect('site-levelled', 48, tick)
+    case 'building-complete': return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple|tower/i.test(text) ? 72 : 54, tick)
     case 'demolished':
     case 'demolish': return effect('demolish', 60, tick)
     case 'prospect':
@@ -370,6 +371,7 @@ export class AudioScheduler {
   private invaded?: boolean
   private battleTick = -1
   private workerTick = -1
+  private readonly lastWorkStrikeBySettler = new Map<number, number>()
   private currentRace: Race = 'roman'
   private jukeboxTrack: JukeboxTrack = 'auto'
   private battleMusicUntil = -1
@@ -567,6 +569,7 @@ export class AudioScheduler {
     this.readyAt.clear()
     this.battleTick = -1
     this.workerTick = -1
+    this.lastWorkStrikeBySettler.clear()
     this.battleMusicUntil = -1
     this.inBattleMusic = false
     this.invaded = undefined
@@ -669,14 +672,15 @@ export class AudioScheduler {
 
   /**
    * Triggers spatialized, stereo-panned original Settlers III work sounds for visible
-   * woodcutters (axe chop + falling tree), stonecutters, diggers, and builders near the camera.
+   * woodcutters (axe chop + falling tree), stonecutters, diggers (shoveling), and
+   * builders (rhythmic hammering, double-taps & timber sawing) near the camera.
    */
   updateWorkerSounds(session: Session, player: number, spatial?: SpatialContext): void {
     const tick = session.state.tick
     if (tick === this.workerTick) return
     this.workerTick = tick
     const center = spatial?.center
-    const radius = Math.min(16, spatial?.radius ?? 14)
+    const radius = Math.min(24, spatial?.radius ?? 20)
     const width = session.state.map.width
     const visible = session.state.players[player - 1]?.visible
 
@@ -688,23 +692,51 @@ export class AudioScheduler {
 
       const step = s.program?.steps[s.program.pc]
       const workTicks = step?.op === 'work' ? step.ticks : 0
+      const prevStrike = this.lastWorkStrikeBySettler.get(s.id) ?? -999
+      const stagger = s.id % 5
 
-      if (s.profession === 'woodcutter') {
+      if (s.profession === 'builder') {
+        const isBuilding = !!s.program?.steps.some(op => op.op === 'do' && op.effect === 'build')
+        if (!isBuilding) continue
+        if (tick - prevStrike >= 11 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          const cycle = (Math.floor(tick / 11) + s.id) % 4
+          const cueKind = cycle === 2 ? 'hammer-double' : cycle === 3 ? 'saw' : 'hammer'
+          this.trigger({ ...effect(cueKind, 38, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
+      else if (s.profession === 'digger') {
+        const isLeveling = !!s.program?.steps.some(op => op.op === 'do' && op.effect === 'level')
+        if (!isLeveling) continue
+        if (tick - prevStrike >= 14 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('dig', 32, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
+      else if (s.profession === 'woodcutter') {
         const pos = spatializeTile(tile, spatial)
-        if (workTicks > 0 && s.step >= workTicks - 2) {
+        if (workTicks > 0 && s.step >= workTicks - 3 && tick - prevStrike >= 6) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
           this.trigger({ ...effect('tree-fall', 42, tick), pan: pos.pan, distance: pos.distance })
         }
-        else if (s.step > 0 && s.step % 15 === 3) {
+        else if (tick - prevStrike >= 13 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
           this.trigger({ ...effect('wood-chop', 32, tick), pan: pos.pan, distance: pos.distance })
         }
       }
-      else if (s.profession === 'stonecutter' && s.step > 0 && s.step % 18 === 4) {
-        const pos = spatializeTile(tile, spatial)
-        this.trigger({ ...effect('stone-chop', 28, tick), pan: pos.pan, distance: pos.distance })
+      else if (s.profession === 'stonecutter') {
+        if (tick - prevStrike >= 15 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('stone-chop', 28, tick), pan: pos.pan, distance: pos.distance })
+        }
       }
-      else if (s.profession === 'digger' && s.step > 0 && s.step % 22 === 6) {
-        const pos = spatializeTile(tile, spatial)
-        this.trigger({ ...effect('dig', 22, tick), pan: pos.pan, distance: pos.distance })
+    }
+    if (this.lastWorkStrikeBySettler.size > 256) {
+      for (const [id, last] of this.lastWorkStrikeBySettler) {
+        if (tick - last > 200) this.lastWorkStrikeBySettler.delete(id)
       }
     }
   }

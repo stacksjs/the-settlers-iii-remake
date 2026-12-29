@@ -38,8 +38,30 @@ const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
     ],
   },
   'sfx.hammer': {
-    tones: [{ freq: 220, endFreq: 118, type: 'triangle', duration: 0.075, gain: 0.13 }],
-    noise: [{ filterType: 'bandpass', frequency: 1450, q: 2.4, duration: 0.055, gain: 0.12 }],
+    tones: [
+      { freq: 310, endFreq: 145, type: 'triangle', duration: 0.085, gain: 0.2 },
+      { freq: 890, endFreq: 520, type: 'sine', duration: 0.045, gain: 0.11 },
+    ],
+    noise: [{ filterType: 'bandpass', frequency: 1650, q: 2.2, duration: 0.06, gain: 0.18 }],
+  },
+  'sfx.hammer-double': {
+    tones: [
+      { freq: 310, endFreq: 145, type: 'triangle', duration: 0.08, gain: 0.19 },
+      { freq: 340, endFreq: 160, type: 'triangle', delay: 0.15, duration: 0.08, gain: 0.17 },
+      { freq: 940, endFreq: 560, type: 'sine', delay: 0.15, duration: 0.04, gain: 0.1 },
+    ],
+    noise: [
+      { filterType: 'bandpass', frequency: 1650, q: 2.2, duration: 0.055, gain: 0.17 },
+      { filterType: 'bandpass', frequency: 1850, q: 2.4, delay: 0.15, duration: 0.05, gain: 0.15 },
+    ],
+  },
+  'sfx.site-levelled': {
+    tones: [
+      { freq: 240, endFreq: 130, type: 'triangle', duration: 0.09, gain: 0.16 },
+      { freq: 440, type: 'triangle', delay: 0.07, duration: 0.16, gain: 0.14 },
+      { freq: 587.33, type: 'sine', delay: 0.13, duration: 0.22, gain: 0.15 },
+    ],
+    noise: [{ filterType: 'bandpass', frequency: 1200, q: 1.8, duration: 0.06, gain: 0.12 }],
   },
   'sfx.wood-chop': {
     tones: [{ freq: 185, endFreq: 88, type: 'triangle', duration: 0.09, gain: 0.14 }],
@@ -60,12 +82,24 @@ const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
     noise: [{ filterType: 'highpass', frequency: 2400, duration: 0.045, gain: 0.1 }],
   },
   'sfx.dig': {
-    tones: [{ freq: 145, endFreq: 95, type: 'sine', duration: 0.08, gain: 0.09 }],
-    noise: [{ filterType: 'lowpass', frequency: 780, duration: 0.09, gain: 0.11 }],
+    tones: [
+      { freq: 165, endFreq: 86, type: 'triangle', duration: 0.11, gain: 0.16 },
+      { freq: 115, endFreq: 68, type: 'sine', delay: 0.05, duration: 0.1, gain: 0.13 },
+    ],
+    noise: [
+      { filterType: 'bandpass', frequency: 920, q: 1.2, duration: 0.13, gain: 0.2 },
+      { filterType: 'lowpass', frequency: 520, delay: 0.04, duration: 0.12, gain: 0.16 },
+    ],
   },
   'sfx.saw': {
-    tones: [{ freq: 280, endFreq: 240, type: 'sawtooth', duration: 0.14, gain: 0.05 }],
-    noise: [{ filterType: 'bandpass', frequency: 1750, q: 1.8, duration: 0.14, gain: 0.09 }],
+    tones: [
+      { freq: 290, endFreq: 245, type: 'sawtooth', duration: 0.14, gain: 0.08 },
+      { freq: 260, endFreq: 305, type: 'sawtooth', delay: 0.16, duration: 0.14, gain: 0.07 },
+    ],
+    noise: [
+      { filterType: 'bandpass', frequency: 1850, q: 1.6, duration: 0.14, gain: 0.15 },
+      { filterType: 'bandpass', frequency: 2050, q: 1.7, delay: 0.16, duration: 0.13, gain: 0.13 },
+    ],
   },
   'sfx.demolish': {
     tones: [
@@ -338,7 +372,9 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
 // birds, river, desert, mountain). Prefer these real original WAVs across matching cues.
 export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.hammer': 'build',
-  'sfx.building-complete': 'wood',
+  'sfx.hammer-double': 'build',
+  'sfx.site-levelled': 'build',
+  'sfx.building-complete': 'build',
   'sfx.wood-chop': 'wood',
   'sfx.tree-fall': 'wood',
   'sfx.saw': 'wood',
@@ -357,8 +393,11 @@ export const DEMO_WAV_MAP: Record<string, string> = {
 
 // Per-cue playback rate offsets so shared original demo WAVs keep distinct profession character.
 const WAV_RATE_MAP: Record<string, number> = {
+  'sfx.hammer': 1.0,
+  'sfx.hammer-double': 1.05,
+  'sfx.site-levelled': 0.92,
   'sfx.tree-fall': 0.72,
-  'sfx.saw': 1.16,
+  'sfx.saw': 1.22,
   'sfx.stone-chop': 1.24,
   'sfx.dig': 0.82,
   'sfx.anvil-clang': 1.32,
@@ -635,7 +674,7 @@ export function createWebAudioBackend(): WebAudioBackend {
       cleanup.push(() => clearInterval(timer))
     }
 
-    const sample = (buffer: AudioBuffer, volume: number, loop = false, pitchJitter = false, baseRate = 1) => {
+    const sample = (buffer: AudioBuffer, volume: number, loop = false, pitchJitter = false, baseRate = 1, delay = 0) => {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.loop = loop
@@ -647,7 +686,7 @@ export function createWebAudioBackend(): WebAudioBackend {
       }
       const level = ctx.createGain()
       level.gain.value = pitchJitter ? volume * (0.92 + Math.random() * 0.14) : volume
-      start(source, level)
+      start(source, level, undefined, delay)
     }
 
     const playRecipe = (recipe: FoleyRecipe) => {
@@ -851,7 +890,26 @@ export function createWebAudioBackend(): WebAudioBackend {
       if (decoded) {
         const usingCustom = customBuffers.has(mappedKey)
         const rate = usingCustom ? 1 : (WAV_RATE_MAP[cue.id] ?? 1)
-        sample(decoded, cue.id === 'sfx.tree-fall' ? 0.52 : 0.45, false, true, rate)
+        if (cue.id === 'sfx.hammer-double') {
+          sample(decoded, 0.68, false, true, rate, 0)
+          sample(decoded, 0.58, false, true, rate * 1.08, 0.15)
+          return
+        }
+        if (cue.id === 'sfx.building-complete' || cue.id === 'sfx.site-levelled') {
+          sample(decoded, 0.56, false, false, rate, 0)
+          const recipe = FOLEY_RECIPES[cue.id]
+          if (recipe) playRecipe(recipe)
+          return
+        }
+        const vol = cue.id === 'sfx.hammer' ? 0.72 : cue.id === 'sfx.tree-fall' ? 0.56 : 0.48
+        sample(decoded, vol, false, true, rate)
+        if (cue.id === 'sfx.hammer' && !usingCustom) {
+          // Layer a crisp wood-and-nail transient so hammering cuts cleanly over meadow music.
+          playRecipe({
+            tones: [{ freq: 860, endFreq: 490, type: 'sine', duration: 0.04, gain: 0.09 }],
+            noise: [{ filterType: 'bandpass', frequency: 1720, q: 2.3, duration: 0.045, gain: 0.11 }],
+          })
+        }
         return
       }
       const recipe = FOLEY_RECIPES[cue.id]
