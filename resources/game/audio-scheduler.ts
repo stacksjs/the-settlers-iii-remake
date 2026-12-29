@@ -706,10 +706,6 @@ export class AudioScheduler {
         const pos = spatializeTile(tile, spatial)
         this.trigger({ ...effect('dig', 22, tick), pan: pos.pan, distance: pos.distance })
       }
-      else if (s.profession === 'builder' && s.step > 0 && s.step % 16 === 4) {
-        const pos = spatializeTile(tile, spatial)
-        this.trigger({ ...effect('hammer', 26, tick), pan: pos.pan, distance: pos.distance })
-      }
     }
   }
 

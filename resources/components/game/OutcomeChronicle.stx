@@ -35,12 +35,13 @@
   <p :if="activeStory()" class="story-epilogue-title">{{ activeStory()?.chapterLabel }} · {{ activeStory()?.chapterTitle }}</p>
   <p>{{ label(view().resultLabel) }}</p>
   <p :if="activeStory()" class="story-epilogue-body">{{ view().outcome === 'won' ? activeStory()?.victoryEpilogue : activeStory()?.defeatReflection }}</p>
-  <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 text-xs italic text-amber-200/90">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost') }}</p>
+  <p :if="view().outcome === 'won' || view().outcome === 'lost'" class="m-0 my-1.5 italic text-amber-200/90 text-xs">{{ heraldOutcomeLine(heraldPersona(), view().outcome === 'won' ? 'won' : 'lost') }}</p>
   <div :if="view().score" class="score-breakdown-card">
     <div class="flex flex-wrap gap-1 mb-2" role="tablist" aria-label="Post-match battle report tabs">
       <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'overview'" :aria-pressed="outcomeTab() === 'overview'" @click="outcomeTab.set('overview')">Overview</button>
       <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'economy'" :aria-pressed="outcomeTab() === 'economy'" @click="outcomeTab.set('economy')">Economy</button>
       <button type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'military'" :aria-pressed="outcomeTab() === 'military'" @click="outcomeTab.set('military')">Military</button>
+      <button :if="matchAwards().length" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'awards'" :aria-pressed="outcomeTab() === 'awards'" @click="outcomeTab.set('awards')">Awards</button>
       <button :if="view().timeline.length >= 2" type="button" role="tab" class="text-button graph-tab" :aria-selected="outcomeTab() === 'timeline'" :aria-pressed="outcomeTab() === 'timeline'" @click="outcomeTab.set('timeline')">Timeline</button>
     </div>
     <div :if="outcomeTab() === 'overview'">
@@ -69,22 +70,21 @@
         <div><dt>Rank 3 Elites</dt><dd>{{ view().workforceLedger?.ranks[2] ?? 0 }}</dd></div>
       </dl>
     </div>
+    <div :if="outcomeTab() === 'awards'" class="text-xs" aria-label="Commander award ribbons">
+      <div class="flex flex-wrap gap-1">
+        <span :for="aw in matchAwards()" :key="aw.id" class="px-1.5 py-0.5 text-[10px] text-amber-100 bg-amber-950/60 border border-amber-400/35 rounded">★ {{ aw.title }} · {{ aw.winnerName }} ({{ aw.detail }})</span>
+      </div>
+    </div>
     <div :if="view().timeline.length >= 2 && (outcomeTab() === 'overview' || outcomeTab() === 'timeline')" class="chronicle-chart">
-      <div class="flex items-center justify-between text-[11px] mb-1">
+      <div class="flex items-center justify-between mb-1 text-[11px]">
         <span>Settlement Chronicle</span>
         <span class="chronicle-legend"><i class="leg-score"></i>Score <i class="leg-pop"></i>Pop <i class="leg-army"></i>Army</span>
       </div>
-      <svg viewBox="0 0 280 78" class="w-full h-18" aria-label="Post-match settlement timeline graph">
+      <svg viewBox="0 0 280 78" class="h-18 w-full" aria-label="Post-match settlement timeline graph">
         <polyline fill="none" stroke="#f5c451" stroke-width="2" :points="chronicleScoreLine()" />
         <polyline fill="none" stroke="#7dd3fc" stroke-width="1.6" :points="chroniclePopLine()" />
         <polyline fill="none" stroke="#f87171" stroke-width="1.6" :points="chronicleArmyLine()" />
       </svg>
-    </div>
-    <div :if="matchAwards().length" class="mt-2 pt-2 border-t border-amber-400/20" aria-label="Commander award ribbons">
-      <div class="mb-1 text-[10px] text-amber-300 tracking-wider uppercase">Commander Awards</div>
-      <div class="flex flex-wrap gap-1">
-        <span :for="aw in matchAwards()" :key="aw.id" class="px-1.5 py-0.5 text-[10px] text-amber-100 bg-amber-950/60 border border-amber-400/35 rounded">★ {{ aw.title }} · {{ aw.winnerName }} ({{ aw.detail }})</span>
-      </div>
     </div>
   </div>
   <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>

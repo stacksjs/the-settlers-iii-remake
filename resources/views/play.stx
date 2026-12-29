@@ -391,7 +391,7 @@ function configureComputer(index: number, choice: Partial<ComputerChoice>): void
   computerChoices.update(choices => choices.map((current, i) => i === index ? { ...current, ...choice } : current))
 }
 const outcomeDismissed = state(false)
-const outcomeTab = state<'overview' | 'economy' | 'military' | 'timeline'>('overview')
+const outcomeTab = state<'overview' | 'economy' | 'military' | 'awards' | 'timeline'>('overview')
 const tickerCollapsed = state(false)
 const todayChallenge = dailyChallengeFor()
 const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))

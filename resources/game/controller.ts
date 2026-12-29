@@ -1002,7 +1002,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const spatial = spatialAudio()
       audioScheduler.updateSession(session.state.events, me, spatial)
       audioScheduler.updateBattle(session.state.settlers.values(), me, value.invaders, session.state.tick, spatial)
-      audioScheduler.updateWorkerSounds(session, me, spatial)
+      if (speed > 0) audioScheduler.updateWorkerSounds(session, me, spatial)
     }
     if (link && session) value.match = { turn: lastTurn, verified, resyncs, buildings: session.state.buildings.size, connected: online }
     // A command can finish several ticks before the next objective check.
