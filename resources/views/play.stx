@@ -74,7 +74,7 @@ import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
 import type { SettlementMilestone } from '../game/doctrines'
 import { deedProgressSummary, evaluateDeedUnlocks, loadUnlockedDeeds, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
 import { createInfoFeed, formatPerfTelemetry, type InfoFeedItem } from '../game/info-feed'
-import { COMPARE_GOODS, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '../game/engine/history'
+import { COMPARE_GOODS, computeMatchAwards, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '../game/engine/history'
 import { buildSeedChallengeUrl, renderBattleCardPngBlob } from '../game/battle-card'
 import { buildCommandPaletteItems } from '../game/play-palette'
 import type { PaletteItem } from '../game/play-palette'
@@ -1862,6 +1862,7 @@ const matchHistoryPoints = derived(() => (codexOpen() && view().time ? (game?.ge
 const matchChartUrl = derived(() => matchHistoryPoints().length ? (chartGood() ? goodComparisonChartDataUrl(matchHistoryPoints(), chartGood()) : historyChartDataUrl(matchHistoryPoints(), chartMetric())) : '')
 const inspectedHistory = derived(() => inspectHistoryAt(matchHistoryPoints(), chartScrubIndex() ?? Math.max(0, matchHistoryPoints().length - 1)))
 const latestHistoryPlayers = derived(() => inspectedHistory()?.players ?? [])
+const matchAwards = derived(() => (view().outcome !== 'playing' && game ? computeMatchAwards(game.getMatchHistory()) : []))
 const codexQuery = state('')
 const codexFiltered = derived(() => filterCodex(codexQuery()))
 const unlockedDeeds = state<Record<string, string>>(loadUnlockedDeeds().unlocked)

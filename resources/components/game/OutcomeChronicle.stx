@@ -80,6 +80,12 @@
         <polyline fill="none" stroke="#f87171" stroke-width="1.6" :points="chronicleArmyLine()" />
       </svg>
     </div>
+    <div :if="matchAwards().length" class="mt-2 pt-2 border-t border-amber-400/20" aria-label="Commander award ribbons">
+      <div class="mb-1 text-[10px] text-amber-300 tracking-wider uppercase">Commander Awards</div>
+      <div class="flex flex-wrap gap-1">
+        <span :for="aw in matchAwards()" :key="aw.id" class="px-1.5 py-0.5 text-[10px] text-amber-100 bg-amber-950/60 border border-amber-400/35 rounded">★ {{ aw.title }} · {{ aw.winnerName }} ({{ aw.detail }})</span>
+      </div>
+    </div>
   </div>
   <p :if="scoreNotice()" class="score-status">{{ scoreNotice() }}</p>
   <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>

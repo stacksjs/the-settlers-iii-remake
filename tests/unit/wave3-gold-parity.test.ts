@@ -10,6 +10,7 @@ import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { extractReplayBookmarks } from '../../resources/game/replay-viewer'
 import type { Replay } from '../../resources/game/engine'
+import { computeMatchAwards, createMatchHistory, formatBattleChronicle } from '../../resources/game/engine/history'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -290,5 +291,30 @@ describe('Wave 3 — Step 6: Replay Highlight Bookmarks & Omniscient Fog Switche
     expect(revealedItems.length).toBeGreaterThan(foggedItems.length)
     // Underlying player 1 fog remains untouched
     expect(session.state.players[0]!.visible.some(v => v === 0)).toBe(true)
+  })
+})
+
+describe('Wave 3 — Step 7: Post-Match Commander Award Ribbons & Battle Chronicle', () => {
+  test('computes deterministic MVP awards and formats shareable battle chronicle text', () => {
+    const session = createSkirmishSession({
+      seed: 3007,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      players: [
+        { name: 'Marcus', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Imhotep', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    session.state.events.push({ tick: 20, player: 1, type: 'capture', text: 'Captured enemy guard tower' })
+    const tracker = createMatchHistory()
+    tracker.record(session)
+    const awards = computeMatchAwards(tracker.points())
+    expect(awards.some(a => a.id === 'supreme-commander')).toBe(true)
+    expect(awards.some(a => a.id === 'fortress-breaker' && a.winnerName === 'Marcus')).toBe(true)
+    const chronicle = formatBattleChronicle(tracker.points(), 'Roman Valley')
+    expect(chronicle).toContain('Roman Valley')
+    expect(chronicle).toContain('Fortress Breaker')
   })
 })

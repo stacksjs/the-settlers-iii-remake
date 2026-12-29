@@ -215,3 +215,61 @@ export function inspectHistoryAt(points: readonly HistoryPoint[], index: number)
   const clamped = Math.max(0, Math.min(points.length - 1, Math.round(index)))
   return points[clamped] ?? null
 }
+
+export interface MatchAwardRibbon {
+  id: string
+  title: string
+  winnerId: number
+  winnerName: string
+  detail: string
+}
+
+/**
+ * Computes deterministic post-match Settlers III Commander Award Ribbons
+ * from the final match history snapshot.
+ */
+export function computeMatchAwards(points: readonly HistoryPoint[]): MatchAwardRibbon[] {
+  const latest = points[points.length - 1]
+  if (!latest || !latest.players.length) return []
+  const awards: MatchAwardRibbon[] = []
+  const pickMax = (
+    id: string,
+    title: string,
+    minVal: number,
+    valueOf: (p: PlayerHistorySample) => number,
+    format: (v: number) => string,
+  ) => {
+    let best: PlayerHistorySample | null = null
+    let bestVal = -Infinity
+    for (const p of latest.players) {
+      const v = valueOf(p)
+      if (v > bestVal) { bestVal = v; best = p }
+    }
+    if (best && bestVal >= minVal) {
+      awards.push({ id, title, winnerId: best.id, winnerName: best.name, detail: format(bestVal) })
+    }
+  }
+
+  pickMax('supreme-commander', 'Supreme Commander', 1, p => p.score, v => `${v.toLocaleString()} pts`)
+  pickMax('master-builder', 'Master Builder', 3, p => p.buildings, v => `${v} buildings`)
+  pickMax('grand-logistician', 'Grand Logistician', 10, p => p.goodsProduced, v => `${v} goods produced`)
+  pickMax('lord-of-gold', 'Lord of Gold', 1, p => p.gold, v => `${v} gold bars`)
+  pickMax('fortress-breaker', 'Fortress Breaker', 1, p => p.captures, v => `${v} forts captured`)
+  pickMax('divine-chosen', 'Divine Chosen', 10, p => p.manna, v => `${v} manna`)
+  return awards
+}
+
+/** Formats a shareable plain-text Battle Chronicle summarizing final standings and MVP ribbons. */
+export function formatBattleChronicle(points: readonly HistoryPoint[], mapName: string): string {
+  const latest = points[points.length - 1]
+  if (!latest) return `The Settlers III Remake - ${mapName}`
+  const lines = [
+    `The Settlers III Remake - Battle Chronicle (${mapName}, ${latest.minute.toFixed(1)} min)`,
+    ...latest.players.map(p => `- ${p.name} (${p.civilization}): ${p.score} pts | ${p.settlers} settlers | ${p.buildings} bld | ${p.soldiers} troops | ${p.gold} gold`),
+  ]
+  const awards = computeMatchAwards(points)
+  if (awards.length) {
+    lines.push('Awards: ' + awards.map(a => `${a.title}: ${a.winnerName} (${a.detail})`).join(' | '))
+  }
+  return lines.join('\n')
+}
