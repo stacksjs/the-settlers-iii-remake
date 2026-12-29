@@ -6,9 +6,20 @@ const home = '<title>The Settlers III Remake</title><canvas id="demo-map"></canv
 const image = Buffer.from('UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+hysi+h8A', 'base64')
 
 const jpeg = new Uint8Array(2048)
+const mp3 = new Uint8Array(64_000)
+const sampleCues = Object.fromEntries(Array.from({ length: 36 }, (_, i) => [`cue.${i}`, { files: { mp3: `cue.${i}.mp3` } }]))
 
-function response(path: string): Response {
+function response(path: string, search = ''): Response {
   if (path === '/play') return new Response(null, { status: 302, headers: { location: '/login?next=%2Fplay' } })
+  if (path === '/multiplayer') return new Response(null, { status: 302, headers: { location: `/login?next=${encodeURIComponent(path + search)}` } })
+  if (path === '/api/hello' || path === '/api/products') return new Response('Not found', { status: 404 })
+  if (path === '/nonexistent-smoke-check-404') return new Response('<title>404</title>', { status: 404, headers: { 'content-type': 'text/html' } })
+  if (path === '/api/health') return Response.json({ ok: true, status: 'healthy', database: 'ok', voices: { ready: true, cueCount: 36 } })
+  if (path === '/api/pulse') return Response.json({ openRooms: 0, activeMatches: 0, spectatable: 0, totalRooms: 0 })
+  if (path === '/api/voices/manifest') return Response.json({ baseUrl: '/audio/herald/', cues: sampleCues })
+  if (path.endsWith('.mp3')) return new Response(mp3, { headers: { 'content-type': 'audio/mpeg' } })
+  if (path === '/manifest.webmanifest') return Response.json({ name: 'The Settlers III Remake', icons: [{ src: '/images/logo-512.png' }] })
+  if (path === '/sw.js') return new Response('const CACHE_NAME = "settlers-iii-remake-v4"', { headers: { 'content-type': 'application/javascript' } })
   if (path === '/api/highscores') return Response.json({ entries: [], summary: { totalEntries: 0 } })
   if (path === '/api/guilds') return Response.json({ guilds: [] })
   if (path === '/api/players') return Response.json({ players: [], total: 0 })
@@ -22,15 +33,30 @@ function response(path: string): Response {
 
 async function check(overrides: Record<string, () => Response> = {}): Promise<Awaited<ReturnType<typeof verifyDeployment>>> {
   const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch(request) {
-    const path = new URL(request.url).pathname
-    return overrides[path]?.() ?? response(path)
+    const url = new URL(request.url)
+    return overrides[url.pathname]?.() ?? response(url.pathname, url.search)
   } })
   try { return await verifyDeployment(server.url.href) }
   finally { server.stop(true) }
 }
 
-test('deployment smoke checks public pages, showcase images and the signed-out game gate over real HTTP', async () => {
-  expect((await check()).map(result => result.path)).toEqual(['/', '/login', '/register', '/highscores', '/api/highscores', '/replays', '/api/guilds?limit=1', '/workshop', '/api/workshop/maps', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/robots.txt', '/sitemap.xml', '/showcase/tutorial.webp', '/showcase/rival.webp', '/images/advisors/roman-herald.webp', '/images/og/settlers-home.jpg', '/play'])
+test('deployment smoke checks public pages, health/voices/PWA, showcase images, and disabled legacy routes over real HTTP', async () => {
+  const checked = (await check()).map(result => result.path)
+  expect(checked).toContain('/')
+  expect(checked).toContain('/api/health')
+  expect(checked).toContain('/api/voices/manifest')
+  expect(checked).toContain('/audio/herald/herald.roman.timber.mp3')
+  expect(checked).toContain('/manifest.webmanifest')
+  expect(checked).toContain('/sw.js')
+  expect(checked).toContain('/play')
+  expect(checked).toContain('/multiplayer?join=ABCDE')
+  expect(checked).toContain('/api/hello')
+  expect(checked).toContain('/api/products')
+})
+
+test('unhealthy /api/health or leaked /api/products fails deployment smoke', async () => {
+  await expect(check({ '/api/health': () => Response.json({ ok: false, status: 'degraded', database: 'error' }, { status: 503 }) })).rejects.toThrow('/api/health returned 503')
+  await expect(check({ '/api/products': () => new Response('error', { status: 500 }) })).rejects.toThrow('Disabled/unused endpoint /api/products must return 404')
 })
 
 test('an unrelated page returning 200 does not qualify the deployment', async () => {

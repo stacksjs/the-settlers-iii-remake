@@ -9,20 +9,102 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     throw new Error('Deployment URL must be a clean HTTPS origin (HTTP loopback is allowed for local acceptance)')
 
   const results: { path: string, status: number }[] = []
-  for (const path of ['/', '/login', '/register', '/highscores', '/api/highscores', '/replays', '/api/guilds?limit=1', '/workshop', '/api/workshop/maps', '/players', '/api/players', '/credits', '/terms', '/privacy', '/blog', '/robots.txt', '/sitemap.xml', '/showcase/tutorial.webp', '/showcase/rival.webp', '/images/advisors/roman-herald.webp', '/images/og/settlers-home.jpg', '/play']) {
+  for (const path of [
+    '/',
+    '/api/health',
+    '/api/pulse',
+    '/api/voices/manifest',
+    '/audio/herald/herald.roman.timber.mp3',
+    '/manifest.webmanifest',
+    '/sw.js',
+    '/login',
+    '/register',
+    '/highscores',
+    '/api/highscores',
+    '/replays',
+    '/api/guilds?limit=1',
+    '/workshop',
+    '/api/workshop/maps',
+    '/players',
+    '/api/players',
+    '/credits',
+    '/terms',
+    '/privacy',
+    '/blog',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/showcase/tutorial.webp',
+    '/showcase/rival.webp',
+    '/images/advisors/roman-herald.webp',
+    '/images/og/settlers-home.jpg',
+    '/play',
+    '/multiplayer?join=ABCDE',
+    '/api/hello',
+    '/api/products',
+    '/nonexistent-smoke-check-404',
+  ]) {
     const result = await fetch(new URL(path, origin), { redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(10000) })
     results.push({ path, status: result.status })
-    if (path === '/play') {
+    if (path === '/play' || path === '/multiplayer?join=ABCDE') {
       const location = result.headers.get('location')
       const login = location ? new URL(location, origin) : null
       await result.body?.cancel()
-      if (result.status !== 302 || login?.origin !== origin.origin || login.pathname !== '/login' || login.searchParams.get('next') !== '/play')
-        throw new Error('Signed-out /play must redirect to this deployment\'s sign-in page and retain /play as the next destination')
+      if (result.status !== 302 || login?.origin !== origin.origin || login.pathname !== '/login' || login.searchParams.get('next') !== path)
+        throw new Error(`Signed-out ${path} must redirect to this deployment's sign-in page and retain ${path} as the next destination`)
+      continue
+    }
+    if (path === '/api/hello' || path === '/api/products') {
+      await result.body?.cancel()
+      if (result.status !== 404)
+        throw new Error(`Disabled/unused endpoint ${path} must return 404 in production (got ${result.status})`)
+      continue
+    }
+    if (path === '/nonexistent-smoke-check-404') {
+      const contentType = result.headers.get('content-type') ?? ''
+      await result.body?.cancel()
+      if (result.status !== 404 || !contentType.includes('text/html'))
+        throw new Error(`Unknown route must serve custom HTML 404 (got ${result.status}, ${contentType})`)
       continue
     }
     if (result.status !== 200) {
       await result.body?.cancel()
       throw new Error(`${path} returned ${result.status}`)
+    }
+    if (path === '/api/health') {
+      const body = await result.json() as { ok?: boolean, status?: string, database?: string, voices?: { cueCount?: number } }
+      if (!body.ok || body.status !== 'healthy' || body.database !== 'ok' || (body.voices?.cueCount ?? 0) < 36)
+        throw new Error(`/api/health did not report healthy production readiness: ${JSON.stringify(body)}`)
+      continue
+    }
+    if (path === '/api/pulse') {
+      const body = await result.json() as { openRooms?: number, activeMatches?: number }
+      if (typeof body.openRooms !== 'number' || typeof body.activeMatches !== 'number')
+        throw new Error('/api/pulse did not return valid live room counts')
+      continue
+    }
+    if (path === '/api/voices/manifest') {
+      const body = await result.json() as { baseUrl?: string, cues?: Record<string, unknown> }
+      if (body.baseUrl !== '/audio/herald/' || Object.keys(body.cues ?? {}).length < 36)
+        throw new Error('/api/voices/manifest did not serve all 36 studio voice cues')
+      continue
+    }
+    if (path.endsWith('.mp3')) {
+      const bytes = new Uint8Array(await result.arrayBuffer())
+      if (!result.headers.get('content-type')?.includes('audio/mpeg') || bytes.length < 50_000)
+        throw new Error(`${path} is not a valid studio MP3 (${bytes.length} bytes)`)
+      continue
+    }
+    if (path === '/manifest.webmanifest') {
+      const body = await result.json() as { name?: string, icons?: unknown[] }
+      if (!body.name || !Array.isArray(body.icons) || body.icons.length === 0)
+        throw new Error('/manifest.webmanifest is missing PWA name or icons')
+      continue
+    }
+    if (path === '/sw.js') {
+      const text = await result.text()
+      if (!result.headers.get('content-type')?.includes('javascript') || !text.includes('CACHE_NAME'))
+        throw new Error('/sw.js is missing service worker cache config')
+      continue
     }
     if (path === '/api/highscores') {
       const body = await result.json() as { entries?: unknown[], summary?: { totalEntries?: number } }
@@ -73,6 +155,16 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     const html = await result.text()
     if (!result.headers.get('content-type')?.startsWith('text/html')) throw new Error(`${path} is not an HTML page`)
     if (path === '/') {
+      if (origin.protocol === 'https:') {
+        if (!result.headers.get('strict-transport-security')?.includes('max-age='))
+          throw new Error('Home page is missing Strict-Transport-Security header')
+        if (result.headers.get('x-content-type-options') !== 'nosniff')
+          throw new Error('Home page is missing X-Content-Type-Options: nosniff')
+        if (result.headers.get('x-frame-options') !== 'SAMEORIGIN')
+          throw new Error('Home page is missing X-Frame-Options: SAMEORIGIN')
+        if (!result.headers.get('referrer-policy'))
+          throw new Error('Home page is missing Referrer-Policy header')
+      }
       if (!html.includes('<title>The Settlers III Remake</title>') || !html.includes('id="demo-map"') || !html.includes('Blue Byte') || !html.includes('Ubisoft') || !html.includes('/credits'))
         throw new Error('Home page identity, guest demo or original-game credit is missing')
 
