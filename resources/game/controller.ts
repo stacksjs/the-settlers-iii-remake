@@ -45,6 +45,8 @@ import { advanceFrameTicks } from './frame-ticks'
 import { effectiveSimSpeed, frameTickBudget, parseSimScale } from './sim-scale'
 import type { PlacementHint, SelectedUnitCard } from './controller-inspect'
 import { traceBuildingBottleneck } from './bottleneck-tracer'
+import { planBattleFormation } from './formations'
+import { planBlueprintSites, SUPPLY_BLUEPRINTS } from './supply-blueprints'
 import { buildPlacementHint, buildSelectedUnitCard } from './controller-inspect'
 export type { PlacementHint, SelectedUnitCard } from './controller-inspect'
 import { findIdleUnitLocations, nextAutoPromoteProfession, nextUrgentMissingTool, planFleetRecallOrders } from './controller-tactics'
@@ -3580,6 +3582,59 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (sound) audioScheduler.playUi('order', session.state.tick)
       }
       report(error ?? `${markedIds.length} soldier${markedIds.length === 1 ? '' : 's'} set to ${stance === 'hold' ? 'Hold Ground' : 'Aggressive'} stance.`)
+    },
+    formLineFormation(facing?: Point) {
+      if (!session || !ready) return
+      const markedIds = troops.selected()
+      if (!markedIds.length) { report('Mark a squad of soldiers before forming battle ranks.'); return }
+      const units = markedIds
+        .map(id => session!.state.settlers.get(id))
+        .filter((s): s is NonNullable<typeof s> => !!s && s.owner === me && !!s.soldier && !s.inside && s.aboard === undefined)
+      if (!units.length) return
+      const ax = Math.round(units.reduce((sum, s) => sum + s.x, 0) / units.length)
+      const ay = Math.round(units.reduce((sum, s) => sum + s.y, 0) / units.length)
+      const anchor: Point = { x: ax, y: ay }
+      let target = facing ?? cursor ?? null
+      if (!target || (target.x === anchor.x && target.y === anchor.y)) {
+        const enemy = [...session.state.buildings.values()].find(b => b.owner !== me && b.phase === 'active')
+        target = enemy ? { x: enemy.x, y: enemy.y } : { x: anchor.x + 8, y: anchor.y }
+      }
+      const plan = planBattleFormation(
+        units.map(u => ({ id: u.id, profession: u.profession })),
+        anchor,
+        target,
+        session.state.map.width,
+        session.state.map.height,
+      )
+      let ordered = 0
+      for (const slot of plan) {
+        if (!send('move-soldiers', { soldiers: [slot.id], x: slot.x, y: slot.y, mode: 'move' })) ordered++
+      }
+      if (ordered > 0) {
+        renderer.popup(session, anchor, 'Two-Rank Line!', '#fde047')
+        if (sound) audioScheduler.playUi('order', session.state.tick)
+        report(`Formed ${ordered} soldier${ordered === 1 ? '' : 's'} into melee-front / bowmen-rear ranks.`)
+      }
+    },
+    stampBlueprint(blueprintId: string) {
+      if (!session || !ready) return 0
+      const bp = SUPPLY_BLUEPRINTS.find(b => b.id === blueprintId)
+      const anchor = cursor ?? castle()
+      if (!bp || !anchor) return 0
+      const plots = planBlueprintSites(session, me, blueprintId, anchor, 20)
+      let placed = 0
+      for (const plot of plots) {
+        if (!send('build', { building: plot.building, x: plot.x, y: plot.y })) placed++
+      }
+      if (placed > 0) {
+        renderer.popup(session, anchor, `${bp.name} (${placed})`, '#86efac')
+        if (sound) audioScheduler.playUi('place', session.state.tick)
+        report(`Stamped ${bp.name}: placed ${placed}/${bp.buildings.length} construction sites.`)
+      }
+      else {
+        report(`No clear ground near cursor for ${bp.name}. Pan over open meadow and try again.`)
+      }
+      return placed
     },
     marchFormation(formation: FormationKind, target?: Point) {
       if (!session || !ready) return

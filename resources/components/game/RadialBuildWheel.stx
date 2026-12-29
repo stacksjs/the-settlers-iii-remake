@@ -3,11 +3,16 @@
     <div class="radial-ring-tabs" role="group" aria-label="Radial build category">
       <button type="button" :aria-pressed="radialCategory() === 'economy'" @click="radialCategory.set('economy')">Economy</button>
       <button type="button" :aria-pressed="radialCategory() === 'military'" @click="radialCategory.set('military')">Military</button>
+      <button type="button" :aria-pressed="radialCategory() === 'blueprints'" @click="radialCategory.set('blueprints')">Blueprints</button>
     </div>
     <button type="button" class="radial-center-btn" aria-label="Close radial build wheel" title="Close (Esc / Q)" @click="closeRadialWheel()">✕</button>
-    <button :for="(item, idx) in radialBuildings()" :key="item.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, radialBuildings().length)" :title="item.label" @click="pickRadialBuilding(item.id)">
+    <button :if="radialCategory() !== 'blueprints'" :for="(item, idx) in radialBuildings()" :key="item.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, radialBuildings().length)" :title="item.label" @click="pickRadialBuilding(item.id)">
       <img :src="item.image" alt="" width="28" height="28" class="radial-sprite">
       <span>{{ item.label }}</span>
+    </button>
+    <button :if="radialCategory() === 'blueprints'" :for="(bp, idx) in SUPPLY_BLUEPRINTS" :key="bp.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, SUPPLY_BLUEPRINTS.length)" :title="bp.name + ': ' + bp.summary" @click="pickRadialBlueprint(bp.id)">
+      <img :src="bp.image" alt="" width="28" height="28" class="radial-sprite">
+      <span>{{ bp.name.split(' ')[0] }}</span>
     </button>
   </div>
 </div>

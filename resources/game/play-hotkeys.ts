@@ -34,6 +34,7 @@ export type PlayHotkeyAction =
   | { kind: 'perf-hud' }
   | { kind: 'codex' }
   | { kind: 'radial-wheel' }
+  | { kind: 'quick-cast', slot: 0 | 1 | 2 | 3 }
   | { kind: 'alert' }
   | { kind: 'cycle-type', buildingType: string }
   | { kind: 'places' }
@@ -79,6 +80,12 @@ export function resolvePlayHotkey(
   if (event.shiftKey && !event.repeat && ctx.ready) {
     if (lower === kb.postcard) return { kind: 'postcard' }
     if (lower === kb.fullscreen) return { kind: 'fullscreen' }
+    const spellSlot = event.key === '!' || event.key === '1' ? 0
+      : event.key === '@' || event.key === '2' ? 1
+      : event.key === '#' || event.key === '3' ? 2
+      : event.key === '$' || event.key === '4' ? 3
+      : -1
+    if (spellSlot >= 0) return { kind: 'quick-cast', slot: spellSlot as 0 | 1 | 2 | 3 }
   }
   if (lower === kb.overlay && !event.repeat && ctx.ready) return { kind: 'overlay' }
   if (lower === kb.rally && !event.repeat && ctx.ready) return { kind: 'rally' }

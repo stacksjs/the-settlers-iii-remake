@@ -16,6 +16,7 @@
   <div class="flex flex-wrap gap-1.5 mt-2">
     <button type="button" class="text-button" :aria-pressed="view().selectedUnit!.stance === 'aggressive'" @click="game?.setSoldierStance('aggressive')">Aggressive</button>
     <button type="button" class="text-button" :aria-pressed="view().selectedUnit!.stance === 'hold'" @click="game?.setSoldierStance('hold')">Hold Ground</button>
+    <button :if="view().selectedUnit!.count > 1" type="button" class="text-button" title="Arrange melee in front and bowmen behind" @click="game?.formLineFormation()">Line Ranks</button>
     <button :if="view().selectedUnit!.canHeal" type="button" class="text-button" @click="game?.seekHealing(view().selectedUnit!.id)">Seek Healer</button>
     <button type="button" class="text-button" @click="findEngine(view().selectedUnit!.x, view().selectedUnit!.y)">Center</button>
     <button type="button" class="text-button" @click="game?.clearMarks()">Clear</button>

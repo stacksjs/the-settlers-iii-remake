@@ -28,6 +28,7 @@ import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress 
 import type { CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
 import { buildCampaignAtlasLayout } from '../game/campaign-atlas'
+import { SUPPLY_BLUEPRINTS } from '../game/supply-blueprints'
 import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
 import { createDemoLibrary } from '../game/demo-library'
 import type { DemoLibraryStatus } from '../game/demo-library'
@@ -1947,7 +1948,21 @@ const RADIAL_MILITARY = [
   { id: 'storage', label: 'Storage', fallback: '/assets/settlers-original/storage.png' },
   { id: 'lookout-tower', label: 'Lookout', fallback: '/assets/settlers-original/lookout-tower.png' },
 ] as const
-const radialCategory = state<'economy' | 'military'>('economy')
+const radialCategory = state<'economy' | 'military' | 'blueprints'>('economy')
+function rateFor(goodKey: string): string | null {
+  const row = view().economyRates.find(r => r.good === goodKey)
+  if (!row || row.netPerMin === 0) return null
+  return `${row.netPerMin > 0 ? '+' : ''}${row.netPerMin}`
+}
+function pickRadialBlueprint(id: string): void {
+  radialOpen.set(false)
+  triggerTactileFeedback('place')
+  game?.stampBlueprint(id)
+}
+function quickCastSpell(spellId: string): void {
+  spellChoice.set(spellId)
+  aimSpell()
+}
 const radialBuildings = derived(() => {
   const base = radialCategory() === 'military' ? RADIAL_MILITARY : RADIAL_ECONOMY
   const cat = view().catalog
@@ -2393,6 +2408,11 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'perf-hud': perfHudOpen.update(v => !v); infoFeed.push(perfHudOpen() ? 'Perf telemetry HUD enabled (F8 / Shift+F3)' : 'Perf telemetry HUD hidden', 'info'); infoFeedItems.set(infoFeed.visible()); break
     case 'codex': openCodex(); break
     case 'radial-wheel': if (radialOpen()) closeRadialWheel(); else openRadialWheel(); break
+    case 'quick-cast': {
+      const sp = faith().spells[action.slot]
+      if (sp && priest()?.ready && view().army.manna >= sp.cost) quickCastSpell(sp.id)
+      break
+    }
     case 'alert': game?.jumpAlert(); break
     case 'cycle-type': game?.cycleOfType(action.buildingType); break
     case 'places': openPlaces(); break
@@ -2891,6 +2911,7 @@ onDestroy(() => {
         <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="absolute left-1/2 top-14 z-30 px-4 py-2 max-w-xl font-serif italic text-amber-100 text-center text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm pointer-events-none -translate-x-1/2">{{ liveVoiceCaption() }}</div>
         @include('../components/game/RoyalHerald')
         @include('../components/game/RadialBuildWheel')
+        @include('../components/game/PriestHotbar')
         @include('../components/game/InfoFeedOverlay')
         @include('../components/game/AdvisorBar')
       </section>

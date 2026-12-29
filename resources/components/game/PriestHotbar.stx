@@ -1,0 +1,22 @@
+<div :if="view().ready && view().outcome === 'playing' && faith().priests.length > 0 && faith().spells.length > 0" class="priest-hotbar" role="toolbar" aria-label="Priest quick-cast spells (Shift+1 to Shift+4)">
+  <span class="priest-hotbar-manna" title="Available Manna">✦ {{ view().army.manna }}</span>
+  <button :for="(spell, idx) in faith().spells.slice(0, 4)" :key="spell.id" type="button" class="priest-hotbar-btn" :disabled="!priest()?.ready || view().army.manna < spell.cost" :title="spell.name + ' (' + spell.cost + ' Manna) · Shift+' + (idx + 1)" @click="quickCastSpell(spell.id)">
+    <span class="priest-hotbar-key">⇧{{ idx + 1 }}</span>
+    <span class="priest-hotbar-icon" aria-hidden="true">{{ spell.icon }}</span>
+    <span class="priest-hotbar-name">{{ spell.name }}</span>
+    <span class="priest-hotbar-cost">{{ spell.cost }}</span>
+  </button>
+</div>
+
+<style>
+.priest-hotbar { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:16; display:inline-flex; flex-wrap:wrap; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; background:linear-gradient(180deg, rgba(28,19,12,.94), rgba(14,10,6,.94)); border:1.5px solid rgba(240,196,100,.6); box-shadow:0 10px 28px rgba(0,0,0,.72); backdrop-filter:blur(6px); max-width:calc(100% - 24px); }
+.priest-hotbar-manna { font-size:11px; font-weight:800; color:#fde047; padding:0 6px; font-variant-numeric:tabular-nums; }
+.priest-hotbar-btn { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:999px; border:1px solid rgba(226,170,68,.42); background:linear-gradient(180deg, #352213, #1e130a); color:#f8ecd0; font-size:11px; font-weight:600; cursor:pointer; }
+.priest-hotbar-btn:hover:not(:disabled) { border-color:#f9d571; background:linear-gradient(180deg, #523318, #2c1a0b); color:#fff; }
+.priest-hotbar-btn:disabled { opacity:.42; cursor:not-allowed; }
+.priest-hotbar-key { font-size:9px; font-weight:800; color:#f5c542; opacity:.85; }
+.priest-hotbar-icon { font-size:12px; }
+.priest-hotbar-name { max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.priest-hotbar-cost { font-size:10px; font-weight:700; color:#fde68a; font-variant-numeric:tabular-nums; }
+@media(max-width:760px) { .priest-hotbar { bottom:68px; } .priest-hotbar-name { display:none; } }
+</style>
