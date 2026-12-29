@@ -4,6 +4,7 @@ import { AudioScheduler, RecordingAudioBackend } from '../../resources/game/audi
 import { DEMO_WAV_MAP, GOLD_WAV_MAP } from '../../resources/game/audio-web'
 import { scene } from '../../resources/game/scene'
 import { elevationCombatMultiplier, nextRecruitClassForRatios, strength } from '../../resources/game/engine/military'
+import { applyFactionSiegeImpact } from '../../resources/game/engine/siege'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -166,5 +167,48 @@ describe('Wave 3 — Step 3: Barracks Recruit Ratios, Wait-for-Rank-3 & Global G
     expect(session.enqueue({ type: 'garrison-policy', tick: session.state.tick, player: 1, seq: 3, policy: 'manual' })).toBeNull()
     session.advance(1)
     expect(session.state.players[0]!.settings.garrisonPolicy).toBe('manual')
+  })
+})
+
+describe('Wave 3 — Step 4: 4-Faction Signature Siege Impacts (Catapult/Ballista/Cannon/War Gong)', () => {
+  test('applies catapult door breach, ballista pierce, cannon splash, and Amazon war-gong fear shockwave', () => {
+    const session = createSkirmishSession({
+      seed: 3004,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      army: 'patrol',
+      victory: 'elimination',
+      combatRules: { gatehouseDoors: true, factionSiegeEffects: true },
+      players: [
+        { name: 'Amazons', civilization: 'amazon', controller: 'human', team: 1 },
+        { name: 'Romans', civilization: 'roman', controller: 'computer', team: 2 },
+      ],
+    })
+    const enemyFort = [...session.state.buildings.values()].find(b => b.owner === 2)!
+    const enemySoldier = [...session.state.settlers.values()].find(s => s.owner === 2 && s.soldier)!
+    enemySoldier.inside = 0
+    enemySoldier.x = enemyFort.x + 1
+    enemySoldier.y = enemyFort.y
+
+    // Catapult crushes gatehouse door
+    enemyFort.doorHealth = 100
+    applyFactionSiegeImpact(session.context, enemyFort, 1, 'catapult', 30)
+    expect(enemyFort.doorHealth).toBe(64)
+
+    // Ballista pierces defender
+    const hpBefore = enemySoldier.soldier!.health
+    applyFactionSiegeImpact(session.context, enemyFort, 1, 'ballista', 25)
+    expect(enemySoldier.soldier!.health).toBe(hpBefore - 18)
+
+    // Cannon splashes nearby outdoor troops
+    const hpAfterBallista = enemySoldier.soldier!.health
+    applyFactionSiegeImpact(session.context, enemyFort, 1, 'cannon', 30)
+    expect(enemySoldier.soldier!.health).toBe(hpAfterBallista - 12)
+
+    // Amazon War Gong inflicts fear + attack stagger
+    applyFactionSiegeImpact(session.context, enemyFort, 1, 'war-gong', 20)
+    expect(enemySoldier.effects?.some(e => e.kind === 'fear')).toBe(true)
+    expect(enemySoldier.soldier!.cooldown).toBeGreaterThanOrEqual(15)
   })
 })

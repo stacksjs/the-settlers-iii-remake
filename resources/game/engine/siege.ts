@@ -431,8 +431,66 @@ function resupplyStep(ctx: Context, e: SiegeEngine, rule: SiegeRule): void {
   }
 }
 
+/**
+ * Applies authentic 4-faction Settlers III Gold siege secondary effects:
+ * - Roman Catapult: crushes wooden gatehouse doors (+20% door breach bonus)
+ * - Egyptian Ballista: piercing bolt wounds a garrisoned defender or adjacent soldier
+ * - Asian Cannon: explosive splash damages nearby hostile structures and outdoor troops
+ * - Amazon War Gong: sonic shockwave inflicts fear + attack stagger on nearby hostile soldiers
+ */
+export function applyFactionSiegeImpact(
+  ctx: Context,
+  b: Building,
+  owner: number,
+  kind: SiegeEngine['kind'],
+  damage: number,
+): void {
+  if (kind === 'catapult') {
+    if (b.doorHealth !== undefined && b.doorHealth > 0) {
+      b.doorHealth = Math.max(0, b.doorHealth - Math.max(1, Math.round(damage * 1.2)))
+      b.doorHitTick = ctx.state.tick
+    }
+    return
+  }
+  if (kind === 'ballista') {
+    for (const s of ctx.state.settlers.values()) {
+      if (!s.soldier || !hostile(ctx.state, owner, s.owner)) continue
+      if (s.inside === b.id || (!s.inside && distance(s, b) <= 2)) {
+        s.soldier.health = Math.max(1, s.soldier.health - 18)
+        break
+      }
+    }
+    return
+  }
+  if (kind === 'cannon') {
+    const splashDmg = Math.max(1, Math.round(damage * 0.4))
+    for (const other of ctx.state.buildings.values()) {
+      if (other.id === b.id || !hostile(ctx.state, owner, other.owner) || other.phase !== 'active') continue
+      if (distance(other, b) <= 4) {
+        other.health = Math.max(1, (other.health ?? maxBuildingHealth(ctx, other)) - splashDmg)
+      }
+    }
+    for (const s of ctx.state.settlers.values()) {
+      if (!s.soldier || s.inside || !hostile(ctx.state, owner, s.owner)) continue
+      if (distance(s, b) <= 3) s.soldier.health = Math.max(1, s.soldier.health - 12)
+    }
+    return
+  }
+  if (kind === 'war-gong') {
+    const until = ctx.state.tick + 50
+    for (const s of ctx.state.settlers.values()) {
+      if (!s.soldier || !hostile(ctx.state, owner, s.owner)) continue
+      if (s.inside === b.id || distance(s, b) <= 6) {
+        ;(s.effects ??= []).push({ kind: 'fear', until, caster: owner })
+        s.soldier.cooldown = Math.max(s.soldier.cooldown, 15)
+      }
+    }
+  }
+}
+
 function hitBuilding(ctx: Context, b: Building, owner: number, kind: SiegeEngine['kind'], damage: number) {
   b.health = Math.max(0, (b.health ?? maxBuildingHealth(ctx, b)) - damage)
+  if (ctx.state.combatRules?.factionSiegeEffects) applyFactionSiegeImpact(ctx, b, owner, kind, damage)
   emit(ctx, { player: owner, type: 'siege-hit', text: `${kind} hit enemy ${ruleOf(ctx, b).name}`, entity: b.id, tile: doorOf(ctx, b) })
   if (!b.health) destroyBuildingBySiege(ctx, b, owner)
 }
