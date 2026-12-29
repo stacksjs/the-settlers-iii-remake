@@ -38,6 +38,7 @@ import { prepareUserS3Map, StartingSpaceError } from '../game/original-map-loade
 import type { LoadedOriginalMap, OriginalMapReview } from '../game/original-map-loader'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile } from '../game/saved-games'
+import { fetchCloudSaveSlot, fetchCloudSaveSlots, uploadCloudSaveSlot, type CloudSaveSummary } from '../game/cloud-saves'
 import type { SaveCopy, SaveInfo, SaveLibrary } from '../game/saved-games'
 import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, downloadSaveArchiveBundle, slotNameFor, triggerTactileFeedback, type SaveSlotMeta } from '../game/save-slots'
 import { readGoals } from '../game/editor-mission'
@@ -1623,6 +1624,7 @@ function copySummary(copy: SaveInfo) {
 }
 const savedRows = state<ReturnType<typeof copySummary>[]>([])
 const saveSlots = state<SaveSlotMeta[]>(buildSaveSlotsSummary([]))
+const cloudSlots = state<CloudSaveSummary[]>([])
 const autoSaveScheduler = createAutoSaveScheduler()
 const autoSaveEnabled = state(autoSaveScheduler.isEnabled())
 const preview = state<ReturnType<typeof copySummary> | null>(null)
@@ -1649,6 +1651,40 @@ async function saveToSlot(slot: number): Promise<void> {
   }
   catch (error) { if (active === library) saveProblem(error) }
   finally { if (active === library) savingCopy.set(false) }
+}
+async function syncCloudSlot(slot: number): Promise<void> {
+  if (savingCopy() || online) return
+  savingCopy.set(true); saveError.set(''); saveNotice.set('')
+  try {
+    const labelName = slotNameFor(slot, saveName().trim() || view().map)
+    const copy = localGame().saveCopy(labelName, campaignProgress())
+    const saved = await uploadCloudSaveSlot({
+      slot,
+      label: labelName,
+      mapName: view().map,
+      civilization: view().civilization,
+      tick: Math.round(view().score?.total ?? 0),
+      payload: JSON.stringify(copy),
+    })
+    if (!saved) throw new Error('Cloud save sync unavailable right now.')
+    cloudSlots.set(await fetchCloudSaveSlots())
+    saveNotice.set(`Synced "${view().map}" to Cloud Slot ${slot}.`)
+  }
+  catch (error) { saveProblem(error) }
+  finally { savingCopy.set(false) }
+}
+async function loadCloudSlot(slot: number): Promise<void> {
+  if (savingCopy() || online) return
+  const signal = pendingImport.begin()
+  savingCopy.set(true); clearPreview()
+  try {
+    const rec = await fetchCloudSaveSlot(slot)
+    if (!rec) throw new Error(`Cloud Slot ${slot} is empty.`)
+    const copy = await readSaveFile({ size: rec.payload.length, text: async () => rec.payload }, signal)
+    if (!signal.aborted) chooseCopy(copy)
+  }
+  catch (error) { if (!signal.aborted) saveProblem(error) }
+  finally { if (!signal.aborted) savingCopy.set(false) }
 }
 function saveProblem(error: unknown): void {
   saveError.set(error instanceof Error ? error.message : 'Could not access saved games on this device.')
@@ -1761,6 +1797,7 @@ async function openSaves(): Promise<void> {
     library = opened
     displayCopies(entries)
     canStore.set(true)
+    void fetchCloudSaveSlots().then(list => { if (!signal.aborted) cloudSlots.set(list) }).catch(() => {})
   }
   catch (error) { if (!signal.aborted) saveProblem(error) }
   finally { if (!signal.aborted) savingCopy.set(false) }
@@ -1872,6 +1909,36 @@ const productionRows = derived(() => activeProductionOnly()
 const autoPauseOnBlur = useLocalStorage<boolean>('settlers-auto-pause-blur', true)
 const hudSkin = useLocalStorage<'modern' | 'classic'>('settlers-hud-skin', 'modern')
 function toggleHudSkin(): void { hudSkin.set(hudSkin() === 'classic' ? 'modern' : 'classic') }
+
+const RADIAL_BUILDINGS = [
+  { id: 'woodcutter', label: 'Woodcutter', image: '/assets/settlers-original/woodcutter.png' },
+  { id: 'forester', label: 'Forester', image: '/assets/settlers-original/forester.png' },
+  { id: 'sawmill', label: 'Sawmill', image: '/assets/settlers-original/sawmill.png' },
+  { id: 'stonecutter', label: 'Stone', image: '/assets/settlers-original/stonecutter.png' },
+  { id: 'small-residence', label: 'House', image: '/assets/settlers-original/small-residence.png' },
+  { id: 'small-tower', label: 'Tower', image: '/assets/settlers-original/small-tower.png' },
+] as const
+const radialOpen = state(false)
+const radialPos = state({ x: 240, y: 220 })
+function openRadialWheel(x?: number, y?: number): void {
+  const rect = map.current?.getBoundingClientRect()
+  const cx = Math.max(110, Math.min((rect?.width ?? 480) - 110, x ?? (rect ? rect.width / 2 : 240)))
+  const cy = Math.max(110, Math.min((rect?.height ?? 420) - 110, y ?? (rect ? rect.height / 2 : 220)))
+  radialPos.set({ x: Math.round(cx), y: Math.round(cy) })
+  radialOpen.set(true)
+  triggerTactileFeedback('click')
+}
+function closeRadialWheel(): void { radialOpen.set(false) }
+function radialItemStyle(index: number, total: number): string {
+  const angle = (Math.PI * 2 * index) / total - Math.PI / 2
+  const r = 68
+  return `transform:translate(${Math.round(Math.cos(angle) * r)}px,${Math.round(Math.sin(angle) * r)}px)`
+}
+function pickRadialBuilding(id: string): void {
+  radialOpen.set(false)
+  triggerTactileFeedback('place')
+  choose(id)
+}
 let autoPausedResumeSpeed: number | null = null
 const paletteOpen = state(false)
 const paletteQuery = state('')
@@ -2239,6 +2306,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     else openPalette()
     return
   }
+  if (radialOpen() && event.key === 'Escape') { event.preventDefault(); closeRadialWheel(); return }
   if (paletteOpen() || codexOpen() || placeMap() || chatOpen() || showSaves() || showHistory() || tradeOpen() || diplomacyOpen() || ordersOpen() || showGuide() || confirmRestart() || retryOpening() || demolition() || event.defaultPrevented) return
   const tag = (event.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
@@ -2761,6 +2829,7 @@ onDestroy(() => {
         @include('../components/game/SocialShareDialog')
         <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="absolute left-1/2 top-14 z-30 px-4 py-2 max-w-xl font-serif italic text-amber-100 text-center text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm pointer-events-none -translate-x-1/2">{{ liveVoiceCaption() }}</div>
         @include('../components/game/RoyalHerald')
+        @include('../components/game/RadialBuildWheel')
         @include('../components/game/InfoFeedOverlay')
         @include('../components/game/AdvisorBar')
       </section>

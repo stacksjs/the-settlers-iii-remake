@@ -1,9 +1,16 @@
-const CACHE_NAME = 'settlers-iii-remake-v1'
+const CACHE_NAME = 'settlers-iii-remake-v2'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
   '/images/logo-512.png',
   '/images/logo-helm.webp',
+  '/images/advisors/roman-herald.webp',
+  '/images/advisors/egyptian-herald.webp',
+  '/images/advisors/asian-herald.webp',
+  '/images/advisors/amazon-herald.webp',
+  '/assets/settlers-original/castle.png',
+  '/assets/settlers-original/woodcutter.png',
+  '/assets/settlers-original/sawmill.png',
 ]
 
 self.addEventListener('install', event => {
@@ -24,6 +31,7 @@ self.addEventListener('activate', event => {
 
 function isStaticAsset(pathname) {
   return pathname.startsWith('/assets/settlers-original/')
+    || pathname.startsWith('/audio/voices/')
     || pathname.startsWith('/images/')
     || pathname === '/manifest.webmanifest'
 }

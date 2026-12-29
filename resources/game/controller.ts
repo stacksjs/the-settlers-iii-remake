@@ -5,7 +5,8 @@ import { DEFAULT_PLAYER_SLOTS, isColorblindMode, playerSlotsForContent, setColor
 import type { BrowserPlatform } from 'craft-native/browser'
 import { SeatReader, type SeatPacket } from './seat-frame'
 import type { PlayerView, Point, Session } from './engine'
-import type { AtmosphereMode, Renderer } from './renderer'
+import { resolveCycleAtmosphere, type AtmosphereMode, type Renderer } from './renderer'
+import type { Race } from './engine/faction-names'
 import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
 import { loadOriginalAssets, type Atlas, type AtlasOverlay } from './assets'
@@ -751,13 +752,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const center = renderer.pick(session, rect.width / 2, rect.height / 2, rect)
     return { center, mapWidth: session.state.map.width }
   }
+  const weatherOf = (mode: AtmosphereMode) => mode === 'cycle' ? resolveCycleAtmosphere((session?.state.tick ?? 0) * 0.1) : mode
   const refreshAmbience = () => {
     sinceAmbience = 0
     if (!sound || !session || audioScheduler.isSuspended || !accessibility.volumes.ambience) return
     const rect = measureCanvas()
     const at = renderer.pick(session, rect.width / 2, rect.height / 2, rect)
     audioScheduler.updateBiomeMix(sampleViewportAmbience(session, me, at), session.state.tick)
-    audioScheduler.setWeather(atmosphere, session.state.tick)
+    audioScheduler.setWeather(weatherOf(atmosphere), session.state.tick)
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
     if (now - lastWorkshopSfxAt >= 4200) {
       const ws = workshopAmbienceAt(session, me, at)
@@ -770,7 +772,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const startLoops = () => {
     if (!session || !sound || audioScheduler.isSuspended) return
     audioScheduler.startMusic(session.state.players[me - 1]!.civilization as Faction, session.state.tick)
-    audioScheduler.setWeather(atmosphere, session.state.tick)
+    audioScheduler.setWeather(weatherOf(atmosphere), session.state.tick)
     refreshAmbience()
   }
   const audioVisibility = (hidden: boolean) => {
@@ -3135,7 +3137,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     setAtmosphere(mode: AtmosphereMode) {
       atmosphere = mode
       drawDirty = true
-      if (sound && session) audioScheduler.setWeather(mode, session.state.tick)
+      if (sound && session) audioScheduler.setWeather(weatherOf(mode), session.state.tick)
       report(`Atmosphere set to ${mode}.`)
     },
     setColorblind(enabled: boolean) {

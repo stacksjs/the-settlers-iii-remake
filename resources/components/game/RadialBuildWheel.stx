@@ -1,0 +1,19 @@
+<div :if="radialOpen() && view().ready && view().outcome === 'playing'" class="radial-build-backdrop" @click="closeRadialWheel()">
+  <div class="radial-build-wheel" role="dialog" aria-label="Quick radial build wheel" :style="'left:' + radialPos().x + 'px;top:' + radialPos().y + 'px'" @click.stop>
+    <button type="button" class="radial-center-btn" aria-label="Close radial build wheel" @click="closeRadialWheel()">✕</button>
+    <button :for="(item, idx) in RADIAL_BUILDINGS" :key="item.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, RADIAL_BUILDINGS.length)" :title="item.label" @click="pickRadialBuilding(item.id)">
+      <img :src="item.image" alt="" width="28" height="28" class="radial-sprite">
+      <span>{{ item.label }}</span>
+    </button>
+  </div>
+</div>
+
+<style>
+.radial-build-backdrop { position:absolute; inset:0; z-index:24; background:rgba(8,6,4,.22); }
+.radial-build-wheel { position:absolute; width:196px; height:196px; margin-left:-98px; margin-top:-98px; border-radius:999px; background:radial-gradient(circle, rgba(32,22,14,.94) 0%, rgba(16,11,7,.92) 72%, rgba(240,196,100,.24) 100%); border:2px solid rgba(240,196,100,.72); box-shadow:0 18px 42px rgba(0,0,0,.8); animation:radial-bloom .18s cubic-bezier(.22,1.2,.36,1) both; }
+.radial-center-btn { position:absolute; left:50%; top:50%; width:38px; height:38px; margin:-19px 0 0 -19px; border-radius:999px; border:1.5px solid rgba(240,196,100,.8); background:#25180e; color:#fde496; font-size:13px; font-weight:700; cursor:pointer; }
+.radial-wedge { position:absolute; left:50%; top:50%; width:64px; height:52px; margin:-26px 0 0 -32px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; border-radius:12px; border:1px solid rgba(226,170,68,.5); background:linear-gradient(180deg, rgba(46,31,19,.96), rgba(24,16,10,.96)); color:#f8ecd0; font-size:9px; font-weight:700; cursor:pointer; box-shadow:0 4px 12px rgba(0,0,0,.6); }
+.radial-wedge:hover { border-color:#f9d571; background:linear-gradient(180deg, #5a381b, #311d0d); color:#fff; }
+.radial-sprite { width:26px; height:26px; object-fit:contain; image-rendering:pixelated; }
+@keyframes radial-bloom { from { opacity:0; transform:scale(.75); } to { opacity:1; transform:scale(1); } }
+</style>
