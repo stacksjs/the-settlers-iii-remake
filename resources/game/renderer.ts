@@ -14,13 +14,21 @@ import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
-import { drawAmbientWildlife, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
+import { drawAmbientWildlife, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
-export type AtmosphereMode = 'daylight' | 'dusk' | 'mist' | 'rain'
+export type AtmosphereMode = 'daylight' | 'dusk' | 'mist' | 'rain' | 'cycle'
+
+/** Resolves the dynamic 8-minute weather/time-of-day cycle deterministically from world elapsed time. */
+export function resolveCycleAtmosphere(timeSec: number): 'daylight' | 'dusk' | 'mist' {
+  const phase = ((timeSec % 480) + 480) % 480
+  if (phase < 300) return 'daylight'
+  if (phase < 405) return 'dusk'
+  return 'mist'
+}
 type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string }
 export interface TerrainLayer {
   width: number, height: number
@@ -366,7 +374,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     cloudShadowSprite = off
     return off
   }
-  function drawAtmosphere(mode: AtmosphereMode): void {
+  function drawAtmosphere(rawMode: AtmosphereMode): void {
+    const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime) : rawMode
     ctx!.save()
     if (mode === 'dusk') {
       const grad = ctx!.createLinearGradient(0, 0, 0, height)
@@ -433,7 +442,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
-  function drawTorchlight(session: Session, player: number, mode: AtmosphereMode): void {
+  function drawTorchlight(session: Session, player: number, rawMode: AtmosphereMode): void {
+    const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime) : rawMode
     if (mode !== 'dusk' && mode !== 'rain') return
     const { map } = session.state, viewer = session.state.players[player - 1]
     if (!viewer) return
@@ -1187,6 +1197,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
     drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
     drawAmbientWildlife(ctx!, session, options.player, overlayProj)
+    drawGrowthAndWorldDetails(ctx!, session, options.player, overlayProj)
     if (options.logisticsHeatmap) drawLogisticsHeatmapOverlay(ctx!, session, options.player, overlayProj)
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
     if (options.marked && options.marked.size > 0) {

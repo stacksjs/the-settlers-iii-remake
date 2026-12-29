@@ -18,6 +18,7 @@
       <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'dusk'" @click="game?.setAtmosphere('dusk')">Dusk</button>
       <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'mist'" @click="game?.setAtmosphere('mist')">Mist</button>
       <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'rain'" @click="game?.setAtmosphere('rain')">Rain</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().atmosphere === 'cycle'" @click="game?.setAtmosphere('cycle')">Dynamic Cycle</button>
     </div>
     <div :if="!online" role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Peacetime truce rule">
       <span class="guide-note">Peacetime Truce</span>
@@ -38,6 +39,7 @@
       <span class="guide-note">Display &amp; Controls</span>
       <button type="button" class="quiet-button" :aria-pressed="fullscreen()" @click="toggleFullscreen()">{{ fullscreen() ? 'Exit Fullscreen' : 'Fullscreen' }}</button>
       <button type="button" class="quiet-button" :aria-pressed="view().edgeScroll" @click="game?.setEdgeScroll(!view().edgeScroll)">Edge-Scroll</button>
+      <button type="button" class="quiet-button" :aria-pressed="hudSkin() === 'classic'" @click="toggleHudSkin()">{{ hudSkin() === 'classic' ? 'HUD: Classic 1998 Stone' : 'HUD: Modern Bronze' }}</button>
       <button type="button" class="quiet-button" :aria-pressed="view().colorblind" @click="game?.setColorblind(!view().colorblind)">Colorblind Palette</button>
       <button type="button" class="quiet-button" :disabled="!view().ready" @click="downloadPostcard()" title="Save a framed settlement postcard PNG (Shift+P)">Postcard PNG</button>
     </div>

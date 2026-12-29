@@ -1870,6 +1870,8 @@ const productionRows = derived(() => activeProductionOnly()
   ? view().production.filter(item => item.stock > 0 || item.produced > 0 || item.consumed > 0)
   : view().production)
 const autoPauseOnBlur = useLocalStorage<boolean>('settlers-auto-pause-blur', true)
+const hudSkin = useLocalStorage<'modern' | 'classic'>('settlers-hud-skin', 'modern')
+function toggleHudSkin(): void { hudSkin.set(hudSkin() === 'classic' ? 'modern' : 'classic') }
 let autoPausedResumeSpeed: number | null = null
 const paletteOpen = state(false)
 const paletteQuery = state('')
@@ -2730,7 +2732,7 @@ onDestroy(() => {
   <title>Play | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased">
-  <div class="game-shell" :lang="locale()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
+  <div class="game-shell" :lang="locale()" :data-hud-skin="hudSkin()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
     @include('../components/game/TopCommandBar')
 
     <!-- A div with the main role, not <main>: the client router swaps only a <main>

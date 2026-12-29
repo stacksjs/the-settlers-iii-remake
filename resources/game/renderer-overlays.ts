@@ -751,3 +751,124 @@ export function drawLogisticsHeatmapOverlay(
   ctx.restore()
   return markers
 }
+
+export interface WorldDetailsCounts {
+  growthSprouts: number
+  oreNuggets: number
+  fortShields: number
+  priorityStars: number
+}
+
+/**
+ * Renders subtle Settlers III Gold world indicators (100% deterministic and clip-invariant):
+ * - Multi-stage sprouting saplings & ripening grain on scheduled `state.growth` tiles
+ * - 1/2/3 metallic richness nuggets above active geologist ore survey signs
+ * - Compact garrison occupancy shield pips above military forts when zoomed in
+ * - Golden priority star above the #1 construction site when multiple sites compete
+ */
+export function drawGrowthAndWorldDetails(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  proj: ScreenProjector,
+): WorldDetailsCounts {
+  const { map, growth, buildings, settlers, tick } = session.state
+  const viewer = session.state.players[player - 1]
+  if (!viewer) return { growthSprouts: 0, oreNuggets: 0, fortShields: 0, priorityStars: 0 }
+  const { width } = map
+  const z = proj.zoom
+  let growthSprouts = 0
+  let oreNuggets = 0
+  let fortShields = 0
+  let priorityStars = 0
+
+  ctx.save()
+
+  // 1. Multi-stage sapling & crop sprouts on visible scheduled growth tiles
+  if (growth.length > 0 && z >= 0.55) {
+    const cap = Math.min(growth.length, 64)
+    for (let i = 0; i < cap; i++) {
+      const [readyTick, tile] = growth[i]!
+      if (tile < 0 || tile >= map.width * map.height || viewer.visible[tile] !== 1) continue
+      const gx = tile % width, gy = Math.floor(tile / width)
+      const pt = proj.toScreen(toView(gx, gy, map.elevation[tile]!))
+      const px = Math.round(pt.x), py = Math.round(pt.y)
+      const remaining = Math.max(0, readyTick - tick)
+      const stage = remaining > 600 ? 1 : remaining > 240 ? 2 : 3
+      const h = (2.5 + stage * 2.1) * z
+      ctx.strokeStyle = stage === 3 ? '#65a30d' : '#4d7c0f'
+      ctx.lineWidth = Math.max(1, 1.3 * z)
+      ctx.beginPath()
+      ctx.moveTo(px, py)
+      ctx.lineTo(px, py - h)
+      ctx.stroke()
+      ctx.fillStyle = stage === 1 ? '#a3e635' : stage === 2 ? '#84cc16' : '#bef264'
+      ctx.fillRect(px - Math.round((1 + stage * 0.6) * z), py - Math.round(h + 1.5 * z), Math.max(2, Math.round((2 + stage * 1.2) * z)), Math.max(2, Math.round(2 * z)))
+      growthSprouts++
+    }
+  }
+
+  // 2. Geologist ore-richness nugget pips (1 = trace, 2 = medium, 3 = rich)
+  if (viewer.signs.length > 0 && z >= 0.6) {
+    for (let i = 0; i < viewer.signs.length; i++) {
+      const sign = viewer.signs[i]!
+      if (!sign.good || sign.amount <= 0 || !viewer.explored[sign.tile]) continue
+      const sx = sign.tile % width, sy = Math.floor(sign.tile / width)
+      const pt = proj.toScreen(toView(sx, sy, perceivedHeight(map, viewer, sign.tile)))
+      const px = Math.round(pt.x), py = Math.round(pt.y - 16 * z)
+      const count = sign.amount >= 12 ? 3 : sign.amount >= 5 ? 2 : 1
+      const color = sign.good === 'gold-ore' ? '#facc15' : sign.good === 'iron-ore' ? '#93c5fd' : sign.good === 'coal' ? '#94a3b8' : '#e879f9'
+      ctx.fillStyle = color
+      for (let d = 0; d < count; d++) {
+        const ox = px + Math.round((d - (count - 1) / 2) * 3.8 * z)
+        ctx.fillRect(ox - 1, py - 1, Math.max(2, Math.round(2.4 * z)), Math.max(2, Math.round(2.4 * z)))
+      }
+      oreNuggets++
+    }
+  }
+
+  // 3. Fortress garrison roof shield pips & priority construction star
+  const ownSites: typeof buildings extends Map<number, infer B> ? B[] : never[] = []
+  for (const b of buildings.values()) {
+    if (b.owner !== player) continue
+    if (b.phase !== 'active' && !b.suspended) { ownSites.push(b); continue }
+    if (b.phase !== 'active' || z < 0.72) continue
+    const rule = session.context.building.get(b.type)
+    const garrison = rule?.garrison
+    if (!garrison) continue
+    const cap = typeof garrison === 'number' ? garrison : (garrison.infantry + garrison.bowmen)
+    if (cap <= 0) continue
+    let inside = 0
+    for (const s of settlers.values()) {
+      if (s.inside === b.id && s.soldier?.garrison === b.id) inside++
+    }
+    const tile = b.y * width + b.x
+    const pt = proj.toScreen(toView(b.x, b.y, map.elevation[tile]!))
+    const px = Math.round(pt.x), py = Math.round(pt.y - 42 * z)
+    const pips = Math.min(cap, 6)
+    const w = pips * 4 + 4
+    ctx.fillStyle = 'rgba(18, 12, 8, 0.78)'
+    ctx.fillRect(px - Math.round(w / 2), py - 3, w, 6)
+    for (let k = 0; k < pips; k++) {
+      ctx.fillStyle = k < inside ? '#f5c542' : (inside === 0 ? '#ef4444' : 'rgba(255, 255, 255, 0.25)')
+      ctx.fillRect(px - Math.round(w / 2) + 2 + k * 4, py - 1, 3, 3)
+    }
+    fortShields++
+  }
+
+  if (ownSites.length >= 2) {
+    ownSites.sort((a, b) => a.id - b.id)
+    const top = ownSites[0]!
+    const tile = top.y * width + top.x
+    if (viewer.visible[tile] === 1) {
+      const pt = proj.toScreen(toView(top.x, top.y, map.elevation[tile]!))
+      const px = Math.round(pt.x), py = Math.round(pt.y - 32 * z)
+      ctx.fillStyle = '#fde047'
+      ctx.fillRect(px - 2, py - 2, 5, 5)
+      priorityStars++
+    }
+  }
+
+  ctx.restore()
+  return { growthSprouts, oreNuggets, fortShields, priorityStars }
+}

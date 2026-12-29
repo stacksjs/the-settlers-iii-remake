@@ -322,4 +322,11 @@ body:has([data-contrast="high"]) :is(.game-shell,.restart-panel) :focus-visible 
   .advisor { left:12px; right:12px; bottom:12px; padding:8px; }
   .guide-panel { left:12px; max-width:calc(100% - 24px); top:68px; max-height:calc(100% - 80px); }
 }
+/* Classic 1998 Settlers III carved stone-and-vine HUD skin */
+.game-shell[data-hud-skin="classic"] { --panel:#3d3a32; --surface:#2a2822; --ink:#f7f1de; --muted:#d2cbb6; --gold:#f3ce6d; --line:rgba(196,214,158,.28); }
+.game-shell[data-hud-skin="classic"] .masthead { background:linear-gradient(180deg,#524e43 0%,#35322a 100%); border-top:2px solid #7f9a5b; border-bottom:2px solid #22201a; }
+.game-shell[data-hud-skin="classic"] .resource-strip { background:linear-gradient(180deg,#444036 0%,#2d2b24 100%); border-bottom:1px solid rgba(178,202,134,.35); }
+.game-shell[data-hud-skin="classic"] .hud-content { background:linear-gradient(180deg,rgba(56,52,43,.92) 0%,rgba(38,35,28,.94) 100%); border:1px solid rgba(154,182,114,.32); }
+.game-shell[data-hud-skin="classic"] .map-controls,
+.game-shell[data-hud-skin="classic"] .advisor { background:linear-gradient(180deg,rgba(68,64,53,.96) 0%,rgba(44,41,34,.96) 100%); border-color:#84a25e; }
 </style>
