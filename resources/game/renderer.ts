@@ -14,7 +14,7 @@ import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
-import { drawLivingWorldEffects, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
+import { drawLevellingEffortDots, drawLivingWorldEffects, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -1145,6 +1145,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       reduceMotion: frameReduceMotion,
     }
     drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, overlayProj)
+    drawLevellingEffortDots(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
     drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
     drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.

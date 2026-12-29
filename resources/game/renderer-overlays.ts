@@ -1,6 +1,7 @@
 import type { Point, Session } from './engine'
 import { toView } from './engine'
 import { perceivedHeight } from './engine/perception'
+import { placementError } from './engine/session'
 import { structuralHealth } from './engine/siege'
 import { toMinimap } from './minimap'
 import { evaluatePlacementYield } from './placement-yield'
@@ -296,6 +297,7 @@ export interface LivingWorldCounts {
   spellBadges: number
   buildingFires: number
   swampBubbles: number
+  oceanGlints: number
 }
 
 /**
@@ -317,7 +319,7 @@ export function drawLivingWorldEffects(
 ): LivingWorldCounts {
   const { map, settlers, buildings, ships } = session.state
   const viewer = session.state.players[player - 1]
-  if (!viewer) return { championAuras: 0, groupBadges: 0, healerPulses: 0, shipWakes: 0, spellBadges: 0, buildingFires: 0, swampBubbles: 0 }
+  if (!viewer) return { championAuras: 0, groupBadges: 0, healerPulses: 0, shipWakes: 0, spellBadges: 0, buildingFires: 0, swampBubbles: 0, oceanGlints: 0 }
   const z = proj.zoom
   const phase = proj.reduceMotion ? 0 : (proj.frameTime * 0.004)
   const tick = session.state.tick
@@ -328,6 +330,7 @@ export function drawLivingWorldEffects(
   let spellBadges = 0
   let buildingFires = 0
   let swampBubbles = 0
+  let oceanGlints = 0
 
   ctx.save()
 
@@ -473,24 +476,102 @@ export function drawLivingWorldEffects(
     }
   }
 
-  // 4. Subtle white wake foam chevrons behind sailing ships
+  // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
+  const waterIds = new Set<number>()
+  for (let ti = 0; ti < session.rules.terrain.length; ti++) {
+    if (session.rules.terrain[ti]!.water) waterIds.add(ti)
+  }
+  if (waterIds.size > 0 && !proj.reduceMotion) {
+    const stride = 3
+    for (let y = 0; y < map.height && oceanGlints < 28; y += stride) {
+      const row = y * map.width
+      for (let x = 0; x < map.width && oceanGlints < 28; x += stride) {
+        const tile = row + x
+        if (!viewer.visible[tile] || !waterIds.has(map.terrain[tile]!)) continue
+        const wave = Math.sin(x * 0.42 + y * 0.28 - proj.frameTime * 0.0024)
+        if (wave < 0.72) continue
+        const intensity = (wave - 0.72) / 0.28
+        const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        ctx.strokeStyle = `rgba(224, 247, 255, ${(0.52 * intensity).toFixed(2)})`
+        ctx.lineWidth = Math.max(1, 1.3 * z)
+        ctx.beginPath()
+        ctx.moveTo(pt.x - 4.5 * z, pt.y)
+        ctx.lineTo(pt.x + 4.5 * z, pt.y - 1.2 * z)
+        ctx.stroke()
+        oceanGlints++
+      }
+    }
+  }
+
+  // 5. Subtle white wake foam chevrons & wave rocking ripples behind ships
   for (const sh of ships ?? []) {
-    if (!sh.path?.length) continue
     const tile = sh.y * map.width + sh.x
     if (tile < 0 || tile >= map.width * map.height || !viewer.visible[tile]) continue
     const pt = proj.toScreen(toView(sh.x, sh.y, perceivedHeight(map, viewer, tile)))
+    const rockY = proj.reduceMotion ? 0 : Math.sin(phase * 1.4 + sh.id) * 1.6 * z
     const ripple = proj.reduceMotion ? 1 : (0.75 + 0.25 * Math.sin(phase * 1.6 + sh.id))
     ctx.strokeStyle = `rgba(224, 242, 254, ${(0.55 * ripple).toFixed(2)})`
     ctx.lineWidth = Math.max(1, 1.4 * z)
     ctx.beginPath()
-    ctx.arc(pt.x, pt.y + 4 * z, 9 * z, Math.PI * 0.15, Math.PI * 0.85)
+    ctx.arc(pt.x, pt.y + 4 * z + rockY, 9 * z, Math.PI * 0.15, Math.PI * 0.85)
     ctx.stroke()
-    ctx.beginPath()
-    ctx.arc(pt.x, pt.y + 7 * z, 13 * z, Math.PI * 0.2, Math.PI * 0.8)
-    ctx.stroke()
+    if (sh.path?.length) {
+      ctx.beginPath()
+      ctx.arc(pt.x, pt.y + 7 * z + rockY, 13 * z, Math.PI * 0.2, Math.PI * 0.8)
+      ctx.stroke()
+    }
     shipWakes++
   }
 
   ctx.restore()
-  return { championAuras, groupBadges, healerPulses, shipWakes, spellBadges, buildingFires, swampBubbles }
+  return { championAuras, groupBadges, healerPulses, shipWakes, spellBadges, buildingFires, swampBubbles, oceanGlints }
+}
+
+/**
+ * Draws color-coded levelling effort dots (green = flat, amber = moderate, red = steep)
+ * on valid buildable tiles near the cursor while placing a building.
+ */
+export function drawLevellingEffortDots(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  tool: string | null,
+  cursor: Point | null,
+  proj: ScreenProjector,
+  radius = 4,
+): number {
+  if (!tool || !cursor) return 0
+  const rule = session.context.building.get(tool)
+  if (!rule) return 0
+  const { map } = session.state
+  const viewer = session.state.players[player - 1]
+  if (!viewer) return 0
+  const z = proj.zoom
+  let drawn = 0
+  ctx.save()
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue
+      const x = cursor.x + dx, y = cursor.y + dy
+      if (x < 0 || y < 0 || x >= map.width || y >= map.height) continue
+      if (placementError(session.context, player, tool, x, y) !== null) continue
+      let sum = 0
+      for (const [fx, fy] of rule.footprint) sum += map.elevation[(y + fy) * map.width + (x + fx)]!
+      const avg = Math.round(sum / rule.footprint.length)
+      let effort = 0
+      for (const [fx, fy] of rule.footprint) effort += Math.abs(map.elevation[(y + fy) * map.width + (x + fx)]! - avg)
+      const tile = y * map.width + x
+      const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+      ctx.fillStyle = effort <= 2 ? 'rgba(74, 222, 128, 0.82)' : effort <= 8 ? 'rgba(250, 204, 21, 0.82)' : 'rgba(248, 113, 113, 0.82)'
+      ctx.strokeStyle = 'rgba(15, 10, 6, 0.78)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.arc(pt.x, pt.y, Math.max(2.6, 3.2 * z), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      drawn++
+    }
+  }
+  ctx.restore()
+  return drawn
 }
