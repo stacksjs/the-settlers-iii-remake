@@ -49,6 +49,10 @@ export interface SessionSetup {
   depletion?: 'normal' | 'rich' | 'infinite'
   /** Optional carrier footpath wear tracking (+20% walking speed on worn trails). */
   trails?: boolean
+  /** Optional combat fidelity rules (gatehouse doors & pikeman armor). */
+  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean }
+  /** Optional compound spell cost escalation percentage per cast (0, 10, 25, or 50). */
+  spellCostIncrease?: number
 }
 
 /** Engineering start conditions; original start resources remain unverified (S3-074). */
@@ -74,6 +78,8 @@ export function createState(setup: SessionSetup): State {
     mission: setup.mission ? startMission(validateMission(setup.mission, { players: setup.players.length, width: map.width, height: map.height, goods: rules.goods, buildings: rules.buildings.map(b => b.id) }), setup.players.length) : null,
     ...(setup.depletion && setup.depletion !== 'normal' ? { depletion: setup.depletion } : {}),
     ...(setup.trails ? { trails: new Uint8Array(size) } : {}),
+    ...(setup.combatRules ? { combatRules: { ...setup.combatRules } } : {}),
+    ...(setup.spellCostIncrease !== undefined ? { spellCostIncrease: setup.spellCostIncrease } : {}),
   }
 }
 

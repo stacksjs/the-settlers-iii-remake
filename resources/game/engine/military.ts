@@ -572,6 +572,29 @@ function blow(ctx: Context, attacker: Settler, from: number, target: Point): num
   return damage
 }
 
+/** Wooden gatehouse door HP for military buildings when gatehouse doors are active. */
+export function gatehouseDoorMax(type: string): number {
+  if (type === 'castle') return 120
+  if (type === 'large-tower') return 90
+  return 60
+}
+
+/** Regenerates damaged gatehouse doors after 5 seconds (50 ticks) out of combat over 30 seconds. */
+export function regenerateGatehouseDoors(ctx: Context): void {
+  if (!ctx.state.combatRules?.gatehouseDoors) return
+  const tick = ctx.state.tick
+  if (tick % 10 !== 0) return
+  for (const b of ctx.state.buildings.values()) {
+    if (b.phase !== 'active' || b.doorHealth === undefined) continue
+    const maxDoor = gatehouseDoorMax(b.type)
+    if (b.doorHealth >= maxDoor) { delete b.doorHealth; delete b.doorHitTick; continue }
+    if (tick - (b.doorHitTick ?? 0) < 50) continue
+    const next = Math.min(maxDoor, b.doorHealth + Math.max(1, Math.ceil(maxDoor / 30)))
+    if (next >= maxDoor) { delete b.doorHealth; delete b.doorHitTick }
+    else b.doorHealth = next
+  }
+}
+
 function hurt(ctx: Context, target: Settler, damage: number): void {
   const life = target.soldier ?? target.thief
   if (!life || !ctx.state.settlers.has(target.id)) return
@@ -583,7 +606,10 @@ function hurt(ctx: Context, target: Settler, damage: number): void {
       if (e.kind === 'shield' && e.until > tick) { shield = true; break }
     }
   }
-  const applied = shield ? Math.max(1, Math.round(damage * combatSpellPercent(ctx.rules, 'chih-yus-shield', 66) / 100)) : damage
+  let applied = shield ? Math.max(1, Math.round(damage * combatSpellPercent(ctx.rules, 'chih-yus-shield', 66) / 100)) : damage
+  if (ctx.state.combatRules?.pikemanArmor && target.profession === 'pikeman') {
+    applied = Math.max(1, Math.floor(applied * 0.5))
+  }
   life.health = Math.max(0, life.health - applied)
   if (life.health > 0) return
   // A fallen soldier leaves the world with the weapon, which was equipment rather than goods.
@@ -727,6 +753,21 @@ function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
     if (!s.program) start(ctx, s, 'march', door, [{ op: 'go', tile: door, adjacent: true }])
     return
   }
+  // When gatehouse doors are active, melee attackers must breach the wooden door before defenders emerge.
+  if (ctx.state.combatRules?.gatehouseDoors && !ranged(ctx, s)) {
+    const maxDoor = gatehouseDoorMax(b.type)
+    const curDoor = b.doorHealth ?? maxDoor
+    if (curDoor > 0) {
+      if (s.soldier!.cooldown <= 0) {
+        const dmg = blow(ctx, s, tileOf(ctx, s), pointAt(ctx, door))
+        const nextDoor = Math.max(0, curDoor - dmg)
+        b.doorHealth = nextDoor
+        b.doorHitTick = ctx.state.tick
+        if (curDoor === maxDoor) emit(ctx, { player: b.owner, type: 'building-attacked', text: `Your ${ruleOf(ctx, b).name} gate is under attack!`, entity: b.id, tile: door })
+      }
+      return
+    }
+  }
   // Infantry defend the door first; bowmen leave the walls only when no infantry is left.
   const inside = garrisonOf(ctx, b)
   const defender = inside.find(d => !ranged(ctx, d)) ?? inside[0]
@@ -758,6 +799,8 @@ export function capture(ctx: Context, b: Building, conqueror: Settler): void {
   }
   b.owner = winner
   b.suspended = false
+  delete b.doorHealth
+  delete b.doorHitTick
   conqueror.soldier!.attack = 0; stand(conqueror.soldier!, NO_ORDER); conqueror.soldier!.garrison = b.id
   start(ctx, conqueror, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
   emit(ctx, { player: winner, type: 'capture', text: `You captured a ${rule.name}`, entity: b.id, tile: doorOf(ctx, b) })
@@ -850,6 +893,7 @@ function regroup(ctx: Context, combatants: readonly Settler[]): void {
 export function wage(ctx: Context): void {
   if (!ctx.rules.military) return
   fly(ctx)
+  regenerateGatehouseDoors(ctx)
   if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx) }
   treat(ctx)
   const combatants: Settler[] = []

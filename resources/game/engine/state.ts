@@ -188,6 +188,10 @@ export interface Building {
   nextResident: number
   /** Remaining structural health once damaged by siege fire. */
   health?: number
+  /** Remaining wooden gatehouse door HP when gatehouse doors are enabled. */
+  doorHealth?: number
+  /** Last simulation tick the gatehouse door was struck (for 5s out-of-combat regen). */
+  doorHitTick?: number
   /** Queued siege engines waiting to be constructed at a siege hall. */
   siegeQueue?: number
   /** Queued vessels waiting to be constructed at a shipyard. */
@@ -258,6 +262,10 @@ export interface State {
   depletion?: 'normal' | 'rich' | 'infinite'
   /** Optional per-tile carrier wear counters; worn tiles (>= 6) grant +20% footpath movement speed. */
   trails?: Uint8Array
+  /** Optional combat fidelity rules (gatehouse door breach/regeneration & pikeman 50% armor). */
+  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean }
+  /** Optional compound spell cost escalation percentage per cast (0, 10, 25, or 50). */
+  spellCostIncrease?: number
   /** Standing offers of peace or alliance keyed by "from>to", where the rules ask for mutual consent. */
   diplomacyOffers?: Record<string, 'peace' | 'ally'>
   /** Increments whenever static traversal changes, so cached paths can be revalidated. */
