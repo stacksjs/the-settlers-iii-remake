@@ -5,9 +5,9 @@
     "herald.roman.timber": {
       "voice": "settlers.marcus",
       "locale": "en",
-      "durationMs": 13920,
+      "durationMs": 13248,
       "lufs": -15.0,
-      "sha256": "1722088573f6762e",
+      "sha256": "58ba392eb9e14b9f",
       "files": {
         "mp3": "herald.roman.timber.mp3",
         "vtt": "herald.roman.timber.vtt"
@@ -16,9 +16,9 @@
     "herald.roman.sawmill": {
       "voice": "settlers.marcus",
       "locale": "en",
-      "durationMs": 9384,
+      "durationMs": 8208,
       "lufs": -15.0,
-      "sha256": "69a5f81b3e1e5202",
+      "sha256": "cd9fe76bc47c154b",
       "files": {
         "mp3": "herald.roman.sawmill.mp3",
         "vtt": "herald.roman.sawmill.vtt"
@@ -27,9 +27,9 @@
     "herald.roman.residence": {
       "voice": "settlers.marcus",
       "locale": "en",
-      "durationMs": 8616,
+      "durationMs": 9528,
       "lufs": -15.0,
-      "sha256": "49f2b51b3cc31579",
+      "sha256": "23d11eac252e7355",
       "files": {
         "mp3": "herald.roman.residence.mp3",
         "vtt": "herald.roman.residence.vtt"
@@ -38,9 +38,9 @@
     "herald.roman.won": {
       "voice": "settlers.marcus",
       "locale": "en",
-      "durationMs": 9240,
+      "durationMs": 7680,
       "lufs": -15.0,
-      "sha256": "c340ff86ccbfff79",
+      "sha256": "b190851d5917d189",
       "files": {
         "mp3": "herald.roman.won.mp3",
         "vtt": "herald.roman.won.vtt"
@@ -49,9 +49,9 @@
     "herald.egyptian.timber": {
       "voice": "settlers.imhotep",
       "locale": "en",
-      "durationMs": 13968,
+      "durationMs": 13608,
       "lufs": -15.0,
-      "sha256": "5b905bd2da7c7862",
+      "sha256": "094f1d965c1af2d3",
       "files": {
         "mp3": "herald.egyptian.timber.mp3",
         "vtt": "herald.egyptian.timber.vtt"
@@ -60,9 +60,9 @@
     "herald.egyptian.sawmill": {
       "voice": "settlers.imhotep",
       "locale": "en",
-      "durationMs": 7728,
+      "durationMs": 8760,
       "lufs": -15.0,
-      "sha256": "4e4f81efa207905b",
+      "sha256": "6f35e5b3d243c092",
       "files": {
         "mp3": "herald.egyptian.sawmill.mp3",
         "vtt": "herald.egyptian.sawmill.vtt"
@@ -71,9 +71,9 @@
     "herald.egyptian.residence": {
       "voice": "settlers.imhotep",
       "locale": "en",
-      "durationMs": 8616,
+      "durationMs": 9480,
       "lufs": -15.0,
-      "sha256": "dc8bc09bf41f28b3",
+      "sha256": "06c96d76243fe34e",
       "files": {
         "mp3": "herald.egyptian.residence.mp3",
         "vtt": "herald.egyptian.residence.vtt"
@@ -82,9 +82,9 @@
     "herald.egyptian.won": {
       "voice": "settlers.imhotep",
       "locale": "en",
-      "durationMs": 9312,
+      "durationMs": 8328,
       "lufs": -15.0,
-      "sha256": "d3f97e266b39c690",
+      "sha256": "84becb129d7ea88d",
       "files": {
         "mp3": "herald.egyptian.won.mp3",
         "vtt": "herald.egyptian.won.vtt"
@@ -93,9 +93,9 @@
     "herald.asian.timber": {
       "voice": "settlers.master_shen",
       "locale": "en",
-      "durationMs": 13320,
+      "durationMs": 11472,
       "lufs": -15.0,
-      "sha256": "ee55d1fc588c1d77",
+      "sha256": "1878e7f795b560ae",
       "files": {
         "mp3": "herald.asian.timber.mp3",
         "vtt": "herald.asian.timber.vtt"
@@ -104,9 +104,9 @@
     "herald.asian.sawmill": {
       "voice": "settlers.master_shen",
       "locale": "en",
-      "durationMs": 7800,
+      "durationMs": 6816,
       "lufs": -15.0,
-      "sha256": "d0aedb61352f80df",
+      "sha256": "035b3ede38cb3060",
       "files": {
         "mp3": "herald.asian.sawmill.mp3",
         "vtt": "herald.asian.sawmill.vtt"
@@ -115,9 +115,9 @@
     "herald.asian.residence": {
       "voice": "settlers.master_shen",
       "locale": "en",
-      "durationMs": 8112,
+      "durationMs": 7464,
       "lufs": -15.0,
-      "sha256": "14f154661db9ddbf",
+      "sha256": "6dc4e4e1cbe6ce7f",
       "files": {
         "mp3": "herald.asian.residence.mp3",
         "vtt": "herald.asian.residence.vtt"
@@ -126,9 +126,9 @@
     "herald.asian.won": {
       "voice": "settlers.master_shen",
       "locale": "en",
-      "durationMs": 8640,
+      "durationMs": 7272,
       "lufs": -15.0,
-      "sha256": "e0bec929a8c820e4",
+      "sha256": "a29090dbc4315f10",
       "files": {
         "mp3": "herald.asian.won.mp3",
         "vtt": "herald.asian.won.vtt"
@@ -137,9 +137,9 @@
     "herald.amazon.timber": {
       "voice": "settlers.lyra",
       "locale": "en",
-      "durationMs": 15000,
+      "durationMs": 14184,
       "lufs": -15.0,
-      "sha256": "e9de1b4347fb9f78",
+      "sha256": "684322184450b9ea",
       "files": {
         "mp3": "herald.amazon.timber.mp3",
         "vtt": "herald.amazon.timber.vtt"
@@ -148,9 +148,9 @@
     "herald.amazon.sawmill": {
       "voice": "settlers.lyra",
       "locale": "en",
-      "durationMs": 10440,
+      "durationMs": 7800,
       "lufs": -15.0,
-      "sha256": "dd1270f1d38bbea6",
+      "sha256": "8675e387425fc8f7",
       "files": {
         "mp3": "herald.amazon.sawmill.mp3",
         "vtt": "herald.amazon.sawmill.vtt"
@@ -159,9 +159,9 @@
     "herald.amazon.residence": {
       "voice": "settlers.lyra",
       "locale": "en",
-      "durationMs": 9528,
+      "durationMs": 8160,
       "lufs": -15.0,
-      "sha256": "a6889e54c76fff0b",
+      "sha256": "83af0c56c65f43d1",
       "files": {
         "mp3": "herald.amazon.residence.mp3",
         "vtt": "herald.amazon.residence.vtt"
@@ -170,9 +170,9 @@
     "herald.amazon.won": {
       "voice": "settlers.lyra",
       "locale": "en",
-      "durationMs": 10992,
+      "durationMs": 8208,
       "lufs": -15.0,
-      "sha256": "1d7149f13367eacc",
+      "sha256": "06b96e36d3def5e0",
       "files": {
         "mp3": "herald.amazon.won.mp3",
         "vtt": "herald.amazon.won.vtt"
@@ -181,9 +181,9 @@
     "alert.en.under-attack": {
       "voice": "settlers.alert_en",
       "locale": "en",
-      "durationMs": 2760,
+      "durationMs": 1872,
       "lufs": -15.0,
-      "sha256": "97eb57f5b02b5d79",
+      "sha256": "0b07262b7dc900c4",
       "files": {
         "mp3": "alert.en.under-attack.mp3",
         "vtt": "alert.en.under-attack.vtt"
@@ -192,9 +192,9 @@
     "alert.en.victory": {
       "voice": "settlers.alert_en",
       "locale": "en",
-      "durationMs": 1872,
+      "durationMs": 888,
       "lufs": -15.0,
-      "sha256": "ab4372d5c75fccd8",
+      "sha256": "2e98f0288c868d19",
       "files": {
         "mp3": "alert.en.victory.mp3",
         "vtt": "alert.en.victory.vtt"
@@ -203,9 +203,9 @@
     "alert.en.defeat": {
       "voice": "settlers.alert_en",
       "locale": "en",
-      "durationMs": 1872,
+      "durationMs": 672,
       "lufs": -15.0,
-      "sha256": "92387e7ed05775cd",
+      "sha256": "314a25a713049bd6",
       "files": {
         "mp3": "alert.en.defeat.mp3",
         "vtt": "alert.en.defeat.vtt"
@@ -214,9 +214,9 @@
     "alert.en.diplomacy": {
       "voice": "settlers.alert_en",
       "locale": "en",
-      "durationMs": 2208,
+      "durationMs": 1800,
       "lufs": -15.0,
-      "sha256": "9219879a89beec6f",
+      "sha256": "2cfccfbb06fb5ff2",
       "files": {
         "mp3": "alert.en.diplomacy.mp3",
         "vtt": "alert.en.diplomacy.vtt"
@@ -225,9 +225,9 @@
     "alert.en.objective": {
       "voice": "settlers.alert_en",
       "locale": "en",
-      "durationMs": 2616,
+      "durationMs": 1872,
       "lufs": -15.0,
-      "sha256": "161970d8c436fc8c",
+      "sha256": "83f98426a7d4fd0d",
       "files": {
         "mp3": "alert.en.objective.mp3",
         "vtt": "alert.en.objective.vtt"
@@ -236,9 +236,9 @@
     "alert.de.under-attack": {
       "voice": "settlers.alert_de",
       "locale": "de",
-      "durationMs": 2808,
+      "durationMs": 1632,
       "lufs": -15.0,
-      "sha256": "37f3038939796510",
+      "sha256": "c232b0096ab6a71f",
       "files": {
         "mp3": "alert.de.under-attack.mp3",
         "vtt": "alert.de.under-attack.vtt"
@@ -247,9 +247,9 @@
     "alert.de.victory": {
       "voice": "settlers.alert_de",
       "locale": "de",
-      "durationMs": 1872,
+      "durationMs": 648,
       "lufs": -15.0,
-      "sha256": "c3155553e1698343",
+      "sha256": "b795408a4e096b98",
       "files": {
         "mp3": "alert.de.victory.mp3",
         "vtt": "alert.de.victory.vtt"
@@ -258,9 +258,9 @@
     "alert.de.defeat": {
       "voice": "settlers.alert_de",
       "locale": "de",
-      "durationMs": 1872,
+      "durationMs": 960,
       "lufs": -15.0,
-      "sha256": "4600f680f6b7493d",
+      "sha256": "8f9aeb47fe86a6cc",
       "files": {
         "mp3": "alert.de.defeat.mp3",
         "vtt": "alert.de.defeat.vtt"
@@ -269,9 +269,9 @@
     "alert.de.diplomacy": {
       "voice": "settlers.alert_de",
       "locale": "de",
-      "durationMs": 2592,
+      "durationMs": 1560,
       "lufs": -15.0,
-      "sha256": "65c7cc34d0526fa0",
+      "sha256": "407981103a5a4651",
       "files": {
         "mp3": "alert.de.diplomacy.mp3",
         "vtt": "alert.de.diplomacy.vtt"
@@ -280,9 +280,9 @@
     "alert.de.objective": {
       "voice": "settlers.alert_de",
       "locale": "de",
-      "durationMs": 2880,
+      "durationMs": 2064,
       "lufs": -15.0,
-      "sha256": "ddc404151771d043",
+      "sha256": "21ecfc31f6be2192",
       "files": {
         "mp3": "alert.de.objective.mp3",
         "vtt": "alert.de.objective.vtt"
@@ -291,9 +291,9 @@
     "alert.fr.under-attack": {
       "voice": "settlers.alert_fr",
       "locale": "fr",
-      "durationMs": 2544,
+      "durationMs": 2208,
       "lufs": -15.0,
-      "sha256": "a289e79c20a1ce66",
+      "sha256": "021be946ef863c19",
       "files": {
         "mp3": "alert.fr.under-attack.mp3",
         "vtt": "alert.fr.under-attack.vtt"
@@ -302,9 +302,9 @@
     "alert.fr.victory": {
       "voice": "settlers.alert_fr",
       "locale": "fr",
-      "durationMs": 1872,
+      "durationMs": 1488,
       "lufs": -15.0,
-      "sha256": "5c3b0c9e5f6fc0c3",
+      "sha256": "ffe92328ab6c6afd",
       "files": {
         "mp3": "alert.fr.victory.mp3",
         "vtt": "alert.fr.victory.vtt"
@@ -313,9 +313,9 @@
     "alert.fr.defeat": {
       "voice": "settlers.alert_fr",
       "locale": "fr",
-      "durationMs": 1872,
+      "durationMs": 1488,
       "lufs": -15.0,
-      "sha256": "0785b3582de1ef5b",
+      "sha256": "72769e5bec48630e",
       "files": {
         "mp3": "alert.fr.defeat.mp3",
         "vtt": "alert.fr.defeat.vtt"
@@ -324,9 +324,9 @@
     "alert.fr.diplomacy": {
       "voice": "settlers.alert_fr",
       "locale": "fr",
-      "durationMs": 2280,
+      "durationMs": 2208,
       "lufs": -15.0,
-      "sha256": "932cf965c88e1f6a",
+      "sha256": "e97806676b2fd575",
       "files": {
         "mp3": "alert.fr.diplomacy.mp3",
         "vtt": "alert.fr.diplomacy.vtt"
@@ -335,9 +335,9 @@
     "alert.fr.objective": {
       "voice": "settlers.alert_fr",
       "locale": "fr",
-      "durationMs": 2760,
+      "durationMs": 2448,
       "lufs": -15.0,
-      "sha256": "c3a52d1f1db741e7",
+      "sha256": "81a446207c47c883",
       "files": {
         "mp3": "alert.fr.objective.mp3",
         "vtt": "alert.fr.objective.vtt"
@@ -346,9 +346,9 @@
     "prologue.tutorial": {
       "voice": "settlers.jupiter",
       "locale": "en",
-      "durationMs": 15408,
+      "durationMs": 14976,
       "lufs": -15.0,
-      "sha256": "c2552a2b73de9414",
+      "sha256": "8252fd114e0383cd",
       "files": {
         "mp3": "prologue.tutorial.mp3",
         "vtt": "prologue.tutorial.vtt"
@@ -357,9 +357,9 @@
     "prologue.base-roman": {
       "voice": "settlers.jupiter",
       "locale": "en",
-      "durationMs": 14592,
+      "durationMs": 14424,
       "lufs": -15.0,
-      "sha256": "e62485d3b191a48a",
+      "sha256": "8d41ecb5d084583b",
       "files": {
         "mp3": "prologue.base-roman.mp3",
         "vtt": "prologue.base-roman.vtt"
@@ -368,9 +368,9 @@
     "prologue.base-egyptian": {
       "voice": "settlers.horus",
       "locale": "en",
-      "durationMs": 15384,
+      "durationMs": 16008,
       "lufs": -15.0,
-      "sha256": "b706a1f787ac6f97",
+      "sha256": "2c53695ddb503f3a",
       "files": {
         "mp3": "prologue.base-egyptian.mp3",
         "vtt": "prologue.base-egyptian.vtt"
@@ -379,9 +379,9 @@
     "prologue.base-asian": {
       "voice": "settlers.chih_yu",
       "locale": "en",
-      "durationMs": 13752,
+      "durationMs": 14304,
       "lufs": -15.0,
-      "sha256": "89720122cbba6e78",
+      "sha256": "337954efe2076143",
       "files": {
         "mp3": "prologue.base-asian.mp3",
         "vtt": "prologue.base-asian.vtt"
@@ -390,9 +390,9 @@
     "prologue.amazons": {
       "voice": "settlers.qnqura",
       "locale": "en",
-      "durationMs": 17160,
+      "durationMs": 16632,
       "lufs": -15.0,
-      "sha256": "57d802f5b04e7a6a",
+      "sha256": "4eff5c3ec8e37fa0",
       "files": {
         "mp3": "prologue.amazons.mp3",
         "vtt": "prologue.amazons.vtt"
