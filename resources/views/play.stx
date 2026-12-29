@@ -93,7 +93,7 @@ import {
   typewriterSlice,
 } from '../game/herald-tutorial'
 import type { HeraldProgress } from '../game/herald-tutorial'
-import { playStandaloneVoiceCue, stopActiveVoiceLine } from '../game/voice-pack'
+import { playStandaloneVoiceCue, setVoicePackVolume, stopActiveVoiceLine } from '../game/voice-pack'
 import {
   buildSocialIntents,
   challengeSeedUrl,
@@ -2384,6 +2384,8 @@ const heraldProgress = state<HeraldProgress>(loadHeraldProgress())
 const heraldCelebration = state<string | null>(null)
 const heraldElapsedMs = state(0)
 const heraldVoiceOn = state(false)
+const heraldAudioSpeaking = state(false)
+effect(() => { setVoicePackVolume(view().sound ? 1 : 0) })
 const heraldAutoCompact = state(typeof window !== 'undefined' && (window.innerWidth < 1100 || window.innerHeight < 700))
 const heraldPersona = derived(() => heraldForRace(view().civilization))
 const heraldStep = derived(() => HERALD_STEPS[Math.min(HERALD_STEPS.length - 1, heraldProgress().activeIndex)]!)
@@ -2402,17 +2404,26 @@ let heraldLastTickChar = 0
 function speakHeraldLine(line: string, cueId?: string): void {
   if (!heraldVoiceOn()) return
   const resolvedCue = cueId ?? `herald.${heraldPersona().race}.${heraldStep().id}`
-  void playStandaloneVoiceCue(resolvedCue, 0.82).then(played => {
-    if (played || !heraldVoiceOn() || typeof speechSynthesis === 'undefined') return
+  heraldAudioSpeaking.set(true)
+  void playStandaloneVoiceCue(resolvedCue, 0.82, () => heraldAudioSpeaking.set(false)).then(played => {
+    if (played || !heraldVoiceOn()) return
+    if (typeof speechSynthesis === 'undefined') {
+      heraldAudioSpeaking.set(false)
+      return
+    }
     try {
       speechSynthesis.cancel()
       const u = new SpeechSynthesisUtterance(line)
       u.rate = 0.98
       u.pitch = 1.0
       u.volume = 0.72
+      u.onend = () => heraldAudioSpeaking.set(false)
+      u.onerror = () => heraldAudioSpeaking.set(false)
       speechSynthesis.speak(u)
     }
-    catch { /* ignore speech synthesis restrictions */ }
+    catch {
+      heraldAudioSpeaking.set(false)
+    }
   })
 }
 
@@ -2472,6 +2483,7 @@ function toggleHeraldVoice(): void {
   heraldVoiceOn.set(next)
   if (next) speakHeraldLine(heraldFullLine())
   else {
+    heraldAudioSpeaking.set(false)
     stopActiveVoiceLine()
     if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
   }
