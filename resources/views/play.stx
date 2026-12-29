@@ -865,7 +865,12 @@ function sendLocalCommand(rawOverride?: string): void {
   if (!raw) return
   const parsed = parseSmartChatInput(raw, game?.chatSitrep() ?? null)
   if (parsed.kind === 'empty') return
-  if (parsed.kind === 'local') {
+  if (parsed.kind === 'sandbox') {
+    const msg = game?.runSandboxCommand(parsed.command, dailyChallengeActive()) ?? 'Start a settlement first.'
+    localNotes.update(list => [...list.slice(-39), { id: Date.now() + Math.random(), time: view().time, text: msg, pin: null }])
+    infoFeed.push(msg, 'info'); infoFeedItems.set(infoFeed.visible())
+  }
+  else if (parsed.kind === 'local') {
     for (const line of parsed.lines) {
       localNotes.update(list => [...list.slice(-39), { id: Date.now() + Math.random(), time: view().time, text: line, pin: null }])
     }
@@ -1006,6 +1011,11 @@ async function sendChat(event?: KeyboardEvent, overrideDraft?: string): Promise<
   const signal = chatLifetime
   const rawDraft = overrideDraft ?? chatDraft()
   const parsed = parseSmartChatInput(rawDraft, game?.chatSitrep() ?? null)
+  if (parsed.kind === 'sandbox') {
+    chatProblem.set(game?.runSandboxCommand(parsed.command, dailyChallengeActive()) ?? 'Sandbox commands are solo-only.')
+    if (!overrideDraft) chatDrafts.update(drafts => ({ ...drafts, [chatScope()]: '' }))
+    return
+  }
   if (parsed.kind === 'local') {
     chatProblem.set(parsed.lines.join(' · '))
     if (!overrideDraft) chatDrafts.update(drafts => ({ ...drafts, [chatScope()]: '' }))
