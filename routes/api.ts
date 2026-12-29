@@ -8,8 +8,9 @@ import { route } from '@stacksjs/router'
  * @see https://docs.stacksjs.com/routing
  */
 
-// Production health & uptime probe (checks SQLite, multiplayer room registry, and voice pack).
-route.get('/health', 'Actions/Health/HealthCheckAction')
+// Game-specific readiness probe (checks SQLite, multiplayer room registry, and studio voice pack).
+// Stacks' built-in GET /api/health remains active for platform release/cache/DB latency checks.
+route.get('/readiness', 'Actions/Health/HealthCheckAction')
 
 // Hall of Fame / Highscores: public leaderboard read, replay download, authenticated score submission.
 route.get('/highscores', 'Actions/Highscores/ListHighscoresAction')

@@ -12,6 +12,7 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
   for (const path of [
     '/',
     '/api/health',
+    '/api/readiness',
     '/api/pulse',
     '/api/voices/manifest',
     '/audio/herald/herald.roman.timber.mp3',
@@ -71,9 +72,17 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
       throw new Error(`${path} returned ${result.status}`)
     }
     if (path === '/api/health') {
+      const body = await result.json() as { ok?: boolean, status?: string, services?: Array<{ name?: string, status?: string }> }
+      const dbService = body.services?.find(s => s.name === 'database')
+      const healthy = body.ok === true || (body.status === 'ok' && (!dbService || dbService.status === 'healthy'))
+      if (!healthy)
+        throw new Error(`/api/health did not report healthy status: ${JSON.stringify(body)}`)
+      continue
+    }
+    if (path === '/api/readiness') {
       const body = await result.json() as { ok?: boolean, status?: string, database?: string, voices?: { cueCount?: number } }
       if (!body.ok || body.status !== 'healthy' || body.database !== 'ok' || (body.voices?.cueCount ?? 0) < 36)
-        throw new Error(`/api/health did not report healthy production readiness: ${JSON.stringify(body)}`)
+        throw new Error(`/api/readiness did not report healthy game readiness: ${JSON.stringify(body)}`)
       continue
     }
     if (path === '/api/pulse') {

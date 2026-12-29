@@ -30,7 +30,7 @@ describe('Production Readiness & Security Hardening', () => {
     const socialRoutes = readFileSync(resolve(ROOT, 'routes/social.ts'), 'utf8')
 
     expect(apiRoutes).not.toContain("'/hello'")
-    expect(apiRoutes).toContain("route.get('/health', 'Actions/Health/HealthCheckAction')")
+    expect(apiRoutes).toContain("route.get('/readiness', 'Actions/Health/HealthCheckAction')")
     expect(apiRoutes).toContain('throttle:20,1')
     expect(apiRoutes).toContain('throttle:10,1')
     expect(mpRoutes).toContain('throttle:15,1')

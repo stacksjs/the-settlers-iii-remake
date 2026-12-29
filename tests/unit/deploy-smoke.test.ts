@@ -14,7 +14,8 @@ function response(path: string, search = ''): Response {
   if (path === '/multiplayer') return new Response(null, { status: 302, headers: { location: `/login?next=${encodeURIComponent(path + search)}` } })
   if (path === '/api/hello' || path === '/api/products') return new Response('Not found', { status: 404 })
   if (path === '/nonexistent-smoke-check-404') return new Response('<title>404</title>', { status: 404, headers: { 'content-type': 'text/html' } })
-  if (path === '/api/health') return Response.json({ ok: true, status: 'healthy', database: 'ok', voices: { ready: true, cueCount: 36 } })
+  if (path === '/api/health') return Response.json({ status: 'ok', services: [{ name: 'database', status: 'healthy' }, { name: 'cache', status: 'healthy' }] })
+  if (path === '/api/readiness') return Response.json({ ok: true, status: 'healthy', database: 'ok', voices: { ready: true, cueCount: 36 } })
   if (path === '/api/pulse') return Response.json({ openRooms: 0, activeMatches: 0, spectatable: 0, totalRooms: 0 })
   if (path === '/api/voices/manifest') return Response.json({ baseUrl: '/audio/herald/', cues: sampleCues })
   if (path.endsWith('.mp3')) return new Response(mp3, { headers: { 'content-type': 'audio/mpeg' } })
@@ -44,6 +45,7 @@ test('deployment smoke checks public pages, health/voices/PWA, showcase images, 
   const checked = (await check()).map(result => result.path)
   expect(checked).toContain('/')
   expect(checked).toContain('/api/health')
+  expect(checked).toContain('/api/readiness')
   expect(checked).toContain('/api/voices/manifest')
   expect(checked).toContain('/audio/herald/herald.roman.timber.mp3')
   expect(checked).toContain('/manifest.webmanifest')
@@ -54,8 +56,9 @@ test('deployment smoke checks public pages, health/voices/PWA, showcase images, 
   expect(checked).toContain('/api/products')
 })
 
-test('unhealthy /api/health or leaked /api/products fails deployment smoke', async () => {
-  await expect(check({ '/api/health': () => Response.json({ ok: false, status: 'degraded', database: 'error' }, { status: 503 }) })).rejects.toThrow('/api/health returned 503')
+test('unhealthy /api/health, degraded /api/readiness, or leaked /api/products fails deployment smoke', async () => {
+  await expect(check({ '/api/health': () => Response.json({ status: 'degraded' }, { status: 503 }) })).rejects.toThrow('/api/health returned 503')
+  await expect(check({ '/api/readiness': () => Response.json({ ok: false, status: 'degraded', database: 'error' }, { status: 503 }) })).rejects.toThrow('/api/readiness returned 503')
   await expect(check({ '/api/products': () => new Response('error', { status: 500 }) })).rejects.toThrow('Disabled/unused endpoint /api/products must return 404')
 })
 
