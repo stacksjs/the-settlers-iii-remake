@@ -2183,6 +2183,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'postcard': downloadPostcard(); break
     case 'fullscreen': toggleFullscreen(); break
     case 'overlay': game?.toggleStatusOverlay(); break
+    case 'heatmap': game?.toggleLogisticsHeatmap(); break
     case 'rally': game?.setRallyPoint(); break
     case 'idle-unit': game?.jumpIdleUnit(); break
     case 'filter-wounded': game?.filterWoundedSelection(); break

@@ -580,3 +580,174 @@ export function drawLevellingEffortDots(
   ctx.restore()
   return drawn
 }
+
+/**
+ * Renders fog-safe deterministic ambient Settlers III island wildlife:
+ * - Woodland deer grazing near forests
+ * - Circling seagulls gliding above coastal waters
+ * - Leaping fish ripples on fish-rich water tiles
+ */
+export function drawAmbientWildlife(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  proj: ScreenProjector,
+): number {
+  const { map } = session.state
+  const viewer = session.state.players[player - 1]
+  if (!viewer) return 0
+  const { width, height } = map
+  const z = proj.zoom
+  const tSec = proj.frameTime * 0.001
+  const treeCode = session.context.objectIndex.get('tree') ?? 0
+  const fishCode = session.context.goodIndex.get('fish') ?? 0
+  let drawn = 0
+
+  ctx.save()
+  // Sample deterministic grid cells every 5 tiles for zero-allocation wildlife placement
+  for (let y = 2; y < height - 2; y += 5) {
+    for (let x = 2; x < width - 2; x += 5) {
+      const tile = y * width + x
+      if (viewer.visible[tile] !== 1) continue
+      const hash = (((x * 374761393) ^ (y * 668265263)) >>> 0)
+      const terrain = session.context.terrain[map.terrain[tile]!]
+      if (!terrain) continue
+
+      if (terrain.water) {
+        if (fishCode && map.resource[tile] === fishCode && (map.resourceAmount[tile] ?? 0) > 0 && hash % 2 === 0) {
+          // Leaping silver fish & expanding water ripple
+          const cycle = proj.reduceMotion ? 0.35 : ((tSec * 0.45 + (hash % 17) * 0.13) % 1)
+          const pt = proj.toScreen(toView(x, y, map.elevation[tile]!))
+          if (typeof ctx.ellipse === 'function') {
+            ctx.strokeStyle = `rgba(215, 244, 255, ${(0.55 * (1 - cycle)).toFixed(3)})`
+            ctx.lineWidth = Math.max(0.9, 1.1 * z)
+            ctx.beginPath()
+            ctx.ellipse(pt.x, pt.y, (3 + cycle * 9) * z, (1.4 + cycle * 4) * z, 0, 0, Math.PI * 2)
+            ctx.stroke()
+          }
+          if (cycle < 0.4) {
+            const leap = Math.sin((cycle / 0.4) * Math.PI) * 5 * z
+            ctx.fillStyle = '#d8f3ff'
+            ctx.beginPath()
+            ctx.arc(pt.x + cycle * 6 * z, pt.y - leap, 1.4 * z, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          drawn++
+        }
+        else if (hash % 3 === 0 && typeof ctx.moveTo === 'function') {
+          // Circling white coastal seagull
+          const angle = proj.reduceMotion ? 0.4 : tSec * 0.55 + (hash % 31)
+          const gx = x + Math.cos(angle) * 2.2
+          const gy = y + Math.sin(angle) * 2.2
+          const pt = proj.toScreen(toView(gx, gy, map.elevation[tile]!))
+          const flap = proj.reduceMotion ? 0 : Math.sin(tSec * 7 + hash) * 2.2 * z
+          const wing = 4.2 * z
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)'
+          ctx.lineWidth = Math.max(1.1, 1.3 * z)
+          ctx.beginPath()
+          ctx.moveTo(pt.x - wing, pt.y - 16 * z + flap)
+          ctx.lineTo(pt.x, pt.y - 18 * z)
+          ctx.lineTo(pt.x + wing, pt.y - 16 * z + flap)
+          ctx.stroke()
+          drawn++
+        }
+      }
+      else if (terrain.walkable && !map.object[tile] && hash % 7 === 0) {
+        // Woodland deer grazing near forests or open meadows
+        const nearTree = treeCode > 0 && (
+          map.object[Math.max(0, tile - 1)] === treeCode
+          || map.object[Math.min(map.object.length - 1, tile + 1)] === treeCode
+          || map.object[Math.max(0, tile - width)] === treeCode
+          || hash % 21 === 0
+        )
+        if (!nearTree) continue
+        const drift = proj.reduceMotion ? 0 : Math.sin(tSec * 0.4 + hash) * 0.7
+        const pt = proj.toScreen(toView(x + drift, y, map.elevation[tile]!))
+        ctx.fillStyle = '#9c6638'
+        ctx.beginPath()
+        ctx.arc(pt.x, pt.y - 2.5 * z, 2.3 * z, 0, Math.PI * 2)
+        ctx.fill()
+        // White tail & subtle head
+        ctx.fillStyle = '#f5e9d4'
+        ctx.beginPath()
+        ctx.arc(pt.x - 2.2 * z, pt.y - 2.4 * z, 0.9 * z, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.fillStyle = '#7a4b25'
+        ctx.beginPath()
+        ctx.arc(pt.x + 2.4 * z, pt.y - 4.4 * z, 1.3 * z, 0, Math.PI * 2)
+        ctx.fill()
+        drawn++
+      }
+    }
+  }
+  ctx.restore()
+  return drawn
+}
+
+/**
+ * Renders the toggleable Logistics & Footpath Congestion Heatmap Overlay (F7):
+ * - Worn carrier trail intensity (`state.trails`) in warm gold -> crimson glow
+ * - Clogged output doorsteps (stacks >= 7) with pulsing congestion rings
+ * - Stalled workshops with amber bottleneck badges
+ */
+export function drawLogisticsHeatmapOverlay(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  proj: ScreenProjector,
+): number {
+  const { map, trails, stacks, buildings } = session.state
+  const viewer = session.state.players[player - 1]
+  if (!viewer) return 0
+  const { width, height } = map
+  const z = proj.zoom
+  let markers = 0
+
+  ctx.save()
+  if (trails) {
+    for (let y = 0; y < height; y++) {
+      const row = y * width
+      for (let x = 0; x < width; x++) {
+        const tile = row + x
+        const wear = trails[tile] ?? 0
+        if (wear < 2 || !viewer.explored[tile]) continue
+        const intensity = Math.min(1, wear / 12)
+        const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        ctx.fillStyle = intensity >= 0.65
+          ? `rgba(249, 115, 22, ${(0.22 + intensity * 0.34).toFixed(3)})`
+          : `rgba(250, 204, 21, ${(0.16 + intensity * 0.28).toFixed(3)})`
+        ctx.beginPath()
+        ctx.arc(pt.x, pt.y, Math.max(2.5, (3 + intensity * 3.5) * z), 0, Math.PI * 2)
+        ctx.fill()
+        markers++
+      }
+    }
+  }
+
+  for (const st of stacks.values()) {
+    if (st.owner !== player || st.amount < 7 || !viewer.visible[st.tile]) continue
+    const sx = st.tile % width, sy = Math.floor(st.tile / width)
+    const pt = proj.toScreen(toView(sx, sy, map.elevation[st.tile]!))
+    ctx.strokeStyle = 'rgba(248, 113, 113, 0.92)'
+    ctx.lineWidth = Math.max(1.6, 2 * z)
+    ctx.beginPath()
+    ctx.arc(pt.x, pt.y, 7.5 * z, 0, Math.PI * 2)
+    ctx.stroke()
+    markers++
+  }
+
+  for (const b of buildings.values()) {
+    if (b.owner !== player || b.phase !== 'active' || b.suspended || !b.shortage) continue
+    const tile = b.y * width + b.x
+    const pt = proj.toScreen(toView(b.x, b.y, map.elevation[tile]!))
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)'
+    ctx.lineWidth = Math.max(1.5, 1.8 * z)
+    ctx.beginPath()
+    ctx.arc(pt.x, pt.y - 12 * z, 11 * z, 0, Math.PI * 2)
+    ctx.stroke()
+    markers++
+  }
+
+  ctx.restore()
+  return markers
+}

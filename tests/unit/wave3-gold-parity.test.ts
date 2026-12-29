@@ -5,6 +5,9 @@ import { DEMO_WAV_MAP, GOLD_WAV_MAP } from '../../resources/game/audio-web'
 import { scene } from '../../resources/game/scene'
 import { elevationCombatMultiplier, nextRecruitClassForRatios, strength } from '../../resources/game/engine/military'
 import { applyFactionSiegeImpact } from '../../resources/game/engine/siege'
+import { drawAmbientWildlife, drawLogisticsHeatmapOverlay } from '../../resources/game/renderer-overlays'
+import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
+import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -210,5 +213,46 @@ describe('Wave 3 — Step 4: 4-Faction Signature Siege Impacts (Catapult/Ballist
     applyFactionSiegeImpact(session.context, enemyFort, 1, 'war-gong', 20)
     expect(enemySoldier.effects?.some(e => e.kind === 'fear')).toBe(true)
     expect(enemySoldier.soldier!.cooldown).toBeGreaterThanOrEqual(15)
+  })
+})
+
+describe('Wave 3 — Step 5: Ambient Island Wildlife & Logistics Congestion Heatmap (F7)', () => {
+  test('renders fog-safe wildlife, footpath/bottleneck heatmap markers, and resolves F7 hotkey', () => {
+    expect(resolvePlayHotkey(
+      { key: 'F7', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false },
+      { ready: true, aiming: false, online: false, hasTeamChat: false, selectedType: null, keybinds: DEFAULT_KEYBINDS },
+    )).toEqual({ kind: 'heatmap' })
+
+    const session = createSkirmishSession({
+      seed: 3005,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      trails: true,
+      victory: 'elimination',
+      players: [
+        { name: 'Romans', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Egyptians', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    session.state.players[0]!.visible.fill(1)
+    session.state.players[0]!.explored.fill(1)
+    const fort = [...session.state.buildings.values()].find(b => b.owner === 1)!
+    const fortTile = fort.y * session.state.map.width + fort.x
+    session.state.trails![fortTile] = 10
+    fort.shortage = 'tool:axe'
+
+    const calls: string[] = []
+    const fakeCtx = {
+      save() {}, restore() {}, beginPath() {}, fill() { calls.push('fill') }, stroke() { calls.push('stroke') },
+      arc() {}, ellipse() {}, moveTo() {}, lineTo() {}, fillStyle: '', strokeStyle: '', lineWidth: 1,
+    } as unknown as CanvasRenderingContext2D
+    const proj = { toScreen: (p: { x: number, y: number }) => p, zoom: 1, frameTime: 2500, reduceMotion: false }
+
+    const wildlifeCount = drawAmbientWildlife(fakeCtx, session, 1, proj)
+    expect(wildlifeCount).toBeGreaterThan(0)
+    const heatMarkers = drawLogisticsHeatmapOverlay(fakeCtx, session, 1, proj)
+    expect(heatMarkers).toBeGreaterThanOrEqual(2)
+    expect(calls.length).toBeGreaterThan(0)
   })
 })

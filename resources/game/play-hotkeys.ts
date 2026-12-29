@@ -26,6 +26,7 @@ export type PlayHotkeyAction =
   | { kind: 'postcard' }
   | { kind: 'fullscreen' }
   | { kind: 'overlay' }
+  | { kind: 'heatmap' }
   | { kind: 'rally' }
   | { kind: 'idle-unit' }
   | { kind: 'filter-wounded' }
@@ -56,6 +57,9 @@ export function resolvePlayHotkey(
   }
   if ((event.key === 'F8' || (event.key === 'F3' && event.shiftKey)) && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready) {
     return { kind: 'perf-hud' }
+  }
+  if (event.key === 'F7' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !event.repeat && ctx.ready) {
+    return { kind: 'heatmap' }
   }
   if (event.key === 'F12' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready && !ctx.online) {
     return { kind: 'turbo-speed', active: true }

@@ -4,6 +4,7 @@
   <button type="button" class="map-button" @click="openPalette()" title="Quick-build command palette (Ctrl+K)" aria-label="Quick-build command palette">⌘K</button>
   <button type="button" class="map-button" @click="openCodex()" title="Settlers Codex: chains & 32 spells (B)" aria-label="Open Settlers Codex">Codex</button>
   <button type="button" class="map-button" :aria-pressed="view().statusOverlay" @click="game?.toggleStatusOverlay()" title="Workshop status overlay (V)" aria-label="Toggle workshop status overlay">Status</button>
+  <button type="button" class="map-button" :aria-pressed="view().logisticsHeatmap" @click="game?.toggleLogisticsHeatmap()" title="Logistics & footpath congestion heatmap (F7)" aria-label="Toggle logistics heatmap">Traffic</button>
   <button type="button" class="map-button" @click="game?.jumpAlert()" title="Jump to latest alert (E)" aria-label="Jump to latest alert">Alert</button>
   <button :if="view().peacetimeRemaining" type="button" class="map-button truce-pill" @click="game?.setPeacetime(0)" title="Peacetime truce countdown — click to lift early">Truce {{ view().peacetimeRemaining }}</button>
   <button :if="view().depletedMines.length > 0" type="button" class="map-button" @click="game?.demolishDepletedMines()" title="Reclaim exhausted mines">Dry Mines ({{ view().depletedMines.length }})</button>
