@@ -10,7 +10,7 @@
     <p :if="computerPartners()">{{ label('diplomacy.computer') }}</p>
     <section :for="rel in partners()" :key="rel.player" :data-partner="rel.player" :data-relation="rel.status" :data-offer="rel.offer ?? ''" :data-offered="rel.offered ?? ''">
       <div class="flex flex-wrap gap-2 items-center justify-between mb-2">
-        <h3 class="inline-flex items-center gap-2"><img :src="factionEnvoySealDataUrl(rel.civilization)" alt="" width="24" height="24" class="inline-block h-6 w-6 shrink-0"><span>{{ rel.name }} · {{ label('diplomacy.' + rel.status) }}</span></h3>
+        <h3 class="inline-flex gap-2 items-center"><img :src="factionEnvoySealDataUrl(rel.civilization)" alt="" width="24" height="24" class="inline-block shrink-0 h-6 w-6"><span>{{ rel.name }} · {{ label('diplomacy.' + rel.status) }}</span></h3>
         <span class="partner-civ">{{ label('civ.' + rel.civilization) }}</span>
       </div>
       <strong :if="rel.offered">{{ label(rel.offered === 'ally' ? 'diplomacy.waitAlliance' : 'diplomacy.waitPeace') }}</strong>
@@ -213,7 +213,31 @@
     </div>
     <div :if="!preview() && !replayTab()">
       <p>Play is paused. Named copies stay in this browser when you start another settlement. Download a file to keep a backup or play on another device.</p>
-      <label for="save-name" class="block mt-3 text-sm">Save name</label>
+      <div class="flex flex-wrap gap-2 items-center justify-between mt-3 p-2.5 bg-amber-950/30 border border-amber-400/25 rounded-lg">
+        <div>
+          <strong class="block text-amber-200 text-xs">Periodic 15-Minute Autosave</strong>
+          <small class="text-[11px] text-stone-400">Automatically saves to Slot 8 every 15m (skips after defeat). Reminds after 30m unsaved.</small>
+        </div>
+        <button type="button" class="text-xs quiet-button" :aria-pressed="autoSaveEnabled()" @click="toggleAutoSave()">{{ autoSaveEnabled() ? 'Autosave: On (15m)' : 'Autosave: Off' }}</button>
+      </div>
+      <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 mt-3" role="list" aria-label="Eight save slots">
+        <div :for="slot in saveSlots()" :key="slot.slot" role="listitem" class="p-2.5 bg-stone-900/80 border border-white/15 rounded-lg">
+          <div class="flex gap-2 items-center justify-between">
+            <strong class="text-amber-200 text-xs">{{ slot.label }}</strong>
+            <span class="text-[10px] text-stone-400">{{ slot.empty ? 'Empty' : slot.dateLabel }}</span>
+          </div>
+          <div class="mt-0.5 text-stone-200 text-xs truncate">{{ slot.name }}</div>
+          <small class="block text-[10px] text-stone-400 truncate">{{ slot.detail }}</small>
+          <div class="flex flex-wrap gap-1.5 mt-2">
+            <button :if="!slot.isAutosave" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy() || !canStore()" @click="saveToSlot(slot.slot)">{{ slot.empty ? 'Save here' : 'Overwrite' }}</button>
+            <button :if="slot.isAutosave" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy() || !canStore()" @click="saveToSlot(slot.slot)">Autosave now</button>
+            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'load')">Load</button>
+            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'download')">Download</button>
+            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'remove')">Clear</button>
+          </div>
+        </div>
+      </div>
+      <label for="save-name" class="block mt-3 text-sm">Custom save name</label>
       <input id="save-name" type="text" maxlength="48" class="mt-1 p-2 w-full text-sm bg-stone-900 border border-white/20 rounded" :placeholder="view().map" :value="saveName()" @input="saveName.set($event.target.value)">
       <div class="flex flex-wrap gap-2 mt-2">
         <button type="button" class="primary-button" :disabled="savingCopy() || !canStore() || !saveName().trim()" @click="changeCopies(false)">Save a copy</button>
@@ -221,7 +245,7 @@
       </div>
       <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
       <p :if="savingCopy()" role="status">Reading or saving a settlement...</p>
-      <ul class="save-list">
+      <ul :if="savedRows().length" class="save-list">
         <li :for="item in savedRows()" :key="item.id">
           <strong>{{ item.name }}</strong>
           <small class="block">{{ item.detail }} · {{ item.date }}</small>

@@ -39,6 +39,7 @@ import type { LoadedOriginalMap, OriginalMapReview } from '../game/original-map-
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile } from '../game/saved-games'
 import type { SaveCopy, SaveInfo, SaveLibrary } from '../game/saved-games'
+import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, slotNameFor, type SaveSlotMeta } from '../game/save-slots'
 import { readGoals } from '../game/editor-mission'
 import { takeScenario } from '../game/editor-ui'
 import { downloadReplay, readReplayFile } from '../game/replay-viewer'
@@ -1567,9 +1568,33 @@ function copySummary(copy: SaveInfo) {
   return { id: copy.digest, name: copy.name, detail: copy.detail, date: new Date(copy.created).toLocaleString(locale()), wins: copy.completed.length }
 }
 const savedRows = state<ReturnType<typeof copySummary>[]>([])
+const saveSlots = state<SaveSlotMeta[]>(buildSaveSlotsSummary([]))
+const autoSaveScheduler = createAutoSaveScheduler()
+const autoSaveEnabled = state(autoSaveScheduler.isEnabled())
 const preview = state<ReturnType<typeof copySummary> | null>(null)
 function displayCopies(list: SaveInfo[]): void {
   savedRows.set(list.map(copySummary))
+  saveSlots.set(buildSaveSlotsSummary(list, ms => new Date(ms).toLocaleString(locale())))
+}
+function toggleAutoSave(): void {
+  const next = !autoSaveEnabled()
+  autoSaveScheduler.setEnabled(next); autoSaveEnabled.set(next)
+  infoFeed.push(next ? 'Periodic 15-minute autosave enabled.' : 'Periodic 15-minute autosave disabled.', 'save')
+  infoFeedItems.set(infoFeed.visible())
+}
+async function saveToSlot(slot: number): Promise<void> {
+  if (!library || savingCopy()) return
+  const active = library; savingCopy.set(true); saveError.set(''); saveNotice.set('')
+  try {
+    const labelName = slotNameFor(slot, saveName().trim() || view().map)
+    const prefix = slot === AUTOSAVE_SLOT ? 'Autosave' : `Slot ${slot}:`
+    const next = await active.upsert(localGame().saveCopy(labelName, campaignProgress()), prefix)
+    if (active !== library) return
+    displayCopies(next); clearPreview(); saveName.set(''); autoSaveScheduler.markSaved()
+    saveNotice.set(slot === AUTOSAVE_SLOT ? 'Autosave slot updated.' : `Saved to Slot ${slot}.`)
+  }
+  catch (error) { if (active === library) saveProblem(error) }
+  finally { if (active === library) savingCopy.set(false) }
 }
 function saveProblem(error: unknown): void {
   saveError.set(error instanceof Error ? error.message : 'Could not access saved games on this device.')
@@ -1727,6 +1752,7 @@ async function changeCopies(remove: boolean): Promise<void> {
     displayCopies(next)
     clearPreview()
     saveName.set('')
+    if (!remove) autoSaveScheduler.markSaved()
     saveNotice.set(remove ? 'Copy removed.' : 'Copy saved on this device.')
   }
   catch (error) { if (active === library) saveProblem(error) }
@@ -2224,6 +2250,22 @@ async function startPlay(): Promise<void> {
   }
 }
 onMount(() => { registerPwa(); void startPlay(); void originalInstall.restore(); void syncCampaignFromCloud() })
+useInterval(() => {
+  if (online || !game || !view().ready || showSaves()) return
+  const now = Date.now(), out = view().outcome
+  if (autoSaveScheduler.isDue(now, out)) {
+    autoSaveScheduler.markSaved(now)
+    const ctrl = new AbortController()
+    void openBrowserLibrary(ctrl.signal).then(async lib => {
+      try { await lib.refresh(); await lib.upsert(localGame().saveCopy(slotNameFor(AUTOSAVE_SLOT, view().map), campaignProgress()), 'Autosave'); infoFeed.push('Autosaved settlement to Slot 8.', 'save'); infoFeedItems.set(infoFeed.visible()) }
+      finally { ctrl.abort() }
+    }).catch(() => {})
+  }
+  else {
+    const rem = infoFeed.checkUnsavedReminder(autoSaveScheduler.lastSavedAt, now, 30)
+    if (rem) infoFeedItems.set(infoFeed.visible(now))
+  }
+}, 60_000)
 const savingMatch = state(false)
 const submittingScore = state(false)
 const scoreNotice = state('')
@@ -2597,31 +2639,7 @@ onDestroy(() => {
           <button id="play-retry" ref="retryButton" type="button" class="min-h-11 primary-button" @click="startPlay()">{{ label('boot.retry') }}</button>
         </div>
         @include('../components/game/OutcomeChronicle')
-        <div :if="view().ready && !aim()" class="map-caption">
-          <button :if="adjustable()" type="button" class="fine-aim quiet-button" @click="game?.fineAim()">{{ label('aim.open') }}</button>
-          <span :if="!adjustable() || selectedTool().startsWith('spell:')" class="map-location">{{ selectedTool().startsWith('spell:') ? spell()?.name : mapTitle() }}</span>
-          <button :if="selectedTool().startsWith('spell:')" type="button" class="place-suggested primary-button" @click="game?.confirmCast()">{{ label('faith.cast') }}</button>
-          <button :if="selectedTool().startsWith('siege-attack:')" type="button" class="place-suggested primary-button" @click="game?.confirmSiege()">{{ label('siege.attack') }}</button>
-          <button :if="view().rescue && !selectedTool()" type="button" class="place-suggested primary-button" @click="rescuePatrol()">{{ t('clinic.rescue', locale(), { id: view().rescue ?? 0 }) }}</button>
-          <button :if="view().plotSuggestion" type="button" class="place-suggested primary-button" @click="game?.claimSuggested()">{{ label('plot.confirm') }} ({{ view().plotSuggestion?.x }}, {{ view().plotSuggestion?.y }})</button>
-          <button :if="view().suggestedBuilding" type="button" class="place-suggested primary-button" @click="game?.placeSuggested()">{{ t('play.place', locale(), { name: view().suggestedBuilding }) }}</button>
-          <div :if="view().placementHint" class="placement-hud" :data-allowed="view().placementHint?.allowed ? 'yes' : 'no'" role="status">
-            <strong>{{ view().placementHint?.allowed ? (view().placementHint?.name + ' · Click to build (Shift+Click for multiple)') : (view().placementHint?.name + ' · ' + (view().placementHint?.reason ?? 'Blocked')) }}</strong>
-            <span :if="view().placementHint?.yieldSummary" class="inline-block ml-1 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="view().placementHint?.yieldRating === 'rich' ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-400/50' : view().placementHint?.yieldRating === 'fair' ? 'bg-amber-950/80 text-amber-200 border border-amber-400/50' : 'bg-red-950/80 text-red-200 border border-red-400/50'">{{ view().placementHint?.yieldGrade ? view().placementHint?.yieldGrade + ' · ' : '' }}{{ view().placementHint?.yieldSummary }}</span>
-            <span class="placement-costs">
-              <span :for="c in (view().placementHint?.costs ?? [])" :data-short="c.have < c.need ? 'yes' : 'no'">{{ stockName(c.good) }} {{ c.have }}/{{ c.need }}</span>
-              <button :if="view().placementHint?.allowed" type="button" class="text-button ml-2" @click="game?.stakeBuildRow(3)">Stake 3× Row</button>
-            </span>
-          </div>
-          <button :if="view().surveySuggested" type="button" class="place-suggested primary-button" @click="game?.placeSuggested()">{{ label('play.survey') }}</button>
-          <span :if="view().tutorialTip && !view().suggestedBuilding && !view().surveySuggested" class="tutorial-tip">{{ view().tutorialTip }}</span>
-          <button :if="view().armySetup && !selectedTool()" type="button" class="place-suggested primary-button" @click="game?.prepareArmy()">{{ label('play.priorities') }}</button>
-          <span :if="view().armySetup && !selectedTool()" class="tutorial-tip">{{ t('play.builder', locale(), { n: view().armySetup?.builderLimit ?? 0 }) }}<span :if="view().armySetup?.carrierRatio"> {{ t('play.ratio', locale(), { n: view().armySetup?.carrierRatio ?? 0 }) }}</span></span>
-          <span :if="view().goalProgress" class="tabular-nums goal-progress">{{ label(view().goalProgress?.label ?? '') }} {{ view().goalProgress?.value }}</span>
-          <button :if="view().training && !selectedTool()" type="button" class="place-suggested primary-button" data-training-open @click="openTraining()">{{ view().training?.completed }}/{{ view().training?.total }} · {{ view().training?.title }}</button>
-          <span :if="!view().training && !view().tutorialTip && !view().goalProgress && !view().rescue && view().map !== 'Generated landscape'">{{ view().map === 'Original tutorial map' ? 'Original T1 tutorial map from the Amazons demo' : view().map === 'Computer rival' ? 'A computer economy and army grow to the east by the same rules' : view().map === 'Imported map' ? (view().objectives.length ? 'Map loaded from your device' : 'Sandbox · No victory conditions') : view().map === 'Custom scenario' ? 'Map editor scenario' : 'Generated landscape' }}</span>
-          <span class="map-seed" :if="view().seed !== null">{{ t('play.seed', locale(), { seed: view().seed ?? 0 }) }}</span>
-        </div>
+        @include('../components/game/MapCaptionBar')
         @include('../components/game/MapControlsBar')
         @include('../components/game/ConstructionTicker')
         @include('../components/game/GuidePanel')
@@ -2634,23 +2652,7 @@ onDestroy(() => {
         @include('../components/game/SocialShareDialog')
         @include('../components/game/RoyalHerald')
         @include('../components/game/InfoFeedOverlay')
-        <div :if="!view().bootError" class="advisor">
-          <div>
-            <strong :if="!view().invaders">{{ label('hud.dispatch') }}</strong>
-            <div aria-live="polite">
-              <button :if="view().invaders" type="button" class="invader-warning" :title="label('history.locate')" @click="game?.visitInvader()">
-                <span class="i-hugeicons-location-01" aria-hidden="true"></span>
-                {{ t('history.invaders', locale(), { count: view().invaders }) }}
-              </button>
-            </div>
-            <button :if="incoming()" type="button" class="incoming-offers invader-warning" aria-haspopup="dialog" @click="openDiplomacy()">{{ t('diplomacy.incoming', locale(), { count: incoming() }) }}</button>
-            <p role="status" aria-live="polite">{{ aim()?.hint ? label(aim()?.hint ?? '') : view().message }}</p>
-          </div>
-          <button ref="historyButton" type="button" class="history-button quiet-button" aria-haspopup="dialog" aria-keyshortcuts="L" :title="label('hud.chronicle') + ' (L)'" :aria-expanded="showHistory()" :disabled="!view().ready" @click="openHistory()">
-            <span class="i-hugeicons-clock-01" aria-hidden="true"></span>{{ label('history.button') }}
-            <span :if="warnings()" class="history-count"><span class="sr-only">{{ label('history.warnings') }} </span>{{ warnings() }}</span>
-          </button>
-        </div>
+        @include('../components/game/AdvisorBar')
       </section>
 
       <aside class="sidebar" :aria-label="label('a11y.management')">
@@ -2667,31 +2669,7 @@ onDestroy(() => {
             <button :for="name in subs()" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)"><img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
           </div>
           <div ref="settlementDetails" class="hud-content" tabindex="0" role="region" :aria-label="label('a11y.details')">
-          <section :if="view().training" class="training-guide" data-training-guide aria-live="polite">
-            <div class="flex gap-2 items-center justify-between">
-              <span class="eyebrow">{{ label('training.mode') }}</span>
-              <strong>{{ view().training?.completed }}/{{ view().training?.total }}</strong>
-            </div>
-            <h2>{{ view().training?.title }}</h2>
-            <p>{{ view().training?.hint }}</p>
-            <button :if="view().training?.work" type="button" class="mt-2 w-full quiet-button" data-training-work @click="game?.trainingWorkArea()">{{ label('play.setArea') }} ({{ view().training?.work?.x }}, {{ view().training?.work?.y }})</button>
-            <button :if="view().training?.east" type="button" class="mt-2 w-full quiet-button" @click="visitBuilding(view().training?.east ?? 0)">{{ label('training.east') }}</button>
-            <p :if="view().training?.blocked && !view().training?.east">{{ t('training.wait', locale(), { x: view().training?.x ?? 0, y: view().training?.y ?? 0 }) }}</p>
-            <button :if="view().training?.building && !view().training?.blocked" type="button" class="mt-2 w-full quiet-button" data-training-build @click="trainingTool(view().training?.building ?? '')">{{ label('building.' + view().training?.building) }}</button>
-            <button :if="view().training?.survey && view().carrierRatio > 15" type="button" class="mt-2 w-full quiet-button" @click="game?.carrierRatio(15 - view().carrierRatio)">{{ t('labor.carriers', locale(), { n: 15 }) }}</button>
-            <button :if="view().training?.survey" type="button" class="mt-2 w-full quiet-button" data-training-survey @click="trainingTool('geologist')">{{ label('labor.geologist') }} ({{ view().training?.survey?.count }}/5)</button>
-          </section>
-          <div class="flex gap-1 mt-2 overview-modes">
-            <button type="button" class="text-button" @click="nextTerritory()" :title="view().minimap.territory === 'resources' ? 'Surveyed Ores' : label('overview.' + view().minimap.territory)">{{ view().minimap.territory === 'resources' ? 'Ores' : label('overview.' + view().minimap.territory) }}</button>
-            <button type="button" class="text-button" @click="nextSettlers()" :title="label('overview.' + view().minimap.settlers)">{{ label('overview.' + view().minimap.settlers) }}</button>
-            <button type="button" class="text-button" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
-          </div>
-          <div class="flex flex-wrap gap-1 mt-1" role="group" aria-label="Direct minimap layers">
-            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.territory === 'players'" @click="game?.overview({ territory: 'players' })">Borders</button>
-            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.territory === 'resources'" @click="game?.overview({ territory: 'resources' })">Ores</button>
-            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.settlers === 'military'" @click="game?.overview({ settlers: 'military' })">Military</button>
-            <button type="button" class="text-button text-[10px]" :aria-pressed="view().minimap.settlers === 'all'" @click="game?.overview({ settlers: 'all' })">All Units</button>
-          </div>
+          @include('../components/game/SidebarTrainingAndOverview')
           <button type="button" class="w-full open-places quiet-button" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
         <div class="settlement-heading" :if="menu().sub !== 'production'"><span class="eyebrow">{{ label('hud.settlement') }}</span><div class="flex items-center justify-between"><h1>{{ seatName() }}</h1><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span></div><p>{{ label('tab.settlers') }} <strong>{{ view().population }}</strong></p><p :if="view().score"><button type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button></p></div>
         <section ref="controlCenter" class="control-center" :aria-label="label('a11y.controlCenter')">

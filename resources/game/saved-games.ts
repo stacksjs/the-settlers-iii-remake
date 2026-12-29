@@ -191,6 +191,20 @@ export function createSaveLibrary(store: CheckpointStore) {
       for (const item of expected?.saves ?? []) saves.push(expected?.version === 1 ? await compact(item, signal) : item)
       return commit(expected, saves)
     },
+    /** Atomically saves or overwrites a slot/autosave entry matching `replacePrefix` or exact name. */
+    async upsert(copy: SaveCopy, replacePrefix?: string) {
+      const expected = current()
+      verifyCopy(copy)
+      const lower = copy.name.toLowerCase()
+      const prefixLower = replacePrefix?.toLowerCase()
+      const saves = [await compact({ ...info(copy), text: copy.text }, signal)]
+      for (const item of expected?.saves ?? []) {
+        const itemLower = item.name.toLowerCase()
+        if (itemLower === lower || (prefixLower && itemLower.startsWith(prefixLower))) continue
+        saves.push(expected?.version === 1 ? await compact(item, signal) : item)
+      }
+      return commit(expected, saves)
+    },
     async remove(id: string) {
       const expected = current()
       if (!expected?.saves.some(s => s.digest === id)) throw new Error('That saved game is unavailable.')

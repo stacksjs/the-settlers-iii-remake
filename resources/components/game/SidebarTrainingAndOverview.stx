@@ -1,0 +1,25 @@
+<section :if="view().training" class="training-guide" data-training-guide aria-live="polite">
+  <div class="flex gap-2 items-center justify-between">
+    <span class="eyebrow">{{ label('training.mode') }}</span>
+    <strong>{{ view().training?.completed }}/{{ view().training?.total }}</strong>
+  </div>
+  <h2>{{ view().training?.title }}</h2>
+  <p>{{ view().training?.hint }}</p>
+  <button :if="view().training?.work" type="button" class="mt-2 w-full quiet-button" data-training-work @click="game?.trainingWorkArea()">{{ label('play.setArea') }} ({{ view().training?.work?.x }}, {{ view().training?.work?.y }})</button>
+  <button :if="view().training?.east" type="button" class="mt-2 w-full quiet-button" @click="visitBuilding(view().training?.east ?? 0)">{{ label('training.east') }}</button>
+  <p :if="view().training?.blocked && !view().training?.east">{{ t('training.wait', locale(), { x: view().training?.x ?? 0, y: view().training?.y ?? 0 }) }}</p>
+  <button :if="view().training?.building && !view().training?.blocked" type="button" class="mt-2 w-full quiet-button" data-training-build @click="trainingTool(view().training?.building ?? '')">{{ label('building.' + view().training?.building) }}</button>
+  <button :if="view().training?.survey && view().carrierRatio > 15" type="button" class="mt-2 w-full quiet-button" @click="game?.carrierRatio(15 - view().carrierRatio)">{{ t('labor.carriers', locale(), { n: 15 }) }}</button>
+  <button :if="view().training?.survey" type="button" class="mt-2 w-full quiet-button" data-training-survey @click="trainingTool('geologist')">{{ label('labor.geologist') }} ({{ view().training?.survey?.count }}/5)</button>
+</section>
+<div class="flex gap-1 mt-2 overview-modes">
+  <button type="button" class="text-button" @click="nextTerritory()" :title="view().minimap.territory === 'resources' ? 'Surveyed Ores' : label('overview.' + view().minimap.territory)">{{ view().minimap.territory === 'resources' ? 'Ores' : label('overview.' + view().minimap.territory) }}</button>
+  <button type="button" class="text-button" @click="nextSettlers()" :title="label('overview.' + view().minimap.settlers)">{{ label('overview.' + view().minimap.settlers) }}</button>
+  <button type="button" class="text-button" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
+</div>
+<div class="flex flex-wrap gap-1 mt-1" role="group" aria-label="Direct minimap layers">
+  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.territory === 'players'" @click="game?.overview({ territory: 'players' })">Borders</button>
+  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.territory === 'resources'" @click="game?.overview({ territory: 'resources' })">Ores</button>
+  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.settlers === 'military'" @click="game?.overview({ settlers: 'military' })">Military</button>
+  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.settlers === 'all'" @click="game?.overview({ settlers: 'all' })">All Units</button>
+</div>

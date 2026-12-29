@@ -1,0 +1,17 @@
+<div :if="!view().bootError" class="advisor">
+  <div>
+    <strong :if="!view().invaders">{{ label('hud.dispatch') }}</strong>
+    <div aria-live="polite">
+      <button :if="view().invaders" type="button" class="invader-warning" :title="label('history.locate')" @click="game?.visitInvader()">
+        <span class="i-hugeicons-location-01" aria-hidden="true"></span>
+        {{ t('history.invaders', locale(), { count: view().invaders }) }}
+      </button>
+    </div>
+    <button :if="incoming()" type="button" class="incoming-offers invader-warning" aria-haspopup="dialog" @click="openDiplomacy()">{{ t('diplomacy.incoming', locale(), { count: incoming() }) }}</button>
+    <p role="status" aria-live="polite">{{ aim()?.hint ? label(aim()?.hint ?? '') : view().message }}</p>
+  </div>
+  <button ref="historyButton" type="button" class="history-button quiet-button" aria-haspopup="dialog" aria-keyshortcuts="L" :title="label('hud.chronicle') + ' (L)'" :aria-expanded="showHistory()" :disabled="!view().ready" @click="openHistory()">
+    <span class="i-hugeicons-clock-01" aria-hidden="true"></span>{{ label('history.button') }}
+    <span :if="warnings()" class="history-count"><span class="sr-only">{{ label('history.warnings') }} </span>{{ warnings() }}</span>
+  </button>
+</div>

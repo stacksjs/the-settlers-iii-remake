@@ -11,6 +11,17 @@ import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 import { createMatchHistory, goodComparisonChartDataUrl, HISTORY_PAGES, inspectHistoryAt } from '../../resources/game/engine/history'
 import { parseSmartChatInput } from '../../resources/game/chat-commands'
 import { runSandboxCommand } from '../../resources/game/sandbox-commands'
+import {
+  AUTOSAVE_SLOT,
+  buildSaveSlotsSummary,
+  createAutoSaveScheduler,
+  parseSlotNumber,
+  SAVE_SLOT_COUNT,
+  slotNameFor,
+} from '../../resources/game/save-slots'
+import { createSaveCopy, createSaveLibrary } from '../../resources/game/saved-games'
+import { CampaignProgress } from '../../resources/game/campaigns'
+import type { CheckpointStore } from '../../resources/game/checkpoint'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {
@@ -230,5 +241,58 @@ describe('monogameSettlers Wave 2 — Item 7: Solo Sandbox Practice Commands', (
     const atk = runSandboxCommand(session, 1, 'attackme')
     expect(atk.ok).toBe(true)
     expect(atk.message).toContain('marching')
+  })
+})
+
+describe('monogameSettlers Wave 2 — Item 8: Periodic 15m Autosave & 8 Structured Save Slots', () => {
+  test('maps 8 slots (7 manual + Autosave slot 8), schedules 15m autosave, reminds at 30m, and upserts atomically', async () => {
+    expect(SAVE_SLOT_COUNT).toBe(8)
+    expect(parseSlotNumber('Autosave - Continent')).toBe(AUTOSAVE_SLOT)
+    expect(parseSlotNumber('Slot 3: Iron Valley')).toBe(3)
+    expect(parseSlotNumber('Legacy manual save')).toBeNull()
+    expect(slotNameFor(2, 'Roman Frontier')).toBe('Slot 2: Roman Frontier')
+    expect(slotNameFor(AUTOSAVE_SLOT, 'Roman Frontier')).toBe('Autosave - Roman Frontier')
+
+    const progress = new CampaignProgress()
+    const copy1 = createSaveCopy('Slot 2: Iron Valley', 'Romans · 12:00', '{}', progress)
+    const copyLegacy = createSaveCopy('My Old Save', 'Egyptians · 05:00', '{}', progress)
+    const copyAuto = createSaveCopy('Autosave - Continent', 'Romans · 15:00', '{}', progress)
+
+    const slots = buildSaveSlotsSummary([copy1, copyLegacy, copyAuto], () => 'Today')
+    expect(slots).toHaveLength(8)
+    expect(slots[0]!.name).toBe('My Old Save') // legacy save placed into earliest empty manual slot
+    expect(slots[1]!.name).toBe('Slot 2: Iron Valley')
+    expect(slots[2]!.empty).toBe(true)
+    expect(slots[7]!.isAutosave).toBe(true)
+    expect(slots[7]!.name).toBe('Autosave - Continent')
+
+    const t0 = 1_000_000
+    const sched = createAutoSaveScheduler({ enabled: true, now: t0 })
+    expect(sched.isDue(t0 + 14 * 60_000)).toBe(false)
+    expect(sched.isDue(t0 + 15 * 60_000)).toBe(true)
+    expect(sched.isDue(t0 + 20 * 60_000, 'lost')).toBe(false) // never overwrite autosave after defeat
+    sched.markSaved(t0 + 15 * 60_000)
+    expect(sched.isDue(t0 + 25 * 60_000)).toBe(false)
+
+    sched.setEnabled(false, false)
+    expect(sched.isDue(t0 + 60 * 60_000)).toBe(false)
+    expect(sched.checkUnsavedReminder(t0 + 44 * 60_000)).toBeNull()
+    expect(sched.checkUnsavedReminder(t0 + 45 * 60_000)).toBe(30)
+    expect(sched.checkUnsavedReminder(t0 + 46 * 60_000)).toBeNull() // deduplicated per 30m bucket
+
+    const storeMap = new Map<string, unknown>()
+    const memStore: CheckpointStore = {
+      async get(key) { return storeMap.has(key) ? storeMap.get(key) : null },
+      async setIfAbsent(key, value) { if (storeMap.has(key)) return false; storeMap.set(key, value); return true },
+      async compareAndSet(key, expected, value) { if (storeMap.get(key) !== expected) return false; storeMap.set(key, value); return true },
+    }
+    const lib = createSaveLibrary(memStore)
+    expect(await lib.refresh()).toHaveLength(0)
+    await lib.upsert(copyAuto, 'Autosave')
+    const copyAuto2 = createSaveCopy('Autosave - Riverlands', 'Romans · 30:00', '{"v":2}', progress)
+    const updated = await lib.upsert(copyAuto2, 'Autosave')
+    expect(updated).toHaveLength(1)
+    expect(updated[0]!.name).toBe('Autosave - Riverlands')
+    lib.dispose()
   })
 })
