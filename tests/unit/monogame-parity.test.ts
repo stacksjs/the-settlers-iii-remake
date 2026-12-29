@@ -6,6 +6,9 @@ import { strength } from '../../resources/game/engine/military'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 import { createMatchHistory, HISTORY_METRICS, historyChartDataUrl, sampleMatchHistory } from '../../resources/game/engine/history'
+import { AI_CHARACTERS, characterForCivilization, decideTraitOrders, isWaveActive } from '../../resources/game/engine/ai-traits'
+import { createFullAI } from '../../resources/game/engine/ai-advanced'
+import { observe } from '../../resources/game/engine/ai'
 import { drawLivingWorldEffects } from '../../resources/game/renderer-overlays'
 import { createVfxPool } from '../../resources/game/vfx'
 
@@ -282,5 +285,41 @@ describe('monogameSettlers parity — Slice 6: Storehouse Specialization, Footpa
 
     expect(fastTicks).toBeGreaterThan(0)
     expect(fastTicks).toBeLessThan(normalTicks)
+  })
+})
+
+describe('monogameSettlers parity — Slice 7: AI Character Traits & Tactical Personalities', () => {
+  test('maps all 4 civilizations to distinct tactical characters with wave, pincer, and stance orders', () => {
+    expect(characterForCivilization('egyptian')).toBe('hothead')
+    expect(characterForCivilization('asian')).toBe('unyielding')
+    expect(characterForCivilization('roman')).toBe('legion')
+    expect(characterForCivilization('amazon')).toBe('skirmisher')
+    expect(Object.keys(AI_CHARACTERS).length).toBe(4)
+
+    expect(isWaveActive(100, 1200, 600)).toBe(false)
+    expect(isWaveActive(1300, 1200, 600)).toBe(true)
+
+    const session = createSkirmishSession({
+      seed: 404,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      army: 'patrol',
+      victory: 'elimination',
+      fog: 'revealed',
+      players: [
+        { name: 'Legion', civilization: 'roman', controller: 'computer', team: 1, personality: 'legion' },
+        { name: 'Hothead', civilization: 'egyptian', controller: 'computer', team: 2, personality: 'hothead' },
+      ],
+    })
+    session.state.tick = 1300 // inside Legion attack wave window
+    const obs = observe(session, 1)
+    const legionOrders = decideTraitOrders(obs, 'legion')
+    expect(legionOrders.some(o => o.type === 'attack')).toBe(true)
+    expect(legionOrders.some(o => o.type === 'move-soldiers')).toBe(true)
+
+    const ai = createFullAI(2, { difficulty: 'hard', personality: 'hothead' })
+    expect(ai.difficulty.personality).toBe('hothead')
+    expect(ai.difficulty.attackThreshold).toBe(2)
   })
 })

@@ -99,7 +99,7 @@
       </label>
       <label class="text-xs">Style
         <select :id="'computer-personality-' + seat.index" :value="computerChoices()[seat.index]?.personality || 'balanced'" @change="configureComputer(seat.index, { personality: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="balanced">Balanced</option><option value="rusher">Rusher</option><option value="boomer">Boomer</option><option value="mystic">Mystic</option>
+          <option value="balanced">Balanced</option><option value="rusher">Rusher</option><option value="boomer">Boomer</option><option value="mystic">Mystic</option><option value="hothead">Hothead (Egyptians)</option><option value="unyielding">Unyielding (Asians)</option><option value="legion">Legion (Romans)</option><option value="skirmisher">Skirmisher (Amazons)</option>
         </select>
       </label>
       <label class="flex items-center gap-1.5 min-h-10 text-xs cursor-pointer" title="Hardcore handicap: +10% combat strength, +20% soldier HP, +30% housing, -25% build cost, +2 swordsmen">

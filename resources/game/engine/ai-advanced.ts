@@ -2,6 +2,7 @@ import type { EconomicAI, Observation } from './ai'
 import type { Point } from './geometry'
 import type { Command } from './state'
 import { economicAI, goldOpening, homeKeep, landOpening, mainland, residenceForCarriers } from './ai'
+import { AI_CHARACTERS, type AICharacterId, decideTraitOrders } from './ai-traits'
 import { area, DIRECTIONS, distance, indexOf } from './geometry'
 
 interface ColonyClaims { pioneers: boolean, quota?: number, patient?: number }
@@ -54,13 +55,17 @@ function rulesCache(rules: Observation['rules']): RulesCache {
 }
 
 export type AIDifficulty = 'easy' | 'normal' | 'hard'
-export type AIPersonality = 'balanced' | 'rusher' | 'boomer' | 'mystic'
+export type AIPersonality = 'balanced' | 'rusher' | 'boomer' | 'mystic' | AICharacterId
 
 export const AI_PERSONALITIES: Record<AIPersonality, { label: string, description: string }> = {
   balanced: { label: 'Balanced', description: 'Steady economy, timely raids, and balanced magic.' },
   rusher: { label: 'Rusher', description: 'Fast scouting, early attacks, and relentless border pressure.' },
   boomer: { label: 'Boomer', description: 'Fortifies heavy industry, extra siege engines, and late-game waves.' },
   mystic: { label: 'Mystic', description: 'Prioritizes temples, soldier promotions, and frequent divine interventions.' },
+  hothead: { label: AI_CHARACTERS.hothead.label, description: AI_CHARACTERS.hothead.description },
+  unyielding: { label: AI_CHARACTERS.unyielding.label, description: AI_CHARACTERS.unyielding.description },
+  legion: { label: AI_CHARACTERS.legion.label, description: AI_CHARACTERS.legion.description },
+  skirmisher: { label: AI_CHARACTERS.skirmisher.label, description: AI_CHARACTERS.skirmisher.description },
 }
 
 export interface DifficultyProfile {
@@ -922,11 +927,14 @@ export const SCOUT_EVERY = 1600
 export function createFullAI(player: number, options: { difficulty?: AIDifficulty, personality?: AIPersonality, military?: boolean, naval?: boolean, attackThreshold?: number } = {}): EconomicAI & { difficulty: DifficultyProfile } {
   const baseProfile = DIFFICULTY_PROFILES[options.difficulty ?? 'normal']
   const personality: AIPersonality = options.personality ?? 'balanced'
-  const personalityAttack = personality === 'rusher'
-    ? Math.max(2, baseProfile.attackThreshold - 2)
-    : personality === 'boomer'
-      ? baseProfile.attackThreshold + 3
-      : baseProfile.attackThreshold
+  const charSpec = personality in AI_CHARACTERS ? AI_CHARACTERS[personality as AICharacterId] : null
+  const personalityAttack = charSpec
+    ? Math.max(2, baseProfile.attackThreshold + charSpec.attackRatioOffset)
+    : personality === 'rusher'
+      ? Math.max(2, baseProfile.attackThreshold - 2)
+      : personality === 'boomer'
+        ? baseProfile.attackThreshold + 3
+        : baseProfile.attackThreshold
   const personalitySiege = personality === 'boomer' ? baseProfile.maxSiege + 1 : baseProfile.maxSiege
   const personalityInterval = personality === 'rusher' ? Math.max(40, Math.round(baseProfile.interval * 0.85)) : baseProfile.interval
   const scoutCadence = personality === 'rusher' ? Math.round(SCOUT_EVERY * 0.6) : personality === 'boomer' ? Math.round(SCOUT_EVERY * 1.25) : SCOUT_EVERY
@@ -953,6 +961,7 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
       const econ = base.decide(o)
       if (goldOpening(o) || landOpening(o)) return econ
       const war = decideWarfareAndReligion(o, profile)
+      const traitOrders = charSpec ? decideTraitOrders(o, charSpec.id) : []
       const frontier = (order: Order): boolean => order.type === 'specialists' && order.profession === 'pioneer'
       const claims: ColonyClaims = { pioneers: false }
       const patient = econ.find(order => order.type === 'seek-healing')?.soldier
@@ -963,7 +972,7 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
       // Return to the usual quota once the colony has its worker or pioneer.
       const usual = o.rules.population.carrierRatio, quota = Math.min(usual, claims.quota ?? usual)
       if (o.settings.carrierRatio !== quota) naval.push({ type: 'settings', settings: { carrierRatio: quota } })
-      return [...(claims.pioneers ? econ.filter(order => !frontier(order)) : econ), ...war, ...naval]
+      return [...(claims.pioneers ? econ.filter(order => !frontier(order)) : econ), ...war, ...traitOrders, ...naval]
     },
   }
 }
