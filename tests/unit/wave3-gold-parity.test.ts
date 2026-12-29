@@ -71,7 +71,7 @@ describe('Wave 3 — Step 1: Original S3 Audio & Animated Tree-Cutting', () => {
     settler.step = 18 // 18 % 15 === 3 -> axe chop beat
     settler.program = {
       kind: 'work',
-      target: treeTile,
+      ref: treeTile,
       pc: 0,
       steps: [
         { op: 'work', ticks: 60 },
@@ -126,13 +126,14 @@ describe('Wave 3 — Step 2: High-Ground Combat, Egyptian Gems Kampfkraft & Alli
     session.state.stacks.set(8888, {
       id: 8888,
       owner: 1,
+      building: egyptFort.id,
       good: 'gems',
       amount: 16,
       capacity: 16,
       reservedIn: 0,
       reservedOut: 0,
       tile,
-      role: 'free',
+      role: 'storage',
     })
     const afterStr = strength(session.context, 1, tile)
     expect(afterStr).toBeGreaterThanOrEqual(beforeStr)

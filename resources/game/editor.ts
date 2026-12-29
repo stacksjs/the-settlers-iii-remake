@@ -967,28 +967,7 @@ export class ScenarioEditor {
               nextT = 'grass'
               nextE = 2
             }
-            else if (preset === 'king-of-the-hill') {
-            const distCenter = Math.hypot(x - cx, y - cy)
-            const plateauR = Math.max(5, Math.min(width, height) * 0.16)
-            const moatR = plateauR + Math.max(3, Math.min(width, height) * 0.08)
-            const onBridge = Math.abs(x - cx) <= 2 || Math.abs(y - cy) <= 2
-            if (distCenter <= plateauR) {
-              nextT = distCenter <= plateauR * 0.5 ? mountainId : 'grass'
-              nextE = Math.min(MAX_ELEVATION, 8 + Math.round((plateauR - distCenter) * 0.4))
-              nextO = null
-            }
-            else if (distCenter <= moatR && !onBridge) {
-              nextT = waterId
-              nextE = 0
-              nextO = null
-            }
-            else if (distCenter <= moatR + 1.5 && !onBridge) {
-              nextT = sandId
-              nextE = 1
-              nextO = null
-            }
-          }
-          else {
+            else {
               nextT = distCenter < rOasis * 1.85 ? sandId : desertId
               nextE = 2 + (Math.round(Math.sin(x * 0.22) * Math.cos(y * 0.22) + 1))
               if (nextT === desertId) nextO = null

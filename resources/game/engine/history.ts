@@ -253,7 +253,7 @@ export function computeMatchAwards(points: readonly HistoryPoint[]): MatchAwardR
   pickMax('supreme-commander', 'Supreme Commander', 1, p => p.score, v => `${v.toLocaleString()} pts`)
   pickMax('master-builder', 'Master Builder', 3, p => p.buildings, v => `${v} buildings`)
   pickMax('grand-logistician', 'Grand Logistician', 10, p => p.goodsProduced, v => `${v} goods produced`)
-  pickMax('lord-of-gold', 'Lord of Gold', 1, p => p.gold, v => `${v} gold bars`)
+  pickMax('lord-of-gold', 'Lord of Gold', 1, p => p.producedByGood.gold ?? 0, v => `${v} gold minted`)
   pickMax('fortress-breaker', 'Fortress Breaker', 1, p => p.captures, v => `${v} forts captured`)
   pickMax('divine-chosen', 'Divine Chosen', 10, p => p.manna, v => `${v} manna`)
   return awards
@@ -265,7 +265,7 @@ export function formatBattleChronicle(points: readonly HistoryPoint[], mapName: 
   if (!latest) return `The Settlers III Remake - ${mapName}`
   const lines = [
     `The Settlers III Remake - Battle Chronicle (${mapName}, ${latest.minute.toFixed(1)} min)`,
-    ...latest.players.map(p => `- ${p.name} (${p.civilization}): ${p.score} pts | ${p.settlers} settlers | ${p.buildings} bld | ${p.soldiers} troops | ${p.gold} gold`),
+    ...latest.players.map(p => `- ${p.name} (${p.civilization}): ${p.score} pts | ${p.settlers} settlers | ${p.buildings} bld | ${p.soldiers} troops | ${p.producedByGood.gold ?? 0} gold`),
   ]
   const awards = computeMatchAwards(points)
   if (awards.length) {

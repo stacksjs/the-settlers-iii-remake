@@ -21,7 +21,7 @@ import { drawAmbientWildlife, drawLevellingEffortDots, drawLivingWorldEffects, d
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
 export type AtmosphereMode = 'daylight' | 'dusk' | 'mist' | 'rain'
-type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', diggers?: number, builders?: number }
+type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string }
 export interface TerrainLayer {
   width: number, height: number
   explored: Uint8Array, visible: Uint8Array, owner?: Uint8Array

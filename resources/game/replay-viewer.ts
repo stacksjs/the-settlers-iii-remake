@@ -76,7 +76,8 @@ export function extractReplayBookmarks(input: Replay, tickRate = 10): ReplayBook
     bookmarks.push({ id, label, tick, time: showTime(tick - start, tickRate) })
   }
 
-  for (const cmd of input.commands) {
+  const commands = 'commands' in input ? input.commands : input.submissions.map(s => s.command)
+  for (const cmd of commands) {
     if (cmd.type === 'build' && cmd.building === 'barracks') add('barracks', 'First Barracks', cmd.tick)
     else if (cmd.type === 'attack' || cmd.type === 'attack-siege') add('clash', 'First Attack', cmd.tick)
     else if (cmd.type === 'cast') add('spell', 'First Spell', cmd.tick)
