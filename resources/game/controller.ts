@@ -44,6 +44,7 @@ import { ashore, embarkCandidates, ferryRallyOrder, pioneerMuster, pioneersAshor
 import { advanceFrameTicks } from './frame-ticks'
 import { effectiveSimSpeed, frameTickBudget, parseSimScale } from './sim-scale'
 import type { PlacementHint, SelectedUnitCard } from './controller-inspect'
+import { traceBuildingBottleneck } from './bottleneck-tracer'
 import { buildPlacementHint, buildSelectedUnitCard } from './controller-inspect'
 export type { PlacementHint, SelectedUnitCard } from './controller-inspect'
 import { findIdleUnitLocations, nextAutoPromoteProfession, nextUrgentMissingTool, planFleetRecallOrders } from './controller-tactics'
@@ -511,6 +512,7 @@ function inspect(session: Session, id: number, me: number, locale: SupportedLoca
     tradeRoute: route, shipQueue: b.shipQueue?.slice() ?? [],
     dockedShips,
     dockOrders,
+    bottleneck: traceBuildingBottleneck(session, me, id),
     siege: rule.siege && b.phase === 'active' ? {
       kind: rule.siege.kind, ammoGood: rule.siege.ammoGood,
       queued: b.siegeQueue ?? 0, waiting: Math.max(0, (b.siegeQueue ?? 0) - Number(b.cycle > 0)),

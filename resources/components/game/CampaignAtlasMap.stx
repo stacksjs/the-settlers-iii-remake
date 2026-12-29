@@ -1,0 +1,31 @@
+<div :if="campaignAtlas().nodes.length" class="campaign-atlas-wrap" aria-label="Campaign archipelago map">
+  <div class="flex items-center justify-between mb-1">
+    <span class="text-[10px] font-bold tracking-[0.16em] uppercase text-amber-300/90">Archipelago Sea Chart · {{ story().arc.sagaTitle }}</span>
+    <span class="text-[10px] text-amber-100/70">Click an unlocked island to chart course</span>
+  </div>
+  <svg class="campaign-atlas-svg" :viewBox="'0 0 ' + campaignAtlas().width + ' ' + campaignAtlas().height" role="img" aria-label="Interactive campaign archipelago islands and sea routes">
+    <defs>
+      <linearGradient id="atlas-sea-bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#132531" />
+        <stop offset="100%" stop-color="#0b1720" />
+      </linearGradient>
+    </defs>
+    <rect x="0" y="0" :width="campaignAtlas().width" :height="campaignAtlas().height" rx="10" fill="url(#atlas-sea-bg)" stroke="rgba(226,170,68,0.34)" />
+    <path :for="rt in campaignAtlas().routes" :key="rt.id" :d="rt.d" fill="none" :stroke="rt.conquered ? '#f5c542' : 'rgba(180,200,215,0.28)'" :stroke-width="rt.conquered ? 2.2 : 1.5" stroke-dasharray="4 4" :class="rt.conquered ? 'atlas-route-live' : ''" />
+    <g :for="node in campaignAtlas().nodes" :key="node.slot" class="atlas-island" :data-status="node.status" :data-selected="node.selected ? 'yes' : 'no'" @click="!node.status.includes('locked') && campaignSlot.set(node.slot)">
+      <ellipse :cx="node.x" :cy="node.y + 4" rx="16" ry="8.5" :fill="node.status === 'locked' ? 'rgba(65,78,88,0.45)' : (node.status === 'done' ? '#2d6a4f' : '#7c5323')" :stroke="node.selected ? '#fde047' : 'rgba(240,196,100,0.45)'" :stroke-width="node.selected ? 2 : 1" />
+      <circle :cx="node.x" :cy="node.y" :r="node.selected ? 10.5 : 8.5" :fill="node.status === 'done' ? '#10b981' : (node.status === 'locked' ? '#334155' : '#f59e0b')" :stroke="node.selected ? '#fff7d6' : '#1a1008'" stroke-width="1.6" />
+      <text :x="node.x" :y="node.y + 3.5" text-anchor="middle" font-size="9" font-weight="800" :fill="node.status === 'locked' ? '#94a3b8' : '#120a04'">{{ node.status === 'done' ? '✓' : node.chapter }}</text>
+      <title>{{ node.label }}</title>
+    </g>
+  </svg>
+</div>
+
+<style>
+.campaign-atlas-wrap { padding:8px 10px; border-radius:10px; background:rgba(12,18,24,.75); border:1px solid rgba(226,170,68,.3); }
+.campaign-atlas-svg { display:block; width:100%; height:auto; max-height:112px; }
+.atlas-island { cursor:pointer; }
+.atlas-island[data-status="locked"] { cursor:not-allowed; opacity:.58; }
+.atlas-route-live { animation:atlas-sail 12s linear infinite; }
+@keyframes atlas-sail { from { stroke-dashoffset:48; } to { stroke-dashoffset:0; } }
+</style>

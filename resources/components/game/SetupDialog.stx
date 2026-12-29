@@ -196,6 +196,7 @@
         </select>
       </label>
     </div>
+    @include('./CampaignAtlasMap')
     <section class="story-briefing-scroll" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
       <div class="story-plate-wrap">
         <img :src="story().arc.plate" alt="" width="600" height="338" class="story-plate-img">

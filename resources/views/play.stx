@@ -27,6 +27,7 @@ import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, Skirmi
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress } from '../game/campaigns'
 import type { CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
+import { buildCampaignAtlasLayout } from '../game/campaign-atlas'
 import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
 import { createDemoLibrary } from '../game/demo-library'
 import type { DemoLibraryStatus } from '../game/demo-library'
@@ -505,6 +506,7 @@ function editScenario(json: string): void {
   customScenarioText.set(json)
 }
 const groupMissions = derived(() => missionOptions(campaignGroup(), campaignProgress(), locale()))
+const campaignAtlas = derived(() => buildCampaignAtlasLayout(groupMissions(), campaignSlot(), campaignProgress().completed))
 const deitySpeaking = state(false)
 function stopDeityBriefing(): void {
   deitySpeaking.set(false)

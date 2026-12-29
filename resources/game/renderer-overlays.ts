@@ -1,4 +1,5 @@
 import type { Point, Session } from './engine'
+import { traceBuildingBottleneck } from './bottleneck-tracer'
 import { toView } from './engine'
 import { perceivedHeight } from './engine/perception'
 import { placementError } from './engine/session'
@@ -871,4 +872,42 @@ export function drawGrowthAndWorldDetails(
 
   ctx.restore()
   return { growthSprouts, oreNuggets, fortShields, priorityStars }
+}
+
+/**
+ * Draws a golden dashed trace arc from a selected stalled building to its root-cause
+ * upstream producer or depleted resource site so bottlenecks are visually obvious.
+ */
+export function drawBottleneckTraceOverlay(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  selectedId: number | null,
+  proj: ScreenProjector,
+): boolean {
+  const trace = traceBuildingBottleneck(session, player, selectedId)
+  if (!trace?.to) return false
+  const { map } = session.state
+  const fromTile = trace.from.y * map.width + trace.from.x
+  const toTile = trace.to.y * map.width + trace.to.x
+  const a = proj.toScreen(toView(trace.from.x, trace.from.y, map.elevation[fromTile] ?? 0))
+  const b = proj.toScreen(toView(trace.to.x, trace.to.y, map.elevation[toTile] ?? 0))
+  const mx = (a.x + b.x) / 2
+  const my = Math.min(a.y, b.y) - Math.max(24, 34 * proj.zoom)
+  ctx.save()
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.88)'
+  ctx.lineWidth = Math.max(1.8, 2.2 * proj.zoom)
+  ctx.setLineDash([6, 4])
+  ctx.beginPath()
+  ctx.moveTo(Math.round(a.x), Math.round(a.y))
+  ctx.quadraticCurveTo(Math.round(mx), Math.round(my), Math.round(b.x), Math.round(b.y))
+  ctx.stroke()
+  ctx.setLineDash([])
+  const pulse = proj.reduceMotion ? 0.5 : (0.5 + 0.5 * Math.sin(proj.frameTime * 0.007))
+  ctx.strokeStyle = `rgba(245, 158, 11, ${(0.55 + 0.4 * pulse).toFixed(3)})`
+  ctx.beginPath()
+  ctx.ellipse(Math.round(b.x), Math.round(b.y), (14 + pulse * 5) * proj.zoom, (7.5 + pulse * 2.5) * proj.zoom, 0, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.restore()
+  return true
 }

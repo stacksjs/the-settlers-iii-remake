@@ -40,6 +40,14 @@
     <button type="button" class="text-button" @click="game?.suspendAllOfType(view().selected?.type ?? '', false)">Resume all</button>
   </div>
   <p>{{ view().selected?.description }}</p>
+  <div :if="view().selected?.bottleneck" class="my-1.5 p-2 rounded-lg bg-amber-950/55 border border-amber-400/45 text-[11px]" role="status">
+    <strong class="block text-amber-200">Bottleneck: {{ view().selected?.bottleneck?.reason }}</strong>
+    <span class="block text-amber-100/85 mt-0.5">{{ view().selected?.bottleneck?.recommendation }}</span>
+    <div class="flex flex-wrap gap-1.5 mt-1.5">
+      <button :if="view().selected?.bottleneck?.to" type="button" class="text-button" @click="findEngine(view().selected!.bottleneck!.to!.x, view().selected!.bottleneck!.to!.y)">Jump to upstream</button>
+      <button :if="view().selected?.bottleneck?.actionBuilding" type="button" class="text-button" @click="choose(view().selected!.bottleneck!.actionBuilding!)">Build {{ label('building.' + view().selected!.bottleneck!.actionBuilding!, view().selected!.bottleneck!.actionBuilding!) }}</button>
+    </div>
+  </div>
   <progress :if="view().selected?.progress != null" :value="view().selected?.progress" max="1" :aria-label="label('play.progress')"></progress>
   <ol :if="view().selected?.position" class="build-stepper" aria-label="Construction stages">
     <li :data-state="view().selected?.phase === 'leveling' ? 'active' : 'done'">1. Level</li>
