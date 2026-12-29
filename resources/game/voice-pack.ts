@@ -114,8 +114,8 @@ export async function playVoicePackCue(
 }
 
 /** Convenience helper for views (Herald / Campaign Briefing) to play a pre-generated voice cue. */
-export async function playStandaloneVoiceCue(cueId: string, gainValue = 0.82): Promise<boolean> {
+export async function playStandaloneVoiceCue(cueId: string, gainValue = 0.82, onEnd?: () => void): Promise<boolean> {
   if (typeof AudioContext === 'undefined') return false
   standaloneCtx ??= new AudioContext()
-  return playVoicePackCue(standaloneCtx, standaloneCtx.destination, cueId, gainValue)
+  return playVoicePackCue(standaloneCtx, standaloneCtx.destination, cueId, gainValue, onEnd)
 }

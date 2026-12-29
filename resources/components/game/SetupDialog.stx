@@ -217,6 +217,7 @@
     </section>
     <div class="flex flex-wrap gap-2 mt-1">
       <button type="button" class="primary-button" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
+      <button type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleDeityBriefing()">{{ deitySpeaking() ? 'Stop ' + story().arc.deityVoice : 'Hear ' + story().arc.deityVoice }}</button>
       <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">Play original .map ({{ matchedCampaignOriginalMap()?.name }})</button>
       <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
     </div>

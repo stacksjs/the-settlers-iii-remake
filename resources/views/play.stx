@@ -251,6 +251,7 @@ function startOriginal(): void {
 }
 const battleProgress = state<number | null>(null)
 function closeSetup(): void {
+  stopDeityBriefing()
   cancelMap()
   battleProgress.set(null)
   confirmRestart.set(false)
@@ -503,7 +504,42 @@ function editScenario(json: string): void {
   customScenarioText.set(json)
 }
 const groupMissions = derived(() => missionOptions(campaignGroup(), campaignProgress(), locale()))
+const deitySpeaking = state(false)
+function stopDeityBriefing(): void {
+  deitySpeaking.set(false)
+  stopActiveVoiceLine()
+  if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
+}
+function toggleDeityBriefing(): void {
+  if (deitySpeaking()) {
+    stopDeityBriefing()
+    return
+  }
+  const groupId = campaignGroup()
+  const arc = CAMPAIGN_ARCS[groupId]
+  deitySpeaking.set(true)
+  void playStandaloneVoiceCue(`prologue.${groupId}`, 0.88, () => deitySpeaking.set(false)).then(played => {
+    if (played || !deitySpeaking()) return
+    if (typeof speechSynthesis === 'undefined' || !arc?.prologue) {
+      deitySpeaking.set(false)
+      return
+    }
+    try {
+      speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(arc.prologue)
+      u.rate = 0.94
+      u.pitch = 0.92
+      u.onend = () => deitySpeaking.set(false)
+      u.onerror = () => deitySpeaking.set(false)
+      speechSynthesis.speak(u)
+    }
+    catch {
+      deitySpeaking.set(false)
+    }
+  })
+}
 function selectCampaignGroup(id: typeof CAMPAIGN_GROUPS[number]['id']): void {
+  stopDeityBriefing()
   campaignSlot.set(campaignSelection(campaignProgress(), id).slot)
 }
 function openSetup(): void {
@@ -2082,8 +2118,13 @@ function update(value: Parameters<typeof view.set>[0]): void {
         })
       }
     }
-    if (value.outcome !== 'playing')
+    if (value.outcome !== 'playing') {
       void nextTick(() => map.current?.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      if (value.outcome === 'won' || value.outcome === 'lost') {
+        const persona = heraldForRace(value.civilization)
+        speakHeraldLine(heraldOutcomeLine(persona, value.outcome), `herald.${persona.race}.${value.outcome}`)
+      }
+    }
     if (active) {
       const spec = CAMPAIGN_BY_SLOT.get(active)!
       const progress = CampaignProgress.restore(campaignProgress().snapshot())
