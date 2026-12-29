@@ -44,6 +44,9 @@ route.get('/players', 'Actions/Social/ListPlayersAction')
 route.get('/guilds', 'Actions/Social/ListGuildsAction')
 route.get('/profiles/:handle', 'Actions/Social/ShowProfileAction')
 
+// Optional pre-generated zig-tts character voice pack manifest (always HTTP 200 so clients never 404 when audio packs are absent).
+route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')
+
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
 // view auto-resolves through stx-serve, so no route registration is
