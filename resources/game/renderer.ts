@@ -866,7 +866,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     /** Successive online observations share a camera and a terrain cache. */
     terrainSource?: object
     motion?: SeatMotion
-    player: number, cursor: Point | null, tool: string | null, selected: number | null, time: number, reduceMotion: boolean, placement: string | null
+    player: number
+    revealAll?: boolean, cursor: Point | null, tool: string | null, selected: number | null, time: number, reduceMotion: boolean, placement: string | null
     /** Marked soldiers and the rectangle being dragged to mark them, in canvas coordinates. */
     precise?: boolean, marked?: ReadonlySet<number>, band?: { x0: number, y0: number, x1: number, y1: number } | null
     /** Optional productivity / shortage status overlay on own active workshops. */
@@ -982,7 +983,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       colRange[1] = Math.ceil(((width - camera.x) / z + y * 8) / 16) + 2
       return colRange
     }
-    const items = scene(session, { player: options.player, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
+    const items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
     if (trackedSession !== (options.terrainSource ?? session)) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()

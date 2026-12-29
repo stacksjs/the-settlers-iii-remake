@@ -8,6 +8,8 @@ import { applyFactionSiegeImpact } from '../../resources/game/engine/siege'
 import { drawAmbientWildlife, drawLogisticsHeatmapOverlay } from '../../resources/game/renderer-overlays'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
+import { extractReplayBookmarks } from '../../resources/game/replay-viewer'
+import type { Replay } from '../../resources/game/engine'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -254,5 +256,39 @@ describe('Wave 3 — Step 5: Ambient Island Wildlife & Logistics Congestion Heat
     const heatMarkers = drawLogisticsHeatmapOverlay(fakeCtx, session, 1, proj)
     expect(heatMarkers).toBeGreaterThanOrEqual(2)
     expect(calls.length).toBeGreaterThan(0)
+  })
+})
+
+describe('Wave 3 — Step 6: Replay Highlight Bookmarks & Omniscient Fog Switcher', () => {
+  test('extracts chapter bookmarks and reveals all entities when revealAll=true without mutating fog', () => {
+    const mockReplay = {
+      format: 'settlers-replay',
+      start: { tick: 0 },
+      end: 1500,
+      commands: [
+        { type: 'build', building: 'barracks', tick: 120, player: 1, seq: 1 },
+        { type: 'attack', tick: 450, player: 1, seq: 2 },
+        { type: 'cast', spell: 'magic-eye', tick: 700, player: 1, seq: 3 },
+      ],
+    } as unknown as Replay
+    const chapters = extractReplayBookmarks(mockReplay, 10)
+    expect(chapters.map(c => c.id)).toEqual(['start', 'barracks', 'clash', 'spell', 'finale'])
+
+    const session = createSkirmishSession({
+      seed: 3006,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      players: [
+        { name: 'Romans', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Egyptians', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    const foggedItems = scene(session, { player: 1 })
+    const revealedItems = scene(session, { player: 1, revealAll: true })
+    expect(revealedItems.length).toBeGreaterThan(foggedItems.length)
+    // Underlying player 1 fog remains untouched
+    expect(session.state.players[0]!.visible.some(v => v === 0)).toBe(true)
   })
 })

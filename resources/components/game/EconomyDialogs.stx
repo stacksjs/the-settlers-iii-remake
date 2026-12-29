@@ -206,6 +206,13 @@
           <button type="button" class="quiet-button" :aria-pressed="playback()?.following" @click="viewer?.follow()">{{ label('replay.follow') }}</button>
           <button type="button" class="quiet-button" :disabled="playback()?.nextOrder == null" @click="viewer?.jumpOrder('next')">{{ label('replay.next') }}</button>
         </div>
+        <div :if="(playback()?.players?.length ?? 0) > 1" class="flex flex-wrap gap-1 mt-2" role="group" aria-label="Replay fog perspective">
+          <button type="button" class="px-2 py-1 text-[11px] quiet-button" :aria-pressed="playback()?.perspective === 0" @click="viewer?.perspective(0)">All Map</button>
+          <button :for="p in (playback()?.players ?? [])" :key="p.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :aria-pressed="playback()?.perspective === p.id" @click="viewer?.perspective(p.id)">{{ p.name }}</button>
+        </div>
+        <div :if="(playback()?.bookmarks?.length ?? 0) > 1" class="flex flex-wrap gap-1 mt-1.5" role="group" aria-label="Replay highlight chapters">
+          <button :for="bm in (playback()?.bookmarks ?? [])" :key="bm.id" type="button" class="px-2 py-0.5 text-[10px] quiet-button" @click="viewer?.seek(bm.tick)">{{ bm.label }} ({{ bm.time }})</button>
+        </div>
         <p class="replay-order">{{ playback()?.order ? 'Last order · ' + playback()?.order : 'Drag to pan. Use the slider to jump to another time.' }}</p>
         <span class="tabular-nums replay-focus" :if="playback()?.following && playback()?.focus">{{ t('replay.focus', locale(), { x: playback()?.focus?.x ?? 0, y: playback()?.focus?.y ?? 0 }) }}</span>
         <strong class="replay-outcome" :if="playback()?.outcome">{{ label('outcome.' + playback()?.outcome) }}</strong>

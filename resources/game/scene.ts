@@ -84,7 +84,7 @@ export interface SceneItem {
   from?: Point, to?: Point
 }
 export interface SeatMotion { previous: Session['state'], fraction: number }
-export interface SceneOptions { player: number, motion?: SeatMotion, shared?: boolean, rows?: [number, number], columns?: (y: number) => [number, number], reduceMotion?: boolean }
+export interface SceneOptions { player: number, revealAll?: boolean, motion?: SeatMotion, shared?: boolean, rows?: [number, number], columns?: (y: number) => [number, number], reduceMotion?: boolean }
 
 /**
  * Original settler sequences hold twelve frames per direction in the order south-west, west,
@@ -169,7 +169,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const visible = viewer.visible, explored = viewer.explored, elevation = map.elevation, ownerArr = map.owner
   const buildingAt = context.index.buildingAt, scenery = map.scenery
   const buildingMap = context.building, professionMap = context.profession
-  const seen = (t: number): boolean => visible[t] === 1
+  const seen = (t: number): boolean => !!options.revealAll || visible[t] === 1
   const items: SceneItem[] = []
   // Only move bodies present in the new observation. Never extrapolate an
   // order or keep a sprite on screen once its tile is hidden.
@@ -231,8 +231,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const rowOffset = y * width
     for (let x = colStart; x <= colEnd; x++) {
       const t = rowOffset + x
-      if (!explored[t]) continue
-      const isSeen = visible[t] === 1
+      if (!options.revealAll && !explored[t]) continue
+      const isSeen = !!options.revealAll || visible[t] === 1
       if (isSeen && ownerArr[t] && borderPostAt(map, rules, t, sharedSight)) {
         // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
         // places these behind every ordinary map object, not inside terrain.

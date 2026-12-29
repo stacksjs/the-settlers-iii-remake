@@ -30,6 +30,13 @@ export function downloadReplay(replay: Replay): void {
   downloadJSON(`settlement-${replay.start.tick}-${replay.end}.replay.json`, text)
 }
 
+export interface ReplayBookmark {
+  id: string
+  label: string
+  tick: number
+  time: string
+}
+
 export interface PlaybackStatus {
   tick: number
   start: number
@@ -46,11 +53,41 @@ export interface PlaybackStatus {
   focus: ReplayFocus | null
   outcome: 'won' | 'lost' | null
   following: boolean
+  perspective: number
+  players: readonly { id: number, name: string, civilization: string }[]
+  bookmarks: readonly ReplayBookmark[]
 }
 
 function showTime(tick: number, rate: number): string {
   const seconds = Math.floor(tick / rate)
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+/** Extracts deterministic highlight chapter bookmarks from a replay's command stream. */
+export function extractReplayBookmarks(input: Replay, tickRate = 10): ReplayBookmark[] {
+  const start = input.start.tick
+  const bookmarks: ReplayBookmark[] = [
+    { id: 'start', label: 'Start', tick: start, time: '0:00' },
+  ]
+  const seen = new Set<string>(['start'])
+  const add = (id: string, label: string, tick: number) => {
+    if (seen.has(id) || tick < start || tick > input.end) return
+    seen.add(id)
+    bookmarks.push({ id, label, tick, time: showTime(tick - start, tickRate) })
+  }
+
+  for (const cmd of input.commands) {
+    if (cmd.type === 'build' && cmd.building === 'barracks') add('barracks', 'First Barracks', cmd.tick)
+    else if (cmd.type === 'attack' || cmd.type === 'attack-siege') add('clash', 'First Attack', cmd.tick)
+    else if (cmd.type === 'cast') add('spell', 'First Spell', cmd.tick)
+    else if (cmd.type === 'build-ship') add('naval', 'First Ship', cmd.tick)
+    else if (cmd.type === 'diplomacy' || cmd.type === 'negotiate') add('diplomacy', 'Diplomacy', cmd.tick)
+  }
+
+  if (input.end - start >= tickRate * 90) {
+    add('finale', 'Final Minute', Math.max(start, input.end - tickRate * 60))
+  }
+  return bookmarks.sort((a, b) => a.tick - b.tick)
 }
 
 /** Each seek reuses verified progress or restarts from the original snapshot.
@@ -65,6 +102,8 @@ export function createTimeline(input: Replay) {
   let following = true
   const start = player.world().state.tick
   const rate = player.world().rules.tickRate
+  const bookmarks = extractReplayBookmarks(recording, rate)
+  let perspective = 1
   let speed = 0, fraction = 0, destination: number | null = null
   let progress = player.advance(0)
   const end = start + progress.total
@@ -73,7 +112,9 @@ export function createTimeline(input: Replay) {
     const state = player.world().state
     const outcome = state.mission?.outcome[1]
     return {
-      start, end, tick, speed, destination, following, ...orders.around(tick),
+      start, end, tick, speed, destination, following, perspective, bookmarks,
+      players: state.players.map(p => ({ id: p.id, name: p.name, civilization: p.civilization })),
+      ...orders.around(tick),
       focus: focus && { ...focus },
       outcome: result?.ok && (outcome === 'won' || outcome === 'lost') ? outcome : null,
       time: `${showTime(tick - start, rate)} / ${showTime(end - start, rate)}`,
@@ -101,6 +142,7 @@ export function createTimeline(input: Replay) {
   return {
     status, seek,
     follow(value: boolean) { following = value },
+    setPerspective(value: number) { perspective = value },
     world: () => player.world(),
     speed(value: number) {
       if (![0, 0.5, 1, 2, 4, 8].includes(value)) throw new RangeError('Unknown playback speed.')
@@ -215,9 +257,10 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
       },
       perspective(player: number) {
         const count = timeline.world().state.players.length
-        if (player < 1 || player > count) return
+        if (player < 0 || player > count) return
         viewPlayer = player
-        home()
+        timeline.setPerspective(player)
+        if (player > 0) home()
         dirty = true
       },
       speed(value: number) { timeline.speed(value); dirty = true },
@@ -235,12 +278,12 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
         if (status.following && focus && focus.tick !== centeredOrder) {
           const { map, players } = world.state
           const tile = focus.y * map.width + focus.x
-          const player = players[viewPlayer - 1] ?? players[0]!
-          renderer.home(focus, player.explored[tile] ? perceivedHeight(map, player, tile) : 0)
+          const player = players[Math.max(0, viewPlayer - 1)] ?? players[0]!
+          renderer.home(focus, viewPlayer === 0 || player.explored[tile] ? (viewPlayer === 0 ? map.elevation[tile]! : perceivedHeight(map, player, tile)) : 0)
           centeredOrder = focus.tick
         }
         lastCamX = camera.x; lastCamY = camera.y; lastCamZoom = camera.zoom
-        renderer.draw(world, { player: viewPlayer, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
+        renderer.draw(world, { player: Math.max(1, viewPlayer), revealAll: viewPlayer === 0, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
         previous = world
         dirty = false
         update(status)
