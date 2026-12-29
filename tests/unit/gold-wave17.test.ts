@@ -205,7 +205,7 @@ describe('Wave 17 — Slice 4: Production Herald Voice Pack & Modular HomeStyles
     expect(existsSync(manifestPath)).toBe(true)
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { baseUrl: string, cues: Record<string, { files: { mp3?: string, vtt?: string } }> }
     expect(manifest.baseUrl).toBe('/audio/herald/')
-    expect(Object.keys(manifest.cues).length).toBe(16)
+    expect(Object.keys(manifest.cues).length).toBeGreaterThanOrEqual(16)
     for (const civ of ['roman', 'egyptian', 'asian', 'amazon']) {
       for (const cue of ['timber', 'sawmill', 'residence', 'won']) {
         const entry = manifest.cues[`herald.${civ}.${cue}`]

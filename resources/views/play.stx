@@ -28,7 +28,7 @@ import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress 
 import type { CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
 import { buildCampaignAtlasLayout } from '../game/campaign-atlas'
-import { SUPPLY_BLUEPRINTS } from '../game/supply-blueprints'
+import { RADIAL_ECONOMY, RADIAL_MILITARY, radialItemStyle, SUPPLY_BLUEPRINTS } from '../game/supply-blueprints'
 import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
 import { createDemoLibrary } from '../game/demo-library'
 import type { DemoLibraryStatus } from '../game/demo-library'
@@ -1932,22 +1932,6 @@ const autoPauseOnBlur = useLocalStorage<boolean>('settlers-auto-pause-blur', tru
 const hudSkin = useLocalStorage<'modern' | 'classic'>('settlers-hud-skin', 'modern')
 function toggleHudSkin(): void { hudSkin.set(hudSkin() === 'classic' ? 'modern' : 'classic') }
 
-const RADIAL_ECONOMY = [
-  { id: 'woodcutter', label: 'Woodcutter', fallback: '/assets/settlers-original/woodcutter.png' },
-  { id: 'forester', label: 'Forester', fallback: '/assets/settlers-original/forester.png' },
-  { id: 'sawmill', label: 'Sawmill', fallback: '/assets/settlers-original/sawmill.png' },
-  { id: 'stonecutter', label: 'Stone', fallback: '/assets/settlers-original/stonecutter.png' },
-  { id: 'small-residence', label: 'House', fallback: '/assets/settlers-original/small-residence.png' },
-  { id: 'farm', label: 'Farm', fallback: '/assets/settlers-original/farm.png' },
-] as const
-const RADIAL_MILITARY = [
-  { id: 'small-tower', label: 'Tower', fallback: '/assets/settlers-original/small-tower.png' },
-  { id: 'large-tower', label: 'Large Tower', fallback: '/assets/settlers-original/large-tower.png' },
-  { id: 'barracks', label: 'Barracks', fallback: '/assets/settlers-original/barracks.png' },
-  { id: 'healer', label: 'Healer', fallback: '/assets/settlers-original/healer.png' },
-  { id: 'storage', label: 'Storage', fallback: '/assets/settlers-original/storage.png' },
-  { id: 'lookout-tower', label: 'Lookout', fallback: '/assets/settlers-original/lookout-tower.png' },
-] as const
 const radialCategory = state<'economy' | 'military' | 'blueprints'>('economy')
 function rateFor(goodKey: string): string | null {
   const row = view().economyRates.find(r => r.good === goodKey)
@@ -2004,11 +1988,6 @@ function openRadialWheel(x?: number, y?: number): void {
   triggerTactileFeedback('click')
 }
 function closeRadialWheel(): void { radialOpen.set(false) }
-function radialItemStyle(index: number, total: number): string {
-  const angle = (Math.PI * 2 * index) / total - Math.PI / 2
-  const r = 68
-  return `transform:translate(${Math.round(Math.cos(angle) * r)}px,${Math.round(Math.sin(angle) * r)}px)`
-}
 function pickRadialBuilding(id: string): void {
   radialOpen.set(false)
   triggerTactileFeedback('place')

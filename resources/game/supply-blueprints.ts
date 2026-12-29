@@ -97,3 +97,26 @@ export function planBlueprintSites(
 
   return planned
 }
+
+export const RADIAL_ECONOMY = [
+  { id: 'woodcutter', label: 'Woodcutter', fallback: '/assets/settlers-original/woodcutter.png' },
+  { id: 'forester', label: 'Forester', fallback: '/assets/settlers-original/forester.png' },
+  { id: 'sawmill', label: 'Sawmill', fallback: '/assets/settlers-original/sawmill.png' },
+  { id: 'stonecutter', label: 'Stone', fallback: '/assets/settlers-original/stonecutter.png' },
+  { id: 'small-residence', label: 'House', fallback: '/assets/settlers-original/small-residence.png' },
+  { id: 'farm', label: 'Farm', fallback: '/assets/settlers-original/farm.png' },
+] as const
+
+export const RADIAL_MILITARY = [
+  { id: 'small-tower', label: 'Tower', fallback: '/assets/settlers-original/small-tower.png' },
+  { id: 'large-tower', label: 'Large Tower', fallback: '/assets/settlers-original/large-tower.png' },
+  { id: 'barracks', label: 'Barracks', fallback: '/assets/settlers-original/barracks.png' },
+  { id: 'healer', label: 'Healer', fallback: '/assets/settlers-original/healer.png' },
+  { id: 'storage', label: 'Storage', fallback: '/assets/settlers-original/storage.png' },
+  { id: 'lookout-tower', label: 'Lookout', fallback: '/assets/settlers-original/lookout-tower.png' },
+] as const
+
+export function radialItemStyle(index: number, total: number, radius = 68): string {
+  const angle = (Math.PI * 2 * index) / total - Math.PI / 2
+  return `transform:translate(${Math.round(Math.cos(angle) * radius)}px,${Math.round(Math.sin(angle) * radius)}px)`
+}
