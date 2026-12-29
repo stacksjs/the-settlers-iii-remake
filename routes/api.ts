@@ -33,6 +33,7 @@ route.put('/campaigns/progress', 'Actions/Campaigns/SaveCampaignProgressAction')
 // Cloud-synced 8-slot settlement saves across web, macOS, and iOS.
 route.get('/saves/slots', 'Actions/Saves/ListCloudSavesAction').middleware('auth')
 route.put('/saves/slots/:slot', 'Actions/Saves/SaveCloudSlotAction').middleware('auth')
+route.delete('/saves/slots/:slot', 'Actions/Saves/DeleteCloudSlotAction').middleware('auth')
 
 // Community Map & Scenario Workshop.
 route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction')

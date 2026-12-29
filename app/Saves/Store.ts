@@ -112,3 +112,13 @@ export function upsertCloudSaveSlot(
   ).execute()
   return { slot, label, mapName, civilization, tick, updatedAt }
 }
+
+export function deleteCloudSaveSlot(userId: number, slot: number): boolean {
+  if (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOT)
+    throw new RoomError(`Save slot must be between 1 and ${MAX_SLOT}.`, 422)
+  ensureCloudSaveTable()
+  const existing = getCloudSaveSlot(userId, slot)
+  if (!existing) return false
+  db.unsafe('DELETE FROM "cloud_save_slots" WHERE user_id = ? AND slot = ?', [userId, slot]).execute()
+  return true
+}

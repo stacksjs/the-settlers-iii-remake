@@ -448,5 +448,10 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     orders.push(...decideThiefGoldRaid(o))
   }
 
+  // 10. Coordinated multi-ferry amphibious crossings toward visible enemy forts
+  if (!defendingNow && (view.ships?.length ?? 0) > 0 && enemyForts.length > 0) {
+    orders.push(...planAmphibiousInvasion(o))
+  }
+
   return orders
 }

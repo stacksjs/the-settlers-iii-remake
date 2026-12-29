@@ -37,6 +37,7 @@ export const actions = {
   'Actions/Multiplayer/ViewRoomAction': '../../../app/Actions/Multiplayer/ViewRoomAction.ts',
   'Actions/Multiplayer/WatchRoomAction': '../../../app/Actions/Multiplayer/WatchRoomAction.ts',
   'Actions/NotifyUser': '../../../app/Actions/NotifyUser.ts',
+  'Actions/Saves/DeleteCloudSlotAction': '../../../app/Actions/Saves/DeleteCloudSlotAction.ts',
   'Actions/Saves/ListCloudSavesAction': '../../../app/Actions/Saves/ListCloudSavesAction.ts',
   'Actions/Saves/SaveCloudSlotAction': '../../../app/Actions/Saves/SaveCloudSlotAction.ts',
   'Actions/SendWelcomeEmail': '../../../app/Actions/SendWelcomeEmail.ts',

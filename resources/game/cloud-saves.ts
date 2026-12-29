@@ -47,3 +47,11 @@ export async function uploadCloudSaveSlot(input: {
   const data = await res.json() as { saved?: CloudSaveSummary }
   return data.saved ?? null
 }
+
+export async function deleteCloudSaveSlot(slot: number): Promise<boolean> {
+  const res = await fetch(`/api/saves/slots/${encodeURIComponent(String(slot))}`, {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  })
+  return res.ok
+}

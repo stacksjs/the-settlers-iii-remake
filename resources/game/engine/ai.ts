@@ -13,6 +13,7 @@ import { structuralHealth } from './siege'
 import { holds } from './territory'
 import { carrierReserve } from './workforce'
 import { perceivedHeight, perceivedObject, perceivedRouting, perceivedTerrain } from './perception'
+import { shouldBuildCharcoalBackup } from './ai-traits'
 import type { RoutingSurface } from './routing'
 
 interface TerrainGroupCache {
@@ -412,10 +413,11 @@ const POLICY: Want[] = [
   { building: 'coal-mine', count: 1, near: o => signs(o, 'coal'), when: o => !hasProducer(o, 'coal') },
   { building: 'charcoal-maker', count: 1, near: holdings, when: o => !hasProducer(o, 'coal')
     && o.rules.buildings.some(b => b.id === 'charcoal-maker')
-    // Burning the bootstrap planks before ore or a coal consumer exists can
-    // prevent that mine from ever finishing. Build this route on actual demand.
-    && (hasProducer(o, 'ironore', 'active') || o.view.buildings.some(b => b.owner === o.player && !b.suspended && (o.rules.buildings.find(rule => rule.id === b.type)?.inputs.coal ?? 0) > 0))
-    && ['sawmill', 'forester'].every(type => o.view.buildings.some(b => b.owner === o.player && b.type === type && b.phase === 'active' && !b.suspended)) },
+    && (shouldBuildCharcoalBackup(o)
+      // Burning the bootstrap planks before ore or a coal consumer exists can
+      // prevent that mine from ever finishing. Build this route on actual demand.
+      || ((hasProducer(o, 'ironore', 'active') || o.view.buildings.some(b => b.owner === o.player && !b.suspended && (o.rules.buildings.find(rule => rule.id === b.type)?.inputs.coal ?? 0) > 0))
+        && ['sawmill', 'forester'].every(type => o.view.buildings.some(b => b.owner === o.player && b.type === type && b.phase === 'active' && !b.suspended)))) },
   { building: 'iron-mine', count: 1, near: o => signs(o, 'ironore') },
   { building: 'iron-smelter', count: 1, near: holdings, when: (o, have) => hasProducer(o, 'coal') && have('iron-mine') > 0 },
   { building: 'toolsmith', count: 1, near: holdings, when: (_o, have) => have('iron-smelter') > 0 },

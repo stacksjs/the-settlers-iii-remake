@@ -38,7 +38,7 @@ import { prepareUserS3Map, StartingSpaceError } from '../game/original-map-loade
 import type { LoadedOriginalMap, OriginalMapReview } from '../game/original-map-loader'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile } from '../game/saved-games'
-import { fetchCloudSaveSlot, fetchCloudSaveSlots, uploadCloudSaveSlot, type CloudSaveSummary } from '../game/cloud-saves'
+import { deleteCloudSaveSlot, fetchCloudSaveSlot, fetchCloudSaveSlots, uploadCloudSaveSlot, type CloudSaveSummary } from '../game/cloud-saves'
 import type { SaveCopy, SaveInfo, SaveLibrary } from '../game/saved-games'
 import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, downloadSaveArchiveBundle, slotNameFor, triggerTactileFeedback, type SaveSlotMeta } from '../game/save-slots'
 import { readGoals } from '../game/editor-mission'
@@ -1625,6 +1625,8 @@ function copySummary(copy: SaveInfo) {
 const savedRows = state<ReturnType<typeof copySummary>[]>([])
 const saveSlots = state<SaveSlotMeta[]>(buildSaveSlotsSummary([]))
 const cloudSlots = state<CloudSaveSummary[]>([])
+const cloudAutoSync = useLocalStorage<boolean>('settlers-cloud-autosync', false)
+function cloudSlotFor(slot: number): CloudSaveSummary | undefined { return cloudSlots().find(s => s.slot === slot) }
 const autoSaveScheduler = createAutoSaveScheduler()
 const autoSaveEnabled = state(autoSaveScheduler.isEnabled())
 const preview = state<ReturnType<typeof copySummary> | null>(null)
@@ -1644,9 +1646,15 @@ async function saveToSlot(slot: number): Promise<void> {
   try {
     const labelName = slotNameFor(slot, saveName().trim() || view().map)
     const prefix = slot === AUTOSAVE_SLOT ? 'Autosave' : `Slot ${slot}:`
-    const next = await active.upsert(localGame().saveCopy(labelName, campaignProgress()), prefix)
+    const copy = localGame().saveCopy(labelName, campaignProgress())
+    const next = await active.upsert(copy, prefix)
     if (active !== library) return
     displayCopies(next); clearPreview(); saveName.set(''); autoSaveScheduler.markSaved()
+    if (cloudAutoSync()) {
+      void uploadCloudSaveSlot({ slot, label: labelName, mapName: view().map, civilization: view().civilization, tick: Math.round(view().score?.total ?? 0), payload: JSON.stringify(copy) })
+        .then(async s => { if (s) cloudSlots.set(await fetchCloudSaveSlots()) })
+        .catch(() => {})
+    }
     saveNotice.set(slot === AUTOSAVE_SLOT ? 'Autosave slot updated.' : `Saved to Slot ${slot}.`)
   }
   catch (error) { if (active === library) saveProblem(error) }
@@ -1685,6 +1693,17 @@ async function loadCloudSlot(slot: number): Promise<void> {
   }
   catch (error) { if (!signal.aborted) saveProblem(error) }
   finally { if (!signal.aborted) savingCopy.set(false) }
+}
+async function clearCloudSlot(slot: number): Promise<void> {
+  if (savingCopy() || online) return
+  savingCopy.set(true); saveError.set(''); saveNotice.set('')
+  try {
+    await deleteCloudSaveSlot(slot)
+    cloudSlots.set(await fetchCloudSaveSlots())
+    saveNotice.set(`Removed Cloud Slot ${slot}.`)
+  }
+  catch (error) { saveProblem(error) }
+  finally { savingCopy.set(false) }
 }
 function saveProblem(error: unknown): void {
   saveError.set(error instanceof Error ? error.message : 'Could not access saved games on this device.')
@@ -1910,16 +1929,55 @@ const autoPauseOnBlur = useLocalStorage<boolean>('settlers-auto-pause-blur', tru
 const hudSkin = useLocalStorage<'modern' | 'classic'>('settlers-hud-skin', 'modern')
 function toggleHudSkin(): void { hudSkin.set(hudSkin() === 'classic' ? 'modern' : 'classic') }
 
-const RADIAL_BUILDINGS = [
-  { id: 'woodcutter', label: 'Woodcutter', image: '/assets/settlers-original/woodcutter.png' },
-  { id: 'forester', label: 'Forester', image: '/assets/settlers-original/forester.png' },
-  { id: 'sawmill', label: 'Sawmill', image: '/assets/settlers-original/sawmill.png' },
-  { id: 'stonecutter', label: 'Stone', image: '/assets/settlers-original/stonecutter.png' },
-  { id: 'small-residence', label: 'House', image: '/assets/settlers-original/small-residence.png' },
-  { id: 'small-tower', label: 'Tower', image: '/assets/settlers-original/small-tower.png' },
+const RADIAL_ECONOMY = [
+  { id: 'woodcutter', label: 'Woodcutter', fallback: '/assets/settlers-original/woodcutter.png' },
+  { id: 'forester', label: 'Forester', fallback: '/assets/settlers-original/forester.png' },
+  { id: 'sawmill', label: 'Sawmill', fallback: '/assets/settlers-original/sawmill.png' },
+  { id: 'stonecutter', label: 'Stone', fallback: '/assets/settlers-original/stonecutter.png' },
+  { id: 'small-residence', label: 'House', fallback: '/assets/settlers-original/small-residence.png' },
+  { id: 'farm', label: 'Farm', fallback: '/assets/settlers-original/farm.png' },
 ] as const
+const RADIAL_MILITARY = [
+  { id: 'small-tower', label: 'Tower', fallback: '/assets/settlers-original/small-tower.png' },
+  { id: 'large-tower', label: 'Large Tower', fallback: '/assets/settlers-original/large-tower.png' },
+  { id: 'barracks', label: 'Barracks', fallback: '/assets/settlers-original/barracks.png' },
+  { id: 'healer', label: 'Healer', fallback: '/assets/settlers-original/healer.png' },
+  { id: 'storage', label: 'Storage', fallback: '/assets/settlers-original/storage.png' },
+  { id: 'lookout-tower', label: 'Lookout', fallback: '/assets/settlers-original/lookout-tower.png' },
+] as const
+const radialCategory = state<'economy' | 'military'>('economy')
+const radialBuildings = derived(() => {
+  const base = radialCategory() === 'military' ? RADIAL_MILITARY : RADIAL_ECONOMY
+  const cat = view().catalog
+  return base.map(item => {
+    const match = cat.find(c => c.id === item.id)
+    return { id: item.id, label: match?.name ? match.name.split(' ')[0]! : item.label, image: match?.image || item.fallback }
+  })
+})
 const radialOpen = state(false)
 const radialPos = state({ x: 240, y: 220 })
+let radialPressTimer: ReturnType<typeof setTimeout> | null = null
+let radialTouchOrigin: { x: number, y: number } | null = null
+function onMapTouchStart(ev: TouchEvent): void {
+  if (ev.touches.length !== 1 || !view().ready || view().outcome !== 'playing') { clearRadialPress(); return }
+  const t0 = ev.touches[0]!
+  radialTouchOrigin = { x: t0.clientX, y: t0.clientY }
+  clearRadialPress()
+  radialPressTimer = setTimeout(() => {
+    const rect = map.current?.getBoundingClientRect()
+    if (!rect || !radialTouchOrigin) return
+    openRadialWheel(radialTouchOrigin.x - rect.left, radialTouchOrigin.y - rect.top)
+    radialPressTimer = null
+  }, 480)
+}
+function onMapTouchMove(ev: TouchEvent): void {
+  if (!radialTouchOrigin || ev.touches.length !== 1) { clearRadialPress(); return }
+  const t0 = ev.touches[0]!
+  if (Math.hypot(t0.clientX - radialTouchOrigin.x, t0.clientY - radialTouchOrigin.y) > 14) clearRadialPress()
+}
+function clearRadialPress(): void {
+  if (radialPressTimer) { clearTimeout(radialPressTimer); radialPressTimer = null }
+}
 function openRadialWheel(x?: number, y?: number): void {
   const rect = map.current?.getBoundingClientRect()
   const cx = Math.max(110, Math.min((rect?.width ?? 480) - 110, x ?? (rect ? rect.width / 2 : 240)))
@@ -2332,6 +2390,7 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'turbo-speed': if (!online && turboPrevSpeed === null) { turboPrevSpeed = view().speed || 1; game?.speed(10) } break
     case 'perf-hud': perfHudOpen.update(v => !v); infoFeed.push(perfHudOpen() ? 'Perf telemetry HUD enabled (F8 / Shift+F3)' : 'Perf telemetry HUD hidden', 'info'); infoFeedItems.set(infoFeed.visible()); break
     case 'codex': openCodex(); break
+    case 'radial-wheel': if (radialOpen()) closeRadialWheel(); else openRadialWheel(); break
     case 'alert': game?.jumpAlert(); break
     case 'cycle-type': game?.cycleOfType(action.buildingType); break
     case 'places': openPlaces(); break
@@ -2808,7 +2867,7 @@ onDestroy(() => {
          page with its own chrome and game runtime needs. -->
     <div role="main" class="playfield" :style="hud().style" :data-hud-profile="hud().profile">
       <section class="map-region" aria-label="Settlement map">
-        <canvas ref="island" class="island-map" tabindex="0" role="application" aria-label="Settlement map. Drag with the right button to pan and with the left to mark soldiers, scroll to zoom. Arrow keys select a tile, Enter builds or inspects, Space pauses a single-player game, Escape cancels, H centers and S saves." aria-describedby="map-help">Your browser needs Canvas 2D to play this game.</canvas>
+        <canvas ref="island" class="island-map" tabindex="0" role="application" aria-label="Settlement map. Drag with the right button to pan and with the left to mark soldiers, scroll to zoom. Arrow keys select a tile, Enter builds or inspects, Space pauses a single-player game, Escape cancels, H centers and S saves." aria-describedby="map-help" @touchstart="onMapTouchStart($event)" @touchmove="onMapTouchMove($event)" @touchend="clearRadialPress()" @touchcancel="clearRadialPress()">Your browser needs Canvas 2D to play this game.</canvas>
         <p id="map-help" class="sr-only">{{ label('orders.help') }}</p>
         <div :if="view().bootError" class="boot-problem match-over" role="alert">
           <strong>{{ label('boot.failed') }}</strong>

@@ -33,6 +33,7 @@ export type PlayHotkeyAction =
   | { kind: 'turbo-speed', active: boolean }
   | { kind: 'perf-hud' }
   | { kind: 'codex' }
+  | { kind: 'radial-wheel' }
   | { kind: 'alert' }
   | { kind: 'cycle-type', buildingType: string }
   | { kind: 'places' }
@@ -83,6 +84,7 @@ export function resolvePlayHotkey(
   if (lower === kb.rally && !event.repeat && ctx.ready) return { kind: 'rally' }
   if (lower === 'w' && !event.repeat && ctx.ready) return { kind: 'idle-unit' }
   if (lower === kb.codex && !event.repeat && ctx.ready) return { kind: 'codex' }
+  if (lower === 'q' && !event.repeat && ctx.ready) return { kind: 'radial-wheel' }
   if (lower === kb.alert && !event.repeat && ctx.ready) return { kind: 'alert' }
   if (lower === kb.cycleType && !event.repeat && ctx.selectedType) return { kind: 'cycle-type', buildingType: ctx.selectedType }
   if (lower === 'g' && !event.repeat) return { kind: 'places' }
