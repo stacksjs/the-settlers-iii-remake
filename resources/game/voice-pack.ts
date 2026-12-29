@@ -51,12 +51,13 @@ function emitVoicePlayback(event: VoicePlaybackEvent): void {
   }
 }
 
-async function fetchCueCaption(cueId: string, vttRel?: string, baseUrl = '/audio/voices/'): Promise<string> {
+async function fetchCueCaption(cueId: string, vttRel?: string, baseUrl = '/audio/herald/', version?: string): Promise<string> {
   const cached = captionCache.get(cueId)
   if (cached !== undefined) return cached
   if (!vttRel || typeof fetch !== 'function') return ''
   try {
-    const res = await fetch(baseUrl + vttRel)
+    const suffix = version ? `?v=${encodeURIComponent(version)}` : ''
+    const res = await fetch(baseUrl + vttRel + suffix)
     if (!res.ok) return ''
     const raw = await res.text()
     const lines = raw
@@ -142,9 +143,10 @@ async function decodeCueBuffer(ctx: AudioContext, cueId: string, signal?: AbortS
 
   const rel = meta.files.opus ?? meta.files.mp3 ?? meta.files.flac ?? meta.files.wav_s16 ?? meta.files.wav
   if (!rel) return null
-  const baseUrl = manifest?.baseUrl ?? '/audio/voices/'
+  const baseUrl = manifest?.baseUrl ?? '/audio/herald/'
+  const version = meta.sha256 ? `?v=${encodeURIComponent(meta.sha256.slice(0, 8))}` : ''
   try {
-    const res = await fetch(baseUrl + rel, { signal })
+    const res = await fetch(baseUrl + rel + version, { signal })
     if (!res.ok) return null
     const buf = await ctx.decodeAudioData(await res.arrayBuffer())
     bufferCache.set(cueId, buf)
@@ -191,7 +193,7 @@ export async function playVoicePackCue(
     const voiceId = meta?.voice ?? ''
     const entry = { source, gain, analyser, ctx, baseGain: gainValue, cueId, voice: voiceId }
     activeVoiceNode = entry
-    void fetchCueCaption(cueId, meta?.files.vtt, manifest?.baseUrl ?? '/audio/voices/').then(caption => {
+    void fetchCueCaption(cueId, meta?.files.vtt, manifest?.baseUrl ?? '/audio/herald/', meta?.sha256?.slice(0, 8)).then(caption => {
       if (activeVoiceNode === entry) {
         emitVoicePlayback({ cueId, voice: voiceId, caption, active: true })
       }
@@ -231,7 +233,7 @@ export async function preloadVoicePackForRace(race: string, locale = 'en'): Prom
     `alert.${locale}.objective`,
     `alert.${locale}.victory`,
     `alert.${locale}.diplomacy`,
-    `herald.${race}.woodcutter`,
+    `herald.${race}.timber`,
   ]
   for (const cueId of priorityCues) {
     if (!manifest.cues[cueId] || bufferCache.has(cueId)) continue

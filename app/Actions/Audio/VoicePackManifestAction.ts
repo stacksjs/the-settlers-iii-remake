@@ -12,8 +12,8 @@ export default new Action({
   method: 'GET',
   async handle() {
     const candidates = [
-      resolve(process.cwd(), 'public/audio/voices/manifest.json'),
       resolve(process.cwd(), 'public/audio/herald/manifest.json'),
+      resolve(process.cwd(), 'public/audio/voices/manifest.json'),
     ]
     for (const manifestPath of candidates) {
       if (!existsSync(manifestPath)) continue
