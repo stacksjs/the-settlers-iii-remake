@@ -415,6 +415,20 @@ async function copyInvite(): Promise<void> {
   if (!copied()) problem.set('Could not copy the invite link. Share the five-character match code directly.')
   else copyTimer = setTimeout(() => copied.set(false), 2500)
 }
+async function shareInvite(): Promise<void> {
+  const code = room()?.code
+  if (!code) return
+  const url = inviteLink(code)
+  const shareText = `Join my Settlers III Remake match (code ${code})!`
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({ title: 'The Settlers III Remake — Online Match', text: shareText, url })
+      return
+    }
+  }
+  catch { /* user cancelled or share unavailable — fall through to clipboard */ }
+  await copyInvite()
+}
 async function leave(): Promise<void> {
   const code = room()?.code
   if (!code || busy()) return
@@ -728,7 +742,10 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                 <p class="m-0 text-amber-300/80 text-xs tracking-widest uppercase">Match code</p>
                 <p id="room-code" class="m-0 font-bold font-mono text-4xl text-amber-300 tracking-widest">{{ room()?.code }}</p>
               </div>
-              <button type="button" class="flex gap-2 items-center px-3 py-2 min-h-11 font-semibold text-amber-100 text-sm rounded-xl transition s3-mp-bronze" @click="copyInvite()"><span class="h-4 w-4" :class="copied() ? 'i-hugeicons-checkmark-circle-01' : 'i-hugeicons-copy-01'" aria-hidden="true"></span>{{ copied() ? 'Link copied' : 'Copy invite link' }}</button>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="flex gap-2 items-center px-3 py-2 min-h-11 font-semibold text-amber-100 text-sm rounded-xl transition s3-mp-bronze" @click="copyInvite()"><span class="h-4 w-4" :class="copied() ? 'i-hugeicons-checkmark-circle-01' : 'i-hugeicons-copy-01'" aria-hidden="true"></span>{{ copied() ? 'Link copied' : 'Copy invite link' }}</button>
+                <button type="button" class="flex gap-2 items-center px-3 py-2 min-h-11 font-bold text-stone-950 text-sm rounded-xl transition s3-mp-gold" @click="shareInvite()"><span class="h-4 w-4 i-hugeicons-share-08" aria-hidden="true"></span>Share with friend</button>
+              </div>
             </div>
             <div :if="sharing()" class="flex flex-wrap gap-2 items-center justify-between mt-3 text-sm">
               <span id="watch-policy">Spectators can see shared maps. Chat stays private.</span>

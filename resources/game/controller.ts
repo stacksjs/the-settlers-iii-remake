@@ -1334,6 +1334,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     session?.dispose()
     session = next
     if (selected !== null && next.state.buildings.get(selected)?.owner !== me) selected = null
+    if (live && sound) audioScheduler.updateWorkerSounds(next, me, spatialAudio())
   }
   const adoptWorld = (fresh: { envelope: unknown, turn: number }): void => {
     if (fresh.turn < lastTurn) return

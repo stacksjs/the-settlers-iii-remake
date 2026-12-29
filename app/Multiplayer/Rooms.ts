@@ -401,7 +401,12 @@ export class Rooms {
       series: { game: prevGame + 1, bestOf, scores },
     })
     for (const seat of prior.seats) {
-      if (seat.bot || seat.userId === user.id || seat.userId <= 0) continue
+      if (seat.bot) {
+        try { next.addBot(user.id, { civilization: seat.civilization ?? 'roman', team: seat.team ?? 2, difficulty: seat.bot.difficulty }) }
+        catch { /* room capacity or rules guard */ }
+        continue
+      }
+      if (seat.userId === user.id || seat.userId <= 0) continue
       try { createRoomInviteFor(user, seat.userId, next.code, `Series Game ${prevGame + 1}/${bestOf} rematch from ${prior.code}`) }
       catch { /* opponent may not be a friend or may have invites disabled */ }
     }

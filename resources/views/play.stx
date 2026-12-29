@@ -2426,6 +2426,10 @@ async function startPlay(): Promise<void> {
     if (online) {
       const info = await showMatch(room)
       if (signal.aborted) return
+      if (info.status === 'lobby') {
+        navigate(`/multiplayer?join=${encodeURIComponent(room)}`, { reload: true })
+        return
+      }
       const own = info.seats.find(seat => seat.player === info.you)
       const rivals = info.seats.filter(seat => seat.team !== own?.team)
       opponent.set(rivals.length === 1 ? rivals[0]!.name : rivals.length + ' rivals')
