@@ -65,6 +65,37 @@ export function arm(ctx: Context, s: Settler, profession: string, rank: number):
   s.soldier = { rank, health: soldierMaxHealthFor(ctx, s.owner, rule.health[rank - 1]!), cooldown: 0, order: NO_ORDER, attack: 0, garrison: 0 }
 }
 
+/**
+ * Picks which soldier profession is furthest below its target barracks mix ratio.
+ * Returns null if all ratios are 0 or no candidates are eligible.
+ */
+export function nextRecruitClassForRatios(
+  counts: Record<string, number>,
+  ratios: Record<string, number>,
+  candidates: readonly string[],
+): string | null {
+  let totalRatio = 0
+  for (const c of candidates) totalRatio += Math.max(0, ratios[c] ?? 0)
+  if (totalRatio <= 0) return null
+  let totalArmy = 0
+  for (const c of candidates) totalArmy += counts[c] ?? 0
+  const denom = Math.max(1, totalArmy)
+  let best: string | null = null
+  let bestDeficit = -Infinity
+  for (const c of candidates) {
+    const share = Math.max(0, ratios[c] ?? 0)
+    if (share <= 0) continue
+    const targetFrac = share / totalRatio
+    const actualFrac = (counts[c] ?? 0) / denom
+    const deficit = targetFrac - actualFrac
+    if (deficit > bestDeficit) {
+      bestDeficit = deficit
+      best = c
+    }
+  }
+  return best
+}
+
 /** Barracks turn carriers into soldiers with weapons delivered to them, by queue or automatically. */
 function enlist(ctx: Context): void {
   const { state } = ctx
@@ -80,15 +111,33 @@ function enlist(ctx: Context): void {
   }
   if (!barracksByOwner) return
   const recruitList = recruits(ctx)
+  const maxRank = military(ctx).ranks
   for (const player of state.players) {
     const barracks = barracksByOwner.get(player.id)
     if (!barracks) continue
     const orders = player.settings.recruit!
     if (barracks.length > 1) barracks.sort((a, c) => a.id - c.id)
+    const armyCounts: Record<string, number> = {}
+    if (orders.automatic && orders.ratios) {
+      for (const s of state.settlers.values()) {
+        if (s.owner === player.id && s.soldier) armyCounts[s.profession] = (armyCounts[s.profession] ?? 0) + 1
+      }
+    }
+    const orderedRecruits = orders.automatic && orders.ratios
+      ? [...recruitList].sort((a, c) => {
+          const best = nextRecruitClassForRatios(armyCounts, orders.ratios!, [a.profession, c.profession])
+          return best === a.profession ? -1 : best === c.profession ? 1 : 0
+        })
+      : recruitList
     for (const b of barracks) {
       const inputs = ruleOf(ctx, b).inputs
-      for (let ri = 0; ri < recruitList.length; ri++) {
-        const { profession, weapon } = recruitList[ri]!
+      for (let ri = 0; ri < orderedRecruits.length; ri++) {
+        const { profession, weapon } = orderedRecruits[ri]!
+        if (orders.waitForRank3 && ctx.rules.religion) {
+          const curRank = 1 + (player.religion?.levels[profession] ?? 0)
+          if (curRank < maxRank) continue
+        }
+        if (orders.automatic && orders.ratios && (orders.ratios[profession] ?? 0) <= 0) continue
         const wanted = orders.automatic ? Infinity : orders.queue[profession] ?? 0
         const capacity = inputs[weapon]
         if (wanted < 1 || !capacity) continue
@@ -107,6 +156,7 @@ function enlist(ctx: Context): void {
         const job: Job = { id: nextId(ctx), kind: 'equip', owner: player.id, tool: weapon, source: stack.id, settler: carrier.id, profession, building: b.id, picked: false }
         state.jobs.set(job.id, job)
         stack.reservedOut++
+        armyCounts[profession] = (armyCounts[profession] ?? 0) + 1
         if (!orders.automatic) { orders.queue[profession] = wanted - 1; if (!orders.queue[profession]) delete orders.queue[profession] }
         start(ctx, carrier, 'enlist', job.id, [{ op: 'go', tile: stack.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'go', tile: doorTile }, { op: 'work', ticks: military(ctx).recruitWork }, { op: 'do', effect: 'enlist', args: { job: job.id, profession } }])
       }
@@ -248,7 +298,30 @@ function station(ctx: Context): void {
   // Use the navigation cache without a territorial restriction. A soldier
   // may cross a border but must not reserve a place across open water.
   const reaches = ctx.rules.garrisonOrders ? cachedReach(ctx, 0) : null
-  for (const b of forts) {
+  const orderedForts = [...forts]
+  if (orderedForts.some(f => ctx.state.players[f.owner - 1]?.settings.garrisonPolicy === 'border-first')) {
+    const enemyDistCache = new Map<number, number>()
+    const enemyDist = (fort: Building): number => {
+      const cached = enemyDistCache.get(fort.id)
+      if (cached !== undefined) return cached
+      let best = Infinity
+      for (const other of ctx.state.buildings.values()) {
+        if (other.owner !== fort.owner && other.phase === 'active' && hostile(ctx.state, fort.owner, other.owner)) {
+          const d = distance(fort, other)
+          if (d < best) best = d
+        }
+      }
+      enemyDistCache.set(fort.id, best)
+      return best
+    }
+    orderedForts.sort((a, c) => {
+      if (a.owner !== c.owner) return a.id - c.id
+      if (ctx.state.players[a.owner - 1]?.settings.garrisonPolicy !== 'border-first') return a.id - c.id
+      return enemyDist(a) - enemyDist(c) || a.id - c.id
+    })
+  }
+  for (const b of orderedForts) {
+    if (ctx.state.players[b.owner - 1]?.settings.garrisonPolicy === 'manual') continue
     const candidates = freeByOwner.get(b.owner)
     if (!candidates?.length) continue
     const places = ruleOf(ctx, b).garrison!, there = assignedByFort.get(b.id) ?? []

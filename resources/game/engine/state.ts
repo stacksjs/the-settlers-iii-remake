@@ -27,7 +27,16 @@ export interface PlayerSettings {
   /** Goods carriers move from doorsteps into storage areas. */
   stored: string[]
   /** Barracks orders: recruit whenever weapons and carriers allow, or work through a queue per class. */
-  recruit?: { automatic: boolean, queue: Record<string, number> }
+  recruit?: {
+    automatic: boolean
+    queue: Record<string, number>
+    /** Optional target recruitment mix shares (0..100 per class) used when automatic recruitment is active. */
+    ratios?: Record<string, number>
+    /** When true, holds barracks recruitment for any class not yet promoted to maximum rank (Rank 3). */
+    waitForRank3?: boolean
+  }
+  /** Global tower auto-fill policy: 'balanced' (default), 'border-first', or 'manual'. */
+  garrisonPolicy?: 'balanced' | 'border-first' | 'manual'
   /** Rank given to soldiers recruited from now on; existing soldiers keep theirs. */
   rank?: number
   /** Distribution of goods: per good, how large a share each consuming building type receives (0 to 10, default 1). */

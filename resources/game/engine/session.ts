@@ -471,6 +471,35 @@ function execute(ctx: Context, command: Command): CommandResult {
       b.specializedGood = good
       return result(true)
     }
+    case 'recruit-policy': {
+      const recruit = player.settings.recruit ?? (player.settings.recruit = { automatic: false, queue: {} })
+      if (typeof command.waitForRank3 === 'boolean') {
+        if (command.waitForRank3) recruit.waitForRank3 = true
+        else delete recruit.waitForRank3
+      }
+      if (command.ratios === null) {
+        delete recruit.ratios
+      }
+      else if (command.ratios && typeof command.ratios === 'object') {
+        const clean: Record<string, number> = {}
+        for (const [k, v] of Object.entries(command.ratios as Record<string, unknown>)) {
+          if (ctx.profession.get(k)?.soldier && typeof v === 'number' && Number.isFinite(v)) {
+            clean[k] = Math.max(0, Math.min(100, Math.round(v)))
+          }
+        }
+        if (Object.keys(clean).length > 0) recruit.ratios = clean
+      }
+      return result(true)
+    }
+    case 'garrison-policy': {
+      const policy = command.policy
+      if (policy !== 'balanced' && policy !== 'border-first' && policy !== 'manual') {
+        return result(false, 'Unknown garrison policy.')
+      }
+      if (policy === 'balanced') delete player.settings.garrisonPolicy
+      else player.settings.garrisonPolicy = policy
+      return result(true)
+    }
     case 'settings': {
       const error = settings(player, (command.settings ?? {}) as Record<string, unknown>, rules)
       return error ? result(false, error) : result(true)
@@ -696,7 +725,7 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return any ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'specialize-storage', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'specialize-storage', 'recruit-policy', 'garrison-policy', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number

@@ -376,7 +376,7 @@ function controls(session: Session, me: number) {
 /** Soldiers by class and rank, and the barracks orders that make more. */
 function army(session: Session | null, me: number, religion?: PlayerView['religion']) {
   const classes = craftedMeta(session?.rules ?? rules).soldiers
-  if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, manna: 0, next: null as number | null }
+  if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, waitForRank3: false, garrisonPolicy: 'balanced' as 'balanced' | 'border-first' | 'manual', ratios: null as Record<string, number> | null, manna: 0, next: null as number | null }
   const player = session.state.players[me - 1]!
   const counts = new Map<string, number>()
   let outside = 0
@@ -400,6 +400,9 @@ function army(session: Session | null, me: number, religion?: PlayerView['religi
     outside,
     ranks: session.rules.military?.ranks ?? 1,
     automatic: player.settings.recruit?.automatic ?? false,
+    waitForRank3: player.settings.recruit?.waitForRank3 ?? false,
+    garrisonPolicy: (player.settings.garrisonPolicy ?? 'balanced') as 'balanced' | 'border-first' | 'manual',
+    ratios: player.settings.recruit?.ratios ?? null,
     manna: religion?.manna ?? 0, next: religion ? religion.next : null,
   }
 }
@@ -2765,6 +2768,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!session) return
       const next = !session.state.players[me - 1]!.settings.recruit?.automatic
       report(send('settings', { settings: { recruitAutomatic: next } }) ?? (next ? 'Barracks recruit whenever weapons arrive.' : 'Barracks recruit only the soldiers you order.'))
+    },
+    setRecruitPolicy(patch: { waitForRank3?: boolean, ratios?: Record<string, number> | null }) {
+      if (!session) return
+      report(send('recruit-policy', patch) ?? (patch.waitForRank3 !== undefined ? (patch.waitForRank3 ? 'Barracks will hold recruitment until Rank 3.' : 'Barracks recruit at any rank.') : 'Updated barracks recruit mix ratio.'))
+    },
+    setGarrisonPolicy(policy: 'balanced' | 'border-first' | 'manual') {
+      if (!session) return
+      report(send('garrison-policy', { policy }) ?? `Garrison fill policy set to ${policy}.`)
     },
     promote(profession: string) {
       if (!session) return

@@ -3,7 +3,7 @@ import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 import { AudioScheduler, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
 import { DEMO_WAV_MAP, GOLD_WAV_MAP } from '../../resources/game/audio-web'
 import { scene } from '../../resources/game/scene'
-import { elevationCombatMultiplier, strength } from '../../resources/game/engine/military'
+import { elevationCombatMultiplier, nextRecruitClassForRatios, strength } from '../../resources/game/engine/military'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -129,5 +129,42 @@ describe('Wave 3 — Step 2: High-Ground Combat, Egyptian Gems Kampfkraft & Alli
     updateVisibility(session.context)
     expect(session.state.players[0]!.visible[remoteTile]).toBe(1)
     expect(session.state.players[1]!.visible[remoteTile]).toBe(1)
+  })
+})
+
+describe('Wave 3 — Step 3: Barracks Recruit Ratios, Wait-for-Rank-3 & Global Garrison Policy', () => {
+  test('selects underrepresented soldier class by ratio and applies recruit-policy & garrison-policy commands', () => {
+    expect(nextRecruitClassForRatios(
+      { swordsman: 5, pikeman: 1, bowman: 2 },
+      { swordsman: 30, pikeman: 20, bowman: 50 },
+      ['swordsman', 'pikeman', 'bowman'],
+    )).toBe('bowman')
+    expect(nextRecruitClassForRatios(
+      { swordsman: 0, pikeman: 0, bowman: 0 },
+      { swordsman: 0, pikeman: 0, bowman: 0 },
+      ['swordsman', 'pikeman', 'bowman'],
+    )).toBeNull()
+
+    const session = createSkirmishSession({
+      seed: 3003,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      players: [
+        { name: 'Romans', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Egyptians', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    expect(session.enqueue({ type: 'recruit-policy', tick: session.state.tick, player: 1, seq: 1, waitForRank3: true, ratios: { swordsman: 30, pikeman: 20, bowman: 50 } })).toBeNull()
+    expect(session.enqueue({ type: 'garrison-policy', tick: session.state.tick, player: 1, seq: 2, policy: 'border-first' })).toBeNull()
+    session.advance(1)
+    expect(session.state.players[0]!.settings.recruit?.waitForRank3).toBe(true)
+    expect(session.state.players[0]!.settings.recruit?.ratios).toEqual({ swordsman: 30, pikeman: 20, bowman: 50 })
+    expect(session.state.players[0]!.settings.garrisonPolicy).toBe('border-first')
+
+    expect(session.enqueue({ type: 'garrison-policy', tick: session.state.tick, player: 1, seq: 3, policy: 'manual' })).toBeNull()
+    session.advance(1)
+    expect(session.state.players[0]!.settings.garrisonPolicy).toBe('manual')
   })
 })
