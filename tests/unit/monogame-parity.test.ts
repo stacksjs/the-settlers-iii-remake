@@ -9,6 +9,7 @@ import { createMatchHistory, HISTORY_METRICS, historyChartDataUrl, sampleMatchHi
 import { AI_CHARACTERS, characterForCivilization, decideTraitOrders, isWaveActive } from '../../resources/game/engine/ai-traits'
 import { createFullAI } from '../../resources/game/engine/ai-advanced'
 import { observe } from '../../resources/game/engine/ai'
+import { runArenaMatch } from '../../scripts/ai-arena'
 import { drawLivingWorldEffects } from '../../resources/game/renderer-overlays'
 import { createVfxPool } from '../../resources/game/vfx'
 
@@ -321,5 +322,24 @@ describe('monogameSettlers parity — Slice 7: AI Character Traits & Tactical Pe
     const ai = createFullAI(2, { difficulty: 'hard', personality: 'hothead' })
     expect(ai.difficulty.personality).toBe('hothead')
     expect(ai.difficulty.attackThreshold).toBe(2)
+  })
+})
+
+describe('monogameSettlers parity — Slice 8: Headless AI Arena Benchmark', () => {
+  test('runs bit-identical deterministic AI-vs-AI arena matches across repeated seeds', () => {
+    const opts = {
+      seed: 2026,
+      template: 'king-of-the-hill' as const,
+      ticks: 120,
+      seats: [
+        { civilization: 'roman' as const, personality: 'legion' as const, difficulty: 'normal' as const },
+        { civilization: 'egyptian' as const, personality: 'hothead' as const, difficulty: 'normal' as const },
+      ],
+    }
+    const r1 = runArenaMatch(opts)
+    const r2 = runArenaMatch(opts)
+    expect(r1.checksum).toBe(r2.checksum)
+    expect(r1.standings.length).toBe(2)
+    expect(r1.winnerSeat).not.toBeNull()
   })
 })
