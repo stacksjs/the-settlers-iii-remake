@@ -1,0 +1,470 @@
+{
+  "schema": "settlers.voice-pack/v1",
+  "baseUrl": "/audio/herald/",
+  "cues": {
+    "herald.roman.timber": {
+      "voice": "settlers.marcus",
+      "locale": "en",
+      "durationMs": 13764,
+      "lufs": -20,
+      "sha256": "397f045226da2f7c",
+      "lipSync": [
+        95,
+        44,
+        82,
+        89,
+        94,
+        83,
+        75,
+        64,
+        86,
+        84,
+        86,
+        96,
+        100,
+        86,
+        81,
+        62
+      ],
+      "files": {
+        "mp3": "herald.roman.timber.mp3",
+        "vtt": "herald.roman.timber.vtt"
+      }
+    },
+    "herald.roman.sawmill": {
+      "voice": "settlers.marcus",
+      "locale": "en",
+      "durationMs": 8100,
+      "lufs": -23.1,
+      "sha256": "f985eb740436e1a2",
+      "lipSync": [
+        75,
+        22,
+        72,
+        86,
+        89,
+        59,
+        48,
+        55,
+        100,
+        62,
+        58,
+        78,
+        81,
+        60,
+        76,
+        40
+      ],
+      "files": {
+        "mp3": "herald.roman.sawmill.mp3",
+        "vtt": "herald.roman.sawmill.vtt"
+      }
+    },
+    "herald.roman.residence": {
+      "voice": "settlers.marcus",
+      "locale": "en",
+      "durationMs": 8898,
+      "lufs": -14.1,
+      "sha256": "b9a79f989e4886f4",
+      "lipSync": [
+        64,
+        81,
+        60,
+        92,
+        50,
+        77,
+        60,
+        100,
+        59,
+        62,
+        83,
+        63,
+        91,
+        58,
+        74,
+        82
+      ],
+      "files": {
+        "mp3": "herald.roman.residence.mp3",
+        "vtt": "herald.roman.residence.vtt"
+      }
+    },
+    "herald.roman.won": {
+      "voice": "settlers.marcus",
+      "locale": "en",
+      "durationMs": 8583,
+      "lufs": -14.4,
+      "sha256": "c3ceb0f5fed1feaf",
+      "lipSync": [
+        100,
+        77,
+        86,
+        57,
+        50,
+        71,
+        75,
+        87,
+        83,
+        91,
+        83,
+        91,
+        70,
+        83,
+        72,
+        76
+      ],
+      "files": {
+        "mp3": "herald.roman.won.mp3",
+        "vtt": "herald.roman.won.vtt"
+      }
+    },
+    "herald.egyptian.timber": {
+      "voice": "settlers.imhotep",
+      "locale": "en",
+      "durationMs": 14612,
+      "lufs": -20.8,
+      "sha256": "c395545803867968",
+      "lipSync": [
+        96,
+        87,
+        63,
+        65,
+        71,
+        55,
+        84,
+        72,
+        84,
+        85,
+        75,
+        90,
+        100,
+        81,
+        72,
+        53
+      ],
+      "files": {
+        "mp3": "herald.egyptian.timber.mp3",
+        "vtt": "herald.egyptian.timber.vtt"
+      }
+    },
+    "herald.egyptian.sawmill": {
+      "voice": "settlers.imhotep",
+      "locale": "en",
+      "durationMs": 8650,
+      "lufs": -22.9,
+      "sha256": "a95fcc99947da16f",
+      "lipSync": [
+        84,
+        20,
+        73,
+        83,
+        96,
+        59,
+        49,
+        57,
+        100,
+        58,
+        52,
+        85,
+        85,
+        63,
+        80,
+        44
+      ],
+      "files": {
+        "mp3": "herald.egyptian.sawmill.mp3",
+        "vtt": "herald.egyptian.sawmill.vtt"
+      }
+    },
+    "herald.egyptian.residence": {
+      "voice": "settlers.imhotep",
+      "locale": "en",
+      "durationMs": 9540,
+      "lufs": -14,
+      "sha256": "b92f51e6b74f2818",
+      "lipSync": [
+        63,
+        80,
+        60,
+        94,
+        48,
+        75,
+        65,
+        100,
+        60,
+        64,
+        83,
+        76,
+        90,
+        58,
+        77,
+        81
+      ],
+      "files": {
+        "mp3": "herald.egyptian.residence.mp3",
+        "vtt": "herald.egyptian.residence.vtt"
+      }
+    },
+    "herald.egyptian.won": {
+      "voice": "settlers.imhotep",
+      "locale": "en",
+      "durationMs": 9058,
+      "lufs": -14.2,
+      "sha256": "c652d93e27b34d1a",
+      "lipSync": [
+        87,
+        91,
+        75,
+        100,
+        64,
+        66,
+        79,
+        98,
+        87,
+        90,
+        91,
+        99,
+        78,
+        87,
+        83,
+        82
+      ],
+      "files": {
+        "mp3": "herald.egyptian.won.mp3",
+        "vtt": "herald.egyptian.won.vtt"
+      }
+    },
+    "herald.asian.timber": {
+      "voice": "settlers.master_shen",
+      "locale": "en",
+      "durationMs": 15148,
+      "lufs": -21.3,
+      "sha256": "9af95e2bbdec7431",
+      "lipSync": [
+        76,
+        70,
+        54,
+        87,
+        63,
+        87,
+        66,
+        100,
+        78,
+        86,
+        76,
+        84,
+        92,
+        80,
+        69,
+        48
+      ],
+      "files": {
+        "mp3": "herald.asian.timber.mp3",
+        "vtt": "herald.asian.timber.vtt"
+      }
+    },
+    "herald.asian.sawmill": {
+      "voice": "settlers.master_shen",
+      "locale": "en",
+      "durationMs": 9089,
+      "lufs": -23.3,
+      "sha256": "0f12abee6efaa066",
+      "lipSync": [
+        83,
+        20,
+        69,
+        85,
+        98,
+        52,
+        48,
+        50,
+        100,
+        60,
+        51,
+        83,
+        81,
+        58,
+        79,
+        42
+      ],
+      "files": {
+        "mp3": "herald.asian.sawmill.mp3",
+        "vtt": "herald.asian.sawmill.vtt"
+      }
+    },
+    "herald.asian.residence": {
+      "voice": "settlers.master_shen",
+      "locale": "en",
+      "durationMs": 10059,
+      "lufs": -12.5,
+      "sha256": "2d3ad888e383e309",
+      "lipSync": [
+        65,
+        83,
+        62,
+        96,
+        46,
+        76,
+        64,
+        100,
+        66,
+        64,
+        83,
+        78,
+        95,
+        58,
+        74,
+        86
+      ],
+      "files": {
+        "mp3": "herald.asian.residence.mp3",
+        "vtt": "herald.asian.residence.vtt"
+      }
+    },
+    "herald.asian.won": {
+      "voice": "settlers.master_shen",
+      "locale": "en",
+      "durationMs": 10120,
+      "lufs": -13.2,
+      "sha256": "c73b8721e91395fc",
+      "lipSync": [
+        100,
+        65,
+        92,
+        76,
+        36,
+        77,
+        82,
+        87,
+        86,
+        95,
+        90,
+        94,
+        72,
+        89,
+        76,
+        81
+      ],
+      "files": {
+        "mp3": "herald.asian.won.mp3",
+        "vtt": "herald.asian.won.vtt"
+      }
+    },
+    "herald.amazon.timber": {
+      "voice": "settlers.lyra",
+      "locale": "en",
+      "durationMs": 13135,
+      "lufs": -19.7,
+      "sha256": "cf400fcd5583a1ae",
+      "lipSync": [
+        73,
+        69,
+        36,
+        90,
+        73,
+        83,
+        100,
+        76,
+        85,
+        89,
+        69,
+        85,
+        98,
+        70,
+        70,
+        57
+      ],
+      "files": {
+        "mp3": "herald.amazon.timber.mp3",
+        "vtt": "herald.amazon.timber.vtt"
+      }
+    },
+    "herald.amazon.sawmill": {
+      "voice": "settlers.lyra",
+      "locale": "en",
+      "durationMs": 7882,
+      "lufs": -20.4,
+      "sha256": "355b412bb62141c0",
+      "lipSync": [
+        88,
+        20,
+        76,
+        100,
+        92,
+        71,
+        58,
+        68,
+        97,
+        70,
+        60,
+        92,
+        95,
+        62,
+        89,
+        56
+      ],
+      "files": {
+        "mp3": "herald.amazon.sawmill.mp3",
+        "vtt": "herald.amazon.sawmill.vtt"
+      }
+    },
+    "herald.amazon.residence": {
+      "voice": "settlers.lyra",
+      "locale": "en",
+      "durationMs": 8644,
+      "lufs": -13.4,
+      "sha256": "8cda68535e622719",
+      "lipSync": [
+        74,
+        83,
+        63,
+        100,
+        55,
+        89,
+        66,
+        97,
+        74,
+        85,
+        93,
+        87,
+        93,
+        63,
+        84,
+        91
+      ],
+      "files": {
+        "mp3": "herald.amazon.residence.mp3",
+        "vtt": "herald.amazon.residence.vtt"
+      }
+    },
+    "herald.amazon.won": {
+      "voice": "settlers.lyra",
+      "locale": "en",
+      "durationMs": 8197,
+      "lufs": -14,
+      "sha256": "2f5d5adb911d5e7b",
+      "lipSync": [
+        85,
+        100,
+        63,
+        61,
+        66,
+        57,
+        69,
+        95,
+        93,
+        75,
+        84,
+        89,
+        83,
+        82,
+        91,
+        78
+      ],
+      "files": {
+        "mp3": "herald.amazon.won.mp3",
+        "vtt": "herald.amazon.won.vtt"
+      }
+    }
+  }
+}

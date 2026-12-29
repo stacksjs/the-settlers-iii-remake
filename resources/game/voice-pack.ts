@@ -13,11 +13,12 @@ export interface VoiceCueMeta {
   lufs: number
   sha256: string
   lipSync?: number[]
-  files: Partial<Record<'opus' | 'flac' | 'wav_s16' | 'wav' | 'vtt', string>>
+  files: Partial<Record<'opus' | 'mp3' | 'flac' | 'wav_s16' | 'wav' | 'vtt', string>>
 }
 
 export interface VoicePackManifest {
   schema: string
+  baseUrl?: string
   cues: Record<string, VoiceCueMeta>
 }
 
@@ -50,12 +51,12 @@ function emitVoicePlayback(event: VoicePlaybackEvent): void {
   }
 }
 
-async function fetchCueCaption(cueId: string, vttRel?: string): Promise<string> {
+async function fetchCueCaption(cueId: string, vttRel?: string, baseUrl = '/audio/voices/'): Promise<string> {
   const cached = captionCache.get(cueId)
   if (cached !== undefined) return cached
   if (!vttRel || typeof fetch !== 'function') return ''
   try {
-    const res = await fetch('/audio/voices/' + vttRel)
+    const res = await fetch(baseUrl + vttRel)
     if (!res.ok) return ''
     const raw = await res.text()
     const lines = raw
@@ -139,10 +140,11 @@ async function decodeCueBuffer(ctx: AudioContext, cueId: string, signal?: AbortS
   const meta = manifest?.cues?.[cueId]
   if (!meta) return null
 
-  const rel = meta.files.opus ?? meta.files.flac ?? meta.files.wav_s16 ?? meta.files.wav
+  const rel = meta.files.opus ?? meta.files.mp3 ?? meta.files.flac ?? meta.files.wav_s16 ?? meta.files.wav
   if (!rel) return null
+  const baseUrl = manifest?.baseUrl ?? '/audio/voices/'
   try {
-    const res = await fetch('/audio/voices/' + rel, { signal })
+    const res = await fetch(baseUrl + rel, { signal })
     if (!res.ok) return null
     const buf = await ctx.decodeAudioData(await res.arrayBuffer())
     bufferCache.set(cueId, buf)
@@ -189,7 +191,7 @@ export async function playVoicePackCue(
     const voiceId = meta?.voice ?? ''
     const entry = { source, gain, analyser, ctx, baseGain: gainValue, cueId, voice: voiceId }
     activeVoiceNode = entry
-    void fetchCueCaption(cueId, meta?.files.vtt).then(caption => {
+    void fetchCueCaption(cueId, meta?.files.vtt, manifest?.baseUrl ?? '/audio/voices/').then(caption => {
       if (activeVoiceNode === entry) {
         emitVoicePlayback({ cueId, voice: voiceId, caption, active: true })
       }

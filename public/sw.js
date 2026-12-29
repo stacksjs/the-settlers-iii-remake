@@ -32,6 +32,7 @@ self.addEventListener('activate', event => {
 function isStaticAsset(pathname) {
   return pathname.startsWith('/assets/settlers-original/')
     || pathname.startsWith('/audio/voices/')
+    || pathname.startsWith('/audio/herald/')
     || pathname.startsWith('/images/')
     || pathname === '/manifest.webmanifest'
 }

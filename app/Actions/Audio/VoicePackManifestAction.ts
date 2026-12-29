@@ -11,15 +11,19 @@ export default new Action({
   description: 'Return the generated character voice pack manifest, or an empty manifest when voice files are not installed',
   method: 'GET',
   async handle() {
-    const manifestPath = resolve(process.cwd(), 'public/audio/voices/manifest.json')
-    if (!existsSync(manifestPath))
-      return response.json(EMPTY_MANIFEST)
-    try {
-      const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as { schema?: string, cues?: Record<string, unknown> }
-      if (parsed && typeof parsed === 'object' && parsed.cues && typeof parsed.cues === 'object')
-        return response.json(parsed)
+    const candidates = [
+      resolve(process.cwd(), 'public/audio/voices/manifest.json'),
+      resolve(process.cwd(), 'public/audio/herald/manifest.json'),
+    ]
+    for (const manifestPath of candidates) {
+      if (!existsSync(manifestPath)) continue
+      try {
+        const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as { schema?: string, baseUrl?: string, cues?: Record<string, unknown> }
+        if (parsed && typeof parsed === 'object' && parsed.cues && typeof parsed.cues === 'object')
+          return response.json(parsed)
+      }
+      catch {}
     }
-    catch {}
     return response.json(EMPTY_MANIFEST)
   },
 })
