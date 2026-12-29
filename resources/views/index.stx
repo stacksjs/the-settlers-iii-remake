@@ -1527,7 +1527,7 @@ onDestroy(() => {
   max-width: 100%;
 }
 .s3-field-herald-fab {
-  pointer-events: auto;
+  pointer-events: none;
   position: relative;
   flex: none;
   width: 56px;
@@ -1537,7 +1537,6 @@ onDestroy(() => {
   border: 2px solid #f0c464;
   background: linear-gradient(145deg, #3e2814, #1a110a);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.75);
-  cursor: pointer;
 }
 .s3-field-herald-badge {
   position: absolute;

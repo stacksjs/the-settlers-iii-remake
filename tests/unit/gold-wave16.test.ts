@@ -114,7 +114,7 @@ describe('Wave 16 — Slice 3: Wounded Auto-Retreat, Charcoal Backup & Amphibiou
 
     const retreated = autoRetreatWounded(session.context)
     expect(retreated).toBeGreaterThanOrEqual(1)
-    expect(soldier.soldier!.forced).toBe(true)
+    expect(Boolean(soldier.soldier!.forced)).toBe(true)
   })
 
   test('shouldBuildCharcoalBackup triggers on coal-scarce islands with active timber & smelter demand', () => {
@@ -200,7 +200,7 @@ describe('Wave 16 — Slice 4: Living-World Overlays & Dynamic Weather Cycle', (
     viewer.visible[sproutTile] = 1
     viewer.explored[oreTile] = 1
     session.state.growth.push([session.state.tick + 120, sproutTile])
-    viewer.signs.push({ tile: oreTile, good: 'iron-ore', amount: 18, placed: session.state.tick })
+    viewer.signs.push({ tile: oreTile, good: 'iron-ore', amount: 18, until: session.state.tick + 500 })
 
     const calls: string[] = []
     const fakeCtx = {
