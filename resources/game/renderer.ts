@@ -342,6 +342,30 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
+  let cloudShadowSprite: HTMLCanvasElement | null | undefined
+  function getCloudShadowSprite(): HTMLCanvasElement | null {
+    if (cloudShadowSprite !== undefined) return cloudShadowSprite
+    const doc = canvas.ownerDocument
+    if (!doc?.createElement) { cloudShadowSprite = null; return null }
+    const off = doc.createElement('canvas')
+    off.width = 128; off.height = 64
+    const octx = off.getContext('2d')
+    if (!octx) { cloudShadowSprite = null; return null }
+    octx.save()
+    octx.translate(64, 32)
+    octx.scale(1, 0.5)
+    const grad = octx.createRadialGradient(0, 0, 6, 0, 0, 60)
+    grad.addColorStop(0, 'rgba(18, 28, 22, 0.065)')
+    grad.addColorStop(0.55, 'rgba(18, 28, 22, 0.04)')
+    grad.addColorStop(1, 'rgba(18, 28, 22, 0)')
+    octx.fillStyle = grad
+    octx.beginPath()
+    octx.arc(0, 0, 60, 0, Math.PI * 2)
+    octx.fill()
+    octx.restore()
+    cloudShadowSprite = off
+    return off
+  }
   function drawAtmosphere(mode: AtmosphereMode): void {
     ctx!.save()
     if (mode === 'dusk') {
@@ -388,19 +412,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     if (mode === 'daylight' && !frameReduceMotion) {
-      // Soft drifting cloud shadows anchored in world space so resizing or panning never jumps shadows across terrain
-      const z = camera.zoom
-      const t = frameTime * 0.00009
-      const span = 1600
-      ctx!.fillStyle = 'rgba(18, 28, 22, 0.055)'
-      for (let i = 0; i < 3; i++) {
-        const wx = (((t * (75 + i * 22) + i * 520) % span) + span) % span - 240
-        const wy = 160 + i * 290
-        const cx = camera.x + wx * z
-        const cy = camera.y + wy * z
-        ctx!.beginPath()
-        ctx!.ellipse(cx, cy, (190 + i * 35) * z, (62 + i * 16) * z, -0.22, 0, Math.PI * 2)
-        ctx!.fill()
+      // Soft drifting cloud shadows anchored in world space and blitted from a cached sprite
+      // so viewport clipping during canvas resize never perturbs Bezier anti-aliasing.
+      const sprite = getCloudShadowSprite()
+      if (sprite) {
+        ctx!.imageSmoothingEnabled = true
+        const z = camera.zoom
+        const t = frameTime * 0.00009
+        const span = 1600
+        for (let i = 0; i < 3; i++) {
+          const wx = (((t * (75 + i * 22) + i * 520) % span) + span) % span - 240
+          const wy = 160 + i * 290
+          const rw = Math.round((190 + i * 35) * z)
+          const rh = Math.round((62 + i * 16) * z)
+          const cx = Math.round(camera.x + wx * z)
+          const cy = Math.round(camera.y + wy * z)
+          ctx!.drawImage(sprite, cx - rw, cy - rh, rw * 2, rh * 2)
+        }
       }
     }
     ctx!.restore()
