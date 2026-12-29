@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
 import { ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { originalObjectGraphic } from '../../resources/game/engine/original-objects'
 import { buildingGround, cryptMapPart, decodeOriginalMap, encodeOriginalMap, MAP_PART, MapDecodeError, mapChecksum, objectCensus, summarizeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, DEMO_INVENTORY, inspectDemoMap, loadDemoMaps, mapReceipt, sha256 } from '../../scripts/maps'
 
@@ -86,6 +87,23 @@ test('a synthetic map round-trips geometry, entities, goods, players, teams and 
     { id: 115, referenceName: 'RES_STONE', referenceClass: 'stone', tiles: 1, blockedTiles: 1, landscapes: { 1: 1 } },
   ])
   expect(decodeOriginalMap(encodeOriginalMap(10, parts())).format.versionReferenceName).toBe('DEFAULT')
+})
+
+test('complete original map object classification covers stones, flora, 7x2 trees, reefs, quarry stones, and special id 192 (#105)', () => {
+  expect(originalObjectGraphic(1)).toEqual({ category: 'large-stone', sequence: 29, frame: 0, blocks: true })
+  expect(originalObjectGraphic(13)).toEqual({ category: 'boundary-stone', sequence: 29, frame: 12, blocks: false })
+  expect(originalObjectGraphic(21)).toEqual({ category: 'small-stone', sequence: 30, frame: 0, blocks: false })
+  expect(originalObjectGraphic(34)).toEqual({ category: 'grave', sequence: 28, frame: 5, blocks: false })
+  expect(originalObjectGraphic(67)).toEqual({ category: 'flora', sequence: 27, frame: 32, blocks: false })
+  expect(originalObjectGraphic(68)).toEqual({ category: 'tree', sequence: 1, frame: 0, blocks: true })
+  expect(originalObjectGraphic(77)).toEqual({ category: 'tree', sequence: 14, frame: 0, blocks: true })
+  expect(originalObjectGraphic(81)).toEqual({ category: 'tree', sequence: 20, frame: 0, blocks: true })
+  expect(originalObjectGraphic(84)).toEqual({ category: 'small-tree', sequence: 22, frame: 0, blocks: false })
+  expect(originalObjectGraphic(111)).toEqual({ category: 'reef', sequence: 30, frame: 8, blocks: false })
+  expect(originalObjectGraphic(115)).toEqual({ category: 'quarry-stone', sequence: 31, frame: 0, blocks: true })
+  expect(originalObjectGraphic(127)).toEqual({ category: 'quarry-stone', sequence: 31, frame: 12, blocks: false })
+  expect(originalObjectGraphic(192)).toEqual({ category: 'special', sequence: null, frame: null, blocks: true })
+  expect(originalObjectGraphic(0)).toBeNull()
 })
 
 test('corrupt headers, checksums, part lengths and versions are rejected with typed codes', () => {

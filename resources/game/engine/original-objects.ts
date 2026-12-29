@@ -39,3 +39,31 @@ export function originalScenery(id: number): { sprite: 'scenery-wreck' | 'scener
   if (id >= 35 && id <= 67) return { sprite: 'scenery-plant', frame: id - 35 }
   return null
 }
+
+export interface OriginalObjectGraphic {
+  category: 'large-stone' | 'stone' | 'boundary-stone' | 'small-stone' | 'wreck' | 'grave' | 'flora' | 'tree' | 'small-tree' | 'reef' | 'quarry-stone' | 'special'
+  sequence: number | null
+  frame: number | null
+  blocks: boolean
+}
+
+/**
+ * Complete GFX file 01 sequence/frame classification for original map object IDs,
+ * cross-checked against JSettlers (paulwedeck/settlers-remake@6ad8c42) and Homestead
+ * (meue/monogameSettlers@95df2da, 198 GOG Ultimate Collection maps; S3-006 / #105).
+ */
+export function originalObjectGraphic(id: number): OriginalObjectGraphic | null {
+  if (id >= 1 && id <= 8) return { category: 'large-stone', sequence: 29, frame: id - 1, blocks: true }
+  if (id >= 9 && id <= 12) return { category: 'stone', sequence: 29, frame: id - 1, blocks: true }
+  if (id >= 13 && id <= 20) return { category: 'boundary-stone', sequence: 29, frame: id - 1, blocks: false }
+  if (id >= 21 && id <= 28) return { category: 'small-stone', sequence: 30, frame: id - 21, blocks: false }
+  if (id >= 29 && id <= 33) return { category: 'wreck', sequence: 28, frame: id - 29, blocks: false }
+  if (id === 34) return { category: 'grave', sequence: 28, frame: 5, blocks: false }
+  if (id >= 35 && id <= 67) return { category: 'flora', sequence: 27, frame: id - 35, blocks: false }
+  if (id >= 68 && id <= 81) return { category: 'tree', sequence: 1 + Math.floor((id - 68) / 2) * 3 + ((id - 68) % 2), frame: 0, blocks: true }
+  if (id === 84) return { category: 'small-tree', sequence: 22, frame: 0, blocks: false }
+  if (id >= 111 && id <= 114) return { category: 'reef', sequence: 30, frame: id - 103, blocks: false }
+  if (id >= 115 && id <= 127) return { category: 'quarry-stone', sequence: 31, frame: id - 115, blocks: id < 127 }
+  if (id === 192) return { category: 'special', sequence: null, frame: null, blocks: true }
+  return null
+}
