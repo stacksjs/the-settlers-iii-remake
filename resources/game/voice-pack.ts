@@ -35,6 +35,7 @@ const captionCache = new Map<string, string>()
 const preloadedKeys = new Set<string>()
 const playbackListeners = new Set<(event: VoicePlaybackEvent) => void>()
 let activeVoiceNode: { source: AudioBufferSourceNode, gain: GainNode, analyser: AnalyserNode | null, ctx: AudioContext, baseGain: number, cueId: string, voice: string } | null = null
+let activeHtmlAudio: HTMLAudioElement | null = null
 let standaloneCtx: AudioContext | null = null
 let masterVolume = 1.0
 let analyserBuf: Float32Array<ArrayBuffer> | null = null
@@ -78,6 +79,10 @@ async function fetchCueCaption(cueId: string, vttRel?: string, baseUrl = '/audio
 
 export function setVoicePackVolume(volume: number): void {
   masterVolume = Math.max(0, Math.min(1, volume))
+  if (activeHtmlAudio) {
+    try { activeHtmlAudio.volume = masterVolume }
+    catch {}
+  }
   if (activeVoiceNode) {
     try {
       const target = Math.max(0.0001, activeVoiceNode.baseGain * masterVolume)
@@ -106,12 +111,23 @@ export function loadVoicePackManifest(signal?: AbortSignal): Promise<VoicePackMa
   if (manifestPromise) return manifestPromise
   if (typeof fetch !== 'function') return Promise.resolve(null)
   manifestPromise = fetch('/api/voices/manifest', { signal })
-    .then(async res => res.ok ? (await res.json() as VoicePackManifest) : null)
-    .catch(() => null)
+    .then(async res => {
+      if (!res.ok) { manifestPromise = null; return null }
+      return await res.json() as VoicePackManifest
+    })
+    .catch(() => { manifestPromise = null; return null })
   return manifestPromise
 }
 
 export function stopActiveVoiceLine(): void {
+  if (activeHtmlAudio) {
+    try {
+      activeHtmlAudio.pause()
+      activeHtmlAudio.currentTime = 0
+    }
+    catch {}
+    activeHtmlAudio = null
+  }
   const cur = activeVoiceNode
   activeVoiceNode = null
   if (!cur) return
@@ -243,7 +259,47 @@ export async function preloadVoicePackForRace(race: string, locale = 'en'): Prom
 
 /** Convenience helper for views (Herald / Campaign Briefing) to play a pre-generated voice cue. */
 export async function playStandaloneVoiceCue(cueId: string, gainValue = 0.82, onEnd?: () => void): Promise<boolean> {
-  if (typeof AudioContext === 'undefined') return false
-  standaloneCtx ??= new AudioContext()
-  return playVoicePackCue(standaloneCtx, standaloneCtx.destination, cueId, gainValue, onEnd)
+  // Synchronously unlock AudioContext inside the user click gesture before any async fetch.
+  if (typeof AudioContext !== 'undefined') {
+    standaloneCtx ??= new AudioContext()
+    if (standaloneCtx.state === 'suspended') {
+      void standaloneCtx.resume().catch(() => {})
+    }
+    const played = await playVoicePackCue(standaloneCtx, standaloneCtx.destination, cueId, gainValue, onEnd)
+    if (played) return true
+  }
+
+  // Fallback to HTMLAudioElement with the same studio MP3 so we never drop to robotic speechSynthesis.
+  if (typeof Audio === 'undefined') return false
+  const manifest = await loadVoicePackManifest()
+  const meta = manifest?.cues?.[cueId]
+  const rel = meta?.files.mp3 ?? meta?.files.opus ?? meta?.files.wav
+  if (!meta || !rel) return false
+  const baseUrl = manifest?.baseUrl ?? '/audio/herald/'
+  const version = meta.sha256 ? `?v=${encodeURIComponent(meta.sha256.slice(0, 8))}` : ''
+  stopActiveVoiceLine()
+  try {
+    const audio = new Audio(baseUrl + rel + version)
+    audio.volume = Math.max(0, Math.min(1, gainValue * masterVolume))
+    activeHtmlAudio = audio
+    const voiceId = meta.voice ?? ''
+    void fetchCueCaption(cueId, meta.files.vtt, baseUrl, meta.sha256?.slice(0, 8)).then(caption => {
+      if (activeHtmlAudio === audio) {
+        emitVoicePlayback({ cueId, voice: voiceId, caption, active: true })
+      }
+    })
+    audio.addEventListener('ended', () => {
+      if (activeHtmlAudio === audio) {
+        activeHtmlAudio = null
+        emitVoicePlayback({ cueId, voice: voiceId, caption: '', active: false })
+      }
+      onEnd?.()
+    }, { once: true })
+    await audio.play()
+    return true
+  }
+  catch {
+    activeHtmlAudio = null
+    return false
+  }
 }

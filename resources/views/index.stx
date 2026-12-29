@@ -331,7 +331,7 @@ function toggleTrialScene(): void {
   stopActiveVoiceLine()
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
   if (!trialSceneAudio) {
-    const audio = new Audio('/audio/herald/scene.trial-of-the-gods.mp3?v=neural3')
+    const audio = new Audio('/audio/herald/scene.trial-of-the-gods.mp3?v=polly4')
     audio.addEventListener('timeupdate', () => {
       const t = audio.currentTime
       const cue = trialSceneCues.find(c => t >= c.start && t <= c.end + 0.15)
@@ -348,7 +348,7 @@ function toggleTrialScene(): void {
     trialSceneAudio = audio
   }
   if (!trialSceneCues.length) {
-    void fetch('/audio/herald/scene.trial-of-the-gods.vtt?v=neural3')
+    void fetch('/audio/herald/scene.trial-of-the-gods.vtt?v=polly4')
       .then(r => (r.ok ? r.text() : ''))
       .then(txt => { if (txt) trialSceneCues = parseSimpleVtt(txt) })
       .catch(() => {})
