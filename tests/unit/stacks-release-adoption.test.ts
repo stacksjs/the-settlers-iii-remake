@@ -33,19 +33,19 @@ import pkg from '../../package.json'
 const root = resolve(import.meta.dir, '../..')
 const sampleCommit = '0123456789abcdef0123456789abcdef01234567'
 
-describe('Stacks 0.76.23 release, signing, and packaging adoption', () => {
-  test('installs published Stacks 0.76.23 packages across manifests and node_modules', () => {
-    expect(pkg.dependencies.stacks).toBe('0.76.23')
-    expect(pkg.dependencies['@stacksjs/actions']).toBe('0.76.23')
-    expect(pkg.dependencies['@stacksjs/env']).toBe('0.76.23')
+describe('Stacks 0.76.27 release, signing, and packaging adoption', () => {
+  test('installs published Stacks 0.76.27 packages across manifests and node_modules', () => {
+    expect(pkg.dependencies.stacks).toBe('0.76.27')
+    expect(pkg.dependencies['@stacksjs/actions']).toBe('0.76.27')
+    expect(pkg.dependencies['@stacksjs/env']).toBe('0.76.27')
 
     const buddyPkg = JSON.parse(readFileSync(join(root, 'node_modules/@stacksjs/buddy/package.json'), 'utf8')) as { version: string }
     const actionsPkg = JSON.parse(readFileSync(join(root, 'node_modules/@stacksjs/actions/package.json'), 'utf8')) as { version: string }
     const desktopPkg = JSON.parse(readFileSync(join(root, 'node_modules/@stacksjs/desktop-build/package.json'), 'utf8')) as { version: string }
 
-    expect(buddyPkg.version).toBe('0.76.23')
-    expect(actionsPkg.version).toBe('0.76.23')
-    expect(desktopPkg.version).toBe('0.76.23')
+    expect(buddyPkg.version).toBe('0.76.27')
+    expect(actionsPkg.version).toBe('0.76.27')
+    expect(desktopPkg.version).toBe('0.76.27')
   })
 
   test('adopts native packaging, desktop matrix, Apple/iOS/Android receipts, and unified orchestration', async () => {
