@@ -318,14 +318,18 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       const siteWorkers = (b as { workers?: number[] }).workers
       let diggers = 0
       let builders = 0
+      let activeCrew = 0
       if (!remembered && siteWorkers?.length) {
         for (let i = 0; i < siteWorkers.length; i++) {
           const w = state.settlers.get(siteWorkers[i]!)
           if (w?.profession === 'digger') diggers++
           else if (w?.profession === 'builder') builders++
+          if (w && w.action === 'working' && w.program?.steps.some(op => op.op === 'do' && (op.effect === 'build' || op.effect === 'level'))) {
+            activeCrew++
+          }
         }
       }
-      const working = !remembered && !b.suspended && !!siteWorkers?.length
+      const working = !remembered && !b.suspended && activeCrew > 0
       items.push({ kind: 'site', sprite: buildingArt('site', civilization(b.owner), b.type), frame: 0, view, depth: b.y + 1, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, reveal, suspended, ...(working ? { working } : {}), ...(diggers ? { diggers } : {}), ...(builders ? { builders } : {}) })
     }
   }
@@ -352,7 +356,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     let workProgress: number | undefined
     if (!walking && s.action === 'working' && !s.soldier && s.program) {
       const workStep = s.program.steps[s.program.pc]
-      if (workStep?.op === 'work' && workStep.ticks > 0) {
+      const siteIdleWait = (s.profession === 'builder' || s.profession === 'digger')
+        && !s.program.steps.some(op => op.op === 'do' && (op.effect === 'build' || op.effect === 'level'))
+      if (workStep?.op === 'work' && workStep.ticks > 0 && !siteIdleWait) {
         workProgress = Math.max(0, Math.min(1, s.step / workStep.ticks))
         if (!options.reduceMotion) {
           frame = spriteDirection(s.dir) * 12 + (1 + Math.floor(s.step / 3) % 11)

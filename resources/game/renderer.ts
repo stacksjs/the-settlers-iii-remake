@@ -135,6 +135,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let lastVfxTime: number | null = null
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-burner'])
   const trackedSites = new Set<number>()
+  const trackedLevelingSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
   const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number }>()
   let trackedSession: object | null = null
@@ -961,6 +962,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (trackedSession !== (options.terrainSource ?? session)) {
       trackedSession = options.terrainSource ?? session
       trackedSites.clear()
+      trackedLevelingSites.clear()
       lastSoldierHp.clear()
       lastSoldierPos.clear()
       pings.length = 0
@@ -1027,12 +1029,25 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
     for (const b of state.buildings.values()) {
       if (b.owner === options.player) {
-        if (b.phase !== 'active') trackedSites.add(b.id)
+        if (b.phase === 'leveling') {
+          trackedLevelingSites.add(b.id)
+          trackedSites.add(b.id)
+        }
+        else if (b.phase === 'building') {
+          trackedSites.add(b.id)
+          if (trackedLevelingSites.delete(b.id) && dtVfx > 0 && !frameReduceMotion) {
+            const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
+            vfx.burst('dust', bv.x, bv.y, 8)
+            vfx.popup(bv.x, bv.y - 24, 'Levelled!', '#93c5fd')
+          }
+        }
         else if (trackedSites.delete(b.id) && dtVfx > 0) {
+          trackedLevelingSites.delete(b.id)
           ping({ x: b.x, y: b.y })
           if (!frameReduceMotion) {
             const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
             vfx.burst('spell-bless', bv.x, bv.y, 10)
+            vfx.burst('chip', bv.x, bv.y - 6, 6)
             vfx.popup(bv.x, bv.y - 28, 'Built!', '#a7f3d0')
           }
         }
@@ -1096,7 +1111,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           vfx.burst('ember', item.view.x, item.view.y, 1)
         }
         else if (item.kind === 'site' && item.working) {
-          vfx.burst('dust', item.view.x, item.view.y, 1)
+          if (item.phase === 'building') {
+            vfx.burst('chip', item.view.x, item.view.y - 6, 2)
+            vfx.burst('spark', item.view.x, item.view.y - 10, 1)
+          }
+          else {
+            vfx.burst('dust', item.view.x, item.view.y, 2)
+          }
+        }
+        else if (item.kind === 'settler' && item.workProgress !== undefined && item.profession === 'builder') {
+          vfx.burst('spark', item.view.x, item.view.y - 8, 2)
+          vfx.burst('chip', item.view.x, item.view.y - 6, 1)
+        }
+        else if (item.kind === 'settler' && item.workProgress !== undefined && item.profession === 'digger') {
+          vfx.burst('dust', item.view.x, item.view.y, 2)
         }
         else if (item.kind === 'ship') {
           vfx.burst('wake', item.view.x, item.view.y, 1)
@@ -1604,11 +1632,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         if (item.owner === player && (item.entity === frameSelected || z >= 0.95)) {
           const pct = Math.max(0, Math.min(1, item.reveal ?? 0))
+          const pctLabel = `${Math.round(pct * 100)}%`
           const stage = item.phase === 'leveling'
             ? (pct < 0.35 ? 'Stakes' : 'Leveling')
-            : (pct < 0.5 ? 'Framing' : 'Masonry')
+            : (!item.working ? 'Waiting' : pct < 0.5 ? 'Framing' : 'Building')
           const crew = `D:${item.diggers ?? 0} B:${item.builders ?? 0}`
-          const badge = `${stage} · ${crew}`
+          const badge = `${stage} ${pctLabel} · ${crew}`
           ctx!.save()
           setFont(`600 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`)
           const bw = Math.max(46 * z, ctx!.measureText(badge).width + 8 * z)
