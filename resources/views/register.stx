@@ -1,3 +1,11 @@
+<script server>
+import { config } from '@stacksjs/config'
+
+const terms = config.auth?.registration?.terms
+const termsUrl = terms?.url ?? '/terms'
+const privacyUrl = terms?.privacyUrl ?? '/privacy'
+const termsVersion = terms?.version ?? '1.0'
+</script>
 <!doctype html>
 <html lang="en">
 <head>
@@ -10,7 +18,7 @@
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <SiteShell>
       <AuthFrame>
-        <RegisterDashboard />
+        <RegisterDashboard terms-url="{{ termsUrl }}" privacy-url="{{ privacyUrl }}" terms-version="{{ termsVersion }}" />
       </AuthFrame>
   </SiteShell>
 </body>

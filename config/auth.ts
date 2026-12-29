@@ -161,6 +161,18 @@ export default {
   },
 
   /**
+   * Registration policy, including the Terms of Service and Privacy Policy
+   * links shown on `/register` and verified by `RegisterAction`.
+   */
+  registration: {
+    terms: {
+      url: '/terms',
+      privacyUrl: '/privacy',
+      version: '1.0',
+    },
+  },
+
+  /**
    * Magic-link (passwordless) sign-in. Off by default; parent-portal style
    * apps flip it on so low-friction audiences never need a password.
    */

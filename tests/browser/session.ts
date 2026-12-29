@@ -69,7 +69,7 @@ async function authenticate(origin: string, who: Who): Promise<{ name: string, v
   const account = accounts[who]
   // Sign in first: it is the common case once the account exists, and registration is limited more tightly.
   let response = await postPatient(origin, 'login', { email: account.email, password: account.password })
-  if (!response.ok) response = await postPatient(origin, 'register', { ...account, password_confirmation: account.password, terms: true })
+  if (!response.ok) response = await postPatient(origin, 'register', { ...account, password_confirmation: account.password, terms: true, terms_accepted: true, terms_version: '1.0' })
   if (!response.ok) throw new Error(`Sign-in for the browser checks failed with ${response.status}`)
   const set = response.headers.getSetCookie().find(value => !value.startsWith('X-CSRF-Token=') && /^[^=]+=[^;]+/.test(value))
   const pair = set?.split(';')[0]
