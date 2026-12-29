@@ -9,6 +9,8 @@ import { createInfoFeed, formatPerfTelemetry } from '../../resources/game/info-f
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 import { createMatchHistory, goodComparisonChartDataUrl, HISTORY_PAGES, inspectHistoryAt } from '../../resources/game/engine/history'
+import { parseSmartChatInput } from '../../resources/game/chat-commands'
+import { runSandboxCommand } from '../../resources/game/sandbox-commands'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {
@@ -187,5 +189,46 @@ describe('monogameSettlers Wave 2 — Item 6: 5-Page Match Statistics, Per-Good 
 
     const goodSvg = goodComparisonChartDataUrl(tracker.points(), 'plank')
     expect(goodSvg.startsWith('data:image/svg+xml;utf8,')).toBe(true)
+  })
+})
+
+describe('monogameSettlers Wave 2 — Item 7: Solo Sandbox Practice Commands', () => {
+  test('parses and executes /mana, /fog, /spawn, and /attackme offline while refusing online/daily', () => {
+    expect(parseSmartChatInput('/attackme')).toEqual({ kind: 'sandbox', command: 'attackme' })
+    expect(parseSmartChatInput('/mana')).toEqual({ kind: 'sandbox', command: 'mana' })
+    expect(parseSmartChatInput('/fog')).toEqual({ kind: 'sandbox', command: 'fog' })
+    expect(parseSmartChatInput('/spawn')).toEqual({ kind: 'sandbox', command: 'spawn' })
+
+    const session = createSkirmishSession({
+      seed: 707,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      army: 'patrol',
+      victory: 'elimination',
+      players: [
+        { name: 'You', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Rival', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    expect(runSandboxCommand(session, 1, 'mana', { online: true }).ok).toBe(false)
+    expect(runSandboxCommand(session, 1, 'mana', { daily: true }).ok).toBe(false)
+
+    expect(runSandboxCommand(session, 1, 'mana').ok).toBe(true)
+    expect(session.state.players[0]!.religion?.manna).toBe(50)
+
+    const beforeSoldiers = [...session.state.settlers.values()].filter(s => s.owner === 1 && s.soldier).length
+    expect(runSandboxCommand(session, 1, 'spawn').ok).toBe(true)
+    const afterSoldiers = [...session.state.settlers.values()].filter(s => s.owner === 1 && s.soldier).length
+    expect(afterSoldiers).toBeGreaterThan(beforeSoldiers)
+
+    expect(runSandboxCommand(session, 1, 'fog').ok).toBe(true)
+    expect(session.state.eyes?.length).toBeGreaterThan(0)
+    expect(runSandboxCommand(session, 1, 'fog').ok).toBe(true)
+    expect(session.state.eyes?.length).toBe(0)
+
+    const atk = runSandboxCommand(session, 1, 'attackme')
+    expect(atk.ok).toBe(true)
+    expect(atk.message).toContain('marching')
   })
 })

@@ -26,6 +26,7 @@ import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './
 import { garrisons, type GuardOrder } from './garrisons'
 import { diplomaticActions, diplomacyKey, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
 import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from './engine/history'
+import { runSandboxCommand, type SandboxCommandId } from './sandbox-commands'
 import { landRaceTower, surveyedMineSite } from './engine/ai'
 import { landBattle, militaryMine, openingSettings } from './campaign-army'
 import { assignments, goldTarget, suggestedSurvey, surveyTeam } from './prospecting'
@@ -3197,6 +3198,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!session || !ready) return
       const err = send('specialize-storage', { building: buildingId, good })
       report(err ?? (good ? `Storehouse #${buildingId} specialized to ${good}.` : `Storehouse #${buildingId} returned to general storage.`))
+    },
+    runSandboxCommand(cmd: SandboxCommandId, daily = false): string {
+      if (!session || !ready) return 'Start a settlement first.'
+      const res = runSandboxCommand(session, me, cmd, { online: !!link, daily })
+      report(res.message)
+      emit()
+      return res.message
     },
     toggleAutoPromote() {
       autoPromote = !autoPromote

@@ -1,5 +1,6 @@
 import type { Audience } from './match-chat'
 import { CHAT_LENGTH, chatText } from './match-chat'
+import type { SandboxCommandId } from './sandbox-commands'
 
 /**
  * Tactical slash commands, classic Settlers quick-callouts, live settlement sitreps,
@@ -65,6 +66,7 @@ const COMMAND_ALIASES: Record<string, string> = {
 export type ParsedChatInput
   = | { kind: 'send', audience?: Audience, text: string, pin?: TacticalPin }
     | { kind: 'local', lines: string[] }
+    | { kind: 'sandbox', command: SandboxCommandId }
     | { kind: 'empty' }
 
 const PIN_PATTERN = /\[(\d{1,3})\s*,\s*(\d{1,3})\]/
@@ -137,9 +139,15 @@ export function parseSmartChatInput(raw: string, snap?: SitrepSnapshot | null): 
       lines: [
         'Chat commands: /t <msg> (team), /all <msg> (everyone), /ping [note] (share map tile), /status, /res, /army',
         'Quick callouts: /1 Yes · /2 No · /3 Need planks · /4 Need stone · /5 Need troops · /6 Attack · /7 Defend · /8 GLHF · /9 GG',
+        'Solo sandbox commands: /attackme · /mana · /fog · /spawn',
       ],
     }
   }
+
+  if (cmd === '/attackme') return { kind: 'sandbox', command: 'attackme' }
+  if (cmd === '/mana') return { kind: 'sandbox', command: 'mana' }
+  if (cmd === '/fog') return { kind: 'sandbox', command: 'fog' }
+  if (cmd === '/spawn') return { kind: 'sandbox', command: 'spawn' }
 
   if (cmd === '/t' || cmd === '/team') {
     if (!rest) return { kind: 'empty' }
