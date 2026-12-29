@@ -71,6 +71,26 @@ export default {
     if (url.pathname === '/api/desktop/probe' && request.method === 'GET') {
       return probeServer(url.searchParams.get('url'))
     }
+    if (url.pathname === '/api/voices/manifest' && request.method === 'GET') {
+      try {
+        const res = await fetch(new URL('/audio/herald/manifest.json', url.origin))
+        if (res.ok) {
+          return new Response(await res.text(), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+          })
+        }
+      }
+      catch { /* fallback to empty manifest below */ }
+      return Response.json({ schema: 'settlers.voice-pack/v1', baseUrl: '/audio/herald/', cues: {} }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+    if (url.pathname === '/api/highscores' && request.method === 'GET') {
+      return Response.json({
+        entries: [],
+        summary: { totalEntries: 0, topScore: 0 },
+        offline: true,
+      }, { headers: { 'Cache-Control': 'no-store' } })
+    }
     if (url.pathname === '/login' || url.pathname === '/register') {
       return Response.redirect(new URL('/multiplayer', url.origin), 302)
     }

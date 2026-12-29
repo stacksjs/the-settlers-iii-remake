@@ -1,34 +1,155 @@
 <script client>
+import type { AIDifficulty } from '../game/engine/ai-advanced'
 import type { Race } from '../game/engine/faction-names'
+import { getSharedNativeSettlement, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
+import { shareSocialPayload } from '../game/social-share'
 import { advanceBracketMatch, bracketChampion, createBracket, type TournamentBracket } from '../game/tournament'
-import { triggerNativeHaptic } from '../game/native-surface'
 
+const DEFAULT_SERVER = 'https://settlers-remake.app'
+const LOCAL_SERVER = 'http://127.0.0.1:3451'
+
+const settlement = getSharedNativeSettlement()
+const serverUrl = state(DEFAULT_SERVER)
 const selectedCiv = state<Race>('roman')
+const aiOpponentCiv = state<Race>('egyptian')
+const aiDifficulty = state<AIDifficulty>('normal')
 const roomCode = state('')
-const lobbyStatus = state('Ready for online Quick-Match, invite code, or local community cup.')
+const onlineLobbies = state<Array<{ code: string, hostName: string, seatsFilled: number, maxPlayers: number, status: string }>>([])
+const serverPingMs = state<number | null>(null)
+const serverOnlineCount = state<number | null>(null)
+const checking = state(false)
+const lobbyStatus = state('Play online with friends on settlers-remake.app or launch an instant 1v1 / 2v2 AI skirmish.')
 const bracket = state<TournamentBracket>(createBracket(['You', 'Roman AI', 'Horus AI', 'Ch\'ih-Yu AI'], 'Mobile Cup'))
 const champion = derived(() => bracketChampion(bracket()))
+
+function openExternalOrRoute(url: string): boolean {
+  const craft = (globalThis as {
+    craft?: {
+      browser?: { open?: (target: string) => unknown }
+      linking?: { openURL?: (target: string) => unknown }
+      openExternal?: (target: string) => unknown
+    }
+  }).craft
+  try {
+    if (typeof craft?.browser?.open === 'function') { craft.browser.open(url); return true }
+    if (typeof craft?.linking?.openURL === 'function') { craft.linking.openURL(url); return true }
+    if (typeof craft?.openExternal === 'function') { craft.openExternal(url); return true }
+    if (typeof location !== 'undefined' && typeof location.assign === 'function') { location.assign(url); return true }
+  }
+  catch { /* handled by caller */ }
+  return false
+}
+
+function normalizedServer(): string {
+  const raw = serverUrl().trim().replace(/\/+$/u, '')
+  if (!raw) return DEFAULT_SERVER
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
+}
 
 function pickCiv(civ: Race): void {
   triggerNativeHaptic('light')
   selectedCiv.set(civ)
 }
 
-function queueQuickMatch(): void {
-  triggerNativeHaptic('medium')
-  lobbyStatus.set(`Queued for 1v1 Ranked Quick-Match as ${selectedCiv()}.`)
+function pickAiOpponent(civ: Race): void {
+  triggerNativeHaptic('light')
+  aiOpponentCiv.set(civ)
 }
 
-function joinByCode(): void {
-  const clean = roomCode().trim().toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5)
-  roomCode.set(clean)
-  if (clean.length < 5) {
+function pickDifficulty(diff: AIDifficulty): void {
+  triggerNativeHaptic('selection')
+  aiDifficulty.set(diff)
+}
+
+function switchServer(url: string): void {
+  triggerNativeHaptic('selection')
+  serverUrl.set(url)
+  void checkLiveServer()
+}
+
+async function checkLiveServer(): Promise<void> {
+  if (checking()) return
+  checking.set(true)
+  const base = normalizedServer()
+  const started = Date.now()
+  try {
+    const [pulseRes, roomsRes] = await Promise.all([
+      fetch(`${base}/api/pulse`, { headers: { Accept: 'application/json' } }),
+      fetch(`${base}/api/multiplayer/rooms`, { headers: { Accept: 'application/json' } }).catch(() => null),
+    ])
+    const rtt = Math.max(1, Date.now() - started)
+    serverPingMs.set(rtt)
+    if (pulseRes.ok) {
+      const pulse = await pulseRes.json() as { onlineCommanders?: number, activeMatches?: number }
+      serverOnlineCount.set(pulse.onlineCommanders ?? 0)
+    }
+    if (roomsRes?.ok) {
+      const data = await roomsRes.json() as { rooms?: Array<{ code: string, hostName: string, seatsFilled: number, maxPlayers: number, status: string }> }
+      onlineLobbies.set((data.rooms ?? []).slice(0, 6))
+    }
+    triggerNativeNotificationHaptic('success')
+    lobbyStatus.set(`Connected to ${base} (${rtt} ms). Ready to host or join friends!`)
+  }
+  catch {
+    serverPingMs.set(null)
+    triggerNativeNotificationHaptic('warning')
+    lobbyStatus.set(`Could not reach ${base}. Offline skirmish vs Computer is ready anytime.`)
+  }
+  finally {
+    checking.set(false)
+  }
+}
+
+function openOnlineLobby(): void {
+  triggerNativeHaptic('medium')
+  const url = `${normalizedServer()}/multiplayer`
+  const opened = openExternalOrRoute(url)
+  lobbyStatus.set(opened ? `Opening live friend lobby at ${url}...` : `Visit ${url} to host or join an online match.`)
+}
+
+function joinByCode(explicitCode?: string): void {
+  const raw = (explicitCode ?? roomCode()).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
+  roomCode.set(raw)
+  if (raw.length < 5) {
     triggerNativeHaptic('selection')
-    lobbyStatus.set('Enter a 5-character lobby code to join.')
+    lobbyStatus.set('Enter your friend\'s 5-character lobby code to join.')
     return
   }
   triggerNativeHaptic('medium')
-  lobbyStatus.set(`Joining lobby ${clean} as ${selectedCiv()}...`)
+  const url = `${normalizedServer()}/multiplayer?join=${encodeURIComponent(raw)}`
+  const opened = openExternalOrRoute(url)
+  lobbyStatus.set(opened ? `Joining friend lobby ${raw} as ${selectedCiv()}...` : `Open ${url} to join lobby ${raw}.`)
+}
+
+async function shareFriendInvite(): Promise<void> {
+  triggerNativeHaptic('medium')
+  const code = roomCode().trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
+  const url = code.length === 5
+    ? `${normalizedServer()}/multiplayer?join=${encodeURIComponent(code)}`
+    : `${normalizedServer()}/multiplayer`
+  const outcome = await shareSocialPayload({
+    title: 'The Settlers III Remake · Play With Me',
+    text: code.length === 5
+      ? `Join my Settlers III Remake online match (room ${code})!`
+      : 'Let\'s play The Settlers III Remake online together!',
+    url,
+  })
+  lobbyStatus.set(outcome === 'native' || outcome === 'web-share' ? 'Opened OS Share Sheet with friend invite link!' : `Copied invite link: ${url}`)
+}
+
+function launchSkirmish(coop: boolean): void {
+  triggerNativeHaptic('medium')
+  settlement.startSkirmish({
+    civilization: selectedCiv(),
+    opponentCiv: aiOpponentCiv(),
+    difficulty: aiDifficulty(),
+    personality: aiDifficulty() === 'hard' ? 'rusher' : 'balanced',
+    coop,
+  })
+  triggerNativeNotificationHaptic('success')
+  lobbyStatus.set(coop
+    ? `2v2 Co-op vs Computer ready (${selectedCiv()} + AI Ally vs ${aiOpponentCiv()} · ${aiDifficulty()}). Switch to Settlement tab to play!`
+    : `1v1 Skirmish vs Computer ready (${selectedCiv()} vs ${aiOpponentCiv()} · ${aiDifficulty()}). Switch to Settlement tab to play!`)
 }
 
 function advanceCup(matchId: string, winner: string | null): void {
@@ -36,31 +157,71 @@ function advanceCup(matchId: string, winner: string | null): void {
   triggerNativeHaptic('light')
   bracket.set(advanceBracketMatch(bracket(), matchId, winner))
 }
+
+onMount(() => {
+  void checkLiveServer()
+})
 </script>
 
 <ScrollView testID="native-multiplayer-screen" class="flex-1 bg-stone-950">
   <View class="gap-3 p-4">
-    <View class="pb-2 border-amber-500/40 border-b">
-      <Text testID="native-mp-title" class="font-bold text-amber-200 text-lg">Multiplayer &amp; Arena</Text>
-      <Text class="text-amber-100/80 text-xs">Cross-Play Web &amp; Native · Bo3 Series &amp; Community Cups</Text>
+    <View class="flex-row items-center justify-between pb-2 border-amber-500/40 border-b">
+      <View class="gap-0.5">
+        <Text testID="native-mp-title" class="font-bold text-amber-200 text-lg">Multiplayer &amp; Skirmish Arena</Text>
+        <Text class="text-amber-100/80 text-xs">Cross-Play Web, macOS, iOS &amp; Android · Friends &amp; AI</Text>
+      </View>
+      <Text testID="native-mp-ping" class="font-semibold text-emerald-300 text-xs">{{ serverPingMs() !== null ? serverPingMs() + ' ms' : 'Offline OK' }}</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/45 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Play Online with Friends</Text>
+      <Text class="text-stone-300 text-xs">Server: {{ serverUrl() }}{{ serverOnlineCount() !== null ? ' · ' + serverOnlineCount() + ' online' : '' }}</Text>
+      <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-native-server-official" class="flex-1 p-2 rounded-md" :class="serverUrl() === DEFAULT_SERVER ? 'bg-amber-600' : 'bg-stone-800'" @click="switchServer(DEFAULT_SERVER)">Official Server</button>
+        <button type="button" testID="btn-native-server-lan" class="flex-1 p-2 rounded-md" :class="serverUrl() === LOCAL_SERVER ? 'bg-amber-600' : 'bg-stone-800'" @click="switchServer(LOCAL_SERVER)">Local LAN</button>
+        <button type="button" testID="btn-native-server-ping" class="px-3 py-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="checkLiveServer()">{{ checking() ? '...' : 'Ping' }}</button>
+      </View>
+      <View class="flex-row gap-2">
+        <button type="button" testID="btn-native-qm" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="openOnlineLobby()">Host / Quick-Match Online</button>
+        <button type="button" testID="btn-native-share-invite" class="px-3 py-2.5 bg-stone-800 border border-amber-500/45 rounded-md" @click="shareFriendInvite()">Invite Friend</button>
+      </View>
+      <View class="flex-row gap-2 items-center">
+        <TextInput
+          testID="input-native-room-code"
+          placeholder="5-letter room code (e.g. ABCDE)"
+          :value="roomCode()"
+          @input="roomCode.set($event.target?.value ?? $event.nativeEvent?.text ?? '')"
+          class="flex-1 p-2 bg-stone-950 text-amber-100 border border-amber-500/40 rounded-md"
+        />
+        <button type="button" testID="btn-native-join-code" class="px-3 py-2 bg-amber-700 rounded-md" @click="joinByCode()">Join</button>
+      </View>
+      <Text testID="native-mp-status" class="text-amber-200 text-xs">{{ lobbyStatus() }}</Text>
     </View>
 
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">
-      <Text class="font-semibold text-amber-200 text-sm">Civilization Banner</Text>
-      <View class="flex-row gap-2">
+      <Text class="font-semibold text-amber-200 text-sm">Instant Skirmish vs Computer (Offline)</Text>
+      <Text class="text-stone-400 text-xs">Your Civilization</Text>
+      <View class="flex-row gap-1.5">
         <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'roman' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('roman')">Romans</button>
         <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'egyptian' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('egyptian')">Egypt</button>
         <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'asian' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('asian')">Asians</button>
         <button type="button" class="flex-1 p-2 rounded-md" :class="selectedCiv() === 'amazon' ? 'bg-amber-600' : 'bg-stone-800'" @click="pickCiv('amazon')">Amazons</button>
       </View>
-      <button type="button" testID="btn-native-qm" class="p-2.5 bg-amber-600 rounded-md" @click="queueQuickMatch()">Find 1v1 Quick-Match</button>
-      <Text testID="native-mp-status" class="text-amber-200 text-xs">{{ lobbyStatus() }}</Text>
-    </View>
-
-    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
-      <Text class="font-semibold text-amber-200 text-sm">Join Friend by 5-Letter Code</Text>
+      <Text class="text-stone-400 text-xs">Computer Opponent &amp; Difficulty</Text>
+      <View class="flex-row gap-1.5">
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiOpponentCiv() === 'roman' ? 'bg-amber-700' : 'bg-stone-800'" @click="pickAiOpponent('roman')">vs Rom</button>
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiOpponentCiv() === 'egyptian' ? 'bg-amber-700' : 'bg-stone-800'" @click="pickAiOpponent('egyptian')">vs Egy</button>
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiOpponentCiv() === 'asian' ? 'bg-amber-700' : 'bg-stone-800'" @click="pickAiOpponent('asian')">vs Asi</button>
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiOpponentCiv() === 'amazon' ? 'bg-amber-700' : 'bg-stone-800'" @click="pickAiOpponent('amazon')">vs Ama</button>
+      </View>
+      <View class="flex-row gap-1.5">
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiDifficulty() === 'easy' ? 'bg-emerald-700' : 'bg-stone-800'" @click="pickDifficulty('easy')">Easy</button>
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiDifficulty() === 'normal' ? 'bg-amber-700' : 'bg-stone-800'" @click="pickDifficulty('normal')">Normal</button>
+        <button type="button" class="flex-1 p-1.5 rounded-md" :class="aiDifficulty() === 'hard' ? 'bg-red-800' : 'bg-stone-800'" @click="pickDifficulty('hard')">Hard</button>
+      </View>
       <View class="flex-row gap-2">
-        <button type="button" class="flex-1 p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="joinByCode()">Join Lobby {{ roomCode() || 'CODE' }}</button>
+        <button type="button" testID="btn-native-1v1-ai" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="launchSkirmish(false)">Play 1v1 vs AI</button>
+        <button type="button" testID="btn-native-2v2-coop" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/45 rounded-md" @click="launchSkirmish(true)">Play 2v2 Co-op AI</button>
       </View>
     </View>
 

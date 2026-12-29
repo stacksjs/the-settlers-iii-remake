@@ -38,6 +38,8 @@ try {
   writeFileSync(join(stagedPages, 'index.stx'), playSource)
   writeFileSync(join(stagedPages, 'play.stx'), playSource)
   writeFileSync(join(stagedPages, 'editor.stx'), readFileSync(join(root, 'resources/views/editor.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'highscores.stx'), readFileSync(join(root, 'resources/views/highscores.stx'), 'utf8'))
+  writeFileSync(join(stagedPages, 'replays.stx'), readFileSync(join(root, 'resources/views/replays.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'credits.stx'), readFileSync(join(root, 'resources/views/credits.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'terms.stx'), readFileSync(join(root, 'resources/views/terms.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'privacy.stx'), readFileSync(join(root, 'resources/views/privacy.stx'), 'utf8'))
@@ -71,9 +73,19 @@ try {
   }
   const targetImages = join(outDir, 'images')
   mkdirSync(targetImages, { recursive: true })
-  for (const name of ['app-icon-128.png', 'logo-512.png']) {
+  for (const name of ['app-icon-128.png', 'logo-512.png', 'logo-helm.webp']) {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
+  }
+  for (const dir of ['advisors', 'factions', 'banners']) {
+    const srcDir = join(root, 'public/images', dir)
+    if (existsSync(srcDir)) cpSync(srcDir, join(targetImages, dir), { recursive: true })
+  }
+  const sourceHeraldAudio = join(root, 'public/audio/herald')
+  if (existsSync(sourceHeraldAudio)) {
+    const targetHeraldAudio = join(outDir, 'audio/herald')
+    mkdirSync(targetHeraldAudio, { recursive: true })
+    cpSync(sourceHeraldAudio, targetHeraldAudio, { recursive: true })
   }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })

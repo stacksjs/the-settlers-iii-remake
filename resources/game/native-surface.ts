@@ -6,7 +6,9 @@ import { createWebAudioBackend } from './audio-web'
 import { computeFightingPower, diagnoseSupplyChains } from './analytics'
 import { dailyChallengeFor } from './daily-challenge'
 import { createFullAI, type AIDifficulty, type AIPersonality } from './engine/ai-advanced'
+import { hostile } from './engine/diplomacy'
 import { encodeArgbFramebufferToPngDataUrl } from './png-encode'
+import { createSkirmishSession, type SkirmishTemplate, type SkirmishVictory } from './skirmish-generator'
 import {
   AMAZON_ENGINEERING,
   ASIAN_ENGINEERING,
@@ -20,6 +22,7 @@ import {
   ROMAN_ENGINEERING,
   rulesIdentity,
   save,
+  stepAI,
   verify,
 } from './engine'
 import { minimapPixels, minimapSize } from './minimap'
@@ -171,6 +174,9 @@ export interface NativeSkirmishOptions {
   opponentCiv?: NativeCivilization
   difficulty?: AIDifficulty
   personality?: AIPersonality
+  template?: SkirmishTemplate
+  victory?: SkirmishVictory
+  coop?: boolean
   seed?: number
 }
 
@@ -300,8 +306,8 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let opponentCiv: NativeCivilization | null = null
   let opponentDifficulty: AIDifficulty = 'normal'
   let opponentPersonality: AIPersonality = 'balanced'
-  let aiDriver: ReturnType<typeof createFullAI> | null = null
-  let aiSeq = 0
+  let aiDrivers: Array<{ player: number, ai: ReturnType<typeof createFullAI>, sequence: { next: number } }> = []
+  let lastReportedOutcome: 'playing' | 'victory' | 'defeat' = 'playing'
   let cameraX = Math.floor(mapWidth / 2)
   let cameraY = Math.floor(mapHeight / 2)
   let cameraZoom = 1
@@ -392,8 +398,8 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     })
     recorder = record(session)
     nextSeq = 0
-    aiSeq = 0
-    aiDriver = null
+    aiDrivers = []
+    lastReportedOutcome = 'playing'
     skirmishActive = false
     opponentCiv = null
     replayOrders = 0
@@ -512,11 +518,10 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   function advance(ticks = 5): NativeSettlementSnapshot {
     if (!Number.isInteger(ticks) || ticks < 1 || ticks > 5000)
       throw new RangeError('Ticks must be an integer between 1 and 5000.')
-    if (aiDriver && skirmishActive) {
+    if (aiDrivers.length && skirmishActive) {
       for (let step = 0; step < ticks; step++) {
-        const orders = aiDriver.decide(observe(session, 2))
-        for (const order of orders) {
-          recorder.enqueue({ ...order, tick: session.state.tick, player: 2, seq: aiSeq++ } as Command)
+        for (const driver of aiDrivers) {
+          stepAI(session, driver.ai, driver.sequence)
         }
         recorder.advance(1)
       }
@@ -525,9 +530,22 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       recorder.advance(ticks)
     }
     if (soundEnabled) {
-      audioScheduler.updateSession(session.state.events, 1, { center: { x: Math.round(cameraX), y: Math.round(cameraY) }, mapWidth })
+      const spatial = { center: { x: Math.round(cameraX), y: Math.round(cameraY) }, mapWidth }
+      audioScheduler.updateSession(session.state.events, 1, spatial)
+      audioScheduler.updateWorkerSounds(session, 1, spatial)
     }
-    lastAction = `Advanced ${ticks} tick${ticks === 1 ? '' : 's'}`
+    const rawOutcome = session.state.mission?.outcome['1']
+    const nextOutcome = rawOutcome === 'won' ? 'victory' : rawOutcome === 'lost' ? 'defeat' : 'playing'
+    if (nextOutcome !== 'playing' && nextOutcome !== lastReportedOutcome) {
+      lastReportedOutcome = nextOutcome
+      triggerNativeNotificationHaptic(nextOutcome === 'victory' ? 'success' : 'warning')
+      lastAction = nextOutcome === 'victory'
+        ? `Victory! You defeated ${CIVILIZATION_LABELS[opponentCiv ?? 'egyptian']} AI.`
+        : `Defeat — ${CIVILIZATION_LABELS[opponentCiv ?? 'egyptian']} AI claimed your territory.`
+    }
+    else {
+      lastAction = `Advanced ${ticks} tick${ticks === 1 ? '' : 's'}`
+    }
     return notify()
   }
 
@@ -706,46 +724,69 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     opponentDifficulty = opts.difficulty ?? 'normal'
     opponentPersonality = opts.personality ?? 'balanced'
     seed = opts.seed ?? (seed + 7)
-    mapWidth = 64
-    mapHeight = 64
-    rules = rulesForCivilization(civilization)
-    const map = describeMap(rules, {
-      width: mapWidth,
-      height: mapHeight,
-      base: 'grass',
+    const template = opts.template ?? 'continent'
+    const victory = opts.victory ?? 'elimination'
+    const allCivs: NativeCivilization[] = ['roman', 'egyptian', 'asian', 'amazon']
+    const allyCiv = allCivs.find(c => c !== civilization && c !== opponentCiv) ?? 'asian'
+    const rival2Civ = allCivs.find(c => c !== civilization && c !== opponentCiv && c !== allyCiv) ?? 'amazon'
+    const players = opts.coop
+      ? [
+          { name: CIVILIZATION_PLAYER_NAMES[civilization], civilization, controller: 'human' as const, team: 1 },
+          { name: `Allied ${CIVILIZATION_PLAYER_NAMES[allyCiv]}`, civilization: allyCiv, controller: 'computer' as const, team: 1, difficulty: opponentDifficulty },
+          { name: `AI ${CIVILIZATION_PLAYER_NAMES[opponentCiv]}`, civilization: opponentCiv, controller: 'computer' as const, team: 2, difficulty: opponentDifficulty },
+          { name: `AI ${CIVILIZATION_PLAYER_NAMES[rival2Civ]}`, civilization: rival2Civ, controller: 'computer' as const, team: 2, difficulty: opponentDifficulty },
+        ]
+      : [
+          { name: CIVILIZATION_PLAYER_NAMES[civilization], civilization, controller: 'human' as const, team: 1 },
+          { name: `AI ${CIVILIZATION_PLAYER_NAMES[opponentCiv]}`, civilization: opponentCiv, controller: 'computer' as const, team: 2, difficulty: opponentDifficulty },
+        ]
+
+    session = createSkirmishSession({
       seed,
-      features: [
-        { kind: 'object', id: 'tree', x: 14, y: 18, radius: 5, density: 0.72 },
-        { kind: 'object', id: 'stone', x: 24, y: 14, radius: 3, density: 0.8 },
-        { kind: 'object', id: 'tree', x: 48, y: 46, radius: 5, density: 0.72 },
-        { kind: 'object', id: 'stone', x: 40, y: 50, radius: 3, density: 0.8 },
-        { kind: 'terrain', id: 'mountain', x: 32, y: 32, radius: 6 },
-      ],
+      template,
+      size: 'small',
+      resources: 'medium',
+      army: 'patrol',
+      victory,
+      players,
     })
-    session = createSession({
-      rules,
-      map,
-      seed,
-      players: [
-        { name: CIVILIZATION_PLAYER_NAMES[civilization], civilization, start: { x: 18, y: 20 }, settlers: { carrier: 24, digger: 4, builder: 4, swordsman: 3, pikeman: 2, bowman: 2 } },
-        { name: `AI ${CIVILIZATION_PLAYER_NAMES[opponentCiv]}`, civilization: opponentCiv, start: { x: 46, y: 44 }, settlers: { carrier: 24, digger: 4, builder: 4, swordsman: 3, pikeman: 2, bowman: 2 } },
-      ],
-    })
+    rules = session.rules
+    mapWidth = session.state.map.width
+    mapHeight = session.state.map.height
     recorder = record(session)
     nextSeq = 0
-    aiSeq = 0
     replayOrders = 0
     skirmishActive = true
-    aiDriver = createFullAI(2, { difficulty: opponentDifficulty, personality: opponentPersonality })
-    cameraX = 18
-    cameraY = 20
-    cameraZoom = 1.4
+    lastReportedOutcome = 'playing'
+    aiDrivers = players
+      .map((p, idx) => ({ player: idx + 1, ...p }))
+      .filter(p => p.controller === 'computer')
+      .map(p => ({
+        player: p.player,
+        ai: createFullAI(p.player, { difficulty: opponentDifficulty, personality: opponentPersonality }),
+        sequence: { next: 0 },
+      }))
+
+    let homeX = Math.floor(mapWidth / 2)
+    let homeY = Math.floor(mapHeight / 2)
+    for (const b of session.state.buildings.values()) {
+      if (b.owner === 1) {
+        homeX = b.x
+        homeY = b.y
+        if (b.type === 'castle') break
+      }
+    }
+    cameraX = homeX
+    cameraY = homeY
+    cameraZoom = 1.5
     cursorX = null
     cursorY = null
     verified = audit(session.context).length === 0
     audioScheduler.resetSession(session.state.events)
     if (soundEnabled) syncAudioLoops()
-    lastAction = `Skirmish started vs ${CIVILIZATION_LABELS[opponentCiv]} (${opponentDifficulty} · ${opponentPersonality})`
+    lastAction = opts.coop
+      ? `2v2 Co-op started vs ${CIVILIZATION_LABELS[opponentCiv]} & ${CIVILIZATION_LABELS[rival2Civ]} (${opponentDifficulty})`
+      : `Skirmish started vs ${CIVILIZATION_LABELS[opponentCiv]} (${opponentDifficulty} · ${opponentPersonality})`
     return notify()
   }
 
@@ -766,8 +807,24 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       if (soundEnabled) audioScheduler.playUi('reject', session.state.tick)
       return notify()
     }
-    const tx = targetX ?? (skirmishActive ? 46 : Math.min(mapWidth - 4, Math.round(cameraX) + 6))
-    const ty = targetY ?? (skirmishActive ? 44 : Math.round(cameraY))
+    let tx = targetX
+    let ty = targetY
+    if (tx === undefined || ty === undefined) {
+      if (skirmishActive) {
+        let bestDist = Infinity
+        for (const b of session.state.buildings.values()) {
+          if (!hostile(session.state, 1, b.owner)) continue
+          const d = Math.hypot(b.x - cameraX, b.y - cameraY)
+          if (d < bestDist) {
+            bestDist = d
+            tx = b.x
+            ty = b.y
+          }
+        }
+      }
+      tx ??= Math.min(mapWidth - 4, Math.round(cameraX) + 6)
+      ty ??= Math.round(cameraY)
+    }
     const ok = enqueueInternal('move-soldiers', { soldiers, x: tx, y: ty })
     lastAction = ok ? `Marched ${soldiers.length} soldier${soldiers.length === 1 ? '' : 's'} to (${tx}, ${ty})` : 'March order refused'
     if (soundEnabled) audioScheduler.playUi(ok ? 'order' : 'reject', session.state.tick)

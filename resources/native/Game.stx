@@ -27,6 +27,7 @@ const cameraZoom = state(initial.cameraZoom)
 const soundEnabled = state(initial.soundEnabled)
 const renderStyle = state<NativeRenderStyle>(initial.renderStyle)
 const skirmishActive = state(initial.skirmishActive)
+const outcome = state(initial.outcome)
 const soldiers = state(initial.soldiers)
 const manna = state(initial.manna)
 const verified = state(initial.verified)
@@ -92,6 +93,7 @@ function sync(snap: NativeSettlementSnapshot = settlement.snapshot()) {
   soundEnabled.set(snap.soundEnabled)
   renderStyle.set(snap.renderStyle)
   skirmishActive.set(snap.skirmishActive)
+  outcome.set(snap.outcome)
   soldiers.set(snap.soldiers)
   manna.set(snap.manna)
   verified.set(snap.verified)
@@ -346,6 +348,11 @@ onDestroy(() => {
       <Text class="text-stone-400 text-xs">Land</Text>
       <Text testID="hud-territory" class="font-bold text-amber-100 text-base">{{ territoryTiles() }}</Text>
     </View>
+  </View>
+
+  <View :if="outcome() !== 'playing'" testID="native-outcome-banner" class="flex-row items-center justify-between gap-2 p-2.5 bg-stone-900 border border-amber-400 rounded-lg">
+    <Text class="font-bold text-amber-200 text-sm">{{ outcome() === 'victory' ? 'Victory! Enemy stronghold defeated.' : 'Defeat! Regroup and strike back.' }}</Text>
+    <button type="button" testID="btn-native-rematch" class="px-3 py-1.5 bg-amber-600 rounded-md" @click="launchQuickSkirmish()">Rematch vs AI</button>
   </View>
 
   <View class="overflow-hidden flex-1 bg-stone-900 border border-amber-500/40 rounded-md">

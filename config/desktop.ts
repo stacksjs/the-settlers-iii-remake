@@ -36,7 +36,7 @@ export default {
     audio: true,
     notifications: true,
     permissions: {
-      network: false,
+      network: true,
     },
     nativeScreens,
     nativeApp: 'resources/native/app.ts',
