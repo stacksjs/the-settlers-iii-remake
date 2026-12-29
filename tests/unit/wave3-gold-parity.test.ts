@@ -14,6 +14,8 @@ import { computeMatchAwards, createMatchHistory, formatBattleChronicle } from '.
 import { analyzeMapBalance, createScenarioEditor } from '../../resources/game/editor'
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { formatTeamFlareMessage, parseSmartChatInput, parseTeamFlareMessage } from '../../resources/game/chat-commands'
+import { decideThiefGoldRaid, recommendCounterRatios } from '../../resources/game/engine/ai-traits'
+import type { Observation } from '../../resources/game/engine/ai'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -350,5 +352,39 @@ describe('Wave 3 — Step 9: Synchronized Team Flares & Quick-Tribute Shortcuts'
       expect(parsed.audience).toBe('team')
       expect(parseTeamFlareMessage(parsed.text)).toEqual({ kind: 'assist', x: 28, y: 41 })
     }
+  })
+})
+
+describe('Wave 3 — Step 10: AI Counter-Unit Composition & Gold-Pile Thief Raids', () => {
+  test('counters enemy swordsman-heavy armies with pikemen/bowmen and sends idle thieves to enemy gold stacks', () => {
+    const obs = {
+      player: 1,
+      width: 64,
+      height: 64,
+      settings: { carrierRatio: 50 },
+      view: {
+        tick: 500,
+        diplomacy: { '1:2': 'war' },
+        buildings: [],
+        settlers: [
+          { id: 10, owner: 1, profession: 'thief', action: 'idle', x: 8, y: 8 },
+          { id: 21, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 30, y: 30 },
+          { id: 22, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 31, y: 30 },
+          { id: 23, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 32, y: 30 },
+          { id: 24, owner: 2, profession: 'bowman', rank: 1, action: 'idle', x: 33, y: 30 },
+        ],
+        stacks: [
+          { id: 1, owner: 2, good: 'coal', amount: 6, tile: 10 * 64 + 12 },
+          { id: 2, owner: 2, good: 'gold', amount: 4, tile: 20 * 64 + 25 },
+        ],
+        goods: {},
+      },
+    } as unknown as Observation
+
+    const counter = recommendCounterRatios(obs)
+    expect(counter).toEqual({ swordsman: 20, pikeman: 45, bowman: 35 })
+
+    const raids = decideThiefGoldRaid(obs)
+    expect(raids).toEqual([{ type: 'thief', thief: 10, x: 25, y: 20, steal: true }])
   })
 })

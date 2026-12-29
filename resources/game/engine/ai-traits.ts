@@ -222,6 +222,57 @@ export function selectBestAttackTarget(
   return best
 }
 
+const THIEF_LOOT_PRIORITY: Record<string, number> = {
+  gold: 100,
+  gems: 95,
+  iron: 75,
+  sword: 70,
+  bow: 70,
+  spear: 65,
+  coal: 50,
+}
+
+/**
+ * Recommends a counter-unit barracks recruitment mix strictly from visible hostile soldiers.
+ * Returns null when fewer than 3 enemy soldiers are currently visible.
+ */
+export function recommendCounterRatios(o: Observation): Record<string, number> | null {
+  let swords = 0, pikes = 0, bows = 0
+  for (const s of o.view.settlers) {
+    if (s.owner === o.player || s.rank === undefined || !isHostile(o, s.owner)) continue
+    if (s.profession === 'swordsman') swords++
+    else if (s.profession === 'pikeman') pikes++
+    else if (s.profession === 'bowman') bows++
+  }
+  const total = swords + pikes + bows
+  if (total < 3) return null
+  if (swords / total >= 0.5) return { swordsman: 20, pikeman: 45, bowman: 35 }
+  if (bows / total >= 0.5) return { swordsman: 55, pikeman: 15, bowman: 30 }
+  if (pikes / total >= 0.5) return { swordsman: 25, pikeman: 15, bowman: 60 }
+  return { swordsman: 35, pikeman: 25, bowman: 40 }
+}
+
+/** Dispatches idle own thieves toward the highest-value visible hostile pile (gold > iron > weapons). */
+export function decideThiefGoldRaid(o: Observation): Order[] {
+  const idleThieves = o.view.settlers.filter(s =>
+    s.owner === o.player && s.profession === 'thief' && s.action === 'idle' && !s.inside && s.aboard === undefined && !s.cargo,
+  )
+  if (!idleThieves.length) return []
+  let bestStack: Observation['view']['stacks'][number] | undefined
+  let bestValue = 0
+  for (const st of o.view.stacks) {
+    if (st.owner === o.player || !isHostile(o, st.owner) || st.amount < 1) continue
+    const val = THIEF_LOOT_PRIORITY[st.good] ?? 10
+    if (val > bestValue || (val === bestValue && (!bestStack || st.tile < bestStack.tile))) {
+      bestValue = val
+      bestStack = st
+    }
+  }
+  if (!bestStack) return []
+  const pt = stackPoint(bestStack.tile, o.width)
+  return [{ type: 'thief', thief: idleThieves[0]!.id, x: pt.x, y: pt.y, steal: true }]
+}
+
 /**
  * Generates legal, PlayerView-only tactical orders driven by an AI character's traits:
  * - `frontGarrison`: trims safe rear forts to 1 guard while respecting `goldGuard` vaults
@@ -333,6 +384,20 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
       const post = ownForts[idx]!
       orders.push({ type: 'move-soldiers', soldiers: idleSoldiers.slice(0, 4).map(s => s.id), x: post.x, y: post.y })
     }
+  }
+
+  // 8. Counter-unit composition adaptation strictly from visible hostile army
+  const counterRatios = recommendCounterRatios(o)
+  if (counterRatios) {
+    const cur = o.settings.recruit?.ratios
+    if (!cur || cur.swordsman !== counterRatios.swordsman || cur.pikeman !== counterRatios.pikeman || cur.bowman !== counterRatios.bowman) {
+      orders.push({ type: 'recruit-policy', ratios: counterRatios })
+    }
+  }
+
+  // 9. Targeted thief raids against visible hostile gold/iron/weapon piles
+  if (spec.traits.includes('thiefRaid')) {
+    orders.push(...decideThiefGoldRaid(o))
   }
 
   return orders
