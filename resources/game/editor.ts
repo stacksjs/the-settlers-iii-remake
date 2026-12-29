@@ -886,7 +886,7 @@ export class ScenarioEditor {
    * oasis layout inside a single atomic undoable transaction while keeping player
    * castle start clearings dry and walkable.
    */
-  sculptPreset(preset: 'archipelago' | 'mountain-pass' | 'desert-oasis'): number {
+  sculptPreset(preset: 'archipelago' | 'mountain-pass' | 'desert-oasis' | 'king-of-the-hill'): number {
     const { width, height, terrain, elevation, objects, players } = this.doc
     const sets = validationSets(this.rules)
     const waterId = sets.terrains.has('water') ? 'water' : 'grass'
@@ -934,6 +934,27 @@ export class ScenarioEditor {
               nextO = null
             }
           }
+          else if (preset === 'king-of-the-hill') {
+            const distCenter = Math.hypot(x - cx, y - cy)
+            const plateauR = Math.max(5, Math.min(width, height) * 0.16)
+            const moatR = plateauR + Math.max(3, Math.min(width, height) * 0.08)
+            const onBridge = Math.abs(x - cx) <= 2 || Math.abs(y - cy) <= 2
+            if (distCenter <= plateauR) {
+              nextT = distCenter <= plateauR * 0.5 ? mountainId : 'grass'
+              nextE = Math.min(MAX_ELEVATION, 8 + Math.round((plateauR - distCenter) * 0.4))
+              nextO = null
+            }
+            else if (distCenter <= moatR && !onBridge) {
+              nextT = waterId
+              nextE = 0
+              nextO = null
+            }
+            else if (distCenter <= moatR + 1.5 && !onBridge) {
+              nextT = sandId
+              nextE = 1
+              nextO = null
+            }
+          }
           else {
             const distCenter = Math.hypot(x - cx, y - cy)
             const rOasis = Math.max(4, Math.min(width, height) * 0.14)
@@ -946,7 +967,28 @@ export class ScenarioEditor {
               nextT = 'grass'
               nextE = 2
             }
-            else {
+            else if (preset === 'king-of-the-hill') {
+            const distCenter = Math.hypot(x - cx, y - cy)
+            const plateauR = Math.max(5, Math.min(width, height) * 0.16)
+            const moatR = plateauR + Math.max(3, Math.min(width, height) * 0.08)
+            const onBridge = Math.abs(x - cx) <= 2 || Math.abs(y - cy) <= 2
+            if (distCenter <= plateauR) {
+              nextT = distCenter <= plateauR * 0.5 ? mountainId : 'grass'
+              nextE = Math.min(MAX_ELEVATION, 8 + Math.round((plateauR - distCenter) * 0.4))
+              nextO = null
+            }
+            else if (distCenter <= moatR && !onBridge) {
+              nextT = waterId
+              nextE = 0
+              nextO = null
+            }
+            else if (distCenter <= moatR + 1.5 && !onBridge) {
+              nextT = sandId
+              nextE = 1
+              nextO = null
+            }
+          }
+          else {
               nextT = distCenter < rOasis * 1.85 ? sandId : desertId
               nextE = 2 + (Math.round(Math.sin(x * 0.22) * Math.cos(y * 0.22) + 1))
               if (nextT === desertId) nextO = null
@@ -971,7 +1013,51 @@ export class ScenarioEditor {
       }
     }
     if (deltas.length) this.commit({ label: `sculpt-${preset}`, tiles: deltas })
+    if (preset === 'king-of-the-hill') {
+      const midX = Math.round(cx), midY = Math.round(cy)
+      this.setDeposit(midX, midY, 'goldore', 40)
+      this.setDeposit(Math.max(1, midX - 2), midY, 'ironore', 32)
+      this.setDeposit(Math.min(width - 2, midX + 2), midY, 'coal', 32)
+    }
     return deltas.length
+  }
+
+  /**
+   * Ensures every player start has balanced starting timber, stone, and mineral veins
+   * within 12 tiles so hand-sculpted maps immediately reach fair competitive balance.
+   */
+  autoBalanceStarts(): number {
+    const { width, height, players } = this.doc
+    const sets = validationSets(this.rules)
+    const mountainId = sets.terrains.has('mountain') ? 'mountain' : 'grass'
+    const hasTree = sets.objects.has('tree')
+    const hasStone = sets.objects.has('stone')
+    let changes = 0
+
+    for (const p of players) {
+      const sx = p.start.x, sy = p.start.y
+      const clampX = (x: number) => Math.max(2, Math.min(width - 3, x))
+      const clampY = (y: number) => Math.max(2, Math.min(height - 3, y))
+      if (hasTree) {
+        for (const [dx, dy] of [[-7, -4], [-8, -3], [-7, -2], [-6, -5], [-8, -5]] as const) {
+          this.placeObject(clampX(sx + dx), clampY(sy + dy), 'tree')
+          changes++
+        }
+      }
+      if (hasStone) {
+        for (const [dx, dy] of [[7, -3], [8, -2], [7, -1]] as const) {
+          this.placeObject(clampX(sx + dx), clampY(sy + dy), 'stone')
+          changes++
+        }
+      }
+      const mx = clampX(sx), my = clampY(sy + (sy < height / 2 ? 9 : -9))
+      this.paintTerrain(mx, my, 2, mountainId)
+      this.setDeposit(mx, my, 'coal', 24)
+      this.setDeposit(clampX(mx - 1), my, 'ironore', 24)
+      this.setDeposit(clampX(mx + 1), my, 'goldore', 20)
+      changes += 4
+    }
+    return changes
   }
 
   exportScenario(): string {

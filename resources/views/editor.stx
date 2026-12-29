@@ -347,11 +347,15 @@ onDestroy(() => editor.dispose())
               <button type="button" @click="sync(editor.sculptPreset('archipelago'))">Archipelago</button>
               <button type="button" @click="sync(editor.sculptPreset('mountain-pass'))">Mountain Pass</button>
               <button type="button" @click="sync(editor.sculptPreset('desert-oasis'))">Desert Oasis</button>
+              <button type="button" @click="sync(editor.sculptPreset('king-of-the-hill'))">King of the Hill</button>
             </div>
             <div class="p-2.5 rounded-lg border border-amber-500/30 bg-stone-950/60 text-xs">
-              <div class="flex items-center justify-between gap-2 mb-1">
+              <div class="flex gap-2 items-center justify-between mb-1">
                 <strong class="text-amber-300">Map Balance Grade: {{ view().balance.grade }}</strong>
-                <span class="opacity-80">{{ view().balance.spreadPercent }}% spread</span>
+                <div class="flex gap-2 items-center">
+                  <span class="opacity-80">{{ view().balance.spreadPercent }}% spread</span>
+                  <button type="button" class="px-2 py-0.5 text-[10px]" @click="sync(editor.autoBalanceStarts())">Auto-Balance</button>
+                </div>
               </div>
               <p class="m-0 text-[11px] opacity-85">{{ view().balance.summary }}</p>
               <ul class="m-0 mt-1.5 pl-4 space-y-0.5 text-[11px] opacity-85">

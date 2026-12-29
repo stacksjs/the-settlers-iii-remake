@@ -11,6 +11,8 @@ import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { extractReplayBookmarks } from '../../resources/game/replay-viewer'
 import type { Replay } from '../../resources/game/engine'
 import { computeMatchAwards, createMatchHistory, formatBattleChronicle } from '../../resources/game/engine/history'
+import { analyzeMapBalance, createScenarioEditor } from '../../resources/game/editor'
+import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -316,5 +318,20 @@ describe('Wave 3 — Step 7: Post-Match Commander Award Ribbons & Battle Chronic
     const chronicle = formatBattleChronicle(tracker.points(), 'Roman Valley')
     expect(chronicle).toContain('Roman Valley')
     expect(chronicle).toContain('Fortress Breaker')
+  })
+})
+
+describe('Wave 3 — Step 8: Map Editor King-of-the-Hill Sculptor & Auto-Balance Starts', () => {
+  test('sculpts King of the Hill with central plateau/ore and auto-balances seats cleanly', () => {
+    const editor = createScenarioEditor(GOLD_ENGINEERING, { width: 48, height: 48 })
+    const sculpted = editor.sculptPreset('king-of-the-hill')
+    expect(sculpted).toBeGreaterThan(50)
+    expect(editor.doc.deposits.some(d => d.good === 'goldore')).toBe(true)
+
+    const balanced = editor.autoBalanceStarts()
+    expect(balanced).toBeGreaterThan(0)
+    const report = analyzeMapBalance(editor.doc)
+    expect(report.seats.every(s => s.trees >= 4 && s.stones >= 2 && s.ores >= 2)).toBe(true)
+    expect(['A', 'B']).toContain(report.grade)
   })
 })
