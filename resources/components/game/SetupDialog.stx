@@ -53,6 +53,9 @@
       <span class="setup-vs">VS</span>
       <img :for="seat in computerSeats()" :src="factionPortrait(computerChoices()[seat.index]?.civilization)" alt="" width="36" height="36" class="setup-crest">
     </div>
+    <div class="flex justify-center">
+      <button type="button" class="quiet-button text-xs" :aria-pressed="deitySpeaking() ? 'true' : 'false'" @click="previewSkirmishDeity()">{{ deitySpeaking() ? '⏹ Stop Patron Deity' : '🔊 Hear Patron Deity' }}</button>
+    </div>
     <div class="grid gap-2 grid-cols-1 sm:grid-cols-2">
       <label class="text-xs">Your civilization
         <select id="skirmish-civ" x-model="skirmishCiv" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">

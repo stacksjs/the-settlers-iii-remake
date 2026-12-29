@@ -151,6 +151,7 @@ if (code !== 0) process.exit(code)
 const dialoguePath = join(manifestDir, 'trial-of-the-gods.dialogue.json')
 const dialogueOutWav = join(root, 'public', 'audio', 'voices', 'scene.trial-of-the-gods.wav')
 const dialogueOutVtt = join(root, 'public', 'audio', 'voices', 'scene.trial-of-the-gods.vtt')
+const dialogueOutSrt = join(root, 'public', 'audio', 'voices', 'scene.trial-of-the-gods.srt')
 const dialogueScript = {
   sample_rate: 24000,
   stereo: true,
@@ -191,7 +192,7 @@ const dialogueScript = {
 }
 await Bun.write(dialoguePath, JSON.stringify(dialogueScript, null, 2))
 console.log(`Rendering stereo Trial of the Gods scene -> ${dialogueOutWav}...`)
-const dlgProc = Bun.spawn([ttsBin, 'dialogue', dialoguePath, '-o', dialogueOutWav, '--vtt', dialogueOutVtt, '--engine', engineArg], {
+const dlgProc = Bun.spawn([ttsBin, 'dialogue', dialoguePath, '-o', dialogueOutWav, '--vtt', dialogueOutVtt, '--srt', dialogueOutSrt, '--engine', engineArg], {
   cwd: root,
   stdin: 'inherit',
   stdout: 'inherit',

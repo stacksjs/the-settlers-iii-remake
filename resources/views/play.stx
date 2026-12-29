@@ -542,6 +542,23 @@ function selectCampaignGroup(id: typeof CAMPAIGN_GROUPS[number]['id']): void {
   stopDeityBriefing()
   campaignSlot.set(campaignSelection(campaignProgress(), id).slot)
 }
+const SKIRMISH_DEITY_PROLOGUE: Record<string, string> = {
+  roman: 'prologue.base-roman',
+  egyptian: 'prologue.base-egyptian',
+  asian: 'prologue.base-asian',
+  amazon: 'prologue.amazons',
+}
+function previewSkirmishDeity(): void {
+  if (deitySpeaking()) {
+    stopDeityBriefing()
+    return
+  }
+  const cueId = SKIRMISH_DEITY_PROLOGUE[skirmishCiv()] ?? 'prologue.base-roman'
+  deitySpeaking.set(true)
+  void playStandaloneVoiceCue(cueId, 0.86, () => deitySpeaking.set(false)).then(played => {
+    if (!played) deitySpeaking.set(false)
+  })
+}
 function openSetup(): void {
   seedError.set('')
   confirmRestart.set(true)
