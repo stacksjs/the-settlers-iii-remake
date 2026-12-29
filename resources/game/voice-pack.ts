@@ -21,12 +21,58 @@ export interface VoicePackManifest {
   cues: Record<string, VoiceCueMeta>
 }
 
+export interface VoicePlaybackEvent {
+  cueId: string
+  voice: string
+  caption: string
+  active: boolean
+}
+
 let manifestPromise: Promise<VoicePackManifest | null> | null = null
 const bufferCache = new Map<string, AudioBuffer>()
-let activeVoiceNode: { source: AudioBufferSourceNode, gain: GainNode, analyser: AnalyserNode | null, ctx: AudioContext, baseGain: number } | null = null
+const captionCache = new Map<string, string>()
+const preloadedKeys = new Set<string>()
+const playbackListeners = new Set<(event: VoicePlaybackEvent) => void>()
+let activeVoiceNode: { source: AudioBufferSourceNode, gain: GainNode, analyser: AnalyserNode | null, ctx: AudioContext, baseGain: number, cueId: string, voice: string } | null = null
 let standaloneCtx: AudioContext | null = null
 let masterVolume = 1.0
 let analyserBuf: Float32Array<ArrayBuffer> | null = null
+
+export function subscribeVoicePlayback(listener: (event: VoicePlaybackEvent) => void): () => void {
+  playbackListeners.add(listener)
+  return () => playbackListeners.delete(listener)
+}
+
+function emitVoicePlayback(event: VoicePlaybackEvent): void {
+  for (const fn of playbackListeners) {
+    try { fn(event) }
+    catch {}
+  }
+}
+
+async function fetchCueCaption(cueId: string, vttRel?: string): Promise<string> {
+  const cached = captionCache.get(cueId)
+  if (cached !== undefined) return cached
+  if (!vttRel || typeof fetch !== 'function') return ''
+  try {
+    const res = await fetch('/audio/voices/' + vttRel)
+    if (!res.ok) return ''
+    const raw = await res.text()
+    const lines = raw
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map(l => l.trim())
+      .filter(l => l && l !== 'WEBVTT' && !l.includes('-->'))
+      .join(' ')
+      .replace(/<v\s+([^>]+)>/g, '$1: ')
+      .replace(/<\/v>/g, '')
+    captionCache.set(cueId, lines)
+    return lines
+  }
+  catch {
+    return ''
+  }
+}
 
 export function setVoicePackVolume(volume: number): void {
   masterVolume = Math.max(0, Math.min(1, volume))
@@ -67,6 +113,7 @@ export function stopActiveVoiceLine(): void {
   const cur = activeVoiceNode
   activeVoiceNode = null
   if (!cur) return
+  emitVoicePlayback({ cueId: cur.cueId, voice: cur.voice, caption: '', active: false })
   try {
     const now = cur.ctx.currentTime
     cur.gain.gain.cancelScheduledValues(now)
@@ -137,10 +184,21 @@ export async function playVoicePackCue(
       source.connect(gain)
       gain.connect(destination)
     }
-    const entry = { source, gain, analyser, ctx, baseGain: gainValue }
+    const manifest = await loadVoicePackManifest(signal)
+    const meta = manifest?.cues?.[cueId]
+    const voiceId = meta?.voice ?? ''
+    const entry = { source, gain, analyser, ctx, baseGain: gainValue, cueId, voice: voiceId }
     activeVoiceNode = entry
+    void fetchCueCaption(cueId, meta?.files.vtt).then(caption => {
+      if (activeVoiceNode === entry) {
+        emitVoicePlayback({ cueId, voice: voiceId, caption, active: true })
+      }
+    })
     source.onended = () => {
-      if (activeVoiceNode === entry) activeVoiceNode = null
+      if (activeVoiceNode === entry) {
+        activeVoiceNode = null
+        emitVoicePlayback({ cueId, voice: voiceId, caption: '', active: false })
+      }
       try { source.disconnect(); gain.disconnect(); analyser?.disconnect() }
       catch {}
       onEnd?.()
@@ -150,6 +208,32 @@ export async function playVoicePackCue(
   }
   catch {
     return false
+  }
+}
+
+/**
+ * Lazily warm the WebAudio buffer cache for the player's active faction & locale
+ * (tactical alerts + herald opening cues) so in-game voices play with zero fetch delay.
+ */
+export async function preloadVoicePackForRace(race: string, locale = 'en'): Promise<void> {
+  if (typeof AudioContext === 'undefined' || typeof fetch !== 'function') return
+  const key = `${race}:${locale}`
+  if (preloadedKeys.has(key)) return
+  preloadedKeys.add(key)
+
+  const manifest = await loadVoicePackManifest()
+  if (!manifest) return
+  standaloneCtx ??= new AudioContext()
+  const priorityCues = [
+    `alert.${locale}.under-attack`,
+    `alert.${locale}.objective`,
+    `alert.${locale}.victory`,
+    `alert.${locale}.diplomacy`,
+    `herald.${race}.woodcutter`,
+  ]
+  for (const cueId of priorityCues) {
+    if (!manifest.cues[cueId] || bufferCache.has(cueId)) continue
+    await decodeCueBuffer(standaloneCtx, cueId)
   }
 }
 

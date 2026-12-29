@@ -93,7 +93,7 @@ import {
   typewriterSlice,
 } from '../game/herald-tutorial'
 import type { HeraldProgress } from '../game/herald-tutorial'
-import { playStandaloneVoiceCue, setVoicePackVolume, stopActiveVoiceLine } from '../game/voice-pack'
+import { playStandaloneVoiceCue, preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '../game/voice-pack'
 import {
   buildSocialIntents,
   challengeSeedUrl,
@@ -2385,7 +2385,22 @@ const heraldCelebration = state<string | null>(null)
 const heraldElapsedMs = state(0)
 const heraldVoiceOn = state(false)
 const heraldAudioSpeaking = state(false)
+const liveVoiceCaption = state('')
 effect(() => { setVoicePackVolume(view().sound ? 1 : 0) })
+effect(() => {
+  if (!view().sound || !view().ready) return
+  const civ = view().civilization
+  if (civ) void preloadVoicePackForRace(civ, locale())
+})
+subscribeVoicePlayback(ev => {
+  if (!ev.active) {
+    liveVoiceCaption.set('')
+    return
+  }
+  // Herald cues already render inside the animated RoyalHerald speech bubble
+  if (ev.cueId.startsWith('herald.')) return
+  if (ev.caption) liveVoiceCaption.set(ev.caption)
+})
 const heraldAutoCompact = state(typeof window !== 'undefined' && (window.innerWidth < 1100 || window.innerHeight < 700))
 const heraldPersona = derived(() => heraldForRace(view().civilization))
 const heraldStep = derived(() => HERALD_STEPS[Math.min(HERALD_STEPS.length - 1, heraldProgress().activeIndex)]!)
@@ -2725,6 +2740,7 @@ onDestroy(() => {
         @include('../components/game/CommandPaletteDialog')
         @include('../components/game/GrandCodexDialog')
         @include('../components/game/SocialShareDialog')
+        <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-xl px-4 py-2 text-center font-serif italic text-amber-100 text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm">{{ liveVoiceCaption() }}</div>
         @include('../components/game/RoyalHerald')
         @include('../components/game/InfoFeedOverlay')
         @include('../components/game/AdvisorBar')
