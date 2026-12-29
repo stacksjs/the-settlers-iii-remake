@@ -848,18 +848,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const rect = canvas.getBoundingClientRect()
     // A hidden map has no view centre. Retain its last visible geometry until it returns.
     if (rect.width <= 0 || rect.height <= 0) return
-    // Keep the world point at the centre of the player's view through layout changes.
-    if (width > 0 && height > 0) {
-      camera.x += (rect.width - width) / 2; camera.y += (rect.height - height) / 2
-    }
+    const hadSize = width > 0 && height > 0
+    const oldCenterX = hadSize ? Math.round(canvas.width / 2) / pixelRatio : 0
+    const oldCenterY = hadSize ? Math.round(canvas.height / 2) / pixelRatio : 0
     width = rect.width; height = rect.height; pixelRatio = Math.min(2, devicePixelRatio || 1)
     canvas.width = Math.round(width * pixelRatio); canvas.height = Math.round(height * pixelRatio)
+    // Keep the world point at the exact device-pixel centre through odd or fractional layout changes.
+    if (hadSize) {
+      camera.x += Math.round(canvas.width / 2) / pixelRatio - oldCenterX
+      camera.y += Math.round(canvas.height / 2) / pixelRatio - oldCenterY
+    }
     ctx!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
     lastFont = ''
   }
   function home(tile: Point, elevation = 0): void {
     const v = toView(tile.x, tile.y, elevation)
-    camera.x = width / 2 - v.x * camera.zoom; camera.y = height / 2 - v.y * camera.zoom
+    const cx = canvas.width > 0 ? Math.round(canvas.width / 2) / pixelRatio : width / 2
+    const cy = canvas.height > 0 ? Math.round(canvas.height / 2) / pixelRatio : height / 2
+    camera.x = cx - v.x * camera.zoom; camera.y = cy - v.y * camera.zoom
   }
 
   interface DrawOptions {
