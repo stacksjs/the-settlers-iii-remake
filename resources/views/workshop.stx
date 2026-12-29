@@ -169,6 +169,29 @@ async function upvote(entry: WorkshopMapSummary): Promise<void> {
   }
 }
 
+async function downloadMapJson(entry: WorkshopMapSummary): Promise<void> {
+  if (busyId() !== null) return
+  busyId.set(entry.id)
+  error.set('')
+  try {
+    const detail = await fetchWorkshopMap(entry.id)
+    const blob = new Blob([detail.scenarioJson], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${entry.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'workshop-map'}.scenario.json`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 10000)
+    notice.set(`Downloaded "${entry.title}" (.scenario.json) for offline editing or archival.`)
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not download that map.')
+  }
+  finally {
+    busyId.set(null)
+  }
+}
+
 function setPlayers(val: string): void {
   playerFilter.set(val)
   void refresh()
@@ -294,6 +317,7 @@ onMount(() => { void refresh() })
             <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play Solo' }}</button>
             <a :if="entry.playerCount >= 2" :href="'/multiplayer?workshopMap=' + entry.id" class="inline-flex items-center justify-center px-3 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl transition s3-ws-bronze">Host Online</a>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork</button>
+            <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" title="Download offline .scenario.json file" @click="downloadMapJson(entry)">JSON</button>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" @click="shareMap(entry)">Share</button>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :aria-expanded="openCommentsId() === entry.id" @click="toggleComments(entry.id)">Notes</button>
           </div>

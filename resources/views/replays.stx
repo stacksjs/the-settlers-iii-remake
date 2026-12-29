@@ -5,6 +5,7 @@ import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type Highsc
 import { copyText } from '../game/multiplayer'
 import { podiumLaurelDataUrl } from '../game/rank-crests'
 import { downloadReplay, mountReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'
+import { recordCanvasHighlightClip } from '../game/highlight-clip'
 
 const scoreId = derived(() => Number(useRoute().query.score ?? 0))
 const initialTick = derived(() => Number(useRoute().query.t ?? 0))
@@ -13,6 +14,8 @@ const reduced = usePreferredReducedMotion()
 const loading = state(false)
 const error = state('')
 const copied = state(false)
+const recordingClip = state(false)
+const clipNotice = state('')
 const copiedMoment = state(false)
 const title = state('Settlers III Replay Theater')
 const playback = state<PlaybackStatus | null>(null)
@@ -150,6 +153,21 @@ function exportCurrent(): void {
   if (currentReplay) downloadReplay(currentReplay)
 }
 
+async function captureReplayClip(): Promise<void> {
+  if (recordingClip() || !canvasRef.current) return
+  recordingClip.set(true)
+  clipNotice.set('Recording 6s WebM highlight...')
+  const clip = await recordCanvasHighlightClip(canvasRef.current, 6000)
+  recordingClip.set(false)
+  if (!clip) { clipNotice.set('WebM recording unavailable in this browser.'); return }
+  const link = document.createElement('a')
+  link.href = clip.url
+  link.download = `${title().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'settlers-replay'}.webm`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(clip.url), 10000)
+  clipNotice.set('Saved 6s WebM highlight clip!')
+}
+
 async function copyShareLink(): Promise<void> {
   clearTimeout(copyTimer)
   copied.set(await copyText(location.href))
@@ -249,6 +267,7 @@ onDestroy(() => {
           <input type="file" accept=".json,application/json" class="sr-only" @change="onFileSelected($event.target.files?.[0])">
         </label>
         <button :if="playback()" type="button" class="replay-btn" @click="exportCurrent()">Download JSON</button>
+        <button :if="playback()" type="button" class="replay-btn" :disabled="recordingClip()" title="Capture a 6-second WebM video highlight" @click="captureReplayClip()">{{ recordingClip() ? 'Recording...' : 'Record 6s Clip' }}</button>
         <button :if="playback()" type="button" class="replay-btn" @click="copyMomentLink()">{{ copiedMoment() ? 'Moment copied' : 'Copy Moment' }}</button>
         <a :if="playback()" :href="'https://twitter.com/intent/tweet?text=' + encodeURIComponent('Watch this deterministic Settlers III match replay!') + '&url=' + encodeURIComponent(location.href)" target="_blank" rel="noopener noreferrer" class="replay-btn inline-flex items-center">Post on X</a>
         <button type="button" class="replay-btn" @click="copyShareLink()">{{ copied() ? 'Link copied' : 'Share' }}</button>
@@ -303,6 +322,11 @@ onDestroy(() => {
     </div>
 
     <footer :if="playback()" class="flex flex-col gap-2">
+      <div :if="clipNotice()" class="text-xs font-semibold text-emerald-300" role="status">{{ clipNotice() }}</div>
+      <div :if="(playback()?.bookmarks?.length ?? 0) > 1" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Replay highlight chapters">
+        <span class="text-[10px] font-bold tracking-wider uppercase text-amber-300/80">Chapters:</span>
+        <button :for="bm in (playback()?.bookmarks ?? [])" :key="bm.id" type="button" class="replay-chip" @click="seekTo(bm.tick)">{{ bm.label }} ({{ bm.time }})</button>
+      </div>
       <div :if="activityBuckets().length" class="flex items-end gap-0.5 h-6 px-1" aria-label="Replay action density timeline: click any bar to jump">
         <button :for="b in activityBuckets()" type="button" class="flex-1 min-w-0 rounded-t bg-amber-400/55 hover:bg-amber-300 border-0 p-0 cursor-pointer transition-colors" :style="'height:' + b.pct + '%'" :title="'Jump to tick ' + b.tick + ' (' + b.count + ' orders)'" @click="seekTo(b.tick)"></button>
       </div>

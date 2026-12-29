@@ -18,12 +18,18 @@ export const MAX_UNDO_STEPS = 200
 export const MAX_START_SETTLERS = 1000
 export const MAX_START_GOODS = 9999
 
-export type SymmetryMode = 'none' | 'mirror-180' | 'quad'
+export type SymmetryMode = 'none' | 'mirror-x' | 'mirror-y' | 'mirror-180' | 'quad'
 
 /** Returns deduplicated in-bounds coordinates for a brush stroke under the chosen symmetry mode. */
 export function symmetryPoints(width: number, height: number, x: number, y: number, mode: SymmetryMode): Point[] {
   const candidates: Point[] = [{ x, y }]
-  if (mode === 'mirror-180') {
+  if (mode === 'mirror-x') {
+    candidates.push({ x: width - 1 - x, y })
+  }
+  else if (mode === 'mirror-y') {
+    candidates.push({ x, y: height - 1 - y })
+  }
+  else if (mode === 'mirror-180') {
     candidates.push({ x: width - 1 - x, y: height - 1 - y })
   }
   else if (mode === 'quad') {

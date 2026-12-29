@@ -295,7 +295,12 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       })
     },
     setRadius(radius: number): EditorViewState { brushRadius = Math.max(0, Math.min(6, Math.floor(radius))); return snapshot() },
-    setSymmetry(mode: SymmetryMode): EditorViewState { symmetry = mode; status = mode === 'none' ? 'Symmetry brush off.' : `Symmetry brush: ${mode === 'mirror-180' ? '180° Mirror' : '4-Way Quad'}.`; return snapshot() },
+    setSymmetry(mode: SymmetryMode): EditorViewState {
+      symmetry = mode
+      const labels: Record<SymmetryMode, string> = { none: 'Symmetry brush off.', 'mirror-x': 'Symmetry brush: East-West Mirror.', 'mirror-y': 'Symmetry brush: North-South Mirror.', 'mirror-180': 'Symmetry brush: 180° Mirror.', quad: 'Symmetry brush: 4-Way Quad.' }
+      status = labels[mode]
+      return snapshot()
+    },
     setFloodFill(): EditorViewState { tool = 'fill'; riverAnchor = null; status = `Click any tile to flood-fill contiguous terrain with ${terrainId}.`; return snapshot() },
     setRiverTool(): EditorViewState { tool = 'river'; riverAnchor = null; status = 'River brush active: click start tile, then click end tile to carve a river with sandy banks.'; return snapshot() },
     toggleHeatmap(): EditorViewState { heatmap = !heatmap; status = heatmap ? 'Resource & mineral density heatmap enabled.' : 'Resource heatmap hidden.'; return snapshot() },
