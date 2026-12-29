@@ -29,11 +29,22 @@ const intervention = (ctx: Context, id: string): InterventionRule | undefined =>
   return byId.get(id)
 }
 
-/** The manna an intervention costs a player now. */
+/**
+ * The manna an intervention costs a player now.
+ * Uses configurable compound escalation (`spellCostIncrease`: 0, 10, 25, or 50% rounded up per cast)
+ * when set on the session, falling back to legacy +10% linear scaling for classic compatibility.
+ */
 export function interventionCost(ctx: Context, player: Player, id: string): number | null {
   const rule = intervention(ctx, id)
   if (!rule) return null
   const uses = player.religion?.casts?.[id] ?? 0
+  const pct = ctx.state.spellCostIncrease
+  if (pct !== undefined) {
+    if (pct <= 0 || uses === 0) return rule.manna
+    let cost = rule.manna
+    for (let i = 0; i < uses; i++) cost = Math.ceil((cost * (100 + pct)) / 100)
+    return cost
+  }
   return Math.floor(rule.manna * (uses + 10) / 10)
 }
 
