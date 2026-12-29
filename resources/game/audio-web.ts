@@ -1,6 +1,7 @@
 import type { Race } from './engine/faction-names'
 import type { AudioBackend, AudioCue, AudioPlaybackHandle } from './audio-scheduler'
 import { t } from './i18n'
+import { playVoicePackCue, stopActiveVoiceLine } from './voice-pack'
 
 interface ToneLayer {
   freq: number
@@ -858,33 +859,40 @@ export function createWebAudioBackend(): WebAudioBackend {
       playRecipe(recipe)
     }
 
-    // Only fixed, translated game messages can reach an installed voice.
-    // Never submit chat or scenario text to a speech service.
-    if (cue.channel === 'voice' && spoken && cue.locale && typeof speechSynthesis !== 'undefined') {
-      try {
-        const voice = speechSynthesis.getVoices().find(v => v.localService && v.lang.toLowerCase().split(/[-_]/)[0] === cue.locale)
-        if (voice && !speechSynthesis.speaking && !speechSynthesis.pending) {
-          const line = new SpeechSynthesisUtterance(t('audio.' + cue.id.slice(6), cue.locale))
-          line.voice = voice
-          line.lang = voice.lang
-          line.volume = cue.gain
-          let playing = true
-          line.onend = () => { playing = false; handle.stop() }
-          line.onerror = () => { playing = false; fallback() }
-          speechSynthesis.speak(line)
-          // An installed voice may go away while the device is sleeping.
-          // Never let a missing end notification block subsequent alerts.
-          const timeout = setTimeout(() => handle.stop(), 10000)
-          cleanup.push(() => {
-            clearTimeout(timeout)
-            line.onend = line.onerror = null
-            if (playing) speechSynthesis.cancel()
-          })
-          handle.suspend = () => handle.stop()
-          return handle
+    // Prefer pre-generated zig-tts voice pack cues when present, falling back cleanly
+    // to installed local browser speechSynthesis and then procedural tone stingers.
+    if (cue.channel === 'voice' && spoken && cue.locale) {
+      const cueKey = `alert.${cue.locale}.${cue.id.slice(6)}`
+      void playVoicePackCue(ctx, targetBus, cueKey, cue.gain, () => handle.stop(), lifetime.signal).then(played => {
+        if (played || handle.stopped || disposed) return
+        if (typeof speechSynthesis !== 'undefined') {
+          try {
+            const voice = speechSynthesis.getVoices().find(v => v.localService && v.lang.toLowerCase().split(/[-_]/)[0] === cue.locale)
+            if (voice && !speechSynthesis.speaking && !speechSynthesis.pending) {
+              const line = new SpeechSynthesisUtterance(t('audio.' + cue.id.slice(6), cue.locale!))
+              line.voice = voice
+              line.lang = voice.lang
+              line.volume = cue.gain
+              let playing = true
+              line.onend = () => { playing = false; handle.stop() }
+              line.onerror = () => { playing = false; fallback() }
+              speechSynthesis.speak(line)
+              const timeout = setTimeout(() => handle.stop(), 10000)
+              cleanup.push(() => {
+                clearTimeout(timeout)
+                line.onend = line.onerror = null
+                if (playing) speechSynthesis.cancel()
+              })
+              return
+            }
+          }
+          catch { /* Fall back to procedural tone stinger below. */ }
         }
-      }
-      catch { /* The browser may disallow speech even with a local voice. */ }
+        fallback()
+      })
+      cleanup.push(() => stopActiveVoiceLine())
+      handle.suspend = () => handle.stop()
+      return handle
     }
     fallback()
     return handle

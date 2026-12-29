@@ -129,6 +129,7 @@ import { goodIcon, goodName } from '../game/good-icons'
 import { typewriterSlice } from '../game/herald-tutorial'
 import { evaluateHomeOnboarding } from '../game/home-onboarding'
 import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
+import { playStandaloneVoiceCue, stopActiveVoiceLine } from '../game/voice-pack'
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
 const kit = [
@@ -231,23 +232,38 @@ let wasDemoReady = false
 let heraldTimer: ReturnType<typeof setInterval> | undefined
 let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
 
-function speakHomeHerald(text: string): void {
-  if (!heraldVoiceOn() || typeof window === 'undefined' || !('speechSynthesis' in window)) return
-  try {
-    window.speechSynthesis.cancel()
-    const utter = new SpeechSynthesisUtterance(text)
-    utter.rate = 1.02
-    utter.pitch = 0.96
-    window.speechSynthesis.speak(utter)
+function speakHomeHerald(text: string, stepId?: string): void {
+  if (!heraldVoiceOn() || typeof window === 'undefined') return
+  const cueId = stepId ? `herald.roman.${stepId}` : null
+  const fallbackSpeak = () => {
+    if (!heraldVoiceOn() || !('speechSynthesis' in window)) return
+    try {
+      window.speechSynthesis.cancel()
+      const utter = new SpeechSynthesisUtterance(text)
+      utter.rate = 1.02
+      utter.pitch = 0.96
+      window.speechSynthesis.speak(utter)
+    }
+    catch {}
   }
-  catch {}
+  if (cueId) {
+    void playStandaloneVoiceCue(cueId, 0.84).then(played => {
+      if (!played) fallbackSpeak()
+    })
+    return
+  }
+  fallbackSpeak()
 }
 
 function toggleHomeHeraldVoice(): void {
   const next = !heraldVoiceOn()
   heraldVoiceOn.set(next)
-  if (next) speakHomeHerald(activeOnboardingStep().subtitle)
-  else if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  const step = activeOnboardingStep()
+  if (next) speakHomeHerald(step.subtitle, step.id)
+  else {
+    stopActiveVoiceLine()
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  }
 }
 
 function toggleHomeHerald(min: boolean): void {
@@ -283,7 +299,8 @@ function selectOnboardingStep(idx: number): void {
   const clamped = Math.max(0, Math.min(total - 1, idx))
   manualOnboardingStep.set(clamped)
   restartHomeHeraldTyping()
-  speakHomeHerald(onboarding().steps[clamped]?.subtitle ?? '')
+  const chosen = onboarding().steps[clamped]
+  speakHomeHerald(chosen?.subtitle ?? '', chosen?.id)
 }
 
 function runOnboardingAction(): void {
@@ -310,7 +327,8 @@ effect(() => {
     heraldCelebration.set(ob.allComplete ? 'Settlement chain complete! Your Roman economy is alive.' : `Step ${ob.completedCount} complete: ${justDone?.title ?? 'Well done'}!`)
     clearTimeout(heraldCelebrateTimer)
     heraldCelebrateTimer = setTimeout(() => heraldCelebration.set(''), 4200)
-    speakHomeHerald(activeOnboardingStep().subtitle)
+    const nextStep = activeOnboardingStep()
+    speakHomeHerald(nextStep.subtitle, nextStep.id)
   }
   lastCompletedCount = ob.completedCount
   const curId = activeOnboardingStep().id

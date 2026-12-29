@@ -201,3 +201,7 @@ docs/erd.md
 # Original game downloads and format conversion outputs are local data.
 /storage/reference/
 /public/assets/settlers-original/
+
+# Generated zig-tts voice pack audio (rebuilt incrementally via `bun run voices:generate`).
+/public/audio/voices/
+/storage/voices/

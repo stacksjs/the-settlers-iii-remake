@@ -59,6 +59,8 @@
     "bud": "./buddy",
     "probe:integrations": "./buddy integrations:probe",
     "assets:import": "bun scripts/import-assets.ts",
+    "voices:generate": "bun scripts/generate-voices.ts",
+    "voices:studio": "/Users/chris/Code/Libraries/zig-tts/zig-out/bin/tts studio --port 8765",
     "prebuild": "bun run assets:import",
     "assets:verify": "bun scripts/verify-assets.ts",
     "typecheck:tools": "bun x --bun tsc --noEmit -p tsconfig.tools.json --pretty false",

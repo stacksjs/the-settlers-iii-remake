@@ -93,6 +93,7 @@ import {
   typewriterSlice,
 } from '../game/herald-tutorial'
 import type { HeraldProgress } from '../game/herald-tutorial'
+import { playStandaloneVoiceCue, stopActiveVoiceLine } from '../game/voice-pack'
 import {
   buildSocialIntents,
   challengeSeedUrl,
@@ -2357,17 +2358,21 @@ let heraldTypeTimer: ReturnType<typeof setInterval> | undefined
 let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
 let heraldLastTickChar = 0
 
-function speakHeraldLine(line: string): void {
-  if (!heraldVoiceOn() || typeof speechSynthesis === 'undefined') return
-  try {
-    speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(line)
-    u.rate = 0.98
-    u.pitch = 1.0
-    u.volume = 0.72
-    speechSynthesis.speak(u)
-  }
-  catch { /* ignore speech synthesis restrictions */ }
+function speakHeraldLine(line: string, cueId?: string): void {
+  if (!heraldVoiceOn()) return
+  const resolvedCue = cueId ?? `herald.${heraldPersona().race}.${heraldStep().id}`
+  void playStandaloneVoiceCue(resolvedCue, 0.82).then(played => {
+    if (played || !heraldVoiceOn() || typeof speechSynthesis === 'undefined') return
+    try {
+      speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(line)
+      u.rate = 0.98
+      u.pitch = 1.0
+      u.volume = 0.72
+      speechSynthesis.speak(u)
+    }
+    catch { /* ignore speech synthesis restrictions */ }
+  })
 }
 
 function restartHeraldTypewriter(): void {
@@ -2418,14 +2423,17 @@ function selectHeraldChapter(index: number): void {
   heraldProgress.set(next)
   saveHeraldProgress(next)
   restartHeraldTypewriter()
-  speakHeraldLine(HERALD_STEPS[clamped]!.lines(heraldPersona()))
+  speakHeraldLine(HERALD_STEPS[clamped]!.lines(heraldPersona()), `herald.${heraldPersona().race}.${HERALD_STEPS[clamped]!.id}`)
 }
 
 function toggleHeraldVoice(): void {
   const next = !heraldVoiceOn()
   heraldVoiceOn.set(next)
   if (next) speakHeraldLine(heraldFullLine())
-  else if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
+  else {
+    stopActiveVoiceLine()
+    if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
+  }
 }
 
 function runHeraldQuickAction(): void {
