@@ -103,7 +103,7 @@ jobs:
         run: |
           bun run security:check
           bun run typecheck
-          bun test tests/unit/native-settlement.test.ts tests/unit/cloud-config.test.ts
+          bun test tests/unit/native-settlement.test.ts tests/unit/cloud-config.test.ts tests/unit/production-env.test.ts tests/unit/stacks-release-adoption.test.ts
 
       - name: Verify bundled content provenance for GitHub release
         run: |
