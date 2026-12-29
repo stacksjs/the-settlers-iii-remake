@@ -16,6 +16,7 @@ const localModes = [
 </script>
 <script client>
 import { addMatchBot, copyText, createMatch, enterMatch, enterSpectator, forgetMatchSave, inviteLink, joinMatch, joinQuickMatch, keptMatchSave, leaveMatch, leaveQuickMatch, listPublicMatches, removeMatchBot, restoreMatch, spectatorLink, startMatch, updateMatchSeat, watchLobby } from '../game/multiplayer'
+import { recommendBalancedBotTeam } from '../game/esports-hud'
 import type { PublicRoomSummary, QuickMatchResponse, RoomInfo, SealedMatchSave } from '../game/multiplayer'
 import { castlePosition, CIVILIZATIONS, matchSummary } from '../game/match-setup'
 import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
@@ -129,6 +130,22 @@ const joinCiv = state<Race>('roman')
 const botCiv = state<Race>('egyptian')
 const botDifficulty = state<'easy' | 'normal' | 'hard'>('normal')
 const botTeam = state('2')
+const launchCountdown = state(0)
+let launchCountdownTimer: ReturnType<typeof setInterval> | undefined
+function cancelCountdown(): void {
+  if (launchCountdownTimer) { clearInterval(launchCountdownTimer); launchCountdownTimer = undefined }
+  launchCountdown.set(0)
+}
+function startCountdown(): void {
+  if (launchCountdown() > 0 || busy() || room()?.startProblem) return
+  playReadyHorn()
+  launchCountdown.set(3)
+  launchCountdownTimer = setInterval(() => {
+    const next = launchCountdown() - 1
+    if (next <= 0) { cancelCountdown(); begin(); return }
+    launchCountdown.set(next)
+  }, 1000)
+}
 const social = state<FriendsOverview>({ friends: [], incoming: [], outgoing: [], blocked: [], invites: [] })
 const invitedIds = state<number[]>([])
 const addedSeatIds = state<number[]>([])
@@ -350,7 +367,12 @@ function changeSeat(options: { civilization?: Race, team?: number, sharing?: Sha
 function addBot(): void {
   const current = room()
   if (!current) return
-  void attempt(() => addMatchBot(current.code, { civilization: botCiv(), team: Number(botTeam()), difficulty: botDifficulty() }))
+  const teamNum = Number(botTeam())
+  void attempt(async () => {
+    const next = await addMatchBot(current.code, { civilization: botCiv(), team: teamNum, difficulty: botDifficulty() })
+    botTeam.set(String(recommendBalancedBotTeam(next.seats)))
+    return next
+  })
 }
 function removeBot(player: number): void {
   const current = room()
@@ -828,7 +850,9 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             <p :if="room()?.startProblem" id="start-problem" class="mb-0 text-red-800 dark:text-amber-300">{{ room()?.startProblem }}</p>
             <div class="flex flex-wrap gap-3 items-center mt-6">
               <button type="button" id="toggle-ready" class="px-4 py-2.5 min-h-11 font-semibold text-sm rounded-xl border border-amber-700/45 dark:border-amber-500/40 cursor-pointer transition" :aria-pressed="!!own()?.ready" :disabled="busy()" @click="if (!own()?.ready) { playReadyHorn() } changeSeat({ ready: !own()?.ready })">{{ own()?.ready ? 'Ready ✓ (cancel)' : 'Mark ready' }}</button>
-              <button :if="isHost()" type="button" id="start-match" class="flex gap-2 items-center px-5 py-2.5 min-h-11 font-bold text-stone-950 rounded-xl disabled:opacity-50 transition s3-mp-gold" :disabled="!!room()?.startProblem || busy()" @click="begin()"><span class="h-5 w-5 i-hugeicons-play" aria-hidden="true"></span>Start the match</button>
+              <button :if="isHost()" type="button" id="start-match" class="flex gap-2 items-center px-5 py-2.5 min-h-11 font-bold text-stone-950 rounded-xl disabled:opacity-50 transition s3-mp-gold" :disabled="!!room()?.startProblem || busy()" @click="cancelCountdown(); begin()"><span class="h-5 w-5 i-hugeicons-play" aria-hidden="true"></span>Start the match</button>
+              <button :if="isHost() && launchCountdown() === 0" type="button" id="countdown-match" class="px-4 py-2.5 min-h-11 font-semibold text-sm text-amber-100 rounded-xl disabled:opacity-50 transition s3-mp-bronze" :disabled="!!room()?.startProblem || busy()" @click="startCountdown()">3-2-1 Countdown</button>
+              <button :if="isHost() && launchCountdown() > 0" type="button" id="cancel-countdown" class="px-4 py-2.5 min-h-11 font-bold text-sm text-amber-200 rounded-xl border border-amber-400/60 bg-amber-950/75" @click="cancelCountdown()">Launching in {{ launchCountdown() }}... (Cancel)</button>
               <p :if="!isHost()" id="waiting-host" class="m-0 text-stone-700 dark:text-stone-300">Waiting for the host to start the match...</p>
               <button type="button" class="px-4 py-2.5 min-h-11 text-stone-700 text-sm dark:text-amber-100/80 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-xl" @click="leave()" :disabled="busy()">Leave</button>
             </div>
