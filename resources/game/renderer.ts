@@ -1379,6 +1379,72 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     switch (item.kind) {
       case 'border': playerSprite(item, item.frame); return
+      case 'tree': {
+        const chop = item.chopProgress
+        if (chop !== undefined && chop > 0 && !frameReduceMotion) {
+          const hit = frameWithSource(item.sprite, item.frame)
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          // Draw fresh cut stump beneath the trunk base
+          ctx!.save()
+          ctx!.fillStyle = '#5a3a1e'
+          ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 4.2 * z, 2.2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = '#d8b074'
+          ctx!.beginPath(); ctx!.ellipse(px, py - 2 * z, 3.2 * z, 1.5 * z, 0, 0, Math.PI * 2); ctx!.fill()
+
+          if (hit) {
+            const falling = chop >= 0.72
+            const fallT = falling ? Math.min(1, (chop - 0.72) / 0.28) : 0
+            // Rhythmic chop shudder before felling, then smooth gravity-accelerated topple
+            const chopBeat = Math.sin(chop * Math.PI * 16)
+            const angle = falling ? (fallT * fallT * 1.48) : (chopBeat * 0.065 * (1 + chop))
+            const alpha = falling ? Math.max(0.12, 1 - fallT * 0.85) : 1
+            ctx!.translate(px, py)
+            ctx!.rotate(angle)
+            ctx!.globalAlpha = alpha
+            ctx!.drawImage(
+              hit.image,
+              hit.frame.x, hit.frame.y, hit.frame.width, hit.frame.height,
+              hit.frame.offsetX * z, hit.frame.offsetY * z,
+              hit.frame.width * z, hit.frame.height * z,
+            )
+          }
+          ctx!.restore()
+
+          // Flying golden woodchips on axe impact and falling green leaf burst as trunk topples
+          ctx!.save()
+          if (chop < 0.74) {
+            const burst = (chop * 8) % 1
+            if (burst < 0.45) {
+              const t = burst / 0.45
+              ctx!.fillStyle = `rgba(232, 196, 128, ${(0.95 * (1 - t)).toFixed(3)})`
+              for (let c = 0; c < 4; c++) {
+                const dir = c % 2 === 0 ? 1 : -1
+                const cx = px + dir * (3 + t * (8 + c * 2.5)) * z
+                const cy = py - (8 + Math.sin(t * Math.PI) * 9 - c * 1.4) * z
+                ctx!.fillRect(cx, cy, 2.2 * z, 1.6 * z)
+              }
+            }
+          }
+          else {
+            const ft = Math.min(1, (chop - 0.74) / 0.26)
+            ctx!.fillStyle = `rgba(116, 178, 86, ${(0.8 * (1 - ft)).toFixed(3)})`
+            for (let l = 0; l < 5; l++) {
+              const lx = px + (8 + ft * 24 + l * 4) * z
+              const ly = py - (18 * (1 - ft) + Math.sin(ft * 6 + l) * 4) * z
+              ctx!.beginPath(); ctx!.arc(lx, ly, 2 * z, 0, Math.PI * 2); ctx!.fill()
+            }
+            if (ft > 0.65) {
+              const dust = (ft - 0.65) / 0.35
+              ctx!.fillStyle = `rgba(202, 186, 152, ${(0.45 * (1 - dust)).toFixed(3)})`
+              ctx!.beginPath(); ctx!.ellipse(px + 20 * z, py + 1 * z, (6 + dust * 10) * z, (2.5 + dust * 4) * z, 0, 0, Math.PI * 2); ctx!.fill()
+            }
+          }
+          ctx!.restore()
+          return
+        }
+        sprite(item.sprite, item.view, item.frame)
+        return
+      }
       case 'sapling': {
         const group = resolveGroup(item.sprite)
         if (group?.frames.length) drawFrame(group.frames[Math.floor((item.growth ?? 0) * group.frames.length) % group.frames.length]!, item.view, 1, 1, group.image)
@@ -1637,7 +1703,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
-        else if (item.action === 'working' && item.health === undefined) { ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z) }
+        else if (item.action === 'working' && item.health === undefined) {
+          if (!frameReduceMotion && item.workProgress !== undefined && (item.profession === 'woodcutter' || item.profession === 'stonecutter' || item.profession === 'digger' || item.profession === 'builder')) {
+            const swing = Math.sin(item.workProgress * Math.PI * 12)
+            const arcColor = item.profession === 'woodcutter' ? '#e8eef5'
+              : item.profession === 'stonecutter' ? '#ffe082'
+                : item.profession === 'builder' ? '#f5c542'
+                  : '#c8a472'
+            ctx!.save()
+            ctx!.strokeStyle = arcColor
+            ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+            ctx!.beginPath()
+            const ox = px + 4 * z, oy = py - 15 * z
+            ctx!.moveTo(ox - 2 * z, oy + 2 * z)
+            ctx!.lineTo(ox + (4 + swing * 4.5) * z, oy - (3 + swing * 5) * z)
+            ctx!.stroke()
+            ctx!.restore()
+          }
+          else {
+            ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z)
+          }
+        }
         if (item.health !== undefined) {
           // Soldiers show remaining health above their heads (Okabe-Ito colorblind-safe when active), plus crisp gold diamond stars for Rank 2/3 veterans.
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z, 2 * z)

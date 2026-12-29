@@ -40,6 +40,32 @@ const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
     tones: [{ freq: 220, endFreq: 118, type: 'triangle', duration: 0.075, gain: 0.13 }],
     noise: [{ filterType: 'bandpass', frequency: 1450, q: 2.4, duration: 0.055, gain: 0.12 }],
   },
+  'sfx.wood-chop': {
+    tones: [{ freq: 185, endFreq: 88, type: 'triangle', duration: 0.09, gain: 0.14 }],
+    noise: [{ filterType: 'bandpass', frequency: 1150, q: 2.1, duration: 0.065, gain: 0.14 }],
+  },
+  'sfx.tree-fall': {
+    tones: [
+      { freq: 140, endFreq: 48, type: 'triangle', duration: 0.32, gain: 0.18 },
+      { freq: 92, endFreq: 38, type: 'sine', delay: 0.14, duration: 0.24, gain: 0.16 },
+    ],
+    noise: [
+      { filterType: 'bandpass', frequency: 740, q: 0.9, duration: 0.36, gain: 0.16 },
+      { filterType: 'lowpass', frequency: 420, delay: 0.16, duration: 0.22, gain: 0.15 },
+    ],
+  },
+  'sfx.stone-chop': {
+    tones: [{ freq: 1320, endFreq: 960, type: 'triangle', duration: 0.06, gain: 0.1 }],
+    noise: [{ filterType: 'highpass', frequency: 2400, duration: 0.045, gain: 0.1 }],
+  },
+  'sfx.dig': {
+    tones: [{ freq: 145, endFreq: 95, type: 'sine', duration: 0.08, gain: 0.09 }],
+    noise: [{ filterType: 'lowpass', frequency: 780, duration: 0.09, gain: 0.11 }],
+  },
+  'sfx.saw': {
+    tones: [{ freq: 280, endFreq: 240, type: 'sawtooth', duration: 0.14, gain: 0.05 }],
+    noise: [{ filterType: 'bandpass', frequency: 1750, q: 1.8, duration: 0.14, gain: 0.09 }],
+  },
   'sfx.demolish': {
     tones: [
       { freq: 132, endFreq: 42, type: 'triangle', duration: 0.34, gain: 0.24 },
@@ -306,14 +332,25 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
   amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
 }
 
-// The supplied demo sound bank has ten decoded original samples. These are
-// presentation choices, not observed Gold Edition event timings or voice recordings.
+// The supplied demo sound bank has ten decoded original 1998 Settlers III PCM WAV samples
+// extracted directly from Snd/Siedler3_00.dat (wood, build, combat, click, raid, siege,
+// birds, river, desert, mountain). Prefer these real original WAVs across matching cues.
 export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.hammer': 'build',
-  'sfx.building-complete': 'wood',
+  'sfx.building-complete': 'build',
+  'sfx.wood-chop': 'wood',
+  'sfx.tree-fall': 'wood',
+  'sfx.saw': 'wood',
+  'sfx.stone-chop': 'build',
+  'sfx.dig': 'build',
+  'sfx.anvil-clang': 'build',
   'sfx.combat-clash': 'combat',
+  'sfx.weapon-spear': 'combat',
   'sfx.siege-impact': 'siege',
   'sfx.ui-reject': 'click',
+  'sfx.ui-click': 'click',
+  'sfx.ui-select': 'click',
+  'sfx.ui-place': 'build',
   'voice.under-attack': 'raid',
   'ambience.meadow': 'birds',
   'ambience.coast': 'river',
@@ -321,9 +358,26 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'ambience.mountain': 'mountain',
 }
 
+// Per-cue playback rate offsets so shared original demo WAVs keep distinct profession character.
+const WAV_RATE_MAP: Record<string, number> = {
+  'sfx.tree-fall': 0.72,
+  'sfx.saw': 1.16,
+  'sfx.stone-chop': 1.24,
+  'sfx.dig': 0.82,
+  'sfx.anvil-clang': 1.32,
+  'sfx.weapon-spear': 1.12,
+  'sfx.ui-select': 1.08,
+}
+
 // Additional sound keys unlocked when a player loads their own local Snd/Siedler3_00.dat.
 export const GOLD_WAV_MAP: Record<string, string> = {
   ...DEMO_WAV_MAP,
+  'sfx.dig': 'dig',
+  'sfx.stone-chop': 'stone',
+  'sfx.anvil-clang': 'smith',
+  'sfx.arrow-shot': 'arrow',
+  'sfx.weapon-egyptian-bow': 'arrow',
+  'sfx.bee-buzz': 'bees',
   'sfx.donkey-bell': 'donkey',
   'sfx.demolish': 'demolish',
   'sfx.geologist': 'geologist',
@@ -335,6 +389,7 @@ export const GOLD_WAV_MAP: Record<string, string> = {
   'voice.diplomacy': 'diplomacy',
   'voice.victory': 'victory',
   'voice.defeat': 'defeat',
+  'ambience.sea': 'sea',
 }
 
 export interface CustomMusicTrack {
@@ -583,12 +638,15 @@ export function createWebAudioBackend(): WebAudioBackend {
       cleanup.push(() => clearInterval(timer))
     }
 
-    const sample = (buffer: AudioBuffer, volume: number, loop = false, pitchJitter = false) => {
+    const sample = (buffer: AudioBuffer, volume: number, loop = false, pitchJitter = false, baseRate = 1) => {
       const source = ctx.createBufferSource()
       source.buffer = buffer
       source.loop = loop
       if (pitchJitter && !loop) {
-        source.playbackRate.value = 0.94 + Math.random() * 0.12
+        source.playbackRate.value = baseRate * (0.94 + Math.random() * 0.12)
+      }
+      else if (baseRate !== 1) {
+        source.playbackRate.value = baseRate
       }
       const level = ctx.createGain()
       level.gain.value = pitchJitter ? volume * (0.92 + Math.random() * 0.14) : volume
@@ -793,7 +851,12 @@ export function createWebAudioBackend(): WebAudioBackend {
 
     const fallback = () => {
       if (handle.stopped || suspended || disposed) { handle.stop(); return }
-      if (decoded) { sample(decoded, 0.45, false, true); return }
+      if (decoded) {
+        const usingCustom = customBuffers.has(mappedKey)
+        const rate = usingCustom ? 1 : (WAV_RATE_MAP[cue.id] ?? 1)
+        sample(decoded, cue.id === 'sfx.tree-fall' ? 0.52 : 0.45, false, true, rate)
+        return
+      }
       const recipe = FOLEY_RECIPES[cue.id]
       if (!recipe) { handle.stop(); return }
       playRecipe(recipe)

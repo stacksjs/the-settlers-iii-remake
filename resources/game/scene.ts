@@ -61,6 +61,10 @@ export interface SceneItem {
   diggers?: number, builders?: number
   /** Growth share for saplings and crops. */
   growth?: number
+  /** Active woodcutting felling progress (0..1) on a tree currently being chopped. */
+  chopProgress?: number
+  /** Active civilian work-cycle progress (0..1) and profession for tool-swing animation. */
+  workProgress?: number, profession?: string
   good?: string, amount?: number, action?: string, phase?: string, suspended?: boolean
   /** Soldier rank and remaining health share. */
   rank?: number, health?: number
@@ -208,6 +212,18 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const memObj = mem?.object, memElev = mem?.elevation, memAmt = mem?.amount, memAge = mem?.age
   const mapObj = map.object, mapObjAmt = map.objectAmount, mapObjSince = map.objectSince
   const tick = state.tick
+  // Index trees currently being chopped by visible woodcutters so the renderer can animate trunk shudder, chips, and felling.
+  const choppingTrees = new Map<number, number>()
+  for (const s of state.settlers.values()) {
+    if (s.profession !== 'woodcutter' || s.action !== 'working' || s.inside || s.aboard !== undefined || !s.program) continue
+    const curStep = s.program.steps[s.program.pc]
+    if (curStep?.op !== 'work') continue
+    const harvestOp = s.program.steps.find(op => op.op === 'do' && op.effect === 'harvest')
+    const targetTile = harvestOp?.op === 'do' ? Number(harvestOp.args?.tile) : Number.NaN
+    if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= width * height) continue
+    if (s.owner !== options.player && visible[targetTile] !== 1) continue
+    choppingTrees.set(targetTile, Math.max(0, Math.min(1, s.step / Math.max(1, curStep.ticks))))
+  }
   const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
   for (let y = rowStart; y <= rowEnd; y++) {
     const [xMin, xMax] = options.columns?.(y) ?? [0, width - 1]
@@ -238,7 +254,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
       if (rule.id === 'tree') {
         const variety = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 7
-        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: `tree-${variety}`, frame: 0 })
+        const chopProgress = isSeen ? choppingTrees.get(t) : undefined
+        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: `tree-${variety}`, frame: 0, ...(chopProgress !== undefined ? { chopProgress } : {}) })
       }
       // The painter maps growth onto however many sapling frames the atlas holds.
       else if (rule.id === 'sapling') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
@@ -332,6 +349,16 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       stride = start + (step - start + (step < start ? 1 : 0)) * frac
     }
     let frame = spriteDirection(s.dir) * 12 + (walking && !options.reduceMotion ? 1 + Math.floor(stride * 11) % 11 : 0)
+    let workProgress: number | undefined
+    if (!walking && s.action === 'working' && !s.soldier && s.program) {
+      const workStep = s.program.steps[s.program.pc]
+      if (workStep?.op === 'work' && workStep.ticks > 0) {
+        workProgress = Math.max(0, Math.min(1, s.step / workStep.ticks))
+        if (!options.reduceMotion) {
+          frame = spriteDirection(s.dir) * 12 + (1 + Math.floor(s.step / 3) % 11)
+        }
+      }
+    }
     // Soldiers wear their rank's original sequence; health is shown as a share of the rank's maximum.
     const soldier = s.soldier ? professionMap.get(s.profession)?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
@@ -356,7 +383,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
     }
     const exposed = s.thief && (s.owner === options.player || s.thief.uncovered.includes(options.player))
-    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(aura ? { aura } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
+    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), ...(workProgress !== undefined ? { workProgress, profession: s.profession } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(aura ? { aura } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
