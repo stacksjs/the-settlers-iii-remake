@@ -22,6 +22,14 @@ import {
 import { createSaveCopy, createSaveLibrary } from '../../resources/game/saved-games'
 import { CampaignProgress } from '../../resources/game/campaigns'
 import type { CheckpointStore } from '../../resources/game/checkpoint'
+import {
+  AI_CHARACTERS,
+  decideTraitOrders,
+  isGoldGuardedFort,
+  scoreAttackTarget,
+  selectBestAttackTarget,
+} from '../../resources/game/engine/ai-traits'
+import type { Observation } from '../../resources/game/engine/ai'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {
@@ -294,5 +302,93 @@ describe('monogameSettlers Wave 2 — Item 8: Periodic 15m Autosave & 8 Structur
     expect(updated).toHaveLength(1)
     expect(updated[0]!.name).toBe('Autosave - Riverlands')
     lib.dispose()
+  })
+})
+
+describe('monogameSettlers Wave 2 — Item 9: AI Strategic Traits Wave 2', () => {
+  test('scores exposedTowers, goldRaid, economicTargets and executes goldGuard + reinforceThreatened', () => {
+    expect(AI_CHARACTERS.hothead.traits).toContain('exposedTowers')
+    expect(AI_CHARACTERS.hothead.traits).toContain('goldRaid')
+    expect(AI_CHARACTERS.unyielding.traits).toContain('goldGuard')
+    expect(AI_CHARACTERS.unyielding.traits).toContain('reinforceThreatened')
+    expect(AI_CHARACTERS.skirmisher.traits).toContain('economicTargets')
+
+    const makeObs = (overrides: Partial<Observation['view']> = {}): Observation => ({
+      player: 1,
+      width: 64,
+      height: 64,
+      rules: {
+        buildings: [
+          { id: 'small-tower', garrison: 3 },
+          { id: 'large-tower', garrison: 6 },
+          { id: 'castle', garrison: 10 },
+          { id: 'weaponsmith' },
+          { id: 'iron-smelter' },
+          { id: 'gold-smelter' },
+        ],
+        professions: [],
+        terrain: [],
+        objects: [],
+      },
+      settings: { carrierRatio: 50 },
+      explored: () => true,
+      view: {
+        tick: 1200,
+        diplomacy: { '1:2': 'war' },
+        buildings: [
+          { id: 1, owner: 1, type: 'large-tower', phase: 'active', x: 10, y: 10, garrison: 2 },
+          { id: 10, owner: 2, type: 'small-tower', phase: 'active', x: 50, y: 10 },
+          { id: 11, owner: 2, type: 'large-tower', phase: 'active', x: 50, y: 40 },
+          { id: 12, owner: 2, type: 'small-tower', phase: 'active', x: 54, y: 42 },
+          { id: 13, owner: 2, type: 'weaponsmith', phase: 'active', x: 52, y: 38 },
+          { id: 14, owner: 2, type: 'iron-smelter', phase: 'active', x: 48, y: 39 },
+        ],
+        settlers: [
+          { id: 101, owner: 1, profession: 'swordsman', rank: 1, action: 'idle', x: 14, y: 12 },
+          { id: 102, owner: 1, profession: 'swordsman', rank: 1, action: 'idle', x: 15, y: 12 },
+          { id: 103, owner: 1, profession: 'bowman', rank: 1, action: 'idle', x: 16, y: 12 },
+          { id: 104, owner: 1, profession: 'bowman', rank: 1, action: 'idle', x: 17, y: 12 },
+          { id: 201, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 51, y: 41 },
+          { id: 202, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 52, y: 41 },
+        ],
+        stacks: [
+          { owner: 1, good: 'gold', x: 12, y: 10 },
+          { owner: 2, good: 'gold', x: 49, y: 12 },
+          { owner: 2, good: 'gold', x: 51, y: 12 },
+        ],
+        goods: {},
+        ...overrides,
+      },
+    } as unknown as Observation)
+
+    const obs = makeObs()
+    const ownFort = obs.view.buildings[0]!
+    const isolatedGoldFort = obs.view.buildings[1]!
+    const clusteredEconFort = obs.view.buildings[2]!
+
+    expect(isGoldGuardedFort(obs, ownFort)).toBe(true)
+
+    // exposedTowers + goldRaid strongly prefers isolated tower #10 with enemy gold stacks nearby
+    expect(scoreAttackTarget(obs, isolatedGoldFort, ['exposedTowers'])).toBeGreaterThan(
+      scoreAttackTarget(obs, clusteredEconFort, ['exposedTowers']),
+    )
+    expect(selectBestAttackTarget(obs, [isolatedGoldFort, clusteredEconFort], ['goldRaid'])?.id).toBe(10)
+
+    // economicTargets strongly prefers tower #11 guarding weaponsmith + iron-smelter
+    expect(selectBestAttackTarget(obs, [isolatedGoldFort, clusteredEconFort], ['economicTargets'])?.id).toBe(11)
+
+    // goldGuard refills own under-garrisoned gold fort (#1 has 2/6)
+    const unyieldingOrders = decideTraitOrders(obs, 'unyielding')
+    expect(unyieldingOrders.some(o => o.type === 'garrison' && o.building === 1 && o.action === 'enter')).toBe(true)
+
+    // reinforceThreatened dispatches idle soldiers when an enemy approaches within 16 tiles of own fort #1
+    const threatenedObs = makeObs({
+      settlers: [
+        ...obs.view.settlers,
+        { id: 299, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 18, y: 12 },
+      ],
+    })
+    const defenseOrders = decideTraitOrders(threatenedObs, 'legion')
+    expect(defenseOrders.some(o => o.type === 'move-soldiers' && o.x === 10 && o.y === 10)).toBe(true)
   })
 })

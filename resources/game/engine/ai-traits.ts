@@ -11,6 +11,11 @@ export type AITraitId =
   | 'thiefRaid'
   | 'woundedWithdraw'
   | 'holdLine'
+  | 'exposedTowers'
+  | 'goldGuard'
+  | 'goldRaid'
+  | 'economicTargets'
+  | 'reinforceThreatened'
 
 export type AICharacterId = 'hothead' | 'unyielding' | 'legion' | 'skirmisher'
 
@@ -31,8 +36,8 @@ export const AI_CHARACTERS: Record<AICharacterId, AICharacterSpec> = {
     id: 'hothead',
     label: 'Hothead (Egyptians)',
     civilization: 'egyptian',
-    description: 'Strips rear garrisons, raids borders early, and commits everything without retreating.',
-    traits: ['frontGarrison', 'thiefRaid'],
+    description: 'Strips rear garrisons, hunts exposed towers and enemy gold hoards, and commits without retreating.',
+    traits: ['frontGarrison', 'thiefRaid', 'exposedTowers', 'goldRaid'],
     attackRatioOffset: -2,
     withdrawHealthRatio: 0,
     calmTicks: 0,
@@ -42,8 +47,8 @@ export const AI_CHARACTERS: Record<AICharacterId, AICharacterSpec> = {
     id: 'unyielding',
     label: 'Unyielding (Asians)',
     civilization: 'asian',
-    description: 'Rotates border garrisons and holds firm defensive lines without breaking formation.',
-    traits: ['rotatingTowers', 'holdLine'],
+    description: 'Rotates border garrisons, guards gold vaults, reinforces threatened towers, and holds firm lines.',
+    traits: ['rotatingTowers', 'holdLine', 'goldGuard', 'reinforceThreatened'],
     attackRatioOffset: 0,
     withdrawHealthRatio: 0.25,
     calmTicks: 0,
@@ -53,8 +58,8 @@ export const AI_CHARACTERS: Record<AICharacterId, AICharacterSpec> = {
     id: 'legion',
     label: 'Legion (Romans)',
     civilization: 'roman',
-    description: 'Builds in calm phases and launches coordinated two-angle pincer assault waves.',
-    traits: ['waves', 'pincer', 'woundedWithdraw'],
+    description: 'Guards gold reserves, reinforces threatened frontiers, and launches coordinated pincer waves.',
+    traits: ['waves', 'pincer', 'woundedWithdraw', 'goldGuard', 'reinforceThreatened'],
     attackRatioOffset: 1,
     withdrawHealthRatio: 0.35,
     calmTicks: 1200,
@@ -64,8 +69,8 @@ export const AI_CHARACTERS: Record<AICharacterId, AICharacterSpec> = {
     id: 'skirmisher',
     label: 'Skirmisher (Amazons)',
     civilization: 'amazon',
-    description: 'Screens bowmen ahead of melee, sends border thieves, and withdraws wounded troops to healers.',
-    traits: ['formation', 'thiefRaid', 'woundedWithdraw'],
+    description: 'Screens bowmen ahead of melee, strikes exposed towers and economic hubs, and withdraws wounded troops.',
+    traits: ['formation', 'thiefRaid', 'woundedWithdraw', 'exposedTowers', 'economicTargets'],
     attackRatioOffset: 2,
     withdrawHealthRatio: 0.45,
     calmTicks: 0,
@@ -92,17 +97,127 @@ export function isWaveActive(tick: number, calmTicks: number, waveTicks: number)
 
 type Order = Pick<Command, 'type'> & Record<string, unknown>
 
+export const ECONOMIC_TARGET_BUILDINGS = new Set([
+  'weaponsmith',
+  'toolsmith',
+  'iron-smelter',
+  'gold-smelter',
+  'iron-mine',
+  'gold-mine',
+  'coal-mine',
+  'small-temple',
+  'big-temple',
+  'barracks',
+])
+
 const isHostile = (o: Observation, other: number): boolean => {
   if (other === o.player) return false
   const key = o.player < other ? `${o.player}:${other}` : `${other}:${o.player}`
   return (o.view.diplomacy?.[key] ?? 'war') === 'war'
 }
 
+/** True when an own fort stands guard over visible own gold stacks or a gold smelter. */
+export function isGoldGuardedFort(
+  o: Observation,
+  fort: Observation['view']['buildings'][number],
+): boolean {
+  const { view } = o
+  for (const s of view.stacks) {
+    if (s.owner === o.player && s.good === 'gold' && distance(s, fort) <= 14) return true
+  }
+  for (const b of view.buildings) {
+    if (b.owner === o.player && b.phase === 'active' && (b.type === 'gold-smelter' || b.type === 'gold-mine') && distance(b, fort) <= 14) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Scores a visible hostile military building strictly from PlayerView data using Wave-2 traits:
+ * - `exposedTowers`: rewards isolated towers with few nearby supporting forts or defenders
+ * - `goldRaid`: rewards forts guarding visible enemy gold stacks or gold smelters/mines
+ * - `economicTargets`: rewards forts protecting high-value enemy industry/temples/barracks
+ */
+export function scoreAttackTarget(
+  o: Observation,
+  fort: Observation['view']['buildings'][number],
+  traits: readonly AITraitId[],
+): number {
+  const { view } = o
+  let score = fort.type === 'small-tower' ? 16 : fort.type === 'large-tower' ? 12 : 10
+  const isMilitary = (type: string): boolean => !!o.rules.buildings.find(r => r.id === type)?.garrison
+
+  if (traits.includes('exposedTowers')) {
+    let supportingForts = 0
+    for (const other of view.buildings) {
+      if (other.id !== fort.id && other.owner === fort.owner && other.phase === 'active' && isMilitary(other.type) && distance(other, fort) <= 18) {
+        supportingForts++
+      }
+    }
+    let nearbyDefenders = 0
+    for (const s of view.settlers) {
+      if (s.owner === fort.owner && s.rank !== undefined && !s.inside && distance(s, fort) <= 12) {
+        nearbyDefenders++
+      }
+    }
+    score += Math.max(-15, 35 - supportingForts * 14 - nearbyDefenders * 6)
+  }
+
+  if (traits.includes('goldRaid')) {
+    let goldBonus = 0
+    for (const st of view.stacks) {
+      if (st.owner === fort.owner && st.good === 'gold' && distance(st, fort) <= 14) {
+        goldBonus += 18
+      }
+    }
+    for (const b of view.buildings) {
+      if (b.owner === fort.owner && b.phase === 'active' && (b.type === 'gold-smelter' || b.type === 'gold-mine') && distance(b, fort) <= 14) {
+        goldBonus += 22
+      }
+    }
+    score += Math.min(60, goldBonus)
+  }
+
+  if (traits.includes('economicTargets')) {
+    let econBonus = 0
+    for (const b of view.buildings) {
+      if (b.owner === fort.owner && b.phase === 'active' && ECONOMIC_TARGET_BUILDINGS.has(b.type) && distance(b, fort) <= 14) {
+        econBonus += 14
+      }
+    }
+    score += Math.min(56, econBonus)
+  }
+
+  return score
+}
+
+/** Deterministic highest-value attack target selection from visible enemy forts. */
+export function selectBestAttackTarget(
+  o: Observation,
+  enemyForts: readonly Observation['view']['buildings'][number][],
+  traits: readonly AITraitId[],
+): Observation['view']['buildings'][number] | undefined {
+  let best: Observation['view']['buildings'][number] | undefined
+  let bestScore = -Infinity
+  for (const fort of enemyForts) {
+    const score = scoreAttackTarget(o, fort, traits)
+    if (score > bestScore || (score === bestScore && (!best || fort.id < best.id))) {
+      bestScore = score
+      best = fort
+    }
+  }
+  return best
+}
+
 /**
  * Generates legal, PlayerView-only tactical orders driven by an AI character's traits:
- * - `frontGarrison`: trims safe rear forts to 1 guard while keeping frontier forts manned
+ * - `frontGarrison`: trims safe rear forts to 1 guard while respecting `goldGuard` vaults
+ * - `goldGuard`: refills under-garrisoned forts protecting own gold stacks or smelters
+ * - `reinforceThreatened`: dispatches nearby idle soldiers when enemies approach an own fort
  * - `woundedWithdraw`: sends critically wounded field soldiers straight to a staffed healer's hut
  * - `holdLine` / `formation`: puts screening bowmen in hold stance near frontlines
+ * - `exposedTowers` / `goldRaid` / `economicTargets`: scores and selects priority enemy forts
  * - `pincer`: splits large assault groups into a feint squad and an angled flanking column
  * - `rotatingTowers`: shifts idle patrols across own forts every 600 ticks
  */
@@ -111,10 +226,13 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
   const orders: Order[] = []
   const { view } = o
 
-  const isMilitary = (type: string): boolean => !!o.rules.buildings.find(r => r.id === type)?.garrison
+  const buildingRule = (type: string) => o.rules.buildings.find(r => r.id === type)
+  const isMilitary = (type: string): boolean => !!buildingRule(type)?.garrison
   const ownForts = view.buildings.filter(b => b.owner === o.player && b.phase === 'active' && isMilitary(b.type))
   const enemyForts = view.buildings.filter(b => b.owner !== o.player && b.phase === 'active' && isMilitary(b.type) && isHostile(o, b.owner))
   const ownFieldSoldiers = view.settlers.filter(s => s.owner === o.player && s.rank !== undefined && !s.inside && s.aboard === undefined)
+  const enemySoldiers = view.settlers.filter(s => s.owner !== o.player && s.rank !== undefined && !s.inside && isHostile(o, s.owner))
+  const idleSoldiers = ownFieldSoldiers.filter(s => s.action === 'idle')
 
   // 1. Wounded withdrawal to staffed Healer's Hut (Hothead has 0 threshold and never retreats)
   if (spec.traits.includes('woundedWithdraw') && spec.withdrawHealthRatio > 0 && o.clinic?.canOrder && o.clinic.huts.length > 0) {
@@ -126,9 +244,43 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     }
   }
 
-  // 2. Front garrison thinning: release surplus guards from safe interior forts
+  // 2. Reinforce threatened own forts when hostile squads close within 16 tiles
+  let defendingNow = false
+  if (spec.traits.includes('reinforceThreatened') && ownForts.length > 0 && enemySoldiers.length > 0) {
+    for (const fort of ownForts) {
+      const threat = enemySoldiers.find(e => distance(e, fort) <= 16)
+      if (!threat) continue
+      const cap = buildingRule(fort.type)?.garrison ?? 1
+      if ((fort.garrison ?? 0) < cap) {
+        orders.push({ type: 'garrison', building: fort.id, action: 'enter' })
+      }
+      if (idleSoldiers.length > 0) {
+        const responders = [...idleSoldiers]
+          .sort((a, b) => distance(a, fort) - distance(b, fort) || a.id - b.id)
+          .slice(0, 4)
+        orders.push({ type: 'move-soldiers', soldiers: responders.map(s => s.id), x: fort.x, y: fort.y })
+        defendingNow = true
+      }
+      break
+    }
+  }
+
+  // 3. Gold Guard: ensure own forts near gold stacks/smelters stay strongly garrisoned
+  if (spec.traits.includes('goldGuard') && ownForts.length > 0) {
+    for (const fort of ownForts) {
+      if (!isGoldGuardedFort(o, fort)) continue
+      const cap = buildingRule(fort.type)?.garrison ?? 1
+      if ((fort.garrison ?? 0) < cap && idleSoldiers.length > 0) {
+        orders.push({ type: 'garrison', building: fort.id, action: 'enter' })
+        break
+      }
+    }
+  }
+
+  // 4. Front garrison thinning: release surplus guards from safe interior forts (never stripping gold-guarded forts)
   if (spec.traits.includes('frontGarrison') && ownForts.length >= 2 && enemyForts.length > 0) {
     for (const fort of ownForts) {
+      if (spec.traits.includes('goldGuard') && isGoldGuardedFort(o, fort)) continue
       const nearestEnemy = Math.min(...enemyForts.map(e => distance(fort, e)))
       if (nearestEnemy > 26 && (fort.garrison ?? 0) > 1) {
         orders.push({ type: 'garrison', building: fort.id, action: 'leave' })
@@ -137,39 +289,37 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     }
   }
 
-  // 3. Battle formation / hold-line: bowmen screen in hold stance when enemies are spotted nearby
-  if ((spec.traits.includes('formation') || spec.traits.includes('holdLine')) && ownFieldSoldiers.length >= 3) {
-    const enemySoldiers = view.settlers.filter(s => s.owner !== o.player && s.rank !== undefined && !s.inside && isHostile(o, s.owner))
-    if (enemySoldiers.length > 0) {
-      const bowmen = ownFieldSoldiers.filter(s => s.profession === 'bowman' && s.stance !== 'hold')
-      if (bowmen.length >= 2) {
-        orders.push({ type: 'set-stance', soldiers: bowmen.map(b => b.id), stance: 'hold' })
-      }
+  // 5. Battle formation / hold-line: bowmen screen in hold stance when enemies are spotted nearby
+  if ((spec.traits.includes('formation') || spec.traits.includes('holdLine')) && ownFieldSoldiers.length >= 3 && enemySoldiers.length > 0) {
+    const bowmen = ownFieldSoldiers.filter(s => s.profession === 'bowman' && s.stance !== 'hold')
+    if (bowmen.length >= 2) {
+      orders.push({ type: 'set-stance', soldiers: bowmen.map(b => b.id), stance: 'hold' })
     }
   }
 
-  // 4. Pincer assault wave: split >= 6 free soldiers into feint (35%) + angled flank (65%)
-  if (spec.traits.includes('pincer') && enemyForts.length > 0 && isWaveActive(view.tick, spec.calmTicks, spec.waveTicks)) {
-    const target = enemyForts[0]!
-    const freeSoldiers = ownFieldSoldiers.filter(s => s.action === 'idle')
-    if (freeSoldiers.length >= 6) {
-      const feintCount = Math.max(2, Math.floor(freeSoldiers.length * 0.35))
-      const feint = freeSoldiers.slice(0, feintCount).map(s => s.id)
-      const flank = freeSoldiers.slice(feintCount).map(s => s.id)
-      const flankX = Math.max(2, Math.min(o.width - 3, target.x + (target.x > o.width / 2 ? -6 : 6)))
-      const flankY = Math.max(2, Math.min(o.height - 3, target.y + (target.y > o.height / 2 ? -6 : 6)))
-      orders.push({ type: 'attack', soldiers: feint, building: target.id })
+  // 6. Priority target selection for Pincer waves & Strategic raids (exposedTowers / goldRaid / economicTargets)
+  const bestTarget = enemyForts.length > 0 ? selectBestAttackTarget(o, enemyForts, spec.traits) : undefined
+  if (!defendingNow && bestTarget && isWaveActive(view.tick, spec.calmTicks, spec.waveTicks)) {
+    if (spec.traits.includes('pincer') && idleSoldiers.length >= 6) {
+      const feintCount = Math.max(2, Math.floor(idleSoldiers.length * 0.35))
+      const feint = idleSoldiers.slice(0, feintCount).map(s => s.id)
+      const flank = idleSoldiers.slice(feintCount).map(s => s.id)
+      const flankX = Math.max(2, Math.min(o.width - 3, bestTarget.x + (bestTarget.x > o.width / 2 ? -6 : 6)))
+      const flankY = Math.max(2, Math.min(o.height - 3, bestTarget.y + (bestTarget.y > o.height / 2 ? -6 : 6)))
+      orders.push({ type: 'attack', soldiers: feint, building: bestTarget.id })
       orders.push({ type: 'move-soldiers', soldiers: flank, x: flankX, y: flankY })
     }
+    else if ((spec.traits.includes('exposedTowers') || spec.traits.includes('goldRaid') || spec.traits.includes('economicTargets')) && idleSoldiers.length >= 4) {
+      orders.push({ type: 'attack', soldiers: idleSoldiers.map(s => s.id), building: bestTarget.id })
+    }
   }
 
-  // 5. Rotating towers: shift idle garrison reserve across own forts periodically
-  if (spec.traits.includes('rotatingTowers') && ownForts.length >= 2 && view.tick > 0 && view.tick % 600 === 0) {
-    const idle = ownFieldSoldiers.filter(s => s.action === 'idle')
-    if (idle.length >= 2) {
+  // 7. Rotating towers: shift idle garrison reserve across own forts periodically
+  if (!defendingNow && spec.traits.includes('rotatingTowers') && ownForts.length >= 2 && view.tick > 0 && view.tick % 600 === 0) {
+    if (idleSoldiers.length >= 2) {
       const idx = Math.floor(view.tick / 600) % ownForts.length
       const post = ownForts[idx]!
-      orders.push({ type: 'move-soldiers', soldiers: idle.slice(0, 4).map(s => s.id), x: post.x, y: post.y })
+      orders.push({ type: 'move-soldiers', soldiers: idleSoldiers.slice(0, 4).map(s => s.id), x: post.x, y: post.y })
     }
   }
 
