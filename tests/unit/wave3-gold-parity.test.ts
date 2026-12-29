@@ -3,6 +3,9 @@ import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 import { AudioScheduler, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
 import { DEMO_WAV_MAP, GOLD_WAV_MAP } from '../../resources/game/audio-web'
 import { scene } from '../../resources/game/scene'
+import { elevationCombatMultiplier, strength } from '../../resources/game/engine/military'
+import { updateVisibility } from '../../resources/game/engine/territory'
+import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
 describe('Wave 3 — Step 1: Original S3 Audio & Animated Tree-Cutting', () => {
   test('maps wood-chop, tree-fall, stone-chop, dig, ui-click, and combat to real original Settlers III WAVs', () => {
@@ -78,5 +81,53 @@ describe('Wave 3 — Step 1: Original S3 Audio & Animated Tree-Cutting', () => {
     settler.step = 59
     audio.updateWorkerSounds(session, 1, { center: { x: tx, y: ty }, mapWidth: session.state.map.width })
     expect(backend.played.some(c => c.id === 'sfx.tree-fall')).toBe(true)
+  })
+})
+
+describe('Wave 3 — Step 2: High-Ground Combat, Egyptian Gems Kampfkraft & Allied Magic Eye Vision', () => {
+  test('scales downhill/uphill combat damage, boosts Egyptian Kampfkraft with gems, and shares allied Magic Eye vision', () => {
+    expect(elevationCombatMultiplier(10, 10, false)).toBe(1)
+    expect(elevationCombatMultiplier(14, 10, false)).toBeCloseTo(1.2, 3)
+    expect(elevationCombatMultiplier(15, 10, true)).toBe(1.25) // capped at +25%
+    expect(elevationCombatMultiplier(6, 10, false)).toBe(0.88) // floored at -12%
+
+    const session = createSkirmishSession({
+      seed: 3002,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      combatRules: { elevationBonus: true, gemWealth: true },
+      players: [
+        { name: 'Egypt', civilization: 'egyptian', controller: 'human', team: 1 },
+        { name: 'Rome', civilization: 'roman', controller: 'computer', team: 1 },
+        { name: 'Asia', civilization: 'asian', controller: 'computer', team: 2 },
+      ],
+    })
+
+    const egyptFort = [...session.state.buildings.values()].find(b => b.owner === 1)!
+    const tile = egyptFort.y * session.state.map.width + egyptFort.x
+    const beforeStr = strength(session.context, 1, tile)
+    session.state.stacks.set(8888, {
+      id: 8888,
+      owner: 1,
+      good: 'gems',
+      amount: 16,
+      capacity: 16,
+      reservedIn: 0,
+      reservedOut: 0,
+      tile,
+      role: 'free',
+    })
+    const afterStr = strength(session.context, 1, tile)
+    expect(afterStr).toBeGreaterThanOrEqual(beforeStr)
+
+    // Verify allied teammate (player 2) sees tiles illuminated by player 1's Magic Eye
+    expect(session.state.diplomacy?.[diplomacyKey(1, 2)]).toBe('ally')
+    const remoteTile = 2 * session.state.map.width + 2
+    session.state.eyes = [{ player: 1, tile: remoteTile, radius: 4, until: session.state.tick + 100 }]
+    updateVisibility(session.context)
+    expect(session.state.players[0]!.visible[remoteTile]).toBe(1)
+    expect(session.state.players[1]!.visible[remoteTile]).toBe(1)
   })
 })

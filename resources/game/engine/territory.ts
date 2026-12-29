@@ -378,13 +378,13 @@ export function updateVisibility(ctx: Context): void {
         }
       }
       for (const b of ctx.state.buildings.values()) if ((allyMask & (1 << b.owner)) !== 0) mark(b.x, b.y, ruleOf(ctx, b).vision)
-      // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight until it closes.
+      // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight for the caster and allied teammates until it closes.
       const eyeList = ctx.state.eyes
       if (eyeList) {
         const tick = ctx.state.tick
         for (let i = 0; i < eyeList.length; i++) {
           const eye = eyeList[i]!
-          if (eye.player !== player.id || eye.until <= tick) continue
+          if ((allyMask & (1 << eye.player)) === 0 || eye.until <= tick) continue
           if (eye.radius >= maxDim) visible.fill(1)
           else {
             const ex = eye.tile % width

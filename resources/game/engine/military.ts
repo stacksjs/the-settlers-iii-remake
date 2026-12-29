@@ -468,8 +468,14 @@ export function strength(ctx: Context, owner: number, tile: number): number {
   const wealth = ctx.rules.military?.wealth
   if (!wealth) return 1000
   let stock = 0
+  const civ = ctx.state.players[owner - 1]?.civilization
+  const countGems = !!ctx.state.combatRules?.gemWealth && civ === 'egyptian'
   // Only goods the player can hand out count, as the reference counts offered material.
-  for (const st of ctx.state.stacks.values()) if (st.owner === owner && st.good === wealth.good && st.role !== 'input' && st.role !== 'construction') stock += st.amount - st.reservedOut
+  for (const st of ctx.state.stacks.values()) {
+    if (st.owner !== owner || st.role === 'input' || st.role === 'construction') continue
+    if (st.good === wealth.good) stock += st.amount - st.reservedOut
+    else if (countGems && st.good === 'gems') stock += Math.round((st.amount - st.reservedOut) * 1.5)
+  }
   const start = wealth.start[Math.min(wealth.start.length, ctx.state.players.length) - 1]!
   const value = Math.floor((log2Fixed(stock * 100 + start) - log2Fixed(100)) * 1000 / (wealth.doublings * 65536))
   const base = ctx.state.map.owner[tile] === owner ? Math.max(value, wealth.ownGround) : value
@@ -546,6 +552,17 @@ function strike(ctx: Context, attacker: Settler, target: Settler, from: number):
   ;(ctx.state.projectiles ??= []).push(projectile)
 }
 
+/**
+ * Classic Settlers III / monogameSettlers high-ground combat modifier.
+ * Downhill attacks gain up to +25% damage (+6%/step ranged, +5%/step melee); uphill suffers up to -12%.
+ */
+export function elevationCombatMultiplier(attackerElev: number, defenderElev: number, ranged: boolean): number {
+  const delta = attackerElev - defenderElev
+  if (delta === 0) return 1
+  if (delta > 0) return Math.min(1.25, 1 + delta * (ranged ? 0.06 : 0.05))
+  return Math.max(0.88, 1 + delta * 0.04)
+}
+
 /** Turns the attacker to his target, starts his recovery and gives the damage of this blow. */
 function blow(ctx: Context, attacker: Settler, from: number, target: Point): number {
   const rule = soldierRule(ctx, attacker)!
@@ -567,6 +584,12 @@ function blow(ctx: Context, attacker: Settler, from: number, target: Point): num
   if (fear) percent = Math.round(percent * combatSpellPercent(ctx.rules, 'festering-fear', 50) / 100)
   if (morale) percent = Math.round(percent * combatSpellPercent(ctx.rules, 'strengthen-soldiers', 200) / 100)
   if (motivate) percent = Math.round(percent * combatSpellPercent(ctx.rules, 'motivate-swordsmen', 133) / 100)
+  if (ctx.state.combatRules?.elevationBonus) {
+    const targetTile = target.y * ctx.state.map.width + target.x
+    const attElev = ctx.state.map.elevation[from] ?? 0
+    const defElev = ctx.state.map.elevation[targetTile] ?? attElev
+    percent = Math.round(percent * elevationCombatMultiplier(attElev, defElev, !!rule.ranged))
+  }
   const damage = Math.max(1, Math.round(rule.strength[attacker.soldier!.rank - 1]! * strength(ctx, attacker.owner, tileOf(ctx, attacker)) * percent / 100000))
   attacker.soldier!.cooldown = motivate ? Math.max(1, Math.floor(rule.attackTicks / 2)) : rule.attackTicks
   return damage

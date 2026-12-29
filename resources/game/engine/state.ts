@@ -262,8 +262,8 @@ export interface State {
   depletion?: 'normal' | 'rich' | 'infinite'
   /** Optional per-tile carrier wear counters; worn tiles (>= 6) grant +20% footpath movement speed. */
   trails?: Uint8Array
-  /** Optional combat fidelity rules (gatehouse door breach/regeneration & pikeman 50% armor). */
-  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean }
+  /** Optional combat fidelity rules (gatehouse doors, pikeman 50% armor, high-ground bonus, Egyptian gem wealth). */
+  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean, elevationBonus?: boolean, gemWealth?: boolean }
   /** Optional compound spell cost escalation percentage per cast (0, 10, 25, or 50). */
   spellCostIncrease?: number
   /** Standing offers of peace or alliance keyed by "from>to", where the rules ask for mutual consent. */

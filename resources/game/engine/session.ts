@@ -50,7 +50,7 @@ export interface SessionSetup {
   /** Optional carrier footpath wear tracking (+20% walking speed on worn trails). */
   trails?: boolean
   /** Optional combat fidelity rules (gatehouse doors & pikeman armor). */
-  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean }
+  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean, elevationBonus?: boolean, gemWealth?: boolean }
   /** Optional compound spell cost escalation percentage per cast (0, 10, 25, or 50). */
   spellCostIncrease?: number
 }

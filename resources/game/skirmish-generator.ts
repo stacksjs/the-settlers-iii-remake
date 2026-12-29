@@ -47,7 +47,7 @@ export interface SkirmishConfig {
   treasures?: SkirmishTreasures
   depletion?: SkirmishDepletion
   trails?: boolean
-  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean }
+  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean, elevationBonus?: boolean, gemWealth?: boolean }
   spellCostIncrease?: number
   timeLimitMinutes?: number
   players: SkirmishPlayerConfig[]
