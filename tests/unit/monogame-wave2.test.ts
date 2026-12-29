@@ -5,6 +5,9 @@ import { gatehouseDoorMax, regenerateGatehouseDoors } from '../../resources/game
 import { interventionCost } from '../../resources/game/engine/interventions'
 import { religionOf } from '../../resources/game/engine/religion'
 import { drawLevellingEffortDots, drawLivingWorldEffects } from '../../resources/game/renderer-overlays'
+import { createInfoFeed, formatPerfTelemetry } from '../../resources/game/info-feed'
+import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
+import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {
@@ -126,5 +129,33 @@ describe('monogameSettlers Wave 2 — Item 4: Ocean Swell Glitter & Levelling Ef
     const site = findBuildingSite(session, 1, 'woodcutter', { x: castle.x, y: castle.y })!
     const dots = drawLevellingEffortDots(fakeCtx, session, 1, 'woodcutter', site, { toScreen: p => p, zoom: 1, frameTime: 500, reduceMotion: false })
     expect(dots).toBeGreaterThan(0)
+  })
+})
+
+describe('monogameSettlers Wave 2 — Item 5: Floating Info Feed & Performance Telemetry HUD', () => {
+  test('deduplicates feed notes, caps visible stack, emits 30m unsaved reminder, and formats telemetry', () => {
+    const feed = createInfoFeed(3, 10_000)
+    const t0 = 1_000_000
+    feed.push('Rival tower captured!', 'combat', '#f87171', t0)
+    feed.push('Rival tower captured!', 'combat', '#f87171', t0 + 500) // deduped
+    expect(feed.visible(t0 + 600).length).toBe(1)
+
+    feed.push('Note 2', 'info', undefined, t0 + 1000)
+    feed.push('Note 3', 'economy', undefined, t0 + 2000)
+    feed.push('Note 4', 'diplomacy', undefined, t0 + 3000)
+    expect(feed.visible(t0 + 3500).length).toBe(3)
+    expect(feed.visible(t0 + 3500)[0]!.text).toBe('Note 2')
+
+    const rem = feed.checkUnsavedReminder(t0, t0 + 31 * 60_000, 30)
+    expect(rem?.text).toContain('Not saved for 30 minutes')
+    expect(feed.checkUnsavedReminder(t0, t0 + 32 * 60_000, 30)).toBeNull()
+
+    const badge = formatPerfTelemetry({ fps: 59.8, frameMs: 4.2, settlers: 142, buildings: 28, stacks: 64, tick: 1800, zoom: 1.25 })
+    expect(badge).toContain('60 FPS')
+    expect(badge).toContain('142 units')
+    expect(badge).toContain('1.25×')
+
+    const act = resolvePlayHotkey({ key: 'F8', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false }, { ready: true, aiming: false, online: false, hasTeamChat: false, selectedType: null, keybinds: DEFAULT_KEYBINDS })
+    expect(act).toEqual({ kind: 'perf-hud' })
   })
 })

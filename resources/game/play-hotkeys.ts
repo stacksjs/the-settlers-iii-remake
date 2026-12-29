@@ -30,6 +30,7 @@ export type PlayHotkeyAction =
   | { kind: 'idle-unit' }
   | { kind: 'filter-wounded' }
   | { kind: 'turbo-speed', active: boolean }
+  | { kind: 'perf-hud' }
   | { kind: 'codex' }
   | { kind: 'alert' }
   | { kind: 'cycle-type', buildingType: string }
@@ -52,6 +53,9 @@ export function resolvePlayHotkey(
   }
   if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && !event.repeat && ctx.ready && (ctx.marked ?? 0) > 0) {
     return { kind: 'filter-wounded' }
+  }
+  if ((event.key === 'F8' || (event.key === 'F3' && event.shiftKey)) && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready) {
+    return { kind: 'perf-hud' }
   }
   if (event.key === 'F12' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.repeat && ctx.ready && !ctx.online) {
     return { kind: 'turbo-speed', active: true }
