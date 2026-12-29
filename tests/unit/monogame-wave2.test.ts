@@ -72,3 +72,27 @@ describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armo
     expect(c2).toBeGreaterThan(c1)
   })
 })
+
+describe('monogameSettlers Wave 2 — Item 3: Skirmish Rules UI & Engine Wiring', () => {
+  test('createSkirmishSession forwards depletion, trails, combatRules, and spellCostIncrease', () => {
+    const session = createSkirmishSession({
+      seed: 333,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      depletion: 'infinite',
+      trails: true,
+      combatRules: { gatehouseDoors: true, pikemanArmor: true },
+      spellCostIncrease: 50,
+      players: [
+        { name: 'You', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Rival', civilization: 'amazon', controller: 'computer', team: 2 },
+      ],
+    })
+    expect(session.state.depletion).toBe('infinite')
+    expect(session.state.trails).toBeInstanceOf(Uint8Array)
+    expect(session.state.combatRules).toEqual({ gatehouseDoors: true, pikemanArmor: true })
+    expect(session.state.spellCostIncrease).toBe(50)
+  })
+})

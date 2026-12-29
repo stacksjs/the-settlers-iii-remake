@@ -1,6 +1,24 @@
 import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
 import type { Race } from './engine/faction-names'
-import type { SkirmishPlayerConfig } from './skirmish-generator'
+import type { SkirmishDepletion, SkirmishPlayerConfig, SkirmishTreasures } from './skirmish-generator'
+
+export interface SkirmishAdvancedRules {
+  treasures: SkirmishTreasures
+  depletion: SkirmishDepletion
+  trails: boolean
+  gatehouseDoors: boolean
+  pikemanArmor: boolean
+  spellCostIncrease: number
+}
+
+export const DEFAULT_SKIRMISH_RULES: SkirmishAdvancedRules = {
+  treasures: 'off',
+  depletion: 'normal',
+  trails: true,
+  gatehouseDoors: false,
+  pikemanArmor: false,
+  spellCostIncrease: 25,
+}
 
 // Human starts northwest. Computer starts run southeast, northeast, southwest,
 // so the fourth player shares the human's island on archipelago maps.

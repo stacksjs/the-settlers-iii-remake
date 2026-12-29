@@ -47,6 +47,8 @@ export interface SkirmishConfig {
   treasures?: SkirmishTreasures
   depletion?: SkirmishDepletion
   trails?: boolean
+  combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean }
+  spellCostIncrease?: number
   timeLimitMinutes?: number
   players: SkirmishPlayerConfig[]
 }
@@ -444,6 +446,8 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
     rules, map, seed: config.seed, mission,
     ...(config.depletion && config.depletion !== 'normal' ? { depletion: config.depletion } : {}),
     ...(config.trails ? { trails: true } : {}),
+    ...(config.combatRules ? { combatRules: { ...config.combatRules } } : {}),
+    ...(config.spellCostIncrease !== undefined ? { spellCostIncrease: config.spellCostIncrease } : {}),
     players: config.players.map((p, i) => {
       const settlers: Record<string, number> = { ...opening.settlers }
       const goods: Record<string, number> = { ...opening.goods, ...startingGoods }

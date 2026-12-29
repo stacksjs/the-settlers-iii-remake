@@ -20,11 +20,10 @@ import { parseCoordinates, PLACE_LIMIT } from '../game/map-places'
 import { controlLayout } from '../game/control-layout'
 import { chooseMenu, initialMenu, LABELS, menuImage, MENUS, openMenu } from '../game/menus'
 import type { DiplomaticPartner, Game, Landscape } from '../game/controller'
-import { skirmishPlayers, skirmishSeats } from '../game/skirmish-setup'
-import type { ComputerChoice, SkirmishTeams } from '../game/skirmish-setup'
+import { DEFAULT_SKIRMISH_RULES, skirmishPlayers, skirmishSeats, type ComputerChoice, type SkirmishAdvancedRules, type SkirmishTeams } from '../game/skirmish-setup'
 import type { Race } from '../game/engine/faction-names'
 import { RESOURCE_PRESETS } from '../game/skirmish-generator'
-import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishTreasures, SkirmishVictory } from '../game/skirmish-generator'
+import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '../game/skirmish-generator'
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress } from '../game/campaigns'
 import type { CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
@@ -367,8 +366,8 @@ const skirmishSize = state<SkirmishSize>('small')
 const skirmishResources = state<SkirmishResources>('medium')
 const skirmishArmy = state<SkirmishArmy>('none')
 const skirmishVictory = state<SkirmishVictory>('elimination')
-const skirmishFog = state<SkirmishFog>('shroud')
-const skirmishTreasures = state<SkirmishTreasures>('off')
+const skirmishFog = state<SkirmishFog>('shroud'), skirmishRules = state<SkirmishAdvancedRules>({ ...DEFAULT_SKIRMISH_RULES })
+function patchSkirmishRules(patch: Partial<SkirmishAdvancedRules>): void { skirmishRules.update(r => ({ ...r, ...patch })) }
 const skirmishSeed = state('')
 const skirmishTeams = state<SkirmishTeams>('1v1')
 const skirmishPreviewUrl = derived(() => {
@@ -561,8 +560,8 @@ function launchSkirmish(): void {
       resources: skirmishResources(),
       army: skirmishArmy(),
       victory: skirmishVictory(),
-      fog: skirmishFog(),
-      treasures: skirmishTreasures(),
+      fog: skirmishFog(), treasures: skirmishRules().treasures, depletion: skirmishRules().depletion, trails: skirmishRules().trails, spellCostIncrease: skirmishRules().spellCostIncrease,
+      combatRules: (skirmishRules().gatehouseDoors || skirmishRules().pikemanArmor) ? { gatehouseDoors: skirmishRules().gatehouseDoors, pikemanArmor: skirmishRules().pikemanArmor } : undefined,
       players: skirmishPlayers(skirmishTeams(), skirmishCiv(), computerChoices()),
     })
     finishLaunch()

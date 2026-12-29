@@ -123,11 +123,30 @@
         <option value="shroud">Classic Shroud (unexplored black)</option><option value="explored">Explored Map (terrain visible, units hidden)</option><option value="revealed">Full Vision (no fog of war)</option>
       </select>
     </label>
-    <label class="text-xs">Map treasures
-      <select id="skirmish-treasures" x-model="skirmishTreasures" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-        <option value="off">None (classic economy)</option><option value="normal">Normal (scattered caches)</option><option value="many">Rich (many caches + central hoard)</option>
-      </select>
-    </label>
+    <details class="p-2 rounded-lg bg-stone-950/60 border border-white/15 text-xs">
+      <summary class="cursor-pointer font-semibold text-amber-200">Match Rules · Treasures, Infinite Deposits, Trails &amp; Combat</summary>
+      <div class="grid gap-2 sm:grid-cols-2 mt-2">
+        <label class="text-xs">Map treasures
+          <select id="skirmish-treasures" :value="skirmishRules().treasures" @change="patchSkirmishRules({ treasures: $event.target.value })" class="block mt-1 px-2 min-h-9 w-full bg-stone-900 border border-white/20 rounded">
+            <option value="off">None (classic economy)</option><option value="normal">Normal (scattered caches)</option><option value="many">Rich (many caches + central hoard)</option>
+          </select>
+        </label>
+        <label class="text-xs">Mountain &amp; fish deposits
+          <select id="skirmish-depletion" :value="skirmishRules().depletion" @change="patchSkirmishRules({ depletion: $event.target.value })" class="block mt-1 px-2 min-h-9 w-full bg-stone-900 border border-white/20 rounded">
+            <option value="normal">Normal (classic depletion)</option><option value="rich">Rich (2× ore &amp; fish)</option><option value="infinite">Infinite (never run dry)</option>
+          </select>
+        </label>
+        <label class="text-xs">Spell cost increase
+          <select id="skirmish-spell-cost" :value="String(skirmishRules().spellCostIncrease)" @change="patchSkirmishRules({ spellCostIncrease: Number($event.target.value) })" class="block mt-1 px-2 min-h-9 w-full bg-stone-900 border border-white/20 rounded">
+            <option value="0">Constant (0%)</option><option value="10">+10% per cast</option><option value="25">+25% classic Settlers III</option><option value="50">+50% strict mana</option>
+          </select>
+        </label>
+        <div class="flex flex-col justify-center gap-1.5 pt-1">
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().trails" @change="patchSkirmishRules({ trails: $event.target.checked })"><span>Worn footpaths (+20% speed)</span></label>
+          <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" :checked="skirmishRules().gatehouseDoors" @change="patchSkirmishRules({ gatehouseDoors: $event.target.checked, pikemanArmor: $event.target.checked })"><span>Gatehouse doors &amp; pikeman armor</span></label>
+        </div>
+      </div>
+    </details>
     <div :if="skirmishPreviewUrl()" class="flex gap-3 items-center p-2 rounded-lg bg-stone-950/75 border border-amber-500/35">
       <img :src="skirmishPreviewUrl()" alt="Skirmish landscape topographic preview" width="64" height="64" class="block shrink-0 h-16 w-16 rounded-md border border-amber-500/45">
       <div class="min-w-0 text-xs">
