@@ -54,7 +54,7 @@ import { goodIcon, goodName } from '../game/good-icons'
 import { castlePosition } from '../game/match-setup'
 import { CHAT_LENGTH, chatAudiences, chatText, newerChat } from '../game/match-chat'
 import type { Audience, ChatHistory } from '../game/match-chat'
-import { extractMapPin, parseSmartChatInput, splitMessagePins } from '../game/chat-commands'
+import { extractMapPin, parseSmartChatInput, parseTeamFlareMessage, splitMessagePins } from '../game/chat-commands'
 import { keepMatchSave, matchLink, postChat, readChat, rematchMatch, showMatch } from '../game/multiplayer'
 import type { RoomInfo } from '../game/multiplayer'
 import {
@@ -801,7 +801,8 @@ const unread = derived(() => {
   return { team, all, total: team + all }
 })
 function pushChatToast(author: string, scope: string, text: string): void {
-  const pin = extractMapPin(text)
+  const pin = extractMapPin(text), flare = parseTeamFlareMessage(text)
+  if (flare) game?.dropFlare({ x: flare.x, y: flare.y }, flare.kind)
   const key = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
   chatToasts.update(list => [...list.slice(-2), { key, author, scope, text, pin: pin ? { x: pin.x, y: pin.y } : null }])
   const timer = setTimeout(() => {

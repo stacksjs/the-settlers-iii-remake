@@ -70,6 +70,24 @@ export type ParsedChatInput
     | { kind: 'empty' }
 
 const PIN_PATTERN = /\[(\d{1,3})\s*,\s*(\d{1,3})\]/
+const FLARE_PATTERN = /\[FLARE:(attack|defend|assist)\]\s*\[(\d{1,3})\s*,\s*(\d{1,3})\]/i
+
+export type TeamFlareKind = 'attack' | 'defend' | 'assist'
+
+/** Formats a synchronized team flare message carrying kind and map tile coordinates. */
+export function formatTeamFlareMessage(kind: TeamFlareKind, x: number, y: number): string {
+  const label = kind === 'attack' ? 'Attack here!' : kind === 'defend' ? 'Defend this position!' : 'Need assistance here!'
+  return `[FLARE:${kind}] [${Math.max(0, Math.round(x))}, ${Math.max(0, Math.round(y))}] ${label}`.slice(0, CHAT_LENGTH)
+}
+
+/** Parses an incoming synchronized team flare message into a live map beacon payload. */
+export function parseTeamFlareMessage(text: string): { kind: TeamFlareKind, x: number, y: number } | null {
+  const match = FLARE_PATTERN.exec(text)
+  if (!match) return null
+  const x = Number(match[2]), y = Number(match[3])
+  if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > 999 || y > 999) return null
+  return { kind: match[1]!.toLowerCase() as TeamFlareKind, x, y }
+}
 
 /** Extracts the first tactical `[x, y]` map pin embedded in a chat message, if any. */
 export function extractMapPin(text: string): TacticalPin | null {
@@ -161,6 +179,14 @@ export function parseSmartChatInput(raw: string, snap?: SitrepSnapshot | null): 
     const inner = parseSmartChatInput(rest, snap)
     if (inner.kind === 'send') return { ...inner, audience: 'all' }
     return inner
+  }
+
+  if (cmd === '/flare') {
+    if (!snap) return { kind: 'local', lines: ['Open a map first to drop a synchronized team flare.'] }
+    const rawKind = rest.split(/\s+/)[0]?.toLowerCase()
+    const kind: TeamFlareKind = rawKind === 'defend' || rawKind === 'assist' ? rawKind : 'attack'
+    const text = formatTeamFlareMessage(kind, snap.tileX, snap.tileY)
+    return { kind: 'send', audience: 'team', text, pin: extractMapPin(text) ?? undefined }
   }
 
   if (cmd === '/ping' || cmd === '/here' || cmd === '/loc') {

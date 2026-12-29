@@ -34,6 +34,8 @@
         <span class="text-xs opacity-80">Send tribute:</span>
         <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'plank', 8)">+8 Planks</button>
         <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'stone', 8)">+8 Stone</button>
+        <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'iron', 8)">+8 Iron</button>
+        <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'coal', 8)">+8 Coal</button>
         <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'gold', 4)">+4 Gold</button>
         <button type="button" class="text-button" :disabled="!!playback()" @click="game?.sendTribute(rel.player, 'bread', 8)">+8 Bread</button>
       </div>

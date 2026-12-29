@@ -13,6 +13,7 @@ import type { Replay } from '../../resources/game/engine'
 import { computeMatchAwards, createMatchHistory, formatBattleChronicle } from '../../resources/game/engine/history'
 import { analyzeMapBalance, createScenarioEditor } from '../../resources/game/editor'
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { formatTeamFlareMessage, parseSmartChatInput, parseTeamFlareMessage } from '../../resources/game/chat-commands'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -333,5 +334,21 @@ describe('Wave 3 — Step 8: Map Editor King-of-the-Hill Sculptor & Auto-Balance
     const report = analyzeMapBalance(editor.doc)
     expect(report.seats.every(s => s.trees >= 4 && s.stones >= 2 && s.ores >= 2)).toBe(true)
     expect(['A', 'B']).toContain(report.grade)
+  })
+})
+
+describe('Wave 3 — Step 9: Synchronized Team Flares & Quick-Tribute Shortcuts', () => {
+  test('encodes, parses, and routes /flare attack|defend|assist to team chat with map coordinates', () => {
+    const msg = formatTeamFlareMessage('defend', 34, 19)
+    expect(parseTeamFlareMessage(msg)).toEqual({ kind: 'defend', x: 34, y: 19 })
+
+    const parsed = parseSmartChatInput('/flare assist', {
+      settlers: 50, soldiers: 12, buildings: 10, planks: 20, stone: 20, gold: 4, iron: 6, food: 15, tileX: 28, tileY: 41,
+    })
+    expect(parsed.kind).toBe('send')
+    if (parsed.kind === 'send') {
+      expect(parsed.audience).toBe('team')
+      expect(parseTeamFlareMessage(parsed.text)).toEqual({ kind: 'assist', x: 28, y: 41 })
+    }
   })
 })
