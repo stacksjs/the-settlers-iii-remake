@@ -108,6 +108,7 @@ const manifest = {
   pack: 'settlers-iii',
   sample_rate: 24000,
   formats: ['flac', 'wav'],
+  vtt: true,
   out_dir: join(root, 'public', 'audio', 'voices'),
   manifest_out: join(root, 'public', 'audio', 'voices', 'manifest.json'),
   entries: buildEntries(),
@@ -133,9 +134,10 @@ if (!ttsBin) {
 }
 
 const engineArg = process.argv.find(a => a.startsWith('--engine='))?.slice('--engine='.length) ?? 'auto'
+const extraFlags = process.argv.includes('--force') ? ['--force'] : []
 console.log(`Compiling Settlers III voice pack via ${ttsBin} (engine=${engineArg})...`)
 
-const proc = Bun.spawn([ttsBin, 'batch', manifestPath, '--engine', engineArg], {
+const proc = Bun.spawn([ttsBin, 'batch', manifestPath, '--engine', engineArg, ...extraFlags], {
   cwd: root,
   stdin: 'inherit',
   stdout: 'inherit',

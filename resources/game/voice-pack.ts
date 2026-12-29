@@ -12,7 +12,8 @@ export interface VoiceCueMeta {
   durationMs: number
   lufs: number
   sha256: string
-  files: Partial<Record<'opus' | 'flac' | 'wav_s16' | 'wav', string>>
+  lipSync?: number[]
+  files: Partial<Record<'opus' | 'flac' | 'wav_s16' | 'wav' | 'vtt', string>>
 }
 
 export interface VoicePackManifest {
@@ -22,8 +23,36 @@ export interface VoicePackManifest {
 
 let manifestPromise: Promise<VoicePackManifest | null> | null = null
 const bufferCache = new Map<string, AudioBuffer>()
-let activeVoiceNode: { source: AudioBufferSourceNode, gain: GainNode, ctx: AudioContext } | null = null
+let activeVoiceNode: { source: AudioBufferSourceNode, gain: GainNode, analyser: AnalyserNode | null, ctx: AudioContext, baseGain: number } | null = null
 let standaloneCtx: AudioContext | null = null
+let masterVolume = 1.0
+let analyserBuf: Float32Array<ArrayBuffer> | null = null
+
+export function setVoicePackVolume(volume: number): void {
+  masterVolume = Math.max(0, Math.min(1, volume))
+  if (activeVoiceNode) {
+    try {
+      const target = Math.max(0.0001, activeVoiceNode.baseGain * masterVolume)
+      activeVoiceNode.gain.gain.setTargetAtTime(target, activeVoiceNode.ctx.currentTime, 0.02)
+    }
+    catch {}
+  }
+}
+
+/** Real-time normalized RMS voice energy (`0..1`) for portrait mouth animation / voice arcs. */
+export function getActiveVoiceLevel(): number {
+  const cur = activeVoiceNode
+  if (!cur?.analyser) return 0
+  analyserBuf ??= new Float32Array(new ArrayBuffer(cur.analyser.fftSize * 4))
+  cur.analyser.getFloatTimeDomainData(analyserBuf)
+  let sq = 0
+  for (let i = 0; i < analyserBuf.length; i++) {
+    const s = analyserBuf[i]!
+    sq += s * s
+  }
+  const rms = Math.sqrt(sq / Math.max(1, analyserBuf.length))
+  return Math.max(0, Math.min(1, rms * 4.5))
+}
 
 export function loadVoicePackManifest(signal?: AbortSignal): Promise<VoicePackManifest | null> {
   if (manifestPromise) return manifestPromise
@@ -94,14 +123,25 @@ export async function playVoicePackCue(
     const source = ctx.createBufferSource()
     source.buffer = buf
     const gain = ctx.createGain()
-    gain.gain.setValueAtTime(Math.max(0.0001, gainValue), ctx.currentTime)
-    source.connect(gain)
-    gain.connect(destination)
-    const entry = { source, gain, ctx }
+    const effectiveGain = Math.max(0.0001, gainValue * masterVolume)
+    gain.gain.setValueAtTime(effectiveGain, ctx.currentTime)
+    let analyser: AnalyserNode | null = null
+    try {
+      analyser = ctx.createAnalyser()
+      analyser.fftSize = 256
+      source.connect(gain)
+      gain.connect(analyser)
+      analyser.connect(destination)
+    }
+    catch {
+      source.connect(gain)
+      gain.connect(destination)
+    }
+    const entry = { source, gain, analyser, ctx, baseGain: gainValue }
     activeVoiceNode = entry
     source.onended = () => {
       if (activeVoiceNode === entry) activeVoiceNode = null
-      try { source.disconnect(); gain.disconnect() }
+      try { source.disconnect(); gain.disconnect(); analyser?.disconnect() }
       catch {}
       onEnd?.()
     }
