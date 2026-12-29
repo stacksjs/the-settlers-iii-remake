@@ -30,6 +30,10 @@ route.post('/highscores', 'Actions/Highscores/SubmitHighscoreAction').middleware
 route.get('/campaigns/progress', 'Actions/Campaigns/ShowCampaignProgressAction').middleware('auth')
 route.put('/campaigns/progress', 'Actions/Campaigns/SaveCampaignProgressAction').middleware('auth')
 
+// Cloud-synced 8-slot settlement saves across web, macOS, and iOS.
+route.get('/saves/slots', 'Actions/Saves/ListCloudSavesAction').middleware('auth')
+route.put('/saves/slots/:slot', 'Actions/Saves/SaveCloudSlotAction').middleware('auth')
+
 // Community Map & Scenario Workshop.
 route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction')
 route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction')

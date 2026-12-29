@@ -9,8 +9,8 @@ export default new Action({
   async handle() {
     const list = rooms.listPublicRooms()
     const openRooms = list.filter(r => r.status === 'lobby').length
-    const activeMatches = list.filter(r => r.status === 'playing').length
-    const spectatable = list.filter(r => r.status === 'playing' && r.sharing === 'map').length
+    const activeMatches = list.filter(r => r.status === 'running').length
+    const spectatable = list.filter(r => r.status === 'running' && r.sharing).length
     return response.json({ openRooms, activeMatches, spectatable })
   },
 })

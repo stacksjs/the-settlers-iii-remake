@@ -246,6 +246,18 @@
           </div>
         </div>
       </div>
+      <div class="mt-3 p-2.5 bg-stone-900/75 border border-amber-400/25 rounded-lg">
+        <div class="flex flex-wrap gap-2 items-center justify-between">
+          <div>
+            <strong class="block text-amber-200 text-xs">Cross-Device Cloud Save Sync</strong>
+            <small class="text-[11px] text-stone-400">Sync your settlement to your account so you can resume on web, macOS, or iOS.</small>
+          </div>
+          <button type="button" class="px-2.5 py-1 text-xs quiet-button" :disabled="savingCopy()" @click="syncCloudSlot(1)">Upload to Cloud Slot 1</button>
+        </div>
+        <div :if="cloudSlots().length" class="flex flex-wrap gap-1.5 mt-2">
+          <button :for="cs in cloudSlots()" :key="cs.slot" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="loadCloudSlot(cs.slot)">Load Cloud #{{ cs.slot }}: {{ cs.mapName }}</button>
+        </div>
+      </div>
       <label for="save-name" class="block mt-3 text-sm">Custom save name</label>
       <input id="save-name" type="text" maxlength="48" class="mt-1 p-2 w-full text-sm bg-stone-900 border border-white/20 rounded" :placeholder="view().map" :value="saveName()" @input="saveName.set($event.target.value)">
       <div class="flex flex-wrap gap-2 mt-2">

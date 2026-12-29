@@ -3,6 +3,7 @@ definePageMeta({ middleware: ['auth'] })
 </script>
 <script client>
 import { watchMatch } from '../game/watch-match'
+import { recordCanvasHighlightClip } from '../game/highlight-clip'
 import { copyText, spectatorLink } from '../game/multiplayer'
 import { CIVILIZATIONS } from '../game/match-setup'
 import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
@@ -26,6 +27,37 @@ const problem = state('')
 const copiedLink = state(false)
 const autoDirector = state(false)
 const casterMinimal = state(false)
+const recordingClip = state(false)
+const clipNotice = state('')
+const latestBattleEvent = derived(() => {
+  const evs = current()?.events ?? []
+  for (let i = evs.length - 1; i >= 0; i--) {
+    const ev = evs[i]!
+    if (/attack|captur|battle|siege|fort|fallen|combat/i.test(ev.text)) return ev
+  }
+  return null
+})
+function jumpToBattle(): void {
+  const ev = latestBattleEvent()
+  if (!ev) { viewer?.home(); return }
+  const seat = views().find(v => ev.text.toLowerCase().includes(v.name.toLowerCase()))
+  if (seat) viewer?.follow(seat.player)
+  viewer?.home()
+}
+async function captureWatchClip(): Promise<void> {
+  if (recordingClip() || !map.current) return
+  recordingClip.set(true)
+  clipNotice.set('Recording 6s WebM highlight...')
+  const clip = await recordCanvasHighlightClip(map.current, 6000)
+  recordingClip.set(false)
+  if (!clip) { clipNotice.set('WebM recording unavailable in this browser.'); return }
+  const link = document.createElement('a')
+  link.href = clip.url
+  link.download = `settlers-iii-match-${code || 'live'}.webm`
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(clip.url), 10000)
+  clipNotice.set('Saved 6s WebM highlight clip!')
+}
 const reactions = state<{ id: number, glyph: string, left: number }[]>([])
 let nextReactionId = 1
 function sendReaction(glyph: string): void {
@@ -117,6 +149,8 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
       <div class="flex flex-wrap gap-2 items-center">
         <button :if="current()?.map" type="button" :aria-pressed="autoDirector()" @click="toggleDirector()">{{ autoDirector() ? 'Auto-Director ON' : 'Auto-Director' }}</button>
+        <button :if="current()?.map && latestBattleEvent()" type="button" title="Jump camera to latest battle alert" @click="jumpToBattle()">⚔ Jump to Battle</button>
+        <button :if="current()?.map" type="button" :disabled="recordingClip()" title="Capture a 6-second WebM highlight clip" @click="captureWatchClip()">{{ recordingClip() ? 'Recording...' : 'Record 6s Clip' }}</button>
         <button :if="current()?.map" type="button" :aria-pressed="casterMinimal()" title="Toggle compact Caster HUD (C)" @click="casterMinimal.set(!casterMinimal())">{{ casterMinimal() ? 'Show HUD' : 'Caster Mode' }}</button>
         <button :if="code" type="button" @click="copyWatchUrl()">{{ copiedLink() ? 'Link copied' : 'Share link' }}</button>
         <a :if="code" :href="'https://twitter.com/intent/tweet?text=' + encodeURIComponent('Watching a live Settlers III match (room ' + code + ')!') + '&url=' + encodeURIComponent(spectatorLink(code))" target="_blank" rel="noopener noreferrer" class="inline-flex items-center">Post on X</a>
@@ -143,6 +177,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       <aside :if="current()?.events?.length && current()?.map && !problem()" class="hidden sm:flex flex-col gap-1 pointer-events-none absolute left-3 bottom-3 max-w-sm p-2.5 rounded-xl bg-stone-950/85 border border-amber-500/35 text-[11px] text-amber-100/90 shadow-lg" aria-label="Live match broadcast ticker">
         <strong class="text-[10px] tracking-[0.16em] uppercase text-amber-300">Live Broadcast Feed</strong>
         <div :for="ev in (current()?.events ?? []).slice(-4)" class="leading-snug truncate">• {{ ev.text }}</div>
+        <div :if="clipNotice()" class="text-emerald-300 font-semibold">{{ clipNotice() }}</div>
       </aside>
       <div :if="reactions().length" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <span :for="rx in reactions()" class="watch-reaction-pop" :style="'left:' + rx.left + '%'">{{ rx.glyph }}</span>
