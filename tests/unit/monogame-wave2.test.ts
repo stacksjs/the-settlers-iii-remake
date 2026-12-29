@@ -359,9 +359,9 @@ describe('monogameSettlers Wave 2 — Item 9: AI Strategic Traits Wave 2', () =>
           { id: 202, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 52, y: 41 },
         ],
         stacks: [
-          { owner: 1, good: 'gold', x: 12, y: 10 },
-          { owner: 2, good: 'gold', x: 49, y: 12 },
-          { owner: 2, good: 'gold', x: 51, y: 12 },
+          { owner: 1, good: 'gold', tile: 10 * 64 + 12 },
+          { owner: 2, good: 'gold', tile: 12 * 64 + 49 },
+          { owner: 2, good: 'gold', tile: 12 * 64 + 51 },
         ],
         goods: {},
         ...overrides,
@@ -392,7 +392,7 @@ describe('monogameSettlers Wave 2 — Item 9: AI Strategic Traits Wave 2', () =>
     const threatenedObs = makeObs({
       settlers: [
         ...obs.view.settlers,
-        { id: 299, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 18, y: 12 },
+        { id: 299, owner: 2, profession: 'swordsman', rank: 1, action: 'idle', x: 18, y: 12 } as Observation['view']['settlers'][number],
       ],
     })
     const defenseOrders = decideTraitOrders(threatenedObs, 'legion')

@@ -116,6 +116,18 @@ const isHostile = (o: Observation, other: number): boolean => {
   return (o.view.diplomacy?.[key] ?? 'war') === 'war'
 }
 
+/** Converts a map tile index into a Point. */
+function stackPoint(tile: number, width: number): { x: number, y: number } {
+  return { x: tile % width, y: Math.floor(tile / width) }
+}
+
+/** Resolves numeric garrison capacity for both flat and split-slot military buildings. */
+function garrisonCapacity(g: number | { infantry: number, bowmen: number } | undefined): number {
+  if (typeof g === 'number') return g
+  if (g && typeof g === 'object') return g.infantry + g.bowmen
+  return 1
+}
+
 /** True when an own fort stands guard over visible own gold stacks or a gold smelter. */
 export function isGoldGuardedFort(
   o: Observation,
@@ -123,7 +135,7 @@ export function isGoldGuardedFort(
 ): boolean {
   const { view } = o
   for (const s of view.stacks) {
-    if (s.owner === o.player && s.good === 'gold' && distance(s, fort) <= 14) return true
+    if (s.owner === o.player && s.good === 'gold' && distance(stackPoint(s.tile, o.width), fort) <= 14) return true
   }
   for (const b of view.buildings) {
     if (b.owner === o.player && b.phase === 'active' && (b.type === 'gold-smelter' || b.type === 'gold-mine') && distance(b, fort) <= 14) {
@@ -167,7 +179,7 @@ export function scoreAttackTarget(
   if (traits.includes('goldRaid')) {
     let goldBonus = 0
     for (const st of view.stacks) {
-      if (st.owner === fort.owner && st.good === 'gold' && distance(st, fort) <= 14) {
+      if (st.owner === fort.owner && st.good === 'gold' && distance(stackPoint(st.tile, o.width), fort) <= 14) {
         goldBonus += 18
       }
     }
@@ -250,7 +262,7 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     for (const fort of ownForts) {
       const threat = enemySoldiers.find(e => distance(e, fort) <= 16)
       if (!threat) continue
-      const cap = buildingRule(fort.type)?.garrison ?? 1
+      const cap = garrisonCapacity(buildingRule(fort.type)?.garrison)
       if ((fort.garrison ?? 0) < cap) {
         orders.push({ type: 'garrison', building: fort.id, action: 'enter' })
       }
@@ -269,7 +281,7 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
   if (spec.traits.includes('goldGuard') && ownForts.length > 0) {
     for (const fort of ownForts) {
       if (!isGoldGuardedFort(o, fort)) continue
-      const cap = buildingRule(fort.type)?.garrison ?? 1
+      const cap = garrisonCapacity(buildingRule(fort.type)?.garrison)
       if ((fort.garrison ?? 0) < cap && idleSoldiers.length > 0) {
         orders.push({ type: 'garrison', building: fort.id, action: 'enter' })
         break
