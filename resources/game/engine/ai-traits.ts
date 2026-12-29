@@ -274,6 +274,54 @@ export function decideThiefGoldRaid(o: Observation): Order[] {
 }
 
 /**
+ * Detects coal-scarce Roman/Asian islands where timber is active and iron/gold smelting
+ * is needed (or underway), yet no coal mine exists — recommending a Charcoal Maker fallback.
+ */
+export function shouldBuildCharcoalBackup(o: Observation): boolean {
+  const { view, player } = o
+  const hasCharcoalRule = o.rules.buildings.some(r => r.id === 'charcoal-maker')
+  if (!hasCharcoalRule) return false
+  let sawmills = 0, woodcutters = 0, coalMines = 0, charcoalMakers = 0, metalDemand = 0
+  for (const b of view.buildings) {
+    if (b.owner !== player) continue
+    if (b.type === 'sawmill' && b.phase === 'active') sawmills++
+    else if (b.type === 'woodcutter' && b.phase === 'active') woodcutters++
+    else if (b.type === 'coal-mine') coalMines++
+    else if (b.type === 'charcoal-maker') charcoalMakers++
+    else if (b.type === 'iron-mine' || b.type === 'iron-smelter' || b.type === 'gold-smelter' || b.type === 'weapon-smith' || b.type === 'tool-smith') metalDemand++
+  }
+  const hasMetalStock = view.stacks.some(st => st.owner === player && (st.good === 'iron-ore' || st.good === 'gold-ore') && st.amount > 0)
+  return sawmills > 0 && woodcutters > 0 && coalMines === 0 && charcoalMakers < 2 && (metalDemand > 0 || hasMetalStock)
+}
+
+/**
+ * Coordinates idle ferries with nearby shore soldiers for amphibious crossings toward visible enemy forts.
+ * Strictly PlayerView-only and deterministic.
+ */
+export function planAmphibiousInvasion(o: Observation): Order[] {
+  const { view, player } = o
+  const ferries = (view.ships ?? []).filter(sh => sh.owner === player && sh.kind === 'ferry' && !sh.sailing)
+  if (!ferries.length) return []
+  const enemyForts = view.buildings.filter(b => b.owner !== player && b.phase === 'active' && isHostile(o, b.owner))
+  if (!enemyForts.length) return []
+  const orders: Order[] = []
+  for (const ferry of ferries) {
+    if (ferry.passengers.length >= 4) {
+      const target = enemyForts.slice().sort((a, b) => distance(ferry, a) - distance(ferry, b) || a.id - b.id)[0]!
+      orders.push({ type: 'sail', ship: ferry.id, x: target.x, y: target.y })
+      continue
+    }
+    const nearbyIdle = view.settlers.filter(s =>
+      s.owner === player && s.rank !== undefined && s.action === 'idle' && !s.inside && s.aboard === undefined && distance(s, ferry) <= 8,
+    )
+    if (nearbyIdle.length >= 2) {
+      orders.push({ type: 'board', ship: ferry.id, settlers: nearbyIdle.slice(0, 6).map(s => s.id) })
+    }
+  }
+  return orders
+}
+
+/**
  * Generates legal, PlayerView-only tactical orders driven by an AI character's traits:
  * - `frontGarrison`: trims safe rear forts to 1 guard while respecting `goldGuard` vaults
  * - `goldGuard`: refills under-garrisoned forts protecting own gold stacks or smelters

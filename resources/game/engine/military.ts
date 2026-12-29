@@ -395,6 +395,59 @@ function dispatchPatient(ctx: Context, s: Settler, b: Building, spot: number): b
   return true
 }
 
+export function autoRetreatWounded(ctx: Context): number {
+  const { state } = ctx
+  let retreated = 0
+  const busyHuts = new Set<number>()
+  for (const p of state.settlers.values()) {
+    if (p.soldier?.treatment) busyHuts.add(p.soldier.treatment)
+  }
+  for (const player of state.players) {
+    const threshold = player.settings.autoRetreatPercent ?? 0
+    if (threshold <= 0 || player.controller === 'observer') continue
+    const huts: Building[] = []
+    const forts: Building[] = []
+    for (const b of state.buildings.values()) {
+      if (b.owner !== player.id || b.phase !== 'active') continue
+      const rule = ruleOf(ctx, b)
+      if (rule.heal && healerStaffed(ctx, b)) huts.push(b)
+      else if (rule.garrison) forts.push(b)
+    }
+    if (!huts.length && !forts.length) continue
+    const wounded: Settler[] = []
+    for (const s of state.settlers.values()) {
+      if (s.owner !== player.id || !fieldSoldier(s) || s.soldier!.treatment) continue
+      const rule = soldierRule(ctx, s)
+      if (!rule) continue
+      const maxHp = soldierMaxHealthFor(ctx, s.owner, rule.health[s.soldier!.rank - 1]!)
+      if (s.soldier!.health * 100 <= maxHp * threshold) wounded.push(s)
+    }
+    if (!wounded.length) continue
+    wounded.sort((a, b) => a.id - b.id)
+    for (const s of wounded) {
+      const freeHut = huts
+        .filter(h => !busyHuts.has(h.id))
+        .sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)[0]
+      if (freeHut && dispatchPatient(ctx, s, freeHut, offsetTile(ctx, freeHut, ruleOf(ctx, freeHut).heal!.spot))) {
+        busyHuts.add(freeHut.id)
+        retreated++
+        continue
+      }
+      if (forts.length && !s.soldier!.forced) {
+        const safeFort = forts.slice().sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)[0]!
+        if (distance(s, safeFort) > 5) {
+          s.program = null; s.path = []
+          stand(s.soldier!, doorOf(ctx, safeFort))
+          s.soldier!.forced = true
+          s.soldier!.attack = 0
+          retreated++
+        }
+      }
+    }
+  }
+  return retreated
+}
+
 export function seekHealing(ctx: Context, player: number, value: Record<string, unknown>): string | null {
   if (!ctx.rules.healerOrders) return 'These rules only support automatic treatment.'
   const s = ctx.state.settlers.get(value.soldier as number)
@@ -990,7 +1043,7 @@ export function wage(ctx: Context): void {
   if (!ctx.rules.military) return
   fly(ctx)
   regenerateGatehouseDoors(ctx)
-  if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx) }
+  if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx); autoRetreatWounded(ctx) }
   treat(ctx)
   const combatants: Settler[] = []
   const soldiers: Settler[] = []

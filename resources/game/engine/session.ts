@@ -500,6 +500,15 @@ function execute(ctx: Context, command: Command): CommandResult {
       else player.settings.garrisonPolicy = policy
       return result(true)
     }
+    case 'auto-retreat': {
+      const pct = command.percent
+      if (pct !== 0 && pct !== 30 && pct !== 50) {
+        return result(false, 'Auto-retreat threshold must be 0, 30, or 50 percent.')
+      }
+      if (pct === 0) delete player.settings.autoRetreatPercent
+      else player.settings.autoRetreatPercent = pct
+      return result(true)
+    }
     case 'settings': {
       const error = settings(player, (command.settings ?? {}) as Record<string, unknown>, rules)
       return error ? result(false, error) : result(true)

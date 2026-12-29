@@ -37,6 +37,8 @@ export interface PlayerSettings {
   }
   /** Global tower auto-fill policy: 'balanced' (default), 'border-first', or 'manual'. */
   garrisonPolicy?: 'balanced' | 'border-first' | 'manual'
+  /** Optional HP threshold percentage (0 = off, 30, or 50) at which wounded field soldiers auto-retreat toward healers/forts. */
+  autoRetreatPercent?: number
   /** Rank given to soldiers recruited from now on; existing soldiers keep theirs. */
   rank?: number
   /** Distribution of goods: per good, how large a share each consuming building type receives (0 to 10, default 1). */

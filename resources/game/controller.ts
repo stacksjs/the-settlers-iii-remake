@@ -376,7 +376,7 @@ function controls(session: Session, me: number) {
 /** Soldiers by class and rank, and the barracks orders that make more. */
 function army(session: Session | null, me: number, religion?: PlayerView['religion']) {
   const classes = craftedMeta(session?.rules ?? rules).soldiers
-  if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, waitForRank3: false, garrisonPolicy: 'balanced' as 'balanced' | 'border-first' | 'manual', ratios: null as Record<string, number> | null, manna: 0, next: null as number | null }
+  if (!session) return { soldiers: classes.map(item => ({ ...item, weapons: 0, count: 0, queued: 0, rank: 1 })), outside: 0, ranks: rules.military?.ranks ?? 1, automatic: false, waitForRank3: false, garrisonPolicy: 'balanced' as 'balanced' | 'border-first' | 'manual', autoRetreatPercent: 0, ratios: null as Record<string, number> | null, manna: 0, next: null as number | null }
   const player = session.state.players[me - 1]!
   const counts = new Map<string, number>()
   let outside = 0
@@ -402,6 +402,7 @@ function army(session: Session | null, me: number, religion?: PlayerView['religi
     automatic: player.settings.recruit?.automatic ?? false,
     waitForRank3: player.settings.recruit?.waitForRank3 ?? false,
     garrisonPolicy: (player.settings.garrisonPolicy ?? 'balanced') as 'balanced' | 'border-first' | 'manual',
+    autoRetreatPercent: player.settings.autoRetreatPercent ?? 0,
     ratios: player.settings.recruit?.ratios ?? null,
     manna: religion?.manna ?? 0, next: religion ? religion.next : null,
   }
@@ -2786,6 +2787,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     setGarrisonPolicy(policy: 'balanced' | 'border-first' | 'manual') {
       if (!session) return
       report(send('garrison-policy', { policy }) ?? `Garrison fill policy set to ${policy}.`)
+    },
+    setAutoRetreat(percent: 0 | 30 | 50) {
+      if (!session) return
+      report(send('auto-retreat', { percent }) ?? (percent === 0 ? 'Wounded auto-retreat disabled.' : `Wounded soldiers below ${percent}% HP will auto-retreat to healers.`))
     },
     promote(profession: string) {
       if (!session) return
