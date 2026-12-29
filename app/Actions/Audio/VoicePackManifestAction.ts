@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions'
-import { response } from '@stacksjs/router'
 
 const EMPTY_MANIFEST = { schema: 'settlers.voice-pack/v1', cues: {} }
+const HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }
 
 export default new Action({
   name: 'Voice Pack Manifest',
@@ -20,10 +20,10 @@ export default new Action({
       try {
         const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as { schema?: string, baseUrl?: string, cues?: Record<string, unknown> }
         if (parsed && typeof parsed === 'object' && parsed.cues && typeof parsed.cues === 'object')
-          return response.json(parsed)
+          return new Response(JSON.stringify(parsed), { status: 200, headers: HEADERS })
       }
       catch {}
     }
-    return response.json(EMPTY_MANIFEST)
+    return new Response(JSON.stringify(EMPTY_MANIFEST), { status: 200, headers: HEADERS })
   },
 })

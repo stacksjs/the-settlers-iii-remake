@@ -80,9 +80,9 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/functions.ts` | `fetchRemoteRegistry`, `fetchSalesAnalytics`, `fetchSchedulerOperations`, `fetchSearchEngineInventory`, `fetchWebAnalytics` |
 | `auto-imports/functions.ts` | `filterDashboardShortcutGroups`, `filterProjects`, `fontClassFor`, `fontStyleFor`, `formErrorMessages`, `formatTableCsvValue` |
 | `auto-imports/functions.ts` | `get`, `goToProject`, `increment`, `insertBuilderBlockAfter`, `inviteUser`, `isCraftNative`, `isDark` |
-| `auto-imports/functions.ts` | `isEditableKeyboardTarget`, `isLoginResponse`, `isShortcutEditableTarget`, `isTwoFactorChallenge`, `keepAlive` |
+| `auto-imports/functions.ts` | `isEditableKeyboardTarget`, `isLoginResponse`, `isShortcutEditableTarget`, `isTwoFactorChallenge`, `keepAlive`, `localDay` |
 | `auto-imports/functions.ts` | `localizeAuthHref`, `mapDashboardInboxEntry`, `markdownPreviewDocument`, `matchesDashboardShortcut` |
-| `auto-imports/functions.ts` | `matchesTableColumnFilter`, `modelActionAsks`, `modelActionIconClass`, `modelActionInput`, `modelActionNotice` |
+| `auto-imports/functions.ts` | `matchesTableColumnFilter`, `midSentence`, `modelActionAsks`, `modelActionIconClass`, `modelActionInput`, `modelActionNotice` |
 | `auto-imports/functions.ts` | `modelActionsFor`, `modelBadgeTone`, `modelBulkActionConfirm`, `modelBulkActionScope`, `modelBulkActions` |
 | `auto-imports/functions.ts` | `modelBulkDeleteConfirm`, `modelBulkDeleteTargets`, `modelBulkNotice`, `modelBulkRun`, `modelBulkTargets`, `modelByteSize` |
 | `auto-imports/functions.ts` | `modelCellDisplay`, `modelColumnIsDate`, `modelColumnIsNumeric`, `modelDeleteNotice`, `modelDeleteWarning` |
@@ -181,11 +181,11 @@ Call them directly in the client script; do not assume an unused helper exists o
 `requestMediaPermissions`, `requestMotionPermission`, `requestNotificationPermission`, `requestOrientationPermission`, `setCookie`, `share`, `shareCurrentPage`
 `shareFiles`, `shareText`, `shareURL`, `shareWithFallback`, `speak`, `stopSpeaking`, `toggleFullscreen`, `useAmbientSound`, `useAnimationFrame`
 `useAttributeObserver`, `useAutoLogout`, `useAutoWakeLock`, `useBattery`, `useBreakpoint`, `useBreathPacer`, `useBroadcastChannel`, `useChannel`
-`useChildListObserver`, `useClipboard`, `useColorHistory`, `useCompletion`, `useConditionalWakeLock`, `useCookies`, `useCopySelection`, `useDeviceMotion`
-`useDeviceOrientation`, `useElementSize`, `useElementTextSelection`, `useElementVisibility`, `useEyeDropper`, `useFavicon`, `useForm`, `useFullscreen`
-`useGeolocation`, `useGeolocationWatch`, `useHotkey`, `useIdle`, `useIdleState`, `useInfiniteScroll`, `useIntersectionObserver`
-`useIntersectionObserverMultiple`, `useIsDesktop`, `useIsMobile`, `useIsTablet`, `useKeyPressed`, `useKeySequence`, `useKeyboard`, `useLastActive`
-`useLazyLoad`, `useMeta`, `useMouse`, `useMouseInElement`, `useMutationObserver`, `useNetwork`, `useNotification`, `useOnline`, `useOutbox`, `useParallax`
-`usePermission`, `usePermissions`, `usePointer`, `usePost`, `useResizeObserver`, `useResizeObserverMultiple`, `useSSE`, `useScroll`, `useSelectionPopup`
-`useShare`, `useSpeechRecognition`, `useSpeechSynthesis`, `useStorage`, `useSuggestions`, `useTextObserver`, `useTextSelection`, `useTitle`, `useVirtualList`
-`useVisibility`, `useWakeLock`, `useWindowSize`
+`useChildListObserver`, `useClipboard`, `useClipboardImage`, `useColorHistory`, `useCompletion`, `useConditionalWakeLock`, `useCookies`, `useCopySelection`
+`useDeviceMotion`, `useDeviceOrientation`, `useElementSize`, `useElementTextSelection`, `useElementVisibility`, `useEyeDropper`, `useFavicon`, `useForm`
+`useFullscreen`, `useGeolocation`, `useGeolocationWatch`, `useHaptics`, `useHotkey`, `useIdle`, `useIdleState`, `useInfiniteScroll`, `useIntersectionObserver`
+`useIntersectionObserverMultiple`, `useIsDesktop`, `useIsMobile`, `useIsTablet`, `useKeyPressed`, `useKeySequence`, `useKeyboard`, `useKineticCamera`
+`useLastActive`, `useLazyLoad`, `useMeta`, `useMouse`, `useMouseInElement`, `useMutationObserver`, `useNetwork`, `useNotification`, `useOnline`, `useOutbox`
+`useParallax`, `usePermission`, `usePermissions`, `usePointer`, `usePost`, `useResizeObserver`, `useResizeObserverMultiple`, `useSSE`, `useScroll`
+`useSelectionPopup`, `useShare`, `useSpeechRecognition`, `useSpeechSynthesis`, `useStorage`, `useSuggestions`, `useTextObserver`, `useTextSelection`, `useTitle`
+`useVirtualList`, `useVisibility`, `useWakeLock`, `useWindowSize`

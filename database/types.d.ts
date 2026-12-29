@@ -183,6 +183,16 @@ declare module '@stacksjs/database' {
       archived: number
       team_id: number
     }
+    campaign_saves: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      completed_json: string
+      last_group: string
+      total_wins: number
+      user_id: number
+    }
     campaign_sends: {
       // columns
       id: number
@@ -360,6 +370,7 @@ declare module '@stacksjs/database' {
       shipping_state: string
       shipping_zip: string
       discount_code: string | null
+      recovery_announced_for: string | null
       customer_id: number
       coupon_id: number
     }
@@ -810,7 +821,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       name: string
       label: string
-      type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break"
+      type: "text" | "textarea" | "email" | "phone" | "select" | "checkbox" | "radio" | "date" | "file" | "currency" | "section_break" | "number" | "url" | "time" | "multiselect" | "rating" | "hidden" | "signature"
       required: number
       position: number
       width: "full" | "half"
@@ -909,6 +920,8 @@ declare module '@stacksjs/database' {
       gold_bars: number
       duration_seconds: number
       checksum: string
+      campaign_slot: string
+      replay_json: string
       user_id: number
     }
     job_batches: {
@@ -2103,6 +2116,24 @@ declare module '@stacksjs/database' {
       socket: string
       details: string
       time: number
+    }
+    workshop_maps: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      author_name: string
+      title: string
+      description: string
+      width: number
+      height: number
+      player_count: number
+      goal_count: number
+      tags: string
+      scenario_json: string
+      upvotes: number
+      plays: number
+      user_id: number
     }
   }
 }
