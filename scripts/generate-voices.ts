@@ -134,10 +134,11 @@ if (!ttsBin) {
 }
 
 const engineArg = process.argv.find(a => a.startsWith('--engine='))?.slice('--engine='.length) ?? 'auto'
+const workersArg = process.argv.find(a => a.startsWith('--workers='))?.slice('--workers='.length) ?? '2'
 const extraFlags = process.argv.includes('--force') ? ['--force'] : []
-console.log(`Compiling Settlers III voice pack via ${ttsBin} (engine=${engineArg})...`)
+console.log(`Compiling Settlers III voice pack via ${ttsBin} (engine=${engineArg}, workers=${workersArg})...`)
 
-const proc = Bun.spawn([ttsBin, 'batch', manifestPath, '--engine', engineArg, ...extraFlags], {
+const proc = Bun.spawn([ttsBin, 'batch', manifestPath, '--engine', engineArg, '--workers', workersArg, ...extraFlags], {
   cwd: root,
   stdin: 'inherit',
   stdout: 'inherit',
@@ -145,3 +146,56 @@ const proc = Bun.spawn([ttsBin, 'batch', manifestPath, '--engine', engineArg, ..
 })
 const code = await proc.exited
 if (code !== 0) process.exit(code)
+
+// Render stereo multi-speaker "Trial of the Gods" showcase cutscene + WebVTT captions
+const dialoguePath = join(manifestDir, 'trial-of-the-gods.dialogue.json')
+const dialogueOutWav = join(root, 'public', 'audio', 'voices', 'scene.trial-of-the-gods.wav')
+const dialogueOutVtt = join(root, 'public', 'audio', 'voices', 'scene.trial-of-the-gods.vtt')
+const dialogueScript = {
+  sample_rate: 24000,
+  stereo: true,
+  turns: [
+    {
+      voice: 'settlers.jupiter',
+      speaker: 'Jupiter',
+      style: 'commanding',
+      text: 'The wager is cast! Roman stone and disciplined legions shall prove whose mortals deserve the laurels.',
+      pan: -0.48,
+      pause_after_ms: 240,
+    },
+    {
+      voice: 'settlers.horus',
+      speaker: 'Horus',
+      style: 'solemn',
+      text: 'Boast not of stone, Jupiter. Beneath the golden sun, the Nile raises monuments that outlive empires.',
+      pan: 0.48,
+      pause_after_ms: 240,
+    },
+    {
+      voice: 'settlers.chih_yu',
+      speaker: "Ch'ih-Yu",
+      style: 'commanding',
+      text: 'While you quarrel over marble and sand, our kilns and foundries forge steel in quiet harmony.',
+      pan: -0.24,
+      pause_after_ms: 240,
+    },
+    {
+      voice: 'settlers.qnqura',
+      speaker: "Q'nqüra",
+      style: 'proud',
+      text: 'Then let the Trial begin! The highland sisters need no permission from Olympus to claim the crown.',
+      pan: 0.24,
+      pause_after_ms: 0,
+    },
+  ],
+}
+await Bun.write(dialoguePath, JSON.stringify(dialogueScript, null, 2))
+console.log(`Rendering stereo Trial of the Gods scene -> ${dialogueOutWav}...`)
+const dlgProc = Bun.spawn([ttsBin, 'dialogue', dialoguePath, '-o', dialogueOutWav, '--vtt', dialogueOutVtt, '--engine', engineArg], {
+  cwd: root,
+  stdin: 'inherit',
+  stdout: 'inherit',
+  stderr: 'inherit',
+})
+const dlgCode = await dlgProc.exited
+if (dlgCode !== 0) process.exit(dlgCode)

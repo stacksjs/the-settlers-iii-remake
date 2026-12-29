@@ -266,6 +266,76 @@ function toggleHomeHeraldVoice(): void {
   }
 }
 
+interface TrialVttCue { start: number, end: number, text: string }
+const trialScenePlaying = state(false)
+const trialSceneCaption = state('')
+let trialSceneAudio: HTMLAudioElement | null = null
+let trialSceneCues: TrialVttCue[] = []
+
+function parseSimpleVtt(vtt: string): TrialVttCue[] {
+  const out: TrialVttCue[] = []
+  const toSec = (ts: string) => {
+    const [h = '0', m = '0', s = '0'] = ts.trim().split(':')
+    return Number(h) * 3600 + Number(m) * 60 + Number(s)
+  }
+  const blocks = vtt.replace(/\r\n/g, '\n').split(/\n\n+/)
+  for (const block of blocks) {
+    const lines = block.trim().split('\n')
+    const timeLineIdx = lines.findIndex(l => l.includes('-->'))
+    if (timeLineIdx < 0) continue
+    const [sPart = '', ePart = ''] = lines[timeLineIdx]!.split('-->')
+    const rawText = lines.slice(timeLineIdx + 1).join(' ').replace(/<v\s+([^>]+)>/g, '$1: ').replace(/<\/v>/g, '').trim()
+    if (rawText) out.push({ start: toSec(sPart), end: toSec(ePart), text: rawText })
+  }
+  return out
+}
+
+function stopTrialScene(): void {
+  if (trialSceneAudio) {
+    trialSceneAudio.pause()
+    trialSceneAudio.currentTime = 0
+  }
+  trialScenePlaying.set(false)
+  trialSceneCaption.set('')
+}
+
+function toggleTrialScene(): void {
+  if (trialScenePlaying()) {
+    stopTrialScene()
+    return
+  }
+  stopActiveVoiceLine()
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  if (!trialSceneAudio) {
+    const audio = new Audio('/audio/voices/scene.trial-of-the-gods.wav')
+    audio.addEventListener('timeupdate', () => {
+      const t = audio.currentTime
+      const cue = trialSceneCues.find(c => t >= c.start && t <= c.end + 0.15)
+      if (cue) trialSceneCaption.set(cue.text)
+    })
+    audio.addEventListener('ended', () => {
+      trialScenePlaying.set(false)
+      trialSceneCaption.set('')
+    })
+    audio.addEventListener('error', () => {
+      trialScenePlaying.set(false)
+      trialSceneCaption.set('Voice pack not generated yet — run `bun run voices:generate` to hear the stereo council scene.')
+    })
+    trialSceneAudio = audio
+  }
+  if (!trialSceneCues.length) {
+    void fetch('/audio/voices/scene.trial-of-the-gods.vtt')
+      .then(r => (r.ok ? r.text() : ''))
+      .then(txt => { if (txt) trialSceneCues = parseSimpleVtt(txt) })
+      .catch(() => {})
+  }
+  trialScenePlaying.set(true)
+  trialSceneCaption.set('Jupiter: The wager is cast! Roman stone and disciplined legions shall prove whose mortals deserve the laurels.')
+  void trialSceneAudio.play().catch(() => {
+    trialScenePlaying.set(false)
+  })
+}
+
 function toggleHomeHerald(min: boolean): void {
   heraldMinimized.set(min)
   if (!min) {
@@ -762,7 +832,12 @@ onDestroy(() => {
             <p class="flex flex-wrap gap-3 m-0">
               <a href="/play?mode=campaigns" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-book-open-01" aria-hidden="true"></span>Play Story Mode</a>
               <a href="/play?mode=skirmish" class="flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 rounded-xl transition s3-btn-bronze"><span class="h-5 w-5 text-amber-300 i-hugeicons-sword-01" aria-hidden="true"></span>Custom Skirmish</a>
+              <button type="button" @click="toggleTrialScene()" :aria-pressed="trialScenePlaying() ? 'true' : 'false'" class="flex gap-2 items-center px-4 py-3 font-semibold text-amber-100 rounded-xl transition cursor-pointer s3-btn-bronze">
+                <span class="h-4 w-4 text-amber-300" :class="trialScenePlaying() ? 'i-hugeicons-stop' : 'i-hugeicons-volume-high'" aria-hidden="true"></span>
+                <span>{{ trialScenePlaying() ? 'Stop Scene' : 'Hear Trial of the Gods' }}</span>
+              </button>
             </p>
+            <p :if="trialSceneCaption()" class="m-0 mt-3 px-3.5 py-2 font-serif italic text-amber-100/95 text-xs bg-black/45 border border-amber-400/35 rounded-xl" role="status" aria-live="polite">{{ trialSceneCaption() }}</p>
           </div>
         </div>
       </div>
