@@ -73,7 +73,7 @@ import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
 import type { SettlementMilestone } from '../game/doctrines'
 import { deedProgressSummary, evaluateDeedUnlocks, loadUnlockedDeeds, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
 import { createInfoFeed, formatPerfTelemetry, type InfoFeedItem } from '../game/info-feed'
-import { HISTORY_METRICS, historyChartDataUrl, type HistoryMetric } from '../game/engine/history'
+import { COMPARE_GOODS, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '../game/engine/history'
 import { buildSeedChallengeUrl, renderBattleCardPngBlob } from '../game/battle-card'
 import { buildCommandPaletteItems } from '../game/play-palette'
 import type { PaletteItem } from '../game/play-palette'
@@ -1821,11 +1821,11 @@ const perfBadgeText = derived(() => {
   const v = view(); const b = Object.values(v.buildingCounts).reduce((a, c) => a + c.active + c.sites, 0)
   return formatPerfTelemetry({ fps: v.speed > 0 ? 60 : 0, frameMs: v.speed > 0 ? 16.7 / Math.max(1, v.speed) : 0, settlers: v.population, buildings: b, stacks: v.goods.length, tick: v.tick, zoom: 1 })
 })
-const codexTab = state<CodexCategory>('chains')
-const chartMetric = state<HistoryMetric>('score')
+const codexTab = state<CodexCategory>('chains'), chartMetric = state<HistoryMetric>('score'), chartGood = state(''), chartScrubIndex = state<number | null>(null)
 const matchHistoryPoints = derived(() => (codexOpen() && view().time ? (game?.getMatchHistory() ?? []) : []))
-const matchChartUrl = derived(() => matchHistoryPoints().length ? historyChartDataUrl(matchHistoryPoints(), chartMetric()) : '')
-const latestHistoryPlayers = derived(() => matchHistoryPoints()[matchHistoryPoints().length - 1]?.players ?? [])
+const matchChartUrl = derived(() => matchHistoryPoints().length ? (chartGood() ? goodComparisonChartDataUrl(matchHistoryPoints(), chartGood()) : historyChartDataUrl(matchHistoryPoints(), chartMetric())) : '')
+const inspectedHistory = derived(() => inspectHistoryAt(matchHistoryPoints(), chartScrubIndex() ?? Math.max(0, matchHistoryPoints().length - 1)))
+const latestHistoryPlayers = derived(() => inspectedHistory()?.players ?? [])
 const codexQuery = state('')
 const codexFiltered = derived(() => filterCodex(codexQuery()))
 const unlockedDeeds = state<Record<string, string>>(loadUnlockedDeeds().unlocked)

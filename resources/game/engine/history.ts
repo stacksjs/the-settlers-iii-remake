@@ -2,6 +2,17 @@ import type { Session } from './session'
 import { strength } from './military'
 
 export type HistoryMetric = 'land' | 'settlers' | 'soldiers' | 'buildings' | 'goodsProduced' | 'combatStrength' | 'manna' | 'score'
+export type HistoryPageId = 'overview' | 'economy' | 'military' | 'goods' | 'society'
+
+export const HISTORY_PAGES: readonly { id: HistoryPageId, label: string, defaultMetric: HistoryMetric }[] = [
+  { id: 'overview', label: 'Overview', defaultMetric: 'score' },
+  { id: 'economy', label: 'Economy', defaultMetric: 'goodsProduced' },
+  { id: 'military', label: 'Military', defaultMetric: 'soldiers' },
+  { id: 'goods', label: 'Goods', defaultMetric: 'buildings' },
+  { id: 'society', label: 'Society', defaultMetric: 'settlers' },
+]
+
+export const COMPARE_GOODS = ['plank', 'stone', 'iron', 'gold', 'sword', 'bow', 'wine'] as const
 
 export const HISTORY_METRICS: readonly { id: HistoryMetric, label: string, unit: string }[] = [
   { id: 'land', label: 'Territory', unit: 'tiles' },
@@ -26,6 +37,10 @@ export interface PlayerHistorySample {
   combatStrength: number
   manna: number
   score: number
+  deaths: number
+  captures: number
+  buildingsLost: number
+  producedByGood: Record<string, number>
 }
 
 export interface HistoryPoint {
@@ -61,8 +76,17 @@ export function sampleMatchHistory(session: Session): HistoryPoint {
     if (b.owner > 0 && b.owner <= count && b.phase === 'active') buildings[b.owner]!++
   }
   const neutralTile = Math.floor(state.map.height / 2) * state.map.width + Math.floor(state.map.width / 2)
+  const captures = new Uint32Array(count + 1)
+  const buildingsLost = new Uint32Array(count + 1)
+  for (let i = 0; i < state.events.length; i++) {
+    const ev = state.events[i]!
+    if (ev.player <= 0 || ev.player > count) continue
+    if (ev.type === 'capture') captures[ev.player]!++
+    else if (ev.type === 'captured') buildingsLost[ev.player]!++
+  }
   const players: PlayerHistorySample[] = state.players.map(p => {
-    const prod = state.ledger[p.id]?.produced ?? {}
+    const pLedger = state.ledger[p.id]
+    const prod = pLedger?.produced ?? {}
     let goodsProduced = 0
     for (const k in prod) goodsProduced += prod[k]!
     const combatStrength = Math.round(strength(context, p.id, neutralTile) / 10)
@@ -84,6 +108,10 @@ export function sampleMatchHistory(session: Session): HistoryPoint {
       combatStrength,
       manna,
       score,
+      deaths: pLedger?.deaths ?? 0,
+      captures: captures[p.id] ?? 0,
+      buildingsLost: buildingsLost[p.id] ?? 0,
+      producedByGood: { ...prod },
     }
   })
   const tickRate = Math.max(1, rules.tickRate)
@@ -170,4 +198,20 @@ export function historyChartDataUrl(points: readonly HistoryPoint[], metric: His
   parts.push(`<text x="${padL + plotW}" y="${height - 8}" text-anchor="end" fill="#cbb791" font-size="9" font-family="ui-monospace,monospace">${lastMin.toFixed(1)}m</text>`)
   parts.push('</svg>')
   return `data:image/svg+xml;utf8,${encodeURIComponent(parts.join(''))}`
+}
+
+/** Renders a per-good cumulative production SVG chart comparing all players over match time. */
+export function goodComparisonChartDataUrl(points: readonly HistoryPoint[], good: string, width = 520, height = 190): string {
+  const mapped: HistoryPoint[] = points.map(pt => ({
+    ...pt,
+    players: pt.players.map(p => ({ ...p, goodsProduced: p.producedByGood[good] ?? 0 })),
+  }))
+  return historyChartDataUrl(mapped, 'goodsProduced', width, height)
+}
+
+/** Returns the history snapshot at a clamped timeline index for interactive scrubbing. */
+export function inspectHistoryAt(points: readonly HistoryPoint[], index: number): HistoryPoint | null {
+  if (!points.length) return null
+  const clamped = Math.max(0, Math.min(points.length - 1, Math.round(index)))
+  return points[clamped] ?? null
 }

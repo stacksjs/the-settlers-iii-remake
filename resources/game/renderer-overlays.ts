@@ -495,8 +495,13 @@ export function drawLivingWorldEffects(
         ctx.strokeStyle = `rgba(224, 247, 255, ${(0.52 * intensity).toFixed(2)})`
         ctx.lineWidth = Math.max(1, 1.3 * z)
         ctx.beginPath()
-        ctx.moveTo(pt.x - 4.5 * z, pt.y)
-        ctx.lineTo(pt.x + 4.5 * z, pt.y - 1.2 * z)
+        if (typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function') {
+          ctx.moveTo(pt.x - 4.5 * z, pt.y)
+          ctx.lineTo(pt.x + 4.5 * z, pt.y - 1.2 * z)
+        }
+        else {
+          ctx.arc(pt.x, pt.y, 2 * z, 0, Math.PI * 2)
+        }
         ctx.stroke()
         oceanGlints++
       }

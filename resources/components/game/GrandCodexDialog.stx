@@ -52,16 +52,24 @@
     </div>
     <div :if="codexTab() === 'graphs'" class="codex-scroll">
       <div class="flex flex-wrap gap-1 mb-2" role="group" aria-label="Match statistics metric">
-        <button :for="m in HISTORY_METRICS" :key="m.id" type="button" class="quiet-button text-[11px]" :aria-pressed="chartMetric() === m.id" @click="chartMetric.set(m.id)">{{ m.label }}</button>
+        <button :for="m in HISTORY_METRICS" :key="m.id" type="button" class="quiet-button text-[11px]" :aria-pressed="!chartGood() && chartMetric() === m.id" @click="chartGood.set(''); chartMetric.set(m.id)">{{ m.label }}</button>
+        <select aria-label="Compare specific good production" class="px-2 py-1 text-[11px] bg-stone-900 border border-amber-500/40 rounded text-amber-100" :value="chartGood()" @change="chartGood.set($event.target.value)">
+          <option value="">All metrics</option>
+          <option :for="g in COMPARE_GOODS" :key="g" :value="g">Good: {{ g }}</option>
+        </select>
       </div>
       <img :if="matchChartUrl()" :src="matchChartUrl()" alt="Multi-player match statistics timeline chart" width="520" height="190" class="block w-full h-auto rounded-lg border border-amber-500/35 mb-2">
+      <label :if="matchHistoryPoints().length > 1" class="flex items-center gap-2 text-[11px] text-amber-200/90 mb-2">
+        <span>Minute {{ inspectedHistory()?.minute.toFixed(1) ?? '0.0' }}</span>
+        <input type="range" min="0" :max="Math.max(0, matchHistoryPoints().length - 1)" :value="chartScrubIndex() === null ? Math.max(0, matchHistoryPoints().length - 1) : chartScrubIndex()!" @input="chartScrubIndex.set(Number($event.target.value))" class="flex-1">
+      </label>
       <div class="grid gap-1.5">
         <article :for="p in latestHistoryPlayers()" :key="p.id" class="codex-card">
           <div class="flex items-center justify-between gap-2 text-xs">
             <strong>{{ p.name }} <small class="opacity-75">({{ p.civilization }})</small></strong>
             <span class="tabular-nums text-amber-200">{{ p.score }} pts · {{ p.combatStrength }}% str</span>
           </div>
-          <small class="tabular-nums">Land {{ p.land }} · Pop {{ p.settlers }} · Soldiers {{ p.soldiers }} · Buildings {{ p.buildings }} · Goods {{ p.goodsProduced }} · Manna {{ p.manna }}</small>
+          <small class="tabular-nums">Land {{ p.land }} · Pop {{ p.settlers }} · Soldiers {{ p.soldiers }} · Buildings {{ p.buildings }} · Goods {{ p.goodsProduced }} · Manna {{ p.manna }} · Fallen {{ p.deaths }} · Captures {{ p.captures }}/{{ p.buildingsLost }}</small>
         </article>
       </div>
     </div>

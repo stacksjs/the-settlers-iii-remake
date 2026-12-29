@@ -8,6 +8,7 @@ import { drawLevellingEffortDots, drawLivingWorldEffects } from '../../resources
 import { createInfoFeed, formatPerfTelemetry } from '../../resources/game/info-feed'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
+import { createMatchHistory, goodComparisonChartDataUrl, HISTORY_PAGES, inspectHistoryAt } from '../../resources/game/engine/history'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {
@@ -157,5 +158,34 @@ describe('monogameSettlers Wave 2 — Item 5: Floating Info Feed & Performance T
 
     const act = resolvePlayHotkey({ key: 'F8', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false }, { ready: true, aiming: false, online: false, hasTeamChat: false, selectedType: null, keybinds: DEFAULT_KEYBINDS })
     expect(act).toEqual({ kind: 'perf-hud' })
+  })
+})
+
+describe('monogameSettlers Wave 2 — Item 6: 5-Page Match Statistics, Per-Good Charts & Timeline Scrubber', () => {
+  test('tracks deaths, captures, per-good production comparison, and timeline scrubbing', () => {
+    expect(HISTORY_PAGES.length).toBe(5)
+    const session = createSkirmishSession({
+      seed: 606,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      players: [
+        { name: 'Romans', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Egyptians', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    session.state.events.push({ tick: 10, player: 1, type: 'capture', text: 'Captured tower' })
+    const tracker = createMatchHistory()
+    tracker.record(session)
+    session.advance(300)
+    tracker.record(session)
+
+    const scrubbed = inspectHistoryAt(tracker.points(), 0)
+    expect(scrubbed?.players[0]!.captures).toBe(1)
+    expect(scrubbed?.players[0]!.producedByGood).toBeDefined()
+
+    const goodSvg = goodComparisonChartDataUrl(tracker.points(), 'plank')
+    expect(goodSvg.startsWith('data:image/svg+xml;utf8,')).toBe(true)
   })
 })
