@@ -86,8 +86,8 @@ export function planBlueprintSites(
       }
     }
     if (!chosen) {
-      const fallback = findBuildingSite(session, player, buildingType, anchor, radius)
-      if (fallback && !nearReserved(fallback.x, fallback.y)) chosen = fallback
+      const fallback = findBuildingSite(session, player, buildingType, anchor, site => !nearReserved(site.x, site.y))
+      if (fallback) chosen = fallback
     }
     if (chosen) {
       planned.push({ building: buildingType, x: chosen.x, y: chosen.y })

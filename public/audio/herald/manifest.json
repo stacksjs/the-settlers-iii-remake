@@ -465,6 +465,586 @@
         "mp3": "herald.amazon.won.mp3",
         "vtt": "herald.amazon.won.vtt"
       }
+    },
+    "alert.en.under-attack": {
+      "voice": "settlers.alert_en",
+      "locale": "en",
+      "durationMs": 1911,
+      "lufs": -12.3,
+      "sha256": "97287a0cddfbf352",
+      "lipSync": [
+        62,
+        79,
+        40,
+        72,
+        100,
+        83,
+        82,
+        48,
+        90,
+        77,
+        44,
+        72,
+        68,
+        53,
+        76,
+        23
+      ],
+      "files": {
+        "mp3": "alert.en.under-attack.mp3",
+        "vtt": "alert.en.under-attack.vtt"
+      }
+    },
+    "alert.en.victory": {
+      "voice": "settlers.alert_en",
+      "locale": "en",
+      "durationMs": 630,
+      "lufs": -13.9,
+      "sha256": "8ece536ca70bd9a2",
+      "lipSync": [
+        95,
+        87,
+        75,
+        68,
+        36,
+        44,
+        66,
+        59,
+        100,
+        82,
+        58,
+        62,
+        62,
+        76,
+        0,
+        0
+      ],
+      "files": {
+        "mp3": "alert.en.victory.mp3",
+        "vtt": "alert.en.victory.vtt"
+      }
+    },
+    "alert.en.defeat": {
+      "voice": "settlers.alert_en",
+      "locale": "en",
+      "durationMs": 546,
+      "lufs": -12.7,
+      "sha256": "5d3bc4823d61b150",
+      "lipSync": [
+        31,
+        38,
+        100,
+        90,
+        78,
+        86,
+        39,
+        42,
+        46,
+        48,
+        45,
+        45,
+        41,
+        37,
+        0,
+        0
+      ],
+      "files": {
+        "mp3": "alert.en.defeat.mp3",
+        "vtt": "alert.en.defeat.vtt"
+      }
+    },
+    "alert.en.diplomacy": {
+      "voice": "settlers.alert_en",
+      "locale": "en",
+      "durationMs": 1240,
+      "lufs": -10.2,
+      "sha256": "9371fae984613d9b",
+      "lipSync": [
+        48,
+        90,
+        64,
+        92,
+        45,
+        100,
+        67,
+        76,
+        53,
+        15,
+        74,
+        90,
+        76,
+        51,
+        37,
+        0
+      ],
+      "files": {
+        "mp3": "alert.en.diplomacy.mp3",
+        "vtt": "alert.en.diplomacy.vtt"
+      }
+    },
+    "alert.en.objective": {
+      "voice": "settlers.alert_en",
+      "locale": "en",
+      "durationMs": 1659,
+      "lufs": -10.9,
+      "sha256": "87ace4b40ff8cbc5",
+      "lipSync": [
+        60,
+        73,
+        56,
+        32,
+        43,
+        42,
+        60,
+        34,
+        70,
+        59,
+        41,
+        68,
+        100,
+        42,
+        46,
+        16
+      ],
+      "files": {
+        "mp3": "alert.en.objective.mp3",
+        "vtt": "alert.en.objective.vtt"
+      }
+    },
+    "alert.de.under-attack": {
+      "voice": "settlers.alert_de",
+      "locale": "de",
+      "durationMs": 1851,
+      "lufs": -10.9,
+      "sha256": "a6f9ba3983556b5b",
+      "lipSync": [
+        63,
+        67,
+        22,
+        65,
+        100,
+        84,
+        54,
+        72,
+        39,
+        83,
+        22,
+        58,
+        70,
+        80,
+        48,
+        10
+      ],
+      "files": {
+        "mp3": "alert.de.under-attack.mp3",
+        "vtt": "alert.de.under-attack.vtt"
+      }
+    },
+    "alert.de.victory": {
+      "voice": "settlers.alert_de",
+      "locale": "de",
+      "durationMs": 388,
+      "lufs": -12,
+      "sha256": "d822d7c83897adfc",
+      "lipSync": [
+        100,
+        94,
+        94,
+        31,
+        46,
+        54,
+        59,
+        69,
+        69,
+        67,
+        13,
+        50,
+        5,
+        0,
+        0,
+        0
+      ],
+      "files": {
+        "mp3": "alert.de.victory.mp3",
+        "vtt": "alert.de.victory.vtt"
+      }
+    },
+    "alert.de.defeat": {
+      "voice": "settlers.alert_de",
+      "locale": "de",
+      "durationMs": 788,
+      "lufs": -10.2,
+      "sha256": "7089ea369df67857",
+      "lipSync": [
+        57,
+        95,
+        100,
+        100,
+        64,
+        48,
+        79,
+        67,
+        80,
+        82,
+        79,
+        46,
+        51,
+        72,
+        20,
+        0
+      ],
+      "files": {
+        "mp3": "alert.de.defeat.mp3",
+        "vtt": "alert.de.defeat.vtt"
+      }
+    },
+    "alert.de.diplomacy": {
+      "voice": "settlers.alert_de",
+      "locale": "de",
+      "durationMs": 1614,
+      "lufs": -13.2,
+      "sha256": "85b7728a896c5323",
+      "lipSync": [
+        65,
+        61,
+        66,
+        76,
+        70,
+        100,
+        57,
+        82,
+        72,
+        36,
+        95,
+        91,
+        63,
+        74,
+        84,
+        18
+      ],
+      "files": {
+        "mp3": "alert.de.diplomacy.mp3",
+        "vtt": "alert.de.diplomacy.vtt"
+      }
+    },
+    "alert.de.objective": {
+      "voice": "settlers.alert_de",
+      "locale": "de",
+      "durationMs": 2044,
+      "lufs": -15.6,
+      "sha256": "1c4876b835d44849",
+      "lipSync": [
+        74,
+        97,
+        63,
+        57,
+        96,
+        100,
+        46,
+        61,
+        80,
+        44,
+        96,
+        72,
+        89,
+        57,
+        60,
+        32
+      ],
+      "files": {
+        "mp3": "alert.de.objective.mp3",
+        "vtt": "alert.de.objective.vtt"
+      }
+    },
+    "alert.fr.under-attack": {
+      "voice": "settlers.alert_fr",
+      "locale": "fr",
+      "durationMs": 1595,
+      "lufs": -10.9,
+      "sha256": "201611f20a2abe2f",
+      "lipSync": [
+        96,
+        82,
+        75,
+        37,
+        100,
+        90,
+        53,
+        87,
+        86,
+        88,
+        96,
+        82,
+        92,
+        59,
+        90,
+        33
+      ],
+      "files": {
+        "mp3": "alert.fr.under-attack.mp3",
+        "vtt": "alert.fr.under-attack.vtt"
+      }
+    },
+    "alert.fr.victory": {
+      "voice": "settlers.alert_fr",
+      "locale": "fr",
+      "durationMs": 649,
+      "lufs": -11.7,
+      "sha256": "012a590b606d5dee",
+      "lipSync": [
+        78,
+        71,
+        53,
+        54,
+        22,
+        37,
+        59,
+        27,
+        66,
+        100,
+        92,
+        92,
+        71,
+        54,
+        0,
+        0
+      ],
+      "files": {
+        "mp3": "alert.fr.victory.mp3",
+        "vtt": "alert.fr.victory.vtt"
+      }
+    },
+    "alert.fr.defeat": {
+      "voice": "settlers.alert_fr",
+      "locale": "fr",
+      "durationMs": 474,
+      "lufs": -11,
+      "sha256": "def600265c5167cc",
+      "lipSync": [
+        4,
+        58,
+        87,
+        96,
+        93,
+        86,
+        88,
+        78,
+        92,
+        100,
+        92,
+        29,
+        66,
+        4,
+        0,
+        0
+      ],
+      "files": {
+        "mp3": "alert.fr.defeat.mp3",
+        "vtt": "alert.fr.defeat.vtt"
+      }
+    },
+    "alert.fr.diplomacy": {
+      "voice": "settlers.alert_fr",
+      "locale": "fr",
+      "durationMs": 1312,
+      "lufs": -11.9,
+      "sha256": "fee2f6368060abb3",
+      "lipSync": [
+        72,
+        98,
+        80,
+        80,
+        70,
+        26,
+        53,
+        37,
+        100,
+        90,
+        55,
+        85,
+        39,
+        61,
+        50,
+        0
+      ],
+      "files": {
+        "mp3": "alert.fr.diplomacy.mp3",
+        "vtt": "alert.fr.diplomacy.vtt"
+      }
+    },
+    "alert.fr.objective": {
+      "voice": "settlers.alert_fr",
+      "locale": "fr",
+      "durationMs": 1892,
+      "lufs": -10.8,
+      "sha256": "fde333f9b56220df",
+      "lipSync": [
+        85,
+        62,
+        73,
+        38,
+        63,
+        48,
+        52,
+        48,
+        80,
+        48,
+        32,
+        52,
+        86,
+        73,
+        100,
+        31
+      ],
+      "files": {
+        "mp3": "alert.fr.objective.mp3",
+        "vtt": "alert.fr.objective.vtt"
+      }
+    },
+    "prologue.tutorial": {
+      "voice": "settlers.jupiter",
+      "locale": "en",
+      "durationMs": 17332,
+      "lufs": -26.2,
+      "sha256": "eae76fe36883eb22",
+      "lipSync": [
+        86,
+        82,
+        89,
+        91,
+        87,
+        88,
+        85,
+        61,
+        87,
+        100,
+        77,
+        70,
+        71,
+        71,
+        70,
+        58
+      ],
+      "files": {
+        "mp3": "prologue.tutorial.mp3",
+        "vtt": "prologue.tutorial.vtt"
+      }
+    },
+    "prologue.base-roman": {
+      "voice": "settlers.jupiter",
+      "locale": "en",
+      "durationMs": 17840,
+      "lufs": -25.9,
+      "sha256": "685f2d7fa8f35903",
+      "lipSync": [
+        93,
+        68,
+        82,
+        81,
+        86,
+        74,
+        62,
+        55,
+        85,
+        80,
+        64,
+        74,
+        100,
+        78,
+        60,
+        48
+      ],
+      "files": {
+        "mp3": "prologue.base-roman.mp3",
+        "vtt": "prologue.base-roman.vtt"
+      }
+    },
+    "prologue.base-egyptian": {
+      "voice": "settlers.horus",
+      "locale": "en",
+      "durationMs": 18060,
+      "lufs": -56.2,
+      "sha256": "4ecb883b87e36c55",
+      "lipSync": [
+        100,
+        70,
+        61,
+        58,
+        86,
+        78,
+        60,
+        76,
+        56,
+        60,
+        53,
+        66,
+        72,
+        71,
+        60,
+        52
+      ],
+      "files": {
+        "mp3": "prologue.base-egyptian.mp3",
+        "vtt": "prologue.base-egyptian.vtt"
+      }
+    },
+    "prologue.base-asian": {
+      "voice": "settlers.chih_yu",
+      "locale": "en",
+      "durationMs": 17234,
+      "lufs": -12.4,
+      "sha256": "90dbbee5bcb3ea2a",
+      "lipSync": [
+        98,
+        77,
+        73,
+        69,
+        92,
+        70,
+        78,
+        79,
+        75,
+        100,
+        97,
+        77,
+        76,
+        75,
+        90,
+        89
+      ],
+      "files": {
+        "mp3": "prologue.base-asian.mp3",
+        "vtt": "prologue.base-asian.vtt"
+      }
+    },
+    "prologue.amazons": {
+      "voice": "settlers.qnqura",
+      "locale": "en",
+      "durationMs": 18507,
+      "lufs": -13.6,
+      "sha256": "6c7a63ec9ba1dd7c",
+      "lipSync": [
+        85,
+        100,
+        80,
+        74,
+        70,
+        87,
+        67,
+        73,
+        100,
+        75,
+        66,
+        94,
+        64,
+        70,
+        90,
+        74
+      ],
+      "files": {
+        "mp3": "prologue.amazons.mp3",
+        "vtt": "prologue.amazons.vtt"
+      }
     }
   }
 }
