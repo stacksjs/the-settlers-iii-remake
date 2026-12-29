@@ -39,7 +39,7 @@ import type { LoadedOriginalMap, OriginalMapReview } from '../game/original-map-
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile } from '../game/saved-games'
 import type { SaveCopy, SaveInfo, SaveLibrary } from '../game/saved-games'
-import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, slotNameFor, type SaveSlotMeta } from '../game/save-slots'
+import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, downloadSaveArchiveBundle, slotNameFor, triggerTactileFeedback, type SaveSlotMeta } from '../game/save-slots'
 import { readGoals } from '../game/editor-mission'
 import { takeScenario } from '../game/editor-ui'
 import { downloadReplay, readReplayFile } from '../game/replay-viewer'
@@ -397,8 +397,7 @@ const todayChallenge = dailyChallengeFor()
 const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))
 const rematching = state(false)
 function haptic(ms = 12): void {
-  try { if (typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive && typeof navigator.vibrate === 'function') navigator.vibrate(ms) }
-  catch { /* unsupported */ }
+  triggerTactileFeedback(ms >= 18 ? 'capture' : ms >= 14 ? 'place' : 'click')
 }
 function launchDailyChallenge(): void {
   try {
@@ -1767,6 +1766,18 @@ function exportSave(copy?: SaveCopy): void {
     saveNotice.set('Download requested. Check your browser downloads.')
   }
   catch (error) { saveProblem(error) }
+}
+async function exportAllSlots(): Promise<void> {
+  if (!library || savingCopy()) return
+  savingCopy.set(true); saveError.set(''); saveNotice.set('')
+  try {
+    const copies: SaveCopy[] = []
+    for (const row of savedRows()) copies.push(await library.read(row.id))
+    downloadSaveArchiveBundle(copies)
+    saveNotice.set(`Exported ${copies.length} saved slot${copies.length === 1 ? '' : 's'} into one portable archive.`)
+  }
+  catch (error) { saveProblem(error) }
+  finally { savingCopy.set(false) }
 }
 async function importSave(event: Event): Promise<void> {
   const input = event.target as HTMLInputElement

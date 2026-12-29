@@ -1,4 +1,4 @@
-import type { SaveInfo } from './saved-games'
+import { downloadJSON, type SaveCopy, type SaveInfo } from './saved-games'
 
 export const SAVE_SLOT_COUNT = 8
 export const AUTOSAVE_SLOT = 8
@@ -166,3 +166,64 @@ export function createAutoSaveScheduler(options: AutoSaveSchedulerOptions = {}) 
   }
 }
 export type AutoSaveScheduler = ReturnType<typeof createAutoSaveScheduler>
+
+export interface SaveArchiveBundle {
+  format: 'settlers-save-archive'
+  version: 1
+  exportedAt: number
+  copies: SaveCopy[]
+}
+
+/** Packages up to 32 verified SaveCopy entries into one portable backup archive. */
+export function createSaveArchiveBundle(copies: readonly SaveCopy[], exportedAt = Date.now()): SaveArchiveBundle {
+  return {
+    format: 'settlers-save-archive',
+    version: 1,
+    exportedAt,
+    copies: copies.slice(0, 32).map(c => ({ ...c, completed: [...c.completed] })),
+  }
+}
+
+/** Validates and parses a portable `.settlers-archive.json` backup bundle. */
+export function parseSaveArchiveBundle(jsonText: string): SaveArchiveBundle {
+  let raw: unknown
+  try { raw = JSON.parse(jsonText) }
+  catch { throw new Error('This archive file is unreadable. Choose a valid Settlers save archive.') }
+  if (!raw || typeof raw !== 'object') throw new Error('Invalid Settlers save archive.')
+  const bundle = raw as SaveArchiveBundle
+  if (bundle.format !== 'settlers-save-archive' || bundle.version !== 1 || !Array.isArray(bundle.copies) || bundle.copies.length > 32) {
+    throw new Error('Unsupported Settlers save archive version.')
+  }
+  for (const c of bundle.copies) {
+    if (!c || c.format !== 'settlers-settlement' || c.version !== 1 || typeof c.name !== 'string' || typeof c.text !== 'string' || typeof c.digest !== 'string') {
+      throw new Error('An entry inside this save archive is malformed.')
+    }
+  }
+  return bundle
+}
+
+/** Triggers a browser download of all saved slots in a single portable JSON archive. */
+export function downloadSaveArchiveBundle(copies: readonly SaveCopy[]): SaveArchiveBundle {
+  const bundle = createSaveArchiveBundle(copies)
+  const stamp = new Date(bundle.exportedAt).toISOString().slice(0, 10)
+  downloadJSON(`settlers-slots-${stamp}.settlers-archive.json`, JSON.stringify(bundle))
+  return bundle
+}
+
+/** Unified tactile feedback: prefers Craft native haptics (iOS/Android/macOS), falling back to Web Vibration API. */
+export function triggerTactileFeedback(kind: 'click' | 'place' | 'capture' | 'alert' = 'click'): void {
+  try {
+    const craftHaptics = (globalThis as { craft?: { haptics?: { impact?: (s: string) => void, notification?: (s: string) => void, selection?: () => void } } }).craft?.haptics
+    if (craftHaptics) {
+      if (kind === 'alert') craftHaptics.notification?.('warning')
+      else if (kind === 'capture') craftHaptics.notification?.('success')
+      else if (kind === 'place') craftHaptics.impact?.('medium')
+      else craftHaptics.selection?.()
+      return
+    }
+    if (typeof navigator !== 'undefined' && navigator.userActivation?.hasBeenActive && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(kind === 'alert' ? [18, 30, 18] : kind === 'capture' ? [14, 24, 22] : kind === 'place' ? 14 : 10)
+    }
+  }
+  catch { /* Ignore unsupported environments */ }
+}

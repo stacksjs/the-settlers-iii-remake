@@ -16,6 +16,9 @@ import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { formatTeamFlareMessage, parseSmartChatInput, parseTeamFlareMessage } from '../../resources/game/chat-commands'
 import { decideThiefGoldRaid, recommendCounterRatios } from '../../resources/game/engine/ai-traits'
 import type { Observation } from '../../resources/game/engine/ai'
+import { createSaveArchiveBundle, parseSaveArchiveBundle, triggerTactileFeedback } from '../../resources/game/save-slots'
+import { createSaveCopy } from '../../resources/game/saved-games'
+import { CampaignProgress } from '../../resources/game/campaigns'
 import { updateVisibility } from '../../resources/game/engine/territory'
 import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 
@@ -386,5 +389,40 @@ describe('Wave 3 — Step 10: AI Counter-Unit Composition & Gold-Pile Thief Raid
 
     const raids = decideThiefGoldRaid(obs)
     expect(raids).toEqual([{ type: 'thief', thief: 10, x: 25, y: 20, steal: true }])
+  })
+})
+
+describe('Wave 3 — Step 11: Portable 8-Slot Save Archive Bundle & Native Craft Haptics', () => {
+  test('round-trips portable save archives and delegates tactile feedback to craft.haptics when present', () => {
+    const progress = new CampaignProgress()
+    const c1 = createSaveCopy('Slot 1: Rome', 'Romans · 10:00', '{"v":1}', progress)
+    const c2 = createSaveCopy('Autosave - Continent', 'Romans · 15:00', '{"v":2}', progress)
+    const bundle = createSaveArchiveBundle([c1, c2], 1700000000000)
+    const parsed = parseSaveArchiveBundle(JSON.stringify(bundle))
+    expect(parsed.format).toBe('settlers-save-archive')
+    expect(parsed.copies).toHaveLength(2)
+    expect(parsed.copies[0]!.name).toBe('Slot 1: Rome')
+    expect(() => parseSaveArchiveBundle('{"format":"wrong"}')).toThrow()
+
+    const events: string[] = []
+    const g = globalThis as { craft?: { haptics?: { impact?: (s: string) => void, notification?: (s: string) => void, selection?: () => void } } }
+    const prev = g.craft
+    try {
+      g.craft = {
+        haptics: {
+          impact: s => events.push(`impact:${s}`),
+          notification: s => events.push(`notify:${s}`),
+          selection: () => events.push('select'),
+        },
+      }
+      triggerTactileFeedback('click')
+      triggerTactileFeedback('place')
+      triggerTactileFeedback('capture')
+      triggerTactileFeedback('alert')
+      expect(events).toEqual(['select', 'impact:medium', 'notify:success', 'notify:warning'])
+    }
+    finally {
+      g.craft = prev
+    }
   })
 })

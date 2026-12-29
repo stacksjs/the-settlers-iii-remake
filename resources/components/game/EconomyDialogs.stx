@@ -251,6 +251,7 @@
       <div class="flex flex-wrap gap-2 mt-2">
         <button type="button" class="primary-button" :disabled="savingCopy() || !canStore() || !saveName().trim()" @click="changeCopies(false)">Save a copy</button>
         <button type="button" class="quiet-button" :disabled="savingCopy()" @click="exportSave()">Download current game</button>
+        <button :if="savedRows().length" type="button" class="quiet-button" :disabled="savingCopy()" @click="exportAllSlots()">Export all slots</button>
       </div>
       <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
       <p :if="savingCopy()" role="status">Reading or saving a settlement...</p>
