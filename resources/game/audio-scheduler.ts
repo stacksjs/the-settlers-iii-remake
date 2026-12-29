@@ -5,10 +5,44 @@ import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
 export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
+export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
 export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
+export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death'
+
+export interface BiomeSoundLayer {
+  weight: number
+  pan: number
+}
+
+export interface BiomeSoundMix {
+  dominant: AmbienceBiome
+  layers: Record<AmbienceLayerKind, BiomeSoundLayer>
+}
+
+/** Maps a soldier profession + civilization to its distinct per-weapon combat cue. */
+export function weaponCueFor(profession: string, civilization?: string): WeaponSoundKind {
+  if (profession === 'bowman') return civilization === 'egyptian' ? 'egyptian-bow' : 'bow'
+  if (profession === 'spearman') return 'spear'
+  return 'sword'
+}
+
+/** Maps a fallen soldier's civilization to its death cue (distinguishing Amazon warriors). */
+export function deathCueFor(civilization?: string): WeaponSoundKind {
+  return civilization === 'amazon' ? 'amazon-death' : 'standard-death'
+}
+
+const WEAPON_CUE_MAP: Record<WeaponSoundKind, { name: string, priority: number }> = {
+  'sword': { name: 'combat-clash', priority: 70 },
+  'spear': { name: 'weapon-spear', priority: 70 },
+  'bow': { name: 'arrow-shot', priority: 70 },
+  'egyptian-bow': { name: 'weapon-egyptian-bow', priority: 70 },
+  'siege-hit': { name: 'siege-impact', priority: 72 },
+  'amazon-death': { name: 'death-amazon', priority: 66 },
+  'standard-death': { name: 'death-standard', priority: 66 },
+}
 
 export interface SpatialContext {
   center: Point | null
@@ -69,6 +103,104 @@ export function ambienceAt(session: Session, player: number, center: Point | nul
     }
   }
   return 'meadow'
+}
+
+/**
+ * Samples explored terrain and active Amazon apiaries around the camera center,
+ * returning normalized weights and isometric stereo pan (-0.8..+0.8) per ambience layer.
+ */
+export function sampleViewportAmbience(
+  session: Session,
+  player: number,
+  center: Point | null,
+  radius = 9,
+): BiomeSoundMix {
+  const emptyLayer = (): BiomeSoundLayer => ({ weight: 0, pan: 0 })
+  const mix: BiomeSoundMix = {
+    dominant: 'meadow',
+    layers: {
+      sea: emptyLayer(),
+      river: emptyLayer(),
+      desert: emptyLayer(),
+      mountain: emptyLayer(),
+      meadow: emptyLayer(),
+      apiary: emptyLayer(),
+    },
+  }
+  if (!center) return mix
+
+  const { map, players } = session.state
+  const owner = players[player - 1]!
+  const counts: Record<AmbienceLayerKind, number> = { sea: 0, river: 0, desert: 0, mountain: 0, meadow: 0, apiary: 0 }
+  const panSums: Record<AmbienceLayerKind, number> = { sea: 0, river: 0, desert: 0, mountain: 0, meadow: 0, apiary: 0 }
+  let exploredCount = 0
+
+  const minY = Math.max(0, center.y - radius)
+  const maxY = Math.min(map.height - 1, center.y + radius)
+  const minX = Math.max(0, center.x - radius)
+  const maxX = Math.min(map.width - 1, center.x + radius)
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const tile = y * map.width + x
+      if (!owner.explored[tile]) continue
+      exploredCount++
+      const terrain = session.context.terrain[perceivedTerrain(map, owner, tile)]!
+      const screenX = ((x - center.x) - (y - center.y)) * 0.72
+      const pan = Math.max(-0.8, Math.min(0.8, screenX / Math.max(4, radius * 0.75)))
+      let kind: AmbienceLayerKind = 'meadow'
+      if (terrainIs(terrain, 'river')) kind = 'river'
+      else if (terrain.water) kind = 'sea'
+      else if (terrainIs(terrain, 'mountain') || terrain.id === 'snow') kind = 'mountain'
+      else if (terrainIs(terrain, 'desert') || terrain.id === 'desert') kind = 'desert'
+      counts[kind]++
+      panSums[kind] += pan
+    }
+  }
+
+  for (const b of session.state.buildings.values()) {
+    if (b.phase !== 'active' || b.suspended || b.type !== 'apiary') continue
+    if (Math.abs(b.x - center.x) > radius || Math.abs(b.y - center.y) > radius) continue
+    const tile = b.y * map.width + b.x
+    if (!owner.explored[tile]) continue
+    const screenX = ((b.x - center.x) - (b.y - center.y)) * 0.72
+    const pan = Math.max(-0.8, Math.min(0.8, screenX / Math.max(4, radius * 0.75)))
+    counts.apiary++
+    panSums.apiary += pan
+  }
+
+  if (exploredCount > 0) {
+    for (const key of ['sea', 'river', 'desert', 'mountain', 'meadow'] as const) {
+      if (counts[key] > 0) {
+        mix.layers[key] = {
+          weight: Number((counts[key] / exploredCount).toFixed(3)),
+          pan: Number((panSums[key] / counts[key]).toFixed(3)),
+        }
+      }
+    }
+  }
+  if (counts.apiary > 0) {
+    // Cap apiary bee-buzz weight gently at 0.45 so dense hive clusters never overdrive the mix.
+    mix.layers.apiary = {
+      weight: Number(Math.min(0.45, counts.apiary * 0.18).toFixed(3)),
+      pan: Number((panSums.apiary / counts.apiary).toFixed(3)),
+    }
+  }
+
+  const waterWeight = mix.layers.sea.weight + mix.layers.river.weight
+  if (waterWeight >= 0.16 && waterWeight >= mix.layers.mountain.weight && waterWeight >= mix.layers.desert.weight) {
+    mix.dominant = 'coast'
+  }
+  else if (mix.layers.mountain.weight >= 0.25 && mix.layers.mountain.weight >= mix.layers.desert.weight) {
+    mix.dominant = 'mountain'
+  }
+  else if (mix.layers.desert.weight >= 0.25) {
+    mix.dominant = 'desert'
+  }
+  else {
+    mix.dominant = ambienceAt(session, player, center)
+  }
+  return mix
 }
 
 export type AudioChannel = 'music' | 'sfx' | 'ambience' | 'voice'
@@ -379,8 +511,46 @@ export class AudioScheduler {
     return this.trigger({ id: `music.${track}`, channel: 'music', asset: FACTION_THEMES[track], priority: 10, loop: true, tick })
   }
 
-  startAmbience(biome: AmbienceBiome, tick = 0): AudioPlaybackHandle | null {
-    return this.trigger({ id: `ambience.${biome}`, channel: 'ambience', asset: `audio/ambience/${biome}`, priority: 5, loop: true, tick })
+  startAmbience(biome: AmbienceBiome, tick = 0, pan = 0): AudioPlaybackHandle | null {
+    return this.trigger({ id: `ambience.${biome}`, channel: 'ambience', asset: `audio/ambience/${biome}`, priority: 5, loop: true, tick, pan })
+  }
+
+  /** Applies a viewport-sampled biome ambience mix with stereo panning and capped apiary bee buzz. */
+  updateBiomeMix(mix: BiomeSoundMix, tick = 0): AudioPlaybackHandle | null {
+    const pan = mix.dominant === 'coast'
+      ? (mix.layers.sea.weight >= mix.layers.river.weight ? mix.layers.sea.pan : mix.layers.river.pan)
+      : mix.dominant === 'mountain'
+        ? mix.layers.mountain.pan
+        : mix.dominant === 'desert'
+          ? mix.layers.desert.pan
+          : mix.layers.meadow.pan
+    const handle = this.startAmbience(mix.dominant, tick, pan)
+    if (mix.layers.apiary.weight >= 0.15) {
+      this.trigger({
+        id: 'sfx.bee-buzz',
+        channel: 'sfx',
+        asset: 'audio/sfx/bee-buzz',
+        priority: 12,
+        tick,
+        pan: mix.layers.apiary.pan,
+        distance: Math.max(0.25, 1 - mix.layers.apiary.weight),
+      })
+    }
+    return handle
+  }
+
+  /** Plays a distinct per-weapon or faction-specific combat sound cue with spatial stereo pan. */
+  playCombatCue(kind: WeaponSoundKind, tick = 0, pan = 0, distance = 0): AudioPlaybackHandle | null {
+    const spec = WEAPON_CUE_MAP[kind]
+    return this.trigger({
+      id: `sfx.${spec.name}`,
+      channel: 'sfx',
+      asset: `audio/sfx/${spec.name}`,
+      priority: spec.priority,
+      tick,
+      pan,
+      distance,
+    })
   }
 
   /** Plays a subtle camera-proximal settlement ambience cue (throttled via SFX cooldown). */
@@ -445,7 +615,7 @@ export class AudioScheduler {
     const current = this.nextReadyAt
     current.clear()
     let clash = false
-    let arrowShot = false
+    let clashWeapon: WeaponSoundKind = 'sword'
     let clashTile: number | undefined
     for (const person of settlers) {
       if (person.owner !== player || !person.soldier || person.aboard) continue
@@ -463,7 +633,10 @@ export class AudioScheduler {
       const previous = this.readyAt.get(person.id)
       if (cooldown > 0 && previous !== undefined && tick + cooldown > previous) {
         clash = true
-        if (person.profession === 'bowman') arrowShot = true
+        const cue = weaponCueFor(person.profession, this.currentRace)
+        if (cue === 'bow' || cue === 'egyptian-bow' || (clashWeapon === 'sword' && cue === 'spear')) {
+          clashWeapon = cue
+        }
         if (clashTile === undefined && spatial?.mapWidth) clashTile = person.y * spatial.mapWidth + person.x
       }
       current.set(person.id, tick + cooldown)
@@ -472,7 +645,7 @@ export class AudioScheduler {
     this.readyAt = current
     if (clash) {
       const pos = spatializeTile(clashTile, spatial)
-      this.trigger({ ...effect(arrowShot ? 'arrow-shot' : 'combat-clash', 70, tick), pan: pos.pan, distance: pos.distance })
+      this.playCombatCue(clashWeapon, tick, pos.pan, pos.distance)
     }
     if (invaders && this.invaded === false) this.trigger(alertCue('under-attack', this.settings.locale, 90, tick))
     this.invaded = invaders > 0

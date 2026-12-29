@@ -90,6 +90,38 @@ const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
     tones: [{ freq: 270, endFreq: 135, type: 'triangle', duration: 0.09, gain: 0.1 }],
     noise: [{ filterType: 'highpass', frequency: 2400, delay: 0.02, duration: 0.085, gain: 0.09 }],
   },
+  'sfx.weapon-spear': {
+    tones: [
+      { freq: 340, endFreq: 180, type: 'triangle', duration: 0.085, gain: 0.11 },
+      { freq: 1120, endFreq: 780, type: 'sine', delay: 0.015, duration: 0.07, gain: 0.07 },
+    ],
+    noise: [{ filterType: 'bandpass', frequency: 1850, q: 1.9, duration: 0.075, gain: 0.11 }],
+  },
+  'sfx.weapon-egyptian-bow': {
+    tones: [
+      { freq: 360, endFreq: 190, type: 'triangle', duration: 0.095, gain: 0.11 },
+      { freq: 520, endFreq: 280, type: 'sine', delay: 0.018, duration: 0.07, gain: 0.06 },
+    ],
+    noise: [{ filterType: 'highpass', frequency: 2950, delay: 0.02, duration: 0.085, gain: 0.09 }],
+  },
+  'sfx.death-amazon': {
+    tones: [
+      { freq: 620, endFreq: 370, type: 'sine', duration: 0.22, gain: 0.09 },
+      { freq: 493.88, endFreq: 293.66, type: 'triangle', delay: 0.04, duration: 0.24, gain: 0.07 },
+    ],
+  },
+  'sfx.death-standard': {
+    tones: [
+      { freq: 210, endFreq: 96, type: 'triangle', duration: 0.22, gain: 0.11 },
+      { freq: 146.8, endFreq: 72, type: 'sine', delay: 0.03, duration: 0.24, gain: 0.09 },
+    ],
+  },
+  'sfx.bee-buzz': {
+    tones: [
+      { freq: 196, endFreq: 204, type: 'sawtooth', duration: 0.42, gain: 0.016, attack: 0.08 },
+      { freq: 294, endFreq: 286, type: 'triangle', delay: 0.04, duration: 0.38, gain: 0.012, attack: 0.08 },
+    ],
+  },
   'sfx.siege-impact': {
     tones: [
       { freq: 102, endFreq: 32, type: 'sine', duration: 0.42, gain: 0.3 },

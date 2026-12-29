@@ -30,6 +30,13 @@ import {
   selectBestAttackTarget,
 } from '../../resources/game/engine/ai-traits'
 import type { Observation } from '../../resources/game/engine/ai'
+import {
+  AudioScheduler,
+  deathCueFor,
+  RecordingAudioBackend,
+  sampleViewportAmbience,
+  weaponCueFor,
+} from '../../resources/game/audio-scheduler'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {
@@ -390,5 +397,63 @@ describe('monogameSettlers Wave 2 — Item 9: AI Strategic Traits Wave 2', () =>
     })
     const defenseOrders = decideTraitOrders(threatenedObs, 'legion')
     expect(defenseOrders.some(o => o.type === 'move-soldiers' && o.x === 10 && o.y === 10)).toBe(true)
+  })
+})
+
+describe('monogameSettlers Wave 2 — Item 10: Biome-Weighted Stereo Ambience & Per-Weapon Combat Cues', () => {
+  test('samples stereo-panned viewport ambience, caps apiary buzz, and dispatches per-weapon & faction death cues', () => {
+    expect(weaponCueFor('swordsman', 'roman')).toBe('sword')
+    expect(weaponCueFor('spearman', 'roman')).toBe('spear')
+    expect(weaponCueFor('bowman', 'roman')).toBe('bow')
+    expect(weaponCueFor('bowman', 'egyptian')).toBe('egyptian-bow')
+    expect(deathCueFor('amazon')).toBe('amazon-death')
+    expect(deathCueFor('roman')).toBe('standard-death')
+
+    const session = createSkirmishSession({
+      seed: 1010,
+      template: 'continent',
+      size: 'small',
+      resources: 'medium',
+      victory: 'elimination',
+      players: [
+        { name: 'Amazons', civilization: 'amazon', controller: 'human', team: 1 },
+        { name: 'Egyptians', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    const fort = [...session.state.buildings.values()].find(b => b.owner === 1)!
+    // Place 4 active apiaries to the right of the camera center to verify stereo pan & 0.45 cap
+    for (let i = 0; i < 4; i++) {
+      session.state.buildings.set(9000 + i, {
+        ...fort,
+        id: 9000 + i,
+        type: 'apiary',
+        phase: 'active',
+        suspended: false,
+        x: Math.min(session.state.map.width - 2, fort.x + 3 + i),
+        y: Math.max(1, fort.y - 2),
+      })
+    }
+
+    const mix = sampleViewportAmbience(session, 1, { x: fort.x, y: fort.y }, 9)
+    expect(mix.layers.apiary.weight).toBe(0.45)
+    expect(mix.layers.apiary.pan).toBeGreaterThan(0)
+    expect(mix.layers.meadow.weight + mix.layers.sea.weight + mix.layers.river.weight + mix.layers.desert.weight + mix.layers.mountain.weight).toBeCloseTo(1, 1)
+
+    const backend = new RecordingAudioBackend()
+    const scheduler = new AudioScheduler(backend)
+    scheduler.updateBiomeMix(mix, 10)
+    expect(backend.played.some(c => c.channel === 'ambience')).toBe(true)
+    expect(backend.played.some(c => c.id === 'sfx.bee-buzz' && (c.pan ?? 0) > 0)).toBe(true)
+
+    scheduler.playCombatCue('spear', 20, -0.4, 0.2)
+    scheduler.playCombatCue('egyptian-bow', 30, 0.5, 0.1)
+    scheduler.playCombatCue('amazon-death', 40, 0, 0)
+    scheduler.playCombatCue('standard-death', 50, 0, 0)
+
+    const playedIds = backend.played.map(c => c.id)
+    expect(playedIds).toContain('sfx.weapon-spear')
+    expect(playedIds).toContain('sfx.weapon-egyptian-bow')
+    expect(playedIds).toContain('sfx.death-amazon')
+    expect(playedIds).toContain('sfx.death-standard')
   })
 })
