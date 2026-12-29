@@ -43,6 +43,7 @@ route.post('/workshop/maps/:id/comments', 'Actions/Workshop/CreateWorkshopCommen
 route.get('/players', 'Actions/Social/ListPlayersAction')
 route.get('/guilds', 'Actions/Social/ListGuildsAction')
 route.get('/profiles/:handle', 'Actions/Social/ShowProfileAction')
+route.get('/pulse', 'Actions/Social/LivePulseAction')
 
 // Optional pre-generated zig-tts character voice pack manifest (always HTTP 200 so clients never 404 when audio packs are absent).
 route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')

@@ -127,9 +127,10 @@ import type { Game } from '../game/controller'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
 import { goodIcon, goodName } from '../game/good-icons'
 import { typewriterSlice } from '../game/herald-tutorial'
-import { evaluateHomeOnboarding } from '../game/home-onboarding'
+import { evaluateHomeOnboarding, homeAdvisorForCiv } from '../game/home-onboarding'
+import type { Race } from '../game/engine/faction-names'
 import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
-import { playStandaloneVoiceCue, stopActiveVoiceLine } from '../game/voice-pack'
+import { getActiveVoiceLevel, playStandaloneVoiceCue, stopActiveVoiceLine } from '../game/voice-pack'
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
 const kit = [
@@ -176,6 +177,26 @@ function startDemo(): void {
 function pick(kind: string): void { tool.set(kind); demoGame?.choose(kind) }
 function inspect(): void { tool.set(''); demoGame?.choose(null) }
 function centerDemo(): void { demoGame?.home() }
+function toggleDemoSound(): void { void demoGame?.toggleSound() }
+const DEMO_CIVS: readonly { id: Race, label: string }[] = [
+  { id: 'roman', label: 'Romans' },
+  { id: 'egyptian', label: 'Egyptians' },
+  { id: 'asian', label: 'Asians' },
+  { id: 'amazon', label: 'Amazons' },
+]
+const demoCiv = state<Race>('roman')
+const activeAdvisor = derived(() => homeAdvisorForCiv(demoCiv()))
+const livePulse = state<{ openRooms: number, activeMatches: number, spectatable: number } | null>(null)
+const homeVoiceLevel = state(0)
+function selectDemoCiv(civ: Race): void {
+  if (demoCiv() === civ) return
+  demoCiv.set(civ)
+  manualOnboardingStep.set(null)
+  heraldCelebration.set('')
+  demoGame?.switchGuestCiv(civ)
+  restartHomeHeraldTyping()
+  if (heraldVoiceOn()) speakHomeHerald(activeOnboardingStep().subtitle, activeOnboardingStep().id)
+}
 const GALLERY_ORDER = ['settlement', 'tutorial', 'rival', 'olympus', 'triumph', 'roman', 'egyptian', 'asian', 'amazon', 'arena'] as const
 const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }> = {
   settlement: { src: '/showcase/settlement.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
@@ -234,7 +255,8 @@ let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
 
 function speakHomeHerald(text: string, stepId?: string): void {
   if (!heraldVoiceOn() || typeof window === 'undefined') return
-  const cueId = stepId ? `herald.roman.${stepId}` : null
+  const civKey = demoCiv()
+  const cueId = stepId ? `herald.${civKey}.${stepId}` : null
   const fallbackSpeak = () => {
     if (!heraldVoiceOn() || !('speechSynthesis' in window)) return
     try {
@@ -319,7 +341,7 @@ function toggleTrialScene(): void {
     })
     audio.addEventListener('error', () => {
       trialScenePlaying.set(false)
-      trialSceneCaption.set('Voice pack not generated yet — run `bun run voices:generate` to hear the stereo council scene.')
+      trialSceneCaption.set('Voice pack not generated yet. Run `bun run voices:generate` to hear the stereo council scene.')
     })
     trialSceneAudio = audio
   }
@@ -470,6 +492,17 @@ onMount(() => {
       if (data?.guilds?.[0]) topGuild.set(data.guilds[0])
     })
     .catch(() => {})
+  void fetch('/api/pulse', { headers: { Accept: 'application/json' } })
+    .then(r => r.ok ? r.json() : null)
+    .then((data: { openRooms?: number, activeMatches?: number, spectatable?: number } | null) => {
+      if (data && typeof data.openRooms === 'number')
+        livePulse.set({ openRooms: data.openRooms, activeMatches: data.activeMatches ?? 0, spectatable: data.spectatable ?? 0 })
+    })
+    .catch(() => {})
+  useInterval(() => {
+    const level = getActiveVoiceLevel()
+    if (level !== homeVoiceLevel()) homeVoiceLevel.set(level)
+  }, 90)
   if (typeof IntersectionObserver !== 'undefined' && demoCanvas.current) {
     demoObserver = new IntersectionObserver(entries => {
       const visible = entries.some(entry => entry.isIntersecting)
@@ -581,10 +614,15 @@ onDestroy(() => {
               <canvas ref="demoMap" id="demo-map" tabindex="0" role="application" aria-label="Demo settlement map. Drag with the right button to pan, hold Ctrl or Cmd and scroll to zoom. Arrow keys select a tile and Enter builds or inspects." class="block h-full w-full cursor-crosshair touch-none"></canvas>
 
               <div class="s3-field-topbar" :data-ready="demo().ready ? 'yes' : 'no'">
-                <div class="s3-field-hud-pill">
-                  <span class="inline-flex items-center justify-center h-6 w-6 rounded-md s3-stage-emblem" aria-hidden="true"><img src="/assets/settlers-original/castle.png" alt="" width="20" height="20" decoding="async" class="h-5 w-5 s3-game-sprite"></span>
-                  <span class="hidden sm:inline font-bold font-serif text-amber-100 text-xs tracking-wide">Roman Settlement</span>
-                  <span class="inline-flex gap-1 items-center px-1.5 py-0.5 font-bold font-sans text-[9.5px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-400/45 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live</span>
+                <div class="flex gap-1.5 items-center min-w-0">
+                  <div class="s3-field-hud-pill">
+                    <span class="inline-flex items-center justify-center h-6 w-6 rounded-md s3-stage-emblem" aria-hidden="true"><img src="/assets/settlers-original/castle.png" alt="" width="20" height="20" decoding="async" class="h-5 w-5 s3-game-sprite"></span>
+                    <span class="hidden sm:inline font-bold font-serif text-amber-100 text-xs tracking-wide">{{ activeAdvisor().settlementTitle }}</span>
+                    <span class="inline-flex gap-1 items-center px-1.5 py-0.5 font-bold font-sans text-[9.5px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-400/45 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live</span>
+                  </div>
+                  <div class="hidden xl:inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-field-speed" role="group" aria-label="Demo civilization">
+                    <button :for="c in DEMO_CIVS" :key="c.id" type="button" class="px-1.5 py-1 font-semibold text-[10px] rounded-md disabled:opacity-40 transition" :class="demoCiv() === c.id ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demoCiv() === c.id" :disabled="!demo().ready" @click="selectDemoCiv(c.id)">{{ c.label }}</button>
+                  </div>
                 </div>
                 <div class="flex gap-1.5 items-center">
                   <div class="hidden sm:flex gap-1.5 items-center s3-field-hud-pill">
@@ -594,6 +632,7 @@ onDestroy(() => {
                     <span :if="demo().ready" class="text-amber-500/40" aria-hidden="true">·</span>
                     <span class="inline-flex gap-1 items-center font-mono font-semibold tabular-nums text-[11px] text-amber-200"><span class="h-3.5 w-3.5 text-amber-400 i-hugeicons-hourglass" aria-hidden="true"></span>{{ demo().time }}</span>
                   </div>
+                  <button type="button" class="hidden sm:inline-flex items-center justify-center px-2 py-1 font-semibold text-[11px] rounded-lg disabled:opacity-40 transition s3-field-speed" :class="demo().sound ? 'text-amber-300' : 'text-amber-100/75 hover:text-amber-50'" :aria-pressed="demo().sound" :disabled="!demo().ready" :title="demo().sound ? 'Mute demo game audio' : 'Enable original 1998 game audio'" aria-label="Toggle demo game audio" @click="toggleDemoSound()">{{ demo().sound ? '🔊' : '🔇' }}</button>
                   <span class="inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-field-speed" role="group" aria-label="Game speed">
                     <button type="button" class="px-2 py-1 font-semibold text-[11px] rounded-md disabled:opacity-40 transition" :class="demo().speed === 0 ? 's3-speed-active text-stone-950' : 'text-amber-100/90 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demo().speed === 0" :disabled="!demo().ready" aria-label="Pause" @click="setSpeed(0)"><span class="block h-3.5 w-3.5 i-hugeicons-pause" aria-hidden="true"></span></button>
                     <button type="button" class="px-2 py-1 font-semibold text-[11px] rounded-md disabled:opacity-40 transition" :class="demo().speed === 1 ? 's3-speed-active text-stone-950' : 'text-amber-100/90 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demo().speed === 1" :disabled="!demo().ready" @click="setSpeed(1)">1x</button>
@@ -609,20 +648,20 @@ onDestroy(() => {
                 <button type="button" id="start-demo" class="px-5 py-2 min-h-11 font-bold text-stone-950 rounded-xl focus-visible:ring-2 focus-visible:ring-amber-100 disabled:opacity-60 s3-btn-gold" :disabled="started() && !demo().bootError" @click="startDemo()">{{ demo().bootError ? 'Try again' : 'Loading settlement...' }}</button>
               </div>
 
-              <aside :if="demo().ready" id="home-herald" class="s3-field-herald" :data-complete="onboarding().allComplete ? 'yes' : 'no'" :data-mode="heraldShowCard() ? 'expanded' : (heraldShowCompanion() ? 'placing' : 'compact')" aria-label="Marcus Aurelius in-game guided advisor">
+              <aside :if="demo().ready" id="home-herald" class="s3-field-herald" :data-complete="onboarding().allComplete ? 'yes' : 'no'" :data-mode="heraldShowCard() ? 'expanded' : (heraldShowCompanion() ? 'placing' : 'compact')" :aria-label="activeAdvisor().name + ' in-game guided advisor'">
                 <div :if="heraldShowCard()" class="s3-field-herald-stage">
-                  <div class="s3-herald-actor" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
+                  <div class="s3-herald-actor" :class="(!heraldSubtitle().done || homeVoiceLevel() > 0.04) ? 'is-speaking' : ''">
                     <span class="s3-field-herald-aura" aria-hidden="true"></span>
                     <div class="s3-herald-medallion">
-                      <span class="block overflow-hidden h-full w-full rounded-full"><img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius, Chief Roman Architect" width="88" height="88" decoding="async" class="block object-cover h-full w-full rounded-full s3-home-herald-portrait"></span>
+                      <span class="block overflow-hidden h-full w-full rounded-full"><img src="/images/advisors/roman-herald.webp" :src="activeAdvisor().portrait" :alt="activeAdvisor().name + ', ' + activeAdvisor().title" width="88" height="88" decoding="async" class="block object-cover h-full w-full rounded-full s3-home-herald-portrait"></span>
                     </div>
-                    <svg :if="!heraldSubtitle().done" class="s3-mouth-waves" viewBox="0 0 20 26" width="20" height="26" aria-hidden="true">
+                    <svg :if="!heraldSubtitle().done || homeVoiceLevel() > 0.04" class="s3-mouth-waves" :style="'transform:scale(' + (1 + homeVoiceLevel() * 0.35).toFixed(2) + ')'" viewBox="0 0 20 26" width="20" height="26" aria-hidden="true">
                       <path class="s3-wave-1" d="M 3 8 Q 8 13 3 18" />
                       <path class="s3-wave-2" d="M 8 5 Q 15 13 8 21" />
                       <path class="s3-wave-3" d="M 13 2 Q 21 13 13 24" />
                     </svg>
                     <span class="s3-herald-step-seal" aria-hidden="true">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
-                    <span class="s3-herald-nameplate">Marcus Aurelius</span>
+                    <span class="s3-herald-nameplate">{{ activeAdvisor().name }}</span>
                   </div>
 
                   <div class="s3-speech-bubble" :class="!heraldSubtitle().done ? 'is-speaking' : ''">
@@ -654,8 +693,8 @@ onDestroy(() => {
                 </div>
 
                 <div :if="heraldShowCompanion()" class="s3-field-herald-companion">
-                  <button type="button" class="s3-field-herald-fab" title="Open Marcus Aurelius advisor" aria-label="Open Marcus Aurelius advisor" @click="toggleHomeHerald(false)">
-                    <span class="block overflow-hidden h-full w-full rounded-full"><img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius" width="56" height="56" decoding="async" class="block object-cover h-full w-full rounded-full s3-herald-face-crop"></span>
+                  <button type="button" class="s3-field-herald-fab" :title="'Open ' + activeAdvisor().name + ' advisor'" :aria-label="'Open ' + activeAdvisor().name + ' advisor'" @click="toggleHomeHerald(false)">
+                    <span class="block overflow-hidden h-full w-full rounded-full"><img :src="activeAdvisor().portrait" :alt="activeAdvisor().name" width="56" height="56" decoding="async" class="block object-cover h-full w-full rounded-full s3-herald-face-crop"></span>
                     <span class="s3-field-herald-badge">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
                   </button>
                   <p class="m-0 px-3 py-1.5 text-[12px] text-stone-950 rounded-2xl s3-field-herald-bubble">
@@ -663,13 +702,13 @@ onDestroy(() => {
                       <path class="s3-bubble-tail-fill" d="M 18 2 L 16 2 C 11 4 6 8 1 14 C 7 14 12 13 16 12 L 18 12 Z" />
                       <path class="s3-bubble-tail-stroke" d="M 16 2 C 11 4 6 8 1 14 C 7 14 12 13 16 12" />
                     </svg>
-                    <span class="s3-quote-mark" aria-hidden="true">“</span>Click open meadow (or press Enter) to place your <strong>{{ heraldToolLabel() }}</strong>!<span class="s3-quote-mark" aria-hidden="true">”</span>
+                    <span class="s3-quote-mark" aria-hidden="true">“</span>Click the glowing meadow ring (or press Enter) to place your <strong>{{ heraldToolLabel() }}</strong>!<span class="s3-quote-mark" aria-hidden="true">”</span>
                   </p>
                 </div>
 
-                <button :if="heraldShowCompact()" type="button" class="s3-field-herald-pill" title="Talk to Marcus Aurelius" :aria-label="'Talk to Marcus Aurelius, step ' + activeOnboardingStep().number + ' of ' + onboarding().totalCount" @click="toggleHomeHerald(false)">
+                <button :if="heraldShowCompact()" type="button" class="s3-field-herald-pill" :title="'Talk to ' + activeAdvisor().name" :aria-label="'Talk to ' + activeAdvisor().name + ', step ' + activeOnboardingStep().number + ' of ' + onboarding().totalCount" @click="toggleHomeHerald(false)">
                   <span class="relative shrink-0 p-[2px] h-12 w-12 rounded-full is-speaking s3-home-herald-ring">
-                    <span class="block overflow-hidden h-full w-full rounded-full"><img src="/images/advisors/roman-herald.webp" alt="Marcus Aurelius" width="48" height="48" decoding="async" class="block object-cover h-full w-full rounded-full s3-herald-face-crop"></span>
+                    <span class="block overflow-hidden h-full w-full rounded-full"><img :src="activeAdvisor().portrait" :alt="activeAdvisor().name" width="48" height="48" decoding="async" class="block object-cover h-full w-full rounded-full s3-herald-face-crop"></span>
                     <span class="s3-field-herald-badge">{{ activeOnboardingStep().number }}/{{ onboarding().totalCount }}</span>
                   </span>
                   <span class="s3-compact-bubble">
@@ -677,7 +716,7 @@ onDestroy(() => {
                       <path class="s3-bubble-tail-fill" d="M 18 2 L 16 2 C 11 4 6 8 1 14 C 7 14 12 13 16 12 L 18 12 Z" />
                       <path class="s3-bubble-tail-stroke" d="M 16 2 C 11 4 6 8 1 14 C 7 14 12 13 16 12" />
                     </svg>
-                    <span class="block font-bold font-serif leading-tight text-[11px] text-amber-950">Marcus Aurelius</span>
+                    <span class="block font-bold font-serif leading-tight text-[11px] text-amber-950">{{ activeAdvisor().name }}</span>
                     <span class="block max-w-[190px] leading-tight text-[11px] text-stone-900 truncate">“{{ activeOnboardingStep().title }}”</span>
                   </span>
                 </button>
@@ -919,6 +958,7 @@ onDestroy(() => {
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">macOS v0.1.0 (.dmg)</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">iOS &amp; macOS TestFlight</li>
               <li :if="topGuild()" class="px-2.5 py-1 font-semibold text-amber-100 bg-amber-400/20 border border-amber-300/60 rounded-md">Top Guild [{{ topGuild()?.tag }}] · {{ topGuild()?.averageElo }} ELO · {{ topGuild()?.rankedWins }}W</li>
+              <li :if="livePulse() && ((livePulse()?.openRooms ?? 0) + (livePulse()?.activeMatches ?? 0)) > 0" class="px-2.5 py-1 font-semibold text-emerald-100 bg-emerald-500/20 border border-emerald-400/55 rounded-md">Live Now · {{ livePulse()?.openRooms }} open · {{ livePulse()?.activeMatches }} playing</li>
             </ul>
             <p class="flex flex-wrap gap-3 m-0">
               <a href="/multiplayer" class="flex gap-2 items-center px-5 py-3 font-bold no-underline text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-5 w-5 i-hugeicons-user-multiple" aria-hidden="true"></span>Host or join a match</a>

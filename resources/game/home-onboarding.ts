@@ -1,7 +1,63 @@
+import type { Race } from './engine/faction-names'
+
 /**
  * Above-the-fold interactive Royal Herald onboarding state machine for the
- * marketing homepage guest Roman settlement demo.
+ * marketing homepage guest settlement demo across all four civilizations.
  */
+
+export interface HomeDemoAdvisor {
+  civ: Race
+  name: string
+  title: string
+  settlementTitle: string
+  portrait: string
+  shortLabel: string
+  greeting: string
+}
+
+export const HOME_DEMO_ADVISORS: Record<Race, HomeDemoAdvisor> = {
+  roman: {
+    civ: 'roman',
+    name: 'Marcus Aurelius',
+    title: 'Chief Roman Architect',
+    settlementTitle: 'Roman Settlement',
+    portrait: '/images/advisors/roman-herald.webp',
+    shortLabel: 'Romans',
+    greeting: 'Welcome, Governor!',
+  },
+  egyptian: {
+    civ: 'egyptian',
+    name: 'Imhotep',
+    title: 'Royal Scribe of the Nile',
+    settlementTitle: 'Egyptian Settlement',
+    portrait: '/images/advisors/egyptian-herald.webp',
+    shortLabel: 'Egyptians',
+    greeting: 'May Horus light our shores!',
+  },
+  asian: {
+    civ: 'asian',
+    name: 'Master Shen',
+    title: 'Imperial Strategist',
+    settlementTitle: 'Asian Settlement',
+    portrait: '/images/advisors/asian-herald.webp',
+    shortLabel: 'Asians',
+    greeting: 'Peace and balance, Commander!',
+  },
+  amazon: {
+    civ: 'amazon',
+    name: 'Lyra',
+    title: 'Highland Pathfinder',
+    settlementTitle: 'Amazon Settlement',
+    portrait: '/images/advisors/amazon-herald.webp',
+    shortLabel: 'Amazons',
+    greeting: 'Well met under the canopy!',
+  },
+}
+
+export function homeAdvisorForCiv(civ?: string | null): HomeDemoAdvisor {
+  if (civ === 'egyptian' || civ === 'asian' || civ === 'amazon') return HOME_DEMO_ADVISORS[civ]
+  return HOME_DEMO_ADVISORS.roman
+}
 
 export interface HomeOnboardingStep {
   id: 'woodcutter' | 'sawmill' | 'small-residence' | 'thrive'

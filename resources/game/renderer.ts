@@ -915,6 +915,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     rallyPoint?: Point | null
     /** Optional map of soldier id -> control group digit (1..9) for battlefield badges. */
     soldierGroups?: ReadonlyMap<number, number>
+    /** Optional pulsing golden target ring on a suggested buildable meadow tile during guest onboarding. */
+    tutorialBeacon?: Point | null
   }
   function drawTerrain(map: TerrainLayer, player: number): void {
     terrainFrameBytes = 0; terrainFrameBuilds = 0
@@ -1312,6 +1314,33 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); ctx!.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0))
     }
     drawPings(session, dtVfx)
+    if (options.tutorialBeacon) {
+      const tb = options.tutorialBeacon
+      const ti = tb.y * map.width + tb.x
+      if (ti >= 0 && ti < map.width * map.height) {
+        const pt = toScreen(toView(tb.x, tb.y, perceivedHeight(map, viewer, ti)))
+        const pulse = frameReduceMotion ? 0.5 : (0.5 + 0.5 * Math.sin(frameTime * 0.006))
+        ctx!.save()
+        ctx!.strokeStyle = `rgba(250, 204, 21, ${(0.55 + 0.4 * pulse).toFixed(3)})`
+        ctx!.lineWidth = Math.max(1.8, 2.2 * z)
+        ctx!.beginPath()
+        ctx!.ellipse(pt.x, pt.y, (16 + pulse * 6) * z, (8.5 + pulse * 3) * z, 0, 0, Math.PI * 2)
+        ctx!.stroke()
+        const bob = frameReduceMotion ? 0 : Math.sin(frameTime * 0.008) * 3.5 * z
+        const ay = pt.y - 24 * z + bob
+        ctx!.fillStyle = '#fde047'
+        ctx!.strokeStyle = '#451a03'
+        ctx!.lineWidth = 1.4
+        ctx!.beginPath()
+        ctx!.moveTo(pt.x, ay + 8 * z)
+        ctx!.lineTo(pt.x - 5.5 * z, ay)
+        ctx!.lineTo(pt.x + 5.5 * z, ay)
+        ctx!.closePath()
+        ctx!.fill()
+        ctx!.stroke()
+        ctx!.restore()
+      }
+    }
     if (shake.x !== 0 || shake.y !== 0) ctx!.restore()
 
     if (rules.pioneerSites && !options.tool) {

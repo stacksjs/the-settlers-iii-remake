@@ -2228,7 +2228,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
-      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, logisticsHeatmap, atmosphere, colorblind, rallyPoint, soldierGroups: troops.soldierGroupMap() })
+      const tutorialBeacon = options.guest && tool && cursor && placement === null && session.context.building.has(tool) ? cursor : null
+      renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, logisticsHeatmap, atmosphere, colorblind, rallyPoint, soldierGroups: troops.soldierGroupMap(), tutorialBeacon })
     }
   })
   emit()
@@ -2656,6 +2657,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       startLocal(next)
       report(describeRestartLandscape(landscape))
       void persist()
+    },
+    switchGuestCiv(civ: Race) {
+      if (!options.guest || !ready || disposed) return
+      const seed = 1 + Math.floor(Math.random() * 1_000_000)
+      const next = newSession(seed, civ)
+      startLocal(next)
+      report(`Switched guest sandbox to ${civ.charAt(0).toUpperCase() + civ.slice(1)} settlement.`)
     },
     visitSoldier(id: number) {
       if (!session || !ready || !assetsReady || viewer) return false
