@@ -2847,6 +2847,9 @@ onDestroy(() => {
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
   <link rel="preload" as="fetch" crossorigin href="/assets/settlers-original/atlas-index.json">
   <link rel="preload" as="image" type="image/webp" href="/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp">
+  <link rel="preload" as="image" type="image/webp" href="/images/hud-hd/panel-768.webp">
+  <link rel="preload" as="image" type="image/webp" href="/images/hud-hd/minimap-768.webp">
+  <link rel="preload" as="image" type="image/jpeg" href="/images/hud-hd/slate-bg.jpg">
   <meta name="description" content="Found a Roman settlement where every settler, tool and good is real: carriers deliver, diggers level, builders build and workers fetch their own resources.">
   <title>Play | The Settlers III Remake</title>
 </head>

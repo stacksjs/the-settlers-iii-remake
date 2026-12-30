@@ -122,8 +122,7 @@ const status = [
 </script>
 
 <script client>
-import { catalog, mountGame, snapshot } from '../game/controller'
-import type { Game } from '../game/controller'
+import type { Game, Snapshot } from '../game/controller'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
 import { goodImage, goodName } from '../game/good-icons'
 import { typewriterSlice } from '../game/herald-tutorial'
@@ -134,11 +133,11 @@ import { getActiveVoiceLevel, playStandaloneVoiceCue, stopActiveVoiceLine } from
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
 const kit = [
-  { id: 'woodcutter', label: 'Woodcutter', image: '/assets/settlers-original/woodcutter.png' },
-  { id: 'forester', label: 'Forester', image: '/assets/settlers-original/forester.png' },
-  { id: 'sawmill', label: 'Sawmill', image: '/assets/settlers-original/sawmill.png' },
-  { id: 'stonecutter', label: 'Stonecutter', image: '/assets/settlers-original/stonecutter.png' },
-  { id: 'small-residence', label: 'Residence', image: '/assets/settlers-original/small-residence.png' },
+  { id: 'woodcutter', label: 'Woodcutter', image: '/assets/settlers-original/woodcutter.png', cost: '2 plank + 2 stone' },
+  { id: 'forester', label: 'Forester', image: '/assets/settlers-original/forester.png', cost: '3 plank + 1 stone' },
+  { id: 'sawmill', label: 'Sawmill', image: '/assets/settlers-original/sawmill.png', cost: '3 plank + 4 stone' },
+  { id: 'stonecutter', label: 'Stonecutter', image: '/assets/settlers-original/stonecutter.png', cost: '2 plank + 3 stone' },
+  { id: 'small-residence', label: 'Residence', image: '/assets/settlers-original/small-residence.png', cost: '2 plank + 3 stone' },
 ]
 const DEMO_SPRITES: Record<string, string> = {
   castle: '/assets/settlers-original/castle.png',
@@ -151,28 +150,54 @@ const DEMO_SPRITES: Record<string, string> = {
 function demoBuildingSprite(type?: string | null): string {
   return (type && DEMO_SPRITES[type]) ? DEMO_SPRITES[type]! : '/assets/settlers-original/castle.png'
 }
-// Costs come from the rules the simulation itself runs on.
-const tools = kit.map(item => ({ ...item, cost: catalog.find(entry => entry.id === item.id)?.cost ?? '' }))
+// Costs come from the rules the simulation itself runs on; controller loads lazily so first paint stays light.
+const tools = kit
+type DemoSnapshot = Pick<Snapshot, 'ready' | 'bootError' | 'message' | 'speed' | 'buildings' | 'population' | 'time' | 'sound' | 'goods' | 'buildingCounts' | 'selected' | 'score' | 'tool'>
+function initialDemoSnapshot(message = 'Preparing the original graphics and your settlement...'): DemoSnapshot {
+  return {
+    ready: false,
+    bootError: false,
+    message,
+    speed: 1,
+    buildings: 0,
+    population: 0,
+    time: '00:00',
+    sound: false,
+    goods: [],
+    buildingCounts: {},
+    selected: null,
+    score: null,
+    tool: null,
+  }
+}
 const demoCanvas = useRef<HTMLCanvasElement>('demoMap')
 const started = state(false)
-const demo = state(snapshot(null, null, 'Preparing the original graphics and your settlement...', 1))
+const demo = state<DemoSnapshot>(initialDemoSnapshot())
 const tool = state('')
 const shown = derived(() => demo().goods.filter(item => item.amount > 0).slice(0, 8))
 const stockText = derived(() => shown().slice(0, 6).map(item => `${item.key} ${item.amount}`).join(', ') || 'none yet')
 const reduceMotion = usePreferredReducedMotion()
 let demoGame: Game | null = null
+let demoBootToken = 0
+let demoDestroyed = false
 
-function startDemo(): void {
+async function startDemo(): Promise<void> {
   if ((started() && !demo().bootError) || !demoCanvas.current) return
+  const token = ++demoBootToken
   demoGame?.dispose()
   demoGame = null
-  demo.set(snapshot(null, null, 'Preparing the original graphics and your settlement...', 1))
+  demo.set(initialDemoSnapshot())
   tool.set('')
   started.set(true)
   try {
+    const { mountGame } = await import('../game/controller')
+    if (demoDestroyed || token !== demoBootToken || !demoCanvas.current) return
     demoGame = mountGame(demoCanvas.current, value => { batch(() => { demo.set(value); tool.set(value.tool ?? '') }) }, () => reduceMotion(), undefined, { guest: true })
   }
-  catch (error) { demo.update(value => ({ ...value, bootError: true, message: error instanceof Error ? error.message : 'Could not start the demo. Please try again.' })) }
+  catch (error) {
+    if (demoDestroyed || token !== demoBootToken) return
+    demo.update(value => ({ ...value, bootError: true, message: error instanceof Error ? error.message : 'Could not start the demo. Please try again.' }))
+  }
 }
 function pick(kind: string): void { tool.set(kind); demoGame?.choose(kind) }
 function inspect(): void { tool.set(''); demoGame?.choose(null) }
@@ -495,7 +520,7 @@ function setSpeed(value: number): void { demoGame?.speed(value) }
 let demoObserver: IntersectionObserver | null = null
 // The demo is the first thing on the page, so it starts as soon as the page does.
 onMount(() => {
-  startDemo()
+  void startDemo()
   void fetchHighscores({ limit: 5 })
     .then(data => {
       topScores.set(data.entries)
@@ -526,6 +551,8 @@ onMount(() => {
   }
 })
 onDestroy(() => {
+  demoDestroyed = true
+  demoBootToken++
   if (heraldTimer) clearInterval(heraldTimer)
   if (voiceLevelTimer) clearInterval(voiceLevelTimer)
   clearTimeout(heraldCelebrateTimer)
@@ -543,6 +570,7 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="preload" as="image" type="image/webp" href="/showcase/settlement.webp">
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="The Settlers III Remake">

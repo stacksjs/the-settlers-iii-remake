@@ -61,6 +61,8 @@ onMount(() => {
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>The Settlers III Remake - Main Menu</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preload" as="image" type="image/webp" href="/images/start-screen-bg.webp">
+  <link rel="preload" as="image" type="image/jpeg" href="/images/hud-hd/slate-bg.jpg">
   <style>
     :root {
       color-scheme: dark;

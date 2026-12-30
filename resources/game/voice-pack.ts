@@ -58,7 +58,7 @@ async function fetchCueCaption(cueId: string, vttRel?: string, baseUrl = '/audio
   if (!vttRel || typeof fetch !== 'function') return ''
   try {
     const suffix = version ? `?v=${encodeURIComponent(version)}` : ''
-    const res = await fetch(baseUrl + vttRel + suffix)
+    const res = await fetch(baseUrl + vttRel + suffix, version ? { cache: 'force-cache' } : undefined)
     if (!res.ok) return ''
     const raw = await res.text()
     const lines = raw
@@ -162,7 +162,7 @@ async function decodeCueBuffer(ctx: AudioContext, cueId: string, signal?: AbortS
   const baseUrl = manifest?.baseUrl ?? '/audio/herald/'
   const version = meta.sha256 ? `?v=${encodeURIComponent(meta.sha256.slice(0, 8))}` : ''
   try {
-    const res = await fetch(baseUrl + rel + version, { signal })
+    const res = await fetch(baseUrl + rel + version, version ? { signal, cache: 'force-cache' } : { signal })
     if (!res.ok) return null
     const buf = await ctx.decodeAudioData(await res.arrayBuffer())
     bufferCache.set(cueId, buf)
@@ -245,16 +245,13 @@ export async function preloadVoicePackForRace(race: string, locale = 'en'): Prom
   if (!manifest) return
   standaloneCtx ??= new AudioContext()
   const priorityCues = [
+    `herald.${race}.timber`,
     `alert.${locale}.under-attack`,
     `alert.${locale}.objective`,
     `alert.${locale}.victory`,
     `alert.${locale}.diplomacy`,
-    `herald.${race}.timber`,
-  ]
-  for (const cueId of priorityCues) {
-    if (!manifest.cues[cueId] || bufferCache.has(cueId)) continue
-    await decodeCueBuffer(standaloneCtx, cueId)
-  }
+  ].filter(cueId => Boolean(manifest.cues[cueId]) && !bufferCache.has(cueId))
+  await Promise.allSettled(priorityCues.map(cueId => decodeCueBuffer(standaloneCtx!, cueId)))
 }
 
 /** Convenience helper for views (Herald / Campaign Briefing) to play a pre-generated voice cue. */
