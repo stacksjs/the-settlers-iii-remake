@@ -102,11 +102,17 @@
       <button type="button" class="flex-1 quiet-button" @click="findEngine(priest()?.x ?? 0, priest()?.y ?? 0)">{{ label('siege.find') }}</button>
       <button :if="priest()?.order" type="button" class="flex-1 quiet-button" @click="game?.cancelCast(priest()?.id ?? 0)">{{ label('faith.stop') }}</button>
     </div>
+    <div class="spell-medallion-grid" role="group" :aria-label="label('faith.title')">
+      <button :for="item in faith().spells" :key="item.id" type="button" class="spell-medallion-btn" :disabled="selectedTool().startsWith('spell:')" :aria-pressed="item.id === spell()?.id" :title="item.name + ' · ' + item.cost + ' ' + label('faith.cost')" @click="spellChoice.set(item.id)">
+        <img class="spell-medallion-img" :src="item.iconUrl" width="36" height="24" alt="" draggable="false">
+        <span class="spell-medallion-cost">{{ item.cost }}</span>
+      </button>
+    </div>
     <select class="spell-select" :disabled="selectedTool().startsWith('spell:')" :aria-label="label('faith.title')" :value="spell()?.id" @change="spellChoice.set($event.target.value)">
       <option :for="item in faith().spells" :key="item.id" :value="item.id" :selected="item.id === spell()?.id">{{ item.icon }} {{ item.cost }} · {{ item.name }}</option>
     </select>
     <div class="prayer-description" :data-spell="spell()?.id">
-      <strong><span aria-hidden="true">{{ spell()?.icon }} </span>{{ spell()?.name }} · {{ spell()?.cost }} {{ label('faith.cost') }}</strong>
+      <strong class="inline-flex items-center gap-1.5"><img :if="spell()?.iconUrl" class="spell-medallion-img" :src="spell()?.iconUrl" width="36" height="24" alt="" draggable="false"><span>{{ spell()?.name }} · {{ spell()?.cost }} {{ label('faith.cost') }}</span></strong>
       <p>{{ label('faith.' + spell()?.id) }}</p>
       <p>{{ spell()?.presence ? t('faith.range', locale(), { n: faith().distance }) : label('faith.remote') }}</p>
       <small :if="spell()?.id !== 'disperse-fog'">{{ label('faith.radius') }} {{ spell()?.radius }}</small><small :if="spell()?.limit"> · {{ label('faith.limit') }} {{ spell()?.limit }}</small><small :if="spell()?.seconds"> · {{ spell()?.seconds }} s</small>

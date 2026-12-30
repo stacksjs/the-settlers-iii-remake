@@ -101,7 +101,7 @@
   <p :if="!view().forge.orders.length" class="menu-note">{{ label('forge.empty') }}</p>
   <ol class="smith-queue" :if="view().forge.orders.length" :aria-label="label('forge.queue')">
     <li :for="order in view().forge.orders" :key="order.good" :data-order="order.good">
-      <span>{{ order.index + 1 }}. {{ stockName(order.good) }}</span>
+      <span class="inline-flex items-center gap-1.5"><img class="stock-icon-img" :src="goodImage(order.good)" width="16" height="16" alt="" draggable="false">{{ order.index + 1 }}. {{ stockName(order.good) }}</span>
       <button type="button" :if="view().forge.editable && order.index > 0" class="text-button" @click="changeCraft(order.index, 'first')" :aria-label="t('forge.moveOrder', locale(), { n: order.index + 1, good: stockName(order.good) })">{{ label('forge.first') }}</button>
       <button type="button" :if="view().forge.editable" class="text-button" @click="changeCraft(order.index, 'cancel')" :aria-label="t('forge.cancelOrder', locale(), { n: order.index + 1, good: stockName(order.good) })">{{ label('forge.cancel') }}</button>
     </li>
@@ -145,13 +145,16 @@
       </div>
     </div>
   </details>
-  <select class="w-full roster-filter" :aria-label="label('shares.pick')" :value="shareRow()?.good" @change="shareKey.set($event.target.value)">
-    <option :for="entry in view().distribution" :key="entry.good" :value="entry.good" :selected="shareRow()?.good === entry.good">{{ stockName(entry.good) }}</option>
-  </select>
+  <div class="flex items-center gap-2">
+    <img :if="shareRow()?.good" class="stock-icon-img" :src="goodImage(shareRow()?.good ?? '')" width="22" height="22" alt="" draggable="false">
+    <select class="flex-1 min-w-0 roster-filter" :aria-label="label('shares.pick')" :value="shareRow()?.good" @change="shareKey.set($event.target.value)">
+      <option :for="entry in view().distribution" :key="entry.good" :value="entry.good" :selected="shareRow()?.good === entry.good">{{ stockName(entry.good) }}</option>
+    </select>
+  </div>
   <p class="menu-note">{{ label('shares.info') }}</p>
   <ul>
     <li :for="item in shareRow()?.types" :key="item.type" :data-consumer="item.type">
-      <strong>{{ label('building.' + item.type, item.name) }} × {{ item.count }}</strong>
+      <strong class="inline-flex items-center gap-1.5"><img class="dist-bld-img" :src="'/assets/settlers-original/' + item.type + '.png'" width="20" height="20" alt="" draggable="false">{{ label('building.' + item.type, item.name) }} × {{ item.count }}</strong>
       <span class="deficit" :if="item.preferred">{{ label('mine.best') }}</span>
       <small :if="item.count">{{ label('site.here') }} {{ item.here }} · {{ label('site.incoming') }} {{ item.incoming }}</small>
       <div class="smith-weight">
@@ -207,7 +210,7 @@
   <div :if="view().economyRates.length" class="rates-card" aria-label="Net production rates per minute">
     <strong class="block text-[10.5px] mb-1">Net rates (/min)</strong>
     <div class="flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
-      <span :for="r in view().economyRates" :key="r.good" class="rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'">{{ r.good }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
+      <span :for="r in view().economyRates" :key="r.good" class="inline-flex items-center gap-1 rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'"><img class="stock-icon-img" :src="goodImage(r.good)" width="14" height="14" alt="" draggable="false">{{ r.good }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
     </div>
   </div>
   <div :if="view().timeline.length" class="economy-graph-card">
@@ -255,7 +258,7 @@
   <p :if="!view().ready" class="menu-note" role="status">Preparing production statistics...</p>
   <table class="production-table" aria-label="Goods stock, production and consumption">
     <thead><tr><th scope="col">Good</th><th scope="col">Stock</th><th scope="col">Made</th><th scope="col">Used</th></tr></thead>
-    <tbody><tr :for="item in productionRows()" :key="item.key"><th scope="row">{{ item.key }}</th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
+    <tbody><tr :for="item in productionRows()" :key="item.key"><th scope="row"><span class="inline-flex items-center gap-1.5"><img class="stock-icon-img" :src="goodImage(item.key)" width="16" height="16" alt="" draggable="false">{{ item.key }}</span></th><td data-figure="stock" data-label="Stock">{{ item.stock }}</td><td data-figure="produced" data-label="Made">{{ item.produced }}</td><td data-figure="consumed" data-label="Used">{{ item.consumed }}</td></tr></tbody>
   </table>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'occupations'">
