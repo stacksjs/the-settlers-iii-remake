@@ -82,7 +82,33 @@ export default {
     agent: {
       entry: 'app/Desktop/Agent.ts',
       views: 'resources/desktop',
-      runtime: 'home',
+      runtime: 'native',
+      native: {
+        health: true,
+        probe: true,
+        jsonRoutes: {
+          '/api/highscores': {
+            entries: [],
+            summary: { totalEntries: 0, topScore: 0 },
+            offline: true,
+          },
+        },
+        fileAliases: {
+          '/api/voices/manifest': {
+            path: '/audio/herald/manifest.json',
+            fallbackJson: {
+              schema: 'settlers.voice-pack/v1',
+              baseUrl: '/audio/herald/',
+              cues: {},
+            },
+          },
+        },
+        redirects: {
+          '/login': '/multiplayer',
+          '/register': '/multiplayer',
+          '/blog/feed.xml': '/credits',
+        },
+      },
     },
     macos: {
       category: 'public.app-category.strategy-games',
