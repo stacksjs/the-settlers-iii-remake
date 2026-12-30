@@ -1,0 +1,170 @@
+import { defineModel } from '@stacksjs/orm'
+import { schema } from '@stacksjs/validation'
+
+export default defineModel({
+  name: 'RaidReport',
+  table: 'raid_reports',
+  primaryKey: 'id',
+  autoIncrement: true,
+
+  traits: {
+    useTimestamps: true,
+  },
+
+  indexes: [
+    { name: 'idx_raid_reports_attacker', columns: ['attacker_user_id', 'id'] },
+    { name: 'idx_raid_reports_defender', columns: ['defender_user_id', 'id'] },
+    { name: 'idx_raid_reports_pair_time', columns: ['attacker_user_id', 'defender_user_id', 'created_at'] },
+  ],
+
+  attributes: {
+    marchId: {
+      required: false,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().integer().min(0) },
+      factory: () => 0,
+    },
+    kind: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.enum(['scout', 'raid', 'revenge_raid', 'rally_attack', 'landmark_capture', 'live_siege']) },
+      factory: () => 'raid',
+    },
+    attackerUserId: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.number().integer().min(1) },
+      factory: () => 1,
+    },
+    defenderUserId: {
+      required: false,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().integer().min(0) },
+      factory: () => 0,
+    },
+    attackerKingdomId: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.number().integer().min(1) },
+      factory: () => 1,
+    },
+    defenderKingdomId: {
+      required: false,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().integer().min(0) },
+      factory: () => 0,
+    },
+    targetLandmarkId: {
+      required: false,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().integer().min(0) },
+      factory: () => 0,
+    },
+    attackerName: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.string().max(64) },
+      factory: () => 'Attacker',
+    },
+    defenderName: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.string().max(64) },
+      factory: () => 'Defender',
+    },
+    winner: {
+      required: true,
+      fillable: true,
+      validation: { rule: schema.enum(['attacker', 'defender']) },
+      factory: () => 'attacker',
+    },
+    seed: {
+      required: true,
+      fillable: true,
+      default: 1,
+      validation: { rule: schema.number().integer().min(0) },
+      factory: () => 1,
+    },
+    roundsJson: {
+      required: true,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(32768) },
+      factory: () => '[]',
+    },
+    lootJson: {
+      required: true,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(8192) },
+      factory: () => '{}',
+    },
+    attackerLossesJson: {
+      required: true,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(4096) },
+      factory: () => '{}',
+    },
+    defenderLossesJson: {
+      required: true,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(4096) },
+      factory: () => '{}',
+    },
+    defenderWoundedJson: {
+      required: true,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(4096) },
+      factory: () => '{}',
+    },
+    honorDelta: {
+      required: true,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().integer() },
+      factory: () => 0,
+    },
+    shieldGrantedUntil: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(64) },
+      factory: () => '',
+    },
+    revengeExpiresAt: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(64) },
+      factory: () => '',
+    },
+    revengeUsed: {
+      required: true,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => false,
+    },
+    readByAttacker: {
+      required: true,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => false,
+    },
+    readByDefender: {
+      required: true,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => false,
+    },
+  },
+} as const)

@@ -59,8 +59,22 @@ export default defineModel({
       required: true,
       fillable: true,
       default: 'imperial',
-      validation: { rule: schema.enum(['imperial', 'nile', 'jade', 'amazon']) },
+      validation: { rule: schema.enum(['imperial', 'nile', 'jade', 'amazon', 'olympus', 'pharaoh', 'celestial', 'grove', 'obsidian']) },
       factory: faker => faker.helpers.arrayElement(['imperial', 'nile', 'jade', 'amazon']),
+    },
+    equippedTitle: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(48) },
+      factory: () => '',
+    },
+    equippedFrame: {
+      required: false,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(32) },
+      factory: () => '',
     },
     isPublic: {
       required: true,
