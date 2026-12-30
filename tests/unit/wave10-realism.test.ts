@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { AudioScheduler, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
+import { baseSoundKeyFor, selectVariantIndex } from '../../resources/game/audio-web'
 import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 
 describe('Wave 10 realism and spatial audio', () => {
@@ -67,19 +68,41 @@ describe('Wave 10 realism and spatial audio', () => {
       radius: 16,
     })
 
-    const played = backend.played.filter(c => c.id === 'sfx.farmer-sow')
+    const played = backend.played.filter(c => c.id === 'sfx.farmer-sow' || c.id === 'sfx.farmer-harvest' || c.id === 'sfx.farmer-action')
     expect(played.length).toBeGreaterThanOrEqual(1)
     expect(played[0]!.pan).toBeLessThan(0)
     session.dispose()
   })
 
-  test('all 54 original 1998 Siedler3_00.dat sounds exist in sounds.json and compressed MP3s', async () => {
+  test('all 133 multi-variant original 1998 Siedler3_00.dat sounds exist in sounds.json and compressed MP3s', async () => {
     const sounds = await Bun.file('public/assets/settlers-original/sounds.json').json() as Record<string, string>
     const keys = Object.keys(sounds)
-    expect(keys.length).toBe(54)
+    expect(keys.length).toBe(133)
+    expect(sounds.wood__v5).toBe('wood__v5.wav')
+    expect(sounds.swordsmanStrike__v5).toBe('swordsmanStrike__v5.wav')
+    expect(sounds.combat__v8).toBe('combat__v8.wav')
+    expect(sounds.birds2__v2).toBe('birds2__v2.wav')
+    expect(sounds.farmerHarvest__v1).toBe('farmerHarvest__v1.wav')
+    expect(sounds.fishermanCast__v2).toBe('fishermanCast__v2.wav')
+    expect(sounds.melter).toBe('melter.wav')
     for (const key of keys) {
       expect(sounds[key]).toBe(`${key}.wav`)
       expect(await Bun.file(`public/audio/sfx/${key}.mp3`).exists()).toBe(true)
     }
+  })
+
+  test('selectVariantIndex avoids back-to-back repeats and baseSoundKeyFor folds birds2 into birds', () => {
+    for (let last = 0; last < 6; last++) {
+      for (const r of [0, 0.2, 0.5, 0.79, 0.99]) {
+        const next = selectVariantIndex(6, last, () => r)
+        expect(next).not.toBe(last)
+        expect(next).toBeGreaterThanOrEqual(0)
+        expect(next).toBeLessThan(6)
+      }
+    }
+    expect(selectVariantIndex(1, 0)).toBe(0)
+    expect(baseSoundKeyFor('wood__v4')).toBe('wood')
+    expect(baseSoundKeyFor('birds2__v2')).toBe('birds')
+    expect(baseSoundKeyFor('birds2')).toBe('birds')
   })
 })

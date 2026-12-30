@@ -342,8 +342,9 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   addOutput('ui-manifest.json', ['generated-metadata'], [...interfaceInputs, `reference:${mappingPath}`, ...interfaceReferences], interfaceSelections)
   console.log(`Converted ${interfaceImages.length} original interface images, including all three reference panel resolutions.`)
 
-  // The original sound bank stores mono PCM. Write complete, browser-readable WAV headers
-  // for all 54 cataloged original 1998 sound groups (workers, workshops, weapons, siege,
+  // The original sound bank stores mono PCM with multiple authentic 1998 recordings
+  // per group. Write complete, browser-readable WAV headers for every variant across
+  // all 60 cataloged original 1998 sound groups (workers, workshops, weapons, siege,
   // naval, divine spells, ambience, alerts, UI clicks, and victory/defeat).
   const sounds = await readFile(resolve(source, 'Snd/Siedler3_00.dat'))
   const soundInput = addInput('demo:Snd/Siedler3_00.dat', 'original-file', 'Snd/Siedler3_00.dat', sounds)
@@ -357,8 +358,12 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     smith: 6,
     smithWeapon: 7,
     farmerSow: 8,
+    farmerHarvest: 9,
+    farmerAction: 12,
     butcher: 14,
+    fishermanCast: 15,
     fisherman: 16,
+    fishermanCatch: 17,
     shipLaunch: 20,
     healer: 21,
     workAreaMoved: 22,
@@ -371,6 +376,7 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     combat: 35,
     fallingTree: 36,
     ironSmelter: 37,
+    melter: 38,
     pigs: 39,
     donkey: 40,
     mill: 42,
@@ -385,6 +391,7 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     desert: 67,
     sea: 68,
     birds: 69,
+    birds2: 70,
     river: 71,
     swamp: 72,
     mountain: 73,
@@ -404,23 +411,30 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     amazonDeath: 113,
     bees: 117,
   }
-  const ambienceSounds = new Set(['birds', 'river', 'desert', 'mountain', 'sea', 'swamp', 'rain'])
+  const ambienceSounds = new Set(['birds', 'birds2', 'river', 'desert', 'mountain', 'sea', 'swamp', 'rain'])
   for (const [name, id] of Object.entries(soundGroups)) {
     const group = sounds.readUInt32LE(0x24 + id * 4)
-    if (group + 8 > sounds.length || sounds.readUInt32LE(group) < 1) throw new Error(`Missing original sound ${id}`)
-    const at = sounds.readUInt32LE(group + 4), length = Math.floor(sounds.readUInt32LE(at) / 2) * 2 - 32, rate = sounds.readUInt32LE(at + 8)
-    if (length <= 0 || at + 20 + length > sounds.length || rate < 8000 || rate > 96000) throw new Error('Invalid original PCM sound')
-    const wav = Buffer.alloc(44 + length)
-    wav.write('RIFF', 0); wav.writeUInt32LE(36 + length, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
-    wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28)
-    wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(length, 40)
-    sounds.copy(wav, 44, at + 20, at + 20 + length)
-    soundFiles[name] = `${name}.wav`
-    await Bun.write(resolve(output, `${name}.wav`), wav)
-    addOutput(`${name}.wav`, [ambienceSounds.has(name) ? 'ambience' : 'sound-effects'], [soundInput], [`${soundInput}:group=${id},sample=0,pcm-offset=${at + 20},pcm-bytes=${length},rate=${rate},channels=1,bits=16`])
+    const variantCount = group + 4 <= sounds.length ? sounds.readUInt32LE(group) : 0
+    if (group + 4 + variantCount * 4 > sounds.length || variantCount < 1) throw new Error(`Missing original sound ${id}`)
+    const category = ambienceSounds.has(name) ? 'ambience' : 'sound-effects'
+    for (let variant = 0; variant < variantCount; variant++) {
+      const at = sounds.readUInt32LE(group + 4 + variant * 4)
+      const length = Math.floor(sounds.readUInt32LE(at) / 2) * 2 - 32
+      const rate = sounds.readUInt32LE(at + 8)
+      if (length <= 0 || at + 20 + length > sounds.length || rate < 8000 || rate > 96000) throw new Error('Invalid original PCM sound')
+      const wav = Buffer.alloc(44 + length)
+      wav.write('RIFF', 0); wav.writeUInt32LE(36 + length, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
+      wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28)
+      wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(length, 40)
+      sounds.copy(wav, 44, at + 20, at + 20 + length)
+      const key = variant === 0 ? name : `${name}__v${variant}`
+      soundFiles[key] = `${key}.wav`
+      await Bun.write(resolve(output, `${key}.wav`), wav)
+      addOutput(`${key}.wav`, [category], [soundInput], [`${soundInput}:group=${id},sample=${variant},pcm-offset=${at + 20},pcm-bytes=${length},rate=${rate},channels=1,bits=16`])
+    }
   }
   await Bun.write(resolve(output, 'sounds.json'), JSON.stringify(soundFiles, null, 2))
-  addOutput('sounds.json', ['generated-metadata'], [soundInput], [`Names and source group selectors for ${Object.keys(soundGroups).length} converted PCM WAV files`])
+  addOutput('sounds.json', ['generated-metadata'], [soundInput], [`Names and source group selectors for ${Object.keys(soundFiles).length} converted PCM WAV files across ${Object.keys(soundGroups).length} original sound groups`])
   // The demo's Roman tutorial map, decoded once so the browser can build an engine world from it.
   // Original codes are kept; resources/game/engine/original.ts maps them with reference-remake evidence.
 

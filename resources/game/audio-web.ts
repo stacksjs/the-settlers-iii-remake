@@ -367,9 +367,8 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
   amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
 }
 
-// All 54 cataloged original 1998 Settlers III sound groups extracted directly from
-// storage/reference/demo/Snd/Siedler3_00.dat (workers, workshops, weapons, siege,
-// naval, divine spells, ambience, alerts, UI clicks, and victory/defeat).
+// All 60 cataloged original 1998 Settlers III sound groups (133 total recordings
+// including every multi-variant alternative) extracted from Siedler3_00.dat.
 export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.wood-chop': 'wood',
   'sfx.tree-fall': 'fallingTree',
@@ -384,12 +383,17 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.anvil-clang': 'smith',
   'sfx.smith-weapon': 'smithWeapon',
   'sfx.iron-smelter': 'ironSmelter',
+  'sfx.melter': 'melter',
   'sfx.charcoal-burner': 'charcoalBurner',
   'sfx.mill': 'mill',
   'sfx.pigs': 'pigs',
   'sfx.butcher': 'butcher',
   'sfx.fisherman': 'fisherman',
+  'sfx.fisherman-cast': 'fishermanCast',
+  'sfx.fisherman-catch': 'fishermanCatch',
   'sfx.farmer-sow': 'farmerSow',
+  'sfx.farmer-harvest': 'farmerHarvest',
+  'sfx.farmer-action': 'farmerAction',
   'sfx.pioneer-border': 'pioneerBorder',
   'sfx.geologist': 'geologist',
   'sfx.healer': 'healer',
@@ -467,6 +471,26 @@ interface WebAudioBackend extends AudioBackend {
   setCustomMusic?: (tracks: Partial<Record<Race, CustomMusicTrack[]>> | null) => Promise<void>
 }
 
+/**
+ * Selects a variant index from `[0, count)` avoiding back-to-back repeats when `count > 1`,
+ * matching the original 1998 Blue Byte multi-sample sound bank behavior.
+ */
+export function selectVariantIndex(count: number, lastIndex: number | undefined, rng: () => number = Math.random): number {
+  if (count <= 1) return 0
+  if (lastIndex === undefined || lastIndex < 0 || lastIndex >= count) {
+    return Math.floor(rng() * count) % count
+  }
+  const pick = Math.floor(rng() * (count - 1)) % (count - 1)
+  return pick >= lastIndex ? pick + 1 : pick
+}
+
+/** Resolves the base sound group key for a manifest entry (folding `birds2` into `birds`). */
+export function baseSoundKeyFor(entryKey: string): string {
+  const splitAt = entryKey.indexOf('__v')
+  const base = splitAt >= 0 ? entryKey.slice(0, splitAt) : entryKey
+  return base === 'birds2' ? 'birds' : base
+}
+
 export function createWebAudioBackend(): WebAudioBackend {
   let context: AudioContext | null = null
   let masterBus: AudioNode | null = null
@@ -474,6 +498,8 @@ export function createWebAudioBackend(): WebAudioBackend {
   let noiseBuffer: AudioBuffer | null = null
   let rainBuffer: AudioBuffer | null = null
   const buffers = new Map<string, AudioBuffer>()
+  const variantBuffers = new Map<string, AudioBuffer[]>()
+  const lastVariantIndex = new Map<string, number>()
   const prefetchedWavs = new Map<string, ArrayBuffer>()
   let prefetchPromise: Promise<void> | undefined
   const customBuffers = new Map<string, AudioBuffer>()
@@ -557,7 +583,9 @@ export function createWebAudioBackend(): WebAudioBackend {
       const response = await fetch('/assets/settlers-original/sounds.json', { cache: 'force-cache', signal })
       if (!response.ok) return
       const files = await response.json() as Record<string, string>
-      await Promise.allSettled([...new Set(Object.values(DEMO_WAV_MAP))].map(async key => {
+      const wantedBases = new Set(Object.values(DEMO_WAV_MAP))
+      const keysToFetch = Object.keys(files).filter(entryKey => wantedBases.has(baseSoundKeyFor(entryKey)))
+      await Promise.allSettled(keysToFetch.map(async key => {
         if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
         // Prefer compact compressed MP3 delivery copy, falling back to canonical PCM WAV.
         for (const url of [`/audio/sfx/${key}.mp3`, `/assets/settlers-original/${files[key]}`]) {
@@ -585,11 +613,29 @@ export function createWebAudioBackend(): WebAudioBackend {
         const buffer = await ctx.decodeAudioData(bytes.slice(0))
         if (!disposed) {
           buffers.set(key, buffer)
+          const base = baseSoundKeyFor(key)
+          let list = variantBuffers.get(base)
+          if (!list) { list = []; variantBuffers.set(base, list) }
+          list.push(buffer)
           prefetchedWavs.delete(key)
         }
       }))
     }
     catch { /* Missing samples use the multi-layered procedural foley generators. */ }
+  }
+
+  function pickBuffer(cueId: string, mappedKey: string): AudioBuffer | undefined {
+    const custom = customBuffers.get(mappedKey)
+    if (custom) return custom
+    const base = DEMO_WAV_MAP[cueId]
+    if (!base) return undefined
+    const pool = variantBuffers.get(base)
+    if (pool && pool.length > 1) {
+      const idx = selectVariantIndex(pool.length, lastVariantIndex.get(base))
+      lastVariantIndex.set(base, idx)
+      return pool[idx]
+    }
+    return buffers.get(base)
   }
 
   function play(cue: AudioCue): AudioPlaybackHandle {
@@ -866,7 +912,7 @@ export function createWebAudioBackend(): WebAudioBackend {
     }
 
     const mappedKey = GOLD_WAV_MAP[cue.id] ?? DEMO_WAV_MAP[cue.id] ?? ''
-    const decoded = customBuffers.get(mappedKey) ?? buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
+    const decoded = pickBuffer(cue.id, mappedKey)
     if (cue.channel === 'ambience') {
       if (cue.id === 'weather.rain') {
         if (decoded) {
@@ -945,7 +991,12 @@ export function createWebAudioBackend(): WebAudioBackend {
           breezeBuffer = breeze
         }
         sample(breezeBuffer, cue.id === 'ambience.mountain' ? 0.056 : 0.03, true)
-        if (decoded) repeat(() => sample(decoded, 0.28, false, true), 12500)
+        if (decoded) {
+          repeat(() => {
+            const birdSample = pickBuffer(cue.id, mappedKey) ?? decoded
+            sample(birdSample, 0.28, false, true)
+          }, 12500)
+        }
       }
       return handle
     }
@@ -1107,6 +1158,8 @@ export function createWebAudioBackend(): WebAudioBackend {
       lifetime.abort()
       for (const handle of active) handle.stop()
       buffers.clear()
+      variantBuffers.clear()
+      lastVariantIndex.clear()
       prefetchedWavs.clear()
       customBuffers.clear()
       customMusic.clear()
