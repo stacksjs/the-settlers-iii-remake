@@ -12,7 +12,7 @@ import { observeClinic } from './healing'
 import { structuralHealth } from './siege'
 import { holds } from './territory'
 import { carrierReserve } from './workforce'
-import { perceivedHeight, perceivedObject, perceivedRouting, perceivedTerrain } from './perception'
+import { perceivedHeight, perceivedObject, perceivedRouting, perceivedTerrain, wordsOf } from './perception'
 import { shouldBuildCharcoalBackup } from './ai-traits'
 import type { RoutingSurface } from './routing'
 import { EMPTY_TILE_SET, TileBitSet } from './tile-set'
@@ -76,6 +76,14 @@ export interface Observation {
   workingLand: (building: number) => ReadonlySet<number>
   /** Known tiles reachable by an own soldier through ordinary movement rules. */
   reachable: (soldier: number) => ReadonlySet<number>
+  /** Optional derived topology cache bucket shared across ticks while navigation and explored tiles stay unchanged. */
+  topoCache?: {
+    nav: number
+    expVer: number
+    keepTile: number
+    mainland?: ReadonlySet<number>
+    sea?: ReadonlySet<number>
+  }
 }
 
 const DIR_DX = [0, 1, 1, 0, -1, -1] as const
@@ -121,10 +129,20 @@ export function observe(session: Session, player: number): Observation {
   // Share that search only until the player observes the world again.
   const routes = new Map<number, ReadonlySet<number>>()
   const knownSurface = (): RoutingSurface | undefined => { if (surface === undefined) surface = perceivedRouting(session.context, viewer) ?? null; return surface ?? undefined }
+  const ctx = session.context
+  const nav = session.state.navigation
+  const expVer = ctx.exploredVersion?.[player] ?? 0
+  const topoMap = ctx.aiTopo ??= new Map()
+  let topoCache = topoMap.get(player)
+  if (!topoCache || topoCache.nav !== nav || topoCache.expVer !== expVer) {
+    topoCache = { nav, expVer, keepTile: -1 }
+    topoMap.set(player, topoCache)
+  }
   return {
     ...(reserve ? { spareCarriers: reserve.remaining - reserve.minimum, releaseRatio: reserve.releaseRatio } : {}),
     clinic: observeClinic(session, player),
     view, player, civilization: viewer.civilization, width: map.width, height: map.height, explored, settings: cloneSettings(viewer.settings), rules,
+    topoCache,
     terrain: t => (viewExplored[t] === 1 ? terrains[perceivedTerrain(map, viewer, t)]!.id : null),
     elevation: t => (viewExplored[t] === 1 ? perceivedHeight(map, viewer, t) : null),
     object: t => {
@@ -243,13 +261,18 @@ function holdings(o: Observation): Point[] {
 function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean } = {}): Point[] {
   const center = options.near ?? home(o)[0]
   if (!center || limit <= 0) return []
-  const { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner
+  const { width, height } = o, size = width * height, ownerLayer = o.view.owner, expLayer = o.view.explored
+  const expWords = wordsOf(expLayer)
   const player = o.player, neutral = !!options.neutral, preferOwned = !!options.preferOwned
   const cx = center.x, cy = center.y
   if (limit === 1) {
     let bestTile = -1, bestOwned = 2, bestDist = 0x7FFFFFFF
     for (let t = 0; t < size; t++) {
-      if (!explored(t)) continue
+      if (expWords && (t & 3) === 0) {
+        while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
+        if (t >= size) break
+      }
+      if (expLayer[t] !== 1) continue
       const ownVal = ownerLayer[t]!
       if (ownVal !== player && (!neutral || ownVal !== 0)) continue
       if (!test(t)) continue
@@ -270,7 +293,11 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
     const topTiles: number[] = []
     const topKeys: number[] = []
     for (let t = 0; t < size; t++) {
-      if (!explored(t)) continue
+      if (expWords && (t & 3) === 0) {
+        while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
+        if (t >= size) break
+      }
+      if (expLayer[t] !== 1) continue
       const ownVal = ownerLayer[t]!
       if (ownVal !== player && (!neutral || ownVal !== 0)) continue
       if (!test(t)) continue
@@ -302,7 +329,11 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
   const tiles: number[] = []
   const keys: number[] = []
   for (let t = 0; t < size; t++) {
-    if (!explored(t)) continue
+    if (expWords && (t & 3) === 0) {
+      while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
+      if (t >= size) break
+    }
+    if (expLayer[t] !== 1) continue
     const ownVal = ownerLayer[t]!
     if (ownVal !== player && (!neutral || ownVal !== 0)) continue
     if (!test(t)) continue
@@ -1372,10 +1403,15 @@ const mainlands = new WeakMap<object, ReadonlySet<number>>()
 export function mainland(o: Observation): ReadonlySet<number> {
   const known = mainlands.get(o.view)
   if (known) return known
-  const walkable = terrainGroupsOf(o.rules).walkable
   const keep = homeKeep(o)
   if (!keep) { mainlands.set(o.view, EMPTY_TILE_SET); return EMPTY_TILE_SET }
   const { width, height, explored } = o, size = width * height
+  const start = keep.y * width + keep.x
+  if (o.topoCache && o.topoCache.mainland && o.topoCache.keepTile === start) {
+    mainlands.set(o.view, o.topoCache.mainland)
+    return o.topoCache.mainland
+  }
+  const walkable = terrainGroupsOf(o.rules).walkable
   // Each tile is judged once, whether or not it joins; its neighbours ask up to six times.
   if (scratchSeen.length < size) {
     scratchSeen = new Uint8Array(size)
@@ -1388,7 +1424,6 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const seen = scratchSeen, open = scratchMainlandOpen, tiles = scratchMainlandTiles
   const mask = new Uint8Array(size)
   let openLen = 0, count = 0
-  const start = keep.y * width + keep.x
   mask[start] = 1; tiles[count++] = start; seen[start] = 1; open[openLen++] = start
   while (openLen > 0) {
     const cur = open[--openLen]!
@@ -1406,6 +1441,7 @@ export function mainland(o: Observation): ReadonlySet<number> {
   }
   const joined = new TileBitSet(mask, tiles.slice(0, count), count)
   mainlands.set(o.view, joined)
+  if (o.topoCache) { o.topoCache.keepTile = start; o.topoCache.mainland = joined }
   return joined
 }
 

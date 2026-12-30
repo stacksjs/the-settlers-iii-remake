@@ -313,7 +313,7 @@ let visionOriginGen = 0
 interface StaticBuildingVisionCache {
   size: number
   key: number
-  layers: Map<number, { allyMask: number, mask: Uint8Array }>
+  layers: Map<number, { allyMask: number, mask: Uint8Array, covered: Uint8Array }>
 }
 const buildingVisionCache = new WeakMap<Context, StaticBuildingVisionCache>()
 
@@ -364,20 +364,25 @@ export function updateVisibility(ctx: Context): void {
       let entry = cache.layers.get(player.id)
       if (!entry || entry.allyMask !== allyMask) {
         const mask = new Uint8Array(size)
+        const covered = new Uint8Array(size)
         for (const b of ctx.state.buildings.values()) {
-          if ((allyMask & (1 << b.owner)) !== 0) markInto(mask, b.x, b.y, ruleOf(ctx, b).vision)
+          if ((allyMask & (1 << b.owner)) !== 0) {
+            const v = ruleOf(ctx, b).vision
+            markInto(mask, b.x, b.y, v)
+            // Any settler standing within (v - settlerVision) of a building has its entire
+            // vision disk contained inside `mask` by the hex triangle inequality.
+            if (v >= settlerVision) markInto(covered, b.x, b.y, v - settlerVision)
+          }
         }
-        entry = { allyMask, mask }
+        entry = { allyMask, mask, covered }
         cache.layers.set(player.id, entry)
       }
       visible.set(entry.mask)
+      const covered = entry.covered
       for (const s of ctx.state.settlers.values()) {
         if (s.aboard || (allyMask & (1 << s.owner)) === 0) continue
-        if (s.inside) {
-          const b = ctx.state.buildings.get(s.inside)
-          if (b && b.x === s.x && b.y === s.y && (allyMask & (1 << b.owner)) !== 0 && ruleOf(ctx, b).vision >= settlerVision) continue
-        }
         const t = s.y * width + s.x
+        if (covered[t] === 1) continue
         if (visionOriginStamp[t] === gen) continue
         visionOriginStamp[t] = gen
         markInto(visible, s.x, s.y, settlerVision)
@@ -388,7 +393,7 @@ export function updateVisibility(ctx: Context): void {
           const eng = siegeList[i]!
           if ((allyMask & (1 << eng.owner)) === 0) continue
           const t = eng.y * width + eng.x
-          if (visionOriginStamp[t] === gen) continue
+          if (covered[t] === 1 || visionOriginStamp[t] === gen) continue
           visionOriginStamp[t] = gen
           markInto(visible, eng.x, eng.y, settlerVision)
         }
@@ -406,7 +411,7 @@ export function updateVisibility(ctx: Context): void {
           const d = donkeyList[i]!
           if ((allyMask & (1 << d.owner)) === 0) continue
           const t = d.y * width + d.x
-          if (visionOriginStamp[t] === gen) continue
+          if (covered[t] === 1 || visionOriginStamp[t] === gen) continue
           visionOriginStamp[t] = gen
           markInto(visible, d.x, d.y, settlerVision)
         }

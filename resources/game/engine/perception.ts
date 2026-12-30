@@ -79,6 +79,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   const nowWords = wordsOf(visible), prevWords = wordsOf(prev), expWords = wordsOf(exp)
   const words = nowWords && prevWords && expWords ? size >> 2 : 0
   if (!memory) {
+    let newlyExplored = false
     for (let w = 0; w < words; w++) {
       const now = nowWords![w]!
       if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) continue
@@ -86,7 +87,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         const v = visible[t]!
         if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
         prev[t] = v
-        if (v) exp[t] = 1
+        if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
         digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
       }
     }
@@ -94,8 +95,12 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
       const v = visible[t]!
       if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
       prev[t] = v
-      if (v) exp[t] = 1
+      if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
       digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+    }
+    if (newlyExplored) {
+      const vers = ctx.exploredVersion ??= new Uint32Array(ctx.state.players.length + 1)
+      vers[player.id] = (vers[player.id]! + 1) >>> 0
     }
     return
   }
@@ -152,8 +157,9 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   }
   if (changedCount === 0) return
   if (gained || lost) {
+    const buildingRecord = ctx.buildingRecord
     const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => {
-      const fp = ctx.building.get(b.type)!.footprint
+      const fp = buildingRecord[b.type]!.footprint
       for (let i = 0; i < fp.length; i++) if (sight[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) return true
       return false
     }
@@ -198,12 +204,17 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
       }
     }
   }
+  let newlyExplored = false
   for (let i = 0; i < changedCount; i++) {
     const t = changedTiles[i]!
     const v = visible[t]!
     prev[t] = v
-    if (v) exp[t] = 1
+    if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
     digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+  }
+  if (newlyExplored) {
+    const vers = ctx.exploredVersion ??= new Uint32Array(ctx.state.players.length + 1)
+    vers[player.id] = (vers[player.id]! + 1) >>> 0
   }
 }
 

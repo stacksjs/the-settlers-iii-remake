@@ -1,6 +1,7 @@
 import type { RulesProfile, Session, Command } from '../../resources/game/engine'
 import type { Building, DiplomaticStatus, Donkey, Eye, GameEvent, Job, Projectile, Settler, Ship, SiegeEngine, Stack } from '../../resources/game/engine/state'
 import type { SeatLayers } from '../../resources/game/seat-frame'
+import { wordsOf } from '../../resources/game/engine/perception'
 
 const growsLuts = new WeakMap<RulesProfile, Uint8Array>()
 function growsLutFor(rules: RulesProfile): Uint8Array {
@@ -70,7 +71,21 @@ export function projectSeat(session: Session, player: number, commands: Command[
   const land: number[][] = []
   const objects: SeatLayers['objects'] = []
   let strip: number[] | undefined
-  for (let t = 0, len = vis.length; t < len; t++) {
+  const visWords = wordsOf(vis), expWords = mem ? wordsOf(exp) : null
+  const len = vis.length
+  const hasWordSkip = mem ? (visWords !== null && expWords !== null) : visWords !== null
+  for (let t = 0; t < len; t++) {
+    if (hasWordSkip && (t & 3) === 0) {
+      let skipped = false
+      if (mem) {
+        while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) { t += 4; skipped = true }
+      }
+      else {
+        while (t + 4 <= len && visWords![t >> 2]! === 0) { t += 4; skipped = true }
+      }
+      if (skipped) strip = undefined
+      if (t >= len) break
+    }
     const isSeen = vis[t] === 1
     if (!isSeen && !(mem && exp[t] === 1)) { strip = undefined; continue }
     if (!strip) { strip = [t]; land.push(strip) }
@@ -92,9 +107,10 @@ export function projectSeat(session: Session, player: number, commands: Command[
     else if (!s.inside && s.aboard === undefined && vis[s.y * width + s.x] === 1) settlers.push(visibleSettler(s, player, vis))
   }
   const buildings: Building[] = []
+  const buildingRecord = context.buildingRecord
   for (const b of state.buildings.values()) {
     if (b.owner === player) { buildings.push(b); continue }
-    const fp = context.building.get(b.type)!.footprint
+    const fp = buildingRecord[b.type]!.footprint
     for (let i = 0; i < fp.length; i++) {
       if (vis[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) { buildings.push(visibleBuilding(b)); break }
     }

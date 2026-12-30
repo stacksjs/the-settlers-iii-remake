@@ -474,8 +474,25 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
  */
 function treat(ctx: Context): void {
   const { state } = ctx
-  const full = (s: Settler): number => soldierMaxHealthFor(ctx, s.owner, soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!)
+  const huts: Building[] = []
+  let hasAnyHealBuilding = false
+  for (const b of state.buildings.values()) {
+    if (!ruleOf(ctx, b).heal) continue
+    hasAnyHealBuilding = true
+    if (healerStaffed(ctx, b)) huts.push(b)
+  }
   const healerOrders = !!ctx.rules.healerOrders
+  if (!huts.length) {
+    // Clean up any dangling treatment pointers if a hut was destroyed or unstaffed.
+    for (const s of state.settlers.values()) {
+      const soldier = s.soldier
+      if (!soldier?.treatment) continue
+      if (healerOrders) endTreatment(s)
+      else if (!hasAnyHealBuilding || !state.buildings.has(soldier.treatment)) delete soldier.treatment
+    }
+    return
+  }
+  const full = (s: Settler): number => soldierMaxHealthFor(ctx, s.owner, soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!)
   let woundedByOwner: Map<number, Settler[]> | null = null
   for (const s of state.settlers.values()) {
     const soldier = s.soldier
@@ -496,9 +513,6 @@ function treat(ctx: Context): void {
       list.push(s)
     }
   }
-  const huts: Building[] = []
-  for (const b of state.buildings.values()) if (ruleOf(ctx, b).heal && healerStaffed(ctx, b)) huts.push(b)
-  if (!huts.length) return
   if (huts.length > 1) huts.sort((a, c) => a.id - c.id)
   if (woundedByOwner) for (const list of woundedByOwner.values()) if (list.length > 1) list.sort((a, c) => a.id - c.id)
   for (const b of huts) {

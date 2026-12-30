@@ -198,6 +198,92 @@ function createBuilding(ctx: Context, owner: number, type: string, x: number, y:
   return b
 }
 
+interface PlacementRuleMeta {
+  minDx: number, maxDx: number, minDy: number, maxDy: number
+  fpMinDx: number, fpMaxDx: number, fpMinDy: number, fpMaxDy: number
+  fpDx: Int8Array, fpDy: Int8Array
+  protDx: Int8Array, protDy: Int8Array
+  pileDx: Int8Array, pileDy: Int8Array
+  builderDx: Int8Array, builderDy: Int8Array
+  borderDx: Int8Array | null, borderDy: Int8Array | null
+  groundMask: Uint8Array | null
+  fpBuildableMask: Uint8Array
+  protWalkableMask: Uint8Array
+  fpGroundMask: Uint8Array | null
+  groundError: string
+}
+const placementMetaCache = new WeakMap<RulesProfile, Record<string, PlacementRuleMeta>>()
+function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undefined {
+  let table = placementMetaCache.get(ctx.rules)
+  if (!table) {
+    table = Object.create(null) as Record<string, PlacementRuleMeta>
+    const terrains = ctx.terrain
+    for (let bi = 0; bi < ctx.rules.buildings.length; bi++) {
+      const r = ctx.rules.buildings[bi]!
+      const fp = r.footprint, prot = r.protected, door = r.door
+      let minDx = door[0], maxDx = door[0], minDy = door[1], maxDy = door[1]
+      let fpMinDx = 127, fpMaxDx = -128, fpMinDy = 127, fpMaxDy = -128
+      const fpDx = new Int8Array(fp.length), fpDy = new Int8Array(fp.length)
+      for (let i = 0; i < fp.length; i++) {
+        const dx = fp[i]![0], dy = fp[i]![1]
+        fpDx[i] = dx; fpDy[i] = dy
+        if (dx < minDx) minDx = dx
+        if (dx > maxDx) maxDx = dx
+        if (dy < minDy) minDy = dy
+        if (dy > maxDy) maxDy = dy
+        if (dx < fpMinDx) fpMinDx = dx
+        if (dx > fpMaxDx) fpMaxDx = dx
+        if (dy < fpMinDy) fpMinDy = dy
+        if (dy > fpMaxDy) fpMaxDy = dy
+      }
+      const protDx = new Int8Array(prot.length), protDy = new Int8Array(prot.length)
+      for (let i = 0; i < prot.length; i++) {
+        const dx = prot[i]![0], dy = prot[i]![1]
+        protDx[i] = dx; protDy[i] = dy
+        if (dx < minDx) minDx = dx
+        if (dx > maxDx) maxDx = dx
+        if (dy < minDy) minDy = dy
+        if (dy > maxDy) maxDy = dy
+      }
+      const pileDx = new Int8Array(r.piles.length), pileDy = new Int8Array(r.piles.length)
+      for (let i = 0; i < r.piles.length; i++) { pileDx[i] = r.piles[i]!.at[0]; pileDy[i] = r.piles[i]!.at[1] }
+      const builderDx = new Int8Array(r.builders.length), builderDy = new Int8Array(r.builders.length)
+      for (let i = 0; i < r.builders.length; i++) { builderDx[i] = r.builders[i]![0]; builderDy[i] = r.builders[i]![1] }
+      let borderDx: Int8Array | null = null, borderDy: Int8Array | null = null
+      if (r.footprintGround && r.groundBorder) {
+        borderDx = new Int8Array(r.groundBorder.length)
+        borderDy = new Int8Array(r.groundBorder.length)
+        for (let i = 0; i < r.groundBorder.length; i++) { borderDx[i] = r.groundBorder[i]![0]; borderDy[i] = r.groundBorder[i]![1] }
+      }
+      let groundMask: Uint8Array | null = null
+      if (r.ground) {
+        groundMask = new Uint8Array(terrains.length)
+        for (let i = 0; i < terrains.length; i++) if (r.ground.includes(terrains[i]!.id)) groundMask[i] = 1
+      }
+      let fpGroundMask: Uint8Array | null = null
+      if (r.footprintGround) {
+        fpGroundMask = new Uint8Array(terrains.length)
+        for (let i = 0; i < terrains.length; i++) if (r.footprintGround.includes(terrains[i]!.id)) fpGroundMask[i] = 1
+      }
+      const fpBuildableMask = new Uint8Array(terrains.length)
+      const protWalkableMask = new Uint8Array(terrains.length)
+      for (let i = 0; i < terrains.length; i++) {
+        const t = terrains[i]!
+        fpBuildableMask[i] = fpGroundMask ? fpGroundMask[i]! : (t.buildable || (groundMask ? groundMask[i]! === 1 : false) ? 1 : 0)
+        protWalkableMask[i] = t.walkable && (!fpGroundMask || fpGroundMask[i] === 1) ? 1 : 0
+      }
+      table[r.id] = {
+        minDx, maxDx, minDy, maxDy, fpMinDx, fpMaxDx, fpMinDy, fpMaxDy,
+        fpDx, fpDy, protDx, protDy, pileDx, pileDy, builderDx, builderDy, borderDx, borderDy,
+        groundMask, fpBuildableMask, protWalkableMask, fpGroundMask,
+        groundError: r.ground ? `This building needs ${r.ground.join(' or ')} ground.` : '',
+      }
+    }
+    placementMetaCache.set(ctx.rules, table)
+  }
+  return table[type]
+}
+
 /** Why a player cannot place a building here, or null when the placement is valid. */
 export function placementError(ctx: Context, owner: number, type: string, x: number, y: number): string | null {
   const rule = ctx.buildingRecord[type], map = ctx.state.map
@@ -206,70 +292,66 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (rule.civilizations && !rule.civilizations.includes(civ)) return 'Your civilization cannot construct this building.'
   const { width, height, owner: ownerLayer, elevation: elevLayer, terrain: terrainLayer, object: objectLayer } = map
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) return 'Choose a tile on the map.'
-  const fp = rule.footprint, prot = rule.protected, door = rule.door
-  const doorX = x + door[0], doorY = y + door[1]
-  if (doorX < 0 || doorY < 0 || doorX >= width || doorY >= height) return 'The building does not fit here.'
-  for (let i = 0; i < fp.length; i++) {
-    const px = x + fp[i]![0], py = y + fp[i]![1]
-    if (px < 0 || py < 0 || px >= width || py >= height) return 'The building does not fit here.'
-  }
-  for (let i = 0; i < prot.length; i++) {
-    const px = x + prot[i]![0], py = y + prot[i]![1]
-    if (px < 0 || py < 0 || px >= width || py >= height) return 'The building does not fit here.'
-  }
-  const doorTile = doorY * width + doorX
+  const meta = placementMetaFor(ctx, type)!
+  if (x + meta.minDx < 0 || x + meta.maxDx >= width || y + meta.minDy < 0 || y + meta.maxDy >= height) return 'The building does not fit here.'
+  const door = rule.door
+  const doorTile = (y + door[1]) * width + x + door[0]
   if (ownerLayer[doorTile] !== owner) return 'Build inside your territory.'
-  for (let i = 0; i < fp.length; i++) {
-    if (ownerLayer[(y + fp[i]![1]) * width + x + fp[i]![0]] !== owner) return 'Build inside your territory.'
+  const { fpDx, fpDy, protDx, protDy } = meta
+  const fpLen = fpDx.length, protLen = protDx.length
+  const baseTile = y * width + x
+  for (let i = 0; i < fpLen; i++) {
+    if (ownerLayer[baseTile + fpDy[i]! * width + fpDx[i]!] !== owner) return 'Build inside your territory.'
   }
-  for (let i = 0; i < prot.length; i++) {
-    if (ownerLayer[(y + prot[i]![1]) * width + x + prot[i]![0]] !== owner) return 'Build inside your territory.'
+  for (let i = 0; i < protLen; i++) {
+    if (ownerLayer[baseTile + protDy[i]! * width + protDx[i]!] !== owner) return 'Build inside your territory.'
   }
-  const terrainRules = ctx.terrain, objectRules = ctx.objects
-  const buildingAt = ctx.index.buildingAt, protectedAt = ctx.index.protectedAt, settlerAt = ctx.index.settlerAt
+  const objectRules = ctx.objects
+  const buildingAt = ctx.index.buildingAt, protectedAt = ctx.index.protectedAt, settlerAt = ctx.index.settlerAt, groundStackIdx = ctx.index.groundStackAt
   // Mines stand with their origin on the mountain; the rest of the site may reach onto open land.
-  if (rule.ground && !rule.ground.includes(terrainRules[terrainLayer[y * width + x]!]!.id)) return `This building needs ${rule.ground.join(' or ')} ground.`
+  if (meta.groundMask && meta.groundMask[terrainLayer[baseTile]!] === 0) return meta.groundError
   if (rule.coastal && coastalWaterNear(ctx, { x, y }, rule.coast ?? 12) === null) return 'This building must be placed on the coast.'
+  const fpBuildableMask = meta.fpBuildableMask
   let minElev = 255, maxElev = 0
-  for (let i = 0; i < fp.length; i++) {
-    const t = (y + fp[i]![1]) * width + x + fp[i]![0]
-    const terr = terrainRules[terrainLayer[t]!]!
+  for (let i = 0; i < fpLen; i++) {
+    const t = baseTile + fpDy[i]! * width + fpDx[i]!
     if (buildingAt[t] || protectedAt[t]) return 'Another building is in the way.'
-    if (rule.footprintGround ? !rule.footprintGround.includes(terr.id) : !terr.buildable && !rule.ground?.includes(terr.id)) return 'Choose clear, buildable ground.'
+    if (fpBuildableMask[terrainLayer[t]!] === 0) return 'Choose clear, buildable ground.'
     if (objectLayer[t]) return 'Trees, stones or crops are in the way.'
     if (settlerAt[t]) return 'Settlers are standing on this site.'
-    if (groundStackAt(ctx, t)) return 'Goods are lying on this site.'
+    if (groundStackIdx[t] !== 0 && groundStackAt(ctx, t)) return 'Goods are lying on this site.'
     const el = elevLayer[t]!
     if (el < minElev) minElev = el
     if (el > maxElev) maxElev = el
   }
-  for (let i = 0; i < prot.length; i++) {
-    const t = (y + prot[i]![1]) * width + x + prot[i]![0]
+  const protWalkableMask = meta.protWalkableMask
+  for (let i = 0; i < protLen; i++) {
+    const t = baseTile + protDy[i]! * width + protDx[i]!
     if (buildingAt[t]) return 'Another building is too close.'
-    const terr = terrainRules[terrainLayer[t]!]!
-    if (!terr.walkable || (rule.footprintGround && !rule.footprintGround.includes(terr.id))) return 'The building needs open ground around it.'
+    if (protWalkableMask[terrainLayer[t]!] === 0) return 'The building needs open ground around it.'
   }
   if (buildingAt[doorTile]) return 'Another building is too close.'
-  const doorTerr = terrainRules[terrainLayer[doorTile]!]!
-  if (!doorTerr.walkable || (rule.footprintGround && !rule.footprintGround.includes(doorTerr.id))) return 'The building needs open ground around it.'
-  if (rule.footprintGround && rule.groundBorder) {
-    for (let i = 0; i < rule.groundBorder.length; i++) {
-      const px = x + rule.groundBorder[i]![0], py = y + rule.groundBorder[i]![1]
-      if (px >= 0 && py >= 0 && px < width && py < height && !rule.footprintGround.includes(terrainRules[terrainLayer[py * width + px]!]!.id)) return 'The building needs suitable ground around its border.'
+  if (protWalkableMask[terrainLayer[doorTile]!] === 0) return 'The building needs open ground around it.'
+  if (meta.borderDx && meta.fpGroundMask) {
+    const bDx = meta.borderDx, bDy = meta.borderDy!, mask = meta.fpGroundMask
+    for (let i = 0; i < bDx.length; i++) {
+      const px = x + bDx[i]!, py = y + bDy[i]!
+      if (px >= 0 && py >= 0 && px < width && py < height && mask[terrainLayer[py * width + px]!] === 0) return 'The building needs suitable ground around its border.'
     }
   }
   const doorObj = objectLayer[doorTile]!
   if (doorObj && objectRules[doorObj - 1]!.blocks) return 'The entrance is blocked.'
   // Carriers and builders must be able to stand at every pile and work spot.
-  for (let i = 0; i < rule.piles.length; i++) {
-    const at = rule.piles[i]!.at, px = x + at[0], py = y + at[1]
+  const { pileDx, pileDy, builderDx, builderDy } = meta
+  for (let i = 0; i < pileDx.length; i++) {
+    const px = x + pileDx[i]!, py = y + pileDy[i]!
     if (px >= 0 && py >= 0 && px < width && py < height) {
       const obj = objectLayer[py * width + px]!
       if (obj && objectRules[obj - 1]!.blocks) return 'Trees or stones block the building\'s piles.'
     }
   }
-  for (let i = 0; i < rule.builders.length; i++) {
-    const at = rule.builders[i]!, px = x + at[0], py = y + at[1]
+  for (let i = 0; i < builderDx.length; i++) {
+    const px = x + builderDx[i]!, py = y + builderDy[i]!
     if (px >= 0 && py >= 0 && px < width && py < height) {
       const obj = objectLayer[py * width + px]!
       if (obj && objectRules[obj - 1]!.blocks) return 'Trees or stones block the building\'s piles.'
@@ -279,27 +361,24 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (ctx.rules.constructionOccupancy === 'current-and-next') {
     // Walkers vacate the resting index before a step. Their current tile and
     // committed destination still need room until the step actually finishes.
-    let minX = width, maxX = -1, minY = height, maxY = -1
-    for (let i = 0; i < fp.length; i++) {
-      const px = x + fp[i]![0], py = y + fp[i]![1]
-      if (px < minX) minX = px
-      if (px > maxX) maxX = px
-      if (py < minY) minY = py
-      if (py > maxY) maxY = py
-    }
+    const minX = x + meta.fpMinDx, maxX = x + meta.fpMaxDx, minY = y + meta.fpMinDy, maxY = y + meta.fpMaxDy
+    const minNextTile = minY * width + minX, maxNextTile = maxY * width + maxX
     for (const s of ctx.state.settlers.values()) {
       // Resting settlers (holding === true) were already checked in O(1) via settlerAt[t] above.
       if (s.inside || s.holding) continue
       if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
-        for (let i = 0; i < fp.length; i++) {
-          if (s.x === x + fp[i]![0] && s.y === y + fp[i]![1]) return 'Settlers are crossing this site.'
+        const sx = s.x - x, sy = s.y - y
+        for (let i = 0; i < fpLen; i++) {
+          if (sx === fpDx[i] && sy === fpDy[i]) return 'Settlers are crossing this site.'
         }
       }
-      if (s.next >= 0) {
-        const nx = s.next % width, ny = (s.next - nx) / width
+      const next = s.next
+      if (next >= minNextTile && next <= maxNextTile) {
+        const nx = next % width, ny = (next - nx) / width
         if (nx >= minX && nx <= maxX && ny >= minY && ny <= maxY) {
-          for (let i = 0; i < fp.length; i++) {
-            if (nx === x + fp[i]![0] && ny === y + fp[i]![1]) return 'Settlers are crossing this site.'
+          const rx = nx - x, ry = ny - y
+          for (let i = 0; i < fpLen; i++) {
+            if (rx === fpDx[i] && ry === fpDy[i]) return 'Settlers are crossing this site.'
           }
         }
       }
@@ -876,9 +955,11 @@ export function view(ctx: Context, playerId: number): PlayerView {
   for (const s of state.stacks.values()) {
     if (s.amount <= 0) continue
     if (s.owner === playerId) goods[s.good] = (goods[s.good] ?? 0) + s.amount
-    const isOwn = own(s.owner)
+    const isOwn = s.owner === playerId || isObserver
     if (vis[s.tile] === 1 || (!hasMemory && isOwn)) {
-      stacks.push({ id: s.id, owner: s.owner, tile: s.tile, building: s.building, role: s.role, good: s.good, amount: s.amount, capacity: s.capacity, ...(isOwn ? { available: available(s) } : {}) })
+      const item: PlayerView['stacks'][number] = { id: s.id, owner: s.owner, tile: s.tile, building: s.building, role: s.role, good: s.good, amount: s.amount, capacity: s.capacity }
+      if (isOwn) item.available = available(s)
+      stacks.push(item)
     }
   }
   let people = 0
@@ -895,34 +976,38 @@ export function view(ctx: Context, playerId: number): PlayerView {
       professions[s.profession] = (professions[s.profession] ?? 0) + 1
       if (s.cargo) goods[s.cargo] = (goods[s.cargo] ?? 0) + 1
     }
-    const isOwn = own(s.owner)
+    const isOwn = s.owner === playerId || isObserver
     if (!isOwn && (s.inside || vis[s.y * width + s.x] !== 1)) continue
-    let activeEffects: PlayerView['settlers'][number]['effects']
-    if (s.effects) {
-      activeEffects = []
-      for (let i = 0; i < s.effects.length; i++) {
-        const e = s.effects[i]!
-        if (e.until > tickNow && (s.owner === playerId || e.caster === playerId)) activeEffects.push({ ...e })
-      }
-    }
-    settlers.push({
+    const item: PlayerView['settlers'][number] = {
       id: s.id, owner: s.owner,
       profession: s.thief && !isOwn && !s.thief.uncovered.includes(playerId) ? 'carrier' : s.profession,
       x: s.x, y: s.y, next: s.next, step: s.step, stepTicks: s.stepTicks, dir: s.dir, action: s.action, cargo: s.cargo, inside: s.inside, tool: s.tool,
       diagnostic: isOwn ? s.diagnostic : null,
-      ...(isOwn ? {
-        busy: !!s.program,
-        ...(s.thief ? { thief: { health: s.thief.health, detected: s.thief.uncovered.length > 0, target: s.thief.target, home: s.thief.home, stealing: s.thief.steal, returning: s.program?.kind === 'flee' } } : {}),
-        ...(s.cast ? { cast: { ...s.cast } } : {}),
-        ...(s.aboard ? { aboard: s.aboard } : {}),
-      } : {}),
-      ...(activeEffects !== undefined ? { effects: activeEffects } : {}),
-      ...(s.soldier ? { rank: s.soldier.rank, health: s.soldier.health, ...(isOwn && s.soldier.stance ? { stance: s.soldier.stance } : {}) } : {}),
-    })
+    }
+    if (isOwn) {
+      item.busy = !!s.program
+      if (s.thief) item.thief = { health: s.thief.health, detected: s.thief.uncovered.length > 0, target: s.thief.target, home: s.thief.home, stealing: s.thief.steal, returning: s.program?.kind === 'flee' }
+      if (s.cast) item.cast = { spell: s.cast.spell, tile: s.cast.tile }
+      if (s.aboard) item.aboard = s.aboard
+    }
+    if (s.effects) {
+      const activeEffects: NonNullable<PlayerView['settlers'][number]['effects']> = []
+      for (let i = 0; i < s.effects.length; i++) {
+        const e = s.effects[i]!
+        if (e.until > tickNow && (s.owner === playerId || e.caster === playerId)) activeEffects.push({ kind: e.kind, until: e.until, caster: e.caster })
+      }
+      item.effects = activeEffects
+    }
+    if (s.soldier) {
+      item.rank = s.soldier.rank
+      item.health = s.soldier.health
+      if (isOwn && s.soldier.stance) item.stance = s.soldier.stance
+    }
+    settlers.push(item)
   }
   const buildings: PlayerView['buildings'] = []
   for (const b of state.buildings.values()) {
-    const isOwn = own(b.owner)
+    const isOwn = b.owner === playerId || isObserver
     const rule = ruleOf(ctx, b)
     if (!isOwn) {
       let visibleFootprint = false
@@ -932,28 +1017,35 @@ export function view(ctx: Context, playerId: number): PlayerView {
       }
       if (!visibleFootprint) continue
     }
-    buildings.push({
+    const item: PlayerView['buildings'][number] = {
       id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase,
       suspended: isOwn && b.suspended, shortage: isOwn ? b.shortage : null, worker: isOwn ? b.worker : 0,
       levelRemaining: b.levelRemaining, workRemaining: b.workRemaining,
-      workArea: isOwn ? { ...b.workArea } : { x: b.x, y: b.y },
+      workArea: isOwn ? { x: b.workArea.x, y: b.workArea.y } : { x: b.x, y: b.y },
       cycle: isOwn ? b.cycle : 0, door: doorOf(ctx, b),
-      ...(b.health !== undefined ? { health: b.health } : {}),
-      ...(isOwn && b.rally ? { rally: { ...b.rally } } : {}),
-      ...(isOwn && b.siegeQueue ? { siegeQueue: b.siegeQueue } : {}),
-      ...(isOwn && rule.garrison ? { garrison: garrisonCounts?.get(b.id) ?? 0 } : {}),
-      ...(isOwn && rule.residents ? { residentsRemaining: Math.max(0, rule.residents.count - b.residents) } : {}),
-    })
-  }
-  const owner = mapOwner.slice()
-  // Borders are known only where the player has been. Whole words are usually all fog or all explored.
-  const seenWords = wordsOf(exp), tiles = owner.length
-  for (let t = 0; t < tiles; t++) {
-    if (seenWords && (t & 3) === 0) {
-      while (t + 4 <= tiles && seenWords[t >> 2] === 0x01010101) t += 4
-      if (t >= tiles) break
     }
-    if (exp[t] === 0) owner[t] = 0
+    if (b.health !== undefined) item.health = b.health
+    if (isOwn) {
+      if (b.rally) item.rally = { x: b.rally.x, y: b.rally.y }
+      if (b.siegeQueue) item.siegeQueue = b.siegeQueue
+      if (rule.garrison) item.garrison = garrisonCounts?.get(b.id) ?? 0
+      if (rule.residents) item.residentsRemaining = Math.max(0, rule.residents.count - b.residents)
+    }
+    buildings.push(item)
+  }
+  // Borders are known only where the player has been. Mask 4 bytes at once via
+  // branchless byte-wise expansion (each byte of `exp` is 0 or 1, so sw * 0xFF
+  // expands 0x01 -> 0xFF per lane with zero cross-byte carry).
+  const tiles = mapOwner.length
+  const owner = new Uint8Array(tiles)
+  const seenWords = wordsOf(exp), mapOwnerWords = wordsOf(mapOwner), outOwnerWords = wordsOf(owner)
+  const words = seenWords && mapOwnerWords && outOwnerWords ? tiles >> 2 : 0
+  for (let w = 0; w < words; w++) {
+    const sw = seenWords![w]!
+    if (sw !== 0) outOwnerWords![w] = mapOwnerWords![w]! & Math.imul(sw, 0xFF)
+  }
+  for (let t = words << 2; t < tiles; t++) {
+    if (exp[t] === 1) owner[t] = mapOwner[t]!
   }
   const tick = state.tick
   let eyes: { tile: number, until: number }[] | undefined

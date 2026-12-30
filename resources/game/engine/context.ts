@@ -25,6 +25,16 @@ export interface Context {
     players: Map<number, Map<number, boolean>>
     failedMoves: Map<string, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
   }
+  /** Monotonic per-player exploration revision counter (incremented when explored flips 0 -> 1); derived, never persisted. */
+  exploredVersion?: Uint32Array
+  /** Derived AI topology caches keyed by player id and invalidated on navigation or exploration changes; never persisted. */
+  aiTopo?: Map<number, {
+    nav: number
+    expVer: number
+    keepTile: number
+    mainland?: ReadonlySet<number>
+    sea?: ReadonlySet<number>
+  }>
   building: Map<string, BuildingRule>, profession: Map<string, ProfessionRule>
   buildingRecord: Record<string, BuildingRule>, professionRecord: Record<string, ProfessionRule>
   terrain: TerrainRule[], objects: ObjectRule[], objectIndex: Map<string, number>, goodIndex: Map<string, number>

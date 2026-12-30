@@ -5,6 +5,7 @@ import { economicAI, goldOpening, homeKeep, landOpening, mainland, residenceForC
 import { AI_CHARACTERS, type AICharacterId, decideTraitOrders } from './ai-traits'
 import { area, DIRECTIONS, distance, indexOf } from './geometry'
 import { EMPTY_TILE_SET, TileBitSet } from './tile-set'
+import { wordsOf } from './perception'
 
 interface ColonyClaims { pioneers: boolean, quota?: number, patient?: number }
 
@@ -385,9 +386,14 @@ let scratchSeaTiles = new Int32Array(0)
 function seaTiles(o: Observation): ReadonlySet<number> {
   const known = seas.get(o.view)
   if (known) return known
+  if (o.topoCache?.sea) {
+    seas.set(o.view, o.topoCache.sea)
+    return o.topoCache.sea
+  }
   const waterIds = rulesCache(o.rules).water, least = o.rules.coastalWater ?? 1
-  const { width, height, explored } = o, size = width * height
-  const wet = (t: number): boolean => explored(t) && waterIds.has(o.terrain(t) ?? '')
+  const { width, height } = o, size = width * height, expLayer = o.view.explored
+  const expWords = wordsOf(expLayer)
+  const wet = (t: number): boolean => expLayer[t] === 1 && waterIds.has(o.terrain(t) ?? '')
   if (scratchSeaSeen.length < size) {
     scratchSeaSeen = new Uint8Array(size)
     scratchSeaOpen = new Int32Array(size)
@@ -401,6 +407,10 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   let seaMask: Uint8Array | null = null
   let seaCount = 0
   for (let t = 0; t < size; t++) {
+    if (expWords && (t & 3) === 0) {
+      while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
+      if (t >= size) break
+    }
     if (seen[t] || !wet(t)) continue
     seen[t] = 1
     let bodyLen = 0, openLen = 0
@@ -426,6 +436,7 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   }
   const sea = seaMask ? new TileBitSet(seaMask, seaList.slice(0, seaCount), seaCount) : EMPTY_TILE_SET
   seas.set(o.view, sea)
+  if (o.topoCache) o.topoCache.sea = sea
   return sea
 }
 

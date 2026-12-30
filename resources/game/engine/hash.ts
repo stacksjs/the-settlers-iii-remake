@@ -10,17 +10,29 @@ const K = Uint32Array.from([
 const ENCODER = new TextEncoder()
 const W = new Uint32Array(64)
 const HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'))
+let shaScratch = new Uint8Array(0)
+const BUN_CRYPTO: (new (alg: 'sha256') => { update: (data: Uint8Array | string) => unknown, digest: (enc: 'hex') => string }) | null
+  = typeof (globalThis as { Bun?: { CryptoHasher?: unknown } }).Bun?.CryptoHasher === 'function'
+    ? (globalThis as unknown as { Bun: { CryptoHasher: new (alg: 'sha256') => { update: (data: Uint8Array | string) => unknown, digest: (enc: 'hex') => string } } }).Bun.CryptoHasher
+    : null
 
 function hex32(n: number): string {
   return HEX[(n >>> 24) & 255]! + HEX[(n >>> 16) & 255]! + HEX[(n >>> 8) & 255]! + HEX[n & 255]!
 }
 
 export function sha256(input: Uint8Array | string): string {
+  if (BUN_CRYPTO) {
+    const hasher = new BUN_CRYPTO('sha256')
+    hasher.update(input)
+    return hasher.digest('hex')
+  }
   const bytes = typeof input === 'string' ? ENCODER.encode(input) : input
   const byteLen = bytes.length
   const length = ((byteLen + 9 + 63) >> 6) << 6
-  const data = new Uint8Array(length)
+  if (shaScratch.length < length) shaScratch = new Uint8Array(length)
+  const data = shaScratch
   data.set(bytes)
+  data.fill(0, byteLen, length)
   data[byteLen] = 0x80
   const bitHi = Math.floor(byteLen / 0x20000000)
   const bitLo = (byteLen << 3) >>> 0
