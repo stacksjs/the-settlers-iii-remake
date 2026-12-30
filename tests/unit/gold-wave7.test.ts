@@ -38,11 +38,14 @@ describe('Wave 7: visuals, living world, RTS tactics, multiplayer & editor', () 
     expect(CAMPAIGN_ARCS['three-gods'].plate).toBe('/images/story/three-gods-finale.webp')
   })
 
-  it('generates distinct unit SVG emblems and evaluates all 16 career achievements', () => {
+  it('resolves distinct authentic 1998 unit portrait medallions and evaluates all 16 career achievements', () => {
     const units = ['swordsman', 'bowman', 'pikeman', 'priest', 'geologist', 'pioneer', 'thief', 'catapult', 'ballista', 'cannon', 'gong', 'ferry', 'cargo'] as const
     const urls = new Set(units.map(u => unitIconDataUrl(u)))
     expect(urls.size).toBe(units.length)
-    for (const url of urls) expect(url.startsWith('data:image/svg+xml')).toBe(true)
+    for (const url of urls) {
+      expect(url.startsWith('/images/hud-hd/units/')).toBe(true)
+      expect(existsSync(resolve(process.cwd(), 'public', url.slice(1)))).toBe(true)
+    }
     expect(unitLabel('swordsman')).toBe('Swordsman')
 
     const rookie = evaluateCareerAchievements({
