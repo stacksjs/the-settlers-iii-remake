@@ -8,7 +8,20 @@ const settlement = getSharedNativeSettlement()
 const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
 
 const unsubscribe = settlement.subscribe((next) => {
-  snap.set(next)
+  const cur = snap()
+  if (
+    cur.civilizationId !== next.civilizationId
+    || cur.territoryMode !== next.territoryMode
+    || cur.settlerMode !== next.settlerMode
+    || cur.showBuildings !== next.showBuildings
+    || cur.speed !== next.speed
+    || cur.seed !== next.seed
+    || cur.soundEnabled !== next.soundEnabled
+    || cur.musicVolume !== next.musicVolume
+    || cur.sfxVolume !== next.sfxVolume
+    || cur.ambienceVolume !== next.ambienceVolume
+    || cur.savedSlots.length !== next.savedSlots.length
+  ) snap.set(next)
 })
 
 function selectCiv(civ: NativeCivilization) {

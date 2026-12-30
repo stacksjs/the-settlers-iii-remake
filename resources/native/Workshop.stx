@@ -23,7 +23,8 @@ const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
 const status = state('Choose a community blueprint to launch offline in your native settlement.')
 
 const unsubscribe = settlement.subscribe((next) => {
-  snap.set(next)
+  const cur = snap()
+  if (cur.presetId !== next.presetId || cur.civilizationId !== next.civilizationId || cur.seed !== next.seed) snap.set(next)
 })
 
 function playPreset(preset: NativeWorkshopPreset): void {

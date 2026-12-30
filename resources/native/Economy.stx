@@ -8,7 +8,8 @@ const initial = settlement.snapshot()
 const snap = state<NativeSettlementSnapshot>(initial)
 
 const unsubscribe = settlement.subscribe((next) => {
-  snap.set(next)
+  const cur = snap()
+  if (cur.tick !== next.tick || cur.buildings !== next.buildings || cur.settlers !== next.settlers || cur.presetId !== next.presetId || cur.checksum !== next.checksum) snap.set(next)
 })
 
 function verifyEconomy() {

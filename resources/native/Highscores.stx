@@ -15,7 +15,8 @@ const deedPreviewLine = derived(() => ROYAL_DEEDS.slice(0, 4).map(d => (deedUnlo
 const notice = state('Offline Hall of Fame · Complete Daily Trials to grow your golden streak.')
 
 const unsubscribe = settlement.subscribe((next) => {
-  snap.set(next)
+  const cur = snap()
+  if (cur.presetId !== next.presetId || cur.civilizationId !== next.civilizationId || cur.seed !== next.seed || cur.scoreTotal !== next.scoreTotal) snap.set(next)
 })
 
 function playDailyNative(): void {

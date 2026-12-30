@@ -389,6 +389,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let simCacheAdvisorTick = -1000
   let simCacheAdvisorBuildings = -1
   let simCacheAdvisorSummary = ''
+  let simCacheHasLeveling = false
 
   function invalidateSimCache(): void {
     simCacheSession = null
@@ -397,6 +398,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     simCacheNav = -1
     simCacheAdvisorTick = -1000
     simCacheAdvisorBuildings = -1
+    simCacheHasLeveling = false
     lastFrameKey = ''
     isoTerrainKey = ''
   }
@@ -432,6 +434,12 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   }
 
   const listeners = new Set<(snap: NativeSettlementSnapshot) => void>()
+  const frameListeners = new Set<() => void>()
+
+  function notifyFrameOnly(): void {
+    for (const listener of frameListeners)
+      listener()
+  }
 
   function notify(): NativeSettlementSnapshot {
     const snap = snapshot()
@@ -516,10 +524,13 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       + (professions.soldier ?? 0)
 
     const buildingCounts: Record<string, number> = {}
+    let hasLeveling = false
     for (const building of state.buildings.values()) {
+      if (building.phase === 'leveling') hasLeveling = true
       if (building.owner !== 1) continue
       buildingCounts[building.type] = (buildingCounts[building.type] ?? 0) + 1
     }
+    simCacheHasLeveling = hasLeveling
 
     const viewer = state.players[0]!
     const ownerLayer = state.map.owner
@@ -751,11 +762,34 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     return notify()
   }
 
+  /** High-frequency touch pan that repaints the surface without cloning snapshots or waking sibling tabs. */
+  function panCameraFast(dxNorm: number, dyNorm: number): void {
+    const viewSpanX = mapWidth / cameraZoom
+    const viewSpanY = mapHeight / cameraZoom
+    const nextX = Math.max(0, Math.min(mapWidth - 1, cameraX - dxNorm * viewSpanX))
+    const nextY = Math.max(0, Math.min(mapHeight - 1, cameraY - dyNorm * viewSpanY))
+    if (nextX === cameraX && nextY === cameraY) return
+    cameraX = nextX
+    cameraY = nextY
+    notifyFrameOnly()
+  }
+
   function zoomCamera(deltaScale: number): NativeSettlementSnapshot {
     if (!Number.isFinite(deltaScale) || deltaScale <= 0) return snapshot()
     cameraZoom = Math.max(1, Math.min(4, cameraZoom * deltaScale))
     lastAction = `Camera zoom ${cameraZoom.toFixed(1)}x`
     return notify()
+  }
+
+  /** High-frequency touch pinch zoom that repaints the surface and returns the rounded zoom level. */
+  function zoomCameraFast(deltaScale: number): number {
+    if (!Number.isFinite(deltaScale) || deltaScale <= 0) return Number(cameraZoom.toFixed(2))
+    const nextZoom = Math.max(1, Math.min(4, cameraZoom * deltaScale))
+    if (Math.abs(nextZoom - cameraZoom) < 0.002) return Number(cameraZoom.toFixed(2))
+    cameraZoom = nextZoom
+    lastAction = `Camera zoom ${cameraZoom.toFixed(1)}x`
+    notifyFrameOnly()
+    return Number(cameraZoom.toFixed(2))
   }
 
   function setCameraZoom(zoom: number): NativeSettlementSnapshot {
@@ -1158,21 +1192,23 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       if (px >= 0 && px < w && py >= 0 && py < h) buf[py * w + px] = argb
     }
     const fillRect = (buf: Uint32Array, rx: number, ry: number, rw: number, rh: number, argb: number) => {
-      for (let dy = 0; dy < rh; dy++) {
-        const py = ry + dy
-        if (py < 0 || py >= h) continue
+      const xStart = rx < 0 ? 0 : rx
+      const xEnd = rx + rw > w ? w : rx + rw
+      if (xStart >= xEnd) return
+      const yStart = ry < 0 ? 0 : ry
+      const yEnd = ry + rh > h ? h : ry + rh
+      for (let py = yStart; py < yEnd; py++) {
         const off = py * w
-        for (let dx = 0; dx < rw; dx++) {
-          const px = rx + dx
-          if (px >= 0 && px < w) buf[off + px] = argb
-        }
+        buf.fill(argb, off + xStart, off + xEnd)
       }
     }
 
-    let hasLeveling = false
-    for (const b of buildings.values()) {
-      if (b.phase === 'leveling') { hasLeveling = true; break }
-    }
+    const hasLeveling = simCacheSession === session && simCacheTick === session.state.tick
+      ? simCacheHasLeveling
+      : (() => {
+          for (const b of buildings.values()) if (b.phase === 'leveling') return true
+          return false
+        })()
     const visBucket = Math.floor(session.state.tick / Math.max(1, rules.visibility.interval))
     const nextIsoKey = `${session.state.navigation}:${visBucket}:${hasLeveling ? session.state.tick : 0}:${Math.round(cameraX * 4)}:${Math.round(cameraY * 4)}:${Math.round(cameraZoom * 100)}:${map.width}:${map.height}`
     if (nextIsoKey !== isoTerrainKey) {
@@ -1307,8 +1343,16 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     }
   }
 
+  function subscribeFrame(listener: () => void): () => void {
+    frameListeners.add(listener)
+    return () => {
+      frameListeners.delete(listener)
+    }
+  }
+
   function dispose(): void {
     listeners.clear()
+    frameListeners.clear()
     audioScheduler.dispose()
     session.dispose()
   }
@@ -1344,7 +1388,9 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     marchArmy,
     promoteSoldiers,
     panCamera,
+    panCameraFast,
     zoomCamera,
+    zoomCameraFast,
     setCameraZoom,
     resetCamera,
     tapSurface,
@@ -1364,6 +1410,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     reset,
     paintFrame,
     subscribe,
+    subscribeFrame,
     dispose,
   }
 }

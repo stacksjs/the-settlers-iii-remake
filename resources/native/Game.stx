@@ -72,9 +72,21 @@ async function shareNativeSettlement() {
 
 let surfaceReady = false
 let frameTimer: ReturnType<typeof setInterval> | null = null
+let presentPending = false
 
 function setIfChanged<T>(sig: { (): T, set: (next: T) => void }, next: T) {
   if (sig() !== next) sig.set(next)
+}
+
+function schedulePresent() {
+  if (presentPending || !surfaceReady) return
+  presentPending = true
+  const run = () => {
+    presentPending = false
+    presentNow()
+  }
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run)
+  else queueMicrotask(run)
 }
 
 function sync(snap: NativeSettlementSnapshot = settlement.snapshot()) {
@@ -115,6 +127,9 @@ function presentNow() {
 const unsubscribe = settlement.subscribe((snap) => {
   sync(snap)
   presentNow()
+})
+const unsubscribeFrame = settlement.subscribeFrame(() => {
+  schedulePresent()
 })
 const uninstallLifecycleAutosave = installNativeLifecycleAutosave(settlement)
 
@@ -269,13 +284,13 @@ function onSurfacePan(event: Record<string, unknown> | undefined) {
   const h = typeof e.height === 'number' && e.height > 0 ? e.height : 240
   const dx = typeof e.dx === 'number' ? e.dx : 0
   const dy = typeof e.dy === 'number' ? e.dy : 0
-  if (dx !== 0 || dy !== 0) settlement.panCamera(dx / w, dy / h)
+  if (dx !== 0 || dy !== 0) settlement.panCameraFast(dx / w, dy / h)
 }
 
 function onSurfacePinch(event: Record<string, unknown> | undefined) {
   const e = readEvent(event)
   const delta = typeof e.deltaScale === 'number' ? e.deltaScale : 1
-  if (Math.abs(delta - 1) > 0.005) settlement.zoomCamera(delta)
+  if (Math.abs(delta - 1) > 0.005) setIfChanged(cameraZoom, settlement.zoomCameraFast(delta))
 }
 
 function onSurfaceReady() {
@@ -305,6 +320,7 @@ onDestroy(() => {
   setNativeWakeLock(false)
   uninstallLifecycleAutosave()
   unsubscribe()
+  unsubscribeFrame()
   if (frameTimer) {
     clearInterval(frameTimer)
     frameTimer = null

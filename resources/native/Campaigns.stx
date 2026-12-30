@@ -10,7 +10,8 @@ const dailyCountdown = state(formatUtcMidnightCountdown())
 useInterval(() => { dailyCountdown.set(formatUtcMidnightCountdown()) }, 1000)
 
 const unsubscribe = settlement.subscribe((next) => {
-  snap.set(next)
+  const cur = snap()
+  if (cur.presetId !== next.presetId || cur.civilizationId !== next.civilizationId || cur.seed !== next.seed) snap.set(next)
 })
 
 function launchPreset(presetId: string) {

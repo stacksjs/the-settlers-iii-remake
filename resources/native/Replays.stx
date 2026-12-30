@@ -9,7 +9,8 @@ const playing = state(false)
 const replayStatus = state('Deterministic tick verification active. Select speed or step ticks.')
 
 const unsubscribe = settlement.subscribe((next) => {
-  snap.set(next)
+  const cur = snap()
+  if (cur.tick !== next.tick || cur.checksum !== next.checksum || cur.replayOrders !== next.replayOrders || cur.verified !== next.verified) snap.set(next)
 })
 
 function setSpeed(speed: number): void {
