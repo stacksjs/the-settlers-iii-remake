@@ -1,5 +1,6 @@
 import type { Context } from './context'
 import type { ObjectRule, TerrainRule } from './rules'
+import { EMPTY_TILE_SET, TileBitSet } from './tile-set'
 import { passable, terrainAt } from './context'
 import { DIRECTIONS } from './geometry'
 
@@ -108,24 +109,23 @@ export function movementRoute(ctx: Context, from: number, goal: number, territor
 export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOptions, 'territory' | 'avoid' | 'allowed' | 'surface'> = {}): ReadonlySet<number> {
   const map = ctx.state.map, { width, height } = map, size = width * height
   const allowed = options.allowed, avoid = options.avoid, surface = options.surface, territory = options.territory ?? 0
-  const found = new Set<number>()
-  if (!Number.isInteger(from) || from < 0 || from >= size || (allowed && !allowed(from))) return found
+  if (!Number.isInteger(from) || from < 0 || from >= size || (allowed && !allowed(from))) return EMPTY_TILE_SET
   const reuse = !reachBusy
-  let visited: Uint32Array, queue: Int32Array, stamp: number
+  let queue: Int32Array
   if (reuse) {
     reachBusy = true
-    if (reachVisited.length < size) { reachVisited = new Uint32Array(size); reachQueue = new Int32Array(size); reachStamp = 0 }
-    if (++reachStamp === 0xffffffff) { reachVisited.fill(0); reachStamp = 1 }
-    visited = reachVisited; queue = reachQueue; stamp = reachStamp
+    if (reachQueue.length < size) reachQueue = new Int32Array(size)
+    queue = reachQueue
   }
   else {
-    visited = new Uint32Array(size); queue = new Int32Array(size); stamp = 1
+    queue = new Int32Array(size)
   }
+  const mask = new Uint8Array(size)
   try {
     const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
     const bldArr = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects, maxClimb = ctx.rules.movement.maxClimb
     let head = 0, tail = 0
-    visited[from] = stamp; queue[tail++] = from; found.add(from)
+    mask[from] = 1; queue[tail++] = from
     while (head < tail) {
       const tile = queue[head++]!
       const tx = tile % width, ty = (tile - tx) / width
@@ -134,7 +134,7 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
         const nx = tx + DX[d]!, ny = ty + DY[d]!
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
         const next = ny * width + nx
-        if (visited[next] === stamp) continue
+        if (mask[next] === 1) continue
         if (allowed && !allowed(next)) continue
         if (avoid && avoid.has(next)) continue
         if (territory && ownerArr[next] !== territory) continue
@@ -149,10 +149,10 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
           const diff = elevArr[next]! - fromH
           if (diff > maxClimb || diff < -maxClimb) continue
         }
-        visited[next] = stamp; queue[tail++] = next; found.add(next)
+        mask[next] = 1; queue[tail++] = next
       }
     }
-    return found
+    return new TileBitSet(mask, queue.slice(0, tail), tail)
   }
   finally {
     if (reuse) reachBusy = false

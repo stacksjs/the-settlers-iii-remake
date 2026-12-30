@@ -4,6 +4,7 @@ import type { Command } from './state'
 import { economicAI, goldOpening, homeKeep, landOpening, mainland, residenceForCarriers } from './ai'
 import { AI_CHARACTERS, type AICharacterId, decideTraitOrders } from './ai-traits'
 import { area, DIRECTIONS, distance, indexOf } from './geometry'
+import { EMPTY_TILE_SET, TileBitSet } from './tile-set'
 
 interface ColonyClaims { pioneers: boolean, quota?: number, patient?: number }
 
@@ -377,6 +378,9 @@ function coastFrontier(o: Observation): Point | null {
 
 const seas = new WeakMap<object, ReadonlySet<number>>()
 let scratchSeaSeen = new Uint8Array(0)
+let scratchSeaOpen = new Int32Array(0)
+let scratchSeaBody = new Int32Array(0)
+let scratchSeaTiles = new Int32Array(0)
 /** Known water that is coast: bodies of at least the profile's size. A pond near home is not where a yard can stand. */
 function seaTiles(o: Observation): ReadonlySet<number> {
   const known = seas.get(o.view)
@@ -384,28 +388,43 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   const waterIds = rulesCache(o.rules).water, least = o.rules.coastalWater ?? 1
   const { width, height, explored } = o, size = width * height
   const wet = (t: number): boolean => explored(t) && waterIds.has(o.terrain(t) ?? '')
-  const sea = new Set<number>()
-  if (scratchSeaSeen.length < size) scratchSeaSeen = new Uint8Array(size)
-  else scratchSeaSeen.fill(0, 0, size)
-  const seen = scratchSeaSeen
-  const open: number[] = [], body: number[] = []
+  if (scratchSeaSeen.length < size) {
+    scratchSeaSeen = new Uint8Array(size)
+    scratchSeaOpen = new Int32Array(size)
+    scratchSeaBody = new Int32Array(size)
+    scratchSeaTiles = new Int32Array(size)
+  }
+  else {
+    scratchSeaSeen.fill(0, 0, size)
+  }
+  const seen = scratchSeaSeen, open = scratchSeaOpen, body = scratchSeaBody, seaList = scratchSeaTiles
+  let seaMask: Uint8Array | null = null
+  let seaCount = 0
   for (let t = 0; t < size; t++) {
     if (seen[t] || !wet(t)) continue
     seen[t] = 1
-    body.length = 0; open.length = 0
-    body.push(t); open.push(t)
-    while (open.length) {
-      const cur = open.pop()!
+    let bodyLen = 0, openLen = 0
+    body[bodyLen++] = t; open[openLen++] = t
+    while (openLen > 0) {
+      const cur = open[--openLen]!
       const x = cur % width, y = (cur - x) / width
       for (let d = 0; d < 6; d++) {
         const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
         const n = ny * width + nx
-        if (!seen[n] && wet(n)) { seen[n] = 1; body.push(n); open.push(n) }
+        if (!seen[n] && wet(n)) { seen[n] = 1; body[bodyLen++] = n; open[openLen++] = n }
       }
     }
-    if (body.length >= least) for (let i = 0; i < body.length; i++) sea.add(body[i]!)
+    if (bodyLen >= least) {
+      if (!seaMask) seaMask = new Uint8Array(size)
+      for (let i = 0; i < bodyLen; i++) {
+        const tile = body[i]!
+        seaMask[tile] = 1
+        seaList[seaCount++] = tile
+      }
+    }
   }
+  const sea = seaMask ? new TileBitSet(seaMask, seaList.slice(0, seaCount), seaCount) : EMPTY_TILE_SET
   seas.set(o.view, sea)
   return sea
 }

@@ -15,6 +15,7 @@ import { carrierReserve } from './workforce'
 import { perceivedHeight, perceivedObject, perceivedRouting, perceivedTerrain } from './perception'
 import { shouldBuildCharcoalBackup } from './ai-traits'
 import type { RoutingSurface } from './routing'
+import { EMPTY_TILE_SET, TileBitSet } from './tile-set'
 
 interface TerrainGroupCache {
   sea: Set<string>
@@ -1360,6 +1361,9 @@ function anyInArea(width: number, height: number, cx: number, cy: number, radius
   return false
 }
 
+let scratchMainlandOpen = new Int32Array(0)
+let scratchMainlandTiles = new Int32Array(0)
+
 const mainlands = new WeakMap<object, ReadonlySet<number>>()
 /**
  * The known land joined to the player's castle. Ground of the player's own across water is not part of it: nobody
@@ -1370,15 +1374,24 @@ export function mainland(o: Observation): ReadonlySet<number> {
   if (known) return known
   const walkable = terrainGroupsOf(o.rules).walkable
   const keep = homeKeep(o)
-  const joined = new Set<number>(), open: number[] = []
+  if (!keep) { mainlands.set(o.view, EMPTY_TILE_SET); return EMPTY_TILE_SET }
   const { width, height, explored } = o, size = width * height
   // Each tile is judged once, whether or not it joins; its neighbours ask up to six times.
-  if (scratchSeen.length < size) scratchSeen = new Uint8Array(size)
-  else scratchSeen.fill(0, 0, size)
-  const seen = scratchSeen
-  if (keep) { const start = keep.y * width + keep.x; joined.add(start); seen[start] = 1; open.push(start) }
-  while (open.length) {
-    const cur = open.pop()!
+  if (scratchSeen.length < size) {
+    scratchSeen = new Uint8Array(size)
+    scratchMainlandOpen = new Int32Array(size)
+    scratchMainlandTiles = new Int32Array(size)
+  }
+  else {
+    scratchSeen.fill(0, 0, size)
+  }
+  const seen = scratchSeen, open = scratchMainlandOpen, tiles = scratchMainlandTiles
+  const mask = new Uint8Array(size)
+  let openLen = 0, count = 0
+  const start = keep.y * width + keep.x
+  mask[start] = 1; tiles[count++] = start; seen[start] = 1; open[openLen++] = start
+  while (openLen > 0) {
+    const cur = open[--openLen]!
     const x = cur % width, y = (cur - x) / width
     for (let d = 0; d < 6; d++) {
       const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
@@ -1386,9 +1399,12 @@ export function mainland(o: Observation): ReadonlySet<number> {
       const next = ny * width + nx
       if (seen[next]) continue
       seen[next] = 1
-      if (explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
+      if (explored(next) && walkable.has(o.terrain(next) ?? '')) {
+        mask[next] = 1; tiles[count++] = next; open[openLen++] = next
+      }
     }
   }
+  const joined = new TileBitSet(mask, tiles.slice(0, count), count)
   mainlands.set(o.view, joined)
   return joined
 }

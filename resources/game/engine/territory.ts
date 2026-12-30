@@ -8,7 +8,7 @@ import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finish, finishers, start } from './settlers'
 import { completions, population, specialistCandidates } from './workforce'
 import { enterable, route } from './routing'
-import { rememberWorld, wordsOf } from './perception'
+import { applyVisibility } from './perception'
 
 /** Resolve previously unclaimed ground goods once after a border change.
  * Player-owned piles retain their owner, even when the border later moves. */
@@ -310,13 +310,20 @@ let visibilityScratch = new Uint8Array(0)
 let visionOriginStamp = new Uint32Array(0)
 let visionOriginGen = 0
 
-/** Applies one tile of a player's new sight. Only a tile whose fog changed marks its chunk. */
-function see(ctx: Context, player: Player, visible: Uint8Array, t: number): void {
-  const v = visible[t]!
-  if (v === player.visible[t]! && (v === 0 || player.explored[t]! === 1)) return
-  player.visible[t] = v
-  if (v) player.explored[t] = 1
-  changed(ctx, t)
+interface StaticBuildingVisionCache {
+  size: number
+  key: number
+  layers: Map<number, { allyMask: number, mask: Uint8Array }>
+}
+const buildingVisionCache = new WeakMap<Context, StaticBuildingVisionCache>()
+
+function buildingVisionSignature(ctx: Context): number {
+  let h = 0x811C9DC5 | 0
+  for (const b of ctx.state.buildings.values()) {
+    h = Math.imul(h ^ b.id, 0x01000193)
+    h = Math.imul(h ^ ((b.owner << 2) | (b.phase === 'active' ? 1 : 0)), 0x01000193)
+  }
+  return h
 }
 
 /** Recomputes what each player can currently see and permanently records what it has explored. */
@@ -330,18 +337,22 @@ export function updateVisibility(ctx: Context): void {
   const visible = visibilityScratch.subarray(0, size)
   const settlerVision = ctx.rules.visibility.settler
   const maxDim = Math.max(width, height)
-  const mark = (cx: number, cy: number, radius: number): void => {
+  const markInto = (dst: Uint8Array, cx: number, cy: number, radius: number): void => {
     const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
     for (let y = y0; y <= y1; y++) {
       const dy = y - cy
       const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
       const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
-      if (x0 <= x1) visible.fill(1, y * width + x0, y * width + x1 + 1)
+      if (x0 <= x1) dst.fill(1, y * width + x0, y * width + x1 + 1)
     }
   }
+  const sig = buildingVisionSignature(ctx)
+  let cache = buildingVisionCache.get(ctx)
+  if (!cache || cache.size !== size || cache.key !== sig) {
+    cache = { size, key: sig, layers: new Map() }
+    buildingVisionCache.set(ctx, cache)
+  }
   for (const player of ctx.state.players) {
-    // Sight is rebuilt from scratch, then only tiles whose fog actually changed mark their chunk.
-    visible.fill(0)
     if (player.controller === 'observer') {
       visible.fill(1)
     }
@@ -350,12 +361,26 @@ export function updateVisibility(ctx: Context): void {
       const gen = visionOriginGen
       let allyMask = 1 << player.id
       for (const other of ctx.state.players) if (other.id !== player.id && allied(ctx.state, player.id, other.id)) allyMask |= 1 << other.id
+      let entry = cache.layers.get(player.id)
+      if (!entry || entry.allyMask !== allyMask) {
+        const mask = new Uint8Array(size)
+        for (const b of ctx.state.buildings.values()) {
+          if ((allyMask & (1 << b.owner)) !== 0) markInto(mask, b.x, b.y, ruleOf(ctx, b).vision)
+        }
+        entry = { allyMask, mask }
+        cache.layers.set(player.id, entry)
+      }
+      visible.set(entry.mask)
       for (const s of ctx.state.settlers.values()) {
         if (s.aboard || (allyMask & (1 << s.owner)) === 0) continue
+        if (s.inside) {
+          const b = ctx.state.buildings.get(s.inside)
+          if (b && b.x === s.x && b.y === s.y && (allyMask & (1 << b.owner)) !== 0 && ruleOf(ctx, b).vision >= settlerVision) continue
+        }
         const t = s.y * width + s.x
         if (visionOriginStamp[t] === gen) continue
         visionOriginStamp[t] = gen
-        mark(s.x, s.y, settlerVision)
+        markInto(visible, s.x, s.y, settlerVision)
       }
       const siegeList = ctx.state.siege
       if (siegeList) {
@@ -365,14 +390,14 @@ export function updateVisibility(ctx: Context): void {
           const t = eng.y * width + eng.x
           if (visionOriginStamp[t] === gen) continue
           visionOriginStamp[t] = gen
-          mark(eng.x, eng.y, settlerVision)
+          markInto(visible, eng.x, eng.y, settlerVision)
         }
       }
       const shipList = ctx.state.ships
       if (shipList) {
         for (let i = 0; i < shipList.length; i++) {
           const ship = shipList[i]!
-          if ((allyMask & (1 << ship.owner)) !== 0) mark(ship.x, ship.y, settlerVision + 2)
+          if ((allyMask & (1 << ship.owner)) !== 0) markInto(visible, ship.x, ship.y, settlerVision + 2)
         }
       }
       const donkeyList = ctx.state.donkeys
@@ -383,10 +408,9 @@ export function updateVisibility(ctx: Context): void {
           const t = d.y * width + d.x
           if (visionOriginStamp[t] === gen) continue
           visionOriginStamp[t] = gen
-          mark(d.x, d.y, settlerVision)
+          markInto(visible, d.x, d.y, settlerVision)
         }
       }
-      for (const b of ctx.state.buildings.values()) if ((allyMask & (1 << b.owner)) !== 0) mark(b.x, b.y, ruleOf(ctx, b).vision)
       // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight for the caster and allied teammates until it closes.
       const eyeList = ctx.state.eyes
       if (eyeList) {
@@ -397,21 +421,11 @@ export function updateVisibility(ctx: Context): void {
           if (eye.radius >= maxDim) visible.fill(1)
           else {
             const ex = eye.tile % width
-            mark(ex, (eye.tile - ex) / width, eye.radius)
+            markInto(visible, ex, (eye.tile - ex) / width, eye.radius)
           }
         }
       }
     }
-    rememberWorld(ctx, player, visible)
-    const prevVis = player.visible, prevExp = player.explored
-    // Four tiles at a time while nothing changed: sight moves only along its edges.
-    const nowWords = wordsOf(visible), visWords = wordsOf(prevVis), expWords = wordsOf(prevExp)
-    const words = nowWords && visWords && expWords ? size >> 2 : 0
-    for (let w = 0; w < words; w++) {
-      const now = nowWords![w]!
-      if (now === visWords![w]! && (now & ~expWords![w]!) === 0) continue
-      for (let t = w << 2, end = t + 4; t < end; t++) see(ctx, player, visible, t)
-    }
-    for (let t = words << 2; t < size; t++) see(ctx, player, visible, t)
+    applyVisibility(ctx, player, visible)
   }
 }

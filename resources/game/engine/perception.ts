@@ -38,7 +38,8 @@ export const perceivedAge = (map: MapState, player: Player, tile: number, tick: 
 /** The same router can answer a player query without consulting unseen changes. */
 export function perceivedRouting(ctx: Context, player: Player): RoutingSurface | undefined {
   if (!player.memory) return undefined
-  const { map } = ctx.state, width = map.width, vis = player.visible, buildings = new Set<number>()
+  const { map } = ctx.state, width = map.width, size = width * map.height, vis = player.visible
+  const buildings = new Uint8Array(size)
   for (const b of ctx.state.buildings.values()) {
     const fp = ctx.building.get(b.type)!.footprint
     if (b.owner !== player.id) {
@@ -46,16 +47,16 @@ export function perceivedRouting(ctx: Context, player: Player): RoutingSurface |
       for (let i = 0; i < fp.length; i++) if (vis[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]]) { seen = true; break }
       if (!seen) continue
     }
-    for (let i = 0; i < fp.length; i++) buildings.add((b.y + fp[i]![1]) * width + b.x + fp[i]![0])
+    for (let i = 0; i < fp.length; i++) buildings[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] = 1
   }
   const memBuildings = player.memory.buildings
   for (let i = 0; i < memBuildings.length; i++) {
     const b = memBuildings[i]!, fp = ctx.building.get(b.type)!.footprint
-    for (let j = 0; j < fp.length; j++) buildings.add((b.y + fp[j]![1]) * width + b.x + fp[j]![0])
+    for (let j = 0; j < fp.length; j++) buildings[(b.y + fp[j]![1]) * width + b.x + fp[j]![0]] = 1
   }
   return {
     height: tile => perceivedHeight(map, player, tile), terrain: tile => ctx.terrain[perceivedTerrain(map, player, tile)]!,
-    object: tile => ctx.objects[perceivedObject(map, player, tile) - 1] ?? null, building: tile => buildings.has(tile),
+    object: tile => ctx.objects[perceivedObject(map, player, tile) - 1] ?? null, building: tile => buildings[tile] === 1,
   }
 }
 
@@ -64,6 +65,148 @@ export function perceivedRouting(ctx: Context, player: Player): RoutingSurface |
  * sight leaves. A renderer, first observation or load must never create history.
  * Buildings retain the existing any-footprint sight policy of this engine.
  */
+/**
+ * Fused single-pass visibility + world-memory update: freezes hidden tiles/entities
+ * on loss of sight, clears them on renewed sight, updates player.visible/explored,
+ * and marks only changed digest chunks — all in one word-wise scan.
+ */
+let changedTilesScratch = new Int32Array(0)
+
+export function applyVisibility(ctx: Context, player: Player, visible: Uint8Array): void {
+  const memory = player.memory
+  const { map } = ctx.state, width = map.width, prev = player.visible, exp = player.explored, size = visible.length
+  const digest = ctx.digest, digestCols = digest.columns, digestDirty = digest.dirty
+  const nowWords = wordsOf(visible), prevWords = wordsOf(prev), expWords = wordsOf(exp)
+  const words = nowWords && prevWords && expWords ? size >> 2 : 0
+  if (!memory) {
+    for (let w = 0; w < words; w++) {
+      const now = nowWords![w]!
+      if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) continue
+      for (let t = w << 2, end = t + 4; t < end; t++) {
+        const v = visible[t]!
+        if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
+        prev[t] = v
+        if (v) exp[t] = 1
+        digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+      }
+    }
+    for (let t = words << 2; t < size; t++) {
+      const v = visible[t]!
+      if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
+      prev[t] = v
+      if (v) exp[t] = 1
+      digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+    }
+    return
+  }
+  const { terrain, elevation, object, amount, age } = memory
+  const mapTerrain = map.terrain, mapElev = map.elevation, mapObj = map.object, mapObjAmt = map.objectAmount, mapObjSince = map.objectSince
+  const tick = ctx.state.tick
+  if (changedTilesScratch.length < size) changedTilesScratch = new Int32Array(size)
+  const changedTiles = changedTilesScratch
+  let changedCount = 0
+  let lost = false, gained = false
+  for (let w = 0; w < words; w++) {
+    const now = nowWords![w]!
+    if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) continue
+    for (let t = w << 2, end = t + 4; t < end; t++) {
+      const was = prev[t]!, nowT = visible[t]!
+      if (was === nowT && (nowT === 0 || exp[t]! === 1)) continue
+      if (was !== nowT) {
+        if (was === 1) {
+          lost = true
+          terrain[t] = mapTerrain[t]!
+          elevation[t] = mapElev[t]!
+          const obj = mapObj[t]!
+          object[t] = obj
+          amount[t] = mapObjAmt[t]!
+          age[t] = obj ? Math.max(0, tick - mapObjSince[t]!) : 0
+        }
+        else {
+          gained = true
+          terrain[t] = elevation[t] = object[t] = amount[t] = age[t] = 0
+        }
+      }
+      changedTiles[changedCount++] = t
+    }
+  }
+  for (let t = words << 2; t < size; t++) {
+    const was = prev[t]!, nowT = visible[t]!
+    if (was === nowT && (nowT === 0 || exp[t]! === 1)) continue
+    if (was !== nowT) {
+      if (was === 1) {
+        lost = true
+        terrain[t] = mapTerrain[t]!
+        elevation[t] = mapElev[t]!
+        const obj = mapObj[t]!
+        object[t] = obj
+        amount[t] = mapObjAmt[t]!
+        age[t] = obj ? Math.max(0, tick - mapObjSince[t]!) : 0
+      }
+      else {
+        gained = true
+        terrain[t] = elevation[t] = object[t] = amount[t] = age[t] = 0
+      }
+    }
+    changedTiles[changedCount++] = t
+  }
+  if (changedCount === 0) return
+  if (gained || lost) {
+    const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => {
+      const fp = ctx.building.get(b.type)!.footprint
+      for (let i = 0; i < fp.length; i++) if (sight[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) return true
+      return false
+    }
+    if (gained) {
+      if (memory.buildings.length > 0) {
+        let w = 0
+        for (let i = 0; i < memory.buildings.length; i++) {
+          const b = memory.buildings[i]!
+          if (!seenBuilding(b, visible)) memory.buildings[w++] = b
+        }
+        memory.buildings.length = w
+      }
+      if (memory.stacks.length > 0) {
+        let w = 0
+        for (let i = 0; i < memory.stacks.length; i++) {
+          const s = memory.stacks[i]!
+          if (!visible[s.tile]) memory.stacks[w++] = s
+        }
+        memory.stacks.length = w
+      }
+      if (memory.signs.length > 0) {
+        let w = 0
+        for (let i = 0; i < memory.signs.length; i++) {
+          const sign = memory.signs[i]!
+          if (!visible[sign.tile]) memory.signs[w++] = sign
+        }
+        memory.signs.length = w
+      }
+    }
+    if (lost) {
+      for (const b of ctx.state.buildings.values()) {
+        if (!seenBuilding(b, prev) || seenBuilding(b, visible)) continue
+        memory.buildings.push({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, workRemaining: b.workRemaining, elevation: mapElev[b.y * width + b.x]! })
+      }
+      for (const s of ctx.state.stacks.values()) {
+        if (s.amount < 1 || !prev[s.tile] || visible[s.tile]) continue
+        memory.stacks.push({ id: s.id, owner: s.owner, tile: s.tile, good: s.good, amount: s.amount, elevation: mapElev[s.tile]! })
+      }
+      for (const sign of player.signs) {
+        if (sign.until <= tick || !prev[sign.tile] || visible[sign.tile]) continue
+        memory.signs.push({ tile: sign.tile, good: sign.good, amount: sign.amount, elevation: mapElev[sign.tile]! })
+      }
+    }
+  }
+  for (let i = 0; i < changedCount; i++) {
+    const t = changedTiles[i]!
+    const v = visible[t]!
+    prev[t] = v
+    if (v) exp[t] = 1
+    digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+  }
+}
+
 export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array): void {
   const memory = player.memory
   if (!memory) return
