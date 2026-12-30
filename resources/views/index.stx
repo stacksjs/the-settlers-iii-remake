@@ -279,9 +279,24 @@ function speakHomeHerald(text: string, stepId?: string): void {
   fallbackSpeak()
 }
 
+let voiceLevelTimer: ReturnType<typeof setInterval> | undefined
+function syncVoiceLevelPolling(): void {
+  if (!heraldVoiceOn()) {
+    if (voiceLevelTimer) { clearInterval(voiceLevelTimer); voiceLevelTimer = undefined }
+    if (homeVoiceLevel() !== 0) homeVoiceLevel.set(0)
+    return
+  }
+  if (voiceLevelTimer) return
+  voiceLevelTimer = setInterval(() => {
+    const level = getActiveVoiceLevel()
+    if (level !== homeVoiceLevel()) homeVoiceLevel.set(level)
+  }, 90)
+}
+
 function toggleHomeHeraldVoice(): void {
   const next = !heraldVoiceOn()
   heraldVoiceOn.set(next)
+  syncVoiceLevelPolling()
   const step = activeOnboardingStep()
   if (next) speakHomeHerald(step.subtitle, step.id)
   else {
@@ -501,10 +516,7 @@ onMount(() => {
         livePulse.set({ openRooms: data.openRooms, activeMatches: data.activeMatches ?? 0, spectatable: data.spectatable ?? 0 })
     })
     .catch(() => {})
-  useInterval(() => {
-    const level = getActiveVoiceLevel()
-    if (level !== homeVoiceLevel()) homeVoiceLevel.set(level)
-  }, 90)
+  syncVoiceLevelPolling()
   if (typeof IntersectionObserver !== 'undefined' && demoCanvas.current) {
     demoObserver = new IntersectionObserver(entries => {
       const visible = entries.some(entry => entry.isIntersecting)
@@ -515,6 +527,7 @@ onMount(() => {
 })
 onDestroy(() => {
   if (heraldTimer) clearInterval(heraldTimer)
+  if (voiceLevelTimer) clearInterval(voiceLevelTimer)
   clearTimeout(heraldCelebrateTimer)
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
   demoObserver?.disconnect()

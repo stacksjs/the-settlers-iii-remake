@@ -436,6 +436,7 @@ export interface CustomMusicTrack {
 
 interface WebAudioBackend extends AudioBackend {
   prepare: () => Promise<void>
+  prewarm?: () => void
   setSpokenAlerts: (enabled: boolean) => void
   setCustomSounds?: (wavs: Record<string, ArrayBuffer> | null) => Promise<void>
   setCustomMusic?: (tracks: Partial<Record<Race, CustomMusicTrack[]>> | null) => Promise<void>
@@ -448,6 +449,8 @@ export function createWebAudioBackend(): WebAudioBackend {
   let noiseBuffer: AudioBuffer | null = null
   let rainBuffer: AudioBuffer | null = null
   const buffers = new Map<string, AudioBuffer>()
+  const prefetchedWavs = new Map<string, ArrayBuffer>()
+  let prefetchPromise: Promise<void> | undefined
   const customBuffers = new Map<string, AudioBuffer>()
   const customMusic = new Map<Race, AudioBuffer[]>()
   let pendingCustomWavs: Record<string, ArrayBuffer> | null = null
@@ -520,7 +523,7 @@ export function createWebAudioBackend(): WebAudioBackend {
     return buf
   }
 
-  async function loadSamples(ctx: AudioContext): Promise<void> {
+  async function fetchSampleBytes(): Promise<void> {
     if (typeof fetch !== 'function') return
     const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
       ? AbortSignal.any([lifetime.signal, AbortSignal.timeout(3500)])
@@ -530,10 +533,23 @@ export function createWebAudioBackend(): WebAudioBackend {
       if (!response.ok) return
       const files = await response.json() as Record<string, string>
       await Promise.allSettled([...new Set(Object.values(DEMO_WAV_MAP))].map(async key => {
-        if (files[key] !== key + '.wav') return
+        if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
         const wav = await fetch('/assets/settlers-original/' + files[key], { signal })
         if (!wav.ok) return
-        const buffer = await ctx.decodeAudioData(await wav.arrayBuffer())
+        const bytes = await wav.arrayBuffer()
+        if (!disposed) prefetchedWavs.set(key, bytes)
+      }))
+    }
+    catch { /* Missing samples use the multi-layered procedural foley generators. */ }
+  }
+
+  async function loadSamples(ctx: AudioContext): Promise<void> {
+    try {
+      await (prefetchPromise ??= fetchSampleBytes())
+      if (disposed || prefetchedWavs.size === 0) return
+      await Promise.allSettled([...prefetchedWavs.entries()].map(async ([key, bytes]) => {
+        if (buffers.has(key)) return
+        const buffer = await ctx.decodeAudioData(bytes.slice(0))
         if (!disposed) buffers.set(key, buffer)
       }))
     }
@@ -769,38 +785,47 @@ export function createWebAudioBackend(): WebAudioBackend {
       }
       const pattern = phrases[race] ?? phrases.roman
       let step = 0
-      const note = (frequency: number, bass: boolean, harmonic = false) => {
+      const note = (frequency: number, bass: boolean, harmonic = false, when = ctx.currentTime) => {
         const osc = ctx.createOscillator()
         osc.type = bass ? 'sine' : harmonic ? 'sine' : 'triangle'
         osc.frequency.value = frequency
-        const now = ctx.currentTime, level = ctx.createGain()
+        const level = ctx.createGain()
         const peak = bass ? 0.044 : harmonic ? 0.025 : 0.064
         const attack = bass ? 0.1 : 0.028
         const decay = bass ? 1.65 : harmonic ? 1.15 : 0.82
-        level.gain.setValueAtTime(0.0001, now)
-        level.gain.linearRampToValueAtTime(peak, now + attack)
-        level.gain.exponentialRampToValueAtTime(0.0001, now + decay)
-        start(osc, level, decay + 0.04)
+        level.gain.setValueAtTime(0.0001, when)
+        level.gain.linearRampToValueAtTime(peak, when + attack)
+        level.gain.exponentialRampToValueAtTime(0.0001, when + decay)
+        start(osc, level, decay + 0.04, Math.max(0, when - ctx.currentTime))
       }
-      const drum = (accent: boolean) => {
+      const drum = (accent: boolean, when = ctx.currentTime) => {
         const osc = ctx.createOscillator()
         osc.type = 'triangle'
-        const now = ctx.currentTime, level = ctx.createGain()
-        osc.frequency.setValueAtTime(accent ? 124 : 96, now)
-        osc.frequency.exponentialRampToValueAtTime(42, now + 0.2)
-        level.gain.setValueAtTime(0.0001, now)
-        level.gain.linearRampToValueAtTime(accent ? 0.095 : 0.06, now + 0.012)
-        level.gain.exponentialRampToValueAtTime(0.0001, now + 0.24)
-        start(osc, level, 0.26)
+        const level = ctx.createGain()
+        osc.frequency.setValueAtTime(accent ? 124 : 96, when)
+        osc.frequency.exponentialRampToValueAtTime(42, when + 0.2)
+        level.gain.setValueAtTime(0.0001, when)
+        level.gain.linearRampToValueAtTime(accent ? 0.095 : 0.06, when + 0.012)
+        level.gain.exponentialRampToValueAtTime(0.0001, when + 0.24)
+        start(osc, level, 0.26, Math.max(0, when - ctx.currentTime))
       }
-      repeat(() => {
-        const degree = pattern[step % pattern.length]! % scale.length
-        note(scale[degree]!, false)
-        if (battleMode && step % 2 === 0) drum(step % 4 === 0)
-        if (step % 4 === 0) note(scale[0]! / 2, true)
-        else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true)
-        step++
-      }, battleMode ? 500 : 860)
+      // Schedule beats ahead on AudioContext.currentTime so rhythm never drifts under render load.
+      const beatSec = battleMode ? 0.5 : 0.86
+      let nextBeatAt = ctx.currentTime
+      const scheduleLookahead = () => {
+        const horizon = ctx.currentTime + 0.18
+        if (nextBeatAt < ctx.currentTime - beatSec) nextBeatAt = ctx.currentTime
+        while (nextBeatAt <= horizon) {
+          const degree = pattern[step % pattern.length]! % scale.length
+          note(scale[degree]!, false, false, nextBeatAt)
+          if (battleMode && step % 2 === 0) drum(step % 4 === 0, nextBeatAt)
+          if (step % 4 === 0) note(scale[0]! / 2, true, false, nextBeatAt)
+          else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true, nextBeatAt)
+          step++
+          nextBeatAt += beatSec
+        }
+      }
+      repeat(scheduleLookahead, 120)
       return handle
     }
 
@@ -1006,6 +1031,10 @@ export function createWebAudioBackend(): WebAudioBackend {
       if (pendingCustomMusic) await decodeCustomMusic(ctx, pendingCustomMusic)
       if (!suspended && ctx.state !== 'running') throw new Error('Audio interrupted')
     },
+    prewarm() {
+      if (disposed || prefetchPromise) return
+      prefetchPromise = fetchSampleBytes()
+    },
     play,
     async setCustomSounds(wavs) {
       pendingCustomWavs = wavs
@@ -1040,6 +1069,7 @@ export function createWebAudioBackend(): WebAudioBackend {
       lifetime.abort()
       for (const handle of active) handle.stop()
       buffers.clear()
+      prefetchedWavs.clear()
       customBuffers.clear()
       customMusic.clear()
       pendingCustomWavs = null

@@ -75,13 +75,15 @@ export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas>
   const playerSlots = validatePlayerSlotCatalog(manifest.playerSlots)
   signal.throwIfAborted()
   const atlasUrl = `/assets/settlers-original/${manifest.atlas}`
+  const webpAtlasUrl = `/images/atlas/${manifest.atlas.slice(0, -4)}.webp`
   let image: HTMLImageElement | ImageBitmap | null = null
   let decodedWidth = 0
   let decodedHeight = 0
   if (typeof createImageBitmap === 'function') {
-    try {
-      const imgResponse = await fetch(atlasUrl, { cache: 'force-cache', signal })
-      if (imgResponse.ok) {
+    for (const candidateUrl of [webpAtlasUrl, atlasUrl]) {
+      try {
+        const imgResponse = await fetch(candidateUrl, { cache: 'force-cache', signal })
+        if (!imgResponse.ok) continue
         const blob = await imgResponse.blob()
         signal.throwIfAborted()
         const bitmap = await createImageBitmap(blob)
@@ -92,28 +94,37 @@ export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas>
         image = bitmap
         decodedWidth = bitmap.width
         decodedHeight = bitmap.height
+        break
       }
-    }
-    catch (err) {
-      if (signal.aborted) throw err
-      // Fall back to HTMLImageElement decoding below when ImageBitmap decoding is unavailable.
-      image = null
+      catch (err) {
+        if (signal.aborted) throw err
+        // Fall back to next format or HTMLImageElement decoding below.
+        image = null
+      }
     }
   }
   if (!image) {
-    const img = new Image()
-    const cancel = () => img.removeAttribute('src')
-    signal.addEventListener('abort', cancel, { once: true })
-    try {
-      img.src = atlasUrl
-      await img.decode()
-      signal.throwIfAborted()
+    for (const candidateUrl of [webpAtlasUrl, atlasUrl]) {
+      const img = new Image()
+      const cancel = () => img.removeAttribute('src')
+      signal.addEventListener('abort', cancel, { once: true })
+      try {
+        img.src = candidateUrl
+        await img.decode()
+        signal.throwIfAborted()
+        image = img
+        decodedWidth = img.naturalWidth
+        decodedHeight = img.naturalHeight
+        break
+      }
+      catch (err) {
+        if (signal.aborted) throw err
+        if (candidateUrl === atlasUrl) throw err
+      }
+      finally { signal.removeEventListener('abort', cancel) }
     }
-    finally { signal.removeEventListener('abort', cancel) }
-    image = img
-    decodedWidth = img.naturalWidth
-    decodedHeight = img.naturalHeight
   }
+  if (!image) throw new Error('The game atlas could not be loaded.')
   if (decodedWidth !== manifest.width || decodedHeight !== manifest.height) {
     if ('close' in image && typeof image.close === 'function') image.close()
     throw new Error('The game atlas dimensions differ from its manifest.')

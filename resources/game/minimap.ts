@@ -666,6 +666,34 @@ export function visibleInvaders(view: PlayerView): (Point & { id: number })[] {
   return targets
 }
 
+/** Direct session equivalent of visibleInvaders(session.view(me)) without cloning PlayerView. */
+export function visibleInvadersForSession(session: Session, me: number): (Point & { id: number })[] {
+  const { state } = session, { map } = state
+  const viewer = state.players[me - 1]
+  if (!viewer) return []
+  const targets: (Point & { id: number })[] = []
+  const width = map.width, visible = viewer.visible, owner = map.owner
+  for (const s of state.settlers.values()) {
+    if (s.owner === me || s.inside || s.aboard !== undefined) continue
+    if (!s.soldier && !s.thief) continue
+    if (!s.soldier && !s.thief!.uncovered.includes(me)) continue
+    const tile = s.y * width + s.x
+    if (visible[tile] === 1 && owner[tile] === me && hostile(state, me, s.owner))
+      targets.push({ id: s.id, x: s.x, y: s.y })
+  }
+  const siege = state.siege
+  if (siege) {
+    for (let i = 0; i < siege.length; i++) {
+      const unit = siege[i]!
+      if (unit.owner === me) continue
+      const tile = unit.y * width + unit.x
+      if (visible[tile] === 1 && owner[tile] === me && hostile(state, me, unit.owner))
+        targets.push({ id: unit.id, x: unit.x, y: unit.y })
+    }
+  }
+  return targets
+}
+
 function category(type: string): Exclude<HistoryFilter, 'all' | 'warnings'> {
   if (type.startsWith('ship-') || type.startsWith('trade-') || type.startsWith('donkey-')) return 'transport'
   if (military.has(type) || type.startsWith('siege-') || type.startsWith('thief-')) return 'military'

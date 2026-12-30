@@ -82,7 +82,7 @@ import type { MinimapOptions } from './minimap'
 import { adjustTarget, revealTarget, targetPanel } from './map-target'
 import { fromView } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
-import { fromMinimap, minimapPixelsForSession, minimapSize, settlementHistory, toMinimap, visibleInvaders } from './minimap'
+import { fromMinimap, minimapPixelsForSession, minimapSize, settlementHistory, toMinimap, visibleInvaders, visibleInvadersForSession } from './minimap'
 import { BUILDING_MENU } from './menus'
 import { createTroops, marchBlocked, marchDestination, marchingParty, troopRoster, visibleEnemyForts, visibleFortAt } from './troops'
 import { RIVAL_MISSION } from './skirmish'
@@ -192,6 +192,47 @@ function artLoaded(keys: Iterable<string>, icons: Record<string, string>, icon: 
 
 export const DEFAULT_MINIMAP: MinimapOptions = { territory: 'players', settlers: 'all', buildings: true }
 
+interface CachedSnapshotAnalytics {
+  session: Session
+  me: number
+  tick: number
+  nextId: number
+  navigation: number
+  won: boolean
+  score: ScoreBreakdown
+  fightingPower: FightingPower
+  supplyChains: SupplyChainDiagnosis[]
+  workforceLedger: WorkforceLedger
+  economyRates: EconomyRateRow[]
+  depletedMines: DepletedMineInfo[]
+}
+let snapshotAnalyticsCache: CachedSnapshotAnalytics | null = null
+
+function cachedAnalyticsFor(session: Session, me: number, won: boolean): CachedSnapshotAnalytics {
+  const { tick, nextId, navigation } = session.state
+  if (
+    snapshotAnalyticsCache
+    && snapshotAnalyticsCache.session === session
+    && snapshotAnalyticsCache.me === me
+    && snapshotAnalyticsCache.tick === tick
+    && snapshotAnalyticsCache.nextId === nextId
+    && snapshotAnalyticsCache.navigation === navigation
+    && snapshotAnalyticsCache.won === won
+  ) {
+    return snapshotAnalyticsCache
+  }
+  snapshotAnalyticsCache = {
+    session, me, tick, nextId, navigation, won,
+    score: computeSettlementScore(session, me, won),
+    fightingPower: computeFightingPower(session, me),
+    supplyChains: diagnoseSupplyChains(session, me),
+    workforceLedger: computeWorkforceLedger(session, me),
+    economyRates: computeEconomyRates(session, me),
+    depletedMines: findDepletedMines(session, me),
+  }
+  return snapshotAnalyticsCache
+}
+
 export interface DiplomaticPartner extends Negotiation {
   player: number
   name: string
@@ -279,11 +320,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
     if (b.phase === 'active') rec.active++
     else rec.sites++
   }
-  const score = computeSettlementScore(session, me, view.mission?.outcome === 'won')
-  const fightingPower = computeFightingPower(session, me)
-  const supplyChains = diagnoseSupplyChains(session, me)
-  const workforceLedger = computeWorkforceLedger(session, me)
-  const economyRates = computeEconomyRates(session, me)
+  const { score, fightingPower, supplyChains, workforceLedger, economyRates, depletedMines } = cachedAnalyticsFor(session, me, view.mission?.outcome === 'won')
   const priestProf = session.rules.religion?.priest
   let idleSpecialists = 0
   for (const s of session.state.settlers.values()) {
@@ -293,7 +330,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
   const tradeInfo = tradeNetwork(session, me, view, locale)
   const idleAlerts = buildIdleAlerts(session, me, view)
   return {
-    aim, placementHint, selectedUnit, statusOverlay: false, logisticsHeatmap: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists, idleAlerts, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, autoToolsmith: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines: findDepletedMines(session, me), bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: session.state.players.filter(p => p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally').map(p => ({ id: p.id, name: p.name, civilization: p.civilization })), score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
+    aim, placementHint, selectedUnit, statusOverlay: false, logisticsHeatmap: false, atmosphere: 'daylight' as AtmosphereMode, colorblind: false, edgeScroll: false, jukeboxTrack: 'auto' as JukeboxTrack, hoverTip: '', idleSpecialists, idleAlerts, workforceLedger, economyRates, rallyPoint: null as Point | null, autoHealWounded: false, autoPromote: false, autoToolsmith: false, peacetimeMinutes: 0, peacetimeRemaining: '', depletedMines, bookmarks: [] as CameraBookmark[], patrolCount: 0, productionCaps: {} as Record<string, number>, allyComputers: session.state.players.filter(p => p.id !== me && p.controller === 'computer' && (view.diplomacy?.[diplomacyKey(me, p.id)] ?? 'war') === 'ally').map(p => ({ id: p.id, name: p.name, civilization: p.civilization })), score, fightingPower, supplyChains, timeline: [] as TimelineSample[], buildingCounts, ready, bootError: false, message, speed, tool, sound, marked, groups: [] as number[], thiefMarked: false, minimap: DEFAULT_MINIMAP, civilization: player.civilization, catalog: catalogOf(session, me, locale),
     rulesVersion: session.rules.version, canReassignCrew: session.rules.constructionReassignment === 'surplus-idle', canLandOnShore: session.rules.seaLanding === 'own-shore',
     time: clockTime(seconds),
     population: view.population,
@@ -1040,7 +1077,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
     }
     // Highlight visible enemy intruders and the Barracks Rally Flag on the minimap.
-    const invaders = visibleInvaders(session.view(me))
+    const invaders = visibleInvadersForSession(session, me)
     drawMinimapTacticalBeacons(overviewCtx, map.height, sx, sy, invaders, rallyPoint)
     // Draw animated radar pulse rings for recent flares & tactical pings on the minimap.
     if (minimapPulses.length && !accessibility.reduceMotion) {
@@ -1275,6 +1312,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     artLoaded(atlas.frames.keys(), renderer.siegeIcons(), renderer.settlementIcon, renderer.overlayIcon)
     playerCatalog = atlas.playerSlots
     assetsReady = true
+    audio.prewarm?.()
     drawOverview()
     emit()
     return true
@@ -2154,7 +2192,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (sinceUpdate >= budget.hudEmitMs) { sinceUpdate = 0; emit() }
       sinceMinimap += delta
       if (sinceMinimap >= 500) { sinceMinimap = 0; drawOverview() }
-      if (sinceSave >= 30000) { sinceSave = 0; void persist() }
+      if (sinceSave >= 30000) {
+        sinceSave = 0
+        const rIC = typeof requestIdleCallback === 'function' ? requestIdleCallback : null
+        if (rIC) rIC(() => { if (!disposed) void persist() }, { timeout: 2500 })
+        else void persist()
+      }
     }
     if (session) {
       if (edgeScroll && edgePointer && canvasW > 80 && canvasH > 80 && !gestures.band()) {
