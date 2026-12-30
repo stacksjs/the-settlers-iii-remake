@@ -132,7 +132,7 @@ describe('original Settlers III media decoders (S3-005)', () => {
     expect(demoOnly.missing.some(m => m.category === 'cinematic')).toBe(true)
   })
 
-  test('decodes the real locally imported Siedler3_00.dat sound bank when present on disk', () => {
+  test('decodes the real locally imported Siedler3_00.dat and secondary Siedler3_01.dat sound banks when present on disk', () => {
     const candidates = [
       resolve(import.meta.dir, '../../storage/reference/demo/Snd/Siedler3_00.dat'),
       resolve(import.meta.dir, '../../storage/framework/runtime/s3-demo/Snd/Siedler3_00.dat'),
@@ -143,5 +143,12 @@ describe('original Settlers III media decoders (S3-005)', () => {
     const decoded = decodeSoundBank(new Uint8Array(readFileSync(found)))
     expect(decoded.groupCount).toBeGreaterThanOrEqual(118)
     expect(decoded.groups[0]!.variants.length).toBeGreaterThan(0)
+    const secondary = found.replace('Siedler3_00.dat', 'Siedler3_01.dat')
+    if (existsSync(secondary)) {
+      const bank01 = decodeSoundBank(new Uint8Array(readFileSync(secondary)))
+      expect(bank01.groupCount).toBe(1)
+      expect(bank01.groups[0]!.variants.length).toBe(2)
+      expect(bank01.groups[0]!.variants[0]!.sampleRate).toBe(44100)
+    }
   })
 })

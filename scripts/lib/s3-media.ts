@@ -65,10 +65,18 @@ export const SOUND_CATALOG: Record<number, { name: string, category: 'sfx' | 'am
   45: { name: 'charcoal-burner', category: 'sfx' },
   47: { name: 'ui-adjust-up', category: 'ui' },
   48: { name: 'ui-adjust-down', category: 'ui' },
+  49: { name: 'ui-tab', category: 'ui' },
+  50: { name: 'ui-panel', category: 'ui' },
   51: { name: 'demolish-click', category: 'ui' },
+  52: { name: 'ui-pip', category: 'ui' },
   54: { name: 'ui-toggle', category: 'ui' },
+  55: { name: 'ui-menu-open', category: 'ui' },
+  56: { name: 'ui-menu-close', category: 'ui' },
   57: { name: 'soldier-command', category: 'ui' },
+  58: { name: 'diplomacy', category: 'ui' },
   62: { name: 'ui-click', category: 'ui' },
+  63: { name: 'ui-confirm', category: 'ui' },
+  64: { name: 'ui-scroll', category: 'ui' },
   67: { name: 'ambience-desert', category: 'ambience' },
   68: { name: 'ambience-sea', category: 'ambience' },
   69: { name: 'ambience-birds', category: 'ambience' },
@@ -80,20 +88,32 @@ export const SOUND_CATALOG: Record<number, { name: string, category: 'sfx' | 'am
   75: { name: 'spell-cast', category: 'sfx' },
   76: { name: 'ambience-rain', category: 'ambience' },
   77: { name: 'ambience-wildlife', category: 'ambience' },
+  78: { name: 'spell-chime', category: 'sfx' },
+  79: { name: 'spell-resonance', category: 'sfx' },
   80: { name: 'under-attack-voice', category: 'voice' },
   81: { name: 'spell-bless', category: 'sfx' },
   82: { name: 'spell-freeze', category: 'sfx' },
   83: { name: 'spell-curse', category: 'sfx' },
+  84: { name: 'catapult', category: 'sfx' },
   85: { name: 'arrow-flight', category: 'sfx' },
   86: { name: 'catapult-load', category: 'sfx' },
   87: { name: 'cannon-shot', category: 'sfx' },
+  88: { name: 'cannon-impact', category: 'sfx' },
   90: { name: 'promotion-fanfare', category: 'sfx' },
   91: { name: 'temple-chant', category: 'sfx' },
+  92: { name: 'ship-sink', category: 'sfx' },
   93: { name: 'building-destroyed', category: 'sfx' },
   94: { name: 'burning-collapse', category: 'sfx' },
+  95: { name: 'combat-impact', category: 'sfx' },
+  96: { name: 'ui-scroll-stop', category: 'ui' },
+  97: { name: 'spell-fanfare', category: 'sfx' },
+  98: { name: 'spell-transform', category: 'sfx' },
+  99: { name: 'earth-rumble', category: 'sfx' },
   106: { name: 'tool-missing', category: 'ui' },
   109: { name: 'alert-attack', category: 'ui' },
   110: { name: 'alert-event', category: 'ui' },
+  111: { name: 'victory', category: 'sfx' },
+  112: { name: 'defeat', category: 'sfx' },
   113: { name: 'amazon-death', category: 'sfx' },
   114: { name: 'ui-place', category: 'ui' },
   115: { name: 'building-complete', category: 'sfx' },
@@ -191,8 +211,9 @@ export function decodeSoundBank(bytes: Uint8Array): DecodedSoundBank {
   const view = viewOf(bytes)
   const declaredSize = view.getUint32(0x10, true)
   const marker = view.getUint32(0x14, true)
-  if (marker !== 0xFFFFFFFF)
-    throw new MediaDecodeError('bad-header', `Expected 0xFFFFFFFF marker at 0x14, got 0x${marker.toString(16)}.`)
+  // Base bank Siedler3_00.dat uses 0xFFFFFFFF; localized/secondary banks (e.g. Siedler3_01.dat) carry their small 1-based bank index.
+  if (marker !== 0xFFFFFFFF && (marker < 1 || marker > 32 || declaredSize !== bytes.byteLength))
+    throw new MediaDecodeError('bad-header', `Expected 0xFFFFFFFF or secondary bank marker at 0x14, got 0x${marker.toString(16)}.`)
 
   const firstOffset = view.getUint32(0x24, true)
   if (firstOffset < 0x28 || firstOffset > bytes.byteLength || (firstOffset - 0x24) % 4 !== 0)

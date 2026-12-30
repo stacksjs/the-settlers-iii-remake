@@ -344,8 +344,9 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
 
   // The original sound bank stores mono PCM with multiple authentic 1998 recordings
   // per group. Write complete, browser-readable WAV headers for every variant across
-  // all 60 cataloged original 1998 sound groups (workers, workshops, weapons, siege,
-  // naval, divine spells, ambience, alerts, UI clicks, and victory/defeat).
+  // all 101 unique audible original 1998 sound groups (190 total recordings: workers,
+  // workshops, weapons, siege, naval, divine spells, ambience, alerts, UI clicks, and
+  // victory/defeat). Exact duplicate slots and 48B silence stubs are excluded.
   const sounds = await readFile(resolve(source, 'Snd/Siedler3_00.dat'))
   const soundInput = addInput('demo:Snd/Siedler3_00.dat', 'original-file', 'Snd/Siedler3_00.dat', sounds)
   const soundFiles: Record<string, string> = {}
@@ -396,11 +397,18 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     charcoalBurner: 45,
     uiAdjustUp: 47,
     uiAdjustDown: 48,
+    uiTab: 49,
+    uiPanel: 50,
     demolish: 51,
+    uiPip: 52,
     uiToggle: 54,
+    uiMenuOpen: 55,
+    uiMenuClose: 56,
     objective: 57,
     diplomacy: 58,
     click: 62,
+    uiConfirm: 63,
+    uiScroll: 64,
     desert: 67,
     sea: 68,
     birds: 69,
@@ -412,6 +420,8 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     divine: 75,
     rain: 76,
     wildlife: 77,
+    spellChime: 78,
+    spellResonance: 79,
     raid: 80,
     spellBless: 81,
     spellFreeze: 82,
@@ -420,11 +430,17 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     arrow: 85,
     catapultLoad: 86,
     cannonShot: 87,
+    cannonImpact: 88,
     promotion: 90,
     templeChant: 91,
     shipSink: 92,
     siege: 93,
     burningCollapse: 94,
+    combatImpact: 95,
+    uiScrollStop: 96,
+    spellFanfare: 97,
+    spellTransform: 98,
+    earthRumble: 99,
     toolMissing: 106,
     alertAttack: 109,
     alertEvent: 110,

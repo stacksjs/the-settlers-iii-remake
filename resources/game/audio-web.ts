@@ -367,7 +367,7 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
   amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
 }
 
-// All 86 cataloged original 1998 Settlers III sound groups (170 total recordings
+// All 101 unique audible original 1998 Settlers III sound groups (190 total recordings
 // including every multi-variant alternative) extracted from Siedler3_00.dat.
 export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.wood-chop': 'wood',
@@ -377,7 +377,7 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.hammer-double': 'build',
   'sfx.site-levelled': 'build',
   'sfx.building-complete': 'buildingComplete',
-  'sfx.monument-fanfare': 'victory',
+  'sfx.monument-fanfare': 'spellFanfare',
   'sfx.dig': 'dig',
   'sfx.stone-chop': 'stone',
   'sfx.saw': 'sawmill',
@@ -416,6 +416,7 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.fire-burn': 'fireBurn',
   'sfx.burning-collapse': 'burningCollapse',
   'sfx.combat-clash': 'swordsmanStrike',
+  'sfx.combat-impact': 'combatImpact',
   'sfx.weapon-spear': 'pikemanThrust',
   'sfx.arrow-shot': 'bowShot',
   'sfx.weapon-egyptian-bow': 'egyptianBowShot',
@@ -425,6 +426,8 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.catapult': 'catapult',
   'sfx.catapult-load': 'catapultLoad',
   'sfx.cannon-shot': 'cannonShot',
+  'sfx.cannon-impact': 'cannonImpact',
+  'sfx.earth-rumble': 'earthRumble',
   'sfx.siege-impact': 'siege',
   'sfx.demolish': 'demolish',
   'sfx.divine-intervention': 'divine',
@@ -432,10 +435,18 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.spell-bless': 'spellBless',
   'sfx.spell-freeze': 'spellFreeze',
   'sfx.spell-curse': 'spellCurse',
+  'sfx.spell-chime': 'spellChime',
+  'sfx.spell-resonance': 'spellResonance',
+  'sfx.spell-transform': 'spellTransform',
   'sfx.magic-eye': 'magicEye',
   'sfx.recruit': 'towerHorn',
   'sfx.promotion': 'promotion',
   'sfx.ui-click': 'click',
+  'sfx.ui-confirm': 'uiConfirm',
+  'sfx.ui-tab': 'uiTab',
+  'sfx.ui-panel': 'uiPanel',
+  'sfx.ui-menu-open': 'uiMenuOpen',
+  'sfx.ui-menu-close': 'uiMenuClose',
   'sfx.ui-select': 'uiToggle',
   'sfx.ui-toggle': 'uiToggle',
   'sfx.ui-adjust-up': 'uiAdjustUp',
