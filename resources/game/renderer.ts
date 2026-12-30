@@ -1015,7 +1015,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.globalAlpha = 1
     }
     else if (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker') {
-      // Warm pulsing forge furnace glow + rhythmic anvil sparks
+      // Authentic 1998 forge smoke column (DAT 13:40) + warm pulsing furnace glow
+      const forgeHit = frameWithSource('vfx:smoke-forge', Math.floor((frameTime * 0.008 + seed * 3) % 12))
+      if (forgeHit?.frame.width) {
+        const ff = forgeHit.frame
+        ctx!.drawImage(forgeHit.image, ff.x, ff.y, ff.width, ff.height, px + (ff.offsetX + 1) * z, py + (ff.offsetY - 22) * z, ff.width * z, ff.height * z)
+      }
       const pulse = 0.55 + 0.45 * Math.sin(frameTime * 0.011 + seed)
       ctx!.fillStyle = '#ff8c2e'
       ctx!.globalAlpha = 0.38 * pulse
@@ -1080,14 +1085,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'bakery' || slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery') {
-      // Soft rising warm hearth steam wisps
-      ctx!.fillStyle = '#f8f2e4'
-      for (let i = 0; i < 2; i++) {
-        const ph = ((frameTime * 0.0009 + seed + i * 0.5) % 1 + 1) % 1
-        ctx!.globalAlpha = 0.32 * (1 - ph)
-        ctx!.beginPath(); ctx!.arc(px - 3 * z + Math.sin(ph * 4 + i) * 2.5 * z, py - (24 + ph * 14) * z, (1.8 + ph * 2.2) * z, 0, Math.PI * 2); ctx!.fill()
+      // Authentic 1998 bakery/hearth smoke column (DAT 13:41) with soft fallback wisps
+      const hearthHit = frameWithSource('vfx:smoke-hearth', Math.floor((frameTime * 0.007 + seed * 2) % 12))
+      if (hearthHit?.frame.width) {
+        const hf = hearthHit.frame
+        ctx!.drawImage(hearthHit.image, hf.x, hf.y, hf.width, hf.height, px + (hf.offsetX - 2) * z, py + (hf.offsetY - 22) * z, hf.width * z, hf.height * z)
       }
-      ctx!.globalAlpha = 1
+      else {
+        ctx!.fillStyle = '#f8f2e4'
+        for (let i = 0; i < 2; i++) {
+          const ph = ((frameTime * 0.0009 + seed + i * 0.5) % 1 + 1) % 1
+          ctx!.globalAlpha = 0.32 * (1 - ph)
+          ctx!.beginPath(); ctx!.arc(px - 3 * z + Math.sin(ph * 4 + i) * 2.5 * z, py - (24 + ph * 14) * z, (1.8 + ph * 2.2) * z, 0, Math.PI * 2); ctx!.fill()
+        }
+        ctx!.globalAlpha = 1
+      }
     }
     else if (slug === 'shipyard') {
       // Timber hull ribs gently framing up in the slipway
@@ -1178,6 +1190,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         : '248, 212, 112'
       const r = p.kind === 'move' ? (26 - age * 18) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
+      if (isSpell) {
+        const spellKey = p.kind === 'spell-freeze' ? 'vfx:spell-frost' : p.kind === 'spell-curse' ? 'vfx:spell-curse' : 'vfx:spell-gold'
+        const spellGroup = lookupDirect(spellKey)
+        if (spellGroup?.frames.length) {
+          const sf = spellGroup.frames[Math.min(spellGroup.frames.length - 1, Math.floor(age * spellGroup.frames.length))]!
+          if (sf.width) {
+            ctx!.save()
+            ctx!.globalAlpha = Math.max(0.2, 1 - age * 0.65)
+            ctx!.drawImage(spellGroup.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + sf.offsetY * z, sf.width * z, sf.height * z)
+            ctx!.restore()
+          }
+        }
+      }
       if (p.kind === 'spell-lightning') {
         // Jagged Jupiter lightning bolt from sky to target + brief scorch flash
         if (age < 0.42) {

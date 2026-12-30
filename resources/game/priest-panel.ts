@@ -27,6 +27,37 @@ function interventionRulesOf(rules?: RulesProfile): Map<string, InterventionRule
 
 export type SpellElement = 'solar' | 'storm' | 'harvest' | 'shield' | 'frost' | 'curse' | 'gold' | 'vision'
 
+const SPELL_MEDALLION_MAP: Record<string, string> = {
+  'magic-eye': '/images/hud-hd/spells/roman-eye.webp',
+  'grassland-galore': '/images/hud-hd/spells/irrigate.webp',
+  'gorgeous-growth': '/images/hud-hd/spells/green-thumb.webp',
+  'festering-fear': '/images/hud-hd/spells/defeatism.webp',
+  'heavenly-presents': '/images/hud-hd/spells/gifts.webp',
+  'gilding': '/images/hud-hd/spells/gilding.webp',
+  'curse-mountain': '/images/hud-hd/spells/curse-mountain.webp',
+  'convert-barbarians': '/images/hud-hd/spells/defect.webp',
+  'disperse-fog': '/images/hud-hd/spells/amazon-eye.webp',
+  'forest-favor': '/images/hud-hd/spells/summon-forest.webp',
+  'freeze-foes': '/images/hud-hd/spells/freeze-foes.webp',
+  'transport-goods': '/images/hud-hd/spells/send-goods.webp',
+  'gold-to-stone': '/images/hud-hd/spells/remove-gold.webp',
+  'bring-goods': '/images/hud-hd/spells/call-goods.webp',
+  'destroy-arrows': '/images/hud-hd/spells/destroy-arrows.webp',
+}
+
+export function spellMedallionUrl(spellId: string, civilization = 'roman'): string {
+  const direct = SPELL_MEDALLION_MAP[spellId]
+  if (direct) return direct
+  const lower = spellId.toLowerCase()
+  if (/fog|eye|vision/.test(lower)) return civilization === 'amazon' ? '/images/hud-hd/spells/amazon-eye.webp' : '/images/hud-hd/spells/roman-eye.webp'
+  if (/freeze|frost|snow/.test(lower)) return '/images/hud-hd/spells/freeze-foes.webp'
+  if (/forest|tree|growth|green/.test(lower)) return civilization === 'amazon' ? '/images/hud-hd/spells/summon-forest.webp' : '/images/hud-hd/spells/green-thumb.webp'
+  if (/gold|gild|iron|stone|gift|present/.test(lower)) return '/images/hud-hd/spells/gifts.webp'
+  if (/arrow|shield|defend/.test(lower)) return '/images/hud-hd/spells/destroy-arrows.webp'
+  if (/fear|curse|ban/.test(lower)) return '/images/hud-hd/spells/defeatism.webp'
+  return '/images/hud-hd/spells/gifts.webp'
+}
+
 export function spellVisualFor(idOrName: string): { element: SpellElement, icon: string } {
   const lower = idOrName.toLowerCase()
   if (/fog|eye|vision|reveal|scout/.test(lower)) return { element: 'vision', icon: '👁' }
@@ -46,7 +77,7 @@ export function priestPanel(view?: PlayerView, rules?: RulesProfile, civilizatio
   const spells = (view?.religion?.interventions ?? []).map(entry => {
     const rule = ruleById!.get(entry.id)!
     const visual = spellVisualFor(`${entry.id} ${entry.name}`)
-    return { ...entry, radius: rule.radius, presence: rule.presence, limit: rule.limit ?? 0, seconds: rule.seconds ?? 0, element: visual.element, icon: visual.icon }
+    return { ...entry, radius: rule.radius, presence: rule.presence, limit: rule.limit ?? 0, seconds: rule.seconds ?? 0, element: visual.element, icon: visual.icon, iconUrl: spellMedallionUrl(entry.id, civilization) }
   })
   const priests: { id: number, x: number, y: number, ready: boolean, order: { spell: string, x: number, y: number, name: string } | null }[] = []
   const effects: { id: string, name: string, count: number, seconds: number, x: number, y: number }[] = []

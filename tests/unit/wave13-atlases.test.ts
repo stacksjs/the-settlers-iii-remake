@@ -83,6 +83,17 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
     for (const c of ['pointer', 'build', 'move', 'attack', 'invalid']) {
       expect(await Bun.file(`public/images/cursors/s3-${c}.png`).exists()).toBe(true)
     }
+
+    // Wave 15 authentic 1998 burning tree, divine spell bursts, craft chimneys, and 16 Roman/Amazon spell medallions
+    for (const k of ['vfx:tree-burn', 'vfx:spell-gold', 'vfx:spell-frost', 'vfx:spell-curse', 'vfx:smoke-tall', 'vfx:smoke-forge', 'vfx:smoke-hearth']) {
+      expect(byKey.get(k)?.length).toBe(12)
+    }
+    for (const slug of [
+      'roman-eye', 'irrigate', 'green-thumb', 'defeatism', 'gifts', 'gilding', 'curse-mountain', 'defect',
+      'amazon-eye', 'summon-forest', 'freeze-foes', 'send-goods', 'amazon-gifts', 'remove-gold', 'call-goods', 'destroy-arrows',
+    ]) {
+      expect(await Bun.file(`public/images/hud-hd/spells/${slug}.webp`).exists()).toBe(true)
+    }
   })
 
   test('specialists-index.packed.json includes Wave 14 craft & outdoor Roman specialists', async () => {

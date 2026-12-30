@@ -89,6 +89,15 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:move-marker', file: 3, gold: 0, select: 'all' },
   { key: 'vfx:construct-mark', file: 4, gold: 6, select: 'all' },
   { key: 'vfx:select-ring', file: 4, gold: 11, select: 'all' },
+  // Original 1998 burning tree (DAT 01:124) & divine spell impact bursts (DAT 01:125..127, 12f sampled)
+  { key: 'vfx:tree-burn', file: 1, gold: 124, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
+  { key: 'vfx:spell-gold', file: 1, gold: 125, select: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33] },
+  { key: 'vfx:spell-frost', file: 1, gold: 126, select: [0, 2, 5, 7, 10, 12, 15, 17, 20, 22, 25, 27] },
+  { key: 'vfx:spell-curse', file: 1, gold: 127, select: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33] },
+  // Original 1998 craft chimney/forge/hearth smoke columns (DAT 13:39..41, 12f sampled)
+  { key: 'vfx:smoke-tall', file: 13, gold: 39, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
+  { key: 'vfx:smoke-forge', file: 13, gold: 40, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
+  { key: 'vfx:smoke-hearth', file: 13, gold: 41, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
   // Original 1998 tree-felling animations for all 7 tree species (frames 1..end of each DAT 01 sequence)
   { key: 'tree-fall-0', file: 1, gold: 1, select: 'all' },
   { key: 'tree-fall-1', file: 1, gold: 2, select: 'all' },
@@ -158,6 +167,43 @@ for (const [name, seq] of CURSOR_SPECS) {
   if (sp.width && sp.height) {
     await Bun.write(resolve(cursorDir, `s3-${name}.png`), png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
   }
+}
+
+// Export the 16 authentic 1998 Roman (DAT 14) & Amazon (DAT 44) divine spell medallions (36x24 GUI sprites -> crisp WebP).
+const spellIconDir = resolve(root, 'public/images/hud-hd/spells')
+await mkdir(spellIconDir, { recursive: true })
+const SPELL_MEDALLIONS: readonly [string, number, number][] = [
+  ['roman-eye', 14, 246],
+  ['irrigate', 14, 249],
+  ['green-thumb', 14, 252],
+  ['defeatism', 14, 255],
+  ['gifts', 14, 258],
+  ['gilding', 14, 261],
+  ['curse-mountain', 14, 264],
+  ['defect', 14, 267],
+  ['amazon-eye', 44, 249],
+  ['summon-forest', 44, 252],
+  ['freeze-foes', 44, 255],
+  ['send-goods', 44, 258],
+  ['amazon-gifts', 44, 261],
+  ['remove-gold', 44, 264],
+  ['call-goods', 44, 267],
+  ['destroy-arrows', 44, 270],
+]
+const guiMaps = JSON.parse(new TextDecoder().decode(localMap.stdout)).datFileMappings as ({ guiMapping?: number[] } | null)[]
+for (const [slug, file, goldGui] of SPELL_MEDALLIONS) {
+  const reader = await getDat(file)
+  const actual = guiMaps[file]?.guiMapping?.[goldGui] ?? goldGui
+  if (actual < 0 || !reader.has(actual, 0x11306)) continue
+  const starts = reader.frames(actual, 0x11306)
+  if (!starts.length) continue
+  const sp = reader.decode(starts[0]!, '565', 'gui')
+  if (!sp.width || !sp.height) continue
+  const tmpSpellPng = resolve(spellIconDir, `.${slug}.tmp.png`)
+  const outSpellWebp = resolve(spellIconDir, `${slug}.webp`)
+  await Bun.write(tmpSpellPng, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
+  Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-m', '6', tmpSpellPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
+  await rm(tmpSpellPng, { force: true })
 }
 
 const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()
