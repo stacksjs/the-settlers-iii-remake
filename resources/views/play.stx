@@ -53,7 +53,7 @@ import { createMapLaunch, parseMapSeed, readMapFile } from '../game/setup'
 import { newShipment, pointLabel } from '../game/trade-planner'
 import type { StockPlace } from '../game/inventory'
 import { stockRows, storageFor, storageWarning } from '../game/inventory'
-import { goodIcon, goodName } from '../game/good-icons'
+import { goodImage, goodName } from '../game/good-icons'
 import { castlePosition } from '../game/match-setup'
 import { CHAT_LENGTH, chatAudiences, chatText, newerChat } from '../game/match-chat'
 import type { Audience, ChatHistory } from '../game/match-chat'
@@ -2918,7 +2918,7 @@ onDestroy(() => {
         <div class="settlement-heading" :if="menu().sub !== 'production'">
           <div class="flex items-center justify-between gap-1">
             <h1>{{ seatName() }}</h1>
-            <span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }} · <strong>{{ view().population }}</strong></span>
+            <span class="settlement-meta"><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span> · <strong>{{ view().population }}</strong></span>
           </div>
           <div class="flex items-center justify-between gap-1 mt-0.5">
             <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button>
@@ -2930,7 +2930,7 @@ onDestroy(() => {
           @include('../components/game/SidebarMilitary')
         </section>
         @include('../components/game/SidebarInspector')
-        <footer class="sidebar-footer">Settlers III fan remake · <a href="/credits">Credits &amp; art</a></footer>
+        <footer class="sidebar-footer">Art &amp; sound: The Settlers III, Blue Byte / Ubisoft (free demo); fan remake · <a href="/credits">Credits</a></footer>
             </div>
           </div>
         </div>

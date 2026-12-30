@@ -112,7 +112,7 @@
     <p class="menu-note">{{ label('mine.choice') }}</p>
     <ul>
       <li :for="food in meal()?.options" :data-meal="food.good" :data-share="food.share">
-        <button class="text-button smith-name" type="button" @click="openInventory(food.good)" :aria-label="label('tab.inventory') + ' · ' + stockName(food.good)"><span class="stock-icon" :class="goodIcon(food.good)" aria-hidden="true"></span>{{ stockName(food.good) }}</button>
+        <button class="text-button smith-name" type="button" @click="openInventory(food.good)" :aria-label="label('tab.inventory') + ' · ' + stockName(food.good)"><img class="stock-icon-img" :src="goodImage(food.good)" width="18" height="18" alt="" draggable="false">{{ stockName(food.good) }}</button>
         <span :class="food.preferred ? 'deficit' : ''">{{ t('mine.cycles', locale(), { count: food.cycles }) }}</span>
         <small>{{ label('site.here') }} {{ food.here }} · {{ label('site.free') }} {{ food.free }}</small>
         <small :if="food.collecting">{{ label('site.collect') }} {{ food.collecting }}</small>
@@ -128,7 +128,7 @@
   <div class="supply-list" :if="selectedSupplies().length">
     <strong :if="!view().selected?.position">{{ label('site.batch') }}</strong>
     <div class="supply-row" :for="supply in selectedSupplies()">
-      <strong><span class="stock-icon" :class="goodIcon(supply.good)" aria-hidden="true"></span>{{ label('good.' + supply.good, goodName(supply.good)) }} × {{ supply.required }}</strong>
+      <strong><img class="stock-icon-img" :src="goodImage(supply.good)" width="18" height="18" alt="" draggable="false">{{ label('good.' + supply.good, goodName(supply.good)) }} × {{ supply.required }}</strong>
       <span :if="view().selected?.position">{{ label('site.used') }} {{ supply.used }}</span>
       <span>{{ label('site.here') }} {{ supply.here }}</span>
       <span :if="supply.collecting">{{ label('site.collect') }} {{ supply.collecting }}</span>

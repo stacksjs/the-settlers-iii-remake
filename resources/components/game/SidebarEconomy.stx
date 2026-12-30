@@ -39,7 +39,7 @@
     </div>
     <div class="inventory-list">
       <button :for="item in view().goods" :key="item.key" class="stock-tile" type="button" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') — Click to inspect & locate'" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
-        <span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span>
+        <img class="stock-icon-img" :src="goodImage(item.key)" width="28" height="28" alt="" draggable="false">
         <strong>{{ item.amount }}</strong>
         <span class="stock-tile-name">{{ stockName(item.key) }}</span>
       </button>
@@ -47,7 +47,7 @@
   </div>
   <div :if="inventoryGood()" class="inventory-detail" :data-good="inventoryKey()">
     <button type="button" class="text-button" @click="openInventory('')">{{ label('stock.all') }}</button>
-    <h2><span class="stock-icon" :class="goodIcon(inventoryKey())" aria-hidden="true"></span>{{ stockName(inventoryKey()) }}</h2>
+    <h2><img class="stock-icon-img" :src="goodImage(inventoryKey())" width="22" height="22" alt="" draggable="false">{{ stockName(inventoryKey()) }}</h2>
     <dl class="stock-summary">
       <div><dt>{{ label('stock.owned') }}</dt><dd data-stock="total">{{ inventoryGood()?.amount }}</dd></div>
       <div><dt>{{ label('stock.free') }}</dt><dd data-stock="free">{{ inventoryGood()?.free }}</dd></div>
@@ -118,7 +118,7 @@
   <p class="menu-note">{{ label('forge.weights') }}</p>
   <ul class="smith-goods">
     <li :for="item in smithRows()" :key="item.key" :data-craft="item.key">
-      <span class="smith-name"><span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span>{{ stockName(item.key) }}{{ item.urgent ? ' × ' + item.urgent : '' }}</span>
+      <span class="smith-name"><img class="stock-icon-img" :src="goodImage(item.key)" width="22" height="22" alt="" draggable="false">{{ stockName(item.key) }}{{ item.urgent ? ' × ' + item.urgent : '' }}</span>
       <button type="button" class="text-button smith-order" :disabled="!view().ready || queueSpace() < orderCount()" @click="game?.urgent(item.key, orderCount())" :aria-label="t('forge.add', locale(), { good: stockName(item.key), count: orderCount() })">{{ label('forge.order') }} × {{ orderCount() }}</button>
       <div class="smith-weight">
         <button type="button" class="text-button" :disabled="item.weight === 0" @click="game?.weight(item.key, -1)" :aria-label="t('forge.less', locale(), { good: stockName(item.key) })">-</button>
@@ -176,7 +176,7 @@
   </div>
   <ul class="profession-list transport-order">
     <li :for="item in view().transport" :key="item.key" :data-transport="item.key">
-      <span>{{ item.rank }}. {{ label('good.' + item.key, item.key) }}</span>
+      <span class="inline-flex items-center gap-1.5"><img class="stock-icon-img" :src="goodImage(item.key)" width="18" height="18" alt="" draggable="false">{{ item.rank }}. {{ label('good.' + item.key, item.key) }}</span>
       <span class="flex flex-wrap gap-1 items-center">
         <button type="button" class="text-button" :aria-pressed="item.stored" @click="game?.store(item.key)">{{ label(item.stored ? 'play.stored' : 'play.store') }}</button>
         <button type="button" class="text-button" @click="game?.priority(item.key, 'top')" :aria-label="t('play.carryTop', locale(), { good: label('good.' + item.key, item.key) })">{{ label('play.top') }}</button>

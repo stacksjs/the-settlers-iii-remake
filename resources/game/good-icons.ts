@@ -1,9 +1,15 @@
 /**
- * An icon and a readable name for every good the simulation carries, so the
- * resource bar and the inventory read at a glance instead of as bare keys.
- * Icons are Iconify classes from the Hugeicons set the rest of the interface
- * uses.
+ * Authentic original Settlers III goods artwork (4x xBR Retina upscaled from
+ * the original 18x18 carved blue-slate GUI plaques in Siedler3_03/14 and
+ * original world stack sprites) plus readable names and icon fallback classes.
  */
+const ORIGINAL_GOOD_KEYS = new Set([
+  'log', 'plank', 'stone', 'grain', 'flour', 'water', 'bread', 'pig', 'meat', 'fish',
+  'coal', 'ironore', 'goldore', 'iron', 'gold', 'hammer', 'shovel', 'axe', 'saw',
+  'pickaxe', 'scythe', 'fishingrod', 'sword', 'spear', 'bow', 'wine', 'mead', 'honey',
+  'gems', 'keg', 'rice', 'sulfur', 'liquor',
+])
+
 const ICONS: Record<string, string> = {
   log: 'i-hugeicons-pine-tree', plank: 'i-hugeicons-layers-01', stone: 'i-hugeicons-stone',
   grain: 'i-hugeicons-wheat', flour: 'i-hugeicons-package-01', water: 'i-hugeicons-glass-water',
@@ -16,5 +22,7 @@ const ICONS: Record<string, string> = {
 
 const NAMES: Record<string, string> = { ironore: 'iron ore', goldore: 'gold ore', fishingrod: 'fishing rod' }
 
+export const goodImage = (key: string): string =>
+  ORIGINAL_GOOD_KEYS.has(key) ? `/images/hud-hd/goods/${key}.png` : '/images/hud-hd/goods/plank.png'
 export const goodIcon = (key: string): string => ICONS[key] ?? 'i-hugeicons-package-01'
 export const goodName = (key: string): string => NAMES[key] ?? key
