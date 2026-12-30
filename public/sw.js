@@ -1,9 +1,11 @@
-const CACHE_NAME = 'settlers-iii-remake-v8'
+const CACHE_NAME = 'settlers-iii-remake-v10'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
   '/images/logo-512.png',
   '/images/logo-helm.webp',
+  '/images/cosmetics/streak-shield.webp',
+  '/images/cosmetics/imperial-crate.webp',
   '/images/hud-hd/panel-768.webp',
   '/images/hud-hd/minimap-768.webp',
   '/images/hud-hd/slate-bg.jpg',
@@ -13,6 +15,8 @@ const PRECACHE_URLS = [
   '/images/advisors/amazon-herald.webp',
   '/images/atlas/atlas-index.packed.json',
   '/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp',
+  '/images/atlas/specialists-index.packed.json',
+  '/images/atlas/specialists.webp',
   '/assets/settlers-original/castle.png',
   '/assets/settlers-original/woodcutter.png',
   '/assets/settlers-original/sawmill.png',
@@ -77,4 +81,39 @@ self.addEventListener('fetch', event => {
         .catch(() => caches.match(req)),
     )
   }
+})
+
+self.addEventListener('push', event => {
+  const payload = (() => {
+    try {
+      return event.data ? event.data.json() : {}
+    }
+    catch {
+      return { title: 'The Settlers III · Royal Herald', body: event.data?.text?.() || 'Your settlement awaits.' }
+    }
+  })()
+  const title = payload.title || 'The Settlers III · Royal Herald'
+  const options = {
+    body: payload.body || 'New news from the Daily Frontier or your Eternal Empire.',
+    icon: '/images/app-icon-128.png',
+    badge: '/images/app-icon-128.png',
+    data: { url: payload.url || payload.data?.url || '/daily' },
+    tag: payload.tag || payload.data?.type || 'settlers-herald',
+  }
+  event.waitUntil(self.registration.showNotification(title, options))
+})
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close()
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/daily'
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        if ('focus' in client && new URL(client.url).origin === self.location.origin) {
+          return client.navigate(targetUrl).then(() => client.focus()).catch(() => client.focus())
+        }
+      }
+      return self.clients.openWindow(targetUrl)
+    }),
+  )
 })

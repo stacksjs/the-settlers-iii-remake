@@ -54,29 +54,33 @@ function optimizeDesktopBuildingPngs(dir: string): void {
 }
 
 /**
- * Downscales copied desktop story/banner WebP illustrations in place to crisp
- * 960x540 (displayed inside <=640px desktop modal cards) without modifying
- * source files under `public/images/`. Falls back silently if cwebp is absent.
+ * Downscales copied desktop WebP artwork in place to crisp display dimensions
+ * without modifying source files under `public/images/`. Falls back silently
+ * if cwebp is absent.
  */
-function optimizeDesktopIllustrations(dirs: string[]): void {
-  for (const d of dirs) {
-    if (!existsSync(d)) continue
-    for (const name of readdirSync(d)) {
+function optimizeDesktopWebp(file: string, width: number, height: number, quality: number): void {
+  if (!existsSync(file) || !file.endsWith('.webp')) return
+  const tmp = `${file}.opt.webp`
+  const before = statSync(file).size
+  const res = Bun.spawnSync(
+    ['cwebp', '-quiet', '-resize', String(width), String(height), '-q', String(quality), '-m', '6', file, '-o', tmp],
+    { stdout: 'ignore', stderr: 'ignore' },
+  )
+  if (res.exitCode === 0 && existsSync(tmp)) {
+    if (statSync(tmp).size < before) renameSync(tmp, file)
+    else rmSync(tmp, { force: true })
+  }
+  else {
+    rmSync(tmp, { force: true })
+  }
+}
+
+function optimizeDesktopIllustrations(specs: { dir: string, width: number, height: number, quality: number }[]): void {
+  for (const { dir, width, height, quality } of specs) {
+    if (!existsSync(dir)) continue
+    for (const name of readdirSync(dir)) {
       if (!name.endsWith('.webp')) continue
-      const full = join(d, name)
-      const tmp = `${full}.opt.webp`
-      const before = statSync(full).size
-      const res = Bun.spawnSync(
-        ['cwebp', '-quiet', '-resize', '960', '540', '-q', '76', '-m', '6', full, '-o', tmp],
-        { stdout: 'ignore', stderr: 'ignore' },
-      )
-      if (res.exitCode === 0 && existsSync(tmp)) {
-        if (statSync(tmp).size < before) renameSync(tmp, full)
-        else rmSync(tmp, { force: true })
-      }
-      else {
-        rmSync(tmp, { force: true })
-      }
+      optimizeDesktopWebp(join(dir, name), width, height, quality)
     }
   }
 }
@@ -168,7 +172,13 @@ try {
       if (existsSync(file)) cpSync(file, join(dstBanners, banner))
     }
   }
-  optimizeDesktopIllustrations([join(targetImages, 'story'), join(targetImages, 'banners')])
+  optimizeDesktopWebp(join(targetImages, 'start-screen-bg.webp'), 1280, 720, 76)
+  optimizeDesktopIllustrations([
+    { dir: join(targetImages, 'story'), width: 880, height: 495, quality: 74 },
+    { dir: join(targetImages, 'banners'), width: 880, height: 495, quality: 74 },
+    { dir: join(targetImages, 'advisors'), width: 256, height: 256, quality: 78 },
+    { dir: join(targetImages, 'factions'), width: 320, height: 320, quality: 78 },
+  ])
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')
