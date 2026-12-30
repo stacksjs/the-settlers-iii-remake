@@ -398,6 +398,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let isoTerrainBuffer: Uint32Array | null = null
   let isoTerrainKey = ''
   let argbScratch: Uint32Array | null = null
+  let minimapBaseKey = ''
   let frameWidth = 0
   let frameHeight = 0
   let lastFrameKey = ''
@@ -433,6 +434,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     simCacheHasLeveling = false
     lastFrameKey = ''
     isoTerrainKey = ''
+    minimapBaseKey = ''
   }
 
   function storageAdapter(): { getItem?: (k: string) => string | null, setItem?: (k: string, v: string) => void } | null {
@@ -1259,6 +1261,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
           const dx = tx - cameraX
           const sx = cx + Math.round((dx - dy) * halfTileW)
           const sy = cy + Math.round((dx + dy) * halfTileH - elev * 0.8)
+          if (sx + tileWShift < 0 || sx - tileWShift >= w || sy + tileHShift < 0 || sy - tileHShift >= h) continue
           fillRectArgb(isoTerrainBuffer, w, h, sx - tileWShift, sy - tileHShift, tileW, tileH, argb)
           const owner = ownArr[idx]!
           if (owner === 1 && ((tx & 3) === 0 || tyDiv4)) plotArgb(isoTerrainBuffer, w, h, sx, sy, 0xFFEAB308)
@@ -1269,11 +1272,13 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     frameBuffer.set(isoTerrainBuffer)
     if (showBuildings) {
       for (const b of buildings.values()) {
+        if (b.x < x0 - 2 || b.x > x1 + 2 || b.y < y0 - 2 || b.y > y1 + 2) continue
         const idx = b.y * map.width + b.x
         if (b.owner !== 1 && viewer.visible[idx] !== 1) continue
         const elev = map.elevation[idx] ?? 0
         const sx = cx + Math.round(((b.x - cameraX) - (b.y - cameraY)) * halfTileW)
         const sy = cy + Math.round(((b.x - cameraX) + (b.y - cameraY)) * halfTileH - elev * 0.8)
+        if (sx + 5 < 0 || sx - 5 >= w || sy < 0 || sy - 9 >= h) continue
         const wall = b.phase === 'active' ? 0xFFD6C7AE : 0xFF9C8462
         const roof = b.owner === 1 ? 0xFFB84A32 : 0xFF2E6B9E
         fillRectArgb(frameBuffer, w, h, sx - 4, sy - 6, 8, 6, wall)
@@ -1282,11 +1287,13 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     }
     for (const s of settlers.values()) {
       if (s.inside || s.aboard !== undefined) continue
+      if (s.x < x0 - 1 || s.x > x1 + 1 || s.y < y0 - 1 || s.y > y1 + 1) continue
       const idx = s.y * map.width + s.x
       if (s.owner !== 1 && viewer.visible[idx] !== 1) continue
       const elev = map.elevation[idx] ?? 0
       const sx = cx + Math.round(((s.x - cameraX) - (s.y - cameraY)) * halfTileW)
       const sy = cy + Math.round(((s.x - cameraX) + (s.y - cameraY)) * halfTileH - elev * 0.8)
+      if (sx + 1 < 0 || sx - 1 >= w || sy < 0 || sy - 3 >= h) continue
       const col = s.soldier ? (s.owner === 1 ? 0xFFFDE047 : 0xFFF87171) : 0xFFF5F5F4
       fillRectArgb(frameBuffer, w, h, sx - 1, sy - 3, 2, 3, col)
     }
@@ -1319,12 +1326,20 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       settlers: settlerMode,
       buildings: showBuildings,
     }
+    const baseKey = `${session.state.tick}:${session.state.nextId}:${session.state.navigation}:${territoryMode}:${settlerMode}:${showBuildings ? 1 : 0}:${mapWidth}:${mapHeight}`
+    if (!argbScratch || argbScratch.length !== pixelCount) {
+      argbScratch = new Uint32Array(pixelCount)
+      minimapBaseKey = ''
+    }
+    if (baseKey !== minimapBaseKey) {
+      minimapBaseKey = baseKey
+      minimapArgbForSession(session, 1, minimapOpts, undefined, argbScratch, BACKDROP_ARGB)
+    }
     if (cameraZoom <= 1.01) {
-      minimapArgbForSession(session, 1, minimapOpts, undefined, frameBuffer, BACKDROP_ARGB)
+      frameBuffer.set(argbScratch)
     }
     else {
-      if (!argbScratch || argbScratch.length !== pixelCount) argbScratch = new Uint32Array(pixelCount)
-      const argb = minimapArgbForSession(session, 1, minimapOpts, undefined, argbScratch, BACKDROP_ARGB)
+      const argb = argbScratch
       const viewW = size.width / cameraZoom
       const viewH = size.height / cameraZoom
       const camPx = (cameraX / Math.max(1, mapWidth)) * size.width
