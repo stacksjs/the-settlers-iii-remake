@@ -201,6 +201,7 @@ function createBuilding(ctx: Context, owner: number, type: string, x: number, y:
 interface PlacementRuleMeta {
   minDx: number, maxDx: number, minDy: number, maxDy: number
   fpMinDx: number, fpMaxDx: number, fpMinDy: number, fpMaxDy: number
+  allMinDx: number, allMaxDx: number, allMinDy: number, allMaxDy: number
   fpDx: Int8Array, fpDy: Int8Array
   protDx: Int8Array, protDy: Int8Array
   pileDx: Int8Array, pileDy: Int8Array
@@ -216,10 +217,15 @@ interface PlacementRuleMeta {
   doorOff: number
   fpOff: Int32Array
   protOff: Int32Array
+  pileOff: Int32Array
+  builderOff: Int32Array
+  borderOff: Int32Array | null
 }
 const placementMetaCache = new WeakMap<RulesProfile, Record<string, PlacementRuleMeta>>()
+let lastMetaRules: RulesProfile | null = null
+let lastMetaTable: Record<string, PlacementRuleMeta> | null = null
 function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undefined {
-  let table = placementMetaCache.get(ctx.rules)
+  let table: Record<string, PlacementRuleMeta> | undefined = ctx.rules === lastMetaRules ? lastMetaTable! : placementMetaCache.get(ctx.rules)
   if (!table) {
     table = Object.create(null) as Record<string, PlacementRuleMeta>
     const terrains = ctx.terrain
@@ -250,15 +256,37 @@ function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undef
         if (dy < minDy) minDy = dy
         if (dy > maxDy) maxDy = dy
       }
+      let allMinDx = minDx, allMaxDx = maxDx, allMinDy = minDy, allMaxDy = maxDy
       const pileDx = new Int8Array(r.piles.length), pileDy = new Int8Array(r.piles.length)
-      for (let i = 0; i < r.piles.length; i++) { pileDx[i] = r.piles[i]!.at[0]; pileDy[i] = r.piles[i]!.at[1] }
+      for (let i = 0; i < r.piles.length; i++) {
+        const dx = r.piles[i]!.at[0], dy = r.piles[i]!.at[1]
+        pileDx[i] = dx; pileDy[i] = dy
+        if (dx < allMinDx) allMinDx = dx
+        if (dx > allMaxDx) allMaxDx = dx
+        if (dy < allMinDy) allMinDy = dy
+        if (dy > allMaxDy) allMaxDy = dy
+      }
       const builderDx = new Int8Array(r.builders.length), builderDy = new Int8Array(r.builders.length)
-      for (let i = 0; i < r.builders.length; i++) { builderDx[i] = r.builders[i]![0]; builderDy[i] = r.builders[i]![1] }
+      for (let i = 0; i < r.builders.length; i++) {
+        const dx = r.builders[i]![0], dy = r.builders[i]![1]
+        builderDx[i] = dx; builderDy[i] = dy
+        if (dx < allMinDx) allMinDx = dx
+        if (dx > allMaxDx) allMaxDx = dx
+        if (dy < allMinDy) allMinDy = dy
+        if (dy > allMaxDy) allMaxDy = dy
+      }
       let borderDx: Int8Array | null = null, borderDy: Int8Array | null = null
       if (r.footprintGround && r.groundBorder) {
         borderDx = new Int8Array(r.groundBorder.length)
         borderDy = new Int8Array(r.groundBorder.length)
-        for (let i = 0; i < r.groundBorder.length; i++) { borderDx[i] = r.groundBorder[i]![0]; borderDy[i] = r.groundBorder[i]![1] }
+        for (let i = 0; i < r.groundBorder.length; i++) {
+          const dx = r.groundBorder[i]![0], dy = r.groundBorder[i]![1]
+          borderDx[i] = dx; borderDy[i] = dy
+          if (dx < allMinDx) allMinDx = dx
+          if (dx > allMaxDx) allMaxDx = dx
+          if (dy < allMinDy) allMinDy = dy
+          if (dy > allMaxDy) allMaxDy = dy
+        }
       }
       let groundMask: Uint8Array | null = null
       if (r.ground) {
@@ -279,6 +307,7 @@ function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undef
       }
       table[r.id] = {
         minDx, maxDx, minDy, maxDy, fpMinDx, fpMaxDx, fpMinDy, fpMaxDy,
+        allMinDx, allMaxDx, allMinDy, allMaxDy,
         fpDx, fpDy, protDx, protDy, pileDx, pileDy, builderDx, builderDy, borderDx, borderDy,
         groundMask, fpBuildableMask, protWalkableMask, fpGroundMask,
         groundError: r.ground ? `This building needs ${r.ground.join(' or ')} ground.` : '',
@@ -286,10 +315,15 @@ function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undef
         doorOff: 0,
         fpOff: new Int32Array(fp.length),
         protOff: new Int32Array(prot.length),
+        pileOff: new Int32Array(pileDx.length),
+        builderOff: new Int32Array(builderDx.length),
+        borderOff: borderDx ? new Int32Array(borderDx.length) : null,
       }
     }
     placementMetaCache.set(ctx.rules, table)
   }
+  lastMetaRules = ctx.rules
+  lastMetaTable = table
   return table[type]
 }
 
@@ -303,13 +337,18 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) return 'Choose a tile on the map.'
   const meta = placementMetaFor(ctx, type)!
   if (x + meta.minDx < 0 || x + meta.maxDx >= width || y + meta.minDy < 0 || y + meta.maxDy >= height) return 'The building does not fit here.'
-  const { fpDx, fpDy, protDx, protDy, fpOff, protOff } = meta
+  const { fpDx, fpDy, protDx, protDy, fpOff, protOff, pileDx, pileDy, pileOff, builderDx, builderDy, builderOff, borderDx, borderDy, borderOff } = meta
   const fpLen = fpDx.length, protLen = protDx.length
   if (meta.cachedWidth !== width) {
     meta.cachedWidth = width
     meta.doorOff = rule.door[1] * width + rule.door[0]
     for (let i = 0; i < fpLen; i++) fpOff[i] = fpDy[i]! * width + fpDx[i]!
     for (let i = 0; i < protLen; i++) protOff[i] = protDy[i]! * width + protDx[i]!
+    for (let i = 0; i < pileDx.length; i++) pileOff[i] = pileDy[i]! * width + pileDx[i]!
+    for (let i = 0; i < builderDx.length; i++) builderOff[i] = builderDy[i]! * width + builderDx[i]!
+    if (borderDx && borderDy && borderOff) {
+      for (let i = 0; i < borderDx.length; i++) borderOff[i] = borderDy[i]! * width + borderDx[i]!
+    }
   }
   const baseTile = y * width + x
   const doorTile = baseTile + meta.doorOff
@@ -320,7 +359,7 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   for (let i = 0; i < protLen; i++) {
     if (ownerLayer[baseTile + protOff[i]!] !== owner) return 'Build inside your territory.'
   }
-  const objectRules = ctx.objects
+  const objBlocks = ctx.objectBlocks
   const buildingAt = ctx.index.buildingAt, protectedAt = ctx.index.protectedAt, settlerAt = ctx.index.settlerAt, groundStackIdx = ctx.index.groundStackAt
   // Mines stand with their origin on the mountain; the rest of the site may reach onto open land.
   if (meta.groundMask && meta.groundMask[terrainLayer[baseTile]!] === 0) return meta.groundError
@@ -346,29 +385,40 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   }
   if (buildingAt[doorTile]) return 'Another building is too close.'
   if (protWalkableMask[terrainLayer[doorTile]!] === 0) return 'The building needs open ground around it.'
-  if (meta.borderDx && meta.fpGroundMask) {
-    const bDx = meta.borderDx, bDy = meta.borderDy!, mask = meta.fpGroundMask
-    for (let i = 0; i < bDx.length; i++) {
-      const px = x + bDx[i]!, py = y + bDy[i]!
-      if (px >= 0 && py >= 0 && px < width && py < height && mask[terrainLayer[py * width + px]!] === 0) return 'The building needs suitable ground around its border.'
+  const allInside = x + meta.allMinDx >= 0 && x + meta.allMaxDx < width && y + meta.allMinDy >= 0 && y + meta.allMaxDy < height
+  if (borderDx && meta.fpGroundMask) {
+    const mask = meta.fpGroundMask
+    if (allInside && borderOff) {
+      for (let i = 0; i < borderOff.length; i++) {
+        if (mask[terrainLayer[baseTile + borderOff[i]!]!] === 0) return 'The building needs suitable ground around its border.'
+      }
+    }
+    else {
+      const bDy = borderDy!
+      for (let i = 0; i < borderDx.length; i++) {
+        const px = x + borderDx[i]!, py = y + bDy[i]!
+        if (px >= 0 && py >= 0 && px < width && py < height && mask[terrainLayer[py * width + px]!] === 0) return 'The building needs suitable ground around its border.'
+      }
     }
   }
-  const doorObj = objectLayer[doorTile]!
-  if (doorObj && objectRules[doorObj - 1]!.blocks) return 'The entrance is blocked.'
+  if (objBlocks[objectLayer[doorTile]!] !== 0) return 'The entrance is blocked.'
   // Carriers and builders must be able to stand at every pile and work spot.
-  const { pileDx, pileDy, builderDx, builderDy } = meta
-  for (let i = 0; i < pileDx.length; i++) {
-    const px = x + pileDx[i]!, py = y + pileDy[i]!
-    if (px >= 0 && py >= 0 && px < width && py < height) {
-      const obj = objectLayer[py * width + px]!
-      if (obj && objectRules[obj - 1]!.blocks) return 'Trees or stones block the building\'s piles.'
+  if (allInside) {
+    for (let i = 0; i < pileOff.length; i++) {
+      if (objBlocks[objectLayer[baseTile + pileOff[i]!]!] !== 0) return 'Trees or stones block the building\'s piles.'
+    }
+    for (let i = 0; i < builderOff.length; i++) {
+      if (objBlocks[objectLayer[baseTile + builderOff[i]!]!] !== 0) return 'Trees or stones block the building\'s piles.'
     }
   }
-  for (let i = 0; i < builderDx.length; i++) {
-    const px = x + builderDx[i]!, py = y + builderDy[i]!
-    if (px >= 0 && py >= 0 && px < width && py < height) {
-      const obj = objectLayer[py * width + px]!
-      if (obj && objectRules[obj - 1]!.blocks) return 'Trees or stones block the building\'s piles.'
+  else {
+    for (let i = 0; i < pileDx.length; i++) {
+      const px = x + pileDx[i]!, py = y + pileDy[i]!
+      if (px >= 0 && py >= 0 && px < width && py < height && objBlocks[objectLayer[py * width + px]!] !== 0) return 'Trees or stones block the building\'s piles.'
+    }
+    for (let i = 0; i < builderDx.length; i++) {
+      const px = x + builderDx[i]!, py = y + builderDy[i]!
+      if (px >= 0 && py >= 0 && px < width && py < height && objBlocks[objectLayer[py * width + px]!] !== 0) return 'Trees or stones block the building\'s piles.'
     }
   }
   if (maxElev - minElev > ctx.rules.movement.maxClimb * 4) return 'The ground is too steep.'

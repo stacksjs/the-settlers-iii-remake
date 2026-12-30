@@ -240,9 +240,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
       const row = y * width
       for (let x = cx; x < xEnd; x++) {
         const t = row + x
-        h = Math.imul(h ^ (terrain[t]! & 255), PRIME)
-        h = Math.imul(h ^ (elevation[t]! & 255), PRIME)
-        h = Math.imul(h ^ (resource[t]! & 255), PRIME)
+        h = Math.imul(h ^ terrain[t]!, PRIME)
+        h = Math.imul(h ^ elevation[t]!, PRIME)
+        h = Math.imul(h ^ resource[t]!, PRIME)
         const ra = resourceAmount[t]!
         h = Math.imul(h ^ (ra & 255), PRIME)
         if (ra > 255) {
@@ -255,7 +255,7 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
           h = Math.imul(h, PRIME_POW_3)
         }
         else {
-          h = Math.imul(h ^ (ob & 255), PRIME)
+          h = Math.imul(h ^ ob, PRIME)
           h = Math.imul(h ^ (oa & 255), PRIME)
           if (oa > 255) {
             h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
@@ -269,11 +269,11 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
           }
         }
-        h = Math.imul(h ^ (owner[t]! & 255), PRIME)
-        const s0 = (e0[t]! | (v0[t]! << 1)) & 255
-        const s1 = (e1[t]! | (v1[t]! << 1)) & 255
-        const s2 = (e2[t]! | (v2[t]! << 1)) & 255
-        const s3 = (e3[t]! | (v3[t]! << 1)) & 255
+        h = Math.imul(h ^ owner[t]!, PRIME)
+        const s0 = e0[t]! | (v0[t]! << 1)
+        const s1 = e1[t]! | (v1[t]! << 1)
+        const s2 = e2[t]! | (v2[t]! << 1)
+        const s3 = e3[t]! | (v3[t]! << 1)
         if ((s0 | s1 | s2 | s3) === 0) {
           h = Math.imul(h, PRIME_POW_40)
           continue
@@ -288,9 +288,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
         h = Math.imul(h ^ s0, PRIME)
         if (s0 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
-          h = Math.imul(h ^ (mt0[t]! & 255), PRIME)
-          h = Math.imul(h ^ (me0[t]! & 255), PRIME)
-          h = Math.imul(h ^ (mo0[t]! & 255), PRIME)
+          h = Math.imul(h ^ mt0[t]!, PRIME)
+          h = Math.imul(h ^ me0[t]!, PRIME)
+          h = Math.imul(h ^ mo0[t]!, PRIME)
           const amount = ma0[t]!, age = mg0[t]!
           h = Math.imul(h ^ (amount & 255), PRIME)
           h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
@@ -302,9 +302,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
         h = Math.imul(h ^ s1, PRIME)
         if (s1 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
-          h = Math.imul(h ^ (mt1[t]! & 255), PRIME)
-          h = Math.imul(h ^ (me1[t]! & 255), PRIME)
-          h = Math.imul(h ^ (mo1[t]! & 255), PRIME)
+          h = Math.imul(h ^ mt1[t]!, PRIME)
+          h = Math.imul(h ^ me1[t]!, PRIME)
+          h = Math.imul(h ^ mo1[t]!, PRIME)
           const amount = ma1[t]!, age = mg1[t]!
           h = Math.imul(h ^ (amount & 255), PRIME)
           h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
@@ -316,9 +316,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
         h = Math.imul(h ^ s2, PRIME)
         if (s2 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
-          h = Math.imul(h ^ (mt2[t]! & 255), PRIME)
-          h = Math.imul(h ^ (me2[t]! & 255), PRIME)
-          h = Math.imul(h ^ (mo2[t]! & 255), PRIME)
+          h = Math.imul(h ^ mt2[t]!, PRIME)
+          h = Math.imul(h ^ me2[t]!, PRIME)
+          h = Math.imul(h ^ mo2[t]!, PRIME)
           const amount = ma2[t]!, age = mg2[t]!
           h = Math.imul(h ^ (amount & 255), PRIME)
           h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
@@ -330,9 +330,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
         h = Math.imul(h ^ s3, PRIME)
         if (s3 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
-          h = Math.imul(h ^ (mt3[t]! & 255), PRIME)
-          h = Math.imul(h ^ (me3[t]! & 255), PRIME)
-          h = Math.imul(h ^ (mo3[t]! & 255), PRIME)
+          h = Math.imul(h ^ mt3[t]!, PRIME)
+          h = Math.imul(h ^ me3[t]!, PRIME)
+          h = Math.imul(h ^ mo3[t]!, PRIME)
           const amount = ma3[t]!, age = mg3[t]!
           h = Math.imul(h ^ (amount & 255), PRIME)
           h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)

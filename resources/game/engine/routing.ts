@@ -383,13 +383,12 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       if (simpleMode) {
         const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1
         for (let d = 0; d < 6; d++) {
-          let nx: number, ny: number, next: number
+          let next: number
           if (interior) {
-            nx = tx + DX[d]!; ny = ty + DY[d]!
             next = tile + dirOff[d]!
           }
           else {
-            nx = tx + DX[d]!; ny = ty + DY[d]!
+            const nx = tx + DX[d]!, ny = ty + DY[d]!
             if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
             next = ny * width + nx
           }
@@ -406,7 +405,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
             gStamp[next] = stamp; gScore[next] = total; parent[next] = tile
             let e = 0
             if (!destinationOwner) {
-              const dx = targetX - nx, dy = targetY - ny
+              const dx = targetX - (tx + DX[d]!), dy = targetY - (ty + DY[d]!)
               const dist = (dx >= 0) === (dy >= 0)
                 ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
                 : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)

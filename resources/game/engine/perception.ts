@@ -84,7 +84,13 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
     let newlyExplored = false
     for (let w = 0; w < words; w++) {
       const now = nowWords![w]!
-      if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) continue
+      if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) {
+        if (w + 1 < words) {
+          const now2 = nowWords![w + 1]!
+          if (now2 === prevWords![w + 1]! && (now2 & ~expWords![w + 1]!) === 0) w++
+        }
+        continue
+      }
       for (let t = w << 2, end = t + 4; t < end; t++) {
         const v = visible[t]!
         if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
@@ -117,7 +123,13 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   let lost = false, gained = false
   for (let w = 0; w < words; w++) {
     const now = nowWords![w]!
-    if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) continue
+    if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) {
+      if (w + 1 < words) {
+        const now2 = nowWords![w + 1]!
+        if (now2 === prevWords![w + 1]! && (now2 & ~expWords![w + 1]!) === 0) w++
+      }
+      continue
+    }
     for (let t = w << 2, end = t + 4; t < end; t++) {
       const was = prev[t]!, nowT = visible[t]!
       if (was === nowT && (nowT === 0 || exp[t]! === 1)) continue

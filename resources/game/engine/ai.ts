@@ -1587,6 +1587,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const ownerWords = wordsOf(ownerLayer)
   for (let tile = 0; tile < size; tile++) {
     if (ownerWords && (tile & 3) === 0) {
+      while (tile + 8 <= size && (ownerWords[tile >> 2]! | ownerWords[(tile >> 2) + 1]!) === 0) tile += 8
       while (tile + 4 <= size && ownerWords[tile >> 2] === 0) tile += 4
       if (tile >= size) break
     }

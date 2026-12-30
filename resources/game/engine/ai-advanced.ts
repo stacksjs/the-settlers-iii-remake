@@ -349,34 +349,74 @@ function hasMatchingNeighbour(width: number, height: number, tile: number, test:
  * Where a resting pioneer of the player's should claim next to bring its land to the sea: the unowned tile beside
  * its own land, on the home island, that is nearest known shore. Null without such a pioneer or such a tile.
  */
+let scratchShoreX = new Int32Array(0)
+let scratchShoreY = new Int32Array(0)
+
 function coastFrontier(o: Observation): Point | null {
   const keep = homeKeep(o)
   const pioneer = o.view.settlers.find(s => s.owner === o.player && s.profession === 'pioneer' && !s.inside && !s.cargo && s.action !== 'walking' && (!s.busy || s.diagnostic === 'duty complete'))
   if (!keep || !pioneer) return null
   const sea = seaTiles(o)
+  if (!sea.size) return null
   const { width, height } = o, ownerLayer = o.view.owner, player = o.player
   const { blocking: blocked } = rulesCache(o.rules)
-  const point = (t: number): Point => ({ x: t % width, y: (t - (t % width)) / width })
+  const wMinus1 = width - 1, hMinus1 = height - 1
+  const d0 = -width, d1 = 1, d2 = width + 1, d3 = width, d4 = -1, d5 = -width - 1
   // The home island, and the shore tiles on it.
-  const island = mainland(o), shore: Point[] = []
-  for (const t of island) if (hasMatchingNeighbour(width, height, t, n => sea.has(n))) shore.push(point(t))
-  if (!shore.length) return null
-  let best: Point | null = null, least = Infinity
+  const island = mainland(o)
+  if (scratchShoreX.length < island.size) {
+    scratchShoreX = new Int32Array(island.size)
+    scratchShoreY = new Int32Array(island.size)
+  }
+  const shoreX = scratchShoreX, shoreY = scratchShoreY
+  let shoreLen = 0
   for (const t of island) {
-    if (ownerLayer[t] !== 0 || blocked.has(o.object(t) ?? '') || !hasMatchingNeighbour(width, height, t, n => ownerLayer[n] === player)) continue
+    const x = t % width, y = (t - x) / width
+    let touchesSea = false
+    if (x > 0 && x < wMinus1 && y > 0 && y < hMinus1) {
+      touchesSea = sea.has(t + d0) || sea.has(t + d1) || sea.has(t + d2) || sea.has(t + d3) || sea.has(t + d4) || sea.has(t + d5)
+    }
+    else {
+      if (y > 0 && sea.has(t + d0)) touchesSea = true
+      else if (x < wMinus1 && sea.has(t + d1)) touchesSea = true
+      else if (x < wMinus1 && y < hMinus1 && sea.has(t + d2)) touchesSea = true
+      else if (y < hMinus1 && sea.has(t + d3)) touchesSea = true
+      else if (x > 0 && sea.has(t + d4)) touchesSea = true
+      else if (x > 0 && y > 0 && sea.has(t + d5)) touchesSea = true
+    }
+    if (touchesSea) { shoreX[shoreLen] = x; shoreY[shoreLen] = y; shoreLen++ }
+  }
+  if (shoreLen === 0) return null
+  let bestX = -1, bestY = -1, least = Infinity
+  for (const t of island) {
+    if (ownerLayer[t] !== 0) continue
+    const obj = o.object(t)
+    if (obj !== null && blocked.has(obj)) continue
     const px = t % width, py = (t - px) / width
+    let bordersPlayer = false
+    if (px > 0 && px < wMinus1 && py > 0 && py < hMinus1) {
+      bordersPlayer = ownerLayer[t + d0] === player || ownerLayer[t + d1] === player || ownerLayer[t + d2] === player || ownerLayer[t + d3] === player || ownerLayer[t + d4] === player || ownerLayer[t + d5] === player
+    }
+    else {
+      if (py > 0 && ownerLayer[t + d0] === player) bordersPlayer = true
+      else if (px < wMinus1 && ownerLayer[t + d1] === player) bordersPlayer = true
+      else if (px < wMinus1 && py < hMinus1 && ownerLayer[t + d2] === player) bordersPlayer = true
+      else if (py < hMinus1 && ownerLayer[t + d3] === player) bordersPlayer = true
+      else if (px > 0 && ownerLayer[t + d4] === player) bordersPlayer = true
+      else if (px > 0 && py > 0 && ownerLayer[t + d5] === player) bordersPlayer = true
+    }
+    if (!bordersPlayer) continue
     let d = least
-    for (let i = 0; i < shore.length; i++) {
-      const s = shore[i]!
-      const dx = px - s.x, dy = py - s.y
+    for (let i = 0; i < shoreLen; i++) {
+      const dx = px - shoreX[i]!, dy = py - shoreY[i]!
       const adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy
       if (adx >= d || ady >= d) continue
       const dist = (dx >= 0) === (dy >= 0) ? (adx > ady ? adx : ady) : adx + ady
       if (dist < d) d = dist
     }
-    if (d < least) { least = d; best = { x: px, y: py } }
+    if (d < least) { least = d; bestX = px; bestY = py }
   }
-  return best
+  return bestX >= 0 ? { x: bestX, y: bestY } : null
 }
 
 const seas = new WeakMap<object, ReadonlySet<number>>()

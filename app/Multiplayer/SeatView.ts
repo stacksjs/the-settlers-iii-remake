@@ -77,6 +77,7 @@ export function projectSeat(session: Session, player: number, commands: Command[
     for (let t = 0; t < len; t++) {
       if (visWords && (t & 3) === 0) {
         let skipped = false
+        while (t + 8 <= len && (visWords[t >> 2]! | visWords[(t >> 2) + 1]!) === 0) { t += 8; skipped = true }
         while (t + 4 <= len && visWords[t >> 2] === 0) { t += 4; skipped = true }
         if (skipped) strip = undefined
         if (t >= len) break
@@ -98,6 +99,7 @@ export function projectSeat(session: Session, player: number, commands: Command[
     for (let t = 0; t < len; t++) {
       if (hasWordSkip && (t & 3) === 0) {
         let skipped = false
+        while (t + 8 <= len && (visWords![t >> 2]! | expWords![t >> 2]! | visWords![(t >> 2) + 1]! | expWords![(t >> 2) + 1]!) === 0) { t += 8; skipped = true }
         while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) { t += 4; skipped = true }
         if (skipped) strip = undefined
         if (t >= len) break
