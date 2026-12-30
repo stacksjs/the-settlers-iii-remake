@@ -958,18 +958,61 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
     // so exploration never depends on the hidden destination being usable.
     const frontier: (Point & { tile: number })[] = []
     const { explored, width: w, height: h } = o, totalTiles = w * h
-    for (let tile = 0; tile < totalTiles; tile++) {
-      if (!explored(tile)) continue
-      if (hasMatchingNeighbour(w, h, tile, next => !explored(next))) {
-        const x = tile % w
-        frontier.push({ tile, x, y: (tile - x) / w })
+    const customExp = !defaultExploredFns.has(explored)
+    const expLayer = o.view.explored
+    const expWords = !customExp ? wordsOf(expLayer) : null
+    if (!customExp) {
+      const wMinus1 = w - 1, hMinus1 = h - 1
+      const d0 = DIR_DX[0] + DIR_DY[0] * w, d1 = DIR_DX[1] + DIR_DY[1] * w, d2 = DIR_DX[2] + DIR_DY[2] * w
+      const d3 = DIR_DX[3] + DIR_DY[3] * w, d4 = DIR_DX[4] + DIR_DY[4] * w, d5 = DIR_DX[5] + DIR_DY[5] * w
+      for (let tile = 0; tile < totalTiles; tile++) {
+        if (expWords && (tile & 3) === 0) {
+          while (tile + 4 <= totalTiles && expWords[tile >> 2] === 0) tile += 4
+          if (tile >= totalTiles) break
+        }
+        if (expLayer[tile] !== 1) continue
+        const y = (tile / w) | 0, x = tile - y * w
+        let isEdge = false
+        if (x > 0 && x < wMinus1 && y > 0 && y < hMinus1) {
+          isEdge = expLayer[tile + d0] === 0 || expLayer[tile + d1] === 0 || expLayer[tile + d2] === 0
+            || expLayer[tile + d3] === 0 || expLayer[tile + d4] === 0 || expLayer[tile + d5] === 0
+        }
+        else {
+          for (let di = 0; di < 6; di++) {
+            const nx = x + DIR_DX[di]!, ny = y + DIR_DY[di]!
+            if (nx >= 0 && ny >= 0 && nx < w && ny < h && expLayer[ny * w + nx] === 0) { isEdge = true; break }
+          }
+        }
+        if (isEdge) frontier.push({ tile, x, y })
+      }
+    }
+    else {
+      for (let tile = 0; tile < totalTiles; tile++) {
+        if (!explored(tile)) continue
+        if (hasMatchingNeighbour(w, h, tile, next => !explored(next))) {
+          const x = tile % w
+          frontier.push({ tile, x, y: (tile - x) / w })
+        }
       }
     }
     const checked: ReadonlySet<number>[] = []
+    const rayTarget = ray ?? center
     for (const candidate of available) {
       if (!frontier.length || checked.some(region => region.has(at(candidate)))) continue
       const region = o.reachable(candidate.id)
-      const target = frontier.filter(p => region.has(p.tile) && p.tile !== at(candidate)).sort((a, b) => distance(a, ray ?? center) - distance(b, ray ?? center) || distance(a, candidate) - distance(b, candidate) || a.tile - b.tile)[0]
+      const candTile = at(candidate)
+      let target: (Point & { tile: number }) | null = null
+      let bestD1 = Infinity, bestD2 = Infinity, bestTile = Infinity
+      for (let fi = 0; fi < frontier.length; fi++) {
+        const p = frontier[fi]!
+        if (p.tile === candTile || !region.has(p.tile)) continue
+        const d1 = distance(p, rayTarget)
+        if (d1 > bestD1) continue
+        const d2 = distance(p, candidate)
+        if (d1 < bestD1 || d2 < bestD2 || (d2 === bestD2 && p.tile < bestTile)) {
+          bestD1 = d1; bestD2 = d2; bestTile = p.tile; target = p
+        }
+      }
       if (target) {
         const escort = party.filter(s => region.has(at(s)))
         const soldiers = [candidate.id, ...escort.filter(s => s.id !== candidate.id).map(s => s.id)].slice(0, party.length)
@@ -1082,14 +1125,14 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       // A forester can plant beyond its woodcutter's reach. Then one has no room left to plant and the other has
       // nothing to fell, for good, and no planks come to build anything else. The woodcutter is turned toward the
       // trees that forester has grown, as a player would move its working area.
-      const foresters = o.view.buildings.filter(f => f.owner === o.player && f.phase === 'active' && !f.suspended && f.type === 'forester' && o.rules.buildings.find(rule => rule.id === f.type)?.workflow.kind === 'plant')
+      const foresters = o.view.buildings.filter(f => f.owner === o.player && f.phase === 'active' && !f.suspended && f.type === 'forester' && ruleById(o.rules, f.type)?.workflow.kind === 'plant')
       for (const b of o.view.buildings.filter(b => b.owner === o.player && !b.suspended && b.phase === 'active' && ['no-resources', 'exhausted'].includes(b.shortage ?? ''))) {
-        const work = o.rules.buildings.find(rule => rule.id === b.type)?.workflow
+        const work = ruleById(o.rules, b.type)?.workflow
         if (work?.kind !== 'harvest' || !foresters.length) continue
         const stands = (t: number): boolean => o.object(t) === work.object && o.view.owner[t] === o.player
         if (area(o, b.workArea, work.radius).some(stands)) continue
         const grown = new Set(foresters.flatMap((f) => {
-          const planting = o.rules.buildings.find(rule => rule.id === f.type)!.workflow
+          const planting = ruleById(o.rules, f.type)!.workflow
           return planting.kind === 'plant' ? area(o, f.workArea, planting.radius).filter(stands) : []
         }))
         const target = find(o, t => grown.has(t) && distance({ x: t % o.width, y: Math.floor(t / o.width) }, b) <= work.radius * 3, 1, { near: b })[0]
@@ -1112,11 +1155,11 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       // planks are free and set to work again once a stock has built up, as a player would pause it.
       const freePlanks = free(o, 'plank')
       for (const b of o.view.buildings.filter(b => b.owner === o.player && b.phase === 'active' && !demolishing.has(b.id))) {
-        const work = o.rules.buildings.find(rule => rule.id === b.type)?.workflow
+        const work = ruleById(o.rules, b.type)?.workflow
         if (work?.kind !== 'process' || !((work.inputs.plank ?? 0) > 0) || !((work.outputs.coal ?? 0) > 0)) continue
         // A sawmill with a full doorstep has planks nobody else is taking: waiting for a larger stock then would
         // be waiting for ever, with every woodcutter and the sawmill standing still.
-        const unwanted = o.view.buildings.some(mill => mill.owner === o.player && mill.phase === 'active' && mill.shortage === 'output-full' && (o.rules.buildings.find(rule => rule.id === mill.type)?.outputs.plank ?? 0) > 0)
+        const unwanted = o.view.buildings.some(mill => mill.owner === o.player && mill.phase === 'active' && mill.shortage === 'output-full' && (ruleById(o.rules, mill.type)?.outputs.plank ?? 0) > 0)
         if (!b.suspended && freePlanks < PLANK_RESERVE && !unwanted) orders.push({ type: 'suspend', building: b.id, suspended: true })
         else if (b.suspended && (freePlanks >= PLANK_RESERVE * 2 || unwanted)) orders.push({ type: 'suspend', building: b.id, suspended: false })
       }
@@ -1129,7 +1172,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       // Extraction may use a shifted working area, just as the player's
       // ordinary control allows. A legal site need not sit on the river bank.
       for (const b of o.view.buildings.filter(b => b.owner === o.player && !b.suspended)) {
-        const work = o.rules.buildings.find(rule => rule.id === b.type)?.workflow
+        const work = ruleById(o.rules, b.type)?.workflow
         if (work?.kind !== 'extract' || work.food || !NEEDS[b.type]) continue
         const matches = waterSource(o, work.resource === 'water' ? 'river' : 'sea', true)
         if (area(o, b.workArea, work.radius).some(matches)) continue
@@ -1403,8 +1446,10 @@ export function residenceForCarriers(o: Observation): Order | null {
   return at ? { type: 'build', building: 'small-residence', ...at } : null
 }
 
-let scratchChecked = new Uint8Array(0)
-let scratchSeen = new Uint8Array(0)
+let scratchChecked = new Uint32Array(0)
+let scratchCheckedGen = 0
+let scratchSeen = new Uint32Array(0)
+let scratchSeenGen = 0
 
 function anyInArea(width: number, height: number, cx: number, cy: number, radius: number, pred: (tile: number) => boolean): boolean {
   const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
@@ -1446,17 +1491,16 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const walkable = groups.walkable, walkableMask = groups.walkableMask, tc = o.terrainCode
   // Each tile is judged once, whether or not it joins; its neighbours ask up to six times.
   if (scratchSeen.length < size) {
-    scratchSeen = new Uint8Array(size)
+    scratchSeen = new Uint32Array(size)
+    scratchSeenGen = 0
     scratchMainlandOpen = new Int32Array(size)
     scratchMainlandTiles = new Int32Array(size)
   }
-  else {
-    scratchSeen.fill(0, 0, size)
-  }
-  const seen = scratchSeen, open = scratchMainlandOpen, tiles = scratchMainlandTiles
+  if (++scratchSeenGen === 0xFFFFFFFF) { scratchSeen.fill(0); scratchSeenGen = 1 }
+  const seen = scratchSeen, seenGen = scratchSeenGen, open = scratchMainlandOpen, tiles = scratchMainlandTiles
   const mask = new Uint8Array(size)
   let openLen = 0, count = 0
-  mask[start] = 1; tiles[count++] = start; seen[start] = 1; open[openLen++] = start
+  mask[start] = 1; tiles[count++] = start; seen[start] = seenGen; open[openLen++] = start
   if (tc && !customExplored) {
     const expLayer = o.view.explored
     const wMinus1 = width - 1, hMinus1 = height - 1
@@ -1468,8 +1512,8 @@ export function mainland(o: Observation): ReadonlySet<number> {
       if (x > 0 && x < wMinus1 && y > 0 && y < hMinus1) {
         for (let d = 0; d < 6; d++) {
           const next = cur + (d === 0 ? dOff0 : d === 1 ? dOff1 : d === 2 ? dOff2 : d === 3 ? dOff3 : d === 4 ? dOff4 : dOff5)
-          if (seen[next]) continue
-          seen[next] = 1
+          if (seen[next] === seenGen) continue
+          seen[next] = seenGen
           if (expLayer[next] === 1 && walkableMask[tc(next)] === 1) {
             mask[next] = 1; tiles[count++] = next; open[openLen++] = next
           }
@@ -1480,8 +1524,8 @@ export function mainland(o: Observation): ReadonlySet<number> {
           const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
           if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
           const next = ny * width + nx
-          if (seen[next]) continue
-          seen[next] = 1
+          if (seen[next] === seenGen) continue
+          seen[next] = seenGen
           if (expLayer[next] === 1 && walkableMask[tc(next)] === 1) {
             mask[next] = 1; tiles[count++] = next; open[openLen++] = next
           }
@@ -1497,8 +1541,8 @@ export function mainland(o: Observation): ReadonlySet<number> {
         const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
         const next = ny * width + nx
-        if (seen[next]) continue
-        seen[next] = 1
+        if (seen[next] === seenGen) continue
+        seen[next] = seenGen
         if (explored(next) && walkable.has(o.terrain(next) ?? '')) {
           mask[next] = 1; tiles[count++] = next; open[openLen++] = next
         }
@@ -1519,9 +1563,9 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player, size = width * height
   // Nearby resource anchors share most candidate tiles. Keep their first
   // occurrence so the same pure placement check runs once per search.
-  if (scratchChecked.length < size) scratchChecked = new Uint8Array(size)
-  else scratchChecked.fill(0, 0, size)
-  const checked = scratchChecked
+  if (scratchChecked.length < size) { scratchChecked = new Uint32Array(size); scratchCheckedGen = 0 }
+  if (++scratchCheckedGen === 0xFFFFFFFF) { scratchChecked.fill(0); scratchCheckedGen = 1 }
+  const checked = scratchChecked, checkedGen = scratchCheckedGen
   // Harvesting and extracting buildings must have their resource within their working radius.
   const building = ruleById(o.rules, type)
   const workflow = building?.workflow
@@ -1534,7 +1578,6 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
     ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), size, { neutral: true }) : null
   if (shiftedResources && !shiftedResources.length) return null
   const serves = (x: number, y: number): boolean => (!need || !radius || (shiftedResources ? shiftedResources.some(p => distance(p, { x, y }) <= workingReach) : anyInArea(width, height, x, y, radius, need)))
-    && (!forecast || forecast({ x, y }))
     && (workflow?.kind !== 'harvest' || o.harvestable(type, x, y))
   const tc = o.terrainCode
   const groundMask = tc ? (terrainGroupsOf(o.rules).groundMasks.get(type) ?? null) : null
@@ -1542,8 +1585,8 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const tryTile = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height) return false
     const tile = y * width + x
-    if (checked[tile] || expLayer[tile] !== 1) return false
-    checked[tile] = 1
+    if (checked[tile] === checkedGen || expLayer[tile] !== 1) return false
+    checked[tile] = checkedGen
     if (ownerLayer[tile] !== player || !joined.has(tile)) return false
     // Ground requirements are a necessary public precondition. Mines
     // need not ask the full footprint validator about every grass tile.
@@ -1552,6 +1595,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
       if (code < 0 || groundMask[code] !== 1) return false
     }
     else if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) return false
+    if (forecast && !forecast({ x, y })) return false
     return !o.placement(type, x, y) && serves(x, y)
   }
   for (let a = 0; a < anchors.length; a++) {
