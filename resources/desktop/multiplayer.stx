@@ -146,13 +146,16 @@ function clearFeedback(): void {
     <section class="online-card">
       <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
         <div class="flex gap-3 items-center">
-          <img src="/images/logo-helm.webp" alt="The Settlers III Roman centurion helmet emblem" width="52" height="52" class="brand-emblem">
+          <img src="/images/logo-512.png" alt="The Settlers III Roman centurion helmet emblem" width="54" height="54" class="brand-emblem">
           <div>
             <h1 class="m-0 text-2xl">Online Multiplayer</h1>
             <span :if="latencyMs() !== null" class="latency-pill">Online · {{ latencyMs() }} ms</span>
           </div>
         </div>
-        <a href="/play" class="action-link">Back to settlement</a>
+        <div class="flex gap-2">
+          <a href="/" class="action-link">Main Menu</a>
+          <a href="/play" class="action-link">Playfield</a>
+        </div>
       </div>
       <p class="m-0 mb-4 leading-relaxed text-sm intro">
         This installed desktop build runs single-player campaigns, skirmishes, original maps, replays, and the map editor completely offline. To host or join a live online match or browse the global Hall of Fame, connect to a running Settlers III Remake server.
@@ -191,22 +194,22 @@ function clearFeedback(): void {
 </body>
 </html>
 <style>
-.desktop-online { --gold:#f0c464; --line:rgba(218,162,64,.42); min-height:100dvh; display:grid; place-items:center; padding:24px; background:radial-gradient(circle at 20% 15%, rgba(232, 156, 40, 0.22), transparent 52%), linear-gradient(180deg, #1b130c 0%, #0e0a07 100%); color:#f7ebd2; font:16px/1.5 system-ui,sans-serif; box-sizing:border-box; }
-.online-card { width:min(100%, 580px); padding:26px; border:2px solid rgba(218,162,64,.52); border-radius:16px; background:linear-gradient(180deg, #221912 0%, #140f0b 100%); box-shadow:inset 0 1px 0 rgba(255,228,160,.15), 0 24px 54px rgba(0, 0, 0, 0.72); }
-.online-card h1 { font-family:Georgia,serif; color:var(--gold); }
-.brand-emblem { width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid rgba(246,206,130,.72); box-shadow:0 6px 18px #0009; }
+.desktop-online { --gold:#f2c768; --line:rgba(218,176,88,.48); min-height:100dvh; display:grid; place-items:center; padding:24px; background:radial-gradient(ellipse at 70% 45%, rgba(10,16,24,.32) 0%, rgba(7,12,18,.84) 100%), url('/images/start-screen-bg.jpg') center/cover no-repeat; color:#f7ebd2; font:15px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+.online-card { width:min(100%, 600px); padding:26px; border:2px solid #d4a64a; border-radius:12px; background:linear-gradient(180deg, rgba(24,36,48,.95) 0%, rgba(12,19,27,.97) 100%), url('/images/hud-hd/slate-bg.jpg') center/180px 180px repeat; box-shadow:inset 0 1px 0 rgba(210,232,250,.22), 0 24px 60px rgba(0, 0, 0, 0.8); }
+.online-card h1 { font-family:Georgia,"Palatino Linotype",serif; color:var(--gold); text-shadow:0 2px 6px rgba(0,0,0,.9); }
+.brand-emblem { width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid rgba(246,206,130,.78); box-shadow:0 6px 18px #0009; }
 .latency-pill { display:inline-block; margin-top:4px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; color:#b6e2ac; background:#143524; border:1px solid #4ade8066; }
-.online-card .intro { color:#d8c8ad; }
+.online-card .intro { color:#d2dde7; }
 .online-card .status-note { color:#9ae6b4; }
 .online-card .error-note { color:#fca5a5; }
-.server-input { min-height:44px; background:#100b08; color:#f7ebd2; border:1px solid var(--line); font:inherit; box-sizing:border-box; }
-.primary-action,.secondary-action,.action-link,.recent-chip { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border-radius:9px; border:1px solid var(--line); text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
-.primary-action { background:linear-gradient(180deg, #f9d571 0%, #e19621 56%, #b96a0d 100%); border-color:rgba(118,54,8,.78); color:#1a1008; font-weight:700; box-shadow:inset 0 1px 0 rgba(255,249,218,.78); }
+.server-input { min-height:44px; background:#0d151e; color:#f7ebd2; border:1px solid var(--line); font:inherit; box-sizing:border-box; user-select:text; -webkit-user-select:text; }
+.primary-action,.secondary-action,.action-link,.recent-chip { display:inline-flex; align-items:center; justify-content:center; min-height:42px; padding:8px 14px; border-radius:7px; border:1px solid var(--line); text-decoration:none; cursor:pointer; font:inherit; box-sizing:border-box; }
+.primary-action { background:linear-gradient(180deg, #f9d571 0%, #e19621 56%, #b96a0d 100%); border-color:rgba(255,238,184,.78); color:#1a1008; font-weight:700; box-shadow:inset 0 1px 0 rgba(255,249,218,.78); }
 .primary-action:disabled,.secondary-action:disabled,.recent-chip:disabled { opacity:.6; cursor:wait; }
-.secondary-action,.action-link { background:linear-gradient(180deg, #322115 0%, #1c120b 100%); color:#f7ebd2; }
-.secondary-action:hover,.action-link:hover,.recent-chip:hover { border-color:var(--gold); color:var(--gold); }
+.secondary-action,.action-link { background:linear-gradient(180deg, rgba(36,51,66,.94) 0%, rgba(18,28,38,.97) 100%); color:#f7ebd2; box-shadow:inset 0 1px 0 rgba(200,224,246,.16); }
+.secondary-action:hover,.action-link:hover,.recent-chip:hover { border-color:var(--gold); color:var(--gold); background:linear-gradient(180deg, rgba(78,56,22,.95) 0%, rgba(42,29,11,.98) 100%); }
 .recent-box { border-top:1px solid var(--line); }
 .recent-label { color:rgba(240,196,100,.75); }
-.recent-chip { min-height:36px; padding:4px 10px; font-size:13px; background:#140f0b; color:#e6d5b8; }
+.recent-chip { min-height:36px; padding:4px 10px; font-size:13px; background:#101923; color:#e6d5b8; }
 .online-card :focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
 </style>

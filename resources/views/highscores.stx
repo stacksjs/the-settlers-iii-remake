@@ -124,8 +124,8 @@ async function refresh(): Promise<void> {
     })
     board.set(data)
   }
-  catch (err) {
-    error.set(err instanceof Error ? err.message : 'Could not load the Hall of Fame.')
+  catch {
+    error.set('Offline mode: showing local device scores. Connect to a live server for the global Hall of Fame.')
   }
   finally {
     loading.set(false)

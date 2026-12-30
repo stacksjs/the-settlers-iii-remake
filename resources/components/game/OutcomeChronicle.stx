@@ -103,7 +103,7 @@
     <button type="button" class="quiet-button" @click="outcomeDismissed.set(true)">{{ label('hud.continue') }}</button>
   </div>
 </div>
-<div :if="milestoneBanner()" class="milestone-toast" aria-live="polite">
+<div :if="milestoneBanner() && !aim()" class="milestone-toast" aria-live="polite">
   <span class="milestone-star" aria-hidden="true">★</span>
   <div>
     <strong>{{ milestoneBanner()?.title }}</strong>
@@ -167,6 +167,7 @@
 .chat-toast-scope { padding:1px 6px; border-radius:999px; background:rgba(240,196,100,.2); color:#f6d482; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
 .milestone-toast { position:absolute; left:18px; top:18px; z-index:14; display:flex; align-items:center; gap:10px; padding:7px 14px; border-radius:8px; background:linear-gradient(180deg, rgba(28,40,52,.96) 0%, rgba(14,22,30,.98) 100%); border:1px solid rgba(240,196,100,.68); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(340px, calc(100% - 36px)); }
 @media(min-width:761px) { .milestone-toast { left:calc((var(--panel-width) + var(--panel-edge)) * var(--hud-unit) + 20px); } }
+@media(max-width:760px) { .milestone-toast { top:auto; bottom:88px; left:12px; right:12px; max-width:none; } }
 .milestone-star { font-size:18px; color:#f9d571; }
 .chronicle-chart { margin-top:8px; padding-top:8px; border-top:1px solid rgba(240,196,100,.24); }
 .chronicle-legend { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#cfc0a8; }
