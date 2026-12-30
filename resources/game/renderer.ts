@@ -191,9 +191,84 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     rowData: (Int32Array | null)[]
   }
   let ambientFloraIndex: AmbientFloraIndex | null = null
+  let coastalWreckIndex: AmbientFloraIndex | null = null
   const MEADOW_FLORA_FRAMES = [0, 1, 2, 3, 4, 5, 15, 16, 17, 18, 19, 20, 21] as const
   const DESERT_FLORA_FRAMES = [10, 11, 12, 13] as const
   const SWAMP_FLORA_FRAMES = [27, 28, 29, 30, 31, 32] as const
+  function getCoastalWreckIndex(session: Session): AmbientFloraIndex {
+    const { map } = session.state, { rules } = session
+    if (coastalWreckIndex && coastalWreckIndex.map === map && coastalWreckIndex.rules === rules) return coastalWreckIndex
+    const mapW = map.width, mapH = map.height, terr = map.terrain
+    const waterMask = waterMaskOf(rules)
+    const rowData: (Int32Array | null)[] = new Array(mapH).fill(null)
+    const scratch: number[] = []
+    for (let y = 2; y < mapH - 2; y++) {
+      scratch.length = 0
+      const row = y * mapW
+      for (let x = 2; x < mapW - 2; x++) {
+        const t = row + x
+        if (waterMask[terr[t]!] !== 1) continue
+        // Only place along genuine shoals/coastlines (adjacent to land, with water behind)
+        const landAdj = waterMask[terr[t - 1]!] !== 1 || waterMask[terr[t + 1]!] !== 1
+          || waterMask[terr[t - mapW]!] !== 1 || waterMask[terr[t + mapW]!] !== 1
+        if (!landAdj) continue
+        const h = ((x * 2654435761 + y * 2246822519) ^ 0x9e3779b9) >>> 0
+        if ((h % 193) !== 0) continue
+        // Use frames 0..4 (original 1998 shipwrecks; frame 5 is the inland grave marker)
+        const frame = (h >>> 9) % 5
+        scratch.push(x, t, frame)
+      }
+      if (scratch.length > 0) rowData[y] = Int32Array.from(scratch)
+    }
+    coastalWreckIndex = { map, rules, rowData }
+    return coastalWreckIndex
+  }
+  function drawCoastalWrecks(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
+    if (quality === 'battery' || camera.zoom < 0.55) return
+    const { map } = session.state
+    if (map.scenery && map.scenery.length > 0) return
+    const group = lookupDirect('scenery-wreck')
+    if (!group?.frames.length) return
+    const viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const { rowData } = getCoastalWreckIndex(session)
+    const mapW = map.width, mapH = map.height, exp = viewer.explored, vis = viewer.visible
+    const mapElev = map.elevation, memElev = viewer.memory?.elevation
+    const bldAt = session.context.index.buildingAt
+    const z = camera.zoom, camX = camera.x, camY = camera.y
+    const rowStart = Math.max(2, yMin), rowEnd = Math.min(mapH - 3, yMax)
+    const frames = group.frames, img = group.image, frameLen = Math.min(5, frames.length)
+    for (let y = rowStart; y <= rowEnd; y++) {
+      const entries = rowData[y]
+      if (!entries) continue
+      const [xMin, xMax] = columns(y)
+      const colStart = Math.max(2, xMin), colEnd = Math.min(mapW - 3, xMax)
+      const count = (entries.length / 3) | 0
+      let lo = 0, hi = count
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (entries[mid * 3]! < colStart) lo = mid + 1
+        else hi = mid
+      }
+      const rowBaseY = y * 9, rowBaseX = -y * 8
+      for (let i = lo * 3, len = entries.length; i < len; i += 3) {
+        const x = entries[i]!
+        if (x > colEnd) break
+        const t = entries[i + 1]!
+        if (exp[t] !== 1 || bldAt[t] !== 0) continue
+        const f = frames[entries[i + 2]! % frameLen]!
+        if (!f.width) continue
+        const isVis = vis[t] === 1
+        const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
+        const dx = camX + (x * 16 + rowBaseX + f.offsetX) * z
+        const dy = camY + (rowBaseY - el * 2 + f.offsetY) * z
+        if (dx > width + 2 || dy > height + 2 || dx + f.width * z < -2 || dy + f.height * z < -2) continue
+        if (!isVis) ctx!.globalAlpha = 0.55
+        ctx!.drawImage(img, f.x, f.y, f.width, f.height, dx, dy, f.width * z, f.height * z)
+        if (!isVis) ctx!.globalAlpha = 1
+      }
+    }
+  }
   function getAmbientFloraIndex(session: Session): AmbientFloraIndex {
     const { map } = session.state, { rules } = session
     if (ambientFloraIndex && ambientFloraIndex.map === map && ambientFloraIndex.rules === rules) return ambientFloraIndex
@@ -856,16 +931,84 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
       ctx!.restore()
     }
-    else if (slug === 'small-temple' || slug === 'big-temple') {
-      ctx!.save()
+    else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
+      ctx!.fillStyle = '#ffe082'
       for (let i = 0; i < 3; i++) {
         const phase = ((frameTime * 0.0007 + seed + i * 0.33) % 1 + 1) % 1
         const ix = px + Math.sin(phase * 5 + i) * 4 * z
         const iy = py - 34 * z - phase * 18 * z
-        ctx!.fillStyle = `rgba(255, 224, 130, ${(0.46 * (1 - phase)).toFixed(3)})`
+        ctx!.globalAlpha = 0.46 * (1 - phase)
         ctx!.beginPath(); ctx!.arc(ix, iy, (1.4 + phase * 2.1) * z, 0, Math.PI * 2); ctx!.fill()
       }
-      ctx!.restore()
+      ctx!.globalAlpha = 1
+    }
+    else if (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker') {
+      // Warm pulsing forge furnace glow + rhythmic anvil sparks
+      const pulse = 0.55 + 0.45 * Math.sin(frameTime * 0.011 + seed)
+      ctx!.fillStyle = '#ff8c2e'
+      ctx!.globalAlpha = 0.38 * pulse
+      ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py - 10 * z, 6.5 * z, 3.8 * z, 0, 0, Math.PI * 2); ctx!.fill()
+      const sparkPhase = ((frameTime * 0.0024 + seed) % 1 + 1) % 1
+      if (sparkPhase < 0.55) {
+        const sp = sparkPhase / 0.55
+        ctx!.fillStyle = '#ffe896'
+        ctx!.globalAlpha = 0.9 * (1 - sp)
+        ctx!.fillRect(px + (2 + sp * 7) * z, py - (13 + sp * 9 - sp * sp * 6) * z, 1.8 * z, 1.8 * z)
+        ctx!.fillRect(px - (1 + sp * 6) * z, py - (12 + sp * 10 - sp * sp * 7) * z, 1.5 * z, 1.5 * z)
+      }
+      ctx!.globalAlpha = 1
+    }
+    else if (slug === 'stonecutter') {
+      // Flying limestone chips on rhythmic chisel cadence
+      const chip = ((frameTime * 0.002 + seed) % 1 + 1) % 1
+      if (chip < 0.5) {
+        const p = chip / 0.5
+        ctx!.fillStyle = '#e5ded0'
+        ctx!.globalAlpha = 0.85 * (1 - p)
+        ctx!.fillRect(px + (5 + p * 6) * z, py - (8 + p * 8 - p * p * 7) * z, 1.8 * z, 1.5 * z)
+        ctx!.fillRect(px + (3 - p * 5) * z, py - (7 + p * 6 - p * p * 6) * z, 1.4 * z, 1.4 * z)
+        ctx!.globalAlpha = 1
+      }
+    }
+    else if (slug === 'pig-farm' || slug === 'donkey-farm') {
+      // Animated livestock trotting gently inside the farm pen
+      const trot = frameTime * 0.0014 + seed
+      const col = slug === 'pig-farm' ? '#f2a999' : '#948374'
+      ctx!.fillStyle = col
+      for (let i = 0; i < 2; i++) {
+        const lx = px + Math.sin(trot + i * 2.4) * 7.5 * z
+        const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * 2.8) * z
+        ctx!.beginPath(); ctx!.ellipse(lx, ly, 2.3 * z, 1.3 * z, 0, 0, Math.PI * 2); ctx!.fill()
+      }
+    }
+    else if (slug === 'beekeeper') {
+      // Orbiting golden bees buzzing around Amazon hives
+      ctx!.fillStyle = '#ffd95e'
+      for (let i = 0; i < 4; i++) {
+        const a = frameTime * 0.0055 + seed + i * 1.57
+        const bx = px + Math.cos(a) * (7 + (i % 2) * 3) * z
+        const by = py - (11 + Math.sin(a * 1.7) * 4) * z
+        ctx!.fillRect(bx, by, 1.6 * z, 1.2 * z)
+      }
+    }
+    else if (slug === 'bakery' || slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery') {
+      // Soft rising warm hearth steam wisps
+      ctx!.fillStyle = '#f8f2e4'
+      for (let i = 0; i < 2; i++) {
+        const ph = ((frameTime * 0.0009 + seed + i * 0.5) % 1 + 1) % 1
+        ctx!.globalAlpha = 0.32 * (1 - ph)
+        ctx!.beginPath(); ctx!.arc(px - 3 * z + Math.sin(ph * 4 + i) * 2.5 * z, py - (24 + ph * 14) * z, (1.8 + ph * 2.2) * z, 0, Math.PI * 2); ctx!.fill()
+      }
+      ctx!.globalAlpha = 1
+    }
+    else if (slug === 'shipyard') {
+      // Timber hull ribs gently framing up in the slipway
+      ctx!.strokeStyle = '#7b4f2a'
+      ctx!.lineWidth = Math.max(1, 1.3 * z)
+      for (let r = -2; r <= 2; r++) {
+        const rx = px + r * 3.4 * z
+        ctx!.beginPath(); ctx!.moveTo(rx, py + 2 * z); ctx!.quadraticCurveTo(rx + 1.2 * z, py - 4 * z, rx, py - 7 * z); ctx!.stroke()
+      }
     }
   }
   function triggerEffect(session: Session, tile: Point, kind: 'siege' | 'demolish' | 'combat' | 'spell-bless' | 'spell-freeze' | 'spell-curse' | 'flare'): void {
@@ -1226,6 +1369,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       cachedPlaceSpots = []
       cachedPlaceYield = null
       waterFeatureIndex = null
+      ambientFloraIndex = null
+      coastalWreckIndex = null
     }
     marked = options.marked ?? null
     const dtVfx = lastVfxTime !== null ? Math.min(0.08, Math.max(0, (options.time - lastVfxTime) / 1000)) : 0
@@ -1286,6 +1431,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     updateFootTraffic(session, options.player)
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
+    drawCoastalWrecks(session, options.player, yMin, yMax, columns)
     drawAmbientFlora(session, options.player, yMin, yMax, columns)
     // Refresh per-tick building overlay subsets once per tick/navigation (avoids scanning all buildings on every still/pan frame).
     const bScanKey = `${options.player}:${state.tick}:${state.navigation}:${state.nextId}`
@@ -2130,8 +2276,93 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const hit = frameWithSource(item.sprite, item.frame)
         if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
         else {
-          ctx!.fillStyle = '#7a4d2b'; ctx!.beginPath(); ctx!.ellipse(px, py - 3 * z, 12 * z, 5 * z, 0, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 16 * z, 8 * z, 10 * z)
+          // Authentic isometric timber hull, animated oars, and faction-styled billowing sails
+          const bob = frameReduceMotion ? 0 : Math.sin(frameTime * 0.0032 + (item.entity ?? 0) * 1.1) * 0.9 * z
+          const by = py + bob
+          const team = ownerColor(item.owner)
+          const isCargo = item.sprite.includes('cargo')
+          const isEgyptian = item.sprite.includes('egyptian/')
+          const isAsian = item.sprite.includes('asian/')
+          const isAmazon = item.sprite.includes('amazon/')
+          // Soft water shadow beneath hull
+          ctx!.fillStyle = 'rgba(7, 22, 32, 0.36)'
+          ctx!.beginPath(); ctx!.ellipse(px, py + 3.5 * z, 15 * z, 5.5 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          // Dark oak outer hull + warm inner deck
+          ctx!.fillStyle = '#5a351c'
+          ctx!.beginPath()
+          ctx!.moveTo(px - 16 * z, by - 2 * z)
+          ctx!.quadraticCurveTo(px - 7 * z, by + 5.5 * z, px + 14 * z, by + 1 * z)
+          ctx!.lineTo(px + 18 * z, by - 5.5 * z)
+          ctx!.quadraticCurveTo(px + 2 * z, by - 9 * z, px - 14 * z, by - 6.5 * z)
+          ctx!.closePath()
+          ctx!.fill()
+          ctx!.strokeStyle = '#331c0d'; ctx!.lineWidth = Math.max(0.9, 1 * z); ctx!.stroke()
+          ctx!.fillStyle = '#8b5a34'
+          ctx!.beginPath(); ctx!.ellipse(px + 1 * z, by - 4.2 * z, 11.5 * z, 3.6 * z, -0.06, 0, Math.PI * 2); ctx!.fill()
+          // Animated rhythmic oars along hull flank
+          const oarSwing = frameReduceMotion ? 0 : Math.sin(frameTime * 0.007 + (item.entity ?? 0)) * 2.2 * z
+          ctx!.strokeStyle = '#c2925a'; ctx!.lineWidth = Math.max(0.9, 1 * z)
+          for (let oi = -2; oi <= 2; oi++) {
+            const ox = px + oi * 4.2 * z
+            ctx!.beginPath(); ctx!.moveTo(ox, by - 1.5 * z); ctx!.lineTo(ox - 2.4 * z + oarSwing, by + 4.8 * z); ctx!.stroke()
+          }
+          // Deck cargo crates (cargo ship) or passenger round shields (ferry)
+          if (isCargo && (item.cargoCount ?? 0) > 0) {
+            ctx!.fillStyle = '#c9974c'; ctx!.fillRect(px - 8 * z, by - 7.5 * z, 4.5 * z, 3.5 * z)
+            ctx!.fillStyle = '#a87638'; ctx!.fillRect(px + 4.5 * z, by - 7 * z, 4 * z, 3.2 * z)
+          }
+          else if (!isCargo && (item.passengers ?? 0) > 0) {
+            const shields = Math.min(4, item.passengers ?? 0)
+            ctx!.fillStyle = team
+            for (let si = 0; si < shields; si++) {
+              ctx!.beginPath(); ctx!.arc(px - 7 * z + si * 4.5 * z, by - 1.8 * z, 1.8 * z, 0, Math.PI * 2); ctx!.fill()
+            }
+          }
+          // Mast & faction-authentic sail silhouette
+          ctx!.strokeStyle = '#472812'; ctx!.lineWidth = Math.max(1.3, 1.6 * z)
+          ctx!.beginPath(); ctx!.moveTo(px, by - 4 * z); ctx!.lineTo(px, by - 25 * z); ctx!.stroke()
+          const billow = frameReduceMotion ? 3.2 * z : (3 + Math.sin(frameTime * 0.004 + (item.entity ?? 0)) * 0.8) * z
+          if (isEgyptian) {
+            // Curved Nile lateen sail
+            ctx!.fillStyle = '#f3e6c8'
+            ctx!.beginPath()
+            ctx!.moveTo(px - 2 * z, by - 24 * z)
+            ctx!.quadraticCurveTo(px + 10 * z + billow, by - 17 * z, px + 9 * z, by - 8 * z)
+            ctx!.lineTo(px - 4 * z, by - 11 * z)
+            ctx!.closePath(); ctx!.fill()
+            ctx!.strokeStyle = team; ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+            ctx!.beginPath(); ctx!.moveTo(px - 2 * z, by - 15 * z); ctx!.lineTo(px + 8 * z, by - 13 * z); ctx!.stroke()
+          }
+          else if (isAsian) {
+            // Horizontal-battened Asian junk sail
+            ctx!.fillStyle = '#e8d8b0'
+            ctx!.beginPath()
+            ctx!.moveTo(px - 4 * z, by - 24 * z)
+            ctx!.quadraticCurveTo(px + 10 * z + billow, by - 18 * z, px + 9 * z, by - 8 * z)
+            ctx!.lineTo(px - 5 * z, by - 8.5 * z)
+            ctx!.closePath(); ctx!.fill()
+            ctx!.strokeStyle = '#5c3d22'; ctx!.lineWidth = Math.max(0.8, 0.9 * z)
+            for (let bi = 0; bi < 4; bi++) {
+              const ry = by - (21 - bi * 3.6) * z
+              ctx!.beginPath(); ctx!.moveTo(px - 4 * z, ry); ctx!.lineTo(px + 9 * z, ry); ctx!.stroke()
+            }
+          }
+          else {
+            // Roman square billowing sail / Amazon twin-crest sail
+            ctx!.fillStyle = isAmazon ? '#e5f0d8' : '#f4ebda'
+            ctx!.beginPath()
+            ctx!.moveTo(px - 6 * z, by - 23 * z)
+            ctx!.lineTo(px + 8 * z, by - 22.5 * z)
+            ctx!.quadraticCurveTo(px + 10 * z + billow, by - 15 * z, px + 7.5 * z, by - 9 * z)
+            ctx!.lineTo(px - 6.5 * z, by - 9.5 * z)
+            ctx!.quadraticCurveTo(px - 4 * z + billow * 0.4, by - 15 * z, px - 6 * z, by - 23 * z)
+            ctx!.closePath(); ctx!.fill()
+            ctx!.fillStyle = team
+            ctx!.fillRect(px - 5.5 * z, by - 17.5 * z, 13 * z, 3.2 * z)
+          }
+          // Masthead faction pennant
+          ctx!.fillStyle = team
+          ctx!.beginPath(); ctx!.moveTo(px, by - 25 * z); ctx!.lineTo(px + 6 * z, by - 23.5 * z); ctx!.lineTo(px, by - 22 * z); ctx!.closePath(); ctx!.fill()
         }
         if (item.health !== undefined) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 8 * z, py - 21 * z, 16 * z, 2 * z)
@@ -2157,8 +2388,47 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         else {
-          ctx!.fillStyle = '#8b7b6b'; ctx!.fillRect(px - 5 * z, py - 8 * z, 10 * z, 6 * z)
-          if (item.good) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 11 * z, 6 * z, 3 * z) }
+          // Authentic isometric 6-direction animated pack donkey with packsaddle & visible cargo
+          const dir = (item.frame ?? 0) % 6
+          const faceRight = dir === 0 || dir === 1 || dir === 5 ? 1 : -1
+          const stride = frameReduceMotion ? 0 : Math.sin(frameTime * 0.012 + (item.entity ?? 0) * 1.7) * 1.8 * z
+          // Ground shadow
+          ctx!.fillStyle = 'rgba(0, 0, 0, 0.28)'
+          ctx!.beginPath(); ctx!.ellipse(px, py + 0.8 * z, 6.2 * z, 2.6 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          // Four animated trotting legs
+          ctx!.strokeStyle = '#5a4d42'; ctx!.lineWidth = Math.max(1, 1.3 * z)
+          ctx!.beginPath()
+          ctx!.moveTo(px - 3.2 * z, py - 4 * z); ctx!.lineTo(px - 3.2 * z + stride, py + 0.6 * z)
+          ctx!.moveTo(px - 1.2 * z, py - 4 * z); ctx!.lineTo(px - 1.2 * z - stride, py + 0.6 * z)
+          ctx!.moveTo(px + 1.6 * z, py - 4 * z); ctx!.lineTo(px + 1.6 * z - stride, py + 0.6 * z)
+          ctx!.moveTo(px + 3.4 * z, py - 4 * z); ctx!.lineTo(px + 3.4 * z + stride, py + 0.6 * z)
+          ctx!.stroke()
+          // Body + tail
+          ctx!.fillStyle = '#8f7f70'
+          ctx!.beginPath(); ctx!.ellipse(px, py - 5.8 * z, 5.6 * z, 3.1 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          ctx!.strokeStyle = '#473c32'; ctx!.lineWidth = Math.max(0.8, 0.9 * z)
+          ctx!.beginPath(); ctx!.moveTo(px - faceRight * 5.2 * z, py - 5.5 * z); ctx!.lineTo(px - faceRight * 7 * z, py - 3 * z); ctx!.stroke()
+          // Neck, nodding head & long donkey ears
+          const nod = frameReduceMotion ? 0 : Math.sin(frameTime * 0.008 + (item.entity ?? 0)) * 0.5 * z
+          const hx = px + faceRight * 5.4 * z, hy = py - 9.2 * z + nod
+          ctx!.fillStyle = '#857566'
+          ctx!.beginPath(); ctx!.ellipse(hx, hy, 2.4 * z, 1.7 * z, faceRight * 0.25, 0, Math.PI * 2); ctx!.fill()
+          ctx!.fillStyle = '#b9ab9c'
+          ctx!.beginPath(); ctx!.arc(hx + faceRight * 1.6 * z, hy + 0.4 * z, 1 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.strokeStyle = '#6f6052'; ctx!.lineWidth = Math.max(0.9, 1.1 * z)
+          ctx!.beginPath()
+          ctx!.moveTo(hx - faceRight * 0.6 * z, hy - 1 * z); ctx!.lineTo(hx - faceRight * 1.6 * z, hy - 4.2 * z)
+          ctx!.moveTo(hx + faceRight * 0.3 * z, hy - 1.2 * z); ctx!.lineTo(hx - faceRight * 0.2 * z, hy - 4.4 * z)
+          ctx!.stroke()
+          // Wooden packsaddle + faction trim + color-coded cargo bundle
+          ctx!.fillStyle = '#5c3a1e'; ctx!.fillRect(px - 2.8 * z, py - 9.2 * z, 5.6 * z, 2.8 * z)
+          ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2.6 * z, py - 7.8 * z, 5.2 * z, 1.3 * z)
+          if (item.good) {
+            const g = item.good
+            ctx!.fillStyle = g.includes('gold') ? '#f7ca45' : g.includes('iron') || g.includes('sword') ? '#b6c4d4' : g.includes('stone') ? '#cfc8bc' : g.includes('log') || g.includes('plank') ? '#b87a3d' : g.includes('coal') ? '#383438' : '#efe3be'
+            ctx!.fillRect(px - 2.3 * z, py - 11.4 * z, 4.6 * z, 2.4 * z)
+            ctx!.strokeStyle = '#2d1c0d'; ctx!.lineWidth = 0.7; ctx!.strokeRect(px - 2.3 * z, py - 11.4 * z, 4.6 * z, 2.4 * z)
+          }
         }
         return
       }
