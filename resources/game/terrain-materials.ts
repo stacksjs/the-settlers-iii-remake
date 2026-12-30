@@ -247,23 +247,27 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         }
       }
 
+      const invArea = 1 / area
+      const invDy0 = dy0 !== 0 ? 1 / dy0 : 0
+      const invDy1 = dy1 !== 0 ? 1 / dy1 : 0
+      const invDy2 = dy2 !== 0 ? 1 / dy2 : 0
       for (let y = minY; y <= maxY; y++) {
         const yc = y + 0.5
         let left = minX, right = maxX
 
         const n0 = dx0 * yc + c0
-        if (dy0 < 0) { const v = Math.ceil(n0 / dy0 - 0.5); if (v > left) left = v }
-        else if (dy0 > 0) { const v = Math.ceil(n0 / dy0 - 0.5) - 1; if (v < right) right = v }
+        if (dy0 < 0) { const v = Math.ceil(n0 * invDy0 - 0.5); if (v > left) left = v }
+        else if (dy0 > 0) { const v = Math.ceil(n0 * invDy0 - 0.5) - 1; if (v < right) right = v }
         else if (n0 < 0 || (n0 === 0 && !inc0)) continue
 
         const n1 = dx1 * yc + c1
-        if (dy1 < 0) { const v = Math.ceil(n1 / dy1 - 0.5); if (v > left) left = v }
-        else if (dy1 > 0) { const v = Math.ceil(n1 / dy1 - 0.5) - 1; if (v < right) right = v }
+        if (dy1 < 0) { const v = Math.ceil(n1 * invDy1 - 0.5); if (v > left) left = v }
+        else if (dy1 > 0) { const v = Math.ceil(n1 * invDy1 - 0.5) - 1; if (v < right) right = v }
         else if (n1 < 0 || (n1 === 0 && !inc1)) continue
 
         const n2 = dx2 * yc + c2
-        if (dy2 < 0) { const v = Math.ceil(n2 / dy2 - 0.5); if (v > left) left = v }
-        else if (dy2 > 0) { const v = Math.ceil(n2 / dy2 - 0.5) - 1; if (v < right) right = v }
+        if (dy2 < 0) { const v = Math.ceil(n2 * invDy2 - 0.5); if (v > left) left = v }
+        else if (dy2 > 0) { const v = Math.ceil(n2 * invDy2 - 0.5) - 1; if (v < right) right = v }
         else if (n2 < 0 || (n2 === 0 && !inc2)) continue
 
         if (left > right) continue
@@ -272,8 +276,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         if (ownerGrid && !singleOwner) {
           if (dark) {
             for (let x = left; x <= right; x++, index++) {
-              let u = Math.floor((uBase + ux * x) / area)
-              let v = Math.floor((vBase + vx * x) / area)
+              let u = Math.floor((uBase + ux * x) * invArea)
+              let v = Math.floor((vBase + vx * x) * invArea)
               if (u < 0) u = 0; else if (u > 1023) u = 1023
               if (v < 0) v = 0; else if (v > 1023) v = 1023
               const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
@@ -291,8 +295,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
           }
           else if (flatLight >= 0) {
             for (let x = left; x <= right; x++, index++) {
-              let u = Math.floor((uBase + ux * x) / area)
-              let v = Math.floor((vBase + vx * x) / area)
+              let u = Math.floor((uBase + ux * x) * invArea)
+              let v = Math.floor((vBase + vx * x) * invArea)
               if (u < 0) u = 0; else if (u > 1023) u = 1023
               if (v < 0) v = 0; else if (v > 1023) v = 1023
               const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
@@ -314,8 +318,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
           }
           else {
             for (let x = left; x <= right; x++, index++) {
-              let u = Math.floor((uBase + ux * x) / area)
-              let v = Math.floor((vBase + vx * x) / area)
+              let u = Math.floor((uBase + ux * x) * invArea)
+              let v = Math.floor((vBase + vx * x) * invArea)
               if (u < 0) u = 0; else if (u > 1023) u = 1023
               if (v < 0) v = 0; else if (v > 1023) v = 1023
               const owner = ownerGrid[(v >> 5) * 32 + (u >> 5)]!
@@ -330,7 +334,7 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
               const du = u - rx0, dv = v - ry0
               const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
               if (pixel === 0) continue
-              const light = (lBase + lx * x) / area
+              const light = (lBase + lx * x) * invArea
               if (light <= 0) { data[index] = OPAQUE; continue }
               const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
               const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
@@ -349,8 +353,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
           if (flatLight >= 0) {
             if (posArea) {
               for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx) {
-                const du = ((uNum / area) | 0) - rx0
-                const dv = ((vNum / area) | 0) - ry0
+                const du = ((uNum * invArea) | 0) - rx0
+                const dv = ((vNum * invArea) | 0) - ry0
                 const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
                 data[index] = flatLut
                   ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
@@ -359,8 +363,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
             }
             else {
               for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx) {
-                const du = Math.floor(uNum / area) - rx0
-                const dv = Math.floor(vNum / area) - ry0
+                const du = Math.floor(uNum * invArea) - rx0
+                const dv = Math.floor(vNum * invArea) - ry0
                 const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
                 data[index] = flatLut
                   ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
@@ -372,10 +376,10 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
             let lNum = lBase + lx * left
             if (posArea) {
               for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx, lNum += lx) {
-                const du = ((uNum / area) | 0) - rx0
-                const dv = ((vNum / area) | 0) - ry0
+                const du = ((uNum * invArea) | 0) - rx0
+                const dv = ((vNum * invArea) | 0) - ry0
                 const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
-                const light = lNum / area
+                const light = lNum * invArea
                 if (light <= 0) { data[index] = OPAQUE; continue }
                 const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
                 const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
@@ -385,10 +389,10 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
             }
             else {
               for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx, lNum += lx) {
-                const du = Math.floor(uNum / area) - rx0
-                const dv = Math.floor(vNum / area) - ry0
+                const du = Math.floor(uNum * invArea) - rx0
+                const dv = Math.floor(vNum * invArea) - ry0
                 const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
-                const light = lNum / area
+                const light = lNum * invArea
                 if (light <= 0) { data[index] = OPAQUE; continue }
                 const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
                 const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
@@ -401,8 +405,8 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         else if (flatLight >= 0) {
           let uNum = uBase + ux * left, vNum = vBase + vx * left
           for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx) {
-            const u = Math.floor(uNum / area)
-            const v = Math.floor(vNum / area)
+            const u = Math.floor(uNum * invArea)
+            const v = Math.floor(vNum * invArea)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
@@ -415,13 +419,13 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         else {
           let uNum = uBase + ux * left, vNum = vBase + vx * left, lNum = lBase + lx * left
           for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx, lNum += lx) {
-            const u = Math.floor(uNum / area)
-            const v = Math.floor(vNum / area)
+            const u = Math.floor(uNum * invArea)
+            const v = Math.floor(vNum * invArea)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
             if (pixel === 0) continue
-            const light = lNum / area
+            const light = lNum * invArea
             if (light <= 0) { data[index] = OPAQUE; continue }
             const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
             const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0

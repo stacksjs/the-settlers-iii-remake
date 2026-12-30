@@ -569,7 +569,7 @@ export function drawLivingWorldEffects(
   const mapLiq = (swamp || water) && !proj.reduceMotion ? mapLiquidsOf(map, liq) : null
   const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
   const camX = proj.camX ?? 0, camY = proj.camY ?? 0
-  if (swamp && mapLiq?.hasSwamp && !proj.reduceMotion) {
+  if (swamp && mapLiq?.hasSwamp && !proj.reduceMotion && z >= 0.65) {
     const stride = 2
     for (let b = 0; b < 16; b++) swampBubbleBuckets[b]!.length = 0
     let anySwamp = false
@@ -621,7 +621,7 @@ export function drawLivingWorldEffects(
   }
 
   // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
-  if (water && mapLiq?.hasWater && !proj.reduceMotion) {
+  if (water && mapLiq?.hasWater && !proj.reduceMotion && z >= 0.65) {
     const stride = 3
     for (let b = 0; b < 16; b++) oceanGlintBuckets[b]!.length = 0
     let anyGlint = false
