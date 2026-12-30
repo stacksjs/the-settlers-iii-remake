@@ -1018,6 +1018,8 @@ export function createSession(setup: SessionSetup): Session {
   return session
 }
 
+const garrisonCountsScratch = new Map<number, number>()
+
 /** Information this player may know. Foreign entities appear only where the player currently sees. */
 export function view(ctx: Context, playerId: number): PlayerView {
   const { state } = ctx, player = state.players[playerId - 1]
@@ -1040,12 +1042,13 @@ export function view(ctx: Context, playerId: number): PlayerView {
   }
   let people = 0
   const settlers: PlayerView['settlers'] = []
-  let garrisonCounts: Map<number, number> | null = null
+  garrisonCountsScratch.clear()
+  let hasGarrisonCounts = false
   const tickNow = state.tick
   for (const s of state.settlers.values()) {
     if (s.inside && s.soldier?.garrison === s.inside) {
-      garrisonCounts ??= new Map()
-      garrisonCounts.set(s.inside, (garrisonCounts.get(s.inside) ?? 0) + 1)
+      hasGarrisonCounts = true
+      garrisonCountsScratch.set(s.inside, (garrisonCountsScratch.get(s.inside) ?? 0) + 1)
     }
     if (s.owner === playerId) {
       people++
@@ -1082,9 +1085,10 @@ export function view(ctx: Context, playerId: number): PlayerView {
     settlers.push(item)
   }
   const buildings: PlayerView['buildings'] = []
+  const buildingRecord = ctx.buildingRecord
   for (const b of state.buildings.values()) {
     const isOwn = b.owner === playerId || isObserver
-    const rule = ruleOf(ctx, b)
+    const rule = buildingRecord[b.type]!
     if (!isOwn) {
       let visibleFootprint = false
       const fp = rule.footprint
@@ -1104,7 +1108,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     if (isOwn) {
       if (b.rally) item.rally = { x: b.rally.x, y: b.rally.y }
       if (b.siegeQueue) item.siegeQueue = b.siegeQueue
-      if (rule.garrison) item.garrison = garrisonCounts?.get(b.id) ?? 0
+      if (rule.garrison) item.garrison = hasGarrisonCounts ? (garrisonCountsScratch.get(b.id) ?? 0) : 0
       if (rule.residents) item.residentsRemaining = Math.max(0, rule.residents.count - b.residents)
     }
     buildings.push(item)

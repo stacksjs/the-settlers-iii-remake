@@ -30,9 +30,11 @@ const PRIME_POW_3 = Math.imul(PRIME_SQUARED, PRIME)
 const PRIME_POW_4 = Math.imul(PRIME_SQUARED, PRIME_SQUARED)
 const PRIME_POW_5 = Math.imul(PRIME_POW_4, PRIME)
 const PRIME_POW_6 = Math.imul(PRIME_POW_5, PRIME)
+const PRIME_POW_7 = Math.imul(PRIME_POW_6, PRIME)
 const PRIME_POW_9 = Math.imul(Math.imul(PRIME_POW_4, PRIME_POW_4), PRIME)
 const PRIME_POW_10 = Math.imul(PRIME_POW_9, PRIME)
 const PRIME_POW_20 = Math.imul(PRIME_POW_10, PRIME_POW_10)
+const PRIME_POW_30 = Math.imul(PRIME_POW_20, PRIME_POW_10)
 const PRIME_POW_40 = Math.imul(PRIME_POW_20, PRIME_POW_20)
 const PRIME_POW_46 = Math.imul(PRIME_POW_40, PRIME_POW_6)
 const DIGIT_BUF = new Uint8Array(24)
@@ -113,10 +115,15 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             continue
           }
           if (s0 !== 1 && s1 !== 1 && s2 !== 1 && s3 !== 1) {
-            h = Math.imul(h ^ s0, PRIME_POW_10)
-            h = Math.imul(h ^ s1, PRIME_POW_10)
-            h = Math.imul(h ^ s2, PRIME_POW_10)
-            h = Math.imul(h ^ s3, PRIME_POW_10)
+            if ((s1 | s2 | s3) === 0) {
+              h = Math.imul(Math.imul(h ^ s0, PRIME_POW_10), PRIME_POW_30)
+            }
+            else {
+              h = Math.imul(h ^ s0, PRIME_POW_10)
+              h = Math.imul(h ^ s1, PRIME_POW_10)
+              h = Math.imul(h ^ s2, PRIME_POW_10)
+              h = Math.imul(h ^ s3, PRIME_POW_10)
+            }
             continue
           }
           if (s0 !== 1) h = Math.imul(h ^ s0, PRIME_POW_10)
@@ -124,56 +131,76 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt0[t]!, PRIME)
             h = Math.imul(h ^ me0[t]!, PRIME)
-            h = Math.imul(h ^ mo0[t]!, PRIME)
-            const amount = ma0[t]!, age = mg0[t]!
-            h = Math.imul(h ^ (amount & 255), PRIME)
-            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ (age & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            const mo = mo0[t]!, amount = ma0[t]!, age = mg0[t]!
+            if ((mo | amount | age) === 0) {
+              h = Math.imul(h, PRIME_POW_7)
+            }
+            else {
+              h = Math.imul(h ^ mo, PRIME)
+              h = Math.imul(h ^ (amount & 255), PRIME)
+              h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ (age & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            }
           }
           if (s1 !== 1) h = Math.imul(h ^ s1, PRIME_POW_10)
           else {
             h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt1[t]!, PRIME)
             h = Math.imul(h ^ me1[t]!, PRIME)
-            h = Math.imul(h ^ mo1[t]!, PRIME)
-            const amount = ma1[t]!, age = mg1[t]!
-            h = Math.imul(h ^ (amount & 255), PRIME)
-            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ (age & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            const mo = mo1[t]!, amount = ma1[t]!, age = mg1[t]!
+            if ((mo | amount | age) === 0) {
+              h = Math.imul(h, PRIME_POW_7)
+            }
+            else {
+              h = Math.imul(h ^ mo, PRIME)
+              h = Math.imul(h ^ (amount & 255), PRIME)
+              h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ (age & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            }
           }
           if (s2 !== 1) h = Math.imul(h ^ s2, PRIME_POW_10)
           else {
             h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt2[t]!, PRIME)
             h = Math.imul(h ^ me2[t]!, PRIME)
-            h = Math.imul(h ^ mo2[t]!, PRIME)
-            const amount = ma2[t]!, age = mg2[t]!
-            h = Math.imul(h ^ (amount & 255), PRIME)
-            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ (age & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            const mo = mo2[t]!, amount = ma2[t]!, age = mg2[t]!
+            if ((mo | amount | age) === 0) {
+              h = Math.imul(h, PRIME_POW_7)
+            }
+            else {
+              h = Math.imul(h ^ mo, PRIME)
+              h = Math.imul(h ^ (amount & 255), PRIME)
+              h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ (age & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            }
           }
           if (s3 !== 1) h = Math.imul(h ^ s3, PRIME_POW_10)
           else {
             h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt3[t]!, PRIME)
             h = Math.imul(h ^ me3[t]!, PRIME)
-            h = Math.imul(h ^ mo3[t]!, PRIME)
-            const amount = ma3[t]!, age = mg3[t]!
-            h = Math.imul(h ^ (amount & 255), PRIME)
-            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ (age & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            const mo = mo3[t]!, amount = ma3[t]!, age = mg3[t]!
+            if ((mo | amount | age) === 0) {
+              h = Math.imul(h, PRIME_POW_7)
+            }
+            else {
+              h = Math.imul(h ^ mo, PRIME)
+              h = Math.imul(h ^ (amount & 255), PRIME)
+              h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ (age & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+              h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+            }
           }
         }
       }

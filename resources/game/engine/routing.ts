@@ -438,41 +438,80 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         const fromH = elevArr[tile]!
         const baseDx = targetX - tx, baseDy = targetY - ty
         if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
-          for (let d = 0; d < 6; d++) {
-            const next = tile + dirOff[d]!
-            if (territory !== 0 && ownerArr[next] !== territory) continue
-            if (bldArr[next] !== 0) continue
-            const baseStep = stepCosts[terrainArr[next]!]!
-            if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
-            let climb = elevArr[next]! - fromH
-            if (climb < 0) climb = -climb
-            if (climb > maxClimb) continue
-            const total = cost + baseStep + climb * slopeTicks
-            if (gStamp[next] !== stamp || total < gScoreI[next]!) {
-              gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
-              const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
-              const dist = (dx >= 0) === (dy >= 0)
-                ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
-                : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
-              const e = dist * ticksPerStep
-              const nfVal = total + e
-              if (heapSize === hT.length) {
-                const cap = hT.length * 2
-                const nf = new Int32Array(cap), nh = new Int32Array(cap), nt = new Int32Array(cap)
-                nf.set(hFI); nh.set(hHI); nt.set(hT)
-                hFI = nf; hHI = nh; hT = nt
-                if (reuse) { heapFI = nf; heapHI = nh; heapT = nt }
-              }
-              let hi = heapSize++
-              while (hi > 0) {
-                const p = (hi - 1) >> 2
-                const pf = hFI[p]!, ph = hHI[p]!, pt = hT[p]!
-                if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
-                  hFI[hi] = pf; hHI[hi] = ph; hT[hi] = pt; hi = p
+          if (territory === 0) {
+            for (let d = 0; d < 6; d++) {
+              const next = tile + dirOff[d]!
+              if (bldArr[next] !== 0) continue
+              const baseStep = stepCosts[terrainArr[next]!]!
+              if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+              let climb = elevArr[next]! - fromH
+              if (climb < 0) climb = -climb
+              if (climb > maxClimb) continue
+              const total = cost + baseStep + climb * slopeTicks
+              if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+                gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+                const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+                const dist = (dx >= 0) === (dy >= 0)
+                  ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                  : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+                const e = dist * ticksPerStep
+                const nfVal = total + e
+                if (heapSize === hT.length) {
+                  const cap = hT.length * 2
+                  const nf = new Int32Array(cap), nh = new Int32Array(cap), nt = new Int32Array(cap)
+                  nf.set(hFI); nh.set(hHI); nt.set(hT)
+                  hFI = nf; hHI = nh; hT = nt
+                  if (reuse) { heapFI = nf; heapHI = nh; heapT = nt }
                 }
-                else break
+                let hi = heapSize++
+                while (hi > 0) {
+                  const p = (hi - 1) >> 2
+                  const pf = hFI[p]!, ph = hHI[p]!, pt = hT[p]!
+                  if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+                    hFI[hi] = pf; hHI[hi] = ph; hT[hi] = pt; hi = p
+                  }
+                  else break
+                }
+                hFI[hi] = nfVal; hHI[hi] = e; hT[hi] = next
               }
-              hFI[hi] = nfVal; hHI[hi] = e; hT[hi] = next
+            }
+          }
+          else {
+            for (let d = 0; d < 6; d++) {
+              const next = tile + dirOff[d]!
+              if (ownerArr[next] !== territory || bldArr[next] !== 0) continue
+              const baseStep = stepCosts[terrainArr[next]!]!
+              if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+              let climb = elevArr[next]! - fromH
+              if (climb < 0) climb = -climb
+              if (climb > maxClimb) continue
+              const total = cost + baseStep + climb * slopeTicks
+              if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+                gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+                const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+                const dist = (dx >= 0) === (dy >= 0)
+                  ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                  : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+                const e = dist * ticksPerStep
+                const nfVal = total + e
+                if (heapSize === hT.length) {
+                  const cap = hT.length * 2
+                  const nf = new Int32Array(cap), nh = new Int32Array(cap), nt = new Int32Array(cap)
+                  nf.set(hFI); nh.set(hHI); nt.set(hT)
+                  hFI = nf; hHI = nh; hT = nt
+                  if (reuse) { heapFI = nf; heapHI = nh; heapT = nt }
+                }
+                let hi = heapSize++
+                while (hi > 0) {
+                  const p = (hi - 1) >> 2
+                  const pf = hFI[p]!, ph = hHI[p]!, pt = hT[p]!
+                  if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+                    hFI[hi] = pf; hHI[hi] = ph; hT[hi] = pt; hi = p
+                  }
+                  else break
+                }
+                hFI[hi] = nfVal; hHI[hi] = e; hT[hi] = next
+              }
             }
           }
         }
