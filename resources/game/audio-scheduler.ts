@@ -105,6 +105,25 @@ export function ambienceAt(session: Session, player: number, center: Point | nul
   return 'meadow'
 }
 
+// 0 = meadow, 1 = sea, 2 = river, 3 = desert, 4 = mountain
+const ambienceLutCache = new WeakMap<Session['rules'], Uint8Array>()
+function ambienceLutFor(rules: Session['rules']): Uint8Array {
+  let lut = ambienceLutCache.get(rules)
+  if (!lut) {
+    lut = new Uint8Array(rules.terrain.length)
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const t = rules.terrain[i]!
+      if (terrainIs(t, 'river')) lut[i] = 2
+      else if (t.water) lut[i] = 1
+      else if (terrainIs(t, 'mountain') || t.id === 'snow') lut[i] = 4
+      else if (terrainIs(t, 'desert') || t.id === 'desert') lut[i] = 3
+      else lut[i] = 0
+    }
+    ambienceLutCache.set(rules, lut)
+  }
+  return lut
+}
+
 /**
  * Samples explored terrain and active Amazon apiaries around the camera center,
  * returning normalized weights and isometric stereo pan (-0.8..+0.8) per ambience layer.
@@ -131,59 +150,63 @@ export function sampleViewportAmbience(
 
   const { map, players } = session.state
   const owner = players[player - 1]!
-  const counts: Record<AmbienceLayerKind, number> = { sea: 0, river: 0, desert: 0, mountain: 0, meadow: 0, apiary: 0 }
-  const panSums: Record<AmbienceLayerKind, number> = { sea: 0, river: 0, desert: 0, mountain: 0, meadow: 0, apiary: 0 }
+  const explored = owner.explored, visible = owner.visible
+  const mapTerr = map.terrain, memTerr = owner.memory?.terrain
+  const lut = ambienceLutFor(session.rules)
+  const mapW = map.width
+  const invPanSpan = 1 / Math.max(4, radius * 0.75)
+  let cMeadow = 0, cSea = 0, cRiver = 0, cDesert = 0, cMountain = 0, cApiary = 0
+  let pMeadow = 0, pSea = 0, pRiver = 0, pDesert = 0, pMountain = 0, pApiary = 0
   let exploredCount = 0
 
   const minY = Math.max(0, center.y - radius)
   const maxY = Math.min(map.height - 1, center.y + radius)
   const minX = Math.max(0, center.x - radius)
-  const maxX = Math.min(map.width - 1, center.x + radius)
+  const maxX = Math.min(mapW - 1, center.x + radius)
 
   for (let y = minY; y <= maxY; y++) {
+    const row = y * mapW
+    const dy = y - center.y
     for (let x = minX; x <= maxX; x++) {
-      const tile = y * map.width + x
-      if (!owner.explored[tile]) continue
+      const tile = row + x
+      if (explored[tile] !== 1) continue
       exploredCount++
-      const terrain = session.context.terrain[perceivedTerrain(map, owner, tile)]!
-      const screenX = ((x - center.x) - (y - center.y)) * 0.72
-      const pan = Math.max(-0.8, Math.min(0.8, screenX / Math.max(4, radius * 0.75)))
-      let kind: AmbienceLayerKind = 'meadow'
-      if (terrainIs(terrain, 'river')) kind = 'river'
-      else if (terrain.water) kind = 'sea'
-      else if (terrainIs(terrain, 'mountain') || terrain.id === 'snow') kind = 'mountain'
-      else if (terrainIs(terrain, 'desert') || terrain.id === 'desert') kind = 'desert'
-      counts[kind]++
-      panSums[kind] += pan
+      const tIdx = memTerr && visible[tile] === 0 ? memTerr[tile]! : mapTerr[tile]!
+      const kind = lut[tIdx]!
+      let pan = ((x - center.x) - dy) * 0.72 * invPanSpan
+      if (pan < -0.8) pan = -0.8
+      else if (pan > 0.8) pan = 0.8
+      if (kind === 0) { cMeadow++; pMeadow += pan }
+      else if (kind === 1) { cSea++; pSea += pan }
+      else if (kind === 2) { cRiver++; pRiver += pan }
+      else if (kind === 3) { cDesert++; pDesert += pan }
+      else { cMountain++; pMountain += pan }
     }
   }
 
   for (const b of session.state.buildings.values()) {
     if (b.phase !== 'active' || b.suspended || b.type !== 'apiary') continue
     if (Math.abs(b.x - center.x) > radius || Math.abs(b.y - center.y) > radius) continue
-    const tile = b.y * map.width + b.x
-    if (!owner.explored[tile]) continue
-    const screenX = ((b.x - center.x) - (b.y - center.y)) * 0.72
-    const pan = Math.max(-0.8, Math.min(0.8, screenX / Math.max(4, radius * 0.75)))
-    counts.apiary++
-    panSums.apiary += pan
+    if (explored[b.y * mapW + b.x] !== 1) continue
+    let pan = ((b.x - center.x) - (b.y - center.y)) * 0.72 * invPanSpan
+    if (pan < -0.8) pan = -0.8
+    else if (pan > 0.8) pan = 0.8
+    cApiary++
+    pApiary += pan
   }
 
   if (exploredCount > 0) {
-    for (const key of ['sea', 'river', 'desert', 'mountain', 'meadow'] as const) {
-      if (counts[key] > 0) {
-        mix.layers[key] = {
-          weight: Number((counts[key] / exploredCount).toFixed(3)),
-          pan: Number((panSums[key] / counts[key]).toFixed(3)),
-        }
-      }
-    }
+    if (cSea > 0) mix.layers.sea = { weight: Number((cSea / exploredCount).toFixed(3)), pan: Number((pSea / cSea).toFixed(3)) }
+    if (cRiver > 0) mix.layers.river = { weight: Number((cRiver / exploredCount).toFixed(3)), pan: Number((pRiver / cRiver).toFixed(3)) }
+    if (cDesert > 0) mix.layers.desert = { weight: Number((cDesert / exploredCount).toFixed(3)), pan: Number((pDesert / cDesert).toFixed(3)) }
+    if (cMountain > 0) mix.layers.mountain = { weight: Number((cMountain / exploredCount).toFixed(3)), pan: Number((pMountain / cMountain).toFixed(3)) }
+    if (cMeadow > 0) mix.layers.meadow = { weight: Number((cMeadow / exploredCount).toFixed(3)), pan: Number((pMeadow / cMeadow).toFixed(3)) }
   }
-  if (counts.apiary > 0) {
+  if (cApiary > 0) {
     // Cap apiary bee-buzz weight gently at 0.45 so dense hive clusters never overdrive the mix.
     mix.layers.apiary = {
-      weight: Number(Math.min(0.45, counts.apiary * 0.18).toFixed(3)),
-      pan: Number((panSums.apiary / counts.apiary).toFixed(3)),
+      weight: Number(Math.min(0.45, cApiary * 0.18).toFixed(3)),
+      pan: Number((pApiary / cApiary).toFixed(3)),
     }
   }
 
@@ -696,7 +719,14 @@ export class AudioScheduler {
       const stagger = s.id % 5
 
       if (s.profession === 'builder') {
-        const isBuilding = !!s.program?.steps.some(op => op.op === 'do' && op.effect === 'build')
+        const steps = s.program?.steps
+        let isBuilding = false
+        if (steps) {
+          for (let si = 0; si < steps.length; si++) {
+            const op = steps[si]!
+            if (op.op === 'do' && op.effect === 'build') { isBuilding = true; break }
+          }
+        }
         if (!isBuilding) continue
         if (tick - prevStrike >= 11 + stagger) {
           this.lastWorkStrikeBySettler.set(s.id, tick)
@@ -707,7 +737,14 @@ export class AudioScheduler {
         }
       }
       else if (s.profession === 'digger') {
-        const isLeveling = !!s.program?.steps.some(op => op.op === 'do' && op.effect === 'level')
+        const steps = s.program?.steps
+        let isLeveling = false
+        if (steps) {
+          for (let si = 0; si < steps.length; si++) {
+            const op = steps[si]!
+            if (op.op === 'do' && op.effect === 'level') { isLeveling = true; break }
+          }
+        }
         if (!isLeveling) continue
         if (tick - prevStrike >= 14 + stagger) {
           this.lastWorkStrikeBySettler.set(s.id, tick)

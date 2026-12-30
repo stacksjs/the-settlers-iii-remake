@@ -41,9 +41,31 @@ const packOwnerTerrainFog = (terrain: RGB, pr: RGB, border: boolean): number => 
   const b = border ? Math.round((terrain[2] * 60 + pr[2] * 195) / 255) : Math.round((terrain[2] * 188 + pr[2] * 67) / 255)
   return packRGBA(fogChannel(r, 900), fogChannel(g, 1440), fogChannel(b, 1260))
 }
+const packARGB = (r: number, g: number, b: number): number => ((0xFF << 24) | (r << 16) | (g << 8) | b) >>> 0
+const packFogARGB = (rgb: RGB): number => packARGB(fogChannel(rgb[0], 900), fogChannel(rgb[1], 1440), fogChannel(rgb[2], 1260))
+const packOwnerTerrainArgb = (terrain: RGB, pr: RGB, border: boolean): number => border
+  ? packARGB(
+      Math.round((terrain[0] * 60 + pr[0] * 195) / 255),
+      Math.round((terrain[1] * 60 + pr[1] * 195) / 255),
+      Math.round((terrain[2] * 60 + pr[2] * 195) / 255),
+    )
+  : packARGB(
+      Math.round((terrain[0] * 188 + pr[0] * 67) / 255),
+      Math.round((terrain[1] * 188 + pr[1] * 67) / 255),
+      Math.round((terrain[2] * 188 + pr[2] * 67) / 255),
+    )
+const packOwnerTerrainFogArgb = (terrain: RGB, pr: RGB, border: boolean): number => {
+  const r = border ? Math.round((terrain[0] * 60 + pr[0] * 195) / 255) : Math.round((terrain[0] * 188 + pr[0] * 67) / 255)
+  const g = border ? Math.round((terrain[1] * 60 + pr[1] * 195) / 255) : Math.round((terrain[1] * 188 + pr[1] * 67) / 255)
+  const b = border ? Math.round((terrain[2] * 60 + pr[2] * 195) / 255) : Math.round((terrain[2] * 188 + pr[2] * 67) / 255)
+  return packARGB(fogChannel(r, 900), fogChannel(g, 1440), fogChannel(b, 1260))
+}
 const PACK_UNKNOWN = packRGB(UNKNOWN)
 const PACK_LAND_VIS = packRGB(LAND), PACK_LAND_FOG = packFogRGB(LAND)
 const PACK_SEA_VIS = packRGB(SEA), PACK_SEA_FOG = packFogRGB(SEA)
+const ARGB_UNKNOWN = packARGB(UNKNOWN[0], UNKNOWN[1], UNKNOWN[2])
+const ARGB_LAND_VIS = packARGB(LAND[0], LAND[1], LAND[2]), ARGB_LAND_FOG = packFogARGB(LAND)
+const ARGB_SEA_VIS = packARGB(SEA[0], SEA[1], SEA[2]), ARGB_SEA_FOG = packFogARGB(SEA)
 const RESOURCE_BEACONS: Record<string, number> = {
   goldore: packRGB([255, 214, 82]),
   ironore: packRGB([125, 211, 252]),
@@ -51,6 +73,14 @@ const RESOURCE_BEACONS: Record<string, number> = {
   gems: packRGB([74, 222, 128]),
   sulfur: packRGB([232, 121, 249]),
   fish: packRGB([56, 189, 248]),
+}
+const RESOURCE_BEACONS_ARGB: Record<string, number> = {
+  goldore: packARGB(255, 214, 82),
+  ironore: packARGB(125, 211, 252),
+  coal: packARGB(251, 146, 60),
+  gems: packARGB(74, 222, 128),
+  sulfur: packARGB(232, 121, 249),
+  fish: packARGB(56, 189, 248),
 }
 
 /** Pixel size of the sheared overview for a map. */
@@ -68,6 +98,8 @@ interface TerrainPalette {
   topoRgbByIndex: RGB[]
   topoVisByIndex: Uint32Array
   topoFogByIndex: Uint32Array
+  topoArgbVisByIndex: Uint32Array
+  topoArgbFogByIndex: Uint32Array
 }
 const PALETTES = new WeakMap<Observation['rules'], TerrainPalette>()
 function terrainPalette(rules: Observation['rules']): TerrainPalette {
@@ -82,6 +114,8 @@ function terrainPalette(rules: Observation['rules']): TerrainPalette {
   const topoRgbByIndex: RGB[] = new Array(count)
   const topoVisByIndex = new Uint32Array(count)
   const topoFogByIndex = new Uint32Array(count)
+  const topoArgbVisByIndex = new Uint32Array(count)
+  const topoArgbFogByIndex = new Uint32Array(count)
   for (let i = 0; i < count; i++) {
     const t = rules.terrain[i]!
     let rgb: RGB
@@ -102,8 +136,10 @@ function terrainPalette(rules: Observation['rules']): TerrainPalette {
     topoRgbByIndex[i] = rgb
     topoVisByIndex[i] = vis
     topoFogByIndex[i] = fog
+    topoArgbVisByIndex[i] = packARGB(rgb[0], rgb[1], rgb[2])
+    topoArgbFogByIndex[i] = packFogARGB(rgb)
   }
-  cached = { water, topoRgb, topoVis, topoFog, waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex }
+  cached = { water, topoRgb, topoVis, topoFog, waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex, topoArgbVisByIndex, topoArgbFogByIndex }
   PALETTES.set(rules, cached)
   return cached
 }
@@ -373,6 +409,149 @@ export function minimapPixelsForSession(
     }
   }
   return pixels
+}
+
+/** Single-pass direct 0xAARRGGBB minimap blitter for Craft `<RenderSurface>` without RGBA scratch or swizzle pass. */
+export function minimapArgbForSession(
+  session: Session,
+  playerId: number,
+  options: MinimapOptions,
+  slots: readonly number[] = DEFAULT_PLAYER_SLOTS,
+  reuse?: Uint32Array,
+  backdropArgb = 0xFF0C0A09,
+): Uint32Array {
+  const { state, rules, context } = session, { map } = state
+  const viewer = state.players[playerId - 1]!
+  const width = map.width, height = map.height
+  const halfHeight = Math.ceil(height / 2)
+  const outWidth = width + halfHeight
+  const pixelCount = outWidth * height
+  const out32 = reuse && reuse.length === pixelCount ? reuse : new Uint32Array(pixelCount)
+  out32.fill(backdropArgb >>> 0)
+  const { waterByIndex, topoRgbByIndex, topoArgbVisByIndex, topoArgbFogByIndex } = terrainPalette(rules)
+  const explored = viewer.explored, visible = viewer.visible, ownerArr = map.owner
+  const mapTerrain = map.terrain, memTerrain = viewer.memory?.terrain
+  const isTopo = options.territory === 'topographic' || options.territory === 'resources', isPlayers = options.territory === 'players', isResources = options.territory === 'resources'
+  const isObserver = viewer.controller === 'observer'
+  const ownerOpaque: number[] = []
+  const ownerRgb: RGB[] = []
+  const opaqueFor = (owner: number): number => {
+    let v = ownerOpaque[owner]
+    if (v === undefined) {
+      const rgb = playerRGB(slots, owner)
+      v = packARGB(rgb[0], rgb[1], rgb[2])
+      ownerOpaque[owner] = v
+      ownerRgb[owner] = rgb
+    }
+    return v
+  }
+  const rgbFor = (owner: number): RGB => {
+    let rgb = ownerRgb[owner]
+    if (rgb === undefined) { opaqueFor(owner); rgb = ownerRgb[owner]! }
+    return rgb
+  }
+  if (isPlayers) opaqueFor(playerId)
+
+  if (isTopo) {
+    const topoLen = topoArgbVisByIndex.length
+    for (let y = 0; y < height; y++) {
+      const tileRow = y * width
+      const pixelRow = y * outWidth - (y >> 1) + halfHeight
+      for (let x = 0; x < width; x++) {
+        const t = tileRow + x
+        if (explored[t] !== 1) { out32[pixelRow + x] = ARGB_UNKNOWN; continue }
+        const vis = visible[t] === 1
+        const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
+        out32[pixelRow + x] = kind < topoLen
+          ? (vis ? topoArgbVisByIndex[kind]! : topoArgbFogByIndex[kind]!)
+          : (vis ? ARGB_LAND_VIS : ARGB_LAND_FOG)
+      }
+    }
+  }
+  else if (isPlayers) {
+    const topoLen = topoRgbByIndex.length
+    for (let y = 0; y < height; y++) {
+      const tileRow = y * width
+      const pixelRow = y * outWidth - (y >> 1) + halfHeight
+      for (let x = 0; x < width; x++) {
+        const t = tileRow + x
+        if (explored[t] !== 1) { out32[pixelRow + x] = ARGB_UNKNOWN; continue }
+        const vis = visible[t] === 1
+        const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
+        if (waterByIndex[kind] === 1) { out32[pixelRow + x] = vis ? ARGB_SEA_VIS : ARGB_SEA_FOG; continue }
+        const baseRgb = kind < topoLen ? topoRgbByIndex[kind]! : LAND
+        const owner = ownerArr[t]!
+        const isBorder = owner > 0 && (
+          x === 0 || x === width - 1 || y === 0 || y === height - 1
+          || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+          || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+        )
+        if (vis) out32[pixelRow + x] = owner ? packOwnerTerrainArgb(baseRgb, rgbFor(owner), isBorder) : (kind < topoLen ? topoArgbVisByIndex[kind]! : ARGB_LAND_VIS)
+        else out32[pixelRow + x] = owner === playerId ? packOwnerTerrainFogArgb(baseRgb, rgbFor(playerId), isBorder) : (kind < topoLen ? topoArgbFogByIndex[kind]! : ARGB_LAND_FOG)
+      }
+    }
+  }
+  else {
+    for (let y = 0; y < height; y++) {
+      const tileRow = y * width
+      const pixelRow = y * outWidth - (y >> 1) + halfHeight
+      for (let x = 0; x < width; x++) {
+        const t = tileRow + x
+        if (explored[t] !== 1) { out32[pixelRow + x] = ARGB_UNKNOWN; continue }
+        const vis = visible[t] === 1
+        const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
+        out32[pixelRow + x] = waterByIndex[kind] === 1
+          ? (vis ? ARGB_SEA_VIS : ARGB_SEA_FOG)
+          : (vis ? ARGB_LAND_VIS : ARGB_LAND_FOG)
+      }
+    }
+  }
+  const putOpaque = (x: number, y: number, packed: number): void => {
+    const mx = x - (y >> 1) + halfHeight
+    if (mx < 0 || y < 0 || mx >= outWidth || y >= height) return
+    out32[y * outWidth + mx] = packed
+  }
+  if (options.buildings) {
+    const drawBuilding = (b: { x: number, y: number, owner: number }): void => {
+      const packed = opaqueFor(b.owner)
+      const maxY = b.y + 1 < height ? b.y + 1 : height - 1
+      const maxX = b.x + 1 < width ? b.x + 1 : width - 1
+      for (let y = b.y; y <= maxY; y++) {
+        for (let x = b.x; x <= maxX; x++) {
+          if (explored[y * width + x] === 1) putOpaque(x, y, packed)
+        }
+      }
+    }
+    if (viewer.memory) for (const b of viewer.memory.buildings) drawBuilding(b)
+    for (const b of state.buildings.values()) {
+      if (b.owner === playerId || isObserver) { drawBuilding(b); continue }
+      const fp = context.building.get(b.type)!.footprint
+      for (let i = 0; i < fp.length; i++) {
+        if (visible[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) { drawBuilding(b); break }
+      }
+    }
+  }
+  if (options.settlers !== 'none') {
+    const militaryOnly = options.settlers === 'military'
+    for (const s of state.settlers.values()) {
+      if (s.inside || (militaryOnly && !s.soldier)) continue
+      if (s.owner !== playerId && !isObserver && visible[s.y * width + s.x] !== 1) continue
+      putOpaque(s.x, s.y, opaqueFor(s.owner))
+    }
+  }
+  if (isResources) {
+    for (const sign of viewer.signs) {
+      if (sign.until <= state.tick || !sign.good || sign.amount <= 0) continue
+      const color = RESOURCE_BEACONS_ARGB[sign.good]
+      if (color === undefined) continue
+      const sx = sign.tile % width, sy = (sign.tile - sx) / width
+      putOpaque(sx, sy, color)
+      putOpaque(sx + 1, sy, color)
+      putOpaque(sx, sy + 1, color)
+      putOpaque(sx + 1, sy + 1, color)
+    }
+  }
+  return out32
 }
 
 /** The tile an alert points at: its own tile, else the entity it names if the player can see it. */

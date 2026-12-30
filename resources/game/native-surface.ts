@@ -24,7 +24,7 @@ import {
   stepAI,
   verify,
 } from './engine'
-import { minimapPixelsForSession, minimapSize } from './minimap'
+import { minimapArgbForSession, minimapSize } from './minimap'
 
 const cachedRulesIdentity = new WeakMap<RulesProfile, ReturnType<typeof rulesIdentity>>()
 function getRulesIdentity(rules: RulesProfile): ReturnType<typeof rulesIdentity> {
@@ -363,7 +363,9 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let cachedAuditIssues = 0
   let cachedSavedSlots: string[] | null = null
   let frameBuffer: Uint32Array | null = null
-  let rgbaScratch: Uint8ClampedArray<ArrayBuffer> | null = null
+  let isoTerrainBuffer: Uint32Array | null = null
+  let isoTerrainKey = ''
+  let argbScratch: Uint32Array | null = null
   let frameWidth = 0
   let frameHeight = 0
   let lastFrameKey = ''
@@ -396,6 +398,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     simCacheAdvisorTick = -1000
     simCacheAdvisorBuildings = -1
     lastFrameKey = ''
+    isoTerrainKey = ''
   }
 
   function storageAdapter(): { getItem?: (k: string) => string | null, setItem?: (k: string, v: string) => void } | null {
@@ -1136,7 +1139,10 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       frameWidth = w
       frameHeight = h
     }
-    frameBuffer.fill(0xFF0B0A09)
+    if (!isoTerrainBuffer || isoTerrainBuffer.length !== pixelCount) {
+      isoTerrainBuffer = new Uint32Array(pixelCount)
+      isoTerrainKey = ''
+    }
     const { map, buildings, settlers } = session.state
     const viewer = session.state.players[0]!
     const viewSpan = Math.max(10, Math.round(28 / cameraZoom))
@@ -1148,46 +1154,57 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     const tileH = Math.max(2, Math.round(3 * cameraZoom))
     const cx = w >> 1, cy = h >> 1
 
-    const plot = (px: number, py: number, argb: number) => {
-      if (px >= 0 && px < w && py >= 0 && py < h) frameBuffer![py * w + px] = argb
+    const plot = (buf: Uint32Array, px: number, py: number, argb: number) => {
+      if (px >= 0 && px < w && py >= 0 && py < h) buf[py * w + px] = argb
     }
-    const fillRect = (rx: number, ry: number, rw: number, rh: number, argb: number) => {
+    const fillRect = (buf: Uint32Array, rx: number, ry: number, rw: number, rh: number, argb: number) => {
       for (let dy = 0; dy < rh; dy++) {
         const py = ry + dy
         if (py < 0 || py >= h) continue
         const off = py * w
         for (let dx = 0; dx < rw; dx++) {
           const px = rx + dx
-          if (px >= 0 && px < w) frameBuffer![off + px] = argb
+          if (px >= 0 && px < w) buf[off + px] = argb
         }
       }
     }
 
-    const isoRgb = getIsoTerrainRgb(rules)
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        const idx = ty * map.width + tx
-        if (!viewer.explored[idx]) continue
-        const elev = map.elevation[idx] ?? 0
-        const elevRight = tx + 1 < map.width ? (map.elevation[idx + 1] ?? elev) : elev
-        const shade = Math.max(0.7, Math.min(1.25, 1 + (elev - elevRight) * 0.06))
-        const lutOff = (map.terrain[idx] ?? 0) * 3
-        const owner = map.owner[idx] ?? 0
-        let r = isoRgb[lutOff] ?? 82
-        let g = isoRgb[lutOff + 1] ?? 122
-        let b = isoRgb[lutOff + 2] ?? 56
-        if (viewer.visible[idx] === 0) { r = (r * 0.55) | 0; g = (g * 0.55) | 0; b = (b * 0.55) | 0 }
-        const rr = Math.min(255, Math.max(0, (r * shade) | 0))
-        const gg = Math.min(255, Math.max(0, (g * shade) | 0))
-        const bb = Math.min(255, Math.max(0, (b * shade) | 0))
-        const argb = ((0xFF << 24) | (rr << 16) | (gg << 8) | bb) >>> 0
-        const sx = cx + Math.round(((tx - cameraX) - (ty - cameraY)) * (tileW * 0.5))
-        const sy = cy + Math.round(((tx - cameraX) + (ty - cameraY)) * (tileH * 0.5) - elev * 0.8)
-        fillRect(sx - (tileW >> 1), sy - (tileH >> 1), tileW, tileH, argb)
-        if (owner === 1 && (tx % 4 === 0 || ty % 4 === 0)) plot(sx, sy, 0xFFEAB308)
-        else if (owner === 2 && (tx % 4 === 0 || ty % 4 === 0)) plot(sx, sy, 0xFFEF4444)
+    let hasLeveling = false
+    for (const b of buildings.values()) {
+      if (b.phase === 'leveling') { hasLeveling = true; break }
+    }
+    const visBucket = Math.floor(session.state.tick / Math.max(1, rules.visibility.interval))
+    const nextIsoKey = `${session.state.navigation}:${visBucket}:${hasLeveling ? session.state.tick : 0}:${Math.round(cameraX * 4)}:${Math.round(cameraY * 4)}:${Math.round(cameraZoom * 100)}:${map.width}:${map.height}`
+    if (nextIsoKey !== isoTerrainKey) {
+      isoTerrainKey = nextIsoKey
+      isoTerrainBuffer.fill(0xFF0B0A09)
+      const isoRgb = getIsoTerrainRgb(rules)
+      for (let ty = y0; ty <= y1; ty++) {
+        for (let tx = x0; tx <= x1; tx++) {
+          const idx = ty * map.width + tx
+          if (!viewer.explored[idx]) continue
+          const elev = map.elevation[idx] ?? 0
+          const elevRight = tx + 1 < map.width ? (map.elevation[idx + 1] ?? elev) : elev
+          const shade = Math.max(0.7, Math.min(1.25, 1 + (elev - elevRight) * 0.06))
+          const lutOff = (map.terrain[idx] ?? 0) * 3
+          const owner = map.owner[idx] ?? 0
+          let r = isoRgb[lutOff] ?? 82
+          let g = isoRgb[lutOff + 1] ?? 122
+          let b = isoRgb[lutOff + 2] ?? 56
+          if (viewer.visible[idx] === 0) { r = (r * 0.55) | 0; g = (g * 0.55) | 0; b = (b * 0.55) | 0 }
+          const rr = Math.min(255, Math.max(0, (r * shade) | 0))
+          const gg = Math.min(255, Math.max(0, (g * shade) | 0))
+          const bb = Math.min(255, Math.max(0, (b * shade) | 0))
+          const argb = ((0xFF << 24) | (rr << 16) | (gg << 8) | bb) >>> 0
+          const sx = cx + Math.round(((tx - cameraX) - (ty - cameraY)) * (tileW * 0.5))
+          const sy = cy + Math.round(((tx - cameraX) + (ty - cameraY)) * (tileH * 0.5) - elev * 0.8)
+          fillRect(isoTerrainBuffer, sx - (tileW >> 1), sy - (tileH >> 1), tileW, tileH, argb)
+          if (owner === 1 && (tx % 4 === 0 || ty % 4 === 0)) plot(isoTerrainBuffer, sx, sy, 0xFFEAB308)
+          else if (owner === 2 && (tx % 4 === 0 || ty % 4 === 0)) plot(isoTerrainBuffer, sx, sy, 0xFFEF4444)
+        }
       }
     }
+    frameBuffer.set(isoTerrainBuffer)
     if (showBuildings) {
       for (const b of buildings.values()) {
         const idx = b.y * map.width + b.x
@@ -1197,8 +1214,8 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
         const sy = cy + Math.round(((b.x - cameraX) + (b.y - cameraY)) * (tileH * 0.5) - elev * 0.8)
         const wall = b.phase === 'active' ? 0xFFD6C7AE : 0xFF9C8462
         const roof = b.owner === 1 ? 0xFFB84A32 : 0xFF2E6B9E
-        fillRect(sx - 4, sy - 6, 8, 6, wall)
-        fillRect(sx - 5, sy - 9, 10, 3, roof)
+        fillRect(frameBuffer, sx - 4, sy - 6, 8, 6, wall)
+        fillRect(frameBuffer, sx - 5, sy - 9, 10, 3, roof)
       }
     }
     for (const s of settlers.values()) {
@@ -1209,14 +1226,14 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       const sx = cx + Math.round(((s.x - cameraX) - (s.y - cameraY)) * (tileW * 0.5))
       const sy = cy + Math.round(((s.x - cameraX) + (s.y - cameraY)) * (tileH * 0.5) - elev * 0.8)
       const col = s.soldier ? (s.owner === 1 ? 0xFFFDE047 : 0xFFF87171) : 0xFFF5F5F4
-      fillRect(sx - 1, sy - 3, 2, 3, col)
+      fillRect(frameBuffer, sx - 1, sy - 3, 2, 3, col)
     }
     if (cursorX !== null && cursorY !== null) {
       const idx = cursorY * map.width + cursorX
       const elev = map.elevation[idx] ?? 0
       const sx = cx + Math.round(((cursorX - cameraX) - (cursorY - cameraY)) * (tileW * 0.5))
       const sy = cy + Math.round(((cursorX - cameraX) + (cursorY - cameraY)) * (tileH * 0.5) - elev * 0.8)
-      for (let d = -3; d <= 3; d++) { plot(sx + d, sy, 0xFFF5C451); plot(sx, sy + d, 0xFFF5C451) }
+      for (let d = -3; d <= 3; d++) { plot(frameBuffer, sx + d, sy, 0xFFF5C451); plot(frameBuffer, sx, sy + d, 0xFFF5C451) }
     }
     return { pixels: frameBuffer, width: w, height: h }
   }
@@ -1228,13 +1245,6 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     lastFrameKey = key
     if (renderStyle === 'isometric') return paintIsometricFrame()
     const size = minimapSize(mapWidth, mapHeight)
-    const byteLen = size.width * size.height * 4
-    if (!rgbaScratch || rgbaScratch.length !== byteLen) rgbaScratch = new Uint8ClampedArray(byteLen)
-    const rgba = minimapPixelsForSession(session, 1, {
-      territory: territoryMode,
-      settlers: settlerMode,
-      buildings: showBuildings,
-    }, undefined, rgbaScratch)
     const pixelCount = size.width * size.height
     if (!frameBuffer || frameWidth !== size.width || frameHeight !== size.height) {
       frameBuffer = new Uint32Array(pixelCount)
@@ -1242,38 +1252,34 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       frameHeight = size.height
     }
     const BACKDROP_ARGB = 0xFF0C0A09
+    const minimapOpts = {
+      territory: territoryMode,
+      settlers: settlerMode,
+      buildings: showBuildings,
+    }
     if (cameraZoom <= 1.01) {
-      for (let i = 0, j = 0; i < pixelCount; i++, j += 4) {
-        const a = rgba[j + 3]!
-        if (a === 0) {
-          frameBuffer[i] = BACKDROP_ARGB
-        }
-        else {
-          const r = rgba[j]!
-          const g = rgba[j + 1]!
-          const b = rgba[j + 2]!
-          frameBuffer[i] = ((a << 24) | (r << 16) | (g << 8) | b) >>> 0
-        }
-      }
+      minimapArgbForSession(session, 1, minimapOpts, undefined, frameBuffer, BACKDROP_ARGB)
     }
     else {
+      if (!argbScratch || argbScratch.length !== pixelCount) argbScratch = new Uint32Array(pixelCount)
+      const argb = minimapArgbForSession(session, 1, minimapOpts, undefined, argbScratch, BACKDROP_ARGB)
       const viewW = size.width / cameraZoom
       const viewH = size.height / cameraZoom
       const camPx = (cameraX / Math.max(1, mapWidth)) * size.width
       const camPy = (cameraY / Math.max(1, mapHeight)) * size.height
       const left = Math.max(0, Math.min(size.width - viewW, camPx - viewW / 2))
       const top = Math.max(0, Math.min(size.height - viewH, camPy - viewH / 2))
+      const invW = viewW / size.width, invH = viewH / size.height
+      const maxSx = size.width - 1, maxSy = size.height - 1
       for (let py = 0; py < size.height; py++) {
-        const sy = Math.min(size.height - 1, Math.floor(top + (py / size.height) * viewH))
+        const syRaw = (top + py * invH) | 0
+        const sy = syRaw < maxSy ? syRaw : maxSy
         const rowOff = sy * size.width
         const dstOff = py * size.width
         for (let px = 0; px < size.width; px++) {
-          const sx = Math.min(size.width - 1, Math.floor(left + (px / size.width) * viewW))
-          const j = (rowOff + sx) * 4
-          const a = rgba[j + 3]!
-          frameBuffer[dstOff + px] = a === 0
-            ? BACKDROP_ARGB
-            : (((a << 24) | (rgba[j]! << 16) | (rgba[j + 1]! << 8) | rgba[j + 2]!) >>> 0)
+          const sxRaw = (left + px * invW) | 0
+          const sx = sxRaw < maxSx ? sxRaw : maxSx
+          frameBuffer[dstOff + px] = argb[rowOff + sx]!
         }
       }
     }
