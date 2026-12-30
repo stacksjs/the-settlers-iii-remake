@@ -1,0 +1,139 @@
+<script client>
+import { composeHeraldDispatch } from '../game/empire-story'
+import { fetchKingdomState, harvestKingdom } from '../game/kingdom-client'
+import { EMPTY_STOCK, GREAT_WONDERS, KINGDOM_BUILDINGS, simulateOfflineProduction, type KingdomBuildingInstance, type KingdomStock } from '../game/kingdom-sim'
+import { triggerNativeHaptic } from '../game/native-surface'
+import { currentSeasonFor } from '../game/seasons'
+
+const era = currentSeasonFor()
+const dispatch = composeHeraldDispatch({
+  favoriteCiv: 'roman',
+  streak: 1,
+  edictTitle: 'Founding Decree',
+})
+
+const DEFAULT_STOCK: KingdomStock = {
+  ...EMPTY_STOCK,
+  logs: 180,
+  planks: 140,
+  stone: 140,
+  grain: 90,
+  flour: 20,
+  bread: 60,
+  coal: 45,
+  ironOre: 35,
+  iron: 25,
+  goldOre: 20,
+  gold: 18,
+  sacredDrink: 12,
+  manna: 12,
+  weapons: 14,
+  relicShards: 0,
+}
+
+const DEFAULT_BUILDINGS: KingdomBuildingInstance[] = [
+  { id: 1, buildingType: 'castle', level: 1, gridX: 4, gridY: 4, status: 'active', startedAt: '', completesAt: '' },
+  { id: 2, buildingType: 'woodcutter', level: 1, gridX: 3, gridY: 4, status: 'active', startedAt: '', completesAt: '' },
+  { id: 3, buildingType: 'sawmill', level: 1, gridX: 2, gridY: 4, status: 'active', startedAt: '', completesAt: '' },
+  { id: 4, buildingType: 'stonecutter', level: 1, gridX: 5, gridY: 4, status: 'active', startedAt: '', completesAt: '' },
+  { id: 5, buildingType: 'residence', level: 1, gridX: 4, gridY: 5, status: 'active', startedAt: '', completesAt: '' },
+]
+
+const stock = keptState<KingdomStock>('native-kingdom-stock-v1', DEFAULT_STOCK)
+const buildings = keptState<KingdomBuildingInstance[]>('native-kingdom-buildings-v1', DEFAULT_BUILDINGS)
+const cloudKingdomId = state<number>(0)
+const empireName = keptState<string>('native-kingdom-name-v1', 'Eternal Capital')
+const notice = state('Native Eternal Empire ready · Harvest or raise workshops to grow your citadel.')
+
+async function syncFromCloud(): Promise<void> {
+  try {
+    const st = await fetchKingdomState()
+    const cap = st.colonies[0]
+    if (st.empireFounded && cap) {
+      cloudKingdomId.set(cap.id)
+      empireName.set(cap.name)
+      stock.set(cap.stock)
+      buildings.set(cap.buildings)
+      notice.set(`Synced with cloud Empire "${cap.name}" (Age ${cap.age} · Power ${Math.floor(cap.powerScore)}).`)
+    }
+  }
+  catch {
+    // Offline or guest mode: keep local persisted settlement
+  }
+}
+
+async function harvestHour(): Promise<void> {
+  triggerNativeHaptic('light')
+  if (cloudKingdomId() > 0) {
+    try {
+      const res = await harvestKingdom(cloudKingdomId())
+      const cap = res.state.colonies[0]
+      if (cap) {
+        stock.set(cap.stock)
+        buildings.set(cap.buildings)
+        notice.set(`Cloud Harvest collected · +${Math.round(res.producedDelta.planks ?? 0)} planks, +${Math.round(res.producedDelta.stone ?? 0)} stone, +${Math.round(res.producedDelta.gold ?? 0)} gold.`)
+        return
+      }
+    }
+    catch { /* fall back to local simulation */ }
+  }
+  const sim = simulateOfflineProduction({
+    buildings: buildings(),
+    stock: stock(),
+    elapsedSeconds: 3600,
+    techLevels: {},
+  })
+  stock.set(sim.nextStock)
+  notice.set(`Harvested 1h production · +${Math.round(sim.producedDelta.planks ?? 0)} planks, +${Math.round(sim.producedDelta.stone ?? 0)} stone, +${Math.round(sim.producedDelta.gold ?? 0)} gold.`)
+}
+
+function upgradeNext(): void {
+  triggerNativeHaptic('medium')
+  const list = buildings()
+  const target = list.find(b => b.buildingType === 'sawmill') ?? list[0]
+  if (!target) return
+  const next = list.map(b => b.id === target.id ? { ...b, level: b.level + 1 } : b)
+  buildings.set(next)
+  const meta = KINGDOM_BUILDINGS[target.buildingType]
+  notice.set(`Upgraded ${meta?.name ?? target.buildingType} to Level ${target.level + 1}!`)
+}
+
+onMount(() => {
+  void syncFromCloud()
+})
+</script>
+
+<ScrollView testID="native-kingdom-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="pb-2 border-amber-500/40 border-b">
+      <Text testID="native-kingdom-title" class="font-bold text-amber-200 text-lg">{{ empireName() }}</Text>
+      <Text class="text-amber-100/80 text-xs">{{ era.name }} · {{ GREAT_WONDERS.roman.name }}</Text>
+    </View>
+
+    <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/45 rounded-lg">
+      <Text class="font-semibold text-amber-300 text-xs">{{ dispatch.speaker }} · {{ dispatch.headline }}</Text>
+      <Text class="text-stone-200 text-xs">{{ dispatch.detail }}</Text>
+    </View>
+
+    <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Imperial Treasury</Text>
+      <Text class="text-stone-200 text-xs">Planks {{ Math.floor(stock().planks) }} · Stone {{ Math.floor(stock().stone) }} · Bread {{ Math.floor(stock().bread) }} · Gold {{ Math.floor(stock().gold) }} · Manna {{ Math.floor(stock().manna) }}</Text>
+      <Text class="text-amber-200 text-xs">{{ notice() }}</Text>
+      <View class="flex-row gap-2 mt-1">
+        <button
+          type="button" testID="btn-native-harvest" class="flex-1 p-2.5 bg-amber-600 rounded-md"
+          @click="harvestHour()"
+        >Harvest Yield</button>
+        <button
+          type="button" testID="btn-native-upgrade" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md"
+          @click="upgradeNext()"
+        >Upgrade Sawmill</button>
+      </View>
+    </View>
+
+    <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Active Citadel Workshops ({{ buildings().length }})</Text>
+      <Text class="text-stone-300 text-xs">{{ buildings().map(b => `${KINGDOM_BUILDINGS[b.buildingType]?.name ?? b.buildingType} Lv.${b.level}`).join(' · ') }}</Text>
+    </View>
+  </View>
+</ScrollView>

@@ -35,6 +35,18 @@
       "description": "Resume or start a Settlers III settlement"
     },
     {
+      "name": "Daily Frontier",
+      "short_name": "Daily Hub",
+      "url": "/daily",
+      "description": "Today's UTC Daily Trial, Royal Contracts, and Celestial Era track"
+    },
+    {
+      "name": "Eternal Empire",
+      "short_name": "Empire",
+      "url": "/kingdom",
+      "description": "Manage your persistent settlement, raids, world atlas, and Guild Citadel"
+    },
+    {
       "name": "Daily Challenge",
       "short_name": "Daily Trial",
       "url": "/play?daily=1",

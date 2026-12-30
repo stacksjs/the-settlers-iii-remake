@@ -8,6 +8,7 @@ const nativeScreens = {
   '/': 'Game',
   '/economy': 'Economy',
   '/campaigns': 'Campaigns',
+  '/kingdom': 'Kingdom',
   '/multiplayer': 'Multiplayer',
   '/replays': 'Replays',
   '/workshop': 'Workshop',
@@ -66,7 +67,13 @@ export default {
       localDatabase: true,
       screenCapture: true,
       deepLinks: true,
+      pushNotifications: true,
     },
+    appShortcuts: [
+      { id: 'daily-trial', title: 'Daily Trial', subtitle: 'Play today\'s global seed', symbol: 'calendar.badge.clock', url: 'settlers3://campaigns?daily=1', phrases: ['Play daily trial in Settlers'] },
+      { id: 'eternal-empire', title: 'Eternal Empire', subtitle: 'Harvest & check raids', symbol: 'crown.fill', url: 'settlers3://kingdom', phrases: ['Open Eternal Empire in Settlers'] },
+      { id: 'highscores', title: 'Hall of Fame', subtitle: 'Daily standings & deeds', symbol: 'trophy.fill', url: 'settlers3://highscores', phrases: ['Show Settlers Hall of Fame'] },
+    ],
   },
   android: {
     appName: 'The Settlers III Remake',
@@ -92,6 +99,7 @@ export default {
       clipboard: true,
       localDatabase: true,
       deepLinks: true,
+      pushNotifications: true,
     },
   },
 } satisfies MobileConfig
