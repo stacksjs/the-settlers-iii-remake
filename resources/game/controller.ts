@@ -715,6 +715,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
   let accessibility = readAccessibility()
+  renderer.setQuality(accessibility.graphicsQuality)
   const audio = createWebAudioBackend()
   const audioScheduler = new AudioScheduler(audio, { locale: accessibility.locale, muted: true })
   const applySoundSettings = () => {
@@ -3026,6 +3027,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     setAccessibility(change: Partial<AccessibilityPreferences>) {
       accessibility = normalizeAccessibility({ ...accessibility, ...change })
+      renderer.setQuality(accessibility.graphicsQuality)
       if (sound) {
         applySoundSettings()
         startLoops()

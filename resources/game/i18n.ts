@@ -2,6 +2,7 @@ import type { AudioChannel } from './audio-scheduler'
 import { campaignMessages } from './campaign-messages'
 
 export type SupportedLocale = 'en' | 'de' | 'fr'
+export type GraphicsQuality = 'high' | 'balanced' | 'battery'
 
 export interface AccessibilityPreferences {
   locale: SupportedLocale
@@ -14,6 +15,8 @@ export interface AccessibilityPreferences {
   keyboardNavigation: boolean
   volumes: Record<AudioChannel, number>
   spokenAlerts: boolean
+  /** Rendering quality preset controlling DPR ceiling and ambient detail. */
+  graphicsQuality: GraphicsQuality
 }
 
 export const DEFAULT_ACCESSIBILITY: AccessibilityPreferences = {
@@ -25,10 +28,12 @@ export const DEFAULT_ACCESSIBILITY: AccessibilityPreferences = {
   keyboardNavigation: true,
   volumes: { music: 60, sfx: 90, ambience: 45, voice: 100 },
   spokenAlerts: false,
+  graphicsQuality: 'high',
 }
 
 export function normalizeAccessibility(input: Partial<AccessibilityPreferences> = {}): AccessibilityPreferences {
   const locale: SupportedLocale = input.locale === 'de' || input.locale === 'fr' ? input.locale : 'en'
+  const graphicsQuality: GraphicsQuality = input.graphicsQuality === 'balanced' || input.graphicsQuality === 'battery' ? input.graphicsQuality : 'high'
   const level = (channel: AudioChannel) => {
     const n = input.volumes?.[channel]
     return typeof n === 'number' && Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n))) : DEFAULT_ACCESSIBILITY.volumes[channel]
@@ -46,6 +51,7 @@ export function normalizeAccessibility(input: Partial<AccessibilityPreferences> 
     keyboardNavigation: input.keyboardNavigation !== false,
     volumes: { music: level('music'), sfx: level('sfx'), ambience: level('ambience'), voice: level('voice') },
     spokenAlerts: input.spokenAlerts === true,
+    graphicsQuality,
   }
 }
 

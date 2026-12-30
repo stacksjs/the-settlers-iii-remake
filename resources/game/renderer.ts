@@ -15,7 +15,9 @@ import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
 import { drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
 import { drawAtmosphereLayer, resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
+import type { GraphicsQuality } from './i18n'
 export { resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
+export type { GraphicsQuality } from './i18n'
 
 // Presentation reads the session and the viewing player's sight. It never
 // changes simulation state. Foreign units require current sight; persistent
@@ -531,7 +533,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return off
   }
   function drawAtmosphere(rawMode: AtmosphereMode): void {
-    drawAtmosphereLayer({ ctx: ctx!, rawMode, width, height, frameTime, reduceMotion: frameReduceMotion, camera, getCloudShadowSprite })
+    if (quality === 'battery' && rawMode === 'daylight') return
+    drawAtmosphereLayer({ ctx: ctx!, rawMode, width, height, frameTime, reduceMotion: frameReduceMotion || quality === 'battery', camera, getCloudShadowSprite })
   }
   let duskTorchSprite: HTMLCanvasElement | null | undefined
   let rainTorchSprite: HTMLCanvasElement | null | undefined
@@ -948,6 +951,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   const toScreen = (view: Point): Point => ({ x: camera.x + view.x * camera.zoom, y: camera.y + view.y * camera.zoom })
 
+  let quality: GraphicsQuality = 'high'
+  const qualityDprCeiling = (): number => quality === 'battery' ? 1 : quality === 'balanced' ? 1.5 : 2
+
   function resize(): void {
     const rect = canvas.getBoundingClientRect()
     // A hidden map has no view centre. Retain its last visible geometry until it returns.
@@ -955,7 +961,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const hadSize = width > 0 && height > 0
     const oldCenterX = hadSize ? Math.round(canvas.width / 2) / pixelRatio : 0
     const oldCenterY = hadSize ? Math.round(canvas.height / 2) / pixelRatio : 0
-    width = rect.width; height = rect.height; pixelRatio = Math.min(2, devicePixelRatio || 1)
+    width = rect.width; height = rect.height; pixelRatio = Math.min(qualityDprCeiling(), devicePixelRatio || 1)
     canvas.width = Math.round(width * pixelRatio); canvas.height = Math.round(height * pixelRatio)
     // Keep the world point at the exact device-pixel centre through odd or fractional layout changes.
     if (hadSize) {
@@ -1262,7 +1268,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
     }
-    if (dtVfx > 0 && !frameReduceMotion && options.atmosphere === 'rain' && Math.random() < 0.45) {
+    if (dtVfx > 0 && !frameReduceMotion && quality !== 'battery' && options.atmosphere === 'rain' && Math.random() < 0.45) {
       const rx = ((Math.random() * width) - camera.x) / z
       const ry = ((Math.random() * height) - camera.y) / z
       vfx.burst('splash', rx, ry, 1)
@@ -1288,8 +1294,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, overlayProj)
     drawLevellingEffortDots(ctx!, session, options.player, options.tool, options.cursor, overlayProj, 4, activePlacement?.spots)
     drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj, activePlacement?.yieldInfo)
-    drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
-    drawAmbientWildlife(ctx!, session, options.player, overlayProj)
+    if (quality !== 'battery') {
+      drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
+      if (quality === 'high') drawAmbientWildlife(ctx!, session, options.player, overlayProj)
+    }
     drawGrowthAndWorldDetails(ctx!, session, options.player, overlayProj)
     if (options.selected) drawBottleneckTraceOverlay(ctx!, session, options.player, options.selected, overlayProj)
     if (options.logisticsHeatmap) drawLogisticsHeatmapOverlay(ctx!, session, options.player, overlayProj)
@@ -2258,6 +2266,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; atlas = value; terrain.setAssets(value) },
     setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = [] },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; borderTintedCache = []; terrain.clear() },
+    setQuality(next: GraphicsQuality) { if (quality !== next) { quality = next; resize() } },
+    getQuality: () => quality,
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
     terrainCacheMemory: terrain.cacheMemory,

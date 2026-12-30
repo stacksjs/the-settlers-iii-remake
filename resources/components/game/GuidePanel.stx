@@ -43,6 +43,12 @@
       <button type="button" class="quiet-button" :aria-pressed="view().colorblind" @click="game?.setColorblind(!view().colorblind)">Colorblind Palette</button>
       <button type="button" class="quiet-button" :disabled="!view().ready" @click="downloadPostcard()" title="Save a framed settlement postcard PNG (Shift+P)">Postcard PNG</button>
     </div>
+    <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Graphics quality">
+      <span class="guide-note">Graphics Quality</span>
+      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'high'" @click="game?.setAccessibility({ graphicsQuality: 'high' })">High (Retina)</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'balanced'" @click="game?.setAccessibility({ graphicsQuality: 'balanced' })">Balanced</button>
+      <button type="button" class="quiet-button" :aria-pressed="view().accessibility.graphicsQuality === 'battery'" @click="game?.setAccessibility({ graphicsQuality: 'battery' })">Battery (1×)</button>
+    </div>
     <div role="group" class="flex flex-wrap gap-1.5 items-center my-2 preferences" aria-label="Music jukebox">
       <span class="guide-note">Music Jukebox</span>
       <button :for="tr in jukeboxTracks" :key="tr.id" type="button" class="quiet-button" :aria-pressed="view().jukeboxTrack === tr.id" @click="game?.setMusicTrack(tr.id)">{{ tr.label }}</button>

@@ -15,6 +15,10 @@ const FISH_RIPPLE_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(215, 244,
 const HEAT_WARM_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(250, 204, 21, ${(0.16 + (i / 7) * 0.28).toFixed(3)})`)
 const HEAT_HOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(249, 115, 22, ${(0.22 + (i / 7) * 0.34).toFixed(3)})`)
 const garrisonCountScratch = new Map<number, number>()
+let garrisonCountSession: Session | null = null
+let garrisonCountKey = ''
+const heatWarmBuckets: number[][] = Array.from({ length: 8 }, () => [])
+const heatHotBuckets: number[][] = Array.from({ length: 8 }, () => [])
 const scratchViewPt = { x: 0, y: 0 }
 const wildlifeGullCoords: number[] = []
 const wildlifeFishDots: number[] = []
@@ -570,9 +574,18 @@ export function drawLivingWorldEffects(
     for (let b = 0; b < 16; b++) swampBubbleBuckets[b]!.length = 0
     let anySwamp = false
     const vis = viewer.visible, terr = map.terrain, elev = map.elevation, mw = map.width, mh = map.height
-    for (let y = 0; y < mh && swampBubbles < 24; y += stride) {
+    const yStart = proj.yMin !== undefined ? Math.max(0, (proj.yMin - 2) & ~1) : 0
+    const yEnd = proj.yMax !== undefined ? Math.min(mh - 1, proj.yMax + 2) : mh - 1
+    const colsFn = proj.columns
+    for (let y = yStart; y <= yEnd && swampBubbles < 24; y += stride) {
       const row = y * mw
-      for (let x = 0; x < mw && swampBubbles < 24; x += stride) {
+      let xStart = 0, xEnd = mw - 1
+      if (colsFn) {
+        const [cMin, cMax] = colsFn(y)
+        xStart = Math.max(0, (cMin - 2) & ~1)
+        xEnd = Math.min(mw - 1, cMax + 2)
+      }
+      for (let x = xStart; x <= xEnd && swampBubbles < 24; x += stride) {
         const tile = row + x
         if (!vis[tile] || !swamp[terr[tile]!]) continue
         const cycle = ((proj.frameTime * 0.0012 + ((x * 37 + y * 91) % 97) * 0.13) % 1)
@@ -614,10 +627,26 @@ export function drawLivingWorldEffects(
     let anyGlint = false
     const vis = viewer.visible, terr = map.terrain, elev = map.elevation, mw = map.width, mh = map.height
     const tShift = proj.frameTime * 0.0024
-    for (let y = 0; y < mh && oceanGlints < 28; y += stride) {
+    let yStart = 0, yEnd = mh - 1
+    if (proj.yMin !== undefined && proj.yMax !== undefined) {
+      const clampedMin = Math.max(0, proj.yMin - 3)
+      const rem = clampedMin % 3
+      yStart = rem === 0 ? clampedMin : clampedMin + (3 - rem)
+      yEnd = Math.min(mh - 1, proj.yMax + 3)
+    }
+    const colsFn = proj.columns
+    for (let y = yStart; y <= yEnd && oceanGlints < 28; y += stride) {
       const row = y * mw
       const yTerm = y * 0.28 - tShift
-      for (let x = 0; x < mw && oceanGlints < 28; x += stride) {
+      let xStart = 0, xEnd = mw - 1
+      if (colsFn) {
+        const [cMin, cMax] = colsFn(y)
+        const clampedX = Math.max(0, cMin - 3)
+        const remX = clampedX % 3
+        xStart = remX === 0 ? clampedX : clampedX + (3 - remX)
+        xEnd = Math.min(mw - 1, cMax + 3)
+      }
+      for (let x = xStart; x <= xEnd && oceanGlints < 28; x += stride) {
         const tile = row + x
         if (!vis[tile] || !water[terr[tile]!]) continue
         const wave = Math.sin(x * 0.42 + yTerm)
@@ -970,23 +999,65 @@ export function drawLogisticsHeatmapOverlay(
 
   ctx.save()
   if (trails) {
-    for (let y = 0; y < height; y++) {
+    for (let b = 0; b < 8; b++) { heatWarmBuckets[b]!.length = 0; heatHotBuckets[b]!.length = 0 }
+    let anyHeat = false
+    const exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation, mapElev = map.elevation
+    const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+    const camX = proj.camX ?? 0, camY = proj.camY ?? 0
+    const yStart = proj.yMin !== undefined ? Math.max(0, proj.yMin - 2) : 0
+    const yEnd = proj.yMax !== undefined ? Math.min(height - 1, proj.yMax + 2) : height - 1
+    const colsFn = proj.columns
+    for (let y = yStart; y <= yEnd; y++) {
       const row = y * width
-      for (let x = 0; x < width; x++) {
+      let xStart = 0, xEnd = width - 1
+      if (colsFn) {
+        const [cMin, cMax] = colsFn(y)
+        xStart = Math.max(0, cMin - 2)
+        xEnd = Math.min(width - 1, cMax + 2)
+      }
+      for (let x = xStart; x <= xEnd; x++) {
         const tile = row + x
         const wear = trails[tile] ?? 0
-        if (wear < 2 || !viewer.explored[tile]) continue
+        if (wear < 2 || !exp[tile]) continue
         const intensity = Math.min(1, wear / 12)
-        scratchViewPt.x = x * 16 - y * 8
-        scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
-        const pt = proj.toScreen(scratchViewPt)
+        const el = memElev && vis[tile] === 0 ? memElev[tile]! : mapElev[tile]!
+        const vx = x * 16 - y * 8, vy = y * 9 - el * 2
+        let px: number, py: number
+        if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+        else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
         markers++
-        if (offscreen(proj, pt)) continue
+        if (offscreenXY(proj, px, py)) continue
         const bucket = Math.max(0, Math.min(7, (intensity * 7) | 0))
-        ctx.fillStyle = intensity >= 0.65 ? HEAT_HOT_FILLS[bucket]! : HEAT_WARM_FILLS[bucket]!
-        ctx.beginPath()
-        ctx.arc(pt.x, pt.y, Math.max(2.5, (3 + intensity * 3.5) * z), 0, Math.PI * 2)
-        ctx.fill()
+        const r = Math.max(2.5, (3 + intensity * 3.5) * z)
+        ;(intensity >= 0.65 ? heatHotBuckets[bucket]! : heatWarmBuckets[bucket]!).push(px, py, r)
+        anyHeat = true
+      }
+    }
+    if (anyHeat) {
+      const hasMoveTo = typeof ctx.moveTo === 'function'
+      for (let b = 0; b < 8; b++) {
+        const warm = heatWarmBuckets[b]!
+        if (warm.length) {
+          ctx.fillStyle = HEAT_WARM_FILLS[b]!
+          ctx.beginPath()
+          for (let i = 0; i < warm.length; i += 3) {
+            const px = warm[i]!, py = warm[i + 1]!, r = warm[i + 2]!
+            if (hasMoveTo) ctx.moveTo(px + r, py)
+            ctx.arc(px, py, r, 0, Math.PI * 2)
+          }
+          ctx.fill()
+        }
+        const hot = heatHotBuckets[b]!
+        if (hot.length) {
+          ctx.fillStyle = HEAT_HOT_FILLS[b]!
+          ctx.beginPath()
+          for (let i = 0; i < hot.length; i += 3) {
+            const px = hot[i]!, py = hot[i + 1]!, r = hot[i + 2]!
+            if (hasMoveTo) ctx.moveTo(px + r, py)
+            ctx.arc(px, py, r, 0, Math.PI * 2)
+          }
+          ctx.fill()
+        }
       }
     }
   }
@@ -1052,16 +1123,21 @@ export function drawGrowthAndWorldDetails(
   ctx.save()
 
   // 1. Multi-stage sapling & crop sprouts on visible scheduled growth tiles
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
   if (growth.length > 0 && z >= 0.55) {
     const cap = Math.min(growth.length, 64)
     for (let i = 0; i < cap; i++) {
       const [readyTick, tile] = growth[i]!
       if (tile < 0 || tile >= map.width * map.height || viewer.visible[tile] !== 1) continue
-      const gx = tile % width, gy = Math.floor(tile / width)
-      const pt = proj.toScreen(toView(gx, gy, map.elevation[tile]!))
+      const gx = tile % width, gy = (tile - gx) / width
+      const vx = gx * 16 - gy * 8, vy = gy * 9 - map.elevation[tile]! * 2
+      let ptx: number, pty: number
+      if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
+      else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); ptx = pt.x; pty = pt.y }
       growthSprouts++
-      if (offscreen(proj, pt)) continue
-      const px = Math.round(pt.x), py = Math.round(pt.y)
+      if (offscreenXY(proj, ptx, pty)) continue
+      const px = Math.round(ptx), py = Math.round(pty)
       const remaining = Math.max(0, readyTick - tick)
       const stage = remaining > 600 ? 1 : remaining > 240 ? 2 : 3
       const h = (2.5 + stage * 2.1) * z
@@ -1081,9 +1157,14 @@ export function drawGrowthAndWorldDetails(
     for (let i = 0; i < viewer.signs.length; i++) {
       const sign = viewer.signs[i]!
       if (!sign.good || sign.amount <= 0 || !viewer.explored[sign.tile]) continue
-      const sx = sign.tile % width, sy = Math.floor(sign.tile / width)
-      const pt = proj.toScreen(toView(sx, sy, perceivedHeight(map, viewer, sign.tile)))
-      const px = Math.round(pt.x), py = Math.round(pt.y - 16 * z)
+      const sx = sign.tile % width, sy = (sign.tile - sx) / width
+      const vx = sx * 16 - sy * 8, vy = sy * 9 - perceivedHeight(map, viewer, sign.tile) * 2
+      let ptx: number, pty: number
+      if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
+      else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); ptx = pt.x; pty = pt.y }
+      oreNuggets++
+      if (offscreenXY(proj, ptx, pty)) continue
+      const px = Math.round(ptx), py = Math.round(pty - 16 * z)
       const count = sign.amount >= 12 ? 3 : sign.amount >= 5 ? 2 : 1
       const color = sign.good === 'gold-ore' ? '#facc15' : sign.good === 'iron-ore' ? '#93c5fd' : sign.good === 'coal' ? '#94a3b8' : '#e879f9'
       ctx.fillStyle = color
@@ -1091,12 +1172,12 @@ export function drawGrowthAndWorldDetails(
         const ox = px + Math.round((d - (count - 1) / 2) * 3.8 * z)
         ctx.fillRect(ox - 1, py - 1, Math.max(2, Math.round(2.4 * z)), Math.max(2, Math.round(2.4 * z)))
       }
-      oreNuggets++
     }
   }
 
   // 3. Fortress garrison roof shield pips & priority construction star
-  let mannedReady = false
+  const gKey = `${tick}:${session.state.nextId}`
+  let mannedReady = garrisonCountSession === session && garrisonCountKey === gKey
   let ownSiteCount = 0
   let topOwnSite: (typeof buildings extends Map<number, infer B> ? B : never) | null = null
   for (const b of buildings.values()) {
@@ -1114,6 +1195,8 @@ export function drawGrowthAndWorldDetails(
     if (cap <= 0) continue
     if (!mannedReady) {
       mannedReady = true
+      garrisonCountSession = session
+      garrisonCountKey = gKey
       garrisonCountScratch.clear()
       for (const s of settlers.values()) {
         if (s.inside && s.soldier?.garrison === s.inside) garrisonCountScratch.set(s.inside, (garrisonCountScratch.get(s.inside) ?? 0) + 1)
