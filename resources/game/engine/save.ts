@@ -751,17 +751,6 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules, owned)
   check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
-  let preparedDigest: ReturnType<typeof fullChecksumWithDigest>['digest'] | undefined
-  if (written === 1) {
-    if (checksumV1(state) !== envelope.checksum) throw damaged('checksum does not match')
-  }
-  else if (written === 2) {
-    if (checksumV2(state) !== envelope.checksum) throw damaged('checksum does not match')
-  }
-  else {
-    const computed = fullChecksumWithDigest(state)
-    if (computed.checksum !== envelope.checksum) throw damaged('checksum does not match')
-    preparedDigest = computed.digest
-  }
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, digest: preparedDigest })
+  if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
 }
