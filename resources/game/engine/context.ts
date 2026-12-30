@@ -14,6 +14,8 @@ export interface Index {
   groundStackAt: Int32Array
   doorAt: Uint8Array
   buildingStacks: Map<number, Stack[]>
+  /** Settlers currently not holding a tile and not inside a building (active walkers). */
+  unheldSettlers: Set<Settler>
 }
 export interface Context {
   rules: RulesProfile, state: State, index: Index
@@ -23,7 +25,7 @@ export interface Context {
   landPaths?: {
     navigation: number
     players: Map<number, Map<number, boolean>>
-    failedMoves: Map<string, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
+    failedMoves: Map<string | number, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
     reachable?: Map<number, ReadonlySet<number>>
   }
   /** Monotonic per-player exploration revision counter (incremented when explored flips 0 -> 1); derived, never persisted. */
@@ -90,14 +92,17 @@ export function createContext(rules: RulesProfile, state: State): Context {
   const lookups = lookupsFor(rules)
   const ctx: Context = {
     rules, state, digest: createDigest(state.map.width, state.map.height),
-    index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size), buildingStacks: new Map() },
+    index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size), buildingStacks: new Map(), unheldSettlers: new Set() },
     building: lookups.building, profession: lookups.profession,
     buildingRecord: lookups.buildingRecord, professionRecord: lookups.professionRecord,
     terrain: rules.terrain, objects: rules.objects, objectIndex: lookups.objectIndex, goodIndex: lookups.goodIndex,
     terrainStepCost: lookups.terrainStepCost, objectBlocks: lookups.objectBlocks,
   }
   for (const b of state.buildings.values()) markFootprint(ctx, b, b.id)
-  for (const s of state.settlers.values()) if (s.holding) ctx.index.settlerAt[tileOf(ctx, s)] = s.id
+  for (const s of state.settlers.values()) {
+    if (s.holding) ctx.index.settlerAt[tileOf(ctx, s)] = s.id
+    else ctx.index.unheldSettlers.add(s)
+  }
   for (const s of state.stacks.values()) {
     if (s.role === 'ground') ctx.index.groundStackAt[s.tile] = s.id
     if (s.building) {
@@ -146,8 +151,8 @@ export function offsetTile(ctx: Context, b: Building, at: readonly [number, numb
   const x = b.x + at[0], y = b.y + at[1], map = ctx.state.map
   return x >= 0 && y >= 0 && x < map.width && y < map.height ? y * map.width + x : doorOf(ctx, b)
 }
-export function occupy(ctx: Context, s: Settler, tile: number): void { if (ctx.index.settlerAt[tile] === 0) { ctx.index.settlerAt[tile] = s.id; s.holding = true } }
-export function vacate(ctx: Context, s: Settler, tile: number): void { if (ctx.index.settlerAt[tile] === s.id) { ctx.index.settlerAt[tile] = 0; s.holding = false } }
+export function occupy(ctx: Context, s: Settler, tile: number): void { if (ctx.index.settlerAt[tile] === 0) { ctx.index.settlerAt[tile] = s.id; s.holding = true; ctx.index.unheldSettlers.delete(s) } }
+export function vacate(ctx: Context, s: Settler, tile: number): void { if (ctx.index.settlerAt[tile] === s.id) { ctx.index.settlerAt[tile] = 0; s.holding = false; ctx.index.unheldSettlers.add(s) } }
 
 /** Static traversability: terrain, blocking objects and building footprints. Doors stay open. */
 export function passable(ctx: Context, tile: number): boolean {

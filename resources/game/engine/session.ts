@@ -422,14 +422,17 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
     }
   }
   if (maxElev - minElev > ctx.rules.movement.maxClimb * 4) return 'The ground is too steep.'
-  if (ctx.rules.constructionOccupancy === 'current-and-next') {
+  if (ctx.rules.constructionOccupancy === 'current-and-next' && ctx.index.unheldSettlers.size > 0) {
     // Walkers vacate the resting index before a step. Their current tile and
     // committed destination still need room until the step actually finishes.
     const minX = x + meta.fpMinDx, maxX = x + meta.fpMaxDx, minY = y + meta.fpMinDy, maxY = y + meta.fpMaxDy
     const minNextTile = minY * width + minX, maxNextTile = maxY * width + maxX
-    for (const s of ctx.state.settlers.values()) {
-      // Resting settlers (holding === true) were already checked in O(1) via settlerAt[t] above.
-      if (s.inside || s.holding) continue
+    const unheld = ctx.index.unheldSettlers
+    const settlersMap = ctx.state.settlers
+    for (const s of unheld) {
+      if (s.holding) { unheld.delete(s); continue }
+      if (!settlersMap.has(s.id)) { unheld.delete(s); continue }
+      if (s.inside) continue
       if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
         const rel = s.y * width + s.x - baseTile
         for (let i = 0; i < fpLen; i++) {

@@ -480,7 +480,17 @@ function quoted(s: string): void {
   const cached = quotedAsciiCache.get(s)
   if (cached !== undefined) {
     let hash = h
-    for (let i = 0, len = cached.length; i < len; i++) hash = Math.imul(hash ^ cached[i]!, PRIME_SQUARED)
+    const len = cached.length
+    let i = 0
+    const limit = len - 3
+    while (i < limit) {
+      hash = Math.imul(hash ^ cached[i]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ cached[i + 1]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ cached[i + 2]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ cached[i + 3]!, PRIME_SQUARED)
+      i += 4
+    }
+    while (i < len) hash = Math.imul(hash ^ cached[i++]!, PRIME_SQUARED)
     h = hash
     return
   }

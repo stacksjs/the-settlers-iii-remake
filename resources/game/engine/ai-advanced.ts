@@ -496,6 +496,9 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   return sea
 }
 
+let scratchCoastChecked = new Uint32Array(0)
+let scratchCoastStamp = 0
+
 /** With `accept`, only such tiles are sites, and the whole known coast is searched, not just the nearest stretch. */
 function findCoastalSite(o: Observation, building: string, accept?: (tile: number) => boolean): Point | null {
   const sea = seaTiles(o)
@@ -514,12 +517,15 @@ function findCoastalSite(o: Observation, building: string, accept?: (tile: numbe
   // A tower can own both banks before the first ferry exists. The workers
   // who need to build that ferry must be able to reach its shipyard on foot.
   const shore = building === 'shipyard' && o.rules.deliveryRouting ? mainland(o) : null
-  const checked = new Uint8Array(width * height)
+  const mapSize = width * height
+  if (scratchCoastChecked.length < mapSize) { scratchCoastChecked = new Uint32Array(mapSize); scratchCoastStamp = 0 }
+  if (++scratchCoastStamp === 0xFFFFFFFF) { scratchCoastChecked.fill(0); scratchCoastStamp = 1 }
+  const checked = scratchCoastChecked, stamp = scratchCoastStamp
   const tryTile = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height) return false
     const tile = y * width + x
-    if (checked[tile] || ownerLayer[tile] !== player || (shore && !shore.has(tile)) || (accept && !accept(tile))) return false
-    checked[tile] = 1
+    if (checked[tile] === stamp || ownerLayer[tile] !== player || (shore && !shore.has(tile)) || (accept && !accept(tile))) return false
+    checked[tile] = stamp
     return !o.placement(building, x, y)
   }
   const limit = accept ? waterTiles.length : Math.min(waterTiles.length, 60)
@@ -612,8 +618,13 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile,
 
   // 4. Operate cargo ships between owned harbors (mainland -> colony supply).
   if (harbors.length >= 2) {
-    const sorted = [...harbors].sort((a, b) => a.id - b.id)
-    const origin = sorted[0]!, colony = sorted[1]!
+    let origin = harbors[0]!, colony = harbors[1]!
+    if (colony.id < origin.id) { const tmp = origin; origin = colony; colony = tmp }
+    for (let i = 2; i < harbors.length; i++) {
+      const h = harbors[i]!
+      if (h.id < origin.id) { colony = origin; origin = h }
+      else if (h.id < colony.id) colony = h
+    }
     for (const ship of cargoShips) {
       if (ship.cargo.length === 0 && !ship.routed) {
         orders.push({ type: 'sea-route', ship: ship.id, fromHarbor: origin.id, toHarbor: colony.id, orders: [{ good: 'plank', amount: -1 }, { good: 'stone', amount: -1 }] })
@@ -966,7 +977,15 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
       if (berth) orders.push({ type: 'move-ship', ship: ferry.id, ...berth })
       continue
     }
-    const muster = area(o, ferry, 3).filter(t => home.has(t)).map(point).sort((a, b) => distance(a, ferry) - distance(b, ferry) || at(a) - at(b))[0]
+    let muster: Point | undefined
+    let bestMusterDist = Infinity, bestMusterTile = Infinity
+    for (const t of area(o, ferry, 3)) {
+      if (!home.has(t)) continue
+      const p = point(t), d = distance(p, ferry)
+      if (d < bestMusterDist || (d === bestMusterDist && t < bestMusterTile)) {
+        bestMusterDist = d; bestMusterTile = t; muster = p
+      }
+    }
     if (settling) {
       // The pioneers at home are wanted at the ferry: an order to the home frontier would call them away again.
       claims.pioneers = true

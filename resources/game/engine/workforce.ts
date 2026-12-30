@@ -415,6 +415,11 @@ function reassignConstruction(ctx: Context): void {
   }
 }
 
+let staffDiggerTotal = new Int32Array(0)
+let staffBuilderTotal = new Int32Array(0)
+let staffDiggerFree = new Uint8Array(0)
+let staffBuilderFree = new Uint8Array(0)
+
 /** Staffing pass: idle surplus returns, residences grow, sites and workplaces get workers. */
 export function staff(ctx: Context): void {
   const { state } = ctx
@@ -434,30 +439,29 @@ export function staff(ctx: Context): void {
   if (!pending.length) return
   if (pending.length > 1) pending.sort((a, c) => a.order - c.order || a.id - c.id)
   let crewCountsDirty = true
-  let diggerTotal: Int32Array | null = null, builderTotal: Int32Array | null = null
-  let diggerFree: Uint8Array | null = null, builderFree: Uint8Array | null = null
   const refreshCrewCounts = (): void => {
     const n = state.players.length + 1
-    if (!diggerTotal) {
-      diggerTotal = new Int32Array(n); builderTotal = new Int32Array(n)
-      diggerFree = new Uint8Array(n); builderFree = new Uint8Array(n)
+    if (staffDiggerTotal.length < n) {
+      staffDiggerTotal = new Int32Array(n); staffBuilderTotal = new Int32Array(n)
+      staffDiggerFree = new Uint8Array(n); staffBuilderFree = new Uint8Array(n)
     }
     else {
-      diggerTotal.fill(0); builderTotal!.fill(0); diggerFree!.fill(0); builderFree!.fill(0)
+      staffDiggerTotal.fill(0, 0, n); staffBuilderTotal.fill(0, 0, n)
+      staffDiggerFree.fill(0, 0, n); staffBuilderFree.fill(0, 0, n)
     }
     for (const s of state.settlers.values()) {
       const assigned = assignedProfession(ctx, s)
-      if (assigned === 'digger') diggerTotal[s.owner] = diggerTotal[s.owner]! + 1
-      else if (assigned === 'builder') builderTotal![s.owner] = builderTotal![s.owner]! + 1
-      if (s.profession === 'digger' && freeForWork(s)) diggerFree![s.owner] = 1
-      else if (s.profession === 'builder' && freeForWork(s)) builderFree![s.owner] = 1
+      if (assigned === 'digger') staffDiggerTotal[s.owner] = staffDiggerTotal[s.owner]! + 1
+      else if (assigned === 'builder') staffBuilderTotal[s.owner] = staffBuilderTotal[s.owner]! + 1
+      if (s.profession === 'digger' && freeForWork(s)) staffDiggerFree[s.owner] = 1
+      else if (s.profession === 'builder' && freeForWork(s)) staffBuilderFree[s.owner] = 1
     }
     crewCountsDirty = false
   }
   for (const b of pending) {
     const rule = ruleOf(ctx, b)
     if (b.phase === 'active' && rule.residents && (!b.suspended || ctx.rules.residenceSuspension !== 'pause-arrivals') && b.residents < residenceCapacityFor(ctx, b.owner, rule.residents.count) && state.tick >= b.nextResident) {
-      if (spawn(ctx, b.owner, 'carrier', doorOf(ctx, b), 'birth')) { b.residents++; b.nextResident = state.tick + rule.residents.interval; crewCountsDirty = true }
+      if (spawn(ctx, b.owner, 'carrier', doorOf(ctx, b), 'birth')) { b.residents++; b.nextResident = state.tick + rule.residents.interval }
     }
     if (b.suspended || ((hasCooldowns || state.cooldowns.size > 0) && state.cooldowns.has(`staff:${b.id}`))) continue
     if (b.phase !== 'active') {
@@ -469,8 +473,8 @@ export function staff(ctx: Context): void {
         if (person && assignedProfession(ctx, person) === profession) crew++
       }
       if (hasSites && crewCountsDirty) refreshCrewCounts()
-      const total = profession === 'digger' ? diggerTotal![b.owner]! : builderTotal![b.owner]!
-      const hasFree = (profession === 'digger' ? diggerFree![b.owner]! : builderFree![b.owner]!) === 1
+      const total = profession === 'digger' ? staffDiggerTotal[b.owner]! : staffBuilderTotal[b.owner]!
+      const hasFree = (profession === 'digger' ? staffDiggerFree[b.owner]! : staffBuilderFree[b.owner]!) === 1
       const player = state.players[b.owner - 1]!
       const limit = profession === 'digger' ? player.settings.diggerLimit : player.settings.builderLimit
       // Surplus crew unable to put down a tool must not start fresh work above

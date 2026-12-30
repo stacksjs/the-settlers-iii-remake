@@ -98,9 +98,19 @@ export function cachedReach(ctx: Context, owner: number): (from: number, to: num
  */
 export function movementRoute(ctx: Context, from: number, goal: number, territory = 0, adjacent = false, within?: number): Route {
   const { failedMoves } = landPathCache(ctx)
-  const key = `${territory}:${adjacent ? 1 : 0}:${within ?? 0}:${from}:${goal}`
-  const failed = failedMoves.get(key)
-  if (failed) return failed
+  const w = within ?? 0
+  let key: string | number
+  const mapLen = ctx.state.map.owner.length
+  if (mapLen <= 65536 && w >= 0 && w < 256 && territory >= 0 && territory < 32) {
+    key = ((((territory << 1) | (adjacent ? 1 : 0)) << 8) | w) * 4294967296 + from * 65536 + goal
+  }
+  else {
+    key = `${territory}:${adjacent ? 1 : 0}:${w}:${from}:${goal}`
+  }
+  if (failedMoves.size > 0) {
+    const failed = failedMoves.get(key)
+    if (failed) return failed
+  }
   const result = route(ctx, from, goal, { territory, adjacent, within })
   if (!result.ok) {
     if (failedMoves.size >= 4096) failedMoves.clear()
@@ -333,6 +343,95 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
     let heapSize = 1
     let expanded = 0
 
+    // Fast specialized 4-ary heap A* for the ~95% common case: direct tile goal, no surface/avoid/allowed/within/adjacent.
+    if (simpleMode && !destinationOwner && !within && adjCount < 0) {
+      while (heapSize > 0) {
+        const f: number = hF[0]!, h: number = hH[0]!, tile: number = hT[0]!
+        const last = --heapSize
+        if (last > 0) {
+          const lf = hF[last]!, lh = hH[last]!, lt = hT[last]!
+          let i = 0
+          for (;;) {
+            const c0 = (i << 2) + 1
+            if (c0 >= last) break
+            let m = c0, mf = hF[c0]!, mh = hH[c0]!, mt = hT[c0]!
+            const cEnd = c0 + 4 < last ? c0 + 4 : last
+            for (let c = c0 + 1; c < cEnd; c++) {
+              const cf = hF[c]!, ch = hH[c]!, ct = hT[c]!
+              if (cf < mf || (cf === mf && (ch < mh || (ch === mh && ct < mt)))) { m = c; mf = cf; mh = ch; mt = ct }
+            }
+            if (mf < lf || (mf === lf && (mh < lh || (mh === lh && mt < lt)))) {
+              hF[i] = mf; hH[i] = mh; hT[i] = mt; i = m
+            }
+            else break
+          }
+          hF[i] = lf; hH[i] = lh; hT[i] = lt
+        }
+
+        const cost = gScore[tile]!
+        if (f - h > cost) continue
+        if (tile === goal) {
+          const path: number[] = []
+          for (let at = tile; at !== from; at = parent[at]!) path.push(at)
+          return { ok: true, path: path.reverse(), cost, expanded }
+        }
+        if (++expanded > limit) return { ok: false, reason: 'search-limit', expanded }
+
+        const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+        const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
+        const fromH = elevArr[tile]!
+        const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1
+        const baseDx = targetX - tx, baseDy = targetY - ty
+        for (let d = 0; d < 6; d++) {
+          let next: number
+          if (interior) {
+            next = tile + dirOff[d]!
+          }
+          else {
+            const nx = tx + DX[d]!, ny = ty + DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            next = ny * width + nx
+          }
+          if (territory && ownerArr[next] !== territory) continue
+          if (bldArr[next] !== 0) continue
+          const baseStep = stepCosts[terrainArr[next]!]!
+          if (baseStep === 0) continue
+          if (objBlocks[objArr[next]!] !== 0) continue
+          let climb = elevArr[next]! - fromH
+          if (climb < 0) climb = -climb
+          if (climb > maxClimb) continue
+          const total = cost + baseStep + climb * slopeTicks
+          if (gStamp[next] !== stamp || total < gScore[next]!) {
+            gStamp[next] = stamp; gScore[next] = total; parent[next] = tile
+            const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+            const dist = (dx >= 0) === (dy >= 0)
+              ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+              : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+            const e = dist * ticksPerStep
+            const nfVal = total + e
+            if (heapSize === hT.length) {
+              const cap = hT.length * 2
+              const nf = new Float64Array(cap), nh = new Float64Array(cap), nt = new Int32Array(cap)
+              nf.set(hF); nh.set(hH); nt.set(hT)
+              hF = nf; hH = nh; hT = nt
+              if (reuse) { heapF = nf; heapH = nh; heapT = nt }
+            }
+            let hi = heapSize++
+            while (hi > 0) {
+              const p = (hi - 1) >> 2
+              const pf = hF[p]!, ph = hH[p]!, pt = hT[p]!
+              if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+                hF[hi] = pf; hH[hi] = ph; hT[hi] = pt; hi = p
+              }
+              else break
+            }
+            hF[hi] = nfVal; hH[hi] = e; hT[hi] = next
+          }
+        }
+      }
+      return { ok: false, reason: 'unreachable', expanded }
+    }
+
     while (heapSize > 0) {
       const f: number = hF[0]!, h: number = hH[0]!, tile: number = hT[0]!
       const last = --heapSize
@@ -340,13 +439,13 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         const lf = hF[last]!, lh = hH[last]!, lt = hT[last]!
         let i = 0
         for (;;) {
-          const l = (i << 1) + 1
-          if (l >= last) break
-          const r = l + 1
-          let m = l, mf = hF[l]!, mh = hH[l]!, mt = hT[l]!
-          if (r < last) {
-            const rf = hF[r]!, rh = hH[r]!, rt = hT[r]!
-            if (rf < mf || (rf === mf && (rh < mh || (rh === mh && rt < mt)))) { m = r; mf = rf; mh = rh; mt = rt }
+          const c0 = (i << 2) + 1
+          if (c0 >= last) break
+          let m = c0, mf = hF[c0]!, mh = hH[c0]!, mt = hT[c0]!
+          const cEnd = c0 + 4 < last ? c0 + 4 : last
+          for (let c = c0 + 1; c < cEnd; c++) {
+            const cf = hF[c]!, ch = hH[c]!, ct = hT[c]!
+            if (cf < mf || (cf === mf && (ch < mh || (ch === mh && ct < mt)))) { m = c; mf = cf; mh = ch; mt = ct }
           }
           if (mf < lf || (mf === lf && (mh < lh || (mh === lh && mt < lt)))) {
             hF[i] = mf; hH[i] = mh; hT[i] = mt; i = m
@@ -422,7 +521,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
             }
             let hi = heapSize++
             while (hi > 0) {
-              const p = (hi - 1) >> 1
+              const p = (hi - 1) >> 2
               const pf = hF[p]!, ph = hH[p]!, pt = hT[p]!
               if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
                 hF[hi] = pf; hH[hi] = ph; hT[hi] = pt; hi = p
@@ -479,7 +578,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
           }
           let hi = heapSize++
           while (hi > 0) {
-            const p = (hi - 1) >> 1
+            const p = (hi - 1) >> 2
             const pf = hF[p]!, ph = hH[p]!, pt = hT[p]!
             if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
               hF[hi] = pf; hH[hi] = ph; hT[hi] = pt; hi = p

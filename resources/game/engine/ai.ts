@@ -1635,7 +1635,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
       while (tile + 4 <= size && ownerWords[tile >> 2] === 0) tile += 4
       if (tile >= size) break
     }
-    if (ownerLayer[tile] !== player || checked[tile] || expLayer[tile] !== 1 || !joined.has(tile)) continue
+    if (ownerLayer[tile] !== player || checked[tile] === checkedGen || expLayer[tile] !== 1 || !joined.has(tile)) continue
     if (groundMask) {
       const code = tc!(tile)
       if (code < 0 || groundMask[code] !== 1) continue
