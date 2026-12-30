@@ -113,15 +113,15 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             continue
           }
           if (s0 !== 1 && s1 !== 1 && s2 !== 1 && s3 !== 1) {
-            h = Math.imul(Math.imul(h ^ s0, PRIME), PRIME_POW_9)
-            h = Math.imul(Math.imul(h ^ s1, PRIME), PRIME_POW_9)
-            h = Math.imul(Math.imul(h ^ s2, PRIME), PRIME_POW_9)
-            h = Math.imul(Math.imul(h ^ s3, PRIME), PRIME_POW_9)
+            h = Math.imul(h ^ s0, PRIME_POW_10)
+            h = Math.imul(h ^ s1, PRIME_POW_10)
+            h = Math.imul(h ^ s2, PRIME_POW_10)
+            h = Math.imul(h ^ s3, PRIME_POW_10)
             continue
           }
-          h = Math.imul(h ^ s0, PRIME)
-          if (s0 !== 1) h = Math.imul(h, PRIME_POW_9)
+          if (s0 !== 1) h = Math.imul(h ^ s0, PRIME_POW_10)
           else {
+            h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt0[t]!, PRIME)
             h = Math.imul(h ^ me0[t]!, PRIME)
             h = Math.imul(h ^ mo0[t]!, PRIME)
@@ -133,9 +133,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
             h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
           }
-          h = Math.imul(h ^ s1, PRIME)
-          if (s1 !== 1) h = Math.imul(h, PRIME_POW_9)
+          if (s1 !== 1) h = Math.imul(h ^ s1, PRIME_POW_10)
           else {
+            h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt1[t]!, PRIME)
             h = Math.imul(h ^ me1[t]!, PRIME)
             h = Math.imul(h ^ mo1[t]!, PRIME)
@@ -147,9 +147,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
             h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
           }
-          h = Math.imul(h ^ s2, PRIME)
-          if (s2 !== 1) h = Math.imul(h, PRIME_POW_9)
+          if (s2 !== 1) h = Math.imul(h ^ s2, PRIME_POW_10)
           else {
+            h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt2[t]!, PRIME)
             h = Math.imul(h ^ me2[t]!, PRIME)
             h = Math.imul(h ^ mo2[t]!, PRIME)
@@ -161,9 +161,9 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
             h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
             h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
           }
-          h = Math.imul(h ^ s3, PRIME)
-          if (s3 !== 1) h = Math.imul(h, PRIME_POW_9)
+          if (s3 !== 1) h = Math.imul(h ^ s3, PRIME_POW_10)
           else {
+            h = Math.imul(h ^ 1, PRIME)
             h = Math.imul(h ^ mt3[t]!, PRIME)
             h = Math.imul(h ^ me3[t]!, PRIME)
             h = Math.imul(h ^ mo3[t]!, PRIME)

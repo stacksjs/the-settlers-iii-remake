@@ -1104,9 +1104,22 @@ export function view(ctx: Context, playerId: number): PlayerView {
   const owner = new Uint8Array(tiles)
   const seenWords = wordsOf(exp), mapOwnerWords = wordsOf(mapOwner), outOwnerWords = wordsOf(owner)
   const words = seenWords && mapOwnerWords && outOwnerWords ? tiles >> 2 : 0
-  for (let w = 0; w < words; w++) {
+  let w = 0
+  const words4 = words - 3
+  while (w < words4) {
+    const s0 = seenWords![w]!, s1 = seenWords![w + 1]!, s2 = seenWords![w + 2]!, s3 = seenWords![w + 3]!
+    if ((s0 | s1 | s2 | s3) !== 0) {
+      if (s0 !== 0) { const o0 = mapOwnerWords![w]!; if (o0 !== 0) outOwnerWords![w] = o0 & Math.imul(s0, 0xFF) }
+      if (s1 !== 0) { const o1 = mapOwnerWords![w + 1]!; if (o1 !== 0) outOwnerWords![w + 1] = o1 & Math.imul(s1, 0xFF) }
+      if (s2 !== 0) { const o2 = mapOwnerWords![w + 2]!; if (o2 !== 0) outOwnerWords![w + 2] = o2 & Math.imul(s2, 0xFF) }
+      if (s3 !== 0) { const o3 = mapOwnerWords![w + 3]!; if (o3 !== 0) outOwnerWords![w + 3] = o3 & Math.imul(s3, 0xFF) }
+    }
+    w += 4
+  }
+  while (w < words) {
     const sw = seenWords![w]!
-    if (sw !== 0) outOwnerWords![w] = mapOwnerWords![w]! & Math.imul(sw, 0xFF)
+    if (sw !== 0) { const ow = mapOwnerWords![w]!; if (ow !== 0) outOwnerWords![w] = ow & Math.imul(sw, 0xFF) }
+    w++
   }
   for (let t = words << 2; t < tiles; t++) {
     if (exp[t] === 1) owner[t] = mapOwner[t]!

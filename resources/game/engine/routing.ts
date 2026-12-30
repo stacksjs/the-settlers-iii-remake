@@ -355,10 +355,19 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
             const c0 = (i << 2) + 1
             if (c0 >= last) break
             let m = c0, mf = hF[c0]!, mh = hH[c0]!, mt = hT[c0]!
-            const cEnd = c0 + 4 < last ? c0 + 4 : last
-            for (let c = c0 + 1; c < cEnd; c++) {
-              const cf = hF[c]!, ch = hH[c]!, ct = hT[c]!
-              if (cf < mf || (cf === mf && (ch < mh || (ch === mh && ct < mt)))) { m = c; mf = cf; mh = ch; mt = ct }
+            if (c0 + 3 < last) {
+              const f1 = hF[c0 + 1]!, h1 = hH[c0 + 1]!, t1 = hT[c0 + 1]!
+              if (f1 < mf || (f1 === mf && (h1 < mh || (h1 === mh && t1 < mt)))) { m = c0 + 1; mf = f1; mh = h1; mt = t1 }
+              const f2 = hF[c0 + 2]!, h2 = hH[c0 + 2]!, t2 = hT[c0 + 2]!
+              if (f2 < mf || (f2 === mf && (h2 < mh || (h2 === mh && t2 < mt)))) { m = c0 + 2; mf = f2; mh = h2; mt = t2 }
+              const f3 = hF[c0 + 3]!, h3 = hH[c0 + 3]!, t3 = hT[c0 + 3]!
+              if (f3 < mf || (f3 === mf && (h3 < mh || (h3 === mh && t3 < mt)))) { m = c0 + 3; mf = f3; mh = h3; mt = t3 }
+            }
+            else {
+              for (let c = c0 + 1; c < last; c++) {
+                const cf = hF[c]!, ch = hH[c]!, ct = hT[c]!
+                if (cf < mf || (cf === mf && (ch < mh || (ch === mh && ct < mt)))) { m = c; mf = cf; mh = ch; mt = ct }
+              }
             }
             if (mf < lf || (mf === lf && (mh < lh || (mh === lh && mt < lt)))) {
               hF[i] = mf; hH[i] = mh; hT[i] = mt; i = m

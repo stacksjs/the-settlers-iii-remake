@@ -97,17 +97,6 @@ export function projectSeat(session: Session, player: number, commands: Command[
     const hasWordSkip = visWords !== null && expWords !== null
     const mElev = memElev!, mTerr = memTerr!, mObj = memObj!, mAmt = memAmt!, mAge = memAge!
     for (let t = 0; t < len; t++) {
-      if (hasWordSkip && (t & 3) === 0) {
-        let skipped = false
-        while (t + 16 <= len) {
-          const w = t >> 2
-          if ((visWords![w]! | expWords![w]! | visWords![w + 1]! | expWords![w + 1]! | visWords![w + 2]! | expWords![w + 2]! | visWords![w + 3]! | expWords![w + 3]!) !== 0) break
-          t += 16; skipped = true
-        }
-        while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) { t += 4; skipped = true }
-        if (skipped) strip = undefined
-        if (t >= len) break
-      }
       if (vis[t] === 1) {
         if (!strip) { strip = [t]; land.push(strip) }
         strip.push((1 << 24) | (mapOwner[t]! << 16) | (mapElev[t]! << 8) | mapTerr[t]!)
@@ -128,6 +117,18 @@ export function projectSeat(session: Session, player: number, commands: Command[
       }
       else {
         strip = undefined
+        if (hasWordSkip) {
+          const rem = (4 - (t & 3)) & 3
+          if (rem === 0) {
+            while (t + 16 <= len) {
+              const w = t >> 2
+              if ((visWords![w]! | expWords![w]! | visWords![w + 1]! | expWords![w + 1]! | visWords![w + 2]! | expWords![w + 2]! | visWords![w + 3]! | expWords![w + 3]!) !== 0) break
+              t += 16
+            }
+            while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) t += 4
+            if (t < len && (vis[t] === 1 || exp[t] === 1)) t--
+          }
+        }
       }
     }
   }
