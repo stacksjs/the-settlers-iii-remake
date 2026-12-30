@@ -80,7 +80,6 @@ import { createSkirmishSession, profileForCivilization } from './skirmish-genera
 import { buildingArt, ownUnitViews, type SeatMotion } from './scene'
 import type { MinimapOptions } from './minimap'
 import { adjustTarget, revealTarget, targetPanel } from './map-target'
-import { fromView } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { fromMinimap, minimapPixelsForSession, minimapSize, settlementHistory, visibleInvaders } from './minimap'
 import { BUILDING_MENU } from './menus'
