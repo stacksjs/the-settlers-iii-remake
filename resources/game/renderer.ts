@@ -74,6 +74,10 @@ const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   melter: 'melter',
   smelter: 'melter',
   miller: 'miller',
+  healer: 'healer',
+  'pig-farmer': 'pig-farmer',
+  'donkey-farmer': 'pig-farmer',
+  rancher: 'pig-farmer',
   alchemist: 'alchemist',
   beekeeper: 'beekeeper',
   apiarist: 'beekeeper',
@@ -1428,6 +1432,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return scratchMaskHit
   }
   function resolveSettlerSpriteKey(item: PaintItem): string {
+    if (atlas && item.sprite.endsWith('priest') && (item.action === 'working' || item.workProgress !== undefined)) {
+      const castKey = item.sprite.startsWith('amazon/') ? 'amazon/specialist:priest:cast' : 'specialist:priest:cast'
+      if (lookupDirect(castKey)) return castKey
+    }
     if (item.profession && (item.sprite === 'worker' || item.sprite.endsWith('/worker'))) {
       const spec = SPECIALIST_OVERLAY_NAME[item.profession]
       if (spec && atlas) {

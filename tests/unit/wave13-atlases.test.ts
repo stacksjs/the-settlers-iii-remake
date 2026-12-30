@@ -31,6 +31,7 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
       'amazon/specialist:mead-brewer', 'amazon/specialist:miner',
       'amazon/specialist:melter', 'amazon/specialist:miller',
       'amazon/specialist:baker', 'amazon/specialist:waterworker',
+      'amazon/specialist:pig-farmer', 'amazon/specialist:priest:cast',
       'amazon/carry:bread', 'amazon/carry:iron', 'amazon/carry:gold', 'amazon/carry:sword',
     ]) {
       const group = byKey.get(key)
@@ -115,6 +116,11 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
       'specialist:smith:work',
       'specialist:baker:work',
       'specialist:miner:work',
+      'specialist:healer',
+      'specialist:pig-farmer',
+      'specialist:melter',
+      'specialist:miller',
+      'specialist:priest:cast',
     ]) {
       expect(keys.has(key)).toBe(true)
       expect(keys.has(`torso:${key}`)).toBe(true)

@@ -91,6 +91,11 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'specialist:smith:work', file: 11, gold: 47, select: 'all', playerColored: true },
   { key: 'specialist:baker:work', file: 11, gold: 128, select: 'all', playerColored: true },
   { key: 'specialist:miner:work', file: 11, gold: 202, select: 'all', playerColored: true },
+  { key: 'specialist:healer', file: 11, gold: 188, select: 'walk-72', playerColored: true },
+  { key: 'specialist:pig-farmer', file: 11, gold: 143, select: 'walk-72', playerColored: true },
+  { key: 'specialist:melter', file: 11, gold: 65, select: 'walk-72', playerColored: true },
+  { key: 'specialist:miller', file: 11, gold: 69, select: 'walk-72', playerColored: true },
+  { key: 'specialist:priest:cast', file: 11, gold: 196, select: 'all', playerColored: true },
   // Original 1998 6-direction animated Pack Donkeys (DAT 06: 12 walk frames × 6 dirs)
   { key: 'donkey', file: 6, gold: 17, select: 'walk-72', playerColored: true },
   { key: 'donkey:loaded', file: 6, gold: 15, select: 'walk-72', playerColored: true },
