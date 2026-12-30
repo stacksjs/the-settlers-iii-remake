@@ -1,11 +1,14 @@
 <script client>
-import { loadOriginalAssets, type Atlas } from '../game/assets'
+import type { Atlas } from '../game/assets'
 import type { Replay } from '../game/engine'
 import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore-client'
 import { copyText } from '../game/multiplayer'
 import { podiumLaurelDataUrl } from '../game/rank-crests'
-import { downloadReplay, mountReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'
+import type { PlaybackStatus, ReplayViewer } from '../game/replay-viewer'
 import { recordCanvasHighlightClip } from '../game/highlight-clip'
+
+let replayModPromise: Promise<typeof import('../game/replay-viewer')> | null = null
+const loadReplayMod = () => (replayModPromise ??= import('../game/replay-viewer'))
 
 const scoreId = derived(() => Number(useRoute().query.score ?? 0))
 const initialTick = derived(() => Number(useRoute().query.t ?? 0))
@@ -67,6 +70,7 @@ async function openReplay(replay: Replay, label: string): Promise<void> {
   loading.set(true)
   error.set('')
   try {
+    const [{ loadOriginalAssets }, { mountReplay }] = await Promise.all([import('../game/assets'), loadReplayMod()])
     cachedAtlas ??= await loadOriginalAssets()
     currentReplay = replay
     title.set(label)
@@ -121,6 +125,7 @@ async function onFileSelected(file: File | undefined): Promise<void> {
   error.set('')
   try {
     const ctrl = new AbortController()
+    const { readReplayFile } = await loadReplayMod()
     const parsed = await readReplayFile(file, ctrl.signal)
     await openReplay(parsed, file.name.replace(/\.replay\.json$/i, ''))
   }
@@ -149,8 +154,10 @@ function seekTo(tick: number): void {
   viewer?.seek(tick)
 }
 
-function exportCurrent(): void {
-  if (currentReplay) downloadReplay(currentReplay)
+async function exportCurrent(): Promise<void> {
+  if (!currentReplay) return
+  const { downloadReplay } = await loadReplayMod()
+  downloadReplay(currentReplay)
 }
 
 async function captureReplayClip(): Promise<void> {
@@ -195,7 +202,7 @@ async function copyCatalogLink(id: number): Promise<void> {
 
 async function downloadCatalogReplay(id: number): Promise<void> {
   try {
-    const res = await fetchHighscoreReplay(id)
+    const [res, { downloadReplay }] = await Promise.all([fetchHighscoreReplay(id), loadReplayMod()])
     const parsed = JSON.parse(res.replayJson) as Replay
     downloadReplay(parsed)
   }

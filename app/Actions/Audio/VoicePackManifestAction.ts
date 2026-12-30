@@ -4,7 +4,7 @@ import process from 'node:process'
 import { Action } from '@stacksjs/actions'
 
 const EMPTY_MANIFEST = { schema: 'settlers.voice-pack/v1', cues: {} }
-const HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' }
+const HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600' }
 
 export default new Action({
   name: 'Voice Pack Manifest',

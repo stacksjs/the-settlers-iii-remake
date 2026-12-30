@@ -1,13 +1,18 @@
-const CACHE_NAME = 'settlers-iii-remake-v6'
+const CACHE_NAME = 'settlers-iii-remake-v7'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
   '/images/logo-512.png',
   '/images/logo-helm.webp',
+  '/images/hud-hd/panel-768.webp',
+  '/images/hud-hd/minimap-768.webp',
+  '/images/hud-hd/slate-bg.jpg',
   '/images/advisors/roman-herald.webp',
   '/images/advisors/egyptian-herald.webp',
   '/images/advisors/asian-herald.webp',
   '/images/advisors/amazon-herald.webp',
+  '/assets/settlers-original/atlas-index.json',
+  '/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp',
   '/assets/settlers-original/castle.png',
   '/assets/settlers-original/woodcutter.png',
   '/assets/settlers-original/sawmill.png',
