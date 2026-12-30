@@ -189,12 +189,15 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
   const outWidth = width + halfHeight
   const pixels = new Uint8ClampedArray(outWidth * height * 4)
   const out32 = new Uint32Array(pixels.buffer, pixels.byteOffset, outWidth * height)
-  const { water, topoRgb, topoVis, topoFog } = terrainPalette(o.rules)
+  const palette = terrainPalette(o.rules)
+  const { water, topoRgb, topoVis, topoFog, waterByIndex, topoVisByIndex, topoFogByIndex } = palette
+  const tc = o.terrainCode
   const ownerArr = o.view.owner, visibleArr = o.view.visible
   const isTopo = options.territory === 'topographic' || options.territory === 'resources', isPlayers = options.territory === 'players', isResources = options.territory === 'resources'
   const me = o.player
   const ownerOpaque: number[] = []
   const ownerRgb: RGB[] = []
+  const ownerLuts: ReturnType<typeof ownerTerrainLut>[] = []
   const opaqueFor = (owner: number): number => {
     let v = ownerOpaque[owner]
     if (v === undefined) {
@@ -210,9 +213,84 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
     if (rgb === undefined) { opaqueFor(owner); rgb = ownerRgb[owner]! }
     return rgb
   }
+  const lutFor = (owner: number) => {
+    let lut = ownerLuts[owner]
+    if (lut === undefined) {
+      lut = ownerTerrainLut(palette, rgbFor(owner), false)
+      ownerLuts[owner] = lut
+    }
+    return lut
+  }
   if (isPlayers) opaqueFor(me)
 
-  if (isTopo) {
+  if (tc) {
+    const fallbackIdx = palette.topoRgbByIndex.length
+    if (isTopo) {
+      for (let y = 0; y < height; y++) {
+        const tileRow = y * width
+        const pixelRow = y * outWidth - (y >> 1) + halfHeight
+        for (let x = 0; x < width; x++) {
+          const t = tileRow + x
+          const code = tc(t)
+          if (code < 0) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
+          out32[pixelRow + x] = visibleArr[t] === 1
+            ? (topoVisByIndex[code] ?? PACK_LAND_VIS)
+            : (topoFogByIndex[code] ?? PACK_LAND_FOG)
+        }
+      }
+    }
+    else if (isPlayers) {
+      const meLut = lutFor(me)
+      for (let y = 0; y < height; y++) {
+        const tileRow = y * width
+        const pixelRow = y * outWidth - (y >> 1) + halfHeight
+        const edgeY = y === 0 || y === height - 1
+        for (let x = 0; x < width; x++) {
+          const t = tileRow + x
+          const code = tc(t)
+          if (code < 0) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
+          const vis = visibleArr[t] === 1
+          if (waterByIndex[code] === 1) { out32[pixelRow + x] = vis ? PACK_SEA_VIS : PACK_SEA_FOG; continue }
+          const idx = code < fallbackIdx ? code : fallbackIdx
+          const owner = ownerArr[t]!
+          if (owner === 0) {
+            out32[pixelRow + x] = vis ? (topoVisByIndex[code] ?? PACK_LAND_VIS) : (topoFogByIndex[code] ?? PACK_LAND_FOG)
+            continue
+          }
+          if (!vis && owner !== me) {
+            out32[pixelRow + x] = topoFogByIndex[code] ?? PACK_LAND_FOG
+            continue
+          }
+          const isBorder = edgeY || x === 0 || x === width - 1
+            || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+            || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+          if (vis) {
+            const lut = owner === me ? meLut : lutFor(owner)
+            out32[pixelRow + x] = isBorder ? lut.borderVis[idx]! : lut.fillVis[idx]!
+          }
+          else {
+            out32[pixelRow + x] = isBorder ? meLut.borderFog[idx]! : meLut.fillFog[idx]!
+          }
+        }
+      }
+    }
+    else {
+      for (let y = 0; y < height; y++) {
+        const tileRow = y * width
+        const pixelRow = y * outWidth - (y >> 1) + halfHeight
+        for (let x = 0; x < width; x++) {
+          const t = tileRow + x
+          const code = tc(t)
+          if (code < 0) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
+          const vis = visibleArr[t] === 1
+          out32[pixelRow + x] = waterByIndex[code] === 1
+            ? (vis ? PACK_SEA_VIS : PACK_SEA_FOG)
+            : (vis ? PACK_LAND_VIS : PACK_LAND_FOG)
+        }
+      }
+    }
+  }
+  else if (isTopo) {
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight

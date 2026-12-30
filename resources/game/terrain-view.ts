@@ -239,10 +239,12 @@ export function createTerrainView(document: Document) {
     const { zoom } = camera, camX = settled(camera.x, zoom, ratio), camY = settled(camera.y, zoom, ratio)
     viewContext.setTransform(1, 0, 0, 1, 0, 0)
     viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
-    // When device pixels map 1:1 to raster texels (e.g. default 100% Retina zoom),
-    // chunks already share the exact destination grid — draw directly into the clipped
-    // view without the intermediate staging copy.
-    if (Math.abs(zoom * ratio - scale) < 1e-9) {
+    // When device pixels map to an exact integer multiple of raster texels
+    // (e.g. 100% or 200% Retina zoom), chunks already share the exact destination
+    // grid — draw directly into the clipped view without the intermediate staging copy.
+    const rawFactor = (zoom * ratio) / scale
+    const intFactor = Math.round(rawFactor)
+    if (intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9) {
       const left = Math.floor((x0 / ratio - camX) / zoom * scale) - 2
       const top = Math.floor((y0 / ratio - camY) / zoom * scale) - 2
       const right = Math.ceil((x1 / ratio - camX) / zoom * scale) + 2
@@ -253,13 +255,31 @@ export function createTerrainView(document: Document) {
       viewContext.rect(x0, y0, x1 - x0, y1 - y0)
       viewContext.clip()
       viewContext.imageSmoothingEnabled = false
-      for (let gi = 0; gi < groundList.length; gi++) {
-        const ground = groundList[gi]!
-        const { bounds } = ground
-        if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
-        const raster = rasterOf(map, ground)
-        drawnBytes += raster.bytes
-        viewContext.drawImage(raster.canvas, ox + bounds.sLeft, oy + bounds.sTop)
+      if (intFactor === 1) {
+        for (let gi = 0; gi < groundList.length; gi++) {
+          const ground = groundList[gi]!
+          const { bounds } = ground
+          if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
+          const raster = rasterOf(map, ground)
+          drawnBytes += raster.bytes
+          viewContext.drawImage(raster.canvas, ox + bounds.sLeft, oy + bounds.sTop)
+        }
+      }
+      else {
+        for (let gi = 0; gi < groundList.length; gi++) {
+          const ground = groundList[gi]!
+          const { bounds } = ground
+          if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
+          const raster = rasterOf(map, ground)
+          drawnBytes += raster.bytes
+          viewContext.drawImage(
+            raster.canvas,
+            ox + bounds.sLeft * intFactor,
+            oy + bounds.sTop * intFactor,
+            raster.canvas.width * intFactor,
+            raster.canvas.height * intFactor,
+          )
+        }
       }
       viewContext.restore()
       return
@@ -345,11 +365,20 @@ export function createTerrainView(document: Document) {
         // Neighbours overlap where the land folds, so chunks are kept and painted in map order.
         const next = new Map<number, Ground>()
         const nextList: Ground[] = []
-        for (let cy = 0; cy * CHUNK < map.height - 1; cy++) {
-          for (let cx = 0; cx * CHUNK < map.width - 1; cx++) {
-            const x1 = Math.min(map.width - 1, cx * CHUNK + CHUNK), y1 = Math.min(map.height - 1, cy * CHUNK + CHUNK)
-            if (camX + (x1 * 16 - cy * CHUNK * 8 + 16) * zoom < 0 || camX + (cx * CHUNK * 16 - y1 * 8 - 16) * zoom > cssWidth) continue
-            if (camY + (y1 * 9 + 16) * zoom < 0 || camY + (cy * CHUNK * 9 - 520) * zoom > cssHeight) continue
+        const maxCy = Math.floor((map.height - 2) / CHUNK)
+        const maxCx = Math.floor((map.width - 2) / CHUNK)
+        const cyStart = Math.max(0, Math.floor(((-camY / zoom - 16) / 9 - CHUNK) / CHUNK))
+        const cyEnd = Math.min(maxCy, Math.ceil((((cssHeight - camY) / zoom + 520) / 9) / CHUNK))
+        for (let cy = cyStart; cy <= cyEnd; cy++) {
+          const y0Tile = cy * CHUNK
+          const y1 = Math.min(map.height - 1, y0Tile + CHUNK)
+          if (camY + (y1 * 9 + 16) * zoom < 0 || camY + (y0Tile * 9 - 520) * zoom > cssHeight) continue
+          const cxStart = Math.max(0, Math.floor(((-camX / zoom + y0Tile * 8 - 16) / 16 - CHUNK) / CHUNK))
+          const cxEnd = Math.min(maxCx, Math.ceil((((cssWidth - camX) / zoom + y1 * 8 + 16) / 16) / CHUNK))
+          for (let cx = cxStart; cx <= cxEnd; cx++) {
+            const x0Tile = cx * CHUNK
+            const x1 = Math.min(map.width - 1, x0Tile + CHUNK)
+            if (camX + (x1 * 16 - y0Tile * 8 + 16) * zoom < 0 || camX + (x0Tile * 16 - y1 * 8 - 16) * zoom > cssWidth) continue
             const key = cy * 4096 + cx
             let ground = grounds.get(key)
             if (!ground || ground.revision !== revision) {

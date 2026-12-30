@@ -19,15 +19,18 @@ for (let i = 0; i < POS_COUNT; i++) {
 }
 
 const NAME_ID = new Map<string, number>()
+let NAME_ID_COUNT = 1
 {
-  let next = 1
   for (let i = 0; i < FAMILIES.length; i++) {
     const f = FAMILIES[i]!
-    if (!NAME_ID.has(f.type1)) NAME_ID.set(f.type1, next++)
-    if (f.type1alt && !NAME_ID.has(f.type1alt)) NAME_ID.set(f.type1alt, next++)
-    if (!NAME_ID.has(f.type2)) NAME_ID.set(f.type2, next++)
+    if (!NAME_ID.has(f.type1)) NAME_ID.set(f.type1, NAME_ID_COUNT++)
+    if (f.type1alt && !NAME_ID.has(f.type1alt)) NAME_ID.set(f.type1alt, NAME_ID_COUNT++)
+    if (!NAME_ID.has(f.type2)) NAME_ID.set(f.type2, NAME_ID_COUNT++)
   }
 }
+const FLAT_BITS = 5
+const FLAT_LIMIT = 1 << FLAT_BITS
+const TRANSITION_LUT = NAME_ID_COUNT < FLAT_LIMIT ? new Int16Array(FLAT_LIMIT * FLAT_LIMIT * FLAT_LIMIT).fill(-2) : null
 const TRANSITION_CACHE = new Map<number, number>()
 
 function lookupTransitionBase(ln: string, an: string, rn: string): number {
@@ -35,6 +38,25 @@ function lookupTransitionBase(ln: string, an: string, rn: string): number {
   const ai = NAME_ID.get(an) ?? 0
   const ri = NAME_ID.get(rn) ?? 0
   if (li === 0 || ai === 0 || ri === 0) return -1
+  if (TRANSITION_LUT) {
+    const flatKey = (li << (FLAT_BITS * 2)) | (ai << FLAT_BITS) | ri
+    const hit = TRANSITION_LUT[flatKey]!
+    if (hit !== -2) return hit
+    let resolved = -1
+    for (let i = 0; i < FAMILIES.length; i++) {
+      const family = FAMILIES[i]!
+      let first = 0, alternate = 0, second = 0
+      const t1 = family.type1, t1a = family.type1alt, t2 = family.type2
+      if (ln === t1) first++; else if (ln === t1a) alternate++; if (ln === t2) second++
+      if (an === t1) first++; else if (an === t1a) alternate++; if (an === t2) second++
+      if (rn === t1) first++; else if (rn === t1a) alternate++; if (rn === t2) second++
+      if (first + alternate + second !== 3 || alternate === 2 || second === 0) continue
+      resolved = family.base + (second === 2 ? 2 : 0)
+      break
+    }
+    TRANSITION_LUT[flatKey] = resolved
+    return resolved
+  }
   const key = (li << 14) | (ai << 7) | ri
   const cached = TRANSITION_CACHE.get(key)
   if (cached !== undefined) return cached

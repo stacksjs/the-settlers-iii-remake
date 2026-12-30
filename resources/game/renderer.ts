@@ -569,6 +569,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     if (z < 0.45) return
     const flicker = frameReduceMotion ? 1 : 0.92 + 0.08 * Math.sin(frameTime * 0.008)
+    const windowGleamStyle = z >= 0.65 ? `rgba(255, 224, 138, ${(0.55 * flicker).toFixed(3)})` : ''
     const glowSprite = getTorchSprite(mode)
     ctx!.save()
     ctx!.globalCompositeOperation = 'lighter'
@@ -591,8 +592,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
       }
       // Crisp warm window lantern gleam on residences, bakeries, taverns, and temples
-      if (z >= 0.65 && (b.type.includes('residence') || b.type === 'bakery' || b.type === 'castle' || b.type.includes('temple'))) {
-        ctx!.fillStyle = `rgba(255, 224, 138, ${(0.55 * flicker).toFixed(3)})`
+      if (windowGleamStyle && (b.type.includes('residence') || b.type === 'bakery' || b.type === 'castle' || b.type.includes('temple'))) {
+        ctx!.fillStyle = windowGleamStyle
         ctx!.fillRect(px - 4 * z, py - 4 * z, 2.4 * z, 3 * z)
         ctx!.fillRect(px + 2.5 * z, py - 4 * z, 2.4 * z, 3 * z)
       }
@@ -788,12 +789,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const groupCache = new Map<string, { frames: AtlasFrame[], image: CanvasImageSource } | null>()
   let borderBodyCache: { frame: AtlasFrame, image: CanvasImageSource } | null | undefined
   let borderMaskCache: { frame: AtlasFrame, image: CanvasImageSource } | null | undefined
-  let borderTintedCache: (HTMLCanvasElement | null | undefined)[] = []
+  let borderTintedCache: ({ canvas: HTMLCanvasElement, ox: number, oy: number, w: number, h: number } | null | undefined)[] = []
+  let lastCombatScanTick = -1
   let lastFont = ''
   const setFont = (font: string): void => {
     if (lastFont !== font) { ctx!.font = font; lastFont = font }
   }
   const colRange: [number, number] = [0, 0]
+  const scratchOverlayProj = {
+    toScreen: null as unknown as (viewPoint: { x: number, y: number }) => { x: number, y: number },
+    zoom: 1,
+    frameTime: 0,
+    reduceMotion: false,
+    width: 0,
+    height: 0,
+    camX: 0,
+    camY: 0,
+    yMin: 0,
+    yMax: 0,
+    columns: null as unknown as (y: number) => [number, number],
+  }
   function clothing(frame: AtlasFrame, slot: number, sourceImage?: CanvasImageSource): HTMLCanvasElement | null {
     const img = sourceImage ?? atlas?.image
     if (!img || !frame.width || !frame.height) return null
@@ -1041,6 +1056,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       trackedLevelingSites.clear()
       lastSoldierHp.clear()
       lastSoldierPos.clear()
+      lastCombatScanTick = -1
       pings.length = 0
       lastVfxTime = null
       vfx.clear()
@@ -1065,39 +1081,42 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameSelected = options.selected ?? null
     frameAtmosphere = options.atmosphere ?? 'daylight'
     frameColorblind = !!options.colorblind
-    // Emit crisp floating damage popups when visible soldiers take hits while simulation advances
+    // Emit crisp floating damage popups when visible soldiers take hits (only when simulation tick advances).
     if (dtVfx > 0 && !frameReduceMotion) {
-      seenSoldiers.clear()
-      for (const s of state.settlers.values()) {
-        if (!s.soldier || s.inside || s.aboard !== undefined) continue
-        seenSoldiers.add(s.id)
-        const tile = s.y * map.width + s.x
-        const visibleToMe = s.owner === options.player || viewer.visible[tile] === 1
-        const prev = lastSoldierHp.get(s.id)
-        const cur = s.soldier.health
-        if (visibleToMe) {
-          const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
-          lastSoldierPos.set(s.id, { vx: sv.x, vy: sv.y, owner: s.owner })
-          if (prev !== undefined && cur < prev) {
-            const dmgColor = frameColorblind
-              ? (s.owner === options.player ? '#d55e00' : '#56b4e9')
-              : (s.owner === options.player ? '#fca5a5' : '#fde047')
-            vfx.popup(sv.x, sv.y - 18, `−${prev - cur}`, dmgColor, 1.1)
+      if (state.tick !== lastCombatScanTick) {
+        lastCombatScanTick = state.tick
+        seenSoldiers.clear()
+        for (const s of state.settlers.values()) {
+          if (!s.soldier || s.inside || s.aboard !== undefined) continue
+          seenSoldiers.add(s.id)
+          const tile = s.y * map.width + s.x
+          const visibleToMe = s.owner === options.player || viewer.visible[tile] === 1
+          const prev = lastSoldierHp.get(s.id)
+          const cur = s.soldier.health
+          if (visibleToMe) {
+            const sv = toView(s.x, s.y, perceivedHeight(map, viewer, tile))
+            lastSoldierPos.set(s.id, { vx: sv.x, vy: sv.y, owner: s.owner })
+            if (prev !== undefined && cur < prev) {
+              const dmgColor = frameColorblind
+                ? (s.owner === options.player ? '#d55e00' : '#56b4e9')
+                : (s.owner === options.player ? '#fca5a5' : '#fde047')
+              vfx.popup(sv.x, sv.y - 18, `−${prev - cur}`, dmgColor, 1.1)
+            }
+          }
+          lastSoldierHp.set(s.id, cur)
+        }
+        // Spawn rising player-tinted spirit ghosts when tracked field soldiers fall in combat
+        for (const [id, pos] of lastSoldierPos) {
+          if (!seenSoldiers.has(id) && !state.settlers.has(id)) {
+            const ghostColor = pos.owner === 1 ? '#fde68a' : pos.owner === 2 ? '#bae6fd' : pos.owner === 3 ? '#bbf7d0' : '#f5d0fe'
+            vfx.spawnGhost(pos.vx, pos.vy, ghostColor)
+            lastSoldierPos.delete(id)
+            lastSoldierHp.delete(id)
           }
         }
-        lastSoldierHp.set(s.id, cur)
-      }
-      // Spawn rising player-tinted spirit ghosts when tracked field soldiers fall in combat
-      for (const [id, pos] of lastSoldierPos) {
-        if (!seenSoldiers.has(id) && !state.settlers.has(id)) {
-          const ghostColor = pos.owner === 1 ? '#fde68a' : pos.owner === 2 ? '#bae6fd' : pos.owner === 3 ? '#bbf7d0' : '#f5d0fe'
-          vfx.spawnGhost(pos.vx, pos.vy, ghostColor)
-          lastSoldierPos.delete(id)
-          lastSoldierHp.delete(id)
+        if (lastSoldierHp.size > seenSoldiers.size + 24) {
+          for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) { lastSoldierHp.delete(id); lastSoldierPos.delete(id) }
         }
-      }
-      if (lastSoldierHp.size > seenSoldiers.size + 24) {
-        for (const id of lastSoldierHp.keys()) if (!seenSoldiers.has(id)) { lastSoldierHp.delete(id); lastSoldierPos.delete(id) }
       }
       // Victory golden fireworks & Defeat drifting ash cinders when match concludes
       const outcome = state.mission?.outcome?.[String(options.player)]
@@ -1251,19 +1270,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawParticles()
     drawPopups()
     drawSupplyChainArcs(session, options.player, options.selected ?? null)
-    const overlayProj = {
-      toScreen,
-      zoom: camera.zoom,
-      frameTime,
-      reduceMotion: frameReduceMotion,
-      width,
-      height,
-      camX: camera.x,
-      camY: camera.y,
-      yMin,
-      yMax,
-      columns,
-    }
+    const overlayProj = scratchOverlayProj
+    overlayProj.toScreen = toScreen
+    overlayProj.zoom = camera.zoom
+    overlayProj.frameTime = frameTime
+    overlayProj.reduceMotion = frameReduceMotion
+    overlayProj.width = width
+    overlayProj.height = height
+    overlayProj.camX = camera.x
+    overlayProj.camY = camera.y
+    overlayProj.yMin = yMin
+    overlayProj.yMax = yMax
+    overlayProj.columns = columns
     const activePlacement = options.cursor && options.tool && session.context.building.has(options.tool)
       ? getCachedPlacement(session, options.player, options.tool, options.cursor)
       : null
@@ -1543,12 +1561,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (!borderBodyCache) return
         if (borderMaskCache) {
           const slot = playerSlots[item.owner - 1]!
-          let src = borderTintedCache[slot]
-          if (src === undefined || (src !== null && src.width === 0)) {
-            src = clothing(borderMaskCache.frame, slot, borderMaskCache.image)
-            borderTintedCache[slot] = src
+          let comp = borderTintedCache[slot]
+          if (comp === undefined || (comp !== null && comp.canvas.width === 0)) {
+            const tintedMask = clothing(borderMaskCache.frame, slot, borderMaskCache.image)
+            const bf = borderBodyCache.frame, mf = borderMaskCache.frame
+            if (tintedMask) {
+              const ox = Math.min(bf.offsetX, mf.offsetX)
+              const oy = Math.min(bf.offsetY, mf.offsetY)
+              const w = Math.max(bf.offsetX + bf.width, mf.offsetX + mf.width) - ox
+              const h = Math.max(bf.offsetY + bf.height, mf.offsetY + mf.height) - oy
+              const c = canvas.ownerDocument.createElement('canvas')
+              c.width = w; c.height = h
+              const cc = c.getContext('2d')!
+              cc.drawImage(tintedMask, mf.offsetX - ox, mf.offsetY - oy)
+              cc.drawImage(borderBodyCache.image, bf.x, bf.y, bf.width, bf.height, bf.offsetX - ox, bf.offsetY - oy, bf.width, bf.height)
+              comp = { canvas: c, ox, oy, w, h }
+            }
+            else {
+              comp = null
+            }
+            borderTintedCache[slot] = comp
           }
-          if (src) ctx!.drawImage(src, camera.x + (item.view.x + borderMaskCache.frame.offsetX) * z, camera.y + (item.view.y + borderMaskCache.frame.offsetY) * z, borderMaskCache.frame.width * z, borderMaskCache.frame.height * z)
+          if (comp) {
+            const bx = camera.x + (item.view.x + comp.ox) * z, by = camera.y + (item.view.y + comp.oy) * z
+            if (bx <= width + 1 && by <= height + 1 && bx + comp.w * z >= -1 && by + comp.h * z >= -1) {
+              ctx!.drawImage(comp.canvas, bx, by, comp.w * z, comp.h * z)
+            }
+            return
+          }
         }
         drawFrame(borderBodyCache.frame, item.view, 1, 1, borderBodyCache.image)
         return
