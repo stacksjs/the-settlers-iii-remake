@@ -91,7 +91,7 @@ onMount(() => {
       background:
         radial-gradient(ellipse at 72% 48%, rgba(12, 18, 26, 0.12) 0%, rgba(8, 14, 21, 0.56) 72%, rgba(6, 11, 17, 0.84) 100%),
         linear-gradient(90deg, rgba(7, 13, 20, 0.82) 0%, rgba(9, 16, 24, 0.52) 40%, rgba(9, 16, 24, 0.08) 76%),
-        url('/images/start-screen-bg.jpg') center center / cover no-repeat;
+        url('/images/start-screen-bg.webp') center center / cover no-repeat;
     }
     .start-header {
       display: flex;
@@ -337,7 +337,7 @@ onMount(() => {
     <main class="start-main" aria-label="Settlers III Main Menu">
       <nav class="stone-column" aria-label="Primary game modes">
         <button :if="savedInfo()" type="button" class="menu-plaque is-primary" @click="go('/play')">
-          <img src="/images/hud-hd/build-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/build-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Continue Settlement</strong>
             <small>Resume {{ savedInfo()?.civ }} colony on this device</small>
@@ -345,7 +345,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" :class="!savedInfo() ? 'is-primary' : ''" :aria-expanded="activeSub() === 'single'" @click="openSub(activeSub() === 'single' ? 'root' : 'single')">
-          <img src="/images/hud-hd/build-military-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/build-military-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Single Player</strong>
             <small>Tutorial, 4 Story Campaigns, Skirmish vs AI</small>
@@ -353,7 +353,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/multiplayer')">
-          <img src="/images/hud-hd/lower-swords-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/lower-swords-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Multiplayer</strong>
             <small>Play online with friends &amp; AI, 2v2 Co-op</small>
@@ -361,7 +361,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/play?mode=tutorial')">
-          <img src="/images/hud-hd/lower-scroll-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/lower-scroll-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Original Tutorial</strong>
             <small>Guided timber, stone &amp; economy training</small>
@@ -369,7 +369,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/editor')">
-          <img src="/images/hud-hd/lower-signpost-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/lower-signpost-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Map Editor</strong>
             <small>Sculpt islands, resources &amp; custom missions</small>
@@ -377,7 +377,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/highscores')">
-          <img src="/images/hud-hd/settlers-statistics-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/settlers-statistics-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Hall of Fame &amp; Replays</strong>
             <small>Leaderboards, medals &amp; recorded matches</small>
@@ -385,7 +385,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/credits')">
-          <img src="/images/hud-hd/system-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/system-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Credits &amp; Heritage</strong>
             <small>Original 1998 Blue Byte art &amp; attribution</small>
@@ -400,7 +400,7 @@ onMount(() => {
         </div>
 
         <button type="button" class="menu-plaque is-primary" @click="go('/play?mode=skirmish')">
-          <img src="/images/hud-hd/build-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/build-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Skirmish vs Computer</strong>
             <small>Choose map template, AI rivals &amp; difficulty</small>
@@ -408,7 +408,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/play?mode=campaigns')">
-          <img src="/images/hud-hd/lower-scroll-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/lower-scroll-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Story Campaigns</strong>
             <small>{{ campaignDoneCount() > 0 ? campaignDoneCount() + ' / 73 chapters conquered · 4 Realms' : '73 chapters · Roman, Egyptian, Asian & Amazon sagas' }}</small>
@@ -416,7 +416,7 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/play?daily=1')">
-          <img src="/images/hud-hd/goods-stock-active.png" alt="" width="36" height="36">
+          <img src="/images/hud-hd/goods-stock-active.webp" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Daily Trial</strong>
             <small>Shared global seed &amp; Hall of Fame score challenge</small>

@@ -194,7 +194,7 @@ function clearFeedback(): void {
 </body>
 </html>
 <style>
-.desktop-online { --gold:#f2c768; --line:rgba(218,176,88,.48); min-height:100dvh; display:grid; place-items:center; padding:24px; background:radial-gradient(ellipse at 70% 45%, rgba(10,16,24,.32) 0%, rgba(7,12,18,.84) 100%), url('/images/start-screen-bg.jpg') center/cover no-repeat; color:#f7ebd2; font:15px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+.desktop-online { --gold:#f2c768; --line:rgba(218,176,88,.48); min-height:100dvh; display:grid; place-items:center; padding:24px; background:radial-gradient(ellipse at 70% 45%, rgba(10,16,24,.32) 0%, rgba(7,12,18,.84) 100%), url('/images/start-screen-bg.webp') center/cover no-repeat; color:#f7ebd2; font:15px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
 .online-card { width:min(100%, 600px); padding:26px; border:2px solid #d4a64a; border-radius:12px; background:linear-gradient(180deg, rgba(24,36,48,.95) 0%, rgba(12,19,27,.97) 100%), url('/images/hud-hd/slate-bg.jpg') center/180px 180px repeat; box-shadow:inset 0 1px 0 rgba(210,232,250,.22), 0 24px 60px rgba(0, 0, 0, 0.8); }
 .online-card h1 { font-family:Georgia,"Palatino Linotype",serif; color:var(--gold); text-shadow:0 2px 6px rgba(0,0,0,.9); }
 .brand-emblem { width:54px; height:54px; border-radius:12px; object-fit:cover; border:2px solid rgba(246,206,130,.78); box-shadow:0 6px 18px #0009; }

@@ -23,6 +23,6 @@ const ICONS: Record<string, string> = {
 const NAMES: Record<string, string> = { ironore: 'iron ore', goldore: 'gold ore', fishingrod: 'fishing rod' }
 
 export const goodImage = (key: string): string =>
-  ORIGINAL_GOOD_KEYS.has(key) ? `/images/hud-hd/goods/${key}.png` : '/images/hud-hd/goods/plank.png'
+  ORIGINAL_GOOD_KEYS.has(key) ? `/images/hud-hd/goods/${key}.webp` : '/images/hud-hd/goods/plank.webp'
 export const goodIcon = (key: string): string => ICONS[key] ?? 'i-hugeicons-package-01'
 export const goodName = (key: string): string => NAMES[key] ?? key

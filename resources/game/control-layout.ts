@@ -59,6 +59,6 @@ export function controlLayout(profile: ControlProfile): { profile: ControlProfil
     'mini-map-height': (p.miniHeight - p.miniTop - p.miniBottom) / p.miniHeight * miniHeight,
   }
   const dimensions = Object.entries(values).map(([key, value]) => `--${key}:${value}`).join(';')
-  const images = ['panel', 'panel-right', 'minimap', 'minimap-right'].map(key => `--${key}-image:url('/images/hud-hd/${key}-${profile}.png')`).join(';')
+  const images = ['panel', 'panel-right', 'minimap', 'minimap-right'].map(key => `--${key}-image:url('/images/hud-hd/${key}-${profile}.webp')`).join(';')
   return { profile, style: `${dimensions};${images}` }
 }

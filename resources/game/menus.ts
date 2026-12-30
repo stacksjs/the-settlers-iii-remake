@@ -32,7 +32,7 @@ const SUB_IMAGES: Record<Main, Record<string, string>> = {
 export function menuImage(main: string, sub: string | null, active: boolean): string {
   const key = sub === null ? MAIN_IMAGES[main] : SUB_IMAGES[main as Main]?.[sub]
   if (!key) throw new Error(`Unknown control center image: ${main}/${sub}`)
-  return `/images/hud-hd/${key}-${active ? 'active' : 'inactive'}.png`
+  return `/images/hud-hd/${key}-${active ? 'active' : 'inactive'}.webp`
 }
 
 export const initialMenu = (): MenuState => ({ main: 'buildings', sub: 'resources', last: {} })

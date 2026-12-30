@@ -1,7 +1,7 @@
 <script client>
 import { loadOriginalAssets, type Atlas } from '../game/assets'
 import type { Replay } from '../game/engine'
-import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
+import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore-client'
 import { copyText } from '../game/multiplayer'
 import { podiumLaurelDataUrl } from '../game/rank-crests'
 import { downloadReplay, mountReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'

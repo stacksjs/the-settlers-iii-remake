@@ -24,12 +24,11 @@ const formula = [
 ]
 </script>
 <script client>
-import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore'
+import { downloadJsonFile as downloadJSON, fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore-client'
 import { shareSocialPayload } from '../game/social-share'
-import { CAMPAIGN_MISSIONS } from '../game/campaigns'
+import { CAMPAIGN_MISSIONS } from '../game/campaign-catalog'
 import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
 import { deedProgressSummary, loadUnlockedDeeds, ROYAL_DEEDS } from '../game/achievements'
-import { downloadJSON } from '../game/saved-games'
 import { medalCrestDataUrl, podiumLaurelDataUrl } from '../game/rank-crests'
 import { profileUrl } from '../game/social'
 
