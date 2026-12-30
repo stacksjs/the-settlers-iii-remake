@@ -26,6 +26,9 @@ export function touch(digest: ChunkDigest, width: number, tile: number): void {
 // Hashes stay signed 32-bit integers until they are written out, so no step converts to a double.
 const PRIME = 0x01000193, OFFSET = 0x811C9DC5 | 0
 const PRIME_SQUARED = Math.imul(PRIME, PRIME)
+const PRIME_POW_3 = Math.imul(PRIME_SQUARED, PRIME)
+const PRIME_POW_4 = Math.imul(PRIME_SQUARED, PRIME_SQUARED)
+const PRIME_POW_9 = Math.imul(Math.imul(PRIME_POW_4, PRIME_POW_4), PRIME)
 const DIGIT_BUF = new Uint8Array(24)
 
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
@@ -78,20 +81,24 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
           h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
           h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
         }
-        h = Math.imul(h ^ (object[t]! & 255), PRIME)
-        const oa = objectAmount[t]!
-        h = Math.imul(h ^ (oa & 255), PRIME)
-        if (oa > 255) {
-          h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+        const ob = object[t]!, oa = objectAmount[t]!, os = objectSince[t]!
+        if ((ob | oa | os) === 0) {
+          h = Math.imul(h, PRIME_POW_3)
         }
-        const os = objectSince[t]!
-        h = Math.imul(h ^ (os & 255), PRIME)
-        if (os > 255) {
-          h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+        else {
+          h = Math.imul(h ^ (ob & 255), PRIME)
+          h = Math.imul(h ^ (oa & 255), PRIME)
+          if (oa > 255) {
+            h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+          }
+          h = Math.imul(h ^ (os & 255), PRIME)
+          if (os > 255) {
+            h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+          }
         }
         h = Math.imul(h ^ (owner[t]! & 255), PRIME)
         for (let pi = 0; pi < pCount; pi++) {
@@ -115,36 +122,49 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
         h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
         h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
       }
-      h = Math.imul(h ^ (object[t]! & 255), PRIME)
-      const oa = objectAmount[t]!
-      h = Math.imul(h ^ (oa & 255), PRIME)
-      if (oa > 255) {
-        h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
-        h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
-        h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+      const ob = object[t]!, oa = objectAmount[t]!, os = objectSince[t]!
+      if ((ob | oa | os) === 0) {
+        h = Math.imul(h, PRIME_POW_3)
       }
-      const os = objectSince[t]!
-      h = Math.imul(h ^ (os & 255), PRIME)
-      if (os > 255) {
-        h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
-        h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
-        h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+      else {
+        h = Math.imul(h ^ (ob & 255), PRIME)
+        h = Math.imul(h ^ (oa & 255), PRIME)
+        if (oa > 255) {
+          h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+        }
+        h = Math.imul(h ^ (os & 255), PRIME)
+        if (os > 255) {
+          h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+        }
       }
       h = Math.imul(h ^ (owner[t]! & 255), PRIME)
       for (let pi = 0; pi < pCount; pi++) {
-        h = Math.imul(h ^ ((pExplored[pi]![t]! | (pVisible[pi]![t]! << 1)) & 255), PRIME)
+        const sight = (pExplored[pi]![t]! | (pVisible[pi]![t]! << 1)) & 255
+        h = Math.imul(h ^ sight, PRIME)
         const mt = pMemTerrain[pi]
         if (mt) {
-          h = Math.imul(h ^ (mt[t]! & 255), PRIME)
-          h = Math.imul(h ^ (pMemElev[pi]![t]! & 255), PRIME)
-          h = Math.imul(h ^ (pMemObj[pi]![t]! & 255), PRIME)
-          const amount = pMemAmt[pi]![t]!, age = pMemAge[pi]![t]!
-          h = Math.imul(h ^ (amount & 255), PRIME)
-          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ (age & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+          // By world-memory invariant (verified in save.ts), unexplored (sight=0) and
+          // currently visible (sight=3) tiles always hold all-zero memory fields, so
+          // hashing 9 zero bytes collapses identically to Math.imul(h, PRIME^9).
+          if (sight !== 1) {
+            h = Math.imul(h, PRIME_POW_9)
+          }
+          else {
+            h = Math.imul(h ^ (mt[t]! & 255), PRIME)
+            h = Math.imul(h ^ (pMemElev[pi]![t]! & 255), PRIME)
+            h = Math.imul(h ^ (pMemObj[pi]![t]! & 255), PRIME)
+            const amount = pMemAmt[pi]![t]!, age = pMemAge[pi]![t]!
+            h = Math.imul(h ^ (amount & 255), PRIME)
+            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ (age & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+          }
         }
       }
     }

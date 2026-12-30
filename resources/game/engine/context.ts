@@ -26,12 +26,15 @@ export interface Context {
     failedMoves: Map<string, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
   }
   building: Map<string, BuildingRule>, profession: Map<string, ProfessionRule>
+  buildingRecord: Record<string, BuildingRule>, professionRecord: Record<string, ProfessionRule>
   terrain: TerrainRule[], objects: ObjectRule[], objectIndex: Map<string, number>, goodIndex: Map<string, number>
 }
 
 interface RuleLookups {
   building: Map<string, BuildingRule>
   profession: Map<string, ProfessionRule>
+  buildingRecord: Record<string, BuildingRule>
+  professionRecord: Record<string, ProfessionRule>
   objectIndex: Map<string, number>
   goodIndex: Map<string, number>
 }
@@ -40,14 +43,16 @@ function lookupsFor(rules: RulesProfile): RuleLookups {
   let cached = RULE_LOOKUPS.get(rules)
   if (!cached) {
     const building = new Map<string, BuildingRule>()
-    for (let i = 0; i < rules.buildings.length; i++) { const b = rules.buildings[i]!; building.set(b.id, b) }
+    const buildingRecord: Record<string, BuildingRule> = Object.create(null)
+    for (let i = 0; i < rules.buildings.length; i++) { const b = rules.buildings[i]!; building.set(b.id, b); buildingRecord[b.id] = b }
     const profession = new Map<string, ProfessionRule>()
-    for (let i = 0; i < rules.professions.length; i++) { const p = rules.professions[i]!; profession.set(p.id, p) }
+    const professionRecord: Record<string, ProfessionRule> = Object.create(null)
+    for (let i = 0; i < rules.professions.length; i++) { const p = rules.professions[i]!; profession.set(p.id, p); professionRecord[p.id] = p }
     const objectIndex = new Map<string, number>()
     for (let i = 0; i < rules.objects.length; i++) objectIndex.set(rules.objects[i]!.id, i + 1)
     const goodIndex = new Map<string, number>()
     for (let i = 0; i < rules.goods.length; i++) goodIndex.set(rules.goods[i]!, i + 1)
-    cached = { building, profession, objectIndex, goodIndex }
+    cached = { building, profession, buildingRecord, professionRecord, objectIndex, goodIndex }
     RULE_LOOKUPS.set(rules, cached)
   }
   return cached
@@ -60,6 +65,7 @@ export function createContext(rules: RulesProfile, state: State): Context {
     rules, state, digest: createDigest(state.map.width, state.map.height),
     index: { buildingAt: new Int32Array(size), protectedAt: new Int32Array(size), settlerAt: new Int32Array(size), groundStackAt: new Int32Array(size), doorAt: new Uint8Array(size), buildingStacks: new Map() },
     building: lookups.building, profession: lookups.profession,
+    buildingRecord: lookups.buildingRecord, professionRecord: lookups.professionRecord,
     terrain: rules.terrain, objects: rules.objects, objectIndex: lookups.objectIndex, goodIndex: lookups.goodIndex,
   }
   for (const b of state.buildings.values()) markFootprint(ctx, b, b.id)
@@ -77,7 +83,7 @@ export function createContext(rules: RulesProfile, state: State): Context {
 
 export const tileOf = (ctx: Context, p: Point): number => indexOf(ctx.state.map, p.x, p.y)
 export const pointAt = (ctx: Context, tile: number): Point => pointOf(ctx.state.map, tile)
-export const ruleOf = (ctx: Context, b: Building): BuildingRule => ctx.building.get(b.type)!
+export const ruleOf = (ctx: Context, b: Building): BuildingRule => ctx.buildingRecord[b.type]!
 export const terrainAt = (ctx: Context, tile: number): TerrainRule => ctx.terrain[ctx.state.map.terrain[tile]!]!
 export const objectAt = (ctx: Context, tile: number): ObjectRule | null => { const i = ctx.state.map.object[tile]!; return i ? ctx.objects[i - 1]! : null }
 export const footprint = (rule: BuildingRule, at: Point): Point[] => rule.footprint.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))

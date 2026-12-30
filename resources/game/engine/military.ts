@@ -993,15 +993,7 @@ export function redraw(ctx: Context, captured: Building): void {
 }
 
 /** Bowmen on the walls shoot at visible enemies in reach of their building. */
-function walls(ctx: Context, combatants: readonly Settler[]): void {
-  const archersByFort = new Map<number, Settler[]>()
-  for (const s of ctx.state.settlers.values()) {
-    if (s.inside && s.soldier?.garrison === s.inside && ranged(ctx, s)) {
-      let list = archersByFort.get(s.inside)
-      if (!list) { list = []; archersByFort.set(s.inside, list) }
-      list.push(s)
-    }
-  }
+function walls(ctx: Context, combatants: readonly Settler[], archersByFort: Map<number, Settler[]>): void {
   if (!archersByFort.size) return
   const fortIds = [...archersByFort.keys()].sort((a, c) => a - c)
   const towerRange = military(ctx).towerRange
@@ -1010,7 +1002,7 @@ function walls(ctx: Context, combatants: readonly Settler[]): void {
     if (!b || b.phase !== 'active' || !ruleOf(ctx, b).garrison) continue
     const door = doorOf(ctx, b), doorPoint = pointAt(ctx, door)
     const archers = archersByFort.get(id)!
-    archers.sort((a, c) => a.id - c.id)
+    if (archers.length > 1) archers.sort((a, c) => a.id - c.id)
     for (const archer of archers) {
       if (archer.effects?.some(e => (e.kind === 'frozen' || e.kind === 'no-arrows') && e.until > ctx.state.tick)) continue
       if (archer.soldier!.cooldown > 0 && --archer.soldier!.cooldown > 0) continue
@@ -1022,16 +1014,17 @@ function walls(ctx: Context, combatants: readonly Settler[]): void {
 }
 
 /** Defenders with no enemy in sight go back inside. */
-function regroup(ctx: Context, combatants: readonly Settler[]): void {
+function regroup(ctx: Context, combatants: readonly Settler[], soldiers: readonly Settler[]): void {
   const candidates: Settler[] = []
-  for (const s of ctx.state.settlers.values()) {
+  for (let i = 0; i < soldiers.length; i++) {
+    const s = soldiers[i]!
     const soldier = s.soldier
-    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0) candidates.push(s)
+    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0 && ctx.state.settlers.has(s.id)) candidates.push(s)
   }
   if (!candidates.length) return
-  candidates.sort((a, c) => a.id - c.id)
   const searchRadius = military(ctx).searchRadius
-  for (const s of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const s = candidates[i]!
     const b = ctx.state.buildings.get(s.soldier!.garrison)
     if (!b || b.owner !== s.owner) { s.soldier!.garrison = 0; continue }
     if (!nearestEnemy(ctx, s, s, searchRadius, combatants)) start(ctx, s, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
@@ -1047,16 +1040,28 @@ export function wage(ctx: Context): void {
   treat(ctx)
   const combatants: Settler[] = []
   const soldiers: Settler[] = []
+  let archersByFort: Map<number, Settler[]> | null = null
   for (const s of ctx.state.settlers.values()) {
-    if (s.soldier) soldiers.push(s)
+    if (s.soldier) {
+      soldiers.push(s)
+      if (s.inside && s.soldier.garrison === s.inside && ranged(ctx, s)) {
+        archersByFort ??= new Map()
+        let list = archersByFort.get(s.inside)
+        if (!list) { list = []; archersByFort.set(s.inside, list) }
+        list.push(s)
+      }
+    }
     if ((s.soldier || s.thief) && !s.inside && !s.aboard) combatants.push(s)
   }
-  walls(ctx, combatants)
+  if (archersByFort) walls(ctx, combatants, archersByFort)
   // Who is outside is asked at each soldier's turn: an assault earlier in this
   // pass can bring a defender out, and one with a higher id still acts this tick.
-  soldiers.sort((a, c) => a.id - c.id)
-  for (const s of soldiers) if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s, combatants)
-  regroup(ctx, combatants)
+  if (soldiers.length > 1) soldiers.sort((a, c) => a.id - c.id)
+  for (let i = 0; i < soldiers.length; i++) {
+    const s = soldiers[i]!
+    if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s, combatants)
+  }
+  regroup(ctx, combatants, soldiers)
 }
 
 /** Most moves one order may hold: three waypoints plus the final destination (manual: "Setting Waypoints"). */

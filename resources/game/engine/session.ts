@@ -200,7 +200,7 @@ function createBuilding(ctx: Context, owner: number, type: string, x: number, y:
 
 /** Why a player cannot place a building here, or null when the placement is valid. */
 export function placementError(ctx: Context, owner: number, type: string, x: number, y: number): string | null {
-  const rule = ctx.building.get(type), map = ctx.state.map
+  const rule = ctx.buildingRecord[type], map = ctx.state.map
   if (!rule) return 'Unknown building.'
   const civ = ctx.state.players[owner - 1]?.civilization ?? 'roman'
   if (rule.civilizations && !rule.civilizations.includes(civ)) return 'Your civilization cannot construct this building.'
@@ -288,7 +288,8 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
       if (py > maxY) maxY = py
     }
     for (const s of ctx.state.settlers.values()) {
-      if (s.inside) continue
+      // Resting settlers (holding === true) were already checked in O(1) via settlerAt[t] above.
+      if (s.inside || s.holding) continue
       if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
         for (let i = 0; i < fp.length; i++) {
           if (s.x === x + fp[i]![0] && s.y === y + fp[i]![1]) return 'Settlers are crossing this site.'

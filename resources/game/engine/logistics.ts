@@ -31,21 +31,22 @@ export function slot(ctx: Context, b: Building, role: Stack['role'], good: strin
   return createStack(ctx, { owner: b.owner, tile: slotTile(ctx, b, role, good), building: b.id, role, good, amount: 0, capacity })
 }
 
-const pileOffsetCache = new WeakMap<BuildingRule, Map<string, readonly [number, number]>>()
+const pileOffsetCache = new WeakMap<BuildingRule, Record<string, Record<string, readonly [number, number]>>>()
 
 export function slotTile(ctx: Context, b: Building, role: Stack['role'], good: string): number {
   const rule = ruleOf(ctx, b)
-  let byKey = pileOffsetCache.get(rule)
-  if (!byKey) {
-    byKey = new Map()
+  let byRole = pileOffsetCache.get(rule)
+  if (!byRole) {
+    byRole = Object.create(null) as Record<string, Record<string, readonly [number, number]>>
     for (let i = 0; i < rule.piles.length; i++) {
       const p = rule.piles[i]!
-      const key = `${p.role}:${p.good}`
-      if (!byKey.has(key)) byKey.set(key, p.at)
+      let byGood = byRole[p.role]
+      if (!byGood) { byGood = Object.create(null) as Record<string, readonly [number, number]>; byRole[p.role] = byGood }
+      if (!(p.good in byGood)) byGood[p.good] = p.at
     }
-    pileOffsetCache.set(rule, byKey)
+    pileOffsetCache.set(rule, byRole)
   }
-  const at = byKey.get(`${role}:${good}`)
+  const at = byRole[role]?.[good]
   return at ? offsetTile(ctx, b, at) : doorOf(ctx, b)
 }
 

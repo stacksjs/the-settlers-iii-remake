@@ -198,17 +198,23 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       adjCount++
     }
   }
-  const isGoal = (tile: number): boolean => {
-    if (adjCount < 0) return tile === goal
-    return (adjCount > 0 && tile === adj0)
-      || (adjCount > 1 && tile === adj1)
-      || (adjCount > 2 && tile === adj2)
-      || (adjCount > 3 && tile === adj3)
-      || (adjCount > 4 && tile === adj4)
-      || (adjCount > 5 && tile === adj5)
-      || (adjCount > 6 && tile === adj6)
+  if (destinationOwner) {
+    if (map.owner[from] === destinationOwner) return { ok: true, path: [], cost: 0, expanded: 0 }
   }
-  if (destinationOwner ? map.owner[from] === destinationOwner : isGoal(from)) return { ok: true, path: [], cost: 0, expanded: 0 }
+  else if (adjCount < 0) {
+    if (from === goal) return { ok: true, path: [], cost: 0, expanded: 0 }
+  }
+  else if (
+    (adjCount > 0 && from === adj0)
+    || (adjCount > 1 && from === adj1)
+    || (adjCount > 2 && from === adj2)
+    || (adjCount > 3 && from === adj3)
+    || (adjCount > 4 && from === adj4)
+    || (adjCount > 5 && from === adj5)
+    || (adjCount > 6 && from === adj6)
+  ) {
+    return { ok: true, path: [], cost: 0, expanded: 0 }
+  }
 
   const { maxClimb, ticksPerStep, slopeTicks } = ctx.rules.movement
   const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
@@ -232,38 +238,18 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   }
 
   try {
-    let heapSize = 0
-    const push = (f: number, h: number, t: number): void => {
-      if (heapSize === hT.length) {
-        const cap = hT.length * 2
-        const nf = new Float64Array(cap), nh = new Float64Array(cap), nt = new Int32Array(cap)
-        nf.set(hF); nh.set(hH); nt.set(hT)
-        hF = nf; hH = nh; hT = nt
-        if (reuse) { heapF = nf; heapH = nh; heapT = nt }
-      }
-      let i = heapSize++
-      while (i > 0) {
-        const p = (i - 1) >> 1
-        const pf = hF[p]!, ph = hH[p]!, pt = hT[p]!
-        if (f < pf || (f === pf && (h < ph || (h === ph && t < pt)))) {
-          hF[i] = pf; hH[i] = ph; hT[i] = pt; i = p
-        }
-        else break
-      }
-      hF[i] = f; hH[i] = h; hT[i] = t
-    }
-
-    const estimateXY = (x: number, y: number): number => {
-      if (destinationOwner) return 0
-      const dx = targetX - x, dy = targetY - y
-      const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : Math.abs(dx) + Math.abs(dy)
-      return d > within ? (d - within) * ticksPerStep : 0
-    }
-
     gStamp[from] = stamp; gScore[from] = 0
-    const fromX = from % width, fromY = (from - fromX) / width
-    const h0 = estimateXY(fromX, fromY)
-    push(h0, h0, from)
+    const fromY = (from / width) | 0, fromX = from - fromY * width
+    let h0 = 0
+    if (!destinationOwner) {
+      const dx0 = targetX - fromX, dy0 = targetY - fromY
+      const d0 = (dx0 >= 0) === (dy0 >= 0)
+        ? (dx0 < 0 ? (-dx0 > -dy0 ? -dx0 : -dy0) : (dx0 > dy0 ? dx0 : dy0))
+        : (dx0 < 0 ? -dx0 : dx0) + (dy0 < 0 ? -dy0 : dy0)
+      if (d0 > within) h0 = (d0 - within) * ticksPerStep
+    }
+    hF[0] = h0; hH[0] = h0; hT[0] = from
+    let heapSize = 1
     let expanded = 0
 
     while (heapSize > 0) {
@@ -291,14 +277,26 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
 
       const cost = gScore[tile]!
       if (f - h > cost) continue
-      if (destinationOwner ? ownerArr[tile] === destinationOwner : isGoal(tile) || (within > 0 && h === 0)) {
+      const reached = destinationOwner
+        ? ownerArr[tile] === destinationOwner
+        : (adjCount < 0
+            ? tile === goal
+            : ((adjCount > 0 && tile === adj0)
+              || (adjCount > 1 && tile === adj1)
+              || (adjCount > 2 && tile === adj2)
+              || (adjCount > 3 && tile === adj3)
+              || (adjCount > 4 && tile === adj4)
+              || (adjCount > 5 && tile === adj5)
+              || (adjCount > 6 && tile === adj6)))
+          || (within > 0 && h === 0)
+      if (reached) {
         const path: number[] = []
         for (let at = tile; at !== from; at = parent[at]!) path.push(at)
         return { ok: true, path: path.reverse(), cost, expanded }
       }
       if (++expanded > limit) return { ok: false, reason: 'search-limit', expanded }
 
-      const tx = tile % width, ty = (tile - tx) / width
+      const ty = (tile / width) | 0, tx = tile - ty * width
       const fromH = surface ? surface.height(tile) : elevArr[tile]!
       for (let d = 0; d < 6; d++) {
         const nx = tx + DX[d]!, ny = ty + DY[d]!
@@ -328,8 +326,32 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         const total = cost + step
         if (gStamp[next] !== stamp || total < gScore[next]!) {
           gStamp[next] = stamp; gScore[next] = total; parent[next] = tile
-          const e = estimateXY(nx, ny)
-          push(total + e, e, next)
+          let e = 0
+          if (!destinationOwner) {
+            const dx = targetX - nx, dy = targetY - ny
+            const dist = (dx >= 0) === (dy >= 0)
+              ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+              : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+            if (dist > within) e = (dist - within) * ticksPerStep
+          }
+          const nfVal = total + e
+          if (heapSize === hT.length) {
+            const cap = hT.length * 2
+            const nf = new Float64Array(cap), nh = new Float64Array(cap), nt = new Int32Array(cap)
+            nf.set(hF); nh.set(hH); nt.set(hT)
+            hF = nf; hH = nh; hT = nt
+            if (reuse) { heapF = nf; heapH = nh; heapT = nt }
+          }
+          let hi = heapSize++
+          while (hi > 0) {
+            const p = (hi - 1) >> 1
+            const pf = hF[p]!, ph = hH[p]!, pt = hT[p]!
+            if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+              hF[hi] = pf; hH[hi] = ph; hT[hi] = pt; hi = p
+            }
+            else break
+          }
+          hF[hi] = nfVal; hH[hi] = e; hT[hi] = next
         }
       }
     }
