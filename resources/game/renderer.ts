@@ -127,7 +127,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'flare'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare'
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
@@ -1042,7 +1042,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     for (let i = pings.length - 1; i >= 0; i--) {
       const p = pings[i]!
       p.age += dtSec
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'spell' ? 1.8 : p.kind === 'flare' ? 2.4 : 1.4
+      const isSpell = p.kind === 'spell' || p.kind === 'spell-lightning' || p.kind === 'spell-freeze' || p.kind === 'spell-curse' || p.kind === 'spell-nature'
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
       const age = p.age / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -1051,23 +1052,60 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const v = toView(p.x, p.y, elev)
       const px = camera.x + v.x * z, py = camera.y + v.y * z
       const alpha = (1 - age) * 0.88
-      const rgb = p.kind === 'move' ? '122, 232, 152' : p.kind === 'attack' ? '248, 114, 96' : p.kind === 'alert' ? '255, 178, 72' : p.kind === 'spell' ? '255, 224, 128' : p.kind === 'flare' ? '110, 228, 255' : '248, 212, 112'
-      const r = p.kind === 'move' ? (26 - age * 18) * z : p.kind === 'spell' || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
+      const rgb = p.kind === 'move' ? '122, 232, 152'
+        : p.kind === 'attack' ? '248, 114, 96'
+        : p.kind === 'alert' ? '255, 178, 72'
+        : p.kind === 'spell-lightning' ? '255, 245, 168'
+        : p.kind === 'spell-freeze' ? '138, 224, 255'
+        : p.kind === 'spell-curse' ? '224, 96, 176'
+        : p.kind === 'spell-nature' ? '118, 232, 148'
+        : p.kind === 'spell' ? '255, 224, 128'
+        : p.kind === 'flare' ? '110, 228, 255'
+        : '248, 212, 112'
+      const r = p.kind === 'move' ? (26 - age * 18) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
-      if (p.kind === 'spell' || p.kind === 'flare') {
+      if (p.kind === 'spell-lightning') {
+        // Jagged Jupiter lightning bolt from sky to target + brief scorch flash
+        if (age < 0.42) {
+          const boltAlpha = Math.max(0, 1 - age / 0.42)
+          ctx!.strokeStyle = `rgba(255, 252, 214, ${boltAlpha.toFixed(3)})`
+          ctx!.lineWidth = Math.max(1.8, 2.8 * z)
+          ctx!.beginPath()
+          ctx!.moveTo(px + 8 * z, py - 95 * z)
+          ctx!.lineTo(px - 6 * z, py - 62 * z)
+          ctx!.lineTo(px + 5 * z, py - 34 * z)
+          ctx!.lineTo(px - 3 * z, py - 14 * z)
+          ctx!.lineTo(px, py)
+          ctx!.stroke()
+        }
+      }
+      else if (p.kind === 'spell-freeze') {
+        // Hexagonal frost crystal burst radiating outward
+        ctx!.strokeStyle = `rgba(176, 238, 255, ${alpha.toFixed(3)})`
+        ctx!.lineWidth = Math.max(1.2, 1.8 * z)
+        const rad = (8 + age * 30) * z
+        ctx!.beginPath()
+        for (let a = 0; a < 6; a++) {
+          const ang = (a * Math.PI) / 3
+          ctx!.moveTo(px, py)
+          ctx!.lineTo(px + Math.cos(ang) * rad, py + Math.sin(ang) * rad * 0.54)
+        }
+        ctx!.stroke()
+      }
+      else if (isSpell || p.kind === 'flare') {
         const beamH = (p.kind === 'flare' ? 68 : 42 + age * 34) * z
         const grad = ctx!.createLinearGradient(px, py, px, py - beamH)
-        grad.addColorStop(0, p.kind === 'flare' ? `rgba(110, 228, 255, ${(alpha * 0.62).toFixed(3)})` : `rgba(255, 236, 158, ${(alpha * 0.55).toFixed(3)})`)
-        grad.addColorStop(1, 'rgba(255, 236, 158, 0)')
+        grad.addColorStop(0, `rgba(${rgb}, ${(alpha * 0.58).toFixed(3)})`)
+        grad.addColorStop(1, `rgba(${rgb}, 0)`)
         ctx!.fillStyle = grad
         ctx!.fillRect(px - (10 * (1 - age * 0.5)) * z, py - beamH, (20 * (1 - age * 0.5)) * z, beamH)
       }
       ctx!.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
       ctx!.lineWidth = Math.max(1.5, 2.2 * z)
       ctx!.beginPath(); ctx!.ellipse(px, py, Math.max(3, r), Math.max(1.6, r * 0.54), 0, 0, Math.PI * 2); ctx!.stroke()
-      if (p.kind === 'attack' || p.kind === 'alert' || p.kind === 'spell') {
-        const inner = Math.max(2, (6 + age * (p.kind === 'spell' ? 28 : 16)) * z)
-        ctx!.strokeStyle = p.kind === 'spell' ? `rgba(170, 234, 255, ${(alpha * 0.78).toFixed(3)})` : `rgba(${rgb}, ${(alpha * 0.65).toFixed(3)})`
+      if (p.kind === 'attack' || p.kind === 'alert' || isSpell) {
+        const inner = Math.max(2, (6 + age * (isSpell ? 28 : 16)) * z)
+        ctx!.strokeStyle = isSpell ? `rgba(${rgb}, ${(alpha * 0.78).toFixed(3)})` : `rgba(${rgb}, ${(alpha * 0.65).toFixed(3)})`
         ctx!.lineWidth = Math.max(1.2, 1.5 * z)
         ctx!.beginPath(); ctx!.ellipse(px, py, inner, inner * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
       }
@@ -2047,6 +2085,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = '#3b2412'; ctx!.fillRect(cx - 1.5 * z, cy - 7 * z, 3 * z, 8 * z)
             ctx!.fillStyle = '#d4a15e'; ctx!.fillRect(cx - 0.8 * z, cy - 7 * z, 1.5 * z, 6.5 * z)
           }
+          // Leveling earth mounds around freshly excavated foundation
+          ctx!.fillStyle = '#5c4630'
+          ctx!.beginPath(); ctx!.ellipse(px - 10 * z, py + 4 * z, 4.5 * z, 2.1 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.ellipse(px + 11 * z, py + 3 * z, 4 * z, 1.9 * z, 0, 0, Math.PI * 2); ctx!.fill()
           if (item.working && !frameReduceMotion) {
             for (let i = 0; i < 2; i++) {
               const phase = ((frameTime * 0.0012 + (item.entity ?? 0) * 0.31 + i * 0.5) % 1 + 1) % 1
@@ -2069,10 +2111,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             for (let i = 0; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, reveal, group.image)
           }
           else drawFallbackBuilding(item, z, px, py, Math.max(0.15, pct))
-          // Timber scaffolding poles & crossbeam framing the rising structure until nearly complete.
+          // Timber scaffolding poles, stacked staging planks & crossbeam framing the rising structure until nearly complete.
           if (pct < 0.94) {
             const sh = (12 + pct * 22) * z
             ctx!.save()
+            // Ground-staged timber beams & dressed stone beside construction site
+            ctx!.fillStyle = '#9c6b36'
+            ctx!.fillRect(px - 22 * z, py + 2.5 * z, 7.5 * z, 2 * z)
+            ctx!.fillRect(px - 21 * z, py + 0.3 * z, 6.5 * z, 2 * z)
+            ctx!.fillStyle = '#c4bdb0'
+            ctx!.fillRect(px + 15 * z, py + 2 * z, 5 * z, 3 * z)
             ctx!.strokeStyle = 'rgba(196, 146, 86, 0.78)'
             ctx!.lineWidth = Math.max(1, 1.5 * z)
             ctx!.beginPath()
@@ -2080,7 +2128,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.moveTo(px + 16 * z, py + 3 * z); ctx!.lineTo(px + 16 * z, py - sh)
             ctx!.moveTo(px - 16 * z, py - sh * 0.55); ctx!.lineTo(px + 16 * z, py - sh * 0.55)
             ctx!.stroke()
-            if (item.working && !frameReduceMotion) {
+            // Leveling earth mounds around freshly excavated foundation
+          ctx!.fillStyle = '#5c4630'
+          ctx!.beginPath(); ctx!.ellipse(px - 10 * z, py + 4 * z, 4.5 * z, 2.1 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.ellipse(px + 11 * z, py + 3 * z, 4 * z, 1.9 * z, 0, 0, Math.PI * 2); ctx!.fill()
+          if (item.working && !frameReduceMotion) {
               const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.19) % 1 + 1) % 1
               if (phase < 0.55) {
                 const sa = (1 - phase / 0.55) * 0.85
@@ -2474,6 +2526,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.strokeStyle = '#a7e2f599'; ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 16 * z * pulse, 8.5 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.restore()
+        }
+        return
+      }
+      case 'crop': {
+        sprite(item.sprite, item.view, item.frame)
+        // Subtle sunlit breeze wave across ripe grain fields & vineyards
+        if (!frameReduceMotion && z >= 0.72 && ((item.sprite === 'crop' && item.frame === 7) || (item.sprite === 'vine' && item.frame === 3))) {
+          const wave = Math.sin(frameTime * 0.003 + item.view.x * 0.04 + item.view.y * 0.03)
+          if (wave > 0.35) {
+            const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+            ctx!.globalAlpha = (wave - 0.35) * 0.28
+            ctx!.fillStyle = item.sprite === 'crop' ? '#ffe588' : '#b7e888'
+            ctx!.beginPath(); ctx!.ellipse(px + wave * 1.5 * z, py - 4 * z, 5.5 * z, 2.2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+            ctx!.globalAlpha = 1
+          }
         }
         return
       }

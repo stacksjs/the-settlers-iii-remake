@@ -1624,10 +1624,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const error = send('cast', { priest: priest.id, spell, x: at.x, y: at.y })
       const outcome = session.state.events.at(-1)
       if (!error) {
-        renderer.ping(at, 'spell')
         const lower = (spell ?? '').toLowerCase()
+        const pingKind = /lightning|thunder|jupiter|bolt/.test(lower) ? 'spell-lightning'
+          : /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
+          : /curse|ban|pest|plague|rot|spoil|weaken|fear/.test(lower) ? 'spell-curse'
+          : /forest|bee|growth|fish|nature|wood/.test(lower) ? 'spell-nature' : 'spell'
+        renderer.ping(at, pingKind)
         const fx = /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
-          : /curse|ban|pest|plague|rot|spoil|weaken/.test(lower) ? 'spell-curse' : 'spell-bless'
+          : /curse|ban|pest|plague|rot|spoil|weaken|fear/.test(lower) ? 'spell-curse' : 'spell-bless'
         renderer.effect(session, at, fx)
         renderer.popup(session, at, `✦ ${chosen.name}`, '#fde68a')
         if (sound) audioScheduler.playSpell(spell ?? '', session.state.tick)
