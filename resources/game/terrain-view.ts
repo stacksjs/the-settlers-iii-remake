@@ -160,7 +160,7 @@ export function createTerrainView(document: Document) {
             ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
         }
       }
-      const paint = materials!.paint
+      const paint = materials!.paintTrusted
       // Background.addTrianglesToGeometry emits the upward face first.
       for (let y = y0; y < y1; y++) {
         const r0 = (y - y0) * cols, r1 = r0 + cols

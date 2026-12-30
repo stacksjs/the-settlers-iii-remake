@@ -155,8 +155,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   interface WaterFeatureIndex {
     map: Session['state']['map']
     rules: RulesProfile
-    flags: Uint8Array
-    rowHas: Uint8Array
+    /** Per-row sparse packed tuples [x, tile, flags, hash] for tiles with water features. */
+    rowData: (Int32Array | null)[]
   }
   let waterFeatureIndex: WaterFeatureIndex | null = null
   function getWaterFeatureIndex(session: Session): WaterFeatureIndex {
@@ -165,11 +165,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const { width: mapW, height: mapH, terrain: mapTerr, resource: mapResource } = map
     const waterMask = waterMaskOf(rules)
     const fishGoodId = fishGoodIdOf(rules)
-    const flags = new Uint8Array(mapW * mapH)
-    const rowHas = new Uint8Array(mapH)
+    const rowData: (Int32Array | null)[] = Array.from({ length: mapH }, () => null)
+    const scratch: number[] = []
     for (let y = 1; y < mapH - 1; y++) {
       const row = y * mapW
-      let anyInRow = 0
+      scratch.length = 0
       for (let x = 1; x < mapW - 1; x++) {
         const t = row + x
         if (waterMask[mapTerr[t]!] !== 1) continue
@@ -184,14 +184,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           f |= 2
         }
         if (fishGoodId > 0 && mapResource[t] === fishGoodId && (hash & 3) === 0) f |= 4
-        if (f !== 0) {
-          flags[t] = f
-          anyInRow = 1
-        }
+        if (f !== 0) scratch.push(x, t, f, hash | 0)
       }
-      rowHas[y] = anyInRow
+      if (scratch.length > 0) rowData[y] = Int32Array.from(scratch)
     }
-    waterFeatureIndex = { map, rules, flags, rowHas }
+    waterFeatureIndex = { map, rules, rowData }
     return waterFeatureIndex
   }
   // Scratch coordinate buckets (x, y pairs) for batched Canvas paths in drawLivingTerrain.
@@ -330,25 +327,37 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
     // 2. Animated water shimmer, coastal surf, and fish ripples (batched per alpha bucket; disabled under reduced motion or far zoom).
     if (frameReduceMotion || z < 0.65) return
-    const { flags: waterFlags, rowHas } = getWaterFeatureIndex(session)
+    const { rowData } = getWaterFeatureIndex(session)
     const fishGoodId = fishGoodIdOf(session.rules)
     const timeSec = frameTime * 0.001
     for (let b = 0; b < 8; b++) { foamBuckets[b]!.length = 0; glintBuckets[b]!.length = 0 }
     let anyFoam = false, anyGlint = false
     for (let y = rowStart; y <= rowEnd; y++) {
-      if (rowHas[y] === 0) continue
+      const entries = rowData[y]
+      if (!entries) continue
       const [xMin, xMax] = columns(y)
       const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
-      const row = y * mapW
-      for (let x = colStart; x <= colEnd; x++) {
-        const t = row + x
-        const wf = waterFlags[t]!
-        if (wf === 0 || exp[t] !== 1) continue
-        const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
-        const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
-        if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
-        const hash = ((x * 374761393 + y * 668265263) >>> 0)
+      const count = entries.length >>> 2
+      // Binary search for first entry with x >= colStart.
+      let lo = 0, hi = count
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (entries[mid << 2]! < colStart) lo = mid + 1
+        else hi = mid
+      }
+      const rowBaseY = y * 9
+      const rowBaseX = -y * 8
+      for (let i = lo << 2, len = entries.length; i < len; i += 4) {
+        const x = entries[i]!
+        if (x > colEnd) break
+        const t = entries[i + 1]!
+        if (exp[t] !== 1) continue
+        const wf = entries[i + 2]!
+        const hash = entries[i + 3]!
         const isVis = vis[t] === 1
+        const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
+        const px = camX + (x * 16 + rowBaseX) * z, py = camY + (rowBaseY - el * 2) * z
+        if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
         // Shoreline foam where water borders dry land.
         if ((wf & 1) !== 0) {
           const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)

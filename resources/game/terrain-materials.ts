@@ -158,15 +158,13 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
     paint(data: Uint32Array, width: number, height: number, terrain: TerrainRule, a: TerrainVertex, b: TerrainVertex, c: TerrainVertex, image?: number): void {
       if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || width * height !== data.length) throw new RangeError('Invalid terrain raster dimensions')
       if (typeof terrain.id !== 'string' || !validVertex(a) || !validVertex(b) || !validVertex(c)) throw new RangeError('Invalid terrain material sampling')
+      this.paintTrusted(data, width, height, terrain, a, b, c, image)
+    },
+    /** Fast-path rasterizer for callers (e.g. terrain-view.ts) that pre-validate chunk dimensions and vertices. */
+    paintTrusted(data: Uint32Array, width: number, height: number, terrain: TerrainRule, a: TerrainVertex, b: TerrainVertex, c: TerrainVertex, image?: number): void {
       const ax = a.x, ay = a.y, bx0 = b.x - ax, by0 = b.y - ay, cx0 = c.x - ax, cy0 = c.y - ay
       const area = bx0 * cy0 - by0 * cx0
       if (area === 0) return
-
-      const ux = (b.u - a.u) * cy0 - (c.u - a.u) * by0, uy = (c.u - a.u) * bx0 - (b.u - a.u) * cx0
-      const vx = (b.v - a.v) * cy0 - (c.v - a.v) * by0, vy = (c.v - a.v) * bx0 - (b.v - a.v) * cx0
-      const u0 = a.u * area - ux * (ax - 0.5) - uy * (ay - 0.5), v0 = a.v * area - vx * (ax - 0.5) - vy * (ay - 0.5)
-      const lx = (b.light - a.light) * cy0 - (c.light - a.light) * by0, ly = (c.light - a.light) * bx0 - (b.light - a.light) * cx0
-      const l0 = a.light * area - lx * (ax - 0.5) - ly * (ay - 0.5)
 
       let px1 = b.x, py1 = b.y, px2 = c.x, py2 = c.y
       if (area < 0) { const tx = px1, ty = py1; px1 = px2; py1 = py2; px2 = tx; py2 = ty }
@@ -181,7 +179,43 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       const maxY = Math.min(height - 1, Math.floor((ay > py1 ? (ay > py2 ? ay : py2) : (py1 > py2 ? py1 : py2)) - 0.5))
       if (minX > maxX || minY > maxY) return
 
+      const dark = a.light === 0 && b.light === 0 && c.light === 0
       const useRef = image !== undefined && hasRefImage(image)
+      // Unexplored non-reference triangles are always solid opaque black (all terrain
+      // materials have alpha 255), so skip material lookup and UV/light gradients completely.
+      if (dark && !useRef) {
+        for (let y = minY; y <= maxY; y++) {
+          const yc = y + 0.5
+          let left = minX, right = maxX
+
+          const n0 = dx0 * yc + c0
+          if (dy0 < 0) { const v = Math.ceil(n0 / dy0 - 0.5); if (v > left) left = v }
+          else if (dy0 > 0) { const v = Math.ceil(n0 / dy0 - 0.5) - 1; if (v < right) right = v }
+          else if (n0 < 0 || (n0 === 0 && !inc0)) continue
+
+          const n1 = dx1 * yc + c1
+          if (dy1 < 0) { const v = Math.ceil(n1 / dy1 - 0.5); if (v > left) left = v }
+          else if (dy1 > 0) { const v = Math.ceil(n1 / dy1 - 0.5) - 1; if (v < right) right = v }
+          else if (n1 < 0 || (n1 === 0 && !inc1)) continue
+
+          const n2 = dx2 * yc + c2
+          if (dy2 < 0) { const v = Math.ceil(n2 / dy2 - 0.5); if (v > left) left = v }
+          else if (dy2 > 0) { const v = Math.ceil(n2 / dy2 - 0.5) - 1; if (v < right) right = v }
+          else if (n2 < 0 || (n2 === 0 && !inc2)) continue
+
+          if (left > right) continue
+          const index = y * width + left
+          data.fill(OPAQUE, index, index + right - left + 1)
+        }
+        return
+      }
+
+      const ux = (b.u - a.u) * cy0 - (c.u - a.u) * by0, uy = (c.u - a.u) * bx0 - (b.u - a.u) * cx0
+      const vx = (b.v - a.v) * cy0 - (c.v - a.v) * by0, vy = (c.v - a.v) * bx0 - (b.v - a.v) * cx0
+      const u0 = a.u * area - ux * (ax - 0.5) - uy * (ay - 0.5), v0 = a.v * area - vx * (ax - 0.5) - vy * (ay - 0.5)
+      const lx = (b.light - a.light) * cy0 - (c.light - a.light) * by0, ly = (c.light - a.light) * bx0 - (b.light - a.light) * cx0
+      const l0 = a.light * area - lx * (ax - 0.5) - ly * (ay - 0.5)
+
       const ownerGrid = useRef ? ensureOwners() : null
       let lastImage = image ?? -1
       let source = material(terrain, image)
@@ -190,7 +224,6 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       let sw = source.width, sh = source.height, sp = source.pixels
       let maskW = (sw & (sw - 1)) === 0 ? sw - 1 : -1
       let maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
-      const dark = a.light === 0 && b.light === 0 && c.light === 0
       const flatLight = !dark && lx === 0 && ly === 0 ? Math.max(0, a.light) : -1
       const flatLut = flatLight >= 0 && flatLight !== 1 ? flatLightLut(flatLight) : null
       // Verify once per triangle whether all UVs stay strictly inside a single

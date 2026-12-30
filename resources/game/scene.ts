@@ -101,6 +101,33 @@ function stackSprite(good: string): string {
 const buildingArtCache = new Map<string, string>()
 const settlerArtCache = new Map<string, string>()
 const shipArtCache = new Map<string, string>()
+const carrySpriteCache = new Map<string, string>()
+const soldierSpriteCache = new Map<string, string>()
+const walkableMaskCache = new WeakMap<RulesProfile, Uint8Array>()
+
+function walkableMaskOf(rules: RulesProfile): Uint8Array {
+  let mask = walkableMaskCache.get(rules)
+  if (!mask) {
+    const t = rules.terrain
+    mask = new Uint8Array(t.length)
+    for (let i = 0; i < t.length; i++) if (t[i]?.walkable) mask[i] = 1
+    walkableMaskCache.set(rules, mask)
+  }
+  return mask
+}
+
+function carrySprite(good: string): string {
+  let key = carrySpriteCache.get(good)
+  if (!key) { key = `carry:${good}`; carrySpriteCache.set(good, key) }
+  return key
+}
+
+function soldierSprite(striking: boolean, profession: string, rank: number): string {
+  const k = `${striking ? '1' : '0'}|${profession}|${rank}`
+  let hit = soldierSpriteCache.get(k)
+  if (!hit) { hit = `${striking ? 'strike' : 'soldier'}:${profession}-${rank}`; soldierSpriteCache.set(k, hit) }
+  return hit
+}
 
 /** Sprite key of a building or site: the Romans' art is keyed by building, any other civilization's by civilization and building. */
 export const buildingArt = (kind: 'building' | 'site', civilization: string, type: string): string => {
@@ -273,10 +300,17 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
   const revealAll = !!options.revealAll
   const rulesObjects = rules.objects
+  const mapTerrain = map.terrain
+  const walkableMask = walkableMaskOf(rules)
+  const columnsFn = options.columns
   const maxW = width - 1, maxH = height - 1
   for (let y = rowStart; y <= rowEnd; y++) {
-    const [xMin, xMax] = options.columns?.(y) ?? [0, maxW]
-    const colStart = Math.max(0, xMin), colEnd = Math.min(maxW, xMax)
+    let colStart = 0, colEnd = maxW
+    if (columnsFn) {
+      const range = columnsFn(y)
+      colStart = range[0] > 0 ? range[0] : 0
+      colEnd = range[1] < maxW ? range[1] : maxW
+    }
     const rowOffset = y * width
     const innerY = y > 0 && y < maxH
     for (let x = colStart; x <= colEnd; x++) {
@@ -284,12 +318,20 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       if (!revealAll && !explored[t]) continue
       const isSeen = revealAll || visible[t] === 1
       const owner = ownerArr[t]!
-      if (isSeen && owner !== 0) {
-        const interiorSame = !sharedSight && innerY && x > 0 && x < maxW
-          && ownerArr[t - 1] === owner && ownerArr[t + 1] === owner
-          && ownerArr[t - width] === owner && ownerArr[t + width] === owner
-          && ownerArr[t - width - 1] === owner && ownerArr[t + width + 1] === owner
-        if (!interiorSame && borderPostAt(map, rules, t, sharedSight)) {
+      if (isSeen && owner !== 0 && walkableMask[mapTerrain[t]!] === 1) {
+        let isBorder = false
+        if (!sharedSight && innerY && x > 0 && x < maxW) {
+          isBorder = (ownerArr[t - 1] !== owner && walkableMask[mapTerrain[t - 1]!] === 1)
+            || (ownerArr[t + 1] !== owner && walkableMask[mapTerrain[t + 1]!] === 1)
+            || (ownerArr[t - width] !== owner && walkableMask[mapTerrain[t - width]!] === 1)
+            || (ownerArr[t + width] !== owner && walkableMask[mapTerrain[t + width]!] === 1)
+            || (ownerArr[t - width - 1] !== owner && walkableMask[mapTerrain[t - width - 1]!] === 1)
+            || (ownerArr[t + width + 1] !== owner && walkableMask[mapTerrain[t + width + 1]!] === 1)
+        }
+        else {
+          isBorder = borderPostAt(map, rules, t, sharedSight)
+        }
+        if (isBorder) {
           // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
           // places these behind every ordinary map object, not inside terrain.
           borderItems.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: { x: x * 16 - y * 8, y: y * 9 - elevation[t]! * 2 }, depth: y - height * 10, tile: t, entity: t, owner })
@@ -456,7 +498,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const soldier = s.soldier ? professionMap.get(s.profession)?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
     const striking = !!soldier && s.action === 'working' && s.soldier!.cooldown > 0
-    const baseSprite = soldier ? `${striking ? 'strike' : 'soldier'}:${s.profession}-${s.soldier!.rank}` : s.cargo ? `carry:${s.cargo}` : s.profession === priestProfession ? 'priest' : s.profession === 'geologist' ? 'geologist' : 'worker'
+    const baseSprite = soldier ? soldierSprite(striking, s.profession, s.soldier!.rank) : s.cargo ? carrySprite(s.cargo) : s.profession === priestProfession ? 'priest' : s.profession === 'geologist' ? 'geologist' : 'worker'
     let sprite = baseSprite === 'geologist' ? baseSprite : settlerArt(civilization(s.owner), baseSprite)
     if (!s.cargo && s.profession === 'geologist' && s.action === 'working' && s.program?.kind === 'duty') {
       const work = s.program.steps[s.program.pc]
