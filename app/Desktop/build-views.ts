@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 
@@ -21,7 +21,37 @@ const stagedPages = join(root, 'resources/.desktop-pages')
 const emptyPublic = join(root, 'storage/framework/desktop/webview/.build/empty-public')
 
 const EXCLUDED_ASSETS = new Set(['manifest.json', 'provenance.json', 'ui-manifest.json'])
+const EXCLUDED_STORY_IMAGES = new Set(['404-lost-island.webp'])
 const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp'])
+
+/**
+ * Losslessly/palette-optimizes copied desktop building icon PNGs in place
+ * (original 256-color Settlers III art shrinks ~55-60% without touching
+ * `public/assets/settlers-original/`). Falls back silently if ffmpeg is absent.
+ */
+function optimizeDesktopBuildingPngs(dir: string): void {
+  const dirs = [dir, join(dir, 'amazon')]
+  for (const d of dirs) {
+    if (!existsSync(d)) continue
+    for (const name of readdirSync(d)) {
+      if (!name.endsWith('.png') || name.startsWith('sprites.')) continue
+      const full = join(d, name)
+      const tmp = `${full}.opt.png`
+      const before = statSync(full).size
+      const res = Bun.spawnSync(
+        ['ffmpeg', '-y', '-v', 'error', '-i', full, '-filter_complex', '[0:v]split[a][b];[a]palettegen=reserve_transparent=1:stats_mode=single[p];[b][p]paletteuse=dither=none', '-compression_level', '9', tmp],
+        { stdout: 'ignore', stderr: 'ignore' },
+      )
+      if (res.exitCode === 0 && existsSync(tmp)) {
+        if (statSync(tmp).size < before) renameSync(tmp, full)
+        else rmSync(tmp, { force: true })
+      }
+      else {
+        rmSync(tmp, { force: true })
+      }
+    }
+  }
+}
 
 function stripServerAuthGate(source: string): string {
   return source.replace(/<script\s+server>[\s\S]*?<\/script>\s*/u, '')
@@ -74,6 +104,7 @@ try {
         return true
       },
     })
+    optimizeDesktopBuildingPngs(targetAssets)
   }
   for (const name of ['favicon.ico', 'favicon.svg']) {
     const file = join(root, 'public', name)
@@ -87,7 +118,12 @@ try {
   }
   for (const dir of ['atlas', 'advisors', 'factions', 'story', 'hud-hd']) {
     const srcDir = join(root, 'public/images', dir)
-    if (existsSync(srcDir)) cpSync(srcDir, join(targetImages, dir), { recursive: true })
+    if (existsSync(srcDir)) {
+      cpSync(srcDir, join(targetImages, dir), {
+        recursive: true,
+        filter: dir === 'story' ? (src) => !EXCLUDED_STORY_IMAGES.has(src.slice(src.lastIndexOf('/') + 1)) : undefined,
+      })
+    }
   }
   const srcBanners = join(root, 'public/images/banners')
   if (existsSync(srcBanners)) {
@@ -104,7 +140,7 @@ try {
     mkdirSync(targetHeraldAudio, { recursive: true })
     cpSync(sourceHeraldAudio, targetHeraldAudio, { recursive: true })
   }
-  for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images']) {
+  for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })
   }
 }
