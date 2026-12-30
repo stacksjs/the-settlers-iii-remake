@@ -57,6 +57,7 @@ export function createTerrainView(document: Document) {
   let nextGrounds = new Map<number, Ground>()
   const groundList: Ground[] = []
   const rowGrounds: Ground[] = []
+  const rowRasters: Raster[] = []
   const dirtyBounds: Bounds[] = []
   let rasterBytes = 0, inputBytes = 0, drawnBytes = 0, builds = 0
   let source: object | null = null, player = 0, scale = 2
@@ -413,9 +414,13 @@ export function createTerrainView(document: Document) {
       const top = Math.floor((py / ratio - camY) / zoom * scale) - 2
       const bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
       rowGrounds.length = 0
+      rowRasters.length = 0
       for (let gi = 0; gi < groundList.length; gi++) {
         const ground = groundList[gi]!
-        if (ground.bounds.sBottom >= top && ground.bounds.sTop <= bottom) rowGrounds.push(ground)
+        if (ground.bounds.sBottom >= top && ground.bounds.sTop <= bottom) {
+          rowGrounds.push(ground)
+          rowRasters.push(rasterOf(map, ground))
+        }
       }
       if (!rowGrounds.length) continue
       const clipY0 = py > y0 ? py : y0, clipH = (py + ph < y1 ? py + ph : y1) - clipY0
@@ -425,23 +430,43 @@ export function createTerrainView(document: Document) {
         const pw = Math.min(tile, (exact ? x1 : view.width) - px)
         const left = Math.floor((px / ratio - camX) / zoom * scale) - 2
         const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2
-        const clearW = Math.min(size, right - left), clearH = Math.min(size, bottom - top)
-        let drew = false
+        const clipX0 = px > x0 ? px : x0, clipW = (px + pw < x1 ? px + pw : x1) - clipX0
+        const sx = (clipX0 - ox) * invZoomRatio - left
+        const sw = clipW * invZoomRatio
+        // Single-chunk fast path: if exactly one chunk overlaps this tile and fully covers its source rect,
+        // blit directly from the chunk raster to viewContext (zero staging clearRect or copy).
+        let overlapCount = 0
+        let soleIndex = -1
         for (let gi = 0; gi < rowGrounds.length; gi++) {
-          const ground = rowGrounds[gi]!
-          const { bounds } = ground
+          const { bounds } = rowGrounds[gi]!
           if (bounds.sRight < left || bounds.sLeft > right) continue
-          if (!drew) { stagingContext.clearRect(0, 0, clearW, clearH); drew = true }
-          const raster = rasterOf(map, ground)
+          overlapCount++
+          soleIndex = gi
+          if (overlapCount > 1) break
+        }
+        if (overlapCount === 0) continue
+        if (overlapCount === 1) {
+          const bounds = rowGrounds[soleIndex]!.bounds
+          const raster = rowRasters[soleIndex]!
+          const csx = sx - (bounds.sLeft - left)
+          const csy = sy - (bounds.sTop - top)
+          if (csx >= 0 && csy >= 0 && csx + sw <= raster.canvas.width && csy + sh <= raster.canvas.height) {
+            drawnBytes += raster.bytes
+            viewContext.drawImage(raster.canvas, csx, csy, sw, sh, clipX0, clipY0, clipW, clipH)
+            continue
+          }
+        }
+        const clearW = Math.min(size, right - left), clearH = Math.min(size, bottom - top)
+        stagingContext.clearRect(0, 0, clearW, clearH)
+        for (let gi = 0; gi < rowGrounds.length; gi++) {
+          const { bounds } = rowGrounds[gi]!
+          if (bounds.sRight < left || bounds.sLeft > right) continue
+          const raster = rowRasters[gi]!
           drawnBytes += raster.bytes
           stagingContext.drawImage(raster.canvas, bounds.sLeft - left, bounds.sTop - top)
         }
-        if (!drew) continue
-        const clipX0 = px > x0 ? px : x0, clipW = (px + pw < x1 ? px + pw : x1) - clipX0
         // Direct sub-rect draw from staging avoids per-tile save/beginPath/rect/clip/restore
         // while keeping exact texel coordinates via dstScale = (zoom * ratio) / scale.
-        const sx = (clipX0 - ox) * invZoomRatio - left
-        const sw = clipW * invZoomRatio
         if (sx >= 0 && sy >= 0 && sx + sw <= size && sy + sh <= size) {
           viewContext.drawImage(staging, sx, sy, sw, sh, clipX0, clipY0, clipW, clipH)
         }
