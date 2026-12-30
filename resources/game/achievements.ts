@@ -1,12 +1,12 @@
 /**
  * Classic Settlers III Royal Deeds & Achievements catalog with pure unlock
- * evaluation and local device persistence.
+ * evaluation, cloud-sync merge helpers, and local device persistence.
  */
 
 export interface RoyalDeed {
   id: string
   title: string
-  category: 'economy' | 'military' | 'faith' | 'exploration' | 'mastery'
+  category: 'economy' | 'military' | 'faith' | 'exploration' | 'mastery' | 'empire'
   icon: string
   description: string
   points: number
@@ -29,9 +29,24 @@ export interface DeedEvaluationInput {
   outcome?: 'playing' | 'won' | 'lost'
   dailyStreak?: number
   campaignsCompleted?: number
+  contractsClaimed?: number
+  weeklyDecreesCompleted?: number
+  spotlightMapsPlayed?: number
+  rivalsReclaimed?: number
+  guildRenown?: number
+  seasonTier?: number
+  empireFounded?: boolean
+  empireRaidsWon?: number
+  empireRaidsDefended?: number
+  empireRevengeWon?: number
+  empireScoutsSent?: number
+  empireOasesHeld?: number
+  empireWonderStage?: number
+  empireColonyFactions?: number
 }
 
 export const ROYAL_DEEDS: readonly RoyalDeed[] = Object.freeze([
+  // Classic 16 deeds (IDs preserved for backwards compatibility)
   { id: 'first-timber', title: 'First Timber Chain', category: 'economy', icon: '🪓', description: 'Raise a working Sawmill to turn logs into planks.', points: 10 },
   { id: 'master-mason', title: 'Master Stonemason', category: 'economy', icon: '🪨', description: 'Establish stone quarrying and reach 8 active buildings.', points: 15 },
   { id: 'iron-forge', title: 'Furnace & Anvil', category: 'economy', icon: '⚒', description: 'Smelt iron in an active Iron Melting Works.', points: 20 },
@@ -48,15 +63,36 @@ export const ROYAL_DEEDS: readonly RoyalDeed[] = Object.freeze([
   { id: 'first-victory', title: 'Triumphal Arch', category: 'mastery', icon: '🏆', description: 'Win any campaign chapter, skirmish, or multiplayer match.', points: 30 },
   { id: 'daily-streak-3', title: 'Three-Day Trialist', category: 'mastery', icon: '🔥', description: 'Complete 3 consecutive UTC Daily Trials.', points: 40 },
   { id: 'campaign-veteran', title: 'Chronicler of the Gods', category: 'mastery', icon: '📜', description: 'Complete 5 or more illustrated Story Mode chapters.', points: 50 },
+
+  // Daily Frontier & Community Mastery (8 deeds)
+  { id: 'daily-streak-7', title: 'Seven-Day Consul', category: 'mastery', icon: '🌟', description: 'Hold a 7-day UTC Daily Trial streak.', points: 55 },
+  { id: 'daily-streak-30', title: 'Eternal Flame', category: 'mastery', icon: '👑', description: 'Achieve a legendary 30-day Daily Trial streak.', points: 100 },
+  { id: 'contract-master-10', title: 'Royal Contractor', category: 'mastery', icon: '📋', description: 'Claim 10 Daily Contracts on the Frontier Hub.', points: 35 },
+  { id: 'weekly-decree', title: 'Decree Fulfilled', category: 'mastery', icon: '📯', description: 'Complete a full Weekly Grand Decree.', points: 45 },
+  { id: 'workshop-explorer', title: 'Cartographer\'s Patron', category: 'exploration', icon: '🧭', description: 'Play 3 featured Community Workshop Spotlight maps.', points: 30 },
+  { id: 'rival-reclaimed', title: 'Crown Reclaimed', category: 'military', icon: '🥊', description: 'Beat a friend\'s Daily Trial score on the shared global seed.', points: 40 },
+  { id: 'guild-champion', title: 'Banner Bearer', category: 'mastery', icon: '🚩', description: 'Contribute 500 or more Guild Renown with your [TAG].', points: 45 },
+  { id: 'season-apex', title: 'Chronicle Legend', category: 'mastery', icon: '🏅', description: 'Reach Tier 20 of a Celestial Era Royal Chronicle.', points: 80 },
+
+  // Eternal Empire & World Raiding (8 deeds)
+  { id: 'founding-governor', title: 'Founding Governor', category: 'empire', icon: '🏰', description: 'Found your persistent Capital in The Eternal Empire.', points: 20 },
+  { id: 'first-raid-victory', title: 'Frontier Raider', category: 'empire', icon: '🗡', description: 'Win your first World Map raid in The Eternal Empire.', points: 35 },
+  { id: 'impregnable-fortress', title: 'Impregnable Fortress', category: 'empire', icon: '🛡', description: 'Successfully repel an incoming raid on your Capital.', points: 45 },
+  { id: 'revenge-served', title: 'Vengeance of the Gods', category: 'empire', icon: '⚖', description: 'Win a Revenge Raid against a commander who attacked you.', points: 50 },
+  { id: 'master-scout', title: 'Eyes in the Mist', category: 'empire', icon: '👁', description: 'Complete 5 espionage scout missions on the World Atlas.', points: 25 },
+  { id: 'oasis-lord', title: 'Lord of the Oasis', category: 'empire', icon: '🌴', description: 'Capture and hold a contested World Resource Oasis or Monument.', points: 45 },
+  { id: 'wonder-architect', title: 'Wonder Architect', category: 'empire', icon: '🗿', description: 'Complete Stage 1 of your Civilization\'s Great Wonder.', points: 75 },
+  { id: 'four-faction-emperor', title: 'Four-Faction Emperor', category: 'empire', icon: '🌍', description: 'Charter Overseas Colonies uniting all 4 civilizations.', points: 100 },
 ])
 
 const DEEDS_STORAGE_KEY = 'settlers-royal-deeds-v1'
+const VALID_DEED_IDS = new Set(ROYAL_DEEDS.map(d => d.id))
 
 export interface UnlockedDeedsState {
   unlocked: Record<string, string>
 }
 
-/** Purely evaluates which Royal Deed IDs are satisfied by the given match stats. */
+/** Purely evaluates which Royal Deed IDs are satisfied by the given match/empire stats. */
 export function evaluateDeedUnlocks(input: DeedEvaluationInput): string[] {
   const earned: string[] = []
   if (input.hasSawmill) earned.push('first-timber')
@@ -75,7 +111,38 @@ export function evaluateDeedUnlocks(input: DeedEvaluationInput): string[] {
   if (input.outcome === 'won') earned.push('first-victory')
   if ((input.dailyStreak ?? 0) >= 3) earned.push('daily-streak-3')
   if ((input.campaignsCompleted ?? 0) >= 5) earned.push('campaign-veteran')
+  if ((input.dailyStreak ?? 0) >= 7) earned.push('daily-streak-7')
+  if ((input.dailyStreak ?? 0) >= 30) earned.push('daily-streak-30')
+  if ((input.contractsClaimed ?? 0) >= 10) earned.push('contract-master-10')
+  if ((input.weeklyDecreesCompleted ?? 0) >= 1) earned.push('weekly-decree')
+  if ((input.spotlightMapsPlayed ?? 0) >= 3) earned.push('workshop-explorer')
+  if ((input.rivalsReclaimed ?? 0) >= 1) earned.push('rival-reclaimed')
+  if ((input.guildRenown ?? 0) >= 500) earned.push('guild-champion')
+  if ((input.seasonTier ?? 0) >= 20) earned.push('season-apex')
+  if (input.empireFounded) earned.push('founding-governor')
+  if ((input.empireRaidsWon ?? 0) >= 1) earned.push('first-raid-victory')
+  if ((input.empireRaidsDefended ?? 0) >= 1) earned.push('impregnable-fortress')
+  if ((input.empireRevengeWon ?? 0) >= 1) earned.push('revenge-served')
+  if ((input.empireScoutsSent ?? 0) >= 5) earned.push('master-scout')
+  if ((input.empireOasesHeld ?? 0) >= 1) earned.push('oasis-lord')
+  if ((input.empireWonderStage ?? 0) >= 1) earned.push('wonder-architect')
+  if ((input.empireColonyFactions ?? 0) >= 4) earned.push('four-faction-emperor')
   return earned
+}
+
+/** Lossless earliest-timestamp union merge between local device deeds and cloud deeds. */
+export function mergeUnlockedDeeds(
+  local: Readonly<Record<string, string>>,
+  remote: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const merged: Record<string, string> = {}
+  for (const source of [remote, local]) {
+    for (const [id, iso] of Object.entries(source)) {
+      if (!VALID_DEED_IDS.has(id) || typeof iso !== 'string' || !iso) continue
+      if (!merged[id] || iso < merged[id]!) merged[id] = iso
+    }
+  }
+  return merged
 }
 
 export function loadUnlockedDeeds(): UnlockedDeedsState {
@@ -91,6 +158,13 @@ export function loadUnlockedDeeds(): UnlockedDeedsState {
   return { unlocked: {} }
 }
 
+export function saveUnlockedDeeds(unlocked: Readonly<Record<string, string>>): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(DEEDS_STORAGE_KEY, JSON.stringify({ unlocked }))
+  }
+  catch { /* ignore storage restrictions */ }
+}
+
 /** Persists newly earned deed IDs and returns only the deeds newly unlocked on this call. */
 export function recordDeedUnlocks(earnedIds: readonly string[], nowIso: string = new Date().toISOString()): RoyalDeed[] {
   if (!earnedIds.length) return []
@@ -103,12 +177,7 @@ export function recordDeedUnlocks(earnedIds: readonly string[], nowIso: string =
     state.unlocked[id] = nowIso
     newlyUnlocked.push(deed)
   }
-  if (newlyUnlocked.length) {
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(DEEDS_STORAGE_KEY, JSON.stringify(state))
-    }
-    catch { /* ignore storage restrictions */ }
-  }
+  if (newlyUnlocked.length) saveUnlockedDeeds(state.unlocked)
   return newlyUnlocked
 }
 

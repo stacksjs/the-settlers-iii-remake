@@ -1,7 +1,7 @@
 import type { Race } from './engine/faction-names'
 import type { HighscoreRecord } from './highscore'
 
-export type BannerStyle = 'imperial' | 'nile' | 'jade' | 'amazon'
+export type BannerStyle = 'imperial' | 'nile' | 'jade' | 'amazon' | 'olympus' | 'pharaoh' | 'celestial' | 'grove' | 'obsidian'
 export type FriendshipStatus = 'self' | 'friend' | 'outgoing' | 'incoming' | 'blocked' | 'blocked_by' | 'none'
 
 export interface ProfileBadge {
@@ -19,7 +19,15 @@ export interface PlayerProfileSummary {
   title: string
   motto: string
   bannerStyle: BannerStyle
+  equippedTitle?: string
+  equippedFrame?: string
   guildTag?: string
+  currentStreak?: number
+  bestStreak?: number
+  seasonTier?: number
+  empirePower?: number
+  empireAge?: number
+  empireHonor?: number
   isPublic: boolean
   allowFriendRequests: boolean
   statusMessage: string
@@ -61,6 +69,8 @@ export interface PublicProfileDetail extends PlayerProfileSummary {
   recentScores: HighscoreRecord[]
   eloHistory: RankedMatchEntry[]
   mutualFriendsCount: number
+  syncedDeeds?: Record<string, string>
+  unlockedCosmetics?: string[]
 }
 
 /** Builds normalized SVG polyline coordinates (viewBox 0 0 240 56) for an ELO history sparkline. */
@@ -347,6 +357,8 @@ export const updateMyProfile = (patch: {
   motto?: string
   bio?: string
   bannerStyle?: BannerStyle
+  equippedTitle?: string
+  equippedFrame?: string
   guildTag?: string
   isPublic?: boolean
   allowFriendRequests?: boolean

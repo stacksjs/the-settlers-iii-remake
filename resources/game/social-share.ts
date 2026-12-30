@@ -30,7 +30,22 @@ export interface DailyShareStats {
   score: number
   settlers: number
   durationLabel: string
+  durationSeconds?: number
+  medal?: 'gold' | 'silver' | 'bronze' | 'none'
   won: boolean
+}
+
+export interface BattleChronicleCardOptions {
+  reportId: number
+  kind: string
+  attackerName: string
+  defenderName: string
+  winner: 'attacker' | 'defender'
+  attackerKampfkraftPct: number
+  defenderKampfkraftPct: number
+  rounds: ReadonlyArray<{ round: number, summary: string, attackerPower: number, defenderPower: number }>
+  lootSummary: string
+  honorDelta: number
 }
 
 /** Builds clean direct social-media sharing URLs for X, Bluesky, Reddit, and WhatsApp. */
@@ -76,7 +91,11 @@ export function challengeSeedUrl(
 export function formatDailyShareSnippet(stats: DailyShareStats, origin = 'https://settlers-remake.app'): string {
   const badge = stats.won ? '🏆 Victory' : '⚔️ Settlement Chronicle'
   const civEmoji = stats.civilization === 'egyptian' ? '☀️' : stats.civilization === 'asian' ? '🐉' : stats.civilization === 'amazon' ? '🌿' : '🏛️'
-  const medal = stats.score >= 3000 ? '🥇 Gold Par' : stats.score >= 1600 ? '🥈 Silver Par' : '🥉 Bronze Par'
+  const resolvedMedal = stats.medal
+    ?? (stats.won && typeof stats.durationSeconds === 'number' && stats.durationSeconds > 0
+      ? (stats.durationSeconds <= 480 ? 'gold' : stats.durationSeconds <= 840 ? 'silver' : 'bronze')
+      : (stats.score >= 3000 ? 'gold' : stats.score >= 1600 ? 'silver' : 'bronze'))
+  const medal = resolvedMedal === 'gold' ? '🥇 Gold Par' : resolvedMedal === 'silver' ? '🥈 Silver Par' : '🥉 Bronze Par'
   const link = challengeSeedUrl(origin, { seed: stats.seed, civ: stats.civilization, daily: true })
   return [
     `${civEmoji} The Settlers III Daily · ${stats.dateKey}`,
@@ -272,4 +291,93 @@ export async function renderSocialBragCard(options: BragCardOptions): Promise<Bl
   ctx.textAlign = 'left'
 
   return await new Promise<Blob | null>(resolve => out.toBlob(b => resolve(b), 'image/png'))
+}
+
+/**
+ * Renders a 1200×630 Eternal Empire Battle Chronicle card showing attacker vs defender Kampfkraft,
+ * 4-round tactical momentum bars, plunder/vault status, and Honor delta.
+ */
+export async function renderBattleChronicleCard(options: BattleChronicleCardOptions): Promise<Blob | null> {
+  if (typeof document === 'undefined') return null
+  const W = 1200
+  const H = 630
+  const out = document.createElement('canvas')
+  out.width = W
+  out.height = H
+  const ctx = out.getContext('2d')
+  if (!ctx) return null
+
+  const bg = ctx.createLinearGradient(0, 0, W, H)
+  bg.addColorStop(0, '#1e120a')
+  bg.addColorStop(0.5, '#120b08')
+  bg.addColorStop(1, '#2a160c')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, W, H)
+
+  ctx.strokeStyle = '#d8a348'
+  ctx.lineWidth = 3
+  ctx.strokeRect(16, 16, W - 32, H - 32)
+  ctx.strokeStyle = 'rgba(245, 212, 122, 0.35)'
+  ctx.lineWidth = 1.5
+  ctx.strokeRect(28, 28, W - 56, H - 56)
+
+  ctx.fillStyle = '#f5c542'
+  ctx.font = 'bold 15px system-ui, -apple-system, sans-serif'
+  ctx.fillText(`THE ETERNAL EMPIRE  ·  BATTLE CHRONICLE #${options.reportId}  ·  ${options.kind.toUpperCase()}`, 52, 74)
+
+  ctx.fillStyle = '#fef3d6'
+  ctx.font = 'bold 40px Georgia, serif'
+  ctx.fillText(`${options.attackerName}  vs  ${options.defenderName}`.slice(0, 50), 52, 126)
+
+  ctx.fillStyle = options.winner === 'attacker' ? '#fbbf24' : '#34d399'
+  ctx.font = 'bold 18px system-ui, sans-serif'
+  ctx.fillText(
+    options.winner === 'attacker'
+      ? `VICTORY FOR ${options.attackerName.toUpperCase()}  ·  Kampfkraft ${options.attackerKampfkraftPct}% vs ${options.defenderKampfkraftPct}%`
+      : `CITADEL HELD BY ${options.defenderName.toUpperCase()}  ·  Kampfkraft ${options.defenderKampfkraftPct}% vs ${options.attackerKampfkraftPct}%`,
+    52,
+    162,
+  )
+
+  // 4-round momentum bars
+  options.rounds.slice(0, 4).forEach((r, idx) => {
+    const y = 202 + idx * 78
+    ctx.fillStyle = 'rgba(42, 26, 15, 0.85)'
+    ctx.fillRect(52, y, W - 104, 62)
+    ctx.strokeStyle = 'rgba(222, 168, 72, 0.35)'
+    ctx.lineWidth = 1
+    ctx.strokeRect(52, y, W - 104, 62)
+
+    const total = Math.max(1, r.attackerPower + r.defenderPower)
+    const atkPct = r.attackerPower / total
+    ctx.fillStyle = '#d97706'
+    ctx.fillRect(64, y + 38, Math.round((W - 128) * atkPct), 12)
+    ctx.fillStyle = '#059669'
+    ctx.fillRect(64 + Math.round((W - 128) * atkPct), y + 38, Math.round((W - 128) * (1 - atkPct)), 12)
+
+    ctx.fillStyle = '#fef3c7'
+    ctx.font = 'bold 13px system-ui, sans-serif'
+    ctx.fillText(`Round ${r.round}: ${r.summary.slice(0, 96)}`, 64, y + 25)
+  })
+
+  // Bottom loot & honor strip
+  ctx.fillStyle = '#f5d476'
+  ctx.font = 'bold 18px Georgia, serif'
+  ctx.fillText(`Spoils: ${options.lootSummary.slice(0, 62)}`, 52, 558)
+  ctx.fillStyle = '#cbd5e1'
+  ctx.font = 'bold 16px system-ui, sans-serif'
+  ctx.fillText(`Honor ${options.honorDelta >= 0 ? '+' : ''}${options.honorDelta}  ·  settlers-remake.app/kingdom`, 52, 588)
+
+  return await new Promise<Blob | null>(resolve => out.toBlob(b => resolve(b), 'image/png'))
+}
+
+/** Triggers a browser PNG download for a rendered card Blob (isolated outside .stx templates). */
+export function downloadBlobFile(blob: Blob, filename: string): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') return
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 4000)
 }
