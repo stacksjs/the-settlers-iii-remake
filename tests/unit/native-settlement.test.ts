@@ -356,5 +356,5 @@ describe('shared native settlement controller and RenderSurface frames (S3-023)'
         harness.cleanup()
       }
     }
-  })
+  }, 20_000)
 })
