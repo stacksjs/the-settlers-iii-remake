@@ -75,11 +75,11 @@ try {
   }
   const targetImages = join(outDir, 'images')
   mkdirSync(targetImages, { recursive: true })
-  for (const name of ['app-icon-128.png', 'logo-512.png', 'logo-helm.webp', 'start-screen-bg.jpg']) {
+  for (const name of ['app-icon-128.png', 'logo-512.png', 'logo-helm.webp', 'logo-heads.webp', 'start-screen-bg.jpg']) {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
   }
-  for (const dir of ['advisors', 'factions', 'banners', 'hud-hd']) {
+  for (const dir of ['advisors', 'factions', 'banners', 'story', 'hud-hd']) {
     const srcDir = join(root, 'public/images', dir)
     if (existsSync(srcDir)) cpSync(srcDir, join(targetImages, dir), { recursive: true })
   }

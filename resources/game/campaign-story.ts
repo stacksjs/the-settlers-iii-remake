@@ -22,6 +22,18 @@ export interface MissionStory {
   defeatReflection: string
   victoryPlate: string
   defeatPlate: string
+  parGoldMinutes: number
+  parSilverMinutes: number
+}
+
+export type StoryBeatKind = 'halfway' | 'first-contact' | 'final-push'
+
+export interface CampaignStoryBeat {
+  kind: StoryBeatKind
+  speaker: string
+  crest: string
+  title: string
+  line: string
 }
 
 const FACTION_CREST: Record<string, string> = {
@@ -259,15 +271,96 @@ const DEITY_QUOTES: Record<string, Record<CampaignMissionSpec['archetype'], stri
   },
 }
 
-const ARCHETYPE_OPENING: Record<CampaignMissionSpec['archetype'], string> = {
-  'tutorial-economy': 'Your settlers have arrived in a quiet clearing with timber, stone, and basic tools at hand. Establish a woodcutter and sawmill so raw logs become planks, and prove this small camp can sustain itself.',
-  'economy-gold': 'Scouts report rich mineral veins hidden inside the nearby peaks. Send geologists to survey the mountains, open coal and gold mines, feed the miners well, and smelt enough gleaming gold bars to satisfy the council.',
-  'territory-expansion': 'Fertile valleys stretch far beyond your first border stones, but rival pioneers are already eyeing the same timber and granite. Construct a steady lumber-and-stone chain, raise guard towers along the frontier, and claim the heartland.',
-  elimination: 'Rival banners fly across the contested landscape, and their workshops are already humming. Build a resilient weapons economy, promote your soldiers at the temples, and capture every enemy castle and guard tower.',
-  'allied-coalition': 'You do not stand alone in this chapter. An allied settlement shares your banner against a formidable rival coalition. Secure your own supply lines early, reinforce the front, and crush the opposing forces together.',
-  'island-conquest': 'Open water divides your homeland from the enemy stronghold. Raise a shipyard along the coast, build transport ferries, muster a disciplined landing force, and establish a beachhead on the rival shore.',
-  'timed-defense': 'Enemy raiding parties are already probing your perimeter, determined to topple your last fortress before reinforcements can arrive. Fortify your border towers, keep weapons flowing to the barracks, and hold out until the bell tolls.',
-  'three-gods-showdown': 'Every faction has converged for the decisive reckoning. Gold, territory, faith, and steel all meet on one grand battlefield. Outbuild, outmaneuver, and overcome every rival fortress to claim the final verdict of the Trial.',
+const FACTION_FLAVOR_OPENING: Record<string, Record<CampaignMissionSpec['archetype'], string>> = {
+  roman: {
+    'tutorial-economy': 'Your Roman colonists have stepped ashore in a sunlit pine clearing with timber, stone, and basic tools at hand. Raise a woodcutter and sawmill so raw logs become straight planks, proving this frontier camp can build for Rome.',
+    'economy-gold': 'Imperial scouts have marked gleaming gold veins inside the nearby crags. Dispatch geologists to survey the peaks, open coal and gold mines fed by bakeries and fisheries, and smelt enough Roman bullion to satisfy Jupiter.',
+    'territory-expansion': 'Fertile Mediterranean valleys stretch beyond your first boundary markers, while rival pioneers eye the same oak stands and quarries. Establish steady planks and stone, plant guard towers along the frontier, and claim the province.',
+    elimination: 'Hostile banners fly across the contested valley and enemy workshops already smoke on the horizon. Forge Roman iron and weapons, offer Falernian wine at the temples to elevate your legions, and capture every rival stronghold.',
+    'allied-coalition': 'An allied settlement marches beside your eagles against a formidable coalition. Secure your timber and bread chains early, coordinate your frontier towers, and break the hostile shieldwall together.',
+    'island-conquest': 'Open blue water separates Latium\'s beachhead from the enemy citadel. Raise a Roman shipyard along the shore, launch sturdy transport ferries, muster promoted swordsmen and archers, and storm the distant coast.',
+    'timed-defense': 'Enemy warbands are probing your outer watchtowers, hoping to shatter your colony before relief arrives. Reinforce your border garrisons, keep weapons streaming from the smithy, and hold every stone until the final horn.',
+    'three-gods-showdown': 'Olympus watches as every rival empire converges on one decisive theater. Balance vineyards, foundries, temples, and legions from minute one, then topple every hostile bastion to settle Jupiter\'s wager.',
+  },
+  egyptian: {
+    'tutorial-economy': 'Your Egyptian settlers stand beside a quiet grove with lumber and quarried sandstone ready to shape. Raise a woodcutter and sawmill to turn raw trunks into sturdy beams and anchor your settlement.',
+    'economy-gold': 'Golden ore shimmers beneath the sunlit ridges above your camp. Send geologists to stake the mountain slopes, fuel your coal and gold mines with fresh bread and fish, and pour gleaming ingots for Horus.',
+    'territory-expansion': 'Wide sunlit plains open beyond your sandstone boundary posts, inviting bold expansion. Keep stonecutters and sawmills humming, build watchtowers across the dunes and meadows, and extend Egypt\'s domain.',
+    elimination: 'Rival settlements have fortified the opposite basin and are already forging steel. Build iron foundries, brew temple beer for Horus\'s favor, train steadfast legions, and seize every enemy castle and tower.',
+    'allied-coalition': 'Sworn allies share the sun-banner with you against a dangerous rival pact. Grow your stone and iron output swiftly, keep your ally\'s flank clear, and march in unison against the enemy citadels.',
+    'island-conquest': 'Sparkling sea channels divide your delta from the hostile stronghold. Construct a coastal shipyard, lay down transport ferries, board well-trained warriors, and establish a beachhead on the far island.',
+    'timed-defense': 'Rival raiders are closing on your desert perimeter to topple your fortress before dawn. Staff your outer watchtowers, keep weapons and healers active, and endure every wave until victory is sealed.',
+    'three-gods-showdown': 'Horus demands proof of Egypt\'s eternal craft against every challenger on the board. Command stone, beer, gold, and disciplined ranks to outlast and conquer every rival fortress.',
+  },
+  asian: {
+    'tutorial-economy': 'Your Asian settlers have cleared a tranquil glade surrounded by dense timber and river stone. Construct a woodcutter and sawmill so raw logs become usable planks and your village awakens.',
+    'economy-gold': 'Mountain scouts report rich veins hidden high in the misty peaks. Send geologists to mark the rockface, pair charcoal burners or coal mines with gold smelters, and fill Ch\'ih-Yu\'s treasury.',
+    'territory-expansion': 'Mist-veiled valleys lie open beyond your wooden border stakes, ready for patient settlement. Sustain planks and stone, erect disciplined frontier towers, and weave the heartland under your dragon banner.',
+    elimination: 'Opposing fortresses loom across the pass while enemy forges ring day and night. Stoke your charcoal kilns and weapon smithies, distill sacred rice spirits for temple blessings, and shatter every rival bastion.',
+    'allied-coalition': 'Two allied banners stand united beneath one sky against an aggressive rival league. Build a resilient food-and-iron base early, reinforce contested crossings, and crush the enemy coalition together.',
+    'island-conquest': 'Wide currents separate your quiet cove from the enemy\'s fortified island. Build a shipyard along clear shoreline, craft swift ferries, embark your finest archers and swordsmen, and seize the opposing shore.',
+    'timed-defense': 'Hostile scouts have located your ridge and assaults are imminent. Keep watchfires lit, arm every warrior at the barracks, heal the wounded, and hold your strongholds until the defense clock runs dry.',
+    'three-gods-showdown': 'All challengers meet on one contested archipelago under Ch\'ih-Yu\'s stern gaze. Unite charcoal, steel, rice spirits, and precision archery to break every opposing citadel.',
+  },
+  amazon: {
+    'tutorial-economy': 'Your Amazon pioneers have settled in an emerald woodland clearing rich with ancient pines. Raise a woodcutter and sawmill so timber flows smoothly and the forest sanctuary takes root.',
+    'economy-gold': 'Scouts have traced bright gold veins along the mossy highlands. Dispatch geologists early, supply your gold and coal mines with hearty rations, and fill Q\'nqüra\'s vaults with pure gold bars.',
+    'territory-expansion': 'Deep woodland valleys beckon beyond your frontier stones, untouched and full of promise. Keep planks and stone moving smoothly, plant guard towers through the canopy, and claim the wild heartland.',
+    elimination: 'Outsider banners encroach upon the sacred timberline with fortified castles of their own. Forge swift weapons, brew golden honey mead at the temples for Q\'nqüra\'s blessing, and topple every rival fortress.',
+    'allied-coalition': 'A highland ally rides beside your Amazon host against a stubborn rival pact. Establish swift supply chains, strike enemy outposts together, and leave no opposing tower standing.',
+    'island-conquest': 'Deep emerald waters separate your cove from the enemy\'s island stronghold. Raise a shipyard on the beach, build war ferries, embark fearless raiding parties, and storm the hostile coastline.',
+    'timed-defense': 'Invaders are pushing toward the sacred honey groves from every approach. Fortify your border towers, maintain crisp weapon deliveries, and repel every assault until the hour of defense completes.',
+    'three-gods-showdown': 'The three old gods finally face the full strength of the Amazons on one grand battlefield. Command mead temples, swift armies, and tireless industry to claim the crown of the trial.',
+  },
+}
+
+const ARCHETYPE_PAR_MINUTES: Record<CampaignMissionSpec['archetype'], { gold: number, silver: number }> = {
+  'tutorial-economy': { gold: 6, silver: 12 },
+  'economy-gold': { gold: 14, silver: 24 },
+  'territory-expansion': { gold: 12, silver: 22 },
+  elimination: { gold: 22, silver: 36 },
+  'allied-coalition': { gold: 24, silver: 38 },
+  'island-conquest': { gold: 26, silver: 42 },
+  'timed-defense': { gold: 35, silver: 40 },
+  'three-gods-showdown': { gold: 32, silver: 48 },
+}
+
+export function campaignMedalPace(story: MissionStory, elapsedSeconds: number): 'gold' | 'silver' | 'bronze' {
+  const mins = elapsedSeconds / 60
+  if (mins <= story.parGoldMinutes) return 'gold'
+  if (mins <= story.parSilverMinutes) return 'silver'
+  return 'bronze'
+}
+
+export function campaignStoryBeat(spec: CampaignMissionSpec, kind: StoryBeatKind): CampaignStoryBeat {
+  const story = campaignStoryFor(spec)
+  const speaker = story.arc.deityVoice
+  const crest = story.arc.crest
+  if (kind === 'halfway') {
+    return {
+      kind,
+      speaker,
+      crest,
+      title: `${speaker} praises your momentum`,
+      line: `Halfway through ${story.chapterTitle}! Your workshops and carriers are hitting their stride. Keep the supply lines unbroken and press onward.`,
+    }
+  }
+  if (kind === 'first-contact') {
+    return {
+      kind,
+      speaker,
+      crest,
+      title: `Rival banners sighted in ${story.chapterTitle}`,
+      line: `${speaker} warns: hostile scouts and towers are now in sight. Reinforce your border garrisons and prepare your soldiers before they strike.`,
+    }
+  }
+  return {
+    kind,
+    speaker,
+    crest,
+    title: `Final stretch of ${story.chapterTitle}`,
+    line: `Victory is within reach! ${speaker} watches from above as your settlement closes in on the decisive objective.`,
+  }
 }
 
 const ARCHETYPE_COUNSEL: Record<CampaignMissionSpec['archetype'], string> = {
@@ -309,6 +402,9 @@ export function campaignStoryFor(spec: CampaignMissionSpec): MissionStory {
 
   const defeatReflection = `The settlement fell before ${chapterTitle} could be won. ${arc.deity} grants another sunrise: adjust your opening build order, fortify the border early, and reclaim the island.`
 
+  const factionOpenings = FACTION_FLAVOR_OPENING[spec.civilization] ?? FACTION_FLAVOR_OPENING.roman!
+  const par = ARCHETYPE_PAR_MINUTES[spec.archetype]
+
   return {
     arc: {
       ...arc,
@@ -317,11 +413,13 @@ export function campaignStoryFor(spec: CampaignMissionSpec): MissionStory {
     chapterLabel,
     chapterTitle,
     deityQuote,
-    opening: ARCHETYPE_OPENING[spec.archetype] + opponentContext,
+    opening: factionOpenings[spec.archetype] + opponentContext,
     counsel,
     victoryEpilogue,
     defeatReflection,
     victoryPlate: '/images/story/victory-triumph.webp',
     defeatPlate: '/images/story/defeat-citadel.webp',
+    parGoldMinutes: par.gold,
+    parSilverMinutes: par.silver,
   }
 }
