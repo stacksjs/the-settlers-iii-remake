@@ -143,4 +143,42 @@ describe('Wave 10 realism and spatial audio', () => {
     expect(workshopScheduler.playCombatCue('shield-block', 110)?.cue.id).toBe('sfx.shield-block')
     expect(workshopScheduler.playCombatCue('arrow-flight', 120)?.cue.id).toBe('sfx.arrow-flight')
   })
+
+  test('Wave 17 maps all building inspection signatures and live spatial siege firing to real 1998 sounds', () => {
+    const sigBackend = new RecordingAudioBackend()
+    const sigScheduler = new AudioScheduler(sigBackend, { muted: false })
+    expect(sigScheduler.playBuildingSignature('sawmill', 10)?.cue.asset).toBe('audio/sfx/saw')
+    expect(sigScheduler.playBuildingSignature('weaponsmith', 20)?.cue.asset).toBe('audio/sfx/smith-weapon')
+    expect(sigScheduler.playBuildingSignature('gold-smelter', 30)?.cue.asset).toBe('audio/sfx/melter')
+    expect(sigScheduler.playBuildingSignature('healers-hut', 40)?.cue.asset).toBe('audio/sfx/healer')
+    expect(sigScheduler.playBuildingSignature('small-temple', 50)?.cue.asset).toBe('audio/sfx/temple-chant')
+    expect(sigScheduler.playBuildingSignature('coal-mine', 60)?.cue.asset).toBe('audio/sfx/miner')
+    expect(sigScheduler.playBuildingSignature('beekeeper', 70)?.cue.asset).toBe('audio/sfx/bee-buzz')
+
+    const session = createSkirmishSession({
+      seed: 107,
+      template: 'continent',
+      size: 'small',
+      resources: 'high',
+      army: 'patrol',
+      victory: 'elimination',
+      players: [
+        { name: 'Rome', civilization: 'roman', controller: 'human', team: 1 },
+        { name: 'Egypt', civilization: 'egyptian', controller: 'computer', team: 2 },
+      ],
+    })
+    const castle = [...session.state.buildings.values()].find(b => b.owner === 1)!
+    const siegeBackend = new RecordingAudioBackend()
+    const siegeScheduler = new AudioScheduler(siegeBackend, { muted: false })
+    session.state.siege = [{ id: 901, owner: 1, kind: 'catapult', x: castle.x + 3, y: castle.y, next: -1, step: 0, stepTicks: 10, dir: 0, path: [], health: 100, ammo: 5, cooldown: 0, target: 0, resupply: false }]
+    session.state.tick = 10
+    siegeScheduler.updateWorkerSounds(session, 1, { center: { x: castle.x, y: castle.y }, mapWidth: session.state.map.width, radius: 16 })
+    session.state.siege[0]!.cooldown = 25
+    session.state.tick = 12
+    siegeScheduler.updateWorkerSounds(session, 1, { center: { x: castle.x, y: castle.y }, mapWidth: session.state.map.width, radius: 16 })
+    const fired = siegeBackend.played.filter(c => c.id === 'sfx.catapult')
+    expect(fired.length).toBe(1)
+    expect(fired[0]!.pan).toBeGreaterThan(0)
+    session.dispose()
+  })
 })

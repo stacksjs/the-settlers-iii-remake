@@ -471,6 +471,7 @@ export class AudioScheduler {
   private history: GameEvent[] = []
   private readyAt = new Map<number, number>()
   private nextReadyAt = new Map<number, number>()
+  private siegeReadyAt = new Map<number, number>()
   private invaded?: boolean
   private battleTick = -1
   private workerTick = -1
@@ -699,6 +700,7 @@ export class AudioScheduler {
   resetSession(events: readonly GameEvent[]): void {
     this.history = events.slice()
     this.readyAt.clear()
+    this.siegeReadyAt.clear()
     this.battleTick = -1
     this.workerTick = -1
     this.lastWorkStrikeBySettler.clear()
@@ -917,6 +919,22 @@ export class AudioScheduler {
         }
       }
     }
+    if (session.state.siege?.length) {
+      for (let i = 0; i < session.state.siege.length; i++) {
+        const eng = session.state.siege[i]!
+        const tile = eng.y * width + eng.x
+        if (eng.owner !== player && visible?.[tile] !== 1) continue
+        const prev = this.siegeReadyAt.get(eng.id)
+        const nextReady = tick + eng.cooldown
+        this.siegeReadyAt.set(eng.id, nextReady)
+        if (eng.cooldown > 0 && prev !== undefined && nextReady > prev) {
+          if (center && (Math.abs(eng.x - center.x) > radius || Math.abs(eng.y - center.y) > radius)) continue
+          const pos = spatializeTile(tile, spatial)
+          const cueName = eng.kind === 'cannon' ? 'cannon-shot' : eng.kind === 'ballista' ? 'arrow-shot' : 'catapult'
+          this.trigger({ ...effect(cueName, 72, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
+    }
     if (this.lastWorkStrikeBySettler.size > 256) {
       for (const [id, last] of this.lastWorkStrikeBySettler) {
         if (tick - last > 200) this.lastWorkStrikeBySettler.delete(id)
@@ -939,12 +957,29 @@ export class AudioScheduler {
   /** Subtle contextual acoustic signature when inspecting a completed building. */
   playBuildingSignature(buildingType: string, tick: number): AudioPlaybackHandle | null {
     let cueName = 'ui-click'
-    if (buildingType === 'sawmill' || buildingType === 'woodcutter' || buildingType === 'forester') cueName = 'hammer'
-    else if (buildingType === 'weaponsmith' || buildingType === 'toolsmith' || buildingType === 'iron-smelter' || buildingType === 'gold-smelter') cueName = 'geologist'
-    else if (buildingType === 'small-temple' || buildingType === 'big-temple') cueName = 'divine-intervention'
-    else if (buildingType === 'shipyard' || buildingType === 'harbor') cueName = 'ship-launch'
+    if (buildingType === 'sawmill') cueName = 'saw'
+    else if (buildingType === 'woodcutter') cueName = 'wood-chop'
+    else if (buildingType === 'forester') cueName = 'forester'
+    else if (buildingType === 'stonecutter') cueName = 'stone-chop'
+    else if (buildingType === 'weaponsmith') cueName = 'smith-weapon'
+    else if (buildingType === 'toolsmith') cueName = 'anvil-clang'
+    else if (buildingType === 'iron-smelter') cueName = 'iron-smelter'
+    else if (buildingType === 'gold-smelter') cueName = 'melter'
+    else if (buildingType === 'charcoal-maker') cueName = 'charcoal-burner'
+    else if (buildingType === 'bakery') cueName = 'bakery'
+    else if (buildingType === 'mill') cueName = 'mill'
+    else if (buildingType === 'waterworks') cueName = 'waterworks'
+    else if (buildingType === 'winery' || buildingType === 'brewery' || buildingType === 'mead-brewery') cueName = 'winery'
+    else if (buildingType === 'pig-farm') cueName = 'pigs'
+    else if (buildingType === 'slaughterhouse') cueName = 'butcher'
+    else if (buildingType === 'fisher') cueName = 'fisherman'
+    else if (buildingType === 'grain-farm') cueName = 'farmer-harvest'
+    else if (buildingType === 'beekeeper' || buildingType === 'apiary') cueName = 'bee-buzz'
+    else if (buildingType.endsWith('-mine')) cueName = 'miner'
+    else if (buildingType === 'small-temple' || buildingType === 'large-temple' || buildingType === 'big-temple') cueName = 'temple-chant'
+    else if (buildingType === 'shipyard' || buildingType === 'harbor') cueName = 'harbor-bell'
     else if (buildingType === 'marketplace' || buildingType === 'donkey-farm') cueName = 'donkey-bell'
-    else if (buildingType === 'healer') cueName = 'healer'
+    else if (buildingType === 'healers-hut' || buildingType === 'healer') cueName = 'healer'
     else if (buildingType === 'barracks' || buildingType === 'castle' || buildingType.includes('tower')) cueName = 'recruit'
     return this.trigger({
       id: 'sfx.inspect.' + buildingType,

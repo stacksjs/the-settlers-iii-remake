@@ -119,7 +119,7 @@ describe('Wave 9: rally flags, stances, formations, paintings, sculptor, cups, n
     scheduler.playBuildingSignature('small-temple', 10)
     scheduler.playBuildingSignature('small-temple', 12) // throttled by cooldown
     scheduler.playBuildingSignature('weaponsmith', 12) // distinct building cue plays
-    expect(played.map(c => c.asset)).toEqual(['audio/sfx/divine-intervention', 'audio/sfx/geologist'])
+    expect(played.map(c => c.asset)).toEqual(['audio/sfx/temple-chant', 'audio/sfx/smith-weapon'])
     scheduler.dispose()
   })
 

@@ -655,7 +655,7 @@ export function createWebAudioBackend(): WebAudioBackend {
   function pickBuffer(cueId: string, mappedKey: string): AudioBuffer | undefined {
     const custom = customBuffers.get(mappedKey)
     if (custom) return custom
-    const base = DEMO_WAV_MAP[cueId]
+    const base = DEMO_WAV_MAP[cueId] ?? mappedKey
     if (!base) return undefined
     const pool = variantBuffers.get(base)
     if (pool && pool.length > 1) {
@@ -945,7 +945,8 @@ export function createWebAudioBackend(): WebAudioBackend {
       return handle
     }
 
-    const mappedKey = GOLD_WAV_MAP[cue.id] ?? DEMO_WAV_MAP[cue.id] ?? ''
+    const assetCueId = cue.asset.startsWith('audio/sfx/') ? 'sfx.' + cue.asset.slice(10) : cue.id
+    const mappedKey = GOLD_WAV_MAP[cue.id] ?? DEMO_WAV_MAP[cue.id] ?? GOLD_WAV_MAP[assetCueId] ?? DEMO_WAV_MAP[assetCueId] ?? ''
     const decoded = pickBuffer(cue.id, mappedKey)
     if (cue.channel === 'ambience') {
       if (cue.id === 'weather.rain') {
