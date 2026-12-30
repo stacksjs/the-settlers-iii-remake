@@ -9,7 +9,7 @@
 import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 
-const root = resolve(import.meta.dir, '..'), assets = resolve(root, 'public/assets/settlers-original')
+const root = resolve(import.meta.dir, '..'), assets = resolve(root, 'public/assets/settlers-original'), atlases = resolve(root, 'public/images/atlas')
 const bundle = await Bun.build({ entrypoints: [resolve(import.meta.dir, 'lib/renderer-benchmark.ts')], target: 'browser' })
 if (!bundle.success) throw new AggregateError(bundle.logs, 'The renderer benchmark did not build')
 const js = await bundle.outputs[0]!.text()
@@ -18,6 +18,7 @@ const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch(request) {
   const path = new URL(request.url).pathname
   if (path === '/benchmark.js') return new Response(js, { headers: { 'Content-Type': 'text/javascript' } })
   if (path.startsWith('/assets/settlers-original/') && !path.includes('..')) return new Response(Bun.file(resolve(assets, path.slice('/assets/settlers-original/'.length))))
+  if (path.startsWith('/images/atlas/') && !path.includes('..')) return new Response(Bun.file(resolve(atlases, path.slice('/images/atlas/'.length))))
   return new Response('<!doctype html><canvas style="width:1440px;height:900px"></canvas><pre id="result">Preparing</pre><script type="module" src="/benchmark.js"></script>', { headers: { 'Content-Type': 'text/html' } })
 } })
 try {
