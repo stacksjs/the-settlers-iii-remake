@@ -21,6 +21,7 @@ const stagedPages = join(root, 'resources/.desktop-pages')
 const emptyPublic = join(root, 'storage/framework/desktop/webview/.build/empty-public')
 
 const EXCLUDED_ASSETS = new Set(['manifest.json', 'provenance.json', 'ui-manifest.json'])
+const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp'])
 
 function stripServerAuthGate(source: string): string {
   return source.replace(/<script\s+server>[\s\S]*?<\/script>\s*/u, '')
@@ -43,11 +44,6 @@ try {
   writeFileSync(join(stagedPages, 'highscores.stx'), readFileSync(join(root, 'resources/views/highscores.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'replays.stx'), readFileSync(join(root, 'resources/views/replays.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'credits.stx'), readFileSync(join(root, 'resources/views/credits.stx'), 'utf8'))
-  writeFileSync(join(stagedPages, 'terms.stx'), readFileSync(join(root, 'resources/views/terms.stx'), 'utf8'))
-  writeFileSync(join(stagedPages, 'privacy.stx'), readFileSync(join(root, 'resources/views/privacy.stx'), 'utf8'))
-  writeFileSync(join(stagedPages, 'blog.stx'), readFileSync(join(root, 'resources/views/blog.stx'), 'utf8'))
-  mkdirSync(join(stagedPages, 'blog'), { recursive: true })
-  writeFileSync(join(stagedPages, 'blog/[slug].stx'), readFileSync(join(root, 'resources/views/blog/[slug].stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'multiplayer.stx'), readFileSync(join(root, 'resources/desktop/multiplayer.stx'), 'utf8'))
 
   const built = Bun.spawnSync(
@@ -58,15 +54,25 @@ try {
     throw new Error(`Desktop view build failed with exit code ${built.exitCode ?? 1}`)
   }
 
-  // Copy runtime game assets (sprites, atlas index, UI art, WAVs, maps),
-  // skipping the 23 MB of build-only verification manifests.
+  // Copy runtime game assets (atlas index, building icons, WAVs, maps),
+  // skipping the 23 MB of build-only manifests, unused legacy `ui/` PNGs
+  // (desktop uses Retina `images/hud-hd/*.webp`), and the 13 MB PNG atlas
+  // whenever the pixel-exact 4.9 MB lossless WebP atlas is present.
+  const sourceWebpAtlasDir = join(root, 'public/images/atlas')
+  const hasWebpAtlas = existsSync(sourceWebpAtlasDir)
   const sourceAssets = join(root, 'public/assets/settlers-original')
   const targetAssets = join(outDir, 'assets/settlers-original')
   if (existsSync(sourceAssets)) {
     mkdirSync(targetAssets, { recursive: true })
     cpSync(sourceAssets, targetAssets, {
       recursive: true,
-      filter: src => !EXCLUDED_ASSETS.has(src.slice(src.lastIndexOf('/') + 1)),
+      filter: (src) => {
+        const name = src.slice(src.lastIndexOf('/') + 1)
+        if (EXCLUDED_ASSETS.has(name)) return false
+        if (src.endsWith('/ui') || src.includes('/assets/settlers-original/ui/')) return false
+        if (hasWebpAtlas && /^sprites\.[a-f0-9]{64}\.png$/u.test(name)) return false
+        return true
+      },
     })
   }
   for (const name of ['favicon.ico', 'favicon.svg']) {
@@ -79,9 +85,18 @@ try {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
   }
-  for (const dir of ['advisors', 'factions', 'banners', 'story', 'hud-hd']) {
+  for (const dir of ['atlas', 'advisors', 'factions', 'story', 'hud-hd']) {
     const srcDir = join(root, 'public/images', dir)
     if (existsSync(srcDir)) cpSync(srcDir, join(targetImages, dir), { recursive: true })
+  }
+  const srcBanners = join(root, 'public/images/banners')
+  if (existsSync(srcBanners)) {
+    const dstBanners = join(targetImages, 'banners')
+    mkdirSync(dstBanners, { recursive: true })
+    for (const banner of DESKTOP_BANNERS) {
+      const file = join(srcBanners, banner)
+      if (existsSync(file)) cpSync(file, join(dstBanners, banner))
+    }
   }
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
