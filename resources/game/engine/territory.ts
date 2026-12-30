@@ -380,13 +380,31 @@ let visibilityScratch = new Uint8Array(0)
 let visionOriginStamp = new Uint32Array(0)
 let visionOriginGen = 0
 
+interface StaticBuildingVisionEntry {
+  allyMask: number
+  mask: Uint8Array
+  covered: Uint8Array
+  minY: number
+  maxY: number
+}
 interface StaticBuildingVisionCache {
   size: number
   key: number
-  layers: Map<number, { allyMask: number, mask: Uint8Array, covered: Uint8Array, minY: number, maxY: number }>
+  layers: Map<number, StaticBuildingVisionEntry>
+}
+interface PlayerVisionMemo {
+  minY: number
+  maxY: number
+  entry: StaticBuildingVisionEntry | null
+  allyMask: number
+  fullReveal: boolean
+  dynCount: number
+  dynX: Int32Array
+  dynY: Int32Array
+  dynR: Int32Array
 }
 const buildingVisionCache = new WeakMap<Context, StaticBuildingVisionCache>()
-const playerVisionRows = new WeakMap<Context, Map<number, { minY: number, maxY: number }>>()
+const playerVisionRows = new WeakMap<Context, Map<number, PlayerVisionMemo>>()
 
 function buildingVisionSignature(ctx: Context): number {
   let h = 0x811C9DC5 | 0
@@ -432,9 +450,12 @@ export function updateVisibility(ctx: Context): void {
 
   for (const player of ctx.state.players) {
     if (player.controller === 'observer') {
-      visible.fill(1)
-      prevRowsMap.set(player.id, { minY: 0, maxY: height - 1 })
-      applyVisibility(ctx, player, visible)
+      const prevObs = prevRowsMap.get(player.id)
+      if (!prevObs || !prevObs.fullReveal || prevObs.entry !== null) {
+        visible.fill(1)
+        prevRowsMap.set(player.id, { minY: 0, maxY: height - 1, entry: null, allyMask: 0, fullReveal: true, dynCount: 0, dynX: new Int32Array(0), dynY: new Int32Array(0), dynR: new Int32Array(0) })
+        applyVisibility(ctx, player, visible)
+      }
       continue
     }
     if (++visionOriginGen === 0xFFFFFFFF) { visionOriginStamp.fill(0); visionOriginGen = 1 }
@@ -539,23 +560,65 @@ export function updateVisibility(ctx: Context): void {
     }
 
     const prevRange = prevRowsMap.get(player.id)
+    if (prevRange && prevRange.entry === entry && prevRange.allyMask === allyMask && prevRange.fullReveal === fullReveal && prevRange.dynCount === dynCount) {
+      let same = true
+      if (!fullReveal && dynCount > 0) {
+        const px = prevRange.dynX, py = prevRange.dynY, pr = prevRange.dynR
+        for (let i = 0; i < dynCount; i++) {
+          if (px[i] !== dynamicVisionX[i] || py[i] !== dynamicVisionY[i] || pr[i] !== dynamicVisionR[i]) { same = false; break }
+        }
+      }
+      if (same) continue
+    }
+
     const spanMinY = prevRange ? (prevRange.minY < curMinY ? prevRange.minY : curMinY) : 0
     const spanMaxY = prevRange ? (prevRange.maxY > curMaxY ? prevRange.maxY : curMaxY) : height - 1
-    if (prevRange) { prevRange.minY = curMinY; prevRange.maxY = curMaxY }
-    else prevRowsMap.set(player.id, { minY: curMinY, maxY: curMaxY })
+    if (prevRange) {
+      prevRange.minY = curMinY
+      prevRange.maxY = curMaxY
+      prevRange.entry = entry
+      prevRange.allyMask = allyMask
+      prevRange.fullReveal = fullReveal
+      prevRange.dynCount = dynCount
+      if (!fullReveal && dynCount > 0) {
+        if (prevRange.dynX.length < dynCount) {
+          const cap = Math.max(dynCount, 16)
+          prevRange.dynX = new Int32Array(cap)
+          prevRange.dynY = new Int32Array(cap)
+          prevRange.dynR = new Int32Array(cap)
+        }
+        prevRange.dynX.set(dynamicVisionX.subarray(0, dynCount))
+        prevRange.dynY.set(dynamicVisionY.subarray(0, dynCount))
+        prevRange.dynR.set(dynamicVisionR.subarray(0, dynCount))
+      }
+    }
+    else {
+      const cap = !fullReveal && dynCount > 0 ? Math.max(dynCount, 16) : 0
+      const dynX = new Int32Array(cap), dynY = new Int32Array(cap), dynR = new Int32Array(cap)
+      if (!fullReveal && dynCount > 0) {
+        dynX.set(dynamicVisionX.subarray(0, dynCount))
+        dynY.set(dynamicVisionY.subarray(0, dynCount))
+        dynR.set(dynamicVisionR.subarray(0, dynCount))
+      }
+      prevRowsMap.set(player.id, { minY: curMinY, maxY: curMaxY, entry, allyMask, fullReveal, dynCount, dynX, dynY, dynR })
+    }
 
     if (spanMinY > spanMaxY) continue
     const startTile = spanMinY * width
     const endTile = (spanMaxY + 1) * width
     if (fullReveal) {
       visible.fill(1, startTile, endTile)
+      applyVisibility(ctx, player, visible, startTile, endTile)
+    }
+    else if (dynCount === 0) {
+      applyVisibility(ctx, player, entry.mask, startTile, endTile)
     }
     else {
       visible.set(entry.mask.subarray(startTile, endTile), startTile)
       for (let i = 0; i < dynCount; i++) {
         markInto(visible, dynamicVisionX[i]!, dynamicVisionY[i]!, dynamicVisionR[i]!)
       }
+      applyVisibility(ctx, player, visible, startTile, endTile)
     }
-    applyVisibility(ctx, player, visible, startTile, endTile)
   }
 }

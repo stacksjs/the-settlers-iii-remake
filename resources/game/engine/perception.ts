@@ -245,9 +245,12 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
     }
     const bx0 = cMinX - 10, bx1 = cMaxX + 10, by0 = cMinY - 10, by1 = cMaxY + 10
     const buildingRecord = ctx.buildingRecord
-    const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => {
+    const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array, bounded: boolean): boolean => {
       const fp = buildingRecord[b.type]!.footprint
-      for (let i = 0; i < fp.length; i++) if (sight[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]] === 1) return true
+      for (let i = 0; i < fp.length; i++) {
+        const t = (b.y + fp[i]![1]) * width + b.x + fp[i]![0]
+        if ((!bounded || (t >= lo && t < hi)) && sight[t] === 1) return true
+      }
       return false
     }
     if (gained) {
@@ -255,7 +258,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         let w = 0
         for (let i = 0; i < memory.buildings.length; i++) {
           const b = memory.buildings[i]!
-          if (b.x >= bx0 && b.x <= bx1 && b.y >= by0 && b.y <= by1 && seenBuilding(b, visible)) continue
+          if (b.x >= bx0 && b.x <= bx1 && b.y >= by0 && b.y <= by1 && seenBuilding(b, visible, true)) continue
           memory.buildings[w++] = b
         }
         memory.buildings.length = w
@@ -264,7 +267,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         let w = 0
         for (let i = 0; i < memory.stacks.length; i++) {
           const s = memory.stacks[i]!
-          if (!visible[s.tile]) memory.stacks[w++] = s
+          if (s.tile < lo || s.tile >= hi || !visible[s.tile]) memory.stacks[w++] = s
         }
         memory.stacks.length = w
       }
@@ -272,7 +275,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         let w = 0
         for (let i = 0; i < memory.signs.length; i++) {
           const sign = memory.signs[i]!
-          if (!visible[sign.tile]) memory.signs[w++] = sign
+          if (sign.tile < lo || sign.tile >= hi || !visible[sign.tile]) memory.signs[w++] = sign
         }
         memory.signs.length = w
       }
@@ -280,15 +283,15 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
     if (lost) {
       for (const b of ctx.state.buildings.values()) {
         if (b.x < bx0 || b.x > bx1 || b.y < by0 || b.y > by1) continue
-        if (!seenBuilding(b, prev) || seenBuilding(b, visible)) continue
+        if (!seenBuilding(b, prev, false) || seenBuilding(b, visible, true)) continue
         memory.buildings.push({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, workRemaining: b.workRemaining, elevation: mapElev[b.y * width + b.x]! })
       }
       for (const s of ctx.state.stacks.values()) {
-        if (s.amount < 1 || !prev[s.tile] || visible[s.tile]) continue
+        if (s.amount < 1 || !prev[s.tile] || (s.tile >= lo && s.tile < hi && visible[s.tile])) continue
         memory.stacks.push({ id: s.id, owner: s.owner, tile: s.tile, good: s.good, amount: s.amount, elevation: mapElev[s.tile]! })
       }
       for (const sign of player.signs) {
-        if (sign.until <= tick || !prev[sign.tile] || visible[sign.tile]) continue
+        if (sign.until <= tick || !prev[sign.tile] || (sign.tile >= lo && sign.tile < hi && visible[sign.tile])) continue
         memory.signs.push({ tile: sign.tile, good: sign.good, amount: sign.amount, elevation: mapElev[sign.tile]! })
       }
     }

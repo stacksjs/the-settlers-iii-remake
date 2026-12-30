@@ -292,13 +292,35 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
   const customExplored = !defaultExploredFns.has(explored)
   const expWords = customExplored ? null : wordsOf(expLayer)
   const player = o.player, neutral = !!options.neutral, preferOwned = !!options.preferOwned
+  const ownWords = !neutral ? wordsOf(ownerLayer) : null
+  const pow2 = (width & (width - 1)) === 0
+  const wMask = width - 1
+  const wShift = pow2 ? 31 - Math.clz32(width) : 0
   const cx = center.x, cy = center.y
   if (limit === 1) {
     let bestTile = -1, bestOwned = 2, bestDist = 0x7FFFFFFF
     for (let t = 0; t < size; t++) {
-      if (expWords && (t & 3) === 0) {
-        while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
-        if (t >= size) break
+      if ((t & 3) === 0) {
+        if (expWords && ownWords) {
+          while (t + 4 <= size && (expWords[t >> 2] === 0 || ownWords[t >> 2] === 0)) {
+            if (t + 16 <= size && (expWords[(t >> 2) + 1] === 0 || ownWords[(t >> 2) + 1] === 0)
+              && (expWords[(t >> 2) + 2] === 0 || ownWords[(t >> 2) + 2] === 0)
+              && (expWords[(t >> 2) + 3] === 0 || ownWords[(t >> 2) + 3] === 0)) t += 16
+            else t += 4
+          }
+          if (t >= size) break
+        }
+        else if (expWords) {
+          while (t + 4 <= size && expWords[t >> 2] === 0) {
+            if (t + 16 <= size && expWords[(t >> 2) + 1] === 0 && expWords[(t >> 2) + 2] === 0 && expWords[(t >> 2) + 3] === 0) t += 16
+            else t += 4
+          }
+          if (t >= size) break
+        }
+        else if (ownWords) {
+          while (t + 4 <= size && ownWords[t >> 2] === 0) t += 4
+          if (t >= size) break
+        }
       }
       if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
       const ownVal = ownerLayer[t]!
@@ -306,7 +328,8 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
       if (!test(t)) continue
       const ownedRank = preferOwned ? (ownVal !== player ? 1 : 0) : 0
       if (ownedRank > bestOwned) continue
-      const x = t % width, y = (t - x) / width
+      const x = pow2 ? (t & wMask) : (t % width)
+      const y = pow2 ? (t >> wShift) : ((t - x) / width)
       const dx = cx - x, dy = cy - y
       const d = (dx >= 0) === (dy >= 0)
         ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
@@ -315,22 +338,43 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
         bestOwned = ownedRank; bestDist = d; bestTile = t
       }
     }
-    return bestTile >= 0 ? [{ x: bestTile % width, y: (bestTile - (bestTile % width)) / width }] : []
+    if (bestTile < 0) return []
+    const bx = pow2 ? (bestTile & wMask) : (bestTile % width)
+    return [{ x: bx, y: pow2 ? (bestTile >> wShift) : ((bestTile - bx) / width) }]
   }
   if (limit <= 16) {
     const topTiles: number[] = []
     const topKeys: number[] = []
     for (let t = 0; t < size; t++) {
-      if (expWords && (t & 3) === 0) {
-        while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
-        if (t >= size) break
+      if ((t & 3) === 0) {
+        if (expWords && ownWords) {
+          while (t + 4 <= size && (expWords[t >> 2] === 0 || ownWords[t >> 2] === 0)) {
+            if (t + 16 <= size && (expWords[(t >> 2) + 1] === 0 || ownWords[(t >> 2) + 1] === 0)
+              && (expWords[(t >> 2) + 2] === 0 || ownWords[(t >> 2) + 2] === 0)
+              && (expWords[(t >> 2) + 3] === 0 || ownWords[(t >> 2) + 3] === 0)) t += 16
+            else t += 4
+          }
+          if (t >= size) break
+        }
+        else if (expWords) {
+          while (t + 4 <= size && expWords[t >> 2] === 0) {
+            if (t + 16 <= size && expWords[(t >> 2) + 1] === 0 && expWords[(t >> 2) + 2] === 0 && expWords[(t >> 2) + 3] === 0) t += 16
+            else t += 4
+          }
+          if (t >= size) break
+        }
+        else if (ownWords) {
+          while (t + 4 <= size && ownWords[t >> 2] === 0) t += 4
+          if (t >= size) break
+        }
       }
       if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
       const ownVal = ownerLayer[t]!
       if (ownVal !== player && (!neutral || ownVal !== 0)) continue
       if (!test(t)) continue
       const ownedRank = preferOwned && ownVal !== player ? 1 : 0
-      const x = t % width, y = (t - x) / width
+      const x = pow2 ? (t & wMask) : (t % width)
+      const y = pow2 ? (t >> wShift) : ((t - x) / width)
       const dx = cx - x, dy = cy - y
       const d = (dx >= 0) === (dy >= 0)
         ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
@@ -349,24 +393,43 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
     }
     const out: Point[] = []
     for (let i = 0; i < topTiles.length; i++) {
-      const t = topTiles[i]!, x = t % width
-      out.push({ x, y: (t - x) / width })
+      const t = topTiles[i]!, x = pow2 ? (t & wMask) : (t % width)
+      out.push({ x, y: pow2 ? (t >> wShift) : ((t - x) / width) })
     }
     return out
   }
   const tiles: number[] = []
   const keys: number[] = []
   for (let t = 0; t < size; t++) {
-    if (expWords && (t & 3) === 0) {
-      while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
-      if (t >= size) break
+    if ((t & 3) === 0) {
+      if (expWords && ownWords) {
+        while (t + 4 <= size && (expWords[t >> 2] === 0 || ownWords[t >> 2] === 0)) {
+          if (t + 16 <= size && (expWords[(t >> 2) + 1] === 0 || ownWords[(t >> 2) + 1] === 0)
+            && (expWords[(t >> 2) + 2] === 0 || ownWords[(t >> 2) + 2] === 0)
+            && (expWords[(t >> 2) + 3] === 0 || ownWords[(t >> 2) + 3] === 0)) t += 16
+          else t += 4
+        }
+        if (t >= size) break
+      }
+      else if (expWords) {
+        while (t + 4 <= size && expWords[t >> 2] === 0) {
+          if (t + 16 <= size && expWords[(t >> 2) + 1] === 0 && expWords[(t >> 2) + 2] === 0 && expWords[(t >> 2) + 3] === 0) t += 16
+          else t += 4
+        }
+        if (t >= size) break
+      }
+      else if (ownWords) {
+        while (t + 4 <= size && ownWords[t >> 2] === 0) t += 4
+        if (t >= size) break
+      }
     }
     if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
     const ownVal = ownerLayer[t]!
     if (ownVal !== player && (!neutral || ownVal !== 0)) continue
     if (!test(t)) continue
     const ownedRank = preferOwned && ownVal !== player ? 1 : 0
-    const x = t % width, y = (t - x) / width
+    const x = pow2 ? (t & wMask) : (t % width)
+    const y = pow2 ? (t >> wShift) : ((t - x) / width)
     const dx = cx - x, dy = cy - y
     const d = (dx >= 0) === (dy >= 0)
       ? ((dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy))
@@ -377,8 +440,8 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
   const count = tiles.length
   if (count === 0) return []
   if (count === 1) {
-    const t = tiles[0]!, x = t % width
-    return [{ x, y: (t - x) / width }]
+    const t = tiles[0]!, x = pow2 ? (t & wMask) : (t % width)
+    return [{ x, y: pow2 ? (t >> wShift) : ((t - x) / width) }]
   }
   const order = new Array<number>(count)
   for (let i = 0; i < count; i++) order[i] = i
@@ -386,8 +449,8 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
   const take = Math.min(limit, count)
   const out = new Array<Point>(take)
   for (let i = 0; i < take; i++) {
-    const t = tiles[order[i]!]!, x = t % width
-    out[i] = { x, y: (t - x) / width }
+    const t = tiles[order[i]!]!, x = pow2 ? (t & wMask) : (t % width)
+    out[i] = { x, y: pow2 ? (t >> wShift) : ((t - x) / width) }
   }
   return out
 }

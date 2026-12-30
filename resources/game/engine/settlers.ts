@@ -152,6 +152,11 @@ function arrived(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): boole
   return !!op.adjacent && dist === 1
 }
 
+let lastWidth = 0
+let lastWidthPow2 = false
+let lastWidthMask = 0
+let lastWidthShift = 0
+
 /** Advances one settler by one tick: movement first, then its program, then resting placement. */
 export function tickSettler(ctx: Context, s: Settler): void {
   if (s.aboard) return
@@ -165,9 +170,14 @@ export function tickSettler(ctx: Context, s: Settler): void {
   if (s.action === 'walking') {
     if (++s.step < s.stepTicks) return
     const width = ctx.state.map.width, next = s.next
-    if ((width & (width - 1)) === 0) {
-      const shift = 31 - Math.clz32(width)
-      s.x = next & (width - 1); s.y = next >> shift
+    if (width !== lastWidth) {
+      lastWidth = width
+      lastWidthPow2 = (width & (width - 1)) === 0
+      lastWidthMask = width - 1
+      lastWidthShift = lastWidthPow2 ? 31 - Math.clz32(width) : 0
+    }
+    if (lastWidthPow2) {
+      s.x = next & lastWidthMask; s.y = next >> lastWidthShift
     }
     else {
       const ny = (next / width) | 0
@@ -179,7 +189,7 @@ export function tickSettler(ctx: Context, s: Settler): void {
   // Resolve the raid on this tile before resting placement moves a thief
   // away from a pile occupied by another settler.
   if (ctx.rules.thiefOrders && s.thief?.steal) return
-  if (!s.program && !s.inside && s.action === 'idle') rest(ctx, s)
+  if (!s.holding && !s.program && !s.inside && s.action === 'idle') rest(ctx, s)
 }
 
 function rest(ctx: Context, s: Settler): void {

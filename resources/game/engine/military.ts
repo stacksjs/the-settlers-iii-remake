@@ -1080,18 +1080,24 @@ export function redraw(ctx: Context, captured: Building): void {
   }
 }
 
+const wallFortIdsScratch: number[] = []
+
 /** Bowmen on the walls shoot at visible enemies in reach of their building. */
 function walls(ctx: Context, combatants: readonly Settler[], archersByFort: Map<number, Settler[]>): void {
   if (!archersByFort.size) return
-  const fortIds = [...archersByFort.keys()].sort((a, c) => a - c)
+  wallFortIdsScratch.length = 0
+  for (const id of archersByFort.keys()) wallFortIdsScratch.push(id)
+  if (wallFortIdsScratch.length > 1) wallFortIdsScratch.sort((a, c) => a - c)
   const towerRange = military(ctx).towerRange
-  for (const id of fortIds) {
+  for (let fi = 0; fi < wallFortIdsScratch.length; fi++) {
+    const id = wallFortIdsScratch[fi]!
     const b = ctx.state.buildings.get(id)
     if (!b || b.phase !== 'active' || !ruleOf(ctx, b).garrison) continue
     const door = doorOf(ctx, b), doorPoint = pointAt(ctx, door)
     const archers = archersByFort.get(id)!
     if (archers.length > 1) archers.sort((a, c) => a.id - c.id)
-    for (const archer of archers) {
+    for (let ai = 0; ai < archers.length; ai++) {
+      const archer = archers[ai]!
       if (archer.effects?.some(e => (e.kind === 'frozen' || e.kind === 'no-arrows') && e.until > ctx.state.tick)) continue
       if (archer.soldier!.cooldown > 0 && --archer.soldier!.cooldown > 0) continue
       if (!combatants.length) continue
@@ -1101,21 +1107,24 @@ function walls(ctx: Context, combatants: readonly Settler[], archersByFort: Map<
   }
 }
 
+const regroupCandidatesScratch: Settler[] = []
+
 /** Defenders with no enemy in sight go back inside. */
-function regroup(ctx: Context, combatants: readonly Settler[], soldiers: readonly Settler[]): void {
-  let candidates: Settler[] | null = null
+function regroup(ctx: Context, combatants: readonly Settler[], soldiers: readonly Settler[], startSettlerCount: number): void {
+  regroupCandidatesScratch.length = 0
+  const settlersMap = ctx.state.settlers
+  const checkAlive = settlersMap.size !== startSettlerCount
   for (let i = 0; i < soldiers.length; i++) {
     const s = soldiers[i]!
     const soldier = s.soldier
-    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0 && ctx.state.settlers.has(s.id)) {
-      candidates ??= []
-      candidates.push(s)
+    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0 && (!checkAlive || settlersMap.has(s.id))) {
+      regroupCandidatesScratch.push(s)
     }
   }
-  if (!candidates) return
+  if (!regroupCandidatesScratch.length) return
   const searchRadius = military(ctx).searchRadius
-  for (let i = 0; i < candidates.length; i++) {
-    const s = candidates[i]!
+  for (let i = 0; i < regroupCandidatesScratch.length; i++) {
+    const s = regroupCandidatesScratch[i]!
     const b = ctx.state.buildings.get(s.soldier!.garrison)
     if (!b || b.owner !== s.owner) { s.soldier!.garrison = 0; continue }
     if (!nearestEnemy(ctx, s, s, searchRadius, combatants)) start(ctx, s, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
@@ -1124,6 +1133,8 @@ function regroup(ctx: Context, combatants: readonly Settler[], soldiers: readonl
 
 const wageCombatants: Settler[] = []
 const wageSoldiers: Settler[] = []
+const wageArchersByFort = new Map<number, Settler[]>()
+const wageArcherPool: Settler[][] = []
 
 /** The military pass for one tick: arrows land, barracks recruit, garrisons fill, then each soldier decides. */
 export function wage(ctx: Context): void {
@@ -1133,11 +1144,18 @@ export function wage(ctx: Context): void {
   if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx); autoRetreatWounded(ctx) }
   wageCombatants.length = 0
   wageSoldiers.length = 0
-  let archersByFort: Map<number, Settler[]> | null = null
+  if (wageArchersByFort.size > 0) {
+    for (const list of wageArchersByFort.values()) {
+      list.length = 0
+      wageArcherPool.push(list)
+    }
+    wageArchersByFort.clear()
+  }
   let anyTreatment = false
   let prevSoldierId = -1
   let sorted = true
-  for (const s of ctx.state.settlers.values()) {
+  const settlersMap = ctx.state.settlers
+  for (const s of settlersMap.values()) {
     const sol = s.soldier
     if (sol) {
       if (s.id < prevSoldierId) sorted = false
@@ -1145,9 +1163,8 @@ export function wage(ctx: Context): void {
       wageSoldiers.push(s)
       if (sol.treatment) anyTreatment = true
       if (s.inside && sol.garrison === s.inside && ranged(ctx, s)) {
-        archersByFort ??= new Map()
-        let list = archersByFort.get(s.inside)
-        if (!list) { list = []; archersByFort.set(s.inside, list) }
+        let list = wageArchersByFort.get(s.inside)
+        if (!list) { list = wageArcherPool.pop() ?? []; wageArchersByFort.set(s.inside, list) }
         list.push(s)
       }
       if (!s.inside && !s.aboard) wageCombatants.push(s)
@@ -1156,16 +1173,17 @@ export function wage(ctx: Context): void {
       wageCombatants.push(s)
     }
   }
+  const startSettlerCount = settlersMap.size
   treat(ctx, wageSoldiers, anyTreatment)
-  if (archersByFort) walls(ctx, wageCombatants, archersByFort)
+  if (wageArchersByFort.size > 0) walls(ctx, wageCombatants, wageArchersByFort)
   // Who is outside is asked at each soldier's turn: an assault earlier in this
   // pass can bring a defender out, and one with a higher id still acts this tick.
   if (!sorted && wageSoldiers.length > 1) wageSoldiers.sort((a, c) => a.id - c.id)
   for (let i = 0; i < wageSoldiers.length; i++) {
     const s = wageSoldiers[i]!
-    if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s, wageCombatants)
+    if (s.soldier && !s.inside && !s.aboard && (settlersMap.size === startSettlerCount || settlersMap.has(s.id))) act(ctx, s, wageCombatants)
   }
-  regroup(ctx, wageCombatants, wageSoldiers)
+  regroup(ctx, wageCombatants, wageSoldiers, startSettlerCount)
 }
 
 /** Most moves one order may hold: three waypoints plus the final destination (manual: "Setting Waypoints"). */
