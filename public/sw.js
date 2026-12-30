@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v7'
+const CACHE_NAME = 'settlers-iii-remake-v8'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
@@ -11,7 +11,7 @@ const PRECACHE_URLS = [
   '/images/advisors/egyptian-herald.webp',
   '/images/advisors/asian-herald.webp',
   '/images/advisors/amazon-herald.webp',
-  '/assets/settlers-original/atlas-index.json',
+  '/images/atlas/atlas-index.packed.json',
   '/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp',
   '/assets/settlers-original/castle.png',
   '/assets/settlers-original/woodcutter.png',
@@ -38,6 +38,7 @@ function isStaticAsset(pathname) {
   return pathname.startsWith('/assets/settlers-original/')
     || pathname.startsWith('/audio/voices/')
     || pathname.startsWith('/audio/herald/')
+    || pathname.startsWith('/audio/sfx/')
     || pathname.startsWith('/images/')
     || pathname === '/manifest.webmanifest'
 }

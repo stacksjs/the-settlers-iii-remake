@@ -232,7 +232,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const [yMin, yMax] = options.rows ?? [0, height - 1]
   const visible = viewer.visible, explored = viewer.explored, elevation = map.elevation, ownerArr = map.owner
   const buildingAt = context.index.buildingAt, scenery = map.scenery
-  const buildingMap = context.building, professionMap = context.profession
+  const professionMap = context.profession
   const seen = (t: number): boolean => !!options.revealAll || visible[t] === 1
   const borderItems: SceneItem[] = []
   const staticItems: SceneItem[] = []

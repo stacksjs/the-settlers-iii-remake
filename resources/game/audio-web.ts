@@ -534,10 +534,17 @@ export function createWebAudioBackend(): WebAudioBackend {
       const files = await response.json() as Record<string, string>
       await Promise.allSettled([...new Set(Object.values(DEMO_WAV_MAP))].map(async key => {
         if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
-        const wav = await fetch('/assets/settlers-original/' + files[key], { cache: 'force-cache', signal })
-        if (!wav.ok) return
-        const bytes = await wav.arrayBuffer()
-        if (!disposed) prefetchedWavs.set(key, bytes)
+        // Prefer compact compressed MP3 delivery copy (~63% smaller), falling back to canonical PCM WAV.
+        for (const url of [`/audio/sfx/${key}.mp3`, `/assets/settlers-original/${files[key]}`]) {
+          try {
+            const res = await fetch(url, { cache: 'force-cache', signal })
+            if (!res.ok) continue
+            const bytes = await res.arrayBuffer()
+            if (!disposed) prefetchedWavs.set(key, bytes)
+            return
+          }
+          catch { /* fall through to canonical WAV */ }
+        }
       }))
     }
     catch { /* Missing samples use the multi-layered procedural foley generators. */ }

@@ -10,6 +10,49 @@ import { arrowImages } from './arrow-images'
 export interface AtlasFrame { key: string, frame: number, x: number, y: number, width: number, height: number, offsetX: number, offsetY: number, torso?: string | null, shadow?: string | null }
 export interface AtlasOverlay { image: CanvasImageSource, frames: Map<string, AtlasFrame[]> }
 export interface Atlas { image: HTMLImageElement | ImageBitmap, frames: Map<string, AtlasFrame[]>, playerSlots: PlayerSlotCatalog, overlay?: AtlasOverlay | null }
+
+interface PackedAtlasManifest {
+  version: number
+  format: 'columnar-v1'
+  atlas: string
+  width: number
+  height: number
+  playerSlots: unknown
+  groups: (string | number)[][]
+}
+
+/** Unpacks a compact columnar runtime atlas index back into standard AtlasFrame records. */
+export function unpackPackedAtlasIndex(packed: PackedAtlasManifest): AtlasFrame[] {
+  const sprites: AtlasFrame[] = []
+  const groups = packed.groups
+  for (let g = 0; g < groups.length; g++) {
+    const row = groups[g]!
+    const key = row[0] as string
+    const mode = row[1] as number
+    const stride = mode === -1 ? 7 : 6
+    const torsoName = `torso:${key}`
+    const shadowName = `shadow:${key}`
+    for (let i = 2, frame = 0; i < row.length; i += stride, frame++) {
+      const flags = mode === -1 ? (row[i + 6] as number) : mode
+      const entry: AtlasFrame = {
+        key,
+        frame,
+        x: row[i] as number,
+        y: row[i + 1] as number,
+        width: row[i + 2] as number,
+        height: row[i + 3] as number,
+        offsetX: row[i + 4] as number,
+        offsetY: row[i + 5] as number,
+      }
+      if (flags & 1) entry.torso = torsoName
+      else if (flags & 2) entry.torso = null
+      if (flags & 4) entry.shadow = shadowName
+      else if (flags & 8) entry.shadow = null
+      sprites.push(entry)
+    }
+  }
+  return sprites
+}
 /** Index original layers once for the browser and build verifier. */
 export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, height: number): Map<string, AtlasFrame[]> {
   // Match the published PNG decoder's 256 MiB per-buffer RGBA ceiling.
@@ -66,11 +109,24 @@ export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, 
 export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas> {
   const deadline = AbortSignal.timeout(60000)
   const signal = lifetime ? AbortSignal.any([lifetime, deadline]) : deadline
-  const response = await fetch('/assets/settlers-original/atlas-index.json', { cache: 'no-cache', signal })
-  if (!response.ok) throw new Error('Original game assets are missing. Run bun run assets:import before starting the game.')
-  const manifest = await response.json() as { version: number, atlas: string, width: number, height: number, sprites: AtlasFrame[], playerSlots: unknown }
-  if (manifest?.version !== 3 || !/^sprites\.[a-f0-9]{64}\.png$/.test(manifest.atlas) || !Array.isArray(manifest.sprites)) throw new Error('The game asset manifest is invalid.')
-  const frames = indexAtlasFrames(manifest.sprites, manifest.width, manifest.height)
+  let manifest: { version: number, format?: string, atlas: string, width: number, height: number, sprites?: AtlasFrame[], groups?: (string | number)[][], playerSlots: unknown } | null = null
+  for (const url of ['/images/atlas/atlas-index.packed.json', '/assets/settlers-original/atlas-index.json']) {
+    try {
+      const response = await fetch(url, { cache: url.includes('packed') ? 'force-cache' : 'no-cache', signal })
+      if (!response.ok) continue
+      manifest = await response.json()
+      break
+    }
+    catch (err) {
+      if (signal.aborted) throw err
+    }
+  }
+  if (!manifest) throw new Error('Original game assets are missing. Run bun run assets:import before starting the game.')
+  const sprites = manifest.format === 'columnar-v1' && Array.isArray(manifest.groups)
+    ? unpackPackedAtlasIndex(manifest as PackedAtlasManifest)
+    : manifest.sprites
+  if (manifest?.version !== 3 || !/^sprites\.[a-f0-9]{64}\.png$/.test(manifest.atlas) || !Array.isArray(sprites)) throw new Error('The game asset manifest is invalid.')
+  const frames = indexAtlasFrames(sprites, manifest.width, manifest.height)
   for (const key of REFERENCE_TERRAIN.positions.map((_, image) => materialKey(image))) if (!frames.get(key)?.some(frame => frame.width && frame.height)) throw new Error(`Original terrain material is missing: ${key}`)
   const playerSlots = validatePlayerSlotCatalog(manifest.playerSlots)
   signal.throwIfAborted()
