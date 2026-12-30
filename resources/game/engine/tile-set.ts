@@ -45,6 +45,65 @@ export class TileBitSet implements ReadonlySet<number> {
       yield [t, t]
     }
   }
+
+  union<U>(other: ReadonlySetLike<U>): Set<number | U> {
+    const out = new Set<number | U>(this)
+    const keys = other.keys()
+    for (let step = keys.next(); !step.done; step = keys.next()) out.add(step.value)
+    return out
+  }
+
+  intersection<U>(other: ReadonlySetLike<U>): Set<number & U> {
+    const out = new Set<number & U>()
+    const tiles = this.tiles, count = this.size
+    for (let i = 0; i < count; i++) {
+      const t = tiles[i]! as number & U
+      if (other.has(t)) out.add(t)
+    }
+    return out
+  }
+
+  difference<U>(other: ReadonlySetLike<U>): Set<number> {
+    const out = new Set<number>()
+    const tiles = this.tiles, count = this.size
+    for (let i = 0; i < count; i++) {
+      const t = tiles[i]!
+      if (!other.has(t as unknown as U)) out.add(t)
+    }
+    return out
+  }
+
+  symmetricDifference<U>(other: ReadonlySetLike<U>): Set<number | U> {
+    const out = new Set<number | U>(this)
+    const keys = other.keys()
+    for (let step = keys.next(); !step.done; step = keys.next()) {
+      if (out.has(step.value)) out.delete(step.value)
+      else out.add(step.value)
+    }
+    return out
+  }
+
+  isSubsetOf(other: ReadonlySetLike<unknown>): boolean {
+    if (this.size > other.size) return false
+    const tiles = this.tiles, count = this.size
+    for (let i = 0; i < count; i++) if (!other.has(tiles[i]!)) return false
+    return true
+  }
+
+  isSupersetOf(other: ReadonlySetLike<unknown>): boolean {
+    if (this.size < other.size) return false
+    const keys = other.keys()
+    for (let step = keys.next(); !step.done; step = keys.next()) {
+      if (typeof step.value !== 'number' || !this.has(step.value)) return false
+    }
+    return true
+  }
+
+  isDisjointFrom(other: ReadonlySetLike<unknown>): boolean {
+    const tiles = this.tiles, count = this.size
+    for (let i = 0; i < count; i++) if (other.has(tiles[i]!)) return false
+    return true
+  }
 }
 
 export const EMPTY_TILE_SET: ReadonlySet<number> = new TileBitSet(new Uint8Array(0), new Int32Array(0), 0)

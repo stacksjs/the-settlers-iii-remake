@@ -40,9 +40,11 @@ export function slotTile(ctx: Context, b: Building, role: Stack['role'], good: s
     byRole = Object.create(null) as Record<string, Record<string, readonly [number, number]>>
     for (let i = 0; i < rule.piles.length; i++) {
       const p = rule.piles[i]!
+      const pGood = p.good
+      if (pGood === null) continue
       let byGood = byRole[p.role]
       if (!byGood) { byGood = Object.create(null) as Record<string, readonly [number, number]>; byRole[p.role] = byGood }
-      if (!(p.good in byGood)) byGood[p.good] = p.at
+      if (!(pGood in byGood)) byGood[pGood] = p.at
     }
     pileOffsetCache.set(rule, byRole)
   }

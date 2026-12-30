@@ -37,8 +37,6 @@ let heapH = new Float64Array(1024)
 let heapT = new Int32Array(1024)
 let routeBusy = false
 
-let reachStamp = 0
-let reachVisited = new Uint32Array(0)
 let reachQueue = new Int32Array(0)
 let reachBusy = false
 
@@ -253,7 +251,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
     let expanded = 0
 
     while (heapSize > 0) {
-      const f = hF[0]!, h = hH[0]!, tile = hT[0]!
+      const f: number = hF[0]!, h: number = hH[0]!, tile: number = hT[0]!
       const last = --heapSize
       if (last > 0) {
         const lf = hF[last]!, lh = hH[last]!, lt = hT[last]!

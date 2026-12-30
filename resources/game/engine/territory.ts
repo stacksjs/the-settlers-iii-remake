@@ -1,5 +1,5 @@
 import type { Context } from './context'
-import type { Building, Job, Op, Player, Settler } from './state'
+import type { Building, Job, Op, Settler } from './state'
 import { available, changed, doorOf, emit, nextId, pointAt, record, ruleOf, terrainAt, tileOf, transferGoods } from './context'
 import { terrainIs } from './landscapes'
 import { area, distance } from './geometry'

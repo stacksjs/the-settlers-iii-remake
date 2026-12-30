@@ -41,7 +41,9 @@ const layers = ['world', 'land', 'objects', 'self', 'settlers', 'buildings', 'st
 
 interface RuleCache {
   building: Map<string, BuildingRule>
+  buildingRecord: Record<string, BuildingRule>
   profession: Map<string, ProfessionRule>
+  professionRecord: Record<string, ProfessionRule>
   objectIndex: Map<string, number>
   goodIndex: Map<string, number>
   defaultSettings: PlayerSettings
@@ -52,9 +54,15 @@ function getRuleCache(rules: RulesProfile): RuleCache {
   if (!cached) {
     const toolWeights: Record<string, number> = {}
     for (let i = 0; i < rules.tools.length; i++) toolWeights[rules.tools[i]!] = 1
+    const buildingRecord: Record<string, BuildingRule> = Object.create(null)
+    for (let i = 0; i < rules.buildings.length; i++) { const b = rules.buildings[i]!; buildingRecord[b.id] = b }
+    const professionRecord: Record<string, ProfessionRule> = Object.create(null)
+    for (let i = 0; i < rules.professions.length; i++) { const p = rules.professions[i]!; professionRecord[p.id] = p }
     cached = {
       building: new Map(rules.buildings.map(b => [b.id, b])),
+      buildingRecord,
       profession: new Map(rules.professions.map(p => [p.id, p])),
+      professionRecord,
       objectIndex: new Map(rules.objects.map((o, i) => [o.id, i + 1])),
       goodIndex: new Map(rules.goods.map((g, i) => [g, i + 1])),
       defaultSettings: {
@@ -353,7 +361,7 @@ function presentation(
       buildingAt: buildings.buildingAt, protectedAt: buildings.protectedAt, settlerAt,
       groundStackAt: stacks.groundStackAt, doorAt: buildings.doorAt, buildingStacks: stacks.buildingStacks,
     },
-    building: rc.building, profession: rc.profession,
+    building: rc.building, buildingRecord: rc.buildingRecord, profession: rc.profession, professionRecord: rc.professionRecord,
     terrain: rules.terrain, objects: rules.objects, objectIndex: rc.objectIndex, goodIndex: rc.goodIndex,
   }
   const readOnly = (): never => { throw new Error('Only the match server can advance an online game.') }

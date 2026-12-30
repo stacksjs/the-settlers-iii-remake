@@ -279,8 +279,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function drawLivingTerrain(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
     const { map } = session.state, viewer = session.state.players[player - 1]
     if (!viewer) return
-    const { width: mapW, height: mapH, elevation: mapElev, terrain: mapTerr, resource: mapResource, resourceAmount: mapResourceAmount } = map
-    const exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation, memTerr = viewer.memory?.terrain
+    const { width: mapW, height: mapH, elevation: mapElev, resource: mapResource, resourceAmount: mapResourceAmount } = map
+    const exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
 

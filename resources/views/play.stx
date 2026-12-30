@@ -130,9 +130,7 @@ function label(key: string, english?: string): string {
 }
 const selectedTool = state('')
 const plotType = state('storage')
-const plannedBuilding = derived(() => menu().main === 'settlers' && menu().sub === 'occupations'
-  ? (view().catalog.find(item => item.id === plotType()) ?? view().catalog.find(item => item.id === 'storage'))
-  : undefined)
+const plannedBuilding = derived(() => menu().main === 'settlers' && menu().sub === 'occupations' ? (view().catalog.find(item => item.id === plotType()) ?? view().catalog.find(item => item.id === 'storage')) : undefined)
 const menu = state(initialMenu())
 const weaponTab = state(false)
 const smithBatch = state(1)
@@ -1920,11 +1918,7 @@ function confirmCopy(): void {
 const options = derived(() => menu().main === 'buildings' ? view().catalog.filter(item => item.menu === menu().sub) : [])
 const stocked = derived(() => view().goods.filter(item => item.amount > 0))
 const activeProductionOnly = state(false)
-const productionRows = derived(() => menu().main === 'settlers' && menu().sub === 'production'
-  ? (activeProductionOnly()
-      ? view().production.filter(item => item.stock > 0 || item.produced > 0 || item.consumed > 0)
-      : view().production)
-  : [])
+const productionRows = derived(() => menu().main === 'settlers' && menu().sub === 'production' ? (activeProductionOnly() ? view().production.filter(item => item.stock > 0 || item.produced > 0 || item.consumed > 0) : view().production) : [])
 const autoPauseOnBlur = useLocalStorage<boolean>('settlers-auto-pause-blur', true)
 const hudSkin = useLocalStorage<'modern' | 'classic'>('settlers-hud-skin', 'modern')
 function toggleHudSkin(): void { hudSkin.set(hudSkin() === 'classic' ? 'modern' : 'classic') }
@@ -2117,27 +2111,13 @@ function handleTabVisibility(): void {
 }
 useEventListener('visibilitychange', handleTabVisibility)
 const graphMetric = state<'score' | 'population' | 'soldiers' | 'buildings' | 'territory'>('score')
-const graphParPoints = derived(() => {
-  if (menu().main !== 'settlers' || menu().sub !== 'statistics') return ''
-  const m = graphMetric()
-  if (m === 'territory') return ''
-  return goldParSparkline(view().timeline, m, 176, 48)
-})
+const graphParPoints = derived(() => menu().main === 'settlers' && menu().sub === 'statistics' && graphMetric() !== 'territory' ? goldParSparkline(view().timeline, graphMetric() as 'score' | 'population' | 'soldiers' | 'buildings', 176, 48) : '')
 const topFix = derived(() => {
   const f = topBottleneckFix(view().supplyChains)
   return f && f.status === 'attention' && f.action ? f : null
 })
-const graphPoints = derived(() => {
-  if (menu().main !== 'settlers' || menu().sub !== 'statistics') return ''
-  const metric = graphMetric()
-  const samples = view().timeline
-  return sparklinePoints(samples.map(s => s[metric]), 176, 48, 4)
-})
-const graphLatest = derived(() => {
-  if (menu().main !== 'settlers' || menu().sub !== 'statistics') return 0
-  const last = view().timeline.at(-1)
-  return last ? last[graphMetric()] : 0
-})
+const graphPoints = derived(() => menu().main === 'settlers' && menu().sub === 'statistics' ? sparklinePoints(view().timeline.map(s => s[graphMetric()]), 176, 48, 4) : '')
+const graphLatest = derived(() => menu().main === 'settlers' && menu().sub === 'statistics' ? (view().timeline.at(-1)?.[graphMetric()] ?? 0) : 0)
 const blueprints = derived(() => menu().main === 'buildings'
   ? evaluateBlueprints(view().catalog, view().buildingCounts, view().goods)
   : [])
@@ -2730,13 +2710,7 @@ const shareChallengeUrl = derived(() => {
   return challengeSeedUrl(origin, { seed: view().seed, civ: view().civilization })
 })
 
-const shareIntents = derived(() => shareOpen()
-  ? buildSocialIntents({
-      title: `The Settlers III Remake · ${view().civilization} settlement`,
-      text: shareCaption(),
-      url: shareChallengeUrl(),
-    })
-  : { x: '', bluesky: '', reddit: '', whatsapp: '' })
+const shareIntents = derived(() => shareOpen() ? buildSocialIntents({ title: `The Settlers III Remake · ${view().civilization} settlement`, text: shareCaption(), url: shareChallengeUrl() }) : { x: '', bluesky: '', reddit: '', whatsapp: '' })
 
 async function openShareSheet(mode: 'victory' | 'defeat' | 'chronicle' = 'chronicle'): Promise<void> {
   shareOutcomeMode.set(mode)
