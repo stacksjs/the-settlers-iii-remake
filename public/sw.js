@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v11'
+const CACHE_NAME = 'settlers-iii-remake-v12'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
@@ -9,6 +9,11 @@ const PRECACHE_URLS = [
   '/images/hud-hd/panel-768.webp',
   '/images/hud-hd/minimap-768.webp',
   '/images/hud-hd/slate-bg.jpg',
+  '/images/cursors/s3-pointer.png',
+  '/images/cursors/s3-build.png',
+  '/images/cursors/s3-move.png',
+  '/images/cursors/s3-attack.png',
+  '/images/cursors/s3-invalid.png',
   '/images/advisors/roman-herald.webp',
   '/images/advisors/egyptian-herald.webp',
   '/images/advisors/asian-herald.webp',

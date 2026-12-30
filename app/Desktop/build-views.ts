@@ -85,6 +85,31 @@ function optimizeDesktopIllustrations(specs: { dir: string, width: number, heigh
   }
 }
 
+/**
+ * Re-encodes copied desktop herald speech MP3s in place at crisp 32 kbps mono
+ * 22 kHz voice bitrate (saving ~500-700 KB in the .app without touching `public/`).
+ */
+function optimizeDesktopSpeechMp3s(dir: string): void {
+  if (!existsSync(dir)) return
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.mp3')) continue
+    const full = join(dir, name)
+    const tmp = `${full}.opt.mp3`
+    const before = statSync(full).size
+    const res = Bun.spawnSync(
+      ['ffmpeg', '-y', '-v', 'error', '-i', full, '-ac', '1', '-ar', '22050', '-b:a', '32k', tmp],
+      { stdout: 'ignore', stderr: 'ignore' },
+    )
+    if (res.exitCode === 0 && existsSync(tmp)) {
+      if (statSync(tmp).size < before) renameSync(tmp, full)
+      else rmSync(tmp, { force: true })
+    }
+    else {
+      rmSync(tmp, { force: true })
+    }
+  }
+}
+
 function stripServerAuthGate(source: string): string {
   return source.replace(/<script\s+server>[\s\S]*?<\/script>\s*/u, '')
 }
@@ -154,7 +179,7 @@ try {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
   }
-  for (const dir of ['atlas', 'advisors', 'factions', 'story', 'hud-hd']) {
+  for (const dir of ['atlas', 'advisors', 'factions', 'story', 'hud-hd', 'cursors']) {
     const srcDir = join(root, 'public/images', dir)
     if (existsSync(srcDir)) {
       cpSync(srcDir, join(targetImages, dir), {
@@ -172,18 +197,19 @@ try {
       if (existsSync(file)) cpSync(file, join(dstBanners, banner))
     }
   }
-  optimizeDesktopWebp(join(targetImages, 'start-screen-bg.webp'), 1280, 720, 76)
+  optimizeDesktopWebp(join(targetImages, 'start-screen-bg.webp'), 1280, 720, 74)
   optimizeDesktopIllustrations([
-    { dir: join(targetImages, 'story'), width: 880, height: 495, quality: 74 },
-    { dir: join(targetImages, 'banners'), width: 880, height: 495, quality: 74 },
-    { dir: join(targetImages, 'advisors'), width: 256, height: 256, quality: 78 },
-    { dir: join(targetImages, 'factions'), width: 320, height: 320, quality: 78 },
+    { dir: join(targetImages, 'story'), width: 768, height: 432, quality: 70 },
+    { dir: join(targetImages, 'banners'), width: 768, height: 432, quality: 70 },
+    { dir: join(targetImages, 'advisors'), width: 256, height: 256, quality: 76 },
+    { dir: join(targetImages, 'factions'), width: 320, height: 320, quality: 76 },
   ])
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')
     mkdirSync(targetHeraldAudio, { recursive: true })
     cpSync(sourceHeraldAudio, targetHeraldAudio, { recursive: true })
+    optimizeDesktopSpeechMp3s(targetHeraldAudio)
   }
   if (hasCompressedSfx) {
     const targetSfxAudio = join(outDir, 'audio/sfx')
