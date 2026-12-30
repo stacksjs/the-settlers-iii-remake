@@ -13,7 +13,7 @@ route.get('/push/vapid-key', 'Actions/Engagement/VapidPublicKeyAction').middlewa
 route.get('/empire-leaderboard', 'Actions/Kingdom/EmpireLeaderboardAction').middleware('throttle:60,1')
 route.get('/guild-leaderboard', 'Actions/Kingdom/GuildLeaderboardAction').middleware('throttle:60,1')
 
-// RFC 8058 one-click email unsubscribe (signed HMAC token, no login required)
+// RFC 8058 one-click email unsubscribe (signed HMAC token, no login or CSRF cookie required)
 route.post('/unsubscribe', 'Actions/Engagement/OneClickUnsubscribeAction').middleware('throttle:30,1')
 
 route.group({ middleware: ['auth'] }, () => {
@@ -26,14 +26,14 @@ route.group({ middleware: ['auth'] }, () => {
   route.post('/season/claim', 'Actions/Engagement/ClaimSeasonRewardAction').middleware('throttle:30,1')
 
   // Royal Herald In-App Inbox (Stacks useDatabase() + live SSE via createBroadcastResponse)
-  route.get('/inbox', 'Actions/Engagement/ListInboxAction')
-  route.post('/inbox/:id/read', 'Actions/Engagement/MarkInboxReadAction')
-  route.post('/inbox/read-all', 'Actions/Engagement/MarkAllInboxReadAction')
-  route.delete('/inbox/:id', 'Actions/Engagement/DeleteInboxItemAction')
+  route.get('/inbox', 'Actions/Engagement/ListInboxAction').middleware('throttle:60,1')
+  route.post('/inbox/:id/read', 'Actions/Engagement/MarkInboxReadAction').middleware('throttle:60,1')
+  route.post('/inbox/read-all', 'Actions/Engagement/MarkAllInboxReadAction').middleware('throttle:30,1')
+  route.delete('/inbox/:id', 'Actions/Engagement/DeleteInboxItemAction').middleware('throttle:60,1')
   route.get('/stream', 'Actions/Engagement/StreamInboxAction').middleware('throttle:20,1')
 
   // Notification Preferences & Push Device Subscriptions
-  route.get('/preferences', 'Actions/Engagement/ShowNotificationPrefsAction')
+  route.get('/preferences', 'Actions/Engagement/ShowNotificationPrefsAction').middleware('throttle:60,1')
   route.put('/preferences', 'Actions/Engagement/UpdateNotificationPrefsAction').middleware('throttle:20,1')
   route.post('/push/subscribe', 'Actions/Engagement/SubscribePushAction').middleware('throttle:15,1')
   route.delete('/push/subscribe', 'Actions/Engagement/UnsubscribePushAction').middleware('throttle:15,1')

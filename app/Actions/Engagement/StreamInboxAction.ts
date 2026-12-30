@@ -29,7 +29,8 @@ export default new Action({
       }
       activeStreams.set(player.id, currentCount + 1)
 
-      const rawSignal = (request as unknown as { signal?: AbortSignal }).signal
+      const rawSignal = (request as unknown as { signal?: AbortSignal, nativeRequest?: { signal?: AbortSignal } }).signal
+        ?? (request as unknown as { nativeRequest?: { signal?: AbortSignal } }).nativeRequest?.signal
       const controller = new AbortController()
       let released = false
       const release = () => {
@@ -59,11 +60,20 @@ export default new Action({
         }
       }
 
-      return createBroadcastResponse({
-        channels: [notificationChannel(player.id)],
-        authorize: recheckAuth,
-        signal: activeSignal,
-      })
+      try {
+        const res = await createBroadcastResponse({
+          channels: [notificationChannel(player.id)],
+          authorize: recheckAuth,
+          signal: activeSignal,
+          onClose: release,
+        })
+        if (res.status !== 200) release()
+        return res
+      }
+      catch (err) {
+        release()
+        throw err
+      }
     })
   },
 })

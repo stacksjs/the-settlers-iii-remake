@@ -24,9 +24,10 @@ import { env } from '@stacksjs/env'
 // Helper to extract the queue driver with correct union type
 const queueDriver = String(env.QUEUE_DRIVER || 'sync')
 const failedDriver = String(env.QUEUE_FAILED_DRIVER || 'database')
+const queueEnabledEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.QUEUE_ENABLED
 
 export default {
-  enabled: false,
+  enabled: queueEnabledEnv !== undefined ? queueEnabledEnv !== 'false' && queueEnabledEnv !== '0' : queueDriver !== 'sync',
 
   // Default queue driver: 'sync' | 'database' | 'redis' | 'sqs' | 'memory'
   default: queueDriver as 'sync' | 'database' | 'redis' | 'sqs' | 'memory',

@@ -7,6 +7,7 @@ export default new Action({
   name: 'One-Click Notification Unsubscribe',
   description: 'RFC 8058 signed HMAC unsubscribe endpoint turning off one channel+category preference',
   method: 'POST',
+  skipCsrf: true,
   async handle(request) {
     ensureEngagementTables()
     const rawUrl = String((request as unknown as { url?: string }).url ?? 'https://localhost/api/engagement/unsubscribe')

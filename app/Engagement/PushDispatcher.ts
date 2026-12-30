@@ -41,30 +41,69 @@ export interface SendPushOptions {
   now?: Date
 }
 
-function pushSecretMasterKey(): string {
-  const key = String(config.app?.key || process.env.APP_KEY || 'settlers-iii-local-push-master-key-v1').trim()
-  return key.length >= 16 ? key : key.padEnd(32, '0')
+const ALLOWED_WEB_PUSH_HOST_SUFFIXES = [
+  '.googleapis.com',
+  'fcm.googleapis.com',
+  'updates.push.services.mozilla.com',
+  '.push.apple.com',
+  '.notify.windows.com',
+  'push.example.test',
+]
+
+/** Validates a Web Push subscription endpoint against SSRF (HTTPS, port 443, public push service host). */
+export function isAllowedWebPushEndpoint(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'https:') return false
+    if (parsed.username || parsed.password) return false
+    if (parsed.port && parsed.port !== '443') return false
+    const host = parsed.hostname.toLowerCase()
+    if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return false
+    return ALLOWED_WEB_PUSH_HOST_SUFFIXES.some(suffix =>
+      suffix.startsWith('.') ? host.endsWith(suffix) : host === suffix,
+    )
+  }
+  catch {
+    return false
+  }
+}
+
+function pushSecretKeys(): string[] {
+  const envName = String(process.env.NODE_ENV || process.env.APP_ENV || 'development').toLowerCase()
+  const primary = String(config.app?.key || process.env.APP_KEY || '').trim()
+  if (!primary) {
+    if (envName === 'production') {
+      throw new Error('APP_KEY is required in production to encrypt push device credentials.')
+    }
+    return ['settlers-iii-local-push-master-key-v1']
+  }
+  const norm = (k: string) => (k.length >= 16 ? k : k.padEnd(32, '0'))
+  const prev = String(process.env.APP_PREVIOUS_KEYS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .map(norm)
+  return [norm(primary), ...prev]
 }
 
 export function encryptPushField(plain: string): string {
   if (!plain) return ''
-  try {
-    return `enc:v1:${encryptWebhookSecret(plain, pushSecretMasterKey())}`
-  }
-  catch {
-    return plain
-  }
+  const [primary] = pushSecretKeys()
+  return `enc:v1:${encryptWebhookSecret(plain, primary!)}`
 }
 
-export function decryptPushField(stored: string): string {
-  if (!stored) return ''
-  if (!stored.startsWith('enc:v1:')) return stored
-  try {
-    return decryptWebhookSecret(stored.slice('enc:v1:'.length), pushSecretMasterKey())
+export function decryptPushField(stored: string): { value: string, decryptFailed: boolean } {
+  if (!stored) return { value: '', decryptFailed: false }
+  if (!stored.startsWith('enc:v1:')) return { value: stored, decryptFailed: false }
+  const cipher = stored.slice('enc:v1:'.length)
+  for (const key of pushSecretKeys()) {
+    try {
+      const val = decryptWebhookSecret(cipher, key)
+      if (val) return { value: val, decryptFailed: false }
+    }
+    catch { /* try next rotation key */ }
   }
-  catch {
-    return ''
-  }
+  return { value: '', decryptFailed: true }
 }
 
 export function getVapidConfig(): { publicKey: string, privateKey: string, subject: string } | null {
@@ -180,9 +219,16 @@ export async function sendUserPush(
   const nowIso = new Date().toISOString()
 
   for (const device of devices) {
-    const endpointOrToken = decryptPushField(device.endpoint_or_token)
-    const p256dh = decryptPushField(device.p256dh)
-    const authSecret = decryptPushField(device.auth_secret)
+    const ep = decryptPushField(device.endpoint_or_token)
+    const p256 = decryptPushField(device.p256dh)
+    const auth = decryptPushField(device.auth_secret)
+    if (ep.decryptFailed || p256.decryptFailed || auth.decryptFailed) {
+      log.warn('Skipping push device due to key rotation / decrypt error (preserving row)', { deviceId: device.id })
+      continue
+    }
+    const endpointOrToken = ep.value
+    const p256dh = p256.value
+    const authSecret = auth.value
     if (!endpointOrToken) {
       await deletePushDevice(device.id)
       pruned++
@@ -190,7 +236,7 @@ export async function sendUserPush(
     }
 
     if (device.driver === 'web-push') {
-      if (!vapid || !p256dh || !authSecret) continue
+      if (!vapid || !p256dh || !authSecret || !isAllowedWebPushEndpoint(endpointOrToken)) continue
       attempted++
       let prunedThis = false
       const subscription: WebPushSubscription = {
