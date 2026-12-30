@@ -115,6 +115,14 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:smoke-tall', file: 13, gold: 39, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
   { key: 'vfx:smoke-forge', file: 13, gold: 40, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
   { key: 'vfx:smoke-hearth', file: 13, gold: 41, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
+  // Original 1998 Roman & Amazon working-building overlays: furnace flames, temple braziers, steam puffs & gatehouse doors (DAT 13 & DAT 43)
+  { key: 'vfx:flame-roman', file: 13, gold: 36, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'vfx:flame-amazon', file: 43, gold: 39, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'vfx:brazier-roman', file: 13, gold: 46, select: 'all' },
+  { key: 'vfx:brazier-amazon', file: 43, gold: 49, select: 'all' },
+  { key: 'vfx:steam-puff', file: 13, gold: 49, select: 'all' },
+  { key: 'vfx:gate-roman', file: 13, gold: 12, select: [0] },
+  { key: 'vfx:gate-amazon', file: 43, gold: 17, select: [0] },
   // Original 1998 tree-felling animations for all 7 tree species (frames 1..end of each DAT 01 sequence)
   { key: 'tree-fall-0', file: 1, gold: 1, select: 'all' },
   { key: 'tree-fall-1', file: 1, gold: 2, select: 'all' },

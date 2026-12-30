@@ -1019,6 +1019,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
     }
     else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
+      const isAmazon = item.sprite.includes('amazon/')
+      const brazierHit = frameWithSource(isAmazon ? 'vfx:brazier-amazon' : 'vfx:brazier-roman', Math.floor((frameTime * 0.009 + seed * 3) % 9))
+      if (brazierHit?.frame.width) {
+        const bf = brazierHit.frame
+        ctx!.drawImage(brazierHit.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX - 8) * z, py + (bf.offsetY + 2) * z, bf.width * 0.65 * z, bf.height * 0.65 * z)
+      }
       const bowlHit = frameWithSource('vfx:manna-bowl', Math.floor((frameTime * 0.004 + seed * 2) % 8))
       if (bowlHit?.frame.width) {
         const bf = bowlHit.frame
@@ -1035,7 +1041,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.globalAlpha = 1
     }
     else if (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker') {
-      // Authentic 1998 forge smoke column (DAT 13:40) + warm pulsing furnace glow
+      // Authentic 1998 forge smoke column (DAT 13:40) + animated furnace flame jet (DAT 13:36 / DAT 43:39)
+      const isAmazon = item.sprite.includes('amazon/')
+      const flameHit = frameWithSource(isAmazon ? 'vfx:flame-amazon' : 'vfx:flame-roman', Math.floor((frameTime * 0.011 + seed * 4) % 8))
+      if (flameHit?.frame.width) {
+        const fl = flameHit.frame
+        ctx!.drawImage(flameHit.image, fl.x, fl.y, fl.width, fl.height, px + (2 - fl.width * 0.5) * z, py + (-14 - fl.height * 0.7) * z, fl.width * z, fl.height * z)
+      }
       const forgeHit = frameWithSource('vfx:smoke-forge', Math.floor((frameTime * 0.008 + seed * 3) % 12))
       if (forgeHit?.frame.width) {
         const ff = forgeHit.frame
@@ -1043,7 +1055,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       const pulse = 0.55 + 0.45 * Math.sin(frameTime * 0.011 + seed)
       ctx!.fillStyle = '#ff8c2e'
-      ctx!.globalAlpha = 0.38 * pulse
+      ctx!.globalAlpha = 0.32 * pulse
       ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py - 10 * z, 6.5 * z, 3.8 * z, 0, 0, Math.PI * 2); ctx!.fill()
       const sparkPhase = ((frameTime * 0.0024 + seed) % 1 + 1) % 1
       if (sparkPhase < 0.55) {
@@ -1105,13 +1117,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'bakery' || slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery') {
-      // Authentic 1998 bakery/hearth smoke column (DAT 13:41) with soft fallback wisps
+      // Authentic 1998 bakery/hearth smoke column (DAT 13:41) + puffing white steam (DAT 13:49)
       const hearthHit = frameWithSource('vfx:smoke-hearth', Math.floor((frameTime * 0.007 + seed * 2) % 12))
       if (hearthHit?.frame.width) {
         const hf = hearthHit.frame
         ctx!.drawImage(hearthHit.image, hf.x, hf.y, hf.width, hf.height, px + (hf.offsetX - 2) * z, py + (hf.offsetY - 22) * z, hf.width * z, hf.height * z)
       }
-      else {
+      const steamHit = frameWithSource('vfx:steam-puff', Math.floor((frameTime * 0.005 + seed * 3) % 9))
+      if (steamHit?.frame.width) {
+        const sf = steamHit.frame
+        ctx!.globalAlpha = 0.52
+        ctx!.drawImage(steamHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX * 0.55 + 4) * z, py + (sf.offsetY * 0.55 - 24) * z, sf.width * 0.55 * z, sf.height * 0.55 * z)
+        ctx!.globalAlpha = 1
+      }
+      else if (!hearthHit?.frame.width) {
         ctx!.fillStyle = '#f8f2e4'
         for (let i = 0; i < 2; i++) {
           const ph = ((frameTime * 0.0009 + seed + i * 0.5) % 1 + 1) % 1
@@ -1121,13 +1140,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.globalAlpha = 1
       }
     }
-    else if (slug === 'shipyard') {
-      // Timber hull ribs gently framing up in the slipway
-      ctx!.strokeStyle = '#7b4f2a'
-      ctx!.lineWidth = Math.max(1, 1.3 * z)
-      for (let r = -2; r <= 2; r++) {
-        const rx = px + r * 3.4 * z
-        ctx!.beginPath(); ctx!.moveTo(rx, py + 2 * z); ctx!.quadraticCurveTo(rx + 1.2 * z, py - 4 * z, rx, py - 7 * z); ctx!.stroke()
+    else if (slug === 'shipyard' || slug === 'harbor') {
+      // Authentic 1998 wooden ship dock pier (DAT 01:112) at the slipway edge
+      const dockHit = frameWithSource('vfx:dock', 0)
+      if (dockHit?.frame.width) {
+        const df = dockHit.frame
+        ctx!.drawImage(dockHit.image, df.x, df.y, df.width, df.height, px + (df.offsetX + 16) * z, py + (df.offsetY + 10) * z, df.width * z, df.height * z)
+      }
+      if (slug === 'shipyard') {
+        // Timber hull ribs gently framing up in the slipway
+        ctx!.strokeStyle = '#7b4f2a'
+        ctx!.lineWidth = Math.max(1, 1.3 * z)
+        for (let r = -2; r <= 2; r++) {
+          const rx = px + r * 3.4 * z
+          ctx!.beginPath(); ctx!.moveTo(rx, py + 2 * z); ctx!.quadraticCurveTo(rx + 1.2 * z, py - 4 * z, rx, py - 7 * z); ctx!.stroke()
+        }
       }
     }
   }
