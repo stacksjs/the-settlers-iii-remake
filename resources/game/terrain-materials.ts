@@ -311,34 +311,65 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
           data.fill(OPAQUE, index, index + right - left + 1)
         }
         else if (singleOwner) {
+          const posArea = area > 0
+          let uNum = uBase + ux * left, vNum = vBase + vx * left
           if (flatLight >= 0) {
-            for (let x = left; x <= right; x++, index++) {
-              const du = Math.floor((uBase + ux * x) / area) - rx0
-              const dv = Math.floor((vBase + vx * x) / area) - ry0
-              const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
-              data[index] = flatLut
-                ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
-                : pixel
+            if (posArea) {
+              for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx) {
+                const du = ((uNum / area) | 0) - rx0
+                const dv = ((vNum / area) | 0) - ry0
+                const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+                data[index] = flatLut
+                  ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
+                  : pixel
+              }
+            }
+            else {
+              for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx) {
+                const du = Math.floor(uNum / area) - rx0
+                const dv = Math.floor(vNum / area) - ry0
+                const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+                data[index] = flatLut
+                  ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
+                  : pixel
+              }
             }
           }
           else {
-            for (let x = left; x <= right; x++, index++) {
-              const du = Math.floor((uBase + ux * x) / area) - rx0
-              const dv = Math.floor((vBase + vx * x) / area) - ry0
-              const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
-              const light = (lBase + lx * x) / area
-              if (light <= 0) { data[index] = OPAQUE; continue }
-              const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
-              const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
-              const bl = ((pixel >>> SHIFT2 & 255) * light + 0.5) | 0
-              data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+            let lNum = lBase + lx * left
+            if (posArea) {
+              for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx, lNum += lx) {
+                const du = ((uNum / area) | 0) - rx0
+                const dv = ((vNum / area) | 0) - ry0
+                const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+                const light = lNum / area
+                if (light <= 0) { data[index] = OPAQUE; continue }
+                const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
+                const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
+                const bl = ((pixel >>> SHIFT2 & 255) * light + 0.5) | 0
+                data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+              }
+            }
+            else {
+              for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx, lNum += lx) {
+                const du = Math.floor(uNum / area) - rx0
+                const dv = Math.floor(vNum / area) - ry0
+                const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+                const light = lNum / area
+                if (light <= 0) { data[index] = OPAQUE; continue }
+                const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
+                const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
+                const bl = ((pixel >>> SHIFT2 & 255) * light + 0.5) | 0
+                data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+              }
             }
           }
         }
         else if (flatLight >= 0) {
-          for (let x = left; x <= right; x++, index++) {
-            const u = Math.floor((uBase + ux * x) / area)
-            const v = Math.floor((vBase + vx * x) / area)
+          let uNum = uBase + ux * left, vNum = vBase + vx * left
+          for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx) {
+            const u = Math.floor(uNum / area)
+            const v = Math.floor(vNum / area)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
@@ -349,14 +380,15 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
           }
         }
         else {
-          for (let x = left; x <= right; x++, index++) {
-            const u = Math.floor((uBase + ux * x) / area)
-            const v = Math.floor((vBase + vx * x) / area)
+          let uNum = uBase + ux * left, vNum = vBase + vx * left, lNum = lBase + lx * left
+          for (let x = left; x <= right; x++, index++, uNum += ux, vNum += vx, lNum += lx) {
+            const u = Math.floor(uNum / area)
+            const v = Math.floor(vNum / area)
             const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
             if (pixel === 0) continue
-            const light = (lBase + lx * x) / area
+            const light = lNum / area
             if (light <= 0) { data[index] = OPAQUE; continue }
             const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
             const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0

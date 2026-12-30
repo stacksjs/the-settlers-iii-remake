@@ -207,7 +207,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const buildingAt = context.index.buildingAt, scenery = map.scenery
   const buildingMap = context.building, professionMap = context.profession
   const seen = (t: number): boolean => !!options.revealAll || visible[t] === 1
-  const items: SceneItem[] = []
+  const borderItems: SceneItem[] = []
+  const staticItems: SceneItem[] = []
+  const dynamicItems: SceneItem[] = []
   // Only move bodies present in the new observation. Never extrapolate an
   // order or keep a sprite on screen once its tile is hidden.
   const motion = options.reduceMotion ? undefined : options.motion
@@ -252,7 +254,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   // Index trees currently being chopped by visible woodcutters so the renderer can animate trunk shudder, chips, and felling.
   choppingTrees.clear()
   for (const s of state.settlers.values()) {
-    if (s.profession !== 'woodcutter' || s.action !== 'working' || s.inside || s.aboard !== undefined || !s.program) continue
+    if (s.action !== 'working' || s.profession !== 'woodcutter' || s.inside || s.aboard !== undefined || !s.program) continue
     const curStep = s.program.steps[s.program.pc]
     if (curStep?.op !== 'work') continue
     let targetTile = Number.NaN
@@ -290,7 +292,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         if (!interiorSame && borderPostAt(map, rules, t, sharedSight)) {
           // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
           // places these behind every ordinary map object, not inside terrain.
-          items.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: { x: x * 16 - y * 8, y: y * 9 - elevation[t]! * 2 }, depth: y - height * 10, tile: t, entity: t, owner })
+          borderItems.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: { x: x * 16 - y * 8, y: y * 9 - elevation[t]! * 2 }, depth: y - height * 10, tile: t, entity: t, owner })
         }
       }
       const useMem = !isSeen && mem !== undefined
@@ -300,7 +302,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         const sceneryCode = scenery ? scenery[t]! : 0
         if (sceneryCode !== 0 && (!options.shared || isSeen) && !buildingAt[t]) {
           const art = originalScenery(sceneryCode)
-          if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: { x: x * 16 - y * 8, y: y * 9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }, depth: y, tile: t, entity: t, owner: 0 })
+          if (art) staticItems.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: { x: x * 16 - y * 8, y: y * 9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }, depth: y, tile: t, entity: t, owner: 0 })
         }
         continue
       }
@@ -313,28 +315,29 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
           const cp = choppingTrees.get(t)
           if (cp !== undefined) item.chopProgress = cp
         }
-        items.push(item)
+        staticItems.push(item)
       }
       else if (rule.id === 'stone') {
         const amount = useMem ? memAmt![t]! : mapObjAmt[t]!
-        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount })
+        staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount })
       }
       else if (rule.id === 'ripe-grain') {
-        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: 7 })
+        staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: 7 })
       }
       else if (rule.id === 'ripe-vine') {
-        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
+        staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
       }
       else {
         const age = useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)
         const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
         // The painter maps growth onto however many sapling frames the atlas holds.
-        if (rule.id === 'sapling') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
-        else if (rule.id === 'field') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
-        else if (rule.id === 'vine') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
+        if (rule.id === 'sapling') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
+        else if (rule.id === 'field') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
+        else if (rule.id === 'vine') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
       }
     }
   }
+  const items = dynamicItems
   pileSlots.clear()
   const pushStack = (st: { id: number, tile: number, owner: number, good: string, amount: number, elevation?: number }): void => {
     if (st.amount < 1) return
@@ -543,5 +546,39 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   }
   for (const sign of viewer.signs) if (sign.until > state.tick && (!viewer.memory || seen(sign.tile))) pushSign(sign)
   if (viewer.memory) for (const sign of viewer.memory.signs) pushSign(sign)
-  return items.sort((a, b) => a.depth - b.depth || a.tile - b.tile || Number(a.kind === 'settler') - Number(b.kind === 'settler') || a.entity - b.entity)
+  // Static tile items and border items are already emitted in exact ascending
+  // (depth, tile) scan order, so sort only dynamic entities and merge linearly.
+  const cmp = (a: SceneItem, b: SceneItem): number =>
+    a.depth - b.depth || a.tile - b.tile || (a.kind === 'settler' ? 1 : 0) - (b.kind === 'settler' ? 1 : 0) || a.entity - b.entity
+  if (dynamicItems.length > 1) dynamicItems.sort(cmp)
+  const bLen = borderItems.length, sLen = staticItems.length, dLen = dynamicItems.length
+  if (bLen === 0 && sLen === 0) return dynamicItems
+  const merged = new Array<SceneItem>(bLen + sLen + dLen)
+  let out = 0, si = 0, di = 0
+  if (bLen > 0) {
+    // Border depth is y - height * 10; when map height > 4 it precedes all shadows (y - 40) and static items.
+    if (dLen === 0 || borderItems[bLen - 1]!.depth < dynamicItems[0]!.depth) {
+      for (let bi = 0; bi < bLen; bi++) merged[out++] = borderItems[bi]!
+    }
+    else {
+      // Tiny test maps (height <= 4): fold borders into dynamicItems so exact sort order holds.
+      for (let bi = 0; bi < bLen; bi++) dynamicItems.push(borderItems[bi]!)
+      dynamicItems.sort(cmp)
+      const totalD = dynamicItems.length
+      while (si < sLen && di < totalD) {
+        merged[out++] = cmp(staticItems[si]!, dynamicItems[di]!) <= 0 ? staticItems[si++]! : dynamicItems[di++]!
+      }
+      while (si < sLen) merged[out++] = staticItems[si++]!
+      while (di < totalD) merged[out++] = dynamicItems[di++]!
+      return merged
+    }
+  }
+  while (si < sLen && di < dLen) {
+    const s = staticItems[si]!, d = dynamicItems[di]!
+    const diff = s.depth - d.depth || s.tile - d.tile || (d.kind === 'settler' ? -1 : s.entity - d.entity)
+    merged[out++] = diff <= 0 ? staticItems[si++]! : dynamicItems[di++]!
+  }
+  while (si < sLen) merged[out++] = staticItems[si++]!
+  while (di < dLen) merged[out++] = dynamicItems[di++]!
+  return merged
 }

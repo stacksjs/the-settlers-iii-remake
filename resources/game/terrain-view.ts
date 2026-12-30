@@ -47,6 +47,7 @@ export function createTerrainView(document: Document) {
   let materials: ReturnType<typeof createTerrainMaterials> | null = null
   const rasters = new Map<number, Raster>()
   const canvasPool: HTMLCanvasElement[] = []
+  const imagePool = new Map<number, { image: ImageData, pixels: Uint32Array }>()
   let grounds = new Map<number, Ground>()
   let groundList: Ground[] = []
   let rasterBytes = 0, inputBytes = 0, drawnBytes = 0, builds = 0
@@ -81,30 +82,26 @@ export function createTerrainView(document: Document) {
     while (rasters.size && rasterBytes + bytes > CACHE_BYTES) retire(rasters.keys().next().value!)
   }
 
-  function boundsOf(map: TerrainLayer, cx: number, cy: number): Bounds {
+  // Fused single-pass bounds + inputs computation (avoids reading 289 chunk
+  // heights twice on every visibility or navigation revision).
+  function boundsAndInputsOf(map: TerrainLayer, cx: number, cy: number, previous?: Uint8Array): { bounds: Bounds, inputs: Uint8Array } {
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(map.width - 1, x0 + CHUNK), y1 = Math.min(map.height - 1, y0 + CHUNK)
     const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
-    let minY = Infinity, maxY = -Infinity
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        const viewY = y * 9 - map.heightAt(y * map.width + x) * 2
-        if (viewY < minY) minY = viewY
-        if (viewY > maxY) maxY = viewY
-      }
-    }
-    return { x0, y0, x1, y1, left, right, realTop: Math.floor((minY - 16) * scale) / scale, bottom: Math.ceil((maxY + 16) * scale) / scale }
-  }
-  // Compare actual inputs after a visibility or navigation pass. A stationary
-  // world must not rerasterize just because another pass ran. The halo covers
-  // the row above, which shades this one; comparison has no hash collisions.
-  function inputsOf(map: TerrainLayer, bounds: Bounds, previous?: Uint8Array): Uint8Array {
-    const { x0, x1, y1 } = bounds, y0 = Math.max(0, bounds.y0 - 1), columns = x1 - x0 + 1
-    const length = columns * (y1 - y0 + 1) * 3
+    const haloY0 = Math.max(0, y0 - 1), columns = x1 - x0 + 1
+    const length = columns * (y1 - haloY0 + 1) * 3
     const { width, explored, visible, kindAt, heightAt } = map
     let value: Uint8Array | null = previous?.length === length ? null : new Uint8Array(length)
-    for (let y = y0, index = 0; y <= y1; y++) {
+    let minY = Infinity, maxY = -Infinity
+    for (let y = haloY0, index = 0; y <= y1; y++) {
+      const inChunk = y >= y0
+      const baseViewY = y * 9
       for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
         const kind = kindAt(t), height = heightAt(t), sight = explored[t]! | visible[t]! << 1
+        if (inChunk) {
+          const viewY = baseViewY - height * 2
+          if (viewY < minY) minY = viewY
+          if (viewY > maxY) maxY = viewY
+        }
         if (!value) {
           if (previous![index] === kind && previous![index + 1] === height && previous![index + 2] === sight) continue
           value = previous!.slice()
@@ -112,7 +109,22 @@ export function createTerrainView(document: Document) {
         value[index] = kind; value[index + 1] = height; value[index + 2] = sight
       }
     }
-    return value ?? previous!
+    const bounds: Bounds = { x0, y0, x1, y1, left, right, realTop: Math.floor((minY - 16) * scale) / scale, bottom: Math.ceil((maxY + 16) * scale) / scale }
+    return { bounds, inputs: value ?? previous! }
+  }
+
+  function acquireImage(width: number, height: number): { image: ImageData, pixels: Uint32Array } {
+    const dimKey = width * 65536 + height
+    const hit = imagePool.get(dimKey)
+    if (hit) {
+      hit.pixels.fill(0)
+      return hit
+    }
+    const image = new ImageData(width, height)
+    const entry = { image, pixels: new Uint32Array(image.data.buffer) }
+    if (imagePool.size >= 8) imagePool.delete(imagePool.keys().next().value!)
+    imagePool.set(dimKey, entry)
+    return entry
   }
 
   function rasterize(map: TerrainLayer, ground: Ground): Raster {
@@ -124,7 +136,7 @@ export function createTerrainView(document: Document) {
     try {
       canvas.width = width; canvas.height = height
       const context = canvas.getContext('2d')!
-      const image = new ImageData(width, height), pixels = new Uint32Array(image.data.buffer)
+      const { image, pixels } = acquireImage(width, height)
       const mapWidth = map.width, mapHeight = map.height, terrains = map.rules.terrain
       const { explored, visible, heightAt, kindAt } = map
       const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
@@ -156,22 +168,24 @@ export function createTerrainView(document: Document) {
           // Upward face: (tl, bl + 1, bl)
           {
             const aKind = terrains[chunkKind[tl]!]!, bKind = terrains[chunkKind[bl + 1]!]!, cKind = terrains[chunkKind[bl]!]!
-            va.x = chunkX[tl]!; va.y = chunkY[tl]!; va.u = chunkU[tl]!; va.v = chunkV[tl]!; va.light = chunkLight[tl]!
-            vb.x = chunkX[bl + 1]!; vb.y = chunkY[bl + 1]!; vb.u = chunkU[bl + 1]!; vb.v = chunkV[bl + 1]!; vb.light = chunkLight[bl + 1]!
-            vc.x = chunkX[bl]!; vc.y = chunkY[bl]!; vc.u = chunkU[bl]!; vc.v = chunkV[bl]!; vc.light = chunkLight[bl]!
+            const la = chunkLight[tl]!, lb = chunkLight[bl + 1]!, lc = chunkLight[bl]!
+            va.x = chunkX[tl]!; va.y = chunkY[tl]!; va.u = chunkU[tl]!; va.v = chunkV[tl]!; va.light = la
+            vb.x = chunkX[bl + 1]!; vb.y = chunkY[bl + 1]!; vb.u = chunkU[bl + 1]!; vb.v = chunkV[bl + 1]!; vb.light = lb
+            vc.x = chunkX[bl]!; vc.y = chunkY[bl]!; vc.u = chunkU[bl]!; vc.v = chunkV[bl]!; vc.light = lc
             let art: number | undefined
-            if (cKind.landscape && aKind.landscape && bKind.landscape)
+            if ((la !== 0 || lb !== 0 || lc !== 0) && cKind.landscape && aKind.landscape && bKind.landscape)
               art = applySourceTerrainFace(cKind.landscape, aKind.landscape, bKind.landscape, x, y, true, va, vb, vc)
             paint(pixels, width, height, art === undefined ? aKind : cKind, va, vb, vc, art)
           }
           // Downward face: (tl, tl + 1, bl + 1)
           {
             const aKind = terrains[chunkKind[tl]!]!, bKind = terrains[chunkKind[tl + 1]!]!, cKind = terrains[chunkKind[bl + 1]!]!
-            va.x = chunkX[tl]!; va.y = chunkY[tl]!; va.u = chunkU[tl]!; va.v = chunkV[tl]!; va.light = chunkLight[tl]!
-            vb.x = chunkX[tl + 1]!; vb.y = chunkY[tl + 1]!; vb.u = chunkU[tl + 1]!; vb.v = chunkV[tl + 1]!; vb.light = chunkLight[tl + 1]!
-            vc.x = chunkX[bl + 1]!; vc.y = chunkY[bl + 1]!; vc.u = chunkU[bl + 1]!; vc.v = chunkV[bl + 1]!; vc.light = chunkLight[bl + 1]!
+            const la = chunkLight[tl]!, lb = chunkLight[tl + 1]!, lc = chunkLight[bl + 1]!
+            va.x = chunkX[tl]!; va.y = chunkY[tl]!; va.u = chunkU[tl]!; va.v = chunkV[tl]!; va.light = la
+            vb.x = chunkX[tl + 1]!; vb.y = chunkY[tl + 1]!; vb.u = chunkU[tl + 1]!; vb.v = chunkV[tl + 1]!; vb.light = lb
+            vc.x = chunkX[bl + 1]!; vc.y = chunkY[bl + 1]!; vc.u = chunkU[bl + 1]!; vc.v = chunkV[bl + 1]!; vc.light = lc
             let art: number | undefined
-            if (aKind.landscape && cKind.landscape && bKind.landscape)
+            if ((la !== 0 || lb !== 0 || lc !== 0) && aKind.landscape && cKind.landscape && bKind.landscape)
               art = applySourceTerrainFace(aKind.landscape, cKind.landscape, bKind.landscape, x, y, false, va, vb, vc)
             paint(pixels, width, height, aKind, va, vb, vc, art)
           }
@@ -239,12 +253,13 @@ export function createTerrainView(document: Document) {
         const pw = Math.min(tile, (exact ? x1 : view.width) - px), ph = Math.min(tile, (exact ? y1 : view.height) - py)
         const left = Math.floor((px / ratio - camX) / zoom * scale) - 2, top = Math.floor((py / ratio - camY) / zoom * scale) - 2
         const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2, bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
+        const clearW = Math.min(size, right - left), clearH = Math.min(size, bottom - top)
         let drew = false
         for (let gi = 0; gi < groundList.length; gi++) {
           const ground = groundList[gi]!
           const { bounds } = ground
           if (bounds.right * scale < left || bounds.left * scale > right || bounds.bottom * scale < top || bounds.realTop * scale > bottom) continue
-          if (!drew) { stagingContext.clearRect(0, 0, size, size); drew = true }
+          if (!drew) { stagingContext.clearRect(0, 0, clearW, clearH); drew = true }
           const raster = rasterOf(map, ground)
           drawnBytes += raster.bytes
           stagingContext.drawImage(raster.canvas, raster.left * scale - left, raster.top * scale - top)
@@ -300,7 +315,7 @@ export function createTerrainView(document: Document) {
             const key = cy * 4096 + cx
             let ground = grounds.get(key)
             if (!ground || ground.revision !== revision) {
-              const bounds = boundsOf(map, cx, cy), inputs = inputsOf(map, bounds, ground?.inputs ?? rasters.get(key)?.inputs)
+              const { bounds, inputs } = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs)
               if (ground && inputs === ground.inputs) ground.revision = revision
               else {
                 if (ground) dirty.push(ground.bounds, bounds)
@@ -329,8 +344,10 @@ export function createTerrainView(document: Document) {
             viewContext.globalCompositeOperation = 'source-over'
             if (shiftX > 0) compose(map, at, ratio, 0, 0, shiftX, height)
             else if (shiftX < 0) compose(map, at, ratio, width + shiftX, 0, width, height)
-            if (shiftY > 0) compose(map, at, ratio, 0, 0, width, shiftY)
-            else if (shiftY < 0) compose(map, at, ratio, 0, height + shiftY, width, height)
+            const yStripX0 = shiftX > 0 ? shiftX : 0
+            const yStripX1 = shiftX < 0 ? width + shiftX : width
+            if (shiftY > 0) compose(map, at, ratio, yStripX0, 0, yStripX1, shiftY)
+            else if (shiftY < 0) compose(map, at, ratio, yStripX0, height + shiftY, yStripX1, height)
           }
           for (const { left, right, realTop, bottom } of dirty) {
             compose(map, at, ratio,

@@ -100,6 +100,8 @@ interface TerrainPalette {
   topoFogByIndex: Uint32Array
   topoArgbVisByIndex: Uint32Array
   topoArgbFogByIndex: Uint32Array
+  rgbaOwnerCache: Map<number, { fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array }>
+  argbOwnerCache: Map<number, { fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array }>
 }
 const PALETTES = new WeakMap<Observation['rules'], TerrainPalette>()
 function terrainPalette(rules: Observation['rules']): TerrainPalette {
@@ -139,9 +141,45 @@ function terrainPalette(rules: Observation['rules']): TerrainPalette {
     topoArgbVisByIndex[i] = packARGB(rgb[0], rgb[1], rgb[2])
     topoArgbFogByIndex[i] = packFogARGB(rgb)
   }
-  cached = { water, topoRgb, topoVis, topoFog, waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex, topoArgbVisByIndex, topoArgbFogByIndex }
+  cached = {
+    water, topoRgb, topoVis, topoFog, waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex, topoArgbVisByIndex, topoArgbFogByIndex,
+    rgbaOwnerCache: new Map(), argbOwnerCache: new Map(),
+  }
   PALETTES.set(rules, cached)
   return cached
+}
+
+function ownerTerrainLut(
+  palette: TerrainPalette,
+  rgb: RGB,
+  argb: boolean,
+): { fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array } {
+  const key = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]
+  const cache = argb ? palette.argbOwnerCache : palette.rgbaOwnerCache
+  let entry = cache.get(key)
+  if (!entry) {
+    const count = palette.topoRgbByIndex.length
+    const fillVis = new Uint32Array(count + 1)
+    const borderVis = new Uint32Array(count + 1)
+    const fillFog = new Uint32Array(count + 1)
+    const borderFog = new Uint32Array(count + 1)
+    const packVis = argb ? packOwnerTerrainArgb : packOwnerTerrain
+    const packFog = argb ? packOwnerTerrainFogArgb : packOwnerTerrainFog
+    for (let i = 0; i < count; i++) {
+      const base = palette.topoRgbByIndex[i]!
+      fillVis[i] = packVis(base, rgb, false)
+      borderVis[i] = packVis(base, rgb, true)
+      fillFog[i] = packFog(base, rgb, false)
+      borderFog[i] = packFog(base, rgb, true)
+    }
+    fillVis[count] = packVis(LAND, rgb, false)
+    borderVis[count] = packVis(LAND, rgb, true)
+    fillFog[count] = packFog(LAND, rgb, false)
+    borderFog[count] = packFog(LAND, rgb, true)
+    entry = { fillVis, borderVis, fillFog, borderFog }
+    cache.set(key, entry)
+  }
+  return entry
 }
 
 /** RGBA pixels of the overview map for one player's observation. */
@@ -326,25 +364,40 @@ export function minimapPixelsForSession(
     }
   }
   else if (isPlayers) {
+    const palette = terrainPalette(rules)
     const topoLen = topoRgbByIndex.length
+    const ownerLuts: ({ fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array } | undefined)[] = []
+    const lutFor = (owner: number) => ownerLuts[owner] ?? (ownerLuts[owner] = ownerTerrainLut(palette, rgbFor(owner), false))
+    const meLut = lutFor(playerId)
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
+      const edgeY = y === 0 || y === height - 1
       for (let x = 0; x < width; x++) {
         const t = tileRow + x
         if (explored[t] !== 1) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
         const vis = visible[t] === 1
         const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
         if (waterByIndex[kind] === 1) { out32[pixelRow + x] = vis ? PACK_SEA_VIS : PACK_SEA_FOG; continue }
-        const baseRgb = kind < topoLen ? topoRgbByIndex[kind]! : LAND
+        const kIdx = kind < topoLen ? kind : topoLen
         const owner = ownerArr[t]!
-        const isBorder = owner > 0 && (
-          x === 0 || x === width - 1 || y === 0 || y === height - 1
-          || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
-          || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
-        )
-        if (vis) out32[pixelRow + x] = owner ? packOwnerTerrain(baseRgb, rgbFor(owner), isBorder) : (kind < topoLen ? topoVisByIndex[kind]! : PACK_LAND_VIS)
-        else out32[pixelRow + x] = owner === playerId ? packOwnerTerrainFog(baseRgb, rgbFor(playerId), isBorder) : (kind < topoLen ? topoFogByIndex[kind]! : PACK_LAND_FOG)
+        if (vis) {
+          if (owner === 0) { out32[pixelRow + x] = kind < topoLen ? topoVisByIndex[kind]! : PACK_LAND_VIS; continue }
+          const isBorder = edgeY || x === 0 || x === width - 1
+            || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+            || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+          const lut = lutFor(owner)
+          out32[pixelRow + x] = isBorder ? lut.borderVis[kIdx]! : lut.fillVis[kIdx]!
+        }
+        else if (owner === playerId) {
+          const isBorder = edgeY || x === 0 || x === width - 1
+            || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+            || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+          out32[pixelRow + x] = isBorder ? meLut.borderFog[kIdx]! : meLut.fillFog[kIdx]!
+        }
+        else {
+          out32[pixelRow + x] = kind < topoLen ? topoFogByIndex[kind]! : PACK_LAND_FOG
+        }
       }
     }
   }
@@ -469,25 +522,40 @@ export function minimapArgbForSession(
     }
   }
   else if (isPlayers) {
+    const palette = terrainPalette(rules)
     const topoLen = topoRgbByIndex.length
+    const ownerLuts: ({ fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array } | undefined)[] = []
+    const lutFor = (owner: number) => ownerLuts[owner] ?? (ownerLuts[owner] = ownerTerrainLut(palette, rgbFor(owner), true))
+    const meLut = lutFor(playerId)
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
+      const edgeY = y === 0 || y === height - 1
       for (let x = 0; x < width; x++) {
         const t = tileRow + x
         if (explored[t] !== 1) { out32[pixelRow + x] = ARGB_UNKNOWN; continue }
         const vis = visible[t] === 1
         const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
         if (waterByIndex[kind] === 1) { out32[pixelRow + x] = vis ? ARGB_SEA_VIS : ARGB_SEA_FOG; continue }
-        const baseRgb = kind < topoLen ? topoRgbByIndex[kind]! : LAND
+        const kIdx = kind < topoLen ? kind : topoLen
         const owner = ownerArr[t]!
-        const isBorder = owner > 0 && (
-          x === 0 || x === width - 1 || y === 0 || y === height - 1
-          || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
-          || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
-        )
-        if (vis) out32[pixelRow + x] = owner ? packOwnerTerrainArgb(baseRgb, rgbFor(owner), isBorder) : (kind < topoLen ? topoArgbVisByIndex[kind]! : ARGB_LAND_VIS)
-        else out32[pixelRow + x] = owner === playerId ? packOwnerTerrainFogArgb(baseRgb, rgbFor(playerId), isBorder) : (kind < topoLen ? topoArgbFogByIndex[kind]! : ARGB_LAND_FOG)
+        if (vis) {
+          if (owner === 0) { out32[pixelRow + x] = kind < topoLen ? topoArgbVisByIndex[kind]! : ARGB_LAND_VIS; continue }
+          const isBorder = edgeY || x === 0 || x === width - 1
+            || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+            || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+          const lut = lutFor(owner)
+          out32[pixelRow + x] = isBorder ? lut.borderVis[kIdx]! : lut.fillVis[kIdx]!
+        }
+        else if (owner === playerId) {
+          const isBorder = edgeY || x === 0 || x === width - 1
+            || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+            || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+          out32[pixelRow + x] = isBorder ? meLut.borderFog[kIdx]! : meLut.fillFog[kIdx]!
+        }
+        else {
+          out32[pixelRow + x] = kind < topoLen ? topoArgbFogByIndex[kind]! : ARGB_LAND_FOG
+        }
       }
     }
   }

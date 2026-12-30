@@ -201,6 +201,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let cachedPlaceKey = ''
   let cachedPlaceSpots: { x: number, y: number, tile: number, dist: number, effort: number }[] = []
   let cachedPlaceYield: ReturnType<typeof evaluatePlacementYield> = null
+  let cachedSceneSession: Session | null = null
+  let cachedSceneKey = ''
+  let cachedSceneItems: ReturnType<typeof scene> = []
 
   function getCachedPlacement(session: Session, player: number, tool: string, cursor: Point) {
     const { state } = session
@@ -987,9 +990,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       colRange[1] = Math.ceil(((width - camera.x) / z + y * 8) / 16) + 2
       return colRange
     }
-    const items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
+    const [x0Top, x1Top] = columns(yMin)
+    const x0TopSaved = x0Top, x1TopSaved = x1Top
+    const [x0Bot, x1Bot] = columns(yMax)
+    const motionKey = options.reduceMotion || !options.motion ? '' : `${options.motion.previous.tick}:${Math.round(options.motion.fraction * 1000)}`
+    const sceneKey = `${options.player}:${state.tick}:${state.navigation}:${state.nextId}:${options.revealAll ? 1 : 0}:${options.reduceMotion ? 1 : 0}:${yMin}:${yMax}:${x0TopSaved}:${x1TopSaved}:${x0Bot}:${x1Bot}:${motionKey}`
+    let items: ReturnType<typeof scene>
+    if (cachedSceneSession === session && cachedSceneKey === sceneKey) {
+      items = cachedSceneItems
+    }
+    else {
+      items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
+      cachedSceneSession = session
+      cachedSceneKey = sceneKey
+      cachedSceneItems = items
+    }
     if (trackedSession !== (options.terrainSource ?? session)) {
       trackedSession = options.terrainSource ?? session
+      cachedSceneSession = null
+      cachedSceneKey = ''
+      cachedSceneItems = []
       trackedSites.clear()
       trackedLevelingSites.clear()
       lastSoldierHp.clear()
