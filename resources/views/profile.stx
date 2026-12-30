@@ -10,7 +10,8 @@ const error = state('')
 onMount(() => {
   void fetchMyProfile()
     .then(({ profile }) => {
-      location.replace(profileUrl(profile.handle))
+      const suffix = `${location.search || ''}${location.hash || ''}`
+      location.replace(`${profileUrl(profile.handle)}${suffix}`)
     })
     .catch(err => {
       error.set(err instanceof Error ? err.message : 'Could not open your commander profile.')
@@ -25,7 +26,9 @@ onMount(() => {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>My Profile | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950">

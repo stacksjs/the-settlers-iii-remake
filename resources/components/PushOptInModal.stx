@@ -1,0 +1,115 @@
+<script client>
+import { getPushPermissionState, subscribeBrowserWebPush } from '../game/engagement-client'
+
+const open = state(false)
+const busy = state(false)
+const permission = state<'unsupported' | 'default' | 'granted' | 'denied'>('default')
+const feedback = state('')
+
+function openModal(): void {
+  permission.set(getPushPermissionState())
+  feedback.set('')
+  open.set(true)
+}
+
+function closeModal(): void {
+  open.set(false)
+}
+
+useEventListener('keydown', (e: Event) => {
+  const key = (e as KeyboardEvent).key
+  if (key === 'Escape' && open()) open.set(false)
+})
+
+async function confirmEnable(): Promise<void> {
+  if (busy()) return
+  busy.set(true)
+  feedback.set('')
+  try {
+    const res = await subscribeBrowserWebPush()
+    permission.set(getPushPermissionState())
+    feedback.set(res.message)
+    if (res.ok) {
+      setTimeout(() => open.set(false), 1200)
+    }
+  }
+  catch (err) {
+    feedback.set(err instanceof Error ? err.message : 'Could not enable push alerts.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+onMount(() => {
+  permission.set(getPushPermissionState())
+})
+</script>
+
+<div class="inline-flex items-center">
+  <button
+    type="button"
+    class="inline-flex gap-1.5 items-center px-3 py-1.5 font-semibold text-xs text-amber-950 dark:text-amber-100 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-600/35 rounded-lg transition cursor-pointer"
+    data-analyticshq-event="push_optin_open"
+    @click="openModal()"
+  >
+    <span aria-hidden="true">🔔</span>
+    <span>{{ permission() === 'granted' ? 'Push Active' : permission() === 'denied' ? 'Push Blocked' : 'Enable Push Alerts' }}</span>
+  </button>
+
+  <div
+    :if="open()"
+    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-950/75 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Enable Royal Herald Push Alerts"
+  >
+    <div class="w-full max-w-md p-6 bg-amber-50 dark:bg-stone-900 border border-amber-600/40 rounded-2xl shadow-2xl">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <p class="m-0 font-bold text-[11px] text-amber-800 dark:text-amber-400 tracking-wider uppercase">Royal Herald Alerts</p>
+          <h3 class="m-0 mt-1 font-bold font-serif text-xl text-stone-950 dark:text-amber-50">Never Miss a Raid or Streak</h3>
+        </div>
+        <button
+          type="button"
+          class="px-2 py-1 text-sm text-stone-600 dark:text-stone-400 bg-transparent border-0 rounded-lg cursor-pointer"
+          aria-label="Close push alert prompt"
+          @click="closeModal()"
+        >✕</button>
+      </div>
+
+      <ul class="my-4 pl-5 space-y-2 text-sm text-stone-700 dark:text-stone-300">
+        <li><strong>Incoming Raid Sirens:</strong> Instant warning before rival armies hit your Capital walls.</li>
+        <li><strong>Streak Rescue:</strong> Gentle evening ping if your Daily Trial streak is about to lapse.</li>
+        <li><strong>Completed Builds &amp; Fleets:</strong> Know the moment Wonders finish or fleets return.</li>
+        <li><strong>Quiet Hours Respected:</strong> Customize every channel &amp; quiet window in <a href="/profile#alerts" class="text-amber-800 dark:text-amber-300 underline" @click="closeModal()">Alert Settings</a>.</li>
+      </ul>
+
+      <div :if="permission() === 'denied'" class="mb-4 p-3 text-xs text-red-900 dark:text-red-200 bg-red-500/10 border border-red-500/35 rounded-xl">
+        <strong>Browser notifications are currently blocked.</strong> Click the lock/tune icon next to the URL bar, set <em>Notifications</em> to <em>Allow</em>, then reload this page to re-enable alerts.
+      </div>
+
+      <div :if="permission() === 'unsupported'" class="mb-4 p-3 text-xs text-amber-950 dark:text-amber-200 bg-amber-500/10 border border-amber-500/35 rounded-xl">
+        Web Push is not supported in this browser tab. Add this app to your Home Screen or use your live in-app Royal Herald inbox!
+      </div>
+
+      <p :if="feedback()" class="mb-4 p-2.5 text-xs font-medium text-stone-900 dark:text-amber-100 bg-amber-500/15 border border-amber-500/30 rounded-lg" role="status" aria-live="polite">{{ feedback() }}</p>
+
+      <div class="flex gap-2 justify-end">
+        <button
+          type="button"
+          class="px-3.5 py-2 text-xs font-semibold text-stone-700 dark:text-stone-300 bg-stone-500/10 hover:bg-stone-500/20 border border-stone-500/25 rounded-lg cursor-pointer"
+          @click="closeModal()"
+        >Not Now</button>
+        <button
+          :if="permission() !== 'denied' && permission() !== 'unsupported'"
+          type="button"
+          class="px-4 py-2 text-xs font-bold text-stone-950 bg-amber-400 hover:bg-amber-300 border border-amber-600 rounded-lg disabled:opacity-50 cursor-pointer"
+          :disabled="busy()"
+          data-analyticshq-event="push_optin_confirm"
+          @click="confirmEnable()"
+        >{{ busy() ? 'Enabling...' : permission() === 'granted' ? 'Re-Sync Device' : 'Allow Push Alerts' }}</button>
+      </div>
+    </div>
+  </div>
+</div>

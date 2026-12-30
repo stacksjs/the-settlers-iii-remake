@@ -72,6 +72,7 @@ onMount(() => {
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>The Settlers III Remake - Main Menu</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link
       rel="preload" as="image" type="image/webp"
       href="/images/start-screen-bg.webp"
@@ -91,8 +92,9 @@ onMount(() => {
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
-      height: 100%;
-      overflow: hidden;
+      min-height: 100%;
+      overflow-x: hidden;
+      overflow-y: auto;
       background: #0b1118;
       color: var(--ink);
       font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
@@ -103,8 +105,8 @@ onMount(() => {
     img { -webkit-user-drag: none; }
     .start-stage {
       position: relative;
-      width: 100vw;
-      height: 100dvh;
+      width: 100%;
+      min-height: 100dvh;
       display: grid;
       grid-template-rows: auto 1fr auto;
       background:

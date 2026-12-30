@@ -1,5 +1,6 @@
 <script server>
 const signedIn = !!cookies['auth-token']
+defineClientPayload({ signedIn })
 </script>
 
 <script client>
@@ -12,7 +13,6 @@ import {
   fetchDailyTrialBoard,
   postDailyCheckIn,
   rerollDailyContract,
-  subscribeBrowserWebPush,
   type DailyHubResponse,
   type DailyTrialBoardEntry,
 } from '../game/engagement-client'
@@ -52,7 +52,8 @@ useInterval(() => {
   }
 }, 1000)
 
-const isSignedIn = derived(() => Boolean(hub()?.streak))
+const serverSignedIn = Boolean(signedIn)
+const isSignedIn = derived(() => serverSignedIn || Boolean(hub()?.streak))
 const activeStreak = derived(() => hub()?.streak ?? localStreak())
 const todayInfo = derived(() => hub()?.today ?? fallbackTrial)
 const isViewingArchive = derived(() => selectedArchiveDate() !== todayInfo().dateKey)
@@ -213,32 +214,11 @@ async function handleClaimTier(tier: number): Promise<void> {
   }
 }
 
-async function enableAlerts(): Promise<void> {
-  if (busy()) return
-  busy.set('push')
-  notice.set('')
-  error.set('')
-  try {
-    const res = await subscribeBrowserWebPush()
-    if (res.ok) {
-      notice.set(res.message)
-      toast.success(res.message)
-    }
-    else {
-      error.set(res.message)
-    }
-  }
-  catch (err) {
-    error.set(err instanceof Error ? err.message : 'Could not enable browser alerts.')
-  }
-  finally {
-    busy.set('')
-  }
-}
-
 onMount(() => {
   void loadHub()
-  closeStream = connectRoyalHeraldStream(() => { void loadHub() })
+  if (serverSignedIn) {
+    closeStream = connectRoyalHeraldStream(() => { void loadHub() })
+  }
 })
 
 onDestroy(() => {
@@ -254,9 +234,11 @@ onDestroy(() => {
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="canonical" href="https://settlers-remake.app/daily">
     <meta name="description" content="Daily Frontier Hub for The Settlers III Remake: UTC Daily Trial, Streak Shields, 3 Daily Contracts, Weekly Grand Decree, Workshop Spotlight, and Celestial Era Royal Chronicle.">
     <meta property="og:title" content="Daily Frontier &amp; Royal Chronicle | The Settlers III Remake">
     <meta property="og:description" content="Today's worldwide Settlers III Daily Trial seed, Streak Shields, Royal Contracts, and Celestial Era Season Track.">
+    <meta property="og:url" content="https://settlers-remake.app/daily">
     <meta property="og:image" content="https://settlers-remake.app/images/og/daily.jpg">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Daily Frontier &amp; Royal Chronicle | The Settlers III Remake">
@@ -330,7 +312,7 @@ onDestroy(() => {
           </div>
         </section>
 
-        <div :if="notice()" role="status" class="p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl">{{ notice() }}</div>
+        <div role="status" aria-live="polite" :class="notice() ? 'p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl' : 'sr-only'">{{ notice() }}</div>
         <div :if="error()" role="alert" class="p-3.5 text-amber-950 text-sm dark:text-amber-200 bg-amber-500/15 border border-amber-600/40 rounded-xl">{{ error() }}</div>
 
         <div :if="loading() && !hub()" class="grid gap-4 md:grid-cols-3" aria-busy="true">
@@ -353,12 +335,9 @@ onDestroy(() => {
               <p class="m-0 mt-0.5 text-sm text-stone-700 dark:text-stone-300">{{ hub()!.heraldDispatch.detail }}</p>
             </div>
           </div>
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap gap-2 items-center shrink-0">
             <a :href="hub()!.heraldDispatch.ctaUrl" class="px-4 py-2 font-bold no-underline text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 rounded-xl">{{ hub()!.heraldDispatch.ctaLabel }}</a>
-            <button
-              :if="isSignedIn()" type="button" data-analyticshq-event="push_opt_in"
-              class="px-3.5 py-2 font-semibold text-stone-800 text-xs dark:text-amber-200 bg-amber-900/10 dark:bg-stone-800 border border-amber-700/30 rounded-xl cursor-pointer" @click="enableAlerts()"
-            >Enable Alerts</button>
+            <PushOptInModal :if="isSignedIn()" />
           </div>
         </section>
 
@@ -558,11 +537,16 @@ onDestroy(() => {
             </div>
           </div>
 
-          <div :if="!boardEntries().length" class="p-6 text-center text-sm text-stone-700 dark:text-stone-300 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">
+          <div :if="boardScope() === 'friends' && !isSignedIn()" class="p-6 text-center text-sm text-stone-700 dark:text-stone-300 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">
+            <p class="m-0 mb-3">Sign in to compare your Daily Trial pace directly against your friends.</p>
+            <a href="/login?redirect=/daily" class="inline-block px-4 py-2 font-bold no-underline text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 rounded-lg">Sign in for Friends Board</a>
+          </div>
+
+          <div :if="!(boardScope() === 'friends' && !isSignedIn()) && !boardEntries().length" class="p-6 text-center text-sm text-stone-700 dark:text-stone-300 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">
             No verified scores yet for {{ selectedArchiveDate() }}. Claim Rank #1 and set the pace!
           </div>
 
-          <div :if="boardEntries().length" class="overflow-x-auto">
+          <div :if="!(boardScope() === 'friends' && !isSignedIn()) && boardEntries().length" class="overflow-x-auto">
             <table class="w-full text-left text-sm border-collapse">
               <thead>
                 <tr class="text-[11px] text-amber-900 tracking-wider uppercase dark:text-amber-400 border-amber-700/20 border-b">
@@ -596,8 +580,9 @@ onDestroy(() => {
                   <td class="px-2 py-2.5 capitalize font-bold text-xs">{{ row.medal }}</td>
                   <td class="px-2 py-2.5 tabular-nums text-right text-xs">{{ formatScoreDuration(row.durationSeconds) }}</td>
                   <td class="px-2 py-2.5 font-bold font-serif tabular-nums text-red-900 text-right dark:text-amber-300">{{ fmtNum(row.score) }}</td>
-                  <td class="pl-2 py-2.5 text-right">
-                    <a :href="beatPaceUrl(row)" data-analyticshq-event="rival_revenge_click" class="px-2.5 py-1 font-bold no-underline text-[11px] text-stone-950 bg-amber-400/90 hover:bg-amber-300 rounded-lg">Beat Pace</a>
+                  <td class="pl-2 py-2.5 text-right whitespace-nowrap">
+                    <a :if="row.hasReplay && row.highscoreId" :href="`/replays?score=${row.highscoreId}`" data-analyticshq-event="daily_replay_watch" class="inline-block mr-1.5 px-2.5 py-1 font-semibold no-underline text-[11px] text-amber-950 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-800 hover:bg-amber-500/25 rounded-lg">Replay</a>
+                    <a :href="beatPaceUrl(row)" data-analyticshq-event="rival_revenge_click" class="inline-block px-2.5 py-1 font-bold no-underline text-[11px] text-stone-950 bg-amber-400/90 hover:bg-amber-300 rounded-lg">Beat Pace</a>
                   </td>
                 </tr>
               </tbody>

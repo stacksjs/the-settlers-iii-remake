@@ -13,7 +13,7 @@ const rootRef = useRef<HTMLDivElement>('rootRef')
 const open = state(false)
 const loading = state(false)
 const items = state<InboxItem[]>([])
-const unread = keptState<number>('royal-herald-unread', 0)
+const unread = state(0)
 
 let closeStream: (() => void) | null = null
 

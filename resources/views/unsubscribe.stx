@@ -32,6 +32,7 @@ async function confirmUnsubscribe(): Promise<void> {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
+    <meta name="robots" content="noindex, nofollow">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <title>Email Preferences &amp; Unsubscribe | The Settlers III Remake</title>
@@ -59,7 +60,7 @@ async function confirmUnsubscribe(): Promise<void> {
             >{{ busy() ? 'Updating preference...' : 'Confirm Unsubscribe' }}</button>
           </div>
 
-          <p :if="done()" class="p-4 text-emerald-900 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/40 rounded-xl">{{ resultText() }}</p>
+          <p :if="done()" role="status" aria-live="polite" class="p-4 text-emerald-900 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/40 rounded-xl">{{ resultText() }}</p>
           <p :if="error()" role="alert" class="mt-3 p-3 text-red-900 text-sm dark:text-red-200 bg-red-500/15 border border-red-500/40 rounded-xl">{{ error() }}</p>
 
           <div class="flex gap-4 justify-center mt-6 text-sm">

@@ -58,6 +58,7 @@ export interface ColonySnapshot {
   starvedGoods?: KingdomGood[]
   garrisonCap?: number
   marchSlotLimit?: number
+  veteranRank?: number
   garrison: GarrisonComposition
   wounded: GarrisonComposition
   activeBlessing: TempleBlessingId
@@ -173,7 +174,22 @@ export interface RaidReportItem {
   defenderLosses: GarrisonComposition
   defenderWounded: GarrisonComposition
   honorDelta: number
+  attackerKampfkraft?: number
+  defenderKampfkraft?: number
+  scoutIntel?: {
+    targetName?: string
+    civilization?: string
+    age?: number
+    vaultFloor?: number
+    garrison?: GarrisonComposition
+    obscured?: boolean
+    intercepted?: boolean
+    verdict?: string
+    yieldGood?: string
+    yieldPerHour?: number
+  } | null
   shieldGrantedUntil: string
+  revengeExpiresAt?: string | null
   canRevenge: boolean
   read: boolean
   createdAt: string
@@ -192,6 +208,30 @@ export const upgradeKingdomStructure = (kingdomId: number, buildingId: number) =
   engagementApi<KingdomStateResponse>('POST', `/api/kingdom/buildings/${encodeURIComponent(String(buildingId))}/upgrade`, { kingdomId })
 export const hasteKingdomStructure = (kingdomId: number, buildingId: number, minutes = 15) =>
   engagementApi<KingdomStateResponse>('POST', `/api/kingdom/buildings/${encodeURIComponent(String(buildingId))}/haste`, { kingdomId, minutes })
+export const demolishKingdomBuilding = (kingdomId: number, buildingId: number) =>
+  engagementApi<KingdomStateResponse>('DELETE', `/api/kingdom/buildings/${encodeURIComponent(String(buildingId))}`, { kingdomId })
+export const relocateKingdomBuilding = (kingdomId: number, buildingId: number, gridX: number, gridY: number) =>
+  engagementApi<KingdomStateResponse>('POST', `/api/kingdom/buildings/${encodeURIComponent(String(buildingId))}/relocate`, { kingdomId, gridX, gridY })
+export const promoteKingdomVeterans = (kingdomId: number) =>
+  engagementApi<KingdomStateResponse>('POST', '/api/kingdom/veterans/promote', { kingdomId })
+export const searchWorldEmpires = (q: string, limit = 15) =>
+  engagementApi<{
+    results: Array<{
+      kingdomId: number
+      name: string
+      civilization: Race
+      age: number
+      powerScore: number
+      worldX: number
+      worldY: number
+      rx: number
+      ry: number
+      regionName: string
+      commanderName: string
+      handle: string
+      guildTag: string
+    }>
+  }>('GET', `/api/kingdom/world/search?q=${encodeURIComponent(q)}&limit=${limit}`)
 export const startKingdomResearch = (kingdomId: number, techId: string) =>
   engagementApi<KingdomStateResponse>('POST', '/api/kingdom/research/start', { kingdomId, techId })
 export const trainKingdomUnits = (kingdomId: number, units: Partial<GarrisonComposition>) =>
@@ -232,15 +272,16 @@ export interface GuildLeaderboardEntry {
   festivalActive: boolean
 }
 
-export const donateGuildCitadel = (kingdomId: number, good: 'planks' | 'stone' | 'gold', amount: number) =>
+export const donateGuildCitadel = (kingdomId: number, good: 'planks' | 'stone' | 'gold' | 'iron' | 'weapons', amount: number) =>
   engagementApi<{ citadel: GuildCitadelView, state: KingdomStateResponse }>('POST', '/api/kingdom/guild/donate', { kingdomId, good, amount })
 export const setGuildDiplomacy = (targetGuildTag: string, stance: 'allied' | 'neutral' | 'rival') =>
-  engagementApi<{ ok: boolean, guildA: string, guildB: string, stance: 'allied' | 'neutral' | 'rival' }>('POST', '/api/kingdom/guild/diplomacy', { targetGuildTag, stance })
+  engagementApi<{ ok: boolean, guildA: string, guildB: string, stance: 'allied' | 'neutral' | 'rival', pending?: boolean }>('POST', '/api/kingdom/guild/diplomacy', { targetGuildTag, stance })
 export const joinGuildRally = (marchId: number, sourceKingdomId: number, units: Partial<GarrisonComposition>) =>
   engagementApi<KingdomStateResponse>('POST', `/api/kingdom/marches/${encodeURIComponent(String(marchId))}/join-rally`, { sourceKingdomId, units })
 export const requestLiveSiege = (payload: { targetKingdomId?: number, targetLandmarkId?: number }) =>
-  engagementApi<{ kingdomId: number, targetType: 'kingdom' | 'landmark', targetId: number, title: string, config: SkirmishConfig }>('POST', '/api/kingdom/siege/start', payload)
+  engagementApi<{ sessionToken: string, kingdomId: number, targetType: 'kingdom' | 'landmark', targetId: number, title: string, config: SkirmishConfig }>('POST', '/api/kingdom/siege/start', payload)
 export const completeLiveSiege = (payload: {
+  sessionToken: string
   kingdomId: number
   targetType: 'kingdom' | 'landmark'
   targetId: number
@@ -257,7 +298,7 @@ export const fetchEmpireLeaderboard = (limit = 25) =>
   }>('GET', `/api/engagement/empire-leaderboard?limit=${limit}`)
 
 /** Stages a live Settlers III siege config into sessionStorage before navigating to `/play?siege=1`. */
-export function stageLiveSiegeForPlay(siege: { kingdomId?: number, targetType: 'kingdom' | 'landmark' | string, targetId: number, title: string, config: SkirmishConfig }): void {
+export function stageLiveSiegeForPlay(siege: { sessionToken?: string, kingdomId?: number, targetType: 'kingdom' | 'landmark' | string, targetId: number, title: string, config: SkirmishConfig }): void {
   try {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem('settlers-staged-siege-v1', JSON.stringify(siege))
@@ -266,7 +307,7 @@ export function stageLiveSiegeForPlay(siege: { kingdomId?: number, targetType: '
   catch { /* ignore */ }
 }
 
-export function consumeStagedLiveSiege(): { kingdomId?: number, targetType: 'kingdom' | 'landmark', targetId: number, title: string, config: SkirmishConfig } | null {
+export function consumeStagedLiveSiege(): { sessionToken?: string, kingdomId?: number, targetType: 'kingdom' | 'landmark', targetId: number, title: string, config: SkirmishConfig } | null {
   try {
     if (typeof sessionStorage === 'undefined') return null
     const raw = sessionStorage.getItem('settlers-staged-siege-v1')

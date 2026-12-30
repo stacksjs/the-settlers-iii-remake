@@ -87,7 +87,7 @@ import { buildCommandPaletteItems } from '../game/play-palette'
 import type { PaletteItem } from '../game/play-palette'
 import { resolvePlayHotkey } from '../game/play-hotkeys'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
-import { campaignMedalFor, dailyChallengeFor, loadDailyStreak, recordDailyCompletion } from '../game/daily-challenge'
+import { campaignMedalFor, dailyChallengeFor, interpolateGhostSplit, loadDailyStreak, recordDailyCompletion } from '../game/daily-challenge'
 import {
   evaluateHeraldAlert,
   evaluateHeraldProgress,
@@ -2262,6 +2262,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       activeLiveSiege = null
       const siegePayload = game.scoreSubmission(value.outcome === 'won' ? 'won' : 'milestone')
       void completeLiveSiege({
+        sessionToken: siegeDone.sessionToken ?? '',
         kingdomId: siegeDone.kingdomId ?? 0,
         targetType: siegeDone.targetType,
         targetId: siegeDone.targetId,
@@ -2281,6 +2282,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       const payload = game.scoreSubmission('won')
       const spec = activeDailySpec()
       const planksStock = value.goods.find(g => g.key === 'planks')?.amount ?? 0
+      const stoneStock = value.goods.find(g => g.key === 'stone')?.amount ?? 0
       const hasBreadChain = (value.buildingCounts.farm?.active ?? 0) > 0 && (value.buildingCounts.windmill?.active ?? 0) > 0 && (value.buildingCounts.bakery?.active ?? 0) > 0
       const maxSoldierRank = Math.max(1, ...value.army.soldiers.map(s => s.rank))
       if (value.map.startsWith('Daily Challenge')) {
@@ -2315,7 +2317,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
         unlockedDeeds.set(loadUnlockedDeeds().unlocked)
         void syncRoyalDeedsCloud(loadUnlockedDeeds().unlocked).catch(() => {})
       }
-      void syncDailyContracts({ outcome: 'won', population: value.population, goldBars: value.score?.goldBars ?? 0, soldiers: value.score?.soldiers ?? 0, manna: value.army.manna, planksStock, hasBreadChain, maxSoldierRank, isDailyTrial: value.map.startsWith('Daily Challenge'), isCampaign: Boolean(value.campaignSlot), civilization: value.civilization as Race }).catch(() => {})
+      void syncDailyContracts({ outcome: 'won', population: value.population, goldBars: value.score?.goldBars ?? 0, soldiers: value.score?.soldiers ?? 0, manna: value.army.manna, planksStock, stoneStock, hasBreadChain, maxSoldierRank, isDailyTrial: value.map.startsWith('Daily Challenge'), isCampaign: Boolean(value.campaignSlot), civilization: value.civilization as Race }).catch(() => {})
       if (payload && payload.checksum !== lastAutoSavedScore) {
         lastAutoSavedScore = payload.checksum
         saveLocalHighscore({
@@ -2982,7 +2984,7 @@ onDestroy(() => {
           @include('../components/game/GrandCodexDialog')
           @include('../components/game/SocialShareDialog')
           <div :if="rivalPace() && view().outcome === 'playing'" role="status" class="absolute right-3 top-14 z-30 px-3 py-1.5 font-serif text-amber-100 text-xs bg-stone-950/90 border border-amber-400/60 rounded-xl shadow-lg pointer-events-none">
-            ⚔️ Rival Pace: <strong>{{ rivalPace()!.playerName }}</strong> ({{ rivalPace()!.score.toLocaleString('en-US') }} pts) · <span :class="(view().score?.total ?? 0) >= rivalPace()!.score ? 'text-emerald-300 font-bold' : 'text-amber-300'">{{ (view().score?.total ?? 0) >= rivalPace()!.score ? '+' : '' }}{{ ((view().score?.total ?? 0) - rivalPace()!.score).toLocaleString('en-US') }}</span>
+            ⚔️ Rival Pace: <strong>{{ rivalPace()!.playerName }}</strong> (at {{ Math.floor((view().score?.durationSeconds ?? 0) / 60) }}m: {{ interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore.toLocaleString('en-US') }} pts) · <span :class="(view().score?.total ?? 0) >= interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore ? 'text-emerald-300 font-bold' : 'text-amber-300'">{{ (view().score?.total ?? 0) >= interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore ? '+' : '' }}{{ ((view().score?.total ?? 0) - interpolateGhostSplit(rivalPace()!.splits, rivalPace()!, view().score?.durationSeconds ?? 0).expectedScore).toLocaleString('en-US') }}</span>
           </div>
           <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="absolute left-1/2 top-14 z-30 px-4 py-2 max-w-xl font-serif italic text-amber-100 text-center text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm pointer-events-none -translate-x-1/2">{{ liveVoiceCaption() }}</div>
           @include('../components/game/RoyalHerald')

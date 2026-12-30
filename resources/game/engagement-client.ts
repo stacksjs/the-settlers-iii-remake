@@ -22,6 +22,7 @@ export interface DailyTrialBoardEntry {
   settlers: number
   goldBars: number
   highscoreId: number
+  hasReplay?: boolean
   createdAt: string
 }
 
@@ -245,6 +246,53 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array {
   const out = new Uint8Array(rawData.length)
   for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i)
   return out
+}
+
+/** Returns browser Notification permission state safely outside .stx templates. */
+export function getPushPermissionState(): 'unsupported' | 'default' | 'granted' | 'denied' {
+  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
+    return 'unsupported'
+  }
+  const p = Notification.permission
+  if (p === 'granted' || p === 'denied') return p
+  return 'default'
+}
+
+/** Browser-safe sign-out helper (handles CSRF + POST /logout + SW auth cache purge outside .stx templates). */
+export async function signOutSession(): Promise<void> {
+  try {
+    const token = await ensureCsrf(false)
+    const res = await fetch('/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: token ? { 'X-CSRF-Token': token } : {},
+    })
+    if (res.status === 419) {
+      const fresh = await ensureCsrf(true)
+      await fetch('/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: fresh ? { 'X-CSRF-Token': fresh } : {},
+      })
+    }
+  }
+  catch { /* ignore network issues during logout */ }
+  finally {
+    await clearSwAuthCache()
+  }
+}
+
+/** Listens for service-worker HERALD_NAVIGATE push click messages so open tabs deep-link cleanly. */
+export function listenHeraldNavigate(onNavigate: (url: string) => void): () => void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return () => {}
+  const handler = (event: MessageEvent) => {
+    const data = event.data as { type?: string, url?: string } | null
+    if (data?.type === 'HERALD_NAVIGATE' && typeof data.url === 'string' && data.url.startsWith('/')) {
+      onNavigate(data.url)
+    }
+  }
+  navigator.serviceWorker.addEventListener('message', handler)
+  return () => navigator.serviceWorker.removeEventListener('message', handler)
 }
 
 /** Browser-safe opt-in Web Push registration (isolated outside .stx templates). */

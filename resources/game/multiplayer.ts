@@ -27,7 +27,7 @@ export interface RoomInfo {
   chat: ChatPolicy
   startProblem: string | null
   rules?: { id: string, version: string, digest: string }
-  seats: { sharing: Sharing, userId?: number | null, name: string, player: number, host: boolean, civilization: Race | 'hidden', team: number, ready?: boolean, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
+  seats: { sharing: Sharing, userId?: number | null, handle?: string | null, name: string, player: number, host: boolean, civilization: Race | 'hidden', team: number, ready?: boolean, bot?: { difficulty: 'easy' | 'normal' | 'hard' } | null, connected?: boolean }[]
   outcome: Record<string, 'playing' | 'won' | 'lost'>
   you: number
 }

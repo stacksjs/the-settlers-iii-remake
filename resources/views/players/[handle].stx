@@ -1,6 +1,45 @@
 <script server>
+import { getPublicProfile } from '../../../app/Social/Store'
+
 const signedIn = !!cookies['auth-token']
 const routeHandle = String(useRoute().params?.handle ?? '').trim()
+let ssrTitle = `${routeHandle || 'Commander'} | The Settlers III Remake`
+let ssrDesc = `Public commander profile, career settlement stats, badges, and Hall of Fame entries for ${routeHandle || 'a Settlers III commander'}.`
+let ssrImage = 'https://settlers-remake.app/images/og/home.jpg'
+let ssrCanonical = `https://settlers-remake.app/players/${encodeURIComponent(routeHandle)}`
+let ssrJsonLd = ''
+
+if (routeHandle) {
+  try {
+    const pub = getPublicProfile(routeHandle, null)
+    const tagPrefix = pub.guildTag ? `[${pub.guildTag}] ` : ''
+    ssrTitle = `${tagPrefix}${pub.displayName} (@${pub.handle}) | The Settlers III Remake`
+    ssrDesc = `${pub.title} · ELO ${pub.eloRating} · ${pub.victories} victories · Best score ${pub.bestScore.toLocaleString('en-US')}${pub.empireAge ? ` · Age ${pub.empireAge} Eternal Empire` : ''}.`
+    ssrCanonical = `https://settlers-remake.app/players/${encodeURIComponent(pub.handle)}`
+    const civImgMap: Record<string, string> = {
+      roman: 'https://settlers-remake.app/images/factions/romans.webp',
+      egyptian: 'https://settlers-remake.app/images/factions/egyptians.webp',
+      asian: 'https://settlers-remake.app/images/factions/asians.webp',
+      amazon: 'https://settlers-remake.app/images/factions/amazons.webp',
+    }
+    ssrImage = civImgMap[pub.favoriteCiv] ?? ssrImage
+    ssrJsonLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'ProfilePage',
+      'url': ssrCanonical,
+      'mainEntity': {
+        '@type': 'Person',
+        'name': pub.displayName,
+        'alternateName': `@${pub.handle}`,
+        'description': ssrDesc,
+        'image': ssrImage,
+      },
+    })
+  }
+  catch {
+    // Private or unknown handle falls back cleanly
+  }
+}
 </script>
 
 <script client>
@@ -11,6 +50,7 @@ import {
   unsubscribeBrowserWebPush,
   type NotificationPrefsMatrix,
 } from '../../game/engagement-client'
+import { NOTIFICATION_CATEGORY_CATALOG } from '../../game/notification-categories'
 import { formatScoreDuration } from '../../game/highscore'
 import { copyText } from '../../game/multiplayer'
 import { laurelFrameDataUrl, rankCrestDataUrl } from '../../game/rank-crests'
@@ -70,9 +110,11 @@ const editStatus = state('')
 const editPublic = state(true)
 const editAllowReq = state(true)
 
+const alertsSection = useRef<HTMLElement>('alertsSection')
 const prefs = state<NotificationPrefsMatrix | null>(null)
 const prefsBusy = state(false)
 const pushNotice = state('')
+let loadToken = 0
 
 const PORTRAITS: Record<string, string> = {
   roman: '/images/factions/romans.webp',
@@ -87,16 +129,7 @@ const CIV_LABELS: Record<string, string> = {
   amazon: 'Amazons',
 }
 
-const ALERT_CATEGORIES: ReadonlyArray<{ key: string, label: string, desc: string }> = [
-  { key: 'kingdom_raid_incoming', label: 'Incoming Raid Warnings', desc: 'Urgent alerts when a rival column marches on your Eternal Empire.' },
-  { key: 'kingdom_timers', label: 'Buildings, Research & Fleets', desc: 'When upgrades, Academy techs, or Trade Ships complete.' },
-  { key: 'streak_rescue', label: 'Daily Streak Rescue', desc: 'Evening reminder before your Daily Trial streak expires.' },
-  { key: 'rival_overtake', label: 'Rival Overtaken Alerts', desc: 'When another commander passes your score on the Hall of Fame.' },
-  { key: 'season_unlock', label: 'Season & Deed Unlocks', desc: 'New Celestial Era tiers, cosmetics, and Weekly Decrees.' },
-  { key: 'guild_activity', label: 'Guild Citadel & Rallies', desc: 'Guild War rallies, Wonder stages, and Ally reinforcements.' },
-  { key: 'weekly_chronicle', label: 'Weekly Royal Chronicle', desc: 'Sunday digest of your victories, empire power, and contracts.' },
-  { key: 'win_back', label: 'Return to the Frontier', desc: 'Occasional reminders if your empire rests unattended.' },
-]
+const ALERT_CATEGORIES = NOTIFICATION_CATEGORY_CATALOG
 
 const unlockedTitleOptions = derived(() => {
   const unlocked = new Set(profile()?.unlockedCosmetics ?? [])
@@ -136,24 +169,38 @@ function syncEditor(p: PublicProfileDetail): void {
   editAllowReq.set(p.allowFriendRequests)
 }
 
-async function load(): Promise<void> {
-  const target = handleParam()
+async function load(explicitTarget?: string): Promise<void> {
+  const target = (explicitTarget ?? handleParam()).trim()
+  const myToken = ++loadToken
   if (!target) { error.set('Missing commander handle.'); loading.set(false); return }
   loading.set(true)
   error.set('')
+  prefs.set(null)
   try {
     const res = await fetchPublicProfile(target)
+    if (myToken !== loadToken) return
     profile.set(res.profile)
     if (res.profile.friendshipStatus === 'self') {
       syncEditor(res.profile)
-      void fetchNotificationPrefs().then(p => prefs.set(p)).catch(() => {})
+      void fetchNotificationPrefs()
+        .then((p) => {
+          if (myToken !== loadToken) return
+          prefs.set(p)
+          if (location.hash === '#alerts') {
+            nextTick(() => {
+              alertsSection.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            })
+          }
+        })
+        .catch(() => {})
     }
   }
   catch (err) {
+    if (myToken !== loadToken) return
     error.set(err instanceof Error ? err.message : 'Commander profile could not be loaded.')
   }
   finally {
-    loading.set(false)
+    if (myToken === loadToken) loading.set(false)
   }
 }
 
@@ -238,7 +285,10 @@ async function saveEdits(): Promise<void> {
   }
 }
 
-onMount(() => { void load() })
+effect(() => {
+  const h = handleParam()
+  if (h) void load(h)
+})
 
 async function updatePrefChannel(category: string, channel: 'database' | 'email' | 'push', enabled: boolean): Promise<void> {
   const cur = prefs()
@@ -334,8 +384,22 @@ async function disableWebPush(): Promise<void> {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-    <meta name="description" content="Public commander profile, career settlement stats, badges, and Hall of Fame entries for {{ routeHandle }} in The Settlers III Remake.">
-    <title>{{ routeHandle || 'Commander' }} | The Settlers III Remake</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="canonical" href="{{ ssrCanonical }}">
+    <meta name="description" content="{{ ssrDesc }}">
+    <meta property="og:type" content="profile">
+    <meta property="og:title" content="{{ ssrTitle }}">
+    <meta property="og:description" content="{{ ssrDesc }}">
+    <meta property="og:url" content="{{ ssrCanonical }}">
+    <meta property="og:image" content="{{ ssrImage }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ ssrTitle }}">
+    <meta name="twitter:description" content="{{ ssrDesc }}">
+    <meta name="twitter:image" content="{{ ssrImage }}">
+    @if (ssrJsonLd)
+      <script type="application/ld+json">{!! ssrJsonLd !!}</script>
+    @endif
+    <title>{{ ssrTitle }}</title>
   </head>
   <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-prof-body">
     <SiteShell>
@@ -640,7 +704,7 @@ async function disableWebPush(): Promise<void> {
           </section>
 
           <section
-            :if="profile()!.friendshipStatus === 'self' && prefs()" id="alerts" class="p-6 rounded-2xl s3-prof-card"
+            :if="profile()!.friendshipStatus === 'self' && prefs()" ref="alertsSection" id="alerts" class="p-6 rounded-2xl s3-prof-card"
             aria-label="Royal Herald notification preferences"
           >
             <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
@@ -648,15 +712,16 @@ async function disableWebPush(): Promise<void> {
                 <h2 class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Royal Herald Alerts &amp; Quiet Hours</h2>
                 <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">In-app Herald notices are always free; outbound Email &amp; Push alerts are strictly opt-in and obey quiet hours.</p>
               </div>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" @click="enableWebPush()">Enable Browser Push ({{ prefs()!.pushDevices.length }} active)</button>
+              <div class="flex flex-wrap gap-2 items-center">
+                <PushOptInModal />
+                <button type="button" data-analyticshq-event="profile_push_sync" class="px-3.5 py-2 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" @click="enableWebPush()">Sync Browser Push ({{ prefs()!.pushDevices.length }} active)</button>
                 <button
                   :if="prefs()!.pushDevices.length > 0" type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs rounded-xl cursor-pointer s3-prof-bronze"
                   :disabled="prefsBusy()" @click="disableWebPush()"
                 >Disconnect Push</button>
               </div>
             </div>
-            <p :if="pushNotice()" role="status" class="m-0 mb-3 px-3 py-2 text-amber-950 text-xs dark:text-amber-100 bg-amber-300/25 border border-amber-500/40 rounded-lg">{{ pushNotice() }}</p>
+            <p :if="pushNotice()" role="status" aria-live="polite" class="m-0 mb-3 px-3 py-2 text-amber-950 text-xs dark:text-amber-100 bg-amber-300/25 border border-amber-500/40 rounded-lg">{{ pushNotice() }}</p>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
               <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Herald Language
                 <select class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.locale" @change="setPrefLocale($event.target.value)">
@@ -664,15 +729,15 @@ async function disableWebPush(): Promise<void> {
                   <option value="de">Deutsch</option>
                 </select>
               </label>
-              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours Start (HH:MM)
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours Start
                 <input
-                  type="text" maxlength="5" placeholder="22:00"
+                  type="time"
                   class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.quietHoursStart" @input="setPrefQuietStart($event.target.value)"
                 >
               </label>
-              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours End (HH:MM)
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours End
                 <input
-                  type="text" maxlength="5" placeholder="08:00"
+                  type="time"
                   class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.quietHoursEnd" @input="setPrefQuietEnd($event.target.value)"
                 >
               </label>
@@ -697,23 +762,29 @@ async function disableWebPush(): Promise<void> {
                   <tr :for="cat in ALERT_CATEGORIES" :key="cat.key">
                     <td class="pr-3 py-2">
                       <span class="block font-semibold">{{ cat.label }}</span>
-                      <span class="block text-[11px] text-stone-600 dark:text-stone-400">{{ cat.desc }}</span>
+                      <span class="block text-[11px] text-stone-600 dark:text-stone-400">{{ cat.description }}</span>
                     </td>
                     <td class="px-3 py-2 text-center">
                       <input
-                        type="checkbox" :checked="Boolean(prefs()!.categories[cat.key]?.database ?? true)" :disabled="prefsBusy()"
+                        type="checkbox"
+                        :aria-label="`${cat.label} in-app inbox alerts`"
+                        :checked="Boolean(prefs()!.categories[cat.key]?.database ?? true)" :disabled="prefsBusy()"
                         @change="updatePrefChannel(cat.key, 'database', $event.target.checked)"
                       >
                     </td>
                     <td class="px-3 py-2 text-center">
                       <input
-                        type="checkbox" :checked="Boolean(prefs()!.categories[cat.key]?.email ?? false)" :disabled="prefsBusy()"
+                        type="checkbox"
+                        :aria-label="`${cat.label} email alerts`"
+                        :checked="Boolean(prefs()!.categories[cat.key]?.email ?? false)" :disabled="prefsBusy()"
                         @change="updatePrefChannel(cat.key, 'email', $event.target.checked)"
                       >
                     </td>
                     <td class="px-3 py-2 text-center">
                       <input
-                        type="checkbox" :checked="Boolean(prefs()!.categories[cat.key]?.push ?? false)" :disabled="prefsBusy()"
+                        type="checkbox"
+                        :aria-label="`${cat.label} push alerts`"
+                        :checked="Boolean(prefs()!.categories[cat.key]?.push ?? false)" :disabled="prefsBusy()"
                         @change="updatePrefChannel(cat.key, 'push', $event.target.checked)"
                       >
                     </td>

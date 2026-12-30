@@ -8,6 +8,7 @@ import {
   activateKingdomBlessing,
   activateKingdomPeaceShield,
   buildKingdomStructure,
+  demolishKingdomBuilding,
   dispatchKingdomMarch,
   donateGuildCitadel,
   fetchEmpireLeaderboard,
@@ -25,8 +26,11 @@ import {
   markRaidReportAsRead,
   openKingdomCrate,
   playEmpireCue,
+  promoteKingdomVeterans,
   recallKingdomMarch,
+  relocateKingdomBuilding,
   requestLiveSiege,
+  searchWorldEmpires,
   setGuildDiplomacy,
   setKingdomPeacefulMode,
   stageLiveSiegeForPlay,
@@ -40,10 +44,11 @@ import {
   type WorldViewportResponse,
 } from '../game/kingdom-client'
 import { EMPIRE_STORY_ACTS, INFINITE_WAGER_PROLOGUE } from '../game/empire-story'
-import { connectRoyalHeraldStream, subscribeBrowserWebPush } from '../game/engagement-client'
+import { connectRoyalHeraldStream, listenHeraldNavigate } from '../game/engagement-client'
 import type { Race } from '../game/engine/faction-names'
 import { TEMPLE_BLESSINGS, type TempleBlessingId } from '../game/kingdom-combat'
 import {
+  buildingAdjacencyMultiplier,
   buildingUpgradePlan,
   CIVILIZATION_TRAITS,
   EXPEDITION_ROUTES,
@@ -51,6 +56,8 @@ import {
   KINGDOM_BUILDINGS,
   KINGDOM_GOOD_ICONS,
   researchUpgradePlan,
+  storageCapForGood,
+  veteranPromotionCost,
   type KingdomBuildingType,
   type KingdomGood,
   type KingdomStock,
@@ -60,13 +67,15 @@ import { downloadBlobFile, renderBattleChronicleCard } from '../game/social-shar
 
 type EmpireTab = 'capital' | 'world' | 'war' | 'academy' | 'wonder'
 
+function resolveTabParam(raw: unknown): EmpireTab {
+  const s = String(raw || '').toLowerCase()
+  if (s === 'guild') return 'wonder'
+  if (s === 'capital' || s === 'world' || s === 'war' || s === 'academy' || s === 'wonder') return s
+  return 'capital'
+}
+
 const route = useRoute()
-const initialTabParam = String(route.query?.tab || '')
-const activeTab = state<EmpireTab>(
-  (['capital', 'world', 'war', 'academy', 'wonder'].includes(initialTabParam)
-    ? initialTabParam
-    : 'capital') as EmpireTab,
-)
+const activeTab = state<EmpireTab>(resolveTabParam(route.query?.tab))
 const loading = state(true)
 const busy = state('')
 const error = state('')
@@ -78,9 +87,11 @@ const empire = state<KingdomStateResponse | null>(null)
 const activeColonyIdx = state(0)
 const selectedBuildType = state<KingdomBuildingType>('woodcutter')
 const selectedPlot = state<{ x: number, y: number } | null>(null)
+const hoveredPlot = state<{ x: number, y: number } | null>(null)
+const relocatingBuildingId = state<number>(0)
 const showAllGoods = state(false)
 const showStoryChronicle = state(false)
-const compactGrid = state(false)
+const gridZoom = state<'fit' | '75' | '100' | '125'>('100')
 const world = state<WorldViewportResponse | null>(null)
 const reports = state<RaidReportItem[]>([])
 const targets = state<{
@@ -89,6 +100,19 @@ const targets = state<{
 }>({ rivals: [], camps: [] })
 const empireRankings = state<Array<{ rank: number, kingdomId: number, name: string, commanderName: string, handle: string, guildTag: string, civilization: Race, age: number, powerScore: number, honorPoints: number, raidsWon: number, raidsDefended: number }>>([])
 const guildRankings = state<GuildLeaderboardEntry[]>([])
+
+// Atlas coordinate jump, search, bookmarks & replay state
+const jumpRx = state(0)
+const jumpRy = state(0)
+const atlasSearchQuery = state('')
+const atlasSearchResults = state<Array<{ kingdomId: number, name: string, commanderName: string, handle: string, guildTag: string, age: number, powerScore: number, rx: number, ry: number, regionName: string }>>([])
+const rivalBookmarks = keptState<Array<{ id: number, name: string, rx: number, ry: number, guildTag: string }>>('empire-rival-bookmarks-v1', [])
+const selectedAtlasPin = state<string>('')
+const replayingReportId = state<number>(0)
+const replayingRoundStep = state<number>(4)
+const transferTargetColonyId = state<number>(0)
+let seenIncomingIds = new Set<number>()
+let closeHeraldNav: (() => void) | null = null
 
 // Founding / overseas colony form
 const foundName = state('New Latium')
@@ -211,10 +235,11 @@ function displayedStock(good: KingdomGood): number {
   if (!c) return 0
   const base = Number(c.stock[good] ?? 0)
   const rate = Number(c.ratesPerHour[good] ?? 0)
+  const goodCap = storageCapForGood(c.storageCap, good)
   if (rate <= 0) return Math.floor(base)
   const elapsedHours = Math.max(0, (nowMs() - syncedAtMs()) / 3_600_000)
   const live = base + rate * elapsedHours
-  return Math.floor(Math.min(c.storageCap, live))
+  return Math.floor(Math.min(goodCap, live))
 }
 
 function goodIcon(good: KingdomGood): string {
@@ -251,14 +276,109 @@ function formatCostSummary(cost: Partial<KingdomStock>): string {
 }
 
 function buildPlanSummary(type: KingdomBuildingType): string {
-  return formatCostSummary(buildingUpgradePlan(type, 0).cost)
+  return formatCostSummary(buildingUpgradePlan(type, 1, colony()?.civilization ?? 'roman').cost)
 }
 
 function gridTemplateStyle(): string {
   const size = gridSize()
-  const cellPx = compactGrid() ? 42 : (size > 12 ? 48 : 56)
+  const zoom = gridZoom()
+  if (zoom === 'fit') return `grid-template-columns: repeat(${size}, minmax(0, 1fr));`
+  const cellPx = zoom === '75' ? 40 : zoom === '125' ? 66 : (size > 12 ? 48 : 56)
   return `grid-template-columns: repeat(${size}, minmax(${cellPx}px, 1fr));`
 }
+
+function previewSynergyAt(x: number, y: number): { multiplier: number, matchedIds: number[] } {
+  const c = colony()
+  if (!c) return { multiplier: 1, matchedIds: [] }
+  const bType = relocatingBuildingId() > 0
+    ? (c.buildings.find(b => b.id === relocatingBuildingId())?.buildingType ?? selectedBuildType())
+    : selectedBuildType()
+  const ghost = { id: -999, buildingType: bType, level: 1, gridX: x, gridY: y, status: 'active' as const, startedAt: '', completesAt: '' }
+  const others = c.buildings.filter(b => b.id !== relocatingBuildingId())
+  const res = buildingAdjacencyMultiplier(ghost, others)
+  return { multiplier: res.multiplier, matchedIds: res.matchedNeighborIds }
+}
+
+const previewTargetPlot = derived(() => {
+  const h = hoveredPlot()
+  if (h && !colony()?.buildings.some(b => b.gridX === h.x && b.gridY === h.y)) return h
+  const s = selectedPlot()
+  if (s && !selectedBuilding()) return s
+  return null
+})
+
+const previewSynergy = derived(() => {
+  const pt = previewTargetPlot()
+  if (!pt) return { multiplier: 1, matchedIds: [] as number[] }
+  return previewSynergyAt(pt.x, pt.y)
+})
+
+function buildProgressPct(b: KingdomBuildingView): number {
+  if (b.status === 'active' || !b.completesAt) return 100
+  const end = Date.parse(b.completesAt)
+  const start = b.startedAt ? Date.parse(b.startedAt) : end - 60_000
+  const total = Math.max(1000, end - start)
+  return Math.max(4, Math.min(100, Math.round(((nowMs() - start) / total) * 100)))
+}
+
+function handleGridKeydown(e: Event, x: number, y: number): void {
+  const ke = e as KeyboardEvent
+  const sz = gridSize()
+  let nx = x
+  let ny = y
+  if (ke.key === 'ArrowRight') nx = Math.min(sz - 1, x + 1)
+  else if (ke.key === 'ArrowLeft') nx = Math.max(0, x - 1)
+  else if (ke.key === 'ArrowDown') ny = Math.min(sz - 1, y + 1)
+  else if (ke.key === 'ArrowUp') ny = Math.max(0, y - 1)
+  else return
+  ke.preventDefault()
+  selectedPlot.set({ x: nx, y: ny })
+}
+
+const estRaidPower = derived(() => {
+  const vetMult = 1 + 0.15 * Math.max(0, (colony()?.veteranRank ?? 1) - 1)
+  const raw = raidSwords() * 14 + raidArchers() * 13 + raidSpears() * 12 + raidPriests() * 18 + raidSiege() * 28
+  return Math.round(raw * vetMult)
+})
+
+const estRaidCargo = derived(() => {
+  return (raidSwords() + raidArchers() + raidSpears() + raidPriests()) * 15 + raidDonkeys() * 80
+})
+
+function clampRaidPresetToGarrison(): void {
+  const g = colony()?.garrison
+  if (!g) return
+  if (raidSwords() > g.swordsmen) raidSwords.set(g.swordsmen)
+  if (raidArchers() > g.archers) raidArchers.set(g.archers)
+  if (raidSpears() > g.spearmen) raidSpears.set(g.spearmen)
+  if (raidPriests() > g.priests) raidPriests.set(g.priests)
+  if (raidSiege() > g.siege) raidSiege.set(g.siege)
+  if (raidDonkeys() > g.donkeys) raidDonkeys.set(g.donkeys)
+}
+
+function applyRaidPreset(preset: 'max' | 'balanced' | 'cargo' | 'clear'): void {
+  const g = colony()?.garrison
+  if (!g) return
+  if (preset === 'clear') {
+    raidSwords.set(0); raidArchers.set(0); raidSpears.set(0); raidPriests.set(0); raidSiege.set(0); raidDonkeys.set(0)
+  }
+  else if (preset === 'max') {
+    raidSwords.set(g.swordsmen); raidArchers.set(g.archers); raidSpears.set(g.spearmen); raidPriests.set(g.priests); raidSiege.set(g.siege); raidDonkeys.set(g.donkeys)
+  }
+  else if (preset === 'cargo') {
+    raidSwords.set(Math.min(g.swordsmen, 4)); raidArchers.set(Math.min(g.archers, 2)); raidSpears.set(0); raidPriests.set(0); raidSiege.set(0); raidDonkeys.set(g.donkeys)
+  }
+  else {
+    raidSwords.set(Math.ceil(g.swordsmen * 0.6)); raidArchers.set(Math.ceil(g.archers * 0.6)); raidSpears.set(Math.ceil(g.spearmen * 0.5)); raidPriests.set(Math.min(g.priests, 2)); raidSiege.set(Math.min(g.siege, 1)); raidDonkeys.set(Math.min(g.donkeys, 4))
+  }
+}
+
+const unreadReportsCount = derived(() => reports().filter(r => !r.read).length)
+const incomingRaidsCount = derived(() => empire()?.marches.incoming.length ?? 0)
+const nextVetCost = derived(() => {
+  const rank = colony()?.veteranRank ?? 1
+  return rank < 3 ? veteranPromotionCost(rank) : null
+})
 
 function landmarkImg(kind: string): string {
   if (kind === 'oasis') return '/images/world/oasis-gold.webp'
@@ -296,7 +416,7 @@ function techPrereqMissing(techId: string): string {
 
 function techCostLine(techId: string): string {
   const lvl = empire()?.research.levels[techId] ?? 0
-  const plan = researchUpgradePlan(techId, lvl)
+  const plan = researchUpgradePlan(techId, lvl + 1, colony()?.civilization ?? 'roman', wonderBuilding()?.level ?? 0)
   const mins = Math.max(1, Math.round(plan.durationSeconds / 60))
   return `${formatCostSummary(plan.cost)} · ${mins}m`
 }
@@ -345,10 +465,20 @@ async function refreshAll(silent = false): Promise<void> {
         fetchGuildLeaderboard(15).catch(() => ({ guilds: [] })),
       ])
       world.set(w)
+      jumpRx.set(w.region.rx)
+      jumpRy.set(w.region.ry)
       reports.set(rep.reports)
       targets.set(tg)
       empireRankings.set(lb.empires)
       guildRankings.set(glb.guilds)
+      clampRaidPresetToGarrison()
+      // Alert audio siren once per newly detected incoming raid march (I9)
+      for (const inc of st.marches.incoming) {
+        if (!seenIncomingIds.has(inc.id)) {
+          seenIncomingIds.add(inc.id)
+          playEmpireCue('alert')
+        }
+      }
     }
   }
   catch (err) {
@@ -403,14 +533,113 @@ async function handleFound(slotIndex = 0): Promise<void> {
 async function handlePlotClick(x: number, y: number, existing: KingdomBuildingView | null): Promise<void> {
   const c = colony()
   if (!c) return
+  if (relocatingBuildingId() > 0) {
+    if (existing) {
+      toast.error('Select an empty grass plot to relocate this building.')
+      return
+    }
+    const moveId = relocatingBuildingId()
+    relocatingBuildingId.set(0)
+    await runAction(`reloc:${moveId}`, async () => {
+      empire.set(await relocateKingdomBuilding(c.id, moveId, x, y))
+      selectedPlot.set({ x, y })
+    }, `Building relocated to (${x}, ${y})!`, 'build')
+    return
+  }
   if (existing) {
     selectedPlot.set({ x, y })
     return
   }
-  selectedPlot.set({ x, y })
+  // Two-step safe placement (I1): first tap selects & previews synergy; second tap on same plot builds!
+  const prev = selectedPlot()
+  if (!prev || prev.x !== x || prev.y !== y) {
+    selectedPlot.set({ x, y })
+    return
+  }
+  await handleConfirmConstruct(x, y)
+}
+
+async function handleConfirmConstruct(x: number, y: number): Promise<void> {
+  const c = colony()
+  if (!c) return
   await runAction(`build:${x}:${y}`, async () => {
     empire.set(await buildKingdomStructure(c.id, selectedBuildType(), x, y))
   }, `Started constructing ${KINGDOM_BUILDINGS[selectedBuildType()].name}!`, 'build')
+}
+
+async function handleDemolishSelected(): Promise<void> {
+  const c = colony()
+  const b = selectedBuilding()
+  if (!c || !b) return
+  await runAction(`demolish:${b.id}`, async () => {
+    empire.set(await demolishKingdomBuilding(c.id, b.id))
+    selectedPlot.set(null)
+  }, `Demolished ${b.spec.name} and reclaimed 50% materials!`, 'build')
+}
+
+async function handlePromoteVeterans(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('promote-vets', async () => {
+    empire.set(await promoteKingdomVeterans(c.id))
+  }, `Capital Garrison promoted to Veteran Rank ${Math.min(3, (c.veteranRank ?? 1) + 1)} (+15% combat power)!`, 'horn')
+}
+
+async function handleAtlasSearch(): Promise<void> {
+  const q = atlasSearchQuery().trim()
+  if (!q) { atlasSearchResults.set([]); return }
+  try {
+    const res = await searchWorldEmpires(q, 12)
+    atlasSearchResults.set(res.results)
+  }
+  catch { atlasSearchResults.set([]) }
+}
+
+function toggleRivalBookmark(k: { id: number, name: string, guildTag: string }): void {
+  const reg = world()?.region
+  if (!reg) return
+  const exists = rivalBookmarks().some(b => b.id === k.id)
+  if (exists) {
+    rivalBookmarks.update(list => list.filter(b => b.id !== k.id))
+  }
+  else {
+    rivalBookmarks.update(list => [{ id: k.id, name: k.name, rx: reg.rx, ry: reg.ry, guildTag: k.guildTag }, ...list].slice(0, 12))
+    toast.success(`Bookmarked ${k.name} at (${reg.rx}, ${reg.ry}).`)
+  }
+}
+
+function isBookmarked(id: number): boolean {
+  return rivalBookmarks().some(b => b.id === id)
+}
+
+function replayBattleRounds(repId: number, totalRounds: number): void {
+  replayingReportId.set(repId)
+  replayingRoundStep.set(1)
+  for (let step = 2; step <= totalRounds; step++) {
+    setTimeout(() => {
+      if (replayingReportId() === repId) replayingRoundStep.set(step)
+    }, (step - 1) * 550)
+  }
+}
+
+function roundPowerShare(att: number | undefined, def: number | undefined): number {
+  const a = Math.max(0, Number(att || 0))
+  const d = Math.max(0, Number(def || 0))
+  if (a + d <= 0) return 50
+  return Math.max(8, Math.min(92, Math.round((a / (a + d)) * 100)))
+}
+
+async function handleNavalTransfer(): Promise<void> {
+  const c = colony()
+  const cols = empire()?.colonies ?? []
+  const targetId = transferTargetColonyId() || cols.find(col => col.id !== c?.id)?.id || 0
+  if (!c || !targetId || targetId === c.id) return
+  await handleMarch({
+    targetKingdomId: targetId,
+    kind: 'naval_transfer',
+    units: { ships: 1 },
+    cargo: { planks: caravanPlanks(), stone: caravanStone(), gold: caravanGold() },
+  }, 'Inter-Colony Cargo Ship set sail!')
 }
 
 async function handleUpgradeSelected(): Promise<void> {
@@ -585,7 +814,7 @@ async function handleResearch(techId: string): Promise<void> {
   }, 'Imperial Academy scholars have begun research!', 'build')
 }
 
-async function handleDonate(good: 'planks' | 'stone' | 'gold', amount: number): Promise<void> {
+async function handleDonate(good: 'planks' | 'stone' | 'gold' | 'iron' | 'weapons', amount: number): Promise<void> {
   const c = colony()
   if (!c) return
   await runAction(`donate:${good}`, async () => {
@@ -600,9 +829,12 @@ async function handleSaveDiplomacy(): Promise<void> {
   const tag = diplomacyTag().trim().toUpperCase()
   if (!tag) return
   await runAction('diplomacy', async () => {
-    await setGuildDiplomacy(tag, diplomacyStance())
+    const res = await setGuildDiplomacy(tag, diplomacyStance())
     diplomacyTag.set('')
-  }, `Guild diplomacy with [${tag}] set to ${diplomacyStance().toUpperCase()}!`, 'horn')
+    if (res.pending) {
+      toast.success(`Alliance proposal sent to [${tag}] — awaits their mutual acceptance.`)
+    }
+  }, `Guild diplomacy with [${tag}] updated to ${diplomacyStance().toUpperCase()}!`, 'horn')
 }
 
 async function handleMarkReportRead(rep: RaidReportItem): Promise<void> {
@@ -622,8 +854,8 @@ async function handleShareChronicle(rep: RaidReportItem): Promise<void> {
       defenderName: rep.defenderName,
       winner: rep.winner,
       kind: rep.kind,
-      attackerKampfkraftPct: 100,
-      defenderKampfkraftPct: 100,
+      attackerKampfkraftPct: rep.attackerKampfkraft ?? 100,
+      defenderKampfkraftPct: rep.defenderKampfkraft ?? 100,
       honorDelta: rep.honorDelta,
       rounds: rep.rounds.map(r => ({
         round: r.round,
@@ -645,22 +877,39 @@ async function handleShareChronicle(rep: RaidReportItem): Promise<void> {
   }
 }
 
-async function handleEnablePush(): Promise<void> {
-  await runAction('push', async () => {
-    const res = await subscribeBrowserWebPush()
-    if (!res.ok) throw new Error(res.message)
-  }, 'Push alerts enabled for returning fleets, completed builds, and incoming raids!', 'crate')
-}
+effect(() => {
+  const tabRaw = route.query?.tab
+  if (tabRaw) activeTab.set(resolveTabParam(tabRaw))
+})
+
+effect(() => {
+  void activeColonyIdx()
+  clampRaidPresetToGarrison()
+})
 
 onMount(() => {
   void refreshAll()
   if (signedIn) {
     closeStream = connectRoyalHeraldStream(() => { void refreshAll(true) })
   }
+  closeHeraldNav = listenHeraldNavigate((url) => {
+    try {
+      const parsed = new URL(url, location.origin)
+      if (parsed.pathname === '/kingdom') {
+        activeTab.set(resolveTabParam(parsed.searchParams.get('tab')))
+        void refreshAll(true)
+      }
+      else {
+        navigate(url)
+      }
+    }
+    catch { /* ignore */ }
+  })
 })
 
 onDestroy(() => {
   closeStream?.()
+  closeHeraldNav?.()
 })
 </script>
 
@@ -672,9 +921,11 @@ onDestroy(() => {
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="canonical" href="https://settlers-remake.app/kingdom">
     <meta name="description" content="The Eternal Empire: build an everlasting Settlers III capital, expand across an infinite shared World Atlas, raid rival empires, raise Great Wonders, and unite your Guild Citadel.">
     <meta property="og:title" content="The Eternal Empire | The Settlers III Remake">
     <meta property="og:description" content="Persistent Settlers III strategy world: real production chains, infinite outward spiral atlas, fair PvP raids, Great Wonders, and Guild Citadels.">
+    <meta property="og:url" content="https://settlers-remake.app/kingdom">
     <meta property="og:image" content="https://settlers-remake.app/images/og/kingdom.jpg">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="The Eternal Empire | The Settlers III Remake">
@@ -767,8 +1018,8 @@ onDestroy(() => {
 
         <!-- Active Eternal Empire Dashboard -->
         <div :if="signedIn && colony()" class="space-y-5">
-          <!-- Incoming Raid Siren Banner -->
-          <div :if="(empire()?.marches.incoming.length ?? 0) > 0" class="flex flex-wrap gap-3 items-center justify-between p-4 text-amber-50 bg-red-950 border-2 border-red-500 rounded-2xl shadow-xl">
+          <!-- Incoming Raid Siren Banner (I9: assertive live region) -->
+          <div :if="(empire()?.marches.incoming.length ?? 0) > 0" role="alert" aria-live="assertive" class="flex flex-wrap gap-3 items-center justify-between p-4 text-amber-50 bg-red-950 border-2 border-red-500 rounded-2xl shadow-xl">
             <div class="flex gap-3 items-center">
               <span class="text-2xl" aria-hidden="true">🚨</span>
               <div>
@@ -818,13 +1069,13 @@ onDestroy(() => {
                 </div>
               </div>
 
-              <div class="flex flex-wrap gap-2">
+              <div class="flex flex-wrap gap-2 items-center">
                 <button
-                  type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() === 'harvest'"
+                  type="button" data-analyticshq-event="empire_harvest" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() === 'harvest'"
                   @click="handleHarvest()"
                 >Collect Harvest</button>
-                <button type="button" class="px-3.5 py-2 font-semibold text-amber-100 text-xs bg-stone-900/80 border border-amber-400/40 rounded-xl cursor-pointer" @click="handleEnablePush()">Alert Me</button>
-                <button type="button" class="px-3.5 py-2 font-semibold text-sky-100 text-xs bg-sky-950/80 border border-sky-400/40 rounded-xl cursor-pointer" @click="handleRaiseShield()">12h Shield</button>
+                <PushOptInModal />
+                <button type="button" data-analyticshq-event="empire_shield" class="px-3.5 py-2 font-semibold text-sky-100 text-xs bg-sky-950/80 border border-sky-400/40 rounded-xl cursor-pointer" @click="handleRaiseShield()">12h Shield</button>
               </div>
             </div>
 
@@ -887,7 +1138,7 @@ onDestroy(() => {
             </div>
           </section>
 
-          <div :if="notice()" role="status" class="p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl">{{ notice() }}</div>
+          <div role="status" aria-live="polite" :class="notice() ? 'p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl' : 'sr-only'">{{ notice() }}</div>
           <div :if="error()" role="alert" class="p-3.5 text-red-950 text-sm dark:text-red-200 bg-red-500/15 border border-red-500/45 rounded-xl">{{ error() }}</div>
 
           <!-- Founding Governor Guided Quest Strip -->
@@ -937,8 +1188,12 @@ onDestroy(() => {
             >🗺️ Endless World Atlas</button>
             <button
               type="button" role="tab" :aria-selected="activeTab() === 'war'"
-              class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'war' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('war')"
-            >⚔️ War Room &amp; Chronicles ({{ reports().length }})</button>
+              class="inline-flex gap-1.5 items-center px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'war' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('war')"
+            >
+              <span>⚔️ War Room &amp; Chronicles</span>
+              <span :if="incomingRaidsCount() > 0" class="px-1.5 py-0.5 text-[10px] text-white bg-red-600 rounded-full animate-pulse">{{ incomingRaidsCount() }} IN</span>
+              <span :if="unreadReportsCount() > 0" class="px-1.5 py-0.5 text-[10px] text-stone-950 bg-amber-300 rounded-full">{{ unreadReportsCount() }}</span>
+            </button>
             <button
               type="button" role="tab" :aria-selected="activeTab() === 'academy'"
               class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'academy' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('academy')"
@@ -956,20 +1211,34 @@ onDestroy(() => {
               <div class="flex flex-wrap gap-2 items-center justify-between">
                 <div>
                   <h2 class="m-0 font-bold font-serif text-xl">Capital District Grid ({{ gridSize() }}×{{ gridSize() }})</h2>
-                  <p class="m-0 text-stone-600 text-xs dark:text-stone-400">Click an empty plot to build <strong>{{ KINGDOM_BUILDINGS[selectedBuildType()].name }}</strong>. Click an existing structure to inspect, upgrade, or apply Haste.</p>
+                  <p class="m-0 text-stone-600 text-xs dark:text-stone-400">
+                    <span :if="relocatingBuildingId() > 0" class="font-bold text-amber-700 dark:text-amber-300">Relocate Mode: click any empty grass plot to move this building (or press Cancel).</span>
+                    <span :if="relocatingBuildingId() === 0">Tap an empty plot once to preview +15% adjacency synergy, then confirm to build <strong>{{ KINGDOM_BUILDINGS[selectedBuildType()].name }}</strong>.</span>
+                  </p>
                 </div>
-                <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/5 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click="compactGrid.set(!compactGrid())">{{ compactGrid() ? 'Normal Zoom' : 'Compact Zoom' }}</button>
+                <div class="flex flex-wrap gap-1 items-center">
+                  <button :if="relocatingBuildingId() > 0" type="button" class="px-2.5 py-1 font-bold text-[11px] text-white bg-red-600 border-0 rounded-lg cursor-pointer" @click="relocatingBuildingId.set(0)">Cancel Move</button>
+                  <button type="button" class="px-2 py-1 font-semibold text-[11px] border rounded-lg cursor-pointer" :class="gridZoom() === 'fit' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-amber-900/5 dark:bg-stone-800 border-amber-700/30'" @click="gridZoom.set('fit')">Fit</button>
+                  <button type="button" class="px-2 py-1 font-semibold text-[11px] border rounded-lg cursor-pointer" :class="gridZoom() === '75' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-amber-900/5 dark:bg-stone-800 border-amber-700/30'" @click="gridZoom.set('75')">75%</button>
+                  <button type="button" class="px-2 py-1 font-semibold text-[11px] border rounded-lg cursor-pointer" :class="gridZoom() === '100' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-amber-900/5 dark:bg-stone-800 border-amber-700/30'" @click="gridZoom.set('100')">100%</button>
+                  <button type="button" class="px-2 py-1 font-semibold text-[11px] border rounded-lg cursor-pointer" :class="gridZoom() === '125' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-amber-900/5 dark:bg-stone-800 border-amber-700/30'" @click="gridZoom.set('125')">125%</button>
+                </div>
               </div>
 
               <div class="overflow-auto p-3 max-h-[540px] bg-emerald-950/20 dark:bg-emerald-950/35 border border-emerald-700/30 rounded-2xl">
-                <div class="grid gap-1.5" :style="gridTemplateStyle()">
+                <div class="grid gap-1.5" role="grid" aria-label="Capital city building grid" :style="gridTemplateStyle()">
                   <button
                     :for="cell in gridCells()"
                     :key="`${cell.x}-${cell.y}`"
                     type="button"
+                    role="gridcell"
                     class="flex aspect-square relative flex-col items-center justify-center p-1 border rounded-xl transition cursor-pointer"
-                    :class="selectedPlot()?.x === cell.x && selectedPlot()?.y === cell.y ? 'ring-2 ring-amber-400 bg-amber-400/25 border-amber-400' : cell.building ? (cell.building.adjacencyMultiplier > 1 ? 'bg-amber-400/20 border-amber-400 shadow-sm' : 'bg-stone-900/80 border-amber-600/45 text-amber-50') : 'bg-emerald-900/10 hover:bg-amber-400/20 border-emerald-700/25'"
-                    :title="cell.building ? `${cell.building.spec.name} Lv.${cell.building.level} (${cell.building.status})` : `Build ${KINGDOM_BUILDINGS[selectedBuildType()].name} at (${cell.x},${cell.y})`"
+                    :class="selectedPlot()?.x === cell.x && selectedPlot()?.y === cell.y ? 'ring-2 ring-amber-400 bg-amber-400/25 border-amber-400' : (cell.building && previewSynergy().matchedIds.includes(cell.building.id)) ? 'ring-2 ring-emerald-400 bg-emerald-500/25 border-emerald-400' : cell.building ? (cell.building.adjacencyMultiplier > 1 ? 'bg-amber-400/20 border-amber-400 shadow-sm' : 'bg-stone-900/80 border-amber-600/45 text-amber-50') : 'bg-emerald-900/10 hover:bg-amber-400/20 border-emerald-700/25'"
+                    :title="cell.building ? `${cell.building.spec.name} Lv.${cell.building.level} (${cell.building.status})` : `Plot (${cell.x},${cell.y}) — preview ${KINGDOM_BUILDINGS[selectedBuildType()].name}`"
+                    @mouseenter="hoveredPlot.set({ x: cell.x, y: cell.y })"
+                    @mouseleave="hoveredPlot.set(null)"
+                    @focus="hoveredPlot.set({ x: cell.x, y: cell.y })"
+                    @keydown="handleGridKeydown($event, cell.x, cell.y)"
                     @click="handlePlotClick(cell.x, cell.y, cell.building)"
                   >
                     <img
@@ -978,6 +1247,9 @@ onDestroy(() => {
                     >
                     <span :if="cell.building" class="mt-0.5 font-bold leading-none text-[9px]">Lv.{{ cell.building.level }}</span>
                     <span :if="cell.building && cell.building.status !== 'active'" class="absolute right-0.5 top-0.5 px-1 font-bold text-[8px] text-stone-950 bg-amber-400 rounded">{{ formatEtaCountdown(cell.building.completesAt, nowMs()) }}</span>
+                    <span :if="cell.building && cell.building.status !== 'active'" class="absolute inset-x-1 bottom-0.5 overflow-hidden h-1 bg-stone-800 rounded-full">
+                      <span class="block h-full bg-amber-400" :style="`width: ${buildProgressPct(cell.building)}%`"></span>
+                    </span>
                     <span :if="cell.building && cell.building.adjacencyMultiplier > 1" class="absolute bottom-0.5 left-0.5 px-1 font-bold text-[8px] text-stone-950 bg-emerald-500 rounded">+{{ Math.round((cell.building.adjacencyMultiplier - 1) * 100) }}%</span>
                   </button>
                 </div>
@@ -986,6 +1258,27 @@ onDestroy(() => {
 
             <!-- Building Inspector + Palette + Garrison -->
             <div class="lg:col-span-5 space-y-4">
+              <!-- Empty Plot Placement Preview (I1: two-step safe build + live synergy projection) -->
+              <div :if="selectedPlot() && !selectedBuilding()" class="p-4 space-y-2.5 bg-emerald-500/10 border-2 border-emerald-500/50 rounded-2xl">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <p class="m-0 font-bold text-[10px] text-emerald-800 dark:text-emerald-300 tracking-wider uppercase">Empty Plot ({{ selectedPlot()!.x }}, {{ selectedPlot()!.y }})</p>
+                    <h3 class="m-0 font-bold font-serif text-base">Construct {{ KINGDOM_BUILDINGS[selectedBuildType()].name }}</h3>
+                  </div>
+                  <button type="button" class="px-2 py-0.5 text-stone-500 text-xs bg-transparent border-0 rounded cursor-pointer" @click="selectedPlot.set(null)">✕</button>
+                </div>
+                <p class="m-0 text-xs text-stone-700 dark:text-stone-300">
+                  Cost: <strong>{{ buildPlanSummary(selectedBuildType()) }}</strong>
+                  <span :if="previewSynergy().multiplier > 1" class="ml-2 px-2 py-0.5 font-bold text-[10px] text-emerald-950 bg-emerald-400 rounded-full">+{{ Math.round((previewSynergy().multiplier - 1) * 100) }}% Adjacency Synergy!</span>
+                </p>
+                <button
+                  type="button" data-analyticshq-event="empire_build_confirm"
+                  class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer"
+                  :disabled="busy() !== ''"
+                  @click="handleConfirmConstruct(selectedPlot()!.x, selectedPlot()!.y)"
+                >Confirm Construction at ({{ selectedPlot()!.x }}, {{ selectedPlot()!.y }})</button>
+              </div>
+
               <!-- Selected Building Inspector -->
               <div :if="selectedBuilding()" class="p-4 space-y-3 bg-amber-500/10 border-2 border-amber-500/60 rounded-2xl">
                 <div class="flex gap-2 items-start justify-between">
@@ -1004,19 +1297,35 @@ onDestroy(() => {
                   <button type="button" class="px-2 py-0.5 text-stone-500 text-xs bg-transparent border-0 rounded cursor-pointer" @click="selectedPlot.set(null)">✕</button>
                 </div>
                 <p class="m-0 text-stone-700 text-xs dark:text-stone-300">{{ selectedBuilding()!.spec.description }}</p>
-                <div :if="selectedBuilding()!.status !== 'active'" class="flex flex-wrap gap-2 items-center justify-between p-2.5 bg-amber-900/10 dark:bg-stone-950/70 rounded-xl">
-                  <span class="font-bold text-xs">Under Construction · {{ formatEtaCountdown(selectedBuilding()!.completesAt, nowMs()) }}</span>
-                  <button
-                    type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" :disabled="colony()!.hasteMinutesBank < 1"
-                    @click="handleHasteSelected(15)"
-                  >Apply 15m Haste ({{ colony()!.hasteMinutesBank }}m)</button>
+                <div :if="selectedBuilding()!.status !== 'active'" class="space-y-2 p-2.5 bg-amber-900/10 dark:bg-stone-950/70 rounded-xl">
+                  <div class="flex flex-wrap gap-2 items-center justify-between">
+                    <span class="font-bold text-xs">Under Construction · {{ formatEtaCountdown(selectedBuilding()!.completesAt, nowMs()) }} ({{ buildProgressPct(selectedBuilding()!) }}%)</span>
+                    <button
+                      type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" :disabled="colony()!.hasteMinutesBank < 1"
+                      @click="handleHasteSelected(15)"
+                    >Apply 15m Haste ({{ colony()!.hasteMinutesBank }}m)</button>
+                  </div>
+                  <div class="overflow-hidden h-2 bg-stone-300 dark:bg-stone-800 rounded-full">
+                    <div class="h-full bg-amber-400 rounded-full transition-all" :style="`width: ${buildProgressPct(selectedBuilding()!)}%`"></div>
+                  </div>
                 </div>
                 <div :if="selectedBuilding()!.status === 'active'" class="space-y-2">
                   <p class="m-0 font-semibold text-[11px] text-amber-900 dark:text-amber-300">Next Upgrade (Lv. {{ selectedBuilding()!.level + 1 }}): {{ formatCostSummary(selectedBuilding()!.nextUpgrade.cost) }} · {{ Math.max(1, Math.round(selectedBuilding()!.nextUpgrade.durationSeconds / 60)) }}m</p>
                   <button
-                    type="button" class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() !== ''"
+                    type="button" data-analyticshq-event="empire_upgrade" class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() !== ''"
                     @click="handleUpgradeSelected()"
                   >Upgrade to Lv. {{ selectedBuilding()!.level + 1 }}</button>
+                  <div :if="selectedBuilding()!.buildingType !== 'castle'" class="flex gap-2">
+                    <button
+                      type="button" class="flex-1 py-1.5 font-semibold text-xs text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-800 border border-amber-700/30 rounded-xl cursor-pointer"
+                      @click="relocatingBuildingId.set(selectedBuilding()!.id); toast.success('Click an empty grass plot on the grid to relocate this building.')"
+                    >Relocate</button>
+                    <button
+                      type="button" class="flex-1 py-1.5 font-semibold text-xs text-red-900 dark:text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/35 rounded-xl cursor-pointer"
+                      :disabled="busy() !== ''"
+                      @click="handleDemolishSelected()"
+                    >Demolish (50%)</button>
+                  </div>
                 </div>
               </div>
 
@@ -1045,15 +1354,23 @@ onDestroy(() => {
 
               <!-- Barracks & Healer Sanctuary -->
               <div class="p-4 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
-                <div class="flex items-center justify-between">
+                <div class="flex flex-wrap gap-2 items-center justify-between">
                   <div>
-                    <h3 class="m-0 font-bold font-serif text-lg">Garrison &amp; Healers</h3>
+                    <h3 class="m-0 font-bold font-serif text-lg">Garrison &amp; Healers · ★ Rank {{ colony()!.veteranRank ?? 1 }}/3</h3>
                     <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">Standing Force: {{ totalGarrisonCount() }} / {{ colony()!.garrisonCap ?? 60 }} · Marches {{ empire()!.marches.outgoing.length }} / {{ colony()!.marchSlotLimit ?? 2 }}</p>
                   </div>
-                  <button
-                    :if="woundedCount() > 0" type="button" class="px-3 py-1 font-bold text-stone-950 text-xs bg-emerald-400 border-0 rounded-lg cursor-pointer"
-                    @click="handleHeal()"
-                  >Heal {{ woundedCount() }} Wounded</button>
+                  <div class="flex gap-1.5">
+                    <button
+                      :if="nextVetCost()" type="button"
+                      class="px-2.5 py-1 font-bold text-amber-950 text-[11px] bg-amber-300 border border-amber-600/40 rounded-lg cursor-pointer"
+                      :title="`Costs ${nextVetCost()!.weapons} Weapons · ${nextVetCost()!.manna} Manna · ${nextVetCost()!.gold} Gold`"
+                      @click="handlePromoteVeterans()"
+                    >★ Promote Rank {{ nextVetCost()!.nextRank }}</button>
+                    <button
+                      :if="woundedCount() > 0" type="button" class="px-3 py-1 font-bold text-stone-950 text-xs bg-emerald-400 border-0 rounded-lg cursor-pointer"
+                      @click="handleHeal()"
+                    >Heal {{ woundedCount() }} Wounded</button>
+                  </div>
                 </div>
                 <div class="grid gap-1.5 grid-cols-3 sm:grid-cols-6 text-center text-xs">
                   <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
@@ -1113,20 +1430,58 @@ onDestroy(() => {
                 </div>
               </div>
 
-              <!-- 8-Way Spiral Atlas Compass + Interactive Region Minimap -->
-              <div class="grid gap-4 items-center md:grid-cols-12 pb-5 px-5">
-                <div class="flex flex-wrap gap-1.5 md:col-span-7">
-                  <button
-                    :for="nb in (world()?.neighbors ?? [])"
-                    :key="`${nb.rx},${nb.ry}`"
-                    type="button"
-                    class="px-2.5 py-1.5 font-semibold text-[11px] text-amber-100 hover:text-stone-950 bg-stone-950/75 hover:bg-amber-400 border border-amber-400/35 rounded-lg transition cursor-pointer"
-                    @click="panRegion(nb.rx, nb.ry)"
-                  >🧭 ({{ nb.rx }}, {{ nb.ry }}) {{ nb.name }}</button>
+              <!-- 8-Way Spiral Atlas Compass + Interactive Region Minimap (I4 & I5) -->
+              <div class="grid gap-4 items-center md:grid-cols-12 pb-4 px-5">
+                <div class="space-y-2.5 md:col-span-7">
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      :for="nb in (world()?.neighbors ?? [])"
+                      :key="`${nb.rx},${nb.ry}`"
+                      type="button"
+                      class="px-2.5 py-1.5 font-semibold text-[11px] text-amber-100 hover:text-stone-950 bg-stone-950/75 hover:bg-amber-400 border border-amber-400/35 rounded-lg transition cursor-pointer"
+                      @click="panRegion(nb.rx, nb.ry)"
+                    >🧭 ({{ nb.rx }}, {{ nb.ry }}) {{ nb.name }}</button>
+                  </div>
+                  <div class="flex flex-wrap gap-2 items-center text-xs">
+                    <label class="inline-flex gap-1 items-center">rx
+                      <input type="number" class="px-1.5 py-1 w-14 text-amber-100 bg-stone-950/85 border border-amber-400/35 rounded" :value="jumpRx()" @input="jumpRx.set(Math.round(Number($event.target.value) || 0))">
+                    </label>
+                    <label class="inline-flex gap-1 items-center">ry
+                      <input type="number" class="px-1.5 py-1 w-14 text-amber-100 bg-stone-950/85 border border-amber-400/35 rounded" :value="jumpRy()" @input="jumpRy.set(Math.round(Number($event.target.value) || 0))">
+                    </label>
+                    <button type="button" class="px-2.5 py-1 font-bold text-stone-950 bg-amber-400 border-0 rounded cursor-pointer" @click="panRegion(jumpRx(), jumpRy())">Jump</button>
+                    <input
+                      type="search" placeholder="Search empire or [TAG]..."
+                      class="px-2.5 py-1 w-44 text-amber-100 bg-stone-950/85 border border-amber-400/35 rounded"
+                      :value="atlasSearchQuery()"
+                      @input="atlasSearchQuery.set($event.target.value)"
+                      @keydown.enter="handleAtlasSearch()"
+                    >
+                    <button type="button" class="px-2.5 py-1 font-semibold text-amber-100 bg-stone-900 border border-amber-400/40 rounded cursor-pointer" @click="handleAtlasSearch()">Find</button>
+                  </div>
+                  <div :if="atlasSearchResults().length > 0" class="flex flex-wrap gap-1.5">
+                    <button
+                      :for="hit in atlasSearchResults().slice(0, 6)"
+                      :key="hit.kingdomId"
+                      type="button"
+                      class="px-2 py-1 text-[11px] text-amber-100 bg-amber-500/20 hover:bg-amber-400 hover:text-stone-950 border border-amber-400/40 rounded-lg cursor-pointer"
+                      @click="panRegion(hit.rx, hit.ry); atlasSearchResults.set([])"
+                    >{{ hit.guildTag ? `[${hit.guildTag}] ` : '' }}{{ hit.name }} ({{ hit.rx }},{{ hit.ry }})</button>
+                  </div>
+                  <div :if="rivalBookmarks().length > 0" class="flex flex-wrap gap-1.5 items-center text-[11px]">
+                    <span class="text-amber-300 font-semibold">Bookmarks:</span>
+                    <button
+                      :for="bm in rivalBookmarks()"
+                      :key="bm.id"
+                      type="button"
+                      class="px-2 py-0.5 text-amber-100 bg-stone-950/80 hover:bg-amber-400 hover:text-stone-950 border border-amber-400/35 rounded cursor-pointer"
+                      @click="panRegion(bm.rx, bm.ry)"
+                    >⭐ {{ bm.guildTag ? `[${bm.guildTag}] ` : '' }}{{ bm.name }}</button>
+                  </div>
                 </div>
-                <div class="flex justify-end md:col-span-5">
+                <div class="flex flex-col items-end gap-1.5 md:col-span-5">
                   <svg
-                    viewBox="0 0 240 140" class="h-32 max-w-[260px] w-full bg-stone-950/85 border border-amber-400/35 rounded-xl" role="img"
+                    viewBox="0 0 240 140" class="h-32 max-w-[270px] w-full bg-stone-950/85 border border-amber-400/35 rounded-xl" role="img"
                     aria-label="World region tactical minimap"
                   >
                     <rect
@@ -1134,25 +1489,56 @@ onDestroy(() => {
                       height="128" rx="8" fill="none"
                       stroke="rgba(245,196,86,0.22)" stroke-dasharray="4 4"
                     />
+                    <line
+                      :for="m in (world()?.activeMarches ?? [])" :key="'mv-' + m.id"
+                      :x1="mapCoordX(colony()!.worldX)" :y1="mapCoordY(colony()!.worldY)"
+                      :x2="mapCoordX(m.targetX)" :y2="mapCoordY(m.targetY)"
+                      :stroke="m.kind === 'rally_attack' ? '#fb923c' : m.kind === 'reinforce' ? '#34d399' : '#f87171'"
+                      stroke-width="1.5" stroke-dasharray="4 3"
+                    />
                     <circle
                       :for="lm in (world()?.landmarks ?? [])" :key="'lm-' + lm.id" :cx="mapCoordX(lm.worldX)"
-                      :cy="mapCoordY(lm.worldY)" r="4" fill="#38bdf8"
-                      stroke="#0c0a09" stroke-width="1"
-                    />
+                      :cy="mapCoordY(lm.worldY)" r="4.5" fill="#38bdf8"
+                      stroke="#0c0a09" stroke-width="1" class="cursor-pointer"
+                      @click="selectedAtlasPin.set(`${lm.name} (Tier ${lm.tier})`)"
+                    >
+                      <title>{{ lm.name }} (Tier {{ lm.tier }})</title>
+                    </circle>
                     <circle
                       :for="k in (world()?.kingdoms ?? [])" :key="'k-' + k.id" :cx="mapCoordX(k.worldX)"
-                      :cy="mapCoordY(k.worldY)" :r="k.isSelf ? 6 : 4.5" :fill="k.isSelf ? '#fbbf24' : k.isGuildAlly ? '#34d399' : '#f87171'"
-                      stroke="#0c0a09" stroke-width="1.2"
-                    />
+                      :cy="mapCoordY(k.worldY)" :r="k.isSelf ? 6 : 5" :fill="k.isSelf ? '#fbbf24' : k.isGuildAlly ? '#34d399' : '#f87171'"
+                      stroke="#0c0a09" stroke-width="1.2" class="cursor-pointer"
+                      @click="selectedAtlasPin.set(`${k.name} · Age ${k.age} · Power ${fmtNum(k.powerScore)}`)"
+                    >
+                      <title>{{ k.name }} (Age {{ k.age }} · Power {{ fmtNum(k.powerScore) }})</title>
+                    </circle>
                   </svg>
+                  <div class="flex flex-wrap gap-2.5 text-[10px] text-amber-200/85">
+                    <span><span class="inline-block mr-1 h-2 w-2 bg-amber-400 rounded-full"></span>You</span>
+                    <span><span class="inline-block mr-1 h-2 w-2 bg-emerald-400 rounded-full"></span>Ally</span>
+                    <span><span class="inline-block mr-1 h-2 w-2 bg-red-400 rounded-full"></span>Rival</span>
+                    <span><span class="inline-block mr-1 h-2 w-2 bg-sky-400 rounded-full"></span>Landmark</span>
+                  </div>
+                  <p :if="selectedAtlasPin()" class="m-0 text-[11px] text-amber-200">{{ selectedAtlasPin() }}</p>
                 </div>
               </div>
             </div>
 
-            <!-- Raid Force & Trade Caravan Preset Bar -->
+            <!-- Raid Force & Trade Caravan Preset Bar (I8: quick-fill presets + power/cargo preview) -->
             <div class="p-4 space-y-2.5 bg-white/85 dark:bg-stone-900/85 border border-amber-700/25 rounded-2xl dark:border-amber-500/25">
+              <div class="flex flex-wrap gap-2 items-center justify-between">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <span class="font-bold font-serif text-sm">Marching Force Preset:</span>
+                  <span class="px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:text-amber-200 bg-amber-500/15 rounded-full">⚔️ Est. Power {{ fmtNum(estRaidPower()) }} · 📦 Cargo {{ fmtNum(estRaidCargo()) }}</span>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]">
+                  <button type="button" class="px-2 py-1 font-bold text-stone-950 bg-amber-400 border-0 rounded cursor-pointer" @click="applyRaidPreset('max')">Max Available</button>
+                  <button type="button" class="px-2 py-1 font-semibold bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded cursor-pointer" @click="applyRaidPreset('balanced')">Balanced</button>
+                  <button type="button" class="px-2 py-1 font-semibold bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded cursor-pointer" @click="applyRaidPreset('cargo')">Max Cargo</button>
+                  <button type="button" class="px-2 py-1 font-semibold bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded cursor-pointer" @click="applyRaidPreset('clear')">Clear</button>
+                </div>
+              </div>
               <div class="flex flex-wrap gap-3 items-center justify-between">
-                <span class="font-bold font-serif text-sm">Marching Force Preset:</span>
                 <div class="flex flex-wrap gap-2.5 text-xs">
                   <label>Swords <input
                       type="number" min="0" :max="colony()!.garrison.swordsmen"
@@ -1257,6 +1643,7 @@ onDestroy(() => {
                       </div>
                     </div>
                     <div :if="!k.isSelf" class="flex flex-wrap gap-1.5">
+                      <button type="button" class="px-2 py-1 text-[11px] bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" :title="isBookmarked(k.id) ? 'Remove bookmark' : 'Bookmark rival'" @click="toggleRivalBookmark(k)">{{ isBookmarked(k.id) ? '⭐' : '☆' }}</button>
                       <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleMarch({ targetKingdomId: k.id, kind: 'scout' }, `Dispatched Scout to ${k.name}!`)">Scout</button>
                       <button
                         :if="k.raidable" type="button" class="px-2.5 py-1 font-bold text-[11px] text-white bg-red-600 border-0 rounded-lg cursor-pointer"
@@ -1342,6 +1729,15 @@ onDestroy(() => {
                       <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleMarch({ kind: 'naval_expedition', routeId: rt.id }, `Launched ${rt.name}!`)">Sail</button>
                     </div>
                   </div>
+                  <div :if="(empire()?.colonies.length ?? 0) > 1" class="pt-3 space-y-2 border-t border-amber-700/20">
+                    <p class="m-0 font-bold text-xs text-sky-900 dark:text-sky-300">⛵ Inter-Colony Cargo Ship (400 Cap · Uses Caravan Cargo)</p>
+                    <div class="flex gap-2">
+                      <select class="flex-1 px-2 py-1.5 text-xs bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded-lg" :value="transferTargetColonyId()" @change="transferTargetColonyId.set(Number($event.target.value) || 0)">
+                        <option :for="col in empire()!.colonies.filter(c => c.id !== colony()!.id)" :key="col.id" :value="col.id">{{ col.name }} ({{ col.civilization }})</option>
+                      </select>
+                      <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-sky-400 border-0 rounded-lg cursor-pointer" @click="handleNavalTransfer()">Ship Cargo</button>
+                    </div>
+                  </div>
                 </div>
 
                 <!-- Temple Blessings -->
@@ -1396,31 +1792,72 @@ onDestroy(() => {
                     :class="rep.read ? 'border-amber-700/20 bg-amber-900/5 dark:bg-stone-950/60' : 'border-amber-500/60 bg-amber-500/10'"
                     @click="handleMarkReportRead(rep)"
                   >
-                    <div class="flex flex-wrap gap-2 items-center justify-between">
-                      <div>
-                        <p class="m-0 font-bold font-serif text-sm">
-                          <span :if="!rep.read" class="inline-block mr-1.5 h-2 w-2 bg-amber-400 rounded-full"></span>
-                          {{ rep.attackerName }} vs {{ rep.defenderName }} · <span class="text-amber-700 uppercase dark:text-amber-300">{{ rep.winner }} won</span>
-                        </p>
-                        <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">
-                          Honor {{ rep.honorDelta >= 0 ? `+${rep.honorDelta}` : rep.honorDelta }} · Attacker Lost {{ totalLossCount(rep.attackerLosses) }} · Defender Lost {{ totalLossCount(rep.defenderLosses) }} · Wounded Saved {{ totalLossCount(rep.defenderWounded) }}
-                        </p>
+                    <!-- Dedicated Scout Intelligence Dossier (F13) -->
+                    <div :if="rep.kind === 'scout'" class="space-y-2">
+                      <div class="flex flex-wrap gap-2 items-center justify-between">
+                        <div>
+                          <p class="m-0 font-bold font-serif text-sm">
+                            <span :if="!rep.read" class="inline-block mr-1.5 h-2 w-2 bg-amber-400 rounded-full"></span>
+                            🔭 Scout Intelligence Dossier · {{ rep.defenderName }}
+                          </p>
+                          <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">
+                            {{ rep.scoutIntel?.intercepted ? '🚨 Scout Intercepted by Watchtowers' : rep.scoutIntel?.obscured ? '🌫️ Obscured by Dragon\'s Fog (partial intel)' : '✓ Clear Reconnaissance Report' }}
+                            <span :if="rep.scoutIntel?.vaultFloor"> · Vault Floor {{ fmtNum(rep.scoutIntel!.vaultFloor!) }}</span>
+                          </p>
+                        </div>
+                        <div :if="rep.defenderKingdomId > 0" class="flex gap-1.5">
+                          <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-white bg-red-600 border-0 rounded-lg cursor-pointer" @click.stop="handleMarch({ targetKingdomId: rep.defenderKingdomId, kind: 'raid', units: buildSelectedRaidUnits() }, `Raiding ${rep.defenderName}!`)">Raid</button>
+                          <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-amber-400 border-0 rounded-lg cursor-pointer" @click.stop="handleLiveSiege({ targetKingdomId: rep.defenderKingdomId })">Live Siege</button>
+                        </div>
                       </div>
-                      <div class="flex gap-1.5">
-                        <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/15 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click.stop="handleShareChronicle(rep)">Share PNG</button>
-                        <button
-                          :if="rep.canRevenge"
-                          type="button"
-                          class="px-3 py-1 font-bold text-white text-xs bg-red-600 border-0 rounded-lg cursor-pointer"
-                          @click.stop="handleMarch({ targetKingdomId: rep.attackerKingdomId, kind: 'revenge_raid', revengeForReportId: rep.id, units: buildSelectedRaidUnits() }, `Revenge Raid launched against ${rep.attackerName}!`)"
-                        >⚔️ Revenge</button>
+                      <div :if="rep.scoutIntel?.garrison" class="flex flex-wrap gap-1.5 text-[11px]">
+                        <span class="px-2 py-0.5 bg-stone-900/10 dark:bg-stone-800 rounded">⚔️ {{ rep.scoutIntel!.garrison!.swordsmen }} Swords</span>
+                        <span class="px-2 py-0.5 bg-stone-900/10 dark:bg-stone-800 rounded">🏹 {{ rep.scoutIntel!.garrison!.archers }} Archers</span>
+                        <span class="px-2 py-0.5 bg-stone-900/10 dark:bg-stone-800 rounded">🛡️ {{ rep.scoutIntel!.garrison!.spearmen }} Spears</span>
+                        <span class="px-2 py-0.5 bg-stone-900/10 dark:bg-stone-800 rounded">✨ {{ rep.scoutIntel!.garrison!.priests }} Priests</span>
+                        <span class="px-2 py-0.5 bg-stone-900/10 dark:bg-stone-800 rounded">🪨 {{ rep.scoutIntel!.garrison!.siege }} Siege</span>
                       </div>
+                      <p :if="rep.scoutIntel?.verdict" class="m-0 text-xs text-stone-700 dark:text-stone-300">{{ rep.scoutIntel!.verdict }}</p>
                     </div>
-                    <div :if="Object.keys(rep.loot ?? {}).length > 0" class="flex flex-wrap gap-1.5 text-[11px]">
-                      <span class="px-2 py-0.5 font-semibold text-amber-900 dark:text-amber-200 bg-amber-400/20 rounded">Loot: {{ formatCostSummary(rep.loot) }}</span>
-                    </div>
-                    <div class="space-y-1 text-stone-700 text-xs dark:text-stone-300">
-                      <p :for="rd in rep.rounds" :key="rd.round" class="m-0"><strong>R{{ rd.round }}:</strong> {{ rd.summary }}</p>
+
+                    <!-- Combat Battle Chronicle with 4-Round Momentum Bars & Revenge Countdown (I6 & I7) -->
+                    <div :if="rep.kind !== 'scout'" class="space-y-2.5">
+                      <div class="flex flex-wrap gap-2 items-center justify-between">
+                        <div>
+                          <p class="m-0 font-bold font-serif text-sm">
+                            <span :if="!rep.read" class="inline-block mr-1.5 h-2 w-2 bg-amber-400 rounded-full"></span>
+                            {{ rep.attackerName }} vs {{ rep.defenderName }} · <span class="text-amber-700 uppercase dark:text-amber-300">{{ rep.winner }} won</span>
+                          </p>
+                          <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">
+                            Honor {{ rep.honorDelta >= 0 ? `+${rep.honorDelta}` : rep.honorDelta }} · Kampfkraft {{ rep.attackerKampfkraft ?? 100 }}% vs {{ rep.defenderKampfkraft ?? 100 }}% · Attacker Lost {{ totalLossCount(rep.attackerLosses) }} · Defender Lost {{ totalLossCount(rep.defenderLosses) }} · Wounded Saved {{ totalLossCount(rep.defenderWounded) }}
+                          </p>
+                        </div>
+                        <div class="flex flex-wrap gap-1.5">
+                          <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/15 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click.stop="replayBattleRounds(rep.id, rep.rounds.length)">▶ Replay</button>
+                          <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/15 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click.stop="handleShareChronicle(rep)">Share PNG</button>
+                          <button
+                            :if="rep.canRevenge && (!rep.revengeExpiresAt || Date.parse(rep.revengeExpiresAt) > nowMs())"
+                            type="button"
+                            class="px-3 py-1 font-bold text-white text-xs bg-red-600 border-0 rounded-lg cursor-pointer"
+                            @click.stop="handleMarch({ targetKingdomId: rep.attackerKingdomId, kind: 'revenge_raid', revengeForReportId: rep.id, units: buildSelectedRaidUnits() }, `Revenge Raid launched against ${rep.attackerName}!`)"
+                          >⚔️ Revenge{{ rep.revengeExpiresAt ? ` (${formatEtaCountdown(rep.revengeExpiresAt, nowMs())})` : '' }}</button>
+                        </div>
+                      </div>
+                      <div :if="Object.keys(rep.loot ?? {}).length > 0" class="flex flex-wrap gap-1.5 text-[11px]">
+                        <span class="px-2 py-0.5 font-semibold text-amber-900 dark:text-amber-200 bg-amber-400/20 rounded">Loot: {{ formatCostSummary(rep.loot) }}</span>
+                      </div>
+                      <div class="space-y-1.5 text-stone-700 text-xs dark:text-stone-300">
+                        <div
+                          :for="rd in rep.rounds.filter(r => replayingReportId() !== rep.id || r.round <= replayingRoundStep())"
+                          :key="rd.round"
+                          class="space-y-1"
+                        >
+                          <p class="m-0"><strong>R{{ rd.round }}:</strong> {{ rd.summary }}</p>
+                          <div :if="(rd.attackerPower ?? 0) + (rd.defenderPower ?? 0) > 0" class="flex overflow-hidden h-1.5 w-full bg-red-500/35 rounded-full">
+                            <div class="h-full bg-amber-400 transition-all duration-300" :style="`width: ${roundPowerShare(rd.attackerPower, rd.defenderPower)}%`"></div>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </article>
                 </div>
@@ -1531,9 +1968,11 @@ onDestroy(() => {
                       </div>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                      <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('planks', 50)">Donate 50 Planks</button>
-                      <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('stone', 50)">Donate 50 Stone</button>
-                      <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('gold', 5)">Donate 5 Gold</button>
+                      <button type="button" data-analyticshq-event="guild_donate" class="px-3 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('planks', 50)">+50 Planks</button>
+                      <button type="button" data-analyticshq-event="guild_donate" class="px-3 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('stone', 50)">+50 Stone</button>
+                      <button type="button" data-analyticshq-event="guild_donate" class="px-3 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('iron', 25)">+25 Iron</button>
+                      <button type="button" data-analyticshq-event="guild_donate" class="px-3 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('weapons', 15)">+15 Weapons</button>
+                      <button type="button" data-analyticshq-event="guild_donate" class="px-3 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('gold', 5)">+5 Gold</button>
                     </div>
 
                     <!-- Guild Diplomacy Pact Controls -->

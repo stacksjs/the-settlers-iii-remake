@@ -334,10 +334,11 @@ async function apiCall<T>(method: string, url: string, body?: unknown): Promise<
   return data as T
 }
 
-export async function fetchPlayerDirectory(params: { q?: string, civ?: string, sort?: string, limit?: number } = {}): Promise<{ players: PlayerProfileSummary[], total: number }> {
+export async function fetchPlayerDirectory(params: { q?: string, civ?: string, guild?: string, sort?: string, limit?: number } = {}): Promise<{ players: PlayerProfileSummary[], total: number }> {
   const query = new URLSearchParams()
   if (params.q?.trim()) query.set('q', params.q.trim())
   if (params.civ && params.civ !== 'all') query.set('civ', params.civ)
+  if (params.guild?.trim()) query.set('guild', params.guild.trim().toUpperCase())
   if (params.sort) query.set('sort', params.sort)
   if (params.limit) query.set('limit', String(params.limit))
   const qs = query.toString()

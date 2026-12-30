@@ -16,6 +16,8 @@ export interface WorkshopMapSummary {
   versionNum?: number
   changelog?: string
   upvoted: boolean
+  isDailySpotlight?: boolean
+  spotlightPlays?: number
   preview?: WorkshopPreview
   createdAt: string
 }
