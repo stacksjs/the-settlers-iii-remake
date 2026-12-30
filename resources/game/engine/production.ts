@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { Goods, RulesProfile, Workflow } from './rules'
 import type { Building, Settler, Stack } from './state'
-import { changed, doorOf, emit, footprint, objectAt, passable, pointAt, record, room, ruleOf, terrainAt } from './context'
+import { changed, doorOf, emit, footprint, objectAt, passable, record, room, ruleOf, terrainAt } from './context'
 import { workTicksFor } from './hardcore'
 import { holdsResource, suppliesWater, terrainIs } from './landscapes'
 import { area, DIRECTIONS, indexOf, inside, neighbours } from './geometry'
