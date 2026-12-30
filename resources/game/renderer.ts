@@ -3,6 +3,7 @@ import { createSiegeArt } from './siege-art'
 import { createTerrainView, type TerrainLayer } from './terrain-view'
 import { colorTorsoPixelsInPlace, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
+import { loadAmazonOverlay } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
 import { pick, toView } from './engine/runtime'
@@ -89,6 +90,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const siegeArt = createSiegeArt(canvas.ownerDocument)
   const settlementArt = createSettlementArt(canvas.ownerDocument)
   let atlas: Atlas | null = null, width = 0, height = 0, pixelRatio = 1
+  let amazonOverlayRequested = false
   // The pinned reference's ScreenPosition starts at 100%, preserving original sprite pixels.
   const camera: Camera = { x: 0, y: 0, zoom: 1 }
   const terrain = createTerrainView(canvas.ownerDocument)
@@ -863,11 +865,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
       }
       else if (p.kind === 'ghost') {
-        ctx!.globalAlpha = alpha * 0.72
-        ctx!.fillStyle = p.color
-        const r = p.size * z
-        ctx!.beginPath(); ctx!.arc(px, py - r * 0.6, r * 0.65, 0, Math.PI * 2); ctx!.fill()
-        ctx!.beginPath(); ctx!.ellipse(px, py + r * 0.35, r * 0.55, r * 0.9, 0, 0, Math.PI * 2); ctx!.fill()
+        const ghostHit = frameWithSource('vfx:ghost', Math.floor(t * 16))
+        if (ghostHit?.frame.width) {
+          ctx!.globalAlpha = alpha * 0.85
+          const gf = ghostHit.frame
+          ctx!.drawImage(ghostHit.image, gf.x, gf.y, gf.width, gf.height, px + gf.offsetX * z, py + gf.offsetY * z, gf.width * z, gf.height * z)
+        }
+        else {
+          ctx!.globalAlpha = alpha * 0.72
+          ctx!.fillStyle = p.color
+          const r = p.size * z
+          ctx!.beginPath(); ctx!.arc(px, py - r * 0.6, r * 0.65, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.ellipse(px, py + r * 0.35, r * 0.55, r * 0.9, 0, 0, Math.PI * 2); ctx!.fill()
+        }
       }
       else {
         ctx!.fillStyle = p.color
@@ -905,23 +915,30 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const slug = buildingSlugOf(item.sprite)
     const seed = (item.entity ?? 1) * 0.73
     if (slug === 'mill' || slug === 'windmill') {
-      const cx = px + 3 * z, cy = py - 27 * z
-      const angle = frameTime * 0.0022 + seed
-      const len = 13 * z
-      ctx!.save()
-      ctx!.translate(cx, cy)
-      ctx!.rotate(angle)
-      for (let b = 0; b < 4; b++) {
-        ctx!.rotate(Math.PI / 2)
-        ctx!.strokeStyle = '#5c3b1e'
-        ctx!.lineWidth = Math.max(1.2, 1.5 * z)
-        ctx!.beginPath(); ctx!.moveTo(0, 0); ctx!.lineTo(len, 0); ctx!.stroke()
-        ctx!.fillStyle = 'rgba(246, 234, 206, 0.84)'
-        ctx!.fillRect(3.2 * z, 0.8 * z, len - 3.6 * z, 3.2 * z)
+      const millKey = item.sprite.includes('amazon/') ? 'vfx:mill-amazon' : 'vfx:mill-roman'
+      const millHit = frameWithSource(millKey, Math.floor((frameTime * 0.008 + seed * 3) % 12))
+      if (millHit?.frame.width) {
+        drawFrame(millHit.frame, item.view, 1, 1, millHit.image)
       }
-      ctx!.fillStyle = '#3b2412'
-      ctx!.beginPath(); ctx!.arc(0, 0, 2 * z, 0, Math.PI * 2); ctx!.fill()
-      ctx!.restore()
+      else {
+        const cx = px + 3 * z, cy = py - 27 * z
+        const angle = frameTime * 0.0022 + seed
+        const len = 13 * z
+        ctx!.save()
+        ctx!.translate(cx, cy)
+        ctx!.rotate(angle)
+        for (let b = 0; b < 4; b++) {
+          ctx!.rotate(Math.PI / 2)
+          ctx!.strokeStyle = '#5c3b1e'
+          ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+          ctx!.beginPath(); ctx!.moveTo(0, 0); ctx!.lineTo(len, 0); ctx!.stroke()
+          ctx!.fillStyle = 'rgba(246, 234, 206, 0.84)'
+          ctx!.fillRect(3.2 * z, 0.8 * z, len - 3.6 * z, 3.2 * z)
+        }
+        ctx!.fillStyle = '#3b2412'
+        ctx!.beginPath(); ctx!.arc(0, 0, 2 * z, 0, Math.PI * 2); ctx!.fill()
+        ctx!.restore()
+      }
     }
     else if (slug === 'waterworks' || slug === 'sawmill') {
       const cx = px - 12 * z, cy = py - 8 * z
@@ -984,18 +1001,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'pig-farm' || slug === 'donkey-farm') {
-      // Animated livestock trotting gently inside the farm pen
+      // Animated original 1998 pigs (DAT 06) or livestock trotting gently inside the farm pen
       const trot = frameTime * 0.0014 + seed
-      const col = slug === 'pig-farm' ? '#f2a999' : '#948374'
-      ctx!.fillStyle = col
-      for (let i = 0; i < 2; i++) {
-        const lx = px + Math.sin(trot + i * 2.4) * 7.5 * z
-        const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * 2.8) * z
-        ctx!.beginPath(); ctx!.ellipse(lx, ly, 2.3 * z, 1.3 * z, 0, 0, Math.PI * 2); ctx!.fill()
+      const pigHit = slug === 'pig-farm' ? frameWithSource('vfx:pig', Math.floor((frameTime * 0.006 + seed * 5) % 24)) : null
+      if (pigHit?.frame.width) {
+        const pf = pigHit.frame
+        for (let i = 0; i < 2; i++) {
+          const lx = px + Math.sin(trot + i * 2.4) * 7.5 * z
+          const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * 2.8) * z
+          ctx!.drawImage(pigHit.image, pf.x, pf.y, pf.width, pf.height, lx + pf.offsetX * z * 0.7, ly + pf.offsetY * z * 0.7, pf.width * z * 0.7, pf.height * z * 0.7)
+        }
+      }
+      else {
+        const col = slug === 'pig-farm' ? '#f2a999' : '#948374'
+        ctx!.fillStyle = col
+        for (let i = 0; i < 2; i++) {
+          const lx = px + Math.sin(trot + i * 2.4) * 7.5 * z
+          const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * 2.8) * z
+          ctx!.beginPath(); ctx!.ellipse(lx, ly, 2.3 * z, 1.3 * z, 0, 0, Math.PI * 2); ctx!.fill()
+        }
       }
     }
     else if (slug === 'beekeeper') {
-      // Orbiting golden bees buzzing around Amazon hives
+      // Original 1998 Amazon beehive (DAT 06) + orbiting golden bees buzzing around hives
+      const hiveHit = frameWithSource('vfx:hive', Math.floor((frameTime * 0.004 + seed) % 8))
+      if (hiveHit?.frame.width) {
+        const hf = hiveHit.frame
+        ctx!.drawImage(hiveHit.image, hf.x, hf.y, hf.width, hf.height, px + (8 + hf.offsetX) * z, py + (2 + hf.offsetY) * z, hf.width * z, hf.height * z)
+      }
       ctx!.fillStyle = '#ffd95e'
       for (let i = 0; i < 4; i++) {
         const a = frameTime * 0.0055 + seed + i * 1.57
@@ -1186,10 +1219,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (!atlas) return null
     const cached = directGroupCache.get(key)
     if (cached !== undefined) return cached
-    const over = atlas.overlay?.frames.get(key)
     let hit: { frames: AtlasFrame[], image: CanvasImageSource } | null = null
-    if (over?.length && atlas.overlay) hit = { frames: over, image: atlas.overlay.image }
-    else {
+    if (atlas.overlays?.length) {
+      for (let i = atlas.overlays.length - 1; i >= 0; i--) {
+        const ov = atlas.overlays[i]!
+        const list = ov.frames.get(key)
+        if (list?.length) { hit = { frames: list, image: ov.image }; break }
+      }
+    }
+    if (!hit && atlas.overlay) {
+      const over = atlas.overlay.frames.get(key)
+      if (over?.length) hit = { frames: over, image: atlas.overlay.image }
+    }
+    if (!hit) {
       const base = atlas.frames.get(key)
       if (base?.length) hit = { frames: base, image: atlas.image }
     }
@@ -1284,13 +1326,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function resolveSettlerSpriteKey(item: PaintItem): string {
     if (item.profession && (item.sprite === 'worker' || item.sprite.endsWith('/worker'))) {
       const spec = SPECIALIST_OVERLAY_NAME[item.profession]
-      if (spec && atlas?.overlay) {
+      if (spec && atlas) {
+        const isAmazon = item.sprite.startsWith('amazon/')
         if (item.workProgress !== undefined || item.action === 'working') {
+          if (isAmazon) {
+            const amWork = `amazon/specialist:${spec}:work`
+            if (lookupDirect(amWork)) return amWork
+          }
           const workKey = `specialist:${spec}:work`
-          if (atlas.overlay.frames.has(workKey)) return workKey
+          if (lookupDirect(workKey)) return workKey
+        }
+        if (isAmazon) {
+          const amWalk = `amazon/specialist:${spec}`
+          if (lookupDirect(amWalk)) return amWalk
         }
         const walkKey = `specialist:${spec}`
-        if (atlas.overlay.frames.has(walkKey)) return walkKey
+        if (lookupDirect(walkKey)) return walkKey
       }
     }
     return effectiveSettlerSpriteKey(item.sprite, item.profession)
@@ -1388,6 +1439,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       kindAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.terrain[tile]! : terr[tile]!) : tile => terr[tile]!,
     }, options.player)
     if (!atlas) return
+    // Lazily load Amazon rank-2/3, strike, specialist, and carrier extras only when an Amazon seat is present.
+    if (!amazonOverlayRequested && state.players.some(p => p.civilization === 'amazon')) {
+      amazonOverlayRequested = true
+      void loadAmazonOverlay().then(ov => {
+        if (!ov || !atlas) return
+        if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
+        atlas.overlays.push(ov)
+        clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear()
+      })
+    }
     const z = camera.zoom
     // Visible tile range for entity culling.
     const yMin = Math.max(0, Math.floor((-camera.y / z) / 9) - 2), yMax = Math.min(map.height - 1, Math.ceil(((height - camera.y) / z + 520) / 9) + 2)
@@ -1967,33 +2028,41 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'tree': {
         const chop = item.chopProgress
         if (chop !== undefined && chop > 0 && !frameReduceMotion) {
-          const hit = frameWithSource(item.sprite, item.frame)
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-          // Draw fresh cut stump beneath the trunk base
-          ctx!.save()
-          ctx!.fillStyle = '#5a3a1e'
-          ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 4.2 * z, 2.2 * z, 0, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = '#d8b074'
-          ctx!.beginPath(); ctx!.ellipse(px, py - 2 * z, 3.2 * z, 1.5 * z, 0, 0, Math.PI * 2); ctx!.fill()
-
-          if (hit) {
-            const falling = chop >= 0.72
-            const fallT = falling ? Math.min(1, (chop - 0.72) / 0.28) : 0
-            // Rhythmic chop shudder before felling, then smooth gravity-accelerated topple
-            const chopBeat = Math.sin(chop * Math.PI * 16)
-            const angle = falling ? (fallT * fallT * 1.48) : (chopBeat * 0.065 * (1 + chop))
-            const alpha = falling ? Math.max(0.12, 1 - fallT * 0.85) : 1
-            ctx!.translate(px, py)
-            ctx!.rotate(angle)
-            ctx!.globalAlpha = alpha
-            ctx!.drawImage(
-              hit.image,
-              hit.frame.x, hit.frame.y, hit.frame.width, hit.frame.height,
-              hit.frame.offsetX * z, hit.frame.offsetY * z,
-              hit.frame.width * z, hit.frame.height * z,
-            )
+          // Prefer authentic 1998 17-frame tree-felling sequences from world-vfx overlay when available.
+          const fallKey = item.sprite.startsWith('tree-') ? `tree-fall-${item.sprite.slice(5)}` : ''
+          const fallGroup = fallKey ? lookupDirect(fallKey) : null
+          if (fallGroup && fallGroup.frames.length > 1) {
+            const idx = Math.min(fallGroup.frames.length - 1, Math.floor(chop * fallGroup.frames.length))
+            const ff = fallGroup.frames[idx]!
+            drawFrame(ff, item.view, 1, 1, fallGroup.image)
           }
-          ctx!.restore()
+          else {
+            const hit = frameWithSource(item.sprite, item.frame)
+            ctx!.save()
+            ctx!.fillStyle = '#5a3a1e'
+            ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 4.2 * z, 2.2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+            ctx!.fillStyle = '#d8b074'
+            ctx!.beginPath(); ctx!.ellipse(px, py - 2 * z, 3.2 * z, 1.5 * z, 0, 0, Math.PI * 2); ctx!.fill()
+
+            if (hit) {
+              const falling = chop >= 0.72
+              const fallT = falling ? Math.min(1, (chop - 0.72) / 0.28) : 0
+              const chopBeat = Math.sin(chop * Math.PI * 16)
+              const angle = falling ? (fallT * fallT * 1.48) : (chopBeat * 0.065 * (1 + chop))
+              const alpha = falling ? Math.max(0.12, 1 - fallT * 0.85) : 1
+              ctx!.translate(px, py)
+              ctx!.rotate(angle)
+              ctx!.globalAlpha = alpha
+              ctx!.drawImage(
+                hit.image,
+                hit.frame.x, hit.frame.y, hit.frame.width, hit.frame.height,
+                hit.frame.offsetX * z, hit.frame.offsetY * z,
+                hit.frame.width * z, hit.frame.height * z,
+              )
+            }
+            ctx!.restore()
+          }
 
           // Flying golden woodchips on axe impact and falling green leaf burst as trunk topples
           ctx!.save()
@@ -2054,23 +2123,30 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
           ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z * item.health, 3 * z)
-          // Battle-damage embers and dark smoke plumes when structure integrity drops below 65%
+          // Battle-damage flames and smoke plumes when structure integrity drops below 65%
           if (item.health < 0.65 && !frameReduceMotion && z >= 0.5) {
             const dmgSeed = (item.entity ?? 1) * 0.61
-            ctx!.save()
-            for (let i = 0; i < 3; i++) {
-              const phase = ((frameTime * 0.85 + dmgSeed + i * 0.33) % 1 + 1) % 1
-              const sx = px + Math.sin(phase * 6 + i * 2) * 5 * z
-              const sy = py - 22 * z - phase * 22 * z
-              ctx!.fillStyle = `rgba(38, 30, 26, ${(0.52 * (1 - phase)).toFixed(3)})`
-              ctx!.beginPath(); ctx!.arc(sx, sy, (2.6 + phase * 3.8) * z, 0, Math.PI * 2); ctx!.fill()
+            const fireHit = frameWithSource('vfx:fire', Math.floor((frameTime * 0.012 + dmgSeed * 8) % 32))
+            if (fireHit?.frame.width) {
+              const ff = fireHit.frame
+              ctx!.drawImage(fireHit.image, ff.x, ff.y, ff.width, ff.height, px + (ff.offsetX - 2) * z, py + (ff.offsetY - 18) * z, ff.width * z, ff.height * z)
             }
-            const flicker = 0.65 + 0.35 * Math.sin(frameTime * 12 + dmgSeed)
-            ctx!.fillStyle = `rgba(255, 138, 42, ${(0.82 * flicker).toFixed(3)})`
-            ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 24 * z, 3.4 * z * flicker, 0, Math.PI * 2); ctx!.fill()
-            ctx!.fillStyle = `rgba(255, 224, 118, ${(0.9 * flicker).toFixed(3)})`
-            ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 25 * z, 1.8 * z * flicker, 0, Math.PI * 2); ctx!.fill()
-            ctx!.restore()
+            else {
+              ctx!.save()
+              for (let i = 0; i < 3; i++) {
+                const phase = ((frameTime * 0.85 + dmgSeed + i * 0.33) % 1 + 1) % 1
+                const sx = px + Math.sin(phase * 6 + i * 2) * 5 * z
+                const sy = py - 22 * z - phase * 22 * z
+                ctx!.fillStyle = `rgba(38, 30, 26, ${(0.52 * (1 - phase)).toFixed(3)})`
+                ctx!.beginPath(); ctx!.arc(sx, sy, (2.6 + phase * 3.8) * z, 0, Math.PI * 2); ctx!.fill()
+              }
+              const flicker = 0.65 + 0.35 * Math.sin(frameTime * 12 + dmgSeed)
+              ctx!.fillStyle = `rgba(255, 138, 42, ${(0.82 * flicker).toFixed(3)})`
+              ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 24 * z, 3.4 * z * flicker, 0, Math.PI * 2); ctx!.fill()
+              ctx!.fillStyle = `rgba(255, 224, 118, ${(0.9 * flicker).toFixed(3)})`
+              ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 25 * z, 1.8 * z * flicker, 0, Math.PI * 2); ctx!.fill()
+              ctx!.restore()
+            }
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
@@ -2605,8 +2681,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       default: sprite(item.sprite, item.view, item.frame)
     }
   }
-  /** Subtle rising chimney smoke wisps for active workshops. */
+  /** Subtle rising chimney smoke wisps for active workshops (authentic 1998 DAT 13 smoke when available). */
   function drawChimneySmoke(px: number, py: number, z: number, seed: number, time: number): void {
+    const smokeHit = frameWithSource('vfx:smoke', Math.floor((time * 0.008 + seed * 3) % 32))
+    if (smokeHit?.frame.width) {
+      const sf = smokeHit.frame
+      ctx!.globalAlpha = 0.72
+      ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 2) * z, py + (sf.offsetY - 28) * z, sf.width * z, sf.height * z)
+      ctx!.globalAlpha = 1
+      return
+    }
     ctx!.fillStyle = '#e1ded2'
     for (let i = 0; i < 3; i++) {
       const phase = ((time * 0.00045 + seed * 0.17 + i / 3) % 1 + 1) % 1
@@ -2785,7 +2869,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     popup,
     effect: triggerEffect,
     hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.activePopups > 0 || vfx.shake > 0.05,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; atlas = value; terrain.setAssets(value) },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; amazonOverlayRequested = false; atlas = value; terrain.setAssets(value) },
     setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = [] },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; borderTintedCache = []; terrain.clear() },
     setQuality(next: GraphicsQuality) { if (quality !== next) { quality = next; resize() } },
