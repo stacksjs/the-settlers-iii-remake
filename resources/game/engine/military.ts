@@ -24,7 +24,7 @@ import { carriersToSpare, release } from './workforce'
 /** Order values besides a target tile: no order, or holding a position the player chose. */
 export const NO_ORDER = -1, HOLDING = -2
 
-export const soldierRule = (ctx: Context, s: Settler): SoldierRule | undefined => ctx.profession.get(s.profession)?.soldier
+export const soldierRule = (ctx: Context, s: Settler): SoldierRule | undefined => ctx.professionRecord[s.profession]?.soldier
 const military = (ctx: Context) => ctx.rules.military!
 const ranged = (ctx: Context, s: Settler): boolean => !!soldierRule(ctx, s)?.ranged
 

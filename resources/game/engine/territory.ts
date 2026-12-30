@@ -284,10 +284,14 @@ effects.set('pioneer', (ctx, s) => {
   return true
 })
 
+let dutyCandTiles = new Int32Array(256)
+let dutyCandDists = new Int32Array(256)
+
 /** Specialists keep working around their assignment until recalled, moving to the next unsurveyed or unclaimed tile. */
 finishers.set('duty', (ctx, s, program, ok) => {
   if (!ok) return
-  const center = pointAt(ctx, program.ref), map = ctx.state.map
+  const map = ctx.state.map, { width, height } = map
+  const ref = program.ref, cy = (ref / width) | 0, cx = ref - cy * width
   const isGeo = s.profession === 'geologist'
   const radius = isGeo ? ctx.rules.survey.radius : ctx.rules.territory.pioneerRadius + 2
   let surveyed: Set<number> | null = null
@@ -299,9 +303,48 @@ finishers.set('duty', (ctx, s, program, ok) => {
       if (sign.until > tick) surveyed.add(sign.tile)
     }
   }
-  const next = area(map, center, radius).filter(t => isGeo ? terrainIs(terrainAt(ctx, t), 'mountain') && !surveyed!.has(t) : borders(ctx, s.owner, t))
-    .sort((a, b) => distance(pointAt(ctx, a), s) - distance(pointAt(ctx, b), s) || a - b)
-    .find(t => ctx.rules.specialistRouting !== 'reachable' || (enterable(ctx, t, 0, t) && route(ctx, tileOf(ctx, s), t).ok))
+  const sx = s.x, sy = s.y, owner = s.owner, terrainArr = map.terrain, terrains = ctx.terrain
+  const y0 = cy - radius > 0 ? cy - radius : 0
+  const y1 = cy + radius < height - 1 ? cy + radius : height - 1
+  let count = 0
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy
+    const rx0 = cx + (dy >= 0 ? dy - radius : -radius)
+    const rx1 = cx + (dy >= 0 ? radius : radius + dy)
+    const x0 = rx0 > 0 ? rx0 : 0
+    const x1 = rx1 < width - 1 ? rx1 : width - 1
+    const row = y * width
+    for (let x = x0; x <= x1; x++) {
+      const t = row + x
+      if (isGeo ? (!terrainIs(terrains[terrainArr[t]!]!, 'mountain') || surveyed!.has(t)) : !borders(ctx, owner, t)) continue
+      const dx = x - sx, sdy = y - sy
+      const dist = (dx >= 0) === (sdy >= 0)
+        ? (dx < 0 ? (-dx > -sdy ? -dx : -sdy) : (dx > sdy ? dx : sdy))
+        : (dx < 0 ? -dx : dx) + (sdy < 0 ? -sdy : sdy)
+      if (count === dutyCandTiles.length) {
+        const cap = dutyCandTiles.length * 2
+        const nt = new Int32Array(cap), nd = new Int32Array(cap)
+        nt.set(dutyCandTiles); nd.set(dutyCandDists)
+        dutyCandTiles = nt; dutyCandDists = nd
+      }
+      // Insertion-sort in exact (dist, tile) ascending order as tiles arrive in ascending tile order.
+      let pos = count++
+      while (pos > 0 && (dist < dutyCandDists[pos - 1]! || (dist === dutyCandDists[pos - 1]! && t < dutyCandTiles[pos - 1]!))) {
+        dutyCandDists[pos] = dutyCandDists[pos - 1]!
+        dutyCandTiles[pos] = dutyCandTiles[pos - 1]!
+        pos--
+      }
+      dutyCandDists[pos] = dist
+      dutyCandTiles[pos] = t
+    }
+  }
+  const checkReach = ctx.rules.specialistRouting === 'reachable'
+  const fromTile = sy * width + sx
+  let next: number | undefined
+  for (let i = 0; i < count; i++) {
+    const t = dutyCandTiles[i]!
+    if (!checkReach || (enterable(ctx, t, 0, t) && route(ctx, fromTile, t).ok)) { next = t; break }
+  }
   if (next === undefined) { s.diagnostic = 'duty complete'; return }
   start(ctx, s, 'duty', program.ref, [{ op: 'go', tile: next }, { op: 'work', ticks: isGeo ? ctx.rules.survey.work : ctx.rules.territory.pioneerWork }, { op: 'do', effect: isGeo ? 'survey' : 'pioneer', args: { center: program.ref } }])
 })

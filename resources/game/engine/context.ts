@@ -24,6 +24,7 @@ export interface Context {
     navigation: number
     players: Map<number, Map<number, boolean>>
     failedMoves: Map<string, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
+    reachable?: Map<number, ReadonlySet<number>>
   }
   /** Monotonic per-player exploration revision counter (incremented when explored flips 0 -> 1); derived, never persisted. */
   exploredVersion?: Uint32Array

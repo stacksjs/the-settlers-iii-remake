@@ -105,6 +105,14 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
   const map = ctx.state.map, { width, height } = map, size = width * height
   const allowed = options.allowed, avoid = options.avoid, surface = options.surface, territory = options.territory ?? 0
   if (!Number.isInteger(from) || from < 0 || from >= size || (allowed && !allowed(from))) return EMPTY_TILE_SET
+  const cacheable = !surface && !allowed && !avoid
+  let cacheKey = 0
+  if (cacheable) {
+    const cache = landPathCache(ctx)
+    cacheKey = territory * size + from
+    const hit = cache.reachable?.get(cacheKey)
+    if (hit) return hit
+  }
   const reuse = !reachBusy
   let queue: Int32Array
   if (reuse) {
@@ -120,14 +128,17 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
     const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
     const bldArr = ctx.index.buildingAt, stepCosts = ctx.terrainStepCost, objBlocks = ctx.objectBlocks, maxClimb = ctx.rules.movement.maxClimb
     const wMinus1 = width - 1, hMinus1 = height - 1
+    const pow2Shift = (width & wMinus1) === 0 ? (31 - Math.clz32(width)) : -1
+    const pow2Mask = wMinus1
     const dOff0 = DX[0]! + DY[0]! * width, dOff1 = DX[1]! + DY[1]! * width, dOff2 = DX[2]! + DY[2]! * width
     const dOff3 = DX[3]! + DY[3]! * width, dOff4 = DX[4]! + DY[4]! * width, dOff5 = DX[5]! + DY[5]! * width
     let head = 0, tail = 0
     mask[from] = 1; queue[tail++] = from
-    if (!surface && !allowed && !avoid) {
+    if (cacheable) {
       while (head < tail) {
         const tile = queue[head++]!
-        const ty = (tile / width) | 0, tx = tile - ty * width
+        const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+        const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
         const fromH = elevArr[tile]!
         if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
           for (let d = 0; d < 6; d++) {
@@ -181,7 +192,14 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
         }
       }
     }
-    return new TileBitSet(mask, queue.slice(0, tail), tail)
+    const result = new TileBitSet(mask, queue.slice(0, tail), tail)
+    if (cacheable) {
+      const cache = landPathCache(ctx)
+      const mapCache = cache.reachable ??= new Map()
+      if (mapCache.size >= 64) mapCache.clear()
+      mapCache.set(cacheKey, result)
+    }
+    return result
   }
   finally {
     if (reuse) reachBusy = false
@@ -249,6 +267,8 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
   const bldArr = ctx.index.buildingAt, stepCosts = ctx.terrainStepCost, objBlocks = ctx.objectBlocks
   const wMinus1 = width - 1, hMinus1 = height - 1
+  const pow2Shift = (width & wMinus1) === 0 ? (31 - Math.clz32(width)) : -1
+  const pow2Mask = wMinus1
   const dOff0 = DX[0]! + DY[0]! * width, dOff1 = DX[1]! + DY[1]! * width, dOff2 = DX[2]! + DY[2]! * width
   const dOff3 = DX[3]! + DY[3]! * width, dOff4 = DX[4]! + DY[4]! * width, dOff5 = DX[5]! + DY[5]! * width
   const simpleMode = !surface && !allowed && !avoid
@@ -329,7 +349,8 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       }
       if (++expanded > limit) return { ok: false, reason: 'search-limit', expanded }
 
-      const ty = (tile / width) | 0, tx = tile - ty * width
+      const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+      const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
       const fromH = surface ? surface.height(tile) : elevArr[tile]!
       if (simpleMode) {
         const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1

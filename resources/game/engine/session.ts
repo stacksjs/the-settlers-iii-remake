@@ -211,6 +211,11 @@ interface PlacementRuleMeta {
   protWalkableMask: Uint8Array
   fpGroundMask: Uint8Array | null
   groundError: string
+  /** Cached map-width-specific linear offsets for zero-multiply footprint/protected/door checks. */
+  cachedWidth: number
+  doorOff: number
+  fpOff: Int32Array
+  protOff: Int32Array
 }
 const placementMetaCache = new WeakMap<RulesProfile, Record<string, PlacementRuleMeta>>()
 function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undefined {
@@ -277,6 +282,10 @@ function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undef
         fpDx, fpDy, protDx, protDy, pileDx, pileDy, builderDx, builderDy, borderDx, borderDy,
         groundMask, fpBuildableMask, protWalkableMask, fpGroundMask,
         groundError: r.ground ? `This building needs ${r.ground.join(' or ')} ground.` : '',
+        cachedWidth: -1,
+        doorOff: 0,
+        fpOff: new Int32Array(fp.length),
+        protOff: new Int32Array(prot.length),
       }
     }
     placementMetaCache.set(ctx.rules, table)
@@ -294,17 +303,22 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) return 'Choose a tile on the map.'
   const meta = placementMetaFor(ctx, type)!
   if (x + meta.minDx < 0 || x + meta.maxDx >= width || y + meta.minDy < 0 || y + meta.maxDy >= height) return 'The building does not fit here.'
-  const door = rule.door
-  const doorTile = (y + door[1]) * width + x + door[0]
-  if (ownerLayer[doorTile] !== owner) return 'Build inside your territory.'
-  const { fpDx, fpDy, protDx, protDy } = meta
+  const { fpDx, fpDy, protDx, protDy, fpOff, protOff } = meta
   const fpLen = fpDx.length, protLen = protDx.length
+  if (meta.cachedWidth !== width) {
+    meta.cachedWidth = width
+    meta.doorOff = rule.door[1] * width + rule.door[0]
+    for (let i = 0; i < fpLen; i++) fpOff[i] = fpDy[i]! * width + fpDx[i]!
+    for (let i = 0; i < protLen; i++) protOff[i] = protDy[i]! * width + protDx[i]!
+  }
   const baseTile = y * width + x
+  const doorTile = baseTile + meta.doorOff
+  if (ownerLayer[doorTile] !== owner) return 'Build inside your territory.'
   for (let i = 0; i < fpLen; i++) {
-    if (ownerLayer[baseTile + fpDy[i]! * width + fpDx[i]!] !== owner) return 'Build inside your territory.'
+    if (ownerLayer[baseTile + fpOff[i]!] !== owner) return 'Build inside your territory.'
   }
   for (let i = 0; i < protLen; i++) {
-    if (ownerLayer[baseTile + protDy[i]! * width + protDx[i]!] !== owner) return 'Build inside your territory.'
+    if (ownerLayer[baseTile + protOff[i]!] !== owner) return 'Build inside your territory.'
   }
   const objectRules = ctx.objects
   const buildingAt = ctx.index.buildingAt, protectedAt = ctx.index.protectedAt, settlerAt = ctx.index.settlerAt, groundStackIdx = ctx.index.groundStackAt
@@ -314,7 +328,7 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   const fpBuildableMask = meta.fpBuildableMask
   let minElev = 255, maxElev = 0
   for (let i = 0; i < fpLen; i++) {
-    const t = baseTile + fpDy[i]! * width + fpDx[i]!
+    const t = baseTile + fpOff[i]!
     if (buildingAt[t] || protectedAt[t]) return 'Another building is in the way.'
     if (fpBuildableMask[terrainLayer[t]!] === 0) return 'Choose clear, buildable ground.'
     if (objectLayer[t]) return 'Trees, stones or crops are in the way.'
@@ -326,7 +340,7 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   }
   const protWalkableMask = meta.protWalkableMask
   for (let i = 0; i < protLen; i++) {
-    const t = baseTile + protDy[i]! * width + protDx[i]!
+    const t = baseTile + protOff[i]!
     if (buildingAt[t]) return 'Another building is too close.'
     if (protWalkableMask[terrainLayer[t]!] === 0) return 'The building needs open ground around it.'
   }
@@ -367,19 +381,16 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
       // Resting settlers (holding === true) were already checked in O(1) via settlerAt[t] above.
       if (s.inside || s.holding) continue
       if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
-        const sx = s.x - x, sy = s.y - y
+        const rel = s.y * width + s.x - baseTile
         for (let i = 0; i < fpLen; i++) {
-          if (sx === fpDx[i] && sy === fpDy[i]) return 'Settlers are crossing this site.'
+          if (rel === fpOff[i]) return 'Settlers are crossing this site.'
         }
       }
       const next = s.next
       if (next >= minNextTile && next <= maxNextTile) {
-        const nx = next % width, ny = (next - nx) / width
-        if (nx >= minX && nx <= maxX && ny >= minY && ny <= maxY) {
-          const rx = nx - x, ry = ny - y
-          for (let i = 0; i < fpLen; i++) {
-            if (rx === fpDx[i] && ry === fpDy[i]) return 'Settlers are crossing this site.'
-          }
+        const rel = next - baseTile
+        for (let i = 0; i < fpLen; i++) {
+          if (rel === fpOff[i]) return 'Settlers are crossing this site.'
         }
       }
     }

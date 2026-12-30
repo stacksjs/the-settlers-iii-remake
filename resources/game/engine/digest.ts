@@ -33,6 +33,14 @@ const PRIME_POW_10 = Math.imul(PRIME_POW_9, PRIME)
 const PRIME_POW_20 = Math.imul(PRIME_POW_10, PRIME_POW_10)
 const PRIME_POW_40 = Math.imul(PRIME_POW_20, PRIME_POW_20)
 const DIGIT_BUF = new Uint8Array(24)
+const DIGIT_HUNDREDS = new Uint8Array(1000)
+const DIGIT_TENS = new Uint8Array(1000)
+const DIGIT_ONES = new Uint8Array(1000)
+for (let i = 0; i < 1000; i++) {
+  DIGIT_HUNDREDS[i] = 0x30 + ((i / 100) | 0)
+  DIGIT_TENS[i] = 0x30 + (((i / 10) | 0) % 10)
+  DIGIT_ONES[i] = 0x30 + (i % 10)
+}
 
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
   const map = state.map, width = map.width, height = map.height
@@ -461,18 +469,14 @@ function int(n: number): void {
   if (v < 0) { hash = Math.imul(hash ^ 0x2D, PRIME_SQUARED); v = -v }
   if (v < 10) { h = Math.imul(hash ^ (0x30 + v), PRIME_SQUARED); return }
   if (v < 100) {
-    const tens = (v / 10) | 0
-    hash = Math.imul(hash ^ (0x30 + tens), PRIME_SQUARED)
-    h = Math.imul(hash ^ (0x30 + (v - tens * 10)), PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[v]!, PRIME_SQUARED)
+    h = Math.imul(hash ^ DIGIT_ONES[v]!, PRIME_SQUARED)
     return
   }
   if (v < 1000) {
-    const hundreds = (v / 100) | 0
-    const rem = v - hundreds * 100
-    const tens = (rem / 10) | 0
-    hash = Math.imul(hash ^ (0x30 + hundreds), PRIME_SQUARED)
-    hash = Math.imul(hash ^ (0x30 + tens), PRIME_SQUARED)
-    h = Math.imul(hash ^ (0x30 + (rem - tens * 10)), PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_HUNDREDS[v]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[v]!, PRIME_SQUARED)
+    h = Math.imul(hash ^ DIGIT_ONES[v]!, PRIME_SQUARED)
     return
   }
   let len = 0
