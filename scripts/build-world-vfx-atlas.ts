@@ -85,10 +85,27 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:workarea-mark', file: 1, gold: 91, select: 'all' },
   { key: 'vfx:site-post', file: 1, gold: 92, select: 'all' },
   { key: 'vfx:site-sign', file: 1, gold: 93, select: 'all' },
-  // Original 1998 move-to beacon (DAT 03:0), construction suitability marks (DAT 04:6), and selection ring (DAT 04:11)
+  // Original 1998 move-to beacon (DAT 03:0), construction/health marks (DAT 04:6), settler selection brackets (DAT 04:7), and building selection ring (DAT 04:11)
   { key: 'vfx:move-marker', file: 3, gold: 0, select: 'all' },
   { key: 'vfx:construct-mark', file: 4, gold: 6, select: 'all' },
+  { key: 'vfx:settler-select', file: 4, gold: 7, select: 'all' },
   { key: 'vfx:select-ring', file: 4, gold: 11, select: 'all' },
+  // Original 1998 siege projectiles (DAT 01:86 cannonball, 87 ballista bolt, 88 catapult boulder), water splash (108), ship dock (112), and impact bursts (122 electric, 123 explosion)
+  { key: 'vfx:cannonball', file: 1, gold: 86, select: [0] },
+  { key: 'vfx:ballista-bolt', file: 1, gold: 87, select: [0] },
+  { key: 'vfx:boulder', file: 1, gold: 88, select: [0] },
+  { key: 'vfx:splash', file: 1, gold: 108, select: 'all' },
+  { key: 'vfx:dock', file: 1, gold: 112, select: [0] },
+  { key: 'vfx:lightning-burst', file: 1, gold: 122, select: [0, 2, 4, 6, 8, 10, 12, 14] },
+  { key: 'vfx:explosion', file: 1, gold: 123, select: [0, 2, 4, 6, 8, 10, 12, 14] },
+  // Original 1998 overhead settler status/buff icons (DAT 01:128..134, EEffectType.java)
+  { key: 'vfx:status-motivate', file: 1, gold: 128, select: [0] },
+  { key: 'vfx:status-morale', file: 1, gold: 129, select: [0] },
+  { key: 'vfx:status-fear', file: 1, gold: 130, select: [0] },
+  { key: 'vfx:status-shield', file: 1, gold: 131, select: [0] },
+  { key: 'vfx:status-noarrows', file: 1, gold: 132, select: [0] },
+  { key: 'vfx:status-frozen', file: 1, gold: 133, select: [0] },
+  { key: 'vfx:status-greenthumb', file: 1, gold: 134, select: [0] },
   // Original 1998 burning tree (DAT 01:124) & divine spell impact bursts (DAT 01:125..127, 12f sampled)
   { key: 'vfx:tree-burn', file: 1, gold: 124, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
   { key: 'vfx:spell-gold', file: 1, gold: 125, select: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33] },

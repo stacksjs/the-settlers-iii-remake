@@ -170,7 +170,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast'
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
@@ -893,10 +893,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (px < -30 || py < -30 || px > width + 30 || py > height + 30) continue
       ctx!.globalAlpha = alpha * (p.kind === 'dust' ? 0.45 : p.kind === 'wake' || p.kind === 'splash' ? 0.52 : 0.9)
       if (p.kind === 'wake' || p.kind === 'splash') {
-        const r = (p.size + t * (p.kind === 'wake' ? 9 : 6)) * z
-        ctx!.strokeStyle = p.color
-        ctx!.lineWidth = Math.max(1, 1.3 * z)
-        ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
+        const splashHit = p.kind === 'splash' ? frameWithSource('vfx:splash', Math.min(7, Math.floor(t * 8))) : null
+        if (splashHit?.frame.width) {
+          const sf = splashHit.frame
+          ctx!.drawImage(splashHit.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + sf.offsetY * z, sf.width * z, sf.height * z)
+        }
+        else {
+          const r = (p.size + t * (p.kind === 'wake' ? 9 : 6)) * z
+          ctx!.strokeStyle = p.color
+          ctx!.lineWidth = Math.max(1, 1.3 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py, r, r * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
+        }
       }
       else if (p.kind === 'ghost') {
         const ghostHit = frameWithSource('vfx:ghost', Math.floor(t * 16))
@@ -1129,7 +1136,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const { map } = session.state
     const idx = Math.max(0, Math.min(map.width * map.height - 1, tile.y * map.width + tile.x))
     const v = toView(tile.x, tile.y, map.elevation[idx] ?? 0)
-    if (kind === 'siege') { vfx.burst('dust', v.x, v.y, 14); vfx.burst('spark', v.x, v.y, 10); vfx.addShake(3.6) }
+    if (kind === 'siege') { ping(tile, 'siege-blast'); vfx.burst('dust', v.x, v.y, 14); vfx.burst('spark', v.x, v.y, 10); vfx.addShake(3.6) }
     else if (kind === 'demolish') { vfx.burst('dust', v.x, v.y, 16); vfx.burst('chip', v.x, v.y, 8); vfx.addShake(2.6) }
     else if (kind === 'combat') { vfx.burst('spark', v.x, v.y, 6) }
     else if (kind === 'flare') { ping(tile, 'flare'); vfx.burst('spell-bless', v.x, v.y, 10) }
@@ -1156,7 +1163,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const p = pings[i]!
       p.age += dtSec
       const isSpell = p.kind === 'spell' || p.kind === 'spell-lightning' || p.kind === 'spell-freeze' || p.kind === 'spell-curse' || p.kind === 'spell-nature'
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'demolish' ? 1.15 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'siege-blast' ? 0.85 : p.kind === 'demolish' ? 1.15 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
       const age = p.age / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -1164,6 +1171,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const elev = viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0
       const v = toView(p.x, p.y, elev)
       const px = camera.x + v.x * z, py = camera.y + v.y * z
+      if (p.kind === 'siege-blast') {
+        const blastGroup = lookupDirect('vfx:explosion')
+        if (blastGroup?.frames.length) {
+          const bf = blastGroup.frames[Math.min(blastGroup.frames.length - 1, Math.floor(age * blastGroup.frames.length))]!
+          if (bf.width) {
+            ctx!.globalAlpha = Math.max(0.18, 1 - age * 0.72)
+            ctx!.drawImage(blastGroup.image, bf.x, bf.y, bf.width, bf.height, px + bf.offsetX * z, py + bf.offsetY * z, bf.width * z, bf.height * z)
+            ctx!.globalAlpha = 1
+          }
+          continue
+        }
+      }
       if (p.kind === 'demolish') {
         const smokeGroup = lookupDirect('vfx:demolish-smoke')
         if (smokeGroup?.frames.length) {
@@ -1202,15 +1221,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const r = p.kind === 'move' ? (26 - age * 18) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
       if (isSpell) {
-        const spellKey = p.kind === 'spell-freeze' ? 'vfx:spell-frost' : p.kind === 'spell-curse' ? 'vfx:spell-curse' : 'vfx:spell-gold'
+        const spellKey = p.kind === 'spell-lightning' ? 'vfx:lightning-burst' : p.kind === 'spell-freeze' ? 'vfx:spell-frost' : p.kind === 'spell-curse' ? 'vfx:spell-curse' : 'vfx:spell-gold'
         const spellGroup = lookupDirect(spellKey)
         if (spellGroup?.frames.length) {
           const sf = spellGroup.frames[Math.min(spellGroup.frames.length - 1, Math.floor(age * spellGroup.frames.length))]!
           if (sf.width) {
-            ctx!.save()
             ctx!.globalAlpha = Math.max(0.2, 1 - age * 0.65)
             ctx!.drawImage(spellGroup.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + sf.offsetY * z, sf.width * z, sf.height * z)
-            ctx!.restore()
+            ctx!.globalAlpha = 1
           }
         }
       }
@@ -2488,6 +2506,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'settler': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         if (item.entity !== undefined && marked?.has(item.entity)) {
+          const selHit = frameWithSource('vfx:settler-select', 0)
+          if (selHit?.frame.width) {
+            const sf = selHit.frame
+            ctx!.drawImage(selHit.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + (sf.offsetY - 12) * z, sf.width * z, sf.height * z)
+          }
           ctx!.strokeStyle = 'rgba(14, 10, 6, 0.75)'; ctx!.lineWidth = Math.max(2.2, 2.6 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 7 * z, 3.2 * z, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.strokeStyle = '#fce08b'; ctx!.lineWidth = Math.max(1.1, 1.3 * z)
@@ -2503,6 +2526,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.strokeStyle = auraColor
           ctx!.lineWidth = Math.max(1.2, 1.5 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 8.5 * z * pulse, 4 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          const badgeKey = item.aura === 'bless' ? 'vfx:status-morale' : item.aura === 'frozen' ? 'vfx:status-frozen' : 'vfx:status-fear'
+          const badgeHit = frameWithSource(badgeKey, 0)
+          if (badgeHit?.frame.width) {
+            const bf = badgeHit.frame
+            ctx!.drawImage(badgeHit.image, bf.x, bf.y, bf.width, bf.height, px + bf.offsetX * z, py + (bf.offsetY - 36) * z, bf.width * z, bf.height * z)
+          }
           if (item.aura === 'bless' && !frameReduceMotion) {
             const mote = ((frameTime * 0.0018 + (item.entity ?? 0) * 0.37) % 1 + 1) % 1
             ctx!.fillStyle = `rgba(255, 238, 168, ${(0.85 * (1 - mote)).toFixed(3)})`
@@ -2545,12 +2574,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         if (item.health !== undefined) {
-          // Soldiers show remaining health above their heads (Okabe-Ito colorblind-safe when active), plus crisp gold diamond stars for Rank 2/3 veterans.
-          ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z, 2 * z)
-          ctx!.fillStyle = frameColorblind
-            ? (item.health > 0.5 ? '#56b4e9' : item.health > 0.25 ? '#e69f00' : '#d55e00')
-            : (item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a')
-          ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z * item.health, 2 * z)
+          // Authentic 1998 DAT 04:6 8-step green->red health pip indicator (MapObjectDrawer.java:967) when not in colorblind mode,
+          // with crisp bar fallback & Okabe-Ito colorblind-safe palette when active.
+          const pipIdx = Math.max(0, Math.min(7, Math.floor((1 - item.health) * 8)))
+          const pipHit = !frameColorblind ? frameWithSource('vfx:construct-mark', pipIdx) : null
+          if (pipHit?.frame.width) {
+            const pf = pipHit.frame
+            ctx!.drawImage(pipHit.image, pf.x, pf.y, pf.width, pf.height, px + pf.offsetX * z, py + (pf.offsetY - 37) * z, pf.width * z, pf.height * z)
+          }
+          else {
+            ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z, 2 * z)
+            ctx!.fillStyle = frameColorblind
+              ? (item.health > 0.5 ? '#56b4e9' : item.health > 0.25 ? '#e69f00' : '#d55e00')
+              : (item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a')
+            ctx!.fillRect(px - 5 * z, py - 39 * z, 10 * z * item.health, 2 * z)
+          }
           const rank = item.sprite.endsWith('-3') ? 3 : item.sprite.endsWith('-2') ? 2 : 0
           if (rank >= 2) {
             const startX = px - ((rank - 1) * 3.2) * z / 2
@@ -2785,8 +2823,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = 'rgba(180, 168, 146, 0.35)'
             ctx!.beginPath(); ctx!.arc(px + 3.2 * z, py + 2.2 * z, 2.8 * z, 0, Math.PI * 2); ctx!.fill()
           }
-          ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(px, py, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(px - 1.2 * z, py - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
+          const hit = frameWithSource('vfx:boulder', 0)
+          if (hit?.frame.width) {
+            const f = hit.frame
+            ctx!.drawImage(hit.image, f.x, f.y, f.width, f.height, px - f.width * 0.5 * z, py - f.height * 0.5 * z, f.width * z, f.height * z)
+          }
+          else {
+            ctx!.fillStyle = '#756a5e'; ctx!.beginPath(); ctx!.arc(px, py, 4.2 * z, 0, Math.PI * 2); ctx!.fill()
+            ctx!.fillStyle = '#a39789'; ctx!.beginPath(); ctx!.arc(px - 1.2 * z, py - 1.2 * z, 1.5 * z, 0, Math.PI * 2); ctx!.fill()
+          }
         }
         else if (item.variant === 'cannonball') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
@@ -2794,8 +2839,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = 'rgba(242, 159, 75, 0.32)'
             ctx!.beginPath(); ctx!.arc(px + 4.5 * z, py + 3 * z, 3.4 * z, 0, Math.PI * 2); ctx!.fill()
           }
-          ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(px, py, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
-          ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(px + 1.5 * z, py + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
+          const hit = frameWithSource('vfx:cannonball', 0)
+          if (hit?.frame.width) {
+            const f = hit.frame
+            ctx!.drawImage(hit.image, f.x, f.y, f.width, f.height, px - f.width * 0.5 * z, py - f.height * 0.5 * z, f.width * z, f.height * z)
+          }
+          else {
+            ctx!.fillStyle = '#262426'; ctx!.beginPath(); ctx!.arc(px, py, 3.6 * z, 0, Math.PI * 2); ctx!.fill()
+            ctx!.fillStyle = '#f29f4b99'; ctx!.beginPath(); ctx!.arc(px + 1.5 * z, py + 1.2 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill()
+          }
         }
         else if (item.variant === 'wave') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
@@ -2804,8 +2856,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         else if (item.variant === 'bolt') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-          ctx!.strokeStyle = '#d9b56c'; ctx!.lineWidth = Math.max(1.5, 2 * z)
-          ctx!.beginPath(); ctx!.moveTo(px - 4 * z, py - 2 * z); ctx!.lineTo(px + 4 * z, py + 2 * z); ctx!.stroke()
+          const hit = frameWithSource('vfx:ballista-bolt', 0)
+          if (hit?.frame.width) {
+            const f = hit.frame
+            ctx!.drawImage(hit.image, f.x, f.y, f.width, f.height, px - f.width * 0.45 * z, py - f.height * 0.45 * z, f.width * 0.72 * z, f.height * 0.72 * z)
+          }
+          else {
+            ctx!.strokeStyle = '#d9b56c'; ctx!.lineWidth = Math.max(1.5, 2 * z)
+            ctx!.beginPath(); ctx!.moveTo(px - 4 * z, py - 2 * z); ctx!.lineTo(px + 4 * z, py + 2 * z); ctx!.stroke()
+          }
         }
         else sprite(item.sprite, item.view, item.frame)
         return
