@@ -2239,11 +2239,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         || !Object.is(cx, drawnCursorX) || !Object.is(cy, drawnCursorY)
         || tool !== drawnTool || selected !== drawnSelected
         || precise !== drawnPrecise || reduced !== drawnReduced || markedSig !== drawnMarkedSig
+      if (canvas.ownerDocument?.hidden) return
       if (!interactiveDirty && tick === drawnTick && (elapsed === drawnTime || reduced)) return
-      // In the homepage guest preview, cap passive background redraws to ~20fps so page scrolling stays silky smooth.
-      if (options.guest && !interactiveDirty) {
+      // Cap passive background redraws (homepage guest preview at ~20fps, paused idle view at ~15fps)
+      // while snapping instantaneously to 60fps on any camera, cursor, selection, or simulation change.
+      if (!interactiveDirty && (options.guest || (speed === 0 && tick === drawnTick))) {
+        const capMs = options.guest ? 50 : 66
         guestDrawElapsed += delta
-        if (guestDrawElapsed < 50) return
+        if (guestDrawElapsed < capMs) return
         guestDrawElapsed = 0
       }
       else {

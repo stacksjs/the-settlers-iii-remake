@@ -71,34 +71,58 @@ export function projectSeat(session: Session, player: number, commands: Command[
   const land: number[][] = []
   const objects: SeatLayers['objects'] = []
   let strip: number[] | undefined
-  const visWords = wordsOf(vis), expWords = mem ? wordsOf(exp) : null
+  const visWords = wordsOf(vis)
   const len = vis.length
-  const hasWordSkip = mem ? (visWords !== null && expWords !== null) : visWords !== null
-  for (let t = 0; t < len; t++) {
-    if (hasWordSkip && (t & 3) === 0) {
-      let skipped = false
-      if (mem) {
+  if (!mem) {
+    for (let t = 0; t < len; t++) {
+      if (visWords && (t & 3) === 0) {
+        let skipped = false
+        while (t + 4 <= len && visWords[t >> 2] === 0) { t += 4; skipped = true }
+        if (skipped) strip = undefined
+        if (t >= len) break
+      }
+      if (vis[t] !== 1) { strip = undefined; continue }
+      if (!strip) { strip = [t]; land.push(strip) }
+      strip.push((1 << 24) | (mapOwner[t]! << 16) | (mapElev[t]! << 8) | mapTerr[t]!)
+      const object = mapObj[t]!
+      if (object !== 0) {
+        const age = growsLut[object] ? Math.max(0, tick - mapObjSince[t]!) : 0
+        objects.push([t, object, mapObjAmt[t]!, age])
+      }
+    }
+  }
+  else {
+    const expWords = wordsOf(exp)
+    const hasWordSkip = visWords !== null && expWords !== null
+    const mElev = memElev!, mTerr = memTerr!, mObj = memObj!, mAmt = memAmt!, mAge = memAge!
+    for (let t = 0; t < len; t++) {
+      if (hasWordSkip && (t & 3) === 0) {
+        let skipped = false
         while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) { t += 4; skipped = true }
+        if (skipped) strip = undefined
+        if (t >= len) break
+      }
+      if (vis[t] === 1) {
+        if (!strip) { strip = [t]; land.push(strip) }
+        strip.push((1 << 24) | (mapOwner[t]! << 16) | (mapElev[t]! << 8) | mapTerr[t]!)
+        const object = mapObj[t]!
+        if (object !== 0) {
+          const age = growsLut[object] ? Math.max(0, tick - mapObjSince[t]!) : 0
+          objects.push([t, object, mapObjAmt[t]!, age])
+        }
+      }
+      else if (exp[t] === 1) {
+        if (!strip) { strip = [t]; land.push(strip) }
+        const owner = mapOwner[t] === player ? player : 0
+        strip.push((owner << 16) | (mElev[t]! << 8) | mTerr[t]!)
+        const object = mObj[t]!
+        if (object !== 0) {
+          objects.push([t, object, mAmt[t]!, growsLut[object] ? mAge[t]! : 0])
+        }
       }
       else {
-        while (t + 4 <= len && visWords![t >> 2]! === 0) { t += 4; skipped = true }
+        strip = undefined
       }
-      if (skipped) strip = undefined
-      if (t >= len) break
-    }
-    const isSeen = vis[t] === 1
-    if (!isSeen && !(mem && exp[t] === 1)) { strip = undefined; continue }
-    if (!strip) { strip = [t]; land.push(strip) }
-    const owner = isSeen || mapOwner[t] === player ? mapOwner[t]! : 0
-    const useMem = !isSeen && mem !== undefined
-    const elev = useMem ? memElev![t]! : mapElev[t]!
-    const terr = useMem ? memTerr![t]! : mapTerr[t]!
-    strip.push(((isSeen ? 1 : 0) << 24) | (owner << 16) | (elev << 8) | terr)
-    const object = useMem ? memObj![t]! : mapObj[t]!
-    if (object) {
-      const amount = useMem ? memAmt![t]! : mapObjAmt[t]!
-      const age = growsLut[object] ? (useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)) : 0
-      objects.push([t, object, amount, age])
     }
   }
   const settlers: Settler[] = []
