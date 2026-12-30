@@ -2121,11 +2121,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (!frameReduceMotion) {
           const phase = ((frameTime * 0.001 + (item.entity ?? 0) * 0.27) % 1 + 1) % 1
           const wr = (11 + phase * 10) * z
-          ctx!.save()
-          ctx!.strokeStyle = `rgba(218, 240, 255, ${(0.34 * (1 - phase)).toFixed(3)})`
+          ctx!.globalAlpha = 0.34 * (1 - phase)
+          ctx!.strokeStyle = '#daf0ff'
           ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, wr, wr * 0.42, 0, 0, Math.PI * 2); ctx!.stroke()
-          ctx!.restore()
+          ctx!.globalAlpha = 1
         }
         const hit = frameWithSource(item.sprite, item.frame)
         if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)

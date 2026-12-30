@@ -55,6 +55,7 @@ export function createTerrainView(document: Document) {
   const imagePool = new Map<number, { image: ImageData, pixels: Uint32Array }>()
   let grounds = new Map<number, Ground>()
   let groundList: Ground[] = []
+  const rowGrounds: Ground[] = []
   let rasterBytes = 0, inputBytes = 0, drawnBytes = 0, builds = 0
   let source: object | null = null, player = 0, scale = 2
   const surface = (): HTMLCanvasElement => {
@@ -297,12 +298,16 @@ export function createTerrainView(document: Document) {
     const { zoom } = camera, camX = settled(camera.x, zoom, ratio), camY = settled(camera.y, zoom, ratio)
     viewContext.setTransform(1, 0, 0, 1, 0, 0)
     viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
-    // When device pixels map to an exact integer multiple of raster texels
-    // (e.g. 100% or 200% Retina zoom), chunks already share the exact destination
-    // grid — draw directly into the clipped view without the intermediate staging copy.
+    // When device pixels map to an exact integer multiple (or exact integer divisor)
+    // of raster texels (e.g. 100% at DPR 1 or 2, 50% at DPR 1, 200% at DPR 1),
+    // every chunk aligns on the exact same destination grid — draw directly into
+    // the clipped view without the intermediate staging copy.
     const rawFactor = (zoom * ratio) / scale
     const intFactor = Math.round(rawFactor)
-    if (intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9) {
+    const invRaw = scale / (zoom * ratio)
+    const invFactor = Math.round(invRaw)
+    if ((intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9)
+      || (invFactor >= 2 && Math.abs(invRaw - invFactor) < 1e-9 && Number.isInteger(scale))) {
       const left = Math.floor((x0 / ratio - camX) / zoom * scale) - 2
       const top = Math.floor((y0 / ratio - camY) / zoom * scale) - 2
       const right = Math.ceil((x1 / ratio - camX) / zoom * scale) + 2
@@ -313,7 +318,7 @@ export function createTerrainView(document: Document) {
       viewContext.rect(x0, y0, x1 - x0, y1 - y0)
       viewContext.clip()
       viewContext.imageSmoothingEnabled = false
-      if (intFactor === 1) {
+      if (intFactor === 1 && Math.abs(rawFactor - 1) < 1e-9) {
         for (let gi = 0; gi < groundList.length; gi++) {
           const ground = groundList[gi]!
           const { bounds } = ground
@@ -324,6 +329,7 @@ export function createTerrainView(document: Document) {
         }
       }
       else {
+        const dstScale = rawFactor
         for (let gi = 0; gi < groundList.length; gi++) {
           const ground = groundList[gi]!
           const { bounds } = ground
@@ -332,10 +338,10 @@ export function createTerrainView(document: Document) {
           drawnBytes += raster.bytes
           viewContext.drawImage(
             raster.canvas,
-            ox + bounds.sLeft * intFactor,
-            oy + bounds.sTop * intFactor,
-            raster.canvas.width * intFactor,
-            raster.canvas.height * intFactor,
+            ox + bounds.sLeft * dstScale,
+            oy + bounds.sTop * dstScale,
+            raster.canvas.width * dstScale,
+            raster.canvas.height * dstScale,
           )
         }
       }
@@ -352,7 +358,6 @@ export function createTerrainView(document: Document) {
     // Between exact zooms the nearest texel depends on where its tile starts, so a
     // partial repaint keeps the tiles of a whole one and only narrows the clip.
     const exact = sampledExactly(zoom, ratio), startX = exact ? x0 : x0 - x0 % tile, startY = exact ? y0 : y0 - y0 % tile
-    const rowGrounds: Ground[] = []
     for (let py = startY; py < y1; py += tile) {
       const ph = Math.min(tile, (exact ? y1 : view.height) - py)
       const top = Math.floor((py / ratio - camY) / zoom * scale) - 2
