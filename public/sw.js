@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v12'
+const CACHE_NAME = 'settlers-iii-remake-v13'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
@@ -54,6 +54,30 @@ function isStaticAsset(pathname) {
     || pathname === '/manifest.webmanifest'
 }
 
+function isPersonalizedPage(pathname) {
+  return pathname === '/kingdom' || pathname.startsWith('/kingdom/')
+    || pathname === '/daily' || pathname.startsWith('/daily/')
+    || pathname === '/profile' || pathname.startsWith('/profile/')
+    || pathname === '/players' || pathname.startsWith('/players/')
+    || pathname === '/login' || pathname === '/register' || pathname === '/logout'
+    || pathname === '/unsubscribe' || pathname === '/multiplayer'
+}
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
+    event.waitUntil(
+      caches.open(CACHE_NAME).then(async cache => {
+        const keys = await cache.keys()
+        await Promise.all(
+          keys
+            .filter(req => isPersonalizedPage(new URL(req.url).pathname))
+            .map(req => cache.delete(req)),
+        )
+      }),
+    )
+  }
+})
+
 self.addEventListener('fetch', event => {
   const req = event.request
   if (req.method !== 'GET') return
@@ -76,6 +100,10 @@ self.addEventListener('fetch', event => {
   }
 
   if (req.mode === 'navigate') {
+    if (isPersonalizedPage(url.pathname)) {
+      event.respondWith(fetch(req))
+      return
+    }
     event.respondWith(
       fetch(req)
         .then(response => {
@@ -100,18 +128,27 @@ self.addEventListener('push', event => {
     }
   })()
   const title = payload.title || 'The Settlers III · Royal Herald'
+  const url = payload.url || payload.data?.url || '/daily'
+  const isRaid = String(payload.tag || payload.data?.type || '').includes('raid')
   const options = {
     body: payload.body || 'New news from the Daily Frontier or your Eternal Empire.',
-    icon: '/images/app-icon-128.png',
+    icon: isRaid ? '/images/cosmetics/streak-shield.webp' : '/images/app-icon-128.png',
     badge: '/images/app-icon-128.png',
-    data: { url: payload.url || payload.data?.url || '/daily' },
+    data: { url },
     tag: payload.tag || payload.data?.type || 'settlers-herald',
+    renotify: true,
+    vibrate: isRaid ? [120, 60, 120] : [60],
+    actions: [
+      { action: 'open', title: isRaid ? 'Defend Empire' : 'Open Frontier' },
+      { action: 'dismiss', title: 'Dismiss' },
+    ],
   }
   event.waitUntil(self.registration.showNotification(title, options))
 })
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
+  if (event.action === 'dismiss') return
   const targetUrl = (event.notification.data && event.notification.data.url) || '/daily'
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
