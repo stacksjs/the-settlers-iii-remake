@@ -38,11 +38,22 @@ export default new Job({
       if (!email) continue
 
       const engRows = await db.unsafe(
-        'SELECT "current_streak", "locale", "timezone", "quiet_hours_start", "quiet_hours_end" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1',
+        'SELECT "current_streak", "locale", "timezone", "quiet_hours_start", "quiet_hours_end", "last_weekly_digest_week" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1',
         [userId],
-      ).execute() as unknown as { current_streak: number, locale: string, timezone: string, quiet_hours_start: string, quiet_hours_end: string }[]
+      ).execute() as unknown as { current_streak: number, locale: string, timezone: string, quiet_hours_start: string, quiet_hours_end: string, last_weekly_digest_week?: string }[]
       const eng = engRows[0]
+      if (eng?.last_weekly_digest_week === weekKey) continue
       if (eng && isInPlayerQuietHours(now, eng.quiet_hours_start, eng.quiet_hours_end, eng.timezone)) continue
+
+      // Atomic per-week idempotency claim before sending outbound email (safe across hourly Sun/Mon ticks & job retries)
+      if (eng) {
+        const claim = await db.unsafe(
+          'UPDATE "player_engagements" SET "last_weekly_digest_week" = ?, "updated_at" = ? WHERE "user_id" = ? AND COALESCE("last_weekly_digest_week", \'\') != ?',
+          [weekKey, now.toISOString(), userId, weekKey],
+        ).execute() as unknown as { changes?: number, numUpdatedRows?: number | bigint }
+        const changed = Number(claim?.changes ?? claim?.numUpdatedRows ?? 0)
+        if (changed <= 0) continue
+      }
 
       // Read existing season row without fabricating rows for inactive players
       const sRows = await db.unsafe(
@@ -50,10 +61,10 @@ export default new Job({
         [userId, season.seasonKey],
       ).execute() as unknown as { renown: number }[]
 
-      // Count contracts claimed during THIS 7-day window (not lifetime total)
+      // Count contracts claimed during THIS 7-day window (column is claimed_at, not claimed)
       const weekContracts = await db.unsafe(
         `SELECT COUNT(*) AS cnt FROM "daily_contract_progresses"
-         WHERE "user_id" = ? AND "claimed" = 1 AND "updated_at" >= ?`,
+         WHERE "user_id" = ? AND "claimed_at" != '' AND "updated_at" >= ?`,
         [userId, sevenDaysAgoIso],
       ).execute() as unknown as { cnt: number }[]
 

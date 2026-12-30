@@ -14,6 +14,8 @@ import { createScenarioEditor, importScenario } from '../../resources/game/edito
 import { duelSession } from '../../resources/game/duel'
 import { createSkirmishSession, SKIRMISH_FOG_MODES, SKIRMISH_TEMPLATES, SKIRMISH_VICTORIES, skirmishRules } from '../../resources/game/skirmish-generator'
 import { getWorkshopMap, recordWorkshopPlay } from '../Workshop/Store'
+import { recordSpotlightPlay, syncContractProgress } from '../Engagement/Store'
+import { handleForUser } from '../Social/Store'
 
 /** Simulation ticks per broadcast turn: a quarter of a second at the rules' 20 ticks a second. */
 export const TURN_TICKS = 5
@@ -353,7 +355,16 @@ export class Room {
       })
       this.session = createScenarioEditor(GOLD_ENGINEERING, doc).compileToSession(this.seed)
       this.session.identity.content = { id: `workshop:${setup.mapId}`, digest: `seed:${this.seed}` }
-      try { recordWorkshopPlay(setup.mapId) }
+      try {
+        recordWorkshopPlay(setup.mapId)
+        if (recordSpotlightPlay(setup.mapId)) {
+          for (const seat of this.seats) {
+            if (!seat.bot && seat.userId > 0) {
+              void syncContractProgress({ id: seat.userId, name: seat.name }, { isSpotlight: true }, undefined, { trustedServer: true }).catch(() => {})
+            }
+          }
+        }
+      }
       catch { /* non-blocking play counter */ }
     }
     else if (setup.kind === 'skirmish') {
@@ -711,7 +722,12 @@ export class Room {
       rules: this.negotiatedRules, chat: this.chat, setup: this.setup, startProblem: this.status === 'lobby' ? this.startProblem : null,
       seats: this.seats.map(seat => {
         const masked = hideRivals && !seat.bot && (viewerUserId === undefined || seat.userId !== viewerUserId)
-        return { sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: masked ? ('hidden' as const) : (seat.civilization ?? 'roman'), team: seat.team ?? seat.player, ready: seat.bot ? true : !!seat.ready, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) }
+        let handle: string | null = null
+        if (!seat.bot && seat.userId > 0) {
+          try { handle = handleForUser(seat.userId, seat.name) }
+          catch { handle = null }
+        }
+        return { sharing: seat.sharing ?? 'off', userId: seat.bot ? null : seat.userId, handle, name: seat.name, player: seat.player, host: seat.userId === this.host.userId, civilization: masked ? ('hidden' as const) : (seat.civilization ?? 'roman'), team: seat.team ?? seat.player, ready: seat.bot ? true : !!seat.ready, bot: seat.bot ?? null, connected: !this.disconnected.has(seat.userId) }
       }),
       outcome,
     }

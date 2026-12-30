@@ -209,6 +209,7 @@
     "WaitlistRestaurant": true,
     "Websocket": true,
     "WeeklyChronicleDigestJob": true,
+    "WeeklyGuildWarSettlementJob": true,
     "WinBackSequenceJob": true,
     "WorkshopMap": true,
     "WorldLandmark": true,

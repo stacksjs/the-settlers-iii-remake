@@ -3,7 +3,7 @@ import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
 import type { Race } from '../../resources/game/engine/faction-names'
 import type { HighscoreBoardResponse, HighscoreRecord, HighscoreReplayResponse, ScoreMode } from '../../resources/game/highscore'
 import { RoomError } from '../Multiplayer/Room'
-import { handleForUser } from '../Social/Store'
+import { handleForUser, handlesForUsersBatch } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
 const VALID_MODES = new Set<ScoreMode>(['campaign', 'skirmish', 'multiplayer', 'original', 'sandbox'])
@@ -77,10 +77,12 @@ interface RawRow {
   created_at: string
 }
 
-function toRecord(row: RawRow, rank: number): HighscoreRecord {
+function toRecord(row: RawRow, rank: number, handleMap?: Map<number, string>): HighscoreRecord {
   const playerName = String(row.player_name || 'Commander')
   const userId = Number(row.user_id)
-  const playerHandle = Number.isInteger(userId) && userId > 0 ? handleForUser(userId, playerName) : undefined
+  const playerHandle = Number.isInteger(userId) && userId > 0
+    ? (handleMap?.get(userId) ?? handleForUser(userId, playerName))
+    : undefined
   const campaignSlot = String(row.campaign_slot || '').trim()
   const hasReplay = Boolean(row.has_replay) || (typeof row.replay_json === 'string' && row.replay_json.length > 2)
   return {
@@ -170,17 +172,20 @@ export function listHighscores(options: {
     if (VALID_RACES.has(row.civilization as Race)) byCivilization[row.civilization as Race] = Number(row.cnt) || 0
   }
 
-  let personal: HighscoreRecord[] = []
+  let personalRows: RawRow[] = []
   if (options.userId && Number.isInteger(options.userId)) {
-    const mine = db.unsafe(
+    personalRows = db.unsafe(
       `SELECT ${LIST_COLUMNS} FROM "highscores" WHERE "user_id" = ? ORDER BY "score" DESC, "duration_seconds" ASC LIMIT 10`,
       [options.userId],
     ).execute() as unknown as RawRow[]
-    personal = mine.map((row, idx) => toRecord(row, idx + 1))
   }
+  const handleMap = handlesForUsersBatch(
+    [...rows, ...personalRows].map(r => ({ userId: Number(r.user_id), fallbackName: String(r.player_name || 'Commander') })),
+  )
+  const personal = personalRows.map((row, idx) => toRecord(row, idx + 1, handleMap))
 
   return {
-    entries: rows.map((row, idx) => toRecord(row, idx + 1)),
+    entries: rows.map((row, idx) => toRecord(row, idx + 1, handleMap)),
     summary: {
       totalEntries: Number(totals[0]?.total ?? 0),
       topScore: Number(totals[0]?.top_score ?? 0),

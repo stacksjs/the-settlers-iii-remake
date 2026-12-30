@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
-import { recordSpotlightPlay } from '../../Engagement/Store'
+import { tryAuthenticateRequest } from '@stacksjs/auth'
+import { recordSpotlightPlay, syncContractProgress } from '../../Engagement/Store'
 import { answer } from '../../Multiplayer/Http'
 import { recordWorkshopPlay } from '../../Workshop/Store'
 
@@ -10,12 +11,22 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const id = Number(request.getParam('id'))
+      const user = await tryAuthenticateRequest(request as never).catch(() => null)
       const result = await recordWorkshopPlay(id)
+      let spotlightCredited = false
       try {
-        recordSpotlightPlay(id)
+        spotlightCredited = recordSpotlightPlay(id)
+        if (spotlightCredited && user) {
+          await syncContractProgress(
+            { id: Number(user.id), name: String((user as { name?: unknown }).name ?? 'Commander') },
+            { isSpotlight: true },
+            undefined,
+            { trustedServer: true },
+          )
+        }
       }
       catch {}
-      return result
+      return { ...result, spotlightCredited }
     })
   },
 })

@@ -1,4 +1,5 @@
 import { Action } from '@stacksjs/actions'
+import { tryAuthenticateRequest } from '@stacksjs/auth'
 import { answer } from '../../Multiplayer/Http'
 import { listWorkshopMaps } from '../../Workshop/Store'
 
@@ -8,7 +9,7 @@ export default new Action({
   method: 'GET',
   async handle(request) {
     return answer(async () => {
-      const user = await request.user().catch(() => null)
+      const user = await tryAuthenticateRequest(request as never).catch(() => null)
       const q = request.get('q')
       const playersRaw = request.get('players')
       const sort = request.get('sort')

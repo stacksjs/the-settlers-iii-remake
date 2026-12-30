@@ -2,12 +2,15 @@ import process from 'node:process'
 import { alertOnFailure } from '@stacksjs/notifications'
 import { schedule } from '@stacksjs/scheduler'
 
+let shutdownHooksRegistered = false
+
 /**
  * **Scheduler**
  *
  * Synchronous single-chain UTC schedules powering daily engagement rollovers,
- * quiet-hours streak rescues, max-2 win-back journeys, weekly digests, and
- * Eternal Empire 5-minute march/storage reconciliation.
+ * quiet-hours streak rescues, max-2 win-back journeys, hourly Sun/Mon weekly
+ * digests (covering all UTC+6..+14 timezones), Monday Guild War settlements,
+ * and Eternal Empire 5-minute march/storage reconciliation.
  */
 export default function (): void {
   schedule.job('DailyRolloverJob')
@@ -34,13 +37,26 @@ export default function (): void {
     .withoutOverlapping(30)
     .withErrorHandler(alertOnFailure('Win-Back Sequence'))
 
+  // Run hourly on Sunday & Monday UTC so every timezone exits quiet hours and claims its weekly digest exactly once
   schedule.job('WeeklyChronicleDigestJob')
-    .cron('0 16 * * 0')
+    .cron('15 * * * 0,1')
     .setTimeZone('UTC')
     .withoutOverlapping(45)
     .withErrorHandler(alertOnFailure('Weekly Chronicle Digest'))
-}
 
-process.on('SIGINT', () => {
-  schedule.gracefulShutdown().then(() => process.exit(0))
-})
+  // Weekly Guild War bracket settlement every Monday 00:05 UTC
+  schedule.job('WeeklyGuildWarSettlementJob')
+    .cron('5 0 * * 1')
+    .setTimeZone('UTC')
+    .withoutOverlapping(30)
+    .withErrorHandler(alertOnFailure('Weekly Guild War Settlement'))
+
+  if (!shutdownHooksRegistered) {
+    shutdownHooksRegistered = true
+    const shutdown = () => {
+      schedule.gracefulShutdown().then(() => process.exit(0))
+    }
+    process.once('SIGINT', shutdown)
+    process.once('SIGTERM', shutdown)
+  }
+}

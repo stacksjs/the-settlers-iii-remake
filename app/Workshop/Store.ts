@@ -3,8 +3,9 @@ import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { importScenario } from '../../resources/game/editor'
 import { buildWorkshopPreview, type WorkshopPreview } from '../../resources/game/workshop-preview'
 import type { WorkshopComment, WorkshopListResponse, WorkshopMapDetail, WorkshopMapSummary } from '../../resources/game/workshop'
+import { getDailySpotlight } from '../Engagement/Store'
 import { RoomError } from '../Multiplayer/Room'
-import { handleForUser } from '../Social/Store'
+import { handleForUser, handlesForUsersBatch } from '../Social/Store'
 
 const MAX_SCENARIO_BYTES = 2 * 1024 * 1024
 
@@ -119,14 +120,23 @@ function parsePreview(raw?: string): WorkshopPreview | undefined {
   return undefined
 }
 
-function toSummary(row: RawMapRow, votedIds: Set<number>): WorkshopMapSummary {
+function toSummary(
+  row: RawMapRow,
+  votedIds: Set<number>,
+  handleMap?: Map<number, string>,
+  spotlight?: { workshopMapId: number, playsToday: number } | null,
+): WorkshopMapSummary {
   const authorName = String(row.author_name || 'Mapmaker')
   const userId = Number(row.user_id)
   const preview = parsePreview(row.preview_json)
+  const id = Number(row.id)
+  const isSpotlight = Boolean(spotlight && spotlight.workshopMapId === id)
   return {
-    id: Number(row.id),
+    id,
     authorName,
-    authorHandle: Number.isInteger(userId) && userId > 0 ? handleForUser(userId, authorName) : undefined,
+    authorHandle: Number.isInteger(userId) && userId > 0
+      ? (handleMap?.get(userId) ?? handleForUser(userId, authorName))
+      : undefined,
     title: String(row.title || 'Untitled Map'),
     description: String(row.description || ''),
     width: Number(row.width) || 48,
@@ -138,7 +148,8 @@ function toSummary(row: RawMapRow, votedIds: Set<number>): WorkshopMapSummary {
     plays: Number(row.plays) || 0,
     versionNum: Math.max(1, Number(row.version_num ?? 1)),
     ...(row.changelog ? { changelog: String(row.changelog) } : {}),
-    upvoted: votedIds.has(Number(row.id)),
+    upvoted: votedIds.has(id),
+    ...(isSpotlight ? { isDailySpotlight: true, spotlightPlays: spotlight!.playsToday } : {}),
     ...(preview ? { preview } : {}),
     createdAt: String(row.created_at || ''),
   }
@@ -175,7 +186,7 @@ export function listWorkshopMaps(options: {
       : '"upvotes" DESC, "plays" DESC, "id" DESC'
 
   const rows = db.unsafe(
-    `SELECT "id", "user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "preview_json", "upvotes", "plays", "created_at"
+    `SELECT "id", "user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "preview_json", "upvotes", "plays", "version_num", "changelog", "created_at"
      FROM "workshop_maps" ${where} ORDER BY ${orderBy} LIMIT ?`,
     [...params, limit],
   ).execute() as unknown as RawMapRow[]
@@ -193,8 +204,18 @@ export function listWorkshopMaps(options: {
     for (const v of votes) votedIds.add(Number(v.map_id))
   }
 
+  const handleMap = handlesForUsersBatch(
+    rows.map(r => ({ userId: Number(r.user_id), fallbackName: String(r.author_name || 'Mapmaker') })),
+  )
+  let spotlight: { workshopMapId: number, playsToday: number } | null = null
+  try {
+    const sp = getDailySpotlight()
+    if (sp) spotlight = { workshopMapId: sp.workshopMapId, playsToday: sp.plays }
+  }
+  catch { /* engagement tables may be empty */ }
+
   return {
-    maps: rows.map(row => toSummary(row, votedIds)),
+    maps: rows.map(row => toSummary(row, votedIds, handleMap, spotlight)),
     total: Number(totals[0]?.total ?? 0),
   }
 }
@@ -335,14 +356,17 @@ export function listWorkshopComments(mapId: number, limit = 40): WorkshopComment
     'SELECT "id", "map_id", "user_id", "author_name", "body", "created_at" FROM "workshop_comments" WHERE "map_id" = ? ORDER BY "id" DESC LIMIT ?',
     [mapId, cap],
   ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[]
-  return rows.map(row => {
+  const handleMap = handlesForUsersBatch(
+    rows.map(r => ({ userId: Number(r.user_id), fallbackName: String(r.author_name || 'Commander') })),
+  )
+  return rows.map((row) => {
     const authorName = String(row.author_name || 'Commander')
     const userId = Number(row.user_id)
     return {
       id: Number(row.id),
       mapId: Number(row.map_id),
       authorName,
-      authorHandle: Number.isInteger(userId) && userId > 0 ? handleForUser(userId, authorName) : undefined,
+      authorHandle: Number.isInteger(userId) && userId > 0 ? handleMap.get(userId) : undefined,
       body: String(row.body || ''),
       createdAt: String(row.created_at || ''),
     }

@@ -240,6 +240,7 @@ declare global {
   const SendPushNoticeJob: typeof import('../../../app/Jobs/SendPushNoticeJob')['default']
   const StreakRescueJob: typeof import('../../../app/Jobs/StreakRescueJob')['default']
   const WeeklyChronicleDigestJob: typeof import('../../../app/Jobs/WeeklyChronicleDigestJob')['default']
+  const WeeklyGuildWarSettlementJob: typeof import('../../../app/Jobs/WeeklyGuildWarSettlementJob')['default']
   const WinBackSequenceJob: typeof import('../../../app/Jobs/WinBackSequenceJob')['default']
   const PruneAnalyticsEventsJob: typeof import('@stacksjs/defaults/app/Jobs/Analytics/PruneAnalyticsEventsJob.ts')['default']
   const RollupDailyAnalyticsJob: typeof import('@stacksjs/defaults/app/Jobs/Analytics/RollupDailyAnalyticsJob.ts')['default']

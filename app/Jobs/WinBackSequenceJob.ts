@@ -41,14 +41,21 @@ export default new Job({
        WHERE "win_back_stage" < 4 AND "last_active_at" != ''`,
     ).execute() as unknown as LapsedRow[]
 
+    const parseUtcMs = (raw: string): number => {
+      const trimmed = String(raw || '').trim()
+      if (!trimmed) return Number.NaN
+      const iso = trimmed.replace(' ', 'T')
+      return Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/.test(iso) ? iso : `${iso}Z`)
+    }
+
     let evaluated = 0
     let sent = 0
     for (const row of rows) {
-      const lastActiveMs = Date.parse(row.last_active_at.replace(' ', 'T'))
+      const lastActiveMs = parseUtcMs(row.last_active_at)
       if (!Number.isFinite(lastActiveMs) || lastActiveMs > cutoffMs) continue
       evaluated++
       if (row.win_back_next_at) {
-        const nextMs = Date.parse(row.win_back_next_at.replace(' ', 'T'))
+        const nextMs = parseUtcMs(row.win_back_next_at)
         if (Number.isFinite(nextMs) && nextMs > nowMs) continue
       }
 
@@ -58,6 +65,15 @@ export default new Job({
         end: row.quiet_hours_end,
         timeZone: row.timezone,
       })
+
+      const nextStage = adv.next ? adv.next.index : 4
+      const nextAt = adv.next ? adv.next.at.toISOString() : ''
+      // Atomic CAS claim BEFORE dispatching outbound messages prevents duplicate sends on retry and avoids clobbering a concurrent login reset!
+      const claim = await db.unsafe(
+        'UPDATE "player_engagements" SET "win_back_stage" = ?, "win_back_next_at" = ?, "updated_at" = ? WHERE "user_id" = ? AND "win_back_stage" = ? AND "last_active_at" = ?',
+        [nextStage, nextAt, now.toISOString(), row.user_id, row.win_back_stage, row.last_active_at],
+      ).execute() as unknown as { changes?: number, numUpdatedRows?: number | bigint }
+      if (Number(claim?.changes ?? claim?.numUpdatedRows ?? 0) <= 0) continue
 
       for (const item of adv.run) {
         if (item.step.type !== 'win_back_day3' && item.step.type !== 'win_back_day10') continue
@@ -110,13 +126,6 @@ export default new Job({
         }
         sent++
       }
-
-      const nextStage = adv.next ? adv.next.index : 4
-      const nextAt = adv.next ? adv.next.at.toISOString() : ''
-      await db.unsafe(
-        'UPDATE "player_engagements" SET "win_back_stage" = ?, "win_back_next_at" = ?, "updated_at" = ? WHERE "user_id" = ?',
-        [nextStage, nextAt, now.toISOString(), row.user_id],
-      ).execute()
     }
 
     return { evaluated, sent }

@@ -78,6 +78,7 @@ function ensureSocialTables(): void {
   if (!pNames.has('ranked_wins')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_wins" INTEGER NOT NULL DEFAULT 0').execute()
   if (!pNames.has('ranked_losses')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_losses" INTEGER NOT NULL DEFAULT 0').execute()
   if (!pNames.has('guild_tag')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "guild_tag" TEXT NOT NULL DEFAULT \'\'').execute()
+  if (!pNames.has('guild_tag_changed_at')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "guild_tag_changed_at" TEXT NOT NULL DEFAULT \'\'').execute()
   if (!pNames.has('equipped_title')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "equipped_title" TEXT NOT NULL DEFAULT \'\'').execute()
   if (!pNames.has('equipped_frame')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "equipped_frame" TEXT NOT NULL DEFAULT \'\'').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_user_id" ON "player_profiles" ("user_id")').execute()
@@ -158,6 +159,7 @@ interface RawProfile {
   ranked_wins?: number
   ranked_losses?: number
   guild_tag?: string
+  guild_tag_changed_at?: string
   equipped_title?: string
   equipped_frame?: string
   last_seen_at: string
@@ -274,6 +276,132 @@ export function handleForUser(userId: number, fallbackName = 'Commander'): strin
   const row = db.unsafe('SELECT "handle" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as { handle: string }[]
   if (row[0]?.handle) return row[0].handle
   return ensurePlayerProfile({ id: userId, name: fallbackName }, false).handle
+}
+
+export function handlesForUsersBatch(entries: readonly { userId: number, fallbackName?: string }[]): Map<number, string> {
+  ensureSocialTables()
+  const out = new Map<number, string>()
+  const uniqueIds = Array.from(new Set(entries.map(e => Number(e.userId)).filter(id => Number.isInteger(id) && id > 0)))
+  if (!uniqueIds.length) return out
+  const placeholders = uniqueIds.map(() => '?').join(', ')
+  const rows = db.unsafe(
+    `SELECT "user_id", "handle" FROM "player_profiles" WHERE "user_id" IN (${placeholders})`,
+    uniqueIds,
+  ).execute() as unknown as { user_id: number, handle: string }[]
+  for (const r of rows) {
+    if (r.handle) out.set(Number(r.user_id), String(r.handle))
+  }
+  for (const entry of entries) {
+    const uid = Number(entry.userId)
+    if (Number.isInteger(uid) && uid > 0 && !out.has(uid)) {
+      out.set(uid, ensurePlayerProfile({ id: uid, name: entry.fallbackName || 'Commander' }, false).handle)
+    }
+  }
+  return out
+}
+
+function readUserStatsBatch(userIds: readonly number[]): Map<number, ReturnType<typeof readUserStats>> {
+  const out = new Map<number, ReturnType<typeof readUserStats>>()
+  const uniqueIds = Array.from(new Set(userIds.filter(id => Number.isInteger(id) && id > 0)))
+  const emptyStats = (): ReturnType<typeof readUserStats> => ({
+    bestScore: 0,
+    victories: 0,
+    matchesRecorded: 0,
+    civCounts: { roman: 0, egyptian: 0, asian: 0, amazon: 0 },
+    totalSettlers: 0,
+    totalBuildings: 0,
+    totalGold: 0,
+    maxSettlers: 0,
+    maxBuildings: 0,
+    maxGold: 0,
+    fastestWinSeconds: null,
+    recentScores: [],
+  })
+  for (const id of uniqueIds) out.set(id, emptyStats())
+  if (!uniqueIds.length) return out
+  try {
+    const placeholders = uniqueIds.map(() => '?').join(', ')
+    const rows = db.unsafe(
+      `SELECT "user_id", "civilization", "outcome", "score", "settlers", "buildings", "gold_bars", "duration_seconds"
+       FROM "highscores" WHERE "user_id" IN (${placeholders})`,
+      uniqueIds,
+    ).execute() as unknown as Array<{
+      user_id: number
+      civilization: string
+      outcome: string
+      score: number
+      settlers: number
+      buildings: number
+      gold_bars: number
+      duration_seconds: number
+    }>
+    for (const r of rows) {
+      const s = out.get(Number(r.user_id))
+      if (!s) continue
+      const score = Number(r.score) || 0
+      const settlers = Number(r.settlers) || 0
+      const buildings = Number(r.buildings) || 0
+      const gold = Number(r.gold_bars) || 0
+      const duration = Number(r.duration_seconds) || 0
+      s.matchesRecorded++
+      if (score > s.bestScore) s.bestScore = score
+      if (r.outcome === 'won') {
+        s.victories++
+        if (duration > 0 && (s.fastestWinSeconds === null || duration < s.fastestWinSeconds)) s.fastestWinSeconds = duration
+      }
+      s.totalSettlers += settlers
+      s.totalBuildings += buildings
+      s.totalGold += gold
+      if (settlers > s.maxSettlers) s.maxSettlers = settlers
+      if (buildings > s.maxBuildings) s.maxBuildings = buildings
+      if (gold > s.maxGold) s.maxGold = gold
+      if (VALID_RACES.has(r.civilization as Race)) s.civCounts[r.civilization as Race]++
+    }
+  }
+  catch { /* highscores table may not exist yet */ }
+  return out
+}
+
+function friendCountsBatch(userIds: readonly number[]): Map<number, number> {
+  const out = new Map<number, number>()
+  const uniqueIds = Array.from(new Set(userIds.filter(id => Number.isInteger(id) && id > 0)))
+  for (const id of uniqueIds) out.set(id, 0)
+  if (!uniqueIds.length) return out
+  const placeholders = uniqueIds.map(() => '?').join(', ')
+  const rows = db.unsafe(
+    `SELECT "requester_id", "addressee_id" FROM "friendships"
+     WHERE "status" = 'accepted' AND ("requester_id" IN (${placeholders}) OR "addressee_id" IN (${placeholders}))`,
+    [...uniqueIds, ...uniqueIds],
+  ).execute() as unknown as Array<{ requester_id: number, addressee_id: number }>
+  for (const r of rows) {
+    const req = Number(r.requester_id)
+    const add = Number(r.addressee_id)
+    if (out.has(req)) out.set(req, (out.get(req) ?? 0) + 1)
+    if (out.has(add)) out.set(add, (out.get(add) ?? 0) + 1)
+  }
+  return out
+}
+
+function relationsForViewerBatch(viewerId: number | null, userIds: readonly number[]): Map<number, { status: FriendshipStatus, friendshipId: number | null }> {
+  const out = new Map<number, { status: FriendshipStatus, friendshipId: number | null }>()
+  for (const id of userIds) {
+    out.set(id, viewerId && viewerId === id ? { status: 'self', friendshipId: null } : { status: 'none', friendshipId: null })
+  }
+  if (!viewerId || !userIds.length) return out
+  const rows = db.unsafe(
+    'SELECT * FROM "friendships" WHERE "requester_id" = ? OR "addressee_id" = ?',
+    [viewerId, viewerId],
+  ).execute() as unknown as RawFriendship[]
+  for (const rel of rows) {
+    const req = Number(rel.requester_id)
+    const add = Number(rel.addressee_id)
+    const other: number = req === viewerId ? add : req
+    if (!out.has(other) || other === viewerId) continue
+    if (rel.status === 'accepted') out.set(other, { status: 'friend', friendshipId: Number(rel.id) })
+    else if (rel.status === 'blocked') out.set(other, { status: req === viewerId ? 'blocked' : 'blocked_by', friendshipId: Number(rel.id) })
+    else out.set(other, { status: req === viewerId ? 'outgoing' : 'incoming', friendshipId: Number(rel.id) })
+  }
+  return out
 }
 
 function readUserStats(userId: number): {
@@ -414,12 +542,17 @@ function isOnline(lastSeenAt: string, activeRoomCode: string | null): boolean {
 function buildSummary(
   row: RawProfile,
   viewerId: number | null,
-  overrides?: { stats?: ReturnType<typeof readUserStats>, extras?: ProfileEngagementExtras },
+  overrides?: {
+    stats?: ReturnType<typeof readUserStats>
+    extras?: ProfileEngagementExtras
+    friendCount?: number
+    rel?: { status: FriendshipStatus, friendshipId: number | null }
+  },
 ): PlayerProfileSummary {
   const userId = Number(row.user_id)
   const stats = overrides?.stats ?? readUserStats(userId)
-  const friendCount = friendCountOf(userId)
-  const rel = relationForViewer(viewerId, userId)
+  const friendCount = overrides?.friendCount ?? friendCountOf(userId)
+  const rel = overrides?.rel ?? relationForViewer(viewerId, userId)
   const canSeeRoom = rel.status === 'self' || rel.status === 'friend'
   const rawRoom = activeLobbyLookup?.(userId) ?? null
   const activeRoomCode = canSeeRoom ? rawRoom : null
@@ -615,25 +748,36 @@ export function updatePlayerProfile(
   const guildTag = patch.guildTag !== undefined
     ? String(patch.guildTag).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
     : prevGuildTag
-  // Prevent mid-raid guild-tag spoofing to gain instant PvP immunity or freeload an enemy's Harvest Festival
-  if (guildTag && guildTag !== prevGuildTag) {
-    try {
-      const incomingFromTag = db.unsafe(
-        `SELECT m."id" FROM "world_marches" m
-         JOIN "player_profiles" p ON p."user_id" = m."user_id"
-         JOIN "kingdoms" k ON k."id" = m."target_kingdom_id"
-         WHERE k."user_id" = ? AND UPPER(p."guild_tag") = ? AND m."status" = 'marching'
-           AND m."kind" IN ('raid', 'revenge_raid', 'rally_attack')
-         LIMIT 1`,
-        [player.id, guildTag],
-      ).execute() as unknown as { id: number }[]
-      if (incomingFromTag[0]) {
-        throw new RoomError('Cannot adopt a guild tag while that alliance has an active raid marching on you.', 409)
+  let guildTagChangedAt = String(current.guild_tag_changed_at ?? '')
+  // Prevent mid-raid guild-tag spoofing & rapid guild-hopping (24h switch cooldown)
+  if (guildTag !== prevGuildTag) {
+    if (prevGuildTag && guildTag && guildTagChangedAt) {
+      const lastChangedMs = Date.parse(guildTagChangedAt)
+      if (Number.isFinite(lastChangedMs) && Date.now() - lastChangedMs < 24 * 3_600_000) {
+        const hoursLeft = Math.ceil((24 * 3_600_000 - (Date.now() - lastChangedMs)) / 3_600_000)
+        throw new RoomError(`Guild tag switches have a 24h cooldown (${hoursLeft}h remaining).`, 429)
       }
     }
-    catch (err) {
-      if (err instanceof RoomError) throw err
+    if (guildTag) {
+      try {
+        const incomingFromTag = db.unsafe(
+          `SELECT m."id" FROM "world_marches" m
+           JOIN "player_profiles" p ON p."user_id" = m."user_id"
+           JOIN "kingdoms" k ON k."id" = m."target_kingdom_id"
+           WHERE k."user_id" = ? AND UPPER(p."guild_tag") = ? AND m."status" IN ('marching', 'rallying')
+             AND m."kind" IN ('raid', 'revenge_raid', 'rally_attack')
+           LIMIT 1`,
+          [player.id, guildTag],
+        ).execute() as unknown as { id: number }[]
+        if (incomingFromTag[0]) {
+          throw new RoomError('Cannot adopt a guild tag while that alliance has an active raid or rally targeting you.', 409)
+        }
+      }
+      catch (err) {
+        if (err instanceof RoomError) throw err
+      }
     }
+    guildTagChangedAt = new Date().toISOString()
   }
   const isPublic = patch.isPublic !== undefined ? (patch.isPublic ? 1 : 0) : current.is_public
   const allowFriendRequests = patch.allowFriendRequests !== undefined ? (patch.allowFriendRequests ? 1 : 0) : current.allow_friend_requests
@@ -641,9 +785,9 @@ export function updatePlayerProfile(
 
   db.unsafe(
     `UPDATE "player_profiles"
-     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "equipped_title" = ?, "equipped_frame" = ?, "guild_tag" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
+     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "equipped_title" = ?, "equipped_frame" = ?, "guild_tag" = ?, "guild_tag_changed_at" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
      WHERE "user_id" = ?`,
-    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, equippedTitle, equippedFrame, guildTag, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
+    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, equippedTitle, equippedFrame, guildTag, guildTagChangedAt, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
   ).execute()
 
   return getPublicProfile(handle, player.id)
@@ -652,6 +796,7 @@ export function updatePlayerProfile(
 export function listPublicPlayers(options: {
   q?: string
   civ?: string
+  guild?: string
   sort?: string
   limit?: number
   viewerId?: number | null
@@ -662,6 +807,7 @@ export function listPublicPlayers(options: {
   const viewerId = options.viewerId ?? null
   const q = String(options.q ?? '').trim().toLowerCase()
   const civ = options.civ && VALID_RACES.has(options.civ as Race) ? options.civ : null
+  const guild = String(options.guild ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
 
   const clauses: string[] = ['"is_public" = 1']
   const params: unknown[] = []
@@ -669,10 +815,14 @@ export function listPublicPlayers(options: {
     clauses.push('"favorite_civ" = ?')
     params.push(civ)
   }
+  if (guild) {
+    clauses.push('UPPER(TRIM("guild_tag")) = ?')
+    params.push(guild)
+  }
   if (q) {
-    clauses.push('(LOWER("display_name") LIKE ? OR LOWER("handle") LIKE ? OR LOWER("motto") LIKE ?)')
+    clauses.push('(LOWER("display_name") LIKE ? OR LOWER("handle") LIKE ? OR LOWER("motto") LIKE ? OR UPPER("guild_tag") LIKE ?)')
     const like = `%${q}%`
-    params.push(like, like, like)
+    params.push(like, like, like, `%${q.toUpperCase()}%`)
   }
 
   const rows = db.unsafe(
@@ -680,9 +830,21 @@ export function listPublicPlayers(options: {
     params,
   ).execute() as unknown as RawProfile[]
 
-  const batchExtras = readProfileEngagementExtrasBatch(rows.map(r => Number(r.user_id)))
+  const userIds = rows.map(r => Number(r.user_id))
+  const batchExtras = readProfileEngagementExtrasBatch(userIds)
+  const batchStats = readUserStatsBatch(userIds)
+  const batchFriends = friendCountsBatch(userIds)
+  const batchRelations = relationsForViewerBatch(viewerId, userIds)
   const summaries = rows
-    .map(row => buildSummary(row, viewerId, { extras: batchExtras.get(Number(row.user_id)) }))
+    .map((row) => {
+      const uid = Number(row.user_id)
+      return buildSummary(row, viewerId, {
+        stats: batchStats.get(uid),
+        extras: batchExtras.get(uid),
+        friendCount: batchFriends.get(uid) ?? 0,
+        rel: batchRelations.get(uid),
+      })
+    })
     .filter(p => p.friendshipStatus !== 'blocked' && p.friendshipStatus !== 'blocked_by')
 
   const sort = options.sort ?? 'score'
@@ -691,6 +853,12 @@ export function listPublicPlayers(options: {
   }
   else if (sort === 'victories') {
     summaries.sort((a, b) => b.victories - a.victories || b.bestScore - a.bestScore)
+  }
+  else if (sort === 'elo') {
+    summaries.sort((a, b) => b.eloRating - a.eloRating || b.rankedWins - a.rankedWins || b.bestScore - a.bestScore)
+  }
+  else if (sort === 'empire') {
+    summaries.sort((a, b) => (b.empirePower ?? 0) - (a.empirePower ?? 0) || (b.empireHonor ?? 0) - (a.empireHonor ?? 0) || b.bestScore - a.bestScore)
   }
   else {
     summaries.sort((a, b) => b.bestScore - a.bestScore || b.victories - a.victories || Number(b.online) - Number(a.online))

@@ -13,7 +13,7 @@ export default new Job({
   queue: 'kingdom',
   tries: 3,
   backoff: [10, 30, 120],
-  async handle(payload: { userId: number, kingdomId: number, kind: 'building' | 'research', entityId: number }) {
+  async handle(payload: { userId: number, kingdomId: number, kind: 'building' | 'research', entityId: number, expectedCompletesAt?: string, expectedLevel?: number }) {
     if (!payload?.kingdomId || !payload?.userId) return { completed: false }
     const rec = await reconcileKingdomNow(payload.kingdomId, new Date())
     const locRows = await db.unsafe('SELECT "locale" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [payload.userId]).execute() as unknown as { locale?: string }[]
@@ -23,6 +23,8 @@ export default new Job({
     if (payload.kind === 'building') {
       const b = rec.buildings.find(item => item.id === payload.entityId)
       if (!b || b.status !== 'active') return { completed: false }
+      if (payload.expectedLevel !== undefined && b.level !== payload.expectedLevel) return { completed: false, stale: true }
+      if (payload.expectedCompletesAt && b.completesAt && b.completesAt !== payload.expectedCompletesAt) return { completed: false, stale: true }
       const spec = KINGDOM_BUILDINGS[b.buildingType as KingdomBuildingType]
       const rendered = engagementTemplates.render('kingdom_build_done', {
         buildingName: spec?.name ?? b.buildingType,

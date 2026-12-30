@@ -3,6 +3,7 @@ import process from 'node:process'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
 import { CHAT_LENGTH, chatText } from '../../resources/game/match-chat'
 import type { LobbyChatMessage } from '../../resources/game/social'
+import { awardSeasonRenown, grantOrBankEmpireCrate, incrementCommunityGoal, syncContractProgress } from '../Engagement/Store'
 import { createRoomInviteFor, handleForUser, recordRankedMatchResult, registerRoomPresenceHooks } from '../Social/Store'
 import type { BotOptions, JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Chat } from './Chat'
@@ -423,6 +424,43 @@ export class Rooms {
     const humanLosers = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'lost').map(s => ({ id: s.userId, name: s.name }))
     if (humanWinners.length && humanLosers.length) {
       try { recordRankedMatchResult(humanWinners, humanLosers) }
+      catch { /* never block match completion */ }
+    }
+    // H8: Award Eternal Empire Supply Crates, Season Renown, Community Goal & multiplayer contract credit
+    // to all human finishers (including 2v2 Co-op vs AI!)
+    const matchTitle = desc.setup.kind === 'workshop' ? desc.setup.title : `Online Match ${room.code}`
+    const isCoopVsAi = room.seats.some(s => !!s.bot) && humanWinners.length > 0 && humanLosers.length === 0
+    for (const seat of room.seats) {
+      if (seat.bot || seat.userId <= 0) continue
+      const outcome = desc.outcome[seat.player]
+      if (outcome !== 'won' && outcome !== 'lost') continue
+      const won = outcome === 'won'
+      try {
+        awardSeasonRenown(seat.userId, won ? 60 : 20, won ? 'multiplayer_victory' : 'multiplayer_match')
+        if (won) incrementCommunityGoal('daily_wins', 1)
+        grantOrBankEmpireCrate(seat.userId, {
+          source: isCoopVsAi ? 'coop-match' : 'online-multiplayer',
+          label: won
+            ? (isCoopVsAi ? `Co-op Victory Crate (${matchTitle})` : `Multiplayer Victory Crate (${matchTitle})`)
+            : `Multiplayer Spoils Crate (${matchTitle})`,
+          planks: won ? 110 : 45,
+          stone: won ? 85 : 35,
+          gold: won ? 35 : 12,
+          manna: won ? 20 : 8,
+          relicShards: won ? 15 : 5,
+          hasteMinutes: won ? 20 : 5,
+        })
+        void syncContractProgress(
+          { id: seat.userId, name: seat.name },
+          {
+            isMultiplayer: true,
+            civilization: seat.civilization ?? 'roman',
+            ...(won ? { isSkirmishWin: true } : {}),
+          },
+          undefined,
+          { trustedServer: true },
+        ).catch(() => {})
+      }
       catch { /* never block match completion */ }
     }
     this.publish(room.code, 'over', desc)
