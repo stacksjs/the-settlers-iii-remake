@@ -46,6 +46,16 @@ describe('Wave 7: visuals, living world, RTS tactics, multiplayer & editor', () 
       expect(url.startsWith('/images/hud-hd/units/')).toBe(true)
       expect(existsSync(resolve(process.cwd(), 'public', url.slice(1)))).toBe(true)
     }
+    for (const amz of ['swordsman', 'pikeman', 'bowman', 'priest', 'geologist', 'pioneer', 'thief', 'ferry', 'cargo'] as const) {
+      const url = unitIconDataUrl(amz, 'amazon')
+      expect(url).toBe(`/images/hud-hd/units/amazon-${amz}.webp`)
+      expect(existsSync(resolve(process.cwd(), 'public', url.slice(1)))).toBe(true)
+    }
+    for (const prof of ['carrier', 'digger', 'builder', 'woodcutter', 'forester', 'stonecutter', 'farmer', 'fisher', 'smith', 'baker', 'miner', 'healer', 'waterworker', 'melter', 'miller', 'charcoal'] as const) {
+      const url = unitIconDataUrl(prof)
+      expect(url).toBe(`/images/hud-hd/units/${prof}.webp`)
+      expect(existsSync(resolve(process.cwd(), 'public', url.slice(1)))).toBe(true)
+    }
     expect(unitLabel('swordsman')).toBe('Swordsman')
 
     const rookie = evaluateCareerAchievements({

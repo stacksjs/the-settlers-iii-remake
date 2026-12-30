@@ -47,6 +47,7 @@ const ASIAN_TEAL: readonly [number, number, number] = [44, 184, 136]
 const AMAZON_GREEN: readonly [number, number, number] = [108, 196, 68]
 
 const SPECS: readonly PortraitSpec[] = [
+  // Combat, specialists, siege & ships (default Roman / shared)
   { id: 'swordsman', file: 12, gold: 9, frame: 0, tint: ROMAN_RED },
   { id: 'pikeman', file: 12, gold: 15, frame: 0, tint: ROMAN_RED },
   { id: 'bowman', file: 12, gold: 21, frame: 0, tint: ROMAN_RED },
@@ -60,6 +61,33 @@ const SPECS: readonly PortraitSpec[] = [
   { id: 'war-gong', file: 42, gold: 7, frame: 0, tint: AMAZON_GREEN },
   { id: 'ferry', file: 46, gold: 7, frame: 0, tint: ROMAN_RED },
   { id: 'cargo', file: 46, gold: 3, frame: 0, tint: ROMAN_RED },
+  // Civilian professions (authentic 1998 DAT 11)
+  { id: 'carrier', file: 11, gold: 2, frame: 0, tint: ROMAN_RED },
+  { id: 'digger', file: 11, gold: 13, frame: 0, tint: ROMAN_RED },
+  { id: 'builder', file: 11, gold: 21, frame: 0, tint: ROMAN_RED },
+  { id: 'woodcutter', file: 11, gold: 29, frame: 0, tint: ROMAN_RED },
+  { id: 'forester', file: 11, gold: 34, frame: 0, tint: ROMAN_RED },
+  { id: 'stonecutter', file: 11, gold: 24, frame: 0, tint: ROMAN_RED },
+  { id: 'farmer', file: 11, gold: 90, frame: 0, tint: ROMAN_RED },
+  { id: 'fisher', file: 11, gold: 100, frame: 0, tint: ROMAN_RED },
+  { id: 'smith', file: 11, gold: 47, frame: 0, tint: ROMAN_RED },
+  { id: 'baker', file: 11, gold: 128, frame: 0, tint: ROMAN_RED },
+  { id: 'miner', file: 11, gold: 202, frame: 0, tint: ROMAN_RED },
+  { id: 'healer', file: 11, gold: 188, frame: 0, tint: ROMAN_RED },
+  { id: 'waterworker', file: 11, gold: 156, frame: 0, tint: ROMAN_RED },
+  { id: 'melter', file: 11, gold: 65, frame: 0, tint: ROMAN_RED },
+  { id: 'miller', file: 11, gold: 69, frame: 0, tint: ROMAN_RED },
+  { id: 'charcoal', file: 11, gold: 181, frame: 0, tint: ROMAN_RED },
+  // Amazon-specific combat, specialists & ships (authentic 1998 DAT 41, 42, 46)
+  { id: 'amazon-swordsman', file: 42, gold: 9, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-pikeman', file: 42, gold: 15, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-bowman', file: 42, gold: 21, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-priest', file: 41, gold: 202, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-geologist', file: 41, gold: 206, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-pioneer', file: 41, gold: 211, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-thief', file: 41, gold: 344, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-ferry', file: 46, gold: 7, frame: 0, tint: AMAZON_GREEN },
+  { id: 'amazon-cargo', file: 46, gold: 3, frame: 0, tint: AMAZON_GREEN },
 ]
 
 function compositeBodyAndTorso(body: Sprite, torso: Sprite | null, tint: readonly [number, number, number]): { width: number, height: number, data: Uint8Array } {

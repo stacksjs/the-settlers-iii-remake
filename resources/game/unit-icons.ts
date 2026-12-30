@@ -33,11 +33,59 @@ function toDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-/** Returns the authentic 1998 Settlers III portrait medallion URL for any unit, specialist, siege engine, or ship. */
-export function unitIconDataUrl(kind: string): string {
-  const normalized = kind === 'gong' ? 'war-gong' : kind
-  const key = (normalized in UNIT_SPECS ? normalized : 'swordsman') as UnitVisualId
-  return `/images/hud-hd/units/${key}.webp`
+const AMAZON_PORTRAIT_KEYS = new Set([
+  'swordsman', 'pikeman', 'bowman', 'priest', 'geologist', 'pioneer', 'thief', 'ferry', 'cargo',
+])
+
+const PROFESSION_PORTRAIT_MAP: Record<string, string> = {
+  carrier: 'carrier',
+  digger: 'digger',
+  builder: 'builder',
+  woodcutter: 'woodcutter',
+  sawyer: 'woodcutter',
+  forester: 'forester',
+  stonecutter: 'stonecutter',
+  farmer: 'farmer',
+  'grain-farmer': 'farmer',
+  'pig-farmer': 'farmer',
+  'donkey-farmer': 'farmer',
+  winegrower: 'farmer',
+  'rice-farmer': 'farmer',
+  beekeeper: 'farmer',
+  fisher: 'fisher',
+  smith: 'smith',
+  weaponsmith: 'smith',
+  toolsmith: 'smith',
+  baker: 'baker',
+  butcher: 'baker',
+  brewer: 'baker',
+  winemaker: 'baker',
+  'mead-brewer': 'baker',
+  alchemist: 'baker',
+  miner: 'miner',
+  healer: 'healer',
+  waterworker: 'waterworker',
+  melter: 'melter',
+  'iron-smelter': 'melter',
+  'gold-smelter': 'melter',
+  miller: 'miller',
+  charcoal: 'charcoal',
+  'charcoal-burner': 'charcoal',
+  'charcoal-maker': 'charcoal',
+}
+
+/** Returns the authentic 1998 Settlers III portrait medallion URL for any unit, profession, specialist, siege engine, or ship. */
+export function unitIconDataUrl(kind: string, civilization?: string): string {
+  const normalized = kind === 'gong' ? 'war-gong' : kind.toLowerCase()
+  if (normalized in UNIT_SPECS) {
+    if (civilization === 'amazon' && AMAZON_PORTRAIT_KEYS.has(normalized)) {
+      return `/images/hud-hd/units/amazon-${normalized}.webp`
+    }
+    return `/images/hud-hd/units/${normalized}.webp`
+  }
+  const mapped = PROFESSION_PORTRAIT_MAP[normalized]
+  if (mapped) return `/images/hud-hd/units/${mapped}.webp`
+  return '/images/hud-hd/units/carrier.webp'
 }
 
 export function unitLabel(kind: string): string {

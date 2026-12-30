@@ -247,7 +247,7 @@
     </ul>
   </details>
   <p class="menu-note">{{ label('stock.working') }}</p>
-  <ul class="profession-list"><li :for="item in view().professions" :key="item.name" :data-profession="item.name"><span>{{ item.name }}</span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
+  <ul class="profession-list"><li :for="item in view().professions" :key="item.name" :data-profession="item.name"><span class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl(item.name, view().civilization)" alt="" width="20" height="20" class="inline-block h-5 w-5 shrink-0" draggable="false"><span>{{ item.name }}</span></span><strong>{{ item.working }} / {{ item.count }}</strong></li></ul>
 </div>
 <div :if="menu().main === 'settlers' && menu().sub === 'production'" class="production-statistics">
   <div class="flex flex-wrap gap-2 items-center justify-between">
@@ -312,7 +312,7 @@
     <button type="button" class="quiet-button" :disabled="!view().ready" @click="game?.dismiss('geologist')">{{ label('labor.returnGeo') }}</button>
   </div>
   <section :for="geo in view().geologists" :key="geo.id" class="survey-unit" :data-geologist="geo.id" :data-status="geo.mode">
-    <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('geologist')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('labor.geologist') }} #{{ geo.id }} · {{ geo.x }}, {{ geo.y }}</span></strong>
+    <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('geologist', view().civilization)" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0" draggable="false"><span>{{ label('labor.geologist') }} #{{ geo.id }} · {{ geo.x }}, {{ geo.y }}</span></strong>
     <div>{{ label('geo.' + geo.mode) }} <span :if="geo.target">· {{ geo.target?.x }}, {{ geo.target?.y }}</span></div>
     <div class="siege-actions">
       <button type="button" class="quiet-button" @click="findEngine(geo.x, geo.y)">{{ label('crew.find') }}</button>
@@ -329,7 +329,7 @@
     <small>{{ plannedBuilding()?.cost }}</small>
   </div>
   <section :for="p in view().pioneers" :key="p.id" class="pioneer-unit shore-party" :data-pioneer="p.id" :data-home="p.home ? 'yes' : 'no'" :data-busy="p.busy ? 'yes' : 'no'">
-    <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('pioneer')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('crew.pioneer') }} #{{ p.id }} · {{ p.x }}, {{ p.y }}</span></strong>
+    <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('pioneer', view().civilization)" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0" draggable="false"><span>{{ label('crew.pioneer') }} #{{ p.id }} · {{ p.x }}, {{ p.y }}</span></strong>
     <div>{{ label(p.busy ? 'crew.busy' : p.home ? 'crew.home' : 'crew.away') }}</div>
     <div :if="p.plot" class="site-plan" :data-plot="p.plot?.building" :data-ready="p.plot?.ready ? 'yes' : 'no'">
       <strong>{{ label('building.' + p.plot?.building, p.plot?.name) }} · {{ p.plot?.x }}, {{ p.plot?.y }}</strong>
@@ -354,7 +354,7 @@
   </section>
   <p :if="view().thieves.canRecall && view().thieves.people.length" class="mt-3">{{ label('thief.hint') }}</p>
   <section :for="agent in view().thieves.people" :key="agent.id" class="thief-unit" :data-thief="agent.id" :data-status="agent.mode" :data-cargo="agent.cargo ?? ''">
-    <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('thief')" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0"><span>{{ label('thief.name') }} #{{ agent.id }} · {{ agent.x }}, {{ agent.y }}</span></strong>
+    <strong class="inline-flex items-center gap-1.5"><img :src="unitIconDataUrl('thief', view().civilization)" alt="" width="18" height="18" class="inline-block h-4.5 w-4.5 shrink-0" draggable="false"><span>{{ label('thief.name') }} #{{ agent.id }} · {{ agent.x }}, {{ agent.y }}</span></strong>
     <div>{{ label('siege.health') }} {{ agent.health }}/{{ view().thieves.health }} · {{ label(agent.detected ? 'thief.detected' : 'thief.hidden') }}</div>
     <div>{{ label('thief.' + agent.mode) }} <span :if="agent.destination">· {{ agent.destination?.x }}, {{ agent.destination?.y }}</span></div>
     <strong :if="agent.cargo">{{ t('thief.carrying', locale(), { good: label('good.' + agent.cargo, goodName(agent.cargo ?? '')) }) }}</strong>
