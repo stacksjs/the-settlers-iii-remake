@@ -1023,6 +1023,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       // Sight changes during the tick that is a multiple of the interval, so it is new from the tick after.
       source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor((state.tick - 1) / rules.visibility.interval)}`, rules,
       width: map.width, height: map.height, visible: vis, explored: exp,
+      rawTerrain: terr, rawElevation: elev, memTerrain: mem?.terrain, memElevation: mem?.elevation,
       heightAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.elevation[tile]! : elev[tile]!) : tile => elev[tile]!,
       kindAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.terrain[tile]! : terr[tile]!) : tile => terr[tile]!,
     }, options.player)

@@ -148,7 +148,27 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
     return first?.op !== 'go' || reaches(from, first.tile, first.adjacent)
   }
   const people = population(ctx, owner)
-  const skilled = people.filter(s => s.profession === profession && freeForWork(s)).sort(byDistance).find(s => !routing || reachesWork(s))
+  let skilled: Settler | undefined
+  if (!routing) {
+    let bestDist = Infinity
+    for (let i = 0; i < people.length; i++) {
+      const s = people[i]!
+      if (s.profession !== profession || !freeForWork(s)) continue
+      const d = distance(s, at)
+      if (d < bestDist || (d === bestDist && (!skilled || s.id < skilled.id))) { bestDist = d; skilled = s }
+    }
+  }
+  else {
+    const skilledList: Settler[] = []
+    for (let i = 0; i < people.length; i++) {
+      const s = people[i]!
+      if (s.profession === profession && freeForWork(s)) skilledList.push(s)
+    }
+    if (skilledList.length > 1) skilledList.sort(byDistance)
+    for (let i = 0; i < skilledList.length; i++) {
+      if (reachesWork(skilledList[i]!)) { skilled = skilledList[i]!; break }
+    }
+  }
   if (skilled) { assign(b, skilled, profession); start(ctx, skilled, kind, b.id, steps(skilled)); return null }
   if (routing && (profession === 'builder' || profession === 'digger')) {
     const player = ctx.state.players[owner - 1]!
@@ -159,27 +179,60 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
   }
   if (carriersToSpare(ctx, owner, people) < 1) return 'carriers'
   const tool = ctx.profession.get(profession)!.tool
-  const carriers = people.filter(s => s.profession === 'carrier' && freeForWork(s))
+  const carriers: Settler[] = []
+  for (let i = 0; i < people.length; i++) {
+    const s = people[i]!
+    if (s.profession === 'carrier' && freeForWork(s)) carriers.push(s)
+  }
   if (!carriers.length) return 'settlers'
   if (tool === null) {
-    const carrier = carriers.sort(byDistance).find(s => !routing || reachesWork(s))
+    let carrier: Settler | undefined
+    if (!routing) {
+      let bestDist = Infinity
+      for (let i = 0; i < carriers.length; i++) {
+        const s = carriers[i]!
+        const d = distance(s, at)
+        if (d < bestDist || (d === bestDist && (!carrier || s.id < carrier.id))) { bestDist = d; carrier = s }
+      }
+    }
+    else {
+      if (carriers.length > 1) carriers.sort(byDistance)
+      for (let i = 0; i < carriers.length; i++) {
+        if (reachesWork(carriers[i]!)) { carrier = carriers[i]!; break }
+      }
+    }
     if (!carrier) return 'unreachable'
     changeProfession(ctx, carrier, profession)
     assign(b, carrier, profession)
     start(ctx, carrier, kind, b.id, steps(carrier))
     return null
   }
-  const offers = toolOffers(ctx, owner, tool).sort((a, c) => distance(pointAt(ctx, a.tile), at) - distance(pointAt(ctx, c.tile), at) || a.id - c.id)
+  const offers = toolOffers(ctx, owner, tool)
+  if (offers.length > 1) offers.sort((a, c) => distance(pointAt(ctx, a.tile), at) - distance(pointAt(ctx, c.tile), at) || a.id - c.id)
   const canEquip = (s: Settler, source: Stack): boolean => !routing || (reaches(tileOf(ctx, s), source.tile) && reachesWork(s, source.tile))
   const source = offers.find(o => !ctx.state.cooldowns.has(`equip:${o.id}:${b.id}`) && carriers.some(s => canEquip(s, o)))
   if (!source) return `tool:${tool}`
   const from = pointAt(ctx, source.tile)
-  const carrier = carriers.sort((a, c) => distance(a, from) - distance(c, from) || a.id - c.id).find(s => canEquip(s, source))!
-  const job: Job = { id: nextId(ctx), kind: 'equip', owner, tool, source: source.id, settler: carrier.id, profession, building: b.id, picked: false }
+  let carrier: Settler | undefined
+  if (!routing) {
+    let bestDist = Infinity
+    for (let i = 0; i < carriers.length; i++) {
+      const s = carriers[i]!
+      const d = distance(s, from)
+      if (d < bestDist || (d === bestDist && (!carrier || s.id < carrier.id))) { bestDist = d; carrier = s }
+    }
+  }
+  else {
+    if (carriers.length > 1) carriers.sort((a, c) => distance(a, from) - distance(c, from) || a.id - c.id)
+    for (let i = 0; i < carriers.length; i++) {
+      if (canEquip(carriers[i]!, source)) { carrier = carriers[i]!; break }
+    }
+  }
+  const job: Job = { id: nextId(ctx), kind: 'equip', owner, tool, source: source.id, settler: carrier!.id, profession, building: b.id, picked: false }
   ctx.state.jobs.set(job.id, job)
   source.reservedOut++
-  assign(b, carrier, profession)
-  start(ctx, carrier, 'equip', job.id, [{ op: 'go', tile: source.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'do', effect: 'equip', args: { job: job.id, kind } }])
+  assign(b, carrier!, profession)
+  start(ctx, carrier!, 'equip', job.id, [{ op: 'go', tile: source.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'do', effect: 'equip', args: { job: job.id, kind } }])
   return null
 }
 

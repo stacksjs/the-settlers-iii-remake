@@ -320,20 +320,28 @@ function station(ctx: Context): void {
       return enemyDist(a) - enemyDist(c) || a.id - c.id
     })
   }
+  const free: Settler[] = []
   for (const b of orderedForts) {
     if (ctx.state.players[b.owner - 1]?.settings.garrisonPolicy === 'manual') continue
     const candidates = freeByOwner.get(b.owner)
     if (!candidates?.length) continue
-    const places = ruleOf(ctx, b).garrison!, there = assignedByFort.get(b.id) ?? []
+    const places = ruleOf(ctx, b).garrison!, there = assignedByFort.get(b.id)
     const doorTile = doorOf(ctx, b), door = pointAt(ctx, doorTile)
-    const free = candidates.filter(s => !s.soldier!.garrison).sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)
+    free.length = 0
+    for (let i = 0; i < candidates.length; i++) {
+      const s = candidates[i]!
+      if (!s.soldier!.garrison) free.push(s)
+    }
     if (!free.length) continue
-    for (const bow of [false, true]) {
+    if (free.length > 1) free.sort((a, c) => distance(a, door) - distance(c, door) || a.id - c.id)
+    for (let r = 0; r < 2; r++) {
+      const bow = r === 1
       let taken = 0
-      for (let i = 0; i < there.length; i++) if (ranged(ctx, there[i]!) === bow) taken++
+      if (there) for (let i = 0; i < there.length; i++) if (ranged(ctx, there[i]!) === bow) taken++
       let open = (bow ? places.bowmen : places.infantry) - taken
       if (open <= 0) continue
-      for (const s of free) {
+      for (let i = 0; i < free.length; i++) {
+        const s = free[i]!
         if (ranged(ctx, s) !== bow) continue
         if (open <= 0) break
         if (reaches && !reaches(s.next >= 0 ? s.next : tileOf(ctx, s), doorTile)) continue
@@ -425,17 +433,28 @@ export function autoRetreatWounded(ctx: Context): number {
     if (!wounded.length) continue
     wounded.sort((a, b) => a.id - b.id)
     for (const s of wounded) {
-      const freeHut = huts
-        .filter(h => !busyHuts.has(h.id))
-        .sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)[0]
+      let freeHut: Building | undefined
+      let bestHutDist = Infinity
+      for (let i = 0; i < huts.length; i++) {
+        const h = huts[i]!
+        if (busyHuts.has(h.id)) continue
+        const d = distance(s, h)
+        if (d < bestHutDist || (d === bestHutDist && (!freeHut || h.id < freeHut.id))) { bestHutDist = d; freeHut = h }
+      }
       if (freeHut && dispatchPatient(ctx, s, freeHut, offsetTile(ctx, freeHut, ruleOf(ctx, freeHut).heal!.spot))) {
         busyHuts.add(freeHut.id)
         retreated++
         continue
       }
       if (forts.length && !s.soldier!.forced) {
-        const safeFort = forts.slice().sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)[0]!
-        if (distance(s, safeFort) > 5) {
+        let safeFort = forts[0]!
+        let bestFortDist = distance(s, safeFort)
+        for (let i = 1; i < forts.length; i++) {
+          const f = forts[i]!
+          const d = distance(s, f)
+          if (d < bestFortDist || (d === bestFortDist && f.id < safeFort.id)) { bestFortDist = d; safeFort = f }
+        }
+        if (bestFortDist > 5) {
           s.program = null; s.path = []
           stand(s.soldier!, doorOf(ctx, safeFort))
           s.soldier!.forced = true
@@ -455,10 +474,17 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
   if (!fieldSoldier(s)) return 'Choose a soldier in the field, off guard and ferry duty.'
   if (s.soldier.health >= soldierRule(ctx, s)!.health[s.soldier.rank - 1]!) return 'This soldier is at full health.'
   if (s.soldier.treatment) return 'This soldier already has a healer.'
-  const huts = [...ctx.state.buildings.values()].filter(b => b.owner === player && ruleOf(ctx, b).heal && healerStaffed(ctx, b))
-    .sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)
+  const huts: Building[] = []
+  for (const b of ctx.state.buildings.values()) {
+    if (b.owner === player && ruleOf(ctx, b).heal && healerStaffed(ctx, b)) huts.push(b)
+  }
   if (!huts.length) return 'Build a healer’s hut and keep it staffed.'
-  const busy = new Set([...ctx.state.settlers.values()].map(p => p.soldier?.treatment))
+  if (huts.length > 1) huts.sort((a, b) => distance(s, a) - distance(s, b) || a.id - b.id)
+  const busy = new Set<number>()
+  for (const p of ctx.state.settlers.values()) {
+    const tr = p.soldier?.treatment
+    if (tr) busy.add(tr)
+  }
   const available = huts.filter(b => !busy.has(b.id))
   if (!available.length) return 'All staffed huts have a patient on the way.'
   for (const b of available) {

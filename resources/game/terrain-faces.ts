@@ -32,16 +32,27 @@ const FLAT_BITS = 5
 const FLAT_LIMIT = 1 << FLAT_BITS
 const TRANSITION_LUT = NAME_ID_COUNT < FLAT_LIMIT ? new Int16Array(FLAT_LIMIT * FLAT_LIMIT * FLAT_LIMIT).fill(-2) : null
 const TRANSITION_CACHE = new Map<number, number>()
+const RULE_NAME_ID = new WeakMap<LandscapeRule, number>()
 
-function lookupTransitionBase(ln: string, an: string, rn: string): number {
-  const li = NAME_ID.get(ln) ?? 0
-  const ai = NAME_ID.get(an) ?? 0
-  const ri = NAME_ID.get(rn) ?? 0
+function nameIdOfRule(rule: LandscapeRule): number {
+  let id = RULE_NAME_ID.get(rule)
+  if (id === undefined) {
+    id = NAME_ID.get(rule.name) ?? 0
+    RULE_NAME_ID.set(rule, id)
+  }
+  return id
+}
+
+function lookupTransitionBase(left: LandscapeRule, apex: LandscapeRule, right: LandscapeRule): number {
+  const li = nameIdOfRule(left)
+  const ai = nameIdOfRule(apex)
+  const ri = nameIdOfRule(right)
   if (li === 0 || ai === 0 || ri === 0) return -1
   if (TRANSITION_LUT) {
     const flatKey = (li << (FLAT_BITS * 2)) | (ai << FLAT_BITS) | ri
     const hit = TRANSITION_LUT[flatKey]!
     if (hit !== -2) return hit
+    const ln = left.name, an = apex.name, rn = right.name
     let resolved = -1
     for (let i = 0; i < FAMILIES.length; i++) {
       const family = FAMILIES[i]!
@@ -60,6 +71,7 @@ function lookupTransitionBase(ln: string, an: string, rn: string): number {
   const key = (li << 14) | (ai << 7) | ri
   const cached = TRANSITION_CACHE.get(key)
   if (cached !== undefined) return cached
+  const ln = left.name, an = apex.name, rn = right.name
   let resolved = -1
   for (let i = 0; i < FAMILIES.length; i++) {
     const family = FAMILIES[i]!
@@ -79,11 +91,13 @@ function lookupTransitionBase(ln: string, an: string, rn: string): number {
 function resolveFace(left: LandscapeRule, apex: LandscapeRule, right: LandscapeRule, x: number, y: number, up: boolean) {
   let image = left.image
   let orientation: keyof typeof ORIENTATIONS = 'CONTINUOS'
-  const ln = left.name, an = apex.name, rn = right.name
-  if (ln !== an || ln !== rn) {
-    const base = lookupTransitionBase(ln, an, rn)
-    if (base >= 0) image = base + ((up ? x * 37 + y * 17 : x) & 1)
-    orientation = ln === rn ? 'ORIENTATION' : ln === an ? 'LEFT' : 'RIGHT'
+  if (left !== apex || left !== right) {
+    const ln = left.name, an = apex.name, rn = right.name
+    if (ln !== an || ln !== rn) {
+      const base = lookupTransitionBase(left, apex, right)
+      if (base >= 0) image = base + ((up ? x * 37 + y * 17 : x) & 1)
+      orientation = ln === rn ? 'ORIENTATION' : ln === an ? 'LEFT' : 'RIGHT'
+    }
   }
   if (image < 0 || image >= POS_COUNT) throw new RangeError('Unknown source terrain image')
   const period = POS_PERIOD[image]!
@@ -120,11 +134,13 @@ export function applySourceTerrainFace(
 ): number {
   let image = left.image
   let orientation: keyof typeof ORIENTATIONS = 'CONTINUOS'
-  const ln = left.name, an = apex.name, rn = right.name
-  if (ln !== an || ln !== rn) {
-    const base = lookupTransitionBase(ln, an, rn)
-    if (base >= 0) image = base + ((up ? x * 37 + y * 17 : x) & 1)
-    orientation = ln === rn ? 'ORIENTATION' : ln === an ? 'LEFT' : 'RIGHT'
+  if (left !== apex || left !== right) {
+    const ln = left.name, an = apex.name, rn = right.name
+    if (ln !== an || ln !== rn) {
+      const base = lookupTransitionBase(left, apex, right)
+      if (base >= 0) image = base + ((up ? x * 37 + y * 17 : x) & 1)
+      orientation = ln === rn ? 'ORIENTATION' : ln === an ? 'LEFT' : 'RIGHT'
+    }
   }
   if (image < 0 || image >= POS_COUNT) throw new RangeError('Unknown source terrain image')
   const period = POS_PERIOD[image]!

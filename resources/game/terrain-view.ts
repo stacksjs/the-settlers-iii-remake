@@ -9,6 +9,11 @@ export interface TerrainLayer {
   visible: ArrayLike<number>, explored: ArrayLike<number>
   heightAt: (tile: number) => number
   kindAt: (tile: number) => number
+  /** Optional direct typed arrays to bypass closure calls inside tight chunk loops. */
+  rawTerrain?: Uint8Array
+  rawElevation?: Uint8Array
+  memTerrain?: Uint8Array
+  memElevation?: Uint8Array
   rules: RulesProfile
   source: object
   revision: string
@@ -89,24 +94,48 @@ export function createTerrainView(document: Document) {
     const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
     const haloY0 = Math.max(0, y0 - 1), columns = x1 - x0 + 1
     const length = columns * (y1 - haloY0 + 1) * 3
-    const { width, explored, visible, kindAt, heightAt } = map
+    const { width, explored, visible, kindAt, heightAt, rawTerrain, rawElevation, memTerrain, memElevation } = map
     let value: Uint8Array | null = previous?.length === length ? null : new Uint8Array(length)
     let minY = Infinity, maxY = -Infinity
-    for (let y = haloY0, index = 0; y <= y1; y++) {
-      const inChunk = y >= y0
-      const baseViewY = y * 9
-      for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
-        const kind = kindAt(t), height = heightAt(t), sight = explored[t]! | visible[t]! << 1
-        if (inChunk) {
-          const viewY = baseViewY - height * 2
-          if (viewY < minY) minY = viewY
-          if (viewY > maxY) maxY = viewY
+    if (rawTerrain && rawElevation) {
+      for (let y = haloY0, index = 0; y <= y1; y++) {
+        const inChunk = y >= y0
+        const baseViewY = y * 9
+        for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
+          const ex = explored[t]!, vi = visible[t]!, sight = ex | (vi << 1)
+          const useMem = memTerrain !== undefined && ex === 1 && vi === 0
+          const kind = useMem ? memTerrain[t]! : rawTerrain[t]!
+          const height = useMem ? memElevation![t]! : rawElevation[t]!
+          if (inChunk) {
+            const viewY = baseViewY - height * 2
+            if (viewY < minY) minY = viewY
+            if (viewY > maxY) maxY = viewY
+          }
+          if (!value) {
+            if (previous![index] === kind && previous![index + 1] === height && previous![index + 2] === sight) continue
+            value = previous!.slice()
+          }
+          value[index] = kind; value[index + 1] = height; value[index + 2] = sight
         }
-        if (!value) {
-          if (previous![index] === kind && previous![index + 1] === height && previous![index + 2] === sight) continue
-          value = previous!.slice()
+      }
+    }
+    else {
+      for (let y = haloY0, index = 0; y <= y1; y++) {
+        const inChunk = y >= y0
+        const baseViewY = y * 9
+        for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
+          const kind = kindAt(t), height = heightAt(t), sight = explored[t]! | visible[t]! << 1
+          if (inChunk) {
+            const viewY = baseViewY - height * 2
+            if (viewY < minY) minY = viewY
+            if (viewY > maxY) maxY = viewY
+          }
+          if (!value) {
+            if (previous![index] === kind && previous![index + 1] === height && previous![index + 2] === sight) continue
+            value = previous!.slice()
+          }
+          value[index] = kind; value[index + 1] = height; value[index + 2] = sight
         }
-        value[index] = kind; value[index + 1] = height; value[index + 2] = sight
       }
     }
     const realTop = Math.floor((minY - 16) * scale) / scale, bottom = Math.ceil((maxY + 16) * scale) / scale
@@ -139,25 +168,54 @@ export function createTerrainView(document: Document) {
       const context = canvas.getContext('2d')!
       const { image, pixels } = acquireImage(width, height)
       const mapWidth = map.width, mapHeight = map.height, terrains = map.rules.terrain
-      const { explored, visible, heightAt, kindAt } = map
+      const { explored, visible, heightAt, kindAt, rawTerrain, rawElevation, memTerrain, memElevation } = map
       const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
       const va = scratchVa, vb = scratchVb, vc = scratchVc
       const cols = x1 - x0 + 1
       // Precompute each vertex once per chunk instead of six times across shared triangles.
-      for (let y = y0; y <= y1; y++) {
-        const dy = (y - y0) * cols, row = y * mapWidth
-        const interiorY = y > 0 && y < maxInteriorY
-        const vyBase = y * 9, vCoord = y * 16
-        for (let x = x0; x <= x1; x++) {
-          const vi = dy + (x - x0), t = row + x, h = heightAt(t)
-          const vx = x * 16 - y * 8, vy = vyBase - h * 2
-          chunkX[vi] = (vx - left) * scale
-          chunkY[vi] = (vy - realTop) * scale
-          chunkU[vi] = vx + 8
-          chunkV[vi] = vCoord
-          chunkKind[vi] = kindAt(t)
-          chunkLight[vi] = interiorY && x > 0 && x < maxInteriorX && explored[t]
-            ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
+      if (rawTerrain && rawElevation) {
+        for (let y = y0; y <= y1; y++) {
+          const dy = (y - y0) * cols, row = y * mapWidth
+          const interiorY = y > 0 && y < maxInteriorY
+          const vyBase = y * 9, vCoord = y * 16
+          for (let x = x0; x <= x1; x++) {
+            const vi = dy + (x - x0), t = row + x
+            const ex = explored[t]!, vis = visible[t]!
+            const useMem = memTerrain !== undefined && ex === 1 && vis === 0
+            const h = useMem ? memElevation![t]! : rawElevation[t]!
+            const vx = x * 16 - y * 8, vy = vyBase - h * 2
+            chunkX[vi] = (vx - left) * scale
+            chunkY[vi] = (vy - realTop) * scale
+            chunkU[vi] = vx + 8
+            chunkV[vi] = vCoord
+            chunkKind[vi] = useMem ? memTerrain[t]! : rawTerrain[t]!
+            if (interiorY && x > 0 && x < maxInteriorX && ex) {
+              const tn = t - mapWidth
+              const nh = memElevation !== undefined && explored[tn] === 1 && visible[tn] === 0 ? memElevation[tn]! : rawElevation[tn]!
+              chunkLight[vi] = Math.max(0.4, 0.875 + (nh - h) * 0.125) * (vis ? 1 : 0.5)
+            }
+            else {
+              chunkLight[vi] = 0
+            }
+          }
+        }
+      }
+      else {
+        for (let y = y0; y <= y1; y++) {
+          const dy = (y - y0) * cols, row = y * mapWidth
+          const interiorY = y > 0 && y < maxInteriorY
+          const vyBase = y * 9, vCoord = y * 16
+          for (let x = x0; x <= x1; x++) {
+            const vi = dy + (x - x0), t = row + x, h = heightAt(t)
+            const vx = x * 16 - y * 8, vy = vyBase - h * 2
+            chunkX[vi] = (vx - left) * scale
+            chunkY[vi] = (vy - realTop) * scale
+            chunkU[vi] = vx + 8
+            chunkV[vi] = vCoord
+            chunkKind[vi] = kindAt(t)
+            chunkLight[vi] = interiorY && x > 0 && x < maxInteriorX && explored[t]
+              ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
+          }
         }
       }
       const paint = materials!.paintTrusted
