@@ -224,8 +224,16 @@ interface PlacementRuleMeta {
 const placementMetaCache = new WeakMap<RulesProfile, Record<string, PlacementRuleMeta>>()
 let lastMetaRules: RulesProfile | null = null
 let lastMetaTable: Record<string, PlacementRuleMeta> | null = null
+let lastMetaType = ''
+let lastMetaEntry: PlacementRuleMeta | undefined
 function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undefined {
-  let table: Record<string, PlacementRuleMeta> | undefined = ctx.rules === lastMetaRules ? lastMetaTable! : placementMetaCache.get(ctx.rules)
+  if (ctx.rules === lastMetaRules && lastMetaTable !== null) {
+    if (lastMetaType === type) return lastMetaEntry
+    lastMetaType = type
+    lastMetaEntry = lastMetaTable[type]
+    return lastMetaEntry
+  }
+  let table: Record<string, PlacementRuleMeta> | undefined = placementMetaCache.get(ctx.rules)
   if (!table) {
     table = Object.create(null) as Record<string, PlacementRuleMeta>
     const terrains = ctx.terrain
@@ -324,7 +332,9 @@ function placementMetaFor(ctx: Context, type: string): PlacementRuleMeta | undef
   }
   lastMetaRules = ctx.rules
   lastMetaTable = table
-  return table[type]
+  lastMetaType = type
+  lastMetaEntry = table[type]
+  return lastMetaEntry
 }
 
 /** Why a player cannot place a building here, or null when the placement is valid. */
@@ -353,7 +363,8 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   const baseTile = y * width + x
   const doorTile = baseTile + meta.doorOff
   if (ownerLayer[doorTile] !== owner) return 'Build inside your territory.'
-  for (let i = 0; i < fpLen; i++) {
+  if (fpLen > 0 && ownerLayer[baseTile + fpOff[0]!] !== owner) return 'Build inside your territory.'
+  for (let i = 1; i < fpLen; i++) {
     if (ownerLayer[baseTile + fpOff[i]!] !== owner) return 'Build inside your territory.'
   }
   for (let i = 0; i < protLen; i++) {

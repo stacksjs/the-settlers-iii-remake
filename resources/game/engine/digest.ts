@@ -474,30 +474,24 @@ function text(s: string): void {
   h = hash
 }
 
-const quotedAsciiCache = new Map<string, Uint8Array>()
-
 function quoted(s: string): void {
-  const cached = quotedAsciiCache.get(s)
-  if (cached !== undefined) {
-    let hash = h
-    const len = cached.length
-    let i = 0
-    const limit = len - 3
-    while (i < limit) {
-      hash = Math.imul(hash ^ cached[i]!, PRIME_SQUARED)
-      hash = Math.imul(hash ^ cached[i + 1]!, PRIME_SQUARED)
-      hash = Math.imul(hash ^ cached[i + 2]!, PRIME_SQUARED)
-      hash = Math.imul(hash ^ cached[i + 3]!, PRIME_SQUARED)
-      i += 4
-    }
-    while (i < len) hash = Math.imul(hash ^ cached[i++]!, PRIME_SQUARED)
-    h = hash
-    return
-  }
   const slen = s.length
   let hash = Math.imul(h ^ 0x22, PRIME_SQUARED)
-  let pureAscii = slen <= 48 && quotedAsciiCache.size < 512
-  for (let i = 0; i < slen; i++) {
+  let i = 0
+  const limit = slen - 3
+  while (i < limit) {
+    const c0 = s.charCodeAt(i), c1 = s.charCodeAt(i + 1), c2 = s.charCodeAt(i + 2), c3 = s.charCodeAt(i + 3)
+    if (c0 < 0x20 || c0 === 0x22 || c0 === 0x5C || c0 > 0xFF
+      || c1 < 0x20 || c1 === 0x22 || c1 === 0x5C || c1 > 0xFF
+      || c2 < 0x20 || c2 === 0x22 || c2 === 0x5C || c2 > 0xFF
+      || c3 < 0x20 || c3 === 0x22 || c3 === 0x5C || c3 > 0xFF) break
+    hash = Math.imul(hash ^ c0, PRIME_SQUARED)
+    hash = Math.imul(hash ^ c1, PRIME_SQUARED)
+    hash = Math.imul(hash ^ c2, PRIME_SQUARED)
+    hash = Math.imul(hash ^ c3, PRIME_SQUARED)
+    i += 4
+  }
+  for (; i < slen; i++) {
     const c = s.charCodeAt(i)
     if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) {
       text(JSON.stringify(s))
@@ -505,19 +499,11 @@ function quoted(s: string): void {
     }
     if (c <= 255) hash = Math.imul(hash ^ c, PRIME_SQUARED)
     else {
-      pureAscii = false
       hash = Math.imul(hash ^ (c & 255), PRIME)
       hash = Math.imul(hash ^ (c >>> 8), PRIME)
     }
   }
   h = Math.imul(hash ^ 0x22, PRIME_SQUARED)
-  if (pureAscii) {
-    const bytes = new Uint8Array(slen + 2)
-    bytes[0] = 0x22
-    for (let i = 0; i < slen; i++) bytes[i + 1] = s.charCodeAt(i)
-    bytes[slen + 1] = 0x22
-    quotedAsciiCache.set(s, bytes)
-  }
 }
 
 function int(n: number): void {

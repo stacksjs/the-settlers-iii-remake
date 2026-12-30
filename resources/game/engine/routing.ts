@@ -40,11 +40,30 @@ function dirOffsetsFor(width: number): Int32Array {
 let routeStamp = 0
 let routeGStamp = new Uint32Array(0)
 let routeGScore = new Float64Array(0)
+let routeGScoreI = new Int32Array(0)
 let routeParent = new Int32Array(0)
 let heapF = new Float64Array(1024)
 let heapH = new Float64Array(1024)
+let heapFI = new Int32Array(1024)
+let heapHI = new Int32Array(1024)
 let heapT = new Int32Array(1024)
 let routeBusy = false
+
+const intStepCostCache = new WeakMap<Context['rules'], boolean>()
+function hasIntegerStepCosts(ctx: Context): boolean {
+  const cached = intStepCostCache.get(ctx.rules)
+  if (cached !== undefined) return cached
+  const { ticksPerStep, slopeTicks } = ctx.rules.movement
+  let ok = Number.isInteger(ticksPerStep) && Number.isInteger(slopeTicks)
+  if (ok) {
+    const sc = ctx.terrainStepCost
+    for (let i = 0; i < sc.length; i++) {
+      if (!Number.isInteger(sc[i]!)) { ok = false; break }
+    }
+  }
+  intStepCostCache.set(ctx.rules, ok)
+  return ok
+}
 
 let reachQueue = new Int32Array(0)
 let reachBusy = false
@@ -153,33 +172,59 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
     let head = 0, tail = 0
     mask[from] = 1; queue[tail++] = from
     if (cacheable) {
-      while (head < tail) {
-        const tile = queue[head++]!
-        const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
-        const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
-        const fromH = elevArr[tile]!
-        if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
-          for (let d = 0; d < 6; d++) {
-            const next = tile + dirOff[d]!
-            if (mask[next] === 1) continue
-            if (territory && ownerArr[next] !== territory) continue
-            if (bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
-            const diff = elevArr[next]! - fromH
-            if (diff > maxClimb || diff < -maxClimb) continue
-            mask[next] = 1; queue[tail++] = next
+      if (territory === 0) {
+        while (head < tail) {
+          const tile = queue[head++]!
+          const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+          const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
+          const fromH = elevArr[tile]!
+          if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
+            for (let d = 0; d < 6; d++) {
+              const next = tile + dirOff[d]!
+              if (mask[next] === 1 || bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+              const diff = elevArr[next]! - fromH
+              if (diff > maxClimb || diff < -maxClimb) continue
+              mask[next] = 1; queue[tail++] = next
+            }
+          }
+          else {
+            for (let d = 0; d < 6; d++) {
+              const nx = tx + DX[d]!, ny = ty + DY[d]!
+              if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+              const next = ny * width + nx
+              if (mask[next] === 1 || bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+              const diff = elevArr[next]! - fromH
+              if (diff > maxClimb || diff < -maxClimb) continue
+              mask[next] = 1; queue[tail++] = next
+            }
           }
         }
-        else {
-          for (let d = 0; d < 6; d++) {
-            const nx = tx + DX[d]!, ny = ty + DY[d]!
-            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-            const next = ny * width + nx
-            if (mask[next] === 1) continue
-            if (territory && ownerArr[next] !== territory) continue
-            if (bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
-            const diff = elevArr[next]! - fromH
-            if (diff > maxClimb || diff < -maxClimb) continue
-            mask[next] = 1; queue[tail++] = next
+      }
+      else {
+        while (head < tail) {
+          const tile = queue[head++]!
+          const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+          const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
+          const fromH = elevArr[tile]!
+          if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
+            for (let d = 0; d < 6; d++) {
+              const next = tile + dirOff[d]!
+              if (mask[next] === 1 || ownerArr[next] !== territory || bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+              const diff = elevArr[next]! - fromH
+              if (diff > maxClimb || diff < -maxClimb) continue
+              mask[next] = 1; queue[tail++] = next
+            }
+          }
+          else {
+            for (let d = 0; d < 6; d++) {
+              const nx = tx + DX[d]!, ny = ty + DY[d]!
+              if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+              const next = ny * width + nx
+              if (mask[next] === 1 || ownerArr[next] !== territory || bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+              const diff = elevArr[next]! - fromH
+              if (diff > maxClimb || diff < -maxClimb) continue
+              mask[next] = 1; queue[tail++] = next
+            }
           }
         }
       }
@@ -312,25 +357,26 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
     }
   }
 
+  const useIntFast = simpleMode && !destinationOwner && !within && adjCount < 0 && hasIntegerStepCosts(ctx)
   const reuse = !routeBusy
-  let gStamp: Uint32Array, gScore: Float64Array, parent: Int32Array, stamp: number
-  let hF: Float64Array, hH: Float64Array, hT: Int32Array
+  let gStamp: Uint32Array, gScore: Float64Array, gScoreI: Int32Array, parent: Int32Array, stamp: number
+  let hF: Float64Array, hH: Float64Array, hFI: Int32Array, hHI: Int32Array, hT: Int32Array
   if (reuse) {
     routeBusy = true
     if (routeGStamp.length < size) {
-      routeGStamp = new Uint32Array(size); routeGScore = new Float64Array(size); routeParent = new Int32Array(size); routeStamp = 0
+      routeGStamp = new Uint32Array(size); routeGScore = new Float64Array(size); routeGScoreI = new Int32Array(size); routeParent = new Int32Array(size); routeStamp = 0
     }
     if (++routeStamp === 0xffffffff) { routeGStamp.fill(0); routeStamp = 1 }
-    gStamp = routeGStamp; gScore = routeGScore; parent = routeParent; stamp = routeStamp
-    hF = heapF; hH = heapH; hT = heapT
+    gStamp = routeGStamp; gScore = routeGScore; gScoreI = routeGScoreI; parent = routeParent; stamp = routeStamp
+    hF = heapF; hH = heapH; hFI = heapFI; hHI = heapHI; hT = heapT
   }
   else {
-    gStamp = new Uint32Array(size); gScore = new Float64Array(size); parent = new Int32Array(size); stamp = 1
-    hF = new Float64Array(1024); hH = new Float64Array(1024); hT = new Int32Array(1024)
+    gStamp = new Uint32Array(size); gScore = useIntFast ? routeGScore : new Float64Array(size); gScoreI = useIntFast ? new Int32Array(size) : routeGScoreI; parent = new Int32Array(size); stamp = 1
+    hF = useIntFast ? heapF : new Float64Array(1024); hH = useIntFast ? heapH : new Float64Array(1024); hFI = useIntFast ? new Int32Array(1024) : heapFI; hHI = useIntFast ? new Int32Array(1024) : heapHI; hT = new Int32Array(1024)
   }
 
   try {
-    gStamp[from] = stamp; gScore[from] = 0
+    gStamp[from] = stamp
     let h0 = 0
     if (!destinationOwner) {
       const dx0 = targetX - fromX, dy0 = targetY - fromY
@@ -339,11 +385,145 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         : (dx0 < 0 ? -dx0 : dx0) + (dy0 < 0 ? -dy0 : dy0)
       if (d0 > within) h0 = (d0 - within) * ticksPerStep
     }
-    hF[0] = h0; hH[0] = h0; hT[0] = from
     let heapSize = 1
     let expanded = 0
 
-    // Fast specialized 4-ary heap A* for the ~95% common case: direct tile goal, no surface/avoid/allowed/within/adjacent.
+    // Fast specialized Int32 4-ary heap A* for the ~95% common case: direct tile goal with integer costs.
+    if (useIntFast) {
+      gScoreI[from] = 0
+      hFI[0] = h0; hHI[0] = h0; hT[0] = from
+      while (heapSize > 0) {
+        const f = hFI[0]!, h = hHI[0]!, tile = hT[0]!
+        const last = --heapSize
+        if (last > 0) {
+          const lf = hFI[last]!, lh = hHI[last]!, lt = hT[last]!
+          let i = 0
+          for (;;) {
+            const c0 = (i << 2) + 1
+            if (c0 >= last) break
+            let m = c0, mf = hFI[c0]!, mh = hHI[c0]!, mt = hT[c0]!
+            if (c0 + 3 < last) {
+              const f1 = hFI[c0 + 1]!, h1 = hHI[c0 + 1]!, t1 = hT[c0 + 1]!
+              if (f1 < mf || (f1 === mf && (h1 < mh || (h1 === mh && t1 < mt)))) { m = c0 + 1; mf = f1; mh = h1; mt = t1 }
+              const f2 = hFI[c0 + 2]!, h2 = hHI[c0 + 2]!, t2 = hT[c0 + 2]!
+              if (f2 < mf || (f2 === mf && (h2 < mh || (h2 === mh && t2 < mt)))) { m = c0 + 2; mf = f2; mh = h2; mt = t2 }
+              const f3 = hFI[c0 + 3]!, h3 = hHI[c0 + 3]!, t3 = hT[c0 + 3]!
+              if (f3 < mf || (f3 === mf && (h3 < mh || (h3 === mh && t3 < mt)))) { m = c0 + 3; mf = f3; mh = h3; mt = t3 }
+            }
+            else {
+              for (let c = c0 + 1; c < last; c++) {
+                const cf = hFI[c]!, ch = hHI[c]!, ct = hT[c]!
+                if (cf < mf || (cf === mf && (ch < mh || (ch === mh && ct < mt)))) { m = c; mf = cf; mh = ch; mt = ct }
+              }
+            }
+            if (mf < lf || (mf === lf && (mh < lh || (mh === lh && mt < lt)))) {
+              hFI[i] = mf; hHI[i] = mh; hT[i] = mt; i = m
+            }
+            else break
+          }
+          hFI[i] = lf; hHI[i] = lh; hT[i] = lt
+        }
+
+        const cost = gScoreI[tile]!
+        if (f - h > cost) continue
+        if (tile === goal) {
+          const path: number[] = []
+          for (let at = tile; at !== from; at = parent[at]!) path.push(at)
+          return { ok: true, path: path.reverse(), cost, expanded }
+        }
+        if (++expanded > limit) return { ok: false, reason: 'search-limit', expanded }
+
+        const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+        const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
+        const fromH = elevArr[tile]!
+        const baseDx = targetX - tx, baseDy = targetY - ty
+        if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
+          for (let d = 0; d < 6; d++) {
+            const next = tile + dirOff[d]!
+            if (territory !== 0 && ownerArr[next] !== territory) continue
+            if (bldArr[next] !== 0) continue
+            const baseStep = stepCosts[terrainArr[next]!]!
+            if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+            let climb = elevArr[next]! - fromH
+            if (climb < 0) climb = -climb
+            if (climb > maxClimb) continue
+            const total = cost + baseStep + climb * slopeTicks
+            if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+              gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+              const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+              const dist = (dx >= 0) === (dy >= 0)
+                ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+              const e = dist * ticksPerStep
+              const nfVal = total + e
+              if (heapSize === hT.length) {
+                const cap = hT.length * 2
+                const nf = new Int32Array(cap), nh = new Int32Array(cap), nt = new Int32Array(cap)
+                nf.set(hFI); nh.set(hHI); nt.set(hT)
+                hFI = nf; hHI = nh; hT = nt
+                if (reuse) { heapFI = nf; heapHI = nh; heapT = nt }
+              }
+              let hi = heapSize++
+              while (hi > 0) {
+                const p = (hi - 1) >> 2
+                const pf = hFI[p]!, ph = hHI[p]!, pt = hT[p]!
+                if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+                  hFI[hi] = pf; hHI[hi] = ph; hT[hi] = pt; hi = p
+                }
+                else break
+              }
+              hFI[hi] = nfVal; hHI[hi] = e; hT[hi] = next
+            }
+          }
+        }
+        else {
+          for (let d = 0; d < 6; d++) {
+            const nx = tx + DX[d]!, ny = ty + DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            const next = ny * width + nx
+            if (territory !== 0 && ownerArr[next] !== territory) continue
+            if (bldArr[next] !== 0) continue
+            const baseStep = stepCosts[terrainArr[next]!]!
+            if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+            let climb = elevArr[next]! - fromH
+            if (climb < 0) climb = -climb
+            if (climb > maxClimb) continue
+            const total = cost + baseStep + climb * slopeTicks
+            if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+              gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+              const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+              const dist = (dx >= 0) === (dy >= 0)
+                ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+              const e = dist * ticksPerStep
+              const nfVal = total + e
+              if (heapSize === hT.length) {
+                const cap = hT.length * 2
+                const nf = new Int32Array(cap), nh = new Int32Array(cap), nt = new Int32Array(cap)
+                nf.set(hFI); nh.set(hHI); nt.set(hT)
+                hFI = nf; hHI = nh; hT = nt
+                if (reuse) { heapFI = nf; heapHI = nh; heapT = nt }
+              }
+              let hi = heapSize++
+              while (hi > 0) {
+                const p = (hi - 1) >> 2
+                const pf = hFI[p]!, ph = hHI[p]!, pt = hT[p]!
+                if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+                  hFI[hi] = pf; hHI[hi] = ph; hT[hi] = pt; hi = p
+                }
+                else break
+              }
+              hFI[hi] = nfVal; hHI[hi] = e; hT[hi] = next
+            }
+          }
+        }
+      }
+      return { ok: false, reason: 'unreachable', expanded }
+    }
+
+    gScore[from] = 0
+    hF[0] = h0; hH[0] = h0; hT[0] = from
+    // Fallback Float64 fast path for fractional custom terrain step costs.
     if (simpleMode && !destinationOwner && !within && adjCount < 0) {
       while (heapSize > 0) {
         const f: number = hF[0]!, h: number = hH[0]!, tile: number = hT[0]!
