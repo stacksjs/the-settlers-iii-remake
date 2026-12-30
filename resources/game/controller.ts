@@ -1512,7 +1512,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     }
     if (tool?.startsWith('work-area:')) {
       const error = send('work-area', { building: Number(tool.slice(10)), x: cursor.x, y: cursor.y })
-      if (!error) tool = null
+      if (!error) {
+        tool = null
+        if (sound) audioScheduler.playUi('work-area', session.state.tick)
+      }
       report(error ?? t('map.moved', accessibility.locale))
       return
     }
@@ -1658,6 +1661,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       const error = enemy ? send('attack', { soldiers, building: enemy.id }) : send('move-soldiers', { soldiers, ...marchDestination(session, me, cursor) })
       if (!error) {
         renderer.ping(cursor, enemy ? 'attack' : 'move')
+        if (sound) audioScheduler.playUi('order', session.state.tick)
         if (releaseTool) tool = null
       }
       report(error ?? (enemy ? 'Your soldiers march to attack.' : 'Your soldiers march there and hold the position.'))
@@ -1680,6 +1684,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!error) {
         suggestion = null
         if (releaseTool) tool = null
+        if (sound) audioScheduler.playUi('place', session.state.tick)
         // A paused game may have no further update after the dispatch.
         if (!link) selected = [...session.state.buildings.values()].find(b => b.owner === me && b.x === x && b.y === y && b.type === building)?.id ?? null
       }
@@ -2669,7 +2674,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const point = target === 'shaft' ? building : workplaces(session, me, selected).detail?.meal?.survey
         if (!point) return
         const error = send('work-area', { building: building.id, x: point.x, y: point.y })
-        if (!error) tool = null
+        if (!error) {
+          tool = null
+          if (sound) audioScheduler.playUi('work-area', session.state.tick)
+        }
         report(error ?? t('map.moved', accessibility.locale))
         return
       }
@@ -2902,6 +2910,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     weight(key: string, delta: number) {
       if (!session) return
       const value = Math.max(0, Math.min(10, (session.state.players[me - 1]!.settings.toolWeights[key] ?? 1) + delta))
+      if (sound) audioScheduler.playUi(delta >= 0 ? 'adjust-up' : 'adjust-down', session.state.tick)
       report(send('settings', { settings: { toolWeights: { [key]: value } } }) ?? t('forge.weightSet', accessibility.locale, { good: t('good.' + key, accessibility.locale), value }))
     },
     /** Moves a good in the transport chain: up or down one place, or to the top or bottom (manual: Transportation Priorities). */
@@ -2912,18 +2921,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       list.splice(at, 1)
       const to = move === 'top' ? 0 : move === 'bottom' ? list.length : Math.max(0, Math.min(list.length, at + (move === 'up' ? -1 : 1)))
       list.splice(to, 0, key)
+      if (sound) audioScheduler.playUi(move === 'up' || move === 'top' ? 'adjust-up' : 'adjust-down', session.state.tick)
       report(send('settings', { settings: { transportPriority: list } }) ?? `${key} is carried ${to + 1}${to === 0 ? 'st' : to === 1 ? 'nd' : to === 2 ? 'rd' : 'th'} in line.`)
     },
     distribute(good: string, type: string, delta: number) {
       if (!session) return
       const value = Math.max(0, Math.min(10, (session.state.players[me - 1]!.settings.distribution?.[good]?.[type] ?? 1) + delta))
       const locale = accessibility.locale
+      if (sound) audioScheduler.playUi(delta >= 0 ? 'adjust-up' : 'adjust-down', session.state.tick)
       report(send('settings', { settings: { distribution: { [good]: { [type]: value } } } }) ?? t('shares.changed', locale, { good: t('good.' + good, locale), type: t('building.' + type, locale), value }))
     },
     limit(kind: 'builders' | 'diggers', delta: number) {
       if (!session) return
       const settings = session.state.players[me - 1]!.settings, key = kind === 'builders' ? 'builderLimit' : 'diggerLimit'
       const value = Math.max(0, Math.min(1000, settings[key] + delta))
+      if (sound) audioScheduler.playUi(delta >= 0 ? 'adjust-up' : 'adjust-down', session.state.tick)
       report(send('settings', { settings: { [key]: value } }) ?? t('labor.' + kind, accessibility.locale, { n: value }))
     },
     lowerReserve(value: number) {
@@ -2932,19 +2944,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         report(t('labor.retry', accessibility.locale))
         return
       }
+      if (sound) audioScheduler.playUi('adjust-down', session.state.tick)
       report(send('settings', { settings: { carrierRatio: value } }) ?? t('play.ratio', accessibility.locale, { n: value }))
     },
     carrierRatio(delta: number) {
       if (!session) return
       const value = Math.max(0, Math.min(100, session.state.players[me - 1]!.settings.carrierRatio + delta))
+      if (sound) audioScheduler.playUi(delta >= 0 ? 'adjust-up' : 'adjust-down', session.state.tick)
       report(send('settings', { settings: { carrierRatio: value } }) ?? t('play.ratio', accessibility.locale, { n: value }))
     },
     /** Siege, naval, trade, diplomacy, skirmish, campaign, scenario, and accessibility controls. */
-    buildSiege(building: number) { if (!session) return; report(send('build-siege', { building }) ?? t('siege.ordered', accessibility.locale)) },
-    cancelSiege(building: number) { if (session) report(send('cancel-siege', { building }) ?? t('siege.cancelled', accessibility.locale)) },
-    haltSiege(siege: number) { if (session) report(send('halt-siege', { siege: [siege] }) ?? t('siege.halted', accessibility.locale)) },
-    resupplySiege(siege: number) { if (!session) return; report(send('resupply-siege', { siege }) ?? t('siege.loading', accessibility.locale)) },
-    attackSiege(siege: number, building: number) { if (!session) return; report(send('attack-siege', { siege: [siege], building }) ?? 'Siege bombardment ordered.') },
+    buildSiege(building: number) { if (!session) return; if (sound) audioScheduler.playUi('confirm', session.state.tick); report(send('build-siege', { building }) ?? t('siege.ordered', accessibility.locale)) },
+    cancelSiege(building: number) { if (session) { if (sound) audioScheduler.playUi('click', session.state.tick); report(send('cancel-siege', { building }) ?? t('siege.cancelled', accessibility.locale)) } },
+    haltSiege(siege: number) { if (session) { if (sound) audioScheduler.playUi('click', session.state.tick); report(send('halt-siege', { siege: [siege] }) ?? t('siege.halted', accessibility.locale)) } },
+    resupplySiege(siege: number) { if (!session) return; if (sound) audioScheduler.playCombatCue('catapult-load', session.state.tick); report(send('resupply-siege', { siege }) ?? t('siege.loading', accessibility.locale)) },
+    attackSiege(siege: number, building: number) { if (!session) return; if (sound) audioScheduler.playUi('order', session.state.tick); report(send('attack-siege', { siege: [siege], building }) ?? 'Siege bombardment ordered.') },
     zoom: gestures.zoom,
     zoomReset() {
       const factor = 1 / renderer.camera.zoom
@@ -3741,7 +3755,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     playBuildingInspectSound(buildingType: string) {
       if (sound && session) audioScheduler.playBuildingSignature(buildingType, session.state.tick)
     },
-    playUi(kind: 'click' | 'order' | 'rally' | 'milestone' | 'flare' | 'reject') {
+    playUi(kind: UiSoundKind) {
       if (sound && session) audioScheduler.playUi(kind, session.state.tick)
     },
     captureChroniclePostcard(): string | null {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v13'
+const CACHE_NAME = 'settlers-iii-remake-v14'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { AudioScheduler, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
+import { AudioScheduler, cueForEvent, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
 import { baseSoundKeyFor, selectVariantIndex } from '../../resources/game/audio-web'
 import { createSkirmishSession } from '../../resources/game/skirmish-generator'
 
@@ -117,5 +117,30 @@ describe('Wave 10 realism and spatial audio', () => {
     expect(baseSoundKeyFor('wood__v4')).toBe('wood')
     expect(baseSoundKeyFor('birds2__v2')).toBe('birds')
     expect(baseSoundKeyFor('birds2')).toBe('birds')
+  })
+
+  test('Wave 16 wires dedicated 1998 siege, theft, spell, workshop, and UI sound cues', () => {
+    expect(cueForEvent({ type: 'theft', tick: 10, player: 1, text: 'Stolen' }, 'en')?.id).toBe('sfx.thief-steal')
+    expect(cueForEvent({ type: 'siege-hit', tick: 10, player: 1, text: 'Hit' }, 'en')?.id).toBe('sfx.siege-impact')
+    expect(cueForEvent({ type: 'siege-lost', tick: 10, player: 1, text: 'Destroyed' }, 'en')?.id).toBe('sfx.burning-collapse')
+    expect(cueForEvent({ type: 'converted', tick: 10, player: 1, text: 'Converted' }, 'en')?.id).toBe('sfx.spell-transform')
+
+    const backend = new RecordingAudioBackend()
+    const scheduler = new AudioScheduler(backend, { muted: false })
+    expect(scheduler.playSpell('magic-eye', 10)?.cue.id).toBe('sfx.magic-eye')
+    expect(scheduler.playSpell('gilding', 20)?.cue.id).toBe('sfx.spell-transform')
+    expect(scheduler.playSpell('forest-favor', 30)?.cue.id).toBe('sfx.spell-chime')
+    expect(scheduler.playSpell('festering-fear', 40)?.cue.id).toBe('sfx.spell-resonance')
+    expect(scheduler.playUi('adjust-up', 50)?.cue.id).toBe('sfx.ui-adjust-up')
+    expect(scheduler.playUi('work-area', 60)?.cue.id).toBe('sfx.ui-work-area')
+    expect(scheduler.playUi('tab', 70)?.cue.id).toBe('sfx.ui-tab')
+
+    const workshopScheduler = new AudioScheduler(new RecordingAudioBackend(), { muted: false })
+    expect(workshopScheduler.triggerWorkshopAmbience('burning', 80)?.cue.id).toBe('sfx.fire-burn')
+    expect(workshopScheduler.triggerWorkshopAmbience('sailing', 90)?.cue.id).toBe('sfx.ship-sail')
+    expect(workshopScheduler.triggerWorkshopAmbience('donkey', 91)?.cue.id).toBe('sfx.pasture')
+    expect(workshopScheduler.playCombatCue('cannon-impact', 100)?.cue.id).toBe('sfx.cannon-impact')
+    expect(workshopScheduler.playCombatCue('shield-block', 110)?.cue.id).toBe('sfx.shield-block')
+    expect(workshopScheduler.playCombatCue('arrow-flight', 120)?.cue.id).toBe('sfx.arrow-flight')
   })
 })

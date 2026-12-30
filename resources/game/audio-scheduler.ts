@@ -7,10 +7,10 @@ import type { GameEvent, Settler } from './engine/state'
 export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
 export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling'
+export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
-export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
-export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death'
+export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject' | 'tab' | 'panel' | 'confirm' | 'menu-open' | 'menu-close' | 'adjust-up' | 'adjust-down' | 'work-area'
+export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death' | 'shield-block' | 'combat-impact' | 'arrow-flight' | 'catapult-fire' | 'cannon-fire' | 'catapult-load' | 'cannon-impact' | 'earth-rumble'
 
 export interface BiomeSoundLayer {
   weight: number
@@ -42,6 +42,14 @@ const WEAPON_CUE_MAP: Record<WeaponSoundKind, { name: string, priority: number }
   'siege-hit': { name: 'siege-impact', priority: 72 },
   'amazon-death': { name: 'death-amazon', priority: 66 },
   'standard-death': { name: 'death-standard', priority: 66 },
+  'shield-block': { name: 'shield-block', priority: 64 },
+  'combat-impact': { name: 'combat-impact', priority: 65 },
+  'arrow-flight': { name: 'arrow-flight', priority: 62 },
+  'catapult-fire': { name: 'catapult', priority: 72 },
+  'cannon-fire': { name: 'cannon-shot', priority: 74 },
+  'catapult-load': { name: 'catapult-load', priority: 58 },
+  'cannon-impact': { name: 'cannon-impact', priority: 74 },
+  'earth-rumble': { name: 'earth-rumble', priority: 70 },
 }
 
 export interface SpatialContext {
@@ -91,7 +99,8 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     let kind: WorkshopAmbience | null = null
     let prio = 0
     const activeCycle = b.phase === 'active' && (b.cycle ?? 0) > 0
-    if (activeCycle && b.type === 'weaponsmith') { kind = 'weaponsmith'; prio = 6 }
+    if (b.phase === 'active' && b.health !== undefined && b.health > 0 && b.health < 65) { kind = 'burning'; prio = 7 }
+    else if (activeCycle && b.type === 'weaponsmith') { kind = 'weaponsmith'; prio = 6 }
     else if (activeCycle && SMITHY_TYPES.has(b.type)) { kind = 'smithy'; prio = 6 }
     else if (activeCycle && b.type === 'gold-smelter') { kind = 'melter'; prio = 5 }
     else if (activeCycle && SMELTER_TYPES.has(b.type)) { kind = 'smelter'; prio = 5 }
@@ -110,6 +119,7 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     else if (activeCycle && b.type === 'grain-farm') { kind = 'farm'; prio = 3 }
     else if (activeCycle && b.type === 'charcoal-maker') { kind = 'charcoal'; prio = 3 }
     else if (activeCycle && b.type === 'pig-farm') { kind = 'pigs'; prio = 2 }
+    else if (activeCycle && b.type === 'donkey-farm') { kind = 'donkey'; prio = 2 }
     else if (activeCycle && b.type === 'slaughterhouse') { kind = 'butcher'; prio = 2 }
     else if (activeCycle && b.type === 'fisher') { kind = 'fisher'; prio = 2 }
     else if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) { kind = 'harbor'; prio = 2 }
@@ -118,6 +128,20 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
       bestPriority = prio
       bestDist = dist
       bestTile = b.y * width + b.x
+    }
+  }
+  if (!bestKind && session.state.ships?.length) {
+    for (let i = 0; i < session.state.ships.length; i++) {
+      const sh = session.state.ships[i]!
+      if (sh.owner !== player || sh.next < 0) continue
+      const dx = Math.abs(sh.x - center.x), dy = Math.abs(sh.y - center.y)
+      if (dx > radius || dy > radius) continue
+      const dist = dx + dy
+      if (dist < bestDist) {
+        bestKind = 'sailing'
+        bestDist = dist
+        bestTile = sh.y * width + sh.x
+      }
     }
   }
   if (!bestKind || bestTile < 0) return null
@@ -403,21 +427,21 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'healer': return effect('healer', 40, tick)
     case 'recruit': return effect('recruit', 45, tick)
     case 'promotion': return effect('promotion', 65, tick)
-    case 'theft': return effect('ui-reject', 55, tick)
+    case 'theft': return effect('thief-steal', 55, tick)
     case 'building': {
       if (/complete/i.test(text)) {
         return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple/i.test(text) ? 72 : 50, tick)
       }
       return effect(/demolish/i.test(text) ? 'demolish' : 'hammer', 50, tick)
     }
-    case 'siege-lost':
+    case 'siege-lost': return effect('burning-collapse', 70, tick)
     case 'siege-hit':
     case 'siege-destroyed-target': return effect('siege-impact', 70, tick)
     case 'death':
     case 'capture': return effect('combat-clash', 70, tick)
     case 'combat': return effect(/siege|destroyed/i.test(text) ? 'siege-impact' : 'combat-clash', 70, tick)
+    case 'converted': return effect('spell-transform', 78, tick)
     case 'religion':
-    case 'converted':
     case 'intervention': return effect('divine-intervention', 80, tick)
     case 'ship-built': return effect('ship-launch', 65, tick)
     case 'ship-sunk': return effect('ship-sink', 65, tick)
@@ -560,8 +584,12 @@ export class AudioScheduler {
     const lower = spellId.toLowerCase()
     const key = /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
       : /curse|ban|pest|plague|rot|spoil|weaken/.test(lower) ? 'spell-curse'
-      : /heal|bless|strength|shield|light|mana/.test(lower) ? 'spell-bless'
-      : 'divine-intervention'
+        : /fog|eye|vision|reveal/.test(lower) ? 'magic-eye'
+          : /gild|convert|transmut|gold-to-stone|send|call|bring|gift|present/.test(lower) ? 'spell-transform'
+            : /growth|forest|green|irrigate|grassland/.test(lower) ? 'spell-chime'
+              : /fear|defeatism|motivate|morale/.test(lower) ? 'spell-resonance'
+                : /heal|bless|strength|shield|light|mana/.test(lower) ? 'spell-bless'
+                  : 'divine-intervention'
     return this.trigger({ id: `sfx.${key}`, channel: 'sfx', asset: `audio/sfx/${key}`, priority: 82, tick, pan })
   }
 
@@ -639,28 +667,31 @@ export class AudioScheduler {
 
   /** Plays a subtle camera-proximal spatialized settlement ambience cue (throttled via SFX cooldown). */
   triggerWorkshopAmbience(kind: WorkshopAmbience, tick = 0, pan = 0, distance = 0): AudioPlaybackHandle | null {
-    const spec = kind === 'weaponsmith' ? effect('smith-weapon', 18, tick)
-      : kind === 'smithy' ? effect('anvil-clang', 18, tick)
-        : kind === 'melter' ? effect('melter', 17, tick)
-          : kind === 'smelter' ? effect('iron-smelter', 17, tick)
-            : kind === 'construction' ? effect('hammer-double', 16, tick)
-              : kind === 'leveling' ? effect('dig', 15, tick)
-                : kind === 'sawmill' ? effect('saw', 16, tick)
-                  : kind === 'woodcutter' ? effect('wood-chop', 15, tick)
-                    : kind === 'stonecutter' ? effect('stone-chop', 15, tick)
-                      : kind === 'mill' ? effect('mill', 15, tick)
-                        : kind === 'bakery' ? effect('bakery', 15, tick)
-                          : kind === 'waterworks' ? effect('waterworks', 15, tick)
-                            : kind === 'winery' ? effect('winery', 14, tick)
-                              : kind === 'miner' ? effect(tick % 2 === 0 ? 'miner' : 'mine-cart', 15, tick)
-                                : kind === 'forester' ? effect('forester', 13, tick)
-                                  : kind === 'temple' ? effect('temple-chant', 14, tick)
-                                    : kind === 'farm' ? effect('farmer-harvest', 14, tick)
-                                      : kind === 'charcoal' ? effect('charcoal-burner', 15, tick)
-                                        : kind === 'pigs' ? effect('pigs', 14, tick)
-                                          : kind === 'butcher' ? effect('butcher', 14, tick)
-                                            : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
-                                              : effect('harbor-bell', 15, tick)
+    const spec = kind === 'burning' ? effect('fire-burn', 22, tick)
+      : kind === 'sailing' ? effect('ship-sail', 16, tick)
+        : kind === 'weaponsmith' ? effect('smith-weapon', 18, tick)
+          : kind === 'smithy' ? effect('anvil-clang', 18, tick)
+            : kind === 'melter' ? effect('melter', 17, tick)
+              : kind === 'smelter' ? effect('iron-smelter', 17, tick)
+                : kind === 'construction' ? effect('hammer-double', 16, tick)
+                  : kind === 'leveling' ? effect('dig', 15, tick)
+                    : kind === 'sawmill' ? effect('saw', 16, tick)
+                      : kind === 'woodcutter' ? effect('wood-chop', 15, tick)
+                        : kind === 'stonecutter' ? effect('stone-chop', 15, tick)
+                          : kind === 'mill' ? effect('mill', 15, tick)
+                            : kind === 'bakery' ? effect('bakery', 15, tick)
+                              : kind === 'waterworks' ? effect('waterworks', 15, tick)
+                                : kind === 'winery' ? effect('winery', 14, tick)
+                                  : kind === 'miner' ? effect(tick % 2 === 0 ? 'miner' : 'mine-cart', 15, tick)
+                                    : kind === 'forester' ? effect('forester', 13, tick)
+                                      : kind === 'temple' ? effect('temple-chant', 14, tick)
+                                        : kind === 'farm' ? effect('farmer-harvest', 14, tick)
+                                          : kind === 'charcoal' ? effect('charcoal-burner', 15, tick)
+                                            : kind === 'pigs' ? effect('pigs', 14, tick)
+                                              : kind === 'donkey' ? effect(tick % 2 === 0 ? 'donkey-bell' : 'pasture', 14, tick)
+                                                : kind === 'butcher' ? effect('butcher', 14, tick)
+                                                  : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
+                                                    : effect('harbor-bell', 15, tick)
     return this.trigger({ ...spec, pan, distance })
   }
 
