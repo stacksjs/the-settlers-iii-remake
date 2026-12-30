@@ -30,7 +30,12 @@ export function nearestPlacementSnapSpot<T extends PlacementSpot>(spots: readonl
   return best
 }
 
-/** Draws Settlers III buildable-spot diamond markers around the hovered cursor. */
+export interface SpriteGroupRef {
+  image: CanvasImageSource
+  frames: readonly { x: number, y: number, width: number, height: number, offsetX: number, offsetY: number }[]
+}
+
+/** Draws Settlers III buildable-spot markers around the hovered cursor (using DAT 04:6 sprites when loaded). */
 export function drawPlacementSpotGrid(
   ctx: CanvasRenderingContext2D,
   session: Session,
@@ -40,11 +45,31 @@ export function drawPlacementSpotGrid(
   camX: number,
   camY: number,
   zoom: number,
+  markSprite?: SpriteGroupRef | null,
 ): void {
   if (!spots.length) return
   const viewer = session.state.players[player - 1]!
   const map = session.state.map
   const vis = viewer.visible, memElev = viewer.memory?.elevation, elevArr = map.elevation
+  const frames = markSprite?.frames
+  const hasSprite = !!(markSprite && frames && frames.length > 0)
+  if (hasSprite) {
+    const img = markSprite!.image
+    const fLen = frames!.length
+    ctx.save()
+    for (let i = 0; i < spots.length; i++) {
+      const spot = spots[i]!
+      if (spot.x === cursor.x && spot.y === cursor.y) continue
+      const el = memElev && vis[spot.tile] === 0 ? memElev[spot.tile]! : elevArr[spot.tile]!
+      const px = camX + (spot.x * 16 - spot.y * 8) * zoom, py = camY + (spot.y * 9 - el * 2) * zoom
+      const f = frames![Math.min(fLen - 1, spot.dist)]!
+      if (!f.width) continue
+      ctx.globalAlpha = Math.max(0.38, 0.92 - spot.dist * 0.07)
+      ctx.drawImage(img, f.x, f.y, f.width, f.height, px + f.offsetX * zoom, py + f.offsetY * zoom, f.width * zoom, f.height * zoom)
+    }
+    ctx.restore()
+    return
+  }
   const r = 3.2 * zoom
   ctx.save()
   ctx.lineWidth = Math.max(1, 0.9 * zoom)

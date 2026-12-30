@@ -2262,6 +2262,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
+      if (canvas.style) {
+        let nextCursor = `url('/images/cursors/s3-pointer.png') 4 4, default`
+        if (tool && session.context.building.has(tool)) {
+          nextCursor = placement === null
+            ? `url('/images/cursors/s3-build.png') 4 4, crosshair`
+            : `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
+        }
+        else if (tool?.startsWith('siege-attack:') || tool?.startsWith('spell:')) {
+          nextCursor = `url('/images/cursors/s3-attack.png') 4 4, crosshair`
+        }
+        else if (tool?.startsWith('work-area:') || tool?.startsWith('rally:') || tool?.startsWith('ship-move:') || tool?.startsWith('ship-disembark:') || tool?.startsWith('siege-move:') || tool?.startsWith('orders:') || markedIds.length > 0 || thief !== null) {
+          nextCursor = `url('/images/cursors/s3-move.png') 16 16, pointer`
+        }
+        if (canvas.style.cursor !== nextCursor) canvas.style.cursor = nextCursor
+      }
       const tutorialBeacon = options.guest && tool && cursor && placement === null && session.context.building.has(tool) ? cursor : null
       renderer.draw(session, { terrainSource: link, motion: motion(), player: me, cursor, tool, precise, selected, time: elapsed, reduceMotion: reduced, placement, marked: drawnMarkedSet, band, statusOverlay, logisticsHeatmap, atmosphere, colorblind, rallyPoint, soldierGroups: troops.soldierGroupMap(), tutorialBeacon })
     }
@@ -2760,7 +2775,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return { name: target.name, lastFort: target.lastFort, refund: target.refund, territoryAtRisk: target.territoryAtRisk, downstreamConsumers: target.downstreamConsumers, confirm() {
         const error = target.confirm()
         if (!error) {
-          if (session && demolishAt) renderer.effect(session, demolishAt, 'demolish')
+          if (session && demolishAt) {
+            renderer.effect(session, demolishAt, 'demolish')
+            renderer.ping(demolishAt, 'demolish')
+          }
           selected = null
         }
         report(error ?? t(link ? 'demolition.sent' : 'demolition.done', accessibility.locale))
@@ -3331,6 +3349,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       for (const m of mines) {
         if (!send('demolish', { building: m.buildingId })) {
           renderer.effect(session, { x: m.x, y: m.y }, 'demolish')
+          renderer.ping({ x: m.x, y: m.y }, 'demolish')
           count++
         }
       }

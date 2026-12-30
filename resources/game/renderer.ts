@@ -155,7 +155,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish'
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
@@ -335,8 +335,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (quality === 'battery' || camera.zoom < 0.72) return
     const { map } = session.state
     if (map.scenery && map.scenery.length > 0) return
-    const group = lookupDirect('scenery-plant')
-    if (!group?.frames.length) return
+    const plantGroup = lookupDirect('vfx:plant') ?? lookupDirect('scenery-plant')
+    if (!plantGroup?.frames.length) return
+    const desertGroup = lookupDirect('vfx:desert-deco') ?? plantGroup
+    const swampGroup = lookupDirect('vfx:swamp-deco') ?? plantGroup
     const viewer = session.state.players[player - 1]
     if (!viewer) return
     const { rowData } = getAmbientFloraIndex(session)
@@ -345,7 +347,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const bldAt = session.context.index.buildingAt, trails = session.state.trails
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
-    const frames = group.frames, img = group.image, frameLen = frames.length
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -365,7 +366,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const t = entries[i + 1]!
         if (exp[t] !== 1 || mapObj[t] !== 0 || bldAt[t] !== 0) continue
         if (trails && (trails[t] ?? 0) > 18) continue
-        const f = frames[entries[i + 2]! % frameLen]!
+        const rawFrame = entries[i + 2]!
+        const grp = rawFrame >= 27 ? swampGroup : rawFrame >= 10 ? desertGroup : plantGroup
+        const f = grp.frames[rawFrame % grp.frames.length]!
         if (!f.width) continue
         const isVis = vis[t] === 1
         const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
@@ -373,7 +376,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const dy = camY + (rowBaseY - el * 2 + f.offsetY) * z
         if (dx > width + 1 || dy > height + 1 || dx + f.width * z < -1 || dy + f.height * z < -1) continue
         if (!isVis) ctx!.globalAlpha = 0.55
-        ctx!.drawImage(img, f.x, f.y, f.width, f.height, dx, dy, f.width * z, f.height * z)
+        ctx!.drawImage(grp.image, f.x, f.y, f.width, f.height, dx, dy, f.width * z, f.height * z)
         if (!isVis) ctx!.globalAlpha = 1
       }
     }
@@ -1128,7 +1131,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const p = pings[i]!
       p.age += dtSec
       const isSpell = p.kind === 'spell' || p.kind === 'spell-lightning' || p.kind === 'spell-freeze' || p.kind === 'spell-curse' || p.kind === 'spell-nature'
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'demolish' ? 1.15 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
       const age = p.age / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -1136,6 +1139,32 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const elev = viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0
       const v = toView(p.x, p.y, elev)
       const px = camera.x + v.x * z, py = camera.y + v.y * z
+      if (p.kind === 'demolish') {
+        const smokeGroup = lookupDirect('vfx:demolish-smoke')
+        if (smokeGroup?.frames.length) {
+          const sf = smokeGroup.frames[Math.min(smokeGroup.frames.length - 1, Math.floor(age * smokeGroup.frames.length))]!
+          if (sf.width) {
+            ctx!.save()
+            ctx!.globalAlpha = Math.max(0.15, 1 - age * 0.7)
+            ctx!.drawImage(smokeGroup.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + sf.offsetY * z, sf.width * z, sf.height * z)
+            ctx!.restore()
+          }
+          continue
+        }
+      }
+      if (p.kind === 'move') {
+        const moveGroup = lookupDirect('vfx:move-marker')
+        if (moveGroup?.frames.length) {
+          const mf = moveGroup.frames[Math.min(moveGroup.frames.length - 1, Math.floor(age * moveGroup.frames.length * 1.4) % moveGroup.frames.length)]!
+          if (mf.width) {
+            ctx!.save()
+            ctx!.globalAlpha = Math.max(0.2, 1 - age * 0.85)
+            ctx!.drawImage(moveGroup.image, mf.x, mf.y, mf.width, mf.height, px + mf.offsetX * z, py + mf.offsetY * z, mf.width * z, mf.height * z)
+            ctx!.restore()
+            continue
+          }
+        }
+      }
       const alpha = (1 - age) * 0.88
       const rgb = p.kind === 'move' ? '122, 232, 152'
         : p.kind === 'attack' ? '248, 114, 96'
@@ -1647,32 +1676,53 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       outlineFootprint(session, b.x, b.y, rule.footprint, selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
       if (selected) {
         const bp = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
-        const rx = 22 * z, ry = 11 * z
-        ctx!.save()
-        ctx!.strokeStyle = 'rgba(20, 14, 8, 0.72)'; ctx!.lineWidth = Math.max(2.5, 3.2 * z)
-        ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
-        ctx!.strokeStyle = '#fce08b'; ctx!.lineWidth = Math.max(1.2, 1.6 * z)
-        ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
-        ctx!.restore()
+        const ringHit = frameWithSource('vfx:select-ring', 0)
+        if (ringHit?.frame.width) {
+          const rf = ringHit.frame
+          ctx!.save()
+          ctx!.globalAlpha = 0.72
+          ctx!.drawImage(ringHit.image, rf.x, rf.y, rf.width, rf.height, bp.x + rf.offsetX * z, bp.y + rf.offsetY * z, rf.width * z, rf.height * z)
+          ctx!.restore()
+        }
+        else {
+          const rx = 22 * z, ry = 11 * z
+          ctx!.save()
+          ctx!.strokeStyle = 'rgba(20, 14, 8, 0.72)'; ctx!.lineWidth = Math.max(2.5, 3.2 * z)
+          ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.strokeStyle = '#fce08b'; ctx!.lineWidth = Math.max(1.2, 1.6 * z)
+          ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.restore()
+        }
       }
       if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) {
         const focus = options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea
         ring(session, focus, rule.workflow.radius)
+        const to = toScreen(toView(focus.x, focus.y, perceivedHeight(map, viewer, focus.y * map.width + focus.x)))
+        const waHit = frameWithSource('vfx:workarea-mark', frameReduceMotion ? 0 : Math.floor((frameTime * 0.004) % 4))
         if (focus.x !== b.x || focus.y !== b.y) {
           const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
-          const to = toScreen(toView(focus.x, focus.y, perceivedHeight(map, viewer, focus.y * map.width + focus.x)))
           ctx!.save()
           ctx!.strokeStyle = 'rgba(245, 212, 120, 0.72)'
           ctx!.lineWidth = Math.max(1.2, 1.6 * z)
           ctx!.setLineDash([5 * z, 4 * z])
           ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
           ctx!.setLineDash([])
-          ctx!.fillStyle = '#fce08b'
-          const pr = 3.5 * z
-          ctx!.beginPath()
-          ctx!.moveTo(to.x, to.y - pr); ctx!.lineTo(to.x + pr, to.y); ctx!.lineTo(to.x, to.y + pr); ctx!.lineTo(to.x - pr, to.y); ctx!.closePath()
-          ctx!.fill()
+          if (waHit?.frame.width) {
+            const wf = waHit.frame
+            ctx!.drawImage(waHit.image, wf.x, wf.y, wf.width, wf.height, to.x + wf.offsetX * z, to.y + wf.offsetY * z, wf.width * z, wf.height * z)
+          }
+          else {
+            ctx!.fillStyle = '#fce08b'
+            const pr = 3.5 * z
+            ctx!.beginPath()
+            ctx!.moveTo(to.x, to.y - pr); ctx!.lineTo(to.x + pr, to.y); ctx!.lineTo(to.x, to.y + pr); ctx!.lineTo(to.x - pr, to.y); ctx!.closePath()
+            ctx!.fill()
+          }
           ctx!.restore()
+        }
+        else if (waHit?.frame.width) {
+          const wf = waHit.frame
+          ctx!.drawImage(waHit.image, wf.x, wf.y, wf.width, wf.height, to.x + wf.offsetX * z, to.y + wf.offsetY * z, wf.width * z, wf.height * z)
         }
       }
     }
@@ -1944,7 +1994,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const rule = session.context.building.get(options.tool)!, allowed = options.placement === null
         // Classic Settlers III buildable-spot markers around the cursor (cached per cursor/nav/tick).
         const spots = activePlacement?.spots ?? []
-        drawPlacementSpotGrid(ctx!, session, options.player, c, spots, camera.x, camera.y, z)
+        drawPlacementSpotGrid(ctx!, session, options.player, c, spots, camera.x, camera.y, z, lookupDirect('vfx:construct-mark'))
         if (hasWorkingArea(rules, rule.workflow)) ring(session, c, rule.workflow.radius)
         outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#98e6a0' : '#e4765a', 0.34)
         // Highlight the building's entrance door tile so players see where carriers will deliver materials.
@@ -2488,7 +2538,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'siege': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        const hit = frameWithSource(item.sprite, item.frame)
+        let hit = null
+        if (!frameReduceMotion && item.sprite === 'siege:catapult' && item.progress !== undefined && item.progress > 0 && item.progress < 0.85) {
+          const fireKey = `siege:catapult:fire-${item.frame % 6}`
+          const fireGroup = lookupDirect(fireKey)
+          if (fireGroup?.frames.length) {
+            const fIdx = Math.min(fireGroup.frames.length - 1, Math.floor((item.progress / 0.85) * fireGroup.frames.length))
+            hit = { frame: fireGroup.frames[fIdx]!, image: fireGroup.image }
+          }
+        }
+        hit ??= frameWithSource(item.sprite, item.frame)
         if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
         else paintLocalArt(item.sprite, item.frame, item.owner, px, py)
         if (item.health !== undefined) {
