@@ -54,8 +54,10 @@ export function createTerrainView(document: Document) {
   const canvasPool: HTMLCanvasElement[] = []
   const imagePool = new Map<number, { image: ImageData, pixels: Uint32Array }>()
   let grounds = new Map<number, Ground>()
-  let groundList: Ground[] = []
+  let nextGrounds = new Map<number, Ground>()
+  const groundList: Ground[] = []
   const rowGrounds: Ground[] = []
+  const dirtyBounds: Bounds[] = []
   let rasterBytes = 0, inputBytes = 0, drawnBytes = 0, builds = 0
   let source: object | null = null, player = 0, scale = 2
   const surface = (): HTMLCanvasElement => {
@@ -80,7 +82,8 @@ export function createTerrainView(document: Document) {
   function clear(): void {
     for (const key of rasters.keys()) retire(key)
     grounds.clear()
-    groundList = []
+    nextGrounds.clear()
+    groundList.length = 0
     staging.width = staging.height = view.width = view.height = 0
     composed = null
   }
@@ -479,10 +482,11 @@ export function createTerrainView(document: Document) {
 
       if (!composed || shiftX || shiftY || composed.revision !== map.revision) {
         const cssWidth = width / ratio, cssHeight = height / ratio, { revision } = map
-        const dirty: Bounds[] = []
+        dirtyBounds.length = 0
+        const dirty = dirtyBounds
         // Neighbours overlap where the land folds, so chunks are kept and painted in map order.
-        const next = new Map<number, Ground>()
-        const nextList: Ground[] = []
+        nextGrounds.clear()
+        groundList.length = 0
         const maxCy = Math.floor((map.height - 2) / CHUNK)
         const maxCx = Math.floor((map.width - 2) / CHUNK)
         const cyStart = Math.max(0, Math.floor(((-camY / zoom - 16) / 9 - CHUNK) / CHUNK))
@@ -512,12 +516,13 @@ export function createTerrainView(document: Document) {
                 ground = { key, bounds: updated.bounds, inputs: updated.inputs, revision, allUnexplored: updated.allUnexplored }
               }
             }
-            next.set(key, ground)
-            nextList.push(ground)
+            nextGrounds.set(key, ground)
+            groundList.push(ground)
           }
         }
-        grounds = next
-        groundList = nextList
+        const prevGrounds = grounds
+        grounds = nextGrounds
+        nextGrounds = prevGrounds
         const at = composed ? { x: composed.x + shiftX / ratio, y: composed.y + shiftY / ratio, zoom } : { x: camX, y: camY, zoom }
         let whole = !composed
         if (!whole) {
