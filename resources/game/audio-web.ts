@@ -529,12 +529,12 @@ export function createWebAudioBackend(): WebAudioBackend {
       ? AbortSignal.any([lifetime.signal, AbortSignal.timeout(3500)])
       : lifetime.signal
     try {
-      const response = await fetch('/assets/settlers-original/sounds.json', { signal })
+      const response = await fetch('/assets/settlers-original/sounds.json', { cache: 'force-cache', signal })
       if (!response.ok) return
       const files = await response.json() as Record<string, string>
       await Promise.allSettled([...new Set(Object.values(DEMO_WAV_MAP))].map(async key => {
         if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
-        const wav = await fetch('/assets/settlers-original/' + files[key], { signal })
+        const wav = await fetch('/assets/settlers-original/' + files[key], { cache: 'force-cache', signal })
         if (!wav.ok) return
         const bytes = await wav.arrayBuffer()
         if (!disposed) prefetchedWavs.set(key, bytes)
@@ -547,10 +547,14 @@ export function createWebAudioBackend(): WebAudioBackend {
     try {
       await (prefetchPromise ??= fetchSampleBytes())
       if (disposed || prefetchedWavs.size === 0) return
-      await Promise.allSettled([...prefetchedWavs.entries()].map(async ([key, bytes]) => {
+      const entries = [...prefetchedWavs.entries()]
+      await Promise.allSettled(entries.map(async ([key, bytes]) => {
         if (buffers.has(key)) return
         const buffer = await ctx.decodeAudioData(bytes.slice(0))
-        if (!disposed) buffers.set(key, buffer)
+        if (!disposed) {
+          buffers.set(key, buffer)
+          prefetchedWavs.delete(key)
+        }
       }))
     }
     catch { /* Missing samples use the multi-layered procedural foley generators. */ }
@@ -996,20 +1000,18 @@ export function createWebAudioBackend(): WebAudioBackend {
   async function decodeCustomMusic(ctx: AudioContext, tracks: Partial<Record<Race, CustomMusicTrack[]>> | null): Promise<void> {
     customMusic.clear()
     if (!tracks || disposed) return
-    for (const race of ['roman', 'egyptian', 'asian', 'amazon'] as const) {
+    await Promise.allSettled((['roman', 'egyptian', 'asian', 'amazon'] as const).map(async (race) => {
       const list = tracks[race]
-      if (!list?.length) continue
+      if (!list?.length || disposed) return
+      const results = await Promise.allSettled(list.map(track => ctx.decodeAudioData(track.bytes.slice(0))))
+      if (disposed) return
       const decodedList: AudioBuffer[] = []
-      for (const track of list) {
-        if (disposed) return
-        try {
-          const buf = await ctx.decodeAudioData(track.bytes.slice(0))
-          decodedList.push(buf)
-        }
-        catch { /* Skip undecodable track */ }
+      for (let i = 0; i < results.length; i++) {
+        const res = results[i]!
+        if (res.status === 'fulfilled') decodedList.push(res.value)
       }
-      if (decodedList.length && !disposed) customMusic.set(race, decodedList)
-    }
+      if (decodedList.length) customMusic.set(race, decodedList)
+    }))
   }
 
   return {
