@@ -76,6 +76,10 @@ try {
     await scenario('pan', 60, () => { renderer.camera.x -= 7; renderer.camera.y -= 3 })
     await scenario('running', 100, (frame) => { if (frame >= 0 && frame % 3 === 0) advance(1) })
     await scenario('zoomed out', 40, (frame) => { if (frame < 0) { renderer.camera.zoom = 0.5; renderer.home(home) } })
+    await scenario('zoomed in', 60, (frame) => {
+      if (frame < 0) { renderer.camera.zoom = 1.15; renderer.home(home) }
+      else { renderer.camera.x -= 7; renderer.camera.y -= 3; if (frame % 3 === 0) advance(1) }
+    })
     renderer.camera.zoom = 1
     await scenario('placing', 40, () => ({ tool: 'small-residence', cursor: { x: home.x + 8, y: home.y + 4 } }))
     const pixels = new Uint8ClampedArray(4 * minimapSize(session.state.map.width, session.state.map.height).width * minimapSize(session.state.map.width, session.state.map.height).height) as Uint8ClampedArray<ArrayBuffer>

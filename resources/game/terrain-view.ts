@@ -199,6 +199,19 @@ export function createTerrainView(document: Document) {
     return raster
   }
 
+  /** Whether every device pixel covers a whole number of raster texels, so its sample does not depend on the pan. */
+  const sampledExactly = (zoom: number, ratio: number): boolean => Number.isInteger(scale / (zoom * ratio))
+
+  /**
+   * The camera to sample one axis with. At exact zooms every pixel centre can fall right between two texels,
+   * where rounding picks a side that depends on the tile being painted. A fiftieth of a texel settles it for all.
+   */
+  function settled(at: number, zoom: number, ratio: number): number {
+    if (!sampledExactly(zoom, ratio)) return at
+    const texel = (0.5 / ratio - at) / zoom * scale
+    return Math.abs(texel - Math.round(texel)) < 0.01 ? at + 0.02 * zoom / scale : at
+  }
+
   /**
    * Composes a rectangle of device pixels. Neighbours are assembled on one
    * sampling grid, in tiles with disjoint integer clips. The gutter copies
@@ -208,7 +221,7 @@ export function createTerrainView(document: Document) {
   function compose(map: TerrainLayer, camera: TerrainCamera, ratio: number, x0: number, y0: number, x1: number, y1: number): void {
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(view.width, x1); y1 = Math.min(view.height, y1)
     if (x0 >= x1 || y0 >= y1) return
-    const { x: camX, y: camY, zoom } = camera
+    const { zoom } = camera, camX = settled(camera.x, zoom, ratio), camY = settled(camera.y, zoom, ratio)
     viewContext.setTransform(1, 0, 0, 1, 0, 0)
     viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
     const tile = Math.max(1, Math.floor(256 * ratio)), size = Math.ceil(tile / ratio / zoom * scale) + 6
@@ -218,9 +231,12 @@ export function createTerrainView(document: Document) {
       staging.width = staging.height = size
     }
     stagingContext.imageSmoothingEnabled = false
-    for (let py = y0; py < y1; py += tile) {
-      for (let px = x0; px < x1; px += tile) {
-        const pw = Math.min(tile, x1 - px), ph = Math.min(tile, y1 - py)
+    // Between exact zooms the nearest texel depends on where its tile starts, so a
+    // partial repaint keeps the tiles of a whole one and only narrows the clip.
+    const exact = sampledExactly(zoom, ratio), startX = exact ? x0 : x0 - x0 % tile, startY = exact ? y0 : y0 - y0 % tile
+    for (let py = startY; py < y1; py += tile) {
+      for (let px = startX; px < x1; px += tile) {
+        const pw = Math.min(tile, (exact ? x1 : view.width) - px), ph = Math.min(tile, (exact ? y1 : view.height) - py)
         const left = Math.floor((px / ratio - camX) / zoom * scale) - 2, top = Math.floor((py / ratio - camY) / zoom * scale) - 2
         const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2, bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
         let drew = false
@@ -235,7 +251,8 @@ export function createTerrainView(document: Document) {
         }
         if (!drew) continue
         viewContext.save()
-        viewContext.beginPath(); viewContext.rect(px, py, pw, ph); viewContext.clip()
+        viewContext.beginPath()
+        viewContext.rect(Math.max(px, x0), Math.max(py, y0), Math.min(px + pw, x1) - Math.max(px, x0), Math.min(py + ph, y1) - Math.max(py, y0)); viewContext.clip()
         viewContext.setTransform(ratio, 0, 0, ratio, 0, 0)
         // The reference background texture retains its default nearest filter.
         viewContext.imageSmoothingEnabled = false
@@ -267,7 +284,7 @@ export function createTerrainView(document: Document) {
       // Whole device pixels of travel since the retained view was composed.
       const shiftX = composed ? Math.round((camX - composed.x) * ratio) : 0, shiftY = composed ? Math.round((camY - composed.y) * ratio) : 0
       if (composed && (Math.abs((camX - composed.x) * ratio - shiftX) > 1e-3 || Math.abs((camY - composed.y) * ratio - shiftY) > 1e-3
-        || Math.abs(shiftX) >= width || Math.abs(shiftY) >= height)) composed = null
+        || Math.abs(shiftX) >= width || Math.abs(shiftY) >= height || ((shiftX || shiftY) && !sampledExactly(zoom, ratio)))) composed = null
 
       if (!composed || shiftX || shiftY || composed.revision !== map.revision) {
         const cssWidth = width / ratio, cssHeight = height / ratio, { revision } = map
