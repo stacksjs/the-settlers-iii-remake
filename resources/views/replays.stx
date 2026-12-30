@@ -301,10 +301,10 @@ onDestroy(() => {
           <div :if="catalogEntries().length" class="w-full mt-2 pt-3 border-t border-amber-500/25 text-left">
             <div class="flex flex-wrap gap-1.5 items-center justify-between mb-2">
               <div class="flex flex-wrap gap-1" role="group" aria-label="Filter replays by civilization">
-                <button :for="c in ['all', 'roman', 'egyptian', 'asian', 'amazon']" type="button" class="replay-chip" :aria-pressed="civFilter() === c" @click="civFilter.set(c)">{{ c === 'all' ? 'All Civs' : c }}</button>
+                <button :for="c in ['all', 'roman', 'egyptian', 'asian', 'amazon']" :key="c" type="button" class="replay-chip" :aria-pressed="civFilter() === c" @click="civFilter.set(c)">{{ c === 'all' ? 'All Civs' : c }}</button>
               </div>
               <div class="flex flex-wrap gap-1" role="group" aria-label="Filter replays by mode">
-                <button :for="m in ['all', 'campaign', 'skirmish', 'multiplayer']" type="button" class="replay-chip" :aria-pressed="modeFilter() === m" @click="modeFilter.set(m)">{{ m === 'all' ? 'All Modes' : m }}</button>
+                <button :for="m in ['all', 'campaign', 'skirmish', 'multiplayer']" :key="m" type="button" class="replay-chip" :aria-pressed="modeFilter() === m" @click="modeFilter.set(m)">{{ m === 'all' ? 'All Modes' : m }}</button>
               </div>
             </div>
             <input type="search" x-model="searchQuery" placeholder="Search commander or map..." aria-label="Search recorded replays" class="w-full mb-2 px-2.5 py-1.5 rounded-lg bg-stone-950/90 border border-amber-500/30 text-xs text-amber-50">
@@ -330,12 +330,15 @@ onDestroy(() => {
 
     <footer :if="playback()" class="flex flex-col gap-2">
       <div :if="clipNotice()" class="text-xs font-semibold text-emerald-300" role="status">{{ clipNotice() }}</div>
+      <div :if="(playback()?.standings?.length ?? 0) > 0" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Live faction standings">
+        <button :for="st in (playback()?.standings ?? [])" :key="st.id" type="button" class="replay-chip tabular-nums" :aria-pressed="activeSeat() === st.id" @click="selectPerspective(st.id)">P{{ st.id }} {{ st.name }} ({{ st.civilization }}) · {{ st.population }} pop · {{ st.soldiers }}⚔ · {{ st.buildings }}⌂ · {{ st.gold }}g</button>
+      </div>
       <div :if="(playback()?.bookmarks?.length ?? 0) > 1" class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Replay highlight chapters">
         <span class="text-[10px] font-bold tracking-wider uppercase text-amber-300/80">Chapters:</span>
         <button :for="bm in (playback()?.bookmarks ?? [])" :key="bm.id" type="button" class="replay-chip" @click="seekTo(bm.tick)">{{ bm.label }} ({{ bm.time }})</button>
       </div>
       <div :if="activityBuckets().length" class="flex items-end gap-0.5 h-6 px-1" aria-label="Replay action density timeline: click any bar to jump">
-        <button :for="b in activityBuckets()" type="button" class="flex-1 min-w-0 rounded-t bg-amber-400/55 hover:bg-amber-300 border-0 p-0 cursor-pointer transition-colors" :style="'height:' + b.pct + '%'" :title="'Jump to tick ' + b.tick + ' (' + b.count + ' orders)'" @click="seekTo(b.tick)"></button>
+        <button :for="(b, bIdx) in activityBuckets()" :key="bIdx" type="button" class="flex-1 min-w-0 rounded-t bg-amber-400/55 hover:bg-amber-300 border-0 p-0 cursor-pointer transition-colors" :style="'height:' + b.pct + '%'" :title="'Jump to tick ' + b.tick + ' (' + b.count + ' orders)'" @click="seekTo(b.tick)"></button>
       </div>
       <div class="flex gap-3 items-center">
         <span class="font-mono text-xs text-amber-200 tabular-nums">{{ playback()?.time }}</span>
@@ -345,14 +348,14 @@ onDestroy(() => {
       <div class="flex flex-wrap gap-2 items-center justify-between">
         <div class="flex flex-wrap gap-1.5 items-center">
           <button type="button" class="replay-btn-gold" @click="togglePlay()">{{ (playback()?.speed ?? 0) > 0 ? 'Pause' : 'Play' }}</button>
-          <button :for="sp in [1, 2, 4, 8]" type="button" class="replay-btn" :aria-pressed="playback()?.speed === sp" @click="setSpeed(sp)">{{ sp }}x</button>
+          <button :for="sp in [1, 2, 4, 8]" :key="sp" type="button" class="replay-btn" :aria-pressed="playback()?.speed === sp" @click="setSpeed(sp)">{{ sp }}x</button>
           <button type="button" class="replay-btn" :disabled="playback()?.previousOrder === null" @click="viewer?.jumpOrder('previous')" title="Previous order ([)">‹ Order</button>
           <button type="button" class="replay-btn" :disabled="playback()?.nextOrder === null" @click="viewer?.jumpOrder('next')" title="Next order (])">Order ›</button>
           <button type="button" class="replay-btn" :aria-pressed="playback()?.following" @click="viewer?.follow()">Follow Action</button>
         </div>
         <div class="flex flex-wrap gap-1.5 items-center">
           <span :if="seats().length > 1" class="text-xs text-amber-200/80">View:</span>
-          <button :for="seat in seats()" :if="seats().length > 1" type="button" class="replay-btn" :aria-pressed="activeSeat() === seat.id" @click="selectPerspective(seat.id)">P{{ seat.id }} {{ seat.name }}</button>
+          <button :for="seat in seats()" :key="seat.id" :if="seats().length > 1" type="button" class="replay-btn" :aria-pressed="activeSeat() === seat.id" @click="selectPerspective(seat.id)">P{{ seat.id }} {{ seat.name }}</button>
           <button type="button" class="replay-btn" @click="viewer?.zoom(1 / 1.2)" aria-label="Zoom out">-</button>
           <button type="button" class="replay-btn" @click="viewer?.home()">Center</button>
           <button type="button" class="replay-btn" @click="viewer?.zoom(1.2)" aria-label="Zoom in">+</button>

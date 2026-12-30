@@ -636,7 +636,7 @@ export interface MatchLink {
 }
 
 /** How an online match stands from this copy's side: used by the page's sync badge and by the acceptance checks. */
-export interface MatchStatus { turn: number, verified: number, resyncs: number, buildings: number, connected: boolean }
+export interface MatchStatus { turn: number, verified: number, resyncs: number, buildings: number, connected: boolean, rttMs?: number | null }
 
 export interface MountOptions {
   /** A guest game runs the same simulation but never reads or writes the signed-in player's checkpoints. */
@@ -1019,7 +1019,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       audioScheduler.updateBattle(session.state.settlers.values(), me, value.invaders, session.state.tick, spatial)
       if (speed > 0) audioScheduler.updateWorkerSounds(session, me, spatial)
     }
-    if (link && session) value.match = { turn: lastTurn, verified, resyncs, buildings: session.state.buildings.size, connected: online }
+    if (link && session) value.match = { turn: lastTurn, verified, resyncs, buildings: session.state.buildings.size, connected: online, rttMs: lastRttMs }
     // A command can finish several ticks before the next objective check.
     // Save the first settled result, including when the clock is then paused.
     if (awaitingOutcome && value.ready && value.outcome !== 'playing' && !loading) {
@@ -1340,7 +1340,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (link) {
       // Online, the server orders and validates every command. The order runs on the next turn, on every copy at once,
       // so nothing advances here; a refusal comes back with the turn and replaces this optimistic answer.
-      link.order(type, fields).catch(error => { if (!disposed) refusal(type, fields.building, error instanceof Error ? error.message : 'The order was not sent.') })
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      link.order(type, fields)
+        .then(() => {
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+          lastRttMs = Math.max(1, Math.round(now - t0))
+        })
+        .catch(error => { if (!disposed) refusal(type, fields.building, error instanceof Error ? error.message : 'The order was not sent.') })
       return null
     }
     if (!localGame) return 'The settlement is not ready.'
@@ -1370,7 +1376,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const reader = new SeatReader(me)
   const turns: MatchTurn[] = [], early: MatchTurn[] = [], held: MatchTurn[] = []
   let expected = 0, resyncing = false
-  let verified = 0, resyncs = 0, lastTurn = 0, online = true
+  let verified = 0, resyncs = 0, lastTurn = 0, online = true, lastRttMs: number | null = null
   const stage = (turn: MatchTurn): void => {
     if (disposed) return
     if (!expected) { early.push(turn); return }
@@ -1423,7 +1429,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     resyncing = true; resyncs++; report(`${why} Catching up with the match...`)
     let recovered = false
     try {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
       const fresh = await link.resync()
+      lastRttMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0))
       if (disposed) return
       adoptWorld(fresh)
       recovered = true
@@ -1442,6 +1450,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const joinMatch = async (): Promise<void> => {
     if (!link || !await assetsLoaded || disposed) return
     try {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now()
       const first = await link.open(turn => presence ? presence.receive(turn) : stage(turn), (connected) => {
         online = connected
         if (disposed) return
@@ -1449,6 +1458,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         // The turns sent while the stream was down are asked for, instead of waiting for the next one to show the gap.
         if (connected) void presence?.reconnected()
       }, text => { if (!disposed) report(text) })
+      lastRttMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0))
       if (disposed) return
       const initial = reader.open(first.envelope)
       lastTurn = first.turn
@@ -2958,6 +2968,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     resupplySiege(siege: number) { if (!session) return; report(send('resupply-siege', { siege }) ?? t('siege.loading', accessibility.locale)) },
     attackSiege(siege: number, building: number) { if (!session) return; report(send('attack-siege', { siege: [siege], building }) ?? 'Siege bombardment ordered.') },
     zoom: gestures.zoom,
+    zoomReset() {
+      const factor = 1 / renderer.camera.zoom
+      if (Math.abs(factor - 1) > 0.01) gestures.zoom(factor)
+      report('Camera zoom reset to 100%.')
+    },
     buildShip(building: number, kind: 'ferry' | 'cargo') { if (!session) return; report(send('build-ship', { building, kind }) ?? `${kind === 'ferry' ? 'Ferry' : 'Cargo ship'} construction ordered.`) },
     moveShip(ship: number, x: number, y: number) { if (!session) return; report(send('move-ship', { ship, x, y }) ?? `Vessel sailing to (${x}, ${y}).`) },
     embarkShip(ship: number, settlers: number[]) { if (!session) return; report(send('embark-ship', { ship, settlers }) ?? 'Embarkation ordered.') },

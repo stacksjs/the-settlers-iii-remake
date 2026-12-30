@@ -218,6 +218,10 @@ describe('Settlers Gold Wave 12', () => {
     expect(resolvePlayHotkey({ ...baseEv, key: 'Escape' }, { ...baseCtx, aiming: true })).toEqual({ kind: 'cancel-order' })
     expect(resolvePlayHotkey({ ...baseEv, key: '.' }, baseCtx)).toEqual({ kind: 'idle-unit' })
     expect(resolvePlayHotkey({ ...baseEv, key: 'w' }, baseCtx)).toEqual({ kind: 'idle-unit' })
+    expect(resolvePlayHotkey({ ...baseEv, key: 's', metaKey: true }, baseCtx)).toEqual({ kind: 'quick-save' })
+    expect(resolvePlayHotkey({ ...baseEv, key: 's', metaKey: true }, { ...baseCtx, online: true })).toBeNull()
+    expect(resolvePlayHotkey({ ...baseEv, key: '0', ctrlKey: true }, baseCtx)).toEqual({ kind: 'zoom-reset' })
+    expect(resolvePlayHotkey({ ...baseEv, key: ',', metaKey: true }, baseCtx)).toEqual({ kind: 'open-guide' })
 
     const spots = [
       { x: 14, y: 10, tile: 14, dist: 4 },

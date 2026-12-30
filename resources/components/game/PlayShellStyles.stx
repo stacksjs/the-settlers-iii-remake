@@ -21,7 +21,7 @@
 .boot-problem strong { font-size:19px; letter-spacing:0; }
 .boot-problem p { font-size:14px; line-height:1.4; overflow-wrap:anywhere; }
 #play-retry { min-height:44px; }
-.sync-dot { display:inline-block; width:8px; height:8px; margin-left:8px; border-radius:50%; background:#6fcf7a; } .sync-dot.is-down { background:#e0a458; }
+.sync-dot { display:inline-block; width:8px; height:8px; margin-left:6px; border-radius:50%; background:#6fcf7a; } .sync-dot.is-slow { background:#f5b942; } .sync-dot.is-down { background:#ef6c6c; } .sync-rtt { margin-left:6px; color:#f2d89b; }
 .leave-match { text-decoration:none; display:inline-flex; align-items:center; }
 button.stock { flex:none; min-width:auto; min-height:26px; padding:2px 7px; border:1px solid rgba(212,172,88,.22); border-radius:5px; background:rgba(14,22,29,.72); }
 button.stock:hover,.stock-row:hover,.stock-tile:hover { background:rgba(240,196,100,.14); border-color:rgba(232,184,84,.58); }

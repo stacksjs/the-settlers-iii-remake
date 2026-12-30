@@ -6,7 +6,8 @@
       <span>Fighting power</span>
       <strong class="tabular-nums">{{ view().fightingPower?.homePercent }}% home · {{ view().fightingPower?.foreignPercent }}% attack</strong>
     </div>
-    <small class="block">Treasury gold: {{ view().fightingPower?.goldAvailable }} bars</small>
+    <small class="block tabular-nums">Base {{ view().fightingPower?.basePercent }}% · Gold +{{ view().fightingPower?.goldBonusPercent }}% · Home +{{ view().fightingPower?.homeGroundBonusPercent }}%</small>
+    <small class="block">Treasury gold: {{ view().fightingPower?.goldAvailable }} bars<span :if="view().fightingPower?.nextMilestoneGold"> · next tier at {{ view().fightingPower?.nextMilestoneGold }}</span></small>
   </div>
   <div class="flex flex-wrap gap-1.5 my-2" role="group" aria-label="Tactical formations">
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" title="Attack-move (A)" @click="choose('orders:attack-move')">Attack-Move</button>
@@ -28,7 +29,7 @@
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoHealWounded" @click="game?.toggleAutoHealWounded()" title="Automatically retreat wounded field soldiers (<45% HP) to staffed Healer's Huts">Auto-Heal</button>
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.filterWoundedSelection()" title="Filter marked soldiers to wounded only (Tab)">Wounded (Tab)</button>
     <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" :aria-pressed="view().autoPromote" @click="game?.toggleAutoPromote()" title="Automatically spend manna to promote soldier ranks when ready">Auto-Promote</button>
-    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.jumpIdleUnit()" title="Cycle idle geologists, pioneers, thieves, priests, ships and donkeys (W)">Idle Unit (W)</button>
+    <button type="button" class="quiet-button formation-btn" :disabled="!view().ready" @click="game?.jumpIdleUnit()" title="Cycle idle geologists, pioneers, thieves, priests, ships and donkeys (W or .)">Idle Unit (W / .)</button>
   </div>
   <div class="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Tactical map pings">
     <button type="button" class="text-button" :disabled="!view().ready" @click="game?.dropFlare(undefined, 'attack')">⚔ Ping Attack</button>

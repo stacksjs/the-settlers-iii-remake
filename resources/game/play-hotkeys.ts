@@ -45,6 +45,9 @@ export type PlayHotkeyAction =
   | { kind: 'share' }
   | { kind: 'build-same', buildingType: string }
   | { kind: 'zoom', factor: number }
+  | { kind: 'quick-save' }
+  | { kind: 'zoom-reset' }
+  | { kind: 'open-guide' }
 
 /** Resolves a keyboard event on `/play` into a deterministic UI or game action, or null when unhandled. */
 export function resolvePlayHotkey(
@@ -74,9 +77,14 @@ export function resolvePlayHotkey(
     const slot = Number(fMatch[1]) as 1 | 2 | 3 | 4
     return { kind: 'bookmark', slot, save: event.ctrlKey || event.metaKey || event.shiftKey }
   }
+  const lower = event.key.toLowerCase()
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.repeat) {
+    if (lower === 's' && ctx.ready && !ctx.online) return { kind: 'quick-save' }
+    if (event.key === '0' && ctx.ready) return { kind: 'zoom-reset' }
+    if (event.key === ',') return { kind: 'open-guide' }
+  }
   if (event.ctrlKey || event.altKey || event.metaKey) return null
   const kb = ctx.keybinds
-  const lower = event.key.toLowerCase()
   if (event.shiftKey && !event.repeat && ctx.ready) {
     if (lower === kb.postcard) return { kind: 'postcard' }
     if (lower === kb.fullscreen) return { kind: 'fullscreen' }

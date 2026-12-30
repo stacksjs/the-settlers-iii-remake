@@ -6,6 +6,9 @@ import { computeSettlementScore } from './highscore'
 export interface FightingPower {
   homePercent: number
   foreignPercent: number
+  basePercent: number
+  goldBonusPercent: number
+  homeGroundBonusPercent: number
   goldAvailable: number
   good: string
   nextMilestoneGold: number | null
@@ -60,8 +63,11 @@ export function computeFightingPower(session: Session, player: number): Fighting
   const foreignRaw = foreignTile >= 0 ? strength(context, player, foreignTile) : homeRaw
   const homePercent = Math.round(homeRaw / 10)
   const foreignPercent = Math.round(foreignRaw / 10)
+  const basePercent = Math.round((wealth?.ownGround ?? 1000) / 10)
+  const goldBonusPercent = Math.max(0, homePercent - basePercent)
+  const homeGroundBonusPercent = Math.max(0, homePercent - foreignPercent)
   const nextMilestoneGold = wealth && foreignPercent < 150 ? Math.max(1, goldAvailable + 4) : null
-  return { homePercent, foreignPercent, goldAvailable, good, nextMilestoneGold }
+  return { homePercent, foreignPercent, basePercent, goldBonusPercent, homeGroundBonusPercent, goldAvailable, good, nextMilestoneGold }
 }
 
 /**

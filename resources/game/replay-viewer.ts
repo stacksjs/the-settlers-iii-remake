@@ -37,6 +37,16 @@ export interface ReplayBookmark {
   time: string
 }
 
+export interface ReplayStanding {
+  id: number
+  name: string
+  civilization: string
+  population: number
+  buildings: number
+  soldiers: number
+  gold: number
+}
+
 export interface PlaybackStatus {
   tick: number
   start: number
@@ -55,6 +65,7 @@ export interface PlaybackStatus {
   following: boolean
   perspective: number
   players: readonly { id: number, name: string, civilization: string }[]
+  standings: readonly ReplayStanding[]
   bookmarks: readonly ReplayBookmark[]
 }
 
@@ -112,9 +123,29 @@ export function createTimeline(input: Replay) {
     const { result, tick } = progress
     const state = player.world().state
     const outcome = state.mission?.outcome[1]
+    const standings: ReplayStanding[] = state.players.map(p => ({
+      id: p.id, name: p.name, civilization: p.civilization,
+      population: 0, buildings: 0, soldiers: 0, gold: 0,
+    }))
+    for (const s of state.settlers.values()) {
+      const row = standings[s.owner - 1]
+      if (!row) continue
+      row.population++
+      if (s.soldier) row.soldiers++
+    }
+    for (const b of state.buildings.values()) {
+      const row = standings[b.owner - 1]
+      if (row) row.buildings++
+    }
+    for (const st of state.stacks.values()) {
+      if (st.good !== 'gold') continue
+      const row = standings[st.owner - 1]
+      if (row) row.gold += st.amount
+    }
     return {
       start, end, tick, speed, destination, following, perspective, bookmarks,
       players: state.players.map(p => ({ id: p.id, name: p.name, civilization: p.civilization })),
+      standings,
       ...orders.around(tick),
       focus: focus && { ...focus },
       outcome: result?.ok && (outcome === 'won' || outcome === 'lost') ? outcome : null,

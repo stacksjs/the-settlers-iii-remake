@@ -25,7 +25,7 @@
     </div>
   </details>
   <div class="building-catalog">
-    <button :for="item in options()" :key="item.id" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
+    <button :for="item in options()" :key="item.id" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description + (buildingCountLabel(item.id) ? ' · Right-click to cycle existing' : '')" @click="choose(item.id)" @contextmenu.prevent="game?.cycleOfType(item.id)">
       <span :if="buildingCountLabel(item.id)" class="building-badge">{{ buildingCountLabel(item.id) }}</span>
       <img :if="item.image" class="building-symbol" :src="item.image" width="48" height="48" alt=""><strong>{{ label('building.' + item.id, item.name) }}</strong><small>{{ item.cost }}</small>
     </button>

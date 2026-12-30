@@ -2394,6 +2394,9 @@ useEventListener('keydown', (event: KeyboardEvent) => {
     case 'share': void openShareSheet('chronicle'); break
     case 'build-same': switchMenu('buildings'); choose(action.buildingType); break
     case 'zoom': game?.zoom(action.factor); break
+    case 'quick-save': game?.save(); break
+    case 'zoom-reset': game?.zoomReset(); break
+    case 'open-guide': showGuide.set(!showGuide()); break
   }
 })
 let turboPrevSpeed: number | null = null
