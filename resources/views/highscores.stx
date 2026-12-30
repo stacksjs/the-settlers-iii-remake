@@ -25,6 +25,8 @@ const formula = [
 </script>
 <script client>
 import { downloadJsonFile as downloadJSON, fetchHighscoreReplay, fetchHighscores, formatScoreDuration, readLocalHighscores, type HighscoreBoardResponse, type HighscoreRecord } from '../game/highscore-client'
+import { fetchDailyTrialBoard, type DailyTrialBoardEntry } from '../game/engagement-client'
+import { fetchEmpireLeaderboard, fetchGuildLeaderboard, type GuildLeaderboardEntry } from '../game/kingdom-client'
 import { shareSocialPayload } from '../game/social-share'
 import { CAMPAIGN_MISSIONS } from '../game/campaign-catalog'
 import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
@@ -36,7 +38,10 @@ const todayChallenge = dailyChallengeFor()
 const dailyStreak = state(loadDailyStreak(todayChallenge.dateKey))
 const unlockedDeeds = state<Record<string, string>>(loadUnlockedDeeds().unlocked)
 const deedStats = derived(() => deedProgressSummary(unlockedDeeds()))
-const boardTab = state<'hall' | 'speedruns' | 'daily'>('hall')
+const boardTab = state<'hall' | 'speedruns' | 'daily' | 'empires' | 'guilds'>('hall')
+const dailyEntries = state<DailyTrialBoardEntry[]>([])
+const empireEntries = state<Array<{ rank: number, kingdomId: number, name: string, commanderName: string, handle: string, guildTag: string, civilization: string, age: number, powerScore: number, honorPoints: number, raidsWon: number, raidsDefended: number }>>([])
+const guildEntries = state<GuildLeaderboardEntry[]>([])
 const modeFilter = state('all')
 const civFilter = state('all')
 const chapterFilter = state('all')
@@ -111,13 +116,29 @@ async function refresh(): Promise<void> {
   error.set('')
   try {
     const tab = boardTab()
+    if (tab === 'daily') {
+      const res = await fetchDailyTrialBoard(todayChallenge.dateKey, 'global')
+      dailyEntries.set(res.entries)
+      loading.set(false)
+      return
+    }
+    if (tab === 'empires') {
+      const res = await fetchEmpireLeaderboard(30)
+      empireEntries.set(res.empires)
+      loading.set(false)
+      return
+    }
+    if (tab === 'guilds') {
+      const res = await fetchGuildLeaderboard(25)
+      guildEntries.set(res.guilds)
+      loading.set(false)
+      return
+    }
     const isSpeedrun = tab === 'speedruns'
-    const isDaily = tab === 'daily'
     const data = await fetchHighscores({
-      mode: isSpeedrun ? 'campaign' : isDaily ? 'skirmish' : modeFilter(),
-      civilization: isDaily ? 'all' : civFilter(),
+      mode: isSpeedrun ? 'campaign' : modeFilter(),
+      civilization: civFilter(),
       campaignSlot: isSpeedrun ? chapterFilter() : undefined,
-      mapName: isDaily ? todayChallenge.mapName : undefined,
       sort: isSpeedrun ? 'speedrun' : 'score',
       limit: 50,
     })
@@ -131,7 +152,7 @@ async function refresh(): Promise<void> {
   }
 }
 
-function setBoardTab(tab: 'hall' | 'speedruns' | 'daily'): void {
+function setBoardTab(tab: 'hall' | 'speedruns' | 'daily' | 'empires' | 'guilds'): void {
   boardTab.set(tab)
   sortBy.set(tab === 'speedruns' ? 'time' : 'score')
   void refresh()
@@ -178,8 +199,10 @@ onMount(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-  <meta name="description" content="Hall of Fame and Highscores for The Settlers III Remake across campaigns, skirmishes, original maps, and online multiplayer.">
+  <link rel="canonical" href="https://settlers-remake.app/highscores">
+  <meta name="description" content="Hall of Fame and Highscores for The Settlers III Remake across campaigns, skirmishes, Daily Trials, Eternal Empires, and Guild Citadels.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://settlers-remake.app/highscores">
   <meta property="og:title" content="Hall of Fame &amp; Highscores | The Settlers III Remake">
   <meta property="og:description" content="Compare top Roman, Egyptian, Asian, and Amazon commanders across campaigns, Daily Challenges, and deterministic replays.">
   <meta property="og:image" content="https://settlers-remake.app/images/og/highscores.jpg">
@@ -231,7 +254,9 @@ onMount(() => {
         <div class="flex flex-wrap gap-2 items-center pb-2 border-amber-700/20 border-b dark:border-amber-500/20" role="tablist" aria-label="Leaderboard views">
           <button type="button" id="tab-hall" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'hall'" :aria-pressed="boardTab() === 'hall'" @click="setBoardTab('hall')">Hall of Fame (Highscores)</button>
           <button type="button" id="tab-speedruns" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'speedruns'" :aria-pressed="boardTab() === 'speedruns'" @click="setBoardTab('speedruns')">Campaign Speedruns</button>
-          <button type="button" id="tab-daily" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'daily'" :aria-pressed="boardTab() === 'daily'" @click="setBoardTab('daily')">Daily Challenge ({{ todayChallenge.dateKey }})</button>
+          <button type="button" id="tab-daily" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'daily'" :aria-pressed="boardTab() === 'daily'" @click="setBoardTab('daily')">Daily Trial ({{ todayChallenge.dateKey }})</button>
+          <button type="button" id="tab-empires" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'empires'" :aria-pressed="boardTab() === 'empires'" @click="setBoardTab('empires')">🏰 Eternal Empires</button>
+          <button type="button" id="tab-guilds" role="tab" class="px-3.5 py-1.5 min-h-9 font-bold text-xs rounded-lg transition s3-hs-filter" :aria-selected="boardTab() === 'guilds'" :aria-pressed="boardTab() === 'guilds'" @click="setBoardTab('guilds')">🚩 Guild Frontier</button>
         </div>
         <div :if="boardTab() === 'daily'" class="flex flex-wrap gap-3 items-center justify-between p-3 rounded-xl bg-amber-900/10 dark:bg-amber-400/10 border border-amber-700/30 dark:border-amber-400/25">
           <div>
@@ -302,7 +327,128 @@ onMount(() => {
 
       <p :if="shareNotice()" role="status" class="mb-4 px-4 py-2.5 text-sm font-semibold text-amber-950 dark:text-amber-100 bg-amber-200/70 dark:bg-amber-950/55 border border-amber-500/50 rounded-xl">{{ shareNotice() }}</p>
 
-      <div class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
+      <!-- Daily Trial Real Leaderboard (J2) -->
+      <div :if="boardTab() === 'daily'" class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
+        <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
+          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ todayChallenge.title }} · Verified Daily Trial Runs</h2>
+          <a href="/daily" class="font-semibold text-xs text-red-900 dark:text-amber-300 no-underline hover:underline">Full Daily Hub &amp; Contracts →</a>
+        </div>
+        <div :if="!loading() && !dailyEntries().length" class="p-8 text-center">
+          <p class="m-0 mb-3 text-sm text-stone-700 dark:text-stone-300">No verified Daily Trial finishes yet today. Launch the shared seed to claim Rank #1!</p>
+          <a href="/play?daily=1" class="inline-flex px-5 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl s3-hs-gold">Play Today's Daily Trial</a>
+        </div>
+        <div :if="dailyEntries().length" class="overflow-x-auto">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="text-[11px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b">
+                <th class="px-4 py-3">Rank</th>
+                <th class="px-4 py-3">Commander</th>
+                <th class="px-4 py-3">Medal</th>
+                <th class="px-4 py-3 text-right">Time</th>
+                <th class="px-4 py-3 text-right">Score</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-amber-700/15 divide-y">
+              <tr :for="row in dailyEntries()" :key="row.id">
+                <td class="px-4 py-3 font-bold">#{{ row.rank }}</td>
+                <td class="px-4 py-3 font-semibold">
+                  <a :if="row.playerHandle" :href="profileUrl(row.playerHandle)" class="no-underline text-inherit hover:underline">{{ row.playerName }}</a>
+                  <span :if="!row.playerHandle">{{ row.playerName }}</span>
+                </td>
+                <td class="px-4 py-3 capitalize font-bold text-xs">{{ row.medal }}</td>
+                <td class="px-4 py-3 tabular-nums text-right text-xs">{{ formatScoreDuration(row.durationSeconds) }}</td>
+                <td class="px-4 py-3 font-bold font-serif tabular-nums text-right text-red-900 dark:text-amber-300">{{ fmtNum(row.score) }}</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <a :if="row.hasReplay && row.highscoreId" :href="`/replays?score=${row.highscoreId}`" class="mr-1.5 px-2.5 py-1 font-semibold no-underline text-xs rounded-lg s3-hs-filter">Watch</a>
+                  <a :href="`/play?daily=1&challenge=${row.highscoreId || row.id}`" class="px-2.5 py-1 font-bold no-underline text-xs text-stone-950 rounded-lg s3-hs-gold">Beat Pace</a>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Eternal Empire Rankings Tab (J2) -->
+      <div :if="boardTab() === 'empires'" class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
+        <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
+          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Greatest Eternal Empires</h2>
+          <a href="/kingdom" class="font-semibold text-xs text-red-900 dark:text-amber-300 no-underline hover:underline">Open Your Empire →</a>
+        </div>
+        <div :if="!loading() && !empireEntries().length" class="p-8 text-center">
+          <p class="m-0 mb-3 text-sm text-stone-700 dark:text-stone-300">No Eternal Capitals founded yet. Plant the first border stone on the Infinite Frontier!</p>
+          <a href="/kingdom" class="inline-flex px-5 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl s3-hs-gold">Found Eternal Empire</a>
+        </div>
+        <div :if="empireEntries().length" class="overflow-x-auto">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="text-[11px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b">
+                <th class="px-4 py-3">#</th>
+                <th class="px-4 py-3">Empire &amp; Governor</th>
+                <th class="px-4 py-3">Faction</th>
+                <th class="px-4 py-3 text-right">Age</th>
+                <th class="px-4 py-3 text-right">Honor</th>
+                <th class="px-4 py-3 text-right">Power</th>
+              </tr>
+            </thead>
+            <tbody class="divide-amber-700/15 divide-y">
+              <tr :for="emp in empireEntries()" :key="emp.kingdomId">
+                <td class="px-4 py-3 font-bold">#{{ emp.rank }}</td>
+                <td class="px-4 py-3">
+                  <a :if="emp.guildTag" :href="`/players?guild=${encodeURIComponent(emp.guildTag)}`" class="mr-1 font-mono font-bold text-amber-800 dark:text-amber-300 no-underline hover:underline">[{{ emp.guildTag }}]</a>
+                  <strong>{{ emp.name }}</strong> · <a :if="emp.handle" :href="profileUrl(emp.handle)" class="text-stone-600 dark:text-stone-300 no-underline hover:underline">{{ emp.commanderName }}</a><span :if="!emp.handle">{{ emp.commanderName }}</span>
+                </td>
+                <td class="px-4 py-3 capitalize">{{ civLabel(emp.civilization) }}</td>
+                <td class="px-4 py-3 text-right">Age {{ emp.age }}</td>
+                <td class="px-4 py-3 tabular-nums text-right">{{ fmtNum(emp.honorPoints) }}</td>
+                <td class="px-4 py-3 font-bold font-serif tabular-nums text-right text-red-900 dark:text-amber-300">{{ fmtNum(emp.powerScore) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Guild Frontier Standings Tab (J2) -->
+      <div :if="boardTab() === 'guilds'" class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
+        <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
+          <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Guild Citadel &amp; Weekly Frontier Standings</h2>
+          <a href="/kingdom?tab=wonder" class="font-semibold text-xs text-red-900 dark:text-amber-300 no-underline hover:underline">Manage Guild Citadel →</a>
+        </div>
+        <div :if="!loading() && !guildEntries().length" class="p-8 text-center">
+          <p class="m-0 mb-3 text-sm text-stone-700 dark:text-stone-300">No guilds have rallied yet this week. Set a [TAG] on your profile to found your Guild Citadel!</p>
+          <a href="/profile" class="inline-flex px-5 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl s3-hs-gold">Set Guild [TAG]</a>
+        </div>
+        <div :if="guildEntries().length" class="overflow-x-auto">
+          <table class="w-full text-left text-sm border-collapse">
+            <thead>
+              <tr class="text-[11px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b">
+                <th class="px-4 py-3">#</th>
+                <th class="px-4 py-3">Guild</th>
+                <th class="px-4 py-3 text-right">Members</th>
+                <th class="px-4 py-3 text-right">Citadel Stage</th>
+                <th class="px-4 py-3 text-right">Monuments</th>
+                <th class="px-4 py-3 text-right">Weekly Pts</th>
+              </tr>
+            </thead>
+            <tbody class="divide-amber-700/15 divide-y">
+              <tr :for="g in guildEntries()" :key="g.guildTag">
+                <td class="px-4 py-3 font-bold">#{{ g.rank }}</td>
+                <td class="px-4 py-3">
+                  <a :href="`/players?guild=${encodeURIComponent(g.guildTag)}`" class="font-bold font-mono text-amber-800 dark:text-amber-300 no-underline hover:underline">[{{ g.guildTag }}]</a>
+                  <span class="ml-1.5">{{ g.wonderName }}</span>
+                  <span :if="g.festivalActive" class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold text-emerald-900 dark:text-emerald-200 bg-emerald-500/20 rounded">Festival</span>
+                </td>
+                <td class="px-4 py-3 tabular-nums text-right">{{ g.memberCount }}</td>
+                <td class="px-4 py-3 tabular-nums text-right">Stage {{ g.wonderStage }}</td>
+                <td class="px-4 py-3 tabular-nums text-right">{{ g.monumentsHeld }}</td>
+                <td class="px-4 py-3 font-bold font-serif tabular-nums text-right text-red-900 dark:text-amber-300">{{ fmtNum(g.weeklyPoints) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div :if="boardTab() === 'hall' || boardTab() === 'speedruns'" class="overflow-hidden mb-8 rounded-2xl s3-hs-card">
         <div class="flex flex-wrap gap-2 items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
           <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">{{ boardTab() === 'speedruns' ? 'Campaign Chapter Speedruns' : boardTab() === 'daily' ? todayChallenge.title + ' Leaderboard' : 'Global Hall of Fame' }}</h2>
           <span class="text-stone-600 text-xs dark:text-amber-200/70">{{ loading() ? 'Loading ledger...' : (visibleEntries().length + ' entries shown') }}</span>

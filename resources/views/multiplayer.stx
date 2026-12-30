@@ -782,7 +782,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                 <img :src="factionPortrait(seat.civilization)" alt="" width="40" height="40" class="block shrink-0 object-cover h-10 w-10 rounded-lg ring-1 ring-amber-500/50">
                 <span class="min-w-0 flex-1 break-words">
                   <strong class="flex flex-wrap gap-1.5 items-center text-stone-950 dark:text-amber-100">
-                    <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.userId)" class="no-underline text-inherit hover:underline">{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</a>
+                    <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.handle || seat.userId)" class="no-underline text-inherit hover:underline">{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</a>
                     <span :if="!seat.userId || seat.bot">{{ seat.name }}{{ seat.yours ? ' (you)' : '' }}</span>
                     <span :if="seat.bot" class="inline-flex items-center px-1.5 py-0.5 font-bold text-[10px] text-amber-200 tracking-wider uppercase rounded bg-amber-950/90 border border-amber-400/45">AI · {{ seat.bot?.difficulty }}</span>
                     <span :if="seat.ready" class="inline-flex items-center px-1.5 py-0.5 font-bold text-[10px] text-emerald-200 tracking-wider uppercase rounded bg-emerald-950/85 border border-emerald-400/45">Ready ✓</span>

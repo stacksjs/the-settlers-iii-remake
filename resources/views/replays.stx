@@ -37,7 +37,12 @@ const filteredCatalog = derived(() => {
   const mode = modeFilter()
   return catalogEntries().filter(row => {
     if (civ !== 'all' && row.civilization !== civ) return false
-    if (mode !== 'all' && row.mode !== mode) return false
+    if (mode === 'daily') {
+      if (!row.mapName.toLowerCase().includes('daily')) return false
+    }
+    else if (mode !== 'all' && row.mode !== mode) {
+      return false
+    }
     if (q && !row.playerName.toLowerCase().includes(q) && !row.mapName.toLowerCase().includes(q)) return false
     return true
   })
@@ -249,8 +254,10 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="canonical" href="https://settlers-remake.app/replays">
   <meta name="description" content="Full-screen deterministic Replay Theater for The Settlers III Remake with timeline scrubbing, speed controls, and perspective switching.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://settlers-remake.app/replays">
   <meta property="og:title" content="Replay Theater | The Settlers III Remake">
   <meta property="og:description" content="Watch deterministic Settlers III replays at up to 8× speed, switch player perspectives, and share timestamped battle moments.">
   <meta property="og:image" content="https://settlers-remake.app/images/og/replays.jpg">
@@ -304,7 +311,7 @@ onDestroy(() => {
                 <button :for="c in ['all', 'roman', 'egyptian', 'asian', 'amazon']" :key="c" type="button" class="replay-chip" :aria-pressed="civFilter() === c" @click="civFilter.set(c)">{{ c === 'all' ? 'All Civs' : c }}</button>
               </div>
               <div class="flex flex-wrap gap-1" role="group" aria-label="Filter replays by mode">
-                <button :for="m in ['all', 'campaign', 'skirmish', 'multiplayer']" :key="m" type="button" class="replay-chip" :aria-pressed="modeFilter() === m" @click="modeFilter.set(m)">{{ m === 'all' ? 'All Modes' : m }}</button>
+                <button :for="m in ['all', 'daily', 'campaign', 'skirmish', 'multiplayer']" :key="m" type="button" class="replay-chip" :aria-pressed="modeFilter() === m" @click="modeFilter.set(m)">{{ m === 'all' ? 'All Modes' : m === 'daily' ? 'Daily Trial' : m }}</button>
               </div>
             </div>
             <input type="search" x-model="searchQuery" placeholder="Search commander or map..." aria-label="Search recorded replays" class="w-full mb-2 px-2.5 py-1.5 rounded-lg bg-stone-950/90 border border-amber-500/30 text-xs text-amber-50">
@@ -316,7 +323,7 @@ onDestroy(() => {
                   <span class="text-stone-400 capitalize">{{ row.civilization }} · {{ row.mapName }} · {{ formatScoreDuration(row.durationSeconds) }}</span>
                 </span>
                 <span class="inline-flex gap-1 shrink-0">
-                  <button type="button" class="replay-chip" @click="loadFromScore(row.id)">Watch</button>
+                  <button type="button" data-analyticshq-event="replay_watch" class="replay-chip" @click="loadFromScore(row.id)">Watch</button>
                   <button type="button" class="replay-chip" @click="copyCatalogLink(row.id)">{{ copiedRowId() === row.id ? 'Copied' : 'Copy Link' }}</button>
                   <button type="button" class="replay-chip" @click="downloadCatalogReplay(row.id)">JSON</button>
                 </span>

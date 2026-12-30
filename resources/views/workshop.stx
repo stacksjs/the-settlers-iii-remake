@@ -16,6 +16,7 @@ import { profileUrl } from '../game/social'
 import { shareSocialPayload } from '../game/social-share'
 
 const maps = state<WorkshopMapSummary[]>([])
+const spotlightMap = derived(() => maps().find(m => m.isDailySpotlight) ?? null)
 const total = state(0)
 const loading = state(true)
 const error = state('')
@@ -106,7 +107,16 @@ async function refresh(): Promise<void> {
       sort: sortBy(),
       limit: 40,
     })
-    maps.set(res.maps)
+    let list = res.maps
+    const hlId = highlightedMapId()
+    if (hlId > 0 && !list.some(m => m.id === hlId)) {
+      try {
+        const direct = await fetchWorkshopMap(hlId)
+        list = [direct, ...list]
+      }
+      catch { /* ignore invalid ?map= */ }
+    }
+    maps.set(list)
     total.set(res.total)
   }
   catch (err) {
@@ -212,8 +222,10 @@ onMount(() => { void refresh() })
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="canonical" href="https://settlers-remake.app/workshop">
   <meta name="description" content="Community Map and Scenario Workshop for The Settlers III Remake. Browse, upvote, fork in the editor, and play custom player-made landscapes in one click.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://settlers-remake.app/workshop">
   <meta property="og:title" content="Community Map Workshop | The Settlers III Remake">
   <meta property="og:description" content="Browse, fork, and launch player-made Settlers III maps in one click.">
   <meta property="og:image" content="https://settlers-remake.app/images/og/workshop.jpg">
@@ -284,11 +296,20 @@ onMount(() => { void refresh() })
         <a href="/editor" class="inline-flex gap-2 items-center px-5 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-ws-gold">Open Map Editor</a>
       </div>
 
+      <div :if="spotlightMap()" class="flex flex-wrap gap-4 items-center justify-between mb-6 p-4 rounded-2xl bg-amber-500/15 border-2 border-amber-500/60">
+        <div>
+          <p class="m-0 font-bold text-[10px] text-amber-900 dark:text-amber-300 tracking-[0.2em] uppercase">⭐ Today's Daily Workshop Spotlight · Completes Workshop Explorer Contract</p>
+          <h2 class="m-0 mt-0.5 font-bold font-serif text-xl text-stone-950 dark:text-amber-50">{{ spotlightMap()!.title }} <span class="font-sans text-xs font-semibold text-stone-600 dark:text-amber-200/80">by {{ spotlightMap()!.authorName }} · {{ spotlightMap()!.spotlightPlays ?? 0 }} plays today</span></h2>
+        </div>
+        <button type="button" data-analyticshq-event="workshop_spotlight_play" class="px-4 py-2 font-bold text-xs text-stone-950 rounded-xl cursor-pointer s3-ws-gold" :disabled="busyId() === spotlightMap()!.id" @click="playMap(spotlightMap()!)">Play Daily Spotlight</button>
+      </div>
+
       <div :if="maps().length" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         <article :for="entry in maps()" :key="entry.id" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :class="highlightedMapId() === entry.id ? 'ring-2 ring-amber-400 shadow-amber-500/30' : ''" :data-workshop-map="entry.id">
           <div :if="entry.preview" class="overflow-hidden relative rounded-xl border border-amber-700/35 dark:border-amber-500/30 bg-stone-950 aspect-[16/10]">
             <img :src="previewToSvgDataUrl(entry.preview)" :alt="entry.title + ' terrain overview'" class="block object-cover w-full h-full">
-            <span :if="entry.upvotes >= 3" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-400 rounded">Featured</span>
+            <span :if="entry.isDailySpotlight" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-300 rounded shadow">⭐ Daily Spotlight</span>
+            <span :if="!entry.isDailySpotlight && entry.upvotes >= 3" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-400 rounded">Featured</span>
             <span :if="(entry.versionNum ?? 1) > 1" class="absolute top-1.5 right-1.5 px-1.5 py-0.5 font-mono text-[10px] font-bold text-emerald-100 bg-emerald-950/85 border border-emerald-400/45 rounded">v{{ entry.versionNum }}</span>
             <span class="absolute bottom-1.5 right-1.5 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-100 bg-stone-950/80 rounded">{{ entry.width }}×{{ entry.height }}</span>
           </div>
@@ -314,9 +335,9 @@ onMount(() => { void refresh() })
             <span :for="tag in entry.tags" :key="tag" class="px-2 py-0.5 rounded s3-ws-tag cursor-pointer" @click="filterByTag(tag)">#{{ tag }}</span>
           </div>
           <div class="flex flex-wrap gap-2 pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
-            <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play Solo' }}</button>
+            <button type="button" data-analyticshq-event="workshop_play" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play Solo' }}</button>
             <a :if="entry.playerCount >= 2" :href="'/multiplayer?workshopMap=' + entry.id" class="inline-flex items-center justify-center px-3 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl transition s3-ws-bronze">Host Online</a>
-            <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork</button>
+            <button type="button" data-analyticshq-event="workshop_fork" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" @click="forkMap(entry)">Fork</button>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :disabled="busyId() === entry.id" title="Download offline .scenario.json file" @click="downloadMapJson(entry)">JSON</button>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" @click="shareMap(entry)">Share</button>
             <button type="button" class="px-3 py-2 min-h-10 font-semibold text-xs rounded-xl transition s3-ws-filter" :aria-expanded="openCommentsId() === entry.id" @click="toggleComments(entry.id)">Notes</button>

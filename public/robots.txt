@@ -1,5 +1,10 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /profile
+Disallow: /unsubscribe
+Disallow: /login
+Disallow: /register
+Disallow: /watch
 
 Sitemap: https://settlers-remake.app/sitemap.xml

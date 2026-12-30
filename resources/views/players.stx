@@ -11,6 +11,7 @@ const factions = [
 </script>
 <script client>
 import { rankCrestDataUrl } from '../game/rank-crests'
+import { fetchGuildLeaderboard, type GuildLeaderboardEntry } from '../game/kingdom-client'
 import { shareSocialPayload } from '../game/social-share'
 import {
   acceptFriendRequest,
@@ -30,14 +31,17 @@ import {
   type PlayerProfileSummary,
 } from '../game/social'
 
-const activeTab = state<'directory' | 'friends'>('directory')
+const activeTab = state<'directory' | 'guilds' | 'friends'>('directory')
 const search = state('')
+const guildFilter = state(String(useRoute().query.guild ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
 const civFilter = state('all')
-const sortBy = state<'score' | 'victories' | 'recent'>('score')
+const sortBy = state<'score' | 'victories' | 'recent' | 'elo' | 'empire'>('score')
 const loadingDir = state(true)
 const dirError = state('')
 const players = state<PlayerProfileSummary[]>([])
 const totalPlayers = state(0)
+const guildsList = state<Array<{ tag: string, members: number, averageElo: number, rankedWins: number, weeklyRenown?: number, citadelWonderStage?: number }>>([])
+const guildFrontier = state<GuildLeaderboardEntry[]>([])
 
 const isSignedIn = state(false)
 const loadingFriends = state(false)
@@ -117,7 +121,7 @@ async function loadDirectory(): Promise<void> {
   loadingDir.set(true)
   dirError.set('')
   try {
-    const res = await fetchPlayerDirectory({ q: search(), civ: civFilter(), sort: sortBy(), limit: 48 })
+    const res = await fetchPlayerDirectory({ q: search(), civ: civFilter(), guild: guildFilter(), sort: sortBy(), limit: 48 })
     players.set(res.players)
     totalPlayers.set(res.total)
   }
@@ -127,6 +131,24 @@ async function loadDirectory(): Promise<void> {
   finally {
     loadingDir.set(false)
   }
+}
+
+async function loadGuilds(): Promise<void> {
+  try {
+    const [basicRes, frontierRes] = await Promise.all([
+      fetch('/api/guilds?limit=30', { headers: { Accept: 'application/json' } }).then(r => r.ok ? r.json() : { guilds: [] }),
+      fetchGuildLeaderboard(25).catch(() => ({ guilds: [] })),
+    ])
+    guildsList.set((basicRes as { guilds?: typeof guildsList extends never ? never : Array<{ tag: string, members: number, averageElo: number, rankedWins: number, weeklyRenown?: number, citadelWonderStage?: number }> }).guilds ?? [])
+    guildFrontier.set(frontierRes.guilds ?? [])
+  }
+  catch { /* ignore */ }
+}
+
+function filterByGuildTag(tag: string): void {
+  guildFilter.set(tag.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))
+  activeTab.set('directory')
+  void loadDirectory()
 }
 
 async function loadFriends(): Promise<void> {
@@ -273,7 +295,9 @@ function setCiv(id: string): void {
 onMount(() => {
   const q = useRoute().query
   if (q.tab === 'friends') activeTab.set('friends')
+  else if (q.tab === 'guilds') activeTab.set('guilds')
   void loadDirectory()
+  void loadGuilds()
   void loadFriends().then(() => {
     const chatId = Number(q.chat)
     if (Number.isInteger(chatId) && chatId > 0) {
@@ -293,8 +317,10 @@ onDestroy(() => { clearInterval(dmPoller) })
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-  <meta name="description" content="Browse public Settlers III commander profiles, add friends, accept match invites, and chat with allies.">
+  <link rel="canonical" href="https://settlers-remake.app/players">
+  <meta name="description" content="Browse public Settlers III commander profiles, Guild [TAG] alliances, Eternal Empires, add friends, and chat with allies.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://settlers-remake.app/players">
   <meta property="og:title" content="Commanders &amp; Guilds | The Settlers III Remake">
   <meta property="og:description" content="Explore commander profiles, Guild [TAG] standings, 1v1 ELO ladders, and career achievement medallions.">
   <meta property="og:image" content="https://settlers-remake.app/images/og/players.jpg">
@@ -330,6 +356,9 @@ onDestroy(() => { clearInterval(dmPoller) })
         <button type="button" role="tab" id="tab-directory" class="px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'directory'" :aria-pressed="activeTab() === 'directory'" @click="activeTab.set('directory')">
           Public Directory ({{ totalPlayers() }})
         </button>
+        <button type="button" role="tab" id="tab-guilds" class="px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'guilds'" :aria-pressed="activeTab() === 'guilds'" @click="activeTab.set('guilds')">
+          🚩 Guilds ({{ guildsList().length }})
+        </button>
         <button type="button" role="tab" id="tab-friends" class="inline-flex gap-2 items-center px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'friends'" :aria-pressed="activeTab() === 'friends'" @click="activeTab.set('friends')">
           <span>Friends &amp; Whispers</span>
           <span :if="overview().friends.length" class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-900/20 dark:bg-amber-400/20">{{ overview().friends.length }}</span>
@@ -350,9 +379,12 @@ onDestroy(() => { clearInterval(dmPoller) })
           </div>
           <div class="flex flex-wrap gap-2 items-center pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
             <input type="search" id="players-search" placeholder="Search commander name, @handle, or motto..." aria-label="Search commanders" class="flex-1 px-3 py-1.5 min-h-10 min-w-[200px] text-sm text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="search()" @input="search.set($event.target.value)" @keydown.enter="loadDirectory()">
+            <input type="text" id="players-guild" maxlength="5" placeholder="[GUILD]" aria-label="Filter by guild tag" class="px-2.5 py-1.5 min-h-10 w-24 font-mono uppercase text-xs text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="guildFilter()" @input="guildFilter.set($event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5))" @keydown.enter="loadDirectory()">
             <label class="inline-flex gap-1.5 items-center text-stone-700 text-xs dark:text-amber-200/80">Sort
               <select id="players-sort" class="px-2.5 py-1.5 min-h-10 font-semibold text-stone-950 text-xs dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="sortBy()" @change="sortBy.set($event.target.value); loadDirectory()">
                 <option value="score">Highest score</option>
+                <option value="elo">Highest ELO</option>
+                <option value="empire">Empire Power</option>
                 <option value="victories">Most victories</option>
                 <option value="recent">Recently active</option>
               </select>
@@ -410,8 +442,14 @@ onDestroy(() => { clearInterval(dmPoller) })
                   <span class="px-2 py-0.5 font-bold text-[10px] tracking-widest uppercase rounded-full s3-soc-badge">{{ p.title }} · {{ p.rankTier }} {{ p.eloRating }}</span>
                   <span :if="p.activeRoomCode" class="px-2 py-0.5 font-bold text-[10px] text-emerald-950 dark:text-emerald-100 bg-emerald-300/60 dark:bg-emerald-800/70 rounded-full">In Lobby</span>
                 </div>
-                <a :href="profileUrl(p.handle)" class="block mt-1 font-bold font-serif text-lg text-stone-950 truncate no-underline hover:underline dark:text-amber-50">{{ p.displayName }}</a>
+                <a :href="profileUrl(p.handle)" class="block mt-1 font-bold font-serif text-lg text-stone-950 truncate no-underline hover:underline dark:text-amber-50"><span :if="p.guildTag" class="mr-1 font-mono text-sm text-amber-800 dark:text-amber-300">[{{ p.guildTag }}]</span>{{ p.displayName }}</a>
                 <p class="m-0 text-xs text-stone-600 truncate dark:text-amber-200/70">@{{ p.handle }} · {{ civLabel(p.favoriteCiv) }}</p>
+                <div class="flex flex-wrap gap-1 mt-1.5 text-[10px] font-bold">
+                  <button :if="p.guildTag" type="button" class="px-1.5 py-0.5 font-mono text-amber-950 dark:text-amber-200 bg-amber-500/20 border border-amber-500/35 rounded cursor-pointer" @click="filterByGuildTag(p.guildTag || '')">[{{ p.guildTag }}]</button>
+                  <span :if="(p.currentStreak ?? 0) > 0" class="px-1.5 py-0.5 text-orange-950 dark:text-orange-200 bg-orange-500/15 rounded">🔥 {{ p.currentStreak }}d</span>
+                  <span :if="(p.seasonTier ?? 0) > 0" class="px-1.5 py-0.5 text-amber-950 dark:text-amber-200 bg-amber-500/15 rounded">👑 T{{ p.seasonTier }}</span>
+                  <span :if="(p.empirePower ?? 0) > 0" class="px-1.5 py-0.5 text-emerald-950 dark:text-emerald-200 bg-emerald-500/15 rounded">🏰 A{{ p.empireAge || 1 }} · {{ fmtNum(p.empirePower || 0) }}</span>
+                </div>
               </div>
             </div>
 
@@ -437,6 +475,29 @@ onDestroy(() => { clearInterval(dmPoller) })
               </div>
             </div>
           </article>
+        </div>
+      </div>
+
+      <div :if="activeTab() === 'guilds'" class="space-y-4">
+        <div class="p-5 rounded-2xl s3-soc-card">
+          <div class="flex flex-wrap gap-2 items-center justify-between mb-4">
+            <div>
+              <h2 class="m-0 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">Guilds &amp; Citadels</h2>
+              <p class="m-0 mt-0.5 text-xs text-stone-600 dark:text-amber-200/75">Click any Guild [TAG] to browse its commanders, or raise your own Guild Citadel in the Eternal Empire.</p>
+            </div>
+            <a href="/kingdom?tab=wonder" class="px-4 py-2 font-bold no-underline text-xs text-stone-950 rounded-xl s3-soc-gold">Open Guild Citadel</a>
+          </div>
+          <p :if="!guildsList().length" class="m-0 text-sm text-stone-700 dark:text-stone-300">No guilds formed yet. Set a 2–5 letter [TAG] on your Commander Profile to establish the first alliance!</p>
+          <div :if="guildsList().length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <article :for="g in guildsList()" :key="g.tag" class="p-4 rounded-xl bg-amber-900/5 dark:bg-stone-950/65 border border-amber-500/35 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <strong class="font-mono text-base text-amber-800 dark:text-amber-300">[{{ g.tag }}]</strong>
+                <span class="px-2 py-0.5 text-[10px] font-bold rounded-full s3-soc-badge">{{ g.members }} {{ g.members === 1 ? 'member' : 'members' }}</span>
+              </div>
+              <p class="m-0 text-xs text-stone-700 dark:text-stone-300">Avg ELO <strong>{{ g.averageElo }}</strong> · Ranked Wins <strong>{{ g.rankedWins }}</strong><span :if="(g.citadelWonderStage ?? 0) > 0"> · Wonder Stage <strong>{{ g.citadelWonderStage }}</strong></span></p>
+              <button type="button" class="w-full py-1.5 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-soc-gold" @click="filterByGuildTag(g.tag)">View [{{ g.tag }}] Roster</button>
+            </article>
+          </div>
         </div>
       </div>
 

@@ -474,7 +474,8 @@ effect(() => {
 const topScores = state<HighscoreRecord[]>([])
 const scoreSummary = state({ totalEntries: 0, topScore: 0 })
 const scoresLoaded = state(false)
-const topGuild = state<{ tag: string, members: number, averageElo: number, rankedWins: number } | null>(null)
+const topGuild = state<{ tag: string, members: number, averageElo: number, rankedWins: number, citadelWonderStage?: number } | null>(null)
+const homeDailyPulse = state<{ participantCount: number, eraName: string, spotlightTitle: string, spotlightMapId: number } | null>(null)
 const todayTrial = dailyChallengeFor()
 const dailyCountdown = state(formatUtcMidnightCountdown())
 const dailyStreak = state(loadDailyStreak(todayTrial.dateKey))
@@ -530,8 +531,21 @@ onMount(() => {
     .catch(() => { scoresLoaded.set(true) })
   void fetch('/api/guilds?limit=1', { headers: { Accept: 'application/json' } })
     .then(r => r.ok ? r.json() : null)
-    .then((data: { guilds?: Array<{ tag: string, members: number, averageElo: number, rankedWins: number }> } | null) => {
+    .then((data: { guilds?: Array<{ tag: string, members: number, averageElo: number, rankedWins: number, citadelWonderStage?: number }> } | null) => {
       if (data?.guilds?.[0]) topGuild.set(data.guilds[0])
+    })
+    .catch(() => {})
+  void fetch('/api/engagement/hub', { headers: { Accept: 'application/json' } })
+    .then(r => r.ok ? r.json() : null)
+    .then((data: { dailyBoard?: { participantCount?: number }, season?: { name?: string }, spotlight?: { title?: string, workshopMapId?: number } | null } | null) => {
+      if (data) {
+        homeDailyPulse.set({
+          participantCount: Number(data.dailyBoard?.participantCount ?? 0),
+          eraName: String(data.season?.name ?? 'Royal Chronicle'),
+          spotlightTitle: String(data.spotlight?.title ?? ''),
+          spotlightMapId: Number(data.spotlight?.workshopMapId ?? 0),
+        })
+      }
     })
     .catch(() => {})
   void fetch('/api/pulse', { headers: { Accept: 'application/json' } })
@@ -626,8 +640,8 @@ onDestroy(() => {
           <h1 id="try-title" class="m-0 mb-2.5 font-bold font-serif leading-[1.1] text-3xl text-stone-950 tracking-tight sm:text-[34px] dark:text-amber-50 s3-balance">Every settler walks. Every plank is carried.</h1>
           <p class="m-0 mb-4 leading-relaxed text-sm text-stone-700 sm:text-[15px] dark:text-stone-300">Command Romans, Egyptians, Asians, and Amazons in a faithful settlement simulation, playable live right here, online with friends, or natively on macOS and iOS.</p>
           <p class="flex flex-wrap gap-2.5 m-0 mb-4">
-            <a href="/register?redirect=/play" class="flex gap-2 items-center px-4 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-4 w-4 i-hugeicons-user-add-01" aria-hidden="true"></span>Create free account</a>
-            <a href="/play" class="flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-btn-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play full game</a>
+            <a href="/register?redirect=/play" data-analyticshq-event="home_register_cta" class="flex gap-2 items-center px-4 py-2.5 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-btn-gold"><span class="h-4 w-4 i-hugeicons-user-add-01" aria-hidden="true"></span>Create free account</a>
+            <a href="/play" data-analyticshq-event="home_play_cta" class="flex gap-2 items-center px-4 py-2.5 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-btn-bronze"><span class="h-4 w-4 text-amber-300 i-hugeicons-play" aria-hidden="true"></span>Play full game</a>
           </p>
 
           <div class="p-3 rounded-2xl s3-hero-ledger">
@@ -1005,7 +1019,7 @@ onDestroy(() => {
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">Same-WiFi &amp; Local LAN</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">macOS v0.1.0 (.dmg)</li>
               <li class="px-2.5 py-1 bg-black/35 border border-amber-400/35 rounded-md">iOS &amp; macOS TestFlight</li>
-              <li :if="topGuild()" class="px-2.5 py-1 font-semibold text-amber-100 bg-amber-400/20 border border-amber-300/60 rounded-md">Top Guild [{{ topGuild()?.tag }}] · {{ topGuild()?.averageElo }} ELO · {{ topGuild()?.rankedWins }}W</li>
+              <li :if="topGuild()" class="px-2.5 py-1 font-semibold text-amber-100 bg-amber-400/20 border border-amber-300/60 rounded-md"><a :href="`/players?guild=${encodeURIComponent(topGuild()!.tag)}`" class="no-underline text-inherit hover:underline">Top Guild [{{ topGuild()?.tag }}] · {{ topGuild()?.averageElo }} ELO · {{ topGuild()?.rankedWins }}W<span :if="(topGuild()?.citadelWonderStage ?? 0) > 0"> · Wonder S{{ topGuild()?.citadelWonderStage }}</span></a></li>
               <li :if="livePulse() && ((livePulse()?.openRooms ?? 0) + (livePulse()?.activeMatches ?? 0)) > 0" class="px-2.5 py-1 font-semibold text-emerald-100 bg-emerald-500/20 border border-emerald-400/55 rounded-md">Live Now · {{ livePulse()?.openRooms }} open · {{ livePulse()?.activeMatches }} playing</li>
             </ul>
             <p class="flex flex-wrap gap-3 m-0">
@@ -1031,6 +1045,49 @@ onDestroy(() => {
               <span class="block mt-1.5 leading-relaxed text-amber-100/75 text-xs">Win by forts, gold, or territory control.</span>
             </li>
           </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Eternal Empire ("The Infinite Wager") Showcase Band (J1) -->
+    <section id="eternal-empire" aria-labelledby="empire-showcase-title" class="mx-auto pb-16 px-4 sm:px-6 max-w-7xl s3-defer">
+      <div class="overflow-hidden relative p-6 sm:p-10 text-amber-50 border border-amber-500/45 rounded-3xl shadow-2xl" style="background: linear-gradient(115deg, rgba(18, 12, 8, 0.94) 0%, rgba(38, 22, 11, 0.80) 56%, rgba(16, 10, 7, 0.92) 100%), url('/images/banners/eternal-empire.webp') center / cover no-repeat;">
+        <div class="grid gap-8 items-center lg:grid-cols-12">
+          <div class="lg:col-span-7 space-y-3">
+            <p class="flex gap-2.5 items-center m-0 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">
+              <span class="inline-block h-1.5 w-1.5 bg-amber-400 rotate-45" aria-hidden="true"></span>
+              <span>The Infinite Wager · Persistent World</span>
+            </p>
+            <h2 id="empire-showcase-title" class="m-0 font-bold font-serif text-3xl text-amber-50 tracking-tight sm:text-4xl s3-balance">The Eternal Empire &amp; Daily Frontier</h2>
+            <p class="m-0 leading-relaxed text-amber-100/85 text-sm sm:text-base">Build a never-ending Settlers III Capital with authentic offline production chains, expand across an infinite outward-spiral World Atlas, raid rivals or launch Live Settlers III Sieges, raise Civilization Wonders, and complete today's worldwide Daily Trial &amp; Royal Contracts.</p>
+            <div class="flex flex-wrap gap-2 text-[11px] text-amber-200/95">
+              <span class="px-2.5 py-1 bg-black/40 border border-amber-400/35 rounded-md">🔥 {{ todayTrial.edictTitle }} ({{ todayTrial.format === 'grand' ? 'Weekend Grand' : 'Weekday Blitz' }})</span>
+              <span :if="homeDailyPulse()" class="px-2.5 py-1 bg-black/40 border border-amber-400/35 rounded-md">🏆 {{ homeDailyPulse()!.participantCount }} Daily Runs · {{ homeDailyPulse()!.eraName }}</span>
+              <a :if="homeDailyPulse()?.spotlightMapId" :href="`/workshop?map=${homeDailyPulse()!.spotlightMapId}`" class="px-2.5 py-1 no-underline text-amber-200 hover:text-amber-100 bg-black/40 border border-amber-400/35 rounded-md">🗺️ Spotlight: {{ homeDailyPulse()!.spotlightTitle }}</a>
+            </div>
+            <div class="flex flex-wrap gap-3 pt-2">
+              <a href="/kingdom" data-analyticshq-event="home_empire_cta" class="inline-flex gap-2 items-center px-5 py-3 font-bold no-underline text-sm text-stone-950 rounded-xl transition s3-btn-gold">Enter Eternal Empire</a>
+              <a href="/daily" data-analyticshq-event="home_daily_cta" class="inline-flex gap-2 items-center px-5 py-3 font-semibold no-underline text-amber-100 text-sm rounded-xl transition s3-btn-bronze">Open Daily Frontier</a>
+            </div>
+          </div>
+          <div class="grid gap-3 grid-cols-2 lg:col-span-5">
+            <div class="p-4 bg-black/45 border border-amber-400/30 rounded-2xl">
+              <strong class="block font-serif text-amber-200 text-base">Offline Chains</strong>
+              <span class="block mt-1 text-amber-100/75 text-xs">Sawmills, Bakeries &amp; Vaults tick while you're away with +15% adjacency synergies.</span>
+            </div>
+            <div class="p-4 bg-black/45 border border-amber-400/30 rounded-2xl">
+              <strong class="block font-serif text-amber-200 text-base">Fair PvP &amp; Live Sieges</strong>
+              <span class="block mt-1 text-amber-100/75 text-xs">Vault floor protection, 48h Revenge windows, Guild Rallies &amp; Peaceful Mode.</span>
+            </div>
+            <div class="p-4 bg-black/45 border border-amber-400/30 rounded-2xl">
+              <strong class="block font-serif text-amber-200 text-base">Daily Frontier</strong>
+              <span class="block mt-1 text-amber-100/75 text-xs">Shared UTC seed, Streak Shields, 3 Royal Contracts &amp; free 20-tier Season track.</span>
+            </div>
+            <div class="p-4 bg-black/45 border border-amber-400/30 rounded-2xl">
+              <strong class="block font-serif text-amber-200 text-base">Guild Citadels</strong>
+              <span class="block mt-1 text-amber-100/75 text-xs">Pool timber, stone, iron &amp; gold with allies for 48h Realm Harvest Festivals.</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -1091,14 +1148,17 @@ onDestroy(() => {
             <tbody>
               <tr :for="(row, rIdx) in topScores()" :key="row.id ?? rIdx" class="border-amber-700/15 border-b dark:border-amber-500/10 last:border-b-0">
                 <td class="pl-5 pr-2 py-3 font-bold font-serif tabular-nums text-red-900 dark:text-amber-300">#{{ row.rank }}</td>
-                <td class="px-2 py-3 font-semibold text-stone-950 dark:text-amber-50">{{ row.playerName }}</td>
+                <td class="px-2 py-3 font-semibold text-stone-950 dark:text-amber-50">
+                  <a :if="row.playerHandle" :href="`/players/${encodeURIComponent(row.playerHandle)}`" class="no-underline text-inherit hover:underline">{{ row.playerName }}</a>
+                  <span :if="!row.playerHandle">{{ row.playerName }}</span>
+                </td>
                 <td class="px-2 py-3">
                   <span class="inline-flex gap-2 items-center capitalize text-stone-800 dark:text-amber-100/90">
                     <img :src="scorePortrait(row.civilization)" alt="" width="24" height="24" loading="lazy" decoding="async" class="object-cover h-6 w-6 border border-amber-500/45 rounded-md">
                     <span>{{ row.civilization }}</span>
                   </span>
                 </td>
-                <td class="px-2 py-3 text-stone-700 text-xs dark:text-stone-300"><strong class="font-semibold text-stone-900 dark:text-amber-200">{{ scoreModeLabel(row.mode) }}</strong> · {{ row.mapName }}</td>
+                <td class="px-2 py-3 text-stone-700 text-xs dark:text-stone-300"><strong class="font-semibold text-stone-900 dark:text-amber-200">{{ scoreModeLabel(row.mode) }}</strong> · {{ row.mapName }} <a :if="row.hasReplay" :href="`/replays?score=${row.id}`" class="ml-1.5 font-semibold text-red-900 dark:text-amber-300 hover:underline">Watch</a></td>
                 <td class="px-2 py-3 tabular-nums text-right text-stone-700 dark:text-stone-300">{{ row.settlers }}</td>
                 <td class="px-2 py-3 tabular-nums text-right text-stone-700 dark:text-stone-300">{{ formatScoreDuration(row.durationSeconds) }}</td>
                 <td class="pl-2 pr-5 py-3 font-bold font-serif tabular-nums text-base text-red-900 text-right dark:text-amber-300">{{ formatPoints(row.score) }}</td>
