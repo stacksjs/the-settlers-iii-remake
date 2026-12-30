@@ -2,6 +2,7 @@
 // Playing needs an account. The stx page gate validates the session token.
 definePageMeta({ middleware: ['auth'] })
 </script>
+
 <script client>
 import { registerPwa } from '../game/pwa'
 import { FACTIONS, mountGame, snapshot } from '../game/controller'
@@ -41,7 +42,7 @@ import { prepareUserS3Map, StartingSpaceError } from '../game/original-map-loade
 import type { LoadedOriginalMap, OriginalMapReview } from '../game/original-map-loader'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile } from '../game/saved-games'
-import { deleteCloudSaveSlot, fetchCloudSaveSlot, fetchCloudSaveSlots, uploadCloudSaveSlot, type CloudSaveSummary } from '../game/cloud-saves'
+import { deleteCloudSaveSlot, fetchCloudSaveSlot, fetchCloudSaveSlots, type CloudSaveSummary, uploadCloudSaveSlot } from '../game/cloud-saves'
 import type { SaveCopy, SaveInfo, SaveLibrary } from '../game/saved-games'
 import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, downloadSaveArchiveBundle, slotNameFor, triggerTactileFeedback, type SaveSlotMeta } from '../game/save-slots'
 import { readGoals } from '../game/editor-mission'
@@ -77,6 +78,8 @@ import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
 import type { SettlementMilestone } from '../game/doctrines'
 import { deedProgressSummary, evaluateDeedUnlocks, loadUnlockedDeeds, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
+import { fetchDailyTrialRun, submitDailyTrialRun, syncDailyContracts, syncRoyalDeedsCloud, type DailyTrialRunDetail } from '../game/engagement-client'
+import { completeLiveSiege, consumeStagedLiveSiege } from '../game/kingdom-client'
 import { createInfoFeed, formatPerfTelemetry, type InfoFeedItem } from '../game/info-feed'
 import { COMPARE_GOODS, computeMatchAwards, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '../game/engine/history'
 import { buildSeedChallengeUrl, renderBattleCardPngBlob } from '../game/battle-card'
@@ -405,9 +408,16 @@ const rematching = state(false)
 function haptic(ms = 12): void {
   triggerTactileFeedback(ms >= 18 ? 'capture' : ms >= 14 ? 'place' : 'click')
 }
-function launchDailyChallenge(): void {
+const activeDailySpec = state(todayChallenge)
+const rivalPace = state<DailyTrialRunDetail | null>(null)
+let activeLiveSiege: ReturnType<typeof consumeStagedLiveSiege> = null
+let dailySplits: Array<{ seconds: number, score: number, settlers: number, goldBars: number }> = []
+function launchDailyChallenge(dateOverride?: string): void {
   try {
-    localGame().startDailyChallenge(todayChallenge)
+    const spec = dateOverride ? dailyChallengeFor(dateOverride) : todayChallenge
+    activeDailySpec.set(spec)
+    dailySplits = []
+    localGame().startDailyChallenge(spec)
     finishLaunch()
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not launch today\'s Daily Challenge.') }
@@ -795,7 +805,11 @@ let requestedMode = online ? '' : String(useRoute().query.mode ?? '').trim().toL
 let requestedCampaign = online ? '' : String(useRoute().query.campaign ?? '').trim().toLowerCase()
 let requestedSeed = online ? '' : String(useRoute().query.seed ?? '').trim().replace(/[^0-9]/g, '').slice(0, 10)
 let requestedTemplate = online ? '' : String(useRoute().query.template ?? '').trim().toLowerCase()
-let requestedDaily = !online && (String(useRoute().query.daily ?? '') === '1' || String(useRoute().query.daily ?? '') === 'true')
+const rawDailyQuery = String(useRoute().query.daily ?? '').trim()
+let requestedDaily = !online && (rawDailyQuery === '1' || rawDailyQuery === 'true' || /^\d{4}-\d{2}-\d{2}$/.test(rawDailyQuery))
+let requestedDailyDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDailyQuery) ? rawDailyQuery : ''
+let requestedChallengeId = !online ? Number(useRoute().query.challenge ?? 0) : 0
+let requestedSiege = !online && String(useRoute().query.siege ?? '') === '1'
 if (REQUESTED_CIV_LANDSCAPE[requestedCiv]) skirmishCiv.set(REQUESTED_CIV_LANDSCAPE[requestedCiv]!.race)
 if (requestedSeed) { seedDraft.set(requestedSeed); skirmishSeed.set(requestedSeed) }
 if (['continent', 'archipelago', 'riverlands', 'highlands', 'mirror', 'oasis', 'twin-fjords', 'volcanic-ring'].includes(requestedTemplate)) {
@@ -2171,13 +2185,33 @@ function update(value: Parameters<typeof view.set>[0]): void {
   })
   if (!online && becameReady) {
     reviewPendingScenario()
-    if (requestedDaily) {
+    if (requestedSiege) {
+      requestedSiege = false
+      const siege = consumeStagedLiveSiege()
+      if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+      if (siege) {
+        activeLiveSiege = siege
+        skirmishCiv.set(siege.config.players[0]?.civilization ?? 'roman')
+        skirmishSeed.set(String(siege.config.seed))
+        skirmishTemplate.set(siege.config.template)
+        localGame().startSkirmish(siege.config)
+        finishLaunch()
+      }
+    }
+    else if (requestedDaily) {
+      const archiveDate = requestedDailyDate
+      const challengeId = requestedChallengeId
       requestedDaily = false
+      requestedDailyDate = ''
+      requestedChallengeId = 0
       requestedSeed = ''
       requestedCiv = ''
       requestedTemplate = ''
       if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
-      void launchDailyChallenge()
+      if (challengeId > 0) {
+        void fetchDailyTrialRun(challengeId).then(r => rivalPace.set(r)).catch(() => {})
+      }
+      void launchDailyChallenge(archiveDate || undefined)
     }
     else if (requestedSeed) {
       const seedVal = requestedSeed
@@ -2223,11 +2257,65 @@ function update(value: Parameters<typeof view.set>[0]): void {
   }
   if (!online && changedMission) {
     outcomeDismissed.set(false)
+    if (activeLiveSiege && (value.outcome === 'won' || value.outcome === 'lost') && game) {
+      const siegeDone = activeLiveSiege
+      activeLiveSiege = null
+      const siegePayload = game.scoreSubmission(value.outcome === 'won' ? 'won' : 'milestone')
+      void completeLiveSiege({
+        kingdomId: siegeDone.kingdomId ?? 0,
+        targetType: siegeDone.targetType,
+        targetId: siegeDone.targetId,
+        outcome: value.outcome,
+        durationSeconds: value.score?.durationSeconds ?? 0,
+        score: value.score?.total ?? 0,
+        checksum: siegePayload?.checksum ?? '',
+      }).then(res => {
+        milestoneBanner.set({
+          id: `siege:${res.reportId}`,
+          title: value.outcome === 'won' ? `⚔️ Live Siege Victory — ${siegeDone.title}!` : `🛡️ Siege Repelled at ${siegeDone.title}`,
+          detail: 'Eternal Empire Battle Chronicle & +20% Commander Spoils recorded!',
+        })
+      }).catch(() => {})
+    }
     if (value.outcome === 'won' && game) {
-      if (value.map.startsWith('Daily Challenge')) {
-        dailyStreak.set(recordDailyCompletion(todayChallenge.dateKey, value.score?.total ?? 0))
-      }
       const payload = game.scoreSubmission('won')
+      const spec = activeDailySpec()
+      const planksStock = value.goods.find(g => g.key === 'planks')?.amount ?? 0
+      const hasBreadChain = (value.buildingCounts.farm?.active ?? 0) > 0 && (value.buildingCounts.windmill?.active ?? 0) > 0 && (value.buildingCounts.bakery?.active ?? 0) > 0
+      const maxSoldierRank = Math.max(1, ...value.army.soldiers.map(s => s.rank))
+      if (value.map.startsWith('Daily Challenge')) {
+        if (spec.dateKey === todayChallenge.dateKey) {
+          dailyStreak.set(recordDailyCompletion(todayChallenge.dateKey, value.score?.total ?? 0))
+          void submitDailyTrialRun({ dateKey: spec.dateKey, seed: spec.seed, score: value.score?.total ?? 0, durationSeconds: value.score?.durationSeconds ?? 0, settlers: value.population, buildings: value.buildings, goldBars: value.score?.goldBars ?? 0, outcome: 'won', checksum: payload?.checksum ?? '', splits: dailySplits }).catch(() => {})
+        }
+        const rival = rivalPace()
+        if (rival && (value.score?.total ?? 0) > rival.score) {
+          recordDeedUnlocks(['rival-reclaimed'])
+        }
+      }
+      const winDeeds = recordDeedUnlocks(evaluateDeedUnlocks({
+        buildings: value.buildings,
+        population: value.population,
+        goldBars: value.score?.goldBars ?? 0,
+        soldiers: value.score?.soldiers ?? 0,
+        maxSoldierRank,
+        mannaProduced: value.army.manna,
+        ships: value.ships.length,
+        siegeEngines: value.siege.length,
+        territoryTiles: value.score?.ownedTiles ?? 0,
+        hasSawmill: (value.buildingCounts.sawmill?.active ?? 0) > 0,
+        hasStonecutter: (value.buildingCounts.stonecutter?.active ?? 0) > 0,
+        hasIronSmelter: (value.buildingCounts['iron-smelter']?.active ?? 0) > 0,
+        hasTemple: (value.buildingCounts['small-temple']?.active ?? 0) + (value.buildingCounts['large-temple']?.active ?? 0) > 0,
+        outcome: 'won',
+        dailyStreak: dailyStreak().currentStreak,
+        campaignsCompleted: completedCampaignCount(),
+      }))
+      if (winDeeds.length || rivalPace()) {
+        unlockedDeeds.set(loadUnlockedDeeds().unlocked)
+        void syncRoyalDeedsCloud(loadUnlockedDeeds().unlocked).catch(() => {})
+      }
+      void syncDailyContracts({ outcome: 'won', population: value.population, goldBars: value.score?.goldBars ?? 0, soldiers: value.score?.soldiers ?? 0, manna: value.army.manna, planksStock, hasBreadChain, maxSoldierRank, isDailyTrial: value.map.startsWith('Daily Challenge'), isCampaign: Boolean(value.campaignSlot), civilization: value.civilization as Race }).catch(() => {})
       if (payload && payload.checksum !== lastAutoSavedScore) {
         lastAutoSavedScore = payload.checksum
         saveLocalHighscore({
@@ -2277,6 +2365,13 @@ function update(value: Parameters<typeof view.set>[0]): void {
     void watchHallOfFameReplay(requestedWatchReplay)
   }
   if (value.ready && value.outcome === 'playing') {
+    if (value.map.startsWith('Daily Challenge')) {
+      const sec = Math.floor(value.score?.durationSeconds ?? 0)
+      const lastSplit = dailySplits[dailySplits.length - 1]?.seconds ?? 0
+      if (sec >= lastSplit + 180 && dailySplits.length < 12) {
+        dailySplits.push({ seconds: sec, score: value.score?.total ?? 0, settlers: value.population, goldBars: value.score?.goldBars ?? 0 })
+      }
+    }
     const activeSpec = value.campaignSlot ? CAMPAIGN_BY_SLOT.get(value.campaignSlot) : null
     if (activeSpec) { const beat = evaluateCampaignStoryBeat(activeSpec, value, seenStoryBeats); if (beat) { storyBeatToast.set(beat); toastTimers.push(setTimeout(() => storyBeatToast.set(null), 9000)) } }
     const temples = (value.buildingCounts['small-temple']?.active ?? 0) + (value.buildingCounts['large-temple']?.active ?? 0)
@@ -2317,6 +2412,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
     }
     else if (newDeeds.length) {
       unlockedDeeds.set(loadUnlockedDeeds().unlocked)
+      void syncRoyalDeedsCloud(loadUnlockedDeeds().unlocked).catch(() => {})
       const deed = newDeeds[0]!
       haptic(18)
       milestoneBanner.set({
@@ -2841,97 +2937,103 @@ onDestroy(() => {
 @nolayout
 <!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#140e0a">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/images/logo-512.png">
-  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-  <link rel="preload" as="fetch" crossorigin href="/images/atlas/atlas-index.packed.json">
-  <link rel="preload" as="image" type="image/webp" href="/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp">
-  <link rel="preload" as="image" type="image/webp" href="/images/hud-hd/panel-768.webp">
-  <link rel="preload" as="image" type="image/webp" href="/images/hud-hd/minimap-768.webp">
-  <link rel="preload" as="image" type="image/jpeg" href="/images/hud-hd/slate-bg.jpg">
-  <meta name="description" content="Found a Roman settlement where every settler, tool and good is real: carriers deliver, diggers level, builders build and workers fetch their own resources.">
-  <title>Play | The Settlers III Remake</title>
-</head>
-<body class="m-0 antialiased">
-  <div class="game-shell" :lang="locale()" :data-civ="view().civilization" :data-hud-skin="hudSkin()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
-    @include('../components/game/TopCommandBar')
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#140e0a">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/images/logo-512.png">
+    <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <link rel="preload" as="fetch" crossorigin href="/images/atlas/atlas-index.packed.json">
+    <link rel="preload" as="image" type="image/webp" href="/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp">
+    <link rel="preload" as="image" type="image/webp" href="/images/hud-hd/panel-768.webp">
+    <link rel="preload" as="image" type="image/webp" href="/images/hud-hd/minimap-768.webp">
+    <link rel="preload" as="image" type="image/jpeg" href="/images/hud-hd/slate-bg.jpg">
+    <meta name="description" content="Found a Roman settlement where every settler, tool and good is real: carriers deliver, diggers level, builders build and workers fetch their own resources.">
+    <title>Play | The Settlers III Remake</title>
+  </head>
+  <body class="m-0 antialiased">
+    <div class="game-shell" :lang="locale()" :data-civ="view().civilization" :data-hud-skin="hudSkin()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
+      @include('../components/game/TopCommandBar')
 
-    <!-- A div with the main role, not <main>: the client router swaps only a <main>
+      <!-- A div with the main role, not <main>: the client router swaps only a <main>
          between pages and falls back to a full load without one, which is what a
          page with its own chrome and game runtime needs. -->
-    <div role="main" class="playfield" :style="hud().style" :data-hud-profile="hud().profile">
-      <section class="map-region" aria-label="Settlement map">
-        <canvas ref="island" class="island-map" tabindex="0" role="application" aria-label="Settlement map. Drag with the right button to pan and with the left to mark soldiers, scroll to zoom. Arrow keys select a tile, Enter builds or inspects, Space pauses a single-player game, Escape cancels, H centers and S saves." aria-describedby="map-help" @touchstart="onMapTouchStart($event)" @touchmove="onMapTouchMove($event)" @touchend="clearRadialPress()" @touchcancel="clearRadialPress()">Your browser needs Canvas 2D to play this game.</canvas>
-        <p id="map-help" class="sr-only">{{ label('orders.help') }}</p>
-        <div :if="view().bootError" class="boot-problem match-over" role="alert">
-          <strong>{{ label('boot.failed') }}</strong>
-          <p>{{ view().message }}</p>
-          <button id="play-retry" ref="retryButton" type="button" class="min-h-11 primary-button" @click="startPlay()">{{ label('boot.retry') }}</button>
-        </div>
-        @include('../components/game/OutcomeChronicle')
-        @include('../components/game/MapCaptionBar')
-        @include('../components/game/CampaignStoryHud')
-        @include('../components/game/MapControlsBar')
-        @include('../components/game/ConstructionTicker')
-        @include('../components/game/GuidePanel')
-        @include('../components/game/SetupDialog')
-        @include('../components/game/OrdersDialogs')
-        @include('../components/game/CommsDialog')
-        @include('../components/game/EconomyDialogs')
-        @include('../components/game/CommandPaletteDialog')
-        @include('../components/game/GrandCodexDialog')
-        @include('../components/game/SocialShareDialog')
-        <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="absolute left-1/2 top-14 z-30 px-4 py-2 max-w-xl font-serif italic text-amber-100 text-center text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm pointer-events-none -translate-x-1/2">{{ liveVoiceCaption() }}</div>
-        @include('../components/game/RoyalHerald')
-        @include('../components/game/RadialBuildWheel')
-        @include('../components/game/PriestHotbar')
-        @include('../components/game/InfoFeedOverlay')
-        @include('../components/game/AdvisorBar')
-      </section>
+      <div role="main" class="playfield" :style="hud().style" :data-hud-profile="hud().profile">
+        <section class="map-region" aria-label="Settlement map">
+          <canvas ref="island" class="island-map" tabindex="0" role="application" aria-label="Settlement map. Drag with the right button to pan and with the left to mark soldiers, scroll to zoom. Arrow keys select a tile, Enter builds or inspects, Space pauses a single-player game, Escape cancels, H centers and S saves." aria-describedby="map-help" @touchstart="onMapTouchStart($event)" @touchmove="onMapTouchMove($event)" @touchend="clearRadialPress()" @touchcancel="clearRadialPress()">Your browser needs Canvas 2D to play this game.</canvas>
+          <p id="map-help" class="sr-only">{{ label('orders.help') }}</p>
+          <div :if="view().bootError" class="boot-problem match-over" role="alert">
+            <strong>{{ label('boot.failed') }}</strong>
+            <p>{{ view().message }}</p>
+            <button id="play-retry" ref="retryButton" type="button" class="min-h-11 primary-button" @click="startPlay()">{{ label('boot.retry') }}</button>
+          </div>
+          @include('../components/game/OutcomeChronicle')
+          @include('../components/game/MapCaptionBar')
+          @include('../components/game/CampaignStoryHud')
+          @include('../components/game/MapControlsBar')
+          @include('../components/game/ConstructionTicker')
+          @include('../components/game/GuidePanel')
+          @include('../components/game/SetupDialog')
+          @include('../components/game/OrdersDialogs')
+          @include('../components/game/CommsDialog')
+          @include('../components/game/EconomyDialogs')
+          @include('../components/game/CommandPaletteDialog')
+          @include('../components/game/GrandCodexDialog')
+          @include('../components/game/SocialShareDialog')
+          <div :if="rivalPace() && view().outcome === 'playing'" role="status" class="absolute right-3 top-14 z-30 px-3 py-1.5 font-serif text-amber-100 text-xs bg-stone-950/90 border border-amber-400/60 rounded-xl shadow-lg pointer-events-none">
+            ⚔️ Rival Pace: <strong>{{ rivalPace()!.playerName }}</strong> ({{ rivalPace()!.score.toLocaleString('en-US') }} pts) · <span :class="(view().score?.total ?? 0) >= rivalPace()!.score ? 'text-emerald-300 font-bold' : 'text-amber-300'">{{ (view().score?.total ?? 0) >= rivalPace()!.score ? '+' : '' }}{{ ((view().score?.total ?? 0) - rivalPace()!.score).toLocaleString('en-US') }}</span>
+          </div>
+          <div :if="liveVoiceCaption()" role="status" aria-live="polite" class="absolute left-1/2 top-14 z-30 px-4 py-2 max-w-xl font-serif italic text-amber-100 text-center text-xs bg-stone-950/88 border border-amber-500/55 rounded-xl shadow-xl backdrop-blur-sm pointer-events-none -translate-x-1/2">{{ liveVoiceCaption() }}</div>
+          @include('../components/game/RoyalHerald')
+          @include('../components/game/RadialBuildWheel')
+          @include('../components/game/PriestHotbar')
+          @include('../components/game/InfoFeedOverlay')
+          @include('../components/game/AdvisorBar')
+        </section>
 
-      <aside class="sidebar" :aria-label="label('a11y.management')">
-        <section class="overview" aria-label="Overview map">
-          <canvas ref="overview" class="overview-map" width="576" height="384" role="application" tabindex="0" :aria-label="label('a11y.overview')">The overview map needs Canvas 2D.</canvas>
-          <div class="minimap-frame-left" aria-hidden="true"></div>
-          <div class="minimap-frame-right" aria-hidden="true"></div>
-        </section>
-        <div class="original-panel">
-          <div class="flex main-menu" role="tablist" :aria-label="label('a11y.controlCenter')">
-            <button :for="name in mains" :key="name" type="button" role="tab" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-selected="menu().main === name" @click="switchMenu(name)"><img :src="menuImage(name, null, menu().main === name)" width="55" height="55" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
-          </div>
-          <div class="flex category-list" :aria-label="label('tab.' + menu().main) + ' menus'">
-            <button :for="name in subs()" :key="name" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)"><img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
-          </div>
-          <div ref="settlementDetails" class="hud-content" tabindex="0" role="region" :aria-label="label('a11y.details')" @wheel.stop>
-            <div class="hud-scroll-inner">
-          @include('../components/game/SidebarTrainingAndOverview')
-        <div class="settlement-heading" :if="menu().sub !== 'production'">
-          <div class="flex items-center justify-between gap-1">
-            <h1>{{ seatName() }}</h1>
-            <span class="settlement-meta"><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span> · <strong>{{ view().population }}</strong></span>
-          </div>
-          <div class="flex items-center justify-between gap-1 mt-0.5">
-            <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button>
-            <button type="button" class="open-places open-places-pill" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
-          </div>
-        </div>
-        <section ref="controlCenter" class="control-center" :aria-label="label('a11y.controlCenter')">
-          @include('../components/game/SidebarEconomy')
-          @include('../components/game/SidebarMilitary')
-        </section>
-        @include('../components/game/SidebarInspector')
-        <footer class="sidebar-footer">Art &amp; sound: The Settlers III, Blue Byte / Ubisoft (free demo); fan remake · <a href="/credits">Credits</a></footer>
+        <aside class="sidebar" :aria-label="label('a11y.management')">
+          <section class="overview" aria-label="Overview map">
+            <canvas ref="overview" class="overview-map" width="576" height="384" role="application" tabindex="0" :aria-label="label('a11y.overview')">The overview map needs Canvas 2D.</canvas>
+            <div class="minimap-frame-left" aria-hidden="true"></div>
+            <div class="minimap-frame-right" aria-hidden="true"></div>
+          </section>
+          <div class="original-panel">
+            <div class="flex main-menu" role="tablist" :aria-label="label('a11y.controlCenter')">
+              <button :for="name in mains" :key="name" type="button" role="tab" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-selected="menu().main === name" @click="switchMenu(name)">
+                <img :src="menuImage(name, null, menu().main === name)" width="55" height="55" alt="">
+                <span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
+            </div>
+            <div class="flex category-list" :aria-label="label('tab.' + menu().main) + ' menus'">
+              <button :for="name in subs()" :key="name" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)">
+                <img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt="">
+                <span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
+            </div>
+            <div ref="settlementDetails" class="hud-content" tabindex="0" role="region" :aria-label="label('a11y.details')" @wheel.stop>
+              <div class="hud-scroll-inner">
+                @include('../components/game/SidebarTrainingAndOverview')
+                <div class="settlement-heading" :if="menu().sub !== 'production'">
+                  <div class="flex gap-1 items-center justify-between">
+                    <h1>{{ seatName() }}</h1>
+                    <span class="settlement-meta"><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span> · <strong>{{ view().population }}</strong></span>
+                  </div>
+                  <div class="flex gap-1 items-center justify-between mt-0.5">
+                    <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button>
+                    <button type="button" class="open-places open-places-pill" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
+                  </div>
+                </div>
+                <section ref="controlCenter" class="control-center" :aria-label="label('a11y.controlCenter')">
+                  @include('../components/game/SidebarEconomy')
+                  @include('../components/game/SidebarMilitary')
+                </section>
+                @include('../components/game/SidebarInspector')
+                <footer class="sidebar-footer">Art &amp; sound: The Settlers III, Blue Byte / Ubisoft (free demo); fan remake · <a href="/credits">Credits</a></footer>
+              </div>
             </div>
           </div>
-        </div>
-      </aside>
+        </aside>
+      </div>
     </div>
-  </div>
-  @include("../components/game/PlayShellStyles")
-</body>
+    @include("../components/game/PlayShellStyles")
+  </body>
 </html>
-

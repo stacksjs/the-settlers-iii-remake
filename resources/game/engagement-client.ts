@@ -1,0 +1,357 @@
+/**
+ * Typed browser & native client SDK for Daily Engagement, Royal Chronicle Seasons,
+ * Royal Herald Inbox, Notification Preferences, and opt-in Web Push (VAPID).
+ */
+
+import type { DailyChallenge, DailyStreakState } from './daily-challenge'
+import type { ContractTelemetryInput, DailyContract } from './daily-contracts'
+import type { HeraldDispatch } from './empire-story'
+import type { Race } from './engine/faction-names'
+import type { CelestialSeasonSpec } from './seasons'
+
+export interface DailyTrialBoardEntry {
+  id: number
+  rank: number
+  userId: number
+  playerName: string
+  playerHandle?: string
+  civilization: Race
+  score: number
+  durationSeconds: number
+  medal: string
+  settlers: number
+  goldBars: number
+  highscoreId: number
+  createdAt: string
+}
+
+export interface DailyHubContractItem {
+  slotKey: string
+  contract: DailyContract
+  progress: number
+  target: number
+  completed: boolean
+  claimed: boolean
+  rewardRenown: number
+}
+
+export interface DailyHubResponse {
+  today: DailyChallenge & { countdownMs: number }
+  heraldDispatch: HeraldDispatch
+  streak: DailyStreakState | null
+  checkedInToday: boolean
+  contracts: DailyHubContractItem[]
+  rerollsRemaining: number
+  weeklyDecree: {
+    weekKey: string
+    id: string
+    title: string
+    tagline: string
+    steps: Array<{ id: string, label: string, target: number, progress: number, completed: boolean }>
+    allCompleted: boolean
+    claimed: boolean
+    rewardRenown: number
+  }
+  communityGoal: {
+    weekKey: string
+    eraId: CelestialSeasonSpec['eraId']
+    chapterIndex: number
+    chapterTitle: string
+    loreSnippet: string
+    title: string
+    metricLabel: string
+    currentValue: number
+    targetValue: number
+    participants: number
+    festivalActive: boolean
+  }
+  spotlight: {
+    dateKey: string
+    workshopMapId: number
+    title: string
+    authorUserId: number
+    authorName: string
+    authorHandle?: string
+    plays: number
+  } | null
+  season: CelestialSeasonSpec & {
+    renown: number
+    tier: number
+    paragonLevel?: number
+    nextTierRenown: number
+    claimableTiers: number[]
+    claimedTiers: number[]
+    unlockedCosmetics: string[]
+  }
+  dailyBoard: {
+    entries: DailyTrialBoardEntry[]
+    friends: DailyTrialBoardEntry[]
+    yesterdayPodium: DailyTrialBoardEntry[]
+    participantCount: number
+  }
+  archiveDates: string[]
+  flags: Record<string, boolean>
+}
+
+export interface InboxItem {
+  id: number
+  type: string
+  data: {
+    title?: string
+    body?: string
+    url?: string
+    [key: string]: unknown
+  }
+  readAt: string | null
+  createdAt: string
+}
+
+export interface NotificationPrefsMatrix {
+  categories: Record<string, { database: boolean, push: boolean, email: boolean }>
+  timezone: string
+  locale: 'en' | 'de'
+  quietHoursStart: string
+  quietHoursEnd: string
+  urgentRaidBypassQuiet: boolean
+  pushDevices: Array<{ id: number, platform: string, driver: string, created_at: string }>
+}
+
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined') return null
+  const hit = document.cookie.split('; ').find(part => part.startsWith(`${name}=`))
+  if (!hit) return null
+  const raw = hit.slice(name.length + 1)
+  try { return decodeURIComponent(raw) } catch { return raw }
+}
+
+let csrfPromise: Promise<void> | null = null
+async function ensureCsrf(force = false): Promise<string> {
+  let token = force ? null : readCookie('X-CSRF-Token')
+  if (!token && typeof fetch !== 'undefined') {
+    csrfPromise ??= fetch('/login', { credentials: 'same-origin' }).then(() => {}, () => {}).finally(() => { csrfPromise = null })
+    await csrfPromise
+    token = readCookie('X-CSRF-Token')
+  }
+  return token ?? ''
+}
+
+export async function engagementApi<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const payload = body === undefined ? undefined : JSON.stringify(body)
+  const sendReq = async (forceCsrf: boolean): Promise<Response> => {
+    const headers: Record<string, string> = { Accept: 'application/json' }
+    if (method !== 'GET') {
+      headers['Content-Type'] = 'application/json'
+      const token = await ensureCsrf(forceCsrf)
+      if (token) headers['X-CSRF-Token'] = token
+    }
+    return fetch(url, { method, credentials: 'same-origin', headers, body: payload })
+  }
+  let res = await sendReq(false)
+  if (res.status === 419 && method !== 'GET') res = await sendReq(true)
+  const text = await res.text()
+  let data: unknown = null
+  try { data = text ? JSON.parse(text) : null } catch { /* ignore */ }
+  if (!res.ok) {
+    if (res.status === 401) throw new Error('Sign in to sync your Daily Frontier progress.')
+    throw new Error((data as { message?: string } | null)?.message ?? `Request failed (${res.status}).`)
+  }
+  return data as T
+}
+
+export const fetchDailyHub = (dateKey?: string): Promise<DailyHubResponse> =>
+  engagementApi('GET', `/api/engagement/hub${dateKey ? `?date=${encodeURIComponent(dateKey)}` : ''}`)
+
+export const fetchDailyTrialBoard = (dateKey: string, scope: 'global' | 'friends' = 'global'): Promise<{ dateKey: string, entries: DailyTrialBoardEntry[], participantCount: number }> =>
+  engagementApi('GET', `/api/engagement/daily-trial/leaderboard?date=${encodeURIComponent(dateKey)}&scope=${scope}`)
+
+export interface DailyTrialRunDetail {
+  id: number
+  highscoreId: number
+  dateKey: string
+  seed: number
+  playerName: string
+  playerHandle?: string
+  civilization: Race
+  score: number
+  durationSeconds: number
+  medal: string
+  splits: Array<{ seconds: number, score: number, settlers: number, goldBars: number }>
+}
+
+export const fetchDailyTrialRun = (id: number): Promise<DailyTrialRunDetail> =>
+  engagementApi('GET', `/api/engagement/daily-trial/run/${encodeURIComponent(String(id))}`)
+
+export const postDailyCheckIn = (payload: { timezone?: string, locale?: string, localStreak?: Partial<DailyStreakState> } = {}) =>
+  engagementApi<{ checkedIn: boolean, alreadyCheckedIn: boolean, renownAwarded: number, streak: DailyStreakState }>('POST', '/api/engagement/check-in', payload)
+
+export const submitDailyTrialRun = (payload: {
+  dateKey: string
+  seed: number
+  outcome: 'won' | 'attempted'
+  score: number
+  durationSeconds: number
+  settlers: number
+  buildings: number
+  goldBars: number
+  checksum: string
+  highscoreId?: number
+  splits?: Array<{ seconds: number, score: number, settlers: number, goldBars: number }>
+}) => engagementApi<{ runId: number, medal: string, firstWinToday: boolean, renownAwarded: number, earnedShield: boolean, streak: DailyStreakState }>('POST', '/api/engagement/daily-trial', payload)
+
+export const syncDailyContracts = (telemetry: ContractTelemetryInput) =>
+  engagementApi<{ contracts: DailyHubContractItem[], newlyCompleted: Array<{ slotKey: string, title: string, rewardRenown: number }> }>('POST', '/api/engagement/contracts/sync', { telemetry })
+
+export const claimDailyContract = (slotKey: string, periodKey?: string) =>
+  engagementApi<{ claimed: boolean, renownAwarded: number, hasteAwarded: number }>('POST', '/api/engagement/contracts/claim', { slotKey, ...(periodKey ? { periodKey } : {}) })
+
+export const rerollDailyContract = (slot: number) =>
+  engagementApi<{ contracts: DailyHubContractItem[], rerollsRemaining: number }>('POST', '/api/engagement/contracts/reroll', { slot })
+
+export const syncRoyalDeedsCloud = (unlocked: Record<string, string>, sourceMode = 'skirmish') =>
+  engagementApi<{ unlocked: Record<string, string>, newlySynced: number }>('POST', '/api/engagement/deeds/sync', { unlocked, sourceMode })
+
+export const claimSeasonReward = (tier: number) =>
+  engagementApi<{ claimed: boolean, tier: number, unlockedCosmetics: string[] }>('POST', '/api/engagement/season/claim', { tier })
+
+export const fetchRoyalInbox = () =>
+  engagementApi<{ items: InboxItem[], unread: number }>('GET', '/api/engagement/inbox')
+
+export const markInboxItemRead = (id: number) =>
+  engagementApi<{ ok: boolean, unread: number }>('POST', `/api/engagement/inbox/${encodeURIComponent(String(id))}/read`)
+
+export const markAllInboxRead = () =>
+  engagementApi<{ ok: boolean, unread: number }>('POST', '/api/engagement/inbox/read-all')
+
+export const deleteInboxItem = (id: number) =>
+  engagementApi<{ ok: boolean, unread: number }>('DELETE', `/api/engagement/inbox/${encodeURIComponent(String(id))}`)
+
+export const fetchNotificationPrefs = () =>
+  engagementApi<NotificationPrefsMatrix>('GET', '/api/engagement/preferences')
+
+export const saveNotificationPrefs = (patch: Partial<NotificationPrefsMatrix>) =>
+  engagementApi<NotificationPrefsMatrix>('PUT', '/api/engagement/preferences', patch)
+
+export const postOneClickUnsubscribe = (token: string) =>
+  engagementApi<{ ok: boolean, channel: string, category: string }>('POST', '/api/engagement/unsubscribe', { token })
+
+export function detectBrowserTimezone(): string {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' }
+}
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
+  const rawData = atob(base64)
+  const out = new Uint8Array(rawData.length)
+  for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i)
+  return out
+}
+
+/** Browser-safe opt-in Web Push registration (isolated outside .stx templates). */
+export async function subscribeBrowserWebPush(): Promise<{ ok: boolean, message: string }> {
+  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
+    return { ok: false, message: 'Browser push notifications are not supported on this device.' }
+  }
+  const keyRes = await engagementApi<{ enabled: boolean, publicKey: string }>('GET', '/api/engagement/push/vapid-key')
+  if (!keyRes.enabled || !keyRes.publicKey) {
+    return { ok: false, message: 'Server Web Push keys are not configured yet — your in-app Royal Herald inbox remains active!' }
+  }
+  const permission = await Notification.requestPermission()
+  if (permission !== 'granted') {
+    return { ok: false, message: 'Browser notification permission was not granted.' }
+  }
+  const reg = await navigator.serviceWorker.ready
+  const sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey) as unknown as BufferSource,
+  })
+  const json = sub.toJSON()
+  await engagementApi('POST', '/api/engagement/push/subscribe', {
+    platform: 'web',
+    driver: 'web-push',
+    endpoint: json.endpoint,
+    keys: json.keys,
+    userAgent: navigator.userAgent.slice(0, 200),
+  })
+  return { ok: true, message: 'Push alerts enabled for streaks, raids, and returning fleets!' }
+}
+
+export async function unsubscribeBrowserWebPush(): Promise<{ ok: boolean }> {
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.ready
+      const sub = await reg.pushManager.getSubscription()
+      if (sub) {
+        await engagementApi('DELETE', '/api/engagement/push/subscribe', { endpoint: sub.endpoint }).catch(() => {})
+        await sub.unsubscribe().catch(() => {})
+        return { ok: true }
+      }
+    }
+  }
+  catch { /* ignore */ }
+  await engagementApi('DELETE', '/api/engagement/push/subscribe', {}).catch(() => {})
+  return { ok: true }
+}
+
+/** Formats an ISO timestamp into a compact relative label ("just now", "4m ago", "2h ago", "3d ago"). */
+export function formatRelativeTime(iso: string, nowMs = Date.now()): string {
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) return ''
+  const diffSec = Math.max(0, Math.floor((nowMs - ts) / 1000))
+  if (diffSec < 45) return 'just now'
+  const mins = Math.floor(diffSec / 60)
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  return `${days}d ago`
+}
+
+/** Tells the active service worker to drop any cached authenticated HTML on logout. */
+export async function clearSwAuthCache(): Promise<void> {
+  try {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration()
+      reg?.active?.postMessage({ type: 'CLEAR_AUTH_CACHE' })
+    }
+  }
+  catch { /* ignore */ }
+}
+
+/** Shared reference-counted SSE EventSource hub so multiple views share one `/api/engagement/stream` connection. */
+const heraldListeners = new Set<() => void>()
+let sharedHeraldEs: EventSource | null = null
+
+function notifyHeraldListeners(): void {
+  for (const fn of heraldListeners) {
+    try { fn() } catch { /* ignore */ }
+  }
+}
+
+export function connectRoyalHeraldStream(onEvent: () => void): () => void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') return () => {}
+  heraldListeners.add(onEvent)
+  if (!sharedHeraldEs) {
+    try {
+      const es = new EventSource('/api/engagement/stream', { withCredentials: true })
+      es.onmessage = notifyHeraldListeners
+      es.addEventListener('notifications.created', notifyHeraldListeners)
+      es.onerror = () => {
+        if (es.readyState === EventSource.CLOSED && sharedHeraldEs === es) {
+          sharedHeraldEs = null
+        }
+      }
+      sharedHeraldEs = es
+    }
+    catch {
+      sharedHeraldEs = null
+    }
+  }
+  return () => {
+    heraldListeners.delete(onEvent)
+    if (heraldListeners.size === 0 && sharedHeraldEs) {
+      try { sharedHeraldEs.close() } catch { /* ignore */ }
+      sharedHeraldEs = null
+    }
+  }
+}

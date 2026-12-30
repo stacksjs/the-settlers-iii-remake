@@ -1,0 +1,191 @@
+<script client>
+import {
+  connectRoyalHeraldStream,
+  deleteInboxItem,
+  fetchRoyalInbox,
+  formatRelativeTime,
+  markAllInboxRead,
+  markInboxItemRead,
+  type InboxItem,
+} from '../game/engagement-client'
+
+const rootRef = useRef<HTMLDivElement>('rootRef')
+const open = state(false)
+const loading = state(false)
+const items = state<InboxItem[]>([])
+const unread = keptState<number>('royal-herald-unread', 0)
+
+let closeStream: (() => void) | null = null
+
+useClickOutside(rootRef, () => {
+  if (open()) open.set(false)
+})
+
+useEventListener('keydown', (e: Event) => {
+  const key = (e as KeyboardEvent).key
+  if (key === 'Escape' && open()) open.set(false)
+})
+
+async function refreshInbox(): Promise<void> {
+  loading.set(true)
+  try {
+    const res = await fetchRoyalInbox()
+    items.set(res.items)
+    unread.set(res.unread)
+  }
+  catch {
+    // Signed out or offline
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function toggleDrawer(): void {
+  const next = !open()
+  open.set(next)
+  if (next) void refreshInbox()
+}
+
+async function openNotice(item: InboxItem): Promise<void> {
+  if (!item.readAt) {
+    try {
+      const res = await markInboxItemRead(item.id)
+      unread.set(res.unread)
+      items.update(list => list.map(i => (i.id === item.id ? { ...i, readAt: new Date().toISOString() } : i)))
+    }
+    catch { /* ignore */ }
+  }
+  const target = typeof item.data?.url === 'string' && item.data.url.startsWith('/') ? item.data.url : '/daily'
+  open.set(false)
+  navigate(target)
+}
+
+async function dismissNotice(id: number): Promise<void> {
+  try {
+    const res = await deleteInboxItem(id)
+    unread.set(res.unread)
+    items.update(list => list.filter(i => i.id !== id))
+  }
+  catch { /* ignore */ }
+}
+
+async function clearAllUnread(): Promise<void> {
+  try {
+    await markAllInboxRead()
+    unread.set(0)
+    const now = new Date().toISOString()
+    items.update(list => list.map(i => ({ ...i, readAt: i.readAt || now })))
+  }
+  catch { /* ignore */ }
+}
+
+function iconFor(type: string): string {
+  if (type.includes('raid_incoming')) return '🚨'
+  if (type.includes('raid_report')) return '⚔️'
+  if (type.includes('overtaken')) return '🏆'
+  if (type.includes('shield')) return '🛡️'
+  if (type.includes('streak')) return '🔥'
+  if (type.includes('season')) return '👑'
+  if (type.includes('spotlight')) return '🗺️'
+  if (type.includes('guild')) return '🚩'
+  if (type.includes('fleet')) return '⛵'
+  return '📜'
+}
+
+onMount(() => {
+  void refreshInbox()
+  closeStream = connectRoyalHeraldStream(() => { void refreshInbox() })
+})
+
+onDestroy(() => {
+  closeStream?.()
+})
+</script>
+
+<div ref="rootRef" class="inline-flex relative items-center">
+  <button
+    type="button"
+    class="inline-flex relative items-center justify-center h-8 w-8 sm:h-9 sm:w-9 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/35 rounded-lg dark:border-amber-500/30 hover:border-amber-500 transition cursor-pointer"
+    aria-label="Royal Herald Inbox"
+    :aria-expanded="open()"
+    @click="toggleDrawer()"
+  >
+    <span class="h-4 w-4 i-hugeicons-notification-03" aria-hidden="true"></span>
+    <span
+      :if="unread() > 0"
+      class="absolute px-1 py-0.5 min-w-[18px] font-bold leading-none text-[10px] text-center text-stone-950 bg-amber-400 border border-stone-950/30 rounded-full -right-1 -top-1"
+    >{{ unread() > 9 ? '9+' : unread() }}</span>
+  </button>
+
+  <div
+    :if="open()"
+    class="fixed inset-x-3 overflow-hidden top-14 z-50 sm:absolute sm:inset-auto sm:right-0 sm:top-11 max-h-[72vh] sm:w-96 bg-amber-50 dark:bg-stone-900 border border-amber-700/45 rounded-2xl dark:border-amber-500/40 shadow-2xl"
+    role="dialog"
+    aria-label="Royal Herald Dispatches"
+  >
+    <div class="flex items-center justify-between px-4 py-3 border-amber-700/20 border-b dark:border-amber-500/20">
+      <div>
+        <p class="m-0 font-bold font-serif text-sm text-stone-950 dark:text-amber-100">Royal Herald Inbox</p>
+        <p class="m-0 text-[11px] text-stone-600 dark:text-amber-200/70">Live dispatches · Raids, Rivals &amp; Trials</p>
+      </div>
+      <div class="flex gap-1.5 items-center">
+        <button
+          :if="unread() > 0"
+          type="button"
+          class="px-2.5 py-1 font-semibold text-[11px] text-amber-900 dark:text-amber-200 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-600/30 rounded-lg cursor-pointer"
+          @click="clearAllUnread()"
+        >Mark all read</button>
+        <button
+          type="button"
+          class="px-2 py-1 font-bold text-stone-600 text-xs dark:text-stone-400 bg-transparent hover:bg-amber-900/10 border-0 rounded-lg cursor-pointer"
+          aria-label="Close inbox"
+          @click="open.set(false)"
+        >✕</button>
+      </div>
+    </div>
+
+    <div class="overflow-y-auto max-h-[54vh] divide-amber-700/15 divide-y dark:divide-amber-500/15">
+      <div :if="loading() && !items().length" class="p-6 text-center text-stone-600 text-xs dark:text-stone-400">
+        Listening for Royal Heralds...
+      </div>
+      <div :if="!loading() && !items().length" class="p-6 text-center">
+        <p class="m-0 font-semibold font-serif text-sm text-stone-800 dark:text-amber-100">All quiet on the frontier</p>
+        <p class="m-0 mt-1 text-stone-600 text-xs dark:text-stone-400">Daily Trial rivals, returning fleets, and raid warnings appear here live.</p>
+      </div>
+      <div
+        :for="item in items()"
+        :key="item.id"
+        class="flex gap-2 items-start px-3 py-2.5 transition"
+        :class="item.readAt ? 'bg-transparent hover:bg-amber-900/5 dark:hover:bg-amber-400/5 opacity-85' : 'bg-amber-500/12 dark:bg-amber-500/10 hover:bg-amber-500/20'"
+      >
+        <button
+          type="button"
+          class="flex flex-1 gap-2.5 items-start p-0 min-w-0 text-left bg-transparent border-0 cursor-pointer"
+          @click="openNotice(item)"
+        >
+          <span class="shrink-0 pt-0.5 leading-none text-lg" aria-hidden="true">{{ iconFor(item.type) }}</span>
+          <span class="flex-1 min-w-0">
+            <span class="flex gap-2 items-baseline justify-between">
+              <span class="font-semibold text-stone-950 text-xs truncate dark:text-amber-50">{{ item.data?.title || 'Royal Dispatch' }}</span>
+              <span class="shrink-0 text-[10px] text-stone-500 dark:text-stone-400">{{ formatRelativeTime(item.createdAt) }}</span>
+            </span>
+            <span class="block mt-0.5 leading-snug text-[11px] text-stone-700 dark:text-stone-300">{{ item.data?.body || '' }}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="shrink-0 px-1.5 py-0.5 text-[11px] text-stone-500 hover:text-red-700 dark:hover:text-red-400 bg-transparent border-0 rounded cursor-pointer"
+          aria-label="Dismiss dispatch"
+          @click="dismissNotice(item.id)"
+        >✕</button>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between px-4 py-2.5 text-xs bg-amber-100/60 dark:bg-stone-950/70 border-amber-700/20 border-t dark:border-amber-500/20">
+      <a href="/daily" class="font-semibold no-underline text-red-900 dark:text-amber-300 hover:underline" @click="open.set(false)">Daily Hub</a>
+      <a href="/kingdom" class="font-semibold no-underline text-red-900 dark:text-amber-300 hover:underline" @click="open.set(false)">Eternal Empire</a>
+      <a href="/profile#alerts" class="font-medium no-underline text-stone-700 dark:text-stone-300 hover:underline" @click="open.set(false)">Alert Settings</a>
+    </div>
+  </div>
+</div>

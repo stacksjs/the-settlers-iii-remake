@@ -2,10 +2,19 @@
 const signedIn = !!cookies['auth-token']
 const routeHandle = String(useRoute().params?.handle ?? '').trim()
 </script>
+
 <script client>
+import {
+  fetchNotificationPrefs,
+  saveNotificationPrefs,
+  subscribeBrowserWebPush,
+  unsubscribeBrowserWebPush,
+  type NotificationPrefsMatrix,
+} from '../../game/engagement-client'
 import { formatScoreDuration } from '../../game/highscore'
 import { copyText } from '../../game/multiplayer'
-import { rankCrestDataUrl } from '../../game/rank-crests'
+import { laurelFrameDataUrl, rankCrestDataUrl } from '../../game/rank-crests'
+import { SEASON_TIERS } from '../../game/seasons'
 import { achievementMedallionDataUrl, evaluateCareerAchievements } from '../../game/unit-icons'
 import {
   acceptFriendRequest,
@@ -52,12 +61,18 @@ const editHandle = state('')
 const editName = state('')
 const editCiv = state<Race>('roman')
 const editBanner = state<BannerStyle>('imperial')
+const editTitle = state('')
+const editFrame = state('')
 const editGuildTag = state('')
 const editMotto = state('')
 const editBio = state('')
 const editStatus = state('')
 const editPublic = state(true)
 const editAllowReq = state(true)
+
+const prefs = state<NotificationPrefsMatrix | null>(null)
+const prefsBusy = state(false)
+const pushNotice = state('')
 
 const PORTRAITS: Record<string, string> = {
   roman: '/images/factions/romans.webp',
@@ -72,6 +87,36 @@ const CIV_LABELS: Record<string, string> = {
   amazon: 'Amazons',
 }
 
+const ALERT_CATEGORIES: ReadonlyArray<{ key: string, label: string, desc: string }> = [
+  { key: 'kingdom_raid_incoming', label: 'Incoming Raid Warnings', desc: 'Urgent alerts when a rival column marches on your Eternal Empire.' },
+  { key: 'kingdom_timers', label: 'Buildings, Research & Fleets', desc: 'When upgrades, Academy techs, or Trade Ships complete.' },
+  { key: 'streak_rescue', label: 'Daily Streak Rescue', desc: 'Evening reminder before your Daily Trial streak expires.' },
+  { key: 'rival_overtake', label: 'Rival Overtaken Alerts', desc: 'When another commander passes your score on the Hall of Fame.' },
+  { key: 'season_unlock', label: 'Season & Deed Unlocks', desc: 'New Celestial Era tiers, cosmetics, and Weekly Decrees.' },
+  { key: 'guild_activity', label: 'Guild Citadel & Rallies', desc: 'Guild War rallies, Wonder stages, and Ally reinforcements.' },
+  { key: 'weekly_chronicle', label: 'Weekly Royal Chronicle', desc: 'Sunday digest of your victories, empire power, and contracts.' },
+  { key: 'win_back', label: 'Return to the Frontier', desc: 'Occasional reminders if your empire rests unattended.' },
+]
+
+const unlockedTitleOptions = derived(() => {
+  const unlocked = new Set(profile()?.unlockedCosmetics ?? [])
+  return SEASON_TIERS
+    .filter(t => t.kind === 'title' && unlocked.has(t.rewardId))
+    .map(t => ({ value: t.label.replace(/^Title:\s*/i, ''), label: t.label }))
+})
+
+const unlockedFrameOptions = derived(() => {
+  const unlocked = new Set(profile()?.unlockedCosmetics ?? [])
+  return SEASON_TIERS
+    .filter(t => t.kind === 'frame' && (unlocked.has(t.rewardId) || unlocked.has(t.rewardId.replace(/^frame:/, ''))))
+    .map(t => ({ value: t.rewardId.replace(/^frame:/, ''), label: t.label }))
+})
+
+function isBannerUnlocked(bannerId: string): boolean {
+  if (['imperial', 'nile', 'jade', 'amazon'].includes(bannerId)) return true
+  const unlocked = new Set(profile()?.unlockedCosmetics ?? [])
+  return unlocked.has(`banner:${bannerId}`) || unlocked.has(bannerId)
+}
 function portraitOf(civ: string): string { return PORTRAITS[civ] ?? '/images/logo-helm.webp' }
 function civLabel(civ: string): string { return CIV_LABELS[civ] ?? civ }
 function fmtNum(n: number): string { return Number(n || 0).toLocaleString('en-US') }
@@ -81,6 +126,8 @@ function syncEditor(p: PublicProfileDetail): void {
   editName.set(p.displayName)
   editCiv.set(p.favoriteCiv)
   editBanner.set(p.bannerStyle)
+  editTitle.set(p.equippedTitle ?? '')
+  editFrame.set(p.equippedFrame ?? '')
   editGuildTag.set(p.guildTag ?? '')
   editMotto.set(p.motto)
   editBio.set(p.bio)
@@ -97,7 +144,10 @@ async function load(): Promise<void> {
   try {
     const res = await fetchPublicProfile(target)
     profile.set(res.profile)
-    if (res.profile.friendshipStatus === 'self') syncEditor(res.profile)
+    if (res.profile.friendshipStatus === 'self') {
+      syncEditor(res.profile)
+      void fetchNotificationPrefs().then(p => prefs.set(p)).catch(() => {})
+    }
   }
   catch (err) {
     error.set(err instanceof Error ? err.message : 'Commander profile could not be loaded.')
@@ -163,6 +213,8 @@ async function saveEdits(): Promise<void> {
       displayName: editName(),
       favoriteCiv: editCiv(),
       bannerStyle: editBanner(),
+      equippedTitle: editTitle(),
+      equippedFrame: editFrame(),
       guildTag: editGuildTag(),
       motto: editMotto(),
       bio: editBio(),
@@ -173,8 +225,9 @@ async function saveEdits(): Promise<void> {
     profile.set(res.profile)
     editing.set(false)
     notice.set('Commander profile saved.')
+    toast.success('Commander profile saved.')
     if (res.profile.handle !== handleParam()) {
-      location.assign(`/players/${encodeURIComponent(res.profile.handle)}`)
+      navigate(`/players/${encodeURIComponent(res.profile.handle)}`)
     }
   }
   catch (err) {
@@ -186,234 +239,508 @@ async function saveEdits(): Promise<void> {
 }
 
 onMount(() => { void load() })
+
+async function updatePrefChannel(category: string, channel: 'database' | 'email' | 'push', enabled: boolean): Promise<void> {
+  const cur = prefs()
+  if (!cur || prefsBusy()) return
+  prefsBusy.set(true)
+  try {
+    const existing = cur.categories[category] ?? { database: true, email: false, push: false }
+    const updated = await saveNotificationPrefs({
+      categories: { ...cur.categories, [category]: { ...existing, [channel]: enabled } },
+    })
+    prefs.set(updated)
+    notice.set('Alert preferences updated.')
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not update alert preference.')
+  }
+  finally {
+    prefsBusy.set(false)
+  }
+}
+
+function setPrefLocale(val: string): void {
+  prefs.update(p => p ? { ...p, locale: val === 'de' ? 'de' : 'en' } : p)
+}
+function setPrefQuietStart(val: string): void {
+  prefs.update(p => p ? { ...p, quietHoursStart: val } : p)
+}
+function setPrefQuietEnd(val: string): void {
+  prefs.update(p => p ? { ...p, quietHoursEnd: val } : p)
+}
+function setPrefUrgentBypass(checked: boolean): void {
+  prefs.update(p => p ? { ...p, urgentRaidBypassQuiet: checked } : p)
+}
+
+async function savePrefMeta(): Promise<void> {
+  const cur = prefs()
+  if (!cur || prefsBusy()) return
+  prefsBusy.set(true)
+  try {
+    const updated = await saveNotificationPrefs({
+      locale: cur.locale,
+      timezone: cur.timezone,
+      quietHoursStart: cur.quietHoursStart,
+      quietHoursEnd: cur.quietHoursEnd,
+      urgentRaidBypassQuiet: cur.urgentRaidBypassQuiet,
+    })
+    prefs.set(updated)
+    notice.set('Quiet hours and Herald settings saved.')
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not save Herald settings.')
+  }
+  finally {
+    prefsBusy.set(false)
+  }
+}
+
+async function enableWebPush(): Promise<void> {
+  pushNotice.set('')
+  const res = await subscribeBrowserWebPush()
+  pushNotice.set(res.message)
+  if (res.ok) {
+    toast.success(res.message)
+    const refreshed = await fetchNotificationPrefs().catch(() => null)
+    if (refreshed) prefs.set(refreshed)
+  }
+}
+
+async function disableWebPush(): Promise<void> {
+  if (prefsBusy()) return
+  prefsBusy.set(true)
+  pushNotice.set('')
+  try {
+    await unsubscribeBrowserWebPush()
+    const refreshed = await fetchNotificationPrefs().catch(() => null)
+    if (refreshed) prefs.set(refreshed)
+    pushNotice.set('Browser push alerts disconnected for this device.')
+    toast.success('Browser push alerts disconnected.')
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not disconnect browser push.')
+  }
+  finally {
+    prefsBusy.set(false)
+  }
+}
 </script>
 
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
-  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
-  <meta name="description" content="Public commander profile, career settlement stats, badges, and Hall of Fame entries for {{ routeHandle }} in The Settlers III Remake.">
-  <title>{{ routeHandle || 'Commander' }} | The Settlers III Remake</title>
-</head>
-<body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-prof-body">
-  <SiteShell>
-    <section class="mx-auto pb-16 pt-8 px-4 sm:px-6 max-w-5xl" aria-label="Commander profile">
-      <div class="flex flex-wrap gap-3 items-center justify-between mb-5">
-        <a href="/players" class="inline-flex gap-1.5 items-center font-semibold no-underline text-red-900 text-sm dark:text-amber-400"><span class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></span>All commanders</a>
-        <a href="/highscores" class="font-semibold no-underline text-stone-700 text-sm dark:text-amber-200/80 hover:underline">Hall of Fame</a>
-      </div>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <meta name="description" content="Public commander profile, career settlement stats, badges, and Hall of Fame entries for {{ routeHandle }} in The Settlers III Remake.">
+    <title>{{ routeHandle || 'Commander' }} | The Settlers III Remake</title>
+  </head>
+  <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-prof-body">
+    <SiteShell>
+      <section class="mx-auto pb-16 pt-8 px-4 sm:px-6 max-w-5xl" aria-label="Commander profile">
+        <div class="flex flex-wrap gap-3 items-center justify-between mb-5">
+          <a href="/players" class="inline-flex gap-1.5 items-center font-semibold no-underline text-red-900 text-sm dark:text-amber-400"><span class="h-4 w-4 i-hugeicons-arrow-left-01" aria-hidden="true"></span>All commanders</a>
+          <a href="/highscores" class="font-semibold no-underline text-sm text-stone-700 dark:text-amber-200/80 hover:underline">Hall of Fame</a>
+        </div>
 
-      <p :if="notice()" role="status" class="mb-5 px-4 py-3 text-sm text-emerald-950 dark:text-emerald-100 bg-emerald-100/90 dark:bg-emerald-950/60 border border-emerald-500/40 rounded-xl">{{ notice() }}</p>
-      <p :if="error()" role="alert" class="mb-5 px-4 py-3 text-sm text-red-900 dark:text-amber-200 bg-red-100 dark:bg-red-950/60 border border-red-400/50 rounded-xl">{{ error() }}</p>
+        <p :if="notice()" role="status" class="mb-5 px-4 py-3 text-emerald-950 text-sm dark:text-emerald-100 bg-emerald-100/90 dark:bg-emerald-950/60 border border-emerald-500/40 rounded-xl">{{ notice() }}</p>
+        <p :if="error()" role="alert" class="mb-5 px-4 py-3 text-red-900 text-sm dark:text-amber-200 bg-red-100 dark:bg-red-950/60 border border-red-400/50 rounded-xl">{{ error() }}</p>
 
-      <div :if="loading()" class="p-10 text-center rounded-2xl s3-prof-card">Loading commander dossier...</div>
+        <div :if="loading()" class="p-10 text-center rounded-2xl s3-prof-card">Loading commander dossier...</div>
 
-      <div :if="!loading() && profile()" class="flex flex-col gap-6">
-        <header class="overflow-hidden rounded-3xl s3-prof-banner" :data-banner="profile()!.bannerStyle">
-          <div class="flex flex-wrap gap-5 items-center justify-between p-6 sm:p-8 text-amber-50">
-            <div class="flex gap-4 sm:gap-5 items-center min-w-0">
-              <span class="relative block shrink-0 p-[2.5px] rounded-2xl s3-prof-bezel">
-                <img :src="portraitOf(profile()!.favoriteCiv)" alt="" width="80" height="80" class="block object-cover h-18 w-18 sm:h-20 sm:w-20 rounded-[13px]">
-                <span :if="profile()!.online" class="absolute -bottom-1 -right-1 h-4 w-4 bg-emerald-400 border-2 border-stone-950 rounded-full" title="Online recently"></span>
-              </span>
-              <div class="min-w-0">
-                <div class="flex flex-wrap gap-2 items-center mb-1">
-                  <img :src="rankCrestDataUrl(profile()!.rankTier)" alt="" width="24" height="24" class="block h-6 w-6 shrink-0">
-                  <span class="px-2.5 py-0.5 font-bold text-[10px] tracking-[0.18em] uppercase text-stone-950 bg-amber-300 rounded-full">{{ profile()!.title }} · {{ profile()!.rankTier }} ({{ profile()!.eloRating }} ELO)</span>
-                  <span class="text-xs text-amber-200/80">{{ civLabel(profile()!.favoriteCiv) }}</span>
-                  <span :if="profile()!.mutualFriendsCount" class="text-xs text-amber-200/75">· {{ profile()!.mutualFriendsCount }} mutual ally{{ profile()!.mutualFriendsCount === 1 ? '' : 's' }}</span>
+        <div :if="!loading() && profile()" class="flex flex-col gap-6">
+          <header class="overflow-hidden rounded-3xl s3-prof-banner" :data-banner="profile()!.bannerStyle">
+            <div class="flex flex-wrap gap-5 items-center justify-between p-6 sm:p-8 text-amber-50">
+              <div class="flex gap-4 items-center sm:gap-5 min-w-0">
+                <span class="block relative shrink-0 p-[2.5px] rounded-2xl s3-prof-bezel">
+                  <img
+                    :src="portraitOf(profile()!.favoriteCiv)" alt="" width="80"
+                    height="80" class="block object-cover h-18 w-18 sm:h-20 sm:w-20 rounded-[13px]"
+                  >
+                  <img
+                    :if="profile()!.equippedFrame" :src="laurelFrameDataUrl(profile()!.equippedFrame!)" alt=""
+                    width="96" height="96" class="absolute object-contain h-[calc(100%+16px)] w-[calc(100%+16px)] pointer-events-none -inset-2"
+                  >
+                  <span :if="profile()!.online" class="absolute h-4 w-4 bg-emerald-400 border-2 border-stone-950 rounded-full -bottom-1 -right-1" title="Online recently"></span>
+                </span>
+                <div class="min-w-0">
+                  <div class="flex flex-wrap gap-2 items-center mb-1">
+                    <img
+                      :src="rankCrestDataUrl(profile()!.rankTier)" alt="" width="24"
+                      height="24" class="block shrink-0 h-6 w-6"
+                    >
+                    <span class="px-2.5 py-0.5 font-bold text-[10px] text-stone-950 tracking-[0.18em] uppercase bg-amber-300 rounded-full">{{ profile()!.equippedTitle || profile()!.title }} · {{ profile()!.rankTier }} ({{ profile()!.eloRating }} ELO)</span>
+                    <span class="text-amber-200/80 text-xs">{{ civLabel(profile()!.favoriteCiv) }}</span>
+                    <span :if="(profile()!.currentStreak ?? 0) > 0" class="px-2 py-0.5 font-bold text-[10px] text-amber-200 bg-black/45 border border-amber-400/40 rounded-full">🔥 {{ profile()!.currentStreak }}d Streak</span>
+                    <span :if="(profile()!.seasonTier ?? 0) > 0" class="px-2 py-0.5 font-bold text-[10px] text-sky-200 bg-black/45 border border-sky-400/40 rounded-full">👑 Season T{{ profile()!.seasonTier }}</span>
+                    <span :if="(profile()!.empirePower ?? 0) > 0" class="px-2 py-0.5 font-bold text-[10px] text-emerald-200 bg-black/45 border border-emerald-400/40 rounded-full">🏰 Age {{ profile()!.empireAge ?? 1 }} · {{ fmtNum(profile()!.empirePower ?? 0) }} Power</span>
+                    <span :if="profile()!.mutualFriendsCount" class="text-amber-200/75 text-xs">· {{ profile()!.mutualFriendsCount }} mutual ally{{ profile()!.mutualFriendsCount === 1 ? '' : 's' }}</span>
+                  </div>
+                  <h1 class="m-0 font-bold font-serif text-3xl text-amber-50 truncate sm:text-4xl"><span :if="profile()!.guildTag" class="mr-2 px-2 py-0.5 font-mono text-amber-200 text-lg bg-amber-400/25 border border-amber-400/60 rounded-lg align-middle">[{{ profile()!.guildTag }}]</span>{{ profile()!.displayName }}</h1>
+                  <p class="m-0 mt-0.5 text-amber-200/80 text-sm">@{{ profile()!.handle }}<span :if="profile()!.statusMessage"> · {{ profile()!.statusMessage }}</span></p>
+                  <p :if="profile()!.motto" class="m-0 mt-2 italic text-amber-100/90 text-sm">“{{ profile()!.motto }}”</p>
                 </div>
-                <h1 class="m-0 font-bold font-serif text-3xl sm:text-4xl text-amber-50 truncate"><span :if="profile()!.guildTag" class="mr-2 px-2 py-0.5 text-lg font-mono rounded-lg bg-amber-400/25 border border-amber-400/60 text-amber-200 align-middle">[{{ profile()!.guildTag }}]</span>{{ profile()!.displayName }}</h1>
-                <p class="m-0 mt-0.5 text-sm text-amber-200/80">@{{ profile()!.handle }}<span :if="profile()!.statusMessage"> · {{ profile()!.statusMessage }}</span></p>
-                <p :if="profile()!.motto" class="m-0 mt-2 italic text-sm text-amber-100/90">“{{ profile()!.motto }}”</p>
+              </div>
+              <div class="flex flex-wrap gap-2 items-center">
+                <button type="button" class="px-3.5 py-2 min-h-10 font-semibold text-amber-100 text-xs rounded-xl cursor-pointer s3-prof-bronze" @click="copyProfileLink()">{{ copied() ? 'Profile link copied' : 'Share profile' }}</button>
+                <a :if="profile()!.activeRoomCode" :href="'/multiplayer?join=' + encodeURIComponent(profile()!.activeRoomCode!)" class="inline-flex items-center px-4 py-2 min-h-10 font-bold no-underline text-stone-950 text-xs rounded-xl s3-prof-gold">Join Lobby {{ profile()!.activeRoomCode }}</a>
+                <button
+                  :if="profile()!.friendshipStatus === 'self'" type="button" id="edit-profile-btn"
+                  class="px-4 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" @click="editing.set(!editing())"
+                >{{ editing() ? 'Close editor' : 'Edit profile' }}</button>
+                <a :if="profile()!.friendshipStatus === 'self'" href="#alerts" class="inline-flex items-center px-3.5 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl s3-prof-bronze">Alert Settings</a>
+                @if (signedIn)
+                  <button
+                    :if="profile()!.friendshipStatus === 'none' && profile()!.allowFriendRequests" type="button" id="profile-add-friend"
+                    class="px-4 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" :disabled="busy()" @click="handleFriendAction('add')"
+                  >+ Add friend</button>
+                  <button
+                    :if="profile()!.friendshipStatus === 'outgoing'" type="button" class="px-3.5 py-2 min-h-10 font-semibold text-amber-100 text-xs rounded-xl cursor-pointer s3-prof-bronze"
+                    :disabled="busy()" @click="handleFriendAction('cancel')"
+                  >Cancel request</button>
+                  <button
+                    :if="profile()!.friendshipStatus === 'incoming'" type="button" class="px-4 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold"
+                    :disabled="busy()" @click="handleFriendAction('accept')"
+                  >Accept friend request</button>
+                  <a :if="profile()!.friendshipStatus === 'friend'" :href="'/players?tab=friends&chat=' + profile()!.userId" class="inline-flex items-center px-4 py-2 min-h-10 font-bold no-underline text-stone-950 text-xs rounded-xl s3-prof-gold">Whisper</a>
+                  <button
+                    :if="profile()!.friendshipStatus === 'friend'" type="button" class="px-3 py-2 min-h-10 font-semibold text-amber-200/85 text-xs rounded-xl cursor-pointer s3-prof-bronze"
+                    :disabled="busy()" @click="handleFriendAction('remove')"
+                  >Unfriend</button>
+                @else
+                  <a :if="profile()!.friendshipStatus !== 'self'" :href="'/login?redirect=/players/' + encodeURIComponent(profile()!.handle)" class="inline-flex items-center px-4 py-2 min-h-10 font-bold no-underline text-stone-950 text-xs rounded-xl s3-prof-gold">Sign in to add friend</a>
+                @endif
               </div>
             </div>
-            <div class="flex flex-wrap gap-2 items-center">
-              <button type="button" class="px-3.5 py-2 min-h-10 font-semibold text-xs text-amber-100 rounded-xl cursor-pointer s3-prof-bronze" @click="copyProfileLink()">{{ copied() ? 'Profile link copied' : 'Share profile' }}</button>
-              <a :if="profile()!.activeRoomCode" :href="'/multiplayer?join=' + encodeURIComponent(profile()!.activeRoomCode!)" class="px-4 py-2 min-h-10 inline-flex items-center font-bold no-underline text-xs text-stone-950 rounded-xl s3-prof-gold">Join Lobby {{ profile()!.activeRoomCode }}</a>
-              <button :if="profile()!.friendshipStatus === 'self'" type="button" id="edit-profile-btn" class="px-4 py-2 min-h-10 font-bold text-xs text-stone-950 rounded-xl cursor-pointer s3-prof-gold" @click="editing.set(!editing())">{{ editing() ? 'Close editor' : 'Edit profile' }}</button>
-              @if (signedIn)
-                <button :if="profile()!.friendshipStatus === 'none' && profile()!.allowFriendRequests" type="button" id="profile-add-friend" class="px-4 py-2 min-h-10 font-bold text-xs text-stone-950 rounded-xl cursor-pointer s3-prof-gold" :disabled="busy()" @click="handleFriendAction('add')">+ Add friend</button>
-                <button :if="profile()!.friendshipStatus === 'outgoing'" type="button" class="px-3.5 py-2 min-h-10 font-semibold text-xs text-amber-100 rounded-xl cursor-pointer s3-prof-bronze" :disabled="busy()" @click="handleFriendAction('cancel')">Cancel request</button>
-                <button :if="profile()!.friendshipStatus === 'incoming'" type="button" class="px-4 py-2 min-h-10 font-bold text-xs text-stone-950 rounded-xl cursor-pointer s3-prof-gold" :disabled="busy()" @click="handleFriendAction('accept')">Accept friend request</button>
-                <a :if="profile()!.friendshipStatus === 'friend'" :href="'/players?tab=friends&chat=' + profile()!.userId" class="px-4 py-2 min-h-10 inline-flex items-center font-bold no-underline text-xs text-stone-950 rounded-xl s3-prof-gold">Whisper</a>
-                <button :if="profile()!.friendshipStatus === 'friend'" type="button" class="px-3 py-2 min-h-10 font-semibold text-xs text-amber-200/85 rounded-xl cursor-pointer s3-prof-bronze" :disabled="busy()" @click="handleFriendAction('remove')">Unfriend</button>
-              @else
-                <a :if="profile()!.friendshipStatus !== 'self'" :href="'/login?redirect=/players/' + encodeURIComponent(profile()!.handle)" class="px-4 py-2 min-h-10 inline-flex items-center font-bold no-underline text-xs text-stone-950 rounded-xl s3-prof-gold">Sign in to add friend</a>
-              @endif
+          </header>
+
+          <section :if="editing() && profile()!.friendshipStatus === 'self'" class="p-6 rounded-2xl s3-prof-card" aria-label="Edit your profile">
+            <h2 class="m-0 mb-4 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Edit Commander Profile</h2>
+            <div class="grid gap-4 sm:grid-cols-2">
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Commander Handle (@)
+                <input
+                  type="text" maxlength="28" class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input"
+                  :value="editHandle()" @input="editHandle.set($event.target.value)"
+                >
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Display Name
+                <input
+                  type="text" maxlength="64" class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input"
+                  :value="editName()" @input="editName.set($event.target.value)"
+                >
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Favorite Civilization
+                <select class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editCiv()" @change="editCiv.set($event.target.value)">
+                  <option value="roman">Romans</option>
+                  <option value="egyptian">Egyptians</option>
+                  <option value="asian">Asians</option>
+                  <option value="amazon">Amazons</option>
+                </select>
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Profile Banner Theme
+                <select class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editBanner()" @change="editBanner.set($event.target.value)">
+                  <option value="imperial">Imperial Crimson &amp; Gold</option>
+                  <option value="nile">Nile Sandstone &amp; Lapis</option>
+                  <option value="jade">Eastern Jade &amp; Lacquer</option>
+                  <option value="amazon">Amazon Emerald &amp; Bronze</option>
+                  <option value="olympus" :disabled="!isBannerUnlocked('olympus')">Olympus Marble {{ isBannerUnlocked('olympus') ? '(Unlocked)' : '(Season Tier 18)' }}</option>
+                  <option value="pharaoh" :disabled="!isBannerUnlocked('pharaoh')">Pharaoh Solar Gold {{ isBannerUnlocked('pharaoh') ? '(Unlocked)' : '(Season Unlock)' }}</option>
+                  <option value="celestial" :disabled="!isBannerUnlocked('celestial')">Celestial Jade Mist {{ isBannerUnlocked('celestial') ? '(Unlocked)' : '(Season Unlock)' }}</option>
+                  <option value="grove" :disabled="!isBannerUnlocked('grove')">Sacred Canopy Grove {{ isBannerUnlocked('grove') ? '(Unlocked)' : '(Season Unlock)' }}</option>
+                  <option value="obsidian" :disabled="!isBannerUnlocked('obsidian')">Ashen Obsidian Forge {{ isBannerUnlocked('obsidian') ? '(Unlocked)' : '(Season Unlock)' }}</option>
+                </select>
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Equipped Title (Earned)
+                <select class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editTitle()" @change="editTitle.set($event.target.value)">
+                  <option value="">Default Rank Title</option>
+                  <option :for="opt in unlockedTitleOptions()" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                </select>
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Equipped Portrait Frame
+                <select class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editFrame()" @change="editFrame.set($event.target.value)">
+                  <option value="">None (Standard Bezel)</option>
+                  <option :for="opt in unlockedFrameOptions()" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+                </select>
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Motto
+                <input
+                  type="text" maxlength="120" placeholder="All roads lead to the sawmill."
+                  class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editMotto()" @input="editMotto.set($event.target.value)"
+                >
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Status Line
+                <input
+                  type="text" maxlength="80" placeholder="Up for 2v2 Continent"
+                  class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editStatus()" @input="editStatus.set($event.target.value)"
+                >
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Guild / Clan Tag (2–5 chars)
+                <input
+                  type="text" maxlength="5" placeholder="ROME"
+                  class="block mt-1 px-3 py-2 w-full font-mono text-sm uppercase rounded-lg s3-prof-input" :value="editGuildTag()" @input="editGuildTag.set($event.target.value)"
+                >
+              </label>
+              <label class="sm:col-span-2 font-semibold text-stone-700 text-xs dark:text-amber-200/85">Commander Bio
+                <textarea
+                  rows="3" maxlength="400" placeholder="Favorite strategies, preferred maps, or co-op schedule..."
+                  class="block mt-1 px-3 py-2 w-full text-sm rounded-lg s3-prof-input" :value="editBio()" @input="editBio.set($event.target.value)"
+                ></textarea>
+              </label>
+              <label class="flex gap-2 items-center text-sm cursor-pointer">
+                <input type="checkbox" :checked="editPublic()" @change="editPublic.set($event.target.checked)">
+                <span>Public profile (visible in Commander Directory)</span>
+              </label>
+              <label class="flex gap-2 items-center text-sm cursor-pointer">
+                <input type="checkbox" :checked="editAllowReq()" @change="editAllowReq.set($event.target.checked)">
+                <span>Allow incoming friend requests</span>
+              </label>
             </div>
-          </div>
-        </header>
-
-        <section :if="editing() && profile()!.friendshipStatus === 'self'" class="p-6 rounded-2xl s3-prof-card" aria-label="Edit your profile">
-          <h2 class="m-0 mb-4 font-bold font-serif text-xl text-stone-950 dark:text-amber-100">Edit Commander Profile</h2>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Commander Handle (@)
-              <input type="text" maxlength="28" class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editHandle()" @input="editHandle.set($event.target.value)">
-            </label>
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Display Name
-              <input type="text" maxlength="64" class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editName()" @input="editName.set($event.target.value)">
-            </label>
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Favorite Civilization
-              <select class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editCiv()" @change="editCiv.set($event.target.value)">
-                <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
-              </select>
-            </label>
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Profile Banner Theme
-              <select class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editBanner()" @change="editBanner.set($event.target.value)">
-                <option value="imperial">Imperial Crimson &amp; Gold</option><option value="nile">Nile Sandstone &amp; Lapis</option><option value="jade">Eastern Jade &amp; Lacquer</option><option value="amazon">Amazon Emerald &amp; Bronze</option>
-              </select>
-            </label>
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Motto
-              <input type="text" maxlength="120" placeholder="All roads lead to the sawmill." class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editMotto()" @input="editMotto.set($event.target.value)">
-            </label>
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Status Line
-              <input type="text" maxlength="80" placeholder="Up for 2v2 Continent" class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editStatus()" @input="editStatus.set($event.target.value)">
-            </label>
-            <label class="text-xs font-semibold text-stone-700 dark:text-amber-200/85">Guild / Clan Tag (2–5 chars)
-              <input type="text" maxlength="5" placeholder="ROME" class="block mt-1 px-3 py-2 w-full rounded-lg text-sm font-mono uppercase s3-prof-input" :value="editGuildTag()" @input="editGuildTag.set($event.target.value)">
-            </label>
-            <label class="sm:col-span-2 text-xs font-semibold text-stone-700 dark:text-amber-200/85">Commander Bio
-              <textarea rows="3" maxlength="400" placeholder="Favorite strategies, preferred maps, or co-op schedule..." class="block mt-1 px-3 py-2 w-full rounded-lg text-sm s3-prof-input" :value="editBio()" @input="editBio.set($event.target.value)"></textarea>
-            </label>
-            <label class="flex gap-2 items-center text-sm cursor-pointer">
-              <input type="checkbox" :checked="editPublic()" @change="editPublic.set($event.target.checked)">
-              <span>Public profile (visible in Commander Directory)</span>
-            </label>
-            <label class="flex gap-2 items-center text-sm cursor-pointer">
-              <input type="checkbox" :checked="editAllowReq()" @change="editAllowReq.set($event.target.checked)">
-              <span>Allow incoming friend requests</span>
-            </label>
-          </div>
-          <div class="flex gap-2 mt-4">
-            <button type="button" id="save-profile-btn" class="px-5 py-2.5 font-bold text-sm text-stone-950 rounded-xl cursor-pointer s3-prof-gold" :disabled="busy()" @click="saveEdits()">{{ busy() ? 'Saving...' : 'Save changes' }}</button>
-            <button type="button" class="px-4 py-2.5 text-sm rounded-xl border border-amber-700/35 cursor-pointer" @click="editing.set(false)">Cancel</button>
-          </div>
-        </section>
-
-        <p :if="profile()!.bio" class="m-0 p-5 text-sm leading-relaxed rounded-2xl s3-prof-card">{{ profile()!.bio }}</p>
-
-        <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 m-0">
-          <div class="p-4 rounded-2xl s3-prof-card">
-            <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Best Score</dt>
-            <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl text-red-900 dark:text-amber-300">{{ profile()!.bestScore ? fmtNum(profile()!.bestScore) : '—' }}</dd>
-          </div>
-          <div class="p-4 rounded-2xl s3-prof-card">
-            <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Victories</dt>
-            <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.victories }} <span class="font-sans text-xs text-stone-600 dark:text-stone-400">/ {{ profile()!.matchesRecorded }}</span></dd>
-          </div>
-          <div class="p-4 rounded-2xl s3-prof-card">
-            <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Fastest Victory</dt>
-            <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.fastestWinSeconds ? formatScoreDuration(profile()!.fastestWinSeconds!) : '—' }}</dd>
-          </div>
-          <div class="p-4 rounded-2xl s3-prof-card">
-            <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Allied Friends</dt>
-            <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.friendCount }}</dd>
-          </div>
-        </dl>
-
-        <section class="p-5 rounded-2xl s3-prof-card" aria-label="Ranked ladder progression">
-          <div class="flex flex-wrap gap-3 items-center justify-between mb-3">
-            <div>
-              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Ranked Ladder &amp; ELO History</h2>
-              <p class="m-0 mt-0.5 text-xs text-stone-600 dark:text-amber-200/75">{{ profile()!.rankTier }} · {{ profile()!.eloRating }} ELO · {{ profile()!.rankedWins }}W – {{ profile()!.rankedLosses }}L</p>
+            <div class="flex gap-2 mt-4">
+              <button
+                type="button" id="save-profile-btn" class="px-5 py-2.5 font-bold text-sm text-stone-950 rounded-xl cursor-pointer s3-prof-gold"
+                :disabled="busy()" @click="saveEdits()"
+              >{{ busy() ? 'Saving...' : 'Save changes' }}</button>
+              <button type="button" class="px-4 py-2.5 text-sm border border-amber-700/35 rounded-xl cursor-pointer" @click="editing.set(false)">Cancel</button>
             </div>
-            <svg width="240" height="56" viewBox="0 0 240 56" role="img" :aria-label="'ELO progression sparkline ending at ' + profile()!.eloRating" class="block rounded-lg bg-stone-950/85 border border-amber-500/30 p-1">
-              <polyline fill="none" stroke="#f2c66d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" :points="buildEloSparklinePoints(profile()!.eloHistory, profile()!.eloRating)" />
-            </svg>
-          </div>
-          <p :if="!profile()!.eloHistory.length" class="m-0 text-xs text-stone-600 dark:text-stone-400">No ranked online matches recorded yet. Queue for a 1v1 Ranked Match in Multiplayer to start climbing the ladder.</p>
-          <div :if="profile()!.eloHistory.length" class="flex flex-wrap gap-2">
-            <span :for="(m, mIdx) in profile()!.eloHistory.slice(0, 8)" :key="mIdx" class="inline-flex gap-1.5 items-center px-2.5 py-1 rounded-lg text-xs border" :class="m.result === 'win' ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-800 dark:text-emerald-200' : 'bg-red-950/30 border-red-500/35 text-red-800 dark:text-red-200'">
-              <strong>{{ m.delta >= 0 ? '+' + m.delta : m.delta }}</strong>
-              <span>vs {{ m.opponentName }}</span>
-              <span class="opacity-75">({{ m.eloAfter }})</span>
-            </span>
-          </div>
-        </section>
+          </section>
 
-        <section :if="profile()!.badges.length" class="p-5 rounded-2xl s3-prof-card" aria-label="Earned badges">
-          <h2 class="m-0 mb-3 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Commander Honors</h2>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div :for="b in profile()!.badges" :key="b.label" class="p-3.5 rounded-xl border" :data-tier="b.tier" :class="b.tier === 'gold' ? 'bg-amber-400/15 border-amber-500/55' : b.tier === 'silver' ? 'bg-stone-400/15 border-stone-400/45' : 'bg-amber-900/10 border-amber-700/35'">
-              <strong class="block font-serif text-sm text-stone-950 dark:text-amber-100">{{ b.label }}</strong>
-              <span class="block mt-0.5 text-xs text-stone-700 dark:text-stone-300">{{ b.detail }}</span>
-            </div>
-          </div>
-        </section>
+          <p :if="profile()!.bio" class="m-0 p-5 leading-relaxed text-sm rounded-2xl s3-prof-card">{{ profile()!.bio }}</p>
 
-        <section class="p-5 rounded-2xl s3-prof-card" aria-label="Career achievements and medallions">
-          <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
-            <div>
-              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Career Achievements &amp; Medallions</h2>
-              <p class="m-0 mt-0.5 text-xs text-stone-600 dark:text-amber-200/75">Settlers III Gold career milestones earned across skirmish, campaign, and ranked play.</p>
+          <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 m-0">
+            <div class="p-4 rounded-2xl s3-prof-card">
+              <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Best Score</dt>
+              <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl text-red-900 dark:text-amber-300">{{ profile()!.bestScore ? fmtNum(profile()!.bestScore) : '—' }}</dd>
             </div>
-            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-400/20 border border-amber-500/45 text-amber-950 dark:text-amber-200">{{ unlockedAchievementsCount() }} / {{ careerAchievements().length }} unlocked</span>
-          </div>
-          <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <article :for="ach in careerAchievements()" :key="ach.id" class="flex gap-2.5 items-start p-3 rounded-xl border transition" :class="ach.unlocked ? 'bg-amber-400/12 border-amber-500/50' : 'opacity-65 bg-stone-900/5 dark:bg-stone-950/40 border-stone-500/25'">
-              <img :src="achievementMedallionDataUrl(ach.tier, ach.glyph, ach.unlocked)" alt="" width="34" height="34" class="block h-8.5 w-8.5 shrink-0 mt-0.5">
-              <div class="min-w-0">
-                <strong class="block font-serif text-xs text-stone-950 dark:text-amber-100 leading-tight">{{ ach.title }}</strong>
-                <span class="block mt-0.5 text-[11px] text-stone-700 dark:text-stone-300 leading-snug">{{ ach.detail }}</span>
-                <span class="block mt-1 text-[10px] font-semibold uppercase tracking-wider" :class="ach.unlocked ? 'text-amber-800 dark:text-amber-300' : 'text-stone-500 dark:text-stone-400'">{{ ach.unlocked ? ach.tier + ' · Unlocked' : 'Locked' }}</span>
+            <div class="p-4 rounded-2xl s3-prof-card">
+              <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Victories</dt>
+              <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.victories }} <span class="font-sans text-stone-600 text-xs dark:text-stone-400">/ {{ profile()!.matchesRecorded }}</span>
+              </dd>
+            </div>
+            <div class="p-4 rounded-2xl s3-prof-card">
+              <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Fastest Victory</dt>
+              <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.fastestWinSeconds ? formatScoreDuration(profile()!.fastestWinSeconds!) : '—' }}</dd>
+            </div>
+            <div class="p-4 rounded-2xl s3-prof-card">
+              <dt class="font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/80">Allied Friends</dt>
+              <dd class="m-0 mt-1.5 font-bold font-serif tabular-nums text-2xl">{{ profile()!.friendCount }}</dd>
+            </div>
+          </dl>
+
+          <section class="p-5 rounded-2xl s3-prof-card" aria-label="Ranked ladder progression">
+            <div class="flex flex-wrap gap-3 items-center justify-between mb-3">
+              <div>
+                <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Ranked Ladder &amp; ELO History</h2>
+                <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">{{ profile()!.rankTier }} · {{ profile()!.eloRating }} ELO · {{ profile()!.rankedWins }}W – {{ profile()!.rankedLosses }}L</p>
               </div>
-            </article>
-          </div>
-        </section>
+              <svg
+                width="240" height="56" viewBox="0 0 240 56"
+                role="img" :aria-label="'ELO progression sparkline ending at ' + profile()!.eloRating" class="block p-1 bg-stone-950/85 border border-amber-500/30 rounded-lg"
+              >
+                <polyline
+                  fill="none" stroke="#f2c66d" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" :points="buildEloSparklinePoints(profile()!.eloHistory, profile()!.eloRating)"
+                />
+              </svg>
+            </div>
+            <p :if="!profile()!.eloHistory.length" class="m-0 text-stone-600 text-xs dark:text-stone-400">No ranked online matches recorded yet. Queue for a 1v1 Ranked Match in Multiplayer to start climbing the ladder.</p>
+            <div :if="profile()!.eloHistory.length" class="flex flex-wrap gap-2">
+              <span
+                :for="(m, mIdx) in profile()!.eloHistory.slice(0, 8)" :key="mIdx" class="inline-flex gap-1.5 items-center px-2.5 py-1 text-xs border rounded-lg"
+                :class="m.result === 'win' ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-800 dark:text-emerald-200' : 'bg-red-950/30 border-red-500/35 text-red-800 dark:text-red-200'"
+              >
+                <strong>{{ m.delta >= 0 ? '+' + m.delta : m.delta }}</strong>
+                <span>vs {{ m.opponentName }}</span>
+                <span class="opacity-75">({{ m.eloAfter }})</span>
+              </span>
+            </div>
+          </section>
 
-        <section class="overflow-hidden rounded-2xl s3-prof-card" aria-label="Recent Hall of Fame records">
-          <div class="flex items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
-            <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Recorded Settlements</h2>
-            <span class="text-xs text-stone-600 dark:text-amber-200/75">R {{ profile()!.civCounts.roman }} · E {{ profile()!.civCounts.egyptian }} · As {{ profile()!.civCounts.asian }} · Am {{ profile()!.civCounts.amazon }}</span>
-          </div>
-          <p :if="!profile()!.recentScores.length" class="m-0 p-6 text-sm text-stone-700 dark:text-stone-300">No Hall of Fame settlements recorded yet.</p>
-          <div :if="profile()!.recentScores.length" class="overflow-x-auto">
-            <table class="w-full text-left text-sm border-collapse">
-              <thead>
-                <tr class="text-[11px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b">
-                  <th class="px-4 py-2.5">Faction</th>
-                  <th class="px-4 py-2.5">Map &amp; Mode</th>
-                  <th class="px-4 py-2.5 text-right">Settlers</th>
-                  <th class="px-4 py-2.5 text-right">Buildings</th>
-                  <th class="px-4 py-2.5 text-right">Gold</th>
-                  <th class="px-4 py-2.5 text-right">Time</th>
-                  <th class="px-4 py-2.5 text-right">Score</th>
-                </tr>
-              </thead>
-              <tbody class="divide-amber-700/15 divide-y">
-                <tr :for="(entry, sIdx) in profile()!.recentScores" :key="entry.id ?? sIdx">
-                  <td class="px-4 py-2.5">
-                    <span class="inline-flex gap-2 items-center">
-                      <img :src="portraitOf(entry.civilization)" alt="" width="22" height="22" class="block h-5.5 w-5.5 rounded object-cover">
-                      <span>{{ civLabel(entry.civilization) }}</span>
-                    </span>
-                  </td>
-                  <td class="px-4 py-2.5">{{ entry.mapName }} <span class="text-xs text-stone-600 dark:text-stone-400">({{ entry.mode }})</span></td>
-                  <td class="px-4 py-2.5 tabular-nums text-right">{{ entry.settlers }}</td>
-                  <td class="px-4 py-2.5 tabular-nums text-right">{{ entry.buildings }}</td>
-                  <td class="px-4 py-2.5 tabular-nums text-right text-amber-800 dark:text-amber-300">{{ entry.goldBars }}</td>
-                  <td class="px-4 py-2.5 tabular-nums text-right">{{ formatScoreDuration(entry.durationSeconds) }}</td>
-                  <td class="px-4 py-2.5 font-bold font-serif tabular-nums text-red-900 text-right dark:text-amber-300">{{ fmtNum(entry.score) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+          <section :if="profile()!.badges.length" class="p-5 rounded-2xl s3-prof-card" aria-label="Earned badges">
+            <h2 class="m-0 mb-3 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Commander Honors</h2>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                :for="b in profile()!.badges" :key="b.label" class="p-3.5 border rounded-xl"
+                :data-tier="b.tier" :class="b.tier === 'gold' ? 'bg-amber-400/15 border-amber-500/55' : b.tier === 'silver' ? 'bg-stone-400/15 border-stone-400/45' : 'bg-amber-900/10 border-amber-700/35'"
+              >
+                <strong class="block font-serif text-sm text-stone-950 dark:text-amber-100">{{ b.label }}</strong>
+                <span class="block mt-0.5 text-stone-700 text-xs dark:text-stone-300">{{ b.detail }}</span>
+              </div>
+            </div>
+          </section>
 
-        @if (signedIn)
-          <div :if="profile()!.friendshipStatus !== 'self' && profile()!.friendshipStatus !== 'blocked'" class="flex justify-end">
-            <button type="button" class="text-xs text-stone-600 dark:text-stone-400 hover:text-red-800 dark:hover:text-red-300 bg-transparent border-0 cursor-pointer underline" :disabled="busy()" @click="handleFriendAction('block')">Block this commander</button>
-          </div>
-        @endif
-      </div>
-    </section>
-  </SiteShell>
-</body>
+          <section class="p-5 rounded-2xl s3-prof-card" aria-label="Career achievements and medallions">
+            <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
+              <div>
+                <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Career Achievements &amp; Medallions</h2>
+                <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">Settlers III Gold career milestones earned across skirmish, campaign, and ranked play.</p>
+              </div>
+              <span class="px-2.5 py-1 font-bold text-amber-950 text-xs dark:text-amber-200 bg-amber-400/20 border border-amber-500/45 rounded-full">{{ unlockedAchievementsCount() }} / {{ careerAchievements().length }} unlocked</span>
+            </div>
+            <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <article
+                :for="ach in careerAchievements()" :key="ach.id" class="flex gap-2.5 items-start p-3 border rounded-xl transition"
+                :class="ach.unlocked ? 'bg-amber-400/12 border-amber-500/50' : 'opacity-65 bg-stone-900/5 dark:bg-stone-950/40 border-stone-500/25'"
+              >
+                <img
+                  :src="achievementMedallionDataUrl(ach.tier, ach.glyph, ach.unlocked)" alt="" width="34"
+                  height="34" class="block shrink-0 mt-0.5 h-8.5 w-8.5"
+                >
+                <div class="min-w-0">
+                  <strong class="block font-serif leading-tight text-stone-950 text-xs dark:text-amber-100">{{ ach.title }}</strong>
+                  <span class="block mt-0.5 leading-snug text-[11px] text-stone-700 dark:text-stone-300">{{ ach.detail }}</span>
+                  <span class="block mt-1 font-semibold text-[10px] tracking-wider uppercase" :class="ach.unlocked ? 'text-amber-800 dark:text-amber-300' : 'text-stone-500 dark:text-stone-400'">{{ ach.unlocked ? ach.tier + ' · Unlocked' : 'Locked' }}</span>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="overflow-hidden rounded-2xl s3-prof-card" aria-label="Recent Hall of Fame records">
+            <div class="flex items-center justify-between px-5 py-3.5 border-amber-700/25 border-b dark:border-amber-500/20">
+              <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Recorded Settlements</h2>
+              <span class="text-stone-600 text-xs dark:text-amber-200/75">R {{ profile()!.civCounts.roman }} · E {{ profile()!.civCounts.egyptian }} · As {{ profile()!.civCounts.asian }} · Am {{ profile()!.civCounts.amazon }}</span>
+            </div>
+            <p :if="!profile()!.recentScores.length" class="m-0 p-6 text-sm text-stone-700 dark:text-stone-300">No Hall of Fame settlements recorded yet.</p>
+            <div :if="profile()!.recentScores.length" class="overflow-x-auto">
+              <table class="w-full text-left text-sm border-collapse">
+                <thead>
+                  <tr class="text-[11px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b">
+                    <th class="px-4 py-2.5">Faction</th>
+                    <th class="px-4 py-2.5">Map &amp; Mode</th>
+                    <th class="px-4 py-2.5 text-right">Settlers</th>
+                    <th class="px-4 py-2.5 text-right">Buildings</th>
+                    <th class="px-4 py-2.5 text-right">Gold</th>
+                    <th class="px-4 py-2.5 text-right">Time</th>
+                    <th class="px-4 py-2.5 text-right">Score</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-amber-700/15 divide-y">
+                  <tr :for="(entry, sIdx) in profile()!.recentScores" :key="entry.id ?? sIdx">
+                    <td class="px-4 py-2.5">
+                      <span class="inline-flex gap-2 items-center">
+                        <img
+                          :src="portraitOf(entry.civilization)" alt="" width="22"
+                          height="22" class="block object-cover h-5.5 w-5.5 rounded"
+                        >
+                        <span>{{ civLabel(entry.civilization) }}</span>
+                      </span>
+                    </td>
+                    <td class="px-4 py-2.5">{{ entry.mapName }} <span class="text-stone-600 text-xs dark:text-stone-400">({{ entry.mode }})</span>
+                    </td>
+                    <td class="px-4 py-2.5 tabular-nums text-right">{{ entry.settlers }}</td>
+                    <td class="px-4 py-2.5 tabular-nums text-right">{{ entry.buildings }}</td>
+                    <td class="px-4 py-2.5 tabular-nums text-amber-800 text-right dark:text-amber-300">{{ entry.goldBars }}</td>
+                    <td class="px-4 py-2.5 tabular-nums text-right">{{ formatScoreDuration(entry.durationSeconds) }}</td>
+                    <td class="px-4 py-2.5 font-bold font-serif tabular-nums text-red-900 text-right dark:text-amber-300">{{ fmtNum(entry.score) }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section
+            :if="profile()!.friendshipStatus === 'self' && prefs()" id="alerts" class="p-6 rounded-2xl s3-prof-card"
+            aria-label="Royal Herald notification preferences"
+          >
+            <div class="flex flex-wrap gap-3 items-center justify-between mb-4">
+              <div>
+                <h2 class="m-0 font-bold font-serif text-stone-950 text-xl dark:text-amber-100">Royal Herald Alerts &amp; Quiet Hours</h2>
+                <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">In-app Herald notices are always free; outbound Email &amp; Push alerts are strictly opt-in and obey quiet hours.</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" @click="enableWebPush()">Enable Browser Push ({{ prefs()!.pushDevices.length }} active)</button>
+                <button
+                  :if="prefs()!.pushDevices.length > 0" type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs rounded-xl cursor-pointer s3-prof-bronze"
+                  :disabled="prefsBusy()" @click="disableWebPush()"
+                >Disconnect Push</button>
+              </div>
+            </div>
+            <p :if="pushNotice()" role="status" class="m-0 mb-3 px-3 py-2 text-amber-950 text-xs dark:text-amber-100 bg-amber-300/25 border border-amber-500/40 rounded-lg">{{ pushNotice() }}</p>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-4">
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Herald Language
+                <select class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.locale" @change="setPrefLocale($event.target.value)">
+                  <option value="en">English</option>
+                  <option value="de">Deutsch</option>
+                </select>
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours Start (HH:MM)
+                <input
+                  type="text" maxlength="5" placeholder="22:00"
+                  class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.quietHoursStart" @input="setPrefQuietStart($event.target.value)"
+                >
+              </label>
+              <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours End (HH:MM)
+                <input
+                  type="text" maxlength="5" placeholder="08:00"
+                  class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.quietHoursEnd" @input="setPrefQuietEnd($event.target.value)"
+                >
+              </label>
+              <div class="flex flex-col gap-1.5 justify-end">
+                <label class="flex gap-2 items-center text-xs cursor-pointer">
+                  <input type="checkbox" :checked="prefs()!.urgentRaidBypassQuiet" @change="setPrefUrgentBypass($event.target.checked)">
+                  <span>Urgent Raid Push bypasses quiet hours</span>
+                </label>
+              </div>
+            </div>
+            <div class="overflow-x-auto mb-4">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr class="text-[10px] text-stone-600 tracking-wider uppercase dark:text-amber-300/75 border-amber-700/20 border-b">
+                    <th class="pr-3 py-2">Alert Category</th>
+                    <th class="px-3 py-2 text-center">In-App Inbox</th>
+                    <th class="px-3 py-2 text-center">Email</th>
+                    <th class="px-3 py-2 text-center">Push</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-amber-700/15 divide-y">
+                  <tr :for="cat in ALERT_CATEGORIES" :key="cat.key">
+                    <td class="pr-3 py-2">
+                      <span class="block font-semibold">{{ cat.label }}</span>
+                      <span class="block text-[11px] text-stone-600 dark:text-stone-400">{{ cat.desc }}</span>
+                    </td>
+                    <td class="px-3 py-2 text-center">
+                      <input
+                        type="checkbox" :checked="Boolean(prefs()!.categories[cat.key]?.database ?? true)" :disabled="prefsBusy()"
+                        @change="updatePrefChannel(cat.key, 'database', $event.target.checked)"
+                      >
+                    </td>
+                    <td class="px-3 py-2 text-center">
+                      <input
+                        type="checkbox" :checked="Boolean(prefs()!.categories[cat.key]?.email ?? false)" :disabled="prefsBusy()"
+                        @change="updatePrefChannel(cat.key, 'email', $event.target.checked)"
+                      >
+                    </td>
+                    <td class="px-3 py-2 text-center">
+                      <input
+                        type="checkbox" :checked="Boolean(prefs()!.categories[cat.key]?.push ?? false)" :disabled="prefsBusy()"
+                        @change="updatePrefChannel(cat.key, 'push', $event.target.checked)"
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button
+              type="button" class="px-4 py-2 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" :disabled="prefsBusy()"
+              @click="savePrefMeta()"
+            >{{ prefsBusy() ? 'Saving...' : 'Save Herald Settings' }}</button>
+          </section>
+
+          @if (signedIn)
+            <div :if="profile()!.friendshipStatus !== 'self' && profile()!.friendshipStatus !== 'blocked'" class="flex justify-end">
+              <button
+                type="button" class="text-stone-600 text-xs underline dark:text-stone-400 hover:text-red-800 dark:hover:text-red-300 bg-transparent border-0 cursor-pointer" :disabled="busy()"
+                @click="handleFriendAction('block')"
+              >Block this commander</button>
+            </div>
+          @endif
+        </div>
+      </section>
+    </SiteShell>
+  </body>
 </html>
+
 <style>
 .s3-prof-body { background-color: #f4e8ce; color: #1f150c; }
 .dark .s3-prof-body { background-color: #0e0b08; color: #f6ead4; }
@@ -425,6 +752,11 @@ onMount(() => { void load() })
 .s3-prof-banner[data-banner="nile"] { background: linear-gradient(125deg, rgba(20, 32, 58, 0.86) 0%, rgba(76, 52, 20, 0.72) 55%, rgba(18, 14, 10, 0.88) 100%), url('/images/story/egyptian-saga.webp') center / cover no-repeat; }
 .s3-prof-banner[data-banner="jade"] { background: linear-gradient(125deg, rgba(14, 44, 38, 0.86) 0%, rgba(30, 62, 48, 0.72) 55%, rgba(16, 14, 11, 0.88) 100%), url('/images/story/asian-saga.webp') center / cover no-repeat; }
 .s3-prof-banner[data-banner="amazon"] { background: linear-gradient(125deg, rgba(18, 48, 24, 0.86) 0%, rgba(62, 46, 18, 0.72) 55%, rgba(16, 14, 10, 0.88) 100%), url('/images/story/amazon-saga.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="olympus"] { background: linear-gradient(125deg, rgba(46, 18, 12, 0.78) 0%, rgba(68, 42, 18, 0.62) 55%, rgba(18, 14, 10, 0.84) 100%), url('/images/cosmetics/banner-olympus.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="pharaoh"] { background: linear-gradient(125deg, rgba(22, 30, 56, 0.78) 0%, rgba(86, 56, 18, 0.64) 55%, rgba(18, 14, 10, 0.84) 100%), url('/images/cosmetics/banner-pharaoh.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="celestial"] { background: linear-gradient(125deg, rgba(12, 46, 40, 0.78) 0%, rgba(28, 66, 54, 0.64) 55%, rgba(14, 16, 14, 0.86) 100%), url('/images/cosmetics/banner-celestial.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="grove"] { background: linear-gradient(125deg, rgba(14, 48, 22, 0.78) 0%, rgba(54, 48, 16, 0.64) 55%, rgba(14, 16, 12, 0.86) 100%), url('/images/cosmetics/banner-grove.webp') center / cover no-repeat; }
+.s3-prof-banner[data-banner="obsidian"] { background: linear-gradient(125deg, rgba(36, 14, 12, 0.82) 0%, rgba(56, 22, 12, 0.68) 55%, rgba(14, 10, 10, 0.88) 100%), url('/images/cosmetics/banner-obsidian.webp') center / cover no-repeat; }
 .s3-prof-bezel {
   background: linear-gradient(145deg, #fce28b 0%, #c8831c 48%, #6e3508 100%);
   box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.65);

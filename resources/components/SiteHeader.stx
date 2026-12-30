@@ -3,14 +3,17 @@
 // player from being invited to sign in again; every gated page and route still validates the session itself.
 const signedIn = !!cookies['auth-token']
 </script>
+
 <script client>
+import { clearSwAuthCache } from '../game/engagement-client'
 import { fetchSocialBadge } from '../game/social'
+const signedIn1 = state<HTMLElement | null>(null)
 
 const route = useRoute()
 const signingOut = state(false)
 const socialBadge = state(0)
 onMount(() => {
-  if (document.cookie.includes('auth-token=') || document.querySelector('[data-signed-in="1"]')) {
+  if (document.cookie.includes('auth-token=') || signedIn1()) {
     void fetchSocialBadge().then(res => socialBadge.set(res.total)).catch(() => {})
   }
 })
@@ -34,16 +37,26 @@ async function signOut(): Promise<void> {
     })
   }
   finally {
-    location.assign('/')
+    try {
+      forgetKeptState()
+      clearServerData()
+      await clearSwAuthCache()
+    }
+    catch {}
+    navigate('/')
   }
 }
 </script>
+
 <header class="sticky top-0 z-40 border-amber-700/35 border-b dark:border-amber-500/20 shadow-md s3-header">
   <div class="h-[3px] w-full s3-header-trim" aria-hidden="true"></div>
-  <div class="flex gap-2 sm:gap-3 items-center justify-between mx-auto px-3 py-2 sm:px-6 max-w-7xl">
-    <a href="/" class="flex gap-2.5 sm:gap-3 items-center min-w-0 shrink-0 no-underline group s3-brand-link" aria-label="The Settlers III Remake and Fan Project home">
-      <span class="block shrink-0 p-[1.5px] rounded-[10px] sm:rounded-[12px] transition duration-200 group-hover:scale-[1.04] s3-brand-bezel">
-        <img src="/images/logo-helm.webp" alt="" width="40" height="40" class="block object-cover h-8.5 w-8.5 sm:h-10 sm:w-10 rounded-[8.5px] sm:rounded-[10.5px]">
+  <div class="flex gap-2 items-center justify-between sm:gap-3 mx-auto px-3 py-2 sm:px-6 max-w-7xl">
+    <a href="/" class="flex gap-2.5 items-center shrink-0 sm:gap-3 min-w-0 no-underline group s3-brand-link" aria-label="The Settlers III Remake and Fan Project home">
+      <span class="block shrink-0 p-[1.5px] rounded-[10px] sm:rounded-[12px] duration-200 transition group-hover:scale-[1.04] s3-brand-bezel">
+        <img
+          src="/images/logo-helm.webp" alt="" width="40"
+          height="40" class="block object-cover h-8.5 w-8.5 sm:h-10 sm:w-10 rounded-[8.5px] sm:rounded-[10.5px]"
+        >
       </span>
       <span class="flex flex-col justify-center min-w-0">
         <span class="font-bold font-serif leading-none text-[16px] text-red-950 tracking-tight whitespace-nowrap sm:text-[19px] dark:text-amber-50 s3-brand-title">The Settlers <span class="font-extrabold s3-brand-roman">III</span></span>
@@ -51,46 +64,59 @@ async function signOut(): Promise<void> {
       </span>
     </a>
     <nav class="flex gap-x-1 items-center shrink-0" aria-label="Primary">
-      <a href="/#try" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Demo</a>
-      <a href="/#civilizations" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Civilizations</a>
-      <a href="/#screens" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Modes</a>
-      <a href="/#simulation" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Simulation</a>
-      <a href="/blog" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/blog') ? 'page' : undefined">Blog</a>
-      <a href="/multiplayer" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/multiplayer') ? 'page' : undefined">Multiplayer</a>
-      <a href="/workshop" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/workshop') ? 'page' : undefined">Workshop</a>
-      <a href="/players" class="hidden md:inline-flex gap-1.5 items-center px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/players') ? 'page' : undefined">Players<span :if="socialBadge()" class="px-1.5 py-0.5 text-[10px] font-bold leading-none text-stone-950 bg-amber-400 rounded-full">{{ socialBadge() }}</span></a>
-      <a href="/highscores" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/highscores') ? 'page' : undefined">Highscores</a>
-      <a href="/credits" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-stone-800 text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/credits') ? 'page' : undefined">Credits</a>
+      <a href="/#try" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Demo</a>
+      <a href="/#civilizations" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Civilizations</a>
+      <a href="/#screens" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Modes</a>
+      <a href="/#simulation" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition">Simulation</a>
+      <a href="/daily" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/daily') ? 'page' : undefined">Daily</a>
+      <a href="/kingdom" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/kingdom') ? 'page' : undefined">Empire</a>
+      <a href="/multiplayer" class="hidden md:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/multiplayer') ? 'page' : undefined">Multiplayer</a>
+      <a href="/workshop" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/workshop') ? 'page' : undefined">Workshop</a>
+      <a href="/players" class="hidden lg:inline-flex gap-1.5 items-center px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/players') ? 'page' : undefined">Players<span :if="socialBadge()" class="px-1.5 py-0.5 font-bold leading-none text-[10px] text-stone-950 bg-amber-400 rounded-full">{{ socialBadge() }}</span></a>
+      <a href="/highscores" class="hidden lg:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/highscores') ? 'page' : undefined">Highscores</a>
+      <a href="/blog" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/blog') ? 'page' : undefined">Blog</a>
+      <a href="/credits" class="hidden xl:inline-flex px-3 py-1.5 font-medium no-underline text-sm text-stone-800 dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/credits') ? 'page' : undefined">Credits</a>
       <a href="/login?redirect=/play" class="{{ signedIn ? 'hidden ' : '' }}px-2 sm:px-3 py-1.5 font-medium no-underline text-stone-800 text-xs sm:text-sm whitespace-nowrap dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/login') ? 'page' : undefined">Sign in</a>
       @if (signedIn)
-      <a href="/profile" data-signed-in="1" class="hidden sm:inline-flex px-2.5 py-1.5 font-medium no-underline text-stone-800 text-xs sm:text-sm whitespace-nowrap dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link" :aria-current="isActive('/profile') ? 'page' : undefined">Profile</a>
-      <button type="button" class="inline-flex gap-1 items-center px-2 sm:px-3 py-1.5 font-medium text-stone-800 text-xs sm:text-sm whitespace-nowrap dark:text-amber-100/85 bg-transparent border-0 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg cursor-pointer transition disabled:opacity-50" :disabled="signingOut()" @click="signOut()"><span class="hidden sm:inline-block h-3.5 w-3.5 i-hugeicons-logout-01" aria-hidden="true"></span>{{ signingOut() ? 'Signing out...' : 'Sign out' }}</button>
+        <RoyalHeraldInbox />
+        <a
+          href="/profile" data-signed-in="1"
+          ref="signedIn1" class="hidden sm:inline-flex px-2.5 py-1.5 font-medium no-underline text-stone-800 text-xs whitespace-nowrap sm:text-sm dark:text-amber-100/90 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg transition s3-nav-link"
+          :aria-current="isActive('/profile') ? 'page' : undefined"
+        >Profile</a>
+        <button
+          type="button" class="inline-flex gap-1 items-center px-2 py-1.5 sm:px-3 font-medium text-stone-800 text-xs whitespace-nowrap sm:text-sm dark:text-amber-100/85 bg-transparent hover:bg-amber-900/10 dark:hover:bg-amber-400/10 border-0 rounded-lg disabled:opacity-50 transition cursor-pointer" :disabled="signingOut()"
+          @click="signOut()"
+        ><span class="hidden sm:inline-block h-3.5 w-3.5 i-hugeicons-logout-01" aria-hidden="true"></span>{{ signingOut() ? 'Signing out...' : 'Sign out' }}</button>
       @endif
-      <a href="/play" class="flex gap-1 sm:gap-1.5 items-center ml-0.5 sm:ml-1 px-2.5 py-1.5 sm:px-4 font-bold no-underline text-stone-950 text-xs sm:text-sm whitespace-nowrap rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
-      <details class="relative lg:hidden ml-0.5 sm:ml-1">
-        <summary class="flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 dark:border-amber-500/35 rounded-lg cursor-pointer list-none" aria-label="More navigation links">
+      <a href="/play" class="flex gap-1 items-center sm:gap-1.5 ml-0.5 px-2.5 py-1.5 sm:ml-1 sm:px-4 font-bold no-underline text-stone-950 text-xs whitespace-nowrap sm:text-sm rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
+      <details class="lg:hidden relative ml-0.5 sm:ml-1">
+        <summary class="flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 list-none text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 rounded-lg dark:border-amber-500/35 cursor-pointer" aria-label="More navigation links">
           <span class="h-4 w-4 i-hugeicons-menu-01" aria-hidden="true"></span>
         </summary>
-        <div class="absolute right-0 mt-2 p-2 w-48 bg-amber-50 dark:bg-stone-900 border border-amber-700/40 dark:border-amber-500/35 rounded-xl shadow-2xl">
-          <a href="/#try" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Demo</a>
-          <a href="/#civilizations" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Civilizations</a>
-          <a href="/#screens" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Modes</a>
-          <a href="/#simulation" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Simulation</a>
-          <a href="/multiplayer" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Multiplayer</a>
-          <a href="/players" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Players &amp; Friends</a>
+        <div class="absolute right-0 mt-2 p-2 w-48 bg-amber-50 dark:bg-stone-900 border border-amber-700/40 rounded-xl dark:border-amber-500/35 shadow-2xl">
+          <a href="/#try" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Demo</a>
+          <a href="/#civilizations" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Civilizations</a>
+          <a href="/#screens" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Modes</a>
+          <a href="/#simulation" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Simulation</a>
+          <a href="/daily" class="block px-3 py-2 font-semibold no-underline text-red-900 text-sm dark:text-amber-300 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Daily Chronicle</a>
+          <a href="/kingdom" class="block px-3 py-2 font-semibold no-underline text-red-900 text-sm dark:text-amber-300 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Eternal Empire</a>
+          <a href="/multiplayer" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Multiplayer</a>
+          <a href="/players" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Players &amp; Friends</a>
           @if (signedIn)
-          <a href="/profile" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">My Profile</a>
+            <a href="/profile" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">My Profile</a>
           @endif
-          <a href="/highscores" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Highscores</a>
-          <a href="/workshop" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Map Workshop</a>
-          <a href="/editor" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Map editor</a>
-          <a href="/blog" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Blog</a>
-          <a href="/credits" class="block px-3 py-2 font-medium no-underline text-stone-800 text-sm dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Credits</a>
+          <a href="/highscores" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Highscores</a>
+          <a href="/workshop" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Map Workshop</a>
+          <a href="/editor" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Map editor</a>
+          <a href="/blog" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Blog</a>
+          <a href="/credits" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg">Credits</a>
         </div>
       </details>
     </nav>
   </div>
 </header>
+
 <style>
 .s3-header {
   background: #f6ecd6;

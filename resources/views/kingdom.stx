@@ -1,0 +1,1622 @@
+<script server>
+const signedIn = !!cookies['auth-token']
+defineClientPayload({ signedIn })
+</script>
+
+<script client>
+import {
+  activateKingdomBlessing,
+  activateKingdomPeaceShield,
+  buildKingdomStructure,
+  dispatchKingdomMarch,
+  donateGuildCitadel,
+  fetchEmpireLeaderboard,
+  fetchGuildLeaderboard,
+  fetchKingdomState,
+  fetchRaidReports,
+  fetchRaidTargets,
+  fetchWorldViewport,
+  formatEtaCountdown,
+  foundKingdom,
+  harvestKingdom,
+  hasteKingdomStructure,
+  healKingdomWounded,
+  joinGuildRally,
+  markRaidReportAsRead,
+  openKingdomCrate,
+  playEmpireCue,
+  recallKingdomMarch,
+  requestLiveSiege,
+  setGuildDiplomacy,
+  setKingdomPeacefulMode,
+  stageLiveSiegeForPlay,
+  startKingdomResearch,
+  trainKingdomUnits,
+  upgradeKingdomStructure,
+  type GuildLeaderboardEntry,
+  type KingdomBuildingView,
+  type KingdomStateResponse,
+  type RaidReportItem,
+  type WorldViewportResponse,
+} from '../game/kingdom-client'
+import { EMPIRE_STORY_ACTS, INFINITE_WAGER_PROLOGUE } from '../game/empire-story'
+import { connectRoyalHeraldStream, subscribeBrowserWebPush } from '../game/engagement-client'
+import type { Race } from '../game/engine/faction-names'
+import { TEMPLE_BLESSINGS, type TempleBlessingId } from '../game/kingdom-combat'
+import {
+  buildingUpgradePlan,
+  CIVILIZATION_TRAITS,
+  EXPEDITION_ROUTES,
+  IMPERIAL_TECH_TREE,
+  KINGDOM_BUILDINGS,
+  KINGDOM_GOOD_ICONS,
+  researchUpgradePlan,
+  type KingdomBuildingType,
+  type KingdomGood,
+  type KingdomStock,
+} from '../game/kingdom-sim'
+import { guildCrownDataUrl, peaceShieldBadgeDataUrl } from '../game/rank-crests'
+import { downloadBlobFile, renderBattleChronicleCard } from '../game/social-share'
+
+type EmpireTab = 'capital' | 'world' | 'war' | 'academy' | 'wonder'
+
+const route = useRoute()
+const initialTabParam = String(route.query?.tab || '')
+const activeTab = state<EmpireTab>(
+  (['capital', 'world', 'war', 'academy', 'wonder'].includes(initialTabParam)
+    ? initialTabParam
+    : 'capital') as EmpireTab,
+)
+const loading = state(true)
+const busy = state('')
+const error = state('')
+const notice = state('')
+const nowMs = state(Date.now())
+const syncedAtMs = state(Date.now())
+
+const empire = state<KingdomStateResponse | null>(null)
+const activeColonyIdx = state(0)
+const selectedBuildType = state<KingdomBuildingType>('woodcutter')
+const selectedPlot = state<{ x: number, y: number } | null>(null)
+const showAllGoods = state(false)
+const showStoryChronicle = state(false)
+const compactGrid = state(false)
+const world = state<WorldViewportResponse | null>(null)
+const reports = state<RaidReportItem[]>([])
+const targets = state<{
+  rivals: Array<{ id: number, name: string, commanderName: string, handle: string, guildTag: string, civilization: Race, age: number, powerScore: number, distance: number }>
+  camps: Array<{ id: number, name: string, kind: string, tier: number, yieldGood: string, yieldPerHour: number, distance: number }>
+}>({ rivals: [], camps: [] })
+const empireRankings = state<Array<{ rank: number, kingdomId: number, name: string, commanderName: string, handle: string, guildTag: string, civilization: Race, age: number, powerScore: number, honorPoints: number, raidsWon: number, raidsDefended: number }>>([])
+const guildRankings = state<GuildLeaderboardEntry[]>([])
+
+// Founding / overseas colony form
+const foundName = state('New Latium')
+const foundCiv = state<Race>('roman')
+const colonyName = state('Alexandria Harbor')
+const colonyCiv = state<Race>('egyptian')
+
+// Raid / Caravan / Diplomacy controls
+const raidSwords = state(6)
+const raidArchers = state(4)
+const raidSpears = state(4)
+const raidPriests = state(1)
+const raidSiege = state(0)
+const raidDonkeys = state(4)
+const caravanPlanks = state(60)
+const caravanStone = state(40)
+const caravanGold = state(5)
+const diplomacyTag = state('')
+const diplomacyStance = state<'allied' | 'neutral' | 'rival'>('allied')
+
+const CIV_CHOICES: readonly Race[] = ['roman', 'egyptian', 'asian', 'amazon']
+const PRIMARY_GOODS: readonly KingdomGood[] = ['planks', 'stone', 'logs', 'bread', 'coal', 'iron', 'gold', 'weapons', 'manna']
+const ALL_GOODS: readonly KingdomGood[] = [
+  'logs', 'planks', 'stone', 'grain', 'flour', 'bread',
+  'coal', 'ironOre', 'iron', 'goldOre', 'gold', 'weapons',
+  'sacredDrink', 'manna', 'relicShards',
+]
+const BLESSING_LIST = Object.values(TEMPLE_BLESSINGS).filter(b => b.id !== 'none')
+const BUILDING_CATALOG = Object.values(KINGDOM_BUILDINGS)
+
+let closeStream: (() => void) | null = null
+let lastAutoRefreshAt = 0
+
+useInterval(() => {
+  const now = Date.now()
+  nowMs.set(now)
+  const st = empire()
+  const c = colony()
+  if (!st || !c || busy() || now - lastAutoRefreshAt < 12_000) return
+  const buildDone = c.buildings.some(b => b.status !== 'active' && b.completesAt && Date.parse(b.completesAt) <= now)
+  const techDone = Boolean(st.research.active && Date.parse(st.research.active.completesAt) <= now)
+  const marchDone = st.marches.outgoing.some(m => (m.status === 'marching' || m.status === 'returning' || m.status === 'rallying') && Date.parse(m.arrivesAt) <= now)
+    || st.marches.incoming.some(m => m.status === 'marching' && Date.parse(m.arrivesAt) <= now)
+  if (buildDone || techDone || marchDone) {
+    lastAutoRefreshAt = now
+    void refreshAll(true)
+  }
+}, 1000)
+
+const colony = derived(() => empire()?.colonies?.[activeColonyIdx()] ?? empire()?.colonies?.[0] ?? null)
+const visibleGoods = derived(() => (showAllGoods() ? ALL_GOODS : PRIMARY_GOODS))
+
+const gridSize = derived(() => colony()?.gridSize ?? 8)
+const gridCells = derived(() => {
+  const c = colony()
+  const size = c?.gridSize ?? 8
+  const map = new Map<string, KingdomBuildingView>()
+  for (const b of (c?.buildings ?? [])) map.set(`${b.gridX},${b.gridY}`, b)
+  const cells: Array<{ x: number, y: number, building: KingdomBuildingView | null }> = []
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      cells.push({ x, y, building: map.get(`${x},${y}`) ?? null })
+    }
+  }
+  return cells
+})
+
+const selectedBuilding = derived(() => {
+  const sp = selectedPlot()
+  const c = colony()
+  if (!sp || !c) return null
+  return c.buildings.find(b => b.gridX === sp.x && b.gridY === sp.y) ?? null
+})
+
+const wonderBuilding = derived(() => {
+  const c = colony()
+  if (!c) return null
+  return c.buildings.find(b => b.buildingType === 'great-wonder') ?? null
+})
+
+const totalGarrisonCount = derived(() => {
+  const g = colony()?.garrison
+  if (!g) return 0
+  return g.swordsmen + g.archers + g.spearmen + g.priests + g.siege
+})
+
+const woundedCount = derived(() => {
+  const w = colony()?.wounded
+  if (!w) return 0
+  return w.swordsmen + w.archers + w.spearmen + w.priests
+})
+
+const activeShieldUntil = derived(() => {
+  const c = colony()
+  if (!c) return ''
+  const t = nowMs()
+  const candidates = [c.peaceShieldUntil, c.noviceShieldUntil].filter((s): s is string => Boolean(s && Date.parse(s) > t))
+  if (!candidates.length) return ''
+  return candidates.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? ''
+})
+
+const activeBlessingLabel = derived(() => {
+  const c = colony()
+  if (!c || c.activeBlessing === 'none' || !c.blessingExpiresAt || Date.parse(c.blessingExpiresAt) <= nowMs()) return ''
+  const spec = TEMPLE_BLESSINGS[c.activeBlessing]
+  return `${spec?.name ?? c.activeBlessing} (${formatEtaCountdown(c.blessingExpiresAt, nowMs())})`
+})
+
+const activeGuildRallies = derived(() => {
+  const st = empire()
+  const c = colony()
+  if (!st || !c) return []
+  return (world()?.activeMarches ?? []).filter(m => m.kind === 'rally_attack' && m.status === 'rallying')
+})
+
+function fmtNum(n: number): string { return Math.floor(Number(n || 0)).toLocaleString('en-US') }
+
+function displayedStock(good: KingdomGood): number {
+  const c = colony()
+  if (!c) return 0
+  const base = Number(c.stock[good] ?? 0)
+  const rate = Number(c.ratesPerHour[good] ?? 0)
+  if (rate <= 0) return Math.floor(base)
+  const elapsedHours = Math.max(0, (nowMs() - syncedAtMs()) / 3_600_000)
+  const live = base + rate * elapsedHours
+  return Math.floor(Math.min(c.storageCap, live))
+}
+
+function goodIcon(good: KingdomGood): string {
+  return KINGDOM_GOOD_ICONS[good] ?? '/assets/settlers-original/woodcutter.png'
+}
+
+function goodRate(good: KingdomGood): number {
+  return Math.round(Number(colony()?.ratesPerHour?.[good] ?? 0))
+}
+
+function currentDeityQuip(): string {
+  const c = colony()
+  if (!c) return ''
+  return c.storyAct.deityQuip[c.civilization] ?? c.storyAct.prologue
+}
+
+function isGoodFull(good: KingdomGood): boolean {
+  return Boolean(colony()?.storageFullGoods?.includes(good))
+}
+
+function isGoodStarved(good: KingdomGood): boolean {
+  return Boolean(colony()?.starvedGoods?.includes(good))
+}
+
+function countBuildingsOfType(type: KingdomBuildingType): number {
+  return (colony()?.buildings ?? []).filter(b => b.buildingType === type).length
+}
+
+function formatCostSummary(cost: Partial<KingdomStock>): string {
+  return Object.entries(cost)
+    .filter(([, v]) => Number(v || 0) > 0)
+    .map(([k, v]) => `${v} ${k}`)
+    .join(' · ')
+}
+
+function buildPlanSummary(type: KingdomBuildingType): string {
+  return formatCostSummary(buildingUpgradePlan(type, 0).cost)
+}
+
+function gridTemplateStyle(): string {
+  const size = gridSize()
+  const cellPx = compactGrid() ? 42 : (size > 12 ? 48 : 56)
+  return `grid-template-columns: repeat(${size}, minmax(${cellPx}px, 1fr));`
+}
+
+function landmarkImg(kind: string): string {
+  if (kind === 'oasis') return '/images/world/oasis-gold.webp'
+  if (kind === 'quarry') return '/images/world/quarry-obsidian.webp'
+  if (kind === 'barbarian_camp') return '/images/world/ashen-camp.webp'
+  if (kind === 'ancient_tower') return '/images/world/ancient-watchtower.webp'
+  if (kind === 'world_wonder') return '/images/world/sunken-sanctuary.webp'
+  return '/images/world/regional-monument.webp'
+}
+
+function mapCoordX(wx: number): number {
+  const reg = world()?.region
+  const baseX = (reg?.rx ?? 0) * 16
+  return Math.max(8, Math.min(232, Math.round(16 + ((wx - baseX) / 16) * 208)))
+}
+
+function mapCoordY(wy: number): number {
+  const reg = world()?.region
+  const baseY = (reg?.ry ?? 0) * 16
+  return Math.max(8, Math.min(132, Math.round(12 + ((wy - baseY) / 16) * 116)))
+}
+
+function techPrereqMissing(techId: string): string {
+  const spec = IMPERIAL_TECH_TREE.find(t => t.id === techId)
+  if (!spec) return ''
+  if ((colony()?.age ?? 1) < spec.minAge) return `Age ${spec.minAge}`
+  if (!spec.prereq) return ''
+  const lvls = empire()?.research.levels ?? {}
+  if ((lvls[spec.prereq.techId] ?? 0) < spec.prereq.level) {
+    const reqName = IMPERIAL_TECH_TREE.find(t => t.id === spec.prereq!.techId)?.name ?? spec.prereq.techId
+    return `${reqName} Lv.${spec.prereq.level}`
+  }
+  return ''
+}
+
+function techCostLine(techId: string): string {
+  const lvl = empire()?.research.levels[techId] ?? 0
+  const plan = researchUpgradePlan(techId, lvl)
+  const mins = Math.max(1, Math.round(plan.durationSeconds / 60))
+  return `${formatCostSummary(plan.cost)} · ${mins}m`
+}
+
+function isTechMaxed(techId: string, maxLevel: number): boolean {
+  if (maxLevel <= 0) return false
+  return (empire()?.research.levels[techId] ?? 0) >= maxLevel
+}
+
+function totalLossCount(g: { swordsmen: number, archers: number, spearmen: number, priests: number, siege: number }): number {
+  return (g.swordsmen || 0) + (g.archers || 0) + (g.spearmen || 0) + (g.priests || 0) + (g.siege || 0)
+}
+
+function setNumberSignal(sig: { set: (v: number) => void }, val: string, maxVal: number): void {
+  const parsed = Math.max(0, Math.min(maxVal, Math.floor(Number(val) || 0)))
+  sig.set(parsed)
+}
+
+function setTabFromOnboarding(): void {
+  const tab = empire()?.onboarding.nextStep?.ctaTab
+  if (!tab) return
+  if (tab === 'daily') {
+    navigate('/daily')
+    return
+  }
+  if (tab === 'capital' || tab === 'world' || tab === 'war' || tab === 'academy' || tab === 'wonder') {
+    activeTab.set(tab)
+  }
+}
+
+async function refreshAll(silent = false): Promise<void> {
+  if (!signedIn) { loading.set(false); return }
+  if (!silent) loading.set(true)
+  error.set('')
+  try {
+    const st = await fetchKingdomState()
+    empire.set(st)
+    syncedAtMs.set(Date.now())
+    if (st.empireFounded) {
+      const curReg = world()?.region
+      const [w, rep, tg, lb, glb] = await Promise.all([
+        fetchWorldViewport(curReg?.rx, curReg?.ry),
+        fetchRaidReports(),
+        fetchRaidTargets().catch(() => ({ rivals: [], camps: [] })),
+        fetchEmpireLeaderboard(15).catch(() => ({ empires: [] })),
+        fetchGuildLeaderboard(15).catch(() => ({ guilds: [] })),
+      ])
+      world.set(w)
+      reports.set(rep.reports)
+      targets.set(tg)
+      empireRankings.set(lb.empires)
+      guildRankings.set(glb.guilds)
+    }
+  }
+  catch (err) {
+    if (!silent) error.set(err instanceof Error ? err.message : 'Could not load Eternal Empire.')
+  }
+  finally {
+    if (!silent) loading.set(false)
+  }
+}
+
+async function runAction(tag: string, fn: () => Promise<void>, successMsg?: string, cue: 'build' | 'horn' | 'crate' | 'alert' = 'build'): Promise<void> {
+  if (busy()) return
+  busy.set(tag)
+  error.set('')
+  notice.set('')
+  try {
+    await fn()
+    syncedAtMs.set(Date.now())
+    if (successMsg) {
+      notice.set(successMsg)
+      toast.success(successMsg)
+      playEmpireCue(cue)
+    }
+  }
+  catch (err) {
+    const msg = err instanceof Error ? err.message : 'Action failed.'
+    error.set(msg)
+    toast.error(msg)
+    playEmpireCue('alert')
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+async function handleFound(slotIndex = 0): Promise<void> {
+  const isColony = slotIndex > 0
+  await runAction('found', async () => {
+    const st = await foundKingdom({
+      name: isColony ? colonyName() : foundName(),
+      civilization: isColony ? colonyCiv() : foundCiv(),
+      slotIndex,
+    })
+    empire.set(st)
+    if (isColony) activeColonyIdx.set(Math.max(0, st.colonies.length - 1))
+    await refreshAll(true)
+  }, isColony
+    ? 'Overseas Colony chartered on the Eternal Frontier!'
+    : 'Your Eternal Capital has been founded! A 48-hour Novice Shield guards your walls.', 'horn')
+}
+
+async function handlePlotClick(x: number, y: number, existing: KingdomBuildingView | null): Promise<void> {
+  const c = colony()
+  if (!c) return
+  if (existing) {
+    selectedPlot.set({ x, y })
+    return
+  }
+  selectedPlot.set({ x, y })
+  await runAction(`build:${x}:${y}`, async () => {
+    empire.set(await buildKingdomStructure(c.id, selectedBuildType(), x, y))
+  }, `Started constructing ${KINGDOM_BUILDINGS[selectedBuildType()].name}!`, 'build')
+}
+
+async function handleUpgradeSelected(): Promise<void> {
+  const c = colony()
+  const b = selectedBuilding()
+  if (!c || !b) return
+  await runAction(`upg:${b.id}`, async () => {
+    empire.set(await upgradeKingdomStructure(c.id, b.id))
+  }, `Started upgrading ${b.spec.name} to Lv. ${b.level + 1}!`, 'build')
+}
+
+async function handleHasteSelected(minutes = 15): Promise<void> {
+  const c = colony()
+  const b = selectedBuilding()
+  if (!c || !b) return
+  await runAction(`haste:${b.id}`, async () => {
+    empire.set(await hasteKingdomStructure(c.id, b.id, minutes))
+  }, `Applied ${minutes}m earned Builder Haste!`, 'crate')
+}
+
+async function handleBuildOrUpgradeWonder(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  const existing = wonderBuilding()
+  if (existing) {
+    if (existing.status !== 'active') {
+      await runAction('wonder-haste', async () => {
+        empire.set(await hasteKingdomStructure(c.id, existing.id, 15))
+      }, 'Applied 15m Builder Haste to your Great Wonder!', 'crate')
+      return
+    }
+    await runAction('wonder-upg', async () => {
+      empire.set(await upgradeKingdomStructure(c.id, existing.id))
+    }, `Expanded ${c.wonder.name} toward Stage ${existing.level + 1}!`, 'horn')
+    return
+  }
+  selectedBuildType.set('great-wonder')
+  activeTab.set('capital')
+  toast.success('Select an empty plot in your Capital Grid to lay the Great Wonder foundation!')
+}
+
+async function handleHarvest(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('harvest', async () => {
+    const res = await harvestKingdom(c.id)
+    empire.set(res.state)
+  }, 'Harvest collected and synchronized with your Daily Contracts!', 'crate')
+}
+
+async function handleRaiseShield(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('shield', async () => {
+    empire.set(await activateKingdomPeaceShield(c.id))
+  }, 'Raised 12-hour Manna Peace Shield!', 'crate')
+}
+
+async function handleTogglePeaceful(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('peaceful', async () => {
+    empire.set(await setKingdomPeacefulMode(c.id, !c.peacefulMode))
+  }, c.peacefulMode ? 'PvP Frontier reactivated!' : 'Peaceful Governor Sanctuary enabled!')
+}
+
+async function handleInvokeBlessing(blessingId: string): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction(`bless:${blessingId}`, async () => {
+    empire.set(await activateKingdomBlessing(c.id, blessingId as TempleBlessingId))
+  }, `Invoked ${TEMPLE_BLESSINGS[blessingId as TempleBlessingId]?.name ?? blessingId}!`, 'horn')
+}
+
+async function handleRecallMarch(marchId: number): Promise<void> {
+  await runAction(`recall:${marchId}`, async () => {
+    empire.set(await recallKingdomMarch(marchId))
+  }, 'March recalled back to Capital!')
+}
+
+async function handleJoinRally(marchId: number): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction(`join-rally:${marchId}`, async () => {
+    empire.set(await joinGuildRally(marchId, c.id, {
+      swordsmen: raidSwords(),
+      archers: raidArchers(),
+      spearmen: raidSpears(),
+      priests: raidPriests(),
+      siege: raidSiege(),
+    }))
+    const w = await fetchWorldViewport(world()?.region.rx, world()?.region.ry)
+    world.set(w)
+  }, 'Your warriors joined the Guild War Rally!', 'horn')
+}
+
+async function handleOpenCrate(crateId: string): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction(`crate:${crateId}`, async () => {
+    const res = await openKingdomCrate(c.id, crateId)
+    empire.set(res.state)
+  }, 'Opened Imperial Supply Crate (+resources & Builder Haste)!', 'crate')
+}
+
+async function handleTrain(units: Record<string, number>): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('train', async () => {
+    empire.set(await trainKingdomUnits(c.id, units))
+  }, 'Fresh recruits mustered into your Capital Garrison!', 'horn')
+}
+
+async function handleHeal(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('heal', async () => {
+    empire.set(await healKingdomWounded(c.id))
+  }, 'Healers restored your wounded defenders back to duty!', 'crate')
+}
+
+async function handleMarch(payload: Record<string, unknown>, label: string): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction('march', async () => {
+    const res = await dispatchKingdomMarch({ sourceKingdomId: c.id, ...payload })
+    empire.set(res.state)
+    const w = await fetchWorldViewport(world()?.region.rx, world()?.region.ry)
+    world.set(w)
+  }, label, 'horn')
+}
+
+function buildSelectedRaidUnits(): Record<string, number> {
+  return {
+    swordsmen: raidSwords(),
+    archers: raidArchers(),
+    spearmen: raidSpears(),
+    priests: raidPriests(),
+    siege: raidSiege(),
+    donkeys: raidDonkeys(),
+  }
+}
+
+async function handleSendCaravan(targetKingdomId: number, targetName: string): Promise<void> {
+  await handleMarch({
+    targetKingdomId,
+    kind: 'trade_caravan',
+    units: { donkeys: Math.max(1, raidDonkeys()) },
+    cargo: { planks: caravanPlanks(), stone: caravanStone(), gold: caravanGold() },
+  }, `Trade Caravan dispatched to ${targetName}!`)
+}
+
+async function handleLiveSiege(target: { targetKingdomId?: number, targetLandmarkId?: number }): Promise<void> {
+  await runAction('siege', async () => {
+    const siege = await requestLiveSiege(target)
+    stageLiveSiegeForPlay(siege)
+    navigate('/play?siege=1')
+  })
+}
+
+async function panRegion(rx: number, ry: number): Promise<void> {
+  await runAction(`pan:${rx}:${ry}`, async () => {
+    world.set(await fetchWorldViewport(rx, ry))
+  })
+}
+
+async function handleResearch(techId: string): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction(`tech:${techId}`, async () => {
+    empire.set(await startKingdomResearch(c.id, techId))
+  }, 'Imperial Academy scholars have begun research!', 'build')
+}
+
+async function handleDonate(good: 'planks' | 'stone' | 'gold', amount: number): Promise<void> {
+  const c = colony()
+  if (!c) return
+  await runAction(`donate:${good}`, async () => {
+    const res = await donateGuildCitadel(c.id, good, amount)
+    empire.set(res.state)
+    const glb = await fetchGuildLeaderboard(15).catch(() => ({ guilds: [] }))
+    guildRankings.set(glb.guilds)
+  }, `Donated ${amount} ${good} to your Guild Citadel Wonder!`, 'crate')
+}
+
+async function handleSaveDiplomacy(): Promise<void> {
+  const tag = diplomacyTag().trim().toUpperCase()
+  if (!tag) return
+  await runAction('diplomacy', async () => {
+    await setGuildDiplomacy(tag, diplomacyStance())
+    diplomacyTag.set('')
+  }, `Guild diplomacy with [${tag}] set to ${diplomacyStance().toUpperCase()}!`, 'horn')
+}
+
+async function handleMarkReportRead(rep: RaidReportItem): Promise<void> {
+  if (rep.read) return
+  try {
+    await markRaidReportAsRead(rep.id)
+    reports.update(list => list.map(r => (r.id === rep.id ? { ...r, read: true } : r)))
+  }
+  catch { /* ignore */ }
+}
+
+async function handleShareChronicle(rep: RaidReportItem): Promise<void> {
+  try {
+    const blob = await renderBattleChronicleCard({
+      reportId: rep.id,
+      attackerName: rep.attackerName,
+      defenderName: rep.defenderName,
+      winner: rep.winner,
+      kind: rep.kind,
+      attackerKampfkraftPct: 100,
+      defenderKampfkraftPct: 100,
+      honorDelta: rep.honorDelta,
+      rounds: rep.rounds.map(r => ({
+        round: r.round,
+        summary: r.summary,
+        attackerPower: r.attackerPower ?? 0,
+        defenderPower: r.defenderPower ?? 0,
+      })),
+      lootSummary: formatCostSummary(rep.loot) || 'Vault Held — Zero Plunder',
+    })
+    if (!blob) {
+      toast.error('Battle Chronicle card is unavailable on this device.')
+      return
+    }
+    downloadBlobFile(blob, `settlers-battle-chronicle-${rep.id}.png`)
+    toast.success('Battle Chronicle PNG card downloaded!')
+  }
+  catch {
+    toast.error('Could not generate Battle Chronicle card.')
+  }
+}
+
+async function handleEnablePush(): Promise<void> {
+  await runAction('push', async () => {
+    const res = await subscribeBrowserWebPush()
+    if (!res.ok) throw new Error(res.message)
+  }, 'Push alerts enabled for returning fleets, completed builds, and incoming raids!', 'crate')
+}
+
+onMount(() => {
+  void refreshAll()
+  if (signedIn) {
+    closeStream = connectRoyalHeraldStream(() => { void refreshAll(true) })
+  }
+})
+
+onDestroy(() => {
+  closeStream?.()
+})
+</script>
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <meta name="description" content="The Eternal Empire: build an everlasting Settlers III capital, expand across an infinite shared World Atlas, raid rival empires, raise Great Wonders, and unite your Guild Citadel.">
+    <meta property="og:title" content="The Eternal Empire | The Settlers III Remake">
+    <meta property="og:description" content="Persistent Settlers III strategy world: real production chains, infinite outward spiral atlas, fair PvP raids, Great Wonders, and Guild Citadels.">
+    <meta property="og:image" content="https://settlers-remake.app/images/og/kingdom.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="The Eternal Empire | The Settlers III Remake">
+    <meta name="twitter:image" content="https://settlers-remake.app/images/og/kingdom.jpg">
+    <title>The Eternal Empire | The Settlers III Remake</title>
+  </head>
+  <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950">
+    <SiteShell>
+      <div class="mx-auto px-4 py-7 space-y-6 sm:px-6 max-w-7xl">
+        <!-- Signed-out Gate -->
+        <section :if="!signedIn" class="overflow-hidden text-amber-50 border border-amber-500/45 rounded-3xl shadow-2xl" style="background: linear-gradient(120deg, rgba(20, 12, 7, 0.92), rgba(36, 20, 10, 0.84)), url('/images/banners/eternal-empire.webp') center / cover no-repeat;">
+          <div class="p-8 space-y-4 sm:p-12 max-w-2xl">
+            <p class="m-0 font-bold text-amber-300 text-xs tracking-[0.22em] uppercase">The Infinite Wager · Persistent World</p>
+            <h1 class="m-0 font-bold font-serif text-4xl">The Eternal Empire</h1>
+            <p class="m-0 leading-relaxed text-amber-100/90 text-sm">{{ INFINITE_WAGER_PROLOGUE.body }}</p>
+            <div class="flex flex-wrap gap-3 pt-2">
+              <a href="/login?redirect=/kingdom" class="px-5 py-3 font-bold no-underline text-sm text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-xl">Sign In to Found Your Empire</a>
+              <a href="/register?redirect=/kingdom" class="px-5 py-3 font-semibold no-underline text-amber-100 text-sm bg-stone-900/80 border border-amber-400/45 rounded-xl">Create Commander Account</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Loading Skeleton -->
+        <div :if="signedIn && loading() && !empire()" class="space-y-4" aria-busy="true">
+          <div class="h-44 bg-amber-900/10 dark:bg-stone-900/80 rounded-3xl animate-pulse"></div>
+          <div class="grid gap-4 lg:grid-cols-12">
+            <div class="lg:col-span-7 h-80 bg-amber-900/10 dark:bg-stone-900/70 rounded-2xl animate-pulse"></div>
+            <div class="lg:col-span-5 h-80 bg-amber-900/10 dark:bg-stone-900/70 rounded-2xl animate-pulse"></div>
+          </div>
+        </div>
+
+        <!-- Founding Onboarding (Signed In, Not Yet Founded) -->
+        <section :if="signedIn && !loading() && empire() && !empire()!.empireFounded" class="grid gap-6 items-center lg:grid-cols-2">
+          <div class="overflow-hidden border border-amber-500/45 rounded-3xl shadow-2xl">
+            <img
+              :src="INFINITE_WAGER_PROLOGUE.plate" alt="The Infinite Wager Prologue" width="1280"
+              height="720" class="object-cover h-64 w-full sm:h-80"
+            >
+            <div class="p-6 space-y-2 text-amber-50 bg-stone-900">
+              <p class="m-0 font-bold text-amber-300 text-xs tracking-[0.2em] uppercase">{{ INFINITE_WAGER_PROLOGUE.subtitle }}</p>
+              <h1 class="m-0 font-bold font-serif text-2xl">{{ INFINITE_WAGER_PROLOGUE.title }}</h1>
+              <p class="m-0 italic text-amber-200/90 text-xs">{{ INFINITE_WAGER_PROLOGUE.quote }}</p>
+              <p class="m-0 leading-relaxed text-stone-300 text-xs">{{ INFINITE_WAGER_PROLOGUE.body }}</p>
+            </div>
+          </div>
+
+          <div class="p-6 space-y-5 sm:p-8 bg-white/90 dark:bg-stone-900/90 border border-amber-700/30 rounded-3xl dark:border-amber-500/30 shadow-xl">
+            <div>
+              <p class="m-0 font-bold text-amber-800 text-xs tracking-[0.2em] uppercase dark:text-amber-400">Deed 1 of 12 · Plant Your Border Stone</p>
+              <h2 class="m-0 mt-1 font-bold font-serif text-2xl">Found Your Eternal Capital</h2>
+              <p class="m-0 mt-1 text-stone-600 text-xs dark:text-stone-400">Starts with a 48-hour Novice Shield, starter Storage Vault &amp; Barracks, and offline production chains that grow even while you're away.</p>
+            </div>
+
+            <div class="space-y-3">
+              <label class="block font-bold text-xs tracking-wider uppercase">Capital Name
+                <input
+                  type="text" maxlength="64" class="mt-1 px-3.5 py-2.5 w-full text-sm bg-amber-50 dark:bg-stone-950 border border-amber-700/35 rounded-xl"
+                  :value="foundName()" @input="foundName.set($event.target.value)"
+                >
+              </label>
+
+              <div>
+                <p class="m-0 mb-2 font-bold text-xs tracking-wider uppercase">Choose Patron Civilization (Asymmetric Trait)</p>
+                <div class="grid gap-2.5 grid-cols-2">
+                  <button
+                    :for="civ in CIV_CHOICES" :key="civ" type="button"
+                    class="flex gap-2.5 items-start p-3 text-left border rounded-xl transition cursor-pointer" :class="foundCiv() === civ ? 'bg-amber-400/20 border-amber-500 shadow' : 'bg-amber-900/5 dark:bg-stone-950/60 border-amber-700/20'" @click="foundCiv.set(civ)"
+                  >
+                    <img
+                      :src="`/images/factions/${civ}s.webp`" :alt="civ" width="40"
+                      height="40" class="object-cover shrink-0 h-10 w-10 rounded-lg"
+                    >
+                    <div class="min-w-0">
+                      <span class="block capitalize font-bold font-serif text-sm">{{ civ }}s</span>
+                      <span class="block leading-snug text-[10px] text-stone-600 dark:text-stone-400">{{ CIVILIZATION_TRAITS[civ].summary }}</span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button" class="py-3 w-full font-bold text-sm text-stone-950 bg-amber-400 hover:bg-amber-300 border border-amber-700/40 rounded-xl shadow-lg cursor-pointer" :disabled="busy() === 'found'"
+              @click="handleFound(0)"
+            >
+              {{ busy() === 'found' ? 'Charting World Coordinates...' : 'Found Eternal Capital & Enter the Frontier' }}
+            </button>
+          </div>
+        </section>
+
+        <!-- Active Eternal Empire Dashboard -->
+        <div :if="signedIn && colony()" class="space-y-5">
+          <!-- Incoming Raid Siren Banner -->
+          <div :if="(empire()?.marches.incoming.length ?? 0) > 0" class="flex flex-wrap gap-3 items-center justify-between p-4 text-amber-50 bg-red-950 border-2 border-red-500 rounded-2xl shadow-xl">
+            <div class="flex gap-3 items-center">
+              <span class="text-2xl" aria-hidden="true">🚨</span>
+              <div>
+                <p class="m-0 font-bold text-sm">INCOMING RAID! {{ empire()!.marches.incoming[0]!.commanderName }} marches on your Capital!</p>
+                <p class="m-0 text-red-200 text-xs">Arrives in {{ formatEtaCountdown(empire()!.marches.incoming[0]!.arrivesAt, nowMs()) }} — activate a Temple Blessing, raise a Peace Shield, or rally guildmates!</p>
+              </div>
+            </div>
+            <button type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="activeTab.set('war')">Open War Room</button>
+          </div>
+
+          <!-- Colony Switcher (when 2+ Colonies exist) -->
+          <div :if="(empire()?.colonies.length ?? 0) > 1" class="flex flex-wrap gap-2 items-center">
+            <span class="font-bold text-[11px] text-amber-900 tracking-wider uppercase dark:text-amber-300">Imperial Realm:</span>
+            <button
+              :for="(col, idx) in empire()!.colonies"
+              :key="col.id"
+              type="button"
+              class="px-3 py-1.5 font-bold text-xs border rounded-xl transition cursor-pointer"
+              :class="activeColonyIdx() === idx ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'"
+              @click="activeColonyIdx.set(idx); selectedPlot.set(null)"
+            >{{ idx === 0 ? '👑' : '⛵' }} {{ col.name }} ({{ col.civilization }})</button>
+          </div>
+
+          <!-- Hero Capital Header -->
+          <section class="overflow-hidden text-amber-50 border border-amber-500/45 rounded-3xl shadow-2xl" style="background: linear-gradient(115deg, rgba(18, 12, 8, 0.94) 0%, rgba(36, 22, 12, 0.80) 58%, rgba(16, 11, 8, 0.92) 100%), url('/images/banners/eternal-empire.webp') center / cover no-repeat;">
+            <div class="flex flex-wrap gap-4 items-center justify-between p-5 sm:p-6">
+              <div class="flex gap-4 items-center">
+                <img
+                  :src="`/images/factions/${colony()!.civilization}s.webp`" :alt="colony()!.civilization" width="64"
+                  height="64" class="object-cover h-16 w-16 border-2 border-amber-400/70 rounded-2xl shadow-lg"
+                >
+                <div>
+                  <div class="flex flex-wrap gap-2 items-center">
+                    <button type="button" class="px-2 py-0.5 font-bold text-[10px] text-amber-100 tracking-widest uppercase bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/45 rounded-full cursor-pointer" @click="showStoryChronicle.set(!showStoryChronicle())">{{ colony()!.storyAct.actLabel }} · {{ colony()!.storyAct.subtitle }} 📜</button>
+                    <span class="font-mono text-amber-200/85 text-xs">Coords ({{ colony()!.worldX }}, {{ colony()!.worldY }})</span>
+                    <span :if="activeShieldUntil()" class="inline-flex gap-1 items-center px-2 py-0.5 font-bold text-[10px] text-sky-100 bg-sky-500/25 border border-sky-300/50 rounded-full">
+                      <img
+                        :src="peaceShieldBadgeDataUrl()" alt="" width="14"
+                        height="14" class="h-3.5 w-3.5"
+                      > Shield {{ formatEtaCountdown(activeShieldUntil(), nowMs()) }}
+                    </span>
+                    <span :if="activeBlessingLabel()" class="px-2 py-0.5 font-bold text-[10px] text-violet-100 bg-violet-500/25 border border-violet-300/50 rounded-full">✨ {{ activeBlessingLabel() }}</span>
+                  </div>
+                  <h1 class="m-0 mt-1 font-bold font-serif text-2xl sm:text-3xl">{{ colony()!.name }}</h1>
+                  <p class="m-0 text-amber-100/85 text-xs">Power <strong>{{ fmtNum(colony()!.powerScore) }}</strong> · Honor <strong>{{ fmtNum(colony()!.honorPoints) }}</strong> · Builders <strong>{{ colony()!.activeBuilds }}/{{ colony()!.builderSlots }}</strong> · Haste Bank <strong>{{ colony()!.hasteMinutesBank }}m</strong></p>
+                  <p class="m-0 mt-0.5 italic text-[11px] text-amber-200/85">{{ currentDeityQuip() }}</p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() === 'harvest'"
+                  @click="handleHarvest()"
+                >Collect Harvest</button>
+                <button type="button" class="px-3.5 py-2 font-semibold text-amber-100 text-xs bg-stone-900/80 border border-amber-400/40 rounded-xl cursor-pointer" @click="handleEnablePush()">Alert Me</button>
+                <button type="button" class="px-3.5 py-2 font-semibold text-sky-100 text-xs bg-sky-950/80 border border-sky-400/40 rounded-xl cursor-pointer" @click="handleRaiseShield()">12h Shield</button>
+              </div>
+            </div>
+
+            <!-- Resource Ledger Bar (Live 1Hz ticking + Full/Starved indicators + All 15 Goods toggle) -->
+            <div class="px-5 py-3 space-y-2 bg-black/55 border-amber-400/20 border-t">
+              <div class="flex flex-wrap gap-2 items-center justify-between">
+                <div class="flex flex-wrap gap-2 items-center">
+                  <div
+                    :for="g in visibleGoods()"
+                    :key="g"
+                    class="inline-flex gap-1.5 items-center px-2.5 py-1 border rounded-lg"
+                    :class="isGoodStarved(g) ? 'bg-red-950/80 border-red-400/60' : isGoodFull(g) ? 'bg-amber-900/60 border-amber-400/65' : 'bg-stone-900/85 border-amber-500/25'"
+                    :title="isGoodStarved(g) ? `${g}: upstream input depleted!` : isGoodFull(g) ? `${g}: Storage Vault full!` : g"
+                  >
+                    <img
+                      :src="goodIcon(g)" :alt="g" width="18"
+                      height="18" class="object-contain h-4.5 w-4.5"
+                    >
+                    <span class="font-bold tabular-nums text-xs">{{ fmtNum(displayedStock(g)) }}</span>
+                    <span :if="goodRate(g) > 0" class="tabular-nums text-[10px] text-emerald-300">+{{ goodRate(g) }}/h</span>
+                    <span :if="isGoodFull(g)" class="font-bold text-[9px] text-amber-300 uppercase">FULL</span>
+                    <span :if="isGoodStarved(g)" class="font-bold text-[9px] text-red-300 uppercase">LOW</span>
+                  </div>
+                </div>
+                <div class="flex gap-3 items-center">
+                  <span class="text-[11px] text-amber-200/80">Cap {{ fmtNum(colony()!.storageCap) }} · Vault {{ fmtNum(colony()!.vaultFloorPerGood) }} safe</span>
+                  <button type="button" class="px-2.5 py-1 font-bold text-[10px] text-amber-200 tracking-wider uppercase bg-stone-900/90 border border-amber-400/35 rounded-lg cursor-pointer" @click="showAllGoods.set(!showAllGoods())">{{ showAllGoods() ? 'Core 9 Goods' : 'All 15 Goods' }}</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Expandable Infinite Wager Story Chronicle & Ashen Armada Plate -->
+          <section :if="showStoryChronicle()" class="grid overflow-hidden md:grid-cols-12 text-amber-50 bg-stone-950 border border-amber-500/45 rounded-2xl shadow-xl">
+            <img
+              src="/images/story/ashen-armada.webp" alt="The Ashen Armada of the Infinite Wager" width="1280"
+              height="720" loading="lazy" decoding="async"
+              class="object-cover md:col-span-5 h-56 w-full md:h-full"
+            >
+            <div class="md:col-span-7 p-5 space-y-3">
+              <div class="flex gap-2 items-start justify-between">
+                <div>
+                  <p class="m-0 font-bold text-[10px] text-amber-400 tracking-[0.2em] uppercase">The Infinite Wager · Empire Chronicle</p>
+                  <h2 class="m-0 font-bold font-serif text-xl">{{ colony()!.storyAct.actLabel }}: {{ colony()!.storyAct.title }}</h2>
+                </div>
+                <button type="button" class="px-2.5 py-1 font-bold text-amber-200 text-xs bg-stone-800 border-0 rounded-lg cursor-pointer" @click="showStoryChronicle.set(false)">Close</button>
+              </div>
+              <p class="m-0 leading-relaxed text-stone-300 text-xs">{{ colony()!.storyAct.prologue }}</p>
+              <div class="grid gap-1.5 sm:grid-cols-5 pt-1">
+                <div
+                  :for="act in EMPIRE_STORY_ACTS"
+                  :key="act.age"
+                  class="p-2 text-[10px] border rounded-lg"
+                  :class="colony()!.age >= act.age ? 'bg-amber-400/15 border-amber-400/50 text-amber-100' : 'bg-stone-900 border-stone-800 text-stone-500'"
+                >
+                  <strong class="block">{{ act.actLabel }}</strong>
+                  <span>{{ act.subtitle }}</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <div :if="notice()" role="status" class="p-3.5 font-medium text-emerald-950 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/45 rounded-xl">{{ notice() }}</div>
+          <div :if="error()" role="alert" class="p-3.5 text-red-950 text-sm dark:text-red-200 bg-red-500/15 border border-red-500/45 rounded-xl">{{ error() }}</div>
+
+          <!-- Founding Governor Guided Quest Strip -->
+          <div :if="empire()?.onboarding.nextStep" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-amber-500/10 border border-amber-500/45 rounded-2xl">
+            <div class="flex gap-3 items-center">
+              <img
+                :src="`/images/advisors/${colony()!.civilization}-herald.webp`" alt="Herald" width="44"
+                height="44" class="object-cover h-11 w-11 border border-amber-500/60 rounded-xl"
+              >
+              <div>
+                <p class="m-0 font-bold text-[10px] text-amber-900 tracking-[0.18em] uppercase dark:text-amber-300">Founding Deed {{ empire()!.onboarding.nextStep!.order }} of 12 · {{ empire()!.onboarding.nextStep!.rewardLabel }}</p>
+                <p class="m-0 font-bold font-serif text-sm">{{ empire()!.onboarding.nextStep!.title }}</p>
+              </div>
+            </div>
+            <button type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="setTabFromOnboarding()">{{ empire()!.onboarding.nextStep!.ctaLabel }}</button>
+          </div>
+
+          <!-- Pending Supply Crates earned from Classic Matches -->
+          <div :if="colony()!.pendingCrates.length > 0" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-white/90 dark:bg-stone-900/90 border border-amber-500/50 rounded-2xl">
+            <div class="flex gap-3 items-center">
+              <img
+                src="/images/cosmetics/imperial-crate.webp" alt="Imperial Supply Crate" width="48"
+                height="48" class="object-cover h-12 w-12 rounded-xl"
+              >
+              <div>
+                <p class="m-0 font-bold font-serif text-sm">{{ colony()!.pendingCrates.length }} Imperial Supply Crate(s) Ready!</p>
+                <p class="m-0 text-stone-600 text-xs dark:text-stone-400">Earned from your Daily Trials, Campaigns, Season Paragon Crates, and Contracts.</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button
+                :for="crate in colony()!.pendingCrates.slice(0, 3)" :key="crate.id" type="button"
+                class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" @click="handleOpenCrate(crate.id)"
+              >Open {{ crate.label }}</button>
+            </div>
+          </div>
+
+          <!-- Navigation Tabs -->
+          <div role="tablist" aria-label="Eternal Empire Views" class="flex flex-wrap gap-2">
+            <button
+              type="button" role="tab" :aria-selected="activeTab() === 'capital'"
+              class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'capital' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('capital')"
+            >🏰 Capital City</button>
+            <button
+              type="button" role="tab" :aria-selected="activeTab() === 'world'"
+              class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'world' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('world')"
+            >🗺️ Endless World Atlas</button>
+            <button
+              type="button" role="tab" :aria-selected="activeTab() === 'war'"
+              class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'war' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('war')"
+            >⚔️ War Room &amp; Chronicles ({{ reports().length }})</button>
+            <button
+              type="button" role="tab" :aria-selected="activeTab() === 'academy'"
+              class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'academy' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('academy')"
+            >📚 Imperial Academy</button>
+            <button
+              type="button" role="tab" :aria-selected="activeTab() === 'wonder'"
+              class="px-4 py-2 font-bold text-xs border rounded-xl cursor-pointer" :class="activeTab() === 'wonder' ? 'bg-amber-400 text-stone-950 border-amber-600' : 'bg-white/80 dark:bg-stone-900 text-stone-800 dark:text-amber-100 border-amber-700/25'" @click="activeTab.set('wonder')"
+            >🗿 Wonders, Colonies &amp; Guild</button>
+          </div>
+
+          <!-- TAB 1: CAPITAL CITY BUILDER -->
+          <section :if="activeTab() === 'capital'" class="grid gap-5 lg:grid-cols-12">
+            <!-- Dynamic Zoomable Plot Grid (8x8 -> 24x24) -->
+            <div class="lg:col-span-7 p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+              <div class="flex flex-wrap gap-2 items-center justify-between">
+                <div>
+                  <h2 class="m-0 font-bold font-serif text-xl">Capital District Grid ({{ gridSize() }}×{{ gridSize() }})</h2>
+                  <p class="m-0 text-stone-600 text-xs dark:text-stone-400">Click an empty plot to build <strong>{{ KINGDOM_BUILDINGS[selectedBuildType()].name }}</strong>. Click an existing structure to inspect, upgrade, or apply Haste.</p>
+                </div>
+                <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/5 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click="compactGrid.set(!compactGrid())">{{ compactGrid() ? 'Normal Zoom' : 'Compact Zoom' }}</button>
+              </div>
+
+              <div class="overflow-auto p-3 max-h-[540px] bg-emerald-950/20 dark:bg-emerald-950/35 border border-emerald-700/30 rounded-2xl">
+                <div class="grid gap-1.5" :style="gridTemplateStyle()">
+                  <button
+                    :for="cell in gridCells()"
+                    :key="`${cell.x}-${cell.y}`"
+                    type="button"
+                    class="flex aspect-square relative flex-col items-center justify-center p-1 border rounded-xl transition cursor-pointer"
+                    :class="selectedPlot()?.x === cell.x && selectedPlot()?.y === cell.y ? 'ring-2 ring-amber-400 bg-amber-400/25 border-amber-400' : cell.building ? (cell.building.adjacencyMultiplier > 1 ? 'bg-amber-400/20 border-amber-400 shadow-sm' : 'bg-stone-900/80 border-amber-600/45 text-amber-50') : 'bg-emerald-900/10 hover:bg-amber-400/20 border-emerald-700/25'"
+                    :title="cell.building ? `${cell.building.spec.name} Lv.${cell.building.level} (${cell.building.status})` : `Build ${KINGDOM_BUILDINGS[selectedBuildType()].name} at (${cell.x},${cell.y})`"
+                    @click="handlePlotClick(cell.x, cell.y, cell.building)"
+                  >
+                    <img
+                      :if="cell.building" :src="cell.building.spec.sprite" :alt="cell.building.spec.name"
+                      width="28" height="28" class="object-contain h-6 w-6 sm:h-7 sm:w-7"
+                    >
+                    <span :if="cell.building" class="mt-0.5 font-bold leading-none text-[9px]">Lv.{{ cell.building.level }}</span>
+                    <span :if="cell.building && cell.building.status !== 'active'" class="absolute right-0.5 top-0.5 px-1 font-bold text-[8px] text-stone-950 bg-amber-400 rounded">{{ formatEtaCountdown(cell.building.completesAt, nowMs()) }}</span>
+                    <span :if="cell.building && cell.building.adjacencyMultiplier > 1" class="absolute bottom-0.5 left-0.5 px-1 font-bold text-[8px] text-stone-950 bg-emerald-500 rounded">+{{ Math.round((cell.building.adjacencyMultiplier - 1) * 100) }}%</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Building Inspector + Palette + Garrison -->
+            <div class="lg:col-span-5 space-y-4">
+              <!-- Selected Building Inspector -->
+              <div :if="selectedBuilding()" class="p-4 space-y-3 bg-amber-500/10 border-2 border-amber-500/60 rounded-2xl">
+                <div class="flex gap-2 items-start justify-between">
+                  <div class="flex gap-3 items-center">
+                    <img
+                      :src="selectedBuilding()!.spec.sprite" :alt="selectedBuilding()!.spec.name" width="40"
+                      height="40" class="object-contain p-1 h-10 w-10 bg-stone-900/80 rounded-lg"
+                    >
+                    <div>
+                      <h3 class="m-0 font-bold font-serif text-base">{{ selectedBuilding()!.spec.name }} · Lv. {{ selectedBuilding()!.level }}</h3>
+                      <p class="m-0 text-[11px] text-stone-700 dark:text-stone-300">
+                        Plot ({{ selectedBuilding()!.gridX }}, {{ selectedBuilding()!.gridY }}) · Synergy ×{{ selectedBuilding()!.adjacencyMultiplier.toFixed(2) }}
+                      </p>
+                    </div>
+                  </div>
+                  <button type="button" class="px-2 py-0.5 text-stone-500 text-xs bg-transparent border-0 rounded cursor-pointer" @click="selectedPlot.set(null)">✕</button>
+                </div>
+                <p class="m-0 text-stone-700 text-xs dark:text-stone-300">{{ selectedBuilding()!.spec.description }}</p>
+                <div :if="selectedBuilding()!.status !== 'active'" class="flex flex-wrap gap-2 items-center justify-between p-2.5 bg-amber-900/10 dark:bg-stone-950/70 rounded-xl">
+                  <span class="font-bold text-xs">Under Construction · {{ formatEtaCountdown(selectedBuilding()!.completesAt, nowMs()) }}</span>
+                  <button
+                    type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" :disabled="colony()!.hasteMinutesBank < 1"
+                    @click="handleHasteSelected(15)"
+                  >Apply 15m Haste ({{ colony()!.hasteMinutesBank }}m)</button>
+                </div>
+                <div :if="selectedBuilding()!.status === 'active'" class="space-y-2">
+                  <p class="m-0 font-semibold text-[11px] text-amber-900 dark:text-amber-300">Next Upgrade (Lv. {{ selectedBuilding()!.level + 1 }}): {{ formatCostSummary(selectedBuilding()!.nextUpgrade.cost) }} · {{ Math.max(1, Math.round(selectedBuilding()!.nextUpgrade.durationSeconds / 60)) }}m</p>
+                  <button
+                    type="button" class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="busy() !== ''"
+                    @click="handleUpgradeSelected()"
+                  >Upgrade to Lv. {{ selectedBuilding()!.level + 1 }}</button>
+                </div>
+              </div>
+
+              <!-- Blueprint Palette -->
+              <div class="p-4 space-y-2.5 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                <h3 class="m-0 font-bold font-serif text-lg">Architect's Blueprint Palette</h3>
+                <div class="grid overflow-y-auto gap-2 grid-cols-2 pr-1 max-h-64">
+                  <button
+                    :for="b in BUILDING_CATALOG"
+                    :key="b.type"
+                    type="button"
+                    class="p-2.5 text-left border rounded-xl disabled:opacity-50 transition cursor-pointer"
+                    :disabled="colony()!.age < b.minAge"
+                    :class="selectedBuildType() === b.type ? 'bg-amber-400/25 border-amber-500' : 'bg-amber-900/5 dark:bg-stone-950/60 border-amber-700/20'"
+                    @click="selectedBuildType.set(b.type)"
+                  >
+                    <div class="flex gap-1 items-center justify-between">
+                      <span class="font-bold text-xs truncate">{{ b.name }}</span>
+                      <span class="font-semibold text-[10px]" :class="colony()!.age < b.minAge ? 'text-red-700 dark:text-red-400' : 'text-amber-800 dark:text-amber-400'">{{ colony()!.age < b.minAge ? `🔒 Age ${b.minAge}` : `${countBuildingsOfType(b.type)}/${b.maxCount}` }}</span>
+                    </div>
+                    <p class="m-0 mt-0.5 font-semibold text-[10px] text-amber-900/85 dark:text-amber-300/85">{{ buildPlanSummary(b.type) }}</p>
+                    <p class="m-0 mt-0.5 line-clamp-2 text-[10px] text-stone-600 dark:text-stone-400">{{ b.synergyLabel || b.description }}</p>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Barracks & Healer Sanctuary -->
+              <div class="p-4 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h3 class="m-0 font-bold font-serif text-lg">Garrison &amp; Healers</h3>
+                    <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">Standing Force: {{ totalGarrisonCount() }} / {{ colony()!.garrisonCap ?? 60 }} · Marches {{ empire()!.marches.outgoing.length }} / {{ colony()!.marchSlotLimit ?? 2 }}</p>
+                  </div>
+                  <button
+                    :if="woundedCount() > 0" type="button" class="px-3 py-1 font-bold text-stone-950 text-xs bg-emerald-400 border-0 rounded-lg cursor-pointer"
+                    @click="handleHeal()"
+                  >Heal {{ woundedCount() }} Wounded</button>
+                </div>
+                <div class="grid gap-1.5 grid-cols-3 sm:grid-cols-6 text-center text-xs">
+                  <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
+                    <strong>{{ colony()!.garrison.swordsmen }}</strong>
+                    <div class="text-[10px] opacity-75">Swords</div>
+                  </div>
+                  <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
+                    <strong>{{ colony()!.garrison.archers }}</strong>
+                    <div class="text-[10px] opacity-75">Archers</div>
+                  </div>
+                  <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
+                    <strong>{{ colony()!.garrison.spearmen }}</strong>
+                    <div class="text-[10px] opacity-75">Spears</div>
+                  </div>
+                  <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
+                    <strong>{{ colony()!.garrison.priests }}</strong>
+                    <div class="text-[10px] opacity-75">Priests</div>
+                  </div>
+                  <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
+                    <strong>{{ colony()!.garrison.siege }}</strong>
+                    <div class="text-[10px] opacity-75">Siege</div>
+                  </div>
+                  <div class="p-2 bg-amber-900/5 dark:bg-stone-950/60 rounded-lg">
+                    <strong>{{ colony()!.garrison.donkeys }}/{{ colony()!.garrison.ships }}</strong>
+                    <div class="text-[10px] opacity-75">Donk/Ship</div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button type="button" class="px-2.5 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleTrain({ swordsmen: 3, archers: 2 })">+5 Legion</button>
+                  <button type="button" class="px-2.5 py-1.5 font-semibold text-xs bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleTrain({ spearmen: 3 })">+3 Spears</button>
+                  <button type="button" class="px-2.5 py-1.5 font-semibold text-xs bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleTrain({ priests: 1 })">+1 Priest</button>
+                  <button type="button" class="px-2.5 py-1.5 font-semibold text-xs bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleTrain({ siege: 1 })">+1 Siege</button>
+                  <button type="button" class="px-2.5 py-1.5 font-semibold text-xs bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleTrain({ donkeys: 2 })">+2 Donkeys</button>
+                  <button type="button" class="px-2.5 py-1.5 font-semibold text-xs bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleTrain({ ships: 1 })">+1 Ship</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 2: INFINITE SHARED WORLD ATLAS & RAIDING -->
+          <section :if="activeTab() === 'world'" class="space-y-5">
+            <div class="overflow-hidden text-amber-50 border border-amber-500/45 rounded-2xl shadow-lg" style="background: linear-gradient(115deg, rgba(18, 12, 8, 0.90), rgba(34, 22, 12, 0.78)), url('/images/banners/world-atlas.webp') center / cover no-repeat;">
+              <div class="flex flex-wrap gap-4 items-center justify-between p-5">
+                <div>
+                  <p class="m-0 font-bold text-[10px] text-amber-300 tracking-[0.2em] uppercase">Infinite Outward Spiral · Ring {{ world()?.region.ring ?? 0 }} ({{ world()?.region.rx ?? 0 }}, {{ world()?.region.ry ?? 0 }}) · {{ world()?.region.biome ?? 'meadow' }}</p>
+                  <h2 class="m-0 font-bold font-serif text-2xl">{{ world()?.region.name ?? 'The Imperial Sanctuary' }}</h2>
+                  <p class="m-0 text-amber-100/85 text-xs">Scout neighbors, raid unprotected surplus, trade caravans, sound a Guild Rally, or launch a Live Settlers III Siege!</p>
+                </div>
+                <div class="flex flex-wrap gap-2 items-center">
+                  <button type="button" class="px-3 py-1.5 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/40 rounded-lg cursor-pointer" @click="panRegion(0, 0)">Center (0,0)</button>
+                  <button
+                    type="button"
+                    class="px-3 py-1.5 font-semibold text-xs border rounded-lg cursor-pointer"
+                    :class="colony()!.peacefulMode ? 'bg-emerald-500/30 border-emerald-400 text-emerald-100' : 'bg-stone-900/85 border-amber-400/40 text-amber-100'"
+                    @click="handleTogglePeaceful()"
+                  >{{ colony()!.peacefulMode ? '🕊 Peaceful Governor ON' : '⚔️ PvP Frontier Active' }}</button>
+                </div>
+              </div>
+
+              <!-- 8-Way Spiral Atlas Compass + Interactive Region Minimap -->
+              <div class="grid gap-4 items-center md:grid-cols-12 pb-5 px-5">
+                <div class="flex flex-wrap gap-1.5 md:col-span-7">
+                  <button
+                    :for="nb in (world()?.neighbors ?? [])"
+                    :key="`${nb.rx},${nb.ry}`"
+                    type="button"
+                    class="px-2.5 py-1.5 font-semibold text-[11px] text-amber-100 hover:text-stone-950 bg-stone-950/75 hover:bg-amber-400 border border-amber-400/35 rounded-lg transition cursor-pointer"
+                    @click="panRegion(nb.rx, nb.ry)"
+                  >🧭 ({{ nb.rx }}, {{ nb.ry }}) {{ nb.name }}</button>
+                </div>
+                <div class="flex justify-end md:col-span-5">
+                  <svg
+                    viewBox="0 0 240 140" class="h-32 max-w-[260px] w-full bg-stone-950/85 border border-amber-400/35 rounded-xl" role="img"
+                    aria-label="World region tactical minimap"
+                  >
+                    <rect
+                      x="6" y="6" width="228"
+                      height="128" rx="8" fill="none"
+                      stroke="rgba(245,196,86,0.22)" stroke-dasharray="4 4"
+                    />
+                    <circle
+                      :for="lm in (world()?.landmarks ?? [])" :key="'lm-' + lm.id" :cx="mapCoordX(lm.worldX)"
+                      :cy="mapCoordY(lm.worldY)" r="4" fill="#38bdf8"
+                      stroke="#0c0a09" stroke-width="1"
+                    />
+                    <circle
+                      :for="k in (world()?.kingdoms ?? [])" :key="'k-' + k.id" :cx="mapCoordX(k.worldX)"
+                      :cy="mapCoordY(k.worldY)" :r="k.isSelf ? 6 : 4.5" :fill="k.isSelf ? '#fbbf24' : k.isGuildAlly ? '#34d399' : '#f87171'"
+                      stroke="#0c0a09" stroke-width="1.2"
+                    />
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- Raid Force & Trade Caravan Preset Bar -->
+            <div class="p-4 space-y-2.5 bg-white/85 dark:bg-stone-900/85 border border-amber-700/25 rounded-2xl dark:border-amber-500/25">
+              <div class="flex flex-wrap gap-3 items-center justify-between">
+                <span class="font-bold font-serif text-sm">Marching Force Preset:</span>
+                <div class="flex flex-wrap gap-2.5 text-xs">
+                  <label>Swords <input
+                      type="number" min="0" :max="colony()!.garrison.swordsmen"
+                      class="ml-1 px-1.5 py-1 w-13 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidSwords()" @input="setNumberSignal(raidSwords, $event.target.value, colony()!.garrison.swordsmen)"
+                    >
+                  </label>
+                  <label>Archers <input
+                      type="number" min="0" :max="colony()!.garrison.archers"
+                      class="ml-1 px-1.5 py-1 w-13 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidArchers()" @input="setNumberSignal(raidArchers, $event.target.value, colony()!.garrison.archers)"
+                    >
+                  </label>
+                  <label>Spears <input
+                      type="number" min="0" :max="colony()!.garrison.spearmen"
+                      class="ml-1 px-1.5 py-1 w-13 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidSpears()" @input="setNumberSignal(raidSpears, $event.target.value, colony()!.garrison.spearmen)"
+                    >
+                  </label>
+                  <label>Priests <input
+                      type="number" min="0" :max="colony()!.garrison.priests"
+                      class="ml-1 px-1.5 py-1 w-13 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidPriests()" @input="setNumberSignal(raidPriests, $event.target.value, colony()!.garrison.priests)"
+                    >
+                  </label>
+                  <label>Siege <input
+                      type="number" min="0" :max="colony()!.garrison.siege"
+                      class="ml-1 px-1.5 py-1 w-13 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidSiege()" @input="setNumberSignal(raidSiege, $event.target.value, colony()!.garrison.siege)"
+                    >
+                  </label>
+                  <label>Donkeys <input
+                      type="number" min="0" :max="colony()!.garrison.donkeys"
+                      class="ml-1 px-1.5 py-1 w-13 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="raidDonkeys()" @input="setNumberSignal(raidDonkeys, $event.target.value, colony()!.garrison.donkeys)"
+                    >
+                  </label>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-3 items-center justify-between pt-2 text-xs border-amber-700/15 border-t">
+                <span class="font-semibold text-stone-700 dark:text-stone-300">Trade Caravan Cargo (Requires Marketplace &amp; Donkeys):</span>
+                <div class="flex flex-wrap gap-2.5">
+                  <label>Planks <input
+                      type="number" min="0" max="500"
+                      class="ml-1 px-1.5 py-1 w-15 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="caravanPlanks()" @input="setNumberSignal(caravanPlanks, $event.target.value, 500)"
+                    >
+                  </label>
+                  <label>Stone <input
+                      type="number" min="0" max="500"
+                      class="ml-1 px-1.5 py-1 w-15 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="caravanStone()" @input="setNumberSignal(caravanStone, $event.target.value, 500)"
+                    >
+                  </label>
+                  <label>Gold <input
+                      type="number" min="0" max="100"
+                      class="ml-1 px-1.5 py-1 w-14 bg-amber-50 dark:bg-stone-950 border border-amber-700/30 rounded" :value="caravanGold()" @input="setNumberSignal(caravanGold, $event.target.value, 100)"
+                    >
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Active Guild Rallies -->
+            <div :if="activeGuildRallies().length > 0" class="p-4 space-y-2 bg-amber-500/10 border-2 border-amber-500/60 rounded-2xl">
+              <h3 class="m-0 font-bold font-serif text-base">📯 Active Guild War Rallies</h3>
+              <div :for="rally in activeGuildRallies()" :key="rally.id" class="flex flex-wrap gap-2 items-center justify-between p-2.5 bg-white/80 dark:bg-stone-900/80 rounded-xl">
+                <span class="text-xs"><strong>[{{ rally.guildTag }}] {{ rally.commanderName }}</strong> rallies against ({{ rally.targetX }}, {{ rally.targetY }}) · Departs in {{ formatEtaCountdown(rally.arrivesAt, nowMs()) }}</span>
+                <button type="button" class="px-3 py-1 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleJoinRally(rally.id)">Join Rally</button>
+              </div>
+            </div>
+
+            <!-- Fair Raid Matchmaker (Targets from /api/kingdom/world/targets) -->
+            <div :if="targets().rivals.length > 0" class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+              <div class="flex items-center justify-between">
+                <h3 class="m-0 font-bold font-serif text-lg">🎯 Fair Raid Matchmaker (Balanced Age ±1 Rivals)</h3>
+                <span class="text-stone-600 text-xs dark:text-stone-400">Anti-griefing matched across the Eternal Frontier</span>
+              </div>
+              <div class="grid gap-2.5 md:grid-cols-2">
+                <div :for="r in targets().rivals.slice(0, 6)" :key="r.id" class="flex flex-wrap gap-2 items-center justify-between p-3 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                  <div>
+                    <p class="m-0 font-bold text-xs"><span :if="r.guildTag" class="text-amber-700 dark:text-amber-400">[{{ r.guildTag }}] </span>{{ r.name }} ({{ r.commanderName }})</p>
+                    <p class="m-0 capitalize text-[11px] text-stone-600 dark:text-stone-400">{{ r.civilization }} · Age {{ r.age }} · Power {{ fmtNum(r.powerScore) }} · Dist {{ r.distance }}</p>
+                  </div>
+                  <div class="flex gap-1.5">
+                    <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-white bg-red-600 border-0 rounded-lg cursor-pointer" @click="handleMarch({ targetKingdomId: r.id, kind: 'raid', units: buildSelectedRaidUnits() }, `Raiding ${r.name}!`)">Raid</button>
+                    <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleLiveSiege({ targetKingdomId: r.id })">Live Siege</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid gap-5 lg:grid-cols-2">
+              <!-- Neighbor & Rival Empires -->
+              <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                <h3 class="m-0 font-bold font-serif text-lg">Empires in This Region</h3>
+                <div class="space-y-2.5">
+                  <div :for="k in (world()?.kingdoms ?? [])" :key="k.id" class="flex flex-wrap gap-2 items-center justify-between p-3.5 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                    <div class="flex gap-2.5 items-center">
+                      <img
+                        :src="`/images/factions/${k.civilization}s.webp`" :alt="k.civilization" width="36"
+                        height="36" class="object-cover h-9 w-9 rounded-lg"
+                      >
+                      <div>
+                        <p class="m-0 font-bold text-sm">
+                          <span :if="k.guildTag" class="text-amber-800 dark:text-amber-400">[{{ k.guildTag }}] </span>{{ k.name }}
+                          <span :if="k.shielded" class="ml-1 px-1.5 py-0.5 text-[10px] text-sky-700 dark:text-sky-300 bg-sky-500/20 rounded">🛡️ Shielded</span>
+                        </p>
+                        <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">{{ k.displayName }} · Age {{ k.age }} · Power {{ fmtNum(k.powerScore) }} · ({{ k.worldX }},{{ k.worldY }})</p>
+                      </div>
+                    </div>
+                    <div :if="!k.isSelf" class="flex flex-wrap gap-1.5">
+                      <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleMarch({ targetKingdomId: k.id, kind: 'scout' }, `Dispatched Scout to ${k.name}!`)">Scout</button>
+                      <button
+                        :if="k.raidable" type="button" class="px-2.5 py-1 font-bold text-[11px] text-white bg-red-600 border-0 rounded-lg cursor-pointer"
+                        @click="handleMarch({ targetKingdomId: k.id, kind: 'raid', units: buildSelectedRaidUnits() }, `Raiding legion marching on ${k.name}!`)"
+                      >Raid</button>
+                      <button
+                        :if="k.raidable && empire()?.guildCitadel" type="button" class="px-2.5 py-1 font-bold text-[11px] text-white bg-orange-600 border-0 rounded-lg cursor-pointer"
+                        @click="handleMarch({ targetKingdomId: k.id, kind: 'rally_attack', units: buildSelectedRaidUnits() }, `Guild War Rally sounded against ${k.name}!`)"
+                      >Rally</button>
+                      <button
+                        :if="k.raidable" type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-amber-400 border-0 rounded-lg cursor-pointer"
+                        @click="handleLiveSiege({ targetKingdomId: k.id })"
+                      >Live Siege</button>
+                      <button type="button" class="px-2.5 py-1 font-semibold text-[11px] text-sky-900 dark:text-sky-200 bg-sky-600/20 border border-sky-500/35 rounded-lg cursor-pointer" @click="handleSendCaravan(k.id, k.name)">Caravan</button>
+                      <button
+                        :if="k.isGuildAlly" type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-emerald-500 border-0 rounded-lg cursor-pointer"
+                        @click="handleMarch({ targetKingdomId: k.id, kind: 'reinforce', units: { swordsmen: raidSwords(), archers: raidArchers(), spearmen: raidSpears() } }, `Guild reinforcements marching to ${k.name}!`)"
+                      >Reinforce</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- World Landmarks (Oases, Quarries, Ashen Camps, Monuments) -->
+              <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                <h3 class="m-0 font-bold font-serif text-lg">Contested Oases, Quarries, Ashen Camps &amp; Monuments</h3>
+                <div class="space-y-2.5">
+                  <div :for="lm in (world()?.landmarks ?? [])" :key="lm.id" class="flex flex-wrap gap-2 items-center justify-between p-3.5 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                    <div class="flex gap-2.5 items-center">
+                      <img
+                        :src="landmarkImg(lm.kind)" :alt="lm.name" width="44"
+                        height="44" loading="lazy" decoding="async"
+                        class="object-cover h-11 w-11 border border-amber-500/35 rounded-xl"
+                      >
+                      <div>
+                        <p class="m-0 font-bold text-sm">{{ lm.name }}<span :if="lm.shielded" class="ml-1 text-[10px] text-sky-500">🛡️</span></p>
+                        <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">
+                          Tier {{ lm.tier }} · {{ lm.yieldPerHour > 0 ? `+${lm.yieldPerHour} ${lm.yieldGood}/hr` : 'PvE Loot & Relic Shards' }}
+                          <span :if="lm.ownerHandle"> · Held by @{{ lm.ownerHandle }}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <div class="flex gap-1.5">
+                      <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleMarch({ targetLandmarkId: lm.id, kind: 'scout' }, `Scout dispatched to ${lm.name}!`)">Scout</button>
+                      <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleMarch({ targetLandmarkId: lm.id, kind: 'landmark_capture', units: buildSelectedRaidUnits() }, `Assaulting ${lm.name}!`)">Assault</button>
+                      <button type="button" class="px-2.5 py-1 font-semibold text-[11px] text-amber-200 bg-stone-800 border border-amber-500/35 rounded-lg cursor-pointer" @click="handleLiveSiege({ targetLandmarkId: lm.id })">Live</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 3: WAR ROOM, EXPEDITIONS, BLESSINGS & BATTLE CHRONICLES -->
+          <section :if="activeTab() === 'war'" class="space-y-5">
+            <!-- War Room Hero Banner -->
+            <div class="overflow-hidden text-amber-50 border border-amber-500/45 rounded-2xl shadow-lg" style="background: linear-gradient(115deg, rgba(24, 10, 8, 0.90), rgba(44, 18, 12, 0.72)), url('/images/banners/war-room-raid.webp') center / cover no-repeat;">
+              <div class="flex flex-wrap gap-3 items-center justify-between p-5">
+                <div>
+                  <p class="m-0 font-bold text-[10px] text-amber-300 tracking-[0.2em] uppercase">Imperial War Room · Tactical Chronicles</p>
+                  <h2 class="m-0 font-bold font-serif text-2xl">Fleets, Divine Blessings &amp; Battle Chronicles</h2>
+                  <p class="m-0 text-amber-100/85 text-xs">Command Harbor Voyages, invoke patron blessings, review stationed guild allies, and share illustrated Battle Chronicles.</p>
+                </div>
+                <div class="space-y-0.5 text-right text-xs">
+                  <div>Wins <strong>{{ colony()!.raidsWon }}</strong> · Defended <strong>{{ colony()!.raidsDefended }}</strong>
+                  </div>
+                  <div :if="(empire()?.marches.stationedAllies.length ?? 0) > 0" class="font-bold text-emerald-300">🛡️ {{ empire()!.marches.stationedAllies.length }} Guild Ally Garrison(s) Stationed</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid gap-5 lg:grid-cols-12">
+              <div class="lg:col-span-5 space-y-4">
+                <!-- Harbor Voyages -->
+                <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                  <h3 class="m-0 font-bold font-serif text-lg">Harbor Naval Expeditions</h3>
+                  <div class="space-y-2">
+                    <div :for="rt in EXPEDITION_ROUTES" :key="rt.id" class="flex gap-2 items-center justify-between p-3 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                      <div>
+                        <p class="m-0 font-bold text-xs">{{ rt.name }} ({{ Math.round(rt.durationSeconds / 60) }}m)</p>
+                        <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">+{{ rt.renownReward }} Renown · +{{ rt.hasteMinutesReward }}m Haste</p>
+                      </div>
+                      <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleMarch({ kind: 'naval_expedition', routeId: rt.id }, `Launched ${rt.name}!`)">Sail</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Temple Blessings -->
+                <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                  <h3 class="m-0 font-bold font-serif text-lg">Divine Temple Blessings</h3>
+                  <p :if="activeBlessingLabel()" class="m-0 font-bold text-violet-700 text-xs dark:text-violet-300">Active: {{ activeBlessingLabel() }}</p>
+                  <div class="space-y-2">
+                    <div :for="bl in BLESSING_LIST" :key="bl.id" class="flex gap-2 items-center justify-between p-3 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                      <div>
+                        <p class="m-0 font-bold text-xs">{{ bl.name }} ({{ bl.mannaCost }} Manna)</p>
+                        <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">{{ bl.description }}</p>
+                      </div>
+                      <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleInvokeBlessing(bl.id)">Invoke</button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Stationed Guild Allies -->
+                <div :if="(empire()?.marches.stationedAllies.length ?? 0) > 0" class="p-5 space-y-2 bg-emerald-500/10 border border-emerald-500/40 rounded-2xl">
+                  <h3 class="m-0 font-bold font-serif text-base">🛡️ Stationed Guild Reinforcements</h3>
+                  <div :for="ally in empire()!.marches.stationedAllies" :key="ally.id" class="p-2.5 text-xs bg-white/75 dark:bg-stone-900/75 rounded-xl">
+                    <strong>{{ ally.commanderName }}</strong> · {{ ally.units.swordsmen }} Swords, {{ ally.units.archers }} Archers, {{ ally.units.spearmen }} Spears
+                  </div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-7 space-y-4">
+                <!-- Active Marches -->
+                <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                  <h3 class="m-0 font-bold font-serif text-lg">Active Marches &amp; Voyages</h3>
+                  <p :if="!(empire()?.marches.outgoing.length)" class="m-0 text-stone-600 text-xs dark:text-stone-400">No active marches right now. Scout an Ashen Camp or dispatch a Harbor Voyage!</p>
+                  <div :for="m in (empire()?.marches.outgoing ?? [])" :key="m.id" class="flex gap-2 items-center justify-between p-3 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                    <div>
+                      <p class="m-0 font-bold text-xs uppercase">{{ m.kind.replace(/_/g, ' ') }} · {{ m.status }}</p>
+                      <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">Target ({{ m.targetX }}, {{ m.targetY }}) · ETA {{ formatEtaCountdown(m.arrivesAt, nowMs()) }}</p>
+                    </div>
+                    <button
+                      :if="m.status === 'marching' || m.status === 'rallying'" type="button" class="px-2.5 py-1 font-semibold text-[11px] text-amber-200 bg-stone-800 border-0 rounded-lg cursor-pointer"
+                      @click="handleRecallMarch(m.id)"
+                    >Recall</button>
+                  </div>
+                </div>
+
+                <!-- Battle Chronicles -->
+                <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                  <h3 class="m-0 font-bold font-serif text-lg">Scout Reports &amp; Battle Chronicles</h3>
+                  <p :if="!reports().length" class="m-0 text-stone-600 text-xs dark:text-stone-400">Complete your first scout or raid to view round-by-round Settlers III combat chronicles here.</p>
+                  <article
+                    :for="rep in reports()"
+                    :key="rep.id"
+                    class="p-4 space-y-2.5 border rounded-xl transition cursor-pointer"
+                    :class="rep.read ? 'border-amber-700/20 bg-amber-900/5 dark:bg-stone-950/60' : 'border-amber-500/60 bg-amber-500/10'"
+                    @click="handleMarkReportRead(rep)"
+                  >
+                    <div class="flex flex-wrap gap-2 items-center justify-between">
+                      <div>
+                        <p class="m-0 font-bold font-serif text-sm">
+                          <span :if="!rep.read" class="inline-block mr-1.5 h-2 w-2 bg-amber-400 rounded-full"></span>
+                          {{ rep.attackerName }} vs {{ rep.defenderName }} · <span class="text-amber-700 uppercase dark:text-amber-300">{{ rep.winner }} won</span>
+                        </p>
+                        <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">
+                          Honor {{ rep.honorDelta >= 0 ? `+${rep.honorDelta}` : rep.honorDelta }} · Attacker Lost {{ totalLossCount(rep.attackerLosses) }} · Defender Lost {{ totalLossCount(rep.defenderLosses) }} · Wounded Saved {{ totalLossCount(rep.defenderWounded) }}
+                        </p>
+                      </div>
+                      <div class="flex gap-1.5">
+                        <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/15 dark:bg-stone-800 border border-amber-700/30 rounded-lg cursor-pointer" @click.stop="handleShareChronicle(rep)">Share PNG</button>
+                        <button
+                          :if="rep.canRevenge"
+                          type="button"
+                          class="px-3 py-1 font-bold text-white text-xs bg-red-600 border-0 rounded-lg cursor-pointer"
+                          @click.stop="handleMarch({ targetKingdomId: rep.attackerKingdomId, kind: 'revenge_raid', revengeForReportId: rep.id, units: buildSelectedRaidUnits() }, `Revenge Raid launched against ${rep.attackerName}!`)"
+                        >⚔️ Revenge</button>
+                      </div>
+                    </div>
+                    <div :if="Object.keys(rep.loot ?? {}).length > 0" class="flex flex-wrap gap-1.5 text-[11px]">
+                      <span class="px-2 py-0.5 font-semibold text-amber-900 dark:text-amber-200 bg-amber-400/20 rounded">Loot: {{ formatCostSummary(rep.loot) }}</span>
+                    </div>
+                    <div class="space-y-1 text-stone-700 text-xs dark:text-stone-300">
+                      <p :for="rd in rep.rounds" :key="rd.round" class="m-0"><strong>R{{ rd.round }}:</strong> {{ rd.summary }}</p>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: IMPERIAL ACADEMY -->
+          <section :if="activeTab() === 'academy'" class="p-5 space-y-4 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+            <div class="flex flex-wrap gap-2 items-center justify-between">
+              <div>
+                <h2 class="m-0 font-bold font-serif text-2xl">The Imperial Academy</h2>
+                <p class="m-0 text-stone-600 text-xs dark:text-stone-400">Permanent research running parallel to construction, culminating in Infinite Mastery Ranks.</p>
+              </div>
+              <span :if="empire()?.research.active" class="px-3 py-1.5 font-bold text-xs bg-amber-400/20 border border-amber-500 rounded-xl">Researching {{ empire()!.research.active!.techId }} · {{ formatEtaCountdown(empire()!.research.active!.completesAt, nowMs()) }}</span>
+            </div>
+
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div :for="tech in IMPERIAL_TECH_TREE" :key="tech.id" class="flex flex-col gap-3 justify-between p-4 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-700/20 rounded-xl">
+                <div>
+                  <div class="flex items-center justify-between font-bold text-[10px] text-amber-800 tracking-wider uppercase dark:text-amber-400">
+                    <span>{{ tech.branch }}</span>
+                    <span>Lv. {{ empire()?.research.levels[tech.id] ?? 0 }}{{ tech.maxLevel > 0 ? ` / ${tech.maxLevel}` : ' / ∞' }}</span>
+                  </div>
+                  <h3 class="m-0 mt-1 font-bold font-serif text-base">{{ tech.name }}</h3>
+                  <p class="m-0 mt-1 text-stone-700 text-xs dark:text-stone-300">{{ tech.description }}</p>
+                  <p class="m-0 mt-1.5 font-semibold text-[11px] text-amber-900 dark:text-amber-300">{{ isTechMaxed(tech.id, tech.maxLevel) ? '✓ Mastery Maxed' : techCostLine(tech.id) }}</p>
+                  <p :if="techPrereqMissing(tech.id)" class="m-0 mt-0.5 font-semibold text-[10px] text-red-700 dark:text-red-400">Requires: {{ techPrereqMissing(tech.id) }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-lg disabled:opacity-45 cursor-pointer"
+                  :disabled="Boolean(empire()?.research.active) || isTechMaxed(tech.id, tech.maxLevel) || Boolean(techPrereqMissing(tech.id))"
+                  @click="handleResearch(tech.id)"
+                >{{ isTechMaxed(tech.id, tech.maxLevel) ? 'Mastered' : `Research (${tech.effectPerLevelLabel})` }}</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 5: GREAT WONDERS, OVERSEAS COLONIES, GUILD CITADEL & LEADERBOARDS -->
+          <section :if="activeTab() === 'wonder'" class="space-y-5">
+            <div class="grid gap-5 lg:grid-cols-2">
+              <!-- Great Wonder & Multi-Faction Overseas Colonies -->
+              <div class="flex overflow-hidden flex-col bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30 shadow-sm">
+                <img
+                  :src="colony()!.wonder.image" :alt="colony()!.wonder.name" width="800"
+                  height="600" loading="lazy" decoding="async"
+                  class="object-cover h-52 w-full"
+                >
+                <div class="flex-1 p-5 space-y-3">
+                  <div class="flex gap-2 items-center justify-between">
+                    <p class="m-0 font-bold text-[10px] text-amber-800 tracking-[0.2em] uppercase dark:text-amber-400">Civilization Monument &amp; Pantheon Ascension</p>
+                    <span class="px-2 py-0.5 font-bold text-[10px] text-amber-900 dark:text-amber-300 bg-amber-500/15 rounded-full">Stage {{ wonderBuilding()?.level ?? 0 }} · Ascension {{ colony()!.ascensionLevel }}</span>
+                  </div>
+                  <h2 class="m-0 font-bold font-serif text-2xl">{{ colony()!.wonder.name }}</h2>
+                  <p class="m-0 text-stone-700 text-xs dark:text-stone-300">{{ colony()!.wonder.tagline }}</p>
+                  <button type="button" class="px-4 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" @click="handleBuildOrUpgradeWonder()">
+                    {{ wonderBuilding() ? (wonderBuilding()!.status !== 'active' ? `Haste Wonder (${formatEtaCountdown(wonderBuilding()!.completesAt, nowMs())})` : `Upgrade Wonder to Stage ${wonderBuilding()!.level + 1}`) : 'Lay Great Wonder Foundation (Age IV)' }}
+                  </button>
+
+                  <div class="pt-3 space-y-2.5 border-amber-700/20 border-t">
+                    <p class="m-0 font-bold text-amber-900 text-xs dark:text-amber-300">Overseas Colonies ({{ empire()!.colonies.length }} / 6) · Unlock at Age IV</p>
+                    <div :if="colony()!.age >= 4 && empire()!.colonies.length < 6" class="grid gap-2 sm:grid-cols-3">
+                      <input
+                        type="text" maxlength="48" placeholder="Colony Name"
+                        class="px-2.5 py-1.5 text-xs bg-amber-50 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="colonyName()" @input="colonyName.set($event.target.value)"
+                      >
+                      <select class="px-2.5 py-1.5 text-xs bg-amber-50 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="colonyCiv()" @change="colonyCiv.set($event.target.value)">
+                        <option value="roman">Romans</option>
+                        <option value="egyptian">Egyptians</option>
+                        <option value="asian">Asians</option>
+                        <option value="amazon">Amazons</option>
+                      </select>
+                      <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleFound(empire()!.colonies.length)">Charter Colony</button>
+                    </div>
+                    <p :if="colony()!.age < 4" class="m-0 text-[11px] text-stone-600 dark:text-stone-400">Upgrade your Castle to Level 10 (Age IV: Great Wonder Era) to charter multi-civilization Overseas Colonies.</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Guild Citadel & Diplomacy -->
+              <div class="flex overflow-hidden flex-col bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30 shadow-sm">
+                <img
+                  src="/images/banners/guild-citadel.webp" alt="Guild Citadel" width="1408"
+                  height="768" loading="lazy" decoding="async"
+                  class="object-cover h-52 w-full"
+                >
+                <div class="flex-1 p-5 space-y-3">
+                  <div class="flex gap-2 items-center">
+                    <img
+                      :src="guildCrownDataUrl()" alt="" width="24"
+                      height="24" class="h-6 w-6"
+                    >
+                    <h2 class="m-0 font-bold font-serif text-2xl">{{ empire()?.guildCitadel ? `${empire()!.guildCitadel!.wonderName} (Stage ${empire()!.guildCitadel!.wonderStage})` : 'Cooperative Guild Citadel' }}</h2>
+                  </div>
+                  <div :if="!empire()?.guildCitadel" class="space-y-2">
+                    <p class="m-0 text-stone-700 text-xs dark:text-stone-300">Set a 2–5 letter Guild <strong>[TAG]</strong> on your Commander Profile to pool planks, stone, and gold with allies and unlock 48-hour +15% Guild Harvest Festivals!</p>
+                    <a href="/profile" class="inline-block px-4 py-2 font-bold no-underline text-stone-950 text-xs bg-amber-400 rounded-xl">Set Guild [TAG]</a>
+                  </div>
+                  <div :if="empire()?.guildCitadel" class="space-y-3">
+                    <p :if="empire()!.guildCitadel!.festivalActive" class="m-0 p-2 font-bold text-emerald-800 text-xs dark:text-emerald-300 bg-emerald-500/15 rounded-lg">🎉 Guild Harvest Festival Active (+15% Capital Production)!</p>
+                    <div class="grid gap-2 grid-cols-3 text-xs">
+                      <div class="p-2.5 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">Planks: <strong>{{ empire()!.guildCitadel!.progress.planks }}/{{ empire()!.guildCitadel!.targets.planks }}</strong>
+                      </div>
+                      <div class="p-2.5 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">Stone: <strong>{{ empire()!.guildCitadel!.progress.stone }}/{{ empire()!.guildCitadel!.targets.stone }}</strong>
+                      </div>
+                      <div class="p-2.5 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">Gold: <strong>{{ empire()!.guildCitadel!.progress.gold }}/{{ empire()!.guildCitadel!.targets.gold }}</strong>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('planks', 50)">Donate 50 Planks</button>
+                      <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('stone', 50)">Donate 50 Stone</button>
+                      <button type="button" class="px-3.5 py-2 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-xl cursor-pointer" @click="handleDonate('gold', 5)">Donate 5 Gold</button>
+                    </div>
+
+                    <!-- Guild Diplomacy Pact Controls -->
+                    <div class="pt-3 space-y-2 border-amber-700/20 border-t">
+                      <p class="m-0 font-bold text-xs">Guild Diplomacy Pacts (Allied blocks raids · Rival unlocks Guild War)</p>
+                      <div class="flex flex-wrap gap-2">
+                        <input
+                          type="text" maxlength="5" placeholder="[TAG]"
+                          class="px-2.5 py-1.5 w-24 font-mono text-xs uppercase bg-amber-50 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="diplomacyTag()" @input="diplomacyTag.set($event.target.value)"
+                        >
+                        <select class="px-2.5 py-1.5 text-xs bg-amber-50 dark:bg-stone-950 border border-amber-700/35 rounded-lg" :value="diplomacyStance()" @change="diplomacyStance.set($event.target.value)">
+                          <option value="allied">🤝 Allied Pact</option>
+                          <option value="neutral">⚖️ Neutral</option>
+                          <option value="rival">⚔️ Rival Guild</option>
+                        </select>
+                        <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleSaveDiplomacy()">Set Stance</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Eternal Empire Rankings & Weekly Guild Frontier Standings -->
+            <div class="grid gap-5 lg:grid-cols-2">
+              <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                <h3 class="m-0 font-bold font-serif text-lg">👑 Greatest Eternal Empires</h3>
+                <p :if="!empireRankings().length" class="m-0 text-stone-600 text-xs dark:text-stone-400">Standings update as commanders expand their capitals.</p>
+                <div :if="empireRankings().length" class="overflow-x-auto">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr class="text-[10px] text-amber-800 uppercase dark:text-amber-400 border-amber-700/20 border-b">
+                        <th class="pr-2 py-1.5">#</th>
+                        <th class="px-2 py-1.5">Empire</th>
+                        <th class="px-2 py-1.5 text-right">Age</th>
+                        <th class="pl-2 py-1.5 text-right">Power</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-amber-700/15 divide-y">
+                      <tr :for="row in empireRankings()" :key="row.kingdomId">
+                        <td class="pr-2 py-2 font-bold">#{{ row.rank }}</td>
+                        <td class="px-2 py-2">
+                          <span :if="row.guildTag" class="font-mono text-amber-700 dark:text-amber-400">[{{ row.guildTag }}] </span>
+                          <strong>{{ row.name }}</strong> <span class="text-stone-500">· {{ row.commanderName }}</span>
+                        </td>
+                        <td class="px-2 py-2 text-right">Age {{ row.age }}</td>
+                        <td class="pl-2 py-2 font-bold font-serif tabular-nums text-right">{{ fmtNum(row.powerScore) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="p-5 space-y-3 bg-white/85 dark:bg-stone-900/85 border border-amber-700/30 rounded-2xl dark:border-amber-500/30">
+                <h3 class="m-0 font-bold font-serif text-lg">🚩 Weekly Guild Frontier Standings</h3>
+                <p :if="!guildRankings().length" class="m-0 text-stone-600 text-xs dark:text-stone-400">No guilds have contributed to a Citadel Wonder yet this week.</p>
+                <div :if="guildRankings().length" class="overflow-x-auto">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr class="text-[10px] text-amber-800 uppercase dark:text-amber-400 border-amber-700/20 border-b">
+                        <th class="pr-2 py-1.5">#</th>
+                        <th class="px-2 py-1.5">Guild Citadel</th>
+                        <th class="px-2 py-1.5 text-right">Stage</th>
+                        <th class="pl-2 py-1.5 text-right">Weekly Pts</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-amber-700/15 divide-y">
+                      <tr :for="g in guildRankings()" :key="g.guildTag">
+                        <td class="pr-2 py-2 font-bold">#{{ g.rank }}</td>
+                        <td class="px-2 py-2">
+                          <span class="font-bold font-mono text-amber-700 dark:text-amber-400">[{{ g.guildTag }}]</span> {{ g.wonderName }} <span :if="g.monumentsHeld > 0" class="text-[10px] text-emerald-600 dark:text-emerald-400">· {{ g.monumentsHeld }} Mon.</span>
+                        </td>
+                        <td class="px-2 py-2 text-right">S{{ g.wonderStage }}</td>
+                        <td class="pl-2 py-2 font-bold font-serif tabular-nums text-right">{{ fmtNum(g.weeklyPoints) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </SiteShell>
+  </body>
+</html>

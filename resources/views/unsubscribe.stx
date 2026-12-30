@@ -1,0 +1,73 @@
+<script client>
+import { postOneClickUnsubscribe } from '../game/engagement-client'
+
+const route = useRoute()
+const token = derived(() => String(route.query?.token ?? '').trim())
+const busy = state(false)
+const done = state(false)
+const error = state('')
+const resultText = state('')
+
+async function confirmUnsubscribe(): Promise<void> {
+  if (!token() || busy()) return
+  busy.set(true)
+  error.set('')
+  try {
+    const res = await postOneClickUnsubscribe(token())
+    done.set(true)
+    resultText.set(`Turned off ${res.channel} alerts for "${res.category}". Your account security emails remain active.`)
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Invalid or expired unsubscribe link.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+</script>
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <title>Email Preferences &amp; Unsubscribe | The Settlers III Remake</title>
+  </head>
+  <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950">
+    <SiteShell>
+      <section class="mx-auto px-4 py-16 max-w-lg">
+        <div class="p-7 text-center bg-white/80 dark:bg-stone-900/90 border border-amber-700/30 rounded-2xl dark:border-amber-500/30 shadow-xl">
+          <p class="m-0 font-bold text-amber-800 text-xs tracking-[0.2em] uppercase dark:text-amber-400">Royal Herald Preferences</p>
+          <h1 class="mb-3 mt-2 font-bold font-serif text-2xl">Manage Email Dispatches</h1>
+
+          <div :if="!token()" class="p-3 text-sm text-stone-700 dark:text-stone-300 bg-amber-500/10 rounded-xl">
+            No unsubscribe token was provided. Sign in to customize all alert categories and quiet hours in your profile.
+          </div>
+
+          <div :if="token() && !done()">
+            <p class="mb-5 text-sm text-stone-700 dark:text-stone-300">
+              Click below to turn off this email notification category. Requiring confirmation prevents automated link scanners from unsubscribing you accidentally.
+            </p>
+            <button
+              type="button"
+              class="px-5 py-2.5 font-bold text-sm text-stone-950 bg-amber-400 hover:bg-amber-300 border border-amber-700/40 rounded-xl disabled:opacity-50 cursor-pointer"
+              :disabled="busy()"
+              @click="confirmUnsubscribe()"
+            >{{ busy() ? 'Updating preference...' : 'Confirm Unsubscribe' }}</button>
+          </div>
+
+          <p :if="done()" class="p-4 text-emerald-900 text-sm dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/40 rounded-xl">{{ resultText() }}</p>
+          <p :if="error()" role="alert" class="mt-3 p-3 text-red-900 text-sm dark:text-red-200 bg-red-500/15 border border-red-500/40 rounded-xl">{{ error() }}</p>
+
+          <div class="flex gap-4 justify-center mt-6 text-sm">
+            <a href="/profile#alerts" class="font-semibold text-red-900 dark:text-amber-300">All Alert Settings</a>
+            <a href="/daily" class="font-medium text-stone-600 dark:text-stone-400">Return to Daily Hub</a>
+          </div>
+        </div>
+      </section>
+    </SiteShell>
+  </body>
+</html>

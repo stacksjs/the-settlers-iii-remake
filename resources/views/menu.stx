@@ -1,8 +1,12 @@
 <script client>
+import { dailyChallengeFor, loadDailyStreak } from '../game/daily-challenge'
+
 const activeSub = state<'root' | 'single'>('root')
 const savedInfo = state<{ label: string, civ: string } | null>(null)
 const campaignDoneCount = state<number>(0)
 const soundEnabled = state<boolean>(true)
+const todayTrial = dailyChallengeFor()
+const dailyStreak = state(loadDailyStreak(todayTrial.dateKey))
 
 function playClick(): void {
   if (!soundEnabled()) return
@@ -28,7 +32,7 @@ function openSub(next: 'root' | 'single'): void {
 
 function go(href: string): void {
   playClick()
-  window.location.href = href
+  navigate(href)
 }
 
 onMount(() => {
@@ -63,14 +67,20 @@ onMount(() => {
 
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>The Settlers III Remake - Main Menu</title>
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-  <link rel="preload" as="image" type="image/webp" href="/images/start-screen-bg.webp">
-  <link rel="preload" as="image" type="image/jpeg" href="/images/hud-hd/slate-bg.jpg">
-  <style>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>The Settlers III Remake - Main Menu</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link
+      rel="preload" as="image" type="image/webp"
+      href="/images/start-screen-bg.webp"
+    >
+    <link
+      rel="preload" as="image" type="image/jpeg"
+      href="/images/hud-hd/slate-bg.jpg"
+    >
+    <style>
     :root {
       color-scheme: dark;
       --gold: #f2c768;
@@ -332,37 +342,80 @@ onMount(() => {
   <div class="start-stage">
     <header class="start-header">
       <div class="title-plaque">
-        <img src="/images/logo-helm.webp" alt="The Settlers III Remake crest" width="62" height="62" class="title-crest">
+        <img
+          src="/images/logo-helm.webp" alt="The Settlers III Remake crest" width="62"
+          height="62" class="title-crest"
+        >
         <div class="title-copy">
           <h1>The Settlers<span class="roman">III</span></h1>
           <p>Fan Remake · Retina Edition</p>
         </div>
       </div>
-      <button type="button" class="audio-pill" :aria-pressed="soundEnabled()" @click="soundEnabled.set(!soundEnabled())">
+      <button
+        type="button" class="audio-pill" :aria-pressed="soundEnabled()"
+        @click="soundEnabled.set(!soundEnabled())"
+      >
         <span>{{ soundEnabled() ? 'Menu Sound: On' : 'Menu Sound: Off' }}</span>
       </button>
     </header>
 
     <main class="start-main" aria-label="Settlers III Main Menu">
       <nav class="stone-column" aria-label="Primary game modes">
-        <button :if="savedInfo()" type="button" class="menu-plaque is-primary" @click="go('/play')">
-          <img src="/images/hud-hd/build-active.webp" alt="" width="36" height="36">
+        <button
+          :if="savedInfo()" type="button" class="is-primary menu-plaque"
+          @click="go('/play')"
+        >
+          <img
+            src="/images/hud-hd/build-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Continue Settlement</strong>
             <small>Resume {{ savedInfo()?.civ }} colony on this device</small>
           </span>
         </button>
 
-        <button type="button" class="menu-plaque" :class="!savedInfo() ? 'is-primary' : ''" :aria-expanded="activeSub() === 'single'" @click="openSub(activeSub() === 'single' ? 'root' : 'single')">
-          <img src="/images/hud-hd/build-military-active.webp" alt="" width="36" height="36">
+        <button
+          type="button" class="menu-plaque" :class="!savedInfo() ? 'is-primary' : ''"
+          :aria-expanded="activeSub() === 'single'" @click="openSub(activeSub() === 'single' ? 'root' : 'single')"
+        >
+          <img
+            src="/images/hud-hd/build-military-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Single Player</strong>
             <small>Tutorial, 4 Story Campaigns, Skirmish vs AI</small>
           </span>
         </button>
 
+        <button type="button" class="menu-plaque" @click="go('/kingdom')">
+          <img
+            src="/images/cosmetics/imperial-crate.webp" alt="" width="36"
+            height="36"
+          >
+          <span class="menu-plaque-text">
+            <strong>The Eternal Empire</strong>
+            <small>Persistent kingdom, infinite world map &amp; PvP raids</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/daily')">
+          <img
+            src="/images/cosmetics/streak-shield.webp" alt="" width="36"
+            height="36"
+          >
+          <span class="menu-plaque-text">
+            <strong>Daily Frontier{{ dailyStreak().currentStreak > 0 ? ' · ' + dailyStreak().currentStreak + 'd Streak' : '' }}</strong>
+            <small>{{ todayTrial.edictTitle }} · Contracts &amp; Celestial Era</small>
+          </span>
+        </button>
+
         <button type="button" class="menu-plaque" @click="go('/multiplayer')">
-          <img src="/images/hud-hd/lower-swords-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/lower-swords-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Multiplayer</strong>
             <small>Play online with friends &amp; AI, 2v2 Co-op</small>
@@ -370,7 +423,10 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/play?mode=tutorial')">
-          <img src="/images/hud-hd/lower-scroll-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/lower-scroll-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Original Tutorial</strong>
             <small>Guided timber, stone &amp; economy training</small>
@@ -378,7 +434,10 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/editor')">
-          <img src="/images/hud-hd/lower-signpost-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/lower-signpost-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Map Editor</strong>
             <small>Sculpt islands, resources &amp; custom missions</small>
@@ -386,7 +445,10 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/highscores')">
-          <img src="/images/hud-hd/settlers-statistics-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/settlers-statistics-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Hall of Fame &amp; Replays</strong>
             <small>Leaderboards, medals &amp; recorded matches</small>
@@ -394,7 +456,10 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/credits')">
-          <img src="/images/hud-hd/system-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/system-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Credits &amp; Heritage</strong>
             <small>Original 1998 Blue Byte art &amp; attribution</small>
@@ -408,8 +473,11 @@ onMount(() => {
           <button type="button" class="audio-pill" @click="openSub('root')">Close</button>
         </div>
 
-        <button type="button" class="menu-plaque is-primary" @click="go('/play?mode=skirmish')">
-          <img src="/images/hud-hd/build-active.webp" alt="" width="36" height="36">
+        <button type="button" class="is-primary menu-plaque" @click="go('/play?mode=skirmish')">
+          <img
+            src="/images/hud-hd/build-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Skirmish vs Computer</strong>
             <small>Choose map template, AI rivals &amp; difficulty</small>
@@ -417,7 +485,10 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/play?mode=campaigns')">
-          <img src="/images/hud-hd/lower-scroll-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/lower-scroll-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Story Campaigns</strong>
             <small>{{ campaignDoneCount() > 0 ? campaignDoneCount() + ' / 73 chapters conquered · 4 Realms' : '73 chapters · Roman, Egyptian, Asian & Amazon sagas' }}</small>
@@ -425,7 +496,10 @@ onMount(() => {
         </button>
 
         <button type="button" class="menu-plaque" @click="go('/play?daily=1')">
-          <img src="/images/hud-hd/goods-stock-active.webp" alt="" width="36" height="36">
+          <img
+            src="/images/hud-hd/goods-stock-active.webp" alt="" width="36"
+            height="36"
+          >
           <span class="menu-plaque-text">
             <strong>Daily Trial</strong>
             <small>Shared global seed &amp; Hall of Fame score challenge</small>
@@ -434,19 +508,31 @@ onMount(() => {
 
         <div class="civ-grid" role="group" aria-label="Launch faction saga">
           <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=base-roman')">
-            <img src="/images/advisors/roman-herald.webp" alt="" width="28" height="28">
+            <img
+              src="/images/advisors/roman-herald.webp" alt="" width="28"
+              height="28"
+            >
             <span>Roman Saga</span>
           </button>
           <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=base-egyptian')">
-            <img src="/images/advisors/egyptian-herald.webp" alt="" width="28" height="28">
+            <img
+              src="/images/advisors/egyptian-herald.webp" alt="" width="28"
+              height="28"
+            >
             <span>Egyptian Saga</span>
           </button>
           <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=base-asian')">
-            <img src="/images/advisors/asian-herald.webp" alt="" width="28" height="28">
+            <img
+              src="/images/advisors/asian-herald.webp" alt="" width="28"
+              height="28"
+            >
             <span>Asian Saga</span>
           </button>
           <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=amazons')">
-            <img src="/images/advisors/amazon-herald.webp" alt="" width="28" height="28">
+            <img
+              src="/images/advisors/amazon-herald.webp" alt="" width="28"
+              height="28"
+            >
             <span>Amazon Saga</span>
           </button>
         </div>
@@ -455,7 +541,7 @@ onMount(() => {
 
     <footer class="start-footer">
       <span>Non-commercial fan remake inspired by The Settlers III (Blue Byte / Ubisoft). Original demo sprites &amp; audio used with attribution.</span>
-      <span><a href="/credits">Credits</a> · <a href="/replays">Replays</a> · <a href="/play">Direct to Playfield</a></span>
+      <span><a href="/daily">Daily Frontier</a> · <a href="/kingdom">Eternal Empire</a> · <a href="/credits">Credits</a> · <a href="/replays">Replays</a> · <a href="/play">Direct to Playfield</a></span>
     </footer>
   </div>
 </body>
