@@ -10,6 +10,14 @@ export function createWorldMemory(size: number): WorldMemory {
 export function playerEntities({ explored, visible, memory, ...player }: Player) {
   return { ...player, ...(memory ? { memory: { buildings: memory.buildings, stacks: memory.stacks, signs: memory.signs } } : {}) }
 }
+/** The same bytes read four at a time, or null when the layer is not aligned for it. A tail shorter than a word is left out. */
+export function wordsOf(layer: Uint8Array): Uint32Array | null {
+  if (layer.byteOffset & 3) return null
+  let words = layerWords.get(layer)
+  if (!words) { words = new Uint32Array(layer.buffer, layer.byteOffset, layer.length >> 2); layerWords.set(layer, words) }
+  return words
+}
+const layerWords = new WeakMap<Uint8Array, Uint32Array>()
 /** Capture at an actual sight transition or explicit mission exploration grant. */
 export function recordObservation(ctx: Context, player: Player, tile: number): void {
   const memory = player.memory, { map } = ctx.state
@@ -62,7 +70,13 @@ export function rememberWorld(ctx: Context, player: Player, visible: Uint8Array)
   const { map } = ctx.state, width = map.width, prev = player.visible, { terrain, elevation, object, amount, age } = memory
   const tick = ctx.state.tick
   let lost = false, gained = false
+  const prevWords = wordsOf(prev), nowWords = wordsOf(visible)
   for (let t = 0, len = visible.length; t < len; t++) {
+    // Skip four unchanged tiles at once; most of the map keeps its sight between passes.
+    if (prevWords && nowWords && (t & 3) === 0) {
+      while (t + 4 <= len && prevWords[t >> 2] === nowWords[t >> 2]) t += 4
+      if (t >= len) break
+    }
     const was = prev[t]!, now = visible[t]!
     if (was === now) continue
     if (was === 1) {

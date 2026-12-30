@@ -1,5 +1,5 @@
 import type { Context } from './context'
-import type { Building, Job, Op, Settler } from './state'
+import type { Building, Job, Op, Player, Settler } from './state'
 import { available, changed, doorOf, emit, nextId, pointAt, record, ruleOf, terrainAt, tileOf, transferGoods } from './context'
 import { terrainIs } from './landscapes'
 import { area, distance } from './geometry'
@@ -8,7 +8,7 @@ import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finish, finishers, start } from './settlers'
 import { completions, population, specialistCandidates } from './workforce'
 import { enterable, route } from './routing'
-import { rememberWorld } from './perception'
+import { rememberWorld, wordsOf } from './perception'
 
 /** Resolve previously unclaimed ground goods once after a border change.
  * Player-owned piles retain their owner, even when the border later moves. */
@@ -310,6 +310,15 @@ let visibilityScratch = new Uint8Array(0)
 let visionOriginStamp = new Uint32Array(0)
 let visionOriginGen = 0
 
+/** Applies one tile of a player's new sight. Only a tile whose fog changed marks its chunk. */
+function see(ctx: Context, player: Player, visible: Uint8Array, t: number): void {
+  const v = visible[t]!
+  if (v === player.visible[t]! && (v === 0 || player.explored[t]! === 1)) return
+  player.visible[t] = v
+  if (v) player.explored[t] = 1
+  changed(ctx, t)
+}
+
 /** Recomputes what each player can currently see and permanently records what it has explored. */
 export function updateVisibility(ctx: Context): void {
   const map = ctx.state.map, { width, height } = map, size = width * height
@@ -395,12 +404,14 @@ export function updateVisibility(ctx: Context): void {
     }
     rememberWorld(ctx, player, visible)
     const prevVis = player.visible, prevExp = player.explored
-    for (let t = 0; t < size; t++) {
-      const v = visible[t]!
-      if (v === prevVis[t]! && (v === 0 || prevExp[t]! === 1)) continue
-      prevVis[t] = v
-      if (v) prevExp[t] = 1
-      changed(ctx, t)
+    // Four tiles at a time while nothing changed: sight moves only along its edges.
+    const nowWords = wordsOf(visible), visWords = wordsOf(prevVis), expWords = wordsOf(prevExp)
+    const words = nowWords && visWords && expWords ? size >> 2 : 0
+    for (let w = 0; w < words; w++) {
+      const now = nowWords![w]!
+      if (now === visWords![w]! && (now & ~expWords![w]!) === 0) continue
+      for (let t = w << 2, end = t + 4; t < end; t++) see(ctx, player, visible, t)
     }
+    for (let t = words << 2; t < size; t++) see(ctx, player, visible, t)
   }
 }

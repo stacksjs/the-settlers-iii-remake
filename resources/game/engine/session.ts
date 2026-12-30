@@ -24,7 +24,7 @@ import { orderClaim } from './site-claim'
 import { cancelSurvey, dismiss, dispatch, orderGeologist, updateVisibility } from './territory'
 import { complete, prioritizeSite, release, staff } from './workforce'
 import { constructionCostFor } from './hardcore'
-import { createWorldMemory } from './perception'
+import { createWorldMemory, wordsOf } from './perception'
 
 /** Buildings and settlers a scenario places for one player, instead of the default start. */
 /** Scenario soldiers may name their rank; it defaults to the first. */
@@ -945,7 +945,15 @@ export function view(ctx: Context, playerId: number): PlayerView {
     })
   }
   const owner = mapOwner.slice()
-  for (let t = 0; t < owner.length; t++) if (exp[t] === 0) owner[t] = 0
+  // Borders are known only where the player has been. Whole words are usually all fog or all explored.
+  const seenWords = wordsOf(exp), tiles = owner.length
+  for (let t = 0; t < tiles; t++) {
+    if (seenWords && (t & 3) === 0) {
+      while (t + 4 <= tiles && seenWords[t >> 2] === 0x01010101) t += 4
+      if (t >= tiles) break
+    }
+    if (exp[t] === 0) owner[t] = 0
+  }
   const tick = state.tick
   let eyes: { tile: number, until: number }[] | undefined
   if (state.eyes?.length) {

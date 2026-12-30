@@ -23,8 +23,9 @@ export function touch(digest: ChunkDigest, width: number, tile: number): void {
   digest.dirty[Math.floor(Math.floor(tile / width) / CHUNK) * digest.columns + Math.floor((tile % width) / CHUNK)] = 1
 }
 
-const PRIME = 0x01000193, OFFSET = 0x811C9DC5
-const PRIME_SQUARED = Math.imul(PRIME, PRIME) >>> 0
+// Hashes stay signed 32-bit integers until they are written out, so no step converts to a double.
+const PRIME = 0x01000193, OFFSET = 0x811C9DC5 | 0
+const PRIME_SQUARED = Math.imul(PRIME, PRIME)
 const DIGIT_BUF = new Uint8Array(24)
 
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
@@ -39,47 +40,47 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
     const row = y * width
     for (let x = cx; x < xEnd; x++) {
       const t = row + x
-      h = Math.imul(h ^ (terrain[t]! & 255), PRIME) >>> 0
-      h = Math.imul(h ^ (elevation[t]! & 255), PRIME) >>> 0
-      h = Math.imul(h ^ (resource[t]! & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (terrain[t]! & 255), PRIME)
+      h = Math.imul(h ^ (elevation[t]! & 255), PRIME)
+      h = Math.imul(h ^ (resource[t]! & 255), PRIME)
       const ra = resourceAmount[t]!
-      h = Math.imul(h ^ (ra & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (ra & 255), PRIME)
       if (ra > 255) {
-        h = Math.imul(h ^ ((ra >> 8) & 255), PRIME) >>> 0
-        h = Math.imul(h ^ ((ra >> 16) & 255), PRIME) >>> 0
-        h = Math.imul(h ^ ((ra >> 24) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((ra >> 8) & 255), PRIME)
+        h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
+        h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
       }
-      h = Math.imul(h ^ (object[t]! & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (object[t]! & 255), PRIME)
       const oa = objectAmount[t]!
-      h = Math.imul(h ^ (oa & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (oa & 255), PRIME)
       if (oa > 255) {
-        h = Math.imul(h ^ ((oa >> 8) & 255), PRIME) >>> 0
-        h = Math.imul(h ^ ((oa >> 16) & 255), PRIME) >>> 0
-        h = Math.imul(h ^ ((oa >> 24) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
+        h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
+        h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
       }
       const os = objectSince[t]!
-      h = Math.imul(h ^ (os & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (os & 255), PRIME)
       if (os > 255) {
-        h = Math.imul(h ^ ((os >> 8) & 255), PRIME) >>> 0
-        h = Math.imul(h ^ ((os >> 16) & 255), PRIME) >>> 0
-        h = Math.imul(h ^ ((os >> 24) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
+        h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
+        h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
       }
-      h = Math.imul(h ^ (owner[t]! & 255), PRIME) >>> 0
+      h = Math.imul(h ^ (owner[t]! & 255), PRIME)
       for (let pi = 0; pi < pCount; pi++) {
         const p = players[pi]!
-        h = Math.imul(h ^ ((p.explored[t]! | (p.visible[t]! << 1)) & 255), PRIME) >>> 0
+        h = Math.imul(h ^ ((p.explored[t]! | (p.visible[t]! << 1)) & 255), PRIME)
         const mem = p.memory
         if (mem) {
-          h = Math.imul(h ^ (mem.terrain[t]! & 255), PRIME) >>> 0
-          h = Math.imul(h ^ (mem.elevation[t]! & 255), PRIME) >>> 0
-          h = Math.imul(h ^ (mem.object[t]! & 255), PRIME) >>> 0
+          h = Math.imul(h ^ (mem.terrain[t]! & 255), PRIME)
+          h = Math.imul(h ^ (mem.elevation[t]! & 255), PRIME)
+          h = Math.imul(h ^ (mem.object[t]! & 255), PRIME)
           const amount = mem.amount[t]!, age = mem.age[t]!
-          h = Math.imul(h ^ (amount & 255), PRIME) >>> 0
-          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME) >>> 0
-          h = Math.imul(h ^ (age & 255), PRIME) >>> 0
-          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME) >>> 0
-          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME) >>> 0
-          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME) >>> 0
+          h = Math.imul(h ^ (amount & 255), PRIME)
+          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ (age & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
         }
       }
     }
@@ -94,52 +95,53 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
 let h = OFFSET
 
 function word(n: number): void {
-  h = Math.imul(h ^ (n & 255), PRIME) >>> 0
-  h = Math.imul(h ^ ((n >>> 8) & 255), PRIME) >>> 0
-  h = Math.imul(h ^ ((n >>> 16) & 255), PRIME) >>> 0
-  h = Math.imul(h ^ ((n >>> 24) & 255), PRIME) >>> 0
+  h = Math.imul(h ^ (n & 255), PRIME)
+  h = Math.imul(h ^ ((n >>> 8) & 255), PRIME)
+  h = Math.imul(h ^ ((n >>> 16) & 255), PRIME)
+  h = Math.imul(h ^ ((n >>> 24) & 255), PRIME)
 }
 
 // ASCII code unit (high UTF-16 byte is 0, so two PRIME multiplications combine).
 function ascii(code: number): void {
-  h = Math.imul(h ^ code, PRIME_SQUARED) >>> 0
+  h = Math.imul(h ^ code, PRIME_SQUARED)
 }
 
 function text(s: string): void {
+  let hash = h
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i)
-    if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
+    if (c <= 255) hash = Math.imul(hash ^ c, PRIME_SQUARED)
     else {
-      h = Math.imul(h ^ (c & 255), PRIME) >>> 0
-      h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
+      hash = Math.imul(hash ^ (c & 255), PRIME)
+      hash = Math.imul(hash ^ (c >>> 8), PRIME)
     }
   }
+  h = hash
 }
 
 function quoted(s: string): void {
-  const saved = h
-  h = Math.imul(h ^ 0x22, PRIME_SQUARED) >>> 0
+  let hash = Math.imul(h ^ 0x22, PRIME_SQUARED)
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i)
     if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) {
-      h = saved
       text(JSON.stringify(s))
       return
     }
-    if (c <= 255) h = Math.imul(h ^ c, PRIME_SQUARED) >>> 0
+    if (c <= 255) hash = Math.imul(hash ^ c, PRIME_SQUARED)
     else {
-      h = Math.imul(h ^ (c & 255), PRIME) >>> 0
-      h = Math.imul(h ^ (c >>> 8), PRIME) >>> 0
+      hash = Math.imul(hash ^ (c & 255), PRIME)
+      hash = Math.imul(hash ^ (c >>> 8), PRIME)
     }
   }
-  h = Math.imul(h ^ 0x22, PRIME_SQUARED) >>> 0
+  h = Math.imul(hash ^ 0x22, PRIME_SQUARED)
 }
 
 function int(n: number): void {
-  if (n === 0) { h = Math.imul(h ^ 0x30, PRIME_SQUARED) >>> 0; return }
+  if (n === 0) { h = Math.imul(h ^ 0x30, PRIME_SQUARED); return }
   let v = n
-  if (v < 0) { h = Math.imul(h ^ 0x2D, PRIME_SQUARED) >>> 0; v = -v }
+  if (v < 0) { h = Math.imul(h ^ 0x2D, PRIME_SQUARED); v = -v }
   let len = 0
+  if (v < 10) { h = Math.imul(h ^ (0x30 + v), PRIME_SQUARED); return }
   if (v <= 0x7FFFFFFF) {
     while (v > 0) {
       DIGIT_BUF[len++] = 0x30 + (v % 10)
@@ -152,7 +154,9 @@ function int(n: number): void {
       v = Math.floor(v / 10)
     }
   }
-  for (let i = len - 1; i >= 0; i--) h = Math.imul(h ^ DIGIT_BUF[i]!, PRIME_SQUARED) >>> 0
+  let hash = h
+  for (let i = len - 1; i >= 0; i--) hash = Math.imul(hash ^ DIGIT_BUF[i]!, PRIME_SQUARED)
+  h = hash
 }
 
 function visit(value: unknown): void {
@@ -420,7 +424,7 @@ function combine(state: State, hashes: Uint32Array): string {
   for (const st of state.stacks.values()) { if (!first) ascii(0x2C); first = false; visitStack(st) }
   text('],"tick":'); int(state.tick)
   ascii(0x7D)
-  return h.toString(16).padStart(8, '0')
+  return (h >>> 0).toString(16).padStart(8, '0')
 }
 
 /** Everything in State besides the map and fog layers, in the form saves write it. */

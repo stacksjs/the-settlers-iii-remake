@@ -343,23 +343,11 @@ function coastFrontier(o: Observation): Point | null {
   const pioneer = o.view.settlers.find(s => s.owner === o.player && s.profession === 'pioneer' && !s.inside && !s.cargo && s.action !== 'walking' && (!s.busy || s.diagnostic === 'duty complete'))
   if (!keep || !pioneer) return null
   const sea = seaTiles(o)
-  const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player
-  const { walkable, blocking: blocked } = rulesCache(o.rules)
+  const { width, height } = o, ownerLayer = o.view.owner, player = o.player
+  const { blocking: blocked } = rulesCache(o.rules)
   const point = (t: number): Point => ({ x: t % width, y: (t - (t % width)) / width })
-  const land = (t: number): boolean => explored(t) && walkable.has(o.terrain(t) ?? '')
   // The home island, and the shore tiles on it.
-  const start = keep.y * width + keep.x
-  const island = new Set<number>([start]), open = [start], shore: Point[] = []
-  while (open.length) {
-    const cur = open.pop()!
-    const x = cur % width, y = (cur - x) / width
-    for (let d = 0; d < 6; d++) {
-      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-      const n = ny * width + nx
-      if (!island.has(n) && land(n)) { island.add(n); open.push(n) }
-    }
-  }
+  const island = mainland(o), shore: Point[] = []
   for (const t of island) if (hasMatchingNeighbour(width, height, t, n => sea.has(n))) shore.push(point(t))
   if (!shore.length) return null
   let best: Point | null = null, least = Infinity

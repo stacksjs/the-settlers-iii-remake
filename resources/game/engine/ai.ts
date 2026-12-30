@@ -1328,7 +1328,9 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const keep = homeKeep(o)
   const joined = new Set<number>(), open: number[] = []
   const { width, height, explored } = o
-  if (keep) { const start = keep.y * width + keep.x; joined.add(start); open.push(start) }
+  // Each tile is judged once, whether or not it joins; its neighbours ask up to six times.
+  const seen = new Uint8Array(width * height)
+  if (keep) { const start = keep.y * width + keep.x; joined.add(start); seen[start] = 1; open.push(start) }
   while (open.length) {
     const cur = open.pop()!
     const x = cur % width, y = (cur - x) / width
@@ -1336,7 +1338,9 @@ export function mainland(o: Observation): ReadonlySet<number> {
       const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const next = ny * width + nx
-      if (!joined.has(next) && explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
+      if (seen[next]) continue
+      seen[next] = 1
+      if (explored(next) && walkable.has(o.terrain(next) ?? '')) { joined.add(next); open.push(next) }
     }
   }
   mainlands.set(o.view, joined)
