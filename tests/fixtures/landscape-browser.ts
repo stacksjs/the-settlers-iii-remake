@@ -13,7 +13,8 @@ const cases = [
 
 export function checkSourceLandscapes(canvas: HTMLCanvasElement, atlas: Atlas): { landscapes: number, materials: number, pixels: number, faceLocal: number, materialBytes: number, materialEntries: number, fallbackColors: number } {
   const renderer = createRenderer(canvas), source = document.createElement('canvas')
-  source.width = atlas.image.naturalWidth; source.height = atlas.image.naturalHeight
+  source.width = 'naturalWidth' in atlas.image ? atlas.image.naturalWidth : atlas.image.width
+  source.height = 'naturalHeight' in atlas.image ? atlas.image.naturalHeight : atlas.image.height
   const raw = source.getContext('2d')!; raw.drawImage(atlas.image, 0, 0)
   const context = canvas.getContext('2d')!, ratio = canvas.width / canvas.getBoundingClientRect().width
   let pixels = 0, faceLocal = 0, materialBytes = 0, materialEntries = 0
