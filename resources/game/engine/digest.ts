@@ -1,4 +1,4 @@
-import type { Building, Job, Op, Player, Program, Settler, Soldier, Stack, State } from './state'
+import type { Building, Job, Ledger, Op, Player, Program, Settler, Soldier, Stack, State } from './state'
 import { playerEntities } from './perception'
 
 // The state checksum (save format 3 onward). Map and fog layers are hashed in
@@ -29,6 +29,9 @@ const PRIME_SQUARED = Math.imul(PRIME, PRIME)
 const PRIME_POW_3 = Math.imul(PRIME_SQUARED, PRIME)
 const PRIME_POW_4 = Math.imul(PRIME_SQUARED, PRIME_SQUARED)
 const PRIME_POW_9 = Math.imul(Math.imul(PRIME_POW_4, PRIME_POW_4), PRIME)
+const PRIME_POW_10 = Math.imul(PRIME_POW_9, PRIME)
+const PRIME_POW_20 = Math.imul(PRIME_POW_10, PRIME_POW_10)
+const PRIME_POW_40 = Math.imul(PRIME_POW_20, PRIME_POW_20)
 const DIGIT_BUF = new Uint8Array(24)
 
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
@@ -260,6 +263,20 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
         }
         h = Math.imul(h ^ (owner[t]! & 255), PRIME)
         const s0 = (e0[t]! | (v0[t]! << 1)) & 255
+        const s1 = (e1[t]! | (v1[t]! << 1)) & 255
+        const s2 = (e2[t]! | (v2[t]! << 1)) & 255
+        const s3 = (e3[t]! | (v3[t]! << 1)) & 255
+        if ((s0 | s1 | s2 | s3) === 0) {
+          h = Math.imul(h, PRIME_POW_40)
+          continue
+        }
+        if (s0 !== 1 && s1 !== 1 && s2 !== 1 && s3 !== 1) {
+          h = Math.imul(Math.imul(h ^ s0, PRIME), PRIME_POW_9)
+          h = Math.imul(Math.imul(h ^ s1, PRIME), PRIME_POW_9)
+          h = Math.imul(Math.imul(h ^ s2, PRIME), PRIME_POW_9)
+          h = Math.imul(Math.imul(h ^ s3, PRIME), PRIME_POW_9)
+          continue
+        }
         h = Math.imul(h ^ s0, PRIME)
         if (s0 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
@@ -274,7 +291,6 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
           h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
           h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
         }
-        const s1 = (e1[t]! | (v1[t]! << 1)) & 255
         h = Math.imul(h ^ s1, PRIME)
         if (s1 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
@@ -289,7 +305,6 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
           h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
           h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
         }
-        const s2 = (e2[t]! | (v2[t]! << 1)) & 255
         h = Math.imul(h ^ s2, PRIME)
         if (s2 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
@@ -304,7 +319,6 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
           h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
           h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
         }
-        const s3 = (e3[t]! | (v3[t]! << 1)) & 255
         h = Math.imul(h ^ s3, PRIME)
         if (s3 !== 1) h = Math.imul(h, PRIME_POW_9)
         else {
@@ -881,6 +895,38 @@ function visitJob(j: Job): void {
   ascii(0x7D)
 }
 
+function visitLedgerEntry(l: Ledger): void {
+  asciiText('{"births":'); int(l.births)
+  asciiText(',"consumed":'); visitIntRecord(l.consumed)
+  asciiText(',"created":'); visitIntRecord(l.created)
+  asciiText(',"deaths":'); int(l.deaths)
+  asciiText(',"destroyed":'); visitIntRecord(l.destroyed)
+  asciiText(',"equipped":'); visitIntRecord(l.equipped)
+  if (l.gained !== undefined) { asciiText(',"gained":'); visitIntRecord(l.gained) }
+  if (l.joined !== undefined) { asciiText(',"joined":'); int(l.joined) }
+  if (l.left !== undefined) { asciiText(',"left":'); int(l.left) }
+  if (l.lost !== undefined) { asciiText(',"lost":'); visitIntRecord(l.lost) }
+  asciiText(',"produced":'); visitIntRecord(l.produced)
+  asciiText(',"recovered":'); visitIntRecord(l.recovered)
+  asciiText(',"transitions":'); int(l.transitions)
+  ascii(0x7D)
+}
+
+function visitLedger(ledger: Record<number, Ledger>): void {
+  const keys = Object.keys(ledger)
+  if (keys.length > 1) keys.sort()
+  ascii(0x7B)
+  let first = true
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!, entry = (ledger as Record<string, Ledger | undefined>)[key]
+    if (entry === undefined) continue
+    if (!first) ascii(0x2C)
+    first = false
+    quoted(key); ascii(0x3A); visitLedgerEntry(entry)
+  }
+  ascii(0x7D)
+}
+
 function combine(state: State, hashes: Uint32Array): string {
   h = OFFSET
   word(state.map.width); word(state.map.height); word(hashes.length)
@@ -929,7 +975,7 @@ function combine(state: State, hashes: Uint32Array): string {
   ascii(0x5D)
   asciiText(',"jobs":['); first = true
   for (const j of state.jobs.values()) { if (!first) ascii(0x2C); first = false; visitJob(j) }
-  asciiText('],"ledger":'); visit(state.ledger)
+  asciiText('],"ledger":'); visitLedger(state.ledger)
   asciiText(',"mission":'); visit(state.mission)
   asciiText(',"navigation":'); int(state.navigation)
   asciiText(',"nextId":'); int(state.nextId)

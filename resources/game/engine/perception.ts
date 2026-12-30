@@ -76,6 +76,8 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   const memory = player.memory
   const { map } = ctx.state, width = map.width, prev = player.visible, exp = player.explored, size = visible.length
   const digest = ctx.digest, digestCols = digest.columns, digestDirty = digest.dirty
+  const pow2Shift = (width & (width - 1)) === 0 ? 31 - Math.clz32(width) : -1
+  const pow2Mask = width - 1
   const nowWords = wordsOf(visible), prevWords = wordsOf(prev), expWords = wordsOf(exp)
   const words = nowWords && prevWords && expWords ? size >> 2 : 0
   if (!memory) {
@@ -88,7 +90,8 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
         prev[t] = v
         if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
-        digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+        if (pow2Shift >= 0) digestDirty[((t >> pow2Shift) >> 5) * digestCols + ((t & pow2Mask) >> 5)] = 1
+        else { const ty = (t / width) | 0; digestDirty[(ty >> 5) * digestCols + ((t - ty * width) >> 5)] = 1 }
       }
     }
     for (let t = words << 2; t < size; t++) {
@@ -96,7 +99,8 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
       if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
       prev[t] = v
       if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
-      digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+      if (pow2Shift >= 0) digestDirty[((t >> pow2Shift) >> 5) * digestCols + ((t & pow2Mask) >> 5)] = 1
+      else { const ty = (t / width) | 0; digestDirty[(ty >> 5) * digestCols + ((t - ty * width) >> 5)] = 1 }
     }
     if (newlyExplored) {
       const vers = ctx.exploredVersion ??= new Uint32Array(ctx.state.players.length + 1)
@@ -157,6 +161,30 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   }
   if (changedCount === 0) return
   if (gained || lost) {
+    // Compute changed-tile bounding box once (with 10-tile building footprint margin)
+    // so seenBuilding skips buildings far outside the changed visibility strip.
+    let cMinX = width, cMaxX = -1, cMinY = map.height, cMaxY = -1
+    if (pow2Shift >= 0) {
+      for (let i = 0; i < changedCount; i++) {
+        const t = changedTiles[i]!
+        const tx = t & pow2Mask, ty = t >> pow2Shift
+        if (tx < cMinX) cMinX = tx
+        if (tx > cMaxX) cMaxX = tx
+        if (ty < cMinY) cMinY = ty
+        if (ty > cMaxY) cMaxY = ty
+      }
+    }
+    else {
+      for (let i = 0; i < changedCount; i++) {
+        const t = changedTiles[i]!
+        const ty = (t / width) | 0, tx = t - ty * width
+        if (tx < cMinX) cMinX = tx
+        if (tx > cMaxX) cMaxX = tx
+        if (ty < cMinY) cMinY = ty
+        if (ty > cMaxY) cMaxY = ty
+      }
+    }
+    const bx0 = cMinX - 10, bx1 = cMaxX + 10, by0 = cMinY - 10, by1 = cMaxY + 10
     const buildingRecord = ctx.buildingRecord
     const seenBuilding = (b: { type: string, x: number, y: number }, sight: Uint8Array): boolean => {
       const fp = buildingRecord[b.type]!.footprint
@@ -168,7 +196,8 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         let w = 0
         for (let i = 0; i < memory.buildings.length; i++) {
           const b = memory.buildings[i]!
-          if (!seenBuilding(b, visible)) memory.buildings[w++] = b
+          if (b.x >= bx0 && b.x <= bx1 && b.y >= by0 && b.y <= by1 && seenBuilding(b, visible)) continue
+          memory.buildings[w++] = b
         }
         memory.buildings.length = w
       }
@@ -191,6 +220,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
     }
     if (lost) {
       for (const b of ctx.state.buildings.values()) {
+        if (b.x < bx0 || b.x > bx1 || b.y < by0 || b.y > by1) continue
         if (!seenBuilding(b, prev) || seenBuilding(b, visible)) continue
         memory.buildings.push({ id: b.id, owner: b.owner, type: b.type, x: b.x, y: b.y, phase: b.phase, workRemaining: b.workRemaining, elevation: mapElev[b.y * width + b.x]! })
       }
@@ -205,12 +235,24 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
     }
   }
   let newlyExplored = false
-  for (let i = 0; i < changedCount; i++) {
-    const t = changedTiles[i]!
-    const v = visible[t]!
-    prev[t] = v
-    if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
-    digestDirty[(((t / width) | 0) >> 5) * digestCols + ((t % width) >> 5)] = 1
+  if (pow2Shift >= 0) {
+    for (let i = 0; i < changedCount; i++) {
+      const t = changedTiles[i]!
+      const v = visible[t]!
+      prev[t] = v
+      if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
+      digestDirty[((t >> pow2Shift) >> 5) * digestCols + ((t & pow2Mask) >> 5)] = 1
+    }
+  }
+  else {
+    for (let i = 0; i < changedCount; i++) {
+      const t = changedTiles[i]!
+      const v = visible[t]!
+      prev[t] = v
+      if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
+      const ty = (t / width) | 0
+      digestDirty[(ty >> 5) * digestCols + ((t - ty * width) >> 5)] = 1
+    }
   }
   if (newlyExplored) {
     const vers = ctx.exploredVersion ??= new Uint32Array(ctx.state.players.length + 1)

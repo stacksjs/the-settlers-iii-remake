@@ -3,7 +3,7 @@ import type { Building, Job, Op, Settler, Stack } from './state'
 import { available, changed, deleteStack, doorOf, emit, footprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf } from './context'
 import { residenceCapacityFor } from './hardcore'
 import { DIRECTIONS, distance, neighbours } from './geometry'
-import { cancelJob, dropCargo, dropToGround } from './logistics'
+import { cancelJob, dropCargo, dropToGround, invalidateSortedBuildings } from './logistics'
 import { changeProfession, effects, finishers, halt, spawn, start } from './settlers'
 import { route } from './routing'
 
@@ -31,6 +31,7 @@ export function prioritizeSite(ctx: Context, site: Building): string | null {
   // Imported ties already have a stable id ordering. Give just these
   // unfinished sites distinct positions if their old slots cannot express it.
   queue.forEach((item, i) => { item.order = tied ? i + 1 : slots[i]! })
+  invalidateSortedBuildings(ctx)
   return null
 }
 

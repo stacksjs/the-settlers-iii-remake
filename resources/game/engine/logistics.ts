@@ -194,14 +194,35 @@ function priorityRanksOf(priority: readonly string[]): Map<string, number> {
   return map
 }
 
+const sortedBuildingsCache = new WeakMap<Context, { nav: number, count: number, byOwner: Map<number, Building[]> }>()
+export function invalidateSortedBuildings(ctx: Context): void {
+  sortedBuildingsCache.delete(ctx)
+}
+function ownedBuildingsSorted(ctx: Context, owner: number): Building[] {
+  const nav = ctx.state.navigation, count = ctx.state.buildings.size
+  let entry = sortedBuildingsCache.get(ctx)
+  if (!entry || entry.nav !== nav || entry.count !== count) {
+    const byOwner = new Map<number, Building[]>()
+    for (const b of ctx.state.buildings.values()) {
+      let list = byOwner.get(b.owner)
+      if (!list) { list = []; byOwner.set(b.owner, list) }
+      list.push(b)
+    }
+    for (const list of byOwner.values()) {
+      if (list.length > 1) list.sort((a, b) => a.order - b.order || a.id - b.id)
+    }
+    entry = { nav, count, byOwner }
+    sortedBuildingsCache.set(ctx, entry)
+  }
+  return entry.byOwner.get(owner) ?? []
+}
+
 function requests(ctx: Context, owner: number): Request[] {
   const list: Request[] = [], player = ctx.state.players[owner - 1]!
   const byBuilding = ctx.index.buildingStacks
   const rankMap = priorityRanksOf(player.settings.transportPriority)
   const rank = (good: string): number => rankMap.get(good) ?? 1000
-  const buildings: Building[] = []
-  for (const b of ctx.state.buildings.values()) if (b.owner === owner) buildings.push(b)
-  buildings.sort((a, b) => a.order - b.order || a.id - b.id)
+  const buildings = ownedBuildingsSorted(ctx, owner)
   for (let bi = 0; bi < buildings.length; bi++) {
     const b = buildings[bi]!
     if (b.phase !== 'active' && !b.suspended) {

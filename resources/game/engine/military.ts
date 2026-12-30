@@ -574,20 +574,36 @@ function nearestEnemy(ctx: Context, s: Settler, from: { x: number, y: number }, 
   const player = ctx.state.players[s.owner - 1]!
   const visible = player.visible, width = ctx.state.map.width
   const fx = from.x, fy = from.y, owner = s.owner
-  let best: Settler | undefined, bestDist = radius + 1
-  const candidates = pool ?? ctx.state.settlers.values()
-  for (const other of candidates) {
+  const settlers = ctx.state.settlers
+  let best: Settler | undefined, bestDist = radius + 1, bestId = Infinity
+  if (pool) {
+    for (let i = 0, len = pool.length; i < len; i++) {
+      const other = pool[i]!
+      if (other.owner === owner || other.inside || other.aboard) continue
+      if (!other.soldier && !other.thief) continue
+      const dx = other.x - fx, dy = other.y - fy
+      if (dx > radius || dx < -radius || dy > radius || dy < -radius) continue
+      const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+      if (d > radius || d > bestDist || (d === bestDist && other.id >= bestId)) continue
+      if (!other.soldier && !other.thief!.uncovered.includes(owner)) continue
+      if (!hostile(ctx.state, owner, other.owner)) continue
+      if (visible[other.y * width + other.x] !== 1) continue
+      if (!settlers.has(other.id)) continue
+      best = other; bestDist = d; bestId = other.id
+    }
+    return best
+  }
+  for (const other of settlers.values()) {
     if (other.owner === owner || other.inside || other.aboard) continue
     if (!other.soldier && !other.thief) continue
     const dx = other.x - fx, dy = other.y - fy
     if (dx > radius || dx < -radius || dy > radius || dy < -radius) continue
-    const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : Math.abs(dx) + Math.abs(dy)
-    if (d > radius || (best && (d > bestDist || (d === bestDist && other.id >= best.id)))) continue
+    const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+    if (d > radius || d > bestDist || (d === bestDist && other.id >= bestId)) continue
     if (!other.soldier && !other.thief!.uncovered.includes(owner)) continue
     if (!hostile(ctx.state, owner, other.owner)) continue
     if (visible[other.y * width + other.x] !== 1) continue
-    if (!ctx.state.settlers.has(other.id)) continue
-    best = other; bestDist = d
+    best = other; bestDist = d; bestId = other.id
   }
   return best
 }
@@ -646,20 +662,46 @@ function nearestVehicle(ctx: Context, s: Settler, minDist: number, maxDist: numb
   if (!siege?.length && !donkeys?.length && (!includeShips || !ships?.length)) return undefined
   const seen = ctx.state.players[s.owner - 1]!.visible, width = ctx.state.map.width
   const sx = s.x, sy = s.y, owner = s.owner
-  let best: Vehicle | undefined, bestDist = maxDist + 1, bestId = Infinity
-  const consider = (kind: Vehicle['kind'], it: SiegeEngine | Donkey | Ship): void => {
-    if (it.health <= 0 || it.owner === owner) return
-    const dx = it.x - sx, dy = it.y - sy
-    if (dx > maxDist || dx < -maxDist || dy > maxDist || dy < -maxDist) return
-    const d = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
-    if (d < minDist || d > maxDist || d > bestDist || (d === bestDist && it.id >= bestId)) return
-    if (!hostile(ctx.state, owner, it.owner) || seen[it.y * width + it.x] !== 1) return
-    bestDist = d; bestId = it.id; best = { kind, it } as Vehicle
+  let bestKind: Vehicle['kind'] | null = null
+  let bestIt: SiegeEngine | Donkey | Ship | null = null
+  let bestDist = maxDist + 1, bestId = Infinity
+  if (siege) {
+    for (let i = 0, len = siege.length; i < len; i++) {
+      const it = siege[i]!
+      if (it.health <= 0 || it.owner === owner) continue
+      const dx = it.x - sx, dy = it.y - sy
+      if (dx > maxDist || dx < -maxDist || dy > maxDist || dy < -maxDist) continue
+      const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+      if (d < minDist || d > maxDist || d > bestDist || (d === bestDist && it.id >= bestId)) continue
+      if (!hostile(ctx.state, owner, it.owner) || seen[it.y * width + it.x] !== 1) continue
+      bestDist = d; bestId = it.id; bestKind = 'siege'; bestIt = it
+    }
   }
-  if (siege) for (let i = 0; i < siege.length; i++) consider('siege', siege[i]!)
-  if (donkeys) for (let i = 0; i < donkeys.length; i++) consider('donkey', donkeys[i]!)
-  if (includeShips && ships) for (let i = 0; i < ships.length; i++) consider('ship', ships[i]!)
-  return best
+  if (donkeys) {
+    for (let i = 0, len = donkeys.length; i < len; i++) {
+      const it = donkeys[i]!
+      if (it.health <= 0 || it.owner === owner) continue
+      const dx = it.x - sx, dy = it.y - sy
+      if (dx > maxDist || dx < -maxDist || dy > maxDist || dy < -maxDist) continue
+      const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+      if (d < minDist || d > maxDist || d > bestDist || (d === bestDist && it.id >= bestId)) continue
+      if (!hostile(ctx.state, owner, it.owner) || seen[it.y * width + it.x] !== 1) continue
+      bestDist = d; bestId = it.id; bestKind = 'donkey'; bestIt = it
+    }
+  }
+  if (includeShips && ships) {
+    for (let i = 0, len = ships.length; i < len; i++) {
+      const it = ships[i]!
+      if (it.health <= 0 || it.owner === owner) continue
+      const dx = it.x - sx, dy = it.y - sy
+      if (dx > maxDist || dx < -maxDist || dy > maxDist || dy < -maxDist) continue
+      const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+      if (d < minDist || d > maxDist || d > bestDist || (d === bestDist && it.id >= bestId)) continue
+      if (!hostile(ctx.state, owner, it.owner) || seen[it.y * width + it.x] !== 1) continue
+      bestDist = d; bestId = it.id; bestKind = 'ship'; bestIt = it
+    }
+  }
+  return bestKind ? { kind: bestKind, it: bestIt } as Vehicle : undefined
 }
 
 function vehicleInReach(ctx: Context, s: Settler, rule: SoldierRule): Vehicle | undefined {
