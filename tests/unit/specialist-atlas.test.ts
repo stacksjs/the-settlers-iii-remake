@@ -1,0 +1,46 @@
+import { describe, expect, test } from 'bun:test'
+import { unpackPackedAtlasIndex } from '../../resources/game/assets'
+
+describe('Wave 12 original 1998 specialist, donkey, and ship overlay atlas', () => {
+  test('specialists-index.packed.json unpacks cleanly with walk/work animations, torsos, shadows, donkeys, and ships', async () => {
+    const webp = Bun.file('public/images/atlas/specialists.webp')
+    const idxFile = Bun.file('public/images/atlas/specialists-index.packed.json')
+    expect(await webp.exists()).toBe(true)
+    expect(await idxFile.exists()).toBe(true)
+    const packed = await idxFile.json()
+    expect(packed.format).toBe('columnar-v1')
+    expect(packed.atlas).toBe('specialists.webp')
+
+    const sprites = unpackPackedAtlasIndex(packed)
+    expect(sprites.length).toBeGreaterThan(3000)
+
+    const byKey = new Map<string, typeof sprites>()
+    for (const f of sprites) {
+      let list = byKey.get(f.key)
+      if (!list) { list = []; byKey.set(f.key, list) }
+      list.push(f)
+    }
+
+    const expectedSpecialists = [
+      'digger', 'builder', 'stonecutter', 'woodcutter', 'forester',
+      'farmer', 'fisher', 'pioneer', 'thief',
+    ]
+    for (const name of expectedSpecialists) {
+      const walk = byKey.get(`specialist:${name}`)
+      const work = byKey.get(`specialist:${name}:work`)
+      expect(walk?.length).toBe(72)
+      expect(work && work.length >= 12).toBe(true)
+      expect(walk![0]!.torso).toBe(`torso:specialist:${name}`)
+      expect(walk![0]!.shadow).toBe(`shadow:specialist:${name}`)
+      expect(byKey.get(`torso:specialist:${name}`)?.length).toBe(72)
+      expect(byKey.get(`shadow:specialist:${name}`)?.length).toBe(72)
+    }
+
+    expect(byKey.get('donkey')?.length).toBe(72)
+    expect(byKey.get('donkey:loaded')?.length).toBe(72)
+    expect(byKey.get('torso:donkey')?.length).toBe(72)
+    expect(byKey.get('shadow:donkey')?.length).toBe(72)
+    expect(byKey.get('ship:amazon/cargo')?.length).toBe(6)
+    expect(byKey.get('ship:amazon/ferry')?.length).toBe(6)
+  })
+})

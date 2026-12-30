@@ -44,6 +44,19 @@ const PROFESSION_TOOL_SPRITE: Record<string, string> = {
   fisherman: 'carry:fishingrod',
 }
 
+const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
+  digger: 'digger',
+  builder: 'builder',
+  stonecutter: 'stonecutter',
+  woodcutter: 'woodcutter',
+  forester: 'forester',
+  farmer: 'farmer',
+  fisher: 'fisher',
+  fisherman: 'fisher',
+  pioneer: 'pioneer',
+  thief: 'thief',
+}
+
 export function effectiveSettlerSpriteKey(sprite: string, profession?: string): string {
   if (!profession) return sprite
   const toolKey = PROFESSION_TOOL_SPRITE[profession]
@@ -1268,8 +1281,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     scratchMaskHit.image = resolved.image
     return scratchMaskHit
   }
+  function resolveSettlerSpriteKey(item: PaintItem): string {
+    if (item.profession && (item.sprite === 'worker' || item.sprite.endsWith('/worker'))) {
+      const spec = SPECIALIST_OVERLAY_NAME[item.profession]
+      if (spec && atlas?.overlay) {
+        if (item.workProgress !== undefined || item.action === 'working') {
+          const workKey = `specialist:${spec}:work`
+          if (atlas.overlay.frames.has(workKey)) return workKey
+        }
+        const walkKey = `specialist:${spec}`
+        if (atlas.overlay.frames.has(walkKey)) return walkKey
+      }
+    }
+    return effectiveSettlerSpriteKey(item.sprite, item.profession)
+  }
+
   function playerSprite(item: PaintItem, index: number): void {
-    const spriteKey = effectiveSettlerSpriteKey(item.sprite, item.profession)
+    const spriteKey = resolveSettlerSpriteKey(item)
     const bodyHit = frameWithSource(spriteKey, index)
     if (!bodyHit) return
     const body = bodyHit.frame
@@ -1857,9 +1885,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null, frameAtmosphere: AtmosphereMode = 'daylight', frameColorblind = false
   function posedIndex(item: PaintItem): number {
     const spriteKey = item.kind === 'settler' || item.kind === 'shadow'
-      ? effectiveSettlerSpriteKey(item.sprite, item.profession)
+      ? resolveSettlerSpriteKey(item)
       : item.sprite
-    const per = Math.max(1, Math.floor((resolveGroup(spriteKey)?.frames.length ?? 6) / 6))
+    const len = resolveGroup(spriteKey)?.frames.length ?? 6
+    if (spriteKey.endsWith(':work')) {
+      const wp = item.workProgress ?? (frameReduceMotion ? 0 : ((frameTime * 0.0012 + (item.entity ?? 0) * 0.19) % 1))
+      if (len === 72) {
+        const dir = Math.floor(item.frame / 12) % 6
+        return dir * 12 + Math.min(11, Math.floor(wp * 12))
+      }
+      if (len === 48) {
+        const dir4 = Math.floor(item.frame / 18) % 4
+        return dir4 * 12 + Math.min(11, Math.floor(wp * 12))
+      }
+      if (len === 54) {
+        const half = item.frame >= 36 ? 27 : 0
+        return half + Math.min(26, Math.floor(wp * 27))
+      }
+      return Math.floor(wp * len) % len
+    }
+    const per = Math.max(1, Math.floor(len / 6))
     if (item.progress !== undefined) return item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
     // Authentic Settlers III idle villager fidget: resting settlers occasionally turn to glance around.
     if (!frameReduceMotion && item.action === 'idle' && item.kind === 'settler' && per === 12 && item.entity !== undefined) {
@@ -1991,7 +2036,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'shadow': {
-        const spriteKey = effectiveSettlerSpriteKey(item.sprite, item.profession)
+        const spriteKey = resolveSettlerSpriteKey(item)
         const bodyHit = frameWithSource(spriteKey, posedIndex(item)), shadowHit = bodyHit?.frame.shadow ? frameByNumber(bodyHit.frame.shadow, bodyHit.frame.frame) : null
         if (shadowHit?.frame.width && shadowHit.frame.height) ctx!.drawImage(shadowHit.image, shadowHit.frame.x, shadowHit.frame.y, shadowHit.frame.width, shadowHit.frame.height, camera.x + (item.view.x + shadowHit.frame.offsetX) * z, camera.y + (item.view.y + shadowHit.frame.offsetY) * z, shadowHit.frame.width * z, shadowHit.frame.height * z)
         return
@@ -2253,7 +2298,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
-        else if (item.action === 'working' && item.health === undefined) {
+        else if (item.action === 'working' && item.health === undefined && !resolveSettlerSpriteKey(item).endsWith(':work')) {
           if (!frameReduceMotion && item.workProgress !== undefined && (item.profession === 'woodcutter' || item.profession === 'stonecutter' || item.profession === 'digger' || item.profession === 'builder')) {
             const swing = Math.sin(item.workProgress * Math.PI * 12)
             const arcColor = item.profession === 'woodcutter' ? '#e8eef5'
@@ -2429,9 +2474,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       case 'donkey': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-        const f = frame(item.sprite, item.frame)
-        if (f) {
-          drawFrame(f, item.view)
+        const donkeyKey = item.good ? 'donkey:loaded' : item.sprite
+        const donkeyDir = (item.frame ?? 0) % 6
+        const donkeyStep = frameReduceMotion ? 0 : Math.floor((frameTime * 0.012 + (item.entity ?? 0) * 3) % 12)
+        const hit = frameWithSource(donkeyKey, donkeyDir * 12 + donkeyStep) ?? frameWithSource(item.sprite, item.frame)
+        if (hit) {
+          const body = hit.frame
+          const shadowHit = body.shadow ? frameByNumber(body.shadow, body.frame) : null
+          if (shadowHit?.frame.width && shadowHit.frame.height) {
+            ctx!.drawImage(shadowHit.image, shadowHit.frame.x, shadowHit.frame.y, shadowHit.frame.width, shadowHit.frame.height, camera.x + (item.view.x + shadowHit.frame.offsetX) * z, camera.y + (item.view.y + shadowHit.frame.offsetY) * z, shadowHit.frame.width * z, shadowHit.frame.height * z)
+          }
+          const maskHit = body.torso ? frameByNumber(body.torso, body.frame) : null
+          if (maskHit && item.owner > 0) {
+            const source = clothing(maskHit.frame, playerSlots[item.owner - 1]!, maskHit.image)
+            if (source) ctx!.drawImage(source, camera.x + (item.view.x + maskHit.frame.offsetX) * z, camera.y + (item.view.y + maskHit.frame.offsetY) * z, maskHit.frame.width * z, maskHit.frame.height * z)
+          }
+          drawFrame(body, item.view, 1, 1, hit.image)
           if (item.good) {
             ctx!.fillStyle = '#fce08b'
             ctx!.strokeStyle = '#1b120a'

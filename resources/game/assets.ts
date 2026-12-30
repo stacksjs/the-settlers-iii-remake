@@ -105,10 +105,61 @@ export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, 
   }
   return frames
 }
+/**
+ * Loads the optional secondary 1998 original specialist/donkey/ship WebP overlay atlas
+ * (built by scripts/build-specialist-atlas.ts from the cached Amazons demo DATs).
+ * Fails softly to `null` when unavailable so startup and unit mocks never block.
+ */
+export async function loadSpecialistOverlay(lifetime?: AbortSignal): Promise<AtlasOverlay | null> {
+  if (typeof fetch !== 'function') return null
+  const deadline = AbortSignal.timeout(30000)
+  const signal = lifetime ? AbortSignal.any([lifetime, deadline]) : deadline
+  try {
+    const idxRes = await fetch('/images/atlas/specialists-index.packed.json', { cache: 'force-cache', signal })
+    if (!idxRes.ok) return null
+    const packed = await idxRes.json() as PackedAtlasManifest
+    if (packed?.format !== 'columnar-v1' || !Array.isArray(packed.groups) || !packed.width || !packed.height) return null
+    const sprites = unpackPackedAtlasIndex(packed)
+    const frames = new Map<string, AtlasFrame[]>()
+    for (let i = 0; i < sprites.length; i++) {
+      const f = sprites[i]!
+      let group = frames.get(f.key)
+      if (!group) { group = []; frames.set(f.key, group) }
+      group.push(f)
+    }
+    const imgUrl = `/images/atlas/${packed.atlas || 'specialists.webp'}`
+    let image: HTMLImageElement | ImageBitmap | null = null
+    if (typeof createImageBitmap === 'function') {
+      try {
+        const res = await fetch(imgUrl, { cache: 'force-cache', signal })
+        if (res.ok) {
+          const bitmap = await createImageBitmap(await res.blob())
+          if (signal.aborted) { bitmap.close(); return null }
+          image = bitmap
+        }
+      }
+      catch { image = null }
+    }
+    if (!image && typeof Image !== 'undefined') {
+      const img = new Image()
+      img.src = imgUrl
+      await img.decode()
+      if (signal.aborted) return null
+      image = img
+    }
+    if (!image) return null
+    return { image, frames }
+  }
+  catch {
+    return null
+  }
+}
+
 /** Original data is converted at build time. Missing assets are a visible startup error. */
 export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas> {
   const deadline = AbortSignal.timeout(60000)
   const signal = lifetime ? AbortSignal.any([lifetime, deadline]) : deadline
+  const overlayPromise = loadSpecialistOverlay(lifetime).catch(() => null)
   let manifest: { version: number, format?: string, atlas: string, width: number, height: number, sprites?: AtlasFrame[], groups?: (string | number)[][], playerSlots: unknown } | null = null
   for (const url of ['/images/atlas/atlas-index.packed.json', '/assets/settlers-original/atlas-index.json']) {
     try {
@@ -200,5 +251,6 @@ export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas>
     const images = frames.get(expected.key)
     if (images?.length !== expected.frames || images.some((frame, index) => frame.frame !== index || frame.shadow !== `shadow:${expected.key}`)) throw new Error(`Original arrow images are missing or invalid: ${expected.key}`)
   }
-  return { image, frames, playerSlots }
+  const overlay = await overlayPromise
+  return overlay ? { image, frames, playerSlots, overlay } : { image, frames, playerSlots }
 }

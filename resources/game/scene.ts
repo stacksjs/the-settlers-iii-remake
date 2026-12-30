@@ -534,7 +534,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
-    items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, ...(body.profession ? { profession: body.profession } : {}), depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
+    items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, action: body.action, ...(body.workProgress !== undefined ? { workProgress: body.workProgress } : {}), ...(body.profession ? { profession: body.profession } : {}), depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
   }
   const prevSiegeMap = state.siege?.length ? indexById(previous?.siege) : null
   for (const eng of state.siege ?? []) {
