@@ -8,6 +8,23 @@ import { toMinimap } from './minimap'
 import { evaluatePlacementYield } from './placement-yield'
 import { supplyChainLinks } from './vfx'
 
+const SWAMP_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(190, 242, 100, ${((i + 1) / 16 * 0.58).toFixed(2)})`)
+const GLINT_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(224, 247, 255, ${((i + 1) / 16 * 0.52).toFixed(2)})`)
+const WAKE_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(224, 242, 254, ${(0.41 + (i / 7) * 0.14).toFixed(2)})`)
+const FISH_RIPPLE_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(215, 244, 255, ${((i + 1) / 16 * 0.55).toFixed(3)})`)
+const HEAT_WARM_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(250, 204, 21, ${(0.16 + (i / 7) * 0.28).toFixed(3)})`)
+const HEAT_HOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(249, 115, 22, ${(0.22 + (i / 7) * 0.34).toFixed(3)})`)
+const garrisonCountScratch = new Map<number, number>()
+const scratchViewPt = { x: 0, y: 0 }
+
+export interface CachedPlacementSpot {
+  x: number
+  y: number
+  tile: number
+  dist: number
+  effort: number
+}
+
 export interface ScreenProjector {
   toScreen: (viewPoint: { x: number, y: number }) => { x: number, y: number }
   zoom: number
@@ -246,9 +263,10 @@ export function drawPlacementWorkingAreaRing(
   tool: string | null,
   cursor: Point | null,
   proj: ScreenProjector,
+  precomputedYield?: ReturnType<typeof evaluatePlacementYield>,
 ): boolean {
   if (!tool || !cursor) return false
-  const yieldInfo = evaluatePlacementYield(session, player, tool, cursor)
+  const yieldInfo = precomputedYield !== undefined ? precomputedYield : evaluatePlacementYield(session, player, tool, cursor)
   if (!yieldInfo || yieldInfo.radius <= 0) return false
   const { map } = session.state
   const viewer = session.state.players[player - 1]
@@ -362,67 +380,87 @@ export function drawLivingWorldEffects(
   // 1. Rank-3 Champion golden aura, Control-Group brass badges, and Overhead Spell Status Badges
   for (const s of settlers.values()) {
     if (s.inside || s.aboard !== undefined) continue
+    const hasSoldierOverlay = s.owner === player && s.soldier && (s.soldier.rank >= 3 || (z >= 0.65 && soldierGroups?.has(s.id)))
+    const hasEffects = !!(s.effects && s.effects.length > 0)
+    if (!hasSoldierOverlay && !hasEffects) continue
     const tile = s.y * map.width + s.x
     if (tile < 0 || tile >= map.width * map.height) continue
     if (s.owner !== player && !viewer.visible[tile]) continue
-    const pt = proj.toScreen(toView(s.x, s.y, perceivedHeight(map, viewer, tile)))
+    scratchViewPt.x = s.x * 16 - s.y * 8
+    scratchViewPt.y = s.y * 9 - perceivedHeight(map, viewer, tile) * 2
+    const pt = proj.toScreen(scratchViewPt)
+    const visibleOnScreen = !offscreen(proj, pt)
 
     if (s.owner === player && s.soldier) {
       if (s.soldier.rank >= 3) {
-        const pulseR = (8.5 + (proj.reduceMotion ? 0 : Math.sin(phase + s.id) * 1.4)) * z
-        ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)'
-        ctx.lineWidth = Math.max(1.2, 1.6 * z)
-        ctx.beginPath()
-        ctx.arc(pt.x, pt.y + 1 * z, pulseR, 0, Math.PI * 2)
-        ctx.stroke()
         championAuras++
+        if (visibleOnScreen) {
+          const pulseR = (8.5 + (proj.reduceMotion ? 0 : Math.sin(phase + s.id) * 1.4)) * z
+          ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)'
+          ctx.lineWidth = Math.max(1.2, 1.6 * z)
+          ctx.beginPath()
+          ctx.arc(pt.x, pt.y + 1 * z, pulseR, 0, Math.PI * 2)
+          ctx.stroke()
+        }
       }
 
       const groupNum = soldierGroups?.get(s.id)
       if (groupNum !== undefined && z >= 0.65) {
-        const gx = pt.x + 8 * z
-        const gy = pt.y - 16 * z
-        const r = Math.max(5.5, 6 * z)
-        ctx.fillStyle = '#1c1208'
-        ctx.strokeStyle = '#f5c542'
-        ctx.lineWidth = 1.2
-        ctx.beginPath()
-        ctx.arc(gx, gy, r, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.stroke()
-        ctx.fillStyle = '#fef08a'
-        ctx.font = `800 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
-        ctx.textAlign = 'center'
-        ctx.textBaseline = 'middle'
-        ctx.fillText(String(groupNum), gx, gy + 0.5)
         groupBadges++
+        if (visibleOnScreen) {
+          const gx = pt.x + 8 * z
+          const gy = pt.y - 16 * z
+          const r = Math.max(5.5, 6 * z)
+          ctx.fillStyle = '#1c1208'
+          ctx.strokeStyle = '#f5c542'
+          ctx.lineWidth = 1.2
+          ctx.beginPath()
+          ctx.arc(gx, gy, r, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.stroke()
+          ctx.fillStyle = '#fef08a'
+          ctx.font = `800 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.fillText(String(groupNum), gx, gy + 0.5)
+        }
       }
     }
 
-    if (s.effects?.length) {
-      const liveEffects = s.effects.filter(e => e.until > tick)
-      if (liveEffects.length > 0) {
-        const r = Math.max(5.5, 6.2 * z)
-        const spacing = r * 2.2
-        const startX = pt.x - ((liveEffects.length - 1) * spacing) / 2
-        const by = pt.y - 24 * z
-        for (let ei = 0; ei < liveEffects.length; ei++) {
-          const meta = SPELL_BADGE_META[liveEffects[ei]!.kind]
-          if (!meta) continue
-          const bx = startX + ei * spacing
-          ctx.fillStyle = meta.bg
-          ctx.strokeStyle = meta.stroke
-          ctx.lineWidth = 1.15
-          ctx.beginPath()
-          ctx.arc(bx, by, r, 0, Math.PI * 2)
-          ctx.fill()
-          ctx.stroke()
-          ctx.fillStyle = meta.color
-          ctx.font = `700 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
-          ctx.textAlign = 'center'
-          ctx.textBaseline = 'middle'
-          ctx.fillText(meta.glyph, bx, by + 0.5)
-          spellBadges++
+    if (hasEffects) {
+      const effects = s.effects!
+      let liveCount = 0
+      for (let ei = 0; ei < effects.length; ei++) {
+        if (effects[ei]!.until > tick && SPELL_BADGE_META[effects[ei]!.kind]) liveCount++
+      }
+      if (liveCount > 0) {
+        spellBadges += liveCount
+        if (visibleOnScreen) {
+          const r = Math.max(5.5, 6.2 * z)
+          const spacing = r * 2.2
+          const startX = pt.x - ((liveCount - 1) * spacing) / 2
+          const by = pt.y - 24 * z
+          let drawnIdx = 0
+          for (let ei = 0; ei < effects.length; ei++) {
+            const ef = effects[ei]!
+            if (ef.until <= tick) continue
+            const meta = SPELL_BADGE_META[ef.kind]
+            if (!meta) continue
+            const bx = startX + drawnIdx * spacing
+            drawnIdx++
+            ctx.fillStyle = meta.bg
+            ctx.strokeStyle = meta.stroke
+            ctx.lineWidth = 1.15
+            ctx.beginPath()
+            ctx.arc(bx, by, r, 0, Math.PI * 2)
+            ctx.fill()
+            ctx.stroke()
+            ctx.fillStyle = meta.color
+            ctx.font = `700 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            ctx.fillText(meta.glyph, bx, by + 0.5)
+          }
         }
       }
     }
@@ -431,26 +469,35 @@ export function drawLivingWorldEffects(
   // 2. Active Healer's Hut +HP pulses AND Damaged Military Building Fire/Smoke
   for (const b of buildings.values()) {
     if (b.phase !== 'active') continue
+    const isActiveHealer = b.owner === player && !b.suspended && b.type === 'healer' && b.cycle && b.cycle > 0
+    const bRule = b.health !== undefined ? session.context.building.get(b.type) : undefined
+    const maxHp = bRule ? structuralHealth(bRule) : 0
+    const isDamaged = maxHp > 0 && b.health !== undefined && b.health < maxHp && (b.health / maxHp) < 0.75
+    if (!isActiveHealer && !isDamaged) continue
     const tile = b.y * map.width + b.x
     if (tile < 0 || tile >= map.width * map.height) continue
     if (b.owner !== player && !viewer.visible[tile]) continue
-    const pt = proj.toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, tile)))
+    scratchViewPt.x = b.x * 16 - b.y * 8
+    scratchViewPt.y = b.y * 9 - perceivedHeight(map, viewer, tile) * 2
+    const pt = proj.toScreen(scratchViewPt)
+    const visibleOnScreen = !offscreen(proj, pt)
 
-    if (b.owner === player && !b.suspended && b.type === 'healer' && b.cycle && b.cycle > 0) {
-      const lift = proj.reduceMotion ? 16 * z : (12 + ((proj.frameTime * 0.02 + b.id * 7) % 14)) * z
-      ctx.fillStyle = '#4ade80'
-      ctx.font = `800 ${Math.max(10, Math.round(11 * z))}px ui-sans-serif, system-ui`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText('+HP', pt.x, pt.y - lift)
+    if (isActiveHealer) {
       healerPulses++
+      if (visibleOnScreen) {
+        const lift = proj.reduceMotion ? 16 * z : (12 + ((proj.frameTime * 0.02 + b.id * 7) % 14)) * z
+        ctx.fillStyle = '#4ade80'
+        ctx.font = `800 ${Math.max(10, Math.round(11 * z))}px ui-sans-serif, system-ui`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText('+HP', pt.x, pt.y - lift)
+      }
     }
 
-    const bRule = session.context.building.get(b.type)
-    const maxHp = bRule ? structuralHealth(bRule) : 0
-    if (maxHp > 0 && b.health !== undefined && b.health < maxHp) {
-      const ratio = b.health / maxHp
-      if (ratio < 0.75) {
+    if (isDamaged) {
+      buildingFires++
+      if (visibleOnScreen) {
+        const ratio = b.health! / maxHp
         const smokeLift = proj.reduceMotion ? 14 * z : (10 + ((proj.frameTime * 0.018 + b.id * 11) % 18)) * z
         const smokeR = (ratio < 0.5 ? 6.5 : 4.8) * z
         ctx.fillStyle = ratio < 0.5 ? 'rgba(40, 34, 30, 0.58)' : 'rgba(110, 102, 94, 0.45)'
@@ -469,7 +516,6 @@ export function drawLivingWorldEffects(
           ctx.arc(pt.x - 3 * z, pt.y - 11 * z, flameH * 0.28, 0, Math.PI * 2)
           ctx.fill()
         }
-        buildingFires++
       }
     }
   }
@@ -478,6 +524,7 @@ export function drawLivingWorldEffects(
   const { swamp, water } = liquidsOf(session.rules)
   if (swamp && !proj.reduceMotion) {
     const stride = 2
+    ctx.lineWidth = Math.max(0.9, 1.2 * z)
     for (let y = 0; y < map.height && swampBubbles < 24; y += stride) {
       const row = y * map.width
       for (let x = 0; x < map.width && swampBubbles < 24; x += stride) {
@@ -485,13 +532,14 @@ export function drawLivingWorldEffects(
         if (!viewer.visible[tile] || !swamp[map.terrain[tile]!]) continue
         const cycle = ((proj.frameTime * 0.0012 + ((x * 37 + y * 91) % 97) * 0.13) % 1)
         if (cycle > 0.45) continue
-        const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
-        // The cap counts every bubble in sight, so the ones on screen do not depend on the camera.
         swampBubbles++
+        scratchViewPt.x = x * 16 - y * 8
+        scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
+        const pt = proj.toScreen(scratchViewPt)
         if (offscreen(proj, pt)) continue
         const r = (1.2 + cycle * 6.5) * z
-        ctx.strokeStyle = `rgba(190, 242, 100, ${(0.58 * (1 - cycle / 0.45)).toFixed(2)})`
-        ctx.lineWidth = Math.max(0.9, 1.2 * z)
+        const bucket = Math.max(0, Math.min(15, ((1 - cycle / 0.45) * 15) | 0))
+        ctx.strokeStyle = SWAMP_STROKES[bucket]!
         ctx.beginPath()
         ctx.arc(pt.x, pt.y - cycle * 3 * z, r, 0, Math.PI * 2)
         ctx.stroke()
@@ -502,6 +550,8 @@ export function drawLivingWorldEffects(
   // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
   if (water && !proj.reduceMotion) {
     const stride = 3
+    ctx.lineWidth = Math.max(1, 1.3 * z)
+    const hasLineTo = typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function'
     for (let y = 0; y < map.height && oceanGlints < 28; y += stride) {
       const row = y * map.width
       for (let x = 0; x < map.width && oceanGlints < 28; x += stride) {
@@ -509,14 +559,16 @@ export function drawLivingWorldEffects(
         if (!viewer.visible[tile] || !water[map.terrain[tile]!]) continue
         const wave = Math.sin(x * 0.42 + y * 0.28 - proj.frameTime * 0.0024)
         if (wave < 0.72) continue
-        const intensity = (wave - 0.72) / 0.28
-        const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
         oceanGlints++
+        scratchViewPt.x = x * 16 - y * 8
+        scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
+        const pt = proj.toScreen(scratchViewPt)
         if (offscreen(proj, pt)) continue
-        ctx.strokeStyle = `rgba(224, 247, 255, ${(0.52 * intensity).toFixed(2)})`
-        ctx.lineWidth = Math.max(1, 1.3 * z)
+        const intensity = (wave - 0.72) / 0.28
+        const bucket = Math.max(0, Math.min(15, (intensity * 15) | 0))
+        ctx.strokeStyle = GLINT_STROKES[bucket]!
         ctx.beginPath()
-        if (typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function') {
+        if (hasLineTo) {
           ctx.moveTo(pt.x - 4.5 * z, pt.y)
           ctx.lineTo(pt.x + 4.5 * z, pt.y - 1.2 * z)
         }
@@ -529,23 +581,30 @@ export function drawLivingWorldEffects(
   }
 
   // 5. Subtle white wake foam chevrons & wave rocking ripples behind ships
-  for (const sh of ships ?? []) {
-    const tile = sh.y * map.width + sh.x
-    if (tile < 0 || tile >= map.width * map.height || !viewer.visible[tile]) continue
-    const pt = proj.toScreen(toView(sh.x, sh.y, perceivedHeight(map, viewer, tile)))
-    const rockY = proj.reduceMotion ? 0 : Math.sin(phase * 1.4 + sh.id) * 1.6 * z
-    const ripple = proj.reduceMotion ? 1 : (0.75 + 0.25 * Math.sin(phase * 1.6 + sh.id))
-    ctx.strokeStyle = `rgba(224, 242, 254, ${(0.55 * ripple).toFixed(2)})`
+  if (ships?.length) {
     ctx.lineWidth = Math.max(1, 1.4 * z)
-    ctx.beginPath()
-    ctx.arc(pt.x, pt.y + 4 * z + rockY, 9 * z, Math.PI * 0.15, Math.PI * 0.85)
-    ctx.stroke()
-    if (sh.path?.length) {
+    for (let i = 0; i < ships.length; i++) {
+      const sh = ships[i]!
+      const tile = sh.y * map.width + sh.x
+      if (tile < 0 || tile >= map.width * map.height || !viewer.visible[tile]) continue
+      shipWakes++
+      scratchViewPt.x = sh.x * 16 - sh.y * 8
+      scratchViewPt.y = sh.y * 9 - perceivedHeight(map, viewer, tile) * 2
+      const pt = proj.toScreen(scratchViewPt)
+      if (offscreen(proj, pt)) continue
+      const rockY = proj.reduceMotion ? 0 : Math.sin(phase * 1.4 + sh.id) * 1.6 * z
+      const ripple = proj.reduceMotion ? 1 : (0.75 + 0.25 * Math.sin(phase * 1.6 + sh.id))
+      const bucket = Math.max(0, Math.min(7, (((ripple - 0.5) * 2) * 7) | 0))
+      ctx.strokeStyle = WAKE_STROKES[bucket]!
       ctx.beginPath()
-      ctx.arc(pt.x, pt.y + 7 * z + rockY, 13 * z, Math.PI * 0.2, Math.PI * 0.8)
+      ctx.arc(pt.x, pt.y + 4 * z + rockY, 9 * z, Math.PI * 0.15, Math.PI * 0.85)
       ctx.stroke()
+      if (sh.path?.length) {
+        ctx.beginPath()
+        ctx.arc(pt.x, pt.y + 7 * z + rockY, 13 * z, Math.PI * 0.2, Math.PI * 0.8)
+        ctx.stroke()
+      }
     }
-    shipWakes++
   }
 
   ctx.restore()
@@ -564,6 +623,7 @@ export function drawLevellingEffortDots(
   cursor: Point | null,
   proj: ScreenProjector,
   radius = 4,
+  cachedSpots?: readonly CachedPlacementSpot[],
 ): number {
   if (!tool || !cursor) return 0
   const rule = session.context.building.get(tool)
@@ -572,8 +632,30 @@ export function drawLevellingEffortDots(
   const viewer = session.state.players[player - 1]
   if (!viewer) return 0
   const z = proj.zoom
+  const dotR = Math.max(2.6, 3.2 * z)
   let drawn = 0
   ctx.save()
+  ctx.strokeStyle = 'rgba(15, 10, 6, 0.78)'
+  ctx.lineWidth = 1
+  if (cachedSpots) {
+    const r2 = radius * radius
+    for (let i = 0; i < cachedSpots.length; i++) {
+      const spot = cachedSpots[i]!
+      const dx = spot.x - cursor.x, dy = spot.y - cursor.y
+      if (dx * dx + dy * dy > r2) continue
+      scratchViewPt.x = spot.x * 16 - spot.y * 8
+      scratchViewPt.y = spot.y * 9 - perceivedHeight(map, viewer, spot.tile) * 2
+      const pt = proj.toScreen(scratchViewPt)
+      ctx.fillStyle = spot.effort <= 2 ? 'rgba(74, 222, 128, 0.82)' : spot.effort <= 8 ? 'rgba(250, 204, 21, 0.82)' : 'rgba(248, 113, 113, 0.82)'
+      ctx.beginPath()
+      ctx.arc(pt.x, pt.y, dotR, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      drawn++
+    }
+    ctx.restore()
+    return drawn
+  }
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       if (dx * dx + dy * dy > radius * radius) continue
@@ -586,12 +668,12 @@ export function drawLevellingEffortDots(
       let effort = 0
       for (const [fx, fy] of rule.footprint) effort += Math.abs(map.elevation[(y + fy) * map.width + (x + fx)]! - avg)
       const tile = y * map.width + x
-      const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+      scratchViewPt.x = x * 16 - y * 8
+      scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
+      const pt = proj.toScreen(scratchViewPt)
       ctx.fillStyle = effort <= 2 ? 'rgba(74, 222, 128, 0.82)' : effort <= 8 ? 'rgba(250, 204, 21, 0.82)' : 'rgba(248, 113, 113, 0.82)'
-      ctx.strokeStyle = 'rgba(15, 10, 6, 0.78)'
-      ctx.lineWidth = 1
       ctx.beginPath()
-      ctx.arc(pt.x, pt.y, Math.max(2.6, 3.2 * z), 0, Math.PI * 2)
+      ctx.arc(pt.x, pt.y, dotR, 0, Math.PI * 2)
       ctx.fill()
       ctx.stroke()
       drawn++
@@ -637,11 +719,14 @@ export function drawAmbientWildlife(
         if (fishCode && map.resource[tile] === fishCode && (map.resourceAmount[tile] ?? 0) > 0 && hash % 2 === 0) {
           // Leaping silver fish & expanding water ripple
           const cycle = proj.reduceMotion ? 0.35 : ((tSec * 0.45 + (hash % 17) * 0.13) % 1)
-          const pt = proj.toScreen(toView(x, y, map.elevation[tile]!))
+          scratchViewPt.x = x * 16 - y * 8
+          scratchViewPt.y = y * 9 - map.elevation[tile]! * 2
+          const pt = proj.toScreen(scratchViewPt)
           drawn++
           if (offscreen(proj, pt)) continue
           if (typeof ctx.ellipse === 'function') {
-            ctx.strokeStyle = `rgba(215, 244, 255, ${(0.55 * (1 - cycle)).toFixed(3)})`
+            const bucket = Math.max(0, Math.min(15, ((1 - cycle) * 15) | 0))
+            ctx.strokeStyle = FISH_RIPPLE_STROKES[bucket]!
             ctx.lineWidth = Math.max(0.9, 1.1 * z)
             ctx.beginPath()
             ctx.ellipse(pt.x, pt.y, (3 + cycle * 9) * z, (1.4 + cycle * 4) * z, 0, 0, Math.PI * 2)
@@ -660,7 +745,9 @@ export function drawAmbientWildlife(
           const angle = proj.reduceMotion ? 0.4 : tSec * 0.55 + (hash % 31)
           const gx = x + Math.cos(angle) * 2.2
           const gy = y + Math.sin(angle) * 2.2
-          const pt = proj.toScreen(toView(gx, gy, map.elevation[tile]!))
+          scratchViewPt.x = gx * 16 - gy * 8
+          scratchViewPt.y = gy * 9 - map.elevation[tile]! * 2
+          const pt = proj.toScreen(scratchViewPt)
           drawn++
           if (offscreen(proj, pt)) continue
           const flap = proj.reduceMotion ? 0 : Math.sin(tSec * 7 + hash) * 2.2 * z
@@ -684,7 +771,9 @@ export function drawAmbientWildlife(
         )
         if (!nearTree) continue
         const drift = proj.reduceMotion ? 0 : Math.sin(tSec * 0.4 + hash) * 0.7
-        const pt = proj.toScreen(toView(x + drift, y, map.elevation[tile]!))
+        scratchViewPt.x = (x + drift) * 16 - y * 8
+        scratchViewPt.y = y * 9 - map.elevation[tile]! * 2
+        const pt = proj.toScreen(scratchViewPt)
         drawn++
         if (offscreen(proj, pt)) continue
         ctx.fillStyle = '#9c6638'
@@ -735,12 +824,13 @@ export function drawLogisticsHeatmapOverlay(
         const wear = trails[tile] ?? 0
         if (wear < 2 || !viewer.explored[tile]) continue
         const intensity = Math.min(1, wear / 12)
-        const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        scratchViewPt.x = x * 16 - y * 8
+        scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
+        const pt = proj.toScreen(scratchViewPt)
         markers++
         if (offscreen(proj, pt)) continue
-        ctx.fillStyle = intensity >= 0.65
-          ? `rgba(249, 115, 22, ${(0.22 + intensity * 0.34).toFixed(3)})`
-          : `rgba(250, 204, 21, ${(0.16 + intensity * 0.28).toFixed(3)})`
+        const bucket = Math.max(0, Math.min(7, (intensity * 7) | 0))
+        ctx.fillStyle = intensity >= 0.65 ? HEAT_HOT_FILLS[bucket]! : HEAT_WARM_FILLS[bucket]!
         ctx.beginPath()
         ctx.arc(pt.x, pt.y, Math.max(2.5, (3 + intensity * 3.5) * z), 0, Math.PI * 2)
         ctx.fill()
@@ -853,26 +943,36 @@ export function drawGrowthAndWorldDetails(
   }
 
   // 3. Fortress garrison roof shield pips & priority construction star
-  let manned: Map<number, number> | null = null
-  const ownSites: typeof buildings extends Map<number, infer B> ? B[] : never[] = []
+  let mannedReady = false
+  let ownSiteCount = 0
+  let topOwnSite: (typeof buildings extends Map<number, infer B> ? B : never) | null = null
   for (const b of buildings.values()) {
     if (b.owner !== player) continue
-    if (b.phase !== 'active' && !b.suspended) { ownSites.push(b); continue }
+    if (b.phase !== 'active' && !b.suspended) {
+      ownSiteCount++
+      if (!topOwnSite || b.id < topOwnSite.id) topOwnSite = b
+      continue
+    }
     if (b.phase !== 'active' || z < 0.72) continue
     const rule = session.context.building.get(b.type)
     const garrison = rule?.garrison
     if (!garrison) continue
     const cap = typeof garrison === 'number' ? garrison : (garrison.infantry + garrison.bowmen)
     if (cap <= 0) continue
-    if (!manned) {
-      manned = new Map()
+    if (!mannedReady) {
+      mannedReady = true
+      garrisonCountScratch.clear()
       for (const s of settlers.values()) {
-        if (s.inside && s.soldier?.garrison === s.inside) manned.set(s.inside, (manned.get(s.inside) ?? 0) + 1)
+        if (s.inside && s.soldier?.garrison === s.inside) garrisonCountScratch.set(s.inside, (garrisonCountScratch.get(s.inside) ?? 0) + 1)
       }
     }
-    const inside = manned.get(b.id) ?? 0
+    const inside = garrisonCountScratch.get(b.id) ?? 0
     const tile = b.y * width + b.x
-    const pt = proj.toScreen(toView(b.x, b.y, map.elevation[tile]!))
+    scratchViewPt.x = b.x * 16 - b.y * 8
+    scratchViewPt.y = b.y * 9 - map.elevation[tile]! * 2
+    const pt = proj.toScreen(scratchViewPt)
+    fortShields++
+    if (offscreen(proj, pt)) continue
     const px = Math.round(pt.x), py = Math.round(pt.y - 42 * z)
     const pips = Math.min(cap, 6)
     const w = pips * 4 + 4
@@ -882,19 +982,20 @@ export function drawGrowthAndWorldDetails(
       ctx.fillStyle = k < inside ? '#f5c542' : (inside === 0 ? '#ef4444' : 'rgba(255, 255, 255, 0.25)')
       ctx.fillRect(px - Math.round(w / 2) + 2 + k * 4, py - 1, 3, 3)
     }
-    fortShields++
   }
 
-  if (ownSites.length >= 2) {
-    ownSites.sort((a, b) => a.id - b.id)
-    const top = ownSites[0]!
-    const tile = top.y * width + top.x
+  if (ownSiteCount >= 2 && topOwnSite) {
+    const tile = topOwnSite.y * width + topOwnSite.x
     if (viewer.visible[tile] === 1) {
-      const pt = proj.toScreen(toView(top.x, top.y, map.elevation[tile]!))
-      const px = Math.round(pt.x), py = Math.round(pt.y - 32 * z)
-      ctx.fillStyle = '#fde047'
-      ctx.fillRect(px - 2, py - 2, 5, 5)
+      scratchViewPt.x = topOwnSite.x * 16 - topOwnSite.y * 8
+      scratchViewPt.y = topOwnSite.y * 9 - map.elevation[tile]! * 2
+      const pt = proj.toScreen(scratchViewPt)
       priorityStars++
+      if (!offscreen(proj, pt)) {
+        const px = Math.round(pt.x), py = Math.round(pt.y - 32 * z)
+        ctx.fillStyle = '#fde047'
+        ctx.fillRect(px - 2, py - 2, 5, 5)
+      }
     }
   }
 

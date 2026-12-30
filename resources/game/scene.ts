@@ -91,11 +91,47 @@ export interface SceneOptions { player: number, revealAll?: boolean, motion?: Se
  * north-west, north-east, east, south-east (the reference remake's movables.txt). The engine's
  * directions run north-east, east, south-east, south-west, west, north-west.
  */
+const TREE_SPRITES = ['tree-0', 'tree-1', 'tree-2', 'tree-3', 'tree-4', 'tree-5', 'tree-6'] as const
+const stackSpriteCache = new Map<string, string>()
+function stackSprite(good: string): string {
+  let key = stackSpriteCache.get(good)
+  if (!key) { key = `stack:${good}`; stackSpriteCache.set(good, key) }
+  return key
+}
+const buildingArtCache = new Map<string, string>()
+const settlerArtCache = new Map<string, string>()
+const shipArtCache = new Map<string, string>()
+
 /** Sprite key of a building or site: the Romans' art is keyed by building, any other civilization's by civilization and building. */
-export const buildingArt = (kind: 'building' | 'site', civilization: string, type: string): string => civilization === 'roman' ? `${kind}:${type}` : `${kind}:${civilization}/${type}`
+export const buildingArt = (kind: 'building' | 'site', civilization: string, type: string): string => {
+  const cacheKey = `${kind}|${civilization}|${type}`
+  let hit = buildingArtCache.get(cacheKey)
+  if (!hit) {
+    hit = civilization === 'roman' ? `${kind}:${type}` : `${kind}:${civilization}/${type}`
+    buildingArtCache.set(cacheKey, hit)
+  }
+  return hit
+}
 /** Sprite key of a settler or ship: Romans use the base key, other civilizations use `<civ>/<key>` with graceful fallback in the renderer. */
-export const settlerArt = (civilization: string, key: string): string => civilization === 'roman' ? key : `${civilization}/${key}`
-export const shipArt = (civilization: string, kind: string): string => civilization === 'roman' ? `ship:${kind}` : `ship:${civilization}/${kind}`
+export const settlerArt = (civilization: string, key: string): string => {
+  if (civilization === 'roman') return key
+  const cacheKey = `${civilization}|${key}`
+  let hit = settlerArtCache.get(cacheKey)
+  if (!hit) {
+    hit = `${civilization}/${key}`
+    settlerArtCache.set(cacheKey, hit)
+  }
+  return hit
+}
+export const shipArt = (civilization: string, kind: string): string => {
+  const cacheKey = `${civilization}|${kind}`
+  let hit = shipArtCache.get(cacheKey)
+  if (!hit) {
+    hit = civilization === 'roman' ? `ship:${kind}` : `ship:${civilization}/${kind}`
+    shipArtCache.set(cacheKey, hit)
+  }
+  return hit
+}
 /** The original draws a stone block smaller with every cut: frame 0 is a full block of 12, frame 11 the last stone. */
 export const stoneFrame = (amount: number): number => Math.max(0, Math.min(11, 12 - amount))
 export const spriteDirection = (direction: number): number => (direction + 3) % 6
@@ -161,6 +197,7 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
 }
 
 const pileSlots = new Map<number, number>()
+const choppingTrees = new Map<number, number>()
 
 export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const { state, rules, context } = session, { map } = state, viewer = state.players[options.player - 1]!
@@ -213,13 +250,20 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const mapObj = map.object, mapObjAmt = map.objectAmount, mapObjSince = map.objectSince
   const tick = state.tick
   // Index trees currently being chopped by visible woodcutters so the renderer can animate trunk shudder, chips, and felling.
-  const choppingTrees = new Map<number, number>()
+  choppingTrees.clear()
   for (const s of state.settlers.values()) {
     if (s.profession !== 'woodcutter' || s.action !== 'working' || s.inside || s.aboard !== undefined || !s.program) continue
     const curStep = s.program.steps[s.program.pc]
     if (curStep?.op !== 'work') continue
-    const harvestOp = s.program.steps.find(op => op.op === 'do' && op.effect === 'harvest')
-    const targetTile = harvestOp?.op === 'do' ? Number(harvestOp.args?.tile) : Number.NaN
+    let targetTile = Number.NaN
+    const steps = s.program.steps
+    for (let si = 0; si < steps.length; si++) {
+      const op = steps[si]!
+      if (op.op === 'do' && op.effect === 'harvest') {
+        targetTile = Number(op.args?.tile)
+        break
+      }
+    }
     if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= width * height) continue
     if (s.owner !== options.player && visible[targetTile] !== 1) continue
     choppingTrees.set(targetTile, Math.max(0, Math.min(1, s.step / Math.max(1, curStep.ticks))))
@@ -254,8 +298,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
       if (rule.id === 'tree') {
         const variety = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 7
-        const chopProgress = isSeen ? choppingTrees.get(t) : undefined
-        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: `tree-${variety}`, frame: 0, ...(chopProgress !== undefined ? { chopProgress } : {}) })
+        const chopProgress = choppingTrees.size && isSeen ? choppingTrees.get(t) : undefined
+        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: TREE_SPRITES[variety]!, frame: 0, ...(chopProgress !== undefined ? { chopProgress } : {}) })
       }
       // The painter maps growth onto however many sapling frames the atlas holds.
       else if (rule.id === 'sapling') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
@@ -276,7 +320,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     pileSlots.set(st.tile, slot + 1)
     const base = toView(x, y, st.elevation !== undefined ? st.elevation : elevation[st.tile]!)
     const view = slot ? { x: base.x + 10 + ((slot - 1) % 3) * 9, y: base.y + Math.floor((slot - 1) / 3) * 6 - 2 } : base
-    items.push({ kind: 'pile', sprite: `stack:${st.good}`, frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
+    items.push({ kind: 'pile', sprite: stackSprite(st.good), frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
   }
   for (const st of state.stacks.values()) {
     if (seen(st.tile) || (!viewer.memory && st.owner === options.player)) pushStack(st)

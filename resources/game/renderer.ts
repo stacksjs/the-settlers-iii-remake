@@ -108,14 +108,83 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const trackedLevelingSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
   const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number }>()
+  const seenSoldiers = new Set<number>()
   let trackedSession: object | null = null
   let footTraffic: Uint8Array | null = null
+  let activeFootFlags: Uint8Array | null = null
+  const activeFootTiles: number[] = []
   let footTrafficTick = -1
+
+  const FOOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(154, 126, 86, ${((i + 1) / 8 * 0.36).toFixed(3)})`)
+  const FOAM_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(225, 244, 255, ${(0.04 + (i / 7) * 0.21).toFixed(3)})`)
+  const GLINT_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(218, 240, 255, ${(0.03 + (i / 7) * 0.25).toFixed(3)})`)
+  const RIPPLE_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(232, 248, 255, ${((i + 1) / 8 * 0.42).toFixed(3)})`)
+  const PLACE_FILLS = Array.from({ length: 8 }, (_, d) => `rgba(145, 228, 152, ${Math.max(0.24, 0.72 - d * 0.065).toFixed(3)})`)
+  const PLACE_STROKES = Array.from({ length: 8 }, (_, d) => `rgba(24, 48, 28, ${(Math.max(0.24, 0.72 - d * 0.065) * 0.9).toFixed(3)})`)
+  const waterMaskCache = new WeakMap<RulesProfile, Uint8Array>()
+  const fishIdCache = new WeakMap<RulesProfile, number>()
+  const waterMaskOf = (rules: RulesProfile): Uint8Array => {
+    let mask = waterMaskCache.get(rules)
+    if (!mask) {
+      mask = Uint8Array.from(rules.terrain, t => (t.water ? 1 : 0))
+      waterMaskCache.set(rules, mask)
+    }
+    return mask
+  }
+  const fishGoodIdOf = (rules: RulesProfile): number => {
+    let id = fishIdCache.get(rules)
+    if (id === undefined) {
+      id = rules.goods.indexOf('fish') + 1
+      fishIdCache.set(rules, id)
+    }
+    return id
+  }
+  // Scratch coordinate buckets (x, y pairs) for batched Canvas paths in drawLivingTerrain.
+  const footBuckets: number[][] = Array.from({ length: 8 }, () => [])
+  const foamBuckets: number[][] = Array.from({ length: 8 }, () => [])
+  const glintBuckets: number[][] = Array.from({ length: 8 }, () => [])
+  let cachedPlaceKey = ''
+  let cachedPlaceSpots: { x: number, y: number, tile: number, dist: number, effort: number }[] = []
+  let cachedPlaceYield: ReturnType<typeof evaluatePlacementYield> = null
+
+  function getCachedPlacement(session: Session, player: number, tool: string, cursor: Point) {
+    const { state } = session
+    const key = `${player}:${tool}:${cursor.x}:${cursor.y}:${state.navigation}:${state.tick}`
+    if (key === cachedPlaceKey) return { spots: cachedPlaceSpots, yieldInfo: cachedPlaceYield }
+    cachedPlaceKey = key
+    cachedPlaceSpots = []
+    cachedPlaceYield = evaluatePlacementYield(session, player, tool, cursor)
+    const rule = session.context.building.get(tool)
+    if (!rule) return { spots: cachedPlaceSpots, yieldInfo: cachedPlaceYield }
+    const { map } = state, viewer = state.players[player - 1]!
+    const scanRadius = 7
+    const x0 = Math.max(1, cursor.x - scanRadius), x1 = Math.min(map.width - 2, cursor.x + scanRadius)
+    const y0 = Math.max(1, cursor.y - scanRadius), y1 = Math.min(map.height - 2, cursor.y + scanRadius)
+    const exp = viewer.explored, ownArr = map.owner, elevArr = map.elevation, fp = rule.footprint
+    for (let sy = y0; sy <= y1; sy++) {
+      const row = sy * map.width
+      for (let sx = x0; sx <= x1; sx++) {
+        const t = row + sx
+        if (!exp[t] || ownArr[t] !== player) continue
+        if (session.placement(player, tool, sx, sy) !== null) continue
+        let sum = 0
+        for (let fi = 0; fi < fp.length; fi++) sum += elevArr[(sy + fp[fi]![1]) * map.width + (sx + fp[fi]![0])]!
+        const avg = Math.round(sum / fp.length)
+        let effort = 0
+        for (let fi = 0; fi < fp.length; fi++) effort += Math.abs(elevArr[(sy + fp[fi]![1]) * map.width + (sx + fp[fi]![0])]! - avg)
+        cachedPlaceSpots.push({ x: sx, y: sy, tile: t, dist: Math.max(Math.abs(sx - cursor.x), Math.abs(sy - cursor.y)), effort })
+      }
+    }
+    return { spots: cachedPlaceSpots, yieldInfo: cachedPlaceYield }
+  }
+
   function updateFootTraffic(session: Session, player: number): void {
     const { map, settlers, tick } = session.state
     const len = map.width * map.height
     if (!footTraffic || footTraffic.length !== len) {
       footTraffic = new Uint8Array(len)
+      activeFootFlags = new Uint8Array(len)
+      activeFootTiles.length = 0
       footTrafficTick = -1
     }
     if (tick === footTrafficTick) return
@@ -130,52 +199,81 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const ground = terrains[terr[t]!]
       if (!ground || ground.water || ground.id === 'mountain' || ground.id === 'snow') continue
       const cur = footTraffic[t]!
-      if (cur < 250) footTraffic[t] = Math.min(255, cur + 3)
-    }
-    // Gentle gradual grass regrowth on unused footpaths every 200 ticks.
-    if (tick > 0 && tick % 200 === 0) {
-      for (let i = 0; i < len; i++) {
-        if (footTraffic[i]! > 0) footTraffic[i] = footTraffic[i]! - 1
+      if (cur < 250) {
+        const nextVal = Math.min(255, cur + 3)
+        footTraffic[t] = nextVal
+        if (nextVal >= 12 && activeFootFlags![t] === 0) {
+          activeFootFlags![t] = 1
+          activeFootTiles.push(t)
+        }
       }
+    }
+    // Gentle gradual grass regrowth on unused footpaths every 200 ticks (touches only active worn tiles).
+    if (tick > 0 && tick % 200 === 0 && activeFootTiles.length > 0) {
+      let write = 0
+      for (let i = 0; i < activeFootTiles.length; i++) {
+        const t = activeFootTiles[i]!
+        const nextVal = footTraffic[t]! - 1
+        footTraffic[t] = nextVal > 0 ? nextVal : 0
+        if (nextVal >= 12) activeFootTiles[write++] = t
+        else activeFootFlags![t] = 0
+      }
+      activeFootTiles.length = write
     }
   }
   function drawLivingTerrain(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
     const { map } = session.state, viewer = session.state.players[player - 1]
     if (!viewer) return
     const { width: mapW, height: mapH, elevation: mapElev, terrain: mapTerr, resource: mapResource, resourceAmount: mapResourceAmount } = map
-    const fishGoodId = session.rules.goods.indexOf('fish') + 1
     const exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation, memTerr = viewer.memory?.terrain
-    const terrains = session.rules.terrain
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
 
-    // 1. Dynamic worn footpaths along frequent carrier corridors (Settlers III Wuselfaktor).
-    if (footTraffic && z >= 0.55) {
-      ctx!.save()
-      for (let y = rowStart; y <= rowEnd; y++) {
-        const [xMin, xMax] = columns(y)
-        const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
-        const row = y * mapW
-        for (let x = colStart; x <= colEnd; x++) {
-          const t = row + x
-          const wear = footTraffic[t]!
-          if (wear < 12 || exp[t] !== 1) continue
-          const alpha = Math.min(0.36, ((wear - 10) / 140) * (vis[t] === 1 ? 0.36 : 0.18))
-          const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
-          const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
-          ctx!.fillStyle = `rgba(154, 126, 86, ${alpha.toFixed(3)})`
+    // 1. Dynamic worn footpaths along frequent carrier corridors (batched into 8 alpha buckets).
+    if (footTraffic && activeFootTiles.length > 0 && z >= 0.55) {
+      for (let b = 0; b < 8; b++) footBuckets[b]!.length = 0
+      let anyFoot = false
+      for (let i = 0; i < activeFootTiles.length; i++) {
+        const t = activeFootTiles[i]!
+        if (exp[t] !== 1) continue
+        const wear = footTraffic[t]!
+        if (wear < 12) continue
+        const y = (t / mapW) | 0
+        if (y < rowStart || y > rowEnd) continue
+        const x = t - y * mapW
+        if (x < 1 || x > mapW - 2) continue
+        const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
+        const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
+        if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
+        const alpha = Math.min(0.36, ((wear - 10) / 140) * (vis[t] === 1 ? 0.36 : 0.18))
+        const bucket = Math.max(0, Math.min(7, ((alpha / 0.36) * 7) | 0))
+        footBuckets[bucket]!.push(px, py)
+        anyFoot = true
+      }
+      if (anyFoot) {
+        const rx = 6.2 * z, ry = 3.2 * z
+        for (let b = 0; b < 8; b++) {
+          const coords = footBuckets[b]!
+          if (!coords.length) continue
+          ctx!.fillStyle = FOOT_FILLS[b]!
           ctx!.beginPath()
-          ctx!.ellipse(px, py, 6.2 * z, 3.2 * z, 0, 0, Math.PI * 2)
+          for (let j = 0; j < coords.length; j += 2) {
+            const px = coords[j]!, py = coords[j + 1]!
+            ctx!.moveTo(px + rx, py)
+            ctx!.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2)
+          }
           ctx!.fill()
         }
       }
-      ctx!.restore()
     }
 
-    // 2. Animated water shimmer, coastal surf, and fish ripples (disabled under reduced motion).
+    // 2. Animated water shimmer, coastal surf, and fish ripples (batched per alpha bucket; disabled under reduced motion).
     if (frameReduceMotion || z < 0.45) return
-    ctx!.save()
+    const waterMask = waterMaskOf(session.rules)
+    const fishGoodId = fishGoodIdOf(session.rules)
     const timeSec = frameTime * 0.001
+    for (let b = 0; b < 8; b++) { foamBuckets[b]!.length = 0; glintBuckets[b]!.length = 0 }
+    let anyFoam = false, anyGlint = false
     for (let y = rowStart; y <= rowEnd; y++) {
       const [xMin, xMax] = columns(y)
       const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
@@ -184,35 +282,28 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const t = row + x
         if (exp[t] !== 1) continue
         const kind = memTerr && vis[t] === 0 ? memTerr[t]! : mapTerr[t]!
-        const ground = terrains[kind]
-        if (!ground?.water) continue
+        if (waterMask[kind] !== 1) continue
         const hash = ((x * 374761393 + y * 668265263) >>> 0)
         const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
         const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
         const isVis = vis[t] === 1
         // Shoreline foam where water borders dry land.
-        const bordersLand = !terrains[mapTerr[t - 1]!]?.water || !terrains[mapTerr[t + 1]!]?.water
-          || !terrains[mapTerr[t - mapW]!]?.water || !terrains[mapTerr[t + mapW]!]?.water
+        const bordersLand = waterMask[mapTerr[t - 1]!] !== 1 || waterMask[mapTerr[t + 1]!] !== 1
+          || waterMask[mapTerr[t - mapW]!] !== 1 || waterMask[mapTerr[t + mapW]!] !== 1
         if (bordersLand && (hash & 1) === 0) {
           const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)
           const alpha = (0.14 + 0.1 * wave) * (isVis ? 1 : 0.45)
-          ctx!.strokeStyle = `rgba(225, 244, 255, ${alpha.toFixed(3)})`
-          ctx!.lineWidth = Math.max(1, 1.1 * z)
-          ctx!.beginPath()
-          ctx!.moveTo(px - 4.5 * z, py + wave * 0.8 * z)
-          ctx!.lineTo(px + 4.5 * z, py - wave * 0.6 * z)
-          ctx!.stroke()
+          const bucket = Math.max(0, Math.min(7, (((alpha - 0.04) / 0.21) * 7) | 0))
+          foamBuckets[bucket]!.push(px, py, wave)
+          anyFoam = true
         }
         else if ((hash & 7) === 0) {
           const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
           if (glint > 0.62) {
             const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
-            ctx!.strokeStyle = `rgba(218, 240, 255, ${alpha.toFixed(3)})`
-            ctx!.lineWidth = Math.max(1, 1.0 * z)
-            ctx!.beginPath()
-            ctx!.moveTo(px - 3 * z, py)
-            ctx!.lineTo(px + 3 * z, py)
-            ctx!.stroke()
+            const bucket = Math.max(0, Math.min(7, (((alpha - 0.03) / 0.25) * 7) | 0))
+            glintBuckets[bucket]!.push(px, py)
+            anyGlint = true
           }
         }
         // Subtle fish ripples over active fish deposits in sight.
@@ -220,7 +311,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const phase = ((timeSec * 0.45 + (hash & 31) * 0.19) % 1 + 1) % 1
           if (phase < 0.45) {
             const p = phase / 0.45
-            ctx!.strokeStyle = `rgba(232, 248, 255, ${((1 - p) * 0.42).toFixed(3)})`
+            const bucket = Math.max(0, Math.min(7, ((1 - p) * 7) | 0))
+            ctx!.strokeStyle = RIPPLE_STROKES[bucket]!
             ctx!.lineWidth = Math.max(0.9, 1.0 * z)
             ctx!.beginPath()
             ctx!.ellipse(px, py, (2 + p * 6) * z, (1 + p * 3) * z, 0, 0, Math.PI * 2)
@@ -229,7 +321,38 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
     }
-    ctx!.restore()
+    if (anyFoam) {
+      ctx!.lineWidth = Math.max(1, 1.1 * z)
+      const halfW = 4.5 * z
+      for (let b = 0; b < 8; b++) {
+        const list = foamBuckets[b]!
+        if (!list.length) continue
+        ctx!.strokeStyle = FOAM_STROKES[b]!
+        ctx!.beginPath()
+        for (let j = 0; j < list.length; j += 3) {
+          const px = list[j]!, py = list[j + 1]!, wave = list[j + 2]!
+          ctx!.moveTo(px - halfW, py + wave * 0.8 * z)
+          ctx!.lineTo(px + halfW, py - wave * 0.6 * z)
+        }
+        ctx!.stroke()
+      }
+    }
+    if (anyGlint) {
+      ctx!.lineWidth = Math.max(1, 1.0 * z)
+      const halfW = 3 * z
+      for (let b = 0; b < 8; b++) {
+        const list = glintBuckets[b]!
+        if (!list.length) continue
+        ctx!.strokeStyle = GLINT_STROKES[b]!
+        ctx!.beginPath()
+        for (let j = 0; j < list.length; j += 2) {
+          const px = list[j]!, py = list[j + 1]!
+          ctx!.moveTo(px - halfW, py)
+          ctx!.lineTo(px + halfW, py)
+        }
+        ctx!.stroke()
+      }
+    }
   }
   function drawAmbientBirds(session: Session, player: number): void {
     if (frameReduceMotion || camera.zoom < 0.55) return
@@ -777,7 +900,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       lastVfxTime = null
       vfx.clear()
       footTraffic = null
+      activeFootFlags = null
+      activeFootTiles.length = 0
       footTrafficTick = -1
+      cachedPlaceKey = ''
+      cachedPlaceSpots = []
+      cachedPlaceYield = null
     }
     marked = options.marked ?? null
     const dtVfx = lastVfxTime !== null ? Math.min(0.08, Math.max(0, (options.time - lastVfxTime) / 1000)) : 0
@@ -793,7 +921,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameColorblind = !!options.colorblind
     // Emit crisp floating damage popups when visible soldiers take hits while simulation advances
     if (dtVfx > 0 && !frameReduceMotion) {
-      const seenSoldiers = new Set<number>()
+      seenSoldiers.clear()
       for (const s of state.settlers.values()) {
         if (!s.soldier || s.inside || s.aboard !== undefined) continue
         seenSoldiers.add(s.id)
@@ -958,9 +1086,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       width,
       height,
     }
+    const activePlacement = options.cursor && options.tool && session.context.building.has(options.tool)
+      ? getCachedPlacement(session, options.player, options.tool, options.cursor)
+      : null
     drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, overlayProj)
-    drawLevellingEffortDots(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
-    drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
+    drawLevellingEffortDots(ctx!, session, options.player, options.tool, options.cursor, overlayProj, 4, activePlacement?.spots)
+    drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj, activePlacement?.yieldInfo)
     drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
     drawAmbientWildlife(ctx!, session, options.player, overlayProj)
     drawGrowthAndWorldDetails(ctx!, session, options.player, overlayProj)
@@ -1133,33 +1264,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       else if (options.tool && session.context.building.has(options.tool)) {
         const rule = session.context.building.get(options.tool)!, allowed = options.placement === null
-        // Classic Settlers III buildable-spot markers around the cursor so valid plots light up immediately.
-        const scanRadius = 7
-        const x0 = Math.max(1, c.x - scanRadius), x1 = Math.min(map.width - 2, c.x + scanRadius)
-        const y0 = Math.max(1, c.y - scanRadius), y1 = Math.min(map.height - 2, c.y + scanRadius)
-        const exp = viewer.explored, ownArr = map.owner, vis = viewer.visible, memElev = viewer.memory?.elevation, elevArr = map.elevation
-        ctx!.save()
-        for (let sy = y0; sy <= y1; sy++) {
-          const row = sy * map.width
-          for (let sx = x0; sx <= x1; sx++) {
-            if (sx === c.x && sy === c.y) continue
-            const t = row + sx
-            if (!exp[t] || ownArr[t] !== options.player) continue
-            if (session.placement(options.player, options.tool, sx, sy) !== null) continue
-            const el = memElev && vis[t] === 0 ? memElev[t]! : elevArr[t]!
-            const px = camera.x + (sx * 16 - sy * 8) * z, py = camera.y + (sy * 9 - el * 2) * z
-            const d = Math.max(Math.abs(sx - c.x), Math.abs(sy - c.y))
-            const alpha = Math.max(0.24, 0.72 - d * 0.065)
-            ctx!.fillStyle = `rgba(145, 228, 152, ${alpha.toFixed(3)})`
-            ctx!.strokeStyle = `rgba(24, 48, 28, ${(alpha * 0.9).toFixed(3)})`
-            ctx!.lineWidth = Math.max(1, 0.9 * z)
-            const r = 3.2 * z
+        // Classic Settlers III buildable-spot markers around the cursor (cached per cursor/nav/tick).
+        const spots = activePlacement?.spots ?? []
+        if (spots.length) {
+          const vis = viewer.visible, memElev = viewer.memory?.elevation, elevArr = map.elevation
+          const r = 3.2 * z
+          ctx!.save()
+          ctx!.lineWidth = Math.max(1, 0.9 * z)
+          for (let i = 0; i < spots.length; i++) {
+            const spot = spots[i]!
+            if (spot.x === c.x && spot.y === c.y) continue
+            const el = memElev && vis[spot.tile] === 0 ? memElev[spot.tile]! : elevArr[spot.tile]!
+            const px = camera.x + (spot.x * 16 - spot.y * 8) * z, py = camera.y + (spot.y * 9 - el * 2) * z
+            const dIdx = spot.dist > 7 ? 7 : spot.dist
+            ctx!.fillStyle = PLACE_FILLS[dIdx]!
+            ctx!.strokeStyle = PLACE_STROKES[dIdx]!
             ctx!.beginPath()
             ctx!.moveTo(px, py - r); ctx!.lineTo(px + r * 1.35, py); ctx!.lineTo(px, py + r); ctx!.lineTo(px - r * 1.35, py); ctx!.closePath()
             ctx!.fill(); ctx!.stroke()
           }
+          ctx!.restore()
         }
-        ctx!.restore()
         if (hasWorkingArea(rules, rule.workflow)) ring(session, c, rule.workflow.radius)
         outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#98e6a0' : '#e4765a', 0.34)
         // Highlight the building's entrance door tile so players see where carriers will deliver materials.
@@ -1171,7 +1296,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (ghost) drawFrame(ghost.frame, view, 0.58, 1, ghost.image)
           else paintLocalArt(key, 0, options.player, camera.x + view.x * z, camera.y + view.y * z, 1, 0.58)
         }
-        const yieldInfo = evaluatePlacementYield(session, options.player, options.tool, c)
+        const yieldInfo = activePlacement?.yieldInfo ?? null
         if (yieldInfo) {
           const pv = toScreen(toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x)))
           ctx!.save()

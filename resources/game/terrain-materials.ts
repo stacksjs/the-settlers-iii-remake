@@ -193,6 +193,26 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       const dark = a.light === 0 && b.light === 0 && c.light === 0
       const flatLight = !dark && lx === 0 && ly === 0 ? Math.max(0, a.light) : -1
       const flatLut = flatLight >= 0 && flatLight !== 1 ? flatLightLut(flatLight) : null
+      // Verify once per triangle whether all UVs stay strictly inside a single
+      // ownerGrid material (true for >95% of faces) so the inner loop skips
+      // clamping, ownerGrid lookup, and material switching completely.
+      let singleOwner = false
+      if (ownerGrid && pos) {
+        const minU = Math.floor(Math.min(a.u, b.u, c.u))
+        const maxU = Math.floor(Math.max(a.u, b.u, c.u))
+        const minV = Math.floor(Math.min(a.v, b.v, c.v))
+        const maxV = Math.floor(Math.max(a.v, b.v, c.v))
+        if (minU >= rx0 && maxU < rx0 + sw && minV >= ry0 && maxV < ry0 + sh && minU >= 0 && maxU <= 1023 && minV >= 0 && maxV <= 1023) {
+          singleOwner = true
+          const gx0 = minU >> 5, gx1 = maxU >> 5, gy0 = minV >> 5, gy1 = maxV >> 5
+          for (let gy = gy0; gy <= gy1 && singleOwner; gy++) {
+            const grow = gy * 32
+            for (let gx = gx0; gx <= gx1; gx++) {
+              if (ownerGrid[grow + gx] !== lastImage) { singleOwner = false; break }
+            }
+          }
+        }
+      }
 
       for (let y = minY; y <= maxY; y++) {
         const yc = y + 0.5
@@ -216,7 +236,7 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
         if (left > right) continue
         const uBase = u0 + uy * y, vBase = v0 + vy * y, lBase = l0 + ly * y
         let index = y * width + left
-        if (ownerGrid) {
+        if (ownerGrid && !singleOwner) {
           if (dark) {
             for (let x = left; x <= right; x++, index++) {
               let u = Math.floor((uBase + ux * x) / area)
@@ -277,22 +297,42 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
               const du = u - rx0, dv = v - ry0
               const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
               if (pixel === 0) continue
-              const light = Math.max(0, (lBase + lx * x) / area)
-              if (light === 0) { data[index] = OPAQUE; continue }
-              const r = Math.round((pixel >>> SHIFT0 & 255) * light)
-              const g = Math.round((pixel >>> SHIFT1 & 255) * light)
-              const bl = Math.round((pixel >>> SHIFT2 & 255) * light)
+              const light = (lBase + lx * x) / area
+              if (light <= 0) { data[index] = OPAQUE; continue }
+              const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
+              const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
+              const bl = ((pixel >>> SHIFT2 & 255) * light + 0.5) | 0
               data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
             }
           }
         }
         else if (dark) {
-          for (let x = left; x <= right; x++, index++) {
-            const u = Math.floor((uBase + ux * x) / area)
-            const v = Math.floor((vBase + vx * x) / area)
-            const tu = maskW >= 0 ? u & maskW : ((u % sw) + sw) % sw
-            const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
-            if (sp[tv * sw + tu]! !== 0) data[index] = OPAQUE
+          // All terrain materials are verified opaque (alpha === 255), so a dark scanline is solid OPAQUE black.
+          data.fill(OPAQUE, index, index + right - left + 1)
+        }
+        else if (singleOwner) {
+          if (flatLight >= 0) {
+            for (let x = left; x <= right; x++, index++) {
+              const du = Math.floor((uBase + ux * x) / area) - rx0
+              const dv = Math.floor((vBase + vx * x) / area) - ry0
+              const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+              data[index] = flatLut
+                ? OPAQUE | flatLut[pixel >>> SHIFT0 & 255]! << SHIFT0 | flatLut[pixel >>> SHIFT1 & 255]! << SHIFT1 | flatLut[pixel >>> SHIFT2 & 255]! << SHIFT2
+                : pixel
+            }
+          }
+          else {
+            for (let x = left; x <= right; x++, index++) {
+              const du = Math.floor((uBase + ux * x) / area) - rx0
+              const dv = Math.floor((vBase + vx * x) / area) - ry0
+              const pixel = sp[(maskH >= 0 ? dv & maskH : dv % sh) * sw + (maskW >= 0 ? du & maskW : du % sw)]!
+              const light = (lBase + lx * x) / area
+              if (light <= 0) { data[index] = OPAQUE; continue }
+              const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
+              const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
+              const bl = ((pixel >>> SHIFT2 & 255) * light + 0.5) | 0
+              data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
+            }
           }
         }
         else if (flatLight >= 0) {
@@ -316,11 +356,11 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
             const tv = maskH >= 0 ? v & maskH : ((v % sh) + sh) % sh
             const pixel = sp[tv * sw + tu]!
             if (pixel === 0) continue
-            const light = Math.max(0, (lBase + lx * x) / area)
-            if (light === 0) { data[index] = OPAQUE; continue }
-            const r = Math.round((pixel >>> SHIFT0 & 255) * light)
-            const g = Math.round((pixel >>> SHIFT1 & 255) * light)
-            const bl = Math.round((pixel >>> SHIFT2 & 255) * light)
+            const light = (lBase + lx * x) / area
+            if (light <= 0) { data[index] = OPAQUE; continue }
+            const r = ((pixel >>> SHIFT0 & 255) * light + 0.5) | 0
+            const g = ((pixel >>> SHIFT1 & 255) * light + 0.5) | 0
+            const bl = ((pixel >>> SHIFT2 & 255) * light + 0.5) | 0
             data[index] = OPAQUE | (r > 255 ? 255 : r) << SHIFT0 | (g > 255 ? 255 : g) << SHIFT1 | (bl > 255 ? 255 : bl) << SHIFT2
           }
         }

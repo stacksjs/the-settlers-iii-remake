@@ -25,6 +25,9 @@ const chunkU = new Float64Array(CHUNK_VERTS)
 const chunkV = new Float64Array(CHUNK_VERTS)
 const chunkLight = new Float64Array(CHUNK_VERTS)
 const chunkKind = new Uint8Array(CHUNK_VERTS)
+const scratchVa = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+const scratchVb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+const scratchVc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
 
 interface Bounds { x0: number, y0: number, x1: number, y1: number, left: number, right: number, realTop: number, bottom: number }
 /** What a chunk looks like now. Kept for every chunk on screen, including those whose raster was evicted. */
@@ -43,7 +46,9 @@ export function createTerrainView(document: Document) {
   let atlas: Atlas | null = null
   let materials: ReturnType<typeof createTerrainMaterials> | null = null
   const rasters = new Map<number, Raster>()
+  const canvasPool: HTMLCanvasElement[] = []
   let grounds = new Map<number, Ground>()
+  let groundList: Ground[] = []
   let rasterBytes = 0, inputBytes = 0, drawnBytes = 0, builds = 0
   let source: object | null = null, player = 0, scale = 2
   const surface = (): HTMLCanvasElement => {
@@ -62,11 +67,13 @@ export function createTerrainView(document: Document) {
     rasterBytes -= raster.bytes
     inputBytes -= raster.inputs.byteLength
     raster.canvas.width = raster.canvas.height = 0
+    if (canvasPool.length < 16) canvasPool.push(raster.canvas)
     rasters.delete(key)
   }
   function clear(): void {
     for (const key of rasters.keys()) retire(key)
     grounds.clear()
+    groundList = []
     staging.width = staging.height = view.width = view.height = 0
     composed = null
   }
@@ -112,7 +119,7 @@ export function createTerrainView(document: Document) {
     const { x0, y0, x1, y1, left, right, realTop, bottom } = ground.bounds
     const width = Math.ceil((right - left) * scale), height = Math.ceil((bottom - realTop) * scale), bytes = width * height * 4
     reserve(bytes)
-    const canvas = document.createElement('canvas')
+    const canvas = canvasPool.pop() ?? document.createElement('canvas')
     let complete = false
     try {
       canvas.width = width; canvas.height = height
@@ -121,9 +128,7 @@ export function createTerrainView(document: Document) {
       const mapWidth = map.width, mapHeight = map.height, terrains = map.rules.terrain
       const { explored, visible, heightAt, kindAt } = map
       const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
-      const va = { x: 0, y: 0, u: 0, v: 0, light: 0 }
-      const vb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
-      const vc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+      const va = scratchVa, vb = scratchVb, vc = scratchVc
       const cols = x1 - x0 + 1
       // Precompute each vertex once per chunk instead of six times across shared triangles.
       for (let y = y0; y <= y1; y++) {
@@ -143,24 +148,33 @@ export function createTerrainView(document: Document) {
         }
       }
       const paint = materials!.paint
-      const face = (ai: number, bi: number, ci: number, ax: number, ay: number, up: boolean): void => {
-        const aKind = terrains[chunkKind[ai]!]!, bKind = terrains[chunkKind[bi]!]!, cKind = terrains[chunkKind[ci]!]!
-        va.x = chunkX[ai]!; va.y = chunkY[ai]!; va.u = chunkU[ai]!; va.v = chunkV[ai]!; va.light = chunkLight[ai]!
-        vb.x = chunkX[bi]!; vb.y = chunkY[bi]!; vb.u = chunkU[bi]!; vb.v = chunkV[bi]!; vb.light = chunkLight[bi]!
-        vc.x = chunkX[ci]!; vc.y = chunkY[ci]!; vc.u = chunkU[ci]!; vc.v = chunkV[ci]!; vc.light = chunkLight[ci]!
-        const leftKind = up ? cKind : aKind, apexKind = up ? aKind : cKind
-        let art: number | undefined
-        if (leftKind.landscape && apexKind.landscape && bKind.landscape)
-          art = applySourceTerrainFace(leftKind.landscape, apexKind.landscape, bKind.landscape, ax, ay, up, va, vb, vc)
-        paint(pixels, width, height, art === undefined ? aKind : leftKind, va, vb, vc, art)
-      }
       // Background.addTrianglesToGeometry emits the upward face first.
       for (let y = y0; y < y1; y++) {
         const r0 = (y - y0) * cols, r1 = r0 + cols
         for (let x = x0; x < x1; x++) {
           const dx = x - x0, tl = r0 + dx, bl = r1 + dx
-          face(tl, bl + 1, bl, x, y, true)
-          face(tl, tl + 1, bl + 1, x, y, false)
+          // Upward face: (tl, bl + 1, bl)
+          {
+            const aKind = terrains[chunkKind[tl]!]!, bKind = terrains[chunkKind[bl + 1]!]!, cKind = terrains[chunkKind[bl]!]!
+            va.x = chunkX[tl]!; va.y = chunkY[tl]!; va.u = chunkU[tl]!; va.v = chunkV[tl]!; va.light = chunkLight[tl]!
+            vb.x = chunkX[bl + 1]!; vb.y = chunkY[bl + 1]!; vb.u = chunkU[bl + 1]!; vb.v = chunkV[bl + 1]!; vb.light = chunkLight[bl + 1]!
+            vc.x = chunkX[bl]!; vc.y = chunkY[bl]!; vc.u = chunkU[bl]!; vc.v = chunkV[bl]!; vc.light = chunkLight[bl]!
+            let art: number | undefined
+            if (cKind.landscape && aKind.landscape && bKind.landscape)
+              art = applySourceTerrainFace(cKind.landscape, aKind.landscape, bKind.landscape, x, y, true, va, vb, vc)
+            paint(pixels, width, height, art === undefined ? aKind : cKind, va, vb, vc, art)
+          }
+          // Downward face: (tl, tl + 1, bl + 1)
+          {
+            const aKind = terrains[chunkKind[tl]!]!, bKind = terrains[chunkKind[tl + 1]!]!, cKind = terrains[chunkKind[bl + 1]!]!
+            va.x = chunkX[tl]!; va.y = chunkY[tl]!; va.u = chunkU[tl]!; va.v = chunkV[tl]!; va.light = chunkLight[tl]!
+            vb.x = chunkX[tl + 1]!; vb.y = chunkY[tl + 1]!; vb.u = chunkU[tl + 1]!; vb.v = chunkV[tl + 1]!; vb.light = chunkLight[tl + 1]!
+            vc.x = chunkX[bl + 1]!; vc.y = chunkY[bl + 1]!; vc.u = chunkU[bl + 1]!; vc.v = chunkV[bl + 1]!; vc.light = chunkLight[bl + 1]!
+            let art: number | undefined
+            if (aKind.landscape && cKind.landscape && bKind.landscape)
+              art = applySourceTerrainFace(aKind.landscape, cKind.landscape, bKind.landscape, x, y, false, va, vb, vc)
+            paint(pixels, width, height, aKind, va, vb, vc, art)
+          }
         }
       }
       context.putImageData(image, 0, 0)
@@ -210,7 +224,8 @@ export function createTerrainView(document: Document) {
         const left = Math.floor((px / ratio - camX) / zoom * scale) - 2, top = Math.floor((py / ratio - camY) / zoom * scale) - 2
         const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2, bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
         let drew = false
-        for (const ground of grounds.values()) {
+        for (let gi = 0; gi < groundList.length; gi++) {
+          const ground = groundList[gi]!
           const { bounds } = ground
           if (bounds.right * scale < left || bounds.left * scale > right || bounds.bottom * scale < top || bounds.realTop * scale > bottom) continue
           if (!drew) { stagingContext.clearRect(0, 0, size, size); drew = true }
@@ -259,6 +274,7 @@ export function createTerrainView(document: Document) {
         const dirty: Bounds[] = []
         // Neighbours overlap where the land folds, so chunks are kept and painted in map order.
         const next = new Map<number, Ground>()
+        const nextList: Ground[] = []
         for (let cy = 0; cy * CHUNK < map.height - 1; cy++) {
           for (let cx = 0; cx * CHUNK < map.width - 1; cx++) {
             const x1 = Math.min(map.width - 1, cx * CHUNK + CHUNK), y1 = Math.min(map.height - 1, cy * CHUNK + CHUNK)
@@ -275,9 +291,11 @@ export function createTerrainView(document: Document) {
               }
             }
             next.set(key, ground)
+            nextList.push(ground)
           }
         }
         grounds = next
+        groundList = nextList
         const at = composed ? { x: composed.x + shiftX / ratio, y: composed.y + shiftY / ratio, zoom } : { x: camX, y: camY, zoom }
         let whole = !composed
         if (!whole) {
