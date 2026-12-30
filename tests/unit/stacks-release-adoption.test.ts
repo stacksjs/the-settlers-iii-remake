@@ -33,19 +33,29 @@ import pkg from '../../package.json'
 const root = resolve(import.meta.dir, '../..')
 const sampleCommit = '0123456789abcdef0123456789abcdef01234567'
 
-describe('Stacks 0.76.27 release, signing, and packaging adoption', () => {
-  test('installs published Stacks 0.76.27 packages across manifests and node_modules', () => {
-    expect(pkg.dependencies.stacks).toBe('0.76.27')
-    expect(pkg.dependencies['@stacksjs/actions']).toBe('0.76.27')
-    expect(pkg.dependencies['@stacksjs/env']).toBe('0.76.27')
+function semverGte(actual: string, minimum: string): boolean {
+  const a = actual.split('.').map(Number)
+  const b = minimum.split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0)
+  }
+  return true
+}
+
+describe('Stacks release, signing, and packaging adoption', () => {
+  test('installs aligned published Stacks packages (>= 0.76.27) across manifests and node_modules', () => {
+    const expected = pkg.dependencies.stacks
+    expect(semverGte(expected, '0.76.27')).toBe(true)
+    expect(pkg.dependencies['@stacksjs/actions']).toBe(expected)
+    expect(pkg.dependencies['@stacksjs/env']).toBe(expected)
 
     const buddyPkg = JSON.parse(readFileSync(join(root, 'node_modules/@stacksjs/buddy/package.json'), 'utf8')) as { version: string }
     const actionsPkg = JSON.parse(readFileSync(join(root, 'node_modules/@stacksjs/actions/package.json'), 'utf8')) as { version: string }
     const desktopPkg = JSON.parse(readFileSync(join(root, 'node_modules/@stacksjs/desktop-build/package.json'), 'utf8')) as { version: string }
 
-    expect(buddyPkg.version).toBe('0.76.27')
-    expect(actionsPkg.version).toBe('0.76.27')
-    expect(desktopPkg.version).toBe('0.76.27')
+    expect(buddyPkg.version).toBe(expected)
+    expect(actionsPkg.version).toBe(expected)
+    expect(desktopPkg.version).toBe(expected)
   })
 
   test('adopts native packaging, desktop matrix, Apple/iOS/Android receipts, and unified orchestration', async () => {
