@@ -323,7 +323,7 @@ onMount(() => {
   <div class="start-stage">
     <header class="start-header">
       <div class="title-plaque">
-        <img src="/images/logo-512.png" alt="The Settlers III Remake crest" width="62" height="62" class="title-crest">
+        <img src="/images/logo-helm.webp" alt="The Settlers III Remake crest" width="62" height="62" class="title-crest">
         <div class="title-copy">
           <h1>The Settlers<span class="roman">III</span></h1>
           <p>Fan Remake · Retina Edition</p>
