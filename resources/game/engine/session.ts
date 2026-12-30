@@ -1033,7 +1033,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
       suspended: isOwn && b.suspended, shortage: isOwn ? b.shortage : null, worker: isOwn ? b.worker : 0,
       levelRemaining: b.levelRemaining, workRemaining: b.workRemaining,
       workArea: isOwn ? { x: b.workArea.x, y: b.workArea.y } : { x: b.x, y: b.y },
-      cycle: isOwn ? b.cycle : 0, door: doorOf(ctx, b),
+      cycle: isOwn ? b.cycle : 0, door: (b.y + rule.door[1]) * width + b.x + rule.door[0],
     }
     if (b.health !== undefined) item.health = b.health
     if (isOwn) {

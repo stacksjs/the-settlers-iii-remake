@@ -26,6 +26,15 @@ export interface RouteOptions {
 
 const DX = new Int8Array(DIRECTIONS.map(d => d[0]))
 const DY = new Int8Array(DIRECTIONS.map(d => d[1]))
+const DIR_OFF = new Int32Array(6)
+let dirOffWidth = -1
+function dirOffsetsFor(width: number): Int32Array {
+  if (dirOffWidth !== width) {
+    dirOffWidth = width
+    for (let d = 0; d < 6; d++) DIR_OFF[d] = DX[d]! + DY[d]! * width
+  }
+  return DIR_OFF
+}
 
 // Reusable generation-stamped scratch buffers avoid per-search Map/tuple GC.
 let routeStamp = 0
@@ -130,8 +139,7 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
     const wMinus1 = width - 1, hMinus1 = height - 1
     const pow2Shift = (width & wMinus1) === 0 ? (31 - Math.clz32(width)) : -1
     const pow2Mask = wMinus1
-    const dOff0 = DX[0]! + DY[0]! * width, dOff1 = DX[1]! + DY[1]! * width, dOff2 = DX[2]! + DY[2]! * width
-    const dOff3 = DX[3]! + DY[3]! * width, dOff4 = DX[4]! + DY[4]! * width, dOff5 = DX[5]! + DY[5]! * width
+    const dirOff = dirOffsetsFor(width)
     let head = 0, tail = 0
     mask[from] = 1; queue[tail++] = from
     if (cacheable) {
@@ -142,7 +150,7 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
         const fromH = elevArr[tile]!
         if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
           for (let d = 0; d < 6; d++) {
-            const next = tile + (d === 0 ? dOff0 : d === 1 ? dOff1 : d === 2 ? dOff2 : d === 3 ? dOff3 : d === 4 ? dOff4 : dOff5)
+            const next = tile + dirOff[d]!
             if (mask[next] === 1) continue
             if (territory && ownerArr[next] !== territory) continue
             if (bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
@@ -269,9 +277,30 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   const wMinus1 = width - 1, hMinus1 = height - 1
   const pow2Shift = (width & wMinus1) === 0 ? (31 - Math.clz32(width)) : -1
   const pow2Mask = wMinus1
-  const dOff0 = DX[0]! + DY[0]! * width, dOff1 = DX[1]! + DY[1]! * width, dOff2 = DX[2]! + DY[2]! * width
-  const dOff3 = DX[3]! + DY[3]! * width, dOff4 = DX[4]! + DY[4]! * width, dOff5 = DX[5]! + DY[5]! * width
+  const dirOff = dirOffsetsFor(width)
   const simpleMode = !surface && !allowed && !avoid
+  const fromY = pow2Shift >= 0 ? from >> pow2Shift : (from / width) | 0
+  const fromX = pow2Shift >= 0 ? from & pow2Mask : from - fromY * width
+  // Mathematically exact 1-step direct neighbor fast path: by the triangle inequality
+  // on elevation climbs and positive step costs, any valid direct step to an adjacent
+  // goal is strictly optimal and matches A*'s exact cost and expanded=1.
+  if (simpleMode && !destinationOwner && !within && adjCount < 0 && limit >= 1) {
+    const dx0 = targetX - fromX, dy0 = targetY - fromY
+    if ((dx0 === 0 && (dy0 === -1 || dy0 === 1))
+      || (dx0 === 1 && (dy0 === 0 || dy0 === 1))
+      || (dx0 === -1 && (dy0 === 0 || dy0 === -1))) {
+      if ((!territory || ownerArr[goal] === territory) && bldArr[goal] === 0 && objBlocks[objArr[goal]!] === 0) {
+        const baseStep = stepCosts[terrainArr[goal]!]!
+        if (baseStep > 0) {
+          let climb = elevArr[goal]! - elevArr[from]!
+          if (climb < 0) climb = -climb
+          if (climb <= maxClimb) {
+            return { ok: true, path: [goal], cost: baseStep + climb * slopeTicks, expanded: 1 }
+          }
+        }
+      }
+    }
+  }
 
   const reuse = !routeBusy
   let gStamp: Uint32Array, gScore: Float64Array, parent: Int32Array, stamp: number
@@ -292,7 +321,6 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
 
   try {
     gStamp[from] = stamp; gScore[from] = 0
-    const fromY = (from / width) | 0, fromX = from - fromY * width
     let h0 = 0
     if (!destinationOwner) {
       const dx0 = targetX - fromX, dy0 = targetY - fromY
@@ -358,7 +386,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
           let nx: number, ny: number, next: number
           if (interior) {
             nx = tx + DX[d]!; ny = ty + DY[d]!
-            next = tile + (d === 0 ? dOff0 : d === 1 ? dOff1 : d === 2 ? dOff2 : d === 3 ? dOff3 : d === 4 ? dOff4 : dOff5)
+            next = tile + dirOff[d]!
           }
           else {
             nx = tx + DX[d]!; ny = ty + DY[d]!

@@ -165,7 +165,14 @@ export function tickSettler(ctx: Context, s: Settler): void {
   if (s.action === 'walking') {
     if (++s.step < s.stepTicks) return
     const width = ctx.state.map.width, next = s.next
-    s.x = next % width; s.y = (next - s.x) / width
+    if ((width & (width - 1)) === 0) {
+      const shift = 31 - Math.clz32(width)
+      s.x = next & (width - 1); s.y = next >> shift
+    }
+    else {
+      const ny = (next / width) | 0
+      s.x = next - ny * width; s.y = ny
+    }
     s.action = 'idle'; s.next = -1; s.step = 0; s.stepTicks = 0
   }
   runProgram(ctx, s)
@@ -184,7 +191,7 @@ function rest(ctx: Context, s: Settler): void {
   let free: number | null = null
   if (ctx.rules.restingRouting === 'reachable') {
     const maxClimb = ctx.rules.movement.maxClimb, fromH = elevLayer[tile]!
-    const settlerAt = ctx.index.settlerAt, bldAt = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects
+    const settlerAt = ctx.index.settlerAt, bldAt = ctx.index.buildingAt, stepCosts = ctx.terrainStepCost, objBlocks = ctx.objectBlocks
     let fallback = true
     for (let d = 0; d < 6; d++) {
       const nx = s.x + DIR_DX[d]!, ny = s.y + DIR_DY[d]!
@@ -192,9 +199,7 @@ function rest(ctx: Context, s: Settler): void {
       const next = ny * width + nx
       if (settlerAt[next] !== 0) continue
       if (owner && ownerLayer[next] !== owner) continue
-      if (bldAt[next] !== 0 || !terrains[terrainLayer[next]!]!.walkable) continue
-      const obj = objectLayer[next]!
-      if (obj !== 0 && objects[obj - 1]!.blocks) continue
+      if (bldAt[next] !== 0 || stepCosts[terrainLayer[next]!]! === 0 || objBlocks[objectLayer[next]!] !== 0) continue
       let diff = elevLayer[next]! - fromH
       if (diff < 0) diff = -diff
       if (diff <= maxClimb) { free = next; fallback = false }

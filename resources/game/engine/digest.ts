@@ -446,9 +446,20 @@ function text(s: string): void {
   h = hash
 }
 
+const quotedAsciiCache = new Map<string, Uint8Array>()
+
 function quoted(s: string): void {
+  const cached = quotedAsciiCache.get(s)
+  if (cached !== undefined) {
+    let hash = h
+    for (let i = 0, len = cached.length; i < len; i++) hash = Math.imul(hash ^ cached[i]!, PRIME_SQUARED)
+    h = hash
+    return
+  }
+  const slen = s.length
   let hash = Math.imul(h ^ 0x22, PRIME_SQUARED)
-  for (let i = 0; i < s.length; i++) {
+  let pureAscii = slen <= 48 && quotedAsciiCache.size < 512
+  for (let i = 0; i < slen; i++) {
     const c = s.charCodeAt(i)
     if (c < 0x20 || c === 0x22 || c === 0x5C || c >= 0xD800) {
       text(JSON.stringify(s))
@@ -456,11 +467,19 @@ function quoted(s: string): void {
     }
     if (c <= 255) hash = Math.imul(hash ^ c, PRIME_SQUARED)
     else {
+      pureAscii = false
       hash = Math.imul(hash ^ (c & 255), PRIME)
       hash = Math.imul(hash ^ (c >>> 8), PRIME)
     }
   }
   h = Math.imul(hash ^ 0x22, PRIME_SQUARED)
+  if (pureAscii) {
+    const bytes = new Uint8Array(slen + 2)
+    bytes[0] = 0x22
+    for (let i = 0; i < slen; i++) bytes[i + 1] = s.charCodeAt(i)
+    bytes[slen + 1] = 0x22
+    quotedAsciiCache.set(s, bytes)
+  }
 }
 
 function int(n: number): void {
