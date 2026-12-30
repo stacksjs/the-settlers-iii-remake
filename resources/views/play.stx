@@ -2215,6 +2215,11 @@ function update(value: Parameters<typeof view.set>[0]): void {
         void restart(civChoice?.landscape ?? 'generated')
       }
     }
+    else if (requestedMode === 'tutorial') {
+      requestedMode = ''
+      if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+      void restart('tutorial')
+    }
     else if (requestedMode === 'campaigns' || requestedMode === 'skirmish') {
       const targetTab = requestedMode
       requestedMode = ''

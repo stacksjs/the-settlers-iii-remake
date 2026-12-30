@@ -1,0 +1,443 @@
+<script client>
+const activeSub = state<'root' | 'single'>('root')
+const savedInfo = state<{ label: string, civ: string } | null>(null)
+const soundEnabled = state<boolean>(true)
+
+function playClick(): void {
+  if (!soundEnabled()) return
+  try {
+    const audio = new Audio('/assets/settlers-original/click.wav')
+    audio.volume = 0.55
+    void audio.play().catch(() => {})
+  }
+  catch {}
+}
+
+function openSub(next: 'root' | 'single'): void {
+  playClick()
+  activeSub.set(next)
+}
+
+function go(href: string): void {
+  playClick()
+  window.location.href = href
+}
+
+onMount(() => {
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (!key || !key.includes('gold-checkpoint:checkpoint')) continue
+      const raw = localStorage.getItem(key)
+      if (!raw) continue
+      const parsed = JSON.parse(raw)
+      if (parsed?.current?.text) {
+        const text = String(parsed.current.text)
+        const civMatch = text.match(/"civilization"\s*:\s*"([a-z]+)"/i)
+        const civ = civMatch?.[1] ? civMatch[1].charAt(0).toUpperCase() + civMatch[1].slice(1) : 'Roman'
+        savedInfo.set({ label: 'Continue Settlement', civ })
+        break
+      }
+    }
+  }
+  catch {}
+})
+</script>
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The Settlers III Remake - Main Menu</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <style>
+    :root {
+      color-scheme: dark;
+      --gold: #f2c768;
+      --gold-hi: #fff0c0;
+      --ink: #f7ebd2;
+      --muted: #b8c6d4;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: #0b1118;
+      color: var(--ink);
+      font-family: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    img { -webkit-user-drag: none; }
+    .start-stage {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background:
+        radial-gradient(ellipse at 72% 48%, rgba(12, 18, 26, 0.12) 0%, rgba(8, 14, 21, 0.56) 72%, rgba(6, 11, 17, 0.84) 100%),
+        linear-gradient(90deg, rgba(7, 13, 20, 0.82) 0%, rgba(9, 16, 24, 0.52) 40%, rgba(9, 16, 24, 0.08) 76%),
+        url('/images/start-screen-bg.jpg') center center / cover no-repeat;
+    }
+    .start-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 36px 8px;
+      gap: 16px;
+    }
+    .title-plaque {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      padding: 10px 22px 10px 12px;
+      border-radius: 10px;
+      background:
+        linear-gradient(180deg, rgba(28, 41, 54, 0.92) 0%, rgba(13, 21, 30, 0.96) 100%),
+        url('/images/hud-hd/slate-bg.jpg') center / 180px 180px repeat;
+      border: 2px solid #d4a64a;
+      box-shadow:
+        0 14px 40px rgba(0, 0, 0, 0.72),
+        inset 0 1px 0 rgba(255, 238, 184, 0.36),
+        inset 0 -2px 6px rgba(0, 0, 0, 0.65);
+    }
+    .title-crest {
+      width: 62px;
+      height: 62px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(242, 199, 104, 0.75);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.75);
+      object-fit: cover;
+      flex: none;
+    }
+    .title-copy h1 {
+      margin: 0;
+      font: 700 32px/1.05 Georgia, "Times New Roman", serif;
+      letter-spacing: 0.02em;
+      color: #fbf0d6;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.92), 0 0 22px rgba(242, 199, 104, 0.25);
+    }
+    .title-copy h1 .roman {
+      color: #f6c453;
+      padding-left: 4px;
+    }
+    .title-copy p {
+      margin: 4px 0 0;
+      font: 700 10.5px/1.2 "Avenir Next", "Segoe UI", sans-serif;
+      letter-spacing: 0.24em;
+      text-transform: uppercase;
+      color: #e4ba62;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    }
+    .audio-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 7px;
+      background: linear-gradient(180deg, rgba(28, 41, 54, 0.92) 0%, rgba(14, 22, 30, 0.96) 100%);
+      border: 1px solid rgba(214, 172, 88, 0.55);
+      color: var(--ink);
+      font: 600 12px/1 "Avenir Next", "Segoe UI", sans-serif;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(205, 228, 248, 0.18);
+    }
+    .audio-pill:hover { border-color: var(--gold); color: var(--gold-hi); }
+    .start-main {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      padding: 12px 36px 20px;
+      min-height: 0;
+    }
+    .stone-column {
+      width: min(350px, calc(100vw - 48px));
+      padding: 16px;
+      border-radius: 10px;
+      background:
+        linear-gradient(180deg, rgba(24, 36, 48, 0.9) 0%, rgba(12, 19, 27, 0.95) 100%),
+        url('/images/hud-hd/slate-bg.jpg') center / 180px 180px repeat;
+      border: 2px solid #c99a3e;
+      box-shadow:
+        0 24px 64px rgba(0, 0, 0, 0.78),
+        inset 0 1px 0 rgba(255, 236, 178, 0.3),
+        inset 0 0 24px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .menu-plaque {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      width: 100%;
+      padding: 9px 14px;
+      border-radius: 7px;
+      background:
+        linear-gradient(180deg, rgba(38, 54, 70, 0.94) 0%, rgba(19, 29, 40, 0.97) 100%),
+        url('/images/hud-hd/slate-bg.jpg') center / 160px 160px repeat;
+      border: 1px solid rgba(218, 176, 88, 0.48);
+      box-shadow:
+        inset 0 1px 0 rgba(208, 230, 250, 0.2),
+        inset 0 -2px 4px rgba(0, 0, 0, 0.45),
+        0 4px 12px rgba(0, 0, 0, 0.5);
+      color: var(--ink);
+      text-decoration: none;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+    .menu-plaque:hover, .menu-plaque:focus-visible {
+      outline: none;
+      transform: translateX(3px);
+      border-color: #f6ce6e;
+      background:
+        linear-gradient(180deg, rgba(84, 58, 22, 0.96) 0%, rgba(44, 29, 10, 0.98) 100%);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 240, 188, 0.36),
+        0 0 18px rgba(242, 199, 104, 0.32),
+        0 6px 16px rgba(0, 0, 0, 0.62);
+    }
+    .menu-plaque.is-primary {
+      background: linear-gradient(180deg, rgba(112, 75, 22, 0.96) 0%, rgba(56, 36, 10, 0.98) 100%);
+      border-color: #f2c768;
+    }
+    .menu-plaque img {
+      width: 36px;
+      height: 36px;
+      border-radius: 5px;
+      flex: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.72);
+    }
+    .menu-plaque-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .menu-plaque-text strong {
+      font: 700 15.5px/1.15 Georgia, "Palatino Linotype", serif;
+      color: #fbf0d6;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    }
+    .menu-plaque-text small {
+      margin-top: 2px;
+      font: 500 10.5px/1.2 "Avenir Next", "Segoe UI", sans-serif;
+      color: #b7c8d6;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+    }
+    .sub-panel {
+      width: min(390px, calc(100vw - 420px));
+      padding: 18px;
+      border-radius: 10px;
+      background:
+        linear-gradient(180deg, rgba(24, 36, 48, 0.92) 0%, rgba(12, 19, 27, 0.96) 100%),
+        url('/images/hud-hd/slate-bg.jpg') center / 180px 180px repeat;
+      border: 2px solid #d4a64a;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 236, 178, 0.3);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sub-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(214, 172, 88, 0.35);
+      padding-bottom: 8px;
+    }
+    .sub-panel-head h2 {
+      margin: 0;
+      font: 700 18px/1.1 Georgia, serif;
+      color: var(--gold);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    }
+    .civ-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .civ-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(36, 51, 66, 0.92) 0%, rgba(18, 28, 38, 0.96) 100%);
+      border: 1px solid rgba(214, 172, 88, 0.42);
+      color: var(--ink);
+      font: 700 12.5px/1.2 Georgia, serif;
+      cursor: pointer;
+    }
+    .civ-btn:hover {
+      border-color: var(--gold);
+      background: linear-gradient(180deg, rgba(84, 58, 22, 0.96) 0%, rgba(44, 29, 10, 0.98) 100%);
+    }
+    .civ-btn img {
+      width: 28px;
+      height: 28px;
+      border-radius: 4px;
+      object-fit: cover;
+      border: 1px solid rgba(242, 199, 104, 0.5);
+    }
+    .start-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 36px 16px;
+      font: 500 11px/1.3 "Avenir Next", "Segoe UI", sans-serif;
+      color: #d4deea;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+      background: linear-gradient(0deg, rgba(7, 12, 18, 0.88) 0%, rgba(7, 12, 18, 0) 100%);
+    }
+    .start-footer a {
+      color: var(--gold);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    @media (max-width: 820px) {
+      .start-stage { overflow-y: auto; }
+      .start-header { padding: 16px; }
+      .start-main { flex-direction: column; align-items: stretch; padding: 8px 16px 16px; }
+      .stone-column, .sub-panel { width: 100%; }
+      .title-copy h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="start-stage">
+    <header class="start-header">
+      <div class="title-plaque">
+        <img src="/images/logo-512.png" alt="The Settlers III Remake crest" width="62" height="62" class="title-crest">
+        <div class="title-copy">
+          <h1>The Settlers<span class="roman">III</span></h1>
+          <p>Fan Remake · Retina Edition</p>
+        </div>
+      </div>
+      <button type="button" class="audio-pill" :aria-pressed="soundEnabled()" @click="soundEnabled.set(!soundEnabled())">
+        <span>{{ soundEnabled() ? 'Menu Sound: On' : 'Menu Sound: Off' }}</span>
+      </button>
+    </header>
+
+    <main class="start-main" aria-label="Settlers III Main Menu">
+      <nav class="stone-column" aria-label="Primary game modes">
+        <button :if="savedInfo()" type="button" class="menu-plaque is-primary" @click="go('/play')">
+          <img src="/images/hud-hd/build-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Continue Settlement</strong>
+            <small>Resume {{ savedInfo()?.civ }} colony on this device</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" :class="!savedInfo() ? 'is-primary' : ''" :aria-expanded="activeSub() === 'single'" @click="openSub(activeSub() === 'single' ? 'root' : 'single')">
+          <img src="/images/hud-hd/build-military-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Single Player</strong>
+            <small>Tutorial, 4 Story Campaigns, Skirmish vs AI</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/multiplayer')">
+          <img src="/images/hud-hd/lower-swords-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Multiplayer</strong>
+            <small>Play online with friends &amp; AI, 2v2 Co-op</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/play?mode=tutorial')">
+          <img src="/images/hud-hd/lower-scroll-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Original Tutorial</strong>
+            <small>Guided timber, stone &amp; economy training</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/editor')">
+          <img src="/images/hud-hd/lower-signpost-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Map Editor</strong>
+            <small>Sculpt islands, resources &amp; custom missions</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/highscores')">
+          <img src="/images/hud-hd/settlers-statistics-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Hall of Fame &amp; Replays</strong>
+            <small>Leaderboards, medals &amp; recorded matches</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/credits')">
+          <img src="/images/hud-hd/system-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Credits &amp; Heritage</strong>
+            <small>Original 1998 Blue Byte art &amp; attribution</small>
+          </span>
+        </button>
+      </nav>
+
+      <section :if="activeSub() === 'single'" class="sub-panel" aria-label="Single player missions and skirmishes">
+        <div class="sub-panel-head">
+          <h2>Single Player</h2>
+          <button type="button" class="audio-pill" @click="openSub('root')">Close</button>
+        </div>
+
+        <button type="button" class="menu-plaque is-primary" @click="go('/play?mode=skirmish')">
+          <img src="/images/hud-hd/build-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Skirmish vs Computer</strong>
+            <small>Choose map template, AI rivals &amp; difficulty</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/play?mode=campaigns')">
+          <img src="/images/hud-hd/lower-scroll-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Story Campaigns</strong>
+            <small>Roman, Egyptian, Asian &amp; Amazon missions</small>
+          </span>
+        </button>
+
+        <button type="button" class="menu-plaque" @click="go('/play?daily=1')">
+          <img src="/images/hud-hd/goods-stock-active.png" alt="" width="36" height="36">
+          <span class="menu-plaque-text">
+            <strong>Daily Trial</strong>
+            <small>Shared global seed &amp; Hall of Fame score challenge</small>
+          </span>
+        </button>
+
+        <div class="civ-grid" role="group" aria-label="Choose civilization">
+          <button type="button" class="civ-btn" @click="go('/play?civ=roman')">
+            <img src="/images/advisors/roman-herald.webp" alt="" width="28" height="28">
+            <span>Romans</span>
+          </button>
+          <button type="button" class="civ-btn" @click="go('/play?civ=egyptian')">
+            <img src="/images/advisors/egyptian-herald.webp" alt="" width="28" height="28">
+            <span>Egyptians</span>
+          </button>
+          <button type="button" class="civ-btn" @click="go('/play?civ=asian')">
+            <img src="/images/advisors/asian-herald.webp" alt="" width="28" height="28">
+            <span>Asians</span>
+          </button>
+          <button type="button" class="civ-btn" @click="go('/play?civ=amazon')">
+            <img src="/images/advisors/amazon-herald.webp" alt="" width="28" height="28">
+            <span>Amazons</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="start-footer">
+      <span>Non-commercial fan remake inspired by The Settlers III (Blue Byte / Ubisoft). Original demo sprites &amp; audio used with attribution.</span>
+      <span><a href="/credits">Credits</a> · <a href="/replays">Replays</a> · <a href="/play">Direct to Playfield</a></span>
+    </footer>
+  </div>
+</body>
+</html>

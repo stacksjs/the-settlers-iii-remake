@@ -35,7 +35,9 @@ mkdirSync(outDir, { recursive: true })
 
 try {
   const playSource = stripServerAuthGate(readFileSync(join(root, 'resources/views/play.stx'), 'utf8'))
-  writeFileSync(join(stagedPages, 'index.stx'), playSource)
+  const menuSource = readFileSync(join(root, 'resources/views/menu.stx'), 'utf8')
+  writeFileSync(join(stagedPages, 'index.stx'), menuSource)
+  writeFileSync(join(stagedPages, 'menu.stx'), menuSource)
   writeFileSync(join(stagedPages, 'play.stx'), playSource)
   writeFileSync(join(stagedPages, 'editor.stx'), readFileSync(join(root, 'resources/views/editor.stx'), 'utf8'))
   writeFileSync(join(stagedPages, 'highscores.stx'), readFileSync(join(root, 'resources/views/highscores.stx'), 'utf8'))
@@ -73,7 +75,7 @@ try {
   }
   const targetImages = join(outDir, 'images')
   mkdirSync(targetImages, { recursive: true })
-  for (const name of ['app-icon-128.png', 'logo-512.png', 'logo-helm.webp']) {
+  for (const name of ['app-icon-128.png', 'logo-512.png', 'logo-helm.webp', 'start-screen-bg.jpg']) {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
   }
