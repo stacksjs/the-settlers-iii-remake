@@ -53,7 +53,7 @@ export default {
     },
     minimumSystemVersion: '13.0',
     category: 'public.app-category.strategy-games',
-    icon: 'public/images/app-icon.png',
+    icon: 'public/images/macos-app-icon.png',
     privacy: {
       tracking: false,
       collectedDataTypes: [],
@@ -72,7 +72,7 @@ export default {
     description: 'The Settlers III Remake: settlement strategy game built with Stacks, stx, and Craft',
     publisher: 'Stacks.js',
     homepage: 'https://settlers-remake.app',
-    icon: 'public/images/app-icon.png',
+    icon: 'public/images/macos-app-icon.png',
     window: {
       title: 'The Settlers III Remake',
       width: 1280,
