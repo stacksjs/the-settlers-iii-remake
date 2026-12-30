@@ -160,70 +160,75 @@
     <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
     <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
   </div>
-  <div :if="setupTab() === 'campaigns'" class="flex flex-col gap-2.5">
-    <div class="flex gap-2 items-center justify-between text-xs">
-      <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
-      <span class="inline-flex items-center gap-1">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="inline-flex items-center gap-1 ml-1.5 uppercase font-bold text-amber-300"><img :src="medalCrestDataUrl(activeSlotMedal()!)" alt="" width="16" height="16" class="inline-block h-4 w-4">{{ activeSlotMedal() }}</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
+  <div :if="setupTab() === 'campaigns'" class="campaign-wartable">
+    <div class="campaign-wartable-left">
+      <div class="flex gap-2 items-center justify-between text-xs">
+        <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
+        <span class="inline-flex items-center gap-1">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="inline-flex items-center gap-1 ml-1.5 uppercase font-bold text-amber-300"><img :src="medalCrestDataUrl(activeSlotMedal()!)" alt="" width="16" height="16" class="inline-block h-4 w-4">{{ activeSlotMedal() }}</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
+      </div>
+      <div class="story-atlas-map relative overflow-hidden rounded-xl border border-amber-500/45" aria-label="Interactive Archipelago Campaign World Map">
+        <img src="/images/story/campaign-atlas.webp" alt="Painted archipelago world map of the four realms" width="600" height="338" class="block w-full h-32 sm:h-36 object-cover">
+        <div class="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-slate-950/20 pointer-events-none"></div>
+        <button type="button" class="atlas-pin" style="left:24%;top:34%;" :aria-pressed="campaignGroup() === 'base-roman' || campaignGroup() === 'mission-roman'" @click="selectCampaignGroup('base-roman')"><img src="/images/factions/romans.webp" alt="" width="14" height="14">Romans</button>
+        <button type="button" class="atlas-pin" style="left:77%;top:26%;" :aria-pressed="campaignGroup() === 'base-egyptian' || campaignGroup() === 'mission-egyptian'" @click="selectCampaignGroup('base-egyptian')"><img src="/images/factions/egyptians.webp" alt="" width="14" height="14">Egyptians</button>
+        <button type="button" class="atlas-pin" style="left:69%;top:64%;" :aria-pressed="campaignGroup() === 'base-asian' || campaignGroup() === 'mission-asian'" @click="selectCampaignGroup('base-asian')"><img src="/images/factions/asians.webp" alt="" width="14" height="14">Asians</button>
+        <button type="button" class="atlas-pin" style="left:23%;top:72%;" :aria-pressed="campaignGroup() === 'amazons'" @click="selectCampaignGroup('amazons')"><img src="/images/factions/amazons.webp" alt="" width="14" height="14">Amazons</button>
+        <button type="button" class="atlas-pin" style="left:48%;top:44%;" :aria-pressed="campaignGroup() === 'three-gods'" @click="selectCampaignGroup('three-gods')"><img src="/images/logo-heads.webp" alt="" width="14" height="14">Three Gods</button>
+      </div>
+      <div class="story-arc-strip" role="group" aria-label="Story campaigns">
+        <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
+          <img :src="arcCard.arc.crest" alt="" width="26" height="26" class="story-arc-icon">
+          <span class="min-w-0 flex-1">
+            <strong>{{ label('campaign.' + arcCard.id, arcCard.name) }}</strong>
+            <small>{{ arcCard.done }}/{{ arcCard.count }}</small>
+            <span class="story-arc-bar" aria-hidden="true"><span class="story-arc-fill" :style="'width:' + Math.round((arcCard.done / Math.max(1, arcCard.count)) * 100) + '%'"></span></span>
+          </span>
+        </button>
+      </div>
+      <div class="grid gap-2 sm:grid-cols-2">
+        <label class="min-w-0 text-xs">{{ label('campaign.group') }}
+          <select id="campaign-group" class="block mt-1 p-1.5 min-h-11 w-full bg-slate-900 border border-amber-400/35 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
+            <option :for="g in CAMPAIGN_GROUPS" :value="g.id" :selected="g.id === campaignGroup()">{{ label('campaign.' + g.id, g.name) }} ({{ g.count }})</option>
+          </select>
+        </label>
+        <label class="min-w-0 text-xs">{{ label('campaign.mission') }}
+          <select id="campaign-mission" class="block mt-1 p-1.5 min-h-11 w-full bg-slate-900 border border-amber-400/35 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
+            <option :for="m in groupMissions()" :value="m.slot" :selected="m.slot === campaignSlot()" :disabled="m.locked">{{ m.label }}</option>
+          </select>
+        </label>
+      </div>
+      @include('./CampaignAtlasMap')
     </div>
-    <div class="story-atlas-map relative overflow-hidden rounded-xl border border-amber-500/45" aria-label="Interactive Archipelago Campaign World Map">
-      <img src="/images/story/campaign-atlas.webp" alt="Painted archipelago world map of the four realms" width="600" height="338" class="block w-full h-36 sm:h-44 object-cover">
-      <div class="absolute inset-0 bg-gradient-to-t from-stone-950/65 via-transparent to-stone-950/20 pointer-events-none"></div>
-      <button type="button" class="atlas-pin" style="left:24%;top:34%;" :aria-pressed="campaignGroup() === 'base-roman' || campaignGroup() === 'mission-roman'" @click="selectCampaignGroup('base-roman')">🏛 Romans</button>
-      <button type="button" class="atlas-pin" style="left:77%;top:26%;" :aria-pressed="campaignGroup() === 'base-egyptian' || campaignGroup() === 'mission-egyptian'" @click="selectCampaignGroup('base-egyptian')">☀ Egyptians</button>
-      <button type="button" class="atlas-pin" style="left:69%;top:64%;" :aria-pressed="campaignGroup() === 'base-asian' || campaignGroup() === 'mission-asian'" @click="selectCampaignGroup('base-asian')">🐉 Asians</button>
-      <button type="button" class="atlas-pin" style="left:23%;top:72%;" :aria-pressed="campaignGroup() === 'amazons'" @click="selectCampaignGroup('amazons')">🌿 Amazons</button>
-      <button type="button" class="atlas-pin" style="left:48%;top:44%;" :aria-pressed="campaignGroup() === 'three-gods'" @click="selectCampaignGroup('three-gods')">⚡ Three Gods</button>
-    </div>
-    <div class="story-arc-strip" role="group" aria-label="Story campaigns">
-      <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
-        <img :src="arcCard.arc.crest" alt="" width="26" height="26" class="story-arc-icon">
-        <span class="min-w-0 flex-1">
-          <strong>{{ label('campaign.' + arcCard.id, arcCard.name) }}</strong>
-          <small>{{ arcCard.done }}/{{ arcCard.count }}</small>
-          <span class="story-arc-bar" aria-hidden="true"><span class="story-arc-fill" :style="'width:' + Math.round((arcCard.done / Math.max(1, arcCard.count)) * 100) + '%'"></span></span>
-        </span>
-      </button>
-    </div>
-    <div class="grid gap-2 sm:grid-cols-2">
-      <label class="min-w-0 text-xs">{{ label('campaign.group') }}
-        <select id="campaign-group" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
-          <option :for="g in CAMPAIGN_GROUPS" :value="g.id" :selected="g.id === campaignGroup()">{{ label('campaign.' + g.id, g.name) }} ({{ g.count }})</option>
-        </select>
-      </label>
-      <label class="min-w-0 text-xs">{{ label('campaign.mission') }}
-        <select id="campaign-mission" class="block mt-1 p-1.5 min-h-11 w-full bg-stone-900 border border-white/20 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
-          <option :for="m in groupMissions()" :value="m.slot" :selected="m.slot === campaignSlot()" :disabled="m.locked">{{ m.label }}</option>
-        </select>
-      </label>
-    </div>
-    @include('./CampaignAtlasMap')
-    <section class="story-briefing-scroll" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
-      <div class="story-plate-wrap">
-        <img :src="story().arc.plate" alt="" width="600" height="338" class="story-plate-img">
-        <div class="story-plate-overlay">
-          <img :src="story().arc.crest" alt="" width="44" height="44" class="story-plate-crest">
-          <div>
-            <span class="story-plate-eyebrow">{{ story().arc.sagaTitle }} · {{ story().chapterLabel }}</span>
-            <h3>{{ story().chapterTitle }}</h3>
+    <div class="campaign-wartable-right">
+      <section class="story-briefing-scroll" :aria-label="label('campaign.briefing')" data-briefing="campaign" aria-live="polite">
+        <div class="story-plate-wrap">
+          <img :src="story().arc.plate" alt="" width="600" height="338" class="story-plate-img">
+          <div class="story-plate-overlay">
+            <img :src="story().arc.crest" alt="" width="44" height="44" class="story-plate-crest">
+            <div>
+              <span class="story-plate-eyebrow">{{ story().arc.sagaTitle }} · {{ story().chapterLabel }}</span>
+              <h3>{{ story().chapterTitle }}</h3>
+            </div>
           </div>
         </div>
+        <blockquote class="story-quote">{{ story().deityQuote }} <cite>{{ story().arc.deity }}</cite></blockquote>
+        <p class="story-narrative">{{ story().opening }}</p>
+        <p class="story-counsel"><strong>Herald's counsel:</strong> {{ story().counsel }}</p>
+        <div class="story-ledger">
+          <strong class="text-sm">{{ briefing().objective }}</strong>
+          <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
+          <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
+          <div>{{ briefing().opening }}</div>
+          <div class="story-par-row">Medal Par Times · <strong>Gold &lt;= {{ story().parGoldMinutes }}m</strong> · Silver &lt;= {{ story().parSilverMinutes }}m</div>
+          <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
+        </div>
+      </section>
+      <div class="campaign-action-bar">
+        <button type="button" class="primary-button flex-1" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
+        <button type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleDeityBriefing()">{{ deitySpeaking() ? 'Stop ' + story().arc.deityVoice : 'Hear ' + story().arc.deityVoice }}</button>
+        <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">Play original .map ({{ matchedCampaignOriginalMap()?.name }})</button>
+        <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
       </div>
-      <blockquote class="story-quote">{{ story().deityQuote }} <cite>{{ story().arc.deity }}</cite></blockquote>
-      <p class="story-narrative">{{ story().opening }}</p>
-      <p class="story-counsel"><strong>Herald's counsel:</strong> {{ story().counsel }}</p>
-      <div class="story-ledger">
-        <strong class="text-sm">{{ briefing().objective }}</strong>
-        <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
-        <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
-        <div>{{ briefing().opening }}</div>
-        <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
-      </div>
-    </section>
-    <div class="flex flex-wrap gap-2 mt-1">
-      <button type="button" class="primary-button" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
-      <button type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleDeityBriefing()">{{ deitySpeaking() ? 'Stop ' + story().arc.deityVoice : 'Hear ' + story().arc.deityVoice }}</button>
-      <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">Play original .map ({{ matchedCampaignOriginalMap()?.name }})</button>
-      <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
     </div>
   </div>
   <div :if="setupTab() === 'custom'" class="flex flex-col gap-2">
@@ -384,7 +389,17 @@
 </Dialog>
 
 <style>
-.atlas-pin { position:absolute; transform:translate(-50%,-50%); padding:3px 8px; border-radius:999px; font-size:10px; font-weight:700; color:#fef3c7; background:rgba(24,15,9,0.88); border:1px solid rgba(245,197,66,0.68); box-shadow:0 4px 12px rgba(0,0,0,0.65); cursor:pointer; white-space:nowrap; transition:transform .15s,background .15s; }
+.restart-dialog .restart-panel:has(.campaign-wartable) { width:min(980px,calc(100vw - 32px)); padding:14px 18px; }
+.restart-dialog .restart-panel:has(.campaign-wartable) > h2 { font-size:19px; margin:0; }
+.restart-dialog .restart-panel:has(.campaign-wartable) > p { margin:2px 0 0; font-size:11px; line-height:1.35; }
+.restart-dialog .restart-panel:has(.campaign-wartable) [data-restart-game] { margin-top:6px!important; min-height:34px!important; padding:4px 10px!important; }
+.restart-dialog .restart-panel:has(.campaign-wartable) [role="tablist"] { margin-block:6px!important; }
+.campaign-wartable { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.06fr); gap:16px; align-items:start; }
+@media(max-width:820px) { .campaign-wartable { grid-template-columns:1fr; } }
+.campaign-wartable-left,.campaign-wartable-right { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.campaign-action-bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding-top:2px; }
+.atlas-pin { display:inline-flex; align-items:center; gap:5px; position:absolute; transform:translate(-50%,-50%); padding:3px 9px 3px 5px; border-radius:999px; font:700 10px/1 "Avenir Next","Segoe UI",sans-serif; color:#fef3c7; background:linear-gradient(180deg,rgba(24,36,48,.94) 0%,rgba(12,19,27,.97) 100%); border:1px solid rgba(242,199,104,.72); box-shadow:0 4px 12px rgba(0,0,0,.72); cursor:pointer; white-space:nowrap; transition:transform .15s,background .15s; }
+.atlas-pin img { width:14px; height:14px; border-radius:999px; object-fit:cover; border:1px solid rgba(245,197,66,.55); }
 .atlas-pin:hover,.atlas-pin[aria-pressed="true"] { background:linear-gradient(180deg,#f9d571 0%,#df921e 100%); color:#1a1008; border-color:#fff3c4; transform:translate(-50%,-50%) scale(1.08); }
 .demo-library { min-width:0; padding-block:12px; border-block:1px solid var(--line); overflow-wrap:anywhere; }
 .demo-library h3 { color:var(--gold); font:20px/1.2 Georgia,serif; }
@@ -429,26 +444,27 @@
 .story-saga-heading { color:var(--gold); font:700 13px/1.2 Georgia,serif; letter-spacing:.03em; }
 .story-arc-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
 @media(max-width:520px) { .story-arc-strip { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-.story-arc-pill { display:flex; align-items:center; gap:7px; padding:5px 7px; text-align:left; border-radius:7px; background:#19120c; border:1px solid rgba(214,158,64,.26); color:#e4d3b6; min-height:40px; }
-.story-arc-pill:hover { border-color:rgba(240,196,100,.6); background:#281b11; }
-.story-arc-pill[aria-pressed="true"] { border-color:var(--gold); background:linear-gradient(180deg,#3d2714 0%,#22150a 100%); color:#fff4d8; box-shadow:inset 0 1px 0 rgba(255,232,168,.24); }
+.story-arc-pill { display:flex; align-items:center; gap:7px; padding:5px 7px; text-align:left; border-radius:7px; background:linear-gradient(180deg,rgba(28,41,54,.9) 0%,rgba(14,22,30,.95) 100%); border:1px solid rgba(214,172,88,.3); color:#e4e2d6; min-height:40px; }
+.story-arc-pill:hover { border-color:rgba(240,196,100,.65); background:linear-gradient(180deg,rgba(42,58,74,.94) 0%,rgba(22,33,44,.97) 100%); }
+.story-arc-pill[aria-pressed="true"] { border-color:var(--gold); background:linear-gradient(180deg,rgba(88,60,22,.96) 0%,rgba(46,30,10,.98) 100%); color:#fff4d8; box-shadow:inset 0 1px 0 rgba(255,232,168,.28); }
 .story-arc-icon { display:block; width:26px; height:26px; border-radius:5px; object-fit:cover; border:1px solid rgba(232,174,68,.55); flex:none; }
 .story-arc-pill strong { display:block; font-size:10.5px; line-height:1.2; color:inherit; }
 .story-arc-pill small { display:block; font-size:9.5px; color:var(--gold); font-variant-numeric:tabular-nums; }
 .story-arc-bar { display:block; width:100%; height:3px; margin-top:3px; border-radius:999px; background:rgba(255,255,255,.12); overflow:hidden; }
 .story-arc-fill { display:block; height:100%; border-radius:999px; background:linear-gradient(90deg,#d98a1c,#fde088); }
-.story-briefing-scroll { display:flex; flex-direction:column; gap:8px; padding:10px; border-radius:10px; background:#140e09; border:1px solid rgba(226,170,68,.38); font-size:12px; line-height:1.5; }
-.story-plate-wrap { position:relative; border-radius:8px; overflow:hidden; aspect-ratio:16/7; background:#0b0806; border:1px solid rgba(226,170,68,.35); }
+.story-briefing-scroll { display:flex; flex-direction:column; gap:6px; padding:10px 12px; border-radius:10px; background:linear-gradient(180deg,rgba(20,31,42,.92) 0%,rgba(11,18,26,.96) 100%),url('/images/hud-hd/slate-bg.jpg') center/180px 180px repeat; border:1px solid rgba(218,176,88,.45); box-shadow:inset 0 1px 0 rgba(196,222,244,.14),0 8px 24px rgba(0,0,0,.5); font-size:11.5px; line-height:1.42; }
+.story-plate-wrap { position:relative; border-radius:8px; overflow:hidden; aspect-ratio:16/5.2; background:#0b1118; border:1px solid rgba(218,176,88,.42); }
 .story-plate-img { display:block; width:100%; height:100%; object-fit:cover; }
-.story-plate-overlay { position:absolute; inset:0; display:flex; align-items:flex-end; gap:10px; padding:10px 12px; background:linear-gradient(180deg,rgba(14,10,6,.1) 0%,rgba(14,10,6,.55) 55%,rgba(14,10,6,.94) 100%); }
-.story-plate-crest { display:block; width:42px; height:42px; border-radius:8px; object-fit:cover; border:1.5px solid rgba(246,204,106,.75); box-shadow:0 4px 12px rgba(0,0,0,.65); flex:none; }
+.story-plate-overlay { position:absolute; inset:0; display:flex; align-items:flex-end; gap:10px; padding:10px 12px; background:linear-gradient(180deg,rgba(10,16,24,.08) 0%,rgba(10,16,24,.55) 55%,rgba(10,16,24,.94) 100%); }
+.story-plate-crest { display:block; width:42px; height:42px; border-radius:8px; object-fit:cover; border:1.5px solid rgba(246,204,106,.8); box-shadow:0 4px 12px rgba(0,0,0,.7); flex:none; }
 .story-plate-eyebrow { display:block; font-size:9.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--gold); }
-.story-plate-overlay h3 { margin:2px 0 0; font:700 17px/1.15 Georgia,serif; color:#fbf0d6; text-shadow:0 1px 8px rgba(0,0,0,.9); }
-.story-quote { margin:0; padding:6px 10px; border-left:2px solid var(--gold); background:rgba(240,196,100,.06); font-style:italic; color:#f4e3bd; border-radius:0 6px 6px 0; }
+.story-plate-overlay h3 { margin:2px 0 0; font:700 18px/1.15 Georgia,serif; color:#fbf0d6; text-shadow:0 1px 8px rgba(0,0,0,.92); }
+.story-quote { margin:0; padding:6px 10px; border-left:2px solid var(--gold); background:rgba(240,196,100,.08); font-style:italic; color:#f4e3bd; border-radius:0 6px 6px 0; }
 .story-quote cite { display:block; margin-top:2px; font-style:normal; font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--gold); }
-.story-narrative { margin:0!important; color:#dfd0b6!important; font-size:12px!important; line-height:1.55!important; }
-.story-counsel { margin:0!important; padding:6px 9px; border-radius:6px; background:rgba(214,158,64,.09); color:#e9dbb9!important; font-size:11.5px!important; line-height:1.45!important; }
+.story-narrative { margin:0!important; color:#dce4ec!important; font-size:12px!important; line-height:1.52!important; }
+.story-counsel { margin:0!important; padding:6px 9px; border-radius:6px; background:rgba(214,172,88,.11); border:1px solid rgba(214,172,88,.25); color:#eee2c4!important; font-size:11.5px!important; line-height:1.42!important; }
 .story-counsel strong { color:var(--gold); }
-.story-ledger { display:flex; flex-direction:column; gap:3px; padding-top:8px; border-top:1px solid rgba(226,170,68,.22); font-size:11.5px; color:#c9b89c; }
+.story-ledger { display:flex; flex-direction:column; gap:3px; padding:8px 10px; border-radius:6px; background:rgba(8,14,21,.68); border:1px solid rgba(214,172,88,.26); font-size:11.5px; color:#c8d4df; }
 .story-ledger strong { color:var(--gold); }
+.story-par-row { color:#e4d6b5; }
 </style>

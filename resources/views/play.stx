@@ -29,7 +29,8 @@ import type { CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
 import { buildCampaignAtlasLayout } from '../game/campaign-atlas'
 import { RADIAL_ECONOMY, RADIAL_MILITARY, radialItemStyle, SUPPLY_BLUEPRINTS } from '../game/supply-blueprints'
-import { CAMPAIGN_ARCS, campaignStoryFor } from '../game/campaign-story'
+import { CAMPAIGN_ARCS, campaignMedalPace, campaignStoryFor, type CampaignStoryBeat } from '../game/campaign-story'
+import { evaluateCampaignStoryBeat, parseClockSeconds } from '../game/campaign-runtime'
 import { createDemoLibrary } from '../game/demo-library'
 import type { DemoLibraryStatus } from '../game/demo-library'
 import { DEMO_MAPS } from '../game/demo-maps'
@@ -467,11 +468,12 @@ const campaignSlot = state(suggestedMission.slot)
 const campaignGroup = derived(() => CAMPAIGN_BY_SLOT.get(campaignSlot())!.campaign)
 const briefing = derived(() => campaignBriefing(CAMPAIGN_BY_SLOT.get(campaignSlot())!, campaignProgress(), locale()))
 const story = derived(() => campaignStoryFor(CAMPAIGN_BY_SLOT.get(campaignSlot())!))
-const activeStory = derived(() => {
-  const slot = view().campaignSlot
-  const spec = slot ? CAMPAIGN_BY_SLOT.get(slot) : null
-  return spec ? campaignStoryFor(spec) : null
-})
+const activeStory = derived(() => { const slot = view().campaignSlot; const spec = slot ? CAMPAIGN_BY_SLOT.get(slot) : null; return spec ? campaignStoryFor(spec) : null })
+const chapterScrollOpen = state(false)
+const chapterHudCollapsed = state(false)
+const storyBeatToast = state<CampaignStoryBeat | null>(null)
+const seenStoryBeats = new Set<string>()
+const campaignPace = derived<'gold' | 'silver' | 'bronze'>(() => { const s = activeStory(); return s ? campaignMedalPace(s, parseClockSeconds(view().time)) : 'gold' })
 const campaignArcCards = derived(() => CAMPAIGN_GROUPS.map(g => ({
   ...g,
   arc: CAMPAIGN_ARCS[g.id],
@@ -514,34 +516,24 @@ function stopDeityBriefing(): void {
   stopActiveVoiceLine()
   if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
 }
-function toggleDeityBriefing(): void {
-  if (deitySpeaking()) {
-    stopDeityBriefing()
-    return
-  }
-  const groupId = campaignGroup()
+function toggleDeityBriefing(groupOverride?: typeof CAMPAIGN_GROUPS[number]['id']): void {
+  if (deitySpeaking()) { stopDeityBriefing(); return }
+  const groupId = groupOverride ?? campaignGroup()
   const arc = CAMPAIGN_ARCS[groupId]
   deitySpeaking.set(true)
   void playStandaloneVoiceCue(`prologue.${groupId}`, 0.88, () => deitySpeaking.set(false)).then(played => {
     if (played || !deitySpeaking()) return
-    if (typeof speechSynthesis === 'undefined' || !arc?.prologue) {
-      deitySpeaking.set(false)
-      return
-    }
+    if (typeof speechSynthesis === 'undefined' || !arc?.prologue) { deitySpeaking.set(false); return }
     try {
       speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(arc.prologue)
-      u.rate = 0.94
-      u.pitch = 0.92
-      u.onend = () => deitySpeaking.set(false)
-      u.onerror = () => deitySpeaking.set(false)
+      const u = new SpeechSynthesisUtterance(arc.prologue); u.rate = 0.94; u.pitch = 0.92
+      u.onend = () => deitySpeaking.set(false); u.onerror = () => deitySpeaking.set(false)
       speechSynthesis.speak(u)
     }
-    catch {
-      deitySpeaking.set(false)
-    }
+    catch { deitySpeaking.set(false) }
   })
 }
+const toggleActiveDeityVoice = (): void => toggleDeityBriefing(activeStory()?.arc.id)
 function selectCampaignGroup(id: typeof CAMPAIGN_GROUPS[number]['id']): void {
   stopDeityBriefing()
   campaignSlot.set(campaignSelection(campaignProgress(), id).slot)
@@ -800,6 +792,7 @@ const requestedWatchReplay = Number(useRoute().query.watchReplay ?? 0)
 let watchedQueryReplay = false
 let requestedCiv = online ? '' : String(useRoute().query.civ ?? '').trim().toLowerCase()
 let requestedMode = online ? '' : String(useRoute().query.mode ?? '').trim().toLowerCase()
+let requestedCampaign = online ? '' : String(useRoute().query.campaign ?? '').trim().toLowerCase()
 let requestedSeed = online ? '' : String(useRoute().query.seed ?? '').trim().replace(/[^0-9]/g, '').slice(0, 10)
 let requestedTemplate = online ? '' : String(useRoute().query.template ?? '').trim().toLowerCase()
 let requestedDaily = !online && (String(useRoute().query.daily ?? '') === '1' || String(useRoute().query.daily ?? '') === 'true')
@@ -2221,11 +2214,11 @@ function update(value: Parameters<typeof view.set>[0]): void {
       void restart('tutorial')
     }
     else if (requestedMode === 'campaigns' || requestedMode === 'skirmish') {
-      const targetTab = requestedMode
-      requestedMode = ''
+      const targetTab = requestedMode; const targetCampaign = requestedCampaign
+      requestedMode = ''; requestedCampaign = ''
       if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
-      selectSetupTab(targetTab)
-      openSetup()
+      if (targetTab === 'campaigns' && targetCampaign && CAMPAIGN_GROUPS.some(g => g.id === targetCampaign)) selectCampaignGroup(targetCampaign as typeof CAMPAIGN_GROUPS[number]['id'])
+      selectSetupTab(targetTab); openSetup()
     }
     else if (requestedCiv) {
       const choice = REQUESTED_CIV_LANDSCAPE[requestedCiv]
@@ -2295,6 +2288,8 @@ function update(value: Parameters<typeof view.set>[0]): void {
     void watchHallOfFameReplay(requestedWatchReplay)
   }
   if (value.ready && value.outcome === 'playing') {
+    const activeSpec = value.campaignSlot ? CAMPAIGN_BY_SLOT.get(value.campaignSlot) : null
+    if (activeSpec) { const beat = evaluateCampaignStoryBeat(activeSpec, value, seenStoryBeats); if (beat) { storyBeatToast.set(beat); toastTimers.push(setTimeout(() => storyBeatToast.set(null), 9000)) } }
     const temples = (value.buildingCounts['small-temple']?.active ?? 0) + (value.buildingCounts['large-temple']?.active ?? 0)
     const ironBars = (value.goods.find(g => g.key === 'iron')?.amount ?? 0)
     const newlyUnlocked = evaluateMilestones({
@@ -2886,6 +2881,7 @@ onDestroy(() => {
         </div>
         @include('../components/game/OutcomeChronicle')
         @include('../components/game/MapCaptionBar')
+        @include('../components/game/CampaignStoryHud')
         @include('../components/game/MapControlsBar')
         @include('../components/game/ConstructionTicker')
         @include('../components/game/GuidePanel')

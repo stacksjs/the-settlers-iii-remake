@@ -1,0 +1,266 @@
+<aside :if="!online && activeStory() && view().outcome === 'playing'" class="campaign-hud-card" aria-label="Active story chapter tracker">
+  <div class="campaign-hud-head">
+    <img :src="activeStory()?.arc.crest" alt="" width="30" height="30" class="campaign-hud-crest">
+    <div class="campaign-hud-titles">
+      <span class="campaign-hud-eyebrow">{{ activeStory()?.arc.sagaTitle }} · {{ activeStory()?.chapterLabel }}</span>
+      <strong>{{ activeStory()?.chapterTitle }}</strong>
+    </div>
+    <span class="campaign-pace-pill" :data-pace="campaignPace()" :title="'Gold <= ' + activeStory()?.parGoldMinutes + 'm · Silver <= ' + activeStory()?.parSilverMinutes + 'm'">{{ campaignPace() }} pace</span>
+    <button type="button" class="campaign-hud-mini" :aria-expanded="chapterScrollOpen()" title="Open illustrated chapter briefing scroll" @click="chapterScrollOpen.set(!chapterScrollOpen())">{{ chapterScrollOpen() ? 'Hide' : 'Scroll' }}</button>
+    <button type="button" class="campaign-hud-mini" :aria-pressed="deitySpeaking()" :title="'Hear ' + activeStory()?.arc.deityVoice" @click="toggleActiveDeityVoice()">{{ deitySpeaking() ? 'Stop' : 'Voice' }}</button>
+    <button type="button" class="campaign-hud-mini" :aria-label="chapterHudCollapsed() ? 'Expand chapter tracker' : 'Minimize chapter tracker'" @click="chapterHudCollapsed.set(!chapterHudCollapsed())">{{ chapterHudCollapsed() ? '+' : '-' }}</button>
+  </div>
+  <div :if="!chapterHudCollapsed()" class="campaign-hud-body">
+    <ul :if="view().objectives.length" class="campaign-hud-goals">
+      <li :for="goal in view().objectives" :key="goal.id" :data-done="goal.status === 'complete' ? 'yes' : 'no'">
+        <span class="campaign-goal-dot" aria-hidden="true">{{ goal.status === 'complete' ? '✓' : '◆' }}</span>
+        <span>{{ goal.text }}</span>
+      </li>
+    </ul>
+    <div :if="view().goalProgress" class="campaign-hud-progress">
+      <span>{{ label(view().goalProgress?.label ?? '') }}</span>
+      <strong>{{ view().goalProgress?.value }}</strong>
+    </div>
+    <div :if="chapterScrollOpen()" class="campaign-scroll-drawer">
+      <div class="campaign-scroll-plate">
+        <img :src="activeStory()?.arc.plate" alt="" width="320" height="120">
+      </div>
+      <blockquote class="campaign-scroll-quote">{{ activeStory()?.deityQuote }} <cite>{{ activeStory()?.arc.deity }}</cite></blockquote>
+      <p class="campaign-scroll-copy">{{ activeStory()?.opening }}</p>
+      <p class="campaign-scroll-tip"><strong>Counsel:</strong> {{ activeStory()?.counsel }}</p>
+      <div class="campaign-scroll-pars">Gold Medal: &lt;= {{ activeStory()?.parGoldMinutes }}m · Silver Medal: &lt;= {{ activeStory()?.parSilverMinutes }}m</div>
+    </div>
+  </div>
+</aside>
+<div :if="storyBeatToast()" class="story-beat-toast" role="status" aria-live="polite">
+  <img :src="storyBeatToast()?.crest" alt="" width="36" height="36" class="story-beat-crest">
+  <div class="min-w-0 flex-1">
+    <strong>{{ storyBeatToast()?.title }}</strong>
+    <p>{{ storyBeatToast()?.line }}</p>
+  </div>
+  <button type="button" class="campaign-hud-mini" aria-label="Dismiss story dispatch" @click="storyBeatToast.set(null)">×</button>
+</div>
+
+<style>
+.campaign-hud-card {
+  position: absolute;
+  right: 18px;
+  top: 66px;
+  z-index: 9;
+  width: min(350px, calc(100% - 36px));
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(24, 36, 48, 0.94) 0%, rgba(12, 19, 27, 0.97) 100%), url('/images/hud-hd/slate-bg.jpg') center/180px 180px repeat;
+  border: 1px solid rgba(218, 176, 88, 0.54);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(206, 228, 248, 0.16);
+  color: #f4e8cd;
+  pointer-events: auto;
+  overflow: hidden;
+}
+@media (max-height: 680px), (max-width: 960px) {
+  .campaign-hud-card { display: none; }
+}
+.campaign-hud-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(214, 172, 88, 0.28);
+  background: linear-gradient(180deg, rgba(34, 49, 64, 0.85) 0%, rgba(17, 26, 36, 0.85) 100%);
+}
+.campaign-hud-crest {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(242, 199, 104, 0.7);
+  flex: none;
+}
+.campaign-hud-titles {
+  min-width: 0;
+  flex: 1;
+}
+.campaign-hud-eyebrow {
+  display: block;
+  font: 700 8.5px/1.15 "Avenir Next", "Segoe UI", sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e6be66;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.campaign-hud-titles strong {
+  display: block;
+  font: 700 12px/1.2 Georgia, "Palatino Linotype", serif;
+  color: #fbf0d6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.campaign-pace-pill {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font: 700 8.5px/1 "Avenir Next", "Segoe UI", sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  flex: none;
+}
+.campaign-pace-pill[data-pace="gold"] { background: rgba(245, 197, 66, 0.22); color: #fde088; border: 1px solid rgba(245, 197, 66, 0.55); }
+.campaign-pace-pill[data-pace="silver"] { background: rgba(186, 204, 224, 0.2); color: #e2ecf5; border: 1px solid rgba(186, 204, 224, 0.45); }
+.campaign-pace-pill[data-pace="bronze"] { background: rgba(196, 134, 82, 0.22); color: #f2c49b; border: 1px solid rgba(196, 134, 82, 0.48); }
+.campaign-hud-mini {
+  padding: 2px 6px;
+  min-height: 22px;
+  border-radius: 4px;
+  font: 600 9.5px/1 "Avenir Next", "Segoe UI", sans-serif;
+  color: #f3e4be;
+  background: linear-gradient(180deg, rgba(40, 56, 72, 0.92) 0%, rgba(20, 30, 41, 0.96) 100%);
+  border: 1px solid rgba(214, 172, 88, 0.42);
+  flex: none;
+}
+.campaign-hud-mini:hover, .campaign-hud-mini[aria-pressed="true"], .campaign-hud-mini[aria-expanded="true"] {
+  border-color: var(--gold);
+  color: #1a1008;
+  background: linear-gradient(180deg, #f8d470 0%, #df921e 100%);
+}
+.campaign-hud-body {
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.campaign-hud-goals {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 500 11px/1.35 "Avenir Next", "Segoe UI", sans-serif;
+  color: #e6dac2;
+}
+.campaign-hud-goals li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.campaign-hud-goals li[data-done="yes"] {
+  color: #86efac;
+}
+.campaign-goal-dot {
+  color: var(--gold);
+  font-size: 10px;
+  line-height: 1.4;
+  flex: none;
+}
+.campaign-hud-goals li[data-done="yes"] .campaign-goal-dot {
+  color: #4ade80;
+}
+.campaign-hud-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(8, 14, 21, 0.72);
+  border: 1px solid rgba(214, 172, 88, 0.28);
+  font-size: 10.5px;
+  color: #b8c7d4;
+}
+.campaign-hud-progress strong {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.campaign-scroll-drawer {
+  margin-top: 3px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(214, 172, 88, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+.campaign-scroll-plate {
+  flex: none;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(218, 176, 88, 0.42);
+  height: 102px;
+}
+.campaign-scroll-plate img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.campaign-scroll-quote {
+  margin: 0;
+  padding: 4px 8px;
+  border-left: 2px solid var(--gold);
+  background: rgba(240, 196, 100, 0.08);
+  font: italic 11px/1.38 Georgia, serif;
+  color: #f6e4bc;
+}
+.campaign-scroll-quote cite {
+  display: block;
+  margin-top: 2px;
+  font: 700 9px/1 "Avenir Next", sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.campaign-scroll-copy {
+  margin: 0;
+  font: 400 10.5px/1.42 "Avenir Next", sans-serif;
+  color: #d6dfe8;
+}
+.campaign-scroll-tip {
+  margin: 0;
+  padding: 4px 7px;
+  border-radius: 5px;
+  background: rgba(240, 196, 100, 0.1);
+  font: 400 10.5px/1.38 "Avenir Next", sans-serif;
+  color: #efe1be;
+}
+.campaign-scroll-tip strong { color: var(--gold); }
+.campaign-scroll-pars {
+  font: 600 9.5px/1.2 "Avenir Next", sans-serif;
+  color: #a9bac8;
+}
+.story-beat-toast {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: min(360px, calc(100% - 36px));
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(28, 42, 56, 0.96) 0%, rgba(13, 21, 30, 0.98) 100%), url('/images/hud-hd/slate-bg.jpg') center/180px 180px repeat;
+  border: 1px solid rgba(242, 199, 104, 0.72);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 236, 178, 0.22);
+  color: #f6ead0;
+}
+.story-beat-crest {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  object-fit: cover;
+  border: 1.5px solid var(--gold);
+  flex: none;
+}
+.story-beat-toast strong {
+  display: block;
+  font: 700 12px/1.2 Georgia, serif;
+  color: var(--gold);
+}
+.story-beat-toast p {
+  margin: 3px 0 0;
+  font: 400 11px/1.4 "Avenir Next", sans-serif;
+  color: #e6dfd0;
+}
+</style>

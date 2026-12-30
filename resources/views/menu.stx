@@ -1,6 +1,7 @@
 <script client>
 const activeSub = state<'root' | 'single'>('root')
 const savedInfo = state<{ label: string, civ: string } | null>(null)
+const campaignDoneCount = state<number>(0)
 const soundEnabled = state<boolean>(true)
 
 function playClick(): void {
@@ -27,16 +28,25 @@ onMount(() => {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
-      if (!key || !key.includes('gold-checkpoint:checkpoint')) continue
-      const raw = localStorage.getItem(key)
-      if (!raw) continue
-      const parsed = JSON.parse(raw)
-      if (parsed?.current?.text) {
-        const text = String(parsed.current.text)
-        const civMatch = text.match(/"civilization"\s*:\s*"([a-z]+)"/i)
-        const civ = civMatch?.[1] ? civMatch[1].charAt(0).toUpperCase() + civMatch[1].slice(1) : 'Roman'
-        savedInfo.set({ label: 'Continue Settlement', civ })
-        break
+      if (!key) continue
+      if (key.includes('gold-checkpoint:checkpoint') && !savedInfo()) {
+        const raw = localStorage.getItem(key)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (parsed?.current?.text) {
+            const text = String(parsed.current.text)
+            const civMatch = text.match(/"civilization"\s*:\s*"([a-z]+)"/i)
+            const civ = civMatch?.[1] ? civMatch[1].charAt(0).toUpperCase() + civMatch[1].slice(1) : 'Roman'
+            savedInfo.set({ label: 'Continue Settlement', civ })
+          }
+        }
+      }
+      if (key.includes('campaign-progress')) {
+        const raw = localStorage.getItem(key)
+        if (raw) {
+          const parsed = JSON.parse(raw)
+          if (Array.isArray(parsed?.completed)) campaignDoneCount.set(Math.max(campaignDoneCount(), parsed.completed.length))
+        }
       }
     }
   }
@@ -401,7 +411,7 @@ onMount(() => {
           <img src="/images/hud-hd/lower-scroll-active.png" alt="" width="36" height="36">
           <span class="menu-plaque-text">
             <strong>Story Campaigns</strong>
-            <small>Roman, Egyptian, Asian &amp; Amazon missions</small>
+            <small>{{ campaignDoneCount() > 0 ? campaignDoneCount() + ' / 73 chapters conquered · 4 Realms' : '73 chapters · Roman, Egyptian, Asian & Amazon sagas' }}</small>
           </span>
         </button>
 
@@ -413,22 +423,22 @@ onMount(() => {
           </span>
         </button>
 
-        <div class="civ-grid" role="group" aria-label="Choose civilization">
-          <button type="button" class="civ-btn" @click="go('/play?civ=roman')">
+        <div class="civ-grid" role="group" aria-label="Launch faction saga">
+          <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=base-roman')">
             <img src="/images/advisors/roman-herald.webp" alt="" width="28" height="28">
-            <span>Romans</span>
+            <span>Roman Saga</span>
           </button>
-          <button type="button" class="civ-btn" @click="go('/play?civ=egyptian')">
+          <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=base-egyptian')">
             <img src="/images/advisors/egyptian-herald.webp" alt="" width="28" height="28">
-            <span>Egyptians</span>
+            <span>Egyptian Saga</span>
           </button>
-          <button type="button" class="civ-btn" @click="go('/play?civ=asian')">
+          <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=base-asian')">
             <img src="/images/advisors/asian-herald.webp" alt="" width="28" height="28">
-            <span>Asians</span>
+            <span>Asian Saga</span>
           </button>
-          <button type="button" class="civ-btn" @click="go('/play?civ=amazon')">
+          <button type="button" class="civ-btn" @click="go('/play?mode=campaigns&campaign=amazons')">
             <img src="/images/advisors/amazon-herald.webp" alt="" width="28" height="28">
-            <span>Amazons</span>
+            <span>Amazon Saga</span>
           </button>
         </div>
       </section>

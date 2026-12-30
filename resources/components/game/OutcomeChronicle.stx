@@ -25,6 +25,7 @@
   <div :if="activeStory() && view().outcome === 'won'" class="story-victory-banner">
     <img :src="activeStory()?.victoryPlate" alt="" width="600" height="338" class="story-victory-img">
     <img :src="activeStory()?.arc.crest" alt="" width="44" height="44" class="story-victory-crest">
+    <span class="story-victory-medal" :data-pace="campaignPace()"><img :src="medalCrestDataUrl(campaignPace())" alt="" width="18" height="18">{{ campaignPace() }} medal</span>
   </div>
   <div :if="activeStory() && view().outcome === 'lost'" class="hidden sm:block story-victory-banner">
     <img :src="activeStory()?.defeatPlate" alt="" width="600" height="338" class="story-victory-img">
@@ -91,10 +92,11 @@
   <p :if="scoreError()" class="score-error" role="alert">{{ scoreError() }}</p>
   <p class="guide-note">{{ t('campaign.end', locale(), { time: view().time, population: view().population, buildings: view().buildings }) }}</p>
   <div class="flex flex-wrap gap-2 justify-center mt-2">
+    <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
+    <button :if="activeStory()" type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleActiveDeityVoice()">{{ deitySpeaking() ? 'Stop ' + activeStory()?.arc.deityVoice : 'Hear ' + activeStory()?.arc.deityVoice }}</button>
     <button :if="view().outcome === 'won'" type="button" class="primary-button" :disabled="submittingScore()" @click="recordHallOfFame('won')">{{ submittingScore() ? 'Recording...' : 'Post to Hall of Fame' }}</button>
     <button type="button" class="primary-button" @click="openShareSheet(view().outcome === 'won' ? 'victory' : 'defeat')">Share Victory Card</button>
     <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchEndMatchReplay()">Watch Replay</button>
-    <button :if="view().outcome === 'won' && nextCampaignSlot()" type="button" class="primary-button" @click="playNextMission()">{{ label('hud.next') }}</button>
     <button :if="view().canRestart" type="button" class="primary-button" data-retry-game @click="requestRestart()">{{ label('hud.again') }}</button>
     <a href="/highscores" class="quiet-button">Hall of Fame</a>
     <button type="button" class="quiet-button" @click="replayCurrentMission()">{{ label(view().campaignSlot ? 'hud.again' : 'hud.new') }}</button>
@@ -142,6 +144,7 @@
 .story-victory-banner { position:relative; width:100%; border-radius:10px; overflow:hidden; aspect-ratio:16/8; border:1px solid rgba(240,196,100,.55); margin-bottom:4px; }
 .story-victory-img { display:block; width:100%; height:100%; object-fit:cover; }
 .story-victory-crest { position:absolute; left:10px; bottom:10px; width:44px; height:44px; border-radius:9px; object-fit:cover; border:2px solid var(--gold); box-shadow:0 6px 16px rgba(0,0,0,.75); }
+.story-victory-medal { position:absolute; right:10px; bottom:10px; display:inline-flex; align-items:center; gap:5px; padding:4px 9px; border-radius:999px; background:rgba(12,19,27,.9); border:1px solid rgba(242,199,104,.75); color:#fde088; font:700 10px/1 "Avenir Next",sans-serif; text-transform:uppercase; letter-spacing:.08em; box-shadow:0 4px 12px rgba(0,0,0,.7); }
 .story-epilogue-title { font:700 13px/1.3 Georgia,serif; color:var(--gold)!important; }
 .story-epilogue-body { font-size:12.5px; line-height:1.45; color:#efe2c6!important; max-width:44ch!important; }
 @media(max-width:600px), (max-height:680px) {
@@ -162,7 +165,8 @@
 .chat-toast-stack { position:absolute; left:14px; bottom:74px; z-index:12; display:flex; flex-direction:column; gap:6px; max-width:min(360px, calc(100% - 28px)); pointer-events:none; }
 .chat-toast { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 11px; border-radius:10px; background:rgba(18,13,9,.86); border:1px solid rgba(236,178,72,.45); color:#f7ebd2; font-size:12px; line-height:1.35; box-shadow:0 10px 24px -8px rgba(0,0,0,.78); pointer-events:auto; }
 .chat-toast-scope { padding:1px 6px; border-radius:999px; background:rgba(240,196,100,.2); color:#f6d482; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
-.milestone-toast { position:absolute; right:18px; top:64px; z-index:14; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:8px; background:linear-gradient(180deg, rgba(28,40,52,.96) 0%, rgba(14,22,30,.98) 100%); border:1px solid rgba(240,196,100,.68); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(360px, calc(100% - 36px)); }
+.milestone-toast { position:absolute; left:18px; top:18px; z-index:14; display:flex; align-items:center; gap:10px; padding:7px 14px; border-radius:8px; background:linear-gradient(180deg, rgba(28,40,52,.96) 0%, rgba(14,22,30,.98) 100%); border:1px solid rgba(240,196,100,.68); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(340px, calc(100% - 36px)); }
+@media(min-width:761px) { .milestone-toast { left:calc((var(--panel-width) + var(--panel-edge)) * var(--hud-unit) + 20px); } }
 .milestone-star { font-size:18px; color:#f9d571; }
 .chronicle-chart { margin-top:8px; padding-top:8px; border-top:1px solid rgba(240,196,100,.24); }
 .chronicle-legend { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#cfc0a8; }
