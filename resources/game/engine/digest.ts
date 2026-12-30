@@ -35,7 +35,72 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
   const yEnd = cy + CHUNK < height ? cy + CHUNK : height
   const { terrain, elevation, resource, resourceAmount, object, objectAmount, objectSince, owner } = map
   const pCount = players.length
+  const pExplored = new Array<Uint8Array>(pCount)
+  const pVisible = new Array<Uint8Array>(pCount)
+  const pMemTerrain = new Array<Uint8Array | null>(pCount)
+  const pMemElev = new Array<Uint8Array | null>(pCount)
+  const pMemObj = new Array<Uint8Array | null>(pCount)
+  const pMemAmt = new Array<Uint16Array | null>(pCount)
+  const pMemAge = new Array<Uint32Array | null>(pCount)
+  let anyMemory = false
+  for (let pi = 0; pi < pCount; pi++) {
+    const p = players[pi]!
+    pExplored[pi] = p.explored
+    pVisible[pi] = p.visible
+    const mem = p.memory
+    if (mem) {
+      anyMemory = true
+      pMemTerrain[pi] = mem.terrain
+      pMemElev[pi] = mem.elevation
+      pMemObj[pi] = mem.object
+      pMemAmt[pi] = mem.amount
+      pMemAge[pi] = mem.age
+    }
+    else {
+      pMemTerrain[pi] = pMemElev[pi] = pMemObj[pi] = null
+      pMemAmt[pi] = null
+      pMemAge[pi] = null
+    }
+  }
   let h = OFFSET
+  if (!anyMemory) {
+    for (let y = cy; y < yEnd; y++) {
+      const row = y * width
+      for (let x = cx; x < xEnd; x++) {
+        const t = row + x
+        h = Math.imul(h ^ (terrain[t]! & 255), PRIME)
+        h = Math.imul(h ^ (elevation[t]! & 255), PRIME)
+        h = Math.imul(h ^ (resource[t]! & 255), PRIME)
+        const ra = resourceAmount[t]!
+        h = Math.imul(h ^ (ra & 255), PRIME)
+        if (ra > 255) {
+          h = Math.imul(h ^ ((ra >> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
+        }
+        h = Math.imul(h ^ (object[t]! & 255), PRIME)
+        const oa = objectAmount[t]!
+        h = Math.imul(h ^ (oa & 255), PRIME)
+        if (oa > 255) {
+          h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+        }
+        const os = objectSince[t]!
+        h = Math.imul(h ^ (os & 255), PRIME)
+        if (os > 255) {
+          h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+        }
+        h = Math.imul(h ^ (owner[t]! & 255), PRIME)
+        for (let pi = 0; pi < pCount; pi++) {
+          h = Math.imul(h ^ ((pExplored[pi]![t]! | (pVisible[pi]![t]! << 1)) & 255), PRIME)
+        }
+      }
+    }
+    return h
+  }
   for (let y = cy; y < yEnd; y++) {
     const row = y * width
     for (let x = cx; x < xEnd; x++) {
@@ -67,14 +132,13 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
       }
       h = Math.imul(h ^ (owner[t]! & 255), PRIME)
       for (let pi = 0; pi < pCount; pi++) {
-        const p = players[pi]!
-        h = Math.imul(h ^ ((p.explored[t]! | (p.visible[t]! << 1)) & 255), PRIME)
-        const mem = p.memory
-        if (mem) {
-          h = Math.imul(h ^ (mem.terrain[t]! & 255), PRIME)
-          h = Math.imul(h ^ (mem.elevation[t]! & 255), PRIME)
-          h = Math.imul(h ^ (mem.object[t]! & 255), PRIME)
-          const amount = mem.amount[t]!, age = mem.age[t]!
+        h = Math.imul(h ^ ((pExplored[pi]![t]! | (pVisible[pi]![t]! << 1)) & 255), PRIME)
+        const mt = pMemTerrain[pi]
+        if (mt) {
+          h = Math.imul(h ^ (mt[t]! & 255), PRIME)
+          h = Math.imul(h ^ (pMemElev[pi]![t]! & 255), PRIME)
+          h = Math.imul(h ^ (pMemObj[pi]![t]! & 255), PRIME)
+          const amount = pMemAmt[pi]![t]!, age = pMemAge[pi]![t]!
           h = Math.imul(h ^ (amount & 255), PRIME)
           h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
           h = Math.imul(h ^ (age & 255), PRIME)
@@ -192,8 +256,20 @@ function visit(value: unknown): void {
     return
   }
   const obj = value as Record<string, unknown>
+  let k0: string | undefined, kCount = 0
+  for (const k in obj) {
+    if (obj[k] === undefined) continue
+    if (kCount === 0) k0 = k
+    kCount++
+    if (kCount > 1) break
+  }
+  if (kCount === 0) { ascii(0x7B); ascii(0x7D); return }
+  if (kCount === 1) {
+    ascii(0x7B); quoted(k0!); ascii(0x3A); visit(obj[k0!]); ascii(0x7D)
+    return
+  }
   const keys = Object.keys(obj)
-  if (keys.length > 1) keys.sort()
+  keys.sort()
   ascii(0x7B)
   let first = true
   for (let i = 0; i < keys.length; i++) {
@@ -399,9 +475,27 @@ function combine(state: State, hashes: Uint32Array): string {
   if (state.diplomacy) { text(',"diplomacy":'); visit(state.diplomacy) }
   if (state.diplomacyOffers) { text(',"diplomacyOffers":'); visit(state.diplomacyOffers) }
   if (state.donkeys) { text(',"donkeys":'); visit(state.donkeys) }
-  text(',"events":'); visit(state.events)
+  text(',"events":['); for (let i = 0; i < state.events.length; i++) {
+    if (i > 0) ascii(0x2C)
+    const ev = state.events[i]!
+    ascii(0x7B)
+    if (ev.entity !== undefined) { text('"entity":'); int(ev.entity); text(',"player":') }
+    else text('"player":')
+    int(ev.player)
+    text(',"text":'); quoted(ev.text)
+    text(',"tick":'); int(ev.tick)
+    if (ev.tile !== undefined) { text(',"tile":'); int(ev.tile) }
+    text(',"type":'); quoted(ev.type)
+    ascii(0x7D)
+  }
+  ascii(0x5D)
   if (state.eyes) { text(',"eyes":'); visit(state.eyes) }
-  text(',"growth":'); visit(state.growth)
+  text(',"growth":['); for (let i = 0; i < state.growth.length; i++) {
+    if (i > 0) ascii(0x2C)
+    const pair = state.growth[i]!
+    ascii(0x5B); int(pair[0]); ascii(0x2C); int(pair[1]); ascii(0x5D)
+  }
+  ascii(0x5D)
   text(',"jobs":['); first = true
   for (const j of state.jobs.values()) { if (!first) ascii(0x2C); first = false; visitJob(j) }
   text('],"ledger":'); visit(state.ledger)
@@ -413,7 +507,18 @@ function combine(state: State, hashes: Uint32Array): string {
   ascii(0x5D)
   if (state.projectiles) { text(',"projectiles":'); visit(state.projectiles) }
   text(',"random":'); intArray(state.random)
-  text(',"results":'); visit(state.results)
+  text(',"results":['); for (let i = 0; i < state.results.length; i++) {
+    if (i > 0) ascii(0x2C)
+    const r = state.results[i]!
+    text('{"ok":'); text(r.ok ? 'true' : 'false')
+    text(',"player":'); int(r.player)
+    if (r.reason !== undefined) { text(',"reason":'); quoted(r.reason) }
+    text(',"seq":'); int(r.seq)
+    text(',"tick":'); int(r.tick)
+    text(',"type":'); quoted(r.type)
+    ascii(0x7D)
+  }
+  ascii(0x5D)
   text(',"schema":'); int(state.schema)
   text(',"settlers":['); first = true
   for (const s of state.settlers.values()) { if (!first) ascii(0x2C); first = false; visitSettler(s) }

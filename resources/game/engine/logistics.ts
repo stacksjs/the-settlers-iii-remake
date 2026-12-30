@@ -416,7 +416,10 @@ export function deliveryReach(ctx: Context, owner: number): (from: number, to: n
 /** One bounded matching pass: requests in priority order take the nearest offer and the nearest idle carrier. */
 export function assignDeliveries(ctx: Context): void {
   const { state } = ctx, width = state.map.width
-  for (const [key, until] of state.cooldowns) if (until <= state.tick) state.cooldowns.delete(key)
+  if (state.cooldowns.size) {
+    for (const [key, until] of state.cooldowns) if (until <= state.tick) state.cooldowns.delete(key)
+  }
+  const hasCooldowns = state.cooldowns.size > 0
   let budget = ctx.rules.logistics.assignmentsPerPass
   const carriersByPlayer = new Map<number, Settler[]>()
   for (const s of state.settlers.values()) {
@@ -449,7 +452,7 @@ export function assignDeliveries(ctx: Context): void {
     for (let ri = 0; ri < reqs.length; ri++) {
       const request = reqs[ri]!
       let need = request.need
-      if (state.cooldowns.has(`deliver-to:${request.building.id}:${request.good}`)) continue
+      if (hasCooldowns && state.cooldowns.has(`deliver-to:${request.building.id}:${request.good}`)) continue
       const goodOffers = byGood.get(request.good)
       if (!goodOffers?.length) continue
       const doorX = request.tile % width, doorY = (request.tile - doorX) / width
@@ -458,7 +461,8 @@ export function assignDeliveries(ctx: Context): void {
       for (let i = 0; i < goodOffers.length; i++) {
         const o = goodOffers[i]!
         if (available(o) > 0 && o.building !== request.building.id
-          && !(request.storage && o.role === 'storage') && !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`)) options.push(o)
+          && !(request.storage && o.role === 'storage')
+          && (!hasCooldowns || !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`))) options.push(o)
       }
       if (!options.length) continue
       if (options.length > 1) {
@@ -493,7 +497,8 @@ export function assignDeliveries(ctx: Context): void {
           if (nearest) { best = offer; carrier = nearest; carrierIndex = carriers.indexOf(nearest); break }
         }
         if (!best || !carrier) break
-        carriers.splice(carrierIndex, 1)
+        const lastCarrier = carriers.pop()!
+        if (carrierIndex < carriers.length) carriers[carrierIndex] = lastCarrier
         const destination = typeof slotOrTile !== 'number'
           ? slotOrTile
           : createStack(ctx, {

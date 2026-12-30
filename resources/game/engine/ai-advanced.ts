@@ -297,10 +297,17 @@ export function decideTributeDiplomacy(o: Observation): Order[] {
 export function findRedundantInteriorFort(o: Observation): Observation['view']['buildings'][number] | null {
   const { view, width, height, player } = o
   const rc = rulesCache(o.rules)
-  const activeForts = view.buildings.filter(b => b.owner === player && b.phase === 'active' && !!rc.buildings.get(b.type)?.garrison)
-  if (activeForts.length < 4) return null
+  const buildings = view.buildings
+  let fortCount = 0
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i]!
+    if (b.owner === player && b.phase === 'active' && rc.buildings.get(b.type)?.garrison) fortCount++
+  }
+  if (fortCount < 4) return null
   const radius = 7
-  for (const fort of activeForts) {
+  for (let i = 0; i < buildings.length; i++) {
+    const fort = buildings[i]!
+    if (fort.owner !== player || fort.phase !== 'active' || !rc.buildings.get(fort.type)?.garrison) continue
     if (fort.type === 'castle' || fort.type === 'large-tower') continue
     let enclosed = true
     for (let dy = -radius; dy <= radius && enclosed; dy += 2) {
@@ -353,18 +360,23 @@ function coastFrontier(o: Observation): Point | null {
   let best: Point | null = null, least = Infinity
   for (const t of island) {
     if (ownerLayer[t] !== 0 || blocked.has(o.object(t) ?? '') || !hasMatchingNeighbour(width, height, t, n => ownerLayer[n] === player)) continue
-    const p = point(t)
-    let d = Infinity
+    const px = t % width, py = (t - px) / width
+    let d = least
     for (let i = 0; i < shore.length; i++) {
-      const dist = distance(p, shore[i]!)
+      const s = shore[i]!
+      const dx = px - s.x, dy = py - s.y
+      const adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy
+      if (adx >= d || ady >= d) continue
+      const dist = (dx >= 0) === (dy >= 0) ? (adx > ady ? adx : ady) : adx + ady
       if (dist < d) d = dist
     }
-    if (d < least) { least = d; best = p }
+    if (d < least) { least = d; best = { x: px, y: py } }
   }
   return best
 }
 
 const seas = new WeakMap<object, ReadonlySet<number>>()
+let scratchSeaSeen = new Uint8Array(0)
 /** Known water that is coast: bodies of at least the profile's size. A pond near home is not where a yard can stand. */
 function seaTiles(o: Observation): ReadonlySet<number> {
   const known = seas.get(o.view)
@@ -372,7 +384,10 @@ function seaTiles(o: Observation): ReadonlySet<number> {
   const waterIds = rulesCache(o.rules).water, least = o.rules.coastalWater ?? 1
   const { width, height, explored } = o, size = width * height
   const wet = (t: number): boolean => explored(t) && waterIds.has(o.terrain(t) ?? '')
-  const sea = new Set<number>(), seen = new Uint8Array(size)
+  const sea = new Set<number>()
+  if (scratchSeaSeen.length < size) scratchSeaSeen = new Uint8Array(size)
+  else scratchSeaSeen.fill(0, 0, size)
+  const seen = scratchSeaSeen
   const open: number[] = [], body: number[] = []
   for (let t = 0; t < size; t++) {
     if (seen[t] || !wet(t)) continue

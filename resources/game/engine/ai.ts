@@ -89,6 +89,26 @@ function hasMatchingNeighbour(width: number, height: number, tile: number, test:
   return false
 }
 
+function cloneSettings(s: PlayerSettings): PlayerSettings {
+  let distribution: PlayerSettings['distribution']
+  if (s.distribution) {
+    distribution = {}
+    for (const good in s.distribution) distribution[good] = { ...s.distribution[good]! }
+  }
+  return {
+    carrierRatio: s.carrierRatio,
+    builderLimit: s.builderLimit,
+    diggerLimit: s.diggerLimit,
+    transportPriority: s.transportPriority.slice(),
+    toolWeights: { ...s.toolWeights },
+    urgentTools: s.urgentTools.slice(),
+    stored: s.stored.slice(),
+    ...(distribution ? { distribution } : {}),
+    ...(s.recruit ? { recruit: { automatic: s.recruit.automatic, queue: { ...s.recruit.queue } } } : {}),
+    ...(s.rank !== undefined ? { rank: s.rank } : {}),
+  }
+}
+
 export function observe(session: Session, player: number): Observation {
   const view = session.view(player), { map } = session.state, rules = session.rules
   const viewExplored = view.explored, terrains = rules.terrain, objects = rules.objects
@@ -103,7 +123,7 @@ export function observe(session: Session, player: number): Observation {
   return {
     ...(reserve ? { spareCarriers: reserve.remaining - reserve.minimum, releaseRatio: reserve.releaseRatio } : {}),
     clinic: observeClinic(session, player),
-    view, player, civilization: viewer.civilization, width: map.width, height: map.height, explored, settings: structuredClone(viewer.settings), rules,
+    view, player, civilization: viewer.civilization, width: map.width, height: map.height, explored, settings: cloneSettings(viewer.settings), rules,
     terrain: t => (viewExplored[t] === 1 ? terrains[perceivedTerrain(map, viewer, t)]!.id : null),
     elevation: t => (viewExplored[t] === 1 ? perceivedHeight(map, viewer, t) : null),
     object: t => {
@@ -1250,13 +1270,20 @@ function resourceFrontier(o: Observation, policy: Want[], siteFor: (want: Want) 
   let candidates: Point[] | null = null
   const getCandidates = (): Point[] => {
     if (candidates) return candidates
-    const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
+    const walkable = terrainGroupsOf(o.rules).walkable
     const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
-    const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
     const joined = mainland(o), { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner, player = o.player
+    const occupied = new Uint8Array(size)
+    for (let bi = 0; bi < o.view.buildings.length; bi++) {
+      const b = o.view.buildings[bi]!, fp = ruleById(o.rules, b.type)!.footprint
+      for (let fi = 0; fi < fp.length; fi++) {
+        const px = b.x + fp[fi]![0], py = b.y + fp[fi]![1]
+        if (px >= 0 && py >= 0 && px < width && py < height) occupied[py * width + px] = 1
+      }
+    }
     candidates = []
     for (let tile = 0; tile < size; tile++) {
-      if (ownerLayer[tile] !== 0 || !explored(tile) || occupied.has(tile) || !joined.has(tile)) continue
+      if (ownerLayer[tile] !== 0 || !explored(tile) || occupied[tile] || !joined.has(tile)) continue
       if (!walkable.has(o.terrain(tile) ?? '') || blocked.has(o.object(tile) ?? '')) continue
       if (hasMatchingNeighbour(width, height, tile, next => ownerLayer[next] === player)) {
         const x = tile % width
@@ -1316,6 +1343,23 @@ export function residenceForCarriers(o: Observation): Order | null {
   return at ? { type: 'build', building: 'small-residence', ...at } : null
 }
 
+let scratchChecked = new Uint8Array(0)
+let scratchSeen = new Uint8Array(0)
+
+function anyInArea(width: number, height: number, cx: number, cy: number, radius: number, pred: (tile: number) => boolean): boolean {
+  const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
+  for (let y = y0; y <= y1; y++) {
+    const dy = y - cy
+    const xMin = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
+    const xMax = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
+    const row = y * width
+    for (let x = xMin; x <= xMax; x++) {
+      if (pred(row + x)) return true
+    }
+  }
+  return false
+}
+
 const mainlands = new WeakMap<object, ReadonlySet<number>>()
 /**
  * The known land joined to the player's castle. Ground of the player's own across water is not part of it: nobody
@@ -1327,9 +1371,11 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const walkable = terrainGroupsOf(o.rules).walkable
   const keep = homeKeep(o)
   const joined = new Set<number>(), open: number[] = []
-  const { width, height, explored } = o
+  const { width, height, explored } = o, size = width * height
   // Each tile is judged once, whether or not it joins; its neighbours ask up to six times.
-  const seen = new Uint8Array(width * height)
+  if (scratchSeen.length < size) scratchSeen = new Uint8Array(size)
+  else scratchSeen.fill(0, 0, size)
+  const seen = scratchSeen
   if (keep) { const start = keep.y * width + keep.x; joined.add(start); seen[start] = 1; open.push(start) }
   while (open.length) {
     const cur = open.pop()!
@@ -1350,10 +1396,12 @@ export function mainland(o: Observation): ReadonlySet<number> {
 function placeNear(o: Observation, type: string, anchors: Point[]): Point | null {
   if (!anchors.length) return null
   const joined = mainland(o)
-  const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player
+  const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player, size = width * height
   // Nearby resource anchors share most candidate tiles. Keep their first
   // occurrence so the same pure placement check runs once per search.
-  const checked = new Uint8Array(width * height)
+  if (scratchChecked.length < size) scratchChecked = new Uint8Array(size)
+  else scratchChecked.fill(0, 0, size)
+  const checked = scratchChecked
   // Harvesting and extracting buildings must have their resource within their working radius.
   const building = ruleById(o.rules, type)
   const workflow = building?.workflow
@@ -1363,9 +1411,9 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const radius = workflow && 'radius' in workflow ? workflow.radius : 0
   const workingReach = workflow?.kind === 'extract' && !workflow.food ? radius * 3 : radius
   const shiftedResources = need && workflow?.kind === 'extract'
-    ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), width * height, { neutral: true }) : null
+    ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), size, { neutral: true }) : null
   if (shiftedResources && !shiftedResources.length) return null
-  const serves = (x: number, y: number): boolean => (!need || !radius || (shiftedResources ? shiftedResources.some(p => distance(p, { x, y }) <= workingReach) : area(o, { x, y }, radius).some(need)))
+  const serves = (x: number, y: number): boolean => (!need || !radius || (shiftedResources ? shiftedResources.some(p => distance(p, { x, y }) <= workingReach) : anyInArea(width, height, x, y, radius, need)))
     && (!forecast || forecast({ x, y }))
     && (workflow?.kind !== 'harvest' || o.harvestable(type, x, y))
   const tryTile = (x: number, y: number): boolean => {
@@ -1409,7 +1457,6 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   // Enumerate it once instead of extending the nested ring loops across the
   // whole map. Nearby choices above keep their established preference.
   const distant: (Point & { rank: number })[] = []
-  const size = width * height
   for (let tile = 0; tile < size; tile++) {
     if (checked[tile] || !explored(tile) || ownerLayer[tile] !== player || !joined.has(tile)) continue
     if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue

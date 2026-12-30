@@ -3,7 +3,7 @@ import type { Session } from './session'
 import type { Building, Command, DiplomaticStatus, Donkey, Eye, Job, Ledger, MapState, Op, Player, Projectile, Settler, Ship, SiegeEngine, Stack, State, WorldMemory } from './state'
 import { distance } from './geometry'
 import { canonical } from './hash'
-import { fullChecksum } from './digest'
+import { fullChecksumWithDigest } from './digest'
 import { MAX_MAP_SIZE } from './map'
 import type { MissionDefinition, MissionState } from './mission'
 import { MissionError, validateMission } from './mission'
@@ -85,6 +85,7 @@ function decodeLayer(text: unknown, length: number, width: 1 | 2 | 4, label: str
   return out
 }
 type Base64Bytes = Uint8Array & { toBase64?: () => string }
+type Uint8ArrayCtorWithBase64 = Uint8ArrayConstructor & { fromBase64?: (text: string) => Uint8Array }
 
 function toBase64(bytes: Uint8Array): string {
   const len = bytes.length
@@ -110,6 +111,23 @@ function fromBase64(text: string, label: string): Uint8Array {
   const len = text.length
   if (len % 4 !== 0) throw damaged(`${label} is not base64`)
   if (len === 0) return new Uint8Array(0)
+  const nativeFromBase64 = (Uint8Array as Uint8ArrayCtorWithBase64).fromBase64
+  if (typeof nativeFromBase64 === 'function') {
+    let padding = 0
+    if (text.charCodeAt(len - 1) === 61) {
+      padding = 1
+      if (text.charCodeAt(len - 2) === 61) padding = 2
+    }
+    const expectedLen = (len >>> 2) * 3 - padding
+    try {
+      const out = nativeFromBase64(text)
+      if (out.length !== expectedLen) throw damaged(`${label} is not base64`)
+      return out
+    }
+    catch {
+      throw damaged(`${label} is not base64`)
+    }
+  }
   let padding = 0
   if (text.charCodeAt(len - 1) === 61) {
     padding = 1
@@ -148,7 +166,7 @@ function fromBase64(text: string, label: string): Uint8Array {
  * network comparison; a session computes the same value incrementally.
  */
 export function checksum(state: State): string {
-  return fullChecksum(state)
+  return fullChecksumWithDigest(state).checksum
 }
 
 /** The format 2 checksum: one pass over every layer, then the canonical entity text. Used only to verify format 2 saves. */
@@ -416,7 +434,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
   const clinics = new Map<number, { owner: number, x: number, y: number, worker: number }>()
   const treating = new Set<number>()
   const forts = new Map<number, { owner: number, door: number, infantry: number, bowmen: number }>()
-  const covered = new Set<number>()
+  const covered = new Uint8Array(size)
   for (const b of buildings) {
     check(isObject(b), 'building is malformed')
     id(b.id, 'building'); buildingIds.add(b.id)
@@ -448,10 +466,10 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
       check(Array.isArray(tr.orders) && tr.orders.length <= 32 && tr.orders.every(o => isObject(o) && good(o.good) && int(o.remaining, -1, 10_000)), `building ${b.id} trade orders are invalid`)
     }
     for (const [dx, dy] of [...rule.footprint, rule.door]) check(int(b.x + dx, 0, width - 1) && int(b.y + dy, 0, height - 1), `building ${b.id} lies outside the map`)
-    for (const [dx, dy] of rule.footprint) { const t = (b.y + dy) * width + b.x + dx; check(!covered.has(t), `buildings overlap at tile ${t}`); covered.add(t) }
+    for (const [dx, dy] of rule.footprint) { const t = (b.y + dy) * width + b.x + dx; check(!covered[t], `buildings overlap at tile ${t}`); covered[t] = 1 }
   }
   const settlers = list<Settler>(e.settlers, 200_000, 'settler')
-  const settlerIds = new Set<number>(), standing = new Set<number>()
+  const settlerIds = new Set<number>(), standing = new Uint8Array(size)
   for (const s of settlers) {
     check(isObject(s), 'settler is malformed')
     id(s.id, 'settler'); settlerIds.add(s.id)
@@ -510,7 +528,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     if (!rules.healerOrders) check(s.soldier?.treatment === undefined || (int(s.soldier.treatment, 1, e.nextId) && buildingIds.has(s.soldier!.treatment)), `settler ${s.id} treatment is invalid`)
     check(s.effects === undefined || (Array.isArray(s.effects) && s.effects.length <= 8 && s.effects.every(ef => isObject(ef) && ['growth', 'fear', 'morale', 'shield', 'motivate', 'frozen', 'no-arrows'].includes(ef.kind) && int(ef.until, 0, 0xFFFFFFFF) && owner(ef.caster))), `settler ${s.id} effects are invalid`)
     check(s.cast === undefined || (isObject(s.cast) && s.profession === rules.religion?.priest && grants(decodedPlayers[s.owner - 1]!.civilization, s.cast.spell) && tile(s.cast.tile)), `settler ${s.id} intervention order is invalid`)
-    if (s.holding) { const t = s.y * width + s.x; check(!standing.has(t), `two settlers rest on tile ${t}`); standing.add(t) }
+    if (s.holding) { const t = s.y * width + s.x; check(!standing[t], `two settlers rest on tile ${t}`); standing[t] = 1 }
   }
   if (treating.size) {
     const byId = new Map(settlers.map(s => [s.id, s]))
@@ -733,6 +751,17 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules, owned)
   check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
-  if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  let preparedDigest: ReturnType<typeof fullChecksumWithDigest>['digest'] | undefined
+  if (written === 1) {
+    if (checksumV1(state) !== envelope.checksum) throw damaged('checksum does not match')
+  }
+  else if (written === 2) {
+    if (checksumV2(state) !== envelope.checksum) throw damaged('checksum does not match')
+  }
+  else {
+    const computed = fullChecksumWithDigest(state)
+    if (computed.checksum !== envelope.checksum) throw damaged('checksum does not match')
+    preparedDigest = computed.digest
+  }
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, digest: preparedDigest })
 }
