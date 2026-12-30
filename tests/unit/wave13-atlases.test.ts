@@ -26,6 +26,11 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
       'amazon/specialist:builder', 'amazon/specialist:builder:work',
       'amazon/specialist:woodcutter', 'amazon/specialist:woodcutter:work',
       'amazon/specialist:farmer', 'amazon/specialist:farmer:work',
+      'amazon/specialist:alchemist', 'amazon/specialist:alchemist:work',
+      'amazon/specialist:beekeeper', 'amazon/specialist:beekeeper:work',
+      'amazon/specialist:mead-brewer', 'amazon/specialist:miner',
+      'amazon/specialist:melter', 'amazon/specialist:miller',
+      'amazon/specialist:baker', 'amazon/specialist:waterworker',
       'amazon/carry:bread', 'amazon/carry:iron', 'amazon/carry:gold', 'amazon/carry:sword',
     ]) {
       const group = byKey.get(key)
@@ -33,6 +38,9 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
       expect(group![0]!.torso).toBe(`torso:${key}`)
       expect(byKey.get(`torso:${key}`)?.length).toBe(group!.length)
     }
+    expect(byKey.get('amazon/specialist:mead-brewer:work')?.length).toBeGreaterThanOrEqual(4)
+    expect(byKey.get('ship:amazon/ferry')?.length).toBe(6)
+    expect(byKey.get('ship:amazon/cargo')?.length).toBe(6)
   })
 
   test('world-vfx-index.packed.json unpacks Roman catapult, 7 tree-felling species, pigs, fish, hives, smoke, fire, ghost, and mill sails', async () => {

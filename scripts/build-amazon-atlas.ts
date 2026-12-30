@@ -102,6 +102,21 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'amazon/specialist:pioneer:work', file: 41, gold: 212, select: 'all', playerColored: true },
   { key: 'amazon/specialist:thief', file: 41, gold: 344, select: 'walk-72', playerColored: true },
   { key: 'amazon/specialist:thief:work', file: 41, gold: 343, select: 'walk-72', playerColored: true },
+  // Amazon civilization-unique & craft specialists (DAT 41)
+  { key: 'amazon/specialist:alchemist', file: 41, gold: 240, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:alchemist:work', file: 41, gold: 245, select: 'all', playerColored: true },
+  { key: 'amazon/specialist:beekeeper', file: 41, gold: 290, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:beekeeper:work', file: 41, gold: 297, select: 'all', playerColored: true },
+  { key: 'amazon/specialist:mead-brewer', file: 41, gold: 316, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:mead-brewer:work', file: 41, gold: 319, select: 'all', playerColored: true },
+  { key: 'amazon/specialist:miner', file: 41, gold: 61, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:melter', file: 41, gold: 71, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:miller', file: 41, gold: 75, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:baker', file: 41, gold: 140, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:waterworker', file: 41, gold: 166, select: 'walk-72', playerColored: true },
+  // Authentic 1998 Amazon ships (DAT 46: 6 directions each for Ferry & Cargo Ship)
+  { key: 'ship:amazon/ferry', file: 46, gold: 7, select: 'all', playerColored: false },
+  { key: 'ship:amazon/cargo', file: 46, gold: 3, select: 'all', playerColored: false },
   // Remaining 22 Amazon carried-goods sequences (DAT 40; plank/stone/log/mead/honey live in main atlas)
   { key: 'amazon/carry:bread', file: 40, gold: 5, select: 'walk-72', playerColored: true },
   { key: 'amazon/carry:coal', file: 40, gold: 6, select: 'walk-72', playerColored: true },

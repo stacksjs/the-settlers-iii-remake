@@ -69,6 +69,17 @@ const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   'coal-miner': 'miner',
   'iron-miner': 'miner',
   'gold-miner': 'miner',
+  'sulfur-miner': 'miner',
+  'gem-miner': 'miner',
+  melter: 'melter',
+  smelter: 'melter',
+  miller: 'miller',
+  alchemist: 'alchemist',
+  beekeeper: 'beekeeper',
+  apiarist: 'beekeeper',
+  'mead-brewer': 'mead-brewer',
+  meadmaker: 'mead-brewer',
+  brewer: 'mead-brewer',
 }
 
 export function effectiveSettlerSpriteKey(sprite: string, profession?: string): string {
@@ -2257,6 +2268,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             if (fireHit?.frame.width) {
               const ff = fireHit.frame
               ctx!.drawImage(fireHit.image, ff.x, ff.y, ff.width, ff.height, px + (ff.offsetX - 2) * z, py + (ff.offsetY - 18) * z, ff.width * z, ff.height * z)
+              if (item.health < 0.35) {
+                const blaze2 = frameWithSource('vfx:fire', Math.floor((frameTime * 0.014 + dmgSeed * 13 + 11) % 32))
+                if (blaze2?.frame.width) {
+                  const bf = blaze2.frame
+                  ctx!.drawImage(blaze2.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX + 9) * z, py + (bf.offsetY - 11) * z, bf.width * z, bf.height * z)
+                }
+                const smokeHit = frameWithSource('vfx:smoke-tall', Math.floor((frameTime * 0.008 + dmgSeed * 5) % 12))
+                if (smokeHit?.frame.width) {
+                  const sf = smokeHit.frame
+                  ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 2) * z, py + (sf.offsetY - 28) * z, sf.width * z, sf.height * z)
+                }
+              }
             }
             else {
               ctx!.save()
