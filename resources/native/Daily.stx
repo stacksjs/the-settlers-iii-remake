@@ -1,0 +1,103 @@
+<script client>
+import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
+import { claimDailyContract, fetchDailyHub, postDailyCheckIn, type DailyHubResponse } from '../game/engagement-client'
+import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+
+const settlement = getSharedNativeSettlement()
+const today = dailyChallengeFor()
+const hub = state<DailyHubResponse | null>(null)
+const countdown = state(formatUtcMidnightCountdown())
+const localStreak = state(loadDailyStreak(today.dateKey))
+const busy = state(false)
+const notice = state('Syncing Daily Frontier...')
+
+useInterval(() => { countdown.set(formatUtcMidnightCountdown()) }, 1000)
+
+async function refresh(): Promise<void> {
+  try {
+    const data = await fetchDailyHub()
+    hub.set(data)
+    if (data.streak) localStreak.set(data.streak)
+    notice.set(`${data.season.name} · Tier ${data.season.tier}/20 · ${data.dailyBoard.participantCount} commanders today.`)
+  }
+  catch {
+    notice.set('Offline Daily Frontier · You can still launch today\'s seeded trial offline.')
+  }
+}
+
+async function checkIn(): Promise<void> {
+  if (busy()) return
+  busy.set(true)
+  triggerNativeHaptic('light')
+  try {
+    const res = await postDailyCheckIn({})
+    notice.set(res.alreadyCheckedIn ? 'Already checked in today!' : `Check-in sealed (+${res.renownAwarded} Renown)!`)
+    await refresh()
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Sign in to sync Daily Check-In.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function claimSlot(slotKey: string): Promise<void> {
+  if (busy()) return
+  busy.set(true)
+  triggerNativeHaptic('medium')
+  try {
+    const res = await claimDailyContract(slotKey)
+    notice.set(`Contract sealed (+${res.renownAwarded} Renown, +${res.hasteAwarded}m Haste)!`)
+    await refresh()
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Could not claim contract.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+function playDailyTrial(): void {
+  triggerNativeHaptic('medium')
+  settlement.loadDailyTrial()
+  navigate('/')
+}
+
+onMount(() => {
+  void refresh()
+})
+</script>
+
+<ScrollView testID="native-daily-screen" class="flex-1 bg-stone-950">
+  <View class="gap-3 p-4">
+    <View class="pb-2 border-amber-500/40 border-b">
+      <Text testID="native-daily-title" class="font-bold text-amber-200 text-lg">{{ today.title }}</Text>
+      <Text class="text-amber-300 text-xs">{{ today.edictTitle }} · Resets {{ countdown() }} UTC</Text>
+    </View>
+
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/45 rounded-lg">
+      <Text class="text-stone-200 text-xs">Seed #{{ today.seed }} · {{ today.civilization }} vs {{ today.rivalCiv }} · 🔥 {{ localStreak().currentStreak }}d Streak ({{ localStreak().streakShields }}/2 Shields)</Text>
+      <Text class="text-amber-200 text-xs">{{ notice() }}</Text>
+      <View class="flex-row gap-2 mt-1">
+        <button type="button" testID="btn-native-daily-play" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="playDailyTrial()">Play Daily Trial</button>
+        <button type="button" testID="btn-native-daily-checkin" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" :disabled="busy()" @click="checkIn()">Check In (+25)</button>
+      </View>
+    </View>
+
+    <View :if="hub()" class="gap-2 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Today's Royal Contracts</Text>
+      <View :for="item in hub()!.contracts" :key="item.slotKey" class="gap-1 p-2 bg-stone-950 border border-amber-500/20 rounded">
+        <Text class="font-semibold text-amber-100 text-xs">{{ item.contract.title }} ({{ item.progress }}/{{ item.target }})</Text>
+        <Text class="text-stone-400 text-xs">{{ item.contract.description }}</Text>
+        <button :if="item.completed && !item.claimed" type="button" class="mt-1 p-1.5 bg-amber-600 rounded" :disabled="busy()" @click="claimSlot(item.slotKey)">Claim +{{ item.rewardRenown }} Renown</button>
+      </View>
+    </View>
+
+    <View class="flex-row gap-2">
+      <button type="button" class="flex-1 p-2.5 bg-stone-900 border border-amber-500/40 rounded-md" @click="navigate('/kingdom')">Open Eternal Empire</button>
+      <button type="button" class="flex-1 p-2.5 bg-stone-900 border border-amber-500/40 rounded-md" @click="navigate('/campaigns')">All Scenarios</button>
+    </View>
+  </View>
+</ScrollView>

@@ -1,5 +1,6 @@
-const CACHE_NAME = 'settlers-iii-remake-v15'
+const CACHE_NAME = 'settlers-iii-remake-v16'
 const PRECACHE_URLS = [
+  '/offline.html',
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
   '/images/logo-512.png',
@@ -101,7 +102,9 @@ self.addEventListener('fetch', event => {
 
   if (req.mode === 'navigate') {
     if (isPersonalizedPage(url.pathname)) {
-      event.respondWith(fetch(req))
+      event.respondWith(
+        fetch(req).catch(() => caches.match('/offline.html')),
+      )
       return
     }
     event.respondWith(
@@ -113,7 +116,7 @@ self.addEventListener('fetch', event => {
           }
           return response
         })
-        .catch(() => caches.match(req)),
+        .catch(async () => (await caches.match(req)) || (await caches.match('/offline.html'))),
     )
   }
 })
@@ -151,10 +154,18 @@ self.addEventListener('notificationclick', event => {
   if (event.action === 'dismiss') return
   const targetUrl = (event.notification.data && event.notification.data.url) || '/daily'
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
       for (const client of clientList) {
         if ('focus' in client && new URL(client.url).origin === self.location.origin) {
-          return client.navigate(targetUrl).then(() => client.focus()).catch(() => client.focus())
+          try {
+            client.postMessage({ type: 'HERALD_NAVIGATE', url: targetUrl })
+          }
+          catch {}
+          try {
+            if ('navigate' in client) await client.navigate(targetUrl)
+          }
+          catch {}
+          return client.focus()
         }
       }
       return self.clients.openWindow(targetUrl)

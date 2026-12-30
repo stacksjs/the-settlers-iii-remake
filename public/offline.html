@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline — The Settlers III Remake</title>
+  <meta name="theme-color" content="#140e0a">
+  <link rel="icon" href="/images/app-icon-128.png">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+      background: radial-gradient(circle at top, #281c13 0%, #0e0a07 72%);
+      color: #fef3c7;
+    }
+    .card {
+      width: 100%;
+      max-width: 460px;
+      padding: 28px;
+      border-radius: 20px;
+      border: 1px solid rgba(217, 155, 42, 0.35);
+      background: rgba(24, 17, 12, 0.92);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+      text-align: center;
+    }
+    img { width: 64px; height: 64px; border-radius: 14px; border: 1px solid rgba(245, 196, 86, 0.5); }
+    h1 { margin: 16px 0 8px; font-size: 24px; color: #fde68a; }
+    p {
+      margin: 0 0 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #d6d3d1;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+    a, button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .primary {
+      background: linear-gradient(180deg, #f8d26c 0%, #d4891a 100%);
+      color: #1c1208;
+      border: 1px solid #92400e;
+    }
+    .secondary {
+      background: rgba(245, 158, 11, 0.14);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+  </style>
+</head>
+<body>
+  <main class="card" role="main">
+    <img src="/images/logo-helm.webp" alt="The Settlers III Remake">
+    <h1>The Frontier Is Offline</h1>
+    <p>No network connection was detected for cloud sync, Daily Trials, or Eternal Empire war rooms. You can retry once back online or launch a cached offline settlement.</p>
+    <div class="actions">
+      <button type="button" class="primary" onclick="location.reload()">Retry Connection</button>
+      <a href="/play" class="secondary">Play Offline Settlement</a>
+    </div>
+  </main>
+</body>
+</html>

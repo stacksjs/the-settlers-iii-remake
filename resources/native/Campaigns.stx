@@ -3,11 +3,19 @@ import type { NativeSettlementSnapshot } from '../game/native-surface'
 import { dailyChallengeFor, formatUtcMidnightCountdown } from '../game/daily-challenge'
 import { getSharedNativeSettlement, NATIVE_PRESETS, triggerNativeHaptic } from '../game/native-surface'
 
+const route = useRoute()
 const settlement = getSharedNativeSettlement()
 const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
 const dailyTrial = dailyChallengeFor()
 const dailyCountdown = state(formatUtcMidnightCountdown())
 useInterval(() => { dailyCountdown.set(formatUtcMidnightCountdown()) }, 1000)
+
+onMount(() => {
+  if (String(route.query?.daily || '') === '1') {
+    settlement.loadDailyTrial()
+    navigate('/')
+  }
+})
 
 const unsubscribe = settlement.subscribe((next) => {
   const cur = snap()
@@ -45,7 +53,11 @@ onDestroy(() => {
         <Text class="text-amber-300 text-xs">Resets {{ dailyCountdown() }} UTC</Text>
       </View>
       <Text class="text-stone-300 text-xs">Worldwide Seed #{{ dailyTrial.seed }} · {{ dailyTrial.civilization }} vs {{ dailyTrial.rivalCiv }} ({{ dailyTrial.rivalPersonality }})</Text>
-      <button type="button" testID="btn-daily-trial" class="p-2 bg-amber-600 rounded-md" @click="launchNativeDailyTrial()">Launch Today's Daily Trial</button>
+      <View class="flex-row gap-2">
+        <button type="button" testID="btn-daily-trial" class="flex-1 p-2 bg-amber-600 rounded-md" @click="launchNativeDailyTrial()">Launch Daily Trial</button>
+        <button type="button" testID="btn-open-native-daily" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/daily')">Daily Hub</button>
+        <button type="button" testID="btn-open-native-kingdom" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/kingdom')">Empire</button>
+      </View>
     </View>
 
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">

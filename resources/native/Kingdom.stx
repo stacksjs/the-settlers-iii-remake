@@ -1,17 +1,29 @@
 <script client>
 import { composeHeraldDispatch } from '../game/empire-story'
-import { fetchKingdomState, harvestKingdom } from '../game/kingdom-client'
-import { EMPTY_STOCK, GREAT_WONDERS, KINGDOM_BUILDINGS, simulateOfflineProduction, type KingdomBuildingInstance, type KingdomStock } from '../game/kingdom-sim'
+import type { Race } from '../game/engine/faction-names'
+import {
+  activateKingdomPeaceShield,
+  fetchKingdomState,
+  fetchRaidReports,
+  harvestKingdom,
+  healKingdomWounded,
+  trainKingdomUnits,
+  upgradeKingdomStructure,
+  type RaidReportItem,
+} from '../game/kingdom-client'
+import {
+  buildingUpgradePlan,
+  EMPTY_STOCK,
+  GREAT_WONDERS,
+  KINGDOM_BUILDINGS,
+  simulateOfflineProduction,
+  type KingdomBuildingInstance,
+  type KingdomStock,
+} from '../game/kingdom-sim'
 import { triggerNativeHaptic } from '../game/native-surface'
 import { currentSeasonFor } from '../game/seasons'
 
 const era = currentSeasonFor()
-const dispatch = composeHeraldDispatch({
-  favoriteCiv: 'roman',
-  streak: 1,
-  edictTitle: 'Founding Decree',
-})
-
 const DEFAULT_STOCK: KingdomStock = {
   ...EMPTY_STOCK,
   logs: 180,
@@ -43,59 +55,190 @@ const stock = keptState<KingdomStock>('native-kingdom-stock-v1', DEFAULT_STOCK)
 const buildings = keptState<KingdomBuildingInstance[]>('native-kingdom-buildings-v1', DEFAULT_BUILDINGS)
 const cloudKingdomId = state<number>(0)
 const empireName = keptState<string>('native-kingdom-name-v1', 'Eternal Capital')
-const notice = state('Native Eternal Empire ready · Harvest or raise workshops to grow your citadel.')
+const civilization = keptState<Race>('native-kingdom-civ-v1', 'roman')
+const garrisonCount = state<number>(0)
+const woundedCount = state<number>(0)
+const recentReports = state<RaidReportItem[]>([])
+const busy = state<boolean>(false)
+const notice = state('Native Eternal Empire ready · Syncing with your cloud Empire...')
+
+const wonder = derived(() => GREAT_WONDERS[civilization()] ?? GREAT_WONDERS.roman)
+const dispatch = derived(() => composeHeraldDispatch({
+  favoriteCiv: civilization(),
+  streak: 1,
+  edictTitle: 'Eternal Frontier',
+}))
+
+function applyCloudSnapshot(cap: {
+  id: number
+  name: string
+  civilization: Race
+  age: number
+  powerScore: number
+  stock: KingdomStock
+  buildings: KingdomBuildingInstance[]
+  garrison: { swordsmen: number, archers: number, spearmen: number, priests: number, siege: number }
+  wounded: { swordsmen: number, archers: number, spearmen: number, priests: number }
+}): void {
+  cloudKingdomId.set(cap.id)
+  empireName.set(cap.name)
+  civilization.set(cap.civilization)
+  stock.set(cap.stock)
+  buildings.set(cap.buildings)
+  garrisonCount.set(cap.garrison.swordsmen + cap.garrison.archers + cap.garrison.spearmen + cap.garrison.priests + cap.garrison.siege)
+  woundedCount.set(cap.wounded.swordsmen + cap.wounded.archers + cap.wounded.spearmen + cap.wounded.priests)
+}
 
 async function syncFromCloud(): Promise<void> {
   try {
     const st = await fetchKingdomState()
     const cap = st.colonies[0]
     if (st.empireFounded && cap) {
-      cloudKingdomId.set(cap.id)
-      empireName.set(cap.name)
-      stock.set(cap.stock)
-      buildings.set(cap.buildings)
-      notice.set(`Synced with cloud Empire "${cap.name}" (Age ${cap.age} · Power ${Math.floor(cap.powerScore)}).`)
+      applyCloudSnapshot(cap)
+      notice.set(`Synced with "${cap.name}" (${cap.civilization} · Age ${cap.age} · Power ${Math.floor(cap.powerScore)}).`)
+      const rep = await fetchRaidReports().catch(() => ({ reports: [] }))
+      recentReports.set(rep.reports.slice(0, 4))
+    }
+    else {
+      notice.set('Offline preview active — sign in on the web or found your Eternal Capital to sync across devices.')
     }
   }
   catch {
-    // Offline or guest mode: keep local persisted settlement
+    notice.set('Offline mode · Local settlement simulation ready.')
   }
 }
 
 async function harvestHour(): Promise<void> {
+  if (busy()) return
+  busy.set(true)
   triggerNativeHaptic('light')
-  if (cloudKingdomId() > 0) {
-    try {
+  try {
+    if (cloudKingdomId() > 0) {
       const res = await harvestKingdom(cloudKingdomId())
       const cap = res.state.colonies[0]
       if (cap) {
-        stock.set(cap.stock)
-        buildings.set(cap.buildings)
+        applyCloudSnapshot(cap)
         notice.set(`Cloud Harvest collected · +${Math.round(res.producedDelta.planks ?? 0)} planks, +${Math.round(res.producedDelta.stone ?? 0)} stone, +${Math.round(res.producedDelta.gold ?? 0)} gold.`)
         return
       }
     }
-    catch { /* fall back to local simulation */ }
+    const sim = simulateOfflineProduction({
+      buildings: buildings(),
+      stock: stock(),
+      elapsedSeconds: 3600,
+      techLevels: {},
+    })
+    stock.set(sim.nextStock)
+    notice.set(`Offline Harvest (1h) · +${Math.round(sim.producedDelta.planks ?? 0)} planks, +${Math.round(sim.producedDelta.stone ?? 0)} stone, +${Math.round(sim.producedDelta.gold ?? 0)} gold.`)
   }
-  const sim = simulateOfflineProduction({
-    buildings: buildings(),
-    stock: stock(),
-    elapsedSeconds: 3600,
-    techLevels: {},
-  })
-  stock.set(sim.nextStock)
-  notice.set(`Harvested 1h production · +${Math.round(sim.producedDelta.planks ?? 0)} planks, +${Math.round(sim.producedDelta.stone ?? 0)} stone, +${Math.round(sim.producedDelta.gold ?? 0)} gold.`)
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Harvest failed.')
+  }
+  finally {
+    busy.set(false)
+  }
 }
 
-function upgradeNext(): void {
+async function upgradeNext(): Promise<void> {
+  if (busy()) return
+  busy.set(true)
   triggerNativeHaptic('medium')
-  const list = buildings()
-  const target = list.find(b => b.buildingType === 'sawmill') ?? list[0]
-  if (!target) return
-  const next = list.map(b => b.id === target.id ? { ...b, level: b.level + 1 } : b)
-  buildings.set(next)
-  const meta = KINGDOM_BUILDINGS[target.buildingType]
-  notice.set(`Upgraded ${meta?.name ?? target.buildingType} to Level ${target.level + 1}!`)
+  try {
+    const list = buildings()
+    const target = list.find(b => b.status === 'active' && b.buildingType === 'sawmill')
+      ?? list.find(b => b.status === 'active')
+    if (!target) {
+      notice.set('All buildings are currently upgrading.')
+      return
+    }
+    if (cloudKingdomId() > 0) {
+      const st = await upgradeKingdomStructure(cloudKingdomId(), target.id)
+      const cap = st.colonies[0]
+      if (cap) applyCloudSnapshot(cap)
+      notice.set(`Queued cloud upgrade for ${KINGDOM_BUILDINGS[target.buildingType]?.name ?? target.buildingType} to Lv.${target.level + 1}!`)
+      return
+    }
+    // Offline local fallback: deduct authentic upgrade cost
+    const plan = buildingUpgradePlan(target.buildingType, target.level + 1, civilization())
+    const cur = { ...stock() }
+    for (const [k, v] of Object.entries(plan.cost)) {
+      const key = k as keyof KingdomStock
+      if ((cur[key] ?? 0) < (v ?? 0)) {
+        notice.set(`Not enough ${k} to upgrade ${KINGDOM_BUILDINGS[target.buildingType]?.name ?? target.buildingType} (need ${v}).`)
+        return
+      }
+      cur[key] = (cur[key] ?? 0) - (v ?? 0)
+    }
+    stock.set(cur)
+    buildings.set(list.map(b => b.id === target.id ? { ...b, level: b.level + 1 } : b))
+    notice.set(`Upgraded ${KINGDOM_BUILDINGS[target.buildingType]?.name ?? target.buildingType} to Level ${target.level + 1}!`)
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Upgrade failed.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function trainLegion(): Promise<void> {
+  if (busy() || cloudKingdomId() <= 0) {
+    if (cloudKingdomId() <= 0) notice.set('Sign in to train cloud Garrison troops.')
+    return
+  }
+  busy.set(true)
+  triggerNativeHaptic('medium')
+  try {
+    const st = await trainKingdomUnits(cloudKingdomId(), { swordsmen: 3, archers: 2 })
+    const cap = st.colonies[0]
+    if (cap) applyCloudSnapshot(cap)
+    notice.set('Mustered +3 Swordsmen and +2 Archers into your cloud Garrison!')
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Could not train troops.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function healArmy(): Promise<void> {
+  if (busy() || cloudKingdomId() <= 0) return
+  busy.set(true)
+  triggerNativeHaptic('light')
+  try {
+    const st = await healKingdomWounded(cloudKingdomId())
+    const cap = st.colonies[0]
+    if (cap) applyCloudSnapshot(cap)
+    notice.set('Healers restored your wounded defenders!')
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Could not heal wounded.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function raiseShield(): Promise<void> {
+  if (busy() || cloudKingdomId() <= 0) {
+    if (cloudKingdomId() <= 0) notice.set('Sign in to raise a 12h Manna Peace Shield.')
+    return
+  }
+  busy.set(true)
+  triggerNativeHaptic('medium')
+  try {
+    const st = await activateKingdomPeaceShield(cloudKingdomId())
+    const cap = st.colonies[0]
+    if (cap) applyCloudSnapshot(cap)
+    notice.set('Raised 12-hour Manna Peace Shield around your Capital!')
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Could not raise Peace Shield.')
+  }
+  finally {
+    busy.set(false)
+  }
 }
 
 onMount(() => {
@@ -107,12 +250,12 @@ onMount(() => {
   <View class="gap-3 p-4">
     <View class="pb-2 border-amber-500/40 border-b">
       <Text testID="native-kingdom-title" class="font-bold text-amber-200 text-lg">{{ empireName() }}</Text>
-      <Text class="text-amber-100/80 text-xs">{{ era.name }} · {{ GREAT_WONDERS.roman.name }}</Text>
+      <Text class="text-amber-100/80 text-xs">{{ era.name }} · {{ wonder().name }} ({{ civilization() }})</Text>
     </View>
 
     <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/45 rounded-lg">
-      <Text class="font-semibold text-amber-300 text-xs">{{ dispatch.speaker }} · {{ dispatch.headline }}</Text>
-      <Text class="text-stone-200 text-xs">{{ dispatch.detail }}</Text>
+      <Text class="font-semibold text-amber-300 text-xs">{{ dispatch().speaker }} · {{ dispatch().headline }}</Text>
+      <Text class="text-stone-200 text-xs">{{ dispatch().detail }}</Text>
     </View>
 
     <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
@@ -122,18 +265,43 @@ onMount(() => {
       <View class="flex-row gap-2 mt-1">
         <button
           type="button" testID="btn-native-harvest" class="flex-1 p-2.5 bg-amber-600 rounded-md"
+          :disabled="busy()"
           @click="harvestHour()"
         >Harvest Yield</button>
         <button
           type="button" testID="btn-native-upgrade" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md"
+          :disabled="busy()"
           @click="upgradeNext()"
-        >Upgrade Sawmill</button>
+        >Upgrade Workshop</button>
       </View>
+      <View class="flex-row gap-2 mt-1">
+        <button
+          type="button" testID="btn-native-train" class="flex-1 p-2 bg-stone-800 border border-amber-500/35 rounded-md"
+          :disabled="busy()"
+          @click="trainLegion()"
+        >Train +5 Legion</button>
+        <button
+          type="button" testID="btn-native-shield" class="flex-1 p-2 bg-sky-900 border border-sky-400/40 rounded-md"
+          :disabled="busy()"
+          @click="raiseShield()"
+        >12h Shield</button>
+      </View>
+      <button
+        :if="woundedCount() > 0"
+        type="button" testID="btn-native-heal" class="mt-1 p-2 bg-emerald-700 rounded-md"
+        :disabled="busy()"
+        @click="healArmy()"
+      >Heal {{ woundedCount() }} Wounded</button>
     </View>
 
     <View class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
-      <Text class="font-semibold text-amber-200 text-sm">Active Citadel Workshops ({{ buildings().length }})</Text>
+      <Text class="font-semibold text-amber-200 text-sm">Garrison ({{ garrisonCount() }}) &amp; Citadel Workshops ({{ buildings().length }})</Text>
       <Text class="text-stone-300 text-xs">{{ buildings().map(b => `${KINGDOM_BUILDINGS[b.buildingType]?.name ?? b.buildingType} Lv.${b.level}`).join(' · ') }}</Text>
+    </View>
+
+    <View :if="recentReports().length > 0" class="gap-1.5 p-3 bg-stone-900 border border-amber-500/35 rounded-lg">
+      <Text class="font-semibold text-amber-200 text-sm">Recent Battle Chronicles</Text>
+      <Text :for="rep in recentReports()" :key="rep.id" class="text-stone-300 text-xs">{{ rep.attackerName }} vs {{ rep.defenderName }} · {{ rep.winner.toUpperCase() }} (Honor {{ rep.honorDelta >= 0 ? `+${rep.honorDelta}` : rep.honorDelta }})</Text>
     </View>
   </View>
 </ScrollView>
