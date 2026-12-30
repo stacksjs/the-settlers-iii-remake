@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v10'
+const CACHE_NAME = 'settlers-iii-remake-v11'
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/images/app-icon-128.png',
@@ -17,6 +17,8 @@ const PRECACHE_URLS = [
   '/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp',
   '/images/atlas/specialists-index.packed.json',
   '/images/atlas/specialists.webp',
+  '/images/atlas/world-vfx-index.packed.json',
+  '/images/atlas/world-vfx.webp',
   '/assets/settlers-original/castle.png',
   '/assets/settlers-original/woodcutter.png',
   '/assets/settlers-original/sawmill.png',

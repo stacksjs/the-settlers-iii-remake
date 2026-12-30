@@ -1722,9 +1722,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj, activePlacement?.yieldInfo)
     if (quality !== 'battery') {
       drawLivingWorldEffects(ctx!, session, options.player, overlayProj, options.soldierGroups)
-      if (quality === 'high') drawAmbientWildlife(ctx!, session, options.player, overlayProj)
+      if (quality === 'high' && z >= 0.65) drawAmbientWildlife(ctx!, session, options.player, overlayProj)
     }
-    drawGrowthAndWorldDetails(ctx!, session, options.player, overlayProj)
+    if (z >= 0.65) drawGrowthAndWorldDetails(ctx!, session, options.player, overlayProj)
     if (options.selected) drawBottleneckTraceOverlay(ctx!, session, options.player, options.selected, overlayProj)
     if (options.logisticsHeatmap) drawLogisticsHeatmapOverlay(ctx!, session, options.player, overlayProj)
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
