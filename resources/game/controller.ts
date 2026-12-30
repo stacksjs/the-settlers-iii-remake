@@ -992,14 +992,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     const camera = renderer.camera
     lastX = camera.x; lastY = camera.y; lastZoom = camera.zoom
     if (overviewW <= 0 || overviewH <= 0) {
-      overviewW = overview.clientWidth * 2
-      overviewH = overview.clientHeight * 2
+      const dpr = Math.min(3, Math.max(2, typeof window !== 'undefined' ? (window.devicePixelRatio || 2) : 2))
+      overviewW = Math.round(overview.clientWidth * dpr)
+      overviewH = Math.round(overview.clientHeight * dpr)
     }
-    const nextW = overviewW || size.width * 2, nextH = overviewH || size.height * 2
+    const nextW = overviewW || size.width * 3, nextH = overviewH || size.height * 3
     if (overview.width !== nextW || overview.height !== nextH) {
       overview.width = nextW; overview.height = nextH
     }
-    overviewCtx.imageSmoothingEnabled = false
+    overviewCtx.imageSmoothingEnabled = true
+    overviewCtx.imageSmoothingQuality = 'high'
     overviewCtx.drawImage(scratch, 0, 0, overview.width, overview.height)
     // The white frame is the playing area currently on screen.
     const rect = measureCanvas(), sx = overview.width / size.width, sy = overview.height / size.height
@@ -1059,8 +1061,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     overviewCtx.lineTo(c2.x * sx, c2.y * sy)
     overviewCtx.lineTo(c3.x * sx, c3.y * sy)
     overviewCtx.closePath()
-    overviewCtx.strokeStyle = 'rgba(12, 8, 5, 0.72)'; overviewCtx.lineWidth = 4; overviewCtx.stroke()
-    overviewCtx.strokeStyle = '#ffffff'; overviewCtx.lineWidth = 2; overviewCtx.stroke()
+    overviewCtx.strokeStyle = 'rgba(8, 12, 18, 0.82)'; overviewCtx.lineWidth = 3.5; overviewCtx.stroke()
+    overviewCtx.strokeStyle = 'rgba(246, 214, 128, 0.92)'; overviewCtx.lineWidth = 1.6; overviewCtx.stroke()
   }
   function panOverviewTo(tile: Point): void {
     if (!session || !ready || !assetsReady || viewer) return

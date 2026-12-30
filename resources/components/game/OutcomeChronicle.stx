@@ -162,7 +162,7 @@
 .chat-toast-stack { position:absolute; left:14px; bottom:74px; z-index:12; display:flex; flex-direction:column; gap:6px; max-width:min(360px, calc(100% - 28px)); pointer-events:none; }
 .chat-toast { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:7px 11px; border-radius:10px; background:rgba(18,13,9,.86); border:1px solid rgba(236,178,72,.45); color:#f7ebd2; font-size:12px; line-height:1.35; box-shadow:0 10px 24px -8px rgba(0,0,0,.78); pointer-events:auto; }
 .chat-toast-scope { padding:1px 6px; border-radius:999px; background:rgba(240,196,100,.2); color:#f6d482; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
-.milestone-toast { position:absolute; right:18px; bottom:96px; z-index:14; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:12px; background:linear-gradient(180deg, rgba(46,32,16,.96) 0%, rgba(22,15,9,.96) 100%); border:1px solid rgba(246,204,96,.72); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(360px, calc(100% - 36px)); }
+.milestone-toast { position:absolute; right:18px; top:64px; z-index:14; display:flex; align-items:center; gap:10px; padding:8px 14px; border-radius:8px; background:linear-gradient(180deg, rgba(28,40,52,.96) 0%, rgba(14,22,30,.98) 100%); border:1px solid rgba(240,196,100,.68); color:#fef3c7; font-size:12px; box-shadow:0 14px 32px -8px rgba(0,0,0,.85); max-width:min(360px, calc(100% - 36px)); }
 .milestone-star { font-size:18px; color:#f9d571; }
 .chronicle-chart { margin-top:8px; padding-top:8px; border-top:1px solid rgba(240,196,100,.24); }
 .chronicle-legend { display:inline-flex; align-items:center; gap:6px; font-size:10px; color:#cfc0a8; }
@@ -170,6 +170,7 @@
 .leg-score { background:#f5c451; }
 .leg-pop { background:#7dd3fc; }
 .leg-army { background:#f87171; }
-.hover-micro-tip { position:absolute; left:14px; bottom:46px; z-index:11; pointer-events:none; padding:4px 9px; border-radius:8px; background:rgba(16,11,7,.86); border:1px solid rgba(236,178,72,.42); color:#f7ebd2; font-size:11px; font-weight:600; box-shadow:0 6px 16px rgba(0,0,0,.6); }
+.hover-micro-tip { position:absolute; left:14px; bottom:86px; z-index:11; pointer-events:none; padding:4px 10px; border-radius:6px; background:linear-gradient(180deg,rgba(24,35,46,.92) 0%,rgba(12,19,27,.95) 100%); border:1px solid rgba(214,172,88,.48); color:#f7ebd2; font:600 11px/1.2 "Avenir Next","Segoe UI",sans-serif; box-shadow:0 6px 16px rgba(0,0,0,.65); }
+@media(min-width:761px) { .hover-micro-tip { left:calc((var(--panel-width) + var(--panel-edge)) * var(--hud-unit) + 22px); } }
 .touch-thumb-bar { position:absolute; left:50%; transform:translateX(-50%); bottom:48px; z-index:13; display:flex; gap:6px; padding:5px 8px; border-radius:12px; background:rgba(16,11,7,.9); border:1px solid rgba(236,178,72,.5); box-shadow:0 10px 24px rgba(0,0,0,.75); }
 </style>

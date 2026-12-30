@@ -24,16 +24,23 @@ const packRGBA = LITTLE_ENDIAN
 const fogChannel = (c: number, bias: number): number => Math.round((c * 165 + bias) / 255)
 const packRGB = (rgb: RGB): number => packRGBA(rgb[0], rgb[1], rgb[2])
 const packFogRGB = (rgb: RGB): number => packRGBA(fogChannel(rgb[0], 900), fogChannel(rgb[1], 1440), fogChannel(rgb[2], 1260))
-const packOwnerLand = (pr: RGB): number => packRGBA(
-  Math.round((LAND[0] * 105 + pr[0] * 150) / 255),
-  Math.round((LAND[1] * 105 + pr[1] * 150) / 255),
-  Math.round((LAND[2] * 105 + pr[2] * 150) / 255),
-)
-const packOwnerLandFog = (pr: RGB): number => packRGBA(
-  fogChannel(Math.round((LAND[0] * 105 + pr[0] * 150) / 255), 900),
-  fogChannel(Math.round((LAND[1] * 105 + pr[1] * 150) / 255), 1440),
-  fogChannel(Math.round((LAND[2] * 105 + pr[2] * 150) / 255), 1260),
-)
+const packOwnerTerrain = (terrain: RGB, pr: RGB, border: boolean): number => border
+  ? packRGBA(
+      Math.round((terrain[0] * 60 + pr[0] * 195) / 255),
+      Math.round((terrain[1] * 60 + pr[1] * 195) / 255),
+      Math.round((terrain[2] * 60 + pr[2] * 195) / 255),
+    )
+  : packRGBA(
+      Math.round((terrain[0] * 188 + pr[0] * 67) / 255),
+      Math.round((terrain[1] * 188 + pr[1] * 67) / 255),
+      Math.round((terrain[2] * 188 + pr[2] * 67) / 255),
+    )
+const packOwnerTerrainFog = (terrain: RGB, pr: RGB, border: boolean): number => {
+  const r = border ? Math.round((terrain[0] * 60 + pr[0] * 195) / 255) : Math.round((terrain[0] * 188 + pr[0] * 67) / 255)
+  const g = border ? Math.round((terrain[1] * 60 + pr[1] * 195) / 255) : Math.round((terrain[1] * 188 + pr[1] * 67) / 255)
+  const b = border ? Math.round((terrain[2] * 60 + pr[2] * 195) / 255) : Math.round((terrain[2] * 188 + pr[2] * 67) / 255)
+  return packRGBA(fogChannel(r, 900), fogChannel(g, 1440), fogChannel(b, 1260))
+}
 const PACK_UNKNOWN = packRGB(UNKNOWN)
 const PACK_LAND_VIS = packRGB(LAND), PACK_LAND_FOG = packFogRGB(LAND)
 const PACK_SEA_VIS = packRGB(SEA), PACK_SEA_FOG = packFogRGB(SEA)
@@ -54,9 +61,11 @@ export const fromMinimap = (p: Point, height: number): Point => ({ x: p.x + Math
 
 interface TerrainPalette {
   water: Set<string>
+  topoRgb: Map<string, RGB>
   topoVis: Map<string, number>
   topoFog: Map<string, number>
   waterByIndex: Uint8Array
+  topoRgbByIndex: RGB[]
   topoVisByIndex: Uint32Array
   topoFogByIndex: Uint32Array
 }
@@ -65,10 +74,12 @@ function terrainPalette(rules: Observation['rules']): TerrainPalette {
   let cached = PALETTES.get(rules)
   if (cached) return cached
   const water = new Set<string>()
+  const topoRgb = new Map<string, RGB>()
   const topoVis = new Map<string, number>()
   const topoFog = new Map<string, number>()
   const count = rules.terrain.length
   const waterByIndex = new Uint8Array(count)
+  const topoRgbByIndex: RGB[] = new Array(count)
   const topoVisByIndex = new Uint32Array(count)
   const topoFogByIndex = new Uint32Array(count)
   for (let i = 0; i < count; i++) {
@@ -85,12 +96,14 @@ function terrainPalette(rules: Observation['rules']): TerrainPalette {
     }
     else rgb = TERRAIN[t.id] ?? LAND
     const vis = packRGB(rgb), fog = packFogRGB(rgb)
+    topoRgb.set(t.id, rgb)
     topoVis.set(t.id, vis)
     topoFog.set(t.id, fog)
+    topoRgbByIndex[i] = rgb
     topoVisByIndex[i] = vis
     topoFogByIndex[i] = fog
   }
-  cached = { water, topoVis, topoFog, waterByIndex, topoVisByIndex, topoFogByIndex }
+  cached = { water, topoRgb, topoVis, topoFog, waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex }
   PALETTES.set(rules, cached)
   return cached
 }
@@ -102,28 +115,26 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
   const outWidth = width + halfHeight
   const pixels = new Uint8ClampedArray(outWidth * height * 4)
   const out32 = new Uint32Array(pixels.buffer, pixels.byteOffset, outWidth * height)
-  const { water, topoVis, topoFog } = terrainPalette(o.rules)
+  const { water, topoRgb, topoVis, topoFog } = terrainPalette(o.rules)
   const ownerArr = o.view.owner, visibleArr = o.view.visible
   const isTopo = options.territory === 'topographic' || options.territory === 'resources', isPlayers = options.territory === 'players', isResources = options.territory === 'resources'
   const me = o.player
   const ownerOpaque: number[] = []
-  const ownerLandVis: number[] = []
-  let myLandFog = 0
+  const ownerRgb: RGB[] = []
   const opaqueFor = (owner: number): number => {
     let v = ownerOpaque[owner]
     if (v === undefined) {
       const rgb = playerRGB(slots, owner)
       v = packRGB(rgb)
       ownerOpaque[owner] = v
-      ownerLandVis[owner] = packOwnerLand(rgb)
-      if (owner === me) myLandFog = packOwnerLandFog(rgb)
+      ownerRgb[owner] = rgb
     }
     return v
   }
-  const landVisFor = (owner: number): number => {
-    let v = ownerLandVis[owner]
-    if (v === undefined) { opaqueFor(owner); v = ownerLandVis[owner]! }
-    return v
+  const rgbFor = (owner: number): RGB => {
+    let rgb = ownerRgb[owner]
+    if (rgb === undefined) { opaqueFor(owner); rgb = ownerRgb[owner]! }
+    return rgb
   }
   if (isPlayers) opaqueFor(me)
 
@@ -151,11 +162,17 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
         if (terrain === null) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
         const vis = visibleArr[t] === 1
         if (water.has(terrain)) { out32[pixelRow + x] = vis ? PACK_SEA_VIS : PACK_SEA_FOG; continue }
+        const baseRgb = topoRgb.get(terrain) ?? LAND
         // The view tracks current ownership even under fog. Avoid showing a
         // rival's new territory before a scout can see it.
         const owner = ownerArr[t]!
-        if (vis) out32[pixelRow + x] = owner ? landVisFor(owner) : PACK_LAND_VIS
-        else out32[pixelRow + x] = owner === me ? myLandFog : PACK_LAND_FOG
+        const isBorder = owner > 0 && (
+          x === 0 || x === width - 1 || y === 0 || y === height - 1
+          || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+          || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+        )
+        if (vis) out32[pixelRow + x] = owner ? packOwnerTerrain(baseRgb, rgbFor(owner), isBorder) : (topoVis.get(terrain) ?? PACK_LAND_VIS)
+        else out32[pixelRow + x] = owner === me ? packOwnerTerrainFog(baseRgb, rgbFor(me), isBorder) : (topoFog.get(terrain) ?? PACK_LAND_FOG)
       }
     }
   }
@@ -232,29 +249,27 @@ export function minimapPixelsForSession(
   const pixels = reuse && reuse.length === byteLen ? reuse : new Uint8ClampedArray(byteLen)
   const out32 = new Uint32Array(pixels.buffer, pixels.byteOffset, outWidth * height)
   if (reuse && reuse.length === byteLen) out32.fill(0)
-  const { waterByIndex, topoVisByIndex, topoFogByIndex } = terrainPalette(rules)
+  const { waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex } = terrainPalette(rules)
   const explored = viewer.explored, visible = viewer.visible, ownerArr = map.owner
   const mapTerrain = map.terrain, memTerrain = viewer.memory?.terrain
   const isTopo = options.territory === 'topographic' || options.territory === 'resources', isPlayers = options.territory === 'players', isResources = options.territory === 'resources'
   const isObserver = viewer.controller === 'observer'
   const ownerOpaque: number[] = []
-  const ownerLandVis: number[] = []
-  let myLandFog = 0
+  const ownerRgb: RGB[] = []
   const opaqueFor = (owner: number): number => {
     let v = ownerOpaque[owner]
     if (v === undefined) {
       const rgb = playerRGB(slots, owner)
       v = packRGB(rgb)
       ownerOpaque[owner] = v
-      ownerLandVis[owner] = packOwnerLand(rgb)
-      if (owner === playerId) myLandFog = packOwnerLandFog(rgb)
+      ownerRgb[owner] = rgb
     }
     return v
   }
-  const landVisFor = (owner: number): number => {
-    let v = ownerLandVis[owner]
-    if (v === undefined) { opaqueFor(owner); v = ownerLandVis[owner]! }
-    return v
+  const rgbFor = (owner: number): RGB => {
+    let rgb = ownerRgb[owner]
+    if (rgb === undefined) { opaqueFor(owner); rgb = ownerRgb[owner]! }
+    return rgb
   }
   if (isPlayers) opaqueFor(playerId)
 
@@ -275,6 +290,7 @@ export function minimapPixelsForSession(
     }
   }
   else if (isPlayers) {
+    const topoLen = topoRgbByIndex.length
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
@@ -284,9 +300,15 @@ export function minimapPixelsForSession(
         const vis = visible[t] === 1
         const kind = !vis && memTerrain ? memTerrain[t]! : mapTerrain[t]!
         if (waterByIndex[kind] === 1) { out32[pixelRow + x] = vis ? PACK_SEA_VIS : PACK_SEA_FOG; continue }
+        const baseRgb = kind < topoLen ? topoRgbByIndex[kind]! : LAND
         const owner = ownerArr[t]!
-        if (vis) out32[pixelRow + x] = owner ? landVisFor(owner) : PACK_LAND_VIS
-        else out32[pixelRow + x] = owner === playerId ? myLandFog : PACK_LAND_FOG
+        const isBorder = owner > 0 && (
+          x === 0 || x === width - 1 || y === 0 || y === height - 1
+          || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
+          || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
+        )
+        if (vis) out32[pixelRow + x] = owner ? packOwnerTerrain(baseRgb, rgbFor(owner), isBorder) : (kind < topoLen ? topoVisByIndex[kind]! : PACK_LAND_VIS)
+        else out32[pixelRow + x] = owner === playerId ? packOwnerTerrainFog(baseRgb, rgbFor(playerId), isBorder) : (kind < topoLen ? topoFogByIndex[kind]! : PACK_LAND_FOG)
       }
     }
   }

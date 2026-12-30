@@ -68,7 +68,7 @@
     <p class="menu-note" :if="hasStockGoal()">{{ label('stock.delivery') }}</p>
     <p class="menu-note" :if="hasProductionGoal()">{{ label('stock.productionHint') }}</p>
     <button type="button" class="stock-row" :for="row in locations()" :data-place="row.place" :aria-label="label('history.show') + ' · ' + label('stock.' + row.place) + ' · ' + row.amount" @click="showStock(row.place)">
-      <span class="i-hugeicons-location-01" aria-hidden="true"></span><span>{{ label('stock.' + row.place) }}</span><strong>{{ row.amount }}</strong>
+      <svg class="locate-crest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.5 8.5 22 12 15.5 15.5 12 22 8.5 15.5 2 12 8.5 8.5 12 2"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span>{{ label('stock.' + row.place) }}</span><strong>{{ row.amount }}</strong>
     </button>
     <p class="menu-note">{{ label(locations().length ? 'stock.where' : 'stock.zero') }}</p>
     <section class="storage-space workplace-list" :if="view().stores !== null">

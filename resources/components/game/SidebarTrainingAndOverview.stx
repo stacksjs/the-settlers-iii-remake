@@ -40,8 +40,8 @@
 .site-bar { display:block; width:100%; height:4px; margin-top:4px; border-radius:999px; background:rgba(255,255,255,.1); overflow:hidden; }
 .site-bar-fill { display:block; height:100%; border-radius:999px; background:var(--gold); transition:width .2s ease; }
 .site-bar-fill[data-phase="leveling"] { background:#8cc7e8; }
-.crew-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; margin:6px 0 8px; padding:5px 7px; border-radius:6px; background:rgba(16,11,7,.72); border:1px solid rgba(226,170,68,.26); font-size:10px; color:#d8c8ad; text-align:center; font-variant-numeric:tabular-nums; }
-.crew-strip strong { display:block; font-size:9px; text-transform:uppercase; letter-spacing:.08em; color:var(--gold); }
+.crew-strip { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; margin:5px 0 6px; padding:4px 4px; border-radius:5px; background:linear-gradient(180deg,rgba(18,28,38,.88) 0%,rgba(11,18,26,.94) 100%); border:1px solid rgba(212,172,88,.3); font:500 9px/1.25 "Avenir Next","Segoe UI",sans-serif; color:#d8d0bc; text-align:center; font-variant-numeric:tabular-nums; }
+.crew-strip strong { display:block; font-size:7.5px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--gold); }
 .building-choice { position:relative; }
 .building-badge { position:absolute; top:4px; right:5px; padding:1px 5px; border-radius:999px; font-size:9px; font-weight:700; font-variant-numeric:tabular-nums; color:#1a1008; background:var(--gold); box-shadow:0 1px 4px rgba(0,0,0,.55); }
 .building-choice[data-affordable="no"] small { color:#e29a76; }
