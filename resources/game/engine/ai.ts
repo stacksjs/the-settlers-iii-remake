@@ -22,27 +22,48 @@ interface TerrainGroupCache {
   river: Set<string>
   mountain: Set<string>
   walkable: Set<string>
+  seaMask: Uint8Array
+  riverMask: Uint8Array
+  mountainMask: Uint8Array
+  walkableMask: Uint8Array
+  groundMasks: Map<string, Uint8Array | null>
 }
 const terrainGroupCache = new WeakMap<RulesProfile, TerrainGroupCache>()
 function terrainGroupsOf(rules: RulesProfile): TerrainGroupCache {
   let cached = terrainGroupCache.get(rules)
   if (!cached) {
+    const n = rules.terrain.length
     const sea = new Set<string>(), river = new Set<string>(), mountain = new Set<string>(), walkable = new Set<string>()
-    for (let i = 0; i < rules.terrain.length; i++) {
+    const seaMask = new Uint8Array(n), riverMask = new Uint8Array(n), mountainMask = new Uint8Array(n), walkableMask = new Uint8Array(n)
+    for (let i = 0; i < n; i++) {
       const t = rules.terrain[i]!
-      if (t.water) sea.add(t.id)
-      if (suppliesWater(t)) river.add(t.id)
-      if (terrainIs(t, 'mountain')) mountain.add(t.id)
-      if (t.walkable) walkable.add(t.id)
+      if (t.water) { sea.add(t.id); seaMask[i] = 1 }
+      if (suppliesWater(t)) { river.add(t.id); riverMask[i] = 1 }
+      if (terrainIs(t, 'mountain')) { mountain.add(t.id); mountainMask[i] = 1 }
+      if (t.walkable) { walkable.add(t.id); walkableMask[i] = 1 }
     }
-    cached = { sea, river, mountain, walkable }
+    const groundMasks = new Map<string, Uint8Array | null>()
+    for (let i = 0; i < rules.buildings.length; i++) {
+      const b = rules.buildings[i]!
+      if (!b.ground) { groundMasks.set(b.id, null); continue }
+      const m = new Uint8Array(n)
+      for (let ti = 0; ti < n; ti++) if (b.ground.includes(rules.terrain[ti]!.id)) m[ti] = 1
+      groundMasks.set(b.id, m)
+    }
+    cached = { sea, river, mountain, walkable, seaMask, riverMask, mountainMask, walkableMask, groundMasks }
     terrainGroupCache.set(rules, cached)
   }
   return cached
 }
 
 function terrainPredicate(o: Observation, group: 'sea' | 'river' | 'mountain'): (tile: number) => boolean {
-  const ids = terrainGroupsOf(o.rules)[group]
+  const groups = terrainGroupsOf(o.rules)
+  const tc = o.terrainCode
+  if (tc) {
+    const mask = group === 'sea' ? groups.seaMask : group === 'river' ? groups.riverMask : groups.mountainMask
+    return tile => { const code = tc(tile); return code >= 0 && mask[code] === 1 }
+  }
+  const ids = groups[group]
   return tile => ids.has(o.terrain(tile) ?? '')
 }
 
@@ -67,6 +88,8 @@ export interface Observation {
   rules: RulesProfile
   explored: (tile: number) => boolean
   terrain: (tile: number) => string | null
+  /** Optional zero-allocation terrain index lookup (-1 when unexplored); matches terrain(tile). */
+  terrainCode?: (tile: number) => number
   elevation: (tile: number) => number | null
   object: (tile: number) => string | null
   placement: (type: string, x: number, y: number) => string | null
@@ -144,6 +167,7 @@ export function observe(session: Session, player: number): Observation {
     view, player, civilization: viewer.civilization, width: map.width, height: map.height, explored, settings: cloneSettings(viewer.settings), rules,
     topoCache,
     terrain: t => (viewExplored[t] === 1 ? terrains[perceivedTerrain(map, viewer, t)]!.id : null),
+    terrainCode: t => (viewExplored[t] === 1 ? perceivedTerrain(map, viewer, t) : -1),
     elevation: t => (viewExplored[t] === 1 ? perceivedHeight(map, viewer, t) : null),
     object: t => {
       if (viewExplored[t] !== 1) return null
@@ -1411,7 +1435,8 @@ export function mainland(o: Observation): ReadonlySet<number> {
     mainlands.set(o.view, o.topoCache.mainland)
     return o.topoCache.mainland
   }
-  const walkable = terrainGroupsOf(o.rules).walkable
+  const groups = terrainGroupsOf(o.rules)
+  const walkable = groups.walkable, walkableMask = groups.walkableMask, tc = o.terrainCode
   // Each tile is judged once, whether or not it joins; its neighbours ask up to six times.
   if (scratchSeen.length < size) {
     scratchSeen = new Uint8Array(size)
@@ -1425,17 +1450,51 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const mask = new Uint8Array(size)
   let openLen = 0, count = 0
   mask[start] = 1; tiles[count++] = start; seen[start] = 1; open[openLen++] = start
-  while (openLen > 0) {
-    const cur = open[--openLen]!
-    const x = cur % width, y = (cur - x) / width
-    for (let d = 0; d < 6; d++) {
-      const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
-      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-      const next = ny * width + nx
-      if (seen[next]) continue
-      seen[next] = 1
-      if (explored(next) && walkable.has(o.terrain(next) ?? '')) {
-        mask[next] = 1; tiles[count++] = next; open[openLen++] = next
+  if (tc) {
+    const expLayer = o.view.explored
+    const wMinus1 = width - 1, hMinus1 = height - 1
+    const dOff0 = DIR_DX[0] + DIR_DY[0] * width, dOff1 = DIR_DX[1] + DIR_DY[1] * width, dOff2 = DIR_DX[2] + DIR_DY[2] * width
+    const dOff3 = DIR_DX[3] + DIR_DY[3] * width, dOff4 = DIR_DX[4] + DIR_DY[4] * width, dOff5 = DIR_DX[5] + DIR_DY[5] * width
+    while (openLen > 0) {
+      const cur = open[--openLen]!
+      const y = (cur / width) | 0, x = cur - y * width
+      if (x > 0 && x < wMinus1 && y > 0 && y < hMinus1) {
+        for (let d = 0; d < 6; d++) {
+          const next = cur + (d === 0 ? dOff0 : d === 1 ? dOff1 : d === 2 ? dOff2 : d === 3 ? dOff3 : d === 4 ? dOff4 : dOff5)
+          if (seen[next]) continue
+          seen[next] = 1
+          if (expLayer[next] === 1 && walkableMask[tc(next)] === 1) {
+            mask[next] = 1; tiles[count++] = next; open[openLen++] = next
+          }
+        }
+      }
+      else {
+        for (let d = 0; d < 6; d++) {
+          const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+          const next = ny * width + nx
+          if (seen[next]) continue
+          seen[next] = 1
+          if (expLayer[next] === 1 && walkableMask[tc(next)] === 1) {
+            mask[next] = 1; tiles[count++] = next; open[openLen++] = next
+          }
+        }
+      }
+    }
+  }
+  else {
+    while (openLen > 0) {
+      const cur = open[--openLen]!
+      const x = cur % width, y = (cur - x) / width
+      for (let d = 0; d < 6; d++) {
+        const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const next = ny * width + nx
+        if (seen[next]) continue
+        seen[next] = 1
+        if (explored(next) && walkable.has(o.terrain(next) ?? '')) {
+          mask[next] = 1; tiles[count++] = next; open[openLen++] = next
+        }
       }
     }
   }
@@ -1468,15 +1527,22 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const serves = (x: number, y: number): boolean => (!need || !radius || (shiftedResources ? shiftedResources.some(p => distance(p, { x, y }) <= workingReach) : anyInArea(width, height, x, y, radius, need)))
     && (!forecast || forecast({ x, y }))
     && (workflow?.kind !== 'harvest' || o.harvestable(type, x, y))
+  const tc = o.terrainCode
+  const groundMask = tc ? (terrainGroupsOf(o.rules).groundMasks.get(type) ?? null) : null
+  const expLayer = o.view.explored
   const tryTile = (x: number, y: number): boolean => {
     if (x < 0 || y < 0 || x >= width || y >= height) return false
     const tile = y * width + x
-    if (checked[tile] || !explored(tile)) return false
+    if (checked[tile] || expLayer[tile] !== 1) return false
     checked[tile] = 1
     if (ownerLayer[tile] !== player || !joined.has(tile)) return false
     // Ground requirements are a necessary public precondition. Mines
     // need not ask the full footprint validator about every grass tile.
-    if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) return false
+    if (groundMask) {
+      const code = tc!(tile)
+      if (code < 0 || groundMask[code] !== 1) return false
+    }
+    else if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) return false
     return !o.placement(type, x, y) && serves(x, y)
   }
   for (let a = 0; a < anchors.length; a++) {
@@ -1509,10 +1575,19 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   // Enumerate it once instead of extending the nested ring loops across the
   // whole map. Nearby choices above keep their established preference.
   const distant: (Point & { rank: number })[] = []
+  const ownerWords = wordsOf(ownerLayer)
   for (let tile = 0; tile < size; tile++) {
-    if (checked[tile] || !explored(tile) || ownerLayer[tile] !== player || !joined.has(tile)) continue
-    if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
-    const x = tile % width, y = (tile - x) / width
+    if (ownerWords && (tile & 3) === 0) {
+      while (tile + 4 <= size && ownerWords[tile >> 2] === 0) tile += 4
+      if (tile >= size) break
+    }
+    if (ownerLayer[tile] !== player || checked[tile] || expLayer[tile] !== 1 || !joined.has(tile)) continue
+    if (groundMask) {
+      const code = tc!(tile)
+      if (code < 0 || groundMask[code] !== 1) continue
+    }
+    else if (building?.ground && !building.ground.includes(o.terrain(tile) ?? '')) continue
+    const y = (tile / width) | 0, x = tile - y * width
     let rank = Infinity
     for (let a = 0; a < anchors.length; a++) {
       const anc = anchors[a]!

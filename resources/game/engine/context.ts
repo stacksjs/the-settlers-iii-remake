@@ -38,6 +38,10 @@ export interface Context {
   building: Map<string, BuildingRule>, profession: Map<string, ProfessionRule>
   buildingRecord: Record<string, BuildingRule>, professionRecord: Record<string, ProfessionRule>
   terrain: TerrainRule[], objects: ObjectRule[], objectIndex: Map<string, number>, goodIndex: Map<string, number>
+  /** Precomputed per-terrain step cost (0 = unwalkable, >0 = ticksPerStep * moveCost). */
+  terrainStepCost: Float64Array
+  /** Precomputed per-object blocking flag indexed by map.object[tile] (0 = none/passable, 1 = blocks). */
+  objectBlocks: Uint8Array
 }
 
 interface RuleLookups {
@@ -47,6 +51,8 @@ interface RuleLookups {
   professionRecord: Record<string, ProfessionRule>
   objectIndex: Map<string, number>
   goodIndex: Map<string, number>
+  terrainStepCost: Float64Array
+  objectBlocks: Uint8Array
 }
 const RULE_LOOKUPS = new WeakMap<RulesProfile, RuleLookups>()
 function lookupsFor(rules: RulesProfile): RuleLookups {
@@ -59,10 +65,20 @@ function lookupsFor(rules: RulesProfile): RuleLookups {
     const professionRecord: Record<string, ProfessionRule> = Object.create(null)
     for (let i = 0; i < rules.professions.length; i++) { const p = rules.professions[i]!; profession.set(p.id, p); professionRecord[p.id] = p }
     const objectIndex = new Map<string, number>()
-    for (let i = 0; i < rules.objects.length; i++) objectIndex.set(rules.objects[i]!.id, i + 1)
+    const objectBlocks = new Uint8Array(rules.objects.length + 1)
+    for (let i = 0; i < rules.objects.length; i++) {
+      objectIndex.set(rules.objects[i]!.id, i + 1)
+      objectBlocks[i + 1] = rules.objects[i]!.blocks ? 1 : 0
+    }
     const goodIndex = new Map<string, number>()
     for (let i = 0; i < rules.goods.length; i++) goodIndex.set(rules.goods[i]!, i + 1)
-    cached = { building, profession, buildingRecord, professionRecord, objectIndex, goodIndex }
+    const ticksPerStep = rules.movement.ticksPerStep
+    const terrainStepCost = new Float64Array(rules.terrain.length)
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const t = rules.terrain[i]!
+      terrainStepCost[i] = t.walkable ? ticksPerStep * t.moveCost : 0
+    }
+    cached = { building, profession, buildingRecord, professionRecord, objectIndex, goodIndex, terrainStepCost, objectBlocks }
     RULE_LOOKUPS.set(rules, cached)
   }
   return cached
@@ -77,6 +93,7 @@ export function createContext(rules: RulesProfile, state: State): Context {
     building: lookups.building, profession: lookups.profession,
     buildingRecord: lookups.buildingRecord, professionRecord: lookups.professionRecord,
     terrain: rules.terrain, objects: rules.objects, objectIndex: lookups.objectIndex, goodIndex: lookups.goodIndex,
+    terrainStepCost: lookups.terrainStepCost, objectBlocks: lookups.objectBlocks,
   }
   for (const b of state.buildings.values()) markFootprint(ctx, b, b.id)
   for (const s of state.settlers.values()) if (s.holding) ctx.index.settlerAt[tileOf(ctx, s)] = s.id
@@ -135,9 +152,7 @@ export function vacate(ctx: Context, s: Settler, tile: number): void { if (ctx.i
 export function passable(ctx: Context, tile: number): boolean {
   if (ctx.index.buildingAt[tile] !== 0) return false
   const map = ctx.state.map
-  if (!ctx.terrain[map.terrain[tile]!]!.walkable) return false
-  const obj = map.object[tile]!
-  return obj === 0 || !ctx.objects[obj - 1]!.blocks
+  return ctx.terrainStepCost[map.terrain[tile]!]! > 0 && ctx.objectBlocks[map.object[tile]!] === 0
 }
 
 export function nextId(ctx: Context): number { return ctx.state.nextId++ }

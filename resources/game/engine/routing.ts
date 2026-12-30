@@ -53,10 +53,7 @@ export function enterable(ctx: Context, tile: number, territory = 0, goal = -1, 
   const map = ctx.state.map
   if (territory && map.owner[tile] !== territory) return false
   if (surface) return traversable(ctx, tile, surface)
-  if (ctx.index.buildingAt[tile] !== 0) return false
-  if (!ctx.terrain[map.terrain[tile]!]!.walkable) return false
-  const obj = map.object[tile]!
-  return obj === 0 || !ctx.objects[obj - 1]!.blocks
+  return ctx.index.buildingAt[tile] === 0 && ctx.terrainStepCost[map.terrain[tile]!]! > 0 && ctx.objectBlocks[map.object[tile]!] === 0
 }
 
 function landPathCache(ctx: Context): NonNullable<Context['landPaths']> {
@@ -121,33 +118,67 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
   const mask = new Uint8Array(size)
   try {
     const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
-    const bldArr = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects, maxClimb = ctx.rules.movement.maxClimb
+    const bldArr = ctx.index.buildingAt, stepCosts = ctx.terrainStepCost, objBlocks = ctx.objectBlocks, maxClimb = ctx.rules.movement.maxClimb
+    const wMinus1 = width - 1, hMinus1 = height - 1
+    const dOff0 = DX[0]! + DY[0]! * width, dOff1 = DX[1]! + DY[1]! * width, dOff2 = DX[2]! + DY[2]! * width
+    const dOff3 = DX[3]! + DY[3]! * width, dOff4 = DX[4]! + DY[4]! * width, dOff5 = DX[5]! + DY[5]! * width
     let head = 0, tail = 0
     mask[from] = 1; queue[tail++] = from
-    while (head < tail) {
-      const tile = queue[head++]!
-      const tx = tile % width, ty = (tile - tx) / width
-      const fromH = surface ? surface.height(tile) : elevArr[tile]!
-      for (let d = 0; d < 6; d++) {
-        const nx = tx + DX[d]!, ny = ty + DY[d]!
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
-        const next = ny * width + nx
-        if (mask[next] === 1) continue
-        if (allowed && !allowed(next)) continue
-        if (avoid && avoid.has(next)) continue
-        if (territory && ownerArr[next] !== territory) continue
-        if (surface) {
-          if (!traversable(ctx, next, surface)) continue
-          if (Math.abs(surface.height(next) - fromH) > maxClimb) continue
+    if (!surface && !allowed && !avoid) {
+      while (head < tail) {
+        const tile = queue[head++]!
+        const ty = (tile / width) | 0, tx = tile - ty * width
+        const fromH = elevArr[tile]!
+        if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
+          for (let d = 0; d < 6; d++) {
+            const next = tile + (d === 0 ? dOff0 : d === 1 ? dOff1 : d === 2 ? dOff2 : d === 3 ? dOff3 : d === 4 ? dOff4 : dOff5)
+            if (mask[next] === 1) continue
+            if (territory && ownerArr[next] !== territory) continue
+            if (bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+            const diff = elevArr[next]! - fromH
+            if (diff > maxClimb || diff < -maxClimb) continue
+            mask[next] = 1; queue[tail++] = next
+          }
         }
         else {
-          if (bldArr[next] !== 0 || !terrains[terrainArr[next]!]!.walkable) continue
-          const objIdx = objArr[next]!
-          if (objIdx !== 0 && objects[objIdx - 1]!.blocks) continue
-          const diff = elevArr[next]! - fromH
-          if (diff > maxClimb || diff < -maxClimb) continue
+          for (let d = 0; d < 6; d++) {
+            const nx = tx + DX[d]!, ny = ty + DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            const next = ny * width + nx
+            if (mask[next] === 1) continue
+            if (territory && ownerArr[next] !== territory) continue
+            if (bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+            const diff = elevArr[next]! - fromH
+            if (diff > maxClimb || diff < -maxClimb) continue
+            mask[next] = 1; queue[tail++] = next
+          }
         }
-        mask[next] = 1; queue[tail++] = next
+      }
+    }
+    else {
+      while (head < tail) {
+        const tile = queue[head++]!
+        const ty = (tile / width) | 0, tx = tile - ty * width
+        const fromH = surface ? surface.height(tile) : elevArr[tile]!
+        for (let d = 0; d < 6; d++) {
+          const nx = tx + DX[d]!, ny = ty + DY[d]!
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+          const next = ny * width + nx
+          if (mask[next] === 1) continue
+          if (allowed && !allowed(next)) continue
+          if (avoid && avoid.has(next)) continue
+          if (territory && ownerArr[next] !== territory) continue
+          if (surface) {
+            if (!traversable(ctx, next, surface)) continue
+            if (Math.abs(surface.height(next) - fromH) > maxClimb) continue
+          }
+          else {
+            if (bldArr[next] !== 0 || stepCosts[terrainArr[next]!]! === 0 || objBlocks[objArr[next]!] !== 0) continue
+            const diff = elevArr[next]! - fromH
+            if (diff > maxClimb || diff < -maxClimb) continue
+          }
+          mask[next] = 1; queue[tail++] = next
+        }
       }
     }
     return new TileBitSet(mask, queue.slice(0, tail), tail)
@@ -216,7 +247,11 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
 
   const { maxClimb, ticksPerStep, slopeTicks } = ctx.rules.movement
   const ownerArr = map.owner, elevArr = map.elevation, terrainArr = map.terrain, objArr = map.object
-  const bldArr = ctx.index.buildingAt, terrains = ctx.terrain, objects = ctx.objects
+  const bldArr = ctx.index.buildingAt, stepCosts = ctx.terrainStepCost, objBlocks = ctx.objectBlocks
+  const wMinus1 = width - 1, hMinus1 = height - 1
+  const dOff0 = DX[0]! + DY[0]! * width, dOff1 = DX[1]! + DY[1]! * width, dOff2 = DX[2]! + DY[2]! * width
+  const dOff3 = DX[3]! + DY[3]! * width, dOff4 = DX[4]! + DY[4]! * width, dOff5 = DX[5]! + DY[5]! * width
+  const simpleMode = !surface && !allowed && !avoid
 
   const reuse = !routeBusy
   let gStamp: Uint32Array, gScore: Float64Array, parent: Int32Array, stamp: number
@@ -296,6 +331,60 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
 
       const ty = (tile / width) | 0, tx = tile - ty * width
       const fromH = surface ? surface.height(tile) : elevArr[tile]!
+      if (simpleMode) {
+        const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1
+        for (let d = 0; d < 6; d++) {
+          let nx: number, ny: number, next: number
+          if (interior) {
+            nx = tx + DX[d]!; ny = ty + DY[d]!
+            next = tile + (d === 0 ? dOff0 : d === 1 ? dOff1 : d === 2 ? dOff2 : d === 3 ? dOff3 : d === 4 ? dOff4 : dOff5)
+          }
+          else {
+            nx = tx + DX[d]!; ny = ty + DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            next = ny * width + nx
+          }
+          if (territory && ownerArr[next] !== territory) continue
+          if (bldArr[next] !== 0) continue
+          const baseStep = stepCosts[terrainArr[next]!]!
+          if (baseStep === 0) continue
+          if (objBlocks[objArr[next]!] !== 0) continue
+          let climb = elevArr[next]! - fromH
+          if (climb < 0) climb = -climb
+          if (climb > maxClimb) continue
+          const total = cost + baseStep + climb * slopeTicks
+          if (gStamp[next] !== stamp || total < gScore[next]!) {
+            gStamp[next] = stamp; gScore[next] = total; parent[next] = tile
+            let e = 0
+            if (!destinationOwner) {
+              const dx = targetX - nx, dy = targetY - ny
+              const dist = (dx >= 0) === (dy >= 0)
+                ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+              if (dist > within) e = (dist - within) * ticksPerStep
+            }
+            const nfVal = total + e
+            if (heapSize === hT.length) {
+              const cap = hT.length * 2
+              const nf = new Float64Array(cap), nh = new Float64Array(cap), nt = new Int32Array(cap)
+              nf.set(hF); nh.set(hH); nt.set(hT)
+              hF = nf; hH = nh; hT = nt
+              if (reuse) { heapF = nf; heapH = nh; heapT = nt }
+            }
+            let hi = heapSize++
+            while (hi > 0) {
+              const p = (hi - 1) >> 1
+              const pf = hF[p]!, ph = hH[p]!, pt = hT[p]!
+              if (nfVal < pf || (nfVal === pf && (e < ph || (e === ph && next < pt)))) {
+                hF[hi] = pf; hH[hi] = ph; hT[hi] = pt; hi = p
+              }
+              else break
+            }
+            hF[hi] = nfVal; hH[hi] = e; hT[hi] = next
+          }
+        }
+        continue
+      }
       for (let d = 0; d < 6; d++) {
         const nx = tx + DX[d]!, ny = ty + DY[d]!
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
@@ -312,14 +401,13 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         }
         else {
           if (bldArr[next] !== 0) continue
-          const tRule = terrains[terrainArr[next]!]!
-          if (!tRule.walkable) continue
-          const objIdx = objArr[next]!
-          if (objIdx !== 0 && objects[objIdx - 1]!.blocks) continue
+          const baseStep = stepCosts[terrainArr[next]!]!
+          if (baseStep === 0) continue
+          if (objBlocks[objArr[next]!] !== 0) continue
           let climb = elevArr[next]! - fromH
           if (climb < 0) climb = -climb
           if (climb > maxClimb) continue
-          step = ticksPerStep * tRule.moveCost + climb * slopeTicks
+          step = baseStep + climb * slopeTicks
         }
         const total = cost + step
         if (gStamp[next] !== stamp || total < gScore[next]!) {

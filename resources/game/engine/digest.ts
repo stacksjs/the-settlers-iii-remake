@@ -220,6 +220,109 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
     }
     return h
   }
+  if (pCount === 4 && pMemTerrain[0] && pMemTerrain[1] && pMemTerrain[2] && pMemTerrain[3]) {
+    const e0 = pExplored[0]!, v0 = pVisible[0]!, mt0 = pMemTerrain[0]!, me0 = pMemElev[0]!, mo0 = pMemObj[0]!, ma0 = pMemAmt[0]!, mg0 = pMemAge[0]!
+    const e1 = pExplored[1]!, v1 = pVisible[1]!, mt1 = pMemTerrain[1]!, me1 = pMemElev[1]!, mo1 = pMemObj[1]!, ma1 = pMemAmt[1]!, mg1 = pMemAge[1]!
+    const e2 = pExplored[2]!, v2 = pVisible[2]!, mt2 = pMemTerrain[2]!, me2 = pMemElev[2]!, mo2 = pMemObj[2]!, ma2 = pMemAmt[2]!, mg2 = pMemAge[2]!
+    const e3 = pExplored[3]!, v3 = pVisible[3]!, mt3 = pMemTerrain[3]!, me3 = pMemElev[3]!, mo3 = pMemObj[3]!, ma3 = pMemAmt[3]!, mg3 = pMemAge[3]!
+    for (let y = cy; y < yEnd; y++) {
+      const row = y * width
+      for (let x = cx; x < xEnd; x++) {
+        const t = row + x
+        h = Math.imul(h ^ (terrain[t]! & 255), PRIME)
+        h = Math.imul(h ^ (elevation[t]! & 255), PRIME)
+        h = Math.imul(h ^ (resource[t]! & 255), PRIME)
+        const ra = resourceAmount[t]!
+        h = Math.imul(h ^ (ra & 255), PRIME)
+        if (ra > 255) {
+          h = Math.imul(h ^ ((ra >> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
+        }
+        const ob = object[t]!, oa = objectAmount[t]!, os = objectSince[t]!
+        if ((ob | oa | os) === 0) {
+          h = Math.imul(h, PRIME_POW_3)
+        }
+        else {
+          h = Math.imul(h ^ (ob & 255), PRIME)
+          h = Math.imul(h ^ (oa & 255), PRIME)
+          if (oa > 255) {
+            h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+          }
+          h = Math.imul(h ^ (os & 255), PRIME)
+          if (os > 255) {
+            h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+          }
+        }
+        h = Math.imul(h ^ (owner[t]! & 255), PRIME)
+        const s0 = (e0[t]! | (v0[t]! << 1)) & 255
+        h = Math.imul(h ^ s0, PRIME)
+        if (s0 !== 1) h = Math.imul(h, PRIME_POW_9)
+        else {
+          h = Math.imul(h ^ (mt0[t]! & 255), PRIME)
+          h = Math.imul(h ^ (me0[t]! & 255), PRIME)
+          h = Math.imul(h ^ (mo0[t]! & 255), PRIME)
+          const amount = ma0[t]!, age = mg0[t]!
+          h = Math.imul(h ^ (amount & 255), PRIME)
+          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ (age & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+        }
+        const s1 = (e1[t]! | (v1[t]! << 1)) & 255
+        h = Math.imul(h ^ s1, PRIME)
+        if (s1 !== 1) h = Math.imul(h, PRIME_POW_9)
+        else {
+          h = Math.imul(h ^ (mt1[t]! & 255), PRIME)
+          h = Math.imul(h ^ (me1[t]! & 255), PRIME)
+          h = Math.imul(h ^ (mo1[t]! & 255), PRIME)
+          const amount = ma1[t]!, age = mg1[t]!
+          h = Math.imul(h ^ (amount & 255), PRIME)
+          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ (age & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+        }
+        const s2 = (e2[t]! | (v2[t]! << 1)) & 255
+        h = Math.imul(h ^ s2, PRIME)
+        if (s2 !== 1) h = Math.imul(h, PRIME_POW_9)
+        else {
+          h = Math.imul(h ^ (mt2[t]! & 255), PRIME)
+          h = Math.imul(h ^ (me2[t]! & 255), PRIME)
+          h = Math.imul(h ^ (mo2[t]! & 255), PRIME)
+          const amount = ma2[t]!, age = mg2[t]!
+          h = Math.imul(h ^ (amount & 255), PRIME)
+          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ (age & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+        }
+        const s3 = (e3[t]! | (v3[t]! << 1)) & 255
+        h = Math.imul(h ^ s3, PRIME)
+        if (s3 !== 1) h = Math.imul(h, PRIME_POW_9)
+        else {
+          h = Math.imul(h ^ (mt3[t]! & 255), PRIME)
+          h = Math.imul(h ^ (me3[t]! & 255), PRIME)
+          h = Math.imul(h ^ (mo3[t]! & 255), PRIME)
+          const amount = ma3[t]!, age = mg3[t]!
+          h = Math.imul(h ^ (amount & 255), PRIME)
+          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ (age & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+        }
+      }
+    }
+    return h
+  }
   for (let y = cy; y < yEnd; y++) {
     const row = y * width
     for (let x = cx; x < xEnd; x++) {
@@ -339,11 +442,26 @@ function quoted(s: string): void {
 }
 
 function int(n: number): void {
-  if (n === 0) { h = Math.imul(h ^ 0x30, PRIME_SQUARED); return }
+  let hash = h
   let v = n
-  if (v < 0) { h = Math.imul(h ^ 0x2D, PRIME_SQUARED); v = -v }
+  if (v < 0) { hash = Math.imul(hash ^ 0x2D, PRIME_SQUARED); v = -v }
+  if (v < 10) { h = Math.imul(hash ^ (0x30 + v), PRIME_SQUARED); return }
+  if (v < 100) {
+    const tens = (v / 10) | 0
+    hash = Math.imul(hash ^ (0x30 + tens), PRIME_SQUARED)
+    h = Math.imul(hash ^ (0x30 + (v - tens * 10)), PRIME_SQUARED)
+    return
+  }
+  if (v < 1000) {
+    const hundreds = (v / 100) | 0
+    const rem = v - hundreds * 100
+    const tens = (rem / 10) | 0
+    hash = Math.imul(hash ^ (0x30 + hundreds), PRIME_SQUARED)
+    hash = Math.imul(hash ^ (0x30 + tens), PRIME_SQUARED)
+    h = Math.imul(hash ^ (0x30 + (rem - tens * 10)), PRIME_SQUARED)
+    return
+  }
   let len = 0
-  if (v < 10) { h = Math.imul(h ^ (0x30 + v), PRIME_SQUARED); return }
   if (v <= 0x7FFFFFFF) {
     while (v > 0) {
       DIGIT_BUF[len++] = 0x30 + (v % 10)
@@ -356,7 +474,6 @@ function int(n: number): void {
       v = Math.floor(v / 10)
     }
   }
-  let hash = h
   for (let i = len - 1; i >= 0; i--) hash = Math.imul(hash ^ DIGIT_BUF[i]!, PRIME_SQUARED)
   h = hash
 }
@@ -437,15 +554,30 @@ function intArray(arr: readonly number[]): void {
 }
 
 function visitIntRecord(rec: Record<string, number>): void {
-  let k0: string | undefined, kCount = 0
+  let k0: string | undefined, k1: string | undefined, k2: string | undefined, kCount = 0
   for (const k in rec) {
     if (rec[k] === undefined) continue
     if (kCount === 0) k0 = k
+    else if (kCount === 1) k1 = k
+    else if (kCount === 2) k2 = k
     kCount++
-    if (kCount > 1) break
+    if (kCount > 3) break
   }
   if (kCount === 0) { ascii(0x7B); ascii(0x7D); return }
   if (kCount === 1) { ascii(0x7B); quoted(k0!); ascii(0x3A); int(rec[k0!]!); ascii(0x7D); return }
+  if (kCount === 2) {
+    const a = k0! < k1! ? k0! : k1!, b = k0! < k1! ? k1! : k0!
+    ascii(0x7B); quoted(a); ascii(0x3A); int(rec[a]!); ascii(0x2C); quoted(b); ascii(0x3A); int(rec[b]!); ascii(0x7D)
+    return
+  }
+  if (kCount === 3) {
+    let a = k0!, b = k1!, c = k2!
+    if (a > b) { const t = a; a = b; b = t }
+    if (b > c) { const t = b; b = c; c = t }
+    if (a > b) { const t = a; a = b; b = t }
+    ascii(0x7B); quoted(a); ascii(0x3A); int(rec[a]!); ascii(0x2C); quoted(b); ascii(0x3A); int(rec[b]!); ascii(0x2C); quoted(c); ascii(0x3A); int(rec[c]!); ascii(0x7D)
+    return
+  }
   const keys = Object.keys(rec)
   keys.sort()
   ascii(0x7B)
@@ -460,12 +592,71 @@ function visitIntRecord(rec: Record<string, number>): void {
   ascii(0x7D)
 }
 
+function visitStringArray(arr: readonly string[]): void {
+  ascii(0x5B)
+  for (let i = 0; i < arr.length; i++) {
+    if (i > 0) ascii(0x2C)
+    quoted(arr[i]!)
+  }
+  ascii(0x5D)
+}
+
+function visitNestedIntRecord(rec: Record<string, Record<string, number>>): void {
+  let k0: string | undefined, kCount = 0
+  for (const k in rec) {
+    if (rec[k] === undefined) continue
+    if (kCount === 0) k0 = k
+    kCount++
+    if (kCount > 1) break
+  }
+  if (kCount === 0) { ascii(0x7B); ascii(0x7D); return }
+  if (kCount === 1) { ascii(0x7B); quoted(k0!); ascii(0x3A); visitIntRecord(rec[k0!]!); ascii(0x7D); return }
+  const keys = Object.keys(rec)
+  keys.sort()
+  ascii(0x7B)
+  let first = true
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!, val = rec[key]
+    if (val === undefined) continue
+    if (!first) ascii(0x2C)
+    first = false
+    quoted(key); ascii(0x3A); visitIntRecord(val)
+  }
+  ascii(0x7D)
+}
+
+function visitSettings(s: Player['settings']): void {
+  ascii(0x7B)
+  let first = true
+  if (s.autoRetreatPercent !== undefined) { asciiText('"autoRetreatPercent":'); int(s.autoRetreatPercent); first = false }
+  if (!first) ascii(0x2C)
+  asciiText('"builderLimit":'); int(s.builderLimit)
+  asciiText(',"carrierRatio":'); int(s.carrierRatio)
+  asciiText(',"diggerLimit":'); int(s.diggerLimit)
+  if (s.distribution !== undefined) { asciiText(',"distribution":'); visitNestedIntRecord(s.distribution) }
+  if (s.garrisonPolicy !== undefined) { asciiText(',"garrisonPolicy":'); quoted(s.garrisonPolicy) }
+  if (s.rank !== undefined) { asciiText(',"rank":'); int(s.rank) }
+  if (s.recruit !== undefined) {
+    const rec = s.recruit
+    asciiText(',"recruit":{"automatic":'); asciiText(rec.automatic ? 'true' : 'false')
+    asciiText(',"queue":'); visitIntRecord(rec.queue)
+    if (rec.ratios !== undefined) { asciiText(',"ratios":'); visitIntRecord(rec.ratios) }
+    if (rec.waitForRank3 !== undefined) { asciiText(',"waitForRank3":'); asciiText(rec.waitForRank3 ? 'true' : 'false') }
+    ascii(0x7D)
+  }
+  asciiText(',"stored":'); visitStringArray(s.stored)
+  asciiText(',"toolWeights":'); visitIntRecord(s.toolWeights)
+  asciiText(',"transportPriority":'); visitStringArray(s.transportPriority)
+  asciiText(',"urgentTools":'); visitStringArray(s.urgentTools)
+  ascii(0x7D)
+}
+
 function visitPlayer(p: Player): void {
   asciiText('{"civilization":'); quoted(p.civilization)
   asciiText(',"controller":'); quoted(p.controller)
   asciiText(',"craftCursor":'); int(p.craftCursor)
   if (p.craftCursors !== undefined) { asciiText(',"craftCursors":'); visitIntRecord(p.craftCursors) }
-  if (p.delivered !== undefined) { asciiText(',"delivered":'); visit(p.delivered) }
+  if (p.delivered !== undefined) { asciiText(',"delivered":'); visitNestedIntRecord(p.delivered) }
   if (p.hardcore !== undefined) { asciiText(',"hardcore":'); asciiText(p.hardcore ? 'true' : 'false') }
   asciiText(',"id":'); int(p.id)
   if (p.memory !== undefined) {
@@ -521,7 +712,7 @@ function visitPlayer(p: Player): void {
     asciiText(',"templeLost":'); asciiText(r.templeLost ? 'true' : 'false')
     ascii(0x7D)
   }
-  asciiText(',"settings":'); visit(p.settings)
+  asciiText(',"settings":'); visitSettings(p.settings)
   asciiText(',"signs":[')
   for (let i = 0; i < p.signs.length; i++) {
     if (i > 0) ascii(0x2C)
@@ -697,77 +888,77 @@ function combine(state: State, hashes: Uint32Array): string {
 
   // Stream entities(state) in exact alphabetical key order without intermediate array copies.
   ascii(0x7B)
-  text('"buildings":['); let first = true
+  asciiText('"buildings":['); let first = true
   for (const b of state.buildings.values()) { if (!first) ascii(0x2C); first = false; visitBuilding(b) }
-  text('],"claims":['); first = true
+  asciiText('],"claims":['); first = true
   for (const [k, v] of state.claims) {
     if (!first) ascii(0x2C)
     first = false
     ascii(0x5B); int(k); ascii(0x2C); int(v); ascii(0x5D)
   }
-  text('],"cooldowns":['); first = true
+  asciiText('],"cooldowns":['); first = true
   for (const [k, v] of state.cooldowns) {
     if (!first) ascii(0x2C)
     first = false
     ascii(0x5B); quoted(k); ascii(0x2C); int(v); ascii(0x5D)
   }
   ascii(0x5D)
-  if (state.diplomacy) { text(',"diplomacy":'); visit(state.diplomacy) }
-  if (state.diplomacyOffers) { text(',"diplomacyOffers":'); visit(state.diplomacyOffers) }
-  if (state.donkeys) { text(',"donkeys":'); visit(state.donkeys) }
-  text(',"events":['); for (let i = 0; i < state.events.length; i++) {
+  if (state.diplomacy) { asciiText(',"diplomacy":'); visit(state.diplomacy) }
+  if (state.diplomacyOffers) { asciiText(',"diplomacyOffers":'); visit(state.diplomacyOffers) }
+  if (state.donkeys) { asciiText(',"donkeys":'); visit(state.donkeys) }
+  asciiText(',"events":['); for (let i = 0; i < state.events.length; i++) {
     if (i > 0) ascii(0x2C)
     const ev = state.events[i]!
     ascii(0x7B)
-    if (ev.entity !== undefined) { text('"entity":'); int(ev.entity); text(',"player":') }
-    else text('"player":')
+    if (ev.entity !== undefined) { asciiText('"entity":'); int(ev.entity); asciiText(',"player":') }
+    else asciiText('"player":')
     int(ev.player)
-    text(',"text":'); quoted(ev.text)
-    text(',"tick":'); int(ev.tick)
-    if (ev.tile !== undefined) { text(',"tile":'); int(ev.tile) }
-    text(',"type":'); quoted(ev.type)
+    asciiText(',"text":'); quoted(ev.text)
+    asciiText(',"tick":'); int(ev.tick)
+    if (ev.tile !== undefined) { asciiText(',"tile":'); int(ev.tile) }
+    asciiText(',"type":'); quoted(ev.type)
     ascii(0x7D)
   }
   ascii(0x5D)
-  if (state.eyes) { text(',"eyes":'); visit(state.eyes) }
-  text(',"growth":['); for (let i = 0; i < state.growth.length; i++) {
+  if (state.eyes) { asciiText(',"eyes":'); visit(state.eyes) }
+  asciiText(',"growth":['); for (let i = 0; i < state.growth.length; i++) {
     if (i > 0) ascii(0x2C)
     const pair = state.growth[i]!
     ascii(0x5B); int(pair[0]); ascii(0x2C); int(pair[1]); ascii(0x5D)
   }
   ascii(0x5D)
-  text(',"jobs":['); first = true
+  asciiText(',"jobs":['); first = true
   for (const j of state.jobs.values()) { if (!first) ascii(0x2C); first = false; visitJob(j) }
-  text('],"ledger":'); visit(state.ledger)
-  text(',"mission":'); visit(state.mission)
-  text(',"navigation":'); int(state.navigation)
-  text(',"nextId":'); int(state.nextId)
-  text(',"pending":'); visit(state.pending)
+  asciiText('],"ledger":'); visit(state.ledger)
+  asciiText(',"mission":'); visit(state.mission)
+  asciiText(',"navigation":'); int(state.navigation)
+  asciiText(',"nextId":'); int(state.nextId)
+  asciiText(',"pending":'); visit(state.pending)
   asciiText(',"players":['); for (let i = 0; i < state.players.length; i++) { if (i > 0) ascii(0x2C); visitPlayer(state.players[i]!) }
   ascii(0x5D)
-  if (state.projectiles) { text(',"projectiles":'); visit(state.projectiles) }
-  text(',"random":'); intArray(state.random)
-  text(',"results":['); for (let i = 0; i < state.results.length; i++) {
+  if (state.projectiles) { asciiText(',"projectiles":'); visit(state.projectiles) }
+  asciiText(',"random":'); intArray(state.random)
+  asciiText(',"results":['); for (let i = 0; i < state.results.length; i++) {
     if (i > 0) ascii(0x2C)
     const r = state.results[i]!
-    text('{"ok":'); text(r.ok ? 'true' : 'false')
-    text(',"player":'); int(r.player)
-    if (r.reason !== undefined) { text(',"reason":'); quoted(r.reason) }
-    text(',"seq":'); int(r.seq)
-    text(',"tick":'); int(r.tick)
-    text(',"type":'); quoted(r.type)
+    asciiText('{"ok":'); asciiText(r.ok ? 'true' : 'false')
+    asciiText(',"player":'); int(r.player)
+    if (r.reason !== undefined) { asciiText(',"reason":'); quoted(r.reason) }
+    asciiText(',"seq":'); int(r.seq)
+    asciiText(',"tick":'); int(r.tick)
+    asciiText(',"type":'); quoted(r.type)
     ascii(0x7D)
   }
   ascii(0x5D)
-  text(',"schema":'); int(state.schema)
-  text(',"settlers":['); first = true
+  asciiText(',"schema":'); int(state.schema)
+  asciiText(',"settlers":['); first = true
   for (const s of state.settlers.values()) { if (!first) ascii(0x2C); first = false; visitSettler(s) }
   ascii(0x5D)
-  if (state.ships) { text(',"ships":'); visit(state.ships) }
-  if (state.siege) { text(',"siege":'); visit(state.siege) }
-  text(',"stacks":['); first = true
+  if (state.ships) { asciiText(',"ships":'); visit(state.ships) }
+  if (state.siege) { asciiText(',"siege":'); visit(state.siege) }
+  asciiText(',"stacks":['); first = true
   for (const st of state.stacks.values()) { if (!first) ascii(0x2C); first = false; visitStack(st) }
-  text('],"tick":'); int(state.tick)
+  asciiText('],"tick":'); int(state.tick)
   ascii(0x7D)
   return (h >>> 0).toString(16).padStart(8, '0')
 }

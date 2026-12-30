@@ -326,6 +326,25 @@ export function migrate(raw: unknown): SaveEnvelope {
   return envelope as unknown as SaveEnvelope
 }
 
+function fastClone<T>(v: T): T {
+  if (v === null || typeof v !== 'object') return v
+  if (Array.isArray(v)) {
+    const len = v.length
+    const out = new Array(len)
+    for (let i = 0; i < len; i++) {
+      const item = v[i]
+      out[i] = item !== null && typeof item === 'object' ? fastClone(item) : item
+    }
+    return out as unknown as T
+  }
+  const out: Record<string, unknown> = {}
+  for (const k in v as Record<string, unknown>) {
+    const val = (v as Record<string, unknown>)[k]
+    out[k] = val !== null && typeof val === 'object' ? fastClone(val) : val
+  }
+  return out as T
+}
+
 /** Saves are untrusted input: every field is bounded and every reference resolved before a session is created. */
 export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned = false): State {
   const e = envelope.state
@@ -348,7 +367,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     }
   }
   const { goodSet, toolSet, craftedSet, buildingById, professionById } = decodeRulesOf(rules)
-  const clone = <T>(v: T): T => owned ? v : structuredClone(v)
+  const clone = <T>(v: T): T => owned ? v : fastClone(v)
   const ids = new Set<number>()
   const id = (v: unknown, label: string): number => {
     if (!int(v, 1, e.nextId - 1) || ids.has(v)) throw damaged(`${label} id is invalid or duplicated`)
@@ -751,6 +770,17 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules, owned)
   check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
-  if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  let digest: ReturnType<typeof fullChecksumWithDigest>['digest'] | undefined
+  if (written === 1) {
+    if (checksumV1(state) !== envelope.checksum) throw damaged('checksum does not match')
+  }
+  else if (written === 2) {
+    if (checksumV2(state) !== envelope.checksum) throw damaged('checksum does not match')
+  }
+  else {
+    const computed = fullChecksumWithDigest(state)
+    if (computed.checksum !== envelope.checksum) throw damaged('checksum does not match')
+    digest = computed.digest
+  }
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, ...(digest ? { digest } : {}) })
 }

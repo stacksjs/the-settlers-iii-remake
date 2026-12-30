@@ -16,6 +16,7 @@ interface RulesCache {
   professionTool: Map<string, string | null>
   walkable: Set<string>
   water: Set<string>
+  waterMask: Uint8Array
   blocking: Set<string>
   hasShipyard: boolean
   ferryCapacity: number
@@ -42,16 +43,17 @@ function rulesCache(rules: Observation['rules']): RulesCache {
     professionTool.set(p.id, p.tool ?? null)
   }
   const walkable = new Set<string>(), water = new Set<string>(), blocking = new Set<string>()
+  const waterMask = new Uint8Array(rules.terrain.length)
   for (let i = 0; i < rules.terrain.length; i++) {
     const t = rules.terrain[i]!
     if (t.walkable) walkable.add(t.id)
-    if (t.water) water.add(t.id)
+    if (t.water) { water.add(t.id); waterMask[i] = 1 }
   }
   for (let i = 0; i < rules.objects.length; i++) {
     const obj = rules.objects[i]!
     if (obj.blocks) blocking.add(obj.id)
   }
-  cached = { buildings, siegeByKind, professionTool, walkable, water, blocking, hasShipyard, ferryCapacity }
+  cached = { buildings, siegeByKind, professionTool, walkable, water, waterMask, blocking, hasShipyard, ferryCapacity }
   RULES_CACHE.set(rules, cached)
   return cached
 }
@@ -390,10 +392,13 @@ function seaTiles(o: Observation): ReadonlySet<number> {
     seas.set(o.view, o.topoCache.sea)
     return o.topoCache.sea
   }
-  const waterIds = rulesCache(o.rules).water, least = o.rules.coastalWater ?? 1
+  const cache = rulesCache(o.rules)
+  const waterIds = cache.water, waterMask = cache.waterMask, tc = o.terrainCode, least = o.rules.coastalWater ?? 1
   const { width, height } = o, size = width * height, expLayer = o.view.explored
   const expWords = wordsOf(expLayer)
-  const wet = (t: number): boolean => expLayer[t] === 1 && waterIds.has(o.terrain(t) ?? '')
+  const wet = tc
+    ? (t: number): boolean => { if (expLayer[t] !== 1) return false; const c = tc(t); return c >= 0 && waterMask[c] === 1 }
+    : (t: number): boolean => expLayer[t] === 1 && waterIds.has(o.terrain(t) ?? '')
   if (scratchSeaSeen.length < size) {
     scratchSeaSeen = new Uint8Array(size)
     scratchSeaOpen = new Int32Array(size)

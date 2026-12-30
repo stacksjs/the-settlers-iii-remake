@@ -46,6 +46,8 @@ interface RuleCache {
   professionRecord: Record<string, ProfessionRule>
   objectIndex: Map<string, number>
   goodIndex: Map<string, number>
+  terrainStepCost: Float64Array
+  objectBlocks: Uint8Array
   defaultSettings: PlayerSettings
 }
 const ruleCaches = new WeakMap<RulesProfile, RuleCache>()
@@ -58,6 +60,14 @@ function getRuleCache(rules: RulesProfile): RuleCache {
     for (let i = 0; i < rules.buildings.length; i++) { const b = rules.buildings[i]!; buildingRecord[b.id] = b }
     const professionRecord: Record<string, ProfessionRule> = Object.create(null)
     for (let i = 0; i < rules.professions.length; i++) { const p = rules.professions[i]!; professionRecord[p.id] = p }
+    const ticksPerStep = rules.movement.ticksPerStep
+    const terrainStepCost = new Float64Array(rules.terrain.length)
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const t = rules.terrain[i]!
+      terrainStepCost[i] = t.walkable ? ticksPerStep * t.moveCost : 0
+    }
+    const objectBlocks = new Uint8Array(rules.objects.length + 1)
+    for (let i = 0; i < rules.objects.length; i++) objectBlocks[i + 1] = rules.objects[i]!.blocks ? 1 : 0
     cached = {
       building: new Map(rules.buildings.map(b => [b.id, b])),
       buildingRecord,
@@ -65,6 +75,8 @@ function getRuleCache(rules: RulesProfile): RuleCache {
       professionRecord,
       objectIndex: new Map(rules.objects.map((o, i) => [o.id, i + 1])),
       goodIndex: new Map(rules.goods.map((g, i) => [g, i + 1])),
+      terrainStepCost,
+      objectBlocks,
       defaultSettings: {
         carrierRatio: rules.population.carrierRatio,
         builderLimit: rules.population.builderLimit,
@@ -363,6 +375,7 @@ function presentation(
     },
     building: rc.building, buildingRecord: rc.buildingRecord, profession: rc.profession, professionRecord: rc.professionRecord,
     terrain: rules.terrain, objects: rules.objects, objectIndex: rc.objectIndex, goodIndex: rc.goodIndex,
+    terrainStepCost: rc.terrainStepCost, objectBlocks: rc.objectBlocks,
   }
   const readOnly = (): never => { throw new Error('Only the match server can advance an online game.') }
   let disposed = false
