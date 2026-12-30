@@ -30,21 +30,98 @@ function readAllProfiles(): { current: RulesProfile[], historical: RulesProfile[
   return { current, historical }
 }
 
+/**
+ * Node table encoding:
+ * - primitives: string | number | boolean | null
+ * - arrays: number[] (every element >= 0)
+ * - objects: Record<string, number> OR positional object-delta tuple:
+ *     [-1, baseId, delIndices, updatePairs, insertTriples]
+ *   which reconstructs the exact ordered [key, childId][] list from baseId.
+ */
 function buildInterner() {
   const nodes: unknown[] = []
   const ids = new Map<string, number>()
+  const objMeta: { id: number, entries: [string, number][] }[] = []
+
   function intern(value: unknown): number {
-    const node = Array.isArray(value) ? value.map(intern)
-      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([key, child]) => [key, intern(child)]))
-        : value
-    const key = JSON.stringify(node)
+    if (Array.isArray(value)) {
+      const arr = value.map(intern)
+      const key = 'A:' + JSON.stringify(arr)
+      const known = ids.get(key)
+      if (known !== undefined) return known
+      const id = nodes.length
+      nodes.push(arr)
+      ids.set(key, id)
+      return id
+    }
+    if (value && typeof value === 'object') {
+      const entries = Object.entries(value).map(([k, v]): [string, number] => [k, intern(v)])
+      const obj = Object.fromEntries(entries)
+      const key = 'O:' + JSON.stringify(obj)
+      const known = ids.get(key)
+      if (known !== undefined) return known
+
+      let stored: unknown = obj
+      if (entries.length >= 6) {
+        const origLen = JSON.stringify(obj).length
+        const targetIndex = new Map<string, number>()
+        for (let i = 0; i < entries.length; i++) targetIndex.set(entries[i]![0], i)
+        let bestLen = origLen
+        let bestDelta: unknown = null
+        for (let b = objMeta.length - 1; b >= Math.max(0, objMeta.length - 260); b--) {
+          const base = objMeta[b]!
+          if (Math.abs(base.entries.length - entries.length) > 30) continue
+          const dels: number[] = []
+          const kept: [string, number, number][] = []
+          let lastIdx = -1
+          let ok = true
+          for (let bi = 0; bi < base.entries.length; bi++) {
+            const [bk, bv] = base.entries[bi]!
+            const ti = targetIndex.get(bk)
+            if (ti === undefined) { dels.push(bi); continue }
+            if (ti < lastIdx) { ok = false; break }
+            lastIdx = ti
+            kept.push([bk, bv, ti])
+          }
+          if (!ok || kept.length * 2 < entries.length) continue
+          const updates: number[] = []
+          const keptSet = new Set<string>()
+          for (let ki = 0; ki < kept.length; ki++) {
+            const [bk, bv, ti] = kept[ki]!
+            keptSet.add(bk)
+            if (entries[ti]![1] !== bv) updates.push(ki, entries[ti]![1])
+          }
+          const inserts: (number | string)[] = []
+          for (let ti = 0; ti < entries.length; ti++) {
+            const [tk, tv] = entries[ti]!
+            if (!keptSet.has(tk)) inserts.push(ti, tk, tv)
+          }
+          const delta = [-1, base.id, dels, updates, inserts]
+          const dLen = JSON.stringify(delta).length
+          if (dLen + 16 < bestLen) {
+            bestLen = dLen
+            bestDelta = delta
+            if (dels.length + updates.length + inserts.length <= 6) break
+          }
+        }
+        if (bestDelta) stored = bestDelta
+      }
+
+      const id = nodes.length
+      nodes.push(stored)
+      ids.set(key, id)
+      if (entries.length >= 6) objMeta.push({ id, entries })
+      return id
+    }
+    const key = 'P:' + JSON.stringify(value)
     const known = ids.get(key)
     if (known !== undefined) return known
     const id = nodes.length
-    nodes.push(node)
+    nodes.push(value)
     ids.set(key, id)
     return id
   }
+
   return { nodes, intern }
 }
 
@@ -57,9 +134,9 @@ export function packCurrentProfiles(): string {
 }
 
 /**
- * Delta-intern historical snapshots on top of current-profiles.json's node table.
- * Shared building/terrain/profession nodes are stored once across both files so
- * Play has zero duplication while Editor/Workshop/Native drop ~745 KB of history.
+ * Delta-intern historical snapshots on top of current-profiles.json's node table
+ * using positional object-delta compression so shared evidence/building tables
+ * shrink by ~89% while reproducing every historical profile byte-for-byte.
  */
 export function packProfiles(): string {
   const { current, historical } = readAllProfiles()

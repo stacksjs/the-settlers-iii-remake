@@ -7,25 +7,77 @@ import { indexProfiles, publishedVersion, selectProfile, type ProfileSource } fr
 import { ROMAN_ENGINEERING, validateRules } from './rules'
 
 // scripts/pack-profiles.ts delta-interns historical snapshots on top of
-// current-profiles.json's node table so shared values are never duplicated.
-type Node = string | number | boolean | null | number[] | Record<string, number>
-const baseNodes = currentArchive.nodes as Node[]
-const deltaNodes = archive.nodes as Node[]
+// current-profiles.json's node table with positional object-delta compression
+// so shared values and evidence maps are never duplicated across versions.
+type ObjectDelta = readonly [-1, number, readonly number[], readonly number[], readonly (number | string)[]]
+type Node = string | number | boolean | null | readonly number[] | ObjectDelta | Record<string, number>
+const baseNodes = currentArchive.nodes as unknown as Node[]
+const deltaNodes = archive.nodes as unknown as Node[]
 const baseCount = baseNodes.length
 const nodeAt = (id: number): Node => (id < baseCount ? baseNodes[id]! : deltaNodes[id - baseCount]!)
+const resolvedEntries = new Map<number, readonly [string, number][]>()
+
+function entriesOf(id: number): readonly [string, number][] {
+  const cached = resolvedEntries.get(id)
+  if (cached) return cached
+  const node = nodeAt(id)
+  let entries: [string, number][]
+  if (Array.isArray(node) && node[0] === -1) {
+    const [, baseId, dels, updates, inserts] = node as unknown as ObjectDelta
+    const base = entriesOf(baseId)
+    entries = []
+    let di = 0
+    for (let i = 0; i < base.length; i++) {
+      if (di < dels.length && dels[di] === i) { di++; continue }
+      entries.push(base[i]!)
+    }
+    for (let i = 0; i < updates.length; i += 2) {
+      const idx = updates[i]!
+      entries[idx] = [entries[idx]![0], updates[i + 1]!]
+    }
+    for (let i = 0; i < inserts.length; i += 3) {
+      entries.splice(inserts[i] as number, 0, [inserts[i + 1] as string, inserts[i + 2] as number])
+    }
+  }
+  else {
+    entries = Object.entries(node as Record<string, number>)
+  }
+  resolvedEntries.set(id, entries)
+  return entries
+}
 
 // The archive shares storage only. Materialize a fresh copy at every use so
 // profiles, buildings and inventories never share mutable object references.
 function unpack(id: number): unknown {
   const node = nodeAt(id)
-  if (Array.isArray(node)) return node.map(unpack)
-  if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, unpack(child)]))
+  if (Array.isArray(node)) {
+    if (node[0] === -1) {
+      const entries = entriesOf(id)
+      const out: Record<string, unknown> = {}
+      for (let i = 0; i < entries.length; i++) out[entries[i]![0]] = unpack(entries[i]![1])
+      return out
+    }
+    return (node as readonly number[]).map(unpack)
+  }
+  if (node && typeof node === 'object') {
+    const entries = entriesOf(id)
+    const out: Record<string, unknown> = {}
+    for (let i = 0; i < entries.length; i++) out[entries[i]![0]] = unpack(entries[i]![1])
+    return out
+  }
   return node
 }
 
+function fieldOf(root: number, key: string): unknown {
+  const entries = entriesOf(root)
+  for (let i = 0; i < entries.length; i++) {
+    if (entries[i]![0] === key) return nodeAt(entries[i]![1]!)
+  }
+  return undefined
+}
+
 const snapshots: ProfileSource[] = archive.roots.map(root => {
-  const node = nodeAt(root) as Record<string, number>
-  const id = nodeAt(node.id!), version = nodeAt(node.version!)
+  const id = fieldOf(root, 'id'), version = fieldOf(root, 'version')
   if (typeof id !== 'string' || typeof version !== 'string') throw new Error('Invalid rules archive header')
   return { id, version, load: () => validateRules(unpack(root) as RulesProfile) }
 })
