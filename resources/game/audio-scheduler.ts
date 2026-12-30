@@ -7,7 +7,7 @@ import type { GameEvent, Settler } from './engine/state'
 export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
 export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor'
+export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
 export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death'
@@ -67,21 +67,51 @@ export function spatializeTile(tile: number | undefined, spatial?: SpatialContex
 
 const SMITHY_TYPES = new Set(['weaponsmith', 'toolsmith', 'iron-smelter', 'gold-smelter'])
 
+export interface SpatialWorkshopCue {
+  kind: WorkshopAmbience
+  pan: number
+  distance: number
+}
+
 /** Detects active nearby workshops around the camera center for subtle spatial settlement ambience. */
-export function workshopAmbienceAt(session: Session, player: number, center: Point | null, radius = 9): WorkshopAmbience | null {
+export function sampleWorkshopAmbience(session: Session, player: number, center: Point | null, radius = 12): SpatialWorkshopCue | null {
   if (!center) return null
-  let foundConstruction = false
-  let foundHarbor = false
+  const width = session.state.map.width
+  const spatial: SpatialContext = { center, mapWidth: width, radius: radius + 4 }
+  let bestKind: WorkshopAmbience | null = null
+  let bestTile = -1
+  let bestPriority = 0
+  let bestDist = Infinity
   for (const b of session.state.buildings.values()) {
     if (b.owner !== player || b.suspended) continue
-    if (Math.abs(b.x - center.x) > radius || Math.abs(b.y - center.y) > radius) continue
-    if (b.phase === 'active' && (b.cycle ?? 0) > 0 && SMITHY_TYPES.has(b.type)) return 'smithy'
-    if (b.phase === 'building' && b.workers.length > 0) foundConstruction = true
-    if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) foundHarbor = true
+    const dx = Math.abs(b.x - center.x), dy = Math.abs(b.y - center.y)
+    if (dx > radius || dy > radius) continue
+    const dist = dx + dy
+    let kind: WorkshopAmbience | null = null
+    let prio = 0
+    const activeCycle = b.phase === 'active' && (b.cycle ?? 0) > 0
+    if (activeCycle && SMITHY_TYPES.has(b.type)) { kind = 'smithy'; prio = 6 }
+    else if (b.phase === 'building' && b.workers.length > 0) { kind = 'construction'; prio = 5 }
+    else if (b.phase === 'leveling' && b.workers.length > 0) { kind = 'leveling'; prio = 4 }
+    else if (activeCycle && b.type === 'sawmill') { kind = 'sawmill'; prio = 4 }
+    else if (activeCycle && b.type === 'woodcutter') { kind = 'woodcutter'; prio = 3 }
+    else if (activeCycle && b.type === 'stonecutter') { kind = 'stonecutter'; prio = 3 }
+    else if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) { kind = 'harbor'; prio = 2 }
+    if (kind && (prio > bestPriority || (prio === bestPriority && dist < bestDist))) {
+      bestKind = kind
+      bestPriority = prio
+      bestDist = dist
+      bestTile = b.y * width + b.x
+    }
   }
-  if (foundConstruction) return 'construction'
-  if (foundHarbor) return 'harbor'
-  return null
+  if (!bestKind || bestTile < 0) return null
+  const pos = spatializeTile(bestTile, spatial)
+  return { kind: bestKind, pan: pos.pan, distance: pos.distance }
+}
+
+/** Detects active nearby workshops around the camera center for subtle spatial settlement ambience. */
+export function workshopAmbienceAt(session: Session, player: number, center: Point | null, radius = 9): WorkshopAmbience | null {
+  return sampleWorkshopAmbience(session, player, center, radius)?.kind ?? null
 }
 
 /** The camera may cross the fog. Unknown ground never reveals a shore. */
@@ -579,11 +609,16 @@ export class AudioScheduler {
     })
   }
 
-  /** Plays a subtle camera-proximal settlement ambience cue (throttled via SFX cooldown). */
-  triggerWorkshopAmbience(kind: WorkshopAmbience, tick = 0): AudioPlaybackHandle | null {
-    if (kind === 'smithy') return this.trigger(effect('anvil-clang', 18, tick))
-    if (kind === 'construction') return this.trigger(effect('hammer', 15, tick))
-    return this.trigger(effect('harbor-bell', 15, tick))
+  /** Plays a subtle camera-proximal spatialized settlement ambience cue (throttled via SFX cooldown). */
+  triggerWorkshopAmbience(kind: WorkshopAmbience, tick = 0, pan = 0, distance = 0): AudioPlaybackHandle | null {
+    const spec = kind === 'smithy' ? effect('anvil-clang', 18, tick)
+      : kind === 'construction' ? effect('hammer-double', 16, tick)
+        : kind === 'leveling' ? effect('dig', 15, tick)
+          : kind === 'sawmill' ? effect('saw', 16, tick)
+            : kind === 'woodcutter' ? effect('wood-chop', 15, tick)
+              : kind === 'stonecutter' ? effect('stone-chop', 15, tick)
+                : effect('harbor-bell', 15, tick)
+    return this.trigger({ ...spec, pan, distance })
   }
 
   /** A restored event log is history. Keep the looping ambience and music running. */

@@ -184,6 +184,98 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     /** Per-row sparse packed tuples [x, tile, flags, hash] for tiles with water features. */
     rowData: (Int32Array | null)[]
   }
+  interface AmbientFloraIndex {
+    map: Session['state']['map']
+    rules: RulesProfile
+    /** Per-row sparse packed tuples [x, tile, frame] for natural visual-only scenery-plant flora. */
+    rowData: (Int32Array | null)[]
+  }
+  let ambientFloraIndex: AmbientFloraIndex | null = null
+  const MEADOW_FLORA_FRAMES = [0, 1, 2, 3, 4, 5, 15, 16, 17, 18, 19, 20, 21] as const
+  const DESERT_FLORA_FRAMES = [10, 11, 12, 13] as const
+  const SWAMP_FLORA_FRAMES = [27, 28, 29, 30, 31, 32] as const
+  function getAmbientFloraIndex(session: Session): AmbientFloraIndex {
+    const { map } = session.state, { rules } = session
+    if (ambientFloraIndex && ambientFloraIndex.map === map && ambientFloraIndex.rules === rules) return ambientFloraIndex
+    const mapW = map.width, mapH = map.height, terr = map.terrain
+    const kindClass = new Uint8Array(rules.terrain.length)
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const id = rules.terrain[i]!.id
+      if (id === 'grass' || id === 'grass-flat') kindClass[i] = 1
+      else if (id === 'desert' || id === 'desert-outer') kindClass[i] = 2
+      else if (id === 'swamp' || id === 'moor') kindClass[i] = 3
+    }
+    const rowData: (Int32Array | null)[] = new Array(mapH).fill(null)
+    const scratch: number[] = []
+    for (let y = 1; y < mapH - 1; y++) {
+      scratch.length = 0
+      const row = y * mapW
+      for (let x = 1; x < mapW - 1; x++) {
+        const t = row + x
+        const kc = kindClass[terr[t]!]!
+        if (kc === 0) continue
+        const h = ((x * 374761393 + y * 668265263) ^ 0x5bf03635) >>> 0
+        // ~2.3% natural density on open grass, ~1.5% on desert, ~4.5% on swamp
+        const mod = kc === 3 ? 22 : kc === 2 ? 64 : 43
+        if ((h % mod) !== 0) continue
+        const pool = kc === 1 ? MEADOW_FLORA_FRAMES : kc === 2 ? DESERT_FLORA_FRAMES : SWAMP_FLORA_FRAMES
+        const frame = pool[(h >>> 8) % pool.length]!
+        scratch.push(x, t, frame)
+      }
+      if (scratch.length > 0) rowData[y] = Int32Array.from(scratch)
+    }
+    ambientFloraIndex = { map, rules, rowData }
+    return ambientFloraIndex
+  }
+
+  function drawAmbientFlora(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
+    if (quality === 'battery' || camera.zoom < 0.72) return
+    const { map } = session.state
+    if (map.scenery && map.scenery.length > 0) return
+    const group = lookupDirect('scenery-plant')
+    if (!group?.frames.length) return
+    const viewer = session.state.players[player - 1]
+    if (!viewer) return
+    const { rowData } = getAmbientFloraIndex(session)
+    const mapW = map.width, mapH = map.height, exp = viewer.explored, vis = viewer.visible
+    const mapObj = map.object, mapElev = map.elevation, memElev = viewer.memory?.elevation
+    const bldAt = session.context.index.buildingAt, trails = session.state.trails
+    const z = camera.zoom, camX = camera.x, camY = camera.y
+    const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
+    const frames = group.frames, img = group.image, frameLen = frames.length
+    for (let y = rowStart; y <= rowEnd; y++) {
+      const entries = rowData[y]
+      if (!entries) continue
+      const [xMin, xMax] = columns(y)
+      const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
+      const count = (entries.length / 3) | 0
+      let lo = 0, hi = count
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1
+        if (entries[mid * 3]! < colStart) lo = mid + 1
+        else hi = mid
+      }
+      const rowBaseY = y * 9, rowBaseX = -y * 8
+      for (let i = lo * 3, len = entries.length; i < len; i += 3) {
+        const x = entries[i]!
+        if (x > colEnd) break
+        const t = entries[i + 1]!
+        if (exp[t] !== 1 || mapObj[t] !== 0 || bldAt[t] !== 0) continue
+        if (trails && (trails[t] ?? 0) > 18) continue
+        const f = frames[entries[i + 2]! % frameLen]!
+        if (!f.width) continue
+        const isVis = vis[t] === 1
+        const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
+        const dx = camX + (x * 16 + rowBaseX + f.offsetX) * z
+        const dy = camY + (rowBaseY - el * 2 + f.offsetY) * z
+        if (dx > width + 1 || dy > height + 1 || dx + f.width * z < -1 || dy + f.height * z < -1) continue
+        if (!isVis) ctx!.globalAlpha = 0.55
+        ctx!.drawImage(img, f.x, f.y, f.width, f.height, dx, dy, f.width * z, f.height * z)
+        if (!isVis) ctx!.globalAlpha = 1
+      }
+    }
+  }
+
   let waterFeatureIndex: WaterFeatureIndex | null = null
   function getWaterFeatureIndex(session: Session): WaterFeatureIndex {
     const { map } = session.state, { rules } = session
@@ -1194,6 +1286,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     updateFootTraffic(session, options.player)
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
+    drawAmbientFlora(session, options.player, yMin, yMax, columns)
     // Refresh per-tick building overlay subsets once per tick/navigation (avoids scanning all buildings on every still/pan frame).
     const bScanKey = `${options.player}:${state.tick}:${state.navigation}:${state.nextId}`
     if (cachedBuildingScanSession !== session || cachedBuildingScanKey !== bScanKey) {
@@ -2307,7 +2400,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     terrainCacheMemory: terrain.cacheMemory,
     terrainFrameMemory: terrain.frameMemory,
     terrainMaterialMemory: terrain.materialMemory,
-    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; terrain.dispose(); waterFeatureIndex = null; atlas = null },
+    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; terrain.dispose(); waterFeatureIndex = null; ambientFloraIndex = null; atlas = null },
     invalidate() { ownerColors = []; clearTinted(); borderTintedCache = []; terrain.clear() },
     exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
       if (canvas.width <= 0 || canvas.height <= 0) return null

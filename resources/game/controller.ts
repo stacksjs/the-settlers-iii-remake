@@ -63,7 +63,7 @@ import { campaignObjective, campaignTitle } from './campaign-briefing'
 import type { AccessibilityPreferences, SupportedLocale } from './i18n'
 import type { ScenarioDocument } from './editor'
 import type { SkirmishConfig } from './skirmish-generator'
-import { AudioScheduler, type JukeboxTrack, sampleViewportAmbience, type UiSoundKind, workshopAmbienceAt } from './audio-scheduler'
+import { AudioScheduler, type JukeboxTrack, sampleViewportAmbience, sampleWorkshopAmbience, type UiSoundKind } from './audio-scheduler'
 import { advancePatrols, computeFormationTargets, elevationAdvantage, findDepletedMines, findWoundedFieldSoldiers, formatClock, nextGeologistSite, nextPioneerFrontier, nextScoutWaypoint, planBuildLine, truceRemainingSeconds, type CameraBookmark, type DepletedMineInfo, type FormationKind, type PatrolGroup } from './tactics'
 import { buildDoctrineSettings, ECONOMY_DOCTRINES, type DoctrineId } from './doctrines'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS, evaluateProductionCaps, planClusterSites, planFrontierGarrisons, type ClusterBlueprintId } from './clusters'
@@ -760,11 +760,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     audioScheduler.updateBiomeMix(sampleViewportAmbience(session, me, at), session.state.tick)
     audioScheduler.setWeather(weatherOf(atmosphere), session.state.tick)
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-    if (now - lastWorkshopSfxAt >= 4200) {
-      const ws = workshopAmbienceAt(session, me, at)
+    if (now - lastWorkshopSfxAt >= 3600) {
+      const ws = sampleWorkshopAmbience(session, me, at)
       if (ws) {
         lastWorkshopSfxAt = now
-        audioScheduler.triggerWorkshopAmbience(ws, session.state.tick)
+        audioScheduler.triggerWorkshopAmbience(ws.kind, session.state.tick, ws.pan, ws.distance)
       }
     }
   }

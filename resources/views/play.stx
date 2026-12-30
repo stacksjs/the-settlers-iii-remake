@@ -2857,7 +2857,7 @@ onDestroy(() => {
   <title>Play | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased">
-  <div class="game-shell" :lang="locale()" :data-hud-skin="hudSkin()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
+  <div class="game-shell" :lang="locale()" :data-civ="view().civilization" :data-hud-skin="hudSkin()" :data-large-text="view().accessibility.textScale > 1 ? 'yes' : 'no'" :data-contrast="view().accessibility.highContrast ? 'high' : 'normal'">
     @include('../components/game/TopCommandBar')
 
     <!-- A div with the main role, not <main>: the client router swaps only a <main>
