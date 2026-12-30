@@ -141,10 +141,13 @@ function cloneSettings(s: PlayerSettings): PlayerSettings {
   }
 }
 
+const defaultExploredFns = new WeakSet<(tile: number) => boolean>()
+
 export function observe(session: Session, player: number): Observation {
   const view = session.view(player), { map } = session.state, rules = session.rules
   const viewExplored = view.explored, terrains = rules.terrain, objects = rules.objects
   const explored = (t: number): boolean => viewExplored[t] === 1
+  defaultExploredFns.add(explored)
   const viewer = session.state.players[player - 1]!
   const reserve = rules.carrierReserve && carrierReserve(session.context, player)
   let surface: RoutingSurface | null | undefined
@@ -285,8 +288,9 @@ function holdings(o: Observation): Point[] {
 function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean } = {}): Point[] {
   const center = options.near ?? home(o)[0]
   if (!center || limit <= 0) return []
-  const { width, height } = o, size = width * height, ownerLayer = o.view.owner, expLayer = o.view.explored
-  const expWords = wordsOf(expLayer)
+  const { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner, expLayer = o.view.explored
+  const customExplored = !defaultExploredFns.has(explored)
+  const expWords = customExplored ? null : wordsOf(expLayer)
   const player = o.player, neutral = !!options.neutral, preferOwned = !!options.preferOwned
   const cx = center.x, cy = center.y
   if (limit === 1) {
@@ -296,7 +300,7 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
         while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
         if (t >= size) break
       }
-      if (expLayer[t] !== 1) continue
+      if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
       const ownVal = ownerLayer[t]!
       if (ownVal !== player && (!neutral || ownVal !== 0)) continue
       if (!test(t)) continue
@@ -321,7 +325,7 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
         while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
         if (t >= size) break
       }
-      if (expLayer[t] !== 1) continue
+      if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
       const ownVal = ownerLayer[t]!
       if (ownVal !== player && (!neutral || ownVal !== 0)) continue
       if (!test(t)) continue
@@ -357,7 +361,7 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
       while (t + 4 <= size && expWords[t >> 2] === 0) t += 4
       if (t >= size) break
     }
-    if (expLayer[t] !== 1) continue
+    if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
     const ownVal = ownerLayer[t]!
     if (ownVal !== player && (!neutral || ownVal !== 0)) continue
     if (!test(t)) continue
@@ -1425,13 +1429,16 @@ const mainlands = new WeakMap<object, ReadonlySet<number>>()
  * can walk there to build, so a site ordered there stood unbuilt for the rest of the game.
  */
 export function mainland(o: Observation): ReadonlySet<number> {
-  const known = mainlands.get(o.view)
-  if (known) return known
+  const customExplored = !defaultExploredFns.has(o.explored)
+  if (!customExplored) {
+    const known = mainlands.get(o.view)
+    if (known) return known
+  }
   const keep = homeKeep(o)
-  if (!keep) { mainlands.set(o.view, EMPTY_TILE_SET); return EMPTY_TILE_SET }
+  if (!keep) { if (!customExplored) mainlands.set(o.view, EMPTY_TILE_SET); return EMPTY_TILE_SET }
   const { width, height, explored } = o, size = width * height
   const start = keep.y * width + keep.x
-  if (o.topoCache && o.topoCache.mainland && o.topoCache.keepTile === start) {
+  if (!customExplored && o.topoCache && o.topoCache.mainland && o.topoCache.keepTile === start) {
     mainlands.set(o.view, o.topoCache.mainland)
     return o.topoCache.mainland
   }
@@ -1450,7 +1457,7 @@ export function mainland(o: Observation): ReadonlySet<number> {
   const mask = new Uint8Array(size)
   let openLen = 0, count = 0
   mask[start] = 1; tiles[count++] = start; seen[start] = 1; open[openLen++] = start
-  if (tc) {
+  if (tc && !customExplored) {
     const expLayer = o.view.explored
     const wMinus1 = width - 1, hMinus1 = height - 1
     const dOff0 = DIR_DX[0] + DIR_DY[0] * width, dOff1 = DIR_DX[1] + DIR_DY[1] * width, dOff2 = DIR_DX[2] + DIR_DY[2] * width
@@ -1499,8 +1506,10 @@ export function mainland(o: Observation): ReadonlySet<number> {
     }
   }
   const joined = new TileBitSet(mask, tiles.slice(0, count), count)
-  mainlands.set(o.view, joined)
-  if (o.topoCache) { o.topoCache.keepTile = start; o.topoCache.mainland = joined }
+  if (!customExplored) {
+    mainlands.set(o.view, joined)
+    if (o.topoCache) { o.topoCache.keepTile = start; o.topoCache.mainland = joined }
+  }
   return joined
 }
 
