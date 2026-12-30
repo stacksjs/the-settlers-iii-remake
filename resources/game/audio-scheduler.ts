@@ -5,9 +5,9 @@ import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
 export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
-export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'meadow' | 'apiary'
+export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'farm' | 'pigs' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling'
+export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
 export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death'
@@ -101,6 +101,12 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     else if (activeCycle && b.type === 'woodcutter') { kind = 'woodcutter'; prio = 3 }
     else if (activeCycle && b.type === 'stonecutter') { kind = 'stonecutter'; prio = 3 }
     else if (activeCycle && b.type === 'mill') { kind = 'mill'; prio = 3 }
+    else if (activeCycle && b.type === 'bakery') { kind = 'bakery'; prio = 3 }
+    else if (activeCycle && b.type === 'waterworks') { kind = 'waterworks'; prio = 3 }
+    else if (activeCycle && (b.type === 'winery' || b.type === 'brewery' || b.type === 'mead-brewery')) { kind = 'winery'; prio = 3 }
+    else if (activeCycle && (b.type === 'coal-mine' || b.type === 'iron-mine' || b.type === 'gold-mine' || b.type === 'sulfur-mine' || b.type === 'gem-mine')) { kind = 'miner'; prio = 3 }
+    else if (activeCycle && b.type === 'forester') { kind = 'forester'; prio = 2 }
+    else if (activeCycle && (b.type === 'small-temple' || b.type === 'large-temple' || b.type === 'big-temple')) { kind = 'temple'; prio = 2 }
     else if (activeCycle && b.type === 'grain-farm') { kind = 'farm'; prio = 3 }
     else if (activeCycle && b.type === 'charcoal-maker') { kind = 'charcoal'; prio = 3 }
     else if (activeCycle && b.type === 'pig-farm') { kind = 'pigs'; prio = 2 }
@@ -134,6 +140,7 @@ export function ambienceAt(session: Session, player: number, center: Point | nul
   const ground = session.context.terrain[perceivedTerrain(map, owner, index)]!
   if (terrainIs(ground, 'mountain') || ground.id === 'snow') return 'mountain'
   if (terrainIs(ground, 'desert') || ground.id === 'desert') return 'desert'
+  if (terrainIs(ground, 'swamp') || ground.id === 'swamp' || ground.id === 'moor') return 'swamp'
   for (let y = Math.max(0, center.y - 3); y <= Math.min(map.height - 1, center.y + 3); y++) {
     for (let x = Math.max(0, center.x - 3); x <= Math.min(map.width - 1, center.x + 3); x++) {
       const tile = y * map.width + x
@@ -145,7 +152,7 @@ export function ambienceAt(session: Session, player: number, center: Point | nul
   return 'meadow'
 }
 
-// 0 = meadow, 1 = sea, 2 = river, 3 = desert, 4 = mountain
+// 0 = meadow, 1 = sea, 2 = river, 3 = desert, 4 = mountain, 5 = swamp
 const ambienceLutCache = new WeakMap<Session['rules'], Uint8Array>()
 function ambienceLutFor(rules: Session['rules']): Uint8Array {
   let lut = ambienceLutCache.get(rules)
@@ -157,6 +164,7 @@ function ambienceLutFor(rules: Session['rules']): Uint8Array {
       else if (t.water) lut[i] = 1
       else if (terrainIs(t, 'mountain') || t.id === 'snow') lut[i] = 4
       else if (terrainIs(t, 'desert') || t.id === 'desert') lut[i] = 3
+      else if (terrainIs(t, 'swamp') || t.id === 'swamp' || t.id === 'moor') lut[i] = 5
       else lut[i] = 0
     }
     ambienceLutCache.set(rules, lut)
@@ -182,6 +190,7 @@ export function sampleViewportAmbience(
       river: emptyLayer(),
       desert: emptyLayer(),
       mountain: emptyLayer(),
+      swamp: emptyLayer(),
       meadow: emptyLayer(),
       apiary: emptyLayer(),
     },
@@ -195,8 +204,8 @@ export function sampleViewportAmbience(
   const lut = ambienceLutFor(session.rules)
   const mapW = map.width
   const invPanSpan = 1 / Math.max(4, radius * 0.75)
-  let cMeadow = 0, cSea = 0, cRiver = 0, cDesert = 0, cMountain = 0, cApiary = 0
-  let pMeadow = 0, pSea = 0, pRiver = 0, pDesert = 0, pMountain = 0, pApiary = 0
+  let cMeadow = 0, cSea = 0, cRiver = 0, cDesert = 0, cMountain = 0, cSwamp = 0, cApiary = 0
+  let pMeadow = 0, pSea = 0, pRiver = 0, pDesert = 0, pMountain = 0, pSwamp = 0, pApiary = 0
   let exploredCount = 0
 
   const minY = Math.max(0, center.y - radius)
@@ -220,6 +229,7 @@ export function sampleViewportAmbience(
       else if (kind === 1) { cSea++; pSea += pan }
       else if (kind === 2) { cRiver++; pRiver += pan }
       else if (kind === 3) { cDesert++; pDesert += pan }
+      else if (kind === 5) { cSwamp++; pSwamp += pan }
       else { cMountain++; pMountain += pan }
     }
   }
@@ -240,6 +250,7 @@ export function sampleViewportAmbience(
     if (cRiver > 0) mix.layers.river = { weight: Number((cRiver / exploredCount).toFixed(3)), pan: Number((pRiver / cRiver).toFixed(3)) }
     if (cDesert > 0) mix.layers.desert = { weight: Number((cDesert / exploredCount).toFixed(3)), pan: Number((pDesert / cDesert).toFixed(3)) }
     if (cMountain > 0) mix.layers.mountain = { weight: Number((cMountain / exploredCount).toFixed(3)), pan: Number((pMountain / cMountain).toFixed(3)) }
+    if (cSwamp > 0) mix.layers.swamp = { weight: Number((cSwamp / exploredCount).toFixed(3)), pan: Number((pSwamp / cSwamp).toFixed(3)) }
     if (cMeadow > 0) mix.layers.meadow = { weight: Number((cMeadow / exploredCount).toFixed(3)), pan: Number((pMeadow / cMeadow).toFixed(3)) }
   }
   if (cApiary > 0) {
@@ -251,8 +262,11 @@ export function sampleViewportAmbience(
   }
 
   const waterWeight = mix.layers.sea.weight + mix.layers.river.weight
-  if (waterWeight >= 0.16 && waterWeight >= mix.layers.mountain.weight && waterWeight >= mix.layers.desert.weight) {
+  if (waterWeight >= 0.16 && waterWeight >= mix.layers.mountain.weight && waterWeight >= mix.layers.desert.weight && waterWeight >= mix.layers.swamp.weight) {
     mix.dominant = 'coast'
+  }
+  else if (mix.layers.swamp.weight >= 0.22 && mix.layers.swamp.weight >= mix.layers.mountain.weight && mix.layers.swamp.weight >= mix.layers.desert.weight) {
+    mix.dominant = 'swamp'
   }
   else if (mix.layers.mountain.weight >= 0.25 && mix.layers.mountain.weight >= mix.layers.desert.weight) {
     mix.dominant = 'mountain'
@@ -288,6 +302,8 @@ export interface AudioPlaybackHandle {
   stopped: boolean
   suspended: boolean
   setGain?: (gain: number) => void
+  /** Smoothly updates stereo pan (-1..+1) on looping spatial ambience layers. */
+  setPan?: (pan: number) => void
   /** Smoothly fades out this handle over `seconds` before stopping its audio nodes. */
   fadeOut?: (seconds: number) => void
   stop: () => void
@@ -585,11 +601,13 @@ export class AudioScheduler {
   updateBiomeMix(mix: BiomeSoundMix, tick = 0): AudioPlaybackHandle | null {
     const pan = mix.dominant === 'coast'
       ? (mix.layers.sea.weight >= mix.layers.river.weight ? mix.layers.sea.pan : mix.layers.river.pan)
-      : mix.dominant === 'mountain'
-        ? mix.layers.mountain.pan
-        : mix.dominant === 'desert'
-          ? mix.layers.desert.pan
-          : mix.layers.meadow.pan
+      : mix.dominant === 'swamp'
+        ? mix.layers.swamp.pan
+        : mix.dominant === 'mountain'
+          ? mix.layers.mountain.pan
+          : mix.dominant === 'desert'
+            ? mix.layers.desert.pan
+            : mix.layers.meadow.pan
     const handle = this.startAmbience(mix.dominant, tick, pan)
     if (mix.layers.apiary.weight >= 0.15) {
       this.trigger({
@@ -631,12 +649,18 @@ export class AudioScheduler {
                   : kind === 'woodcutter' ? effect('wood-chop', 15, tick)
                     : kind === 'stonecutter' ? effect('stone-chop', 15, tick)
                       : kind === 'mill' ? effect('mill', 15, tick)
-                        : kind === 'farm' ? effect('farmer-harvest', 14, tick)
-                          : kind === 'charcoal' ? effect('charcoal-burner', 15, tick)
-                            : kind === 'pigs' ? effect('pigs', 14, tick)
-                              : kind === 'butcher' ? effect('butcher', 14, tick)
-                                : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
-                                  : effect('harbor-bell', 15, tick)
+                        : kind === 'bakery' ? effect('bakery', 15, tick)
+                          : kind === 'waterworks' ? effect('waterworks', 15, tick)
+                            : kind === 'winery' ? effect('winery', 14, tick)
+                              : kind === 'miner' ? effect(tick % 2 === 0 ? 'miner' : 'mine-cart', 15, tick)
+                                : kind === 'forester' ? effect('forester', 13, tick)
+                                  : kind === 'temple' ? effect('temple-chant', 14, tick)
+                                    : kind === 'farm' ? effect('farmer-harvest', 14, tick)
+                                      : kind === 'charcoal' ? effect('charcoal-burner', 15, tick)
+                                        : kind === 'pigs' ? effect('pigs', 14, tick)
+                                          : kind === 'butcher' ? effect('butcher', 14, tick)
+                                            : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
+                                              : effect('harbor-bell', 15, tick)
     return this.trigger({ ...spec, pan, distance })
   }
 
@@ -847,6 +871,13 @@ export class AudioScheduler {
           this.trigger({ ...effect(fishCue, 24, tick), pan: pos.pan, distance: pos.distance })
         }
       }
+      else if (s.profession === 'forester') {
+        if (tick - prevStrike >= 18 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('forester', 24, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
       else if (s.profession === 'pioneer') {
         if (tick - prevStrike >= 18 + stagger) {
           this.lastWorkStrikeBySettler.set(s.id, tick)
@@ -909,7 +940,11 @@ export class AudioScheduler {
     const active = this.activeByChannel[base.channel]
 
     if (base.channel === 'music' || base.channel === 'ambience') {
-      if (active.some(h => h.cue.id === base.id)) return active[0]!
+      const existing = active.find(h => h.cue.id === base.id)
+      if (existing) {
+        if (base.channel === 'ambience' && base.pan !== undefined) existing.setPan?.(base.pan)
+        return existing
+      }
       for (const h of active) {
         if (h.fadeOut) h.fadeOut(base.channel === 'music' ? 1.4 : 1.1)
         else h.stop()

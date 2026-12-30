@@ -367,15 +367,16 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
   amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
 }
 
-// All 60 cataloged original 1998 Settlers III sound groups (133 total recordings
+// All 86 cataloged original 1998 Settlers III sound groups (170 total recordings
 // including every multi-variant alternative) extracted from Siedler3_00.dat.
 export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.wood-chop': 'wood',
   'sfx.tree-fall': 'fallingTree',
+  'sfx.forester': 'forester',
   'sfx.hammer': 'build',
   'sfx.hammer-double': 'build',
   'sfx.site-levelled': 'build',
-  'sfx.building-complete': 'wood',
+  'sfx.building-complete': 'buildingComplete',
   'sfx.monument-fanfare': 'victory',
   'sfx.dig': 'dig',
   'sfx.stone-chop': 'stone',
@@ -386,7 +387,13 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.melter': 'melter',
   'sfx.charcoal-burner': 'charcoalBurner',
   'sfx.mill': 'mill',
+  'sfx.bakery': 'bakery',
+  'sfx.waterworks': 'waterworks',
+  'sfx.winery': 'winery',
+  'sfx.miner': 'miner',
+  'sfx.mine-cart': 'mineCart',
   'sfx.pigs': 'pigs',
+  'sfx.pasture': 'pasture',
   'sfx.butcher': 'butcher',
   'sfx.fisherman': 'fisherman',
   'sfx.fisherman-cast': 'fishermanCast',
@@ -400,8 +407,14 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.donkey-bell': 'donkey',
   'sfx.bee-buzz': 'bees',
   'sfx.ship-launch': 'shipLaunch',
+  'sfx.ship-sail': 'shipSail',
   'sfx.ship-sink': 'shipSink',
-  'sfx.harbor-bell': 'shipLaunch',
+  'sfx.harbor-bell': 'harbor',
+  'sfx.tower-horn': 'towerHorn',
+  'sfx.thief-steal': 'thiefSteal',
+  'sfx.shield-block': 'shieldBlock',
+  'sfx.fire-burn': 'fireBurn',
+  'sfx.burning-collapse': 'burningCollapse',
   'sfx.combat-clash': 'swordsmanStrike',
   'sfx.weapon-spear': 'pikemanThrust',
   'sfx.arrow-shot': 'bowShot',
@@ -410,27 +423,30 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.death-standard': 'combat',
   'sfx.death-amazon': 'amazonDeath',
   'sfx.catapult': 'catapult',
+  'sfx.catapult-load': 'catapultLoad',
   'sfx.cannon-shot': 'cannonShot',
   'sfx.siege-impact': 'siege',
   'sfx.demolish': 'demolish',
   'sfx.divine-intervention': 'divine',
-  'sfx.spell-bless': 'divine',
-  'sfx.spell-freeze': 'divine',
-  'sfx.spell-curse': 'divine',
-  'sfx.recruit': 'objective',
-  'sfx.promotion': 'victory',
+  'sfx.temple-chant': 'templeChant',
+  'sfx.spell-bless': 'spellBless',
+  'sfx.spell-freeze': 'spellFreeze',
+  'sfx.spell-curse': 'spellCurse',
+  'sfx.magic-eye': 'magicEye',
+  'sfx.recruit': 'towerHorn',
+  'sfx.promotion': 'promotion',
   'sfx.ui-click': 'click',
   'sfx.ui-select': 'uiToggle',
   'sfx.ui-toggle': 'uiToggle',
   'sfx.ui-adjust-up': 'uiAdjustUp',
   'sfx.ui-adjust-down': 'uiAdjustDown',
-  'sfx.ui-place': 'build',
+  'sfx.ui-place': 'uiPlace',
   'sfx.ui-order': 'objective',
-  'sfx.ui-rally': 'objective',
+  'sfx.ui-rally': 'towerHorn',
   'sfx.ui-flare': 'alertEvent',
   'sfx.ui-milestone': 'victory',
   'sfx.ui-ready': 'alertEvent',
-  'sfx.ui-reject': 'toolMissing',
+  'sfx.ui-reject': 'uiReject',
   'sfx.ui-work-area': 'workAreaMoved',
   'voice.under-attack': 'alertAttack',
   'voice.raid': 'raid',
@@ -439,6 +455,7 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'voice.victory': 'victory',
   'voice.defeat': 'defeat',
   'ambience.meadow': 'birds',
+  'ambience.forest': 'forest',
   'ambience.coast': 'river',
   'ambience.sea': 'sea',
   'ambience.desert': 'desert',
@@ -687,10 +704,10 @@ export function createWebAudioBackend(): WebAudioBackend {
     }
 
     let panner: StereoPannerNode | null = null
-    if (cue.pan && Math.abs(cue.pan) > 0.02 && typeof ctx.createStereoPanner === 'function') {
+    if ((cue.loop || (cue.pan && Math.abs(cue.pan) > 0.02)) && typeof ctx.createStereoPanner === 'function') {
       try {
         panner = ctx.createStereoPanner()
-        panner.pan.setValueAtTime(Math.max(-1, Math.min(1, cue.pan)), now0)
+        panner.pan.setValueAtTime(Math.max(-1, Math.min(1, cue.pan ?? 0)), now0)
         sourceOut.connect(panner)
         panner.connect(targetBus)
       }
@@ -706,6 +723,12 @@ export function createWebAudioBackend(): WebAudioBackend {
     handle.setGain = gain => {
       try { output.gain.setTargetAtTime(Math.max(0.0001, gain), ctx.currentTime, 0.04) }
       catch { output.gain.value = gain }
+    }
+    handle.setPan = pan => {
+      if (!panner) return
+      const clamped = Math.max(-1, Math.min(1, pan))
+      try { panner.pan.setTargetAtTime(clamped, ctx.currentTime, 0.08) }
+      catch { panner.pan.value = clamped }
     }
     handle.fadeOut = seconds => {
       if (handle.stopped) return

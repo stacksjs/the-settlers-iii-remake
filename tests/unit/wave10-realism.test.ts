@@ -74,10 +74,10 @@ describe('Wave 10 realism and spatial audio', () => {
     session.dispose()
   })
 
-  test('all 133 multi-variant original 1998 Siedler3_00.dat sounds exist in sounds.json and compressed MP3s', async () => {
+  test('all 173 multi-variant original 1998 Siedler3_00.dat sounds exist in sounds.json and compressed MP3s', async () => {
     const sounds = await Bun.file('public/assets/settlers-original/sounds.json').json() as Record<string, string>
     const keys = Object.keys(sounds)
-    expect(keys.length).toBe(133)
+    expect(keys.length).toBe(173)
     expect(sounds.wood__v5).toBe('wood__v5.wav')
     expect(sounds.swordsmanStrike__v5).toBe('swordsmanStrike__v5.wav')
     expect(sounds.combat__v8).toBe('combat__v8.wav')
@@ -85,6 +85,14 @@ describe('Wave 10 realism and spatial audio', () => {
     expect(sounds.farmerHarvest__v1).toBe('farmerHarvest__v1.wav')
     expect(sounds.fishermanCast__v2).toBe('fishermanCast__v2.wav')
     expect(sounds.melter).toBe('melter.wav')
+    expect(sounds.waterworks__v1).toBe('waterworks__v1.wav')
+    expect(sounds.bakery__v2).toBe('bakery__v2.wav')
+    expect(sounds.miner__v1).toBe('miner__v1.wav')
+    expect(sounds.spellBless).toBe('spellBless.wav')
+    expect(sounds.spellFreeze).toBe('spellFreeze.wav')
+    expect(sounds.spellCurse).toBe('spellCurse.wav')
+    expect(sounds.promotion__v1).toBe('promotion__v1.wav')
+    expect(sounds.buildingComplete).toBe('buildingComplete.wav')
     for (const key of keys) {
       expect(sounds[key]).toBe(`${key}.wav`)
       expect(await Bun.file(`public/audio/sfx/${key}.mp3`).exists()).toBe(true)
