@@ -208,7 +208,7 @@ await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.amazon-extras.tmp.png')
 const outWebp = resolve(outDir, 'amazon-extras.webp')
 await Bun.write(tmpPng, png.sync.write({ width, height, data: pixels }))
-const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-m', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for amazon-extras.webp')
 

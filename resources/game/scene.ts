@@ -305,7 +305,13 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const walkableMask = walkableMaskOf(rules)
   const columnsFn = options.columns
   const maxW = width - 1, maxH = height - 1
-  const expWords = !revealAll && (width & 3) === 0 ? wordsOf(explored) : null
+  const aligned4 = (width & 3) === 0
+  const expWords = !revealAll && aligned4 ? wordsOf(explored) : null
+  const ownWords = aligned4 ? wordsOf(ownerArr) : null
+  const objWords = aligned4 ? wordsOf(mapObj) : null
+  const visWords = aligned4 ? wordsOf(visible) : null
+  const rowWords = width >> 2
+  const noScenery = !scenery
   for (let y = rowStart; y <= rowEnd; y++) {
     let colStart = 0, colEnd = maxW
     if (columnsFn) {
@@ -315,16 +321,40 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     }
     const rowOffset = y * width
     const innerY = y > 0 && y < maxH
+    const baseY9 = y * 9
     for (let x = colStart; x <= colEnd; x++) {
-      if (expWords && (x & 3) === 0 && x + 3 <= colEnd && expWords[(rowOffset + x) >> 2] === 0) {
-        x += 3
-        continue
+      if (aligned4 && (x & 3) === 0 && x + 3 <= colEnd) {
+        const wi = (rowOffset + x) >> 2
+        if (expWords && expWords[wi] === 0) {
+          x += 3
+          continue
+        }
+        if (noScenery && objWords![wi] === 0 && (revealAll || visWords![wi] === 0x01010101)) {
+          const ow = ownWords![wi]!
+          if (ow === 0) {
+            x += 3
+            continue
+          }
+          // Fast interior-territory skip: if all 4 tiles and their 6-neighbor envelope share the exact same owner,
+          // none of the 4 tiles can be a border post and objWords[wi] === 0 guarantees no trees/stones/crops.
+          if (!sharedSight && innerY && x > 0 && x + 4 < width
+            && (ow === 0x01010101 || ow === 0x02020202 || ow === 0x03030303 || ow === 0x04040404)
+            && ownWords![wi - rowWords] === ow && ownWords![wi + rowWords] === ow) {
+            const ownerByte = ow & 0xFF
+            const t0 = rowOffset + x
+            if (ownerArr[t0 - 1] === ownerByte && ownerArr[t0 + 4] === ownerByte
+              && ownerArr[t0 - width - 1] === ownerByte && ownerArr[t0 + width + 4] === ownerByte) {
+              x += 3
+              continue
+            }
+          }
+        }
       }
       const t = rowOffset + x
       if (!revealAll && !explored[t]) continue
       const isSeen = revealAll || visible[t] === 1
       const owner = ownerArr[t]!
-      if (isSeen && owner === 0 && mapObj[t] === 0 && !scenery) continue
+      if (isSeen && owner === 0 && mapObj[t] === 0 && noScenery) continue
       if (isSeen && owner !== 0 && walkableMask[mapTerrain[t]!] === 1) {
         let isBorder = false
         if (!sharedSight && innerY && x > 0 && x < maxW) {
@@ -341,7 +371,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         if (isBorder) {
           // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
           // places these behind every ordinary map object, not inside terrain.
-          borderItems.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: { x: x * 16 - y * 8, y: y * 9 - elevation[t]! * 2 }, depth: y - height * 10, tile: t, entity: t, owner })
+          borderItems.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: { x: x * 16 - y * 8, y: baseY9 - elevation[t]! * 2 }, depth: y - height * 10, tile: t, entity: t, owner })
         }
       }
       const useMem = !isSeen && mem !== undefined
@@ -351,12 +381,12 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         const sceneryCode = scenery ? scenery[t]! : 0
         if (sceneryCode !== 0 && (!options.shared || isSeen) && !buildingAt[t]) {
           const art = originalScenery(sceneryCode)
-          if (art) staticItems.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: { x: x * 16 - y * 8, y: y * 9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }, depth: y, tile: t, entity: t, owner: 0 })
+          if (art) staticItems.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: { x: x * 16 - y * 8, y: baseY9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }, depth: y, tile: t, entity: t, owner: 0 })
         }
         continue
       }
       const rule = rulesObjects[object - 1]!
-      const view = { x: x * 16 - y * 8, y: y * 9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }
+      const view = { x: x * 16 - y * 8, y: baseY9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }
       if (rule.id === 'tree') {
         const variety = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 7
         const item: SceneItem = { view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: TREE_SPRITES[variety]!, frame: 0 }
@@ -395,8 +425,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // Piles lie on their own tiles; several piles waiting at one door fan out beside it.
     const slot = pileSlots.get(st.tile) ?? 0
     pileSlots.set(st.tile, slot + 1)
-    const base = toView(x, y, st.elevation !== undefined ? st.elevation : elevation[st.tile]!)
-    const view = slot ? { x: base.x + 10 + ((slot - 1) % 3) * 9, y: base.y + Math.floor((slot - 1) / 3) * 6 - 2 } : base
+    const bx = x * 16 - y * 8
+    const by = y * 9 - (st.elevation !== undefined ? st.elevation : elevation[st.tile]!) * 2
+    const view = slot ? { x: bx + 10 + ((slot - 1) % 3) * 9, y: by + Math.floor((slot - 1) / 3) * 6 - 2 } : { x: bx, y: by }
     items.push({ kind: 'pile', sprite: stackSprite(st.good), frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
   }
   const tileMin = yMin * width, tileMax = (yMax + 1) * width - 1

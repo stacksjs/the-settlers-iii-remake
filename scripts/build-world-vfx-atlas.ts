@@ -144,7 +144,7 @@ await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.world-vfx.tmp.png')
 const outWebp = resolve(outDir, 'world-vfx.webp')
 await Bun.write(tmpPng, png.sync.write({ width, height, data: pixels }))
-const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-m', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for world-vfx.webp')
 
@@ -202,7 +202,7 @@ for (const [slug, file, goldGui] of SPELL_MEDALLIONS) {
   const tmpSpellPng = resolve(spellIconDir, `.${slug}.tmp.png`)
   const outSpellWebp = resolve(spellIconDir, `${slug}.webp`)
   await Bun.write(tmpSpellPng, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
-  Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-m', '6', tmpSpellPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
+  Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpSpellPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
   await rm(tmpSpellPng, { force: true })
 }
 
