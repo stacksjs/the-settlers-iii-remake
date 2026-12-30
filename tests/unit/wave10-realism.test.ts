@@ -67,9 +67,19 @@ describe('Wave 10 realism and spatial audio', () => {
       radius: 16,
     })
 
-    const played = backend.played.filter(c => c.id === 'sfx.wood-chop')
+    const played = backend.played.filter(c => c.id === 'sfx.farmer-sow')
     expect(played.length).toBeGreaterThanOrEqual(1)
     expect(played[0]!.pan).toBeLessThan(0)
     session.dispose()
+  })
+
+  test('all 54 original 1998 Siedler3_00.dat sounds exist in sounds.json and compressed MP3s', async () => {
+    const sounds = await Bun.file('public/assets/settlers-original/sounds.json').json() as Record<string, string>
+    const keys = Object.keys(sounds)
+    expect(keys.length).toBe(54)
+    for (const key of keys) {
+      expect(sounds[key]).toBe(`${key}.wav`)
+      expect(await Bun.file(`public/audio/sfx/${key}.mp3`).exists()).toBe(true)
+    }
   })
 })

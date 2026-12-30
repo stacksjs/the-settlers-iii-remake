@@ -4,10 +4,10 @@ import { terrainIs } from './engine/landscapes'
 import type { Race } from './engine/faction-names'
 import type { GameEvent, Settler } from './engine/state'
 
-export type AmbienceBiome = 'meadow' | 'coast' | 'mountain' | 'desert'
+export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
 export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling'
+export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'charcoal' | 'mill' | 'pigs' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject'
 export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death'
@@ -65,7 +65,8 @@ export function spatializeTile(tile: number | undefined, spatial?: SpatialContex
   return { pan, distance: dist }
 }
 
-const SMITHY_TYPES = new Set(['weaponsmith', 'toolsmith', 'iron-smelter', 'gold-smelter'])
+const SMITHY_TYPES = new Set(['toolsmith'])
+const SMELTER_TYPES = new Set(['iron-smelter', 'gold-smelter'])
 
 export interface SpatialWorkshopCue {
   kind: WorkshopAmbience
@@ -90,12 +91,19 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     let kind: WorkshopAmbience | null = null
     let prio = 0
     const activeCycle = b.phase === 'active' && (b.cycle ?? 0) > 0
-    if (activeCycle && SMITHY_TYPES.has(b.type)) { kind = 'smithy'; prio = 6 }
+    if (activeCycle && b.type === 'weaponsmith') { kind = 'weaponsmith'; prio = 6 }
+    else if (activeCycle && SMITHY_TYPES.has(b.type)) { kind = 'smithy'; prio = 6 }
+    else if (activeCycle && SMELTER_TYPES.has(b.type)) { kind = 'smelter'; prio = 5 }
     else if (b.phase === 'building' && b.workers.length > 0) { kind = 'construction'; prio = 5 }
     else if (b.phase === 'leveling' && b.workers.length > 0) { kind = 'leveling'; prio = 4 }
     else if (activeCycle && b.type === 'sawmill') { kind = 'sawmill'; prio = 4 }
     else if (activeCycle && b.type === 'woodcutter') { kind = 'woodcutter'; prio = 3 }
     else if (activeCycle && b.type === 'stonecutter') { kind = 'stonecutter'; prio = 3 }
+    else if (activeCycle && b.type === 'mill') { kind = 'mill'; prio = 3 }
+    else if (activeCycle && b.type === 'charcoal-maker') { kind = 'charcoal'; prio = 3 }
+    else if (activeCycle && b.type === 'pig-farm') { kind = 'pigs'; prio = 2 }
+    else if (activeCycle && b.type === 'slaughterhouse') { kind = 'butcher'; prio = 2 }
+    else if (activeCycle && b.type === 'fisher') { kind = 'fisher'; prio = 2 }
     else if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) { kind = 'harbor'; prio = 2 }
     if (kind && (prio > bestPriority || (prio === bestPriority && dist < bestDist))) {
       bestKind = kind
@@ -611,13 +619,20 @@ export class AudioScheduler {
 
   /** Plays a subtle camera-proximal spatialized settlement ambience cue (throttled via SFX cooldown). */
   triggerWorkshopAmbience(kind: WorkshopAmbience, tick = 0, pan = 0, distance = 0): AudioPlaybackHandle | null {
-    const spec = kind === 'smithy' ? effect('anvil-clang', 18, tick)
-      : kind === 'construction' ? effect('hammer-double', 16, tick)
-        : kind === 'leveling' ? effect('dig', 15, tick)
-          : kind === 'sawmill' ? effect('saw', 16, tick)
-            : kind === 'woodcutter' ? effect('wood-chop', 15, tick)
-              : kind === 'stonecutter' ? effect('stone-chop', 15, tick)
-                : effect('harbor-bell', 15, tick)
+    const spec = kind === 'weaponsmith' ? effect('smith-weapon', 18, tick)
+      : kind === 'smithy' ? effect('anvil-clang', 18, tick)
+        : kind === 'smelter' ? effect('iron-smelter', 17, tick)
+          : kind === 'construction' ? effect('hammer-double', 16, tick)
+            : kind === 'leveling' ? effect('dig', 15, tick)
+              : kind === 'sawmill' ? effect('saw', 16, tick)
+                : kind === 'woodcutter' ? effect('wood-chop', 15, tick)
+                  : kind === 'stonecutter' ? effect('stone-chop', 15, tick)
+                    : kind === 'mill' ? effect('mill', 15, tick)
+                      : kind === 'charcoal' ? effect('charcoal-burner', 15, tick)
+                        : kind === 'pigs' ? effect('pigs', 14, tick)
+                          : kind === 'butcher' ? effect('butcher', 14, tick)
+                            : kind === 'fisher' ? effect('fisherman', 14, tick)
+                              : effect('harbor-bell', 15, tick)
     return this.trigger({ ...spec, pan, distance })
   }
 
@@ -816,7 +831,14 @@ export class AudioScheduler {
         if (tick - prevStrike >= 17 + stagger) {
           this.lastWorkStrikeBySettler.set(s.id, tick)
           const pos = spatializeTile(tile, spatial)
-          this.trigger({ ...effect('wood-chop', 22, tick), pan: pos.pan, distance: pos.distance })
+          this.trigger({ ...effect('farmer-sow', 24, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
+      else if (s.profession === 'pioneer') {
+        if (tick - prevStrike >= 18 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('pioneer-border', 26, tick), pan: pos.pan, distance: pos.distance })
         }
       }
     }

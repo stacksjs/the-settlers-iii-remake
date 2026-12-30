@@ -367,65 +367,90 @@ export const FACTION_SCALES: Record<Race, readonly number[]> = {
   amazon: [329.63, 392.0, 440.0, 493.88, 587.33, 493.88, 440.0, 392.0],
 }
 
-// The supplied demo sound bank has ten decoded original 1998 Settlers III PCM WAV samples
-// extracted directly from Snd/Siedler3_00.dat (wood, build, combat, click, raid, siege,
-// birds, river, desert, mountain). Prefer these real original WAVs across matching cues.
+// All 54 cataloged original 1998 Settlers III sound groups extracted directly from
+// storage/reference/demo/Snd/Siedler3_00.dat (workers, workshops, weapons, siege,
+// naval, divine spells, ambience, alerts, UI clicks, and victory/defeat).
 export const DEMO_WAV_MAP: Record<string, string> = {
+  'sfx.wood-chop': 'wood',
+  'sfx.tree-fall': 'fallingTree',
   'sfx.hammer': 'build',
   'sfx.hammer-double': 'build',
   'sfx.site-levelled': 'build',
   'sfx.building-complete': 'wood',
-  'sfx.wood-chop': 'wood',
-  'sfx.tree-fall': 'wood',
-  'sfx.saw': 'build',
-  'sfx.combat-clash': 'combat',
-  'sfx.weapon-spear': 'combat',
-  'sfx.siege-impact': 'siege',
-  'sfx.ui-reject': 'click',
-  'sfx.ui-click': 'click',
-  'sfx.ui-select': 'click',
-  'voice.under-attack': 'raid',
-  'ambience.meadow': 'birds',
-  'ambience.coast': 'river',
-  'ambience.desert': 'desert',
-  'ambience.mountain': 'mountain',
-}
-
-// Per-cue playback rate offsets so shared original demo WAVs keep distinct profession character.
-const WAV_RATE_MAP: Record<string, number> = {
-  'sfx.hammer': 1.0,
-  'sfx.hammer-double': 1.05,
-  'sfx.site-levelled': 0.92,
-  'sfx.tree-fall': 0.72,
-  'sfx.saw': 1.22,
-  'sfx.stone-chop': 1.24,
-  'sfx.dig': 0.82,
-  'sfx.anvil-clang': 1.32,
-  'sfx.weapon-spear': 1.12,
-  'sfx.ui-select': 1.08,
-}
-
-// Additional sound keys unlocked when a player loads their own local Snd/Siedler3_00.dat.
-export const GOLD_WAV_MAP: Record<string, string> = {
-  ...DEMO_WAV_MAP,
+  'sfx.monument-fanfare': 'victory',
   'sfx.dig': 'dig',
   'sfx.stone-chop': 'stone',
+  'sfx.saw': 'sawmill',
   'sfx.anvil-clang': 'smith',
-  'sfx.arrow-shot': 'arrow',
-  'sfx.weapon-egyptian-bow': 'arrow',
-  'sfx.bee-buzz': 'bees',
-  'sfx.donkey-bell': 'donkey',
-  'sfx.demolish': 'demolish',
+  'sfx.smith-weapon': 'smithWeapon',
+  'sfx.iron-smelter': 'ironSmelter',
+  'sfx.charcoal-burner': 'charcoalBurner',
+  'sfx.mill': 'mill',
+  'sfx.pigs': 'pigs',
+  'sfx.butcher': 'butcher',
+  'sfx.fisherman': 'fisherman',
+  'sfx.farmer-sow': 'farmerSow',
+  'sfx.pioneer-border': 'pioneerBorder',
   'sfx.geologist': 'geologist',
   'sfx.healer': 'healer',
+  'sfx.donkey-bell': 'donkey',
+  'sfx.bee-buzz': 'bees',
   'sfx.ship-launch': 'shipLaunch',
   'sfx.ship-sink': 'shipSink',
+  'sfx.harbor-bell': 'shipLaunch',
+  'sfx.combat-clash': 'swordsmanStrike',
+  'sfx.weapon-spear': 'pikemanThrust',
+  'sfx.arrow-shot': 'bowShot',
+  'sfx.weapon-egyptian-bow': 'egyptianBowShot',
+  'sfx.arrow-flight': 'arrow',
+  'sfx.death-standard': 'combat',
+  'sfx.death-amazon': 'amazonDeath',
+  'sfx.catapult': 'catapult',
+  'sfx.cannon-shot': 'cannonShot',
+  'sfx.siege-impact': 'siege',
+  'sfx.demolish': 'demolish',
   'sfx.divine-intervention': 'divine',
-  'voice.objective': 'objective',
+  'sfx.spell-bless': 'divine',
+  'sfx.spell-freeze': 'divine',
+  'sfx.spell-curse': 'divine',
+  'sfx.recruit': 'objective',
+  'sfx.promotion': 'victory',
+  'sfx.ui-click': 'click',
+  'sfx.ui-select': 'uiToggle',
+  'sfx.ui-toggle': 'uiToggle',
+  'sfx.ui-adjust-up': 'uiAdjustUp',
+  'sfx.ui-adjust-down': 'uiAdjustDown',
+  'sfx.ui-place': 'build',
+  'sfx.ui-order': 'objective',
+  'sfx.ui-rally': 'objective',
+  'sfx.ui-flare': 'alertEvent',
+  'sfx.ui-milestone': 'victory',
+  'sfx.ui-ready': 'alertEvent',
+  'sfx.ui-reject': 'toolMissing',
+  'sfx.ui-work-area': 'workAreaMoved',
+  'voice.under-attack': 'alertAttack',
+  'voice.raid': 'raid',
+  'voice.objective': 'alertEvent',
   'voice.diplomacy': 'diplomacy',
   'voice.victory': 'victory',
   'voice.defeat': 'defeat',
+  'ambience.meadow': 'birds',
+  'ambience.coast': 'river',
   'ambience.sea': 'sea',
+  'ambience.desert': 'desert',
+  'ambience.mountain': 'mountain',
+  'ambience.swamp': 'swamp',
+  'weather.rain': 'rain',
+}
+
+// Per-cue playback rate offsets (only slight cadence accents where one original sample plays twice).
+const WAV_RATE_MAP: Record<string, number> = {
+  'sfx.hammer-double': 1.04,
+}
+
+// Full Gold sound mapping (identical to DEMO_WAV_MAP now that all 54 original groups ship directly).
+export const GOLD_WAV_MAP: Record<string, string> = {
+  ...DEMO_WAV_MAP,
 }
 
 export interface CustomMusicTrack {
@@ -526,7 +551,7 @@ export function createWebAudioBackend(): WebAudioBackend {
   async function fetchSampleBytes(): Promise<void> {
     if (typeof fetch !== 'function') return
     const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
-      ? AbortSignal.any([lifetime.signal, AbortSignal.timeout(3500)])
+      ? AbortSignal.any([lifetime.signal, AbortSignal.timeout(15000)])
       : lifetime.signal
     try {
       const response = await fetch('/assets/settlers-original/sounds.json', { cache: 'force-cache', signal })
@@ -534,7 +559,7 @@ export function createWebAudioBackend(): WebAudioBackend {
       const files = await response.json() as Record<string, string>
       await Promise.allSettled([...new Set(Object.values(DEMO_WAV_MAP))].map(async key => {
         if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
-        // Prefer compact compressed MP3 delivery copy (~63% smaller), falling back to canonical PCM WAV.
+        // Prefer compact compressed MP3 delivery copy, falling back to canonical PCM WAV.
         for (const url of [`/audio/sfx/${key}.mp3`, `/assets/settlers-original/${files[key]}`]) {
           try {
             const res = await fetch(url, { cache: 'force-cache', signal })
@@ -547,7 +572,7 @@ export function createWebAudioBackend(): WebAudioBackend {
         }
       }))
     }
-    catch { /* Missing samples use the multi-layered procedural foley generators. */ }
+    catch { /* Ignore offline/missing samples. */ }
   }
 
   async function loadSamples(ctx: AudioContext): Promise<void> {
@@ -844,6 +869,10 @@ export function createWebAudioBackend(): WebAudioBackend {
     const decoded = customBuffers.get(mappedKey) ?? buffers.get(DEMO_WAV_MAP[cue.id] ?? '')
     if (cue.channel === 'ambience') {
       if (cue.id === 'weather.rain') {
+        if (decoded) {
+          sample(decoded, 0.24, true)
+          return handle
+        }
         const rain = ensureRainBuffer(ctx)
         const src = ctx.createBufferSource()
         src.buffer = rain
@@ -901,8 +930,8 @@ export function createWebAudioBackend(): WebAudioBackend {
         return handle
       }
 
-      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain')) {
-        sample(decoded, cue.id === 'ambience.coast' ? 0.22 : 0.16, true)
+      if (decoded && (cue.id === 'ambience.coast' || cue.id === 'ambience.sea' || cue.id === 'ambience.desert' || cue.id === 'ambience.mountain' || cue.id === 'ambience.swamp')) {
+        sample(decoded, cue.id === 'ambience.coast' || cue.id === 'ambience.sea' ? 0.22 : 0.16, true)
       }
       else {
         if (!breezeBuffer) {

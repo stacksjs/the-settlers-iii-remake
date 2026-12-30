@@ -342,12 +342,69 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   addOutput('ui-manifest.json', ['generated-metadata'], [...interfaceInputs, `reference:${mappingPath}`, ...interfaceReferences], interfaceSelections)
   console.log(`Converted ${interfaceImages.length} original interface images, including all three reference panel resolutions.`)
 
-  // The original sound bank stores mono PCM. Write complete, browser-readable WAV headers.
+  // The original sound bank stores mono PCM. Write complete, browser-readable WAV headers
+  // for all 54 cataloged original 1998 sound groups (workers, workshops, weapons, siege,
+  // naval, divine spells, ambience, alerts, UI clicks, and victory/defeat).
   const sounds = await readFile(resolve(source, 'Snd/Siedler3_00.dat'))
   const soundInput = addInput('demo:Snd/Siedler3_00.dat', 'original-file', 'Snd/Siedler3_00.dat', sounds)
   const soundFiles: Record<string, string> = {}
-  const soundGroups = { build: 1, wood: 0, combat: 35, click: 62, desert: 67, birds: 69, river: 71, mountain: 73, raid: 80, siege: 93 }
-  const ambienceSounds = new Set(['birds', 'river', 'desert', 'mountain'])
+  const soundGroups: Record<string, number> = {
+    wood: 0,
+    build: 1,
+    dig: 2,
+    stone: 3,
+    sawmill: 5,
+    smith: 6,
+    smithWeapon: 7,
+    farmerSow: 8,
+    butcher: 14,
+    fisherman: 16,
+    shipLaunch: 20,
+    healer: 21,
+    workAreaMoved: 22,
+    geologist: 24,
+    pioneerBorder: 25,
+    swordsmanStrike: 30,
+    egyptianBowShot: 32,
+    bowShot: 33,
+    pikemanThrust: 34,
+    combat: 35,
+    fallingTree: 36,
+    ironSmelter: 37,
+    pigs: 39,
+    donkey: 40,
+    mill: 42,
+    charcoalBurner: 45,
+    uiAdjustUp: 47,
+    uiAdjustDown: 48,
+    demolish: 51,
+    uiToggle: 54,
+    objective: 57,
+    diplomacy: 58,
+    click: 62,
+    desert: 67,
+    sea: 68,
+    birds: 69,
+    river: 71,
+    swamp: 72,
+    mountain: 73,
+    divine: 75,
+    rain: 76,
+    raid: 80,
+    catapult: 84,
+    arrow: 85,
+    cannonShot: 87,
+    shipSink: 92,
+    siege: 93,
+    toolMissing: 106,
+    alertAttack: 109,
+    alertEvent: 110,
+    victory: 111,
+    defeat: 112,
+    amazonDeath: 113,
+    bees: 117,
+  }
+  const ambienceSounds = new Set(['birds', 'river', 'desert', 'mountain', 'sea', 'swamp', 'rain'])
   for (const [name, id] of Object.entries(soundGroups)) {
     const group = sounds.readUInt32LE(0x24 + id * 4)
     if (group + 8 > sounds.length || sounds.readUInt32LE(group) < 1) throw new Error(`Missing original sound ${id}`)
@@ -363,7 +420,7 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
     addOutput(`${name}.wav`, [ambienceSounds.has(name) ? 'ambience' : 'sound-effects'], [soundInput], [`${soundInput}:group=${id},sample=0,pcm-offset=${at + 20},pcm-bytes=${length},rate=${rate},channels=1,bits=16`])
   }
   await Bun.write(resolve(output, 'sounds.json'), JSON.stringify(soundFiles, null, 2))
-  addOutput('sounds.json', ['generated-metadata'], [soundInput], ['Names and source group selectors for ten converted PCM WAV files'])
+  addOutput('sounds.json', ['generated-metadata'], [soundInput], [`Names and source group selectors for ${Object.keys(soundGroups).length} converted PCM WAV files`])
   // The demo's Roman tutorial map, decoded once so the browser can build an engine world from it.
   // Original codes are kept; resources/game/engine/original.ts maps them with reference-remake evidence.
 
