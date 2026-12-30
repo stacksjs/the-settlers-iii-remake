@@ -658,6 +658,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
   }
+  const WATER_GLINT_FILLS = Array.from({ length: 16 }, (_, i) => `rgba(248, 240, 206, ${(0.16 + (i / 15) * 0.34).toFixed(3)})`)
+  const FIREFLY_FILLS = Array.from({ length: 16 }, (_, i) => `rgba(255, 232, 128, ${(0.37 + (i / 15) * 0.45).toFixed(3)})`)
   function drawAmbientBirds(session: Session, player: number): void {
     if (frameReduceMotion || camera.zoom < 0.55) return
     const { map } = session.state, viewer = session.state.players[player - 1]
@@ -695,8 +697,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const px = camera.x + (seedX * 16 - seedY * 8) * z
         const py = camera.y + (seedY * 9) * z
         if (px < -16 || py < -16 || px > width + 16 || py > height + 16) continue
-        const shimmer = 0.16 + 0.34 * Math.abs(Math.sin(t * 2.6 + i * 1.3))
-        ctx!.fillStyle = `rgba(248, 240, 206, ${shimmer.toFixed(3)})`
+        const shimmerIdx = Math.min(15, (Math.abs(Math.sin(t * 2.6 + i * 1.3)) * 15) | 0)
+        ctx!.fillStyle = WATER_GLINT_FILLS[shimmerIdx]!
         ctx!.fillRect(px - 3.5 * z, py - 0.6 * z, 7 * z, 1.2 * z)
       }
     }
@@ -727,7 +729,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       else if (frameAtmosphere === 'dusk') {
         const pulse = 0.45 + 0.55 * Math.sin(t * 5.2 + i * 2.1)
-        ctx!.fillStyle = `rgba(255, 232, 128, ${(0.82 * pulse).toFixed(3)})`
+        const fIdx = Math.max(0, Math.min(15, (((pulse - 0.45) / 0.55) * 15) | 0))
+        ctx!.fillStyle = FIREFLY_FILLS[fIdx]!
         ctx!.beginPath()
         ctx!.arc(px, py + Math.sin(t * 2.4 + i) * 2.4 * z, (1.5 + pulse * 0.9) * z, 0, Math.PI * 2)
         ctx!.fill()

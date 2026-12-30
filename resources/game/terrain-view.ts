@@ -36,7 +36,7 @@ const scratchVc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
 
 interface Bounds { x0: number, y0: number, x1: number, y1: number, left: number, right: number, realTop: number, bottom: number, sLeft: number, sRight: number, sTop: number, sBottom: number }
 /** What a chunk looks like now. Kept for every chunk on screen, including those whose raster was evicted. */
-interface Ground { key: number, bounds: Bounds, inputs: Uint8Array, revision: string }
+interface Ground { key: number, bounds: Bounds, inputs: Uint8Array, revision: string, allUnexplored: boolean }
 interface Raster { canvas: HTMLCanvasElement, left: number, top: number, bytes: number, inputs: Uint8Array }
 
 /**
@@ -89,16 +89,34 @@ export function createTerrainView(document: Document) {
   }
 
   // Fused single-pass bounds + inputs computation (avoids reading 289 chunk
-  // heights twice on every visibility or navigation revision).
-  function boundsAndInputsOf(map: TerrainLayer, cx: number, cy: number, previous?: Uint8Array): { bounds: Bounds, inputs: Uint8Array } {
+  // heights twice on every visibility or navigation revision). When `previous`
+  // is supplied and every byte matches, returns `null` (zero allocations).
+  function boundsAndInputsOf(map: TerrainLayer, cx: number, cy: number, previous?: Uint8Array, hasExistingBounds = false): { bounds: Bounds, inputs: Uint8Array, allUnexplored: boolean } | null {
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(map.width - 1, x0 + CHUNK), y1 = Math.min(map.height - 1, y0 + CHUNK)
-    const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
     const haloY0 = Math.max(0, y0 - 1), columns = x1 - x0 + 1
     const length = columns * (y1 - haloY0 + 1) * 3
     const { width, explored, visible, kindAt, heightAt, rawTerrain, rawElevation, memTerrain, memElevation } = map
     let value: Uint8Array | null = previous?.length === length ? null : new Uint8Array(length)
     let minY = Infinity, maxY = -Infinity
+    let anyExplored = false
     if (rawTerrain && rawElevation) {
+      if (!value && hasExistingBounds) {
+        // Fast unchanged check: skip minY/maxY tracking until a byte actually differs.
+        for (let y = haloY0, index = 0; y <= y1; y++) {
+          for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
+            const ex = explored[t]!, vi = visible[t]!, sight = ex | (vi << 1)
+            const useMem = memTerrain !== undefined && ex === 1 && vi === 0
+            const kind = useMem ? memTerrain[t]! : rawTerrain[t]!
+            const height = useMem ? memElevation![t]! : rawElevation[t]!
+            if (previous![index] !== kind || previous![index + 1] !== height || previous![index + 2] !== sight) {
+              value = previous!.slice()
+              break
+            }
+          }
+          if (value) break
+        }
+        if (!value) return null
+      }
       for (let y = haloY0, index = 0; y <= y1; y++) {
         const inChunk = y >= y0
         const baseViewY = y * 9
@@ -108,6 +126,7 @@ export function createTerrainView(document: Document) {
           const kind = useMem ? memTerrain[t]! : rawTerrain[t]!
           const height = useMem ? memElevation![t]! : rawElevation[t]!
           if (inChunk) {
+            if (ex !== 0) anyExplored = true
             const viewY = baseViewY - height * 2
             if (viewY < minY) minY = viewY
             if (viewY > maxY) maxY = viewY
@@ -125,8 +144,9 @@ export function createTerrainView(document: Document) {
         const inChunk = y >= y0
         const baseViewY = y * 9
         for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
-          const kind = kindAt(t), height = heightAt(t), sight = explored[t]! | visible[t]! << 1
+          const ex = explored[t]!, kind = kindAt(t), height = heightAt(t), sight = ex | visible[t]! << 1
           if (inChunk) {
+            if (ex !== 0) anyExplored = true
             const viewY = baseViewY - height * 2
             if (viewY < minY) minY = viewY
             if (viewY > maxY) maxY = viewY
@@ -139,9 +159,11 @@ export function createTerrainView(document: Document) {
         }
       }
     }
+    if (!value && hasExistingBounds) return null
+    const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
     const realTop = Math.floor((minY - 16) * scale) / scale, bottom = Math.ceil((maxY + 16) * scale) / scale
     const bounds: Bounds = { x0, y0, x1, y1, left, right, realTop, bottom, sLeft: left * scale, sRight: right * scale, sTop: realTop * scale, sBottom: bottom * scale }
-    return { bounds, inputs: value ?? previous! }
+    return { bounds, inputs: value ?? previous!, allUnexplored: !anyExplored }
   }
 
   function acquireImage(width: number, height: number): { image: ImageData, pixels: Uint32Array } {
@@ -220,6 +242,27 @@ export function createTerrainView(document: Document) {
         }
       }
       const paint = materials!.paintTrusted
+      if (ground.allUnexplored) {
+        // Every vertex has light === 0: skip UV/source-face lookups and paint pure black triangles directly.
+        const fallbackKind = terrains[0]!
+        va.light = 0; vb.light = 0; vc.light = 0
+        for (let y = y0; y < y1; y++) {
+          const r0 = (y - y0) * cols, r1 = r0 + cols
+          for (let x = x0; x < x1; x++) {
+            const dx = x - x0, tl = r0 + dx, bl = r1 + dx
+            va.x = chunkX[tl]!; va.y = chunkY[tl]!
+            vb.x = chunkX[bl + 1]!; vb.y = chunkY[bl + 1]!
+            vc.x = chunkX[bl]!; vc.y = chunkY[bl]!
+            paint(pixels, width, height, fallbackKind, va, vb, vc, undefined)
+            vb.x = chunkX[tl + 1]!; vb.y = chunkY[tl + 1]!
+            vc.x = chunkX[bl + 1]!; vc.y = chunkY[bl + 1]!
+            paint(pixels, width, height, fallbackKind, va, vb, vc, undefined)
+          }
+        }
+        context.putImageData(image, 0, 0)
+        complete = true
+        return { canvas, left, top: realTop, bytes, inputs: ground.inputs }
+      }
       // Background.addTrianglesToGeometry emits the upward face first.
       for (let y = y0; y < y1; y++) {
         const r0 = (y - y0) * cols, r1 = r0 + cols
@@ -457,11 +500,16 @@ export function createTerrainView(document: Document) {
             const key = cy * 4096 + cx
             let ground = grounds.get(key)
             if (!ground || ground.revision !== revision) {
-              const { bounds, inputs } = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs)
-              if (ground && inputs === ground.inputs) ground.revision = revision
+              const updated = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs, !!ground)
+              if (!updated) {
+                ground!.revision = revision
+              }
+              else if (ground && updated.inputs === ground.inputs) {
+                ground.revision = revision
+              }
               else {
-                if (ground) dirty.push(ground.bounds, bounds)
-                ground = { key, bounds, inputs, revision }
+                if (ground) dirty.push(ground.bounds, updated.bounds)
+                ground = { key, bounds: updated.bounds, inputs: updated.inputs, revision, allUnexplored: updated.allUnexplored }
               }
             }
             next.set(key, ground)

@@ -1,4 +1,5 @@
 import type { Point, RulesProfile, Session } from './engine'
+import { wordsOf } from './engine/perception'
 import { originalScenery, toView } from './engine/runtime'
 import { geologistSurveyImage } from './geologist-images'
 import { surveyMarker } from './survey-signs'
@@ -304,6 +305,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const walkableMask = walkableMaskOf(rules)
   const columnsFn = options.columns
   const maxW = width - 1, maxH = height - 1
+  const expWords = !revealAll && (width & 3) === 0 ? wordsOf(explored) : null
   for (let y = rowStart; y <= rowEnd; y++) {
     let colStart = 0, colEnd = maxW
     if (columnsFn) {
@@ -314,10 +316,15 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const rowOffset = y * width
     const innerY = y > 0 && y < maxH
     for (let x = colStart; x <= colEnd; x++) {
+      if (expWords && (x & 3) === 0 && x + 3 <= colEnd && expWords[(rowOffset + x) >> 2] === 0) {
+        x += 3
+        continue
+      }
       const t = rowOffset + x
       if (!revealAll && !explored[t]) continue
       const isSeen = revealAll || visible[t] === 1
       const owner = ownerArr[t]!
+      if (isSeen && owner === 0 && mapObj[t] === 0 && !scenery) continue
       if (isSeen && owner !== 0 && walkableMask[mapTerrain[t]!] === 1) {
         let isBorder = false
         if (!sharedSight && innerY && x > 0 && x < maxW) {

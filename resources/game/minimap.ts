@@ -2,6 +2,7 @@ import { DEFAULT_PLAYER_SLOTS, NEUTRAL_RGB, PLAYER_PALETTE, playerRGB } from './
 import type { RGB } from './player-colors'
 import type { Observation, PlayerView, Point, Session } from './engine'
 import { hostile } from './engine/diplomacy'
+import { wordsOf } from './engine/perception'
 
 // The overview map (manual: Menus in the Game, The Overview Map). It is drawn
 // only from what the player may know: explored terrain, visible borders,
@@ -425,12 +426,19 @@ export function minimapPixelsForSession(
   }
   if (isPlayers) opaqueFor(playerId)
 
+  const expWords = (width & 3) === 0 ? wordsOf(explored) : null
   if (isTopo) {
     const topoLen = topoVisByIndex.length
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
       for (let x = 0; x < width; x++) {
+        if (expWords && (x & 3) === 0 && expWords[(tileRow + x) >> 2] === 0) {
+          const p = pixelRow + x
+          out32[p] = PACK_UNKNOWN; out32[p + 1] = PACK_UNKNOWN; out32[p + 2] = PACK_UNKNOWN; out32[p + 3] = PACK_UNKNOWN
+          x += 3
+          continue
+        }
         const t = tileRow + x
         if (explored[t] !== 1) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
         const vis = visible[t] === 1
@@ -447,11 +455,18 @@ export function minimapPixelsForSession(
     const ownerLuts: ({ fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array } | undefined)[] = []
     const lutFor = (owner: number) => ownerLuts[owner] ?? (ownerLuts[owner] = ownerTerrainLut(palette, rgbFor(owner), false))
     const meLut = lutFor(playerId)
+    let lastOwner = playerId, lastLut = meLut
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
       const edgeY = y === 0 || y === height - 1
       for (let x = 0; x < width; x++) {
+        if (expWords && (x & 3) === 0 && expWords[(tileRow + x) >> 2] === 0) {
+          const p = pixelRow + x
+          out32[p] = PACK_UNKNOWN; out32[p + 1] = PACK_UNKNOWN; out32[p + 2] = PACK_UNKNOWN; out32[p + 3] = PACK_UNKNOWN
+          x += 3
+          continue
+        }
         const t = tileRow + x
         if (explored[t] !== 1) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
         const vis = visible[t] === 1
@@ -464,8 +479,8 @@ export function minimapPixelsForSession(
           const isBorder = edgeY || x === 0 || x === width - 1
             || ownerArr[t - 1] !== owner || ownerArr[t + 1] !== owner
             || ownerArr[t - width] !== owner || ownerArr[t + width] !== owner
-          const lut = lutFor(owner)
-          out32[pixelRow + x] = isBorder ? lut.borderVis[kIdx]! : lut.fillVis[kIdx]!
+          if (owner !== lastOwner) { lastOwner = owner; lastLut = lutFor(owner) }
+          out32[pixelRow + x] = isBorder ? lastLut.borderVis[kIdx]! : lastLut.fillVis[kIdx]!
         }
         else if (owner === playerId) {
           const isBorder = edgeY || x === 0 || x === width - 1
@@ -484,6 +499,12 @@ export function minimapPixelsForSession(
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
       for (let x = 0; x < width; x++) {
+        if (expWords && (x & 3) === 0 && expWords[(tileRow + x) >> 2] === 0) {
+          const p = pixelRow + x
+          out32[p] = PACK_UNKNOWN; out32[p + 1] = PACK_UNKNOWN; out32[p + 2] = PACK_UNKNOWN; out32[p + 3] = PACK_UNKNOWN
+          x += 3
+          continue
+        }
         const t = tileRow + x
         if (explored[t] !== 1) { out32[pixelRow + x] = PACK_UNKNOWN; continue }
         const vis = visible[t] === 1
