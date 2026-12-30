@@ -99,7 +99,11 @@ export function projectSeat(session: Session, player: number, commands: Command[
     for (let t = 0; t < len; t++) {
       if (hasWordSkip && (t & 3) === 0) {
         let skipped = false
-        while (t + 8 <= len && (visWords![t >> 2]! | expWords![t >> 2]! | visWords![(t >> 2) + 1]! | expWords![(t >> 2) + 1]!) === 0) { t += 8; skipped = true }
+        while (t + 16 <= len) {
+          const w = t >> 2
+          if ((visWords![w]! | expWords![w]! | visWords![w + 1]! | expWords![w + 1]! | visWords![w + 2]! | expWords![w + 2]! | visWords![w + 3]! | expWords![w + 3]!) !== 0) break
+          t += 16; skipped = true
+        }
         while (t + 4 <= len && (visWords![t >> 2]! | expWords![t >> 2]!) === 0) { t += 4; skipped = true }
         if (skipped) strip = undefined
         if (t >= len) break

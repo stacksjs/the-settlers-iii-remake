@@ -28,10 +28,13 @@ const PRIME = 0x01000193, OFFSET = 0x811C9DC5 | 0
 const PRIME_SQUARED = Math.imul(PRIME, PRIME)
 const PRIME_POW_3 = Math.imul(PRIME_SQUARED, PRIME)
 const PRIME_POW_4 = Math.imul(PRIME_SQUARED, PRIME_SQUARED)
+const PRIME_POW_5 = Math.imul(PRIME_POW_4, PRIME)
+const PRIME_POW_6 = Math.imul(PRIME_POW_5, PRIME)
 const PRIME_POW_9 = Math.imul(Math.imul(PRIME_POW_4, PRIME_POW_4), PRIME)
 const PRIME_POW_10 = Math.imul(PRIME_POW_9, PRIME)
 const PRIME_POW_20 = Math.imul(PRIME_POW_10, PRIME_POW_10)
 const PRIME_POW_40 = Math.imul(PRIME_POW_20, PRIME_POW_20)
+const PRIME_POW_46 = Math.imul(PRIME_POW_40, PRIME_POW_6)
 const DIGIT_BUF = new Uint8Array(24)
 const DIGIT_HUNDREDS = new Uint8Array(1000)
 const DIGIT_TENS = new Uint8Array(1000)
@@ -49,6 +52,134 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
   const yEnd = cy + CHUNK < height ? cy + CHUNK : height
   const { terrain, elevation, resource, resourceAmount, object, objectAmount, objectSince, owner } = map
   const pCount = players.length
+  let h = OFFSET
+  // Fast zero-allocation specialization for the standard 4-player fog-of-war game.
+  if (pCount === 4) {
+    const p0 = players[0]!, p1 = players[1]!, p2 = players[2]!, p3 = players[3]!
+    const m0 = p0.memory, m1 = p1.memory, m2 = p2.memory, m3 = p3.memory
+    if (m0 && m1 && m2 && m3) {
+      const e0 = p0.explored, v0 = p0.visible, mt0 = m0.terrain, me0 = m0.elevation, mo0 = m0.object, ma0 = m0.amount, mg0 = m0.age
+      const e1 = p1.explored, v1 = p1.visible, mt1 = m1.terrain, me1 = m1.elevation, mo1 = m1.object, ma1 = m1.amount, mg1 = m1.age
+      const e2 = p2.explored, v2 = p2.visible, mt2 = m2.terrain, me2 = m2.elevation, mo2 = m2.object, ma2 = m2.amount, mg2 = m2.age
+      const e3 = p3.explored, v3 = p3.visible, mt3 = m3.terrain, me3 = m3.elevation, mo3 = m3.object, ma3 = m3.amount, mg3 = m3.age
+      for (let y = cy; y < yEnd; y++) {
+        const row = y * width
+        for (let x = cx; x < xEnd; x++) {
+          const t = row + x
+          h = Math.imul(h ^ terrain[t]!, PRIME)
+          h = Math.imul(h ^ elevation[t]!, PRIME)
+          const res = resource[t]!, ra = resourceAmount[t]!, ob = object[t]!, oa = objectAmount[t]!, os = objectSince[t]!, ow = owner[t]!
+          const s0 = e0[t]! | (v0[t]! << 1)
+          const s1 = e1[t]! | (v1[t]! << 1)
+          const s2 = e2[t]! | (v2[t]! << 1)
+          const s3 = e3[t]! | (v3[t]! << 1)
+          if ((res | ra | ob | oa | os | ow | s0 | s1 | s2 | s3) === 0) {
+            h = Math.imul(h, PRIME_POW_46)
+            continue
+          }
+          h = Math.imul(h ^ res, PRIME)
+          if ((ra | ob | oa | os | ow) === 0) {
+            h = Math.imul(h, PRIME_POW_5)
+          }
+          else {
+            h = Math.imul(h ^ (ra & 255), PRIME)
+            if (ra > 255) {
+              h = Math.imul(h ^ ((ra >> 8) & 255), PRIME)
+              h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
+              h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
+            }
+            if ((ob | oa | os) === 0) {
+              h = Math.imul(h, PRIME_POW_3)
+            }
+            else {
+              h = Math.imul(h ^ ob, PRIME)
+              h = Math.imul(h ^ (oa & 255), PRIME)
+              if (oa > 255) {
+                h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
+                h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
+                h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
+              }
+              h = Math.imul(h ^ (os & 255), PRIME)
+              if (os > 255) {
+                h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
+                h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
+                h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
+              }
+            }
+            h = Math.imul(h ^ ow, PRIME)
+          }
+          if ((s0 | s1 | s2 | s3) === 0) {
+            h = Math.imul(h, PRIME_POW_40)
+            continue
+          }
+          if (s0 !== 1 && s1 !== 1 && s2 !== 1 && s3 !== 1) {
+            h = Math.imul(Math.imul(h ^ s0, PRIME), PRIME_POW_9)
+            h = Math.imul(Math.imul(h ^ s1, PRIME), PRIME_POW_9)
+            h = Math.imul(Math.imul(h ^ s2, PRIME), PRIME_POW_9)
+            h = Math.imul(Math.imul(h ^ s3, PRIME), PRIME_POW_9)
+            continue
+          }
+          h = Math.imul(h ^ s0, PRIME)
+          if (s0 !== 1) h = Math.imul(h, PRIME_POW_9)
+          else {
+            h = Math.imul(h ^ mt0[t]!, PRIME)
+            h = Math.imul(h ^ me0[t]!, PRIME)
+            h = Math.imul(h ^ mo0[t]!, PRIME)
+            const amount = ma0[t]!, age = mg0[t]!
+            h = Math.imul(h ^ (amount & 255), PRIME)
+            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ (age & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+          }
+          h = Math.imul(h ^ s1, PRIME)
+          if (s1 !== 1) h = Math.imul(h, PRIME_POW_9)
+          else {
+            h = Math.imul(h ^ mt1[t]!, PRIME)
+            h = Math.imul(h ^ me1[t]!, PRIME)
+            h = Math.imul(h ^ mo1[t]!, PRIME)
+            const amount = ma1[t]!, age = mg1[t]!
+            h = Math.imul(h ^ (amount & 255), PRIME)
+            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ (age & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+          }
+          h = Math.imul(h ^ s2, PRIME)
+          if (s2 !== 1) h = Math.imul(h, PRIME_POW_9)
+          else {
+            h = Math.imul(h ^ mt2[t]!, PRIME)
+            h = Math.imul(h ^ me2[t]!, PRIME)
+            h = Math.imul(h ^ mo2[t]!, PRIME)
+            const amount = ma2[t]!, age = mg2[t]!
+            h = Math.imul(h ^ (amount & 255), PRIME)
+            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ (age & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+          }
+          h = Math.imul(h ^ s3, PRIME)
+          if (s3 !== 1) h = Math.imul(h, PRIME_POW_9)
+          else {
+            h = Math.imul(h ^ mt3[t]!, PRIME)
+            h = Math.imul(h ^ me3[t]!, PRIME)
+            h = Math.imul(h ^ mo3[t]!, PRIME)
+            const amount = ma3[t]!, age = mg3[t]!
+            h = Math.imul(h ^ (amount & 255), PRIME)
+            h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ (age & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
+            h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
+          }
+        }
+      }
+      return h
+    }
+  }
   const pExplored = new Array<Uint8Array>(pCount)
   const pVisible = new Array<Uint8Array>(pCount)
   const pMemTerrain = new Array<Uint8Array | null>(pCount)
@@ -76,7 +207,6 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
       pMemAge[pi] = null
     }
   }
-  let h = OFFSET
   if (!anyMemory) {
     if (pCount === 1) {
       const e0 = pExplored[0]!, v0 = pVisible[0]!
@@ -220,120 +350,6 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
           h = Math.imul(h ^ (me1[t]! & 255), PRIME)
           h = Math.imul(h ^ (mo1[t]! & 255), PRIME)
           const amount = ma1[t]!, age = mg1[t]!
-          h = Math.imul(h ^ (amount & 255), PRIME)
-          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ (age & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
-        }
-      }
-    }
-    return h
-  }
-  if (pCount === 4 && pMemTerrain[0] && pMemTerrain[1] && pMemTerrain[2] && pMemTerrain[3]) {
-    const e0 = pExplored[0]!, v0 = pVisible[0]!, mt0 = pMemTerrain[0]!, me0 = pMemElev[0]!, mo0 = pMemObj[0]!, ma0 = pMemAmt[0]!, mg0 = pMemAge[0]!
-    const e1 = pExplored[1]!, v1 = pVisible[1]!, mt1 = pMemTerrain[1]!, me1 = pMemElev[1]!, mo1 = pMemObj[1]!, ma1 = pMemAmt[1]!, mg1 = pMemAge[1]!
-    const e2 = pExplored[2]!, v2 = pVisible[2]!, mt2 = pMemTerrain[2]!, me2 = pMemElev[2]!, mo2 = pMemObj[2]!, ma2 = pMemAmt[2]!, mg2 = pMemAge[2]!
-    const e3 = pExplored[3]!, v3 = pVisible[3]!, mt3 = pMemTerrain[3]!, me3 = pMemElev[3]!, mo3 = pMemObj[3]!, ma3 = pMemAmt[3]!, mg3 = pMemAge[3]!
-    for (let y = cy; y < yEnd; y++) {
-      const row = y * width
-      for (let x = cx; x < xEnd; x++) {
-        const t = row + x
-        h = Math.imul(h ^ terrain[t]!, PRIME)
-        h = Math.imul(h ^ elevation[t]!, PRIME)
-        h = Math.imul(h ^ resource[t]!, PRIME)
-        const ra = resourceAmount[t]!
-        h = Math.imul(h ^ (ra & 255), PRIME)
-        if (ra > 255) {
-          h = Math.imul(h ^ ((ra >> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((ra >> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((ra >> 24) & 255), PRIME)
-        }
-        const ob = object[t]!, oa = objectAmount[t]!, os = objectSince[t]!
-        if ((ob | oa | os) === 0) {
-          h = Math.imul(h, PRIME_POW_3)
-        }
-        else {
-          h = Math.imul(h ^ ob, PRIME)
-          h = Math.imul(h ^ (oa & 255), PRIME)
-          if (oa > 255) {
-            h = Math.imul(h ^ ((oa >> 8) & 255), PRIME)
-            h = Math.imul(h ^ ((oa >> 16) & 255), PRIME)
-            h = Math.imul(h ^ ((oa >> 24) & 255), PRIME)
-          }
-          h = Math.imul(h ^ (os & 255), PRIME)
-          if (os > 255) {
-            h = Math.imul(h ^ ((os >> 8) & 255), PRIME)
-            h = Math.imul(h ^ ((os >> 16) & 255), PRIME)
-            h = Math.imul(h ^ ((os >> 24) & 255), PRIME)
-          }
-        }
-        h = Math.imul(h ^ owner[t]!, PRIME)
-        const s0 = e0[t]! | (v0[t]! << 1)
-        const s1 = e1[t]! | (v1[t]! << 1)
-        const s2 = e2[t]! | (v2[t]! << 1)
-        const s3 = e3[t]! | (v3[t]! << 1)
-        if ((s0 | s1 | s2 | s3) === 0) {
-          h = Math.imul(h, PRIME_POW_40)
-          continue
-        }
-        if (s0 !== 1 && s1 !== 1 && s2 !== 1 && s3 !== 1) {
-          h = Math.imul(Math.imul(h ^ s0, PRIME), PRIME_POW_9)
-          h = Math.imul(Math.imul(h ^ s1, PRIME), PRIME_POW_9)
-          h = Math.imul(Math.imul(h ^ s2, PRIME), PRIME_POW_9)
-          h = Math.imul(Math.imul(h ^ s3, PRIME), PRIME_POW_9)
-          continue
-        }
-        h = Math.imul(h ^ s0, PRIME)
-        if (s0 !== 1) h = Math.imul(h, PRIME_POW_9)
-        else {
-          h = Math.imul(h ^ mt0[t]!, PRIME)
-          h = Math.imul(h ^ me0[t]!, PRIME)
-          h = Math.imul(h ^ mo0[t]!, PRIME)
-          const amount = ma0[t]!, age = mg0[t]!
-          h = Math.imul(h ^ (amount & 255), PRIME)
-          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ (age & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
-        }
-        h = Math.imul(h ^ s1, PRIME)
-        if (s1 !== 1) h = Math.imul(h, PRIME_POW_9)
-        else {
-          h = Math.imul(h ^ mt1[t]!, PRIME)
-          h = Math.imul(h ^ me1[t]!, PRIME)
-          h = Math.imul(h ^ mo1[t]!, PRIME)
-          const amount = ma1[t]!, age = mg1[t]!
-          h = Math.imul(h ^ (amount & 255), PRIME)
-          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ (age & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
-        }
-        h = Math.imul(h ^ s2, PRIME)
-        if (s2 !== 1) h = Math.imul(h, PRIME_POW_9)
-        else {
-          h = Math.imul(h ^ mt2[t]!, PRIME)
-          h = Math.imul(h ^ me2[t]!, PRIME)
-          h = Math.imul(h ^ mo2[t]!, PRIME)
-          const amount = ma2[t]!, age = mg2[t]!
-          h = Math.imul(h ^ (amount & 255), PRIME)
-          h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ (age & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 8) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 16) & 255), PRIME)
-          h = Math.imul(h ^ ((age >>> 24) & 255), PRIME)
-        }
-        h = Math.imul(h ^ s3, PRIME)
-        if (s3 !== 1) h = Math.imul(h, PRIME_POW_9)
-        else {
-          h = Math.imul(h ^ mt3[t]!, PRIME)
-          h = Math.imul(h ^ me3[t]!, PRIME)
-          h = Math.imul(h ^ mo3[t]!, PRIME)
-          const amount = ma3[t]!, age = mg3[t]!
           h = Math.imul(h ^ (amount & 255), PRIME)
           h = Math.imul(h ^ ((amount >>> 8) & 255), PRIME)
           h = Math.imul(h ^ (age & 255), PRIME)
@@ -496,6 +512,25 @@ function int(n: number): void {
     hash = Math.imul(hash ^ DIGIT_HUNDREDS[v]!, PRIME_SQUARED)
     hash = Math.imul(hash ^ DIGIT_TENS[v]!, PRIME_SQUARED)
     h = Math.imul(hash ^ DIGIT_ONES[v]!, PRIME_SQUARED)
+    return
+  }
+  if (v < 10000) {
+    const hi = (v / 100) | 0
+    const lo = v - hi * 100
+    hash = Math.imul(hash ^ DIGIT_TENS[hi]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_ONES[hi]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[lo]!, PRIME_SQUARED)
+    h = Math.imul(hash ^ DIGIT_ONES[lo]!, PRIME_SQUARED)
+    return
+  }
+  if (v < 100000) {
+    const hi = (v / 1000) | 0
+    const lo = v - hi * 1000
+    hash = Math.imul(hash ^ DIGIT_TENS[hi]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_ONES[hi]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_HUNDREDS[lo]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[lo]!, PRIME_SQUARED)
+    h = Math.imul(hash ^ DIGIT_ONES[lo]!, PRIME_SQUARED)
     return
   }
   let len = 0

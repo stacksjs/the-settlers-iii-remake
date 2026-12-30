@@ -382,6 +382,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       const fromH = surface ? surface.height(tile) : elevArr[tile]!
       if (simpleMode) {
         const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1
+        const baseDx = targetX - tx, baseDy = targetY - ty
         for (let d = 0; d < 6; d++) {
           let next: number
           if (interior) {
@@ -405,7 +406,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
             gStamp[next] = stamp; gScore[next] = total; parent[next] = tile
             let e = 0
             if (!destinationOwner) {
-              const dx = targetX - (tx + DX[d]!), dy = targetY - (ty + DY[d]!)
+              const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
               const dist = (dx >= 0) === (dy >= 0)
                 ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
                 : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)

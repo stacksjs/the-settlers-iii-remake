@@ -85,6 +85,12 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
     for (let w = 0; w < words; w++) {
       const now = nowWords![w]!
       if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) {
+        if (w + 3 < words) {
+          const n1 = nowWords![w + 1]!, n2 = nowWords![w + 2]!, n3 = nowWords![w + 3]!
+          if (n1 === prevWords![w + 1]! && (n1 & ~expWords![w + 1]!) === 0
+            && n2 === prevWords![w + 2]! && (n2 & ~expWords![w + 2]!) === 0
+            && n3 === prevWords![w + 3]! && (n3 & ~expWords![w + 3]!) === 0) { w += 3; continue }
+        }
         if (w + 1 < words) {
           const now2 = nowWords![w + 1]!
           if (now2 === prevWords![w + 1]! && (now2 & ~expWords![w + 1]!) === 0) w++
@@ -124,6 +130,12 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   for (let w = 0; w < words; w++) {
     const now = nowWords![w]!
     if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) {
+      if (w + 3 < words) {
+        const n1 = nowWords![w + 1]!, n2 = nowWords![w + 2]!, n3 = nowWords![w + 3]!
+        if (n1 === prevWords![w + 1]! && (n1 & ~expWords![w + 1]!) === 0
+          && n2 === prevWords![w + 2]! && (n2 & ~expWords![w + 2]!) === 0
+          && n3 === prevWords![w + 3]! && (n3 & ~expWords![w + 3]!) === 0) { w += 3; continue }
+      }
       if (w + 1 < words) {
         const now2 = nowWords![w + 1]!
         if (now2 === prevWords![w + 1]! && (now2 & ~expWords![w + 1]!) === 0) w++

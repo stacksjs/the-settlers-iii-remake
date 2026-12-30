@@ -107,7 +107,6 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
   const orders: Order[] = []
   const view = o.view
   const rc = rulesCache(o.rules)
-  const ownBuildings = view.buildings.filter(b => b.owner === o.player)
 
   // 1. Religion: promote soldiers when manna allows, and cast visible tactical interventions.
   if (profile.useReligion && view.religion) {
@@ -175,9 +174,21 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
 
   // 2. Siege: queue siege engines at active halls, resupply physical ammo, and bombard visible enemy buildings.
   if (profile.useSiege) {
-    const siegeHall = ownBuildings.find(b => b.phase === 'active' && !b.suspended && !!rc.buildings.get(b.type)?.siege)
-    const ownSiege = (view.siege ?? []).filter(eng => eng.owner === o.player)
-    const queued = ownBuildings.reduce((sum, b) => sum + (b.siegeQueue ?? 0), 0)
+    let siegeHall: Observation['view']['buildings'][number] | undefined
+    let queued = 0
+    for (let i = 0; i < view.buildings.length; i++) {
+      const b = view.buildings[i]!
+      if (b.owner !== o.player) continue
+      if (b.siegeQueue) queued += b.siegeQueue
+      if (!siegeHall && b.phase === 'active' && !b.suspended && rc.buildings.get(b.type)?.siege) siegeHall = b
+    }
+    const ownSiege: NonNullable<Observation['view']['siege']> = []
+    if (view.siege) {
+      for (let i = 0; i < view.siege.length; i++) {
+        const eng = view.siege[i]!
+        if (eng.owner === o.player) ownSiege.push(eng)
+      }
+    }
     if (siegeHall && ownSiege.length + queued < profile.maxSiege && !siegeHall.siegeQueue && !siegeHall.cycle) {
       const rule = rc.buildings.get(siegeHall.type)!.siege!
       const canSupply = Object.entries(rule.buildInputs).every(([g, n]) => (view.goods[g] ?? 0) >= n)
@@ -548,12 +559,25 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile,
   if (!profile.useNaval || !rc.hasShipyard) return []
   const orders: Order[] = []
   const view = o.view
-  const ownBuildings = view.buildings.filter(b => b.owner === o.player)
-  const shipyard = ownBuildings.find(b => b.type === 'shipyard')
-  const ownShips = (view.ships ?? []).filter(s => s.owner === o.player)
-  const ferries = ownShips.filter(s => s.kind === 'ferry')
-  const cargoShips = ownShips.filter(s => s.kind === 'cargo')
-  const harbors = ownBuildings.filter(b => b.type === 'harbor' && b.phase === 'active')
+  let shipyard: Observation['view']['buildings'][number] | undefined
+  const harbors: Observation['view']['buildings'][number][] = []
+  for (let i = 0; i < view.buildings.length; i++) {
+    const b = view.buildings[i]!
+    if (b.owner !== o.player) continue
+    if (!shipyard && b.type === 'shipyard') shipyard = b
+    if (b.type === 'harbor' && b.phase === 'active') harbors.push(b)
+  }
+  const ferries: NonNullable<Observation['view']['ships']> = []
+  const cargoShips: NonNullable<Observation['view']['ships']> = []
+  const ships = view.ships
+  if (ships) {
+    for (let i = 0; i < ships.length; i++) {
+      const s = ships[i]!
+      if (s.owner !== o.player) continue
+      if (s.kind === 'ferry') ferries.push(s)
+      else if (s.kind === 'cargo') cargoShips.push(s)
+    }
+  }
 
   // 1. Build a shipyard on explored coast when materials allow.
   if (!shipyard && (view.goods.plank ?? 0) >= 6 && (view.goods.stone ?? 0) >= 6) {

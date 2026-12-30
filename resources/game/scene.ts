@@ -392,15 +392,18 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const view = slot ? { x: base.x + 10 + ((slot - 1) % 3) * 9, y: base.y + Math.floor((slot - 1) / 3) * 6 - 2 } : base
     items.push({ kind: 'pile', sprite: stackSprite(st.good), frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
   }
+  const tileMin = yMin * width, tileMax = (yMax + 1) * width - 1
   for (const st of state.stacks.values()) {
+    if (st.amount < 1 || st.tile < tileMin || st.tile > tileMax) continue
     if (seen(st.tile) || (!viewer.memory && st.owner === options.player)) pushStack(st)
   }
   if (viewer.memory) for (const st of viewer.memory.stacks) pushStack(st)
 
+  const buildingRecord = context.buildingRecord
   const civilization = (owner: number): string => state.players[owner - 1]?.civilization ?? 'roman'
   const pushBuilding = (b: { id: number, owner: number, type: string, x: number, y: number, phase: string, workRemaining: number, elevation?: number, suspended?: boolean, cycle?: number, health?: number }, remembered: boolean): void => {
     if (b.y < yMin - 10 || b.y > yMax + 10) return
-    const rule = buildingMap.get(b.type)!
+    const rule = buildingRecord[b.type]!
     if (!remembered && b.owner !== options.player) {
       let anySeen = false
       const fp = rule.footprint
