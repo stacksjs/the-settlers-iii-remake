@@ -13,6 +13,30 @@ export interface ScreenProjector {
   zoom: number
   frameTime: number
   reduceMotion: boolean
+  /** Canvas size in the projector's units. Markers wholly outside it are counted but not drawn. */
+  width?: number
+  height?: number
+}
+
+/** True when a small world marker anchored here, at most 48 view units across, cannot touch the canvas. */
+function offscreen(proj: ScreenProjector, pt: Point): boolean {
+  if (proj.width === undefined || proj.height === undefined) return false
+  const reach = 48 * Math.max(1, proj.zoom)
+  return pt.x < -reach || pt.y < -reach || pt.x > proj.width + reach || pt.y > proj.height + reach
+}
+
+/** Terrain ids that bubble or glitter, indexed by the map's terrain number. Null when a profile has none. */
+interface Liquids { swamp: Uint8Array | null, water: Uint8Array | null }
+const liquids = new WeakMap<object, Liquids>()
+function liquidsOf(rules: Session['rules']): Liquids {
+  let known = liquids.get(rules)
+  if (!known) {
+    const swamp = Uint8Array.from(rules.terrain, t => t.id === 'swamp' || t.id === 'moor' ? 1 : 0)
+    const water = Uint8Array.from(rules.terrain, t => t.water ? 1 : 0)
+    known = { swamp: swamp.includes(1) ? swamp : null, water: water.includes(1) ? water : null }
+    liquids.set(rules, known)
+  }
+  return known
 }
 
 /**
@@ -451,48 +475,44 @@ export function drawLivingWorldEffects(
   }
 
   // 3. Animated Swamp / Moor Bog Bubbles on visible marsh tiles
-  const swampIds = new Set<number>()
-  for (let ti = 0; ti < session.rules.terrain.length; ti++) {
-    const tid = session.rules.terrain[ti]!.id
-    if (tid === 'swamp' || tid === 'moor') swampIds.add(ti)
-  }
-  if (swampIds.size > 0 && !proj.reduceMotion) {
+  const { swamp, water } = liquidsOf(session.rules)
+  if (swamp && !proj.reduceMotion) {
     const stride = 2
     for (let y = 0; y < map.height && swampBubbles < 24; y += stride) {
       const row = y * map.width
       for (let x = 0; x < map.width && swampBubbles < 24; x += stride) {
         const tile = row + x
-        if (!viewer.visible[tile] || !swampIds.has(map.terrain[tile]!)) continue
+        if (!viewer.visible[tile] || !swamp[map.terrain[tile]!]) continue
         const cycle = ((proj.frameTime * 0.0012 + ((x * 37 + y * 91) % 97) * 0.13) % 1)
         if (cycle > 0.45) continue
         const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        // The cap counts every bubble in sight, so the ones on screen do not depend on the camera.
+        swampBubbles++
+        if (offscreen(proj, pt)) continue
         const r = (1.2 + cycle * 6.5) * z
         ctx.strokeStyle = `rgba(190, 242, 100, ${(0.58 * (1 - cycle / 0.45)).toFixed(2)})`
         ctx.lineWidth = Math.max(0.9, 1.2 * z)
         ctx.beginPath()
         ctx.arc(pt.x, pt.y - cycle * 3 * z, r, 0, Math.PI * 2)
         ctx.stroke()
-        swampBubbles++
       }
     }
   }
 
   // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
-  const waterIds = new Set<number>()
-  for (let ti = 0; ti < session.rules.terrain.length; ti++) {
-    if (session.rules.terrain[ti]!.water) waterIds.add(ti)
-  }
-  if (waterIds.size > 0 && !proj.reduceMotion) {
+  if (water && !proj.reduceMotion) {
     const stride = 3
     for (let y = 0; y < map.height && oceanGlints < 28; y += stride) {
       const row = y * map.width
       for (let x = 0; x < map.width && oceanGlints < 28; x += stride) {
         const tile = row + x
-        if (!viewer.visible[tile] || !waterIds.has(map.terrain[tile]!)) continue
+        if (!viewer.visible[tile] || !water[map.terrain[tile]!]) continue
         const wave = Math.sin(x * 0.42 + y * 0.28 - proj.frameTime * 0.0024)
         if (wave < 0.72) continue
         const intensity = (wave - 0.72) / 0.28
         const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        oceanGlints++
+        if (offscreen(proj, pt)) continue
         ctx.strokeStyle = `rgba(224, 247, 255, ${(0.52 * intensity).toFixed(2)})`
         ctx.lineWidth = Math.max(1, 1.3 * z)
         ctx.beginPath()
@@ -504,7 +524,6 @@ export function drawLivingWorldEffects(
           ctx.arc(pt.x, pt.y, 2 * z, 0, Math.PI * 2)
         }
         ctx.stroke()
-        oceanGlints++
       }
     }
   }
@@ -619,6 +638,8 @@ export function drawAmbientWildlife(
           // Leaping silver fish & expanding water ripple
           const cycle = proj.reduceMotion ? 0.35 : ((tSec * 0.45 + (hash % 17) * 0.13) % 1)
           const pt = proj.toScreen(toView(x, y, map.elevation[tile]!))
+          drawn++
+          if (offscreen(proj, pt)) continue
           if (typeof ctx.ellipse === 'function') {
             ctx.strokeStyle = `rgba(215, 244, 255, ${(0.55 * (1 - cycle)).toFixed(3)})`
             ctx.lineWidth = Math.max(0.9, 1.1 * z)
@@ -633,7 +654,6 @@ export function drawAmbientWildlife(
             ctx.arc(pt.x + cycle * 6 * z, pt.y - leap, 1.4 * z, 0, Math.PI * 2)
             ctx.fill()
           }
-          drawn++
         }
         else if (hash % 3 === 0 && typeof ctx.moveTo === 'function') {
           // Circling white coastal seagull
@@ -641,6 +661,8 @@ export function drawAmbientWildlife(
           const gx = x + Math.cos(angle) * 2.2
           const gy = y + Math.sin(angle) * 2.2
           const pt = proj.toScreen(toView(gx, gy, map.elevation[tile]!))
+          drawn++
+          if (offscreen(proj, pt)) continue
           const flap = proj.reduceMotion ? 0 : Math.sin(tSec * 7 + hash) * 2.2 * z
           const wing = 4.2 * z
           ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)'
@@ -650,7 +672,6 @@ export function drawAmbientWildlife(
           ctx.lineTo(pt.x, pt.y - 18 * z)
           ctx.lineTo(pt.x + wing, pt.y - 16 * z + flap)
           ctx.stroke()
-          drawn++
         }
       }
       else if (terrain.walkable && !map.object[tile] && hash % 7 === 0) {
@@ -664,6 +685,8 @@ export function drawAmbientWildlife(
         if (!nearTree) continue
         const drift = proj.reduceMotion ? 0 : Math.sin(tSec * 0.4 + hash) * 0.7
         const pt = proj.toScreen(toView(x + drift, y, map.elevation[tile]!))
+        drawn++
+        if (offscreen(proj, pt)) continue
         ctx.fillStyle = '#9c6638'
         ctx.beginPath()
         ctx.arc(pt.x, pt.y - 2.5 * z, 2.3 * z, 0, Math.PI * 2)
@@ -677,7 +700,6 @@ export function drawAmbientWildlife(
         ctx.beginPath()
         ctx.arc(pt.x + 2.4 * z, pt.y - 4.4 * z, 1.3 * z, 0, Math.PI * 2)
         ctx.fill()
-        drawn++
       }
     }
   }
@@ -714,13 +736,14 @@ export function drawLogisticsHeatmapOverlay(
         if (wear < 2 || !viewer.explored[tile]) continue
         const intensity = Math.min(1, wear / 12)
         const pt = proj.toScreen(toView(x, y, perceivedHeight(map, viewer, tile)))
+        markers++
+        if (offscreen(proj, pt)) continue
         ctx.fillStyle = intensity >= 0.65
           ? `rgba(249, 115, 22, ${(0.22 + intensity * 0.34).toFixed(3)})`
           : `rgba(250, 204, 21, ${(0.16 + intensity * 0.28).toFixed(3)})`
         ctx.beginPath()
         ctx.arc(pt.x, pt.y, Math.max(2.5, (3 + intensity * 3.5) * z), 0, Math.PI * 2)
         ctx.fill()
-        markers++
       }
     }
   }
@@ -793,6 +816,8 @@ export function drawGrowthAndWorldDetails(
       if (tile < 0 || tile >= map.width * map.height || viewer.visible[tile] !== 1) continue
       const gx = tile % width, gy = Math.floor(tile / width)
       const pt = proj.toScreen(toView(gx, gy, map.elevation[tile]!))
+      growthSprouts++
+      if (offscreen(proj, pt)) continue
       const px = Math.round(pt.x), py = Math.round(pt.y)
       const remaining = Math.max(0, readyTick - tick)
       const stage = remaining > 600 ? 1 : remaining > 240 ? 2 : 3
@@ -805,7 +830,6 @@ export function drawGrowthAndWorldDetails(
       ctx.stroke()
       ctx.fillStyle = stage === 1 ? '#a3e635' : stage === 2 ? '#84cc16' : '#bef264'
       ctx.fillRect(px - Math.round((1 + stage * 0.6) * z), py - Math.round(h + 1.5 * z), Math.max(2, Math.round((2 + stage * 1.2) * z)), Math.max(2, Math.round(2 * z)))
-      growthSprouts++
     }
   }
 
@@ -829,6 +853,7 @@ export function drawGrowthAndWorldDetails(
   }
 
   // 3. Fortress garrison roof shield pips & priority construction star
+  let manned: Map<number, number> | null = null
   const ownSites: typeof buildings extends Map<number, infer B> ? B[] : never[] = []
   for (const b of buildings.values()) {
     if (b.owner !== player) continue
@@ -839,10 +864,13 @@ export function drawGrowthAndWorldDetails(
     if (!garrison) continue
     const cap = typeof garrison === 'number' ? garrison : (garrison.infantry + garrison.bowmen)
     if (cap <= 0) continue
-    let inside = 0
-    for (const s of settlers.values()) {
-      if (s.inside === b.id && s.soldier?.garrison === b.id) inside++
+    if (!manned) {
+      manned = new Map()
+      for (const s of settlers.values()) {
+        if (s.inside && s.soldier?.garrison === s.inside) manned.set(s.inside, (manned.get(s.inside) ?? 0) + 1)
+      }
     }
+    const inside = manned.get(b.id) ?? 0
     const tile = b.y * width + b.x
     const pt = proj.toScreen(toView(b.x, b.y, map.elevation[tile]!))
     const px = Math.round(pt.x), py = Math.round(pt.y - 42 * z)

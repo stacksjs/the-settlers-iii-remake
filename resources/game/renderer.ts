@@ -1,7 +1,6 @@
 import { createSettlementArt } from './settlement-art'
 import { createSiegeArt } from './siege-art'
-import { applySourceTerrainFace } from './terrain-faces'
-import { createTerrainMaterials } from './terrain-materials'
+import { createTerrainView, type TerrainLayer } from './terrain-view'
 import { colorTorsoPixels, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
@@ -23,25 +22,7 @@ export { resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphe
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
 type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string }
-export interface TerrainLayer {
-  width: number, height: number
-  explored: Uint8Array, visible: Uint8Array, owner?: Uint8Array
-  heightAt: (tile: number) => number
-  kindAt: (tile: number) => number
-  rules: RulesProfile
-  source: object
-  revision: string
-}
-const CHUNK = 32
-const TERRAIN_CACHE_BYTES = 64 * 1024 * 1024
-const CHUNK_STRIDE = CHUNK + 1
-const CHUNK_VERTS = CHUNK_STRIDE * CHUNK_STRIDE
-const chunkX = new Float64Array(CHUNK_VERTS)
-const chunkY = new Float64Array(CHUNK_VERTS)
-const chunkU = new Float64Array(CHUNK_VERTS)
-const chunkV = new Float64Array(CHUNK_VERTS)
-const chunkLight = new Float64Array(CHUNK_VERTS)
-const chunkKind = new Uint8Array(CHUNK_VERTS)
+export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
 const rendererSpellCache = new WeakMap<RulesProfile, Map<string, RendererIntervention>>()
@@ -69,27 +50,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let atlas: Atlas | null = null, width = 0, height = 0, pixelRatio = 1
   // The pinned reference's ScreenPosition starts at 100%, preserving original sprite pixels.
   const camera: Camera = { x: 0, y: 0, zoom: 1 }
-  const chunks = new Map<string, { canvas: HTMLCanvasElement, left: number, top: number, bounds: ReturnType<typeof chunkBounds>, signature: string, inputs: Uint8Array, lastFrame: number }>()
-  let terrainBytes = 0, terrainInputBytes = 0, terrainFrameBytes = 0, terrainFrameBuilds = 0, terrainDrawId = 0, terrainSession: object | null = null, terrainPlayer = 0, chunkScale = 2
-  function retireChunk(key: string): void {
-    const chunk = chunks.get(key)!
-    terrainBytes -= chunk.canvas.width * chunk.canvas.height * 4
-    terrainInputBytes -= chunk.inputs.byteLength
-    chunk.canvas.width = 0; chunk.canvas.height = 0; chunks.delete(key)
-  }
-  const terrainFrame = canvas.ownerDocument.createElement('canvas')
-  terrainFrame.width = terrainFrame.height = 0
-  const terrainContext = terrainFrame.getContext('2d')!
-  const clearChunks = (): void => { for (const key of chunks.keys()) retireChunk(key); terrainFrame.width = terrainFrame.height = 0 }
-  function reserveTerrain(bytes: number): void {
-    while (chunks.size && terrainBytes + bytes > TERRAIN_CACHE_BYTES) retireChunk(chunks.keys().next().value!)
-  }
-  let materials: ReturnType<typeof createTerrainMaterials> | null = null
+  const terrain = createTerrainView(canvas.ownerDocument)
+  let terrainPlayer = 0
   let playerSlots: readonly number[] = DEFAULT_PLAYER_SLOTS
   let ownerColors: (string | undefined)[] = []
   const ownerColor = (owner: number): string => ownerColors[owner] ?? (ownerColors[owner] = playerCSS(playerSlots, owner))
-  const tinted = new Map<string, HTMLCanvasElement>(), tintLimit = 512
-  const clearTinted = (): void => { for (const surface of tinted.values()) { surface.width = 0; surface.height = 0 }; tinted.clear() }
+  // Clothing is looked up for every settler and border post on screen, so the key is the frame itself.
+  interface Tint { frame: AtlasFrame, slot: number, surface: HTMLCanvasElement }
+  const tinted = new Set<Tint>(), tintLimit = 512
+  let tintsOf = new WeakMap<AtlasFrame, Tint[]>()
+  const clearTinted = (): void => { for (const { surface } of tinted) { surface.width = 0; surface.height = 0 }; tinted.clear(); tintsOf = new WeakMap() }
   const overlayIcons = new Map<string, string | null>()
   function overlayIcon(key: string): string | null {
     const ov = atlas?.overlay
@@ -595,129 +565,33 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function clothing(frame: AtlasFrame, slot: number, sourceImage?: CanvasImageSource): HTMLCanvasElement | null {
     const img = sourceImage ?? atlas?.image
     if (!img || !frame.width || !frame.height) return null
-    const key = `${frame.key}:${frame.frame}:${slot}:${img === atlas?.overlay?.image ? 'o' : 'b'}`, cached = tinted.get(key)
-    if (cached) { tinted.delete(key); tinted.set(key, cached); return cached }
+    const tints = tintsOf.get(frame)
+    if (tints) {
+      for (let i = 0; i < tints.length; i++) {
+        const tint = tints[i]!
+        if (tint.slot !== slot) continue
+        // Keep the set in order of use once it is full enough to evict.
+        if (tinted.size * 2 > tintLimit) { tinted.delete(tint); tinted.add(tint) }
+        return tint.surface
+      }
+    }
     const surface = canvas.ownerDocument.createElement('canvas')
     surface.width = frame.width; surface.height = frame.height
     const context = surface.getContext('2d')!
     context.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
     const data = context.getImageData(0, 0, frame.width, frame.height)
     data.data.set(colorTorsoPixels(data.data, slot)); context.putImageData(data, 0, 0)
-    if (tinted.size >= tintLimit) { const first = tinted.keys().next().value!; const old = tinted.get(first)!; old.width = 0; old.height = 0; tinted.delete(first) }
-    tinted.set(key, surface)
+    if (tinted.size >= tintLimit) {
+      const old: Tint = tinted.values().next().value!, siblings = tintsOf.get(old.frame)!
+      old.surface.width = 0; old.surface.height = 0
+      siblings.splice(siblings.indexOf(old), 1)
+      tinted.delete(old)
+    }
+    const tint: Tint = { frame, slot, surface }
+    tinted.add(tint)
+    if (tints) tints.push(tint)
+    else tintsOf.set(frame, [tint])
     return surface
-  }
-
-  function chunkBounds(map: TerrainLayer, cx: number, cy: number) {
-    const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(map.width - 1, x0 + CHUNK), y1 = Math.min(map.height - 1, y0 + CHUNK)
-    const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
-    let minY = Infinity, maxY = -Infinity
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const viewY = y * 9 - map.heightAt(y * map.width + x) * 2
-      minY = Math.min(minY, viewY); maxY = Math.max(maxY, viewY)
-    }
-    const realTop = Math.floor((minY - 16) * chunkScale) / chunkScale, bottom = Math.ceil((maxY + 16) * chunkScale) / chunkScale
-    return { x0, y0, x1, y1, left, right, realTop, bottom }
-  }
-  // Compare actual inputs after a visibility/navigation pass. A stationary
-  // world must not rerasterize just because another pass ran. The halo includes
-  // neighboring ownership used by border posts; comparison has no hash collisions.
-  function terrainInputs(map: TerrainLayer, bounds: ReturnType<typeof chunkBounds>, previous?: Uint8Array): Uint8Array {
-    const x0 = Math.max(0, bounds.x0 - 1), x1 = Math.min(map.width - 1, bounds.x1 + 1), y0 = Math.max(0, bounds.y0 - 1), y1 = Math.min(map.height - 1, bounds.y1 + 1)
-    const length = (x1 - x0 + 1) * (y1 - y0 + 1) * 5
-    const { width: mapWidth, owner, explored, visible, kindAt, heightAt } = map
-    let index = 0, same = previous?.length === length
-    if (same) {
-      compare: for (let y = y0; y <= y1; y++) {
-        const row = y * mapWidth
-        for (let x = x0; x <= x1; x++) {
-          const t = row + x
-          if (previous![index++] !== kindAt(t)
-            || previous![index++] !== heightAt(t)
-            || previous![index++] !== (owner ? owner[t]! : 0)
-            || previous![index++] !== explored[t]!
-            || previous![index++] !== visible[t]!) { same = false; break compare }
-        }
-      }
-      if (same) return previous!
-    }
-    const value = new Uint8Array(length); index = 0
-    for (let y = y0; y <= y1; y++) {
-      const row = y * mapWidth
-      for (let x = x0; x <= x1; x++) {
-        const t = row + x
-        value[index++] = kindAt(t)
-        value[index++] = heightAt(t)
-        value[index++] = owner ? owner[t]! : 0
-        value[index++] = explored[t]!
-        value[index++] = visible[t]!
-      }
-    }
-    return value
-  }
-  function renderChunk(map: TerrainLayer, bounds: ReturnType<typeof chunkBounds>) {
-    const { x0, y0, x1, y1, left, right, realTop, bottom } = bounds
-    const surfaceWidth = Math.ceil((right - left) * chunkScale), surfaceHeight = Math.ceil((bottom - realTop) * chunkScale)
-    reserveTerrain(surfaceWidth * surfaceHeight * 4)
-    const surface = canvas.ownerDocument.createElement('canvas')
-    let complete = false
-    try {
-      surface.width = surfaceWidth; surface.height = surfaceHeight
-      const g = surface.getContext('2d')!
-      g.setTransform(chunkScale, 0, 0, chunkScale, -left * chunkScale, -realTop * chunkScale)
-      const raster = new ImageData(surfaceWidth, surfaceHeight), pixels = new Uint32Array(raster.data.buffer)
-      const mapWidth = map.width, mapHeight = map.height, terrains = map.rules.terrain
-      const { explored, visible, heightAt, kindAt } = map
-      const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
-      const va = { x: 0, y: 0, u: 0, v: 0, light: 0 }
-      const vb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
-      const vc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
-      const cols = x1 - x0 + 1
-      // Precompute each vertex once per chunk instead of six times across shared triangles.
-      for (let y = y0; y <= y1; y++) {
-        const dy = (y - y0) * cols, row = y * mapWidth
-        const interiorY = y > 0 && y < maxInteriorY
-        const vyBase = y * 9, vCoord = y * 16
-        for (let x = x0; x <= x1; x++) {
-          const vi = dy + (x - x0), t = row + x, h = heightAt(t)
-          const vx = x * 16 - y * 8, vy = vyBase - h * 2
-          chunkX[vi] = (vx - left) * chunkScale
-          chunkY[vi] = (vy - realTop) * chunkScale
-          chunkU[vi] = vx + 8
-          chunkV[vi] = vCoord
-          chunkKind[vi] = kindAt(t)
-          chunkLight[vi] = interiorY && x > 0 && x < maxInteriorX && explored[t]
-            ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
-        }
-      }
-      const paint = materials!.paint
-      const emitTri = (ai: number, bi: number, ci: number, ax: number, ay: number, up: boolean): void => {
-        const aKind = terrains[chunkKind[ai]!]!, bKind = terrains[chunkKind[bi]!]!, cKind = terrains[chunkKind[ci]!]!
-        va.x = chunkX[ai]!; va.y = chunkY[ai]!; va.u = chunkU[ai]!; va.v = chunkV[ai]!; va.light = chunkLight[ai]!
-        vb.x = chunkX[bi]!; vb.y = chunkY[bi]!; vb.u = chunkU[bi]!; vb.v = chunkV[bi]!; vb.light = chunkLight[bi]!
-        vc.x = chunkX[ci]!; vc.y = chunkY[ci]!; vc.u = chunkU[ci]!; vc.v = chunkV[ci]!; vc.light = chunkLight[ci]!
-        const leftKind = up ? cKind : aKind, apexKind = up ? aKind : cKind
-        let image: number | undefined
-        if (leftKind.landscape && apexKind.landscape && bKind.landscape) {
-          image = applySourceTerrainFace(leftKind.landscape, apexKind.landscape, bKind.landscape, ax, ay, up, va, vb, vc)
-        }
-        paint(pixels, surfaceWidth, surfaceHeight, image === undefined ? aKind : leftKind, va, vb, vc, image)
-      }
-      // Background.addTrianglesToGeometry emits the upward face first.
-      for (let y = y0; y < y1; y++) {
-        const r0 = (y - y0) * cols, r1 = r0 + cols
-        for (let x = x0; x < x1; x++) {
-          const dx = x - x0
-          const tl = r0 + dx, tr = tl + 1, bl = r1 + dx, br = bl + 1
-          emitTri(tl, br, bl, x, y, true)
-          emitTri(tl, tr, br, x, y, false)
-        }
-      }
-      g.putImageData(raster, 0, 0)
-      complete = true
-      return { canvas: surface, left, top: realTop }
-    }
-    finally { if (!complete) surface.width = surface.height = 0 }
   }
 
   function lookupDirect(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
@@ -766,6 +640,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const img = sourceImage ?? atlas?.image
     if (!f.width || !img) return
     const z = camera.zoom, x = camera.x + (view.x + f.offsetX) * z, y = camera.y + (view.y + f.offsetY) * z
+    if (x > width + 1 || y > height + 1 || x + f.width * z < -1 || y + f.height * z < -1) return
     if (alpha !== 1) ctx!.globalAlpha = alpha
     if (reveal < 1) {
       // Construction stages rise from the ground as material is built in.
@@ -858,76 +733,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     tutorialBeacon?: Point | null
   }
   function drawTerrain(map: TerrainLayer, player: number): void {
-    terrainFrameBytes = 0; terrainFrameBuilds = 0
-    ctx!.fillStyle = '#0d1714'; ctx!.fillRect(0, 0, width, height)
-    if (!atlas) return
-    // Retain at least one raster sample per displayed device pixel when
-    // zooming out. Original 100% rendering keeps its existing 2x backing grid.
-    const scale = Math.max(0.5, Math.min(2, 2 ** Math.ceil(Math.log2(camera.zoom * 2))))
-    if (terrainSession !== map.source || terrainPlayer !== player || chunkScale !== scale) { clearChunks(); terrainSession = map.source; terrainPlayer = player; chunkScale = scale }
+    terrain.draw(ctx!, map, player, camera, pixelRatio)
+    terrainPlayer = player
     ctx!.imageSmoothingEnabled = camera.zoom < 1
-    // Terrain chunks are rebuilt when terrain, territory or sight changes.
-    const signature = map.revision
-    const z = camera.zoom
-    const visible: { key: string, bounds: ReturnType<typeof chunkBounds> }[] = []
-    for (let cy = 0; cy * CHUNK < map.height - 1; cy++) {
-      for (let cx = 0; cx * CHUNK < map.width - 1; cx++) {
-        const left = cx * CHUNK * 16 - Math.min(map.height - 1, cy * CHUNK + CHUNK) * 8 - 16
-        const right = Math.min(map.width - 1, cx * CHUNK + CHUNK) * 16 - cy * CHUNK * 8 + 16
-        const sx0 = camera.x + left * z, sx1 = camera.x + right * z, sy1 = camera.y + (Math.min(map.height - 1, cy * CHUNK + CHUNK) * 9 + 16) * z, sy0 = camera.y + (cy * CHUNK * 9 - 520) * z
-        if (sx1 < 0 || sx0 > width || sy1 < 0 || sy0 > height) continue
-        const key = `${cx}:${cy}`
-        const existing = chunks.get(key)
-        const bounds = existing && existing.signature === signature ? existing.bounds : chunkBounds(map, cx, cy)
-        if (camera.y + bounds.bottom * z < 0 || camera.y + bounds.realTop * z > height) continue
-        visible.push({ key, bounds })
-      }
-    }
-    if (!visible.length) return
-    const drawId = ++terrainDrawId
-    // Assemble neighbors on one sampling grid. Screen tiles have disjoint
-    // integer device-pixel clips. The sampling gutter copies actual neighboring
-    // raster data without enlarging any triangle or painting across its edges.
-    const tilePixels = Math.max(1, Math.floor(256 * pixelRatio))
-    const frameSize = Math.ceil(tilePixels / pixelRatio / z * chunkScale) + 6
-    if (frameSize * frameSize * 4 > 8 * 1024 * 1024) throw new RangeError('Terrain staging raster exceeds its supported capacity')
-    if (terrainFrame.width !== frameSize || terrainFrame.height !== frameSize) {
-      terrainFrame.width = terrainFrame.height = 0
-      terrainFrame.width = terrainFrame.height = frameSize
-    }
-    terrainContext.imageSmoothingEnabled = false
-    for (let py = 0; py < canvas.height; py += tilePixels) for (let px = 0; px < canvas.width; px += tilePixels) {
-      const pw = Math.min(tilePixels, canvas.width - px), ph = Math.min(tilePixels, canvas.height - py)
-      const left = Math.floor((px / pixelRatio - camera.x) / z * chunkScale) - 2, top = Math.floor((py / pixelRatio - camera.y) / z * chunkScale) - 2
-      const right = Math.ceil(((px + pw) / pixelRatio - camera.x) / z * chunkScale) + 2, bottom = Math.ceil(((py + ph) / pixelRatio - camera.y) / z * chunkScale) + 2
-      let drewAny = false
-      for (let i = 0; i < visible.length; i++) {
-        const { key, bounds } = visible[i]!
-        if (bounds.right * chunkScale < left || bounds.left * chunkScale > right || bounds.bottom * chunkScale < top || bounds.realTop * chunkScale > bottom) continue
-        if (!drewAny) { terrainContext.clearRect(0, 0, frameSize, frameSize); drewAny = true }
-        let chunk = chunks.get(key)
-        const inputs = !chunk || chunk.signature !== signature ? terrainInputs(map, bounds, chunk?.inputs) : chunk.inputs
-        if (chunk && inputs === chunk.inputs) { chunk.signature = signature; chunk.bounds = bounds }
-        if (!chunk || chunk.signature !== signature) {
-          if (chunk) retireChunk(key)
-          chunk = { ...renderChunk(map, bounds), bounds, signature, inputs, lastFrame: drawId }; terrainFrameBuilds++
-          const bytes = chunk.canvas.width * chunk.canvas.height * 4
-          if (bytes <= TERRAIN_CACHE_BYTES) { chunks.set(key, chunk); terrainBytes += bytes; terrainInputBytes += inputs.byteLength }
-        }
-        else if (chunk.lastFrame !== drawId) { chunk.lastFrame = drawId; chunks.delete(key); chunks.set(key, chunk) }
-        terrainFrameBytes += chunk.canvas.width * chunk.canvas.height * 4
-        terrainContext.drawImage(chunk.canvas, chunk.left * chunkScale - left, chunk.top * chunkScale - top)
-        if (!chunks.has(key)) { chunk.canvas.width = 0; chunk.canvas.height = 0 }
-      }
-      if (!drewAny) continue
-      ctx!.save(); ctx!.setTransform(1, 0, 0, 1, 0, 0)
-      ctx!.beginPath(); ctx!.rect(px, py, pw, ph); ctx!.clip()
-      ctx!.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
-      // The reference background texture retains its default nearest filter.
-      ctx!.imageSmoothingEnabled = false
-      ctx!.drawImage(terrainFrame, 0, 0, right - left, bottom - top, camera.x + left / chunkScale * z, camera.y + top / chunkScale * z, (right - left) / chunkScale * z, (bottom - top) / chunkScale * z)
-      ctx!.restore()
-    }
   }
 
   /** A live spectator receives only the visible drawing layers. */
@@ -945,7 +753,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const mem = viewer.memory, vis = viewer.visible, exp = viewer.explored, elev = map.elevation, terr = map.terrain
     drawTerrain({
       source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor(state.tick / rules.visibility.interval)}`, rules,
-      width: map.width, height: map.height, owner: map.owner, visible: vis, explored: exp,
+      width: map.width, height: map.height, visible: vis, explored: exp,
       heightAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.elevation[tile]! : elev[tile]!) : tile => elev[tile]!,
       kindAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.terrain[tile]! : terr[tile]!) : tile => terr[tile]!,
     }, options.player)
@@ -1147,6 +955,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       zoom: camera.zoom,
       frameTime,
       reduceMotion: frameReduceMotion,
+      width,
+      height,
     }
     drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, overlayProj)
     drawLevellingEffortDots(ctx!, session, options.player, options.tool, options.cursor, overlayProj)
@@ -1410,8 +1220,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
     return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
   }
+  // Rows below the canvas are projected in case their land is high enough to
+  // reach it. Most are not, and nothing drawn at an anchor extends this far.
+  const REACH = 320
   function paint(item: PaintItem, player: number): void {
-    const z = camera.zoom
+    const z = camera.zoom, reach = REACH * Math.max(1, z), anchorX = camera.x + item.view.x * z, anchorY = camera.y + item.view.y * z
+    if (anchorX < -reach || anchorX > width + reach || anchorY < -reach || anchorY > height + reach) return
     switch (item.kind) {
       case 'border': playerSprite(item, item.frame); return
       case 'tree': {
@@ -2076,16 +1890,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     popup,
     effect: triggerEffect,
     hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.activePopups > 0 || vfx.shake > 0.05,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); materials?.dispose(); atlas = value; materials = createTerrainMaterials(canvas.ownerDocument, value); clearChunks() },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); atlas = value; terrain.setAssets(value) },
     setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear() },
-    setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; clearChunks() },
+    setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; terrain.clear() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
-    terrainCacheMemory: () => ({ entries: chunks.size, bytes: terrainBytes, inputBytes: terrainInputBytes, frameBytes: terrainFrameBytes, rebuiltChunks: terrainFrameBuilds, limit: TERRAIN_CACHE_BYTES }),
-    terrainFrameMemory: () => ({ bytes: terrainFrame.width * terrainFrame.height * 4, limit: 8 * 1024 * 1024 }),
-    terrainMaterialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
-    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); clearChunks(); materials?.dispose(); materials = null; atlas = null; terrainSession = null },
-    invalidate() { ownerColors = []; clearTinted(); clearChunks() },
+    terrainCacheMemory: terrain.cacheMemory,
+    terrainFrameMemory: terrain.frameMemory,
+    terrainMaterialMemory: terrain.materialMemory,
+    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); terrain.dispose(); atlas = null },
+    invalidate() { ownerColors = []; clearTinted(); terrain.clear() },
     exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
       if (canvas.width <= 0 || canvas.height <= 0) return null
       try {

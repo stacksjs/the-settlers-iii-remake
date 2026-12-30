@@ -224,6 +224,10 @@ The renderer retains at most 64 MiB of terrain backing stores and releases retir
 
 This establishes a terrain retention bound, not total process/GPU memory or a cross-host frame-rate budget. Terrain triangle seams remain #215, and broader large-world/native performance remains #100. Original Gold runtime equivalence remains unverified.
 
+## Browser terrain composition (2026-12-29)
+
+Terrain rasters now cover 16 by 16 tiles and are composed into one retained picture of the view. A still camera copies that picture, a whole-pixel pan scrolls it and composes only the uncovered edge, and a change in sight or land recomposes only the chunks it touched. The 64 MiB limit still bounds the chunk rasters; the retained view adds one canvas-sized buffer, reported separately as `viewBytes`. The terrain-cache browser check compares scrolled views with freshly composed ones. `scripts/benchmark-renderer.ts` hashes the rendered pixels and `scripts/benchmark.ts` reports the checksums of the worlds it plays, so a performance change can be compared with the code before it. These are host measurements, not a cross-host frame-rate qualification.
+
 ## Browser terrain coverage (2026-10-26)
 
 Terrain faces now use opaque pixel-centre coverage with one owner for each shared edge. Neighboring chunks are assembled on a common raster before view sampling, and terrain retains the supplied reference's nearest filter and upward/downward face order. This removes coverage cracks without enlarging geometry, filling gaps with invented colors or adding overlapping colors together. Exact input snapshots also avoid rebuilding unchanged ground after a visibility pass.

@@ -266,6 +266,12 @@ describe('Wave 3 — Step 5: Ambient Island Wildlife & Logistics Congestion Heat
     const heatMarkers = drawLogisticsHeatmapOverlay(fakeCtx, session, 1, proj)
     expect(heatMarkers).toBeGreaterThanOrEqual(2)
     expect(calls.length).toBeGreaterThan(0)
+
+    // Markers outside the canvas still count, so what is on screen never depends on the camera, but cost no drawing.
+    calls.length = 0
+    const away = { ...proj, toScreen: () => ({ x: -500, y: -500 }), width: 800, height: 600 }
+    expect(drawAmbientWildlife(fakeCtx, session, 1, away)).toBe(wildlifeCount)
+    expect(calls).toEqual([])
   })
 })
 

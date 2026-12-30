@@ -72,6 +72,15 @@ try {
   if (draw() !== largeView) throw new Error('A view exceeding the cache budget lost terrain after eviction')
   canvas.style.width = '800px'; canvas.style.height = '480px'; renderer.resize()
   renderer.home({ x: 128, y: 128 })
+  // A whole-pixel pan scrolls the retained view. It must equal composing the same view from nothing.
+  for (const [zoom, dx, dy] of [[1, 7, -5], [1, -130, 90], [1, 900, 0], [0.5, -3, 11], [2, 24, 24]] as const) {
+    renderer.camera.zoom = zoom; renderer.home({ x: 128, y: 128 })
+    renderer.camera.x = Math.round(renderer.camera.x); renderer.camera.y = Math.round(renderer.camera.y); draw()
+    renderer.camera.x += dx; renderer.camera.y += dy
+    const scrolled = draw(); renderer.invalidate(); cleared()
+    if (draw() !== scrolled) throw new Error(`Scrolling by ${dx},${dy} at zoom ${zoom} changed terrain pixels`)
+  }
+  renderer.camera.zoom = 1; renderer.home({ x: 128, y: 128 })
   session.advance(rules.visibility.interval)
   const changed = draw(); renderer.invalidate(); cleared()
   if (draw() !== changed) throw new Error('A refreshed visibility signature reused stale terrain')
@@ -90,6 +99,6 @@ try {
   const hills = draw(elevated); renderer.invalidate(); cleared()
   if (draw(elevated) !== hills) throw new Error('Variable-height chunk eviction changed terrain pixels')
   renderer.dispose(); cleared(); session.dispose(); other.dispose(); elevated.dispose()
-  result.textContent = JSON.stringify({ ok: true, draws, drawMs, maximumBytes, largeFrameBytes, limit: 64 * 1024 * 1024, samples, panReturn: true, repeatedDraw: true, minimumZoomWithoutThrashing: true, overBudgetViewport: true, elevatedChunkSizes: true, playerSwitch: true, sessionSwitch: true, visibilityInvalidation: true, paletteInvalidation: true, assetReplacement: true, disposal: true, checksumUnchanged: true, scope: 'Actual Canvas renderer and public engineering sessions with an empty or authored one-pixel atlas. Capacity covers retained terrain backing stores, not total RSS or GPU memory. Frame bytes sum the raster capacity drawn; timings are host measurements, not a cross-host frame-rate qualification. No original media or Gold runtime observations.' })
+  result.textContent = JSON.stringify({ ok: true, draws, drawMs, maximumBytes, largeFrameBytes, limit: 64 * 1024 * 1024, samples, panReturn: true, scrolledPan: true, repeatedDraw: true, minimumZoomWithoutThrashing: true, overBudgetViewport: true, elevatedChunkSizes: true, playerSwitch: true, sessionSwitch: true, visibilityInvalidation: true, paletteInvalidation: true, assetReplacement: true, disposal: true, checksumUnchanged: true, scope: 'Actual Canvas renderer and public engineering sessions with an empty or authored one-pixel atlas. Capacity covers retained terrain backing stores, not total RSS or GPU memory. Frame bytes sum the raster capacity drawn; timings are host measurements, not a cross-host frame-rate qualification. No original media or Gold runtime observations.' })
 }
 catch (error) { result.textContent = JSON.stringify({ ok: false, error: String(error) }) }

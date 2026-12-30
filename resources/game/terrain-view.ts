@@ -1,0 +1,320 @@
+import type { Atlas } from './assets'
+import type { RulesProfile } from './engine'
+import { applySourceTerrainFace } from './terrain-faces'
+import { createTerrainMaterials } from './terrain-materials'
+
+/** The land one player knows, as the terrain painter reads it. */
+export interface TerrainLayer {
+  width: number, height: number
+  visible: ArrayLike<number>, explored: ArrayLike<number>
+  heightAt: (tile: number) => number
+  kindAt: (tile: number) => number
+  rules: RulesProfile
+  source: object
+  revision: string
+}
+export interface TerrainCamera { x: number, y: number, zoom: number }
+
+const CHUNK = 16
+const CACHE_BYTES = 64 * 1024 * 1024
+const STAGING_BYTES = 8 * 1024 * 1024
+const CHUNK_VERTS = (CHUNK + 1) * (CHUNK + 1)
+const chunkX = new Float64Array(CHUNK_VERTS)
+const chunkY = new Float64Array(CHUNK_VERTS)
+const chunkU = new Float64Array(CHUNK_VERTS)
+const chunkV = new Float64Array(CHUNK_VERTS)
+const chunkLight = new Float64Array(CHUNK_VERTS)
+const chunkKind = new Uint8Array(CHUNK_VERTS)
+
+interface Bounds { x0: number, y0: number, x1: number, y1: number, left: number, right: number, realTop: number, bottom: number }
+/** What a chunk looks like now. Kept for every chunk on screen, including those whose raster was evicted. */
+interface Ground { key: number, bounds: Bounds, inputs: Uint8Array, revision: string }
+interface Raster { canvas: HTMLCanvasElement, left: number, top: number, bytes: number, inputs: Uint8Array }
+
+/**
+ * Paints the ground beneath everything else.
+ *
+ * Triangles are rasterized once per chunk. The chunks on screen are composed
+ * into a retained picture of the whole view, so a still camera copies one
+ * image, a moving camera composes only the edge it uncovered, and a change in
+ * sight or land recomposes only the chunks it touched.
+ */
+export function createTerrainView(document: Document) {
+  let atlas: Atlas | null = null
+  let materials: ReturnType<typeof createTerrainMaterials> | null = null
+  const rasters = new Map<number, Raster>()
+  let grounds = new Map<number, Ground>()
+  let rasterBytes = 0, inputBytes = 0, drawnBytes = 0, builds = 0
+  let source: object | null = null, player = 0, scale = 2
+  const surface = (): HTMLCanvasElement => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 0
+    return canvas
+  }
+  const staging = surface(), stagingContext = staging.getContext('2d')!
+  const view = surface(), viewContext = view.getContext('2d')!
+  // The camera and land the retained view was composed for. Empty while the view holds nothing usable.
+  let composed: { x: number, y: number, zoom: number, ratio: number, revision: string } | null = null
+
+  function retire(key: number): void {
+    const raster = rasters.get(key)
+    if (!raster) return
+    rasterBytes -= raster.bytes
+    inputBytes -= raster.inputs.byteLength
+    raster.canvas.width = raster.canvas.height = 0
+    rasters.delete(key)
+  }
+  function clear(): void {
+    for (const key of rasters.keys()) retire(key)
+    grounds.clear()
+    staging.width = staging.height = view.width = view.height = 0
+    composed = null
+  }
+  function reserve(bytes: number): void {
+    while (rasters.size && rasterBytes + bytes > CACHE_BYTES) retire(rasters.keys().next().value!)
+  }
+
+  function boundsOf(map: TerrainLayer, cx: number, cy: number): Bounds {
+    const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(map.width - 1, x0 + CHUNK), y1 = Math.min(map.height - 1, y0 + CHUNK)
+    const left = x0 * 16 - y1 * 8 - 16, right = x1 * 16 - y0 * 8 + 16
+    let minY = Infinity, maxY = -Infinity
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const viewY = y * 9 - map.heightAt(y * map.width + x) * 2
+        if (viewY < minY) minY = viewY
+        if (viewY > maxY) maxY = viewY
+      }
+    }
+    return { x0, y0, x1, y1, left, right, realTop: Math.floor((minY - 16) * scale) / scale, bottom: Math.ceil((maxY + 16) * scale) / scale }
+  }
+  // Compare actual inputs after a visibility or navigation pass. A stationary
+  // world must not rerasterize just because another pass ran. The halo covers
+  // the row above, which shades this one; comparison has no hash collisions.
+  function inputsOf(map: TerrainLayer, bounds: Bounds, previous?: Uint8Array): Uint8Array {
+    const { x0, x1, y1 } = bounds, y0 = Math.max(0, bounds.y0 - 1), columns = x1 - x0 + 1
+    const length = columns * (y1 - y0 + 1) * 3
+    const { width, explored, visible, kindAt, heightAt } = map
+    let value: Uint8Array | null = previous?.length === length ? null : new Uint8Array(length)
+    for (let y = y0, index = 0; y <= y1; y++) {
+      for (let t = y * width + x0, end = y * width + x1; t <= end; t++, index += 3) {
+        const kind = kindAt(t), height = heightAt(t), sight = explored[t]! | visible[t]! << 1
+        if (!value) {
+          if (previous![index] === kind && previous![index + 1] === height && previous![index + 2] === sight) continue
+          value = previous!.slice()
+        }
+        value[index] = kind; value[index + 1] = height; value[index + 2] = sight
+      }
+    }
+    return value ?? previous!
+  }
+
+  function rasterize(map: TerrainLayer, ground: Ground): Raster {
+    const { x0, y0, x1, y1, left, right, realTop, bottom } = ground.bounds
+    const width = Math.ceil((right - left) * scale), height = Math.ceil((bottom - realTop) * scale), bytes = width * height * 4
+    reserve(bytes)
+    const canvas = document.createElement('canvas')
+    let complete = false
+    try {
+      canvas.width = width; canvas.height = height
+      const context = canvas.getContext('2d')!
+      const image = new ImageData(width, height), pixels = new Uint32Array(image.data.buffer)
+      const mapWidth = map.width, mapHeight = map.height, terrains = map.rules.terrain
+      const { explored, visible, heightAt, kindAt } = map
+      const maxInteriorX = mapWidth - 2, maxInteriorY = mapHeight - 2
+      const va = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+      const vb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+      const vc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
+      const cols = x1 - x0 + 1
+      // Precompute each vertex once per chunk instead of six times across shared triangles.
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y - y0) * cols, row = y * mapWidth
+        const interiorY = y > 0 && y < maxInteriorY
+        const vyBase = y * 9, vCoord = y * 16
+        for (let x = x0; x <= x1; x++) {
+          const vi = dy + (x - x0), t = row + x, h = heightAt(t)
+          const vx = x * 16 - y * 8, vy = vyBase - h * 2
+          chunkX[vi] = (vx - left) * scale
+          chunkY[vi] = (vy - realTop) * scale
+          chunkU[vi] = vx + 8
+          chunkV[vi] = vCoord
+          chunkKind[vi] = kindAt(t)
+          chunkLight[vi] = interiorY && x > 0 && x < maxInteriorX && explored[t]
+            ? Math.max(0.4, 0.875 + (heightAt(t - mapWidth) - h) * 0.125) * (visible[t] ? 1 : 0.5) : 0
+        }
+      }
+      const paint = materials!.paint
+      const face = (ai: number, bi: number, ci: number, ax: number, ay: number, up: boolean): void => {
+        const aKind = terrains[chunkKind[ai]!]!, bKind = terrains[chunkKind[bi]!]!, cKind = terrains[chunkKind[ci]!]!
+        va.x = chunkX[ai]!; va.y = chunkY[ai]!; va.u = chunkU[ai]!; va.v = chunkV[ai]!; va.light = chunkLight[ai]!
+        vb.x = chunkX[bi]!; vb.y = chunkY[bi]!; vb.u = chunkU[bi]!; vb.v = chunkV[bi]!; vb.light = chunkLight[bi]!
+        vc.x = chunkX[ci]!; vc.y = chunkY[ci]!; vc.u = chunkU[ci]!; vc.v = chunkV[ci]!; vc.light = chunkLight[ci]!
+        const leftKind = up ? cKind : aKind, apexKind = up ? aKind : cKind
+        let art: number | undefined
+        if (leftKind.landscape && apexKind.landscape && bKind.landscape)
+          art = applySourceTerrainFace(leftKind.landscape, apexKind.landscape, bKind.landscape, ax, ay, up, va, vb, vc)
+        paint(pixels, width, height, art === undefined ? aKind : leftKind, va, vb, vc, art)
+      }
+      // Background.addTrianglesToGeometry emits the upward face first.
+      for (let y = y0; y < y1; y++) {
+        const r0 = (y - y0) * cols, r1 = r0 + cols
+        for (let x = x0; x < x1; x++) {
+          const dx = x - x0, tl = r0 + dx, bl = r1 + dx
+          face(tl, bl + 1, bl, x, y, true)
+          face(tl, tl + 1, bl + 1, x, y, false)
+        }
+      }
+      context.putImageData(image, 0, 0)
+      complete = true
+      return { canvas, left, top: realTop, bytes, inputs: ground.inputs }
+    }
+    finally { if (!complete) canvas.width = canvas.height = 0 }
+  }
+  function rasterOf(map: TerrainLayer, ground: Ground): Raster {
+    const { key } = ground
+    let raster = rasters.get(key)
+    if (raster && raster.inputs === ground.inputs) {
+      rasters.delete(key); rasters.set(key, raster)
+      return raster
+    }
+    retire(key)
+    raster = rasterize(map, ground)
+    builds++
+    rasters.set(key, raster)
+    rasterBytes += raster.bytes
+    inputBytes += raster.inputs.byteLength
+    return raster
+  }
+
+  /**
+   * Composes a rectangle of device pixels. Neighbours are assembled on one
+   * sampling grid, in tiles with disjoint integer clips. The gutter copies
+   * actual neighbouring raster data without enlarging any triangle or painting
+   * across its edges.
+   */
+  function compose(map: TerrainLayer, camera: TerrainCamera, ratio: number, x0: number, y0: number, x1: number, y1: number): void {
+    x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(view.width, x1); y1 = Math.min(view.height, y1)
+    if (x0 >= x1 || y0 >= y1) return
+    const { x: camX, y: camY, zoom } = camera
+    viewContext.setTransform(1, 0, 0, 1, 0, 0)
+    viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
+    const tile = Math.max(1, Math.floor(256 * ratio)), size = Math.ceil(tile / ratio / zoom * scale) + 6
+    if (size * size * 4 > STAGING_BYTES) throw new RangeError('Terrain staging raster exceeds its supported capacity')
+    if (staging.width !== size || staging.height !== size) {
+      staging.width = staging.height = 0
+      staging.width = staging.height = size
+    }
+    stagingContext.imageSmoothingEnabled = false
+    for (let py = y0; py < y1; py += tile) {
+      for (let px = x0; px < x1; px += tile) {
+        const pw = Math.min(tile, x1 - px), ph = Math.min(tile, y1 - py)
+        const left = Math.floor((px / ratio - camX) / zoom * scale) - 2, top = Math.floor((py / ratio - camY) / zoom * scale) - 2
+        const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2, bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
+        let drew = false
+        for (const ground of grounds.values()) {
+          const { bounds } = ground
+          if (bounds.right * scale < left || bounds.left * scale > right || bounds.bottom * scale < top || bounds.realTop * scale > bottom) continue
+          if (!drew) { stagingContext.clearRect(0, 0, size, size); drew = true }
+          const raster = rasterOf(map, ground)
+          drawnBytes += raster.bytes
+          stagingContext.drawImage(raster.canvas, raster.left * scale - left, raster.top * scale - top)
+        }
+        if (!drew) continue
+        viewContext.save()
+        viewContext.beginPath(); viewContext.rect(px, py, pw, ph); viewContext.clip()
+        viewContext.setTransform(ratio, 0, 0, ratio, 0, 0)
+        // The reference background texture retains its default nearest filter.
+        viewContext.imageSmoothingEnabled = false
+        viewContext.drawImage(staging, 0, 0, right - left, bottom - top, camX + left / scale * zoom, camY + top / scale * zoom, (right - left) / scale * zoom, (bottom - top) / scale * zoom)
+        viewContext.restore()
+      }
+    }
+  }
+
+  return {
+    setAssets(value: Atlas): void { materials?.dispose(); atlas = value; materials = createTerrainMaterials(document, value); clear() },
+    clear,
+    /** Paints the ground over the whole canvas. The context's transform is left as it was. */
+    draw(context: CanvasRenderingContext2D, map: TerrainLayer, forPlayer: number, camera: TerrainCamera, ratio: number): void {
+      drawnBytes = 0; builds = 0
+      const { width, height } = context.canvas, { x: camX, y: camY, zoom } = camera
+      if (!atlas || !width || !height) {
+        context.save(); context.setTransform(1, 0, 0, 1, 0, 0)
+        context.fillStyle = '#0d1714'; context.fillRect(0, 0, width, height)
+        context.restore()
+        return
+      }
+      // Retain at least one raster sample per displayed device pixel when
+      // zooming out. Original 100% rendering keeps its existing 2x backing grid.
+      const nextScale = Math.max(0.5, Math.min(2, 2 ** Math.ceil(Math.log2(zoom * 2))))
+      if (source !== map.source || player !== forPlayer || scale !== nextScale) { clear(); source = map.source; player = forPlayer; scale = nextScale }
+      if (view.width !== width || view.height !== height) { view.width = width; view.height = height; composed = null }
+      if (composed && (composed.zoom !== zoom || composed.ratio !== ratio)) composed = null
+      // Whole device pixels of travel since the retained view was composed.
+      const shiftX = composed ? Math.round((camX - composed.x) * ratio) : 0, shiftY = composed ? Math.round((camY - composed.y) * ratio) : 0
+      if (composed && (Math.abs((camX - composed.x) * ratio - shiftX) > 1e-3 || Math.abs((camY - composed.y) * ratio - shiftY) > 1e-3
+        || Math.abs(shiftX) >= width || Math.abs(shiftY) >= height)) composed = null
+
+      if (!composed || shiftX || shiftY || composed.revision !== map.revision) {
+        const cssWidth = width / ratio, cssHeight = height / ratio, { revision } = map
+        const dirty: Bounds[] = []
+        // Neighbours overlap where the land folds, so chunks are kept and painted in map order.
+        const next = new Map<number, Ground>()
+        for (let cy = 0; cy * CHUNK < map.height - 1; cy++) {
+          for (let cx = 0; cx * CHUNK < map.width - 1; cx++) {
+            const x1 = Math.min(map.width - 1, cx * CHUNK + CHUNK), y1 = Math.min(map.height - 1, cy * CHUNK + CHUNK)
+            if (camX + (x1 * 16 - cy * CHUNK * 8 + 16) * zoom < 0 || camX + (cx * CHUNK * 16 - y1 * 8 - 16) * zoom > cssWidth) continue
+            if (camY + (y1 * 9 + 16) * zoom < 0 || camY + (cy * CHUNK * 9 - 520) * zoom > cssHeight) continue
+            const key = cy * 4096 + cx
+            let ground = grounds.get(key)
+            if (!ground || ground.revision !== revision) {
+              const bounds = boundsOf(map, cx, cy), inputs = inputsOf(map, bounds, ground?.inputs ?? rasters.get(key)?.inputs)
+              if (ground && inputs === ground.inputs) ground.revision = revision
+              else {
+                if (ground) dirty.push(ground.bounds, bounds)
+                ground = { key, bounds, inputs, revision }
+              }
+            }
+            next.set(key, ground)
+          }
+        }
+        grounds = next
+        const at = composed ? { x: composed.x + shiftX / ratio, y: composed.y + shiftY / ratio, zoom } : { x: camX, y: camY, zoom }
+        let whole = !composed
+        if (!whole) {
+          let area = Math.abs(shiftX) * height + Math.abs(shiftY) * width
+          for (let i = 0; i < dirty.length; i += 2) area += (dirty[i + 1]!.right - dirty[i + 1]!.left) * (dirty[i + 1]!.bottom - dirty[i + 1]!.realTop) * (zoom * ratio) ** 2
+          whole = area > width * height * 0.7
+        }
+        if (whole) compose(map, at, ratio, 0, 0, width, height)
+        else {
+          if (shiftX || shiftY) {
+            viewContext.setTransform(1, 0, 0, 1, 0, 0)
+            viewContext.globalCompositeOperation = 'copy'
+            viewContext.drawImage(view, shiftX, shiftY)
+            viewContext.globalCompositeOperation = 'source-over'
+            if (shiftX > 0) compose(map, at, ratio, 0, 0, shiftX, height)
+            else if (shiftX < 0) compose(map, at, ratio, width + shiftX, 0, width, height)
+            if (shiftY > 0) compose(map, at, ratio, 0, 0, width, shiftY)
+            else if (shiftY < 0) compose(map, at, ratio, 0, height + shiftY, width, height)
+          }
+          for (const { left, right, realTop, bottom } of dirty) {
+            compose(map, at, ratio,
+              Math.floor((at.x + left * zoom) * ratio) - 1, Math.floor((at.y + realTop * zoom) * ratio) - 1,
+              Math.ceil((at.x + right * zoom) * ratio) + 1, Math.ceil((at.y + bottom * zoom) * ratio) + 1)
+          }
+        }
+        composed = { x: at.x, y: at.y, zoom, ratio, revision }
+      }
+      context.save()
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      context.globalCompositeOperation = 'copy'
+      context.drawImage(view, 0, 0)
+      context.restore()
+    },
+    /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
+    cacheMemory: () => ({ entries: rasters.size, bytes: rasterBytes, inputBytes, frameBytes: drawnBytes, rebuiltChunks: builds, viewBytes: view.width * view.height * 4, limit: CACHE_BYTES }),
+    frameMemory: () => ({ bytes: staging.width * staging.height * 4, limit: STAGING_BYTES }),
+    materialMemory: () => materials?.memory() ?? { bytes: 0, limit: 2 * 1024 * 1024, entries: 0 },
+    dispose(): void { clear(); materials?.dispose(); materials = null; atlas = null; source = null },
+  }
+}

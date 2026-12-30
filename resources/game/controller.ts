@@ -2093,7 +2093,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   if (overview) resize.observe(overview)
   let viewportHidden = false
   const simScale = typeof location !== 'undefined' ? parseSimScale(location.search) : 1
-  let guestDrawElapsed = 0
+  let guestDrawElapsed = 0, edgeTravel = 0
   const clock = useAnimationFrame(delta => {
     if (viewportHidden) return
     if (viewer) {
@@ -2136,7 +2136,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (session) {
       if (edgeScroll && edgePointer && canvasW > 80 && canvasH > 80 && !gestures.band()) {
         const margin = 24
-        const step = (delta / 1000) * 420
+        // Whole pixels, with the fraction carried over, let the renderer scroll the terrain it already drew.
+        edgeTravel += (delta / 1000) * 420
+        const step = Math.floor(edgeTravel)
+        edgeTravel -= step
         let dx = 0, dy = 0
         if (edgePointer.x < margin) dx = step
         else if (edgePointer.x > canvasW - margin) dx = -step
