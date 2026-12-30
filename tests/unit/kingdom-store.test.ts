@@ -5,6 +5,7 @@ import {
   buildLiveSiegeForTarget,
   completeLiveSiegeBattle,
   constructBuilding,
+  demolishBuilding,
   dispatchWorldMarch,
   donateToGuildCitadel,
   ensureKingdomTables,
@@ -18,9 +19,12 @@ import {
   listGuildLeaderboard,
   listRaidReportsFor,
   openSupplyCrate,
+  promoteCapitalVeterans,
   reconcileKingdomNow,
+  relocateBuilding,
   resetKingdomSchemaCache,
   resolveWorldMarch,
+  searchWorldEmpires,
   setGuildDiplomacyStance,
   startAcademyResearch,
   togglePeacefulGovernorMode,
@@ -197,10 +201,13 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
       cargo: { planks: -500 },
     })).rejects.toThrow()
 
-    // Guild Diplomacy: Allied pact blocks raids between guilds
+    // Guild Diplomacy (F4): Two-way mutual alliance required before raid immunity activates
     db.unsafe('UPDATE "player_profiles" SET "guild_tag" = \'TESTG\' WHERE "user_id" = ?', [USER_ATK]).execute()
     db.unsafe('UPDATE "player_profiles" SET "guild_tag" = \'ALLYG\' WHERE "user_id" = ?', [USER_DEF]).execute()
-    await setGuildDiplomacyStance(atk, { targetGuildTag: 'ALLYG', stance: 'allied' })
+    const proposal = await setGuildDiplomacyStance(atk, { targetGuildTag: 'ALLYG', stance: 'allied' })
+    expect(proposal.pending).toBe(true)
+    const acceptance = await setGuildDiplomacyStance(def, { targetGuildTag: 'TESTG', stance: 'allied' })
+    expect(acceptance.pending).toBe(false)
     await expect(dispatchWorldMarch(atk, {
       sourceKingdomId: atkId,
       targetKingdomId: defId,
@@ -209,6 +216,21 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
     })).rejects.toThrow()
     // Revert to rival so raid/rally/siege can proceed
     await setGuildDiplomacyStance(atk, { targetGuildTag: 'ALLYG', stance: 'rival' })
+
+    // Scout march arrival (F2 + F13): resolves cleanly without read_by_defender SQL crash & populates scoutIntel
+    const scoutMarch = await dispatchWorldMarch(atk, {
+      sourceKingdomId: atkId,
+      targetKingdomId: defId,
+      kind: 'scout',
+      units: { scouts: 1 },
+    })
+    db.unsafe('UPDATE "world_marches" SET "arrives_at" = ? WHERE "id" = ?', [pastIso, scoutMarch.marchId]).execute()
+    const scoutResolved = await resolveWorldMarch(scoutMarch.marchId)
+    expect(scoutResolved.resolved).toBe(true)
+    const atkReportsAfterScout = listRaidReportsFor(atk)
+    const scoutRep = atkReportsAfterScout.reports.find(r => r.kind === 'scout')
+    expect(scoutRep).toBeTruthy()
+    expect(scoutRep!.scoutIntel).toBeTruthy()
 
     // Guild Rally attack & ally join
     const rally = await dispatchWorldMarch(atk, {
@@ -221,9 +243,19 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
     // Non-guildmate cannot join rally
     await expect(joinGuildRallyMarch(def, rally.marchId, { sourceKingdomId: defId, units: { swordsmen: 2 } })).rejects.toThrow()
 
-    // Live Siege launch + real completion writeback
+    // Live Siege launch + single-use sessionToken enforcement (F1)
     const siege = buildLiveSiegeForTarget(atk, defId, 0)
     expect(siege.targetId).toBe(defId)
+    expect(siege.sessionToken.length).toBeGreaterThan(10)
+    await expect(completeLiveSiegeBattle(atk, {
+      kingdomId: atkId,
+      targetType: 'kingdom',
+      targetId: defId,
+      outcome: 'won',
+      durationSeconds: 380,
+      score: 6400,
+    })).rejects.toThrow()
+    db.unsafe('UPDATE "live_siege_sessions" SET "started_at" = ? WHERE "token" = ?', [pastIso, siege.sessionToken]).execute()
     const outcome = await completeLiveSiegeBattle(atk, {
       kingdomId: atkId,
       targetType: 'kingdom',
@@ -232,10 +264,40 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
       durationSeconds: 380,
       score: 6400,
       checksum: 'live-siege-test',
+      sessionToken: siege.sessionToken,
     })
     expect(outcome.ok).toBe(true)
     expect(outcome.winner).toBe('attacker')
     expect(outcome.reportId).toBeGreaterThan(0)
     expect(outcome.shieldGrantedUntil.length).toBeGreaterThan(5)
+    // Replay of same single-use sessionToken must be rejected
+    await expect(completeLiveSiegeBattle(atk, {
+      kingdomId: atkId,
+      targetType: 'kingdom',
+      targetId: defId,
+      outcome: 'won',
+      durationSeconds: 380,
+      score: 6400,
+      sessionToken: siege.sessionToken,
+    })).rejects.toThrow()
+
+    // Demolish, Relocate, Veteran Promotion & World Empire Search (H1, H3, I5)
+    const built = await constructBuilding(atk, atkId, { buildingType: 'woodcutter', gridX: 5, gridY: 5 })
+    const newB = built.colonies[0]!.buildings.find(b => b.gridX === 5 && b.gridY === 5)!
+    db.unsafe('UPDATE "kingdom_buildings" SET "status" = \'active\', "completes_at" = \'\' WHERE "id" = ?', [newB.id]).execute()
+    const relocated = await relocateBuilding(atk, atkId, newB.id, { gridX: 6, gridY: 6 })
+    expect(relocated.colonies[0]!.buildings.some(b => b.id === newB.id && b.gridX === 6 && b.gridY === 6)).toBe(true)
+    const demolished = await demolishBuilding(atk, atkId, newB.id)
+    expect(demolished.colonies[0]!.buildings.some(b => b.id === newB.id)).toBe(false)
+
+    db.unsafe('UPDATE "kingdoms" SET "stock_json" = ? WHERE "id" = ?', [
+      JSON.stringify({ logs: 200, planks: 500, stone: 500, grain: 50, flour: 20, bread: 80, coal: 60, ironOre: 40, iron: 40, goldOre: 20, gold: 80, weapons: 80, sacredDrink: 20, manna: 120, relicShards: 10 }),
+      atkId,
+    ]).execute()
+    const promoted = await promoteCapitalVeterans(atk, atkId)
+    expect(promoted.colonies[0]!.veteranRank).toBe(2)
+
+    const hits = await searchWorldEmpires('Aurelia')
+    expect(hits.results.some(h => h.kingdomId === atkId)).toBe(true)
   })
 })

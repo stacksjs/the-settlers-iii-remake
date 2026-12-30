@@ -138,7 +138,20 @@ describe('Engagement Store, Preferences, Quiet-Hours Sequences & Unsubscribe', (
     expect(trialRes.streak.currentStreak).toBe(1)
 
     // Sync & claim economy contract, then verify double-claim throws 409
-    await syncContractProgress(playerA, { goldBars: 10, population: 95, hasBreadChain: true, planksStock: 40 })
+    for (const civ of ['roman', 'egyptian', 'asian', 'amazon'] as const) {
+      await syncContractProgress(playerA, {
+        civilization: civ,
+        goldBars: 15,
+        population: 140,
+        hasBreadChain: true,
+        planksStock: 90,
+        stoneStock: 90,
+        weaponsStock: 30,
+        ironStock: 30,
+        manna: 120,
+        territoryPercent: 45,
+      })
+    }
     const claimRes = await claimContractReward(playerA, 'daily:0', todayKey)
     expect(claimRes.claimed).toBe(true)
     expect(claimRes.renownAwarded).toBeGreaterThanOrEqual(55)
@@ -149,9 +162,23 @@ describe('Engagement Store, Preferences, Quiet-Hours Sequences & Unsubscribe', (
     expect(rerollRes.rerollsRemaining).toBe(0)
     await expect(rerollDailyContract(playerA, 2, todayKey)).rejects.toThrow()
 
-    // Sync Royal Deeds & claim Tier 1 Season Reward
-    const deedsRes = await syncPlayerDeeds(playerA, { 'first-timber': '2026-12-30T10:00:00Z' })
+    // Sync Royal Deeds & verify server-only deeds cannot be forged by untrusted clients (F8)
+    const deedsRes = await syncPlayerDeeds(playerA, {
+      'first-timber': '2026-12-30T10:00:00Z',
+      'daily-streak-30': '2026-12-30T10:00:00Z',
+      'oasis-lord': '2026-12-30T10:00:00Z',
+    })
     expect(deedsRes.newlySynced).toBe(1)
+    expect(deedsRes.unlocked['first-timber']).toBeTruthy()
+    expect(deedsRes.unlocked['daily-streak-30']).toBeUndefined()
+    expect(deedsRes.unlocked['oasis-lord']).toBeUndefined()
+
+    // Verify future date query on getDailyHubFor does NOT wipe streak or burn shields (F7)
+    const streakBefore = (await getDailyHubFor(playerA, todayKey)).streak
+    await getDailyHubFor(playerA, '2099-01-01')
+    const streakAfter = (await getDailyHubFor(playerA, todayKey)).streak
+    expect(streakAfter.currentStreak).toBe(streakBefore.currentStreak)
+    expect(streakAfter.streakShields).toBe(streakBefore.streakShields)
 
     const tierClaim = await claimSeasonTierReward(playerA, 1)
     expect(tierClaim.claimed).toBe(true)
@@ -215,6 +242,20 @@ describe('Engagement Store, Preferences, Quiet-Hours Sequences & Unsubscribe', (
       outcome: 'won',
       score: 9999,
       durationSeconds: 300,
+    })).rejects.toThrow()
+
+    // Rejects private/unlisted Web Push SSRF endpoints (G5)
+    await expect(registerPushDevice(TEST_UID_A, {
+      platform: 'web',
+      driver: 'web-push',
+      endpoint: 'https://169.254.169.254/latest/meta-data/',
+      keys: { p256dh: 'x'.repeat(40), auth: 'y'.repeat(20) },
+    })).rejects.toThrow()
+    await expect(registerPushDevice(TEST_UID_A, {
+      platform: 'web',
+      driver: 'web-push',
+      endpoint: 'https://evil.example.com/push/abc',
+      keys: { p256dh: 'x'.repeat(40), auth: 'y'.repeat(20) },
     })).rejects.toThrow()
 
     // Rejects non-HTTPS web push endpoints
