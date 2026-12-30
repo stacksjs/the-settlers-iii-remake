@@ -1008,10 +1008,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       ctx!.restore()
       const splash = ((frameTime * 0.002 + seed) % 1 + 1) % 1
-      ctx!.save()
       ctx!.fillStyle = `rgba(216, 242, 255, ${(0.55 * (1 - splash)).toFixed(3)})`
       ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
-      ctx!.restore()
     }
     else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
       const bowlHit = frameWithSource('vfx:manna-bowl', Math.floor((frameTime * 0.004 + seed * 2) % 8))
@@ -1171,10 +1169,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (smokeGroup?.frames.length) {
           const sf = smokeGroup.frames[Math.min(smokeGroup.frames.length - 1, Math.floor(age * smokeGroup.frames.length))]!
           if (sf.width) {
-            ctx!.save()
             ctx!.globalAlpha = Math.max(0.15, 1 - age * 0.7)
             ctx!.drawImage(smokeGroup.image, sf.x, sf.y, sf.width, sf.height, px + sf.offsetX * z, py + sf.offsetY * z, sf.width * z, sf.height * z)
-            ctx!.restore()
+            ctx!.globalAlpha = 1
           }
           continue
         }
@@ -1184,10 +1181,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (moveGroup?.frames.length) {
           const mf = moveGroup.frames[Math.min(moveGroup.frames.length - 1, Math.floor(age * moveGroup.frames.length * 1.4) % moveGroup.frames.length)]!
           if (mf.width) {
-            ctx!.save()
             ctx!.globalAlpha = Math.max(0.2, 1 - age * 0.85)
             ctx!.drawImage(moveGroup.image, mf.x, mf.y, mf.width, mf.height, px + mf.offsetX * z, py + mf.offsetY * z, mf.width * z, mf.height * z)
-            ctx!.restore()
+            ctx!.globalAlpha = 1
             continue
           }
         }
@@ -1723,19 +1719,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const ringHit = frameWithSource('vfx:select-ring', 0)
         if (ringHit?.frame.width) {
           const rf = ringHit.frame
-          ctx!.save()
           ctx!.globalAlpha = 0.72
           ctx!.drawImage(ringHit.image, rf.x, rf.y, rf.width, rf.height, bp.x + rf.offsetX * z, bp.y + rf.offsetY * z, rf.width * z, rf.height * z)
-          ctx!.restore()
+          ctx!.globalAlpha = 1
         }
         else {
           const rx = 22 * z, ry = 11 * z
-          ctx!.save()
           ctx!.strokeStyle = 'rgba(20, 14, 8, 0.72)'; ctx!.lineWidth = Math.max(2.5, 3.2 * z)
           ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.strokeStyle = '#fce08b'; ctx!.lineWidth = Math.max(1.2, 1.6 * z)
           ctx!.beginPath(); ctx!.ellipse(bp.x, bp.y + 2 * z, rx, ry, 0, 0, Math.PI * 2); ctx!.stroke()
-          ctx!.restore()
         }
       }
       if (selected && b.owner === options.player && hasWorkingArea(rules, rule.workflow)) {
@@ -1787,7 +1780,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const sp = toScreen(item.view)
         const h = (10 + item.progress * 18) * z
         const w = 16 * z
-        ctx!.save()
         ctx!.strokeStyle = 'rgba(216, 174, 102, 0.58)'
         ctx!.lineWidth = Math.max(1, 1.3 * z)
         ctx!.beginPath()
@@ -1796,7 +1788,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.moveTo(sp.x - w, sp.y - h * 0.55); ctx!.lineTo(sp.x + w, sp.y - h * 0.55)
         ctx!.moveTo(sp.x - w, sp.y - h); ctx!.lineTo(sp.x + w, sp.y - h * 0.55)
         ctx!.stroke()
-        ctx!.restore()
       }
       // Emit subtle ambient living-world particles only while simulation time is advancing
       if (dtVfx > 0 && !frameReduceMotion && Math.random() < 0.065) {
@@ -2204,7 +2195,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
 
           // Flying golden woodchips on axe impact and falling green leaf burst as trunk topples
-          ctx!.save()
           if (chop < 0.74) {
             const burst = (chop * 8) % 1
             if (burst < 0.45) {
@@ -2232,7 +2222,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               ctx!.beginPath(); ctx!.ellipse(px + 20 * z, py + 1 * z, (6 + dust * 10) * z, (2.5 + dust * 4) * z, 0, 0, Math.PI * 2); ctx!.fill()
             }
           }
-          ctx!.restore()
           return
         }
         sprite(item.sprite, item.view, item.frame)
@@ -2311,7 +2300,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (frameStatusOverlay && item.owner === player && item.productivity) {
           const ringColor = item.productivity === 'active' ? '#5fd47c' : item.productivity === 'waiting' ? '#f5c451' : '#f06a5a'
           const mx = px + 13 * z, my = py - 38 * z
-          ctx!.save()
           ctx!.strokeStyle = ringColor
           ctx!.lineWidth = Math.max(1.4, 2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, 19 * z, 9.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
@@ -2331,7 +2319,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.moveTo(mx, my - 3.3 * z); ctx!.lineTo(mx + 3.3 * z, my + 2.6 * z); ctx!.lineTo(mx - 3.3 * z, my + 2.6 * z); ctx!.closePath()
           }
           ctx!.fill()
-          ctx!.restore()
         }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         else if (item.stalled && z >= 0.65) {
@@ -2353,7 +2340,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           // Corner foundation stakes & taut builder's rope while diggers flatten the plot.
           const hw = 16 * z, hh = 8 * z
           const corners: [number, number][] = [[px, py - hh], [px + hw, py], [px, py + hh], [px - hw, py]]
-          ctx!.save()
           ctx!.strokeStyle = 'rgba(240, 210, 148, 0.72)'
           ctx!.lineWidth = Math.max(1, 1.1 * z)
           ctx!.beginPath()
@@ -2394,7 +2380,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const lvl = Math.max(0.06, Math.min(1, item.reveal ?? 0.1))
           ctx!.fillStyle = '#18130dcc'; ctx!.fillRect(px - 14 * z, py + 10 * z, 28 * z, 3 * z)
           ctx!.fillStyle = '#8cc7e8'; ctx!.fillRect(px - 14 * z, py + 10 * z, 28 * z * lvl, 3 * z)
-          ctx!.restore()
         }
         else if (item.phase === 'building') {
           const group = lookupDirect(item.sprite)
@@ -2407,7 +2392,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           // Timber scaffolding poles, stacked staging planks & crossbeam framing the rising structure until nearly complete.
           if (pct < 0.94) {
             const sh = (12 + pct * 22) * z
-            ctx!.save()
             // Ground-staged timber beams & dressed stone beside construction site
             ctx!.fillStyle = '#9c6b36'
             ctx!.fillRect(px - 22 * z, py + 2.5 * z, 7.5 * z, 2 * z)
@@ -2422,10 +2406,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.moveTo(px - 16 * z, py - sh * 0.55); ctx!.lineTo(px + 16 * z, py - sh * 0.55)
             ctx!.stroke()
             // Leveling earth mounds around freshly excavated foundation
-          ctx!.fillStyle = '#5c4630'
-          ctx!.beginPath(); ctx!.ellipse(px - 10 * z, py + 4 * z, 4.5 * z, 2.1 * z, 0, 0, Math.PI * 2); ctx!.fill()
-          ctx!.beginPath(); ctx!.ellipse(px + 11 * z, py + 3 * z, 4 * z, 1.9 * z, 0, 0, Math.PI * 2); ctx!.fill()
-          if (item.working && !frameReduceMotion) {
+            ctx!.fillStyle = '#5c4630'
+            ctx!.beginPath(); ctx!.ellipse(px - 10 * z, py + 4 * z, 4.5 * z, 2.1 * z, 0, 0, Math.PI * 2); ctx!.fill()
+            ctx!.beginPath(); ctx!.ellipse(px + 11 * z, py + 3 * z, 4 * z, 1.9 * z, 0, 0, Math.PI * 2); ctx!.fill()
+            if (item.working && !frameReduceMotion) {
               const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.19) % 1 + 1) % 1
               if (phase < 0.55) {
                 const sa = (1 - phase / 0.55) * 0.85
@@ -2434,7 +2418,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 ctx!.fillRect(px - (Math.cos(phase * 11) * 4) * z, py - sh - phase * 8 * z, 1.6 * z, 1.6 * z)
               }
             }
-            ctx!.restore()
           }
           if (pct < 1) {
             ctx!.fillStyle = '#18130dcc'; ctx!.fillRect(px - 14 * z, py + 7 * z, 28 * z, 3 * z)
@@ -2468,7 +2451,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (frameStatusOverlay && item.owner === player && item.productivity) {
           const ringColor = item.productivity === 'active' ? '#5fd47c' : item.productivity === 'waiting' ? '#f5c451' : '#f06a5a'
           const mx = px + 13 * z, my = py - 38 * z
-          ctx!.save()
           ctx!.strokeStyle = ringColor
           ctx!.lineWidth = Math.max(1.4, 2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, 19 * z, 9.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
@@ -2488,7 +2470,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.moveTo(mx, my - 3.3 * z); ctx!.lineTo(mx + 3.3 * z, my + 2.6 * z); ctx!.lineTo(mx - 3.3 * z, my + 2.6 * z); ctx!.closePath()
           }
           ctx!.fill()
-          ctx!.restore()
         }
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         else if (item.stalled && z >= 0.65) {
@@ -2519,7 +2500,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.aura) {
           const pulse = frameReduceMotion ? 1 : 0.9 + 0.16 * Math.sin(frameTime * 0.008 + (item.entity ?? 0))
           const auraColor = item.aura === 'bless' ? 'rgba(255, 224, 118, 0.85)' : item.aura === 'frozen' ? 'rgba(130, 218, 255, 0.88)' : 'rgba(232, 96, 152, 0.84)'
-          ctx!.save()
           ctx!.strokeStyle = auraColor
           ctx!.lineWidth = Math.max(1.2, 1.5 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py - 1 * z, 8.5 * z * pulse, 4 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
@@ -2528,7 +2508,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = `rgba(255, 238, 168, ${(0.85 * (1 - mote)).toFixed(3)})`
             ctx!.beginPath(); ctx!.arc(px + Math.sin(mote * 8) * 4 * z, py - (6 + mote * 18) * z, 1.3 * z, 0, Math.PI * 2); ctx!.fill()
           }
-          ctx!.restore()
         }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
@@ -2835,12 +2814,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.variant === 'magic-eye') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
           const pulse = frameReduceMotion ? 1 : 0.92 + 0.14 * Math.sin(frameTime * 0.005)
-          ctx!.save()
           ctx!.strokeStyle = '#f2df9cbb'; ctx!.lineWidth = Math.max(1.2, 1.8 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 26 * z * pulse, 14 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.strokeStyle = '#a7e2f599'; ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 16 * z * pulse, 8.5 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
-          ctx!.restore()
         }
         return
       }

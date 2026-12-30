@@ -99,9 +99,6 @@ const SPECS: readonly SequenceSpec[] = [
   // Original 1998 6-direction animated Pack Donkeys (DAT 06: 12 walk frames × 6 dirs)
   { key: 'donkey', file: 6, gold: 17, select: 'walk-72', playerColored: true },
   { key: 'donkey:loaded', file: 6, gold: 15, select: 'walk-72', playerColored: true },
-  // Original 1998 Amazon Ships (DAT 46: 6 directions)
-  { key: 'ship:amazon/cargo', file: 46, gold: 3, select: 'all', playerColored: false },
-  { key: 'ship:amazon/ferry', file: 46, gold: 7, select: 'all', playerColored: false },
 ]
 
 for (const spec of SPECS) {

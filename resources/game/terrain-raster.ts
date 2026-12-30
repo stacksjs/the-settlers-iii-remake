@@ -25,23 +25,27 @@ export function paintTriangle(data: Uint32Array, width: number, height: number, 
   const minY = Math.max(0, Math.ceil((ay < by ? (ay < cy ? ay : cy) : (by < cy ? by : cy)) - 0.5))
   const maxY = Math.min(height - 1, Math.floor((ay > by ? (ay > cy ? ay : cy) : (by > cy ? by : cy)) - 0.5))
 
+  const invDy0 = dy0 !== 0 ? 1 / dy0 : 0
+  const invDy1 = dy1 !== 0 ? 1 / dy1 : 0
+  const invDy2 = dy2 !== 0 ? 1 / dy2 : 0
+
   for (let y = minY; y <= maxY; y++) {
     const yc = y + 0.5
     let left = minX, right = maxX
 
     const n0 = dx0 * yc + c0
-    if (dy0 < 0) { const v = Math.ceil(n0 / dy0 - 0.5); if (v > left) left = v }
-    else if (dy0 > 0) { const v = Math.ceil(n0 / dy0 - 0.5) - 1; if (v < right) right = v }
+    if (dy0 < 0) { const v = Math.ceil(n0 * invDy0 - 0.5); if (v > left) left = v }
+    else if (dy0 > 0) { const v = Math.ceil(n0 * invDy0 - 0.5) - 1; if (v < right) right = v }
     else if (n0 < 0 || (n0 === 0 && !inc0)) continue
 
     const n1 = dx1 * yc + c1
-    if (dy1 < 0) { const v = Math.ceil(n1 / dy1 - 0.5); if (v > left) left = v }
-    else if (dy1 > 0) { const v = Math.ceil(n1 / dy1 - 0.5) - 1; if (v < right) right = v }
+    if (dy1 < 0) { const v = Math.ceil(n1 * invDy1 - 0.5); if (v > left) left = v }
+    else if (dy1 > 0) { const v = Math.ceil(n1 * invDy1 - 0.5) - 1; if (v < right) right = v }
     else if (n1 < 0 || (n1 === 0 && !inc1)) continue
 
     const n2 = dx2 * yc + c2
-    if (dy2 < 0) { const v = Math.ceil(n2 / dy2 - 0.5); if (v > left) left = v }
-    else if (dy2 > 0) { const v = Math.ceil(n2 / dy2 - 0.5) - 1; if (v < right) right = v }
+    if (dy2 < 0) { const v = Math.ceil(n2 * invDy2 - 0.5); if (v > left) left = v }
+    else if (dy2 > 0) { const v = Math.ceil(n2 * invDy2 - 0.5) - 1; if (v < right) right = v }
     else if (n2 < 0 || (n2 === 0 && !inc2)) continue
 
     if (left > right) continue
