@@ -445,7 +445,19 @@ function ascii(code: number): void {
 
 function asciiText(s: string): void {
   let hash = h
-  for (let i = 0; i < s.length; i++) hash = Math.imul(hash ^ s.charCodeAt(i), PRIME_SQUARED)
+  const len = s.length
+  let i = 0
+  const limit = len - 3
+  while (i < limit) {
+    hash = Math.imul(hash ^ s.charCodeAt(i), PRIME_SQUARED)
+    hash = Math.imul(hash ^ s.charCodeAt(i + 1), PRIME_SQUARED)
+    hash = Math.imul(hash ^ s.charCodeAt(i + 2), PRIME_SQUARED)
+    hash = Math.imul(hash ^ s.charCodeAt(i + 3), PRIME_SQUARED)
+    i += 4
+  }
+  while (i < len) {
+    hash = Math.imul(hash ^ s.charCodeAt(i++), PRIME_SQUARED)
+  }
   h = hash
 }
 
@@ -617,8 +629,13 @@ function strOrNull(s: string | null): void {
 }
 
 function intArray(arr: readonly number[]): void {
+  const len = arr.length
+  if (len === 0) {
+    h = Math.imul(Math.imul(h ^ 0x5B, PRIME_SQUARED) ^ 0x5D, PRIME_SQUARED)
+    return
+  }
   ascii(0x5B)
-  for (let i = 0; i < arr.length; i++) {
+  for (let i = 0; i < len; i++) {
     if (i > 0) ascii(0x2C)
     int(arr[i]!)
   }
@@ -665,8 +682,13 @@ function visitIntRecord(rec: Record<string, number>): void {
 }
 
 function visitStringArray(arr: readonly string[]): void {
+  const len = arr.length
+  if (len === 0) {
+    h = Math.imul(Math.imul(h ^ 0x5B, PRIME_SQUARED) ^ 0x5D, PRIME_SQUARED)
+    return
+  }
   ascii(0x5B)
-  for (let i = 0; i < arr.length; i++) {
+  for (let i = 0; i < len; i++) {
     if (i > 0) ascii(0x2C)
     quoted(arr[i]!)
   }
@@ -814,9 +836,8 @@ function visitStack(st: Stack): void {
 
 function visitOp(op: Op): void {
   if (op.op === 'go') {
-    ascii(0x7B)
-    if (op.adjacent !== undefined) { asciiText('"adjacent":'); asciiText(op.adjacent ? 'true' : 'false'); asciiText(',"op":"go","tile":') }
-    else asciiText('"op":"go","tile":')
+    if (op.adjacent !== undefined) { asciiText(op.adjacent ? '{"adjacent":true,"op":"go","tile":' : '{"adjacent":false,"op":"go","tile":') }
+    else asciiText('{"op":"go","tile":')
     int(op.tile)
     ascii(0x7D)
     return
@@ -826,9 +847,8 @@ function visitOp(op: Op): void {
     return
   }
   if (op.op === 'do') {
-    ascii(0x7B)
-    if (op.args !== undefined) { asciiText('"args":'); visit(op.args); asciiText(',"effect":') }
-    else asciiText('"effect":')
+    if (op.args !== undefined) { asciiText('{"args":'); visit(op.args); asciiText(',"effect":') }
+    else asciiText('{"effect":')
     quoted(op.effect)
     asciiText(',"op":"do"}')
     return
@@ -868,25 +888,24 @@ function visitSoldier(s: Soldier): void {
 }
 
 function visitSettler(s: Settler): void {
-  ascii(0x7B)
-  if (s.aboard !== undefined) { asciiText('"aboard":'); int(s.aboard); asciiText(',"action":') }
-  else asciiText('"action":')
+  if (s.aboard !== undefined) { asciiText('{"aboard":'); int(s.aboard); asciiText(',"action":') }
+  else asciiText('{"action":')
   quoted(s.action)
   asciiText(',"cargo":'); strOrNull(s.cargo)
   if (s.cast !== undefined) { asciiText(',"cast":'); visit(s.cast) }
   asciiText(',"diagnostic":'); strOrNull(s.diagnostic)
   asciiText(',"dir":'); int(s.dir)
   if (s.effects !== undefined) { asciiText(',"effects":'); visit(s.effects) }
-  asciiText(',"holding":'); asciiText(s.holding ? 'true' : 'false')
-  asciiText(',"id":'); int(s.id)
+  asciiText(s.holding ? ',"holding":true,"id":' : ',"holding":false,"id":'); int(s.id)
   asciiText(',"inside":'); int(s.inside)
   asciiText(',"next":'); int(s.next)
   asciiText(',"owner":'); int(s.owner)
   asciiText(',"path":'); intArray(s.path)
   if (s.plot !== undefined) { asciiText(',"plot":'); visit(s.plot) }
   asciiText(',"profession":'); quoted(s.profession)
-  asciiText(',"program":'); if (s.program === null) asciiText('null'); else visitProgram(s.program)
-  asciiText(',"retries":'); int(s.retries)
+  if (s.program === null) asciiText(',"program":null,"retries":')
+  else { asciiText(',"program":'); visitProgram(s.program); asciiText(',"retries":') }
+  int(s.retries)
   if (s.soldier !== undefined) { asciiText(',"soldier":'); visitSoldier(s.soldier) }
   asciiText(',"step":'); int(s.step)
   asciiText(',"stepTicks":'); int(s.stepTicks)
@@ -1034,11 +1053,13 @@ function combine(state: State, hashes: Uint32Array): string {
   asciiText(',"jobs":['); first = true
   for (const j of state.jobs.values()) { if (!first) ascii(0x2C); first = false; visitJob(j) }
   asciiText('],"ledger":'); visitLedger(state.ledger)
-  asciiText(',"mission":'); visit(state.mission)
-  asciiText(',"navigation":'); int(state.navigation)
+  if (state.mission === null) asciiText(',"mission":null,"navigation":')
+  else { asciiText(',"mission":'); visit(state.mission); asciiText(',"navigation":') }
+  int(state.navigation)
   asciiText(',"nextId":'); int(state.nextId)
-  asciiText(',"pending":'); visit(state.pending)
-  asciiText(',"players":['); for (let i = 0; i < state.players.length; i++) { if (i > 0) ascii(0x2C); visitPlayer(state.players[i]!) }
+  if (state.pending.length === 0) asciiText(',"pending":[],"players":[')
+  else { asciiText(',"pending":'); visit(state.pending); asciiText(',"players":[') }
+  for (let i = 0; i < state.players.length; i++) { if (i > 0) ascii(0x2C); visitPlayer(state.players[i]!) }
   ascii(0x5D)
   if (state.projectiles) { asciiText(',"projectiles":'); visit(state.projectiles) }
   asciiText(',"random":'); intArray(state.random)

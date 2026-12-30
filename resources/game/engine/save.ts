@@ -213,7 +213,7 @@ function encodeEntities(state: State) {
 
 export function encodeState(state: State): EncodedState {
   const map = state.map
-  const cloned = structuredClone(encodeEntities(state))
+  const cloned = fastClone(encodeEntities(state))
   const layers = {
     terrain: encodeLayer(map.terrain, 1),
     elevation: encodeLayer(map.elevation, 1),
@@ -254,8 +254,13 @@ const damaged = (detail: string): SaveError => new SaveError('damaged', `Saved g
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const int = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max
 const str = (v: unknown, max = 200): v is string => typeof v === 'string' && v.length <= max
-const onlyKeys = (value: object, keys: readonly string[]): boolean => {
-  for (const key in value) if (!keys.includes(key)) return false
+const MAP_LAYER_KEYS = new Set<string>([...Object.keys(LAYERS), 'scenery'])
+const MEMORY_KEYS = new Set<string>([...Object.keys(MEMORY_LAYERS), 'buildings', 'stacks', 'signs'])
+const REMEMBERED_BUILDING_KEYS = new Set<string>(['id', 'owner', 'type', 'x', 'y', 'phase', 'workRemaining', 'elevation'])
+const REMEMBERED_STACK_KEYS = new Set<string>(['id', 'owner', 'tile', 'good', 'amount', 'elevation'])
+const REMEMBERED_SIGN_KEYS = new Set<string>(['tile', 'good', 'amount', 'elevation'])
+const onlyKeys = (value: object, keys: ReadonlySet<string>): boolean => {
+  for (const key in value) if (!keys.has(key)) return false
   return true
 }
 function list<T>(v: unknown, max: number, label: string): T[] { if (!Array.isArray(v) || v.length > max) throw damaged(`${label} list is malformed`); return v as T[] }
@@ -354,9 +359,21 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
   check(int(e.nextId, 1, Number.MAX_SAFE_INTEGER) && int(e.navigation, 0, Number.MAX_SAFE_INTEGER), 'counters are invalid')
   check(isObject(e.map) && int(e.map.width, 8, MAX_MAP_SIZE) && int(e.map.height, 8, MAX_MAP_SIZE) && isObject(e.map.layers), 'map header is invalid')
   const width = e.map.width, height = e.map.height, size = width * height
-  const layers = Object.fromEntries((Object.keys(LAYERS) as LayerName[]).map(name => [name, decodeLayer(e.map.layers[name], size, LAYERS[name], name)])) as unknown as Omit<MapState, 'width' | 'height'>
-  check(onlyKeys(e.map.layers, [...Object.keys(LAYERS), 'scenery']), 'map has unknown layers')
-  const map: MapState = { width, height, ...layers, ...(e.map.layers.scenery === undefined ? {} : { scenery: decodeLayer(e.map.layers.scenery, size, 1, 'scenery') as Uint8Array }) }
+  const rawLayers = e.map.layers
+  check(onlyKeys(rawLayers, MAP_LAYER_KEYS), 'map has unknown layers')
+  const map: MapState = {
+    width,
+    height,
+    terrain: decodeLayer(rawLayers.terrain, size, 1, 'terrain') as Uint8Array,
+    elevation: decodeLayer(rawLayers.elevation, size, 1, 'elevation') as Uint8Array,
+    resource: decodeLayer(rawLayers.resource, size, 1, 'resource') as Uint8Array,
+    resourceAmount: decodeLayer(rawLayers.resourceAmount, size, 2, 'resourceAmount') as Uint16Array,
+    object: decodeLayer(rawLayers.object, size, 1, 'object') as Uint8Array,
+    objectAmount: decodeLayer(rawLayers.objectAmount, size, 2, 'objectAmount') as Uint16Array,
+    objectSince: decodeLayer(rawLayers.objectSince, size, 4, 'objectSince') as Uint32Array,
+    owner: decodeLayer(rawLayers.owner, size, 1, 'owner') as Uint8Array,
+    ...(rawLayers.scenery === undefined ? {} : { scenery: decodeLayer(rawLayers.scenery, size, 1, 'scenery') as Uint8Array }),
+  }
   const players = list<EncodedState['players'][number]>(e.players, 20, 'player')
   check(players.length >= 1, 'no players')
   const terrainCount = rules.terrain.length, objectCount = rules.objects.length, goodCount = rules.goods.length, playerCount = players.length
@@ -418,9 +435,14 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     let memory: WorldMemory | undefined
     if (rules.worldMemory) {
       check(isObject(p.memory), `player ${p.id} has no observed world`)
-      check(onlyKeys(p.memory, [...Object.keys(MEMORY_LAYERS), 'buildings', 'stacks', 'signs']), `player ${p.id} remembered world has unknown fields`)
-      const fields = Object.fromEntries(Object.entries(MEMORY_LAYERS).map(([name, w]) => [name, decodeLayer(p.memory![name as keyof typeof MEMORY_LAYERS], size, w, `remembered ${name}`)])) as unknown as Pick<WorldMemory, keyof typeof MEMORY_LAYERS>
-      const mTerrain = fields.terrain, mElev = fields.elevation, mObj = fields.object, mAmt = fields.amount, mAge = fields.age, tick = e.tick
+      const rawMem = p.memory!
+      check(onlyKeys(rawMem, MEMORY_KEYS), `player ${p.id} remembered world has unknown fields`)
+      const mTerrain = decodeLayer(rawMem.terrain, size, 1, 'remembered terrain') as Uint8Array
+      const mElev = decodeLayer(rawMem.elevation, size, 1, 'remembered elevation') as Uint8Array
+      const mObj = decodeLayer(rawMem.object, size, 1, 'remembered object') as Uint8Array
+      const mAmt = decodeLayer(rawMem.amount, size, 2, 'remembered amount') as Uint16Array
+      const mAge = decodeLayer(rawMem.age, size, 4, 'remembered age') as Uint32Array
+      const tick = e.tick
       for (let t = 0; t < size; t++) {
         const exp = explored[t]!, vis = visible[t]!
         if (exp > 1 || vis > exp) throw damaged(`player ${p.id} sight is invalid`)
@@ -429,21 +451,21 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
           if ((mTerrain[t]! | mElev[t]! | mObj[t]! | mAmt[t]! | mAge[t]!) !== 0) throw damaged(`player ${p.id} remembers a tile that is not hidden`)
         }
       }
-      const rememberedBuildings = list<WorldMemory['buildings'][number]>(p.memory.buildings, 100_000, 'remembered building'), rememberedStacks = list<WorldMemory['stacks'][number]>(p.memory.stacks, 200_000, 'remembered stack')
+      const rememberedBuildings = list<WorldMemory['buildings'][number]>(rawMem.buildings, 100_000, 'remembered building'), rememberedStacks = list<WorldMemory['stacks'][number]>(rawMem.stacks, 200_000, 'remembered stack')
       const knownIds = new Set<number>()
       const rememberedId = (value: unknown): boolean => { if (!int(value, 1, e.nextId - 1) || knownIds.has(value)) return false; knownIds.add(value); return true }
       for (const b of rememberedBuildings) {
-        check(isObject(b) && onlyKeys(b, ['id', 'owner', 'type', 'x', 'y', 'phase', 'workRemaining', 'elevation']) && rememberedId(b.id) && owner(b.owner) && int(b.x, 0, width - 1) && int(b.y, 0, height - 1) && int(b.elevation, 0, 255) && int(b.workRemaining, 0, 1e6) && ['active', 'leveling', 'building'].includes(b.phase), 'remembered building is invalid')
+        check(isObject(b) && onlyKeys(b, REMEMBERED_BUILDING_KEYS) && rememberedId(b.id) && owner(b.owner) && int(b.x, 0, width - 1) && int(b.y, 0, height - 1) && int(b.elevation, 0, 255) && int(b.workRemaining, 0, 1e6) && ['active', 'leveling', 'building'].includes(b.phase), 'remembered building is invalid')
         const rule = buildingById.get(b.type)
         check(rule && rule.footprint.every(([dx, dy]) => int(b.x + dx, 0, width - 1) && int(b.y + dy, 0, height - 1) && !visible[(b.y + dy) * width + b.x + dx]) && rule.footprint.some(([dx, dy]) => explored[(b.y + dy) * width + b.x + dx]), 'remembered building sight is invalid')
       }
-      for (const st of rememberedStacks) check(isObject(st) && onlyKeys(st, ['id', 'owner', 'tile', 'good', 'amount', 'elevation']) && rememberedId(st.id) && pileOwner(st.owner) && tile(st.tile) && explored[st.tile] && !visible[st.tile] && good(st.good) && int(st.amount, 1, 1e9) && int(st.elevation, 0, 255), 'remembered stack is invalid')
-      const rememberedSigns = list<WorldMemory['signs'][number]>(p.memory.signs, size, 'remembered sign'), signTiles = new Set<number>()
+      for (const st of rememberedStacks) check(isObject(st) && onlyKeys(st, REMEMBERED_STACK_KEYS) && rememberedId(st.id) && pileOwner(st.owner) && tile(st.tile) && explored[st.tile] && !visible[st.tile] && good(st.good) && int(st.amount, 1, 1e9) && int(st.elevation, 0, 255), 'remembered stack is invalid')
+      const rememberedSigns = list<WorldMemory['signs'][number]>(rawMem.signs, size, 'remembered sign'), signTiles = new Set<number>()
       for (const sign of rememberedSigns) {
-        check(isObject(sign) && onlyKeys(sign, ['tile', 'good', 'amount', 'elevation']) && tile(sign.tile) && !signTiles.has(sign.tile) && explored[sign.tile] && !visible[sign.tile] && (sign.good === null || good(sign.good)) && int(sign.amount, 0, 65535) && int(sign.elevation, 0, 255), 'remembered sign is invalid')
+        check(isObject(sign) && onlyKeys(sign, REMEMBERED_SIGN_KEYS) && tile(sign.tile) && !signTiles.has(sign.tile) && explored[sign.tile] && !visible[sign.tile] && (sign.good === null || good(sign.good)) && int(sign.amount, 0, 65535) && int(sign.elevation, 0, 255), 'remembered sign is invalid')
         signTiles.add(sign.tile)
       }
-      memory = { ...fields, buildings: clone(rememberedBuildings), stacks: clone(rememberedStacks), signs: clone(rememberedSigns) }
+      memory = { terrain: mTerrain, elevation: mElev, object: mObj, amount: mAmt, age: mAge, buildings: clone(rememberedBuildings), stacks: clone(rememberedStacks), signs: clone(rememberedSigns) }
     }
     else check(p.memory === undefined, `player ${p.id} memory does not belong to these rules`)
     return { ...(p.delivered ? { delivered: clone(p.delivered) } : {}), ...(r ? { religion: clone(r) } : {}), ...(memory ? { memory } : {}), id: p.id, name: p.name, civilization: p.civilization, controller: p.controller, settings: clone(s), signs: clone(signs), craftCursor: p.craftCursor, ...(p.craftCursors ? { craftCursors: clone(p.craftCursors) } : {}), explored, visible }
@@ -726,6 +748,14 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     mission = { definition, objectives: structuredClone(objectives) as MissionState['objectives'], fired: [...fired], outcome: structuredClone(outcome) as MissionState['outcome'] }
   }
   const clonedSettlers = clone(settlers), clonedBuildings = clone(buildings), clonedStacks = clone(stacks), clonedJobs = clone(jobs)
+  const settlerMap = new Map<number, Settler>()
+  for (let i = 0; i < clonedSettlers.length; i++) { const s = clonedSettlers[i]!; settlerMap.set(s.id, s) }
+  const buildingMap = new Map<number, Building>()
+  for (let i = 0; i < clonedBuildings.length; i++) { const b = clonedBuildings[i]!; buildingMap.set(b.id, b) }
+  const stackMap = new Map<number, Stack>()
+  for (let i = 0; i < clonedStacks.length; i++) { const st = clonedStacks[i]!; stackMap.set(st.id, st) }
+  const jobMap = new Map<number, Job>()
+  for (let i = 0; i < clonedJobs.length; i++) { const j = clonedJobs[i]!; jobMap.set(j.id, j) }
   return {
     mission,
     ...(projectiles ? { projectiles: clone(projectiles) } : {}),
@@ -736,7 +766,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     ...(diplomacy ? { diplomacy } : {}),
     ...(diplomacyOffers ? { diplomacyOffers } : {}),
     schema: 1, tick: e.tick, random: [...e.random] as State['random'], nextId: e.nextId, navigation: e.navigation, map, players: decodedPlayers,
-    settlers: new Map(clonedSettlers.map(s => [s.id, s])), buildings: new Map(clonedBuildings.map(b => [b.id, b])), stacks: new Map(clonedStacks.map(s => [s.id, s])), jobs: new Map(clonedJobs.map(j => [j.id, j])),
+    settlers: settlerMap, buildings: buildingMap, stacks: stackMap, jobs: jobMap,
     claims: new Map(claims), growth: clone(growth), cooldowns: new Map(cooldowns), ledger: clone(e.ledger) as Record<number, Ledger>, events: clone(events), results: clone(results), pending: clone(pending),
   }
 }
@@ -770,6 +800,15 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
   check(isObject(envelope.content) && str(envelope.content.id) && str(envelope.content.digest, 128), 'content identity is missing')
   const state = decodeState(envelope, rules, owned)
   check(int(envelope.tick, 0, 1e9) && envelope.tick === state.tick, 'envelope tick does not match state tick')
-  if ((written === 1 ? checksumV1(state) : written === 2 ? checksumV2(state) : checksum(state)) !== envelope.checksum) throw damaged('checksum does not match')
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  if (written === 1) {
+    if (checksumV1(state) !== envelope.checksum) throw damaged('checksum does not match')
+    return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  }
+  if (written === 2) {
+    if (checksumV2(state) !== envelope.checksum) throw damaged('checksum does not match')
+    return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
+  }
+  const verified = fullChecksumWithDigest(state)
+  if (verified.checksum !== envelope.checksum) throw damaged('checksum does not match')
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, digest: verified.digest })
 }
