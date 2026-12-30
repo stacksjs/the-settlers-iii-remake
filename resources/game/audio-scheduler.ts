@@ -805,6 +805,20 @@ export class AudioScheduler {
           this.trigger({ ...effect('stone-chop', 28, tick), pan: pos.pan, distance: pos.distance })
         }
       }
+      else if (s.profession === 'geologist') {
+        if (tick - prevStrike >= 18 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('geologist', 30, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
+      else if (s.profession === 'farmer') {
+        if (tick - prevStrike >= 17 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('wood-chop', 22, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
     }
     if (this.lastWorkStrikeBySettler.size > 256) {
       for (const [id, last] of this.lastWorkStrikeBySettler) {

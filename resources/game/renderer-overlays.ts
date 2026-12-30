@@ -1221,16 +1221,48 @@ export function drawGrowthAndWorldDetails(
     ctx.lineTo(poleX, poleTopY)
     ctx.stroke()
     if (inside > 0) {
+      const teamColor = b.owner === 1 ? '#dc2626' : b.owner === 2 ? '#2563eb' : b.owner === 3 ? '#16a34a' : '#d97706'
       const wave = proj.reduceMotion ? 0 : Math.sin(proj.frameTime * 0.008 + b.id * 1.7) * 1.8 * z
       const flagLen = Math.round((5 + Math.min(4, inside)) * z)
       const flagH = Math.round(4.5 * z)
-      ctx.fillStyle = b.owner === 1 ? '#dc2626' : b.owner === 2 ? '#2563eb' : b.owner === 3 ? '#16a34a' : '#d97706'
+      ctx.fillStyle = teamColor
       ctx.beginPath()
       ctx.moveTo(poleX, poleTopY)
       ctx.lineTo(poleX + flagLen, poleTopY + Math.round(flagH * 0.45 + wave))
       ctx.lineTo(poleX, poleTopY + flagH)
       ctx.closePath()
       ctx.fill()
+      // Battlement sentinel silhouettes standing guard along the tower/castle ramparts
+      const sentinels = Math.min(3, inside)
+      const parapetY = py + Math.round(7 * z)
+      for (let si = 0; si < sentinels; si++) {
+        const sx = px + Math.round(((si - (sentinels - 1) * 0.5) * 7 - 3) * z)
+        // Tunic / armor shoulder + bronze helmet + spear tip
+        ctx.fillStyle = teamColor
+        ctx.fillRect(sx - Math.round(1.6 * z), parapetY, Math.max(2, Math.round(3.2 * z)), Math.max(2, Math.round(3 * z)))
+        ctx.fillStyle = '#e5c98a'
+        ctx.beginPath()
+        ctx.arc(sx, parapetY - Math.round(1.2 * z), Math.max(1.2, 1.5 * z), 0, Math.PI * 2)
+        ctx.fill()
+        ctx.strokeStyle = '#cbd5e1'
+        ctx.lineWidth = Math.max(0.8, 1 * z)
+        ctx.beginPath()
+        ctx.moveTo(sx + Math.round(1.8 * z), parapetY + Math.round(2 * z))
+        ctx.lineTo(sx + Math.round(1.8 * z), parapetY - Math.round(4.5 * z))
+        ctx.stroke()
+      }
+    }
+    // Pulsing crimson alert halo when a military fort has sustained structural damage
+    if (b.health !== undefined && b.health > 0) {
+      const maxHp = b.type === 'castle' ? 300 : b.type === 'large-tower' ? 180 : 100
+      if (b.health < maxHp) {
+        const pulse = proj.reduceMotion ? 0.65 : 0.45 + 0.4 * Math.sin(proj.frameTime * 0.011 + b.id)
+        ctx.strokeStyle = `rgba(239, 68, 68, ${pulse.toFixed(3)})`
+        ctx.lineWidth = Math.max(1.5, 2 * z)
+        ctx.beginPath()
+        ctx.ellipse(Math.round(pt.x), Math.round(pt.y + 2 * z), 22 * z, 11 * z, 0, 0, Math.PI * 2)
+        ctx.stroke()
+      }
     }
     const pips = Math.min(cap, 6)
     const w = pips * 4 + 4
