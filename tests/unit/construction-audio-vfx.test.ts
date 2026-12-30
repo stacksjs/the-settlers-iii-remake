@@ -98,7 +98,7 @@ describe('Construction process audio & visual feedback', () => {
     expect(DEMO_WAV_MAP['sfx.hammer']).toBe('build')
     expect(DEMO_WAV_MAP['sfx.hammer-double']).toBe('build')
     expect(DEMO_WAV_MAP['sfx.site-levelled']).toBe('build')
-    expect(DEMO_WAV_MAP['sfx.building-complete']).toBe('build')
+    expect(DEMO_WAV_MAP['sfx.building-complete']).toBe('wood')
 
     expect(cueForEvent({ tick: 10, player: 1, type: 'site-levelled', text: 'Woodcutter site levelled' }, 'en')?.id).toBe('sfx.site-levelled')
     expect(cueForEvent({ tick: 20, player: 1, type: 'building-complete', text: 'Woodcutter completed' }, 'en')?.id).toBe('sfx.building-complete')
