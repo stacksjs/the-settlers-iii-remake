@@ -109,12 +109,31 @@ export function playerSlotsForContent(content: { id: string, digest: string }, c
 export function colorTorsoPixels(gray: Uint8ClampedArray, slot: number): Uint8ClampedArray<ArrayBuffer> {
   if (gray.length % 4) throw new Error('Invalid torso pixel buffer')
   const rgb = paletteRGB(slot), pixels = new Uint8ClampedArray(gray)
+  const r = rgb[0], g = rgb[1], b = rgb[2]
   for (let p = 0; p < gray.length; p += 4) {
     if (!gray[p + 3]) continue
-    if (gray[p] !== gray[p + 1] || gray[p] !== gray[p + 2]) throw new Error('Torso mask is not grayscale')
-    for (let c = 0; c < 3; c++) pixels[p + c] = Math.round(gray[p + 2]! * rgb[c]! / 255)
+    const v = gray[p]!
+    if (v !== gray[p + 1] || v !== gray[p + 2]) throw new Error('Torso mask is not grayscale')
+    pixels[p] = Math.round(v * r / 255)
+    pixels[p + 1] = Math.round(v * g / 255)
+    pixels[p + 2] = Math.round(v * b / 255)
   }
   return pixels
+}
+
+/** In-place variant of colorTorsoPixels for ImageData buffers already owned by the caller. */
+export function colorTorsoPixelsInPlace(pixels: Uint8ClampedArray, slot: number): void {
+  if (pixels.length % 4) throw new Error('Invalid torso pixel buffer')
+  const rgb = paletteRGB(slot)
+  const r = rgb[0], g = rgb[1], b = rgb[2]
+  for (let p = 0; p < pixels.length; p += 4) {
+    if (!pixels[p + 3]) continue
+    const v = pixels[p]!
+    if (v !== pixels[p + 1] || v !== pixels[p + 2]) throw new Error('Torso mask is not grayscale')
+    pixels[p] = Math.round(v * r / 255)
+    pixels[p + 1] = Math.round(v * g / 255)
+    pixels[p + 2] = Math.round(v * b / 255)
+  }
 }
 
 /** Original sprites whose source may provide a separate player-color layer. */

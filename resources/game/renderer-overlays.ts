@@ -20,6 +20,8 @@ const wildlifeGullCoords: number[] = []
 const wildlifeFishDots: number[] = []
 const wildlifeDeerCoords: number[] = []
 const wildlifeRippleBuckets: number[][] = Array.from({ length: 16 }, () => [])
+const oceanGlintBuckets: number[][] = Array.from({ length: 16 }, () => [])
+const swampBubbleBuckets: number[][] = Array.from({ length: 16 }, () => [])
 const mapLiquidsCache = new WeakMap<object, { hasSwamp: boolean, hasWater: boolean }>()
 
 function mapLiquidsOf(map: Session['state']['map'], liq: Liquids): { hasSwamp: boolean, hasWater: boolean } {
@@ -58,6 +60,13 @@ export interface ScreenProjector {
   /** Canvas size in the projector's units. Markers wholly outside it are counted but not drawn. */
   width?: number
   height?: number
+  /** Optional direct camera coordinates for zero-allocation screen projection. */
+  camX?: number
+  camY?: number
+  /** Optional visible map row bounds for viewport-culled ambient overlays (omitted in unit tests that count full-map markers). */
+  yMin?: number
+  yMax?: number
+  columns?: (y: number) => [number, number]
 }
 
 /** True when a small world marker anchored here, at most 48 view units across, cannot touch the canvas. */
@@ -65,6 +74,11 @@ function offscreen(proj: ScreenProjector, pt: Point): boolean {
   if (proj.width === undefined || proj.height === undefined) return false
   const reach = 48 * Math.max(1, proj.zoom)
   return pt.x < -reach || pt.y < -reach || pt.x > proj.width + reach || pt.y > proj.height + reach
+}
+function offscreenXY(proj: ScreenProjector, x: number, y: number): boolean {
+  if (proj.width === undefined || proj.height === undefined) return false
+  const reach = 48 * Math.max(1, proj.zoom)
+  return x < -reach || y < -reach || x > proj.width + reach || y > proj.height + reach
 }
 
 /** Terrain ids that bubble or glitter, indexed by the map's terrain number. Null when a profile has none. */
@@ -549,26 +563,45 @@ export function drawLivingWorldEffects(
   const liq = liquidsOf(session.rules)
   const { swamp, water } = liq
   const mapLiq = (swamp || water) && !proj.reduceMotion ? mapLiquidsOf(map, liq) : null
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
   if (swamp && mapLiq?.hasSwamp && !proj.reduceMotion) {
     const stride = 2
-    ctx.lineWidth = Math.max(0.9, 1.2 * z)
-    for (let y = 0; y < map.height && swampBubbles < 24; y += stride) {
-      const row = y * map.width
-      for (let x = 0; x < map.width && swampBubbles < 24; x += stride) {
+    for (let b = 0; b < 16; b++) swampBubbleBuckets[b]!.length = 0
+    let anySwamp = false
+    const vis = viewer.visible, terr = map.terrain, elev = map.elevation, mw = map.width, mh = map.height
+    for (let y = 0; y < mh && swampBubbles < 24; y += stride) {
+      const row = y * mw
+      for (let x = 0; x < mw && swampBubbles < 24; x += stride) {
         const tile = row + x
-        if (!viewer.visible[tile] || !swamp[map.terrain[tile]!]) continue
+        if (!vis[tile] || !swamp[terr[tile]!]) continue
         const cycle = ((proj.frameTime * 0.0012 + ((x * 37 + y * 91) % 97) * 0.13) % 1)
         if (cycle > 0.45) continue
         swampBubbles++
-        scratchViewPt.x = x * 16 - y * 8
-        scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
-        const pt = proj.toScreen(scratchViewPt)
-        if (offscreen(proj, pt)) continue
+        const vx = x * 16 - y * 8, vy = y * 9 - elev[tile]! * 2
+        let px: number, py: number
+        if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+        else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
+        if (offscreenXY(proj, px, py)) continue
         const r = (1.2 + cycle * 6.5) * z
         const bucket = Math.max(0, Math.min(15, ((1 - cycle / 0.45) * 15) | 0))
-        ctx.strokeStyle = SWAMP_STROKES[bucket]!
+        swampBubbleBuckets[bucket]!.push(px, py - cycle * 3 * z, r)
+        anySwamp = true
+      }
+    }
+    if (anySwamp) {
+      const hasMoveTo = typeof ctx.moveTo === 'function'
+      ctx.lineWidth = Math.max(0.9, 1.2 * z)
+      for (let b = 0; b < 16; b++) {
+        const list = swampBubbleBuckets[b]!
+        if (!list.length) continue
+        ctx.strokeStyle = SWAMP_STROKES[b]!
         ctx.beginPath()
-        ctx.arc(pt.x, pt.y - cycle * 3 * z, r, 0, Math.PI * 2)
+        for (let i = 0; i < list.length; i += 3) {
+          const bx = list[i]!, by = list[i + 1]!, br = list[i + 2]!
+          if (hasMoveTo) ctx.moveTo(bx + br, by)
+          ctx.arc(bx, by, br, 0, Math.PI * 2)
+        }
         ctx.stroke()
       }
     }
@@ -577,30 +610,48 @@ export function drawLivingWorldEffects(
   // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
   if (water && mapLiq?.hasWater && !proj.reduceMotion) {
     const stride = 3
-    ctx.lineWidth = Math.max(1, 1.3 * z)
-    const hasLineTo = typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function'
-    for (let y = 0; y < map.height && oceanGlints < 28; y += stride) {
-      const row = y * map.width
-      for (let x = 0; x < map.width && oceanGlints < 28; x += stride) {
+    for (let b = 0; b < 16; b++) oceanGlintBuckets[b]!.length = 0
+    let anyGlint = false
+    const vis = viewer.visible, terr = map.terrain, elev = map.elevation, mw = map.width, mh = map.height
+    const tShift = proj.frameTime * 0.0024
+    for (let y = 0; y < mh && oceanGlints < 28; y += stride) {
+      const row = y * mw
+      const yTerm = y * 0.28 - tShift
+      for (let x = 0; x < mw && oceanGlints < 28; x += stride) {
         const tile = row + x
-        if (!viewer.visible[tile] || !water[map.terrain[tile]!]) continue
-        const wave = Math.sin(x * 0.42 + y * 0.28 - proj.frameTime * 0.0024)
+        if (!vis[tile] || !water[terr[tile]!]) continue
+        const wave = Math.sin(x * 0.42 + yTerm)
         if (wave < 0.72) continue
         oceanGlints++
-        scratchViewPt.x = x * 16 - y * 8
-        scratchViewPt.y = y * 9 - perceivedHeight(map, viewer, tile) * 2
-        const pt = proj.toScreen(scratchViewPt)
-        if (offscreen(proj, pt)) continue
+        const vx = x * 16 - y * 8, vy = y * 9 - elev[tile]! * 2
+        let px: number, py: number
+        if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+        else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
+        if (offscreenXY(proj, px, py)) continue
         const intensity = (wave - 0.72) / 0.28
         const bucket = Math.max(0, Math.min(15, (intensity * 15) | 0))
-        ctx.strokeStyle = GLINT_STROKES[bucket]!
+        oceanGlintBuckets[bucket]!.push(px, py)
+        anyGlint = true
+      }
+    }
+    if (anyGlint) {
+      const hasLineTo = typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function'
+      ctx.lineWidth = Math.max(1, 1.3 * z)
+      const dx = 4.5 * z, dy = 1.2 * z
+      for (let b = 0; b < 16; b++) {
+        const list = oceanGlintBuckets[b]!
+        if (!list.length) continue
+        ctx.strokeStyle = GLINT_STROKES[b]!
         ctx.beginPath()
-        if (hasLineTo) {
-          ctx.moveTo(pt.x - 4.5 * z, pt.y)
-          ctx.lineTo(pt.x + 4.5 * z, pt.y - 1.2 * z)
-        }
-        else {
-          ctx.arc(pt.x, pt.y, 2 * z, 0, Math.PI * 2)
+        for (let i = 0; i < list.length; i += 2) {
+          const gx = list[i]!, gy = list[i + 1]!
+          if (hasLineTo) {
+            ctx.moveTo(gx - dx, gy)
+            ctx.lineTo(gx + dx, gy - dy)
+          }
+          else {
+            ctx.arc(gx, gy, 2 * z, 0, Math.PI * 2)
+          }
         }
         ctx.stroke()
       }
@@ -742,9 +793,27 @@ export function drawAmbientWildlife(
   // Sample deterministic grid cells every 5 tiles for zero-allocation wildlife placement
   const vis = viewer.visible, terrArr = map.terrain, elevArr = map.elevation, resArr = map.resource, resAmt = map.resourceAmount, objArr = map.object
   const terrains = session.context.terrain
-  for (let y = 2; y < height - 2; y += 5) {
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
+  let yStart = 2, yEnd = height - 3
+  if (proj.yMin !== undefined && proj.yMax !== undefined) {
+    const clampedMin = Math.max(2, proj.yMin - 6)
+    const rem = (clampedMin - 2) % 5
+    yStart = rem === 0 ? clampedMin : clampedMin + (5 - rem)
+    yEnd = Math.min(height - 3, proj.yMax + 6)
+  }
+  const colsFn = proj.columns
+  for (let y = yStart; y <= yEnd; y += 5) {
     const row = y * width
-    for (let x = 2; x < width - 2; x += 5) {
+    let xStart = 2, xEnd = width - 3
+    if (colsFn) {
+      const [cMin, cMax] = colsFn(y)
+      const clampedX = Math.max(2, cMin - 6)
+      const remX = (clampedX - 2) % 5
+      xStart = remX === 0 ? clampedX : clampedX + (5 - remX)
+      xEnd = Math.min(width - 3, cMax + 6)
+    }
+    for (let x = xStart; x <= xEnd; x += 5) {
       const tile = row + x
       if (vis[tile] !== 1) continue
       const hash = (((x * 374761393) ^ (y * 668265263)) >>> 0)
@@ -755,19 +824,20 @@ export function drawAmbientWildlife(
         if (fishCode && resArr[tile] === fishCode && (resAmt[tile] ?? 0) > 0 && (hash & 1) === 0) {
           // Leaping silver fish & expanding water ripple
           const cycle = proj.reduceMotion ? 0.35 : ((tSec * 0.45 + (hash % 17) * 0.13) % 1)
-          scratchViewPt.x = x * 16 - y * 8
-          scratchViewPt.y = y * 9 - elevArr[tile]! * 2
-          const pt = proj.toScreen(scratchViewPt)
+          const vx = x * 16 - y * 8, vy = y * 9 - elevArr[tile]! * 2
+          let px: number, py: number
+          if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+          else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
           drawn++
-          if (offscreen(proj, pt)) continue
+          if (offscreenXY(proj, px, py)) continue
           if (hasEllipse) {
             const bucket = Math.max(0, Math.min(15, ((1 - cycle) * 15) | 0))
-            wildlifeRippleBuckets[bucket]!.push(pt.x, pt.y, (3 + cycle * 9) * z, (1.4 + cycle * 4) * z)
+            wildlifeRippleBuckets[bucket]!.push(px, py, (3 + cycle * 9) * z, (1.4 + cycle * 4) * z)
             anyRipples = true
           }
           if (cycle < 0.4) {
             const leap = Math.sin((cycle / 0.4) * Math.PI) * 5 * z
-            wildlifeFishDots.push(pt.x + cycle * 6 * z, pt.y - leap)
+            wildlifeFishDots.push(px + cycle * 6 * z, py - leap)
           }
         }
         else if (hash % 3 === 0 && hasMoveTo) {
@@ -775,13 +845,14 @@ export function drawAmbientWildlife(
           const angle = proj.reduceMotion ? 0.4 : tSec * 0.55 + (hash % 31)
           const gx = x + Math.cos(angle) * 2.2
           const gy = y + Math.sin(angle) * 2.2
-          scratchViewPt.x = gx * 16 - gy * 8
-          scratchViewPt.y = gy * 9 - elevArr[tile]! * 2
-          const pt = proj.toScreen(scratchViewPt)
+          const vx = gx * 16 - gy * 8, vy = gy * 9 - elevArr[tile]! * 2
+          let px: number, py: number
+          if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+          else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
           drawn++
-          if (offscreen(proj, pt)) continue
+          if (offscreenXY(proj, px, py)) continue
           const flap = proj.reduceMotion ? 0 : Math.sin(tSec * 7 + hash) * 2.2 * z
-          wildlifeGullCoords.push(pt.x, pt.y, flap)
+          wildlifeGullCoords.push(px, py, flap)
         }
       }
       else if (terrain.walkable && !objArr[tile] && hash % 7 === 0) {
@@ -794,12 +865,13 @@ export function drawAmbientWildlife(
         )
         if (!nearTree) continue
         const drift = proj.reduceMotion ? 0 : Math.sin(tSec * 0.4 + hash) * 0.7
-        scratchViewPt.x = (x + drift) * 16 - y * 8
-        scratchViewPt.y = y * 9 - elevArr[tile]! * 2
-        const pt = proj.toScreen(scratchViewPt)
+        const vx = (x + drift) * 16 - y * 8, vy = y * 9 - elevArr[tile]! * 2
+        let px: number, py: number
+        if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+        else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
         drawn++
-        if (offscreen(proj, pt)) continue
-        wildlifeDeerCoords.push(pt.x, pt.y)
+        if (offscreenXY(proj, px, py)) continue
+        wildlifeDeerCoords.push(px, py)
       }
     }
   }

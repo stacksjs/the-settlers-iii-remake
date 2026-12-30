@@ -1,7 +1,7 @@
 import { createSettlementArt } from './settlement-art'
 import { createSiegeArt } from './siege-art'
 import { createTerrainView, type TerrainLayer } from './terrain-view'
-import { colorTorsoPixels, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
+import { colorTorsoPixelsInPlace, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
@@ -204,6 +204,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let cachedSceneSession: Session | null = null
   let cachedSceneKey = ''
   let cachedSceneItems: ReturnType<typeof scene> = []
+  let cachedBuildingScanSession: Session | null = null
+  let cachedBuildingScanKey = ''
+  let cachedLevelingAndRally: { leveling: Session['state']['buildings'] extends Map<number, infer B> ? B[] : never, rallyBarracks: Session['state']['buildings'] extends Map<number, infer B> ? B[] : never } = { leveling: [], rallyBarracks: [] }
 
   function getCachedPlacement(session: Session, player: number, tool: string, cursor: Point) {
     const { state } = session
@@ -800,7 +803,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const context = surface.getContext('2d')!
     context.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
     const data = context.getImageData(0, 0, frame.width, frame.height)
-    data.data.set(colorTorsoPixels(data.data, slot)); context.putImageData(data, 0, 0)
+    colorTorsoPixelsInPlace(data.data, slot); context.putImageData(data, 0, 0)
     if (tinted.size >= tintLimit) {
       const old: Tint = tinted.values().next().value!, siblings = tintsOf.get(old.frame)!
       old.surface.width = 0; old.surface.height = 0
@@ -850,11 +853,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     groupCache.set(key, resolved)
     return resolved
   }
+  const scratchFrameHit: { frame: AtlasFrame, image: CanvasImageSource } = { frame: null as unknown as AtlasFrame, image: null as unknown as CanvasImageSource }
+  const scratchMaskHit: { frame: AtlasFrame, image: CanvasImageSource } = { frame: null as unknown as AtlasFrame, image: null as unknown as CanvasImageSource }
   function frameWithSource(key: string, index = 0): { frame: AtlasFrame, image: CanvasImageSource } | null {
     const resolved = resolveGroup(key)
     if (!resolved) return null
     const list = resolved.frames
-    return { frame: list[((index % list.length) + list.length) % list.length]!, image: resolved.image }
+    const len = list.length
+    scratchFrameHit.frame = list[((index % len) + len) % len]!
+    scratchFrameHit.image = resolved.image
+    return scratchFrameHit
   }
   function frame(key: string, index = 0): AtlasFrame | null {
     return frameWithSource(key, index)?.frame ?? null
@@ -882,7 +890,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (!resolved) return null
     const group = resolved.frames
     const direct = group[number]
-    if (direct?.frame === number) return { frame: direct, image: resolved.image }
+    if (direct?.frame === number) {
+      scratchMaskHit.frame = direct
+      scratchMaskHit.image = resolved.image
+      return scratchMaskHit
+    }
     let byNum = frameIndexCache.get(key)
     if (!byNum) {
       byNum = new Map()
@@ -893,7 +905,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       frameIndexCache.set(key, byNum)
     }
     const found = byNum.get(number)
-    return found ? { frame: found, image: resolved.image } : null
+    if (!found) return null
+    scratchMaskHit.frame = found
+    scratchMaskHit.image = resolved.image
+    return scratchMaskHit
   }
   function playerSprite(item: PaintItem, index: number): void {
     const bodyHit = frameWithSource(item.sprite, index)
@@ -1010,6 +1025,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       cachedSceneSession = null
       cachedSceneKey = ''
       cachedSceneItems = []
+      cachedBuildingScanSession = null
+      cachedBuildingScanKey = ''
+      cachedLevelingAndRally = { leveling: [], rallyBarracks: [] }
       trackedSites.clear()
       trackedLevelingSites.clear()
       lastSoldierHp.clear()
@@ -1082,34 +1100,51 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     updateFootTraffic(session, options.player)
     drawLivingTerrain(session, options.player, yMin, yMax, columns)
-    for (const b of state.buildings.values()) {
-      if (b.owner === options.player) {
-        if (b.phase === 'leveling') {
-          trackedLevelingSites.add(b.id)
-          trackedSites.add(b.id)
-        }
-        else if (b.phase === 'building') {
-          trackedSites.add(b.id)
-          if (trackedLevelingSites.delete(b.id) && dtVfx > 0 && !frameReduceMotion) {
-            const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
-            vfx.burst('dust', bv.x, bv.y, 8)
-            vfx.popup(bv.x, bv.y - 24, 'Levelled!', '#93c5fd')
+    // Refresh per-tick building overlay subsets once per tick/navigation (avoids scanning all buildings on every still/pan frame).
+    const bScanKey = `${options.player}:${state.tick}:${state.navigation}:${state.nextId}`
+    if (cachedBuildingScanSession !== session || cachedBuildingScanKey !== bScanKey) {
+      cachedBuildingScanSession = session
+      cachedBuildingScanKey = bScanKey
+      const leveling: typeof cachedLevelingAndRally.leveling = []
+      const rallyBarracks: typeof cachedLevelingAndRally.rallyBarracks = []
+      for (const b of state.buildings.values()) {
+        if (b.owner === options.player) {
+          if (b.phase === 'leveling') {
+            trackedLevelingSites.add(b.id)
+            trackedSites.add(b.id)
+            leveling.push(b)
+          }
+          else if (b.phase === 'building') {
+            trackedSites.add(b.id)
+            if (trackedLevelingSites.delete(b.id) && dtVfx > 0 && !frameReduceMotion) {
+              const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
+              vfx.burst('dust', bv.x, bv.y, 8)
+              vfx.popup(bv.x, bv.y - 24, 'Levelled!', '#93c5fd')
+            }
+          }
+          else {
+            if (trackedSites.delete(b.id) && dtVfx > 0) {
+              trackedLevelingSites.delete(b.id)
+              ping({ x: b.x, y: b.y })
+              if (!frameReduceMotion) {
+                const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
+                vfx.burst('spell-bless', bv.x, bv.y, 10)
+                vfx.burst('chip', bv.x, bv.y - 6, 6)
+                vfx.popup(bv.x, bv.y - 28, 'Built!', '#a7f3d0')
+              }
+            }
+            if (b.type === 'barracks' && b.rally) rallyBarracks.push(b)
           }
         }
-        else if (trackedSites.delete(b.id) && dtVfx > 0) {
-          trackedLevelingSites.delete(b.id)
-          ping({ x: b.x, y: b.y })
-          if (!frameReduceMotion) {
-            const bv = toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x))
-            vfx.burst('spell-bless', bv.x, bv.y, 10)
-            vfx.burst('chip', bv.x, bv.y - 6, 6)
-            vfx.popup(bv.x, bv.y - 28, 'Built!', '#a7f3d0')
-          }
+        else if (b.phase === 'leveling') {
+          leveling.push(b)
         }
       }
-      if (options.selected !== b.id && b.phase !== 'leveling') continue
+      cachedLevelingAndRally = { leveling, rallyBarracks }
+    }
+    const drawSelectedOrLeveling = (b: typeof cachedLevelingAndRally.leveling[number]) => {
       const rule = session.context.building.get(b.type)!, selected = options.selected === b.id
-      if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) continue
+      if (b.owner !== options.player && !rule.footprint.some(([dx, dy]) => viewer.visible[(b.y + dy) * map.width + b.x + dx])) return
       outlineFootprint(session, b.x, b.y, rule.footprint, selected ? '#f3dd94' : '#d9c48a', selected ? 0.28 : 0.16)
       if (selected) {
         const bp = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
@@ -1141,6 +1176,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.restore()
         }
       }
+    }
+    let drewSelected = false
+    for (let i = 0; i < cachedLevelingAndRally.leveling.length; i++) {
+      const b = cachedLevelingAndRally.leveling[i]!
+      if (options.selected === b.id) drewSelected = true
+      drawSelectedOrLeveling(b)
+    }
+    if (options.selected && !drewSelected) {
+      const selB = state.buildings.get(options.selected)
+      if (selB) drawSelectedOrLeveling(selB)
     }
     for (const item of items) {
       paint(item, options.player)
@@ -1204,6 +1249,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       reduceMotion: frameReduceMotion,
       width,
       height,
+      camX: camera.x,
+      camY: camera.y,
+      yMin,
+      yMax,
+      columns,
     }
     const activePlacement = options.cursor && options.tool && session.context.building.has(options.tool)
       ? getCachedPlacement(session, options.player, options.tool, options.cursor)
@@ -1251,10 +1301,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       ctx!.restore()
     }
-    // Draw per-barracks persisted rally flags and selected Marketplace/Harbor route ribbons
-    for (const b of state.buildings.values()) {
-      if (b.owner !== options.player || b.phase !== 'active') continue
-      if (b.type === 'barracks' && b.rally) {
+    // Draw per-barracks persisted rally flags and selected Marketplace/Harbor route ribbons (using per-tick cached list)
+    for (let i = 0; i < cachedLevelingAndRally.rallyBarracks.length; i++) {
+      const b = cachedLevelingAndRally.rallyBarracks[i]!
+      if (b.rally) {
         const rt = b.rally.y * map.width + b.rally.x
         if (rt >= 0 && rt < map.width * map.height) {
           const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
@@ -1278,7 +1328,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.restore()
         }
       }
-      if (options.selected === b.id && b.tradeRoute) {
+    }
+    if (options.selected) {
+      const b = state.buildings.get(options.selected)
+      if (b && b.owner === options.player && b.phase === 'active' && b.tradeRoute) {
         const tr = b.tradeRoute
         const nodes = [...(tr.waypoints ?? []), tr.target].filter(t => t >= 0 && t < map.width * map.height)
         if (nodes.length) {
@@ -1473,8 +1526,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     switch (item.kind) {
       case 'border': {
         if (borderBodyCache === undefined) {
-          borderBodyCache = frameWithSource(item.sprite, item.frame)
-          borderMaskCache = borderBodyCache?.frame.torso ? frameByNumber(borderBodyCache.frame.torso, borderBodyCache.frame.frame) : null
+          const hit = frameWithSource(item.sprite, item.frame)
+          borderBodyCache = hit ? { frame: hit.frame, image: hit.image } : null
+          const mHit = borderBodyCache?.frame.torso ? frameByNumber(borderBodyCache.frame.torso, borderBodyCache.frame.frame) : null
+          borderMaskCache = mHit ? { frame: mHit.frame, image: mHit.image } : null
         }
         if (!borderBodyCache) return
         if (borderMaskCache) {

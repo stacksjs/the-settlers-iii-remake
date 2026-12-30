@@ -29,7 +29,7 @@ const scratchVa = { x: 0, y: 0, u: 0, v: 0, light: 0 }
 const scratchVb = { x: 0, y: 0, u: 0, v: 0, light: 0 }
 const scratchVc = { x: 0, y: 0, u: 0, v: 0, light: 0 }
 
-interface Bounds { x0: number, y0: number, x1: number, y1: number, left: number, right: number, realTop: number, bottom: number }
+interface Bounds { x0: number, y0: number, x1: number, y1: number, left: number, right: number, realTop: number, bottom: number, sLeft: number, sRight: number, sTop: number, sBottom: number }
 /** What a chunk looks like now. Kept for every chunk on screen, including those whose raster was evicted. */
 interface Ground { key: number, bounds: Bounds, inputs: Uint8Array, revision: string }
 interface Raster { canvas: HTMLCanvasElement, left: number, top: number, bytes: number, inputs: Uint8Array }
@@ -109,7 +109,8 @@ export function createTerrainView(document: Document) {
         value[index] = kind; value[index + 1] = height; value[index + 2] = sight
       }
     }
-    const bounds: Bounds = { x0, y0, x1, y1, left, right, realTop: Math.floor((minY - 16) * scale) / scale, bottom: Math.ceil((maxY + 16) * scale) / scale }
+    const realTop = Math.floor((minY - 16) * scale) / scale, bottom = Math.ceil((maxY + 16) * scale) / scale
+    const bounds: Bounds = { x0, y0, x1, y1, left, right, realTop, bottom, sLeft: left * scale, sRight: right * scale, sTop: realTop * scale, sBottom: bottom * scale }
     return { bounds, inputs: value ?? previous! }
   }
 
@@ -238,6 +239,31 @@ export function createTerrainView(document: Document) {
     const { zoom } = camera, camX = settled(camera.x, zoom, ratio), camY = settled(camera.y, zoom, ratio)
     viewContext.setTransform(1, 0, 0, 1, 0, 0)
     viewContext.fillStyle = '#0d1714'; viewContext.fillRect(x0, y0, x1 - x0, y1 - y0)
+    // When device pixels map 1:1 to raster texels (e.g. default 100% Retina zoom),
+    // chunks already share the exact destination grid — draw directly into the clipped
+    // view without the intermediate staging copy.
+    if (Math.abs(zoom * ratio - scale) < 1e-9) {
+      const left = Math.floor((x0 / ratio - camX) / zoom * scale) - 2
+      const top = Math.floor((y0 / ratio - camY) / zoom * scale) - 2
+      const right = Math.ceil((x1 / ratio - camX) / zoom * scale) + 2
+      const bottom = Math.ceil((y1 / ratio - camY) / zoom * scale) + 2
+      const ox = camX * ratio, oy = camY * ratio
+      viewContext.save()
+      viewContext.beginPath()
+      viewContext.rect(x0, y0, x1 - x0, y1 - y0)
+      viewContext.clip()
+      viewContext.imageSmoothingEnabled = false
+      for (let gi = 0; gi < groundList.length; gi++) {
+        const ground = groundList[gi]!
+        const { bounds } = ground
+        if (bounds.sRight < left || bounds.sLeft > right || bounds.sBottom < top || bounds.sTop > bottom) continue
+        const raster = rasterOf(map, ground)
+        drawnBytes += raster.bytes
+        viewContext.drawImage(raster.canvas, ox + bounds.sLeft, oy + bounds.sTop)
+      }
+      viewContext.restore()
+      return
+    }
     const tile = Math.max(1, Math.floor(256 * ratio)), size = Math.ceil(tile / ratio / zoom * scale) + 6
     if (size * size * 4 > STAGING_BYTES) throw new RangeError('Terrain staging raster exceeds its supported capacity')
     if (staging.width !== size || staging.height !== size) {
@@ -248,26 +274,38 @@ export function createTerrainView(document: Document) {
     // Between exact zooms the nearest texel depends on where its tile starts, so a
     // partial repaint keeps the tiles of a whole one and only narrows the clip.
     const exact = sampledExactly(zoom, ratio), startX = exact ? x0 : x0 - x0 % tile, startY = exact ? y0 : y0 - y0 % tile
+    const rowGrounds: Ground[] = []
     for (let py = startY; py < y1; py += tile) {
+      const ph = Math.min(tile, (exact ? y1 : view.height) - py)
+      const top = Math.floor((py / ratio - camY) / zoom * scale) - 2
+      const bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
+      rowGrounds.length = 0
+      for (let gi = 0; gi < groundList.length; gi++) {
+        const ground = groundList[gi]!
+        if (ground.bounds.sBottom >= top && ground.bounds.sTop <= bottom) rowGrounds.push(ground)
+      }
+      if (!rowGrounds.length) continue
+      const clipY0 = py > y0 ? py : y0, clipH = (py + ph < y1 ? py + ph : y1) - clipY0
       for (let px = startX; px < x1; px += tile) {
-        const pw = Math.min(tile, (exact ? x1 : view.width) - px), ph = Math.min(tile, (exact ? y1 : view.height) - py)
-        const left = Math.floor((px / ratio - camX) / zoom * scale) - 2, top = Math.floor((py / ratio - camY) / zoom * scale) - 2
-        const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2, bottom = Math.ceil(((py + ph) / ratio - camY) / zoom * scale) + 2
+        const pw = Math.min(tile, (exact ? x1 : view.width) - px)
+        const left = Math.floor((px / ratio - camX) / zoom * scale) - 2
+        const right = Math.ceil(((px + pw) / ratio - camX) / zoom * scale) + 2
         const clearW = Math.min(size, right - left), clearH = Math.min(size, bottom - top)
         let drew = false
-        for (let gi = 0; gi < groundList.length; gi++) {
-          const ground = groundList[gi]!
+        for (let gi = 0; gi < rowGrounds.length; gi++) {
+          const ground = rowGrounds[gi]!
           const { bounds } = ground
-          if (bounds.right * scale < left || bounds.left * scale > right || bounds.bottom * scale < top || bounds.realTop * scale > bottom) continue
+          if (bounds.sRight < left || bounds.sLeft > right) continue
           if (!drew) { stagingContext.clearRect(0, 0, clearW, clearH); drew = true }
           const raster = rasterOf(map, ground)
           drawnBytes += raster.bytes
-          stagingContext.drawImage(raster.canvas, raster.left * scale - left, raster.top * scale - top)
+          stagingContext.drawImage(raster.canvas, bounds.sLeft - left, bounds.sTop - top)
         }
         if (!drew) continue
+        const clipX0 = px > x0 ? px : x0, clipW = (px + pw < x1 ? px + pw : x1) - clipX0
         viewContext.save()
         viewContext.beginPath()
-        viewContext.rect(Math.max(px, x0), Math.max(py, y0), Math.min(px + pw, x1) - Math.max(px, x0), Math.min(py + ph, y1) - Math.max(py, y0)); viewContext.clip()
+        viewContext.rect(clipX0, clipY0, clipW, clipH); viewContext.clip()
         viewContext.setTransform(ratio, 0, 0, ratio, 0, 0)
         // The reference background texture retains its default nearest filter.
         viewContext.imageSmoothingEnabled = false
