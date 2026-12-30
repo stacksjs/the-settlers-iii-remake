@@ -137,6 +137,13 @@ export function goalProgress(session: Session, view: PlayerView): { label: strin
     }
     if (c.kind === 'goods-at-least' && c.player === view.player && c.good === 'gold')
       return { label: 'hud.goldBars', value: `${view.goods.gold ?? 0} / ${c.amount}` }
+    if (c.kind === 'manna-at-least' && c.player === view.player) {
+      const manna = Math.max(view.religion?.manna ?? 0, view.religion?.produced ?? 0)
+      return { label: 'Divine Manna', value: `${manna} / ${c.amount}` }
+    }
+    if (c.kind === 'score-lead-at-tick' && c.player === view.player) {
+      return { label: 'Time Remaining', value: clockTime(Math.max(0, Math.ceil((c.tick - view.tick) / session.rules.tickRate))) }
+    }
     return null
   }
   for (const trigger of session.state.mission?.definition.triggers ?? []) {

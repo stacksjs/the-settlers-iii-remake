@@ -1045,6 +1045,37 @@ function decideInvasion(o: Observation, profile: DifficultyProfile, ferries: Non
  */
 export const SCOUT_EVERY = 1600
 
+/** Prioritizes building a small temple when racing a Temple Supremacy (`manna-at-least`) mission objective. */
+function templeOpeningOrders(o: Observation): Order[] {
+  const needsManna = o.view.mission?.objectives.some(
+    goal => goal.status === 'open' && goal.id.includes(`manna-p${o.player}`),
+  ) ?? false
+  if (!needsManna) return []
+  const rc = rulesCache(o.rules)
+  if (!rc.buildings.has('small-temple')) return []
+  const hasTemple = o.view.buildings.some(b => b.owner === o.player && b.type === 'small-temple')
+  if (hasTemple) return []
+  const templeRule = rc.buildings.get('small-temple')!
+  const canAfford = Object.entries(templeRule.cost ?? {}).every(([g, n]) => (o.view.goods[g] ?? 0) >= n)
+  if (!canAfford) return []
+  const keep = homeKeep(o)
+  if (!keep) return []
+  for (let r = 3; r <= 12; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue
+        const x = keep.x + dx
+        const y = keep.y + dy
+        if (x < 1 || y < 1 || x >= o.width - 1 || y >= o.height - 1) continue
+        if (!o.placement('small-temple', x, y)) {
+          return [{ type: 'build', building: 'small-temple', x, y }]
+        }
+      }
+    }
+  }
+  return []
+}
+
 export function createFullAI(player: number, options: { difficulty?: AIDifficulty, personality?: AIPersonality, military?: boolean, naval?: boolean, attackThreshold?: number } = {}): EconomicAI & { difficulty: DifficultyProfile } {
   const baseProfile = DIFFICULTY_PROFILES[options.difficulty ?? 'normal']
   const personality: AIPersonality = options.personality ?? 'balanced'
@@ -1080,7 +1111,8 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
     get diagnosis() { return base.diagnosis },
     decide(o) {
       const econ = base.decide(o)
-      if (goldOpening(o) || landOpening(o)) return econ
+      const templeOpen = templeOpeningOrders(o)
+      if (goldOpening(o) || landOpening(o)) return [...templeOpen, ...econ]
       const war = decideWarfareAndReligion(o, profile)
       const traitOrders = charSpec ? decideTraitOrders(o, charSpec.id) : []
       const frontier = (order: Order): boolean => order.type === 'specialists' && order.profession === 'pioneer'
@@ -1093,7 +1125,7 @@ export function createFullAI(player: number, options: { difficulty?: AIDifficult
       // Return to the usual quota once the colony has its worker or pioneer.
       const usual = o.rules.population.carrierRatio, quota = Math.min(usual, claims.quota ?? usual)
       if (o.settings.carrierRatio !== quota) naval.push({ type: 'settings', settings: { carrierRatio: quota } })
-      return [...(claims.pioneers ? econ.filter(order => !frontier(order)) : econ), ...war, ...traitOrders, ...naval]
+      return [...templeOpen, ...(claims.pioneers ? econ.filter(order => !frontier(order)) : econ), ...war, ...traitOrders, ...naval]
     },
   }
 }

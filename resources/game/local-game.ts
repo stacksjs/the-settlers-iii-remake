@@ -184,7 +184,8 @@ function restoredSeats(session: Session, local: unknown): Seat[] {
       || (isDifficulty(seat.policy) ? !isDifficulty(entry.policy) : entry.policy !== seat.policy)
       || typeof entry.next !== 'number' || !Number.isSafeInteger(entry.next) || entry.next < seat.next || entry.next >= Number.MAX_SAFE_INTEGER)
       throw new SaveError('damaged', `Invalid controller settings for player ${i + 1}.`)
-    return { policy: isDifficulty(entry.policy) ? entry.policy : seat.policy, next: entry.next }
+    const savedPersonality = 'personality' in entry && typeof entry.personality === 'string' ? entry.personality as AIPersonality : seat.personality
+    return { policy: isDifficulty(entry.policy) ? entry.policy : seat.policy, next: entry.next, ...(savedPersonality ? { personality: savedPersonality } : {}) }
   })
 }
 

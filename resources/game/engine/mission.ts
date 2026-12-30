@@ -252,7 +252,9 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
     }
     case 'score-lead-at-tick': {
       if (state.tick < c.tick) return false
-      const scores = state.players.map(p => ({ id: p.id, score: computePlayerScore(state, p.id) }))
+      const alive = state.players.filter(p => !holds(ctx, mission, { kind: 'player-defeated', player: p.id }))
+      const pool = alive.length > 0 ? alive : state.players
+      const scores = pool.map(p => ({ id: p.id, score: computePlayerScore(state, p.id) }))
       let best = scores[0]!
       for (let i = 1; i < scores.length; i++) {
         if (scores[i]!.score > best.score) best = scores[i]!

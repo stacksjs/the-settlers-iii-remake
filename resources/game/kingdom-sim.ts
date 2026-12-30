@@ -1045,10 +1045,19 @@ export function computeStorageProfile(
   const capMult = (1 + mastery * 0.02) * geomMult * ageMult * adjCapMult
   const storageCap = Math.round((500 + vaultLevels * 450) * capMult)
   const vaultTech = Math.max(0, techLevels['vault-masonry'] ?? 0)
-  const egyptWonderBonus = (civilization === 'egyptian' && wonderLevel > 0) ? 0.1 : 0
-  const vaultProtectedRatio = Math.min(0.8, 0.50 + vaultTech * 0.03 + Math.min(0.1, totalAdjNeighbors * 0.025) + egyptWonderBonus)
+  const egyptWonderBonus = (civilization === 'egyptian' && wonderLevel > 0) ? 0.15 + Math.min(0.08, (wonderLevel - 1) * 0.02) : 0
+  const vaultProtectedRatio = Math.min(0.85, 0.50 + vaultTech * 0.03 + Math.min(0.1, totalAdjNeighbors * 0.025) + egyptWonderBonus)
   const vaultFloorPerGood = Math.round(storageCap * vaultProtectedRatio)
   return { storageCap, vaultProtectedRatio, vaultFloorPerGood }
+}
+
+/** Cost to promote Capital garrison to the next Settlers III Veteran Rank (1 -> 2 -> 3). */
+export function veteranPromotionCost(currentRank: number): { weapons: number, manna: number, gold: number, nextRank: number } {
+  const rank = Math.max(1, Math.min(3, Math.floor(currentRank)))
+  if (rank >= 3) return { weapons: 0, manna: 0, gold: 0, nextRank: 3 }
+  return rank === 1
+    ? { weapons: 30, manna: 45, gold: 10, nextRank: 2 }
+    : { weapons: 65, manna: 95, gold: 25, nextRank: 3 }
 }
 
 export interface OfflineSimResult {
@@ -1085,6 +1094,7 @@ export function simulateOfflineProduction(params: {
   techLevels?: Readonly<Record<string, number>>
   festivalActive?: boolean
   monumentBonus?: boolean
+  pantheonColonyFactions?: number
   civilization?: Race
   age?: number
   elapsedSeconds: number
@@ -1100,9 +1110,12 @@ export function simulateOfflineProduction(params: {
     params.age ?? 1,
   )
   const wonderLevel = params.buildings.find(b => b.status === 'active' && b.buildingType === 'great-wonder')?.level ?? 0
-  const globalMult = (1 + (tech['carrier-roads'] ?? 0) * 0.05 + (tech['eternal-logistics'] ?? 0) * 0.01)
+  const wonderStageBonus = wonderLevel > 1 ? Math.min(0.20, (wonderLevel - 1) * 0.02) : 0
+  const pantheonMult = 1 + Math.max(0, Math.min(3, (params.pantheonColonyFactions ?? 1) - 1)) * 0.04
+  const globalMult = (1 + (tech['carrier-roads'] ?? 0) * 0.05 + (tech['eternal-logistics'] ?? 0) * 0.01 + wonderStageBonus)
     * (params.festivalActive ? 1.15 : 1)
     * (params.monumentBonus ? 1.1 : 1)
+    * pantheonMult
 
   const cur: KingdomStock = { ...EMPTY_STOCK() }
   for (const k of Object.keys(cur) as KingdomGood[]) {
@@ -1241,6 +1254,12 @@ export function simulateOfflineProduction(params: {
       const rate = spec.produces.perHour * productionLevelScale(b.level) * (adjCache.get(b.id) ?? 1) * globalMult * buildingCivMult(b.buildingType)
       if (isLast) rates[spec.produces.good] += rate
       cur[spec.produces.good] += rate * sliceHours
+      // Age II Small Temple passive manna trickle so defenders can invoke blessings & shields before Age III Large Temple
+      if (b.buildingType === 'small-temple') {
+        const mannaTrickle = 4 * productionLevelScale(b.level) * (adjCache.get(b.id) ?? 1) * globalMult * traits.mannaYieldMult
+        if (isLast) rates.manna += mannaTrickle
+        cur.manna += mannaTrickle * sliceHours
+      }
     }
 
     // 3. Industrial & Faith Processors

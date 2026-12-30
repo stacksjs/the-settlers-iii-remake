@@ -3,14 +3,44 @@
  * evaluation, cloud-sync merge helpers, and local device persistence.
  */
 
+export type RoyalDeedId
+  = | 'first-timber' | 'master-mason' | 'iron-forge' | 'golden-treasury'
+    | 'growing-town' | 'metropolis' | 'first-legion' | 'champion-rank'
+    | 'siege-engineer' | 'temple-devotee' | 'divine-favor' | 'naval-pioneer'
+    | 'grand-domain' | 'first-victory' | 'daily-streak-3' | 'campaign-veteran'
+    | 'daily-streak-7' | 'daily-streak-30' | 'contract-master-10' | 'weekly-decree'
+    | 'workshop-explorer' | 'rival-reclaimed' | 'guild-champion' | 'season-apex'
+    | 'founding-governor' | 'first-raid-victory' | 'impregnable-fortress' | 'revenge-served'
+    | 'master-scout' | 'oasis-lord' | 'wonder-architect' | 'four-faction-emperor'
+
 export interface RoyalDeed {
-  id: string
+  id: RoyalDeedId
   title: string
   category: 'economy' | 'military' | 'faith' | 'exploration' | 'mastery' | 'empire'
   icon: string
   description: string
   points: number
 }
+
+/** Deeds that can only be awarded by authoritative server transitions (never forged via POST /deeds/sync). */
+export const SERVER_ONLY_DEED_IDS: ReadonlySet<string> = new Set<RoyalDeedId>([
+  'daily-streak-3',
+  'daily-streak-7',
+  'daily-streak-30',
+  'contract-master-10',
+  'weekly-decree',
+  'workshop-explorer',
+  'guild-champion',
+  'season-apex',
+  'founding-governor',
+  'first-raid-victory',
+  'impregnable-fortress',
+  'revenge-served',
+  'master-scout',
+  'oasis-lord',
+  'wonder-architect',
+  'four-faction-emperor',
+])
 
 export interface DeedEvaluationInput {
   buildings: number
@@ -138,7 +168,7 @@ export function mergeUnlockedDeeds(
   const merged: Record<string, string> = {}
   for (const source of [remote, local]) {
     for (const [id, iso] of Object.entries(source)) {
-      if (!VALID_DEED_IDS.has(id) || typeof iso !== 'string' || !iso) continue
+      if (!VALID_DEED_IDS.has(id as RoyalDeedId) || typeof iso !== 'string' || !iso) continue
       if (!merged[id] || iso < merged[id]!) merged[id] = iso
     }
   }

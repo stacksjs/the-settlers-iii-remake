@@ -1,3 +1,5 @@
+import { dailyChallengeFor } from './daily-challenge'
+
 export interface SocialSharePayload {
   title: string
   text: string
@@ -91,9 +93,10 @@ export function challengeSeedUrl(
 export function formatDailyShareSnippet(stats: DailyShareStats, origin = 'https://settlers-remake.app'): string {
   const badge = stats.won ? '🏆 Victory' : '⚔️ Settlement Chronicle'
   const civEmoji = stats.civilization === 'egyptian' ? '☀️' : stats.civilization === 'asian' ? '🐉' : stats.civilization === 'amazon' ? '🌿' : '🏛️'
+  const par = dailyChallengeFor(stats.dateKey).parTimes
   const resolvedMedal = stats.medal
     ?? (stats.won && typeof stats.durationSeconds === 'number' && stats.durationSeconds > 0
-      ? (stats.durationSeconds <= 480 ? 'gold' : stats.durationSeconds <= 840 ? 'silver' : 'bronze')
+      ? (stats.durationSeconds <= par.goldSeconds ? 'gold' : stats.durationSeconds <= par.silverSeconds ? 'silver' : 'bronze')
       : (stats.score >= 3000 ? 'gold' : stats.score >= 1600 ? 'silver' : 'bronze'))
   const medal = resolvedMedal === 'gold' ? '🥇 Gold Par' : resolvedMedal === 'silver' ? '🥈 Silver Par' : '🥉 Bronze Par'
   const link = challengeSeedUrl(origin, { seed: stats.seed, civ: stats.civilization, daily: true })

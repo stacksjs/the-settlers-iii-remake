@@ -143,7 +143,7 @@ export function validateRaidEligibility(input: RaidEligibilityInput): RaidEligib
       return { allowed: false, reason: 'Target cooldown active: wait 12 hours before raiding the same empire again.', dropsAttackerShield: false }
     }
   }
-  return { allowed: true, dropsAttackerShield: true }
+  return { allowed: true, dropsAttackerShield: !input.isRevengeRaid }
 }
 
 export interface CombatSideInput {
@@ -159,6 +159,10 @@ export interface CombatSideInput {
   watchtowerLevels?: number
   castleLevel?: number
   wonderLevel?: number
+  watchtowerAdjBonus?: number
+  castleAdjBonus?: number
+  barracksAdjBonus?: number
+  veteranRank?: number
   blessing?: TempleBlessingId
 }
 
@@ -194,12 +198,28 @@ export interface RaidCombatResult {
   defenderSurvivors: GarrisonComposition
   reinforcementLossRatio: number
   reinforcementWoundedRatio: number
+  towerBreached: boolean
+  miracleNote?: string
   loot: Partial<KingdomStock>
   totalLootUnits: number
   warSpoils: { renown: number, relicShards: number }
   honorDeltaAttacker: number
   honorDeltaDefender: number
   grantPeaceShieldHours: number
+}
+
+/** Evaluates Settlers III Watchtower & Dragon's Fog counter-espionage against incoming scouts. */
+export function evaluateScoutCounterplay(params: {
+  watchtowerLevels: number
+  defenderBlessing: TempleBlessingId
+  attackerSpeedTech: number
+  seed: number
+}): { outcome: 'clear' | 'obscured' | 'intercepted', counterScore: number } {
+  const counterScore = Math.max(0, params.watchtowerLevels * 15 + (params.defenderBlessing === 'dragons-fog' ? 35 : 0) - params.attackerSpeedTech * 5)
+  const roll = (seededFactor(params.seed, 17) - 0.94) / 0.12 // 0..1
+  if (counterScore >= 65 && roll < 0.45) return { outcome: 'intercepted', counterScore }
+  if (counterScore >= 30 && roll < 0.65) return { outcome: 'obscured', counterScore }
+  return { outcome: 'clear', counterScore }
 }
 
 function kampfkraftMultiplier(goldBars: number, priests = 0, romanPantheon = false): number {
@@ -269,19 +289,36 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
   const atkKk = kampfkraftMultiplier(input.attacker.goldBars, input.attacker.units.priests, atkCiv === 'roman' && (input.attacker.wonderLevel ?? 0) > 0)
   const defKk = kampfkraftMultiplier(input.defender.goldBars, defCombined.priests, defCiv === 'roman' && (input.defender.wonderLevel ?? 0) > 0)
 
-  const atkTech = 1 + Math.max(0, input.attacker.steelTechLevel ?? 0) * 0.04 + atkBless.offenseBonus
-  const defTech = 1 + Math.max(0, input.defender.steelTechLevel ?? 0) * 0.04 + defBless.defenseBonus
+  const atkVetMult = 1 + Math.max(0, Math.min(2, (input.attacker.veteranRank ?? 1) - 1)) * 0.15
+  const defVetMult = 1 + Math.max(0, Math.min(2, (input.defender.veteranRank ?? 1) - 1)) * 0.15
+  const atkBarracksMult = 1 + Math.max(0, Math.min(0.45, input.attacker.barracksAdjBonus ?? 0)) * 0.35
+  const defBarracksMult = 1 + Math.max(0, Math.min(0.45, input.defender.barracksAdjBonus ?? 0)) * 0.35
+  const atkTech = (1 + Math.max(0, input.attacker.steelTechLevel ?? 0) * 0.04 + atkBless.offenseBonus) * atkVetMult * atkBarracksMult
+  const defTech = (1 + Math.max(0, input.defender.steelTechLevel ?? 0) * 0.04 + defBless.defenseBonus) * defVetMult * defBarracksMult
   const romanFortMult = defCiv === 'roman' ? 1.15 : 1
-  const aegisWonderBonus = (input.defender.wonderLevel ?? 0) > 0 ? 0.08 + (input.defender.aegisTechLevel ?? 0) * 0.025 : 0
-  const rawFortBonus = Math.min(0.95, ((input.defender.watchtowerLevels ?? 0) * 0.12 + (input.defender.castleLevel ?? 0) * 0.25) * romanFortMult + aegisWonderBonus)
+  const defWonderLvl = input.defender.wonderLevel ?? 0
+  const romanWonderFort = defCiv === 'roman' && defWonderLvl > 0 ? 0.10 : 0
+  const aegisWonderBonus = defWonderLvl > 0 ? 0.08 + romanWonderFort + Math.min(0.12, (defWonderLvl - 1) * 0.02) + (input.defender.aegisTechLevel ?? 0) * 0.025 : 0
+  const fortAdjMult = 1 + Math.max(0, Math.min(0.45, (input.defender.watchtowerAdjBonus ?? 0) + (input.defender.castleAdjBonus ?? 0))) * 0.5
+  const rawFortBonus = Math.min(1.05, ((input.defender.watchtowerLevels ?? 0) * 0.12 + (input.defender.castleLevel ?? 0) * 0.25) * romanFortMult * fortAdjMult + aegisWonderBonus)
   const asianSiegeMult = atkCiv === 'asian' ? 1.25 : 1
-  const siegeMitigation = Math.min(rawFortBonus, input.attacker.units.siege * (0.14 + (input.attacker.siegeTechLevel ?? 0) * 0.01) * asianSiegeMult)
+  const asianPriestFireBonus = (atkCiv === 'asian' && input.attacker.units.priests >= 1) ? 0.08 : 0
+  const siegeMitigation = Math.min(rawFortBonus, input.attacker.units.siege * (0.14 + (input.attacker.siegeTechLevel ?? 0) * 0.01) * asianSiegeMult + asianPriestFireBonus)
   const effectiveFort = Math.max(0, rawFortBonus - siegeMitigation)
 
-  const atkArcherMult = atkCiv === 'amazon' ? 1.2 : 1
-  const defArcherMult = defCiv === 'amazon' ? 1.2 : 1
+  const atkArcherMult = (atkCiv === 'amazon' ? 1.2 : 1) * (atkCiv === 'egyptian' && input.attacker.units.priests >= 1 ? 1.1 : 1)
+  const defArcherMult = (defCiv === 'amazon' ? 1.2 : 1) * (defCiv === 'egyptian' && defCombined.priests >= 1 ? 1.1 : 1)
   const atkSwordMult = atkCiv === 'roman' ? 1.15 : 1
-  const defSwordMult = defCiv === 'roman' ? 1.15 : 1
+  const defSwordMult = (defCiv === 'roman' ? 1.15 : 1) * (atkCiv === 'roman' && input.attacker.units.priests >= 1 ? 0.92 : 1)
+  const miracleNote = input.attacker.units.priests >= 1
+    ? (atkCiv === 'roman'
+        ? 'Jupiter\'s Bolt weakened enemy melee (-8%)'
+        : atkCiv === 'egyptian'
+            ? 'Horus Sand-Aegis bolstered archers (+10%)'
+            : atkCiv === 'asian'
+                ? 'Ch\'ih-Yu Fireball scorched fortifications (-8% fort)'
+                : 'Q\'nqüra Forest Mend restored 35% of fallen attackers')
+    : undefined
 
   const rounds: RaidCombatRound[] = []
 
@@ -339,6 +376,14 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
     : Math.min(0.75, 0.38 + (1 - totalDef / totalAtk) * 0.32)
 
   const atkOutcome = scaleLosses(input.attacker.units, atkLossRatio)
+  // Amazon Forest Mend priest miracle recovers 35% of fallen attacker troops back into survivors!
+  if (atkCiv === 'amazon' && input.attacker.units.priests >= 1) {
+    for (const key of ['swordsmen', 'archers', 'spearmen', 'priests'] as const) {
+      const mended = Math.round(atkOutcome.lost[key] * 0.35)
+      atkOutcome.lost[key] = Math.max(0, atkOutcome.lost[key] - mended)
+      atkOutcome.survived[key] += mended
+    }
+  }
   const defRawOutcome = scaleLosses(input.defender.units, defLossRatio)
 
   // Healer Sanctuary gating: base 20% novice recovery without Healer Tent, 45% + 5%/lvl + tech + priest aura when built!
@@ -409,15 +454,20 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
     defenderPower: totalDef,
   })
 
+  const defCombatUnits = defCombined.swordsmen + defCombined.archers + defCombined.spearmen + defCombined.priests + defCombined.siege
+  const antiWinTradeMult = !input.isPvE && defCombatUnits < 5 ? 0.2 : 1
   const ageDiff = input.defenderAge - input.attackerAge
-  const honorBase = input.isPvE ? 10 : Math.max(8, 25 + ageDiff * 10)
+  const honorBase = input.isPvE ? 10 : Math.max(3, Math.round(Math.max(8, 25 + ageDiff * 10) * antiWinTradeMult))
   const honorDeltaAttacker = winner === 'attacker' ? honorBase : -Math.round(honorBase * 0.4)
   const honorDeltaDefender = winner === 'defender' ? Math.round(honorBase * 1.1) : -Math.round(honorBase * 0.2)
   const warSpoils = winner === 'attacker'
     ? (input.isPvE
         ? { renown: 20, relicShards: Math.max(1, Math.floor(input.defenderAge / 2)) }
-        : { renown: Math.max(30, 45 + ageDiff * 10), relicShards: Math.max(1, Math.floor((input.defenderAge + 1) / 2)) })
+        : defCombatUnits < 5
+            ? { renown: 10, relicShards: 0 }
+            : { renown: Math.max(30, 45 + ageDiff * 10), relicShards: Math.max(1, Math.floor((input.defenderAge + 1) / 2)) })
     : { renown: 0, relicShards: 0 }
+  const towerBreached = siegeMitigation >= 0.22 && (r2Atk > r2Def || winner === 'attacker') && (input.defender.watchtowerLevels ?? 0) > 0
 
   return {
     winner,
@@ -431,6 +481,8 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
     defenderSurvivors: defRawOutcome.survived,
     reinforcementLossRatio: defLossRatio,
     reinforcementWoundedRatio: woundedRecoveryPct,
+    towerBreached,
+    miracleNote,
     loot,
     totalLootUnits,
     warSpoils,

@@ -190,17 +190,21 @@ export function dailyChallengeConfig(challenge: DailyChallenge): SkirmishConfig 
   if (challenge.edict === 'gold-rush') {
     edictMods.depletion = 'rich'
     edictMods.treasures = 'many'
+    edictMods.resources = 'high'
     edictMods.combatRules = { gemWealth: true, elevationBonus: true }
   }
   else if (challenge.edict === 'swift-frontier') {
     edictMods.trails = true
     edictMods.treasures = 'normal'
+    edictMods.army = 'patrol'
   }
   else if (challenge.edict === 'temple-festival') {
     edictMods.spellCostIncrease = 0
+    edictMods.treasures = 'many'
     edictMods.combatRules = { factionSiegeEffects: true }
   }
   else if (challenge.edict === 'iron-clash') {
+    edictMods.army = 'patrol'
     edictMods.combatRules = { pikemanArmor: true, elevationBonus: true, factionSiegeEffects: true }
   }
   if (challenge.victory === 'timed-score') {
@@ -364,6 +368,44 @@ export function saveDailyStreakState(next: DailyStreakState): void {
     if (typeof localStorage !== 'undefined') localStorage.setItem(DAILY_STREAK_KEY, JSON.stringify(next))
   }
   catch { /* ignore storage restrictions */ }
+}
+
+/** Streak Flame Milestone bonus multiplier (3d: +10%, 7d: +20%, 14d: +30%, 30d+: +40%). */
+export function streakFlameTier(streak: number): { label: string, bonusPct: number, milestoneHit: boolean } {
+  const s = Math.max(0, Math.floor(streak))
+  if (s >= 30) return { label: 'Eternal Flame', bonusPct: 40, milestoneHit: s === 30 }
+  if (s >= 14) return { label: 'Consul Flame', bonusPct: 30, milestoneHit: s === 14 }
+  if (s >= 7) return { label: 'Blazing Streak', bonusPct: 20, milestoneHit: s === 7 }
+  if (s >= 3) return { label: 'Kindled Streak', bonusPct: 10, milestoneHit: s === 3 }
+  return { label: 'Spark', bonusPct: 0, milestoneHit: false }
+}
+
+/** Interpolates a rival's recorded splits at current elapsed seconds for real-time Mario-Kart-style Rival Pace HUD. */
+export function interpolateGhostSplit(
+  splits: ReadonlyArray<{ seconds: number, score: number, settlers: number, goldBars: number }>,
+  finalRun: { durationSeconds: number, score: number },
+  elapsedSeconds: number,
+): { expectedScore: number, expectedSettlers: number, nextSplitSec: number | null } {
+  const t = Math.max(0, elapsedSeconds)
+  const points = [
+    { seconds: 0, score: 0, settlers: 15 },
+    ...splits.filter(s => s.seconds > 0).sort((a, b) => a.seconds - b.seconds),
+    { seconds: Math.max(60, finalRun.durationSeconds || 480), score: finalRun.score, settlers: 80 },
+  ]
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i]!
+    const b = points[i + 1]!
+    if (t >= a.seconds && t <= b.seconds) {
+      const span = Math.max(1, b.seconds - a.seconds)
+      const frac = Math.max(0, Math.min(1, (t - a.seconds) / span))
+      return {
+        expectedScore: Math.round(a.score + (b.score - a.score) * frac),
+        expectedSettlers: Math.round(a.settlers + (b.settlers - a.settlers) * frac),
+        nextSplitSec: b.seconds,
+      }
+    }
+  }
+  return { expectedScore: finalRun.score, expectedSettlers: 80, nextSplitSec: null }
 }
 
 export function recordDailyCompletion(dateKey: string, score = 0): DailyStreakState {

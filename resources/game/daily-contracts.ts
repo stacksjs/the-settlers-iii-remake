@@ -110,6 +110,50 @@ const ECONOMY_POOL: readonly Omit<DailyContract, 'slot' | 'category'>[] = Object
     ctaLabel: 'Visit Capital',
     ctaUrl: '/kingdom',
   },
+  {
+    id: 'econ-stone-30',
+    title: 'Granite Mason',
+    description: 'Quarry 30 Stone in a single match or harvest 300 Stone in your Eternal Capital.',
+    icon: '🪨',
+    target: 30,
+    rewardRenown: 60,
+    rewardHasteMinutes: 10,
+    ctaLabel: 'Quarry Stone',
+    ctaUrl: '/play',
+  },
+  {
+    id: 'econ-roman-vintner',
+    title: 'Roman Masterwork',
+    description: 'Command the Romans to 60+ settlers or 5+ Gold Bars in any settlement.',
+    icon: '🏛',
+    target: 1,
+    rewardRenown: 65,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Play Romans',
+    ctaUrl: '/play?civ=roman',
+  },
+  {
+    id: 'econ-egypt-masonry',
+    title: 'Pharaoh\'s Quarry',
+    description: 'Command the Egyptians to 25+ Stone or 5+ Gold Bars in a match.',
+    icon: '🔺',
+    target: 1,
+    rewardRenown: 65,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Play Egyptians',
+    ctaUrl: '/play?civ=egyptian',
+  },
+  {
+    id: 'econ-grand-census',
+    title: 'Imperial Metropolis',
+    description: 'Grow any settlement to 110 or more settlers.',
+    icon: '👑',
+    target: 110,
+    rewardRenown: 70,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Expand Town',
+    ctaUrl: '/play',
+  },
 ])
 
 const MILITARY_FAITH_POOL: readonly Omit<DailyContract, 'slot' | 'category'>[] = Object.freeze([
@@ -157,6 +201,50 @@ const MILITARY_FAITH_POOL: readonly Omit<DailyContract, 'slot' | 'category'>[] =
     ctaLabel: 'Open War Room',
     ctaUrl: '/kingdom?tab=world',
   },
+  {
+    id: 'mil-asian-dragon',
+    title: 'Ch\'ih-Yu\'s Vanguard',
+    description: 'Command the Asians with 12+ soldiers or 40+ Divine Manna.',
+    icon: '🐉',
+    target: 1,
+    rewardRenown: 65,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Play Asians',
+    ctaUrl: '/play?civ=asian',
+  },
+  {
+    id: 'mil-amazon-archers',
+    title: 'Canopy Huntresses',
+    description: 'Command the Amazons with 12+ soldiers or 40+ Divine Manna.',
+    icon: '🏹',
+    target: 1,
+    rewardRenown: 65,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Play Amazons',
+    ctaUrl: '/play?civ=amazon',
+  },
+  {
+    id: 'mil-grand-legion',
+    title: 'Grand Legion',
+    description: 'Field 28 trained soldiers under your banner in a single match.',
+    icon: '🦅',
+    target: 28,
+    rewardRenown: 75,
+    rewardHasteMinutes: 20,
+    ctaLabel: 'Muster Legion',
+    ctaUrl: '/play',
+  },
+  {
+    id: 'faith-temple-devotion',
+    title: 'Pantheon Devotion',
+    description: 'Raise an active Temple and gather 80 Divine Manna.',
+    icon: '⛩',
+    target: 80,
+    rewardRenown: 70,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Channel Manna',
+    ctaUrl: '/play',
+  },
 ])
 
 const FRONTIER_POOL: readonly Omit<DailyContract, 'slot' | 'category'>[] = Object.freeze([
@@ -202,7 +290,51 @@ const FRONTIER_POOL: readonly Omit<DailyContract, 'slot' | 'category'>[] = Objec
     rewardRenown: 65,
     rewardHasteMinutes: 15,
     ctaLabel: 'Guild / Campaign',
-    ctaUrl: '/kingdom?tab=guild',
+    ctaUrl: '/kingdom?tab=wonder',
+  },
+  {
+    id: 'front-multiplayer-match',
+    title: 'Allied Commander',
+    description: 'Complete an Online 1v1 Ranked or 2v2 Co-op match in Multiplayer.',
+    icon: '🤝',
+    target: 1,
+    rewardRenown: 75,
+    rewardHasteMinutes: 20,
+    ctaLabel: 'Multiplayer',
+    ctaUrl: '/multiplayer',
+  },
+  {
+    id: 'front-empire-harvest',
+    title: 'Imperial Tithe',
+    description: 'Harvest 400+ Planks from your Eternal Empire Capital.',
+    icon: '🏰',
+    target: 400,
+    rewardRenown: 60,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Collect Harvest',
+    ctaUrl: '/kingdom',
+  },
+  {
+    id: 'front-campaign-victory',
+    title: 'Story Chronicler',
+    description: 'Win any Story Campaign chapter or UTC Daily Trial.',
+    icon: '🏆',
+    target: 1,
+    rewardRenown: 70,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'Open Campaigns',
+    ctaUrl: '/play?mode=campaigns',
+  },
+  {
+    id: 'front-world-expedition-raid',
+    title: 'Frontier Trailblazer',
+    description: 'Complete 1 Eternal Empire Raid, Monument Assault, or Harbor Voyage.',
+    icon: '🧭',
+    target: 1,
+    rewardRenown: 70,
+    rewardHasteMinutes: 15,
+    ctaLabel: 'World Atlas',
+    ctaUrl: '/kingdom?tab=world',
   },
 ])
 
@@ -339,17 +471,37 @@ export function evaluateContractProgress(contract: DailyContract, t: ContractTel
         Math.floor((t.kingdomPlanksHarvested ?? 0) / 10),
       )
       break
+    case 'econ-stone-30':
+      raw = Math.max(0, Math.floor(t.stoneStock ?? 0))
+      break
+    case 'econ-roman-vintner':
+      raw = (t.civilization === 'roman' && ((t.population ?? 0) >= 60 || (t.goldBars ?? 0) >= 5)) ? 1 : 0
+      break
+    case 'econ-egypt-masonry':
+      raw = (t.civilization === 'egyptian' && ((t.stoneStock ?? 0) >= 25 || (t.goldBars ?? 0) >= 5)) ? 1 : 0
+      break
+    case 'econ-grand-census':
+      raw = Math.max(0, Math.floor(t.population ?? 0))
+      break
     case 'mil-soldiers-15':
+    case 'mil-grand-legion':
       raw = Math.max(0, Math.floor(t.soldiers ?? 0))
       break
     case 'mil-rank-2':
       raw = Math.max(0, Math.floor(t.maxSoldierRank ?? 0))
       break
     case 'faith-manna-50':
+    case 'faith-temple-devotion':
       raw = Math.max(0, Math.floor(t.manna ?? 0))
       break
     case 'mil-empire-raid':
       raw = Math.max(0, Math.floor(t.kingdomRaidsCompleted ?? 0))
+      break
+    case 'mil-asian-dragon':
+      raw = (t.civilization === 'asian' && ((t.soldiers ?? 0) >= 12 || (t.manna ?? 0) >= 40)) ? 1 : 0
+      break
+    case 'mil-amazon-archers':
+      raw = (t.civilization === 'amazon' && ((t.soldiers ?? 0) >= 12 || (t.manna ?? 0) >= 40)) ? 1 : 0
       break
     case 'front-daily-trial':
       raw = (t.isDailyTrial && t.outcome === 'won') ? 1 : 0
@@ -362,6 +514,18 @@ export function evaluateContractProgress(contract: DailyContract, t: ContractTel
       break
     case 'front-guild-or-campaign':
       raw = ((t.guildDonations ?? 0) >= 1 || (t.isCampaign && t.outcome === 'won')) ? 1 : 0
+      break
+    case 'front-multiplayer-match':
+      raw = (t.isMultiplayer && (t.outcome === 'won' || t.outcome === 'lost')) ? 1 : 0
+      break
+    case 'front-empire-harvest':
+      raw = Math.max(0, Math.floor(t.kingdomPlanksHarvested ?? 0))
+      break
+    case 'front-campaign-victory':
+      raw = ((t.isCampaign || t.isDailyTrial) && t.outcome === 'won') ? 1 : 0
+      break
+    case 'front-world-expedition-raid':
+      raw = Math.max(0, Math.floor((t.kingdomRaidsCompleted ?? 0) + (t.kingdomExpeditionsCompleted ?? 0)))
       break
     default:
       raw = 0

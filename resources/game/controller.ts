@@ -551,6 +551,7 @@ export function suggestedSite(session: Session, player: number, type: string, or
 export function mapName(session: Session | null): string {
   const id = session?.identity.content.id
   if (id === HIGH_MEADOW) return 'High Meadow'
+  if (id?.startsWith('daily:')) return `Daily Challenge · ${id.slice('daily:'.length)}`
   if (id?.startsWith('demo:')) return 'Original tutorial map'
   if (id?.startsWith('user-map:')) return 'Imported map'
   if (id === 'custom-scenario') return 'Custom scenario'
@@ -567,10 +568,10 @@ function generatedSeed(session: Session): number | null {
   const { id, digest } = session.identity.content
   // Generated skirmishes keep the original seed in the mission, even as the RNG advances.
   if (id === 'generated' || id === HIGH_MEADOW) {
-    const skirmish = /^skirmish-(?:elimination|gold|territory)-(\d+)$/.exec(session.state.mission?.definition.id ?? '')
+    const skirmish = /^skirmish-(?:elimination|gold|territory|manna|timed-score)-(\d+)$/.exec(session.state.mission?.definition.id ?? '')
     return skirmish ? Number(skirmish[1]) : null
   }
-  const seed = /^(generated|rival|duel)-/.test(id) ? /^seed:(\d+)$/.exec(digest) : null
+  const seed = /^(generated|rival|duel|daily)[:\-]/.test(id) ? /^seed:(\d+)$/.exec(digest) : null
   return seed ? Number(seed[1]) : null
 }
 const RIVAL_SIZE = 128

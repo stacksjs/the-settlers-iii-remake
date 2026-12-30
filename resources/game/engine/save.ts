@@ -45,6 +45,11 @@ export interface EncodedState {
   /** Present once diplomatic relations are set. */
   diplomacy?: Record<string, DiplomaticStatus>
   diplomacyOffers?: Record<string, 'peace' | 'ally'>
+  /** Optional Daily Edict & skirmish rule modifiers preserved across checkpoint reloads. */
+  depletion?: State['depletion']
+  trails?: string
+  combatRules?: State['combatRules']
+  spellCostIncrease?: State['spellCostIncrease']
 }
 export interface SaveEnvelope {
   format: typeof SAVE_FORMAT, version: number
@@ -208,6 +213,10 @@ function encodeEntities(state: State) {
     ...(state.donkeys ? { donkeys: state.donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: state.diplomacy } : {}),
     ...(state.diplomacyOffers ? { diplomacyOffers: state.diplomacyOffers } : {}),
+    ...(state.depletion !== undefined ? { depletion: state.depletion } : {}),
+    ...(state.trails ? { trails: encodeLayer(state.trails, 1) } : {}),
+    ...(state.combatRules ? { combatRules: state.combatRules } : {}),
+    ...(state.spellCostIncrease !== undefined ? { spellCostIncrease: state.spellCostIncrease } : {}),
   }
 }
 
@@ -756,6 +765,10 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
   for (let i = 0; i < clonedStacks.length; i++) { const st = clonedStacks[i]!; stackMap.set(st.id, st) }
   const jobMap = new Map<number, Job>()
   for (let i = 0; i < clonedJobs.length; i++) { const j = clonedJobs[i]!; jobMap.set(j.id, j) }
+  const trails = typeof e.trails === 'string' ? decodeLayer(e.trails, size, 1, 'trails') as Uint8Array : undefined
+  const combatRules = e.combatRules && isObject(e.combatRules) ? clone(e.combatRules) : undefined
+  const depletion: State['depletion'] = e.depletion === 'normal' || e.depletion === 'rich' || e.depletion === 'infinite' ? e.depletion : undefined
+  const spellCostIncrease = typeof e.spellCostIncrease === 'number' && Number.isFinite(e.spellCostIncrease) ? e.spellCostIncrease : undefined
   return {
     mission,
     ...(projectiles ? { projectiles: clone(projectiles) } : {}),
@@ -765,6 +778,10 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     ...(donkeys ? { donkeys: clone(donkeys) } : {}),
     ...(diplomacy ? { diplomacy } : {}),
     ...(diplomacyOffers ? { diplomacyOffers } : {}),
+    ...(depletion !== undefined ? { depletion } : {}),
+    ...(trails ? { trails } : {}),
+    ...(combatRules ? { combatRules } : {}),
+    ...(spellCostIncrease !== undefined ? { spellCostIncrease } : {}),
     schema: 1, tick: e.tick, random: [...e.random] as State['random'], nextId: e.nextId, navigation: e.navigation, map, players: decodedPlayers,
     settlers: settlerMap, buildings: buildingMap, stacks: stackMap, jobs: jobMap,
     claims: new Map(claims), growth: clone(growth), cooldowns: new Map(cooldowns), ledger: clone(e.ledger) as Record<number, Ledger>, events: clone(events), results: clone(results), pending: clone(pending),
