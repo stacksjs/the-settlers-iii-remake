@@ -62,7 +62,7 @@
       <button type="button" class="quiet-button" :disabled="!view().sound || !view().accessibility.volumes.voice" @click="game?.previewAlert()">{{ label('audio.test') }}</button>
     </div>
     <p :if="view().audioFailed" role="alert">{{ label('audio.failed') }}</p>
-    <label class="sound-level" :for="channel in soundChannels">
+    <label class="sound-level" :for="channel in soundChannels" :key="channel">
       <span>{{ label('audio.' + channel) }}</span>
       <span class="text-right">{{ view().accessibility.volumes[channel] }}%</span>
       <input type="range" min="0" max="100" step="1" :data-channel="channel" :aria-label="label('audio.' + channel)" :aria-valuetext="view().accessibility.volumes[channel] + '%'" :value="view().accessibility.volumes[channel]" @input="volume(channel, $event.target.value)">
@@ -107,7 +107,7 @@
     <p :if="view().briefing?.startingTeams">{{ label('map.teams') }} · {{ view().briefing?.startingTeams }}</p>
     <p :if="view().briefing?.opening" data-map-opening>{{ label('map.resources') }} · {{ label('map.' + view().briefing?.opening?.resources) }} · {{ label('map.' + view().briefing?.opening?.army) }}</p>
     <ul data-map-lineup>
-      <li :for="seat in view().lineup">P{{ seat.player }} · {{ label('civ.' + seat.civilization) }} · {{ seat.policy === 'human' ? label('chat.you') : label('campaign.' + seat.policy) }}</li>
+      <li :for="seat in view().lineup" :key="seat.player">P{{ seat.player }} · {{ label('civ.' + seat.civilization) }} · {{ seat.policy === 'human' ? label('chat.you') : label('campaign.' + seat.policy) }}</li>
     </ul>
     <p :if="view().briefing?.questText" data-map-story>{{ currentDemo() === 'single' ? label('demo.brief') : view().briefing?.questText }}</p>
     <details :if="view().briefing?.questTip" data-map-hint>

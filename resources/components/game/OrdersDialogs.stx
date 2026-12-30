@@ -14,7 +14,7 @@
       <div class="order-actions">
         <select class="roster-filter" :aria-label="label('orders.selection')" :value="rosterRole()" @change="filterTroops($event.target.value)">
           <option value="">{{ label('roster.all') }}</option>
-          <option :for="kind in view().army.soldiers" :value="kind.name" :selected="kind.name === rosterRole()">{{ label('guard.' + kind.name) }} ({{ kind.count }})</option>
+          <option :for="kind in view().army.soldiers" :key="kind.name" :value="kind.name" :selected="kind.name === rosterRole()">{{ label('guard.' + kind.name) }} ({{ kind.count }})</option>
         </select>
         <button type="button" class="quiet-button" :disabled="!rosterRows().some(row => row.field)" @click="selectTroops(rosterRole())">{{ label('roster.field') }}</button>
       </div>
@@ -100,7 +100,7 @@
       </div>
       <p :if="placesFull()" role="status">{{ label('places.limit') }}</p>
       <ul class="mt-3">
-        <li :for="place in (placeMap()?.saved ?? [])" class="flex gap-2 items-center">
+        <li :for="(place, idx) in (placeMap()?.saved ?? [])" :key="place.name + ':' + idx" class="flex gap-2 items-center">
           <button type="button" class="flex-1 place-visit min-w-0 text-left" @click="visitPlace(place)">{{ place.name }} <span class="tabular-nums">{{ place.x }}, {{ place.y }}</span></button>
           <button type="button" class="place-remove text-button" :aria-label="label('places.remove') + ' ' + place.name" @click="editPlace(place)">{{ label('places.remove') }}</button>
         </li>
@@ -131,7 +131,7 @@
     <p>{{ label('demolition.explain') }}</p>
     <div :if="demolition()?.refund?.length" class="mt-2 p-2 rounded bg-amber-950/35 border border-amber-500/30 text-xs">
       <strong class="block text-amber-200 mb-1">Salvage refund</strong>
-      <span :for="r in (demolition()?.refund ?? [])" class="inline-block mr-2">+{{ r.amount }} {{ stockName(r.good) }}</span>
+      <span :for="r in (demolition()?.refund ?? [])" :key="r.good" class="inline-block mr-2">+{{ r.amount }} {{ stockName(r.good) }}</span>
     </div>
     <p :if="demolition()?.territoryAtRisk" class="mt-2 text-xs text-amber-300">Warning: tearing down this military post releases its surrounding border tiles.</p>
     <p :if="demolition()?.downstreamConsumers?.length" class="mt-2 text-xs text-amber-200/90">Downstream workshops affected: {{ demolition()?.downstreamConsumers?.join(', ') }}</p>

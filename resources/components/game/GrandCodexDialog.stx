@@ -17,13 +17,13 @@
     </div>
     <input type="search" placeholder="Filter chains, deities, spells, or tactics..." aria-label="Search Settlers Codex" class="w-full px-3 py-1.5 mb-2 text-sm bg-stone-900 border border-amber-500/40 rounded-lg text-amber-50" :value="codexQuery()" @input="codexQuery.set($event.target.value)">
     <div :if="codexTab() === 'chains'" class="codex-scroll">
-      <article :for="chain in codexFiltered().chains" class="codex-card">
+      <article :for="chain in codexFiltered().chains" :key="chain.title" class="codex-card">
         <div class="flex items-center justify-between gap-2">
           <strong>{{ chain.title }}</strong>
           <button type="button" class="text-button" :disabled="!view().ready" @click="buildFromCodex(chain.keyBuilding)">Build {{ chain.keyBuilding }}</button>
         </div>
         <div :if="chain.nodes?.length" class="flex flex-wrap items-center gap-1 my-1.5" role="group" :aria-label="chain.title + ' interactive supply graph'">
-          <template :for="(node, nIdx) in (chain.nodes ?? [])">
+          <template :for="(node, nIdx) in (chain.nodes ?? [])" :key="node.buildingId + ':' + nIdx">
             <span :if="nIdx > 0" class="text-amber-400/80 text-xs" aria-hidden="true">→</span>
             <button type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-stone-950/85 border cursor-pointer transition" :class="(view().buildingCounts[node.buildingId]?.active ?? 0) > 0 ? 'border-emerald-400/55 text-emerald-200' : 'border-amber-500/40 text-amber-100'" :disabled="!view().ready" :title="'Click to build ' + node.label" @click="buildFromCodex(node.buildingId)">
               <span>{{ node.label }}</span>
@@ -36,7 +36,7 @@
       </article>
     </div>
     <div :if="codexTab() === 'pantheon'" class="codex-scroll">
-      <article :for="sp in codexFiltered().spells" class="codex-card">
+      <article :for="sp in codexFiltered().spells" :key="sp.name" class="codex-card">
         <div class="flex items-center justify-between gap-2">
           <strong>{{ sp.name }}</strong>
           <span class="palette-tag">{{ sp.deity }} · {{ sp.mana }} mana</span>
@@ -45,7 +45,7 @@
       </article>
     </div>
     <div :if="codexTab() === 'combat'" class="codex-scroll">
-      <article :for="tac in codexFiltered().tactics" class="codex-card">
+      <article :for="tac in codexFiltered().tactics" :key="tac.title" class="codex-card">
         <strong>{{ tac.title }}</strong>
         <small>{{ tac.summary }}</small>
       </article>

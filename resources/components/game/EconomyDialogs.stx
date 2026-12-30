@@ -16,7 +16,7 @@
       <strong :if="rel.offered">{{ label(rel.offered === 'ally' ? 'diplomacy.waitAlliance' : 'diplomacy.waitPeace') }}</strong>
       <strong :if="rel.offer">{{ label(rel.offer === 'ally' ? 'diplomacy.getAlliance' : 'diplomacy.getPeace') }}</strong>
       <div :if="rel.actions.length && warTarget()?.player !== rel.player" class="route-options">
-        <button :for="act in rel.actions" type="button" class="quiet-button" :data-treaty="act" :disabled="!!playback() || !!warTarget()" @click="replyToPartner(rel, act)">{{ label('diplomacy.' + act) }}</button>
+        <button :for="act in rel.actions" :key="act" type="button" class="quiet-button" :data-treaty="act" :disabled="!!playback() || !!warTarget()" @click="replyToPartner(rel, act)">{{ label('diplomacy.' + act) }}</button>
       </div>
       <div :if="warTarget()?.player === rel.player" class="war-confirm">
         <p>{{ t(rel.human ? 'diplomacy.warning' : 'diplomacy.combat', locale(), { name: rel.name }) }}</p>
@@ -52,7 +52,7 @@
       <span class="text-xs">{{ label(online ? 'history.live' : 'history.paused') }}</span>
     </div>
     <div class="active-routes" :if="tradeNet()?.routes.length">
-      <div class="trade-line" :for="route in tradeNet()?.routes">
+      <div class="trade-line" :for="route in tradeNet()?.routes" :key="route.origin + ':' + (route.ship ?? 0)">
         <div>
           <strong>{{ route.source }}{{ route.destination ? ' → ' + route.destination : '' }}</strong>
           <div>{{ route.ship ? label('trade.ship') + ' #' + route.ship : label('trade.donkeys') + ' ' + route.units }} · {{ route.status }}</div>
@@ -72,14 +72,14 @@
         <div>
           <h3>{{ label('trade.from') }}</h3>
           <div class="route-options trade-origins">
-            <button type="button" class="quiet-button" :for="origin in tradeNet()?.origins" :aria-pressed="tradePlan().origin === origin.id" @click="changeOrigin(origin.id)">{{ origin.label }}</button>
+            <button type="button" class="quiet-button" :for="origin in tradeNet()?.origins" :key="origin.id" :aria-pressed="tradePlan().origin === origin.id" @click="changeOrigin(origin.id)">{{ origin.label }}</button>
           </div>
           <div :if="tradeOrigin()?.sea">
             <h3>{{ label('trade.ship') }}</h3>
             <div class="route-options trade-ships">
-              <button type="button" class="quiet-button" :for="ship in tradeNet()?.vessels" :disabled="!ship.free" :aria-pressed="ship.id === tradePlan().ship" @click="tradePlan.set({ ...tradePlan(), ship: ship.id })">#{{ ship.id }} · {{ ship.cargo }}/{{ tradeNet()?.capacity }} {{ pointLabel(ship) }}</button>
+              <button type="button" class="quiet-button" :for="ship in tradeNet()?.vessels" :key="ship.id" :disabled="!ship.free" :aria-pressed="ship.id === tradePlan().ship" @click="tradePlan.set({ ...tradePlan(), ship: ship.id })">#{{ ship.id }} · {{ ship.cargo }}/{{ tradeNet()?.capacity }} {{ pointLabel(ship) }}</button>
             </div>
-            <button :for="vessel in strandedShips()" type="button" class="mt-2 quiet-button" @click="recoverCargo(vessel.id)">{{ label('trade.unload') }} #{{ vessel.id }} · {{ tradeOrigin()?.label }}</button>
+            <button :for="vessel in strandedShips()" :key="vessel.id" type="button" class="mt-2 quiet-button" @click="recoverCargo(vessel.id)">{{ label('trade.unload') }} #{{ vessel.id }} · {{ tradeOrigin()?.label }}</button>
             <p :if="!tradeNet()?.vessels.length">{{ label('trade.build') }}</p>
           </div>
           <p :if="!tradeOrigin()?.sea">{{ label('trade.donkeys') }} {{ tradeNet()?.donkeys }}. {{ label('trade.farm') }}</p>
@@ -87,19 +87,19 @@
         <div>
           <h3>{{ label('trade.to') }}</h3>
           <div class="route-options trade-targets">
-            <button type="button" class="quiet-button" :for="target in tradeTargets()" :aria-pressed="tradePlan().destination === target.id" @click="tradePlan.set({ ...tradePlan(), destination: target.id, recipient: target.recipient })">{{ target.label }}</button>
+            <button type="button" class="quiet-button" :for="target in tradeTargets()" :key="target.id" :aria-pressed="tradePlan().destination === target.id" @click="tradePlan.set({ ...tradePlan(), destination: target.id, recipient: target.recipient })">{{ target.label }}</button>
             <button type="button" class="quiet-button" :if="!tradeOrigin()?.sea || tradeNet()?.shore" :aria-pressed="!!tradeStop()" @click="pickTradePoint(false)">{{ label(tradeOrigin()?.sea ? 'trade.shore' : 'trade.tile') }} {{ tradeStop() }}</button>
           </div>
           <p :if="tradePlan().recipient" class="shipment-recipient">{{ label('trade.recipient') }} · {{ tradePlan().recipient?.name }}</p>
           <div :if="!tradeOrigin()?.sea" class="trade-waypoints">
-            <div class="trade-line" :for="point in tradePoints()"><span>{{ point.index + 1 }}. {{ point.label }}</span><button type="button" class="text-button" @click="tradePlan.set({ ...tradePlan(), waypoints: tradePlan().waypoints.filter((_, i) => i !== point.index) })">{{ label('trade.remove') }}</button></div>
+            <div class="trade-line" :for="point in tradePoints()" :key="point.index"><span>{{ point.index + 1 }}. {{ point.label }}</span><button type="button" class="text-button" @click="tradePlan.set({ ...tradePlan(), waypoints: tradePlan().waypoints.filter((_, i) => i !== point.index) })">{{ label('trade.remove') }}</button></div>
             <button type="button" class="text-button" :disabled="tradePoints().length >= 8" @click="pickTradePoint(true)">{{ label('trade.waypoint') }} ({{ tradePoints().length }}/8)</button>
           </div>
         </div>
       </div>
       <h3>{{ label('trade.priority') }}</h3>
       <div :if="tradeOrigin()?.sea && !cargoRows().length">
-        <div :for="plan in tradeNet()?.plans" class="mb-3 site-cargo">
+        <div :for="plan in tradeNet()?.plans" :key="plan.building + ':' + plan.x + ':' + plan.y" class="mb-3 site-cargo">
           <strong>{{ label('building.' + plan.building, plan.name) }} · {{ pointLabel(plan) }}</strong>
           <div class="route-options">
             <button type="button" class="quiet-button" @click="packSite(plan.fresh)">{{ label('trade.fresh') }}</button>
@@ -109,7 +109,7 @@
       </div>
       <div class="cargo-inputs">
         <label>{{ label('trade.good') }}
-          <select id="trade-good" x-model="tradeGood"><option :for="good in tradeNet()?.goods" :value="good">{{ label('good.' + good, goodName(good)) }}</option></select>
+          <select id="trade-good" x-model="tradeGood"><option :for="good in tradeNet()?.goods" :key="good" :value="good">{{ label('good.' + good, goodName(good)) }}</option></select>
         </label>
         <label>{{ label('trade.qty') }}
           <input id="trade-quantity" type="number" min="1" max="10000" step="1" inputmode="numeric" :value="tradeQuantity()" :disabled="tradeRepeat()" @input="tradeQuantity.set($event.target.value)">
@@ -119,7 +119,7 @@
       </div>
       <p class="loading-stock">{{ label('trade.near') }} · {{ label('good.' + tradeGood(), goodName(tradeGood())) }} × {{ tradeGoodStock() }}</p>
       <div class="cargo-rows">
-        <div class="trade-line" :for="item in cargoRows()">
+        <div class="trade-line" :for="item in cargoRows()" :key="item.good">
           <strong>{{ item.index + 1 }}. {{ label('good.' + item.good, goodName(item.good)) }} × {{ item.amount === -1 ? '∞' : item.amount }}</strong>
           <div class="flex gap-2">
             <button type="button" class="text-button" :disabled="!item.index" @click="changeCargo(item.index, false)">{{ label('trade.up') }}</button>
@@ -143,7 +143,7 @@
       <span class="text-xs">{{ label(online ? 'history.live' : 'history.paused') }}</span>
     </div>
     <div role="group" class="flex flex-wrap gap-1 my-3 history-filters" :aria-label="label('history.filter')">
-      <button :for="filter in HISTORY_FILTERS" type="button" class="quiet-button" :aria-pressed="historyFilter() === filter" @click="historyFilter.set(filter)">{{ label('history.' + filter) }}</button>
+      <button :for="filter in HISTORY_FILTERS" :key="filter" type="button" class="quiet-button" :aria-pressed="historyFilter() === filter" @click="historyFilter.set(filter)">{{ label('history.' + filter) }}</button>
     </div>
     <ol class="history-entries" tabindex="0" :aria-label="label('hud.chronicle')">
       <li :for="line in recentEvents()" :key="line.key" :data-category="line.category" :data-warning="line.warning">

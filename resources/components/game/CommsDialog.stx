@@ -20,7 +20,7 @@
 
     <div :if="chatPanelTab() === 'match' && online && chatOptions().length">
       <div class="flex flex-wrap gap-2 mt-3" role="group" :aria-label="label('chat.people')">
-        <button :for="scope in chatOptions()" type="button" class="quiet-button" :data-chat-scope="scope" :disabled="chatSending()" :aria-pressed="chatScope() === scope" @click="chooseAudience(scope)">
+        <button :for="scope in chatOptions()" :key="scope" type="button" class="quiet-button" :data-chat-scope="scope" :disabled="chatSending()" :aria-pressed="chatScope() === scope" @click="chooseAudience(scope)">
           {{ scope === 'team' ? t('chat.team', locale(), { n: chatSeat()?.team ?? 0 }) : label('chat.all') }}
           <span :if="scopeUnread(scope)" class="history-count">{{ scopeUnread(scope) }}</span>
         </button>
@@ -43,7 +43,7 @@
             <small class="shrink-0 tabular-nums">{{ t('chat.turn', locale(), { n: line.turn }) }}</small>
           </div>
           <div class="chat-message-body">
-            <span :for="part in line.parts">
+            <span :for="(part, pIdx) in line.parts" :key="pIdx">
               <bdi :if="part.kind === 'text'">{{ part.text }}</bdi>
               <button :if="part.kind === 'pin'" type="button" class="chat-pin-chip" @click="jumpToChatPin(part.x, part.y)">📍 {{ part.text }}</button>
             </span>
@@ -60,7 +60,7 @@
       </div>
       <details class="mt-2">
         <summary class="py-3 text-sm cursor-pointer">{{ label('chat.muteList') }} &amp; Commanders</summary>
-        <div :for="seat in chatOthers()" class="flex flex-wrap gap-2 items-center justify-between mb-1.5">
+        <div :for="seat in chatOthers()" :key="seat.player" class="flex flex-wrap gap-2 items-center justify-between mb-1.5">
           <bdi>{{ seat.name }}</bdi>
           <div class="flex gap-1.5">
             <a :if="seat.userId && !seat.bot" :href="profileUrl(seat.userId)" target="_blank" rel="noopener" class="quiet-button no-underline">Profile</a>
@@ -85,7 +85,7 @@
         </div>
         <div class="chat-log" role="log" aria-live="polite">
           <p :if="!whisperMessages().length">Say hello or type /status to share your live settlement progress!</p>
-          <div :for="wm in whisperMessages()" class="chat-message" :data-own="wm.senderId !== activeWhisperFriend()?.userId">
+          <div :for="(wm, wIdx) in whisperMessages()" :key="wm.id ?? wIdx" class="chat-message" :data-own="wm.senderId !== activeWhisperFriend()?.userId">
             <div class="flex gap-2 items-baseline justify-between">
               <strong><bdi>{{ wm.senderName }}</bdi></strong>
             </div>

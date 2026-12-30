@@ -51,7 +51,7 @@
     <div class="setup-matchup" aria-hidden="true">
       <img :src="factionPortrait(skirmishCiv())" alt="" width="40" height="40" class="setup-crest setup-crest-you">
       <span class="setup-vs">VS</span>
-      <img :for="seat in computerSeats()" :src="factionPortrait(computerChoices()[seat.index]?.civilization)" alt="" width="36" height="36" class="setup-crest">
+      <img :for="seat in computerSeats()" :key="'crest-' + seat.index" :src="factionPortrait(computerChoices()[seat.index]?.civilization)" alt="" width="36" height="36" class="setup-crest">
     </div>
     <div class="flex justify-center">
       <button type="button" class="quiet-button text-xs" :aria-pressed="deitySpeaking() ? 'true' : 'false'" @click="previewSkirmishDeity()">{{ deitySpeaking() ? '⏹ Stop Patron Deity' : '🔊 Hear Patron Deity' }}</button>
@@ -89,7 +89,7 @@
         </span>
       </label>
     </div>
-    <div :for="seat in computerSeats()" class="grid gap-2 grid-cols-2 sm:grid-cols-4 items-end">
+    <div :for="seat in computerSeats()" :key="seat.index" class="grid gap-2 grid-cols-2 sm:grid-cols-4 items-end">
       <label class="text-xs">{{ seat.name }} civ
         <select :id="'computer-civ-' + seat.index" :value="computerChoices()[seat.index]?.civilization" @change="configureComputer(seat.index, { civilization: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
           <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
@@ -176,7 +176,7 @@
         <button type="button" class="atlas-pin" style="left:48%;top:44%;" :aria-pressed="campaignGroup() === 'three-gods'" @click="selectCampaignGroup('three-gods')"><img src="/images/logo-heads.webp" alt="" width="14" height="14">Three Gods</button>
       </div>
       <div class="story-arc-strip" role="group" aria-label="Story campaigns">
-        <button :for="arcCard in campaignArcCards()" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
+        <button :for="arcCard in campaignArcCards()" :key="arcCard.id" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
           <img :src="arcCard.arc.crest" alt="" width="26" height="26" class="story-arc-icon">
           <span class="min-w-0 flex-1">
             <strong>{{ label('campaign.' + arcCard.id, arcCard.name) }}</strong>
@@ -188,12 +188,12 @@
       <div class="grid gap-2 sm:grid-cols-2">
         <label class="min-w-0 text-xs">{{ label('campaign.group') }}
           <select id="campaign-group" class="block mt-1 p-1.5 min-h-11 w-full bg-slate-900 border border-amber-400/35 rounded" :value="campaignGroup()" @change="selectCampaignGroup($event.target.value)">
-            <option :for="g in CAMPAIGN_GROUPS" :value="g.id" :selected="g.id === campaignGroup()">{{ label('campaign.' + g.id, g.name) }} ({{ g.count }})</option>
+            <option :for="g in CAMPAIGN_GROUPS" :key="g.id" :value="g.id" :selected="g.id === campaignGroup()">{{ label('campaign.' + g.id, g.name) }} ({{ g.count }})</option>
           </select>
         </label>
         <label class="min-w-0 text-xs">{{ label('campaign.mission') }}
           <select id="campaign-mission" class="block mt-1 p-1.5 min-h-11 w-full bg-slate-900 border border-amber-400/35 rounded" :value="campaignSlot()" @change="campaignSlot.set($event.target.value)">
-            <option :for="m in groupMissions()" :value="m.slot" :selected="m.slot === campaignSlot()" :disabled="m.locked">{{ m.label }}</option>
+            <option :for="m in groupMissions()" :key="m.slot" :value="m.slot" :selected="m.slot === campaignSlot()" :disabled="m.locked">{{ m.label }}</option>
           </select>
         </label>
       </div>
@@ -244,7 +244,7 @@
         <input type="file" id="demo-archive-file" accept=".exe" class="block mt-1 p-1.5 min-h-11 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="demoStatus().busy" @change="onDemoFile($event)">
       </label>
       <div :if="demoStatus().ready" class="flex flex-col gap-1 mt-2">
-        <button :for="entry in DEMO_MAPS" type="button" class="demo-choice quiet-button" :data-demo-map="entry.id" :disabled="demoStatus().busy" @click="reviewDemoMap(entry.id)">
+        <button :for="entry in DEMO_MAPS" :key="entry.id" type="button" class="demo-choice quiet-button" :data-demo-map="entry.id" :disabled="demoStatus().busy" @click="reviewDemoMap(entry.id)">
           <strong>{{ label('demo.' + entry.id) }}</strong>
           <small>{{ label('demo.' + entry.id + 'Detail') }}</small>
         </button>
@@ -285,7 +285,7 @@
         </div>
         <input :if="installStatus().maps.length > 5" id="install-map-search" type="search" placeholder="Search original maps..." aria-label="Search original maps" class="block mb-1.5 px-2 py-1.5 min-h-9 w-full text-xs bg-stone-900 border border-white/20 rounded" :value="installMapSearch()" @input="installMapSearch.set($event.target.value)">
         <div class="install-map-list">
-          <button :for="entry in filteredInstallMaps()" type="button" class="demo-choice quiet-button" :data-install-map="entry.id" :disabled="installStatus().busy" @click="reviewInstallMap(entry.id)">
+          <button :for="entry in filteredInstallMaps()" :key="entry.id" type="button" class="demo-choice quiet-button" :data-install-map="entry.id" :disabled="installStatus().busy" @click="reviewInstallMap(entry.id)">
             <strong>{{ entry.name }}</strong>
             <small>{{ entry.category }} · {{ entry.path }}</small>
           </button>
@@ -309,7 +309,7 @@
       <p>You play as <strong class="capitalize">{{ originalPreview()?.civilization }}</strong> (player 1). Your fleet has {{ originalPreview()?.vessels }} starting {{ originalPreview()?.vessels === 1 ? 'ship' : 'ships' }}.</p>
       <label :if="(originalPreview()?.teamOptions.length ?? 0) > 1" class="block mt-2" for="map-teams">{{ label('map.teams') }}
         <select id="map-teams" class="block mt-1 p-2 min-w-0 w-full bg-stone-900" :value="teamLayout()" @change="chooseLayout(Number($event.target.value))">
-          <option :for="layout in originalPreview()?.teamOptions" :value="layout.index" :selected="teamLayout() === layout.index">{{ layout.name }}</option>
+          <option :for="layout in originalPreview()?.teamOptions" :key="layout.index" :value="layout.index" :selected="teamLayout() === layout.index">{{ layout.name }}</option>
         </select>
       </label>
       <p :if="originalPreview()?.startingTeams" data-starting-teams>{{ originalPreview()?.startingTeams }}</p>
@@ -338,7 +338,7 @@
           <small>{{ label('map.civilization') }}</small>
           <small :if="(originalPreview()?.playerCount ?? 0) > 1">{{ label('map.difficulty') }}</small>
         </div>
-        <div :for="seat in originalPreview()?.seats" class="map-seat" :data-map-seat="seat.player">
+        <div :for="seat in originalPreview()?.seats" :key="seat.player" class="map-seat" :data-map-seat="seat.player">
           <strong>P{{ seat.player }}<small>{{ label(seat.player === 1 ? 'chat.you' : seat.ally ? 'map.ally' : 'map.rival') }}</small></strong>
           <select :if="seat.open" :id="'map-civ-' + seat.player" :aria-label="'P' + seat.player + ' ' + label('map.civilization')" :value="seat.civilization" @change="configureMapSeat(seat.player, 'civilization', $event.target.value)">
             <option value="roman">{{ label('civ.roman') }}</option>
@@ -365,10 +365,10 @@
         </details>
       </details>
       <h4 :if="!originalPreview()?.training">{{ originalPreview()?.mode === 'sandbox' ? 'Sandbox' : originalPreview()?.mode === 'elimination' ? 'Default conquest goals' : 'Map goals' }}</h4>
-      <ol :if="!originalPreview()?.training"><li :for="goal in originalPreview()?.goals">{{ goal }}</li></ol>
-      <p :for="note in originalPreview()?.warnings">{{ note }}</p>
+      <ol :if="!originalPreview()?.training"><li :for="(goal, gIdx) in originalPreview()?.goals" :key="gIdx">{{ goal }}</li></ol>
+      <p :for="(note, nIdx) in originalPreview()?.warnings" :key="nIdx">{{ note }}</p>
       <details :if="importDetails().length"><summary>Import details ({{ importDetails().length }})</summary>
-        <ul><li :for="entry in importDetails()">{{ entry }}</li></ul>
+        <ul><li :for="(entry, eIdx) in importDetails()" :key="eIdx">{{ entry }}</li></ul>
       </details>
       <p>Starting replaces your current settlement and its autosave.</p>
       <div class="flex flex-wrap gap-2 mt-3">

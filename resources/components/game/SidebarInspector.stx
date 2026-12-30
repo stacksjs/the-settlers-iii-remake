@@ -68,7 +68,7 @@
     <small :if="labor()?.releaseRatio">{{ label('labor.global') }}</small>
   </div>
   <p :if="!view().selected?.fort" class="worker-line">{{ view().selected?.position ? label('site.crew') + ' ' + selectedCrew().length : label('play.worker') + ' · ' + view().selected?.worker }}</p>
-  <div class="crew-line" :for="member in selectedCrew()">{{ member.profession }} #{{ member.id }} · {{ member.activity }}</div>
+  <div class="crew-line" :for="member in selectedCrew()" :key="member.id">{{ member.profession }} #{{ member.id }} · {{ member.activity }}</div>
   <button type="button" class="text-button" :if="view().selected?.tool" @click="game?.urgent(view().selected?.tool ?? '')">{{ label('site.order') }} · {{ label('good.' + view().selected?.tool, goodName(view().selected?.tool ?? '')) }}</button>
   <span class="crew-line" :if="view().selected?.toolOrders">{{ label('site.ordered') }} {{ view().selected?.toolOrders }}</span>
   <div :if="view().selected?.phase === 'active' && (view().selected?.type === 'barracks' || view().selected?.temple)" class="military-workplace">
@@ -87,7 +87,7 @@
     <strong class="guard-count">{{ label('guard.inside') }} {{ view().selected?.fort?.inside }}/{{ view().selected?.fort?.total }}</strong>
     <small>{{ label(view().selected?.fort?.canOrder ? 'guard.assigned' : 'guard.automatic') }}</small>
     <div :if="view().selected?.fort?.canOrder" class="grid gap-2">
-      <button type="button" class="quiet-button" :for="slot in fortRoles()" :data-call="slot.role" :disabled="slot.assigned >= slot.capacity" @click="game?.guardOrder({ action: 'call', role: slot.role })">{{ label('guard.' + slot.role) }} · {{ slot.assigned }}/{{ slot.capacity }}</button>
+      <button type="button" class="quiet-button" :for="slot in fortRoles()" :key="slot.role" :data-call="slot.role" :disabled="slot.assigned >= slot.capacity" @click="game?.guardOrder({ action: 'call', role: slot.role })">{{ label('guard.' + slot.role) }} · {{ slot.assigned }}/{{ slot.capacity }}</button>
     </div>
     <p class="guard-refusal" :if="view().selected?.fort?.refusal" role="alert">{{ view().selected?.fort?.refusal }}</p>
     <div :for="guard in fortRoster()" :key="guard.id" class="guard-row" :data-guard="guard.id" :data-duty="guard.duty">
@@ -111,7 +111,7 @@
     <strong>{{ label('mine.left') }} · {{ meal()?.remaining }}</strong>
     <p class="menu-note">{{ label('mine.choice') }}</p>
     <ul>
-      <li :for="food in meal()?.options" :data-meal="food.good" :data-share="food.share">
+      <li :for="food in meal()?.options" :key="food.good" :data-meal="food.good" :data-share="food.share">
         <button class="text-button smith-name" type="button" @click="openInventory(food.good)" :aria-label="label('tab.inventory') + ' · ' + stockName(food.good)"><img class="stock-icon-img" :src="goodImage(food.good)" width="18" height="18" alt="" draggable="false">{{ stockName(food.good) }}</button>
         <span :class="food.preferred ? 'deficit' : ''">{{ t('mine.cycles', locale(), { count: food.cycles }) }}</span>
         <small>{{ label('site.here') }} {{ food.here }} · {{ label('site.free') }} {{ food.free }}</small>
@@ -127,7 +127,7 @@
   </section>
   <div class="supply-list" :if="selectedSupplies().length">
     <strong :if="!view().selected?.position">{{ label('site.batch') }}</strong>
-    <div class="supply-row" :for="supply in selectedSupplies()">
+    <div class="supply-row" :for="supply in selectedSupplies()" :key="supply.good">
       <strong><img class="stock-icon-img" :src="goodImage(supply.good)" width="18" height="18" alt="" draggable="false">{{ label('good.' + supply.good, goodName(supply.good)) }} × {{ supply.required }}</strong>
       <span :if="view().selected?.position">{{ label('site.used') }} {{ supply.used }}</span>
       <span>{{ label('site.here') }} {{ supply.here }}</span>
@@ -150,7 +150,7 @@
     </div>
   </div>
   <ul class="stock-list" :if="selectedStocks().length">
-    <li :for="stock in selectedStocks()">
+    <li :for="stock in selectedStocks()" :key="stock.role + ':' + stock.good">
       <span>{{ stock.role === 'storage' ? label('stock.storage') : stock.role }} {{ label('good.' + stock.good, goodName(stock.good)) }}</span><strong>{{ stock.amount }}/{{ stock.capacity }}</strong>
       <small :if="stock.incoming">{{ label('site.incoming') }} {{ stock.incoming }}</small>
       <small :if="stock.reserved">{{ label('site.reserved') }} {{ stock.reserved }}</small>
@@ -161,7 +161,7 @@
   <div :if="hall()" class="siege-unit" :data-queued="hall()?.queued">
     <strong>{{ label('siege.' + hall()?.kind) }}</strong>
     <div>{{ label('siege.cost') }}</div>
-    <span :for="part in hall()?.materials">{{ label('good.' + part.good, goodName(part.good)) }} × {{ part.count }}</span>
+    <span :for="part in hall()?.materials" :key="part.good">{{ label('good.' + part.good, goodName(part.good)) }} × {{ part.count }}</span>
     <div>{{ label('siege.ammo') }} · {{ label('good.' + hall()?.ammoGood, goodName(hall()?.ammoGood ?? '')) }}</div>
     <div>{{ label('siege.queued') }} {{ hall()?.queued }} · {{ label('siege.waiting') }} {{ hall()?.waiting }} <span :if="hall()?.seconds">· {{ hall()?.seconds }} s</span></div>
     <div class="siege-actions">
@@ -212,7 +212,7 @@
     <p class="story-sidebar-quote">{{ activeStory()?.deityQuote }}</p>
     <p>{{ activeStory()?.counsel }}</p>
   </details>
-  <ol><li :for="goal in view().objectives" :class="goal.status === 'complete' ? 'complete' : ''"><span :class="goal.status === 'complete' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-circle'" aria-hidden="true"></span><span>{{ goal.text }}</span><span class="sr-only">{{ label('campaign.' + goal.status) }}</span></li></ol>
+  <ol><li :for="(goal, gIdx) in view().objectives" :key="gIdx" :class="goal.status === 'complete' ? 'complete' : ''"><span :class="goal.status === 'complete' ? 'i-hugeicons-checkmark-circle-02' : 'i-hugeicons-circle'" aria-hidden="true"></span><span>{{ goal.text }}</span><span class="sr-only">{{ label('campaign.' + goal.status) }}</span></li></ol>
 </section>
 <section class="site-list workplace-list" :if="view().sites.length" :aria-label="label('site.queue')">
   <h2>{{ label('site.queue') }} ({{ view().sites.length }})</h2>

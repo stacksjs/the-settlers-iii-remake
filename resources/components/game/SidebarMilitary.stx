@@ -94,7 +94,7 @@
     <div class="flex justify-between"><strong>{{ faith().deity }}</strong><span class="ratio">{{ label('faith.cost') }} {{ view().army.manna }}</span></div>
     <p :if="!faith().priests.length">{{ label('faith.first') }}</p>
     <select :if="faith().priests.length" class="priest-select" :disabled="selectedTool().startsWith('spell:')" :aria-label="label('faith.priest')" :value="priest()?.id" @change="priestChoice.set(Number($event.target.value))">
-      <option :for="p in faith().priests" :value="p.id" :selected="p.id === priest()?.id">{{ label('faith.priest') }} #{{ p.id }} · {{ p.order?.name ?? (p.ready ? label('faith.ready') : label('faith.busy')) }}</option>
+      <option :for="p in faith().priests" :key="p.id" :value="p.id" :selected="p.id === priest()?.id">{{ label('faith.priest') }} #{{ p.id }} · {{ p.order?.name ?? (p.ready ? label('faith.ready') : label('faith.busy')) }}</option>
     </select>
     <p :if="priest()?.order" class="prayer-order">{{ priest()?.order?.name }} · {{ priest()?.order?.x }}, {{ priest()?.order?.y }}</p>
     <div :if="priest()" class="flex gap-2">
@@ -102,7 +102,7 @@
       <button :if="priest()?.order" type="button" class="flex-1 quiet-button" @click="game?.cancelCast(priest()?.id ?? 0)">{{ label('faith.stop') }}</button>
     </div>
     <select class="spell-select" :disabled="selectedTool().startsWith('spell:')" :aria-label="label('faith.title')" :value="spell()?.id" @change="spellChoice.set($event.target.value)">
-      <option :for="item in faith().spells" :value="item.id" :selected="item.id === spell()?.id">{{ item.icon }} {{ item.cost }} · {{ item.name }}</option>
+      <option :for="item in faith().spells" :key="item.id" :value="item.id" :selected="item.id === spell()?.id">{{ item.icon }} {{ item.cost }} · {{ item.name }}</option>
     </select>
     <div class="prayer-description" :data-spell="spell()?.id">
       <strong><span aria-hidden="true">{{ spell()?.icon }} </span>{{ spell()?.name }} · {{ spell()?.cost }} {{ label('faith.cost') }}</strong>
@@ -113,7 +113,7 @@
     <p :if="shortfall()">{{ t('faith.short', locale(), { n: shortfall() }) }} {{ t('faith.earn', locale(), { good: label('good.' + faith().offering, goodName(faith().offering)) }) }}</p>
     <button type="button" class="prayer-aim quiet-button" :disabled="!view().ready || !priest()?.ready || shortfall() > 0" @click="aimSpell()">{{ label('faith.aim') }}</button>
     <h4 :if="faith().effects.length">{{ label('faith.active') }}</h4>
-    <button :for="effect in faith().effects" type="button" class="quiet-button timed-spell" @click="findEngine(effect.x, effect.y)"><span>{{ effect.name }} × {{ effect.count }} · {{ effect.seconds }} s</span></button>
+    <button :for="effect in faith().effects" :key="effect.name + ':' + effect.x + ':' + effect.y" type="button" class="quiet-button timed-spell" @click="findEngine(effect.x, effect.y)"><span>{{ effect.name }} × {{ effect.count }} · {{ effect.seconds }} s</span></button>
     <p :if="faith().result" class="prayer-result" role="status"><small>{{ label('faith.last') }}</small><br>{{ faith().result }}</p>
   </section>
   <p class="carried">{{ view().army.outside }} {{ view().army.outside === 1 ? 'soldier stands' : 'soldiers stand' }} outside the garrisons.{{ view().marked ? ' ' + view().marked + ' marked.' : '' }}</p>

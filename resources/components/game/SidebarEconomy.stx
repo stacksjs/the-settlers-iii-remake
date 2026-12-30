@@ -11,10 +11,10 @@
       <div class="mb-2 pb-2 border-b border-white/15">
         <small class="block mb-1 opacity-80">One-click Economy Clusters (auto-places near keep/cursor)</small>
         <div class="flex flex-wrap gap-1">
-          <button :for="cl in ECONOMY_CLUSTERS" type="button" class="quiet-button text-[11px]" :disabled="!view().ready" :title="cl.summary" @click="game?.placeCluster(cl.id)">+ {{ cl.name }}</button>
+          <button :for="cl in ECONOMY_CLUSTERS" :key="cl.id" type="button" class="quiet-button text-[11px]" :disabled="!view().ready" :title="cl.summary" @click="game?.placeCluster(cl.id)">+ {{ cl.name }}</button>
         </div>
       </div>
-      <div :for="bp in blueprints()" class="blueprint-item" :data-complete="bp.completed === bp.total ? 'yes' : 'no'">
+      <div :for="bp in blueprints()" :key="bp.name" class="blueprint-item" :data-complete="bp.completed === bp.total ? 'yes' : 'no'">
         <div class="flex items-center justify-between gap-1">
           <strong>{{ bp.name }}</strong>
           <span class="tabular-nums">{{ bp.completed }}/{{ bp.total }}</span>
@@ -55,19 +55,19 @@
     </dl>
     <div class="stock-needs workplace-list" :if="stockNeeds().length">
       <h3>{{ label('hud.needs') }}</h3>
-      <button :for="need in stockNeeds()" type="button" :data-building="need.id" @click="visitBuilding(need.id)">
+      <button :for="need in stockNeeds()" :key="need.id" type="button" :data-building="need.id" @click="visitBuilding(need.id)">
         <strong>{{ label('building.' + need.type, need.name) }}</strong> ({{ need.x }}, {{ need.y }})
         <span class="workplace-status">{{ need.status }}</span>
       </button>
     </div>
     <p class="menu-note">{{ label('stock.hint') }}</p>
-    <div class="stock-goal" :for="goal in stockGoals()">
+    <div class="stock-goal" :for="(goal, gIdx) in stockGoals()" :key="gIdx">
       <strong>{{ t(goal.production ? 'stock.productionGoal' : 'stock.goal', locale(), { have: goal.have, need: goal.need }) }}</strong>
       <meter min="0" :max="goal.need" :value="Math.min(goal.have, goal.need)" :aria-label="t(goal.production ? 'stock.productionGoal' : 'stock.goal', locale(), { have: goal.have, need: goal.need })"></meter>
     </div>
     <p class="menu-note" :if="hasStockGoal()">{{ label('stock.delivery') }}</p>
     <p class="menu-note" :if="hasProductionGoal()">{{ label('stock.productionHint') }}</p>
-    <button type="button" class="stock-row" :for="row in locations()" :data-place="row.place" :aria-label="label('history.show') + ' · ' + label('stock.' + row.place) + ' · ' + row.amount" @click="showStock(row.place)">
+    <button type="button" class="stock-row" :for="row in locations()" :key="row.place" :data-place="row.place" :aria-label="label('history.show') + ' · ' + label('stock.' + row.place) + ' · ' + row.amount" @click="showStock(row.place)">
       <svg class="locate-crest" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.5 8.5 22 12 15.5 15.5 12 22 8.5 15.5 2 12 8.5 8.5 12 2"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span>{{ label('stock.' + row.place) }}</span><strong>{{ row.amount }}</strong>
     </button>
     <p class="menu-note">{{ label(locations().length ? 'stock.where' : 'stock.zero') }}</p>
@@ -75,7 +75,7 @@
       <h3>{{ label('storage.title') }}</h3>
       <p class="menu-note" :if="storageIssue()">{{ label(storageIssue()) }}</p>
       <button class="storage-policy" type="button" :aria-pressed="inventoryGood()?.stored" @click="game?.store(inventoryKey())">{{ label(inventoryGood()?.stored ? 'storage.stop' : 'site.store') }}</button>
-      <button type="button" :for="area in stores()" :data-store="area.id" :data-space="area.room" @click="visitBuilding(area.id)">
+      <button type="button" :for="area in stores()" :key="area.id" :data-store="area.id" :data-space="area.room" @click="visitBuilding(area.id)">
         <strong>{{ label('building.' + area.type) }}</strong> ({{ area.x }}, {{ area.y }})
         <span class="workplace-status">{{ t('storage.piles', locale(), { used: area.used, limit: area.limit }) }}</span>
         <span class="workplace-status">{{ label('stock.storage') }} {{ area.here }} · {{ label('site.incoming') }} {{ area.incoming }}</span>
@@ -91,7 +91,7 @@
   </div>
   <p class="menu-note">{{ label('forge.work') }}</p>
   <p :if="!view().forge.shops.length" class="menu-note">{{ label('forge.noShop') }}</p>
-  <button type="button" :for="shop in view().forge.shops" class="smith-shop" :data-workshop="shop.type" :data-making="shop.active" @click="visitBuilding(shop.id)">
+  <button type="button" :for="shop in view().forge.shops" :key="shop.id" class="smith-shop" :data-workshop="shop.type" :data-making="shop.active" @click="visitBuilding(shop.id)">
     <strong>{{ label('building.' + shop.type) }} #{{ shop.id }}</strong>
     <span>{{ shop.status }}</span>
     <span :if="shop.active">{{ stockName(shop.active) }} · {{ shop.percent }}%</span>
@@ -100,7 +100,7 @@
   <p :if="!view().forge.editable" class="menu-note">{{ label('forge.legacy') }}</p>
   <p :if="!view().forge.orders.length" class="menu-note">{{ label('forge.empty') }}</p>
   <ol class="smith-queue" :if="view().forge.orders.length" :aria-label="label('forge.queue')">
-    <li :for="order in view().forge.orders" :data-order="order.good">
+    <li :for="order in view().forge.orders" :key="order.good" :data-order="order.good">
       <span>{{ order.index + 1 }}. {{ stockName(order.good) }}</span>
       <button type="button" :if="view().forge.editable && order.index > 0" class="text-button" @click="changeCraft(order.index, 'first')" :aria-label="t('forge.moveOrder', locale(), { n: order.index + 1, good: stockName(order.good) })">{{ label('forge.first') }}</button>
       <button type="button" :if="view().forge.editable" class="text-button" @click="changeCraft(order.index, 'cancel')" :aria-label="t('forge.cancelOrder', locale(), { n: order.index + 1, good: stockName(order.good) })">{{ label('forge.cancel') }}</button>
@@ -108,7 +108,7 @@
   </ol>
   <div :if="view().forge.editable" class="smith-options" role="group" :aria-label="label('forge.batch')">
     <span>{{ label('forge.batch') }}</span>
-    <button type="button" :for="count in [1, 5, 10]" class="quiet-button" :aria-pressed="orderCount() === count" @click="smithBatch.set(count)">{{ count }}</button>
+    <button type="button" :for="count in [1, 5, 10]" :key="count" class="quiet-button" :aria-pressed="orderCount() === count" @click="smithBatch.set(count)">{{ count }}</button>
   </div>
   <p :if="queueSpace() < orderCount()" role="status" class="menu-note">{{ label('forge.full') }}</p>
   <div class="smith-options" role="group" :aria-label="label('tab.tools')">
@@ -132,25 +132,25 @@
 <div :if="menu().main === 'goods' && menu().sub === 'distribution'" class="distribution smith-panel">
   <h2>{{ label('tab.distribution') }}</h2>
   <div class="doctrine-strip" role="group" aria-label="Economy doctrine presets">
-    <button :for="doc in ECONOMY_DOCTRINES" type="button" class="quiet-button doctrine-btn" :title="doc.tagline" @click="game?.applyDoctrine(doc.id)">{{ doc.name }}</button>
+    <button :for="doc in ECONOMY_DOCTRINES" :key="doc.id" type="button" class="quiet-button doctrine-btn" :title="doc.tagline" @click="game?.applyDoctrine(doc.id)">{{ doc.name }}</button>
   </div>
   <details class="my-2 blueprint-drawer">
     <summary>Stockpile production caps (auto-pause)</summary>
     <div class="grid gap-1.5 mt-1.5">
-      <div :for="rule in DEFAULT_PRODUCTION_CAPS" class="flex flex-wrap gap-1 items-center justify-between text-xs">
+      <div :for="rule in DEFAULT_PRODUCTION_CAPS" :key="rule.id" class="flex flex-wrap gap-1 items-center justify-between text-xs">
         <span>{{ rule.label }}: <strong>{{ (view().productionCaps[rule.id] ?? 0) > 0 ? view().productionCaps[rule.id] : 'Off' }}</strong></span>
         <span class="inline-flex gap-1">
-          <button :for="capVal in [0, 15, 30, 60]" type="button" class="text-button" :aria-pressed="(view().productionCaps[rule.id] ?? 0) === capVal" @click="game?.setProductionCap(rule.id, capVal)">{{ capVal === 0 ? 'Off' : capVal }}</button>
+          <button :for="capVal in [0, 15, 30, 60]" :key="capVal" type="button" class="text-button" :aria-pressed="(view().productionCaps[rule.id] ?? 0) === capVal" @click="game?.setProductionCap(rule.id, capVal)">{{ capVal === 0 ? 'Off' : capVal }}</button>
         </span>
       </div>
     </div>
   </details>
   <select class="w-full roster-filter" :aria-label="label('shares.pick')" :value="shareRow()?.good" @change="shareKey.set($event.target.value)">
-    <option :for="entry in view().distribution" :value="entry.good" :selected="shareRow()?.good === entry.good">{{ stockName(entry.good) }}</option>
+    <option :for="entry in view().distribution" :key="entry.good" :value="entry.good" :selected="shareRow()?.good === entry.good">{{ stockName(entry.good) }}</option>
   </select>
   <p class="menu-note">{{ label('shares.info') }}</p>
   <ul>
-    <li :for="item in shareRow()?.types" :data-consumer="item.type">
+    <li :for="item in shareRow()?.types" :key="item.type" :data-consumer="item.type">
       <strong>{{ label('building.' + item.type, item.name) }} × {{ item.count }}</strong>
       <span class="deficit" :if="item.preferred">{{ label('mine.best') }}</span>
       <small :if="item.count">{{ label('site.here') }} {{ item.here }} · {{ label('site.incoming') }} {{ item.incoming }}</small>
@@ -167,7 +167,7 @@
   <h2>{{ label('tab.transport') }}</h2><p class="menu-note">{{ label('play.transport') }}</p>
   <button :if="view().diplomacy.length" type="button" class="diplomacy-button quiet-button" aria-haspopup="dialog" @click="openDiplomacy()">{{ label('hud.diplomacy') }}</button>
   <button type="button" class="quiet-button trade-button" aria-haspopup="dialog" @click="openTrade()">{{ label('trade.title') }}</button>
-  <div class="live-trade" :for="route in tradeNet()?.routes" :data-vessel="route.ship" :data-origin="route.origin">
+  <div class="live-trade" :for="route in tradeNet()?.routes" :key="route.origin + ':' + (route.ship ?? 0)" :data-vessel="route.ship" :data-origin="route.origin">
     <strong>{{ route.ship ? label('trade.ship') + ' #' + route.ship : route.source }} · {{ route.status }}</strong>
     <button type="button" class="text-button" @click="locateTrade(route.x, route.y)" :data-x="route.x" :data-y="route.y">{{ label('history.show') }} {{ pointLabel(route) }}</button>
     <span :if="route.destination">{{ label('trade.to') }} {{ route.destination }}</span>
@@ -207,7 +207,7 @@
   <div :if="view().economyRates.length" class="rates-card" aria-label="Net production rates per minute">
     <strong class="block text-[10.5px] mb-1">Net rates (/min)</strong>
     <div class="flex flex-wrap gap-1.5 text-[10.5px] tabular-nums">
-      <span :for="r in view().economyRates" class="rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'">{{ r.good }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
+      <span :for="r in view().economyRates" :key="r.good" class="rate-chip" :data-sign="r.netPerMin >= 0 ? 'pos' : 'neg'">{{ r.good }} {{ r.netPerMin >= 0 ? '+' : '' }}{{ r.netPerMin }}</span>
     </div>
   </div>
   <div :if="view().timeline.length" class="economy-graph-card">
@@ -321,7 +321,7 @@
   <div :if="view().pioneerSites && view().pioneers.length" class="mt-3 plot-type">
     <label for="plot-type">{{ label('plot.type') }}</label>
     <select id="plot-type" x-model="plotType">
-      <option :for="item in view().catalog" :value="item.id">{{ label('building.' + item.id, item.name) }}</option>
+      <option :for="item in view().catalog" :key="item.id" :value="item.id">{{ label('building.' + item.id, item.name) }}</option>
     </select>
     <small>{{ plannedBuilding()?.cost }}</small>
   </div>

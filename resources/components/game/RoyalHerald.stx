@@ -37,7 +37,7 @@
       <div class="herald-footer">
         <button type="button" class="herald-cta primary-button" @click="runHeraldQuickAction()">{{ heraldAlert()?.actionLabel ?? heraldStep().actionLabel }}</button>
         <div class="herald-pips" role="group" aria-label="Guided onboarding chapters">
-          <button :for="(st, idx) in HERALD_STEPS" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="'Chapter ' + st.chapter + ': ' + st.title" @click="selectHeraldChapter(idx)"></button>
+          <button :for="(st, idx) in HERALD_STEPS" :key="st.id" type="button" class="herald-pip" :data-done="heraldProgress().completedIds.includes(st.id) ? 'yes' : 'no'" :aria-pressed="heraldProgress().activeIndex === idx" :title="'Chapter ' + st.chapter + ': ' + st.title" @click="selectHeraldChapter(idx)"></button>
         </div>
         <div class="herald-nav">
           <button type="button" class="herald-mini-btn" :disabled="heraldProgress().activeIndex <= 0" aria-label="Previous chapter" @click="selectHeraldChapter(heraldProgress().activeIndex - 1)">‹</button>
