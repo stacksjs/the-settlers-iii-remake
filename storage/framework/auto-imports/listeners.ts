@@ -6,4 +6,12 @@
 // would make every compilation that touches a name resolve every module.
 export const listeners = {
   'Console': '../../../app/Listeners/Console.ts',
+  'Engagement/HandleDailyCompleted': '../../../app/Listeners/Engagement/HandleDailyCompleted.ts',
+  'Engagement/HandleGuildWonderAdvanced': '../../../app/Listeners/Engagement/HandleGuildWonderAdvanced.ts',
+  'Engagement/HandleKingdomRaidIncoming': '../../../app/Listeners/Engagement/HandleKingdomRaidIncoming.ts',
+  'Engagement/HandleKingdomRaidResolved': '../../../app/Listeners/Engagement/HandleKingdomRaidResolved.ts',
+  'Engagement/HandleRivalOvertaken': '../../../app/Listeners/Engagement/HandleRivalOvertaken.ts',
+  'Engagement/HandleSeasonTierUp': '../../../app/Listeners/Engagement/HandleSeasonTierUp.ts',
+  'Engagement/HandleSpotlightFeatured': '../../../app/Listeners/Engagement/HandleSpotlightFeatured.ts',
+  'Engagement/InitializePlayerEngagement': '../../../app/Listeners/Engagement/InitializePlayerEngagement.ts',
 } as const

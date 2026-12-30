@@ -55,18 +55,18 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `@stacksjs/datetime` | `CarbonInterval`, `CarbonPeriod`, `DateTime`, `now` |
 | `auto-imports/functions.ts` | `AI_PROMPT_PRESETS`, `AUTH_DEFAULT_MESSAGES`, `BUILDER_BLOCK_CATALOG`, `BUILDER_HISTORY_LIMIT`, `BUILDER_PALETTE_PRESETS` |
 | `auto-imports/functions.ts` | `DASHBOARD_LOADER_DELAY`, `DASHBOARD_ONBOARDING_SHORTCUTS`, `DASHBOARD_SHORTCUT_GROUPS`, `DashboardApiEnvironmentError` |
-| `auto-imports/functions.ts` | `DashboardApiError`, `LARGEST_PAGE`, `MARKDOWN_MARKS`, `MARKDOWN_PREVIEW_POLICY`, `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS` |
-| `auto-imports/functions.ts` | `MODEL_FILTER_PRESETS`, `NO_WRITES`, `PASSWORD_CHANGE_PAGE`, `addProject`, `afterSignIn`, `applicationSearchPages` |
-| `auto-imports/functions.ts` | `applyMarkdown`, `applyMigrationOperations`, `askBuddy`, `assignLocation`, `authGuard`, `authMessage`, `badgeClassToggles` |
-| `auto-imports/functions.ts` | `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot`, `blockIconFor`, `blockLabelFor` |
-| `auto-imports/functions.ts` | `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses`, `buttonStateToggles`, `buttonVariantClasses` |
-| `auto-imports/functions.ts` | `buttonVariantToggles`, `clearAllToasts`, `clearBuddyChat`, `clearDashboardClientCaches`, `cloneBuilderDocument` |
-| `auto-imports/functions.ts` | `closeTerminalSession`, `compareTableValues`, `compileClientStxPreview`, `copyToClipboard`, `count`, `createBuilderHistory` |
-| `auto-imports/functions.ts` | `createClientBlock`, `createCommerceResource`, `createDashboardResource`, `createDashboardShortcutHandler` |
-| `auto-imports/functions.ts` | `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHoneypot`, `createModelRecord` |
-| `auto-imports/functions.ts` | `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi`, `dashboardDownload` |
-| `auto-imports/functions.ts` | `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `decrement`, `del`, `deleteBlogPost` |
-| `auto-imports/functions.ts` | `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `dismissToast` |
+| `auto-imports/functions.ts` | `DashboardApiError`, `DashboardConnectionError`, `LARGEST_PAGE`, `MARKDOWN_MARKS`, `MARKDOWN_PREVIEW_POLICY` |
+| `auto-imports/functions.ts` | `MFA_ENROLLMENT_PAGE`, `MODEL_BADGE_COLUMNS`, `MODEL_FILTER_PRESETS`, `NO_WRITES`, `PASSWORD_CHANGE_PAGE`, `addProject` |
+| `auto-imports/functions.ts` | `afterSignIn`, `applicationSearchPages`, `applyMarkdown`, `applyMigrationOperations`, `askBuddy`, `assignLocation` |
+| `auto-imports/functions.ts` | `authGuard`, `authMessage`, `badgeClassToggles`, `badgeClasses`, `badgeDotClassToggles`, `badgeDotClasses`, `badgeShowsDot` |
+| `auto-imports/functions.ts` | `blockIconFor`, `blockLabelFor`, `buildStarterTemplate`, `buttonIconOnlySizeClasses`, `buttonSizeClasses` |
+| `auto-imports/functions.ts` | `buttonStateToggles`, `buttonVariantClasses`, `buttonVariantToggles`, `clearAllToasts`, `clearBuddyChat` |
+| `auto-imports/functions.ts` | `clearDashboardClientCaches`, `cloneBuilderDocument`, `closeTerminalSession`, `compareTableValues`, `compileClientStxPreview` |
+| `auto-imports/functions.ts` | `copyToClipboard`, `count`, `createBuilderHistory`, `createClientBlock`, `createCommerceResource`, `createDashboardResource` |
+| `auto-imports/functions.ts` | `createDashboardShortcutHandler`, `createDashboardSidebarOrder`, `createDefaultClientBlockProps`, `createHoneypot` |
+| `auto-imports/functions.ts` | `createModelRecord`, `createRecoveryDestination`, `createRecoveryPolicy`, `createResource`, `dashboardApi` |
+| `auto-imports/functions.ts` | `dashboardDownload`, `dashboardLoaderTimer`, `dashboardReloadingClass`, `dashboardStream`, `decideRelease`, `decrement`, `del` |
+| `auto-imports/functions.ts` | `deleteBlogPost`, `deleteInboxEmail`, `deleteModelRecord`, `deleteModelRecords`, `describeAuthError`, `dismissToast` |
 | `auto-imports/functions.ts` | `downloadDashboardInboxAttachment`, `ensureCraftNativeSidebarMarker`, `errorGroupParams`, `escapeDashboardCsvCell` |
 | `auto-imports/functions.ts` | `fetchAuditOperations`, `fetchBillingOverview`, `fetchBlogPost`, `fetchBlogPosts`, `fetchBuddyChat`, `fetchCampaignAnalytics` |
 | `auto-imports/functions.ts` | `fetchCapturedMail`, `fetchCapturedMailMessage`, `fetchChangeOperations`, `fetchDashboardData`, `fetchDashboardHome` |
@@ -118,26 +118,31 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `Activity`, `AnalyticsEvent`, `ApiKey`, `Auction`, `AuctionItem`, `Author`, `Automation`, `AutomationRun`, `Bid` |
 | `auto-imports/models.ts` + ORM proxies | `Board`, `BoardColumn`, `Campaign`, `CampaignSave`, `CampaignSend`, `CampaignVariant`, `Card`, `CardAttachment` |
 | `auto-imports/models.ts` + ORM proxies | `CardComment`, `Cart`, `CartItem`, `Categorizable`, `Category`, `Comment`, `CommunicationSuppression` |
-| `auto-imports/models.ts` + ORM proxies | `ConsentEvent`, `Coupon`, `Courier`, `CourierPing`, `Customer`, `DashboardPreference`, `DashboardSetupToken` |
-| `auto-imports/models.ts` + ORM proxies | `DeliveryRoute`, `DeliveryStop`, `Deployment`, `DigitalDelivery`, `DirectMessage`, `Discount`, `EmailIdempotency` |
-| `auto-imports/models.ts` + ORM proxies | `EmailList`, `EmailListSubscriber`, `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob` |
-| `auto-imports/models.ts` + ORM proxies | `FeedbackToken`, `Form`, `FormField`, `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `Highscore`, `Job` |
-| `auto-imports/models.ts` + ORM proxies | `Label`, `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `Log`, `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken` |
-| `auto-imports/models.ts` + ORM proxies | `MailPreference`, `Manufacturer`, `Menu`, `MenuItem`, `Notification`, `NotificationDelivery`, `Order` |
-| `auto-imports/models.ts` + ORM proxies | `OrderIdempotency`, `OrderItem`, `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision` |
-| `auto-imports/models.ts` + ORM proxies | `Payment`, `PaymentMethod`, `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken` |
-| `auto-imports/models.ts` + ORM proxies | `PlayerProfile`, `Pledge`, `Post`, `PostPurchaseOffer`, `PostPurchaseOfferResponse`, `PrintDevice`, `Product` |
-| `auto-imports/models.ts` + ORM proxies | `ProductUnit`, `ProductVariant`, `QuarantinedFile`, `QueryLog`, `QueueWorker`, `Receipt`, `Redirect`, `Referral` |
-| `auto-imports/models.ts` + ORM proxies | `ReferralCode`, `Release`, `Review`, `RoomInvite`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone` |
-| `auto-imports/models.ts` + ORM proxies | `Site`, `SiteDomain`, `SmsOptOut`, `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask`, `Subscriber` |
-| `auto-imports/models.ts` + ORM proxies | `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction` |
-| `auto-imports/models.ts` + ORM proxies | `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket`, `WorkshopMap` |
-| `auto-imports/jobs.ts` | `CleanupAbandonedCartsJob`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob`, `ExampleTwoJob` |
-| `auto-imports/jobs.ts` | `GenerateStoragePreviewJob`, `Inspire`, `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob` |
-| `auto-imports/jobs.ts` | `PruneQuarantinedFilesJob`, `PruneQueryLogsJob`, `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob` |
-| `auto-imports/jobs.ts` | `RelayOutboxJob`, `ReleaseExpiredHoldsJob`, `ReleaseStaleUpsellsJob`, `ResumeSleepingWorkflowsJob`, `RetryUnconfirmedRefundsJob` |
-| `auto-imports/jobs.ts` | `RollupDailyAnalyticsJob`, `ScanStagedUploadJob`, `ScanStorageFileJob`, `SendCampaignJob`, `SendEmailJob`, `SendMagicLinkJob` |
-| `auto-imports/jobs.ts` | `SendNotificationJob`, `SendPasswordResetEmailJob`, `SyncSearchIndexJob`, `TagStorageMediaJob`, `TranscodeStorageVideoJob` |
+| `auto-imports/models.ts` + ORM proxies | `CommunityGoal`, `ConsentEvent`, `Coupon`, `Courier`, `CourierPing`, `Customer`, `DailyContractProgress` |
+| `auto-imports/models.ts` + ORM proxies | `DailySpotlight`, `DailyTrialRun`, `DashboardPreference`, `DashboardSetupToken`, `DeliveryRoute`, `DeliveryStop` |
+| `auto-imports/models.ts` + ORM proxies | `Deployment`, `DigitalDelivery`, `DirectMessage`, `Discount`, `EmailIdempotency`, `EmailList` |
+| `auto-imports/models.ts` + ORM proxies | `EmailListSubscriber`, `EmailSuppression`, `EmailWebhookEvent`, `ErrorModel`, `FailedJob`, `FeedbackToken`, `Form` |
+| `auto-imports/models.ts` + ORM proxies | `FormField`, `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `GuildCitadel`, `Highscore`, `Job` |
+| `auto-imports/models.ts` + ORM proxies | `Kingdom`, `KingdomBuilding`, `KingdomResearch`, `Label`, `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `Log` |
+| `auto-imports/models.ts` + ORM proxies | `LoyaltyPoint`, `LoyaltyReward`, `MagicLinkToken`, `MailPreference`, `Manufacturer`, `Menu`, `MenuItem` |
+| `auto-imports/models.ts` + ORM proxies | `Notification`, `NotificationDelivery`, `NotificationPreference`, `Order`, `OrderIdempotency`, `OrderItem` |
+| `auto-imports/models.ts` + ORM proxies | `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment`, `PaymentMethod` |
+| `auto-imports/models.ts` + ORM proxies | `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `PlayerDeed` |
+| `auto-imports/models.ts` + ORM proxies | `PlayerEngagement`, `PlayerProfile`, `Pledge`, `Post`, `PostPurchaseOffer`, `PostPurchaseOfferResponse` |
+| `auto-imports/models.ts` + ORM proxies | `PrintDevice`, `Product`, `ProductUnit`, `ProductVariant`, `PushDevice`, `QuarantinedFile`, `QueryLog` |
+| `auto-imports/models.ts` + ORM proxies | `QueueWorker`, `RaidReport`, `Receipt`, `Redirect`, `Referral`, `ReferralCode`, `Release`, `Review`, `RoomInvite` |
+| `auto-imports/models.ts` + ORM proxies | `SeasonProgress`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain` |
+| `auto-imports/models.ts` + ORM proxies | `SmsOptOut`, `SocialAccount`, `SocialPost`, `StorageItem`, `StorageItemTask`, `Subscriber`, `SubscriberEmail` |
+| `auto-imports/models.ts` + ORM proxies | `Subscription`, `Tag`, `TaxRate`, `Team`, `TeamInvitation`, `TeamMember`, `Transaction`, `UsageEvent`, `User` |
+| `auto-imports/models.ts` + ORM proxies | `WaitlistProduct`, `WaitlistRestaurant`, `Websocket`, `WorkshopMap`, `WorldLandmark`, `WorldMarch`, `WorldRegion` |
+| `auto-imports/jobs.ts` | `CleanupAbandonedCartsJob`, `DailyRolloverJob`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob` |
+| `auto-imports/jobs.ts` | `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `KingdomReconcileJob`, `KingdomTimerCompleteJob` |
+| `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob`, `PruneQueryLogsJob` |
+| `auto-imports/jobs.ts` | `PruneRetainedDataJob`, `PublishScheduledPagesJob`, `PurgeCdnJob`, `RelayOutboxJob`, `ReleaseExpiredHoldsJob` |
+| `auto-imports/jobs.ts` | `ReleaseStaleUpsellsJob`, `ResolveMarchJob`, `ResumeSleepingWorkflowsJob`, `RetryUnconfirmedRefundsJob`, `RollupDailyAnalyticsJob` |
+| `auto-imports/jobs.ts` | `ScanStagedUploadJob`, `ScanStorageFileJob`, `SendCampaignJob`, `SendEmailJob`, `SendMagicLinkJob`, `SendNotificationJob` |
+| `auto-imports/jobs.ts` | `SendPasswordResetEmailJob`, `SendPushNoticeJob`, `StreakRescueJob`, `SyncSearchIndexJob`, `TagStorageMediaJob` |
+| `auto-imports/jobs.ts` | `TranscodeStorageVideoJob`, `WeeklyChronicleDigestJob`, `WinBackSequenceJob` |
 | `auto-imports/controllers.ts` | `ComingSoonController`, `QueryController` |
 
 Platform globals keep their built-in meaning. Import colliding app exports explicitly.

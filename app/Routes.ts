@@ -13,4 +13,6 @@ export default {
   ...defaults,
   multiplayer: { path: 'multiplayer', prefix: '/api/multiplayer', middleware: ['auth'] },
   social: { path: 'social', prefix: '/api/social', middleware: ['auth'] },
+  engagement: { path: 'engagement', prefix: '/api/engagement' },
+  kingdom: { path: 'kingdom', prefix: '/api/kingdom', middleware: ['auth'] },
 }
