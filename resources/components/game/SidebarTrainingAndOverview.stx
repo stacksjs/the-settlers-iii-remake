@@ -12,16 +12,11 @@
   <button :if="view().training?.survey && view().carrierRatio > 15" type="button" class="mt-2 w-full quiet-button" @click="game?.carrierRatio(15 - view().carrierRatio)">{{ t('labor.carriers', locale(), { n: 15 }) }}</button>
   <button :if="view().training?.survey" type="button" class="mt-2 w-full quiet-button" data-training-survey @click="trainingTool('geologist')">{{ label('labor.geologist') }} ({{ view().training?.survey?.count }}/5)</button>
 </section>
-<div class="flex gap-1 mt-2 overview-modes">
-  <button type="button" class="text-button" @click="nextTerritory()" :title="view().minimap.territory === 'resources' ? 'Surveyed Ores' : label('overview.' + view().minimap.territory)">{{ view().minimap.territory === 'resources' ? 'Ores' : label('overview.' + view().minimap.territory) }}</button>
-  <button type="button" class="text-button" @click="nextSettlers()" :title="label('overview.' + view().minimap.settlers)">{{ label('overview.' + view().minimap.settlers) }}</button>
-  <button type="button" class="text-button" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
-</div>
-<div class="flex flex-wrap gap-1 mt-1" role="group" aria-label="Direct minimap layers">
-  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.territory === 'players'" @click="game?.overview({ territory: 'players' })">Borders</button>
-  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.territory === 'resources'" @click="game?.overview({ territory: 'resources' })">Ores</button>
-  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.settlers === 'military'" @click="game?.overview({ settlers: 'military' })">Military</button>
-  <button type="button" class="text-[10px] text-button" :aria-pressed="view().minimap.settlers === 'all'" @click="game?.overview({ settlers: 'all' })">All Units</button>
+<div class="overview-modes" role="group" aria-label="Minimap layers">
+  <button type="button" class="layer-chip" :aria-pressed="view().minimap.territory === 'players'" @click="nextTerritory()" :title="view().minimap.territory === 'resources' ? 'Surveyed Ores' : label('overview.' + view().minimap.territory)">{{ view().minimap.territory === 'resources' ? 'Ores' : label('overview.' + view().minimap.territory) }}</button>
+  <button type="button" class="layer-chip" :aria-pressed="view().minimap.territory === 'resources'" @click="game?.overview({ territory: view().minimap.territory === 'resources' ? 'players' : 'resources' })" title="Toggle surveyed ores on minimap">Ores</button>
+  <button type="button" class="layer-chip" :aria-pressed="view().minimap.settlers === 'military'" @click="nextSettlers()" :title="label('overview.' + view().minimap.settlers)">{{ label('overview.' + view().minimap.settlers) }}</button>
+  <button type="button" class="layer-chip" :aria-pressed="view().minimap.buildings" @click="game?.overview({ buildings: !view().minimap.buildings })" :title="label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden')">{{ label(view().minimap.buildings ? 'overview.shown' : 'overview.hidden') }}</button>
 </div>
 
 <style>

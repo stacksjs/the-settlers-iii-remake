@@ -2901,7 +2901,7 @@ onDestroy(() => {
 
       <aside class="sidebar" :aria-label="label('a11y.management')">
         <section class="overview" aria-label="Overview map">
-          <canvas ref="overview" class="overview-map" width="288" height="192" role="application" tabindex="0" :aria-label="label('a11y.overview')">The overview map needs Canvas 2D.</canvas>
+          <canvas ref="overview" class="overview-map" width="576" height="384" role="application" tabindex="0" :aria-label="label('a11y.overview')">The overview map needs Canvas 2D.</canvas>
           <div class="minimap-frame-left" aria-hidden="true"></div>
           <div class="minimap-frame-right" aria-hidden="true"></div>
         </section>
@@ -2912,16 +2912,26 @@ onDestroy(() => {
           <div class="flex category-list" :aria-label="label('tab.' + menu().main) + ' menus'">
             <button :for="name in subs()" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)"><img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
           </div>
-          <div ref="settlementDetails" class="hud-content" tabindex="0" role="region" :aria-label="label('a11y.details')">
+          <div ref="settlementDetails" class="hud-content" tabindex="0" role="region" :aria-label="label('a11y.details')" @wheel.stop>
+            <div class="hud-scroll-inner">
           @include('../components/game/SidebarTrainingAndOverview')
-          <button type="button" class="w-full open-places quiet-button" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
-        <div class="settlement-heading" :if="menu().sub !== 'production'"><span class="eyebrow">{{ label('hud.settlement') }}</span><div class="flex items-center justify-between"><h1>{{ seatName() }}</h1><span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }}</span></div><p>{{ label('tab.settlers') }} <strong>{{ view().population }}</strong></p><p :if="view().score"><button type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button></p></div>
+        <div class="settlement-heading" :if="menu().sub !== 'production'">
+          <div class="flex items-center justify-between gap-1">
+            <h1>{{ seatName() }}</h1>
+            <span class="settlement-count">{{ view().buildings }} {{ label(view().buildings === 1 ? 'hud.building' : 'hud.buildings') }} · <strong>{{ view().population }}</strong></span>
+          </div>
+          <div class="flex items-center justify-between gap-1 mt-0.5">
+            <button :if="view().score" type="button" class="score-jump" title="Open Settler Statistics and Hall of Fame submission" @click="menu.set(chooseMenu(openMenu(menu(), 'settlers'), 'statistics'))">Score <strong class="tabular-nums">{{ (view().score?.total ?? 0).toLocaleString() }}</strong></button>
+            <button type="button" class="open-places open-places-pill" aria-haspopup="dialog" aria-keyshortcuts="G" :disabled="!view().ready" @click="openPlaces()">{{ label('places.open') }} <kbd>G</kbd></button>
+          </div>
+        </div>
         <section ref="controlCenter" class="control-center" :aria-label="label('a11y.controlCenter')">
           @include('../components/game/SidebarEconomy')
           @include('../components/game/SidebarMilitary')
         </section>
         @include('../components/game/SidebarInspector')
-        <footer class="sidebar-footer">Built with Stacks, stx and Craft. Art and sound: The Settlers III, Blue Byte / Ubisoft, from the free Amazons demo; unofficial fan remake. <a href="/credits">Credits</a>. Rules and timings are experimental.</footer>
+        <footer class="sidebar-footer">Settlers III fan remake · <a href="/credits">Credits &amp; art</a></footer>
+            </div>
           </div>
         </div>
       </aside>

@@ -27,19 +27,21 @@
   <div class="building-catalog">
     <button :for="item in options()" :key="item.id" type="button" class="building-choice" :disabled="!view().ready" :aria-pressed="selectedTool() === item.id" :data-affordable="canAffordBuilding(item.rawCost) ? 'yes' : 'no'" :data-herald-recommended="(!heraldProgress().minimized && !heraldAutoCompact() && heraldStep().quickTool === item.id) ? 'yes' : 'no'" :title="item.description" @click="choose(item.id)">
       <span :if="buildingCountLabel(item.id)" class="building-badge">{{ buildingCountLabel(item.id) }}</span>
-      <img :if="item.image" class="building-symbol" :src="item.image" width="42" height="42" alt=""><strong>{{ label('building.' + item.id, item.name) }}</strong><small>{{ item.cost }}</small>
+      <img :if="item.image" class="building-symbol" :src="item.image" width="48" height="48" alt=""><strong>{{ label('building.' + item.id, item.name) }}</strong><small>{{ item.cost }}</small>
     </button>
   </div>
 </div>
 <div :if="menu().main === 'goods' && menu().sub === 'inventory'" ref="inventoryPanel" class="inventory-panel" role="region" tabindex="-1" :aria-label="label('tab.inventory')">
   <div :if="!inventoryGood()">
-    <h2>{{ label('tab.inventory') }}</h2>
-    <p class="menu-note">{{ t('stock.summary', locale(), { n: view().carried }) }}</p>
+    <div class="flex items-center justify-between gap-1 mb-1">
+      <h2>{{ label('tab.inventory') }}</h2>
+      <span class="inventory-transit">{{ view().carried }} carried</span>
+    </div>
     <div class="inventory-list">
-      <button :for="item in view().goods" :key="item.key" class="stock-row" type="button" :data-good="item.key" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
+      <button :for="item in view().goods" :key="item.key" class="stock-tile" type="button" :data-good="item.key" :title="stockName(item.key) + ' (' + item.amount + ') — Click to inspect & locate'" :aria-label="stockName(item.key)" @click="openInventory(item.key)">
         <span class="stock-icon" :class="goodIcon(item.key)" aria-hidden="true"></span>
-        <span>{{ stockName(item.key) }}</span><strong>{{ item.amount }}</strong>
-        <span class="i-hugeicons-arrow-right-01" aria-hidden="true"></span>
+        <strong>{{ item.amount }}</strong>
+        <span class="stock-tile-name">{{ stockName(item.key) }}</span>
       </button>
     </div>
   </div>

@@ -77,7 +77,7 @@ try {
     const file = join(root, 'public/images', name)
     if (existsSync(file)) cpSync(file, join(targetImages, name))
   }
-  for (const dir of ['advisors', 'factions', 'banners']) {
+  for (const dir of ['advisors', 'factions', 'banners', 'hud-hd']) {
     const srcDir = join(root, 'public/images', dir)
     if (existsSync(srcDir)) cpSync(srcDir, join(targetImages, dir), { recursive: true })
   }
