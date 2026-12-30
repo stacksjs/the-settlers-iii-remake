@@ -25,10 +25,14 @@ import { diplomacyKey } from '../../resources/game/engine/diplomacy'
 describe('Wave 3 — Step 1: Original S3 Audio & Animated Tree-Cutting', () => {
   test('maps wood-chop, tree-fall, stone-chop, dig, ui-click, and combat to real original Settlers III WAVs', () => {
     expect(DEMO_WAV_MAP['sfx.wood-chop']).toBe('wood')
-    expect(DEMO_WAV_MAP['sfx.tree-fall']).toBe('wood')
+    expect(DEMO_WAV_MAP['sfx.tree-fall']).toBe('fallingTree')
     expect(DEMO_WAV_MAP['sfx.ui-click']).toBe('click')
     expect(DEMO_WAV_MAP['sfx.hammer']).toBe('build')
-    expect(DEMO_WAV_MAP['sfx.combat-clash']).toBe('combat')
+    expect(DEMO_WAV_MAP['sfx.combat-clash']).toBe('swordsmanStrike')
+    expect(DEMO_WAV_MAP['sfx.stone-chop']).toBe('stone')
+    expect(DEMO_WAV_MAP['sfx.dig']).toBe('dig')
+    expect(DEMO_WAV_MAP['sfx.bee-buzz']).toBe('bees')
+    expect(DEMO_WAV_MAP['ambience.sea']).toBe('sea')
     expect(GOLD_WAV_MAP['sfx.stone-chop']).toBe('stone')
     expect(GOLD_WAV_MAP['sfx.dig']).toBe('dig')
     expect(GOLD_WAV_MAP['sfx.bee-buzz']).toBe('bees')
