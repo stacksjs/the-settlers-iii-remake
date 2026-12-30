@@ -18,10 +18,16 @@ const DY = new Int8Array(DIRECTIONS.map(d => d[1]))
 export function borderPostAt(map: MapState, rules: RulesProfile, tile: number, sight?: Uint8Array): boolean {
   const owners = map.owner, owner = owners[tile]
   if (!owner) return false
+  const width = map.width, height = map.height
+  const y = (tile / width) | 0, x = tile - y * width
+  if (!sight && x > 0 && x < width - 1 && y > 0 && y < height - 1
+    && owners[tile - 1] === owner && owners[tile + 1] === owner
+    && owners[tile - width] === owner && owners[tile + width] === owner
+    && owners[tile - width - 1] === owner && owners[tile + width + 1] === owner) {
+    return false
+  }
   const terrains = rules.terrain, terrain = map.terrain
   if (!terrains[terrain[tile]!]!.walkable) return false
-  const width = map.width, height = map.height
-  const x = tile % width, y = (tile - x) / width
   for (let i = 0; i < 6; i++) {
     const nx = x + DX[i]!, ny = y + DY[i]!
     if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue

@@ -16,6 +16,31 @@ const HEAT_WARM_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(250, 204, 21, 
 const HEAT_HOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(249, 115, 22, ${(0.22 + (i / 7) * 0.34).toFixed(3)})`)
 const garrisonCountScratch = new Map<number, number>()
 const scratchViewPt = { x: 0, y: 0 }
+const wildlifeGullCoords: number[] = []
+const wildlifeFishDots: number[] = []
+const wildlifeDeerCoords: number[] = []
+const wildlifeRippleBuckets: number[][] = Array.from({ length: 16 }, () => [])
+const mapLiquidsCache = new WeakMap<object, { hasSwamp: boolean, hasWater: boolean }>()
+
+function mapLiquidsOf(map: Session['state']['map'], liq: Liquids): { hasSwamp: boolean, hasWater: boolean } {
+  let cached = mapLiquidsCache.get(map)
+  if (!cached) {
+    let hasSwamp = false
+    let hasWater = false
+    const terr = map.terrain
+    const swamp = liq.swamp
+    const water = liq.water
+    for (let i = 0; i < terr.length; i++) {
+      const k = terr[i]!
+      if (!hasSwamp && swamp && swamp[k]) hasSwamp = true
+      if (!hasWater && water && water[k]) hasWater = true
+      if (hasSwamp && hasWater) break
+    }
+    cached = { hasSwamp, hasWater }
+    mapLiquidsCache.set(map, cached)
+  }
+  return cached
+}
 
 export interface CachedPlacementSpot {
   x: number
@@ -521,8 +546,10 @@ export function drawLivingWorldEffects(
   }
 
   // 3. Animated Swamp / Moor Bog Bubbles on visible marsh tiles
-  const { swamp, water } = liquidsOf(session.rules)
-  if (swamp && !proj.reduceMotion) {
+  const liq = liquidsOf(session.rules)
+  const { swamp, water } = liq
+  const mapLiq = (swamp || water) && !proj.reduceMotion ? mapLiquidsOf(map, liq) : null
+  if (swamp && mapLiq?.hasSwamp && !proj.reduceMotion) {
     const stride = 2
     ctx.lineWidth = Math.max(0.9, 1.2 * z)
     for (let y = 0; y < map.height && swampBubbles < 24; y += stride) {
@@ -548,7 +575,7 @@ export function drawLivingWorldEffects(
   }
 
   // 4. Animated diagonal ocean swell sunlit glitter on visible water tiles
-  if (water && !proj.reduceMotion) {
+  if (water && mapLiq?.hasWater && !proj.reduceMotion) {
     const stride = 3
     ctx.lineWidth = Math.max(1, 1.3 * z)
     const hasLineTo = typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function'
@@ -704,95 +731,149 @@ export function drawAmbientWildlife(
   const treeCode = session.context.objectIndex.get('tree') ?? 0
   const fishCode = session.context.goodIndex.get('fish') ?? 0
   let drawn = 0
+  const hasEllipse = typeof ctx.ellipse === 'function'
+  const hasMoveTo = typeof ctx.moveTo === 'function'
+  wildlifeGullCoords.length = 0
+  wildlifeFishDots.length = 0
+  wildlifeDeerCoords.length = 0
+  for (let b = 0; b < 16; b++) wildlifeRippleBuckets[b]!.length = 0
+  let anyRipples = false
 
-  ctx.save()
   // Sample deterministic grid cells every 5 tiles for zero-allocation wildlife placement
+  const vis = viewer.visible, terrArr = map.terrain, elevArr = map.elevation, resArr = map.resource, resAmt = map.resourceAmount, objArr = map.object
+  const terrains = session.context.terrain
   for (let y = 2; y < height - 2; y += 5) {
+    const row = y * width
     for (let x = 2; x < width - 2; x += 5) {
-      const tile = y * width + x
-      if (viewer.visible[tile] !== 1) continue
+      const tile = row + x
+      if (vis[tile] !== 1) continue
       const hash = (((x * 374761393) ^ (y * 668265263)) >>> 0)
-      const terrain = session.context.terrain[map.terrain[tile]!]
+      const terrain = terrains[terrArr[tile]!]
       if (!terrain) continue
 
       if (terrain.water) {
-        if (fishCode && map.resource[tile] === fishCode && (map.resourceAmount[tile] ?? 0) > 0 && hash % 2 === 0) {
+        if (fishCode && resArr[tile] === fishCode && (resAmt[tile] ?? 0) > 0 && (hash & 1) === 0) {
           // Leaping silver fish & expanding water ripple
           const cycle = proj.reduceMotion ? 0.35 : ((tSec * 0.45 + (hash % 17) * 0.13) % 1)
           scratchViewPt.x = x * 16 - y * 8
-          scratchViewPt.y = y * 9 - map.elevation[tile]! * 2
+          scratchViewPt.y = y * 9 - elevArr[tile]! * 2
           const pt = proj.toScreen(scratchViewPt)
           drawn++
           if (offscreen(proj, pt)) continue
-          if (typeof ctx.ellipse === 'function') {
+          if (hasEllipse) {
             const bucket = Math.max(0, Math.min(15, ((1 - cycle) * 15) | 0))
-            ctx.strokeStyle = FISH_RIPPLE_STROKES[bucket]!
-            ctx.lineWidth = Math.max(0.9, 1.1 * z)
-            ctx.beginPath()
-            ctx.ellipse(pt.x, pt.y, (3 + cycle * 9) * z, (1.4 + cycle * 4) * z, 0, 0, Math.PI * 2)
-            ctx.stroke()
+            wildlifeRippleBuckets[bucket]!.push(pt.x, pt.y, (3 + cycle * 9) * z, (1.4 + cycle * 4) * z)
+            anyRipples = true
           }
           if (cycle < 0.4) {
             const leap = Math.sin((cycle / 0.4) * Math.PI) * 5 * z
-            ctx.fillStyle = '#d8f3ff'
-            ctx.beginPath()
-            ctx.arc(pt.x + cycle * 6 * z, pt.y - leap, 1.4 * z, 0, Math.PI * 2)
-            ctx.fill()
+            wildlifeFishDots.push(pt.x + cycle * 6 * z, pt.y - leap)
           }
         }
-        else if (hash % 3 === 0 && typeof ctx.moveTo === 'function') {
+        else if (hash % 3 === 0 && hasMoveTo) {
           // Circling white coastal seagull
           const angle = proj.reduceMotion ? 0.4 : tSec * 0.55 + (hash % 31)
           const gx = x + Math.cos(angle) * 2.2
           const gy = y + Math.sin(angle) * 2.2
           scratchViewPt.x = gx * 16 - gy * 8
-          scratchViewPt.y = gy * 9 - map.elevation[tile]! * 2
+          scratchViewPt.y = gy * 9 - elevArr[tile]! * 2
           const pt = proj.toScreen(scratchViewPt)
           drawn++
           if (offscreen(proj, pt)) continue
           const flap = proj.reduceMotion ? 0 : Math.sin(tSec * 7 + hash) * 2.2 * z
-          const wing = 4.2 * z
-          ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)'
-          ctx.lineWidth = Math.max(1.1, 1.3 * z)
-          ctx.beginPath()
-          ctx.moveTo(pt.x - wing, pt.y - 16 * z + flap)
-          ctx.lineTo(pt.x, pt.y - 18 * z)
-          ctx.lineTo(pt.x + wing, pt.y - 16 * z + flap)
-          ctx.stroke()
+          wildlifeGullCoords.push(pt.x, pt.y, flap)
         }
       }
-      else if (terrain.walkable && !map.object[tile] && hash % 7 === 0) {
+      else if (terrain.walkable && !objArr[tile] && hash % 7 === 0) {
         // Woodland deer grazing near forests or open meadows
         const nearTree = treeCode > 0 && (
-          map.object[Math.max(0, tile - 1)] === treeCode
-          || map.object[Math.min(map.object.length - 1, tile + 1)] === treeCode
-          || map.object[Math.max(0, tile - width)] === treeCode
+          objArr[Math.max(0, tile - 1)] === treeCode
+          || objArr[Math.min(objArr.length - 1, tile + 1)] === treeCode
+          || objArr[Math.max(0, tile - width)] === treeCode
           || hash % 21 === 0
         )
         if (!nearTree) continue
         const drift = proj.reduceMotion ? 0 : Math.sin(tSec * 0.4 + hash) * 0.7
         scratchViewPt.x = (x + drift) * 16 - y * 8
-        scratchViewPt.y = y * 9 - map.elevation[tile]! * 2
+        scratchViewPt.y = y * 9 - elevArr[tile]! * 2
         const pt = proj.toScreen(scratchViewPt)
         drawn++
         if (offscreen(proj, pt)) continue
-        ctx.fillStyle = '#9c6638'
-        ctx.beginPath()
-        ctx.arc(pt.x, pt.y - 2.5 * z, 2.3 * z, 0, Math.PI * 2)
-        ctx.fill()
-        // White tail & subtle head
-        ctx.fillStyle = '#f5e9d4'
-        ctx.beginPath()
-        ctx.arc(pt.x - 2.2 * z, pt.y - 2.4 * z, 0.9 * z, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.fillStyle = '#7a4b25'
-        ctx.beginPath()
-        ctx.arc(pt.x + 2.4 * z, pt.y - 4.4 * z, 1.3 * z, 0, Math.PI * 2)
-        ctx.fill()
+        wildlifeDeerCoords.push(pt.x, pt.y)
       }
     }
   }
-  ctx.restore()
+
+  if (anyRipples || wildlifeFishDots.length || wildlifeGullCoords.length || wildlifeDeerCoords.length) {
+    ctx.save()
+    if (anyRipples) {
+      ctx.lineWidth = Math.max(0.9, 1.1 * z)
+      for (let b = 0; b < 16; b++) {
+        const list = wildlifeRippleBuckets[b]!
+        if (!list.length) continue
+        ctx.strokeStyle = FISH_RIPPLE_STROKES[b]!
+        ctx.beginPath()
+        for (let i = 0; i < list.length; i += 4) {
+          const px = list[i]!, py = list[i + 1]!, rx = list[i + 2]!, ry = list[i + 3]!
+          if (hasMoveTo) ctx.moveTo(px + rx, py)
+          ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2)
+        }
+        ctx.stroke()
+      }
+    }
+    if (wildlifeFishDots.length) {
+      const r = 1.4 * z
+      ctx.fillStyle = '#d8f3ff'
+      ctx.beginPath()
+      for (let i = 0; i < wildlifeFishDots.length; i += 2) {
+        const fx = wildlifeFishDots[i]!, fy = wildlifeFishDots[i + 1]!
+        if (hasMoveTo) ctx.moveTo(fx + r, fy)
+        ctx.arc(fx, fy, r, 0, Math.PI * 2)
+      }
+      ctx.fill()
+    }
+    if (wildlifeGullCoords.length) {
+      const wing = 4.2 * z
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.88)'
+      ctx.lineWidth = Math.max(1.1, 1.3 * z)
+      ctx.beginPath()
+      for (let i = 0; i < wildlifeGullCoords.length; i += 3) {
+        const px = wildlifeGullCoords[i]!, py = wildlifeGullCoords[i + 1]!, flap = wildlifeGullCoords[i + 2]!
+        ctx.moveTo(px - wing, py - 16 * z + flap)
+        ctx.lineTo(px, py - 18 * z)
+        ctx.lineTo(px + wing, py - 16 * z + flap)
+      }
+      ctx.stroke()
+    }
+    if (wildlifeDeerCoords.length) {
+      const bodyR = 2.3 * z, tailR = 0.9 * z, headR = 1.3 * z
+      ctx.fillStyle = '#9c6638'
+      ctx.beginPath()
+      for (let i = 0; i < wildlifeDeerCoords.length; i += 2) {
+        const px = wildlifeDeerCoords[i]!, py = wildlifeDeerCoords[i + 1]!
+        if (hasMoveTo) ctx.moveTo(px + bodyR, py - 2.5 * z)
+        ctx.arc(px, py - 2.5 * z, bodyR, 0, Math.PI * 2)
+      }
+      ctx.fill()
+      ctx.fillStyle = '#f5e9d4'
+      ctx.beginPath()
+      for (let i = 0; i < wildlifeDeerCoords.length; i += 2) {
+        const px = wildlifeDeerCoords[i]!, py = wildlifeDeerCoords[i + 1]!
+        if (hasMoveTo) ctx.moveTo(px - 2.2 * z + tailR, py - 2.4 * z)
+        ctx.arc(px - 2.2 * z, py - 2.4 * z, tailR, 0, Math.PI * 2)
+      }
+      ctx.fill()
+      ctx.fillStyle = '#7a4b25'
+      ctx.beginPath()
+      for (let i = 0; i < wildlifeDeerCoords.length; i += 2) {
+        const px = wildlifeDeerCoords[i]!, py = wildlifeDeerCoords[i + 1]!
+        if (hasMoveTo) ctx.moveTo(px + 2.4 * z + headR, py - 4.4 * z)
+        ctx.arc(px + 2.4 * z, py - 4.4 * z, headR, 0, Math.PI * 2)
+      }
+      ctx.fill()
+    }
+    ctx.restore()
+  }
   return drawn
 }
 

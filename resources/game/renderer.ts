@@ -123,6 +123,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const PLACE_STROKES = Array.from({ length: 8 }, (_, d) => `rgba(24, 48, 28, ${(Math.max(0.24, 0.72 - d * 0.065) * 0.9).toFixed(3)})`)
   const waterMaskCache = new WeakMap<RulesProfile, Uint8Array>()
   const fishIdCache = new WeakMap<RulesProfile, number>()
+  const buildingSlugCache = new Map<string, string>()
+  const buildingSlugOf = (sprite: string): string => {
+    let slug = buildingSlugCache.get(sprite)
+    if (slug === undefined) {
+      const slash = sprite.lastIndexOf('/')
+      const tail = slash >= 0 ? sprite.slice(slash + 1) : sprite
+      slug = tail.startsWith('building:') ? tail.slice(9) : tail.startsWith('site:') ? tail.slice(5) : tail
+      buildingSlugCache.set(sprite, slug)
+    }
+    return slug
+  }
   const waterMaskOf = (rules: RulesProfile): Uint8Array => {
     let mask = waterMaskCache.get(rules)
     if (!mask) {
@@ -138,6 +149,50 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       fishIdCache.set(rules, id)
     }
     return id
+  }
+  // Precomputed per-map water shimmer / shoreline foam / fish ripple mask:
+  // bit 0 (1): shoreline foam candidate, bit 1 (2): open-water glint candidate, bit 2 (4): fish ripple candidate.
+  interface WaterFeatureIndex {
+    map: Session['state']['map']
+    rules: RulesProfile
+    flags: Uint8Array
+    rowHas: Uint8Array
+  }
+  let waterFeatureIndex: WaterFeatureIndex | null = null
+  function getWaterFeatureIndex(session: Session): WaterFeatureIndex {
+    const { map } = session.state, { rules } = session
+    if (waterFeatureIndex && waterFeatureIndex.map === map && waterFeatureIndex.rules === rules) return waterFeatureIndex
+    const { width: mapW, height: mapH, terrain: mapTerr, resource: mapResource } = map
+    const waterMask = waterMaskOf(rules)
+    const fishGoodId = fishGoodIdOf(rules)
+    const flags = new Uint8Array(mapW * mapH)
+    const rowHas = new Uint8Array(mapH)
+    for (let y = 1; y < mapH - 1; y++) {
+      const row = y * mapW
+      let anyInRow = 0
+      for (let x = 1; x < mapW - 1; x++) {
+        const t = row + x
+        if (waterMask[mapTerr[t]!] !== 1) continue
+        const hash = ((x * 374761393 + y * 668265263) >>> 0)
+        const bordersLand = waterMask[mapTerr[t - 1]!] !== 1 || waterMask[mapTerr[t + 1]!] !== 1
+          || waterMask[mapTerr[t - mapW]!] !== 1 || waterMask[mapTerr[t + mapW]!] !== 1
+        let f = 0
+        if (bordersLand) {
+          if ((hash & 1) === 0) f |= 1
+        }
+        else if ((hash & 7) === 0) {
+          f |= 2
+        }
+        if (fishGoodId > 0 && mapResource[t] === fishGoodId && (hash & 3) === 0) f |= 4
+        if (f !== 0) {
+          flags[t] = f
+          anyInRow = 1
+        }
+      }
+      rowHas[y] = anyInRow
+    }
+    waterFeatureIndex = { map, rules, flags, rowHas }
+    return waterFeatureIndex
   }
   // Scratch coordinate buckets (x, y pairs) for batched Canvas paths in drawLivingTerrain.
   const footBuckets: number[][] = Array.from({ length: 8 }, () => [])
@@ -267,37 +322,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
 
-    // 2. Animated water shimmer, coastal surf, and fish ripples (batched per alpha bucket; disabled under reduced motion).
-    if (frameReduceMotion || z < 0.45) return
-    const waterMask = waterMaskOf(session.rules)
+    // 2. Animated water shimmer, coastal surf, and fish ripples (batched per alpha bucket; disabled under reduced motion or far zoom).
+    if (frameReduceMotion || z < 0.65) return
+    const { flags: waterFlags, rowHas } = getWaterFeatureIndex(session)
     const fishGoodId = fishGoodIdOf(session.rules)
     const timeSec = frameTime * 0.001
     for (let b = 0; b < 8; b++) { foamBuckets[b]!.length = 0; glintBuckets[b]!.length = 0 }
     let anyFoam = false, anyGlint = false
     for (let y = rowStart; y <= rowEnd; y++) {
+      if (rowHas[y] === 0) continue
       const [xMin, xMax] = columns(y)
       const colStart = Math.max(1, xMin), colEnd = Math.min(mapW - 2, xMax)
       const row = y * mapW
       for (let x = colStart; x <= colEnd; x++) {
         const t = row + x
-        if (exp[t] !== 1) continue
-        const kind = memTerr && vis[t] === 0 ? memTerr[t]! : mapTerr[t]!
-        if (waterMask[kind] !== 1) continue
-        const hash = ((x * 374761393 + y * 668265263) >>> 0)
+        const wf = waterFlags[t]!
+        if (wf === 0 || exp[t] !== 1) continue
         const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
         const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
+        if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
+        const hash = ((x * 374761393 + y * 668265263) >>> 0)
         const isVis = vis[t] === 1
         // Shoreline foam where water borders dry land.
-        const bordersLand = waterMask[mapTerr[t - 1]!] !== 1 || waterMask[mapTerr[t + 1]!] !== 1
-          || waterMask[mapTerr[t - mapW]!] !== 1 || waterMask[mapTerr[t + mapW]!] !== 1
-        if (bordersLand && (hash & 1) === 0) {
+        if ((wf & 1) !== 0) {
           const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)
           const alpha = (0.14 + 0.1 * wave) * (isVis ? 1 : 0.45)
           const bucket = Math.max(0, Math.min(7, (((alpha - 0.04) / 0.21) * 7) | 0))
           foamBuckets[bucket]!.push(px, py, wave)
           anyFoam = true
         }
-        else if ((hash & 7) === 0) {
+        else if ((wf & 2) !== 0) {
           const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
           if (glint > 0.62) {
             const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
@@ -307,7 +361,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         // Subtle fish ripples over active fish deposits in sight.
-        if (isVis && fishGoodId > 0 && mapResource[t] === fishGoodId && mapResourceAmount[t]! > 0 && (hash & 3) === 0) {
+        if ((wf & 4) !== 0 && isVis && mapResource[t] === fishGoodId && mapResourceAmount[t]! > 0) {
           const phase = ((timeSec * 0.45 + (hash & 31) * 0.19) % 1 + 1) % 1
           if (phase < 0.45) {
             const p = phase / 0.45
@@ -464,6 +518,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function drawAtmosphere(rawMode: AtmosphereMode): void {
     drawAtmosphereLayer({ ctx: ctx!, rawMode, width, height, frameTime, reduceMotion: frameReduceMotion, camera, getCloudShadowSprite })
   }
+  let duskTorchSprite: HTMLCanvasElement | null | undefined
+  let rainTorchSprite: HTMLCanvasElement | null | undefined
+  function getTorchSprite(mode: 'dusk' | 'rain'): HTMLCanvasElement | null {
+    const cached = mode === 'dusk' ? duskTorchSprite : rainTorchSprite
+    if (cached !== undefined) return cached
+    const doc = canvas.ownerDocument
+    if (!doc?.createElement) {
+      if (mode === 'dusk') duskTorchSprite = null
+      else rainTorchSprite = null
+      return null
+    }
+    const off = doc.createElement('canvas')
+    off.width = 128; off.height = 128
+    const octx = off.getContext('2d')
+    if (!octx) {
+      if (mode === 'dusk') duskTorchSprite = null
+      else rainTorchSprite = null
+      return null
+    }
+    const grad = octx.createRadialGradient(64, 64, 4, 64, 64, 64)
+    grad.addColorStop(0, mode === 'dusk' ? 'rgba(255, 198, 102, 0.24)' : 'rgba(255, 192, 108, 0.14)')
+    grad.addColorStop(1, 'rgba(255, 160, 60, 0)')
+    octx.fillStyle = grad
+    octx.fillRect(0, 0, 128, 128)
+    if (mode === 'dusk') duskTorchSprite = off
+    else rainTorchSprite = off
+    return off
+  }
   function drawTorchlight(session: Session, player: number, rawMode: AtmosphereMode): void {
     const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime) : rawMode
     if (mode !== 'dusk' && mode !== 'rain') return
@@ -472,6 +554,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     if (z < 0.45) return
     const flicker = frameReduceMotion ? 1 : 0.92 + 0.08 * Math.sin(frameTime * 0.008)
+    const glowSprite = getTorchSprite(mode)
     ctx!.save()
     ctx!.globalCompositeOperation = 'lighter'
     for (const b of session.state.buildings.values()) {
@@ -482,11 +565,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const px = camera.x + v.x * z, py = camera.y + (v.y - 12) * z
       if (px < -60 || py < -60 || px > width + 60 || py > height + 60) continue
       const r = (mode === 'dusk' ? 38 : 26) * z * flicker
-      const grad = ctx!.createRadialGradient(px, py, 2 * z, px, py, r)
-      grad.addColorStop(0, mode === 'dusk' ? 'rgba(255, 198, 102, 0.24)' : 'rgba(255, 192, 108, 0.14)')
-      grad.addColorStop(1, 'rgba(255, 160, 60, 0)')
-      ctx!.fillStyle = grad
-      ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+      if (glowSprite) {
+        ctx!.drawImage(glowSprite, px - r, py - r, r * 2, r * 2)
+      }
+      else {
+        const grad = ctx!.createRadialGradient(px, py, 2 * z, px, py, r)
+        grad.addColorStop(0, mode === 'dusk' ? 'rgba(255, 198, 102, 0.24)' : 'rgba(255, 192, 108, 0.14)')
+        grad.addColorStop(1, 'rgba(255, 160, 60, 0)')
+        ctx!.fillStyle = grad
+        ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+      }
       // Crisp warm window lantern gleam on residences, bakeries, taverns, and temples
       if (z >= 0.65 && (b.type.includes('residence') || b.type === 'bakery' || b.type === 'castle' || b.type.includes('temple'))) {
         ctx!.fillStyle = `rgba(255, 224, 138, ${(0.55 * flicker).toFixed(3)})`
@@ -507,8 +595,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function drawParticles(): void {
     if (frameReduceMotion || vfx.activeCount === 0) return
     const z = camera.zoom
+    const limit = vfx.highWater
     ctx!.save()
-    for (let i = 0; i < vfx.pool.length; i++) {
+    for (let i = 0; i < limit; i++) {
       const p = vfx.pool[i]!
       if (!p.active) continue
       const t = p.age / p.life
@@ -541,10 +630,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function drawPopups(): void {
     if (frameReduceMotion || vfx.activePopups === 0) return
     const z = camera.zoom
+    const limit = vfx.popupHighWater
     ctx!.save()
     setFont(`700 ${Math.max(10, Math.round(11 * Math.min(1.4, Math.max(0.85, z))))}px ui-sans-serif, system-ui`)
     ctx!.textAlign = 'center'
-    for (let i = 0; i < vfx.popups.length; i++) {
+    for (let i = 0; i < limit; i++) {
       const item = vfx.popups[i]!
       if (!item.active) continue
       const t = item.age / item.life
@@ -562,7 +652,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   function drawBuildingMotion(item: PaintItem, px: number, py: number, z: number): void {
     if (frameReduceMotion || z < 0.45) return
-    const slug = item.sprite.split('/').pop()?.replace(/^building:/, '') ?? ''
+    const slug = buildingSlugOf(item.sprite)
     const seed = (item.entity ?? 1) * 0.73
     if (slug === 'mill' || slug === 'windmill') {
       const cx = px + 3 * z, cy = py - 27 * z
@@ -680,6 +770,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
   }
   const frameIndexCache = new Map<string, Map<number, AtlasFrame>>()
+  const groupCache = new Map<string, { frames: AtlasFrame[], image: CanvasImageSource } | null>()
+  let borderBodyCache: { frame: AtlasFrame, image: CanvasImageSource } | null | undefined
+  let borderMaskCache: { frame: AtlasFrame, image: CanvasImageSource } | null | undefined
+  let borderTintedCache: (HTMLCanvasElement | null | undefined)[] = []
   let lastFont = ''
   const setFont = (font: string): void => {
     if (lastFont !== font) { ctx!.font = font; lastFont = font }
@@ -726,29 +820,32 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return null
   }
   function resolveGroup(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
+    const cached = groupCache.get(key)
+    if (cached !== undefined) return cached
     const exact = lookupDirect(key)
-    if (exact) return exact
+    if (exact) { groupCache.set(key, exact); return exact }
+    let resolved: { frames: AtlasFrame[], image: CanvasImageSource } | null = null
     // Faction-prefixed ships fall back to base ship key if only base ships are loaded.
     if (key.startsWith('ship:')) {
       const stripped = key.replace(/^ship:(?:amazon|egyptian|asian)\//, 'ship:')
-      if (stripped !== key) return lookupDirect(stripped)
-      return null
+      if (stripped !== key) resolved = lookupDirect(stripped)
+      groupCache.set(key, resolved)
+      return resolved
     }
     // Faction-prefixed settlers/warriors gracefully fall back: rank 2/3 -> faction rank 1 -> base Roman key.
     const prefixMatch = /^(amazon|egyptian|asian)\/(.+)$/.exec(key)
     if (prefixMatch) {
       const [, civ, rest] = prefixMatch
       if (rest!.startsWith('soldier:') && !rest!.endsWith('-1')) {
-        const rank1 = lookupDirect(`${civ}/${rest!.replace(/-[23]$/, '-1')}`)
-        if (rank1) return rank1
+        resolved = lookupDirect(`${civ}/${rest!.replace(/-[23]$/, '-1')}`)
       }
-      if (rest!.startsWith('strike:')) {
-        const baseStrike = lookupDirect(rest!)
-        if (baseStrike) return baseStrike
+      if (!resolved && rest!.startsWith('strike:')) {
+        resolved = lookupDirect(rest!)
       }
-      return lookupDirect(rest!)
+      if (!resolved) resolved = lookupDirect(rest!)
     }
-    return null
+    groupCache.set(key, resolved)
+    return resolved
   }
   function frameWithSource(key: string, index = 0): { frame: AtlasFrame, image: CanvasImageSource } | null {
     const resolved = resolveGroup(key)
@@ -907,6 +1004,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       cachedPlaceKey = ''
       cachedPlaceSpots = []
       cachedPlaceYield = null
+      waterFeatureIndex = null
     }
     marked = options.marked ?? null
     const dtVfx = lastVfxTime !== null ? Math.min(0.08, Math.max(0, (options.time - lastVfxTime) / 1000)) : 0
@@ -1044,7 +1142,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       // Emit subtle ambient living-world particles only while simulation time is advancing
       if (dtVfx > 0 && !frameReduceMotion && Math.random() < 0.065) {
-        if (item.kind === 'building' && item.working && FORGE_BUILDINGS.has(item.sprite.split('/').pop()?.replace(/^building:/, '') ?? '')) {
+        if (item.kind === 'building' && item.working && FORGE_BUILDINGS.has(buildingSlugOf(item.sprite))) {
           vfx.burst('ember', item.view.x, item.view.y, 1)
         }
         else if (item.kind === 'site' && item.working) {
@@ -1353,7 +1451,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom, reach = REACH * Math.max(1, z), anchorX = camera.x + item.view.x * z, anchorY = camera.y + item.view.y * z
     if (anchorX < -reach || anchorX > width + reach || anchorY < -reach || anchorY > height + reach) return
     switch (item.kind) {
-      case 'border': playerSprite(item, item.frame); return
+      case 'border': {
+        if (borderBodyCache === undefined) {
+          borderBodyCache = frameWithSource(item.sprite, item.frame)
+          borderMaskCache = borderBodyCache?.frame.torso ? frameByNumber(borderBodyCache.frame.torso, borderBodyCache.frame.frame) : null
+        }
+        if (!borderBodyCache) return
+        if (borderMaskCache) {
+          const slot = playerSlots[item.owner - 1]!
+          let src = borderTintedCache[slot]
+          if (src === undefined || (src !== null && src.width === 0)) {
+            src = clothing(borderMaskCache.frame, slot, borderMaskCache.image)
+            borderTintedCache[slot] = src
+          }
+          if (src) ctx!.drawImage(src, camera.x + (item.view.x + borderMaskCache.frame.offsetX) * z, camera.y + (item.view.y + borderMaskCache.frame.offsetY) * z, borderMaskCache.frame.width * z, borderMaskCache.frame.height * z)
+        }
+        drawFrame(borderBodyCache.frame, item.view, 1, 1, borderBodyCache.image)
+        return
+      }
       case 'tree': {
         const chop = item.chopProgress
         if (chop !== undefined && chop > 0 && !frameReduceMotion) {
@@ -1887,7 +2002,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     ctx!.fillRect(px - 1 * z, py - d - h - 14 * z * reveal, 8 * z, 5 * z)
     // Short readable label on completed buildings
     if (reveal >= 0.99 && z >= 0.65) {
-      const raw = item.sprite.split('/').pop()?.replace(/^building:|^site:/, '') ?? ''
+      const raw = buildingSlugOf(item.sprite)
       const label = raw.replace(/-/g, ' ')
       ctx!.fillStyle = '#141a16cc'; ctx!.fillRect(px - 24 * z, py + d - 2 * z, 48 * z, 11 * z)
       ctx!.fillStyle = '#f2e8cc'; ctx!.font = `${Math.max(8, Math.round(8 * z))}px ui-sans-serif, system-ui`; ctx!.textAlign = 'center'
@@ -2016,16 +2131,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     popup,
     effect: triggerEffect,
     hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.activePopups > 0 || vfx.shake > 0.05,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); atlas = value; terrain.setAssets(value) },
-    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear() },
-    setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; terrain.clear() },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; atlas = value; terrain.setAssets(value) },
+    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = [] },
+    setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; borderTintedCache = []; terrain.clear() },
     tintedFrameCount: () => tinted.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
     terrainCacheMemory: terrain.cacheMemory,
     terrainFrameMemory: terrain.frameMemory,
     terrainMaterialMemory: terrain.materialMemory,
-    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); terrain.dispose(); atlas = null },
-    invalidate() { ownerColors = []; clearTinted(); terrain.clear() },
+    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; terrain.dispose(); waterFeatureIndex = null; atlas = null },
+    invalidate() { ownerColors = []; clearTinted(); borderTintedCache = []; terrain.clear() },
     exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
       if (canvas.width <= 0 || canvas.height <= 0) return null
       try {

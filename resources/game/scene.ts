@@ -269,45 +269,70 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     choppingTrees.set(targetTile, Math.max(0, Math.min(1, s.step / Math.max(1, curStep.ticks))))
   }
   const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
+  const revealAll = !!options.revealAll
+  const rulesObjects = rules.objects
+  const maxW = width - 1, maxH = height - 1
   for (let y = rowStart; y <= rowEnd; y++) {
-    const [xMin, xMax] = options.columns?.(y) ?? [0, width - 1]
-    const colStart = Math.max(0, xMin), colEnd = Math.min(width - 1, xMax)
+    const [xMin, xMax] = options.columns?.(y) ?? [0, maxW]
+    const colStart = Math.max(0, xMin), colEnd = Math.min(maxW, xMax)
     const rowOffset = y * width
+    const innerY = y > 0 && y < maxH
     for (let x = colStart; x <= colEnd; x++) {
       const t = rowOffset + x
-      if (!options.revealAll && !explored[t]) continue
-      const isSeen = !!options.revealAll || visible[t] === 1
-      if (isSeen && ownerArr[t] && borderPostAt(map, rules, t, sharedSight)) {
-        // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
-        // places these behind every ordinary map object, not inside terrain.
-        items.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: toView(x, y, elevation[t]!), depth: y - height * 10, tile: t, entity: t, owner: ownerArr[t]! })
+      if (!revealAll && !explored[t]) continue
+      const isSeen = revealAll || visible[t] === 1
+      const owner = ownerArr[t]!
+      if (isSeen && owner !== 0) {
+        const interiorSame = !sharedSight && innerY && x > 0 && x < maxW
+          && ownerArr[t - 1] === owner && ownerArr[t + 1] === owner
+          && ownerArr[t - width] === owner && ownerArr[t + width] === owner
+          && ownerArr[t - width - 1] === owner && ownerArr[t + width + 1] === owner
+        if (!interiorSame && borderPostAt(map, rules, t, sharedSight)) {
+          // getZ(-0.1, y), with z_per_y = 1/(mapHeight*100),
+          // places these behind every ordinary map object, not inside terrain.
+          items.push({ kind: 'border', sprite: borderPostImage.key, frame: 0, view: { x: x * 16 - y * 8, y: y * 9 - elevation[t]! * 2 }, depth: y - height * 10, tile: t, entity: t, owner })
+        }
       }
       const useMem = !isSeen && mem !== undefined
       const object = useMem ? memObj![t]! : mapObj[t]!
-      if (!object) {
+      if (object === 0) {
         // Scenery from an original map is drawn where the land is known and nothing stands on it.
-        const sceneryCode = scenery?.[t] ?? 0
-        if (sceneryCode && (!options.shared || isSeen) && !buildingAt[t]) {
+        const sceneryCode = scenery ? scenery[t]! : 0
+        if (sceneryCode !== 0 && (!options.shared || isSeen) && !buildingAt[t]) {
           const art = originalScenery(sceneryCode)
-          if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: toView(x, y, useMem ? memElev![t]! : elevation[t]!), depth: y, tile: t, entity: t, owner: 0 })
+          if (art) items.push({ kind: 'scenery', sprite: art.sprite, frame: art.frame, view: { x: x * 16 - y * 8, y: y * 9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }, depth: y, tile: t, entity: t, owner: 0 })
         }
         continue
       }
-      const rule = rules.objects[object - 1]!, view = toView(x, y, useMem ? memElev![t]! : elevation[t]!)
-      const age = useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)
-      const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
+      const rule = rulesObjects[object - 1]!
+      const view = { x: x * 16 - y * 8, y: y * 9 - (useMem ? memElev![t]! : elevation[t]!) * 2 }
       if (rule.id === 'tree') {
         const variety = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 7
-        const chopProgress = choppingTrees.size && isSeen ? choppingTrees.get(t) : undefined
-        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: TREE_SPRITES[variety]!, frame: 0, ...(chopProgress !== undefined ? { chopProgress } : {}) })
+        const item: SceneItem = { view, depth: y, tile: t, entity: t, owner: 0, kind: 'tree', sprite: TREE_SPRITES[variety]!, frame: 0 }
+        if (choppingTrees.size && isSeen) {
+          const cp = choppingTrees.get(t)
+          if (cp !== undefined) item.chopProgress = cp
+        }
+        items.push(item)
       }
-      // The painter maps growth onto however many sapling frames the atlas holds.
-      else if (rule.id === 'sapling') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
-      else if (rule.id === 'stone') { const amount = useMem ? memAmt![t]! : mapObjAmt[t]!; items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount }) }
-      else if (rule.id === 'field') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
-      else if (rule.id === 'ripe-grain') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: 7 })
-      else if (rule.id === 'vine') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
-      else if (rule.id === 'ripe-vine') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
+      else if (rule.id === 'stone') {
+        const amount = useMem ? memAmt![t]! : mapObjAmt[t]!
+        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'stone', sprite: 'stone-deposit', frame: stoneFrame(amount), amount })
+      }
+      else if (rule.id === 'ripe-grain') {
+        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: 7 })
+      }
+      else if (rule.id === 'ripe-vine') {
+        items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: 3 })
+      }
+      else {
+        const age = useMem ? memAge![t]! : Math.max(0, tick - mapObjSince[t]!)
+        const growth = rule.grows ? Math.min(0.999, age / rule.grows.ticks) : 1
+        // The painter maps growth onto however many sapling frames the atlas holds.
+        if (rule.id === 'sapling') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'sapling', sprite: 'sapling', frame: 0, growth })
+        else if (rule.id === 'field') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'crop', frame: Math.floor(growth * 7) })
+        else if (rule.id === 'vine') items.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vine', frame: Math.floor(growth * 3) })
+      }
     }
   }
   pileSlots.clear()
@@ -366,10 +391,18 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       if (!remembered && siteWorkers?.length) {
         for (let i = 0; i < siteWorkers.length; i++) {
           const w = state.settlers.get(siteWorkers[i]!)
-          if (w?.profession === 'digger') diggers++
-          else if (w?.profession === 'builder') builders++
-          if (w && w.action === 'working' && w.program?.steps.some(op => op.op === 'do' && (op.effect === 'build' || op.effect === 'level'))) {
-            activeCrew++
+          if (!w) continue
+          if (w.profession === 'digger') diggers++
+          else if (w.profession === 'builder') builders++
+          if (w.action === 'working' && w.program) {
+            const steps = w.program.steps
+            for (let si = 0; si < steps.length; si++) {
+              const op = steps[si]!
+              if (op.op === 'do' && (op.effect === 'build' || op.effect === 'level')) {
+                activeCrew++
+                break
+              }
+            }
           }
         }
       }
@@ -400,8 +433,15 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     let workProgress: number | undefined
     if (!walking && s.action === 'working' && !s.soldier && s.program) {
       const workStep = s.program.steps[s.program.pc]
-      const siteIdleWait = (s.profession === 'builder' || s.profession === 'digger')
-        && !s.program.steps.some(op => op.op === 'do' && (op.effect === 'build' || op.effect === 'level'))
+      let siteIdleWait = false
+      if (s.profession === 'builder' || s.profession === 'digger') {
+        siteIdleWait = true
+        const steps = s.program.steps
+        for (let si = 0; si < steps.length; si++) {
+          const op = steps[si]!
+          if (op.op === 'do' && (op.effect === 'build' || op.effect === 'level')) { siteIdleWait = false; break }
+        }
+      }
       if (workStep?.op === 'work' && workStep.ticks > 0 && !siteIdleWait) {
         workProgress = Math.max(0, Math.min(1, s.step / workStep.ticks))
         if (!options.reduceMotion) {
@@ -433,7 +473,13 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
     }
     const exposed = s.thief && (s.owner === options.player || s.thief.uncovered.includes(options.player))
-    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, ...(striking ? { progress: 1 - s.soldier!.cooldown / soldier!.attackTicks } : {}), ...(workProgress !== undefined ? { workProgress, profession: s.profession } : {}), depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action, ...(s.cargo ? { good: s.cargo } : {}), ...(aura ? { aura } : {}), ...(exposed ? { health: s.thief!.health / rules.thieves!.health } : {}), ...(soldier ? { rank: s.soldier!.rank, health: s.soldier!.health / soldier.health[s.soldier!.rank - 1]! } : {}) }
+    const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action }
+    if (striking) body.progress = 1 - s.soldier!.cooldown / soldier!.attackTicks
+    if (workProgress !== undefined) { body.workProgress = workProgress; body.profession = s.profession }
+    if (s.cargo) body.good = s.cargo
+    if (aura) body.aura = aura
+    if (exposed) body.health = s.thief!.health / rules.thieves!.health
+    if (soldier) { body.rank = s.soldier!.rank; body.health = s.soldier!.health / soldier.health[s.soldier!.rank - 1]! }
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.

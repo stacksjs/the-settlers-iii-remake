@@ -135,14 +135,18 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
   }))
   let cursor = 0
   let activeCount = 0
+  let highWater = 0
   let popupCursor = 0
   let activePopups = 0
+  let popupHighWater = 0
   let shake = 0
 
   function spawn(init: Omit<VfxParticle, 'active' | 'age'>): void {
-    const p = pool[cursor]!
-    cursor = (cursor + 1) % capacity
+    const idx = cursor
+    const p = pool[idx]!
+    cursor = idx + 1 === capacity ? 0 : idx + 1
     if (!p.active) activeCount++
+    if (idx + 1 > highWater) highWater = idx + 1
     p.active = true
     p.kind = init.kind
     p.vx = init.vx
@@ -200,9 +204,11 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
 
   function popup(vx: number, vy: number, text: string, color = '#ffe58f', life = 1.45): void {
     if (!text) return
-    const item = popups[popupCursor]!
-    popupCursor = (popupCursor + 1) % popupCapacity
+    const idx = popupCursor
+    const item = popups[idx]!
+    popupCursor = idx + 1 === popupCapacity ? 0 : idx + 1
     if (!item.active) activePopups++
+    if (idx + 1 > popupHighWater) popupHighWater = idx + 1
     item.active = true
     item.vx = vx
     item.vy = vy
@@ -221,7 +227,9 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
     if (shake > 0) shake = Math.max(0, shake - dt * 11)
     if (activeCount > 0) {
       let live = 0
-      for (let i = 0; i < capacity; i++) {
+      let nextHigh = 0
+      const limit = highWater
+      for (let i = 0; i < limit; i++) {
         const p = pool[i]!
         if (!p.active) continue
         p.age += dt
@@ -233,12 +241,17 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
         p.vx += p.dx * dt
         p.vy += p.dy * dt
         live++
+        nextHigh = i + 1
       }
       activeCount = live
+      highWater = nextHigh
+      if (live === 0) cursor = 0
     }
     if (activePopups > 0) {
       let livePopups = 0
-      for (let i = 0; i < popupCapacity; i++) {
+      let nextPopupHigh = 0
+      const limit = popupHighWater
+      for (let i = 0; i < limit; i++) {
         const item = popups[i]!
         if (!item.active) continue
         item.age += dt
@@ -248,16 +261,23 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
         }
         item.vy -= 18 * dt
         livePopups++
+        nextPopupHigh = i + 1
       }
       activePopups = livePopups
+      popupHighWater = nextPopupHigh
+      if (livePopups === 0) popupCursor = 0
     }
   }
 
   function clear(): void {
-    for (let i = 0; i < capacity; i++) pool[i]!.active = false
-    for (let i = 0; i < popupCapacity; i++) popups[i]!.active = false
+    for (let i = 0; i < highWater; i++) pool[i]!.active = false
+    for (let i = 0; i < popupHighWater; i++) popups[i]!.active = false
     activeCount = 0
+    highWater = 0
+    cursor = 0
     activePopups = 0
+    popupHighWater = 0
+    popupCursor = 0
     shake = 0
   }
 
@@ -265,7 +285,9 @@ export function createVfxPool(capacity = 320, popupCapacity = 24) {
     pool,
     popups,
     get activeCount() { return activeCount },
+    get highWater() { return highWater },
     get activePopups() { return activePopups },
+    get popupHighWater() { return popupHighWater },
     get shake() { return shake },
     burst,
     spawnGhost,
