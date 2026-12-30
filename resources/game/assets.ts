@@ -9,7 +9,7 @@ import { arrowImages } from './arrow-images'
 
 export interface AtlasFrame { key: string, frame: number, x: number, y: number, width: number, height: number, offsetX: number, offsetY: number, torso?: string | null, shadow?: string | null }
 export interface AtlasOverlay { image: CanvasImageSource, frames: Map<string, AtlasFrame[]> }
-export interface Atlas { image: HTMLImageElement, frames: Map<string, AtlasFrame[]>, playerSlots: PlayerSlotCatalog, overlay?: AtlasOverlay | null }
+export interface Atlas { image: HTMLImageElement | ImageBitmap, frames: Map<string, AtlasFrame[]>, playerSlots: PlayerSlotCatalog, overlay?: AtlasOverlay | null }
 /** Index original layers once for the browser and build verifier. */
 export function indexAtlasFrames(sprites: readonly AtlasFrame[], width: number, height: number): Map<string, AtlasFrame[]> {
   // Match the published PNG decoder's 256 MiB per-buffer RGBA ceiling.
@@ -74,16 +74,50 @@ export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas>
   for (const key of REFERENCE_TERRAIN.positions.map((_, image) => materialKey(image))) if (!frames.get(key)?.some(frame => frame.width && frame.height)) throw new Error(`Original terrain material is missing: ${key}`)
   const playerSlots = validatePlayerSlotCatalog(manifest.playerSlots)
   signal.throwIfAborted()
-  const image = new Image()
-  const cancel = () => image.removeAttribute('src')
-  signal.addEventListener('abort', cancel, { once: true })
-  try {
-    image.src = `/assets/settlers-original/${manifest.atlas}`
-    await image.decode()
-    signal.throwIfAborted()
+  const atlasUrl = `/assets/settlers-original/${manifest.atlas}`
+  let image: HTMLImageElement | ImageBitmap | null = null
+  let decodedWidth = 0
+  let decodedHeight = 0
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const imgResponse = await fetch(atlasUrl, { cache: 'force-cache', signal })
+      if (imgResponse.ok) {
+        const blob = await imgResponse.blob()
+        signal.throwIfAborted()
+        const bitmap = await createImageBitmap(blob)
+        if (signal.aborted) {
+          bitmap.close()
+          signal.throwIfAborted()
+        }
+        image = bitmap
+        decodedWidth = bitmap.width
+        decodedHeight = bitmap.height
+      }
+    }
+    catch (err) {
+      if (signal.aborted) throw err
+      // Fall back to HTMLImageElement decoding below when ImageBitmap decoding is unavailable.
+      image = null
+    }
   }
-  finally { signal.removeEventListener('abort', cancel) }
-  if (image.naturalWidth !== manifest.width || image.naturalHeight !== manifest.height) throw new Error('The game atlas dimensions differ from its manifest.')
+  if (!image) {
+    const img = new Image()
+    const cancel = () => img.removeAttribute('src')
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      img.src = atlasUrl
+      await img.decode()
+      signal.throwIfAborted()
+    }
+    finally { signal.removeEventListener('abort', cancel) }
+    image = img
+    decodedWidth = img.naturalWidth
+    decodedHeight = img.naturalHeight
+  }
+  if (decodedWidth !== manifest.width || decodedHeight !== manifest.height) {
+    if ('close' in image && typeof image.close === 'function') image.close()
+    throw new Error('The game atlas dimensions differ from its manifest.')
+  }
   for (const expected of surveySigns) {
     const images = frames.get(expected.key)
     if (images?.length !== expected.frames || images.some((frame, index) => frame.frame !== index || frame.width !== 14 || frame.height !== 24 || frame.offsetX !== -8 || frame.offsetY !== -21))

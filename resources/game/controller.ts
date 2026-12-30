@@ -687,16 +687,25 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       audioScheduler.setVolume(channel, volumes[channel] / 100)
     audio.setSpokenAlerts(spokenAlerts)
   }
-  let canvasW = 0, canvasH = 0, overviewW = 0, overviewH = 0
-  const canvasBox = { left: 0, top: 0, width: 0, height: 0 } as DOMRect
+  let canvasLeft = 0, canvasTop = 0, canvasW = 0, canvasH = 0, overviewW = 0, overviewH = 0
+  let canvasRectDirty = true
+  const canvasBox = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 } as DOMRect
+  const markCanvasRectDirty = () => { canvasRectDirty = true }
   const measureCanvas = (): DOMRect => {
-    if (canvasW <= 0 || canvasH <= 0) {
+    if (canvasRectDirty || canvasW <= 0 || canvasH <= 0) {
       const rect = canvas.getBoundingClientRect()
+      canvasLeft = rect.left; canvasTop = rect.top
       canvasW = rect.width; canvasH = rect.height
+      canvasRectDirty = false
     }
+    canvasBox.left = canvasLeft; canvasBox.top = canvasTop
+    canvasBox.x = canvasLeft; canvasBox.y = canvasTop
     canvasBox.width = canvasW; canvasBox.height = canvasH
+    canvasBox.right = canvasLeft + canvasW; canvasBox.bottom = canvasTop + canvasH
     return canvasBox
   }
+  window.addEventListener('scroll', markCanvasRectDirty, { passive: true, signal: lifetime.signal })
+  window.addEventListener('resize', markCanvasRectDirty, { passive: true, signal: lifetime.signal })
   let sinceAmbience = 0
   const spatialAudio = () => {
     if (!session) return undefined
@@ -769,7 +778,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   canvas.addEventListener('pointerdown', armAudioOnGesture, { once: true, passive: true, signal: lifetime.signal })
   canvas.addEventListener('pointermove', (event: PointerEvent) => {
     if (!edgeScroll || event.pointerType !== 'mouse') { edgePointer = null; return }
-    const rect = canvas.getBoundingClientRect()
+    const rect = measureCanvas()
     edgePointer = { x: event.clientX - rect.left, y: event.clientY - rect.top }
   }, { passive: true, signal: lifetime.signal })
   canvas.addEventListener('pointerleave', () => { edgePointer = null }, { passive: true, signal: lifetime.signal })
@@ -928,25 +937,37 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       else {
         const viewerP = session.state.players[me - 1]
-        const sign = viewerP?.signs.find(sg => sg.tile === tileIdx && sg.until > session!.state.tick && sg.good)
-        if (sign?.good) {
-          value.hoverTip = `Surveyed ${sign.good} (${sign.amount} remaining)`
-        }
-        else {
-          for (const s of session.state.settlers.values()) {
-            if (s.inside || s.aboard !== undefined) continue
-            if (s.x === cursor.x && s.y === cursor.y && (s.owner === me || viewerP?.visible[tileIdx] === 1)) {
-              if (s.soldier) {
-                const maxHp = session.context.profession.get(s.profession)?.soldier?.health[(s.soldier.rank ?? 1) - 1] ?? 100
+        if (viewerP?.explored[tileIdx] === 1) {
+          const sign = viewerP.signs.find(sg => sg.tile === tileIdx && sg.until > session!.state.tick && sg.good)
+          if (sign?.good) {
+            value.hoverTip = `Surveyed ${sign.good} (${sign.amount} remaining)`
+          }
+          else {
+            const restingId = session.context.index.settlerAt[tileIdx] ?? 0
+            let hoveredSettler = restingId ? session.state.settlers.get(restingId) : undefined
+            if (hoveredSettler && (hoveredSettler.inside || hoveredSettler.aboard !== undefined || (hoveredSettler.owner !== me && viewerP.visible[tileIdx] !== 1))) {
+              hoveredSettler = undefined
+            }
+            if (!hoveredSettler && viewerP.visible[tileIdx] === 1) {
+              for (const s of session.state.settlers.values()) {
+                if (s.inside || s.aboard !== undefined) continue
+                if (s.x === cursor.x && s.y === cursor.y && (s.owner === me || viewerP.visible[tileIdx] === 1)) {
+                  hoveredSettler = s
+                  break
+                }
+              }
+            }
+            if (hoveredSettler) {
+              if (hoveredSettler.soldier) {
+                const maxHp = session.context.profession.get(hoveredSettler.profession)?.soldier?.health[(hoveredSettler.soldier.rank ?? 1) - 1] ?? 100
                 const homePt = castle()
                 const elevInfo = homePt ? elevationAdvantage(session, cursor, homePt) : null
                 const ridgeTag = elevInfo && elevInfo.delta >= 2 ? ` · ${elevInfo.label}` : ''
-                value.hoverTip = `${s.owner === me ? '' : 'Enemy '}${s.profession} Rank ${s.soldier.rank} · ${Math.round((s.soldier.health / maxHp) * 100)}% HP${ridgeTag}`
+                value.hoverTip = `${hoveredSettler.owner === me ? '' : 'Enemy '}${hoveredSettler.profession} Rank ${hoveredSettler.soldier.rank} · ${Math.round((hoveredSettler.soldier.health / maxHp) * 100)}% HP${ridgeTag}`
               }
               else {
-                value.hoverTip = `${s.profession}${s.cargo ? ' carrying ' + s.cargo : ''}`
+                value.hoverTip = `${hoveredSettler.profession}${hoveredSettler.cargo ? ' carrying ' + hoveredSettler.cargo : ''}`
               }
-              break
             }
           }
         }
@@ -1804,8 +1825,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     select: event => event.button === 0 && (boxing() || (!tool && event.pointerType === 'mouse')),
     hover(event) {
       if (!session || preciseTool || event.pointerType === 'touch') return
-      const next = renderer.pick(session, event.clientX, event.clientY)
+      const next = renderer.pick(session, event.clientX, event.clientY, measureCanvas())
       if (!next) return
+      if (cursor && cursor.x === next.x && cursor.y === next.y) return
       cursor = next
       if (tool && session.context.building.has(tool)) {
         const reason = session.placement(me, tool, next.x, next.y)
@@ -2075,6 +2097,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         if (entry.target === canvas) {
           canvasW = entry.contentRect.width
           canvasH = entry.contentRect.height
+          canvasRectDirty = true
         }
         else if (entry.target === overview) {
           overviewW = Math.round(entry.contentRect.width) * 2
@@ -2083,7 +2106,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
     }
     else {
-      canvasW = 0; canvasH = 0; overviewW = 0; overviewH = 0
+      canvasW = 0; canvasH = 0; overviewW = 0; overviewH = 0; canvasRectDirty = true
     }
     drawDirty = true
     renderer.resize()
@@ -2173,7 +2196,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         || !Object.is(cx, drawnCursorX) || !Object.is(cy, drawnCursorY)
         || tool !== drawnTool || selected !== drawnSelected
         || precise !== drawnPrecise || reduced !== drawnReduced || markedSig !== drawnMarkedSig
-      if (!interactiveDirty && tick === drawnTick && elapsed === drawnTime) return
+      if (!interactiveDirty && tick === drawnTick && (elapsed === drawnTime || reduced)) return
       // In the homepage guest preview, cap passive background redraws to ~20fps so page scrolling stays silky smooth.
       if (options.guest && !interactiveDirty) {
         guestDrawElapsed += delta
