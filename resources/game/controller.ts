@@ -705,6 +705,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let lastSpecialistId: number | null = null
   const productionCaps: Record<string, number> = {}
   let lastSoldierClick: { id: number, at: number } | null = null
+  let lastBuildingClick: { id: number, at: number } | null = null
   const timeline = new EconomyTimeline(15, 60)
   const renderer: Renderer = createRenderer(canvas), lifetime = new AbortController()
   // Marked soldiers and numbered groups are interface state; only the orders they produce enter the simulation.
@@ -1160,6 +1161,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     if (event.isTrusted) {
       try { overview.setPointerCapture(event.pointerId) }
       catch { /* Ignore synthetic or already-released pointers. */ }
+    }
+    if (!event.altKey) {
+      const tile = overviewTile(event)
+      if (tile) {
+        overviewDragged = true
+        panOverviewTo(tile)
+      }
     }
   }, { signal: lifetime.signal })
   overview?.addEventListener('pointermove', event => {
@@ -1708,7 +1716,31 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(error ?? t('play.placed', accessibility.locale, { name: accessibility.locale === 'en' ? name : t('building.' + building, accessibility.locale) }))
       return
     }
-    selected = inspectBuildingAt(session, me, cursor)
+    const picked = inspectBuildingAt(session, me, cursor)
+    if (picked !== null) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
+      const isDoubleClick = lastBuildingClick !== null && lastBuildingClick.id === picked && (now - lastBuildingClick.at) <= 360
+      const clickedBuilding = session.state.buildings.get(picked)
+      if (isDoubleClick && clickedBuilding && clickedBuilding.owner === me) {
+        const sameType = [...session.state.buildings.values()]
+          .filter(b => b.owner === me && b.type === clickedBuilding.type)
+          .sort((a, b) => a.id - b.id)
+        if (sameType.length > 1) {
+          const idx = sameType.findIndex(b => b.id === picked)
+          const next = sameType[(idx + 1) % sameType.length]!
+          selected = next.id
+          lastBuildingClick = { id: next.id, at: now }
+          visit({ x: next.x, y: next.y })
+          return
+        }
+      }
+      selected = picked
+      lastBuildingClick = { id: picked, at: now }
+    }
+    else {
+      selected = null
+      lastBuildingClick = null
+    }
     const pile = !selected && unclaimedAt(session, me, cursor, accessibility.locale)
     if (pile) report(pile)
     else emit()

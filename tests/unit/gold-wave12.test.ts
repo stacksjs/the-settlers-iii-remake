@@ -10,6 +10,7 @@ import { factionEnvoySealDataUrl, podiumLaurelDataUrl } from '../../resources/ga
 import { copyNativeClipboardImage } from '../../resources/game/native-surface'
 import { buildCommandPaletteItems } from '../../resources/game/play-palette'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
+import { nearestPlacementSnapSpot } from '../../resources/game/renderer'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { buildPlacementHint, buildSelectedUnitCard } from '../../resources/game/controller-inspect'
 import { copyImageBlobToClipboard } from '../../resources/game/social-share'
@@ -215,6 +216,16 @@ describe('Settlers Gold Wave 12', () => {
     expect(resolvePlayHotkey({ ...baseEv, key: 'd' }, baseCtx)).toEqual({ kind: 'build-same', buildingType: 'sawmill' })
     expect(resolvePlayHotkey({ ...baseEv, key: 'F2', ctrlKey: true }, baseCtx)).toEqual({ kind: 'bookmark', slot: 2, save: true })
     expect(resolvePlayHotkey({ ...baseEv, key: 'Escape' }, { ...baseCtx, aiming: true })).toEqual({ kind: 'cancel-order' })
+    expect(resolvePlayHotkey({ ...baseEv, key: '.' }, baseCtx)).toEqual({ kind: 'idle-unit' })
+    expect(resolvePlayHotkey({ ...baseEv, key: 'w' }, baseCtx)).toEqual({ kind: 'idle-unit' })
+
+    const spots = [
+      { x: 14, y: 10, tile: 14, dist: 4 },
+      { x: 12, y: 11, tile: 12, dist: 2 },
+      { x: 11, y: 10, tile: 11, dist: 1 },
+    ]
+    expect(nearestPlacementSnapSpot(spots, { x: 10, y: 10 }, 3)?.tile).toBe(11)
+    expect(nearestPlacementSnapSpot([{ x: 14, y: 10, tile: 14, dist: 4 }], { x: 10, y: 10 }, 3)).toBeNull()
   })
 
   test('Wave 12 native screens, audio monument fanfare, and play.stx modularization invariants hold', () => {

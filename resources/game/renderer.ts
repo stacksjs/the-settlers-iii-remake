@@ -27,6 +27,22 @@ type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivit
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
+export function nearestPlacementSnapSpot<T extends { x: number, y: number, tile: number, dist: number }>(spots: readonly T[], cursor: Point, maxDist = 3): T | null {
+  let best: T | null = null
+  let bestDist = maxDist + 1
+  let bestSq = Infinity
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i]!
+    if (s.dist <= 0 || s.dist > maxDist) continue
+    const dx = s.x - cursor.x, dy = s.y - cursor.y
+    const sq = dx * dx + dy * dy
+    if (s.dist < bestDist || (s.dist === bestDist && sq < bestSq)) {
+      best = s; bestDist = s.dist; bestSq = sq
+    }
+  }
+  return best
+}
+
 const rendererSpellCache = new WeakMap<RulesProfile, Map<string, RendererIntervention>>()
 function rendererSpellOf(rules: RulesProfile, id: string): RendererIntervention | undefined {
   const list = rules.religion?.interventions
@@ -1496,6 +1512,28 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#98e6a0' : '#e4765a', 0.34)
         // Highlight the building's entrance door tile so players see where carriers will deliver materials.
         if (rule.door) outlinePoint(session, c.x + rule.door[0], c.y + rule.door[1], allowed ? '#ffdf78' : '#f09b7d', 0.42)
+        if (!allowed && spots.length) {
+          const snap = nearestPlacementSnapSpot(spots, c, 3)
+          if (snap) {
+            const cEl = perceivedHeight(map, viewer, c.y * map.width + c.x)
+            const sEl = perceivedHeight(map, viewer, snap.tile)
+            const fromX = camera.x + (c.x * 16 - c.y * 8) * z, fromY = camera.y + (c.y * 9 - cEl * 2) * z
+            const toX = camera.x + (snap.x * 16 - snap.y * 8) * z, toY = camera.y + (snap.y * 9 - sEl * 2) * z
+            ctx!.save()
+            ctx!.strokeStyle = 'rgba(251, 191, 36, 0.86)'
+            ctx!.lineWidth = Math.max(1.25, 1.6 * z)
+            ctx!.setLineDash([4.5 * z, 3.5 * z])
+            ctx!.lineDashOffset = frameReduceMotion ? 0 : -(frameTime * 0.028)
+            ctx!.beginPath(); ctx!.moveTo(fromX, fromY); ctx!.lineTo(toX, toY); ctx!.stroke()
+            ctx!.setLineDash([])
+            const sr = Math.max(5.5, 5.2 * z)
+            ctx!.fillStyle = 'rgba(251, 191, 36, 0.24)'
+            ctx!.beginPath()
+            ctx!.moveTo(toX, toY - sr); ctx!.lineTo(toX + sr * 1.4, toY); ctx!.lineTo(toX, toY + sr); ctx!.lineTo(toX - sr * 1.4, toY); ctx!.closePath()
+            ctx!.fill(); ctx!.stroke()
+            ctx!.restore()
+          }
+        }
         if (allowed) {
           const key = buildingArt('building', viewer.civilization, options.tool)
           const view = toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x))

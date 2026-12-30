@@ -89,7 +89,7 @@ export function resolvePlayHotkey(
   }
   if (lower === kb.overlay && !event.repeat && ctx.ready) return { kind: 'overlay' }
   if (lower === kb.rally && !event.repeat && ctx.ready) return { kind: 'rally' }
-  if (lower === 'w' && !event.repeat && ctx.ready) return { kind: 'idle-unit' }
+  if ((lower === 'w' || event.key === '.') && !event.repeat && ctx.ready) return { kind: 'idle-unit' }
   if (lower === kb.codex && !event.repeat && ctx.ready) return { kind: 'codex' }
   if (lower === 'q' && !event.repeat && ctx.ready) return { kind: 'radial-wheel' }
   if (lower === kb.alert && !event.repeat && ctx.ready) return { kind: 'alert' }
