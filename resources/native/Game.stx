@@ -73,30 +73,34 @@ async function shareNativeSettlement() {
 let surfaceReady = false
 let frameTimer: ReturnType<typeof setInterval> | null = null
 
+function setIfChanged<T>(sig: { (): T, set: (next: T) => void }, next: T) {
+  if (sig() !== next) sig.set(next)
+}
+
 function sync(snap: NativeSettlementSnapshot = settlement.snapshot()) {
-  presetName.set(snap.presetName)
-  civilization.set(snap.civilization)
-  tick.set(snap.tick)
-  checksum.set(snap.checksum)
-  logs.set(snap.logs)
-  planks.set(snap.planks)
-  stone.set(snap.stone)
-  settlers.set(snap.settlers)
-  buildings.set(snap.buildings)
-  territoryTiles.set(snap.territoryTiles)
-  territoryMode.set(snap.territoryMode)
-  speed.set(snap.speed)
-  status.set(snap.lastAction)
-  inspectedTile.set(snap.inspectedTile)
-  selectedTool.set(snap.selectedTool)
-  cameraZoom.set(snap.cameraZoom)
-  soundEnabled.set(snap.soundEnabled)
-  renderStyle.set(snap.renderStyle)
-  skirmishActive.set(snap.skirmishActive)
-  outcome.set(snap.outcome)
-  soldiers.set(snap.soldiers)
-  manna.set(snap.manna)
-  verified.set(snap.verified)
+  setIfChanged(presetName, snap.presetName)
+  setIfChanged(civilization, snap.civilization)
+  setIfChanged(tick, snap.tick)
+  setIfChanged(checksum, snap.checksum)
+  setIfChanged(logs, snap.logs)
+  setIfChanged(planks, snap.planks)
+  setIfChanged(stone, snap.stone)
+  setIfChanged(settlers, snap.settlers)
+  setIfChanged(buildings, snap.buildings)
+  setIfChanged(territoryTiles, snap.territoryTiles)
+  setIfChanged(territoryMode, snap.territoryMode)
+  setIfChanged(speed, snap.speed)
+  setIfChanged(status, snap.lastAction)
+  setIfChanged(inspectedTile, snap.inspectedTile)
+  setIfChanged(selectedTool, snap.selectedTool)
+  setIfChanged(cameraZoom, snap.cameraZoom)
+  setIfChanged(soundEnabled, snap.soundEnabled)
+  setIfChanged(renderStyle, snap.renderStyle)
+  setIfChanged(skirmishActive, snap.skirmishActive)
+  setIfChanged(outcome, snap.outcome)
+  setIfChanged(soldiers, snap.soldiers)
+  setIfChanged(manna, snap.manna)
+  setIfChanged(verified, snap.verified)
 }
 
 function presentNow() {

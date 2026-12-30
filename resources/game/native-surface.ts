@@ -16,7 +16,6 @@ import {
   createSession,
   describeMap,
   EGYPTIAN_ENGINEERING,
-  observe,
   record,
   restore,
   ROMAN_ENGINEERING,
@@ -25,7 +24,37 @@ import {
   stepAI,
   verify,
 } from './engine'
-import { minimapPixels, minimapSize } from './minimap'
+import { minimapPixelsForSession, minimapSize } from './minimap'
+
+const cachedRulesIdentity = new WeakMap<RulesProfile, ReturnType<typeof rulesIdentity>>()
+function getRulesIdentity(rules: RulesProfile): ReturnType<typeof rulesIdentity> {
+  let cached = cachedRulesIdentity.get(rules)
+  if (!cached) {
+    cached = rulesIdentity(rules)
+    cachedRulesIdentity.set(rules, cached)
+  }
+  return cached
+}
+
+const isoTerrainRgbCache = new WeakMap<RulesProfile, Uint8Array>()
+function getIsoTerrainRgb(rules: RulesProfile): Uint8Array {
+  let lut = isoTerrainRgbCache.get(rules)
+  if (!lut) {
+    lut = new Uint8Array(rules.terrain.length * 3)
+    for (let i = 0; i < rules.terrain.length; i++) {
+      const terr = rules.terrain[i]!
+      let r = 82, g = 122, b = 56
+      if (terr.water) { r = 34; g = 92; b = 136 }
+      else if (terr.id === 'sand' || terr.id === 'desert') { r = 186; g = 158; b = 104 }
+      else if (terr.id === 'mountain' || terr.id === 'rock') { r = 118; g = 114; b = 108 }
+      else if (terr.id === 'snow') { r = 212; g = 220; b = 226 }
+      const off = i * 3
+      lut[off] = r; lut[off + 1] = g; lut[off + 2] = b
+    }
+    isoTerrainRgbCache.set(rules, lut)
+  }
+  return lut
+}
 
 type Recorder = ReturnType<typeof record>
 
@@ -331,9 +360,43 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let replayOrders = 0
   let lastAction = 'Settlement founded'
   let verified = true
+  let cachedAuditIssues = 0
+  let cachedSavedSlots: string[] | null = null
   let frameBuffer: Uint32Array | null = null
+  let rgbaScratch: Uint8ClampedArray<ArrayBuffer> | null = null
   let frameWidth = 0
   let frameHeight = 0
+  let lastFrameKey = ''
+
+  // Cached per-simulation-state metrics so UI/camera actions (pan, zoom, tool select, tap inspect)
+  // never recompute checksum, territory scans, supply diagnostics, or goods/profession tallies.
+  let simCacheSession: Session | null = null
+  let simCacheTick = -1
+  let simCacheNextId = -1
+  let simCacheNav = -1
+  let simCacheChecksum = ''
+  let simCacheGoods: Record<string, number> = {}
+  let simCacheProfessions: Record<string, number> = {}
+  let simCacheBuildingCounts: Record<string, number> = {}
+  let simCacheSettlers = 0
+  let simCacheSoldiers = 0
+  let simCacheTerritoryTiles = 0
+  let simCacheManna = 0
+  let simCacheOutcome: 'playing' | 'victory' | 'defeat' = 'playing'
+  let simCacheScoreTotal = 0
+  let simCacheAdvisorTick = -1000
+  let simCacheAdvisorBuildings = -1
+  let simCacheAdvisorSummary = ''
+
+  function invalidateSimCache(): void {
+    simCacheSession = null
+    simCacheTick = -1
+    simCacheNextId = -1
+    simCacheNav = -1
+    simCacheAdvisorTick = -1000
+    simCacheAdvisorBuildings = -1
+    lastFrameKey = ''
+  }
 
   function storageAdapter(): { getItem?: (k: string) => string | null, setItem?: (k: string, v: string) => void } | null {
     const g = globalThis as { localStorage?: { getItem?: (k: string) => string | null, setItem?: (k: string, v: string) => void } }
@@ -341,6 +404,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   }
 
   function listSavedSlots(): string[] {
+    if (cachedSavedSlots) return cachedSavedSlots
     const names = new Set<string>(memorySlots.keys())
     try {
       const store = storageAdapter()
@@ -351,7 +415,8 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       }
     }
     catch { /* ignore */ }
-    return [...names].sort()
+    cachedSavedSlots = [...names].sort()
+    return cachedSavedSlots
   }
 
   function syncAudioLoops(): void {
@@ -410,46 +475,94 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     cursorY = null
     inspectedTile = 'Tap the map to inspect a tile or place a building'
     lastAction = reason
-    verified = audit(session.context).length === 0
+    cachedAuditIssues = audit(session.context).length
+    verified = cachedAuditIssues === 0
+    invalidateSimCache()
     audioScheduler.resetSession(session.state.events)
     if (soundEnabled) syncAudioLoops()
   }
 
   createFresh()
 
-  function snapshot(): NativeSettlementSnapshot {
-    const view = session.view(1)
+  function refreshSimCache(): void {
+    const { state } = session
+    if (
+      simCacheSession === session
+      && simCacheTick === state.tick
+      && simCacheNextId === state.nextId
+      && simCacheNav === state.navigation
+    ) {
+      return
+    }
+    const goods: Record<string, number> = {}
+    for (const st of state.stacks.values()) {
+      if (st.owner === 1 && st.amount > 0) goods[st.good] = (goods[st.good] ?? 0) + st.amount
+    }
+    const professions: Record<string, number> = {}
     let settlers = 0
-    for (const count of Object.values(view.professions))
-      settlers += count
-
-    const soldiers = (view.professions.swordsman ?? 0)
-      + (view.professions.bowman ?? 0)
-      + (view.professions.pikeman ?? 0)
-      + (view.professions.spearman ?? 0)
-      + (view.professions.soldier ?? 0)
+    for (const s of state.settlers.values()) {
+      if (s.owner !== 1) continue
+      settlers++
+      professions[s.profession] = (professions[s.profession] ?? 0) + 1
+      if (s.cargo) goods[s.cargo] = (goods[s.cargo] ?? 0) + 1
+    }
+    const soldiers = (professions.swordsman ?? 0)
+      + (professions.bowman ?? 0)
+      + (professions.pikeman ?? 0)
+      + (professions.spearman ?? 0)
+      + (professions.soldier ?? 0)
 
     const buildingCounts: Record<string, number> = {}
-    for (const building of session.state.buildings.values()) {
+    for (const building of state.buildings.values()) {
       if (building.owner !== 1) continue
       buildingCounts[building.type] = (buildingCounts[building.type] ?? 0) + 1
     }
 
+    const viewer = state.players[0]!
+    const ownerLayer = state.map.owner
+    const exploredLayer = viewer.explored
     let territoryTiles = 0
-    for (let i = 0; i < view.owner.length; i++) {
-      if (view.owner[i] === 1) territoryTiles++
+    for (let i = 0; i < ownerLayer.length; i++) {
+      if (ownerLayer[i] === 1 && exploredLayer[i] === 1) territoryTiles++
     }
 
-    const identity = rulesIdentity(rules)
-    const kampfkraft = computeFightingPower(session, 1)
-    const chains = diagnoseSupplyChains(session, 1)
-    const attention = chains.find(c => c.status !== 'healthy')
-    const advisorSummary = attention
-      ? `${attention.title}: ${attention.summary}`
-      : `All supply chains healthy · Kampfkraft ${kampfkraft.homePercent}%`
-    const scoreTotal = territoryTiles * 2 + session.state.buildings.size * 25 + settlers * 5 + (view.goods.gold ?? 0) * 15
-    const manna = view.religion?.manna ?? 0
-    const outcome = view.mission?.outcome === 'won' ? 'victory' : view.mission?.outcome === 'lost' ? 'defeat' : 'playing'
+    const bCount = state.buildings.size
+    if (
+      simCacheSession !== session
+      || simCacheAdvisorBuildings !== bCount
+      || state.tick - simCacheAdvisorTick >= 10
+      || state.tick < simCacheAdvisorTick
+    ) {
+      const kampfkraft = computeFightingPower(session, 1)
+      const chains = diagnoseSupplyChains(session, 1)
+      const attention = chains.find(c => c.status !== 'healthy')
+      simCacheAdvisorSummary = attention
+        ? `${attention.title}: ${attention.summary}`
+        : `All supply chains healthy · Kampfkraft ${kampfkraft.homePercent}%`
+      simCacheAdvisorTick = state.tick
+      simCacheAdvisorBuildings = bCount
+    }
+
+    simCacheSession = session
+    simCacheTick = state.tick
+    simCacheNextId = state.nextId
+    simCacheNav = state.navigation
+    simCacheChecksum = session.checksum()
+    simCacheGoods = goods
+    simCacheProfessions = professions
+    simCacheBuildingCounts = buildingCounts
+    simCacheSettlers = settlers
+    simCacheSoldiers = soldiers
+    simCacheTerritoryTiles = territoryTiles
+    simCacheManna = viewer.religion?.manna ?? 0
+    const rawOutcome = state.mission?.outcome['1']
+    simCacheOutcome = rawOutcome === 'won' ? 'victory' : rawOutcome === 'lost' ? 'defeat' : 'playing'
+    simCacheScoreTotal = territoryTiles * 2 + bCount * 25 + settlers * 5 + (goods.gold ?? 0) * 15
+  }
+
+  function snapshot(): NativeSettlementSnapshot {
+    refreshSimCache()
+    const identity = getRulesIdentity(rules)
     return {
       presetId: activePreset.id,
       presetName: activePreset.name,
@@ -461,27 +574,27 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       seed,
       mapWidth,
       mapHeight,
-      tick: session.state.tick,
-      checksum: session.checksum(),
-      logs: view.goods.log ?? 0,
-      planks: view.goods.plank ?? 0,
-      stone: view.goods.stone ?? 0,
-      hammers: view.goods.hammer ?? 0,
-      shovels: view.goods.shovel ?? 0,
-      axes: view.goods.axe ?? 0,
-      saws: view.goods.saw ?? 0,
-      pickaxes: view.goods.pickaxe ?? 0,
-      bread: view.goods.bread ?? 0,
-      gold: view.goods.gold ?? 0,
-      settlers,
-      carriers: view.professions.carrier ?? 0,
-      builders: view.professions.builder ?? 0,
-      diggers: view.professions.digger ?? 0,
-      soldiers,
+      tick: simCacheTick,
+      checksum: simCacheChecksum,
+      logs: simCacheGoods.log ?? 0,
+      planks: simCacheGoods.plank ?? 0,
+      stone: simCacheGoods.stone ?? 0,
+      hammers: simCacheGoods.hammer ?? 0,
+      shovels: simCacheGoods.shovel ?? 0,
+      axes: simCacheGoods.axe ?? 0,
+      saws: simCacheGoods.saw ?? 0,
+      pickaxes: simCacheGoods.pickaxe ?? 0,
+      bread: simCacheGoods.bread ?? 0,
+      gold: simCacheGoods.gold ?? 0,
+      settlers: simCacheSettlers,
+      carriers: simCacheProfessions.carrier ?? 0,
+      builders: simCacheProfessions.builder ?? 0,
+      diggers: simCacheProfessions.digger ?? 0,
+      soldiers: simCacheSoldiers,
       buildings: session.state.buildings.size,
-      territoryTiles,
+      territoryTiles: simCacheTerritoryTiles,
       replayOrders,
-      auditIssues: audit(session.context).length,
+      auditIssues: cachedAuditIssues,
       verified,
       territoryMode,
       settlerMode,
@@ -499,19 +612,19 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       musicVolume,
       sfxVolume,
       ambienceVolume,
-      scoreTotal,
-      advisorSummary,
-      savedSlots: listSavedSlots(),
+      scoreTotal: simCacheScoreTotal,
+      advisorSummary: simCacheAdvisorSummary,
+      savedSlots: [...listSavedSlots()],
       renderStyle,
       skirmishActive,
       opponentCiv,
       opponentDifficulty,
       opponentPersonality,
-      manna,
-      outcome,
-      goods: { ...view.goods },
-      professions: { ...view.professions },
-      buildingCounts,
+      manna: simCacheManna,
+      outcome: simCacheOutcome,
+      goods: { ...simCacheGoods },
+      professions: { ...simCacheProfessions },
+      buildingCounts: { ...simCacheBuildingCounts },
     }
   }
 
@@ -781,7 +894,9 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     cameraZoom = 1.5
     cursorX = null
     cursorY = null
-    verified = audit(session.context).length === 0
+    cachedAuditIssues = audit(session.context).length
+    verified = cachedAuditIssues === 0
+    invalidateSimCache()
     audioScheduler.resetSession(session.state.events)
     if (soundEnabled) syncAudioLoops()
     lastAction = opts.coop
@@ -904,6 +1019,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   function saveSlot(slotName = 'autosave'): NativeSettlementSnapshot {
     const serialized = JSON.stringify({ presetId: activePreset.id, civilization, seed, mapWidth, mapHeight, envelope: save(session) })
     memorySlots.set(slotName, serialized)
+    cachedSavedSlots = null
     try {
       const store = storageAdapter()
       store?.setItem?.(`settlers:native:slot:${slotName}`, serialized)
@@ -937,6 +1053,9 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       session = restored
       recorder = record(session)
       nextSeq = 0
+      cachedAuditIssues = audit(session.context).length
+      verified = cachedAuditIssues === 0
+      invalidateSimCache()
       audioScheduler.resetSession(session.state.events)
       if (soundEnabled) syncAudioLoops()
       lastAction = `Loaded slot "${slotName}" (tick ${session.state.tick})`
@@ -984,7 +1103,9 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
     const checksum = session.checksum()
     const restoredChecksum = restored.checksum()
     const replay = verify(recorder.replay(), rules)
-    const issues = audit(session.context).length + audit(restored.context).length
+    const liveIssues = audit(session.context).length
+    cachedAuditIssues = liveIssues
+    const issues = liveIssues + audit(restored.context).length
     restored.dispose()
     verified = checksum === restoredChecksum && replay.ok && replay.checksum === checksum && issues === 0
     triggerNativeNotificationHaptic(verified ? 'success' : 'error')
@@ -1042,6 +1163,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
       }
     }
 
+    const isoRgb = getIsoTerrainRgb(rules)
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         const idx = ty * map.width + tx
@@ -1049,13 +1171,11 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
         const elev = map.elevation[idx] ?? 0
         const elevRight = tx + 1 < map.width ? (map.elevation[idx + 1] ?? elev) : elev
         const shade = Math.max(0.7, Math.min(1.25, 1 + (elev - elevRight) * 0.06))
-        const terr = session.context.terrain[map.terrain[idx] ?? 0]
+        const lutOff = (map.terrain[idx] ?? 0) * 3
         const owner = map.owner[idx] ?? 0
-        let r = 82, g = 122, b = 56
-        if (terr?.water) { r = 34; g = 92; b = 136 }
-        else if (terr?.id === 'sand' || terr?.id === 'desert') { r = 186; g = 158; b = 104 }
-        else if (terr?.id === 'mountain' || terr?.id === 'rock') { r = 118; g = 114; b = 108 }
-        else if (terr?.id === 'snow') { r = 212; g = 220; b = 226 }
+        let r = isoRgb[lutOff] ?? 82
+        let g = isoRgb[lutOff + 1] ?? 122
+        let b = isoRgb[lutOff + 2] ?? 56
         if (viewer.visible[idx] === 0) { r = (r * 0.55) | 0; g = (g * 0.55) | 0; b = (b * 0.55) | 0 }
         const rr = Math.min(255, Math.max(0, (r * shade) | 0))
         const gg = Math.min(255, Math.max(0, (g * shade) | 0))
@@ -1103,14 +1223,18 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
 
   /** Renders the live player observation (cropped/zoomed to camera with golden tile reticle) into 0xAARRGGBB words for `<RenderSurface>`. */
   function paintFrame(): NativeSettlementFrame {
+    const key = `${renderStyle}:${session.state.tick}:${session.state.nextId}:${session.state.navigation}:${Math.round(cameraX * 4)}:${Math.round(cameraY * 4)}:${Math.round(cameraZoom * 100)}:${cursorX ?? -1}:${cursorY ?? -1}:${territoryMode}:${settlerMode}:${showBuildings ? 1 : 0}:${mapWidth}:${mapHeight}`
+    if (frameBuffer && key === lastFrameKey) return { pixels: frameBuffer, width: frameWidth, height: frameHeight }
+    lastFrameKey = key
     if (renderStyle === 'isometric') return paintIsometricFrame()
-    const observation = observe(session, 1)
-    const size = minimapSize(observation.width, observation.height)
-    const rgba = minimapPixels(observation, {
+    const size = minimapSize(mapWidth, mapHeight)
+    const byteLen = size.width * size.height * 4
+    if (!rgbaScratch || rgbaScratch.length !== byteLen) rgbaScratch = new Uint8ClampedArray(byteLen)
+    const rgba = minimapPixelsForSession(session, 1, {
       territory: territoryMode,
       settlers: settlerMode,
       buildings: showBuildings,
-    })
+    }, undefined, rgbaScratch)
     const pixelCount = size.width * size.height
     if (!frameBuffer || frameWidth !== size.width || frameHeight !== size.height) {
       frameBuffer = new Uint32Array(pixelCount)
