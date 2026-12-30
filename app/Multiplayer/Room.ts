@@ -181,6 +181,7 @@ export class Room {
   private disconnected = new Set<number>()
   private feeds = new Map<number, { full: SeatPacket, recent: SeatPacket[] }>()
   private sharedMaps = new Map<number, { turn: number, map: WatchMap }>()
+  private cachedWatchStandings: { turn: number, key: string, seatStats: WatchSeatStats[], events: WatchEvent[] } | null = null
   private n = 0
   touched = Date.now()
 
@@ -484,29 +485,59 @@ export class Room {
         map = watchMap(this.session, player)
         this.sharedMaps.set(player, { turn: this.n, map })
       }
-      // Compute compact live standings strictly for players who opted in to map sharing.
-      const { state } = this.session
-      const ownerArr = state.map.owner
-      const sharedPlayers = new Set(views.map(v => v.player))
-      seatStats = views.map(v => {
-        let settlers = 0, soldiers = 0, buildings = 0, territory = 0, gold = 0
+      // Compute compact live standings once per turn in a single pass across all shared players.
+      const sharedKey = views.map(v => `${v.player}:${v.name}:${v.civilization}`).join('|')
+      if (this.cachedWatchStandings && this.cachedWatchStandings.turn === this.n && this.cachedWatchStandings.key === sharedKey) {
+        seatStats = this.cachedWatchStandings.seatStats
+        events = this.cachedWatchStandings.events
+      }
+      else {
+        const { state } = this.session
+        const ownerArr = state.map.owner
+        const maxP = state.players.length + 1
+        const settlersByP = new Int32Array(maxP)
+        const soldiersByP = new Int32Array(maxP)
+        const buildingsByP = new Int32Array(maxP)
+        const territoryByP = new Int32Array(maxP)
+        const goldByP = new Int32Array(maxP)
+        const isShared = new Uint8Array(maxP)
+        for (let i = 0; i < views.length; i++) {
+          const p = views[i]!.player
+          if (p > 0 && p < maxP) isShared[p] = 1
+        }
         for (const s of state.settlers.values()) {
-          if (s.owner !== v.player) continue
-          settlers++
-          if (s.soldier) soldiers++
+          if (s.owner > 0 && s.owner < maxP && isShared[s.owner]) {
+            settlersByP[s.owner]!++
+            if (s.soldier) soldiersByP[s.owner]!++
+          }
         }
         for (const b of state.buildings.values()) {
-          if (b.owner === v.player && b.phase === 'active') buildings++
+          if (b.phase === 'active' && b.owner > 0 && b.owner < maxP && isShared[b.owner]) buildingsByP[b.owner]!++
         }
-        for (let i = 0; i < ownerArr.length; i++) if (ownerArr[i] === v.player) territory++
-        for (const st of state.stacks.values()) if (st.owner === v.player && st.good === 'gold') gold += st.amount
-        return { player: v.player, name: v.name, civilization: v.civilization, settlers, buildings, soldiers, territory, gold }
-      })
-      const notable = new Set(['capture', 'intervention', 'diplomacy', 'mission', 'attack', 'built'])
-      events = state.events
-        .filter(ev => sharedPlayers.has(ev.player) && (notable.has(ev.type) || ev.text.length > 0))
-        .slice(-6)
-        .map(ev => ({ tick: ev.tick, type: ev.type, text: ev.text }))
+        for (let i = 0; i < ownerArr.length; i++) {
+          const o = ownerArr[i]!
+          if (o > 0 && o < maxP && isShared[o]) territoryByP[o]!++
+        }
+        for (const st of state.stacks.values()) {
+          if (st.good === 'gold' && st.owner > 0 && st.owner < maxP && isShared[st.owner]) goldByP[st.owner]! += st.amount
+        }
+        seatStats = views.map(v => ({
+          player: v.player,
+          name: v.name,
+          civilization: v.civilization,
+          settlers: settlersByP[v.player] ?? 0,
+          buildings: buildingsByP[v.player] ?? 0,
+          soldiers: soldiersByP[v.player] ?? 0,
+          territory: territoryByP[v.player] ?? 0,
+          gold: goldByP[v.player] ?? 0,
+        }))
+        const notable = new Set(['capture', 'intervention', 'diplomacy', 'mission', 'attack', 'built'])
+        events = state.events
+          .filter(ev => ev.player > 0 && ev.player < maxP && isShared[ev.player] === 1 && (notable.has(ev.type) || ev.text.length > 0))
+          .slice(-6)
+          .map(ev => ({ tick: ev.tick, type: ev.type, text: ev.text }))
+        this.cachedWatchStandings = { turn: this.n, key: sharedKey, seatStats, events }
+      }
     }
     return { player, views, ...(seatStats ? { seatStats } : {}), ...(events?.length ? { events } : {}), turn: this.n, status: this.status, rules: this.negotiatedRules, outcome: this.outcomeOf(player), map }
   }
