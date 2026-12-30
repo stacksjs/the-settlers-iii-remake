@@ -498,19 +498,24 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
  * heal spot is restored to full health, one treatment per heal time; otherwise
  * the most wounded soldier within reach of the work area is called there.
  */
-function treat(ctx: Context): void {
+function treat(ctx: Context, soldiers: readonly Settler[], anyTreatment: boolean): void {
   const { state } = ctx
-  const huts: Building[] = []
+  let huts: Building[] | null = null
   let hasAnyHealBuilding = false
   for (const b of state.buildings.values()) {
     if (!ruleOf(ctx, b).heal) continue
     hasAnyHealBuilding = true
-    if (healerStaffed(ctx, b)) huts.push(b)
+    if (healerStaffed(ctx, b)) {
+      huts ??= []
+      huts.push(b)
+    }
   }
   const healerOrders = !!ctx.rules.healerOrders
-  if (!huts.length) {
+  if (!huts) {
+    if (!anyTreatment) return
     // Clean up any dangling treatment pointers if a hut was destroyed or unstaffed.
-    for (const s of state.settlers.values()) {
+    for (let i = 0; i < soldiers.length; i++) {
+      const s = soldiers[i]!
       const soldier = s.soldier
       if (!soldier?.treatment) continue
       if (healerOrders) endTreatment(s)
@@ -520,7 +525,8 @@ function treat(ctx: Context): void {
   }
   const full = (s: Settler): number => soldierMaxHealthFor(ctx, s.owner, soldierRule(ctx, s)!.health[s.soldier!.rank - 1]!)
   let woundedByOwner: Map<number, Settler[]> | null = null
-  for (const s of state.settlers.values()) {
+  for (let i = 0; i < soldiers.length; i++) {
+    const s = soldiers[i]!
     const soldier = s.soldier
     if (!soldier) continue
     if (soldier.treatment) {
@@ -1097,13 +1103,16 @@ function walls(ctx: Context, combatants: readonly Settler[], archersByFort: Map<
 
 /** Defenders with no enemy in sight go back inside. */
 function regroup(ctx: Context, combatants: readonly Settler[], soldiers: readonly Settler[]): void {
-  const candidates: Settler[] = []
+  let candidates: Settler[] | null = null
   for (let i = 0; i < soldiers.length; i++) {
     const s = soldiers[i]!
     const soldier = s.soldier
-    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0 && ctx.state.settlers.has(s.id)) candidates.push(s)
+    if (soldier?.garrison && !s.inside && !s.aboard && !s.program && soldier.cooldown <= 0 && ctx.state.settlers.has(s.id)) {
+      candidates ??= []
+      candidates.push(s)
+    }
   }
-  if (!candidates.length) return
+  if (!candidates) return
   const searchRadius = military(ctx).searchRadius
   for (let i = 0; i < candidates.length; i++) {
     const s = candidates[i]!
@@ -1113,37 +1122,50 @@ function regroup(ctx: Context, combatants: readonly Settler[], soldiers: readonl
   }
 }
 
+const wageCombatants: Settler[] = []
+const wageSoldiers: Settler[] = []
+
 /** The military pass for one tick: arrows land, barracks recruit, garrisons fill, then each soldier decides. */
 export function wage(ctx: Context): void {
   if (!ctx.rules.military) return
   fly(ctx)
-  regenerateGatehouseDoors(ctx)
+  if (ctx.state.combatRules?.gatehouseDoors) regenerateGatehouseDoors(ctx)
   if (ctx.state.tick % ctx.rules.logistics.assignmentInterval === 0) { enlist(ctx); station(ctx); autoRetreatWounded(ctx) }
-  treat(ctx)
-  const combatants: Settler[] = []
-  const soldiers: Settler[] = []
+  wageCombatants.length = 0
+  wageSoldiers.length = 0
   let archersByFort: Map<number, Settler[]> | null = null
+  let anyTreatment = false
+  let prevSoldierId = -1
+  let sorted = true
   for (const s of ctx.state.settlers.values()) {
-    if (s.soldier) {
-      soldiers.push(s)
-      if (s.inside && s.soldier.garrison === s.inside && ranged(ctx, s)) {
+    const sol = s.soldier
+    if (sol) {
+      if (s.id < prevSoldierId) sorted = false
+      prevSoldierId = s.id
+      wageSoldiers.push(s)
+      if (sol.treatment) anyTreatment = true
+      if (s.inside && sol.garrison === s.inside && ranged(ctx, s)) {
         archersByFort ??= new Map()
         let list = archersByFort.get(s.inside)
         if (!list) { list = []; archersByFort.set(s.inside, list) }
         list.push(s)
       }
+      if (!s.inside && !s.aboard) wageCombatants.push(s)
     }
-    if ((s.soldier || s.thief) && !s.inside && !s.aboard) combatants.push(s)
+    else if (s.thief && !s.inside && !s.aboard) {
+      wageCombatants.push(s)
+    }
   }
-  if (archersByFort) walls(ctx, combatants, archersByFort)
+  treat(ctx, wageSoldiers, anyTreatment)
+  if (archersByFort) walls(ctx, wageCombatants, archersByFort)
   // Who is outside is asked at each soldier's turn: an assault earlier in this
   // pass can bring a defender out, and one with a higher id still acts this tick.
-  if (soldiers.length > 1) soldiers.sort((a, c) => a.id - c.id)
-  for (let i = 0; i < soldiers.length; i++) {
-    const s = soldiers[i]!
-    if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s, combatants)
+  if (!sorted && wageSoldiers.length > 1) wageSoldiers.sort((a, c) => a.id - c.id)
+  for (let i = 0; i < wageSoldiers.length; i++) {
+    const s = wageSoldiers[i]!
+    if (s.soldier && !s.inside && !s.aboard && ctx.state.settlers.has(s.id)) act(ctx, s, wageCombatants)
   }
-  regroup(ctx, combatants, soldiers)
+  regroup(ctx, wageCombatants, wageSoldiers)
 }
 
 /** Most moves one order may hold: three waypoints plus the final destination (manual: "Setting Waypoints"). */

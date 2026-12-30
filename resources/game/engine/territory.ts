@@ -383,9 +383,10 @@ let visionOriginGen = 0
 interface StaticBuildingVisionCache {
   size: number
   key: number
-  layers: Map<number, { allyMask: number, mask: Uint8Array, covered: Uint8Array }>
+  layers: Map<number, { allyMask: number, mask: Uint8Array, covered: Uint8Array, minY: number, maxY: number }>
 }
 const buildingVisionCache = new WeakMap<Context, StaticBuildingVisionCache>()
+const playerVisionRows = new WeakMap<Context, Map<number, { minY: number, maxY: number }>>()
 
 function buildingVisionSignature(ctx: Context): number {
   let h = 0x811C9DC5 | 0
@@ -395,6 +396,10 @@ function buildingVisionSignature(ctx: Context): number {
   }
   return h
 }
+
+let dynamicVisionX = new Int32Array(256)
+let dynamicVisionY = new Int32Array(256)
+let dynamicVisionR = new Int32Array(256)
 
 /** Recomputes what each player can currently see and permanently records what it has explored. */
 export function updateVisibility(ctx: Context): void {
@@ -422,85 +427,135 @@ export function updateVisibility(ctx: Context): void {
     cache = { size, key: sig, layers: new Map() }
     buildingVisionCache.set(ctx, cache)
   }
+  let prevRowsMap = playerVisionRows.get(ctx)
+  if (!prevRowsMap) { prevRowsMap = new Map(); playerVisionRows.set(ctx, prevRowsMap) }
+
   for (const player of ctx.state.players) {
     if (player.controller === 'observer') {
       visible.fill(1)
+      prevRowsMap.set(player.id, { minY: 0, maxY: height - 1 })
+      applyVisibility(ctx, player, visible)
+      continue
+    }
+    if (++visionOriginGen === 0xFFFFFFFF) { visionOriginStamp.fill(0); visionOriginGen = 1 }
+    const gen = visionOriginGen
+    let allyMask = 1 << player.id
+    for (const other of ctx.state.players) if (other.id !== player.id && allied(ctx.state, player.id, other.id)) allyMask |= 1 << other.id
+    let entry = cache.layers.get(player.id)
+    if (!entry || entry.allyMask !== allyMask) {
+      const mask = new Uint8Array(size)
+      const covered = new Uint8Array(size)
+      let bMinY = height, bMaxY = -1
+      for (const b of ctx.state.buildings.values()) {
+        if ((allyMask & (1 << b.owner)) !== 0) {
+          const v = ruleOf(ctx, b).vision
+          const y0 = Math.max(0, b.y - v), y1 = Math.min(height - 1, b.y + v)
+          if (y0 < bMinY) bMinY = y0
+          if (y1 > bMaxY) bMaxY = y1
+          markInto(mask, b.x, b.y, v)
+          // Any settler standing within (v - settlerVision) of a building has its entire
+          // vision disk contained inside `mask` by the hex triangle inequality.
+          if (v >= settlerVision) markInto(covered, b.x, b.y, v - settlerVision)
+        }
+      }
+      entry = { allyMask, mask, covered, minY: bMinY, maxY: bMaxY }
+      cache.layers.set(player.id, entry)
+    }
+
+    // Collect uncovered dynamic vision sources first so we know the exact active row span
+    // before copying `entry.mask` or scanning `applyVisibility`.
+    let curMinY = entry.minY, curMaxY = entry.maxY
+    let dynCount = 0
+    let fullReveal = false
+    const pushDyn = (x: number, y: number, r: number): void => {
+      if (dynCount >= dynamicVisionX.length) {
+        const nextLen = dynamicVisionX.length * 2
+        const nx = new Int32Array(nextLen); nx.set(dynamicVisionX); dynamicVisionX = nx
+        const ny = new Int32Array(nextLen); ny.set(dynamicVisionY); dynamicVisionY = ny
+        const nr = new Int32Array(nextLen); nr.set(dynamicVisionR); dynamicVisionR = nr
+      }
+      dynamicVisionX[dynCount] = x
+      dynamicVisionY[dynCount] = y
+      dynamicVisionR[dynCount] = r
+      dynCount++
+      const y0 = y - r < 0 ? 0 : y - r
+      const y1 = y + r >= height ? height - 1 : y + r
+      if (y0 < curMinY) curMinY = y0
+      if (y1 > curMaxY) curMaxY = y1
+    }
+
+    const covered = entry.covered
+    for (const s of ctx.state.settlers.values()) {
+      if (s.aboard || (allyMask & (1 << s.owner)) === 0) continue
+      const t = s.y * width + s.x
+      if (covered[t] === 1) continue
+      if (visionOriginStamp[t] === gen) continue
+      visionOriginStamp[t] = gen
+      pushDyn(s.x, s.y, settlerVision)
+    }
+    const siegeList = ctx.state.siege
+    if (siegeList) {
+      for (let i = 0; i < siegeList.length; i++) {
+        const eng = siegeList[i]!
+        if ((allyMask & (1 << eng.owner)) === 0) continue
+        const t = eng.y * width + eng.x
+        if (covered[t] === 1 || visionOriginStamp[t] === gen) continue
+        visionOriginStamp[t] = gen
+        pushDyn(eng.x, eng.y, settlerVision)
+      }
+    }
+    const shipList = ctx.state.ships
+    if (shipList) {
+      const shipR = settlerVision + 2
+      for (let i = 0; i < shipList.length; i++) {
+        const ship = shipList[i]!
+        if ((allyMask & (1 << ship.owner)) !== 0) pushDyn(ship.x, ship.y, shipR)
+      }
+    }
+    const donkeyList = ctx.state.donkeys
+    if (donkeyList) {
+      for (let i = 0; i < donkeyList.length; i++) {
+        const d = donkeyList[i]!
+        if ((allyMask & (1 << d.owner)) === 0) continue
+        const t = d.y * width + d.x
+        if (covered[t] === 1 || visionOriginStamp[t] === gen) continue
+        visionOriginStamp[t] = gen
+        pushDyn(d.x, d.y, settlerVision)
+      }
+    }
+    // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight for the caster and allied teammates until it closes.
+    const eyeList = ctx.state.eyes
+    if (eyeList) {
+      const tick = ctx.state.tick
+      for (let i = 0; i < eyeList.length; i++) {
+        const eye = eyeList[i]!
+        if ((allyMask & (1 << eye.player)) === 0 || eye.until <= tick) continue
+        if (eye.radius >= maxDim) { fullReveal = true; curMinY = 0; curMaxY = height - 1 }
+        else {
+          const ex = eye.tile % width
+          pushDyn(ex, (eye.tile - ex) / width, eye.radius)
+        }
+      }
+    }
+
+    const prevRange = prevRowsMap.get(player.id)
+    const spanMinY = prevRange ? (prevRange.minY < curMinY ? prevRange.minY : curMinY) : 0
+    const spanMaxY = prevRange ? (prevRange.maxY > curMaxY ? prevRange.maxY : curMaxY) : height - 1
+    if (prevRange) { prevRange.minY = curMinY; prevRange.maxY = curMaxY }
+    else prevRowsMap.set(player.id, { minY: curMinY, maxY: curMaxY })
+
+    if (spanMinY > spanMaxY) continue
+    const startTile = spanMinY * width
+    const endTile = (spanMaxY + 1) * width
+    if (fullReveal) {
+      visible.fill(1, startTile, endTile)
     }
     else {
-      if (++visionOriginGen === 0xFFFFFFFF) { visionOriginStamp.fill(0); visionOriginGen = 1 }
-      const gen = visionOriginGen
-      let allyMask = 1 << player.id
-      for (const other of ctx.state.players) if (other.id !== player.id && allied(ctx.state, player.id, other.id)) allyMask |= 1 << other.id
-      let entry = cache.layers.get(player.id)
-      if (!entry || entry.allyMask !== allyMask) {
-        const mask = new Uint8Array(size)
-        const covered = new Uint8Array(size)
-        for (const b of ctx.state.buildings.values()) {
-          if ((allyMask & (1 << b.owner)) !== 0) {
-            const v = ruleOf(ctx, b).vision
-            markInto(mask, b.x, b.y, v)
-            // Any settler standing within (v - settlerVision) of a building has its entire
-            // vision disk contained inside `mask` by the hex triangle inequality.
-            if (v >= settlerVision) markInto(covered, b.x, b.y, v - settlerVision)
-          }
-        }
-        entry = { allyMask, mask, covered }
-        cache.layers.set(player.id, entry)
-      }
-      visible.set(entry.mask)
-      const covered = entry.covered
-      for (const s of ctx.state.settlers.values()) {
-        if (s.aboard || (allyMask & (1 << s.owner)) === 0) continue
-        const t = s.y * width + s.x
-        if (covered[t] === 1) continue
-        if (visionOriginStamp[t] === gen) continue
-        visionOriginStamp[t] = gen
-        markInto(visible, s.x, s.y, settlerVision)
-      }
-      const siegeList = ctx.state.siege
-      if (siegeList) {
-        for (let i = 0; i < siegeList.length; i++) {
-          const eng = siegeList[i]!
-          if ((allyMask & (1 << eng.owner)) === 0) continue
-          const t = eng.y * width + eng.x
-          if (covered[t] === 1 || visionOriginStamp[t] === gen) continue
-          visionOriginStamp[t] = gen
-          markInto(visible, eng.x, eng.y, settlerVision)
-        }
-      }
-      const shipList = ctx.state.ships
-      if (shipList) {
-        for (let i = 0; i < shipList.length; i++) {
-          const ship = shipList[i]!
-          if ((allyMask & (1 << ship.owner)) !== 0) markInto(visible, ship.x, ship.y, settlerVision + 2)
-        }
-      }
-      const donkeyList = ctx.state.donkeys
-      if (donkeyList) {
-        for (let i = 0; i < donkeyList.length; i++) {
-          const d = donkeyList[i]!
-          if ((allyMask & (1 << d.owner)) === 0) continue
-          const t = d.y * width + d.x
-          if (covered[t] === 1 || visionOriginStamp[t] === gen) continue
-          visionOriginStamp[t] = gen
-          markInto(visible, d.x, d.y, settlerVision)
-        }
-      }
-      // A Magic Eye (or Amazon Disperse Fog) keeps its land in sight for the caster and allied teammates until it closes.
-      const eyeList = ctx.state.eyes
-      if (eyeList) {
-        const tick = ctx.state.tick
-        for (let i = 0; i < eyeList.length; i++) {
-          const eye = eyeList[i]!
-          if ((allyMask & (1 << eye.player)) === 0 || eye.until <= tick) continue
-          if (eye.radius >= maxDim) visible.fill(1)
-          else {
-            const ex = eye.tile % width
-            markInto(visible, ex, (eye.tile - ex) / width, eye.radius)
-          }
-        }
+      visible.set(entry.mask.subarray(startTile, endTile), startTile)
+      for (let i = 0; i < dynCount; i++) {
+        markInto(visible, dynamicVisionX[i]!, dynamicVisionY[i]!, dynamicVisionR[i]!)
       }
     }
-    applyVisibility(ctx, player, visible)
+    applyVisibility(ctx, player, visible, startTile, endTile)
   }
 }

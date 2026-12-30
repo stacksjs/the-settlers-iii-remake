@@ -72,26 +72,41 @@ export function perceivedRouting(ctx: Context, player: Player): RoutingSurface |
  */
 let changedTilesScratch = new Int32Array(0)
 
-export function applyVisibility(ctx: Context, player: Player, visible: Uint8Array): void {
+export function applyVisibility(ctx: Context, player: Player, visible: Uint8Array, startTile = 0, endTile = visible.length): void {
   const memory = player.memory
   const { map } = ctx.state, width = map.width, prev = player.visible, exp = player.explored, size = visible.length
+  const lo = startTile > 0 ? startTile : 0
+  const hi = endTile < size ? endTile : size
+  if (lo >= hi) return
   const digest = ctx.digest, digestCols = digest.columns, digestDirty = digest.dirty
   const pow2Shift = (width & (width - 1)) === 0 ? 31 - Math.clz32(width) : -1
   const pow2Mask = width - 1
   const nowWords = wordsOf(visible), prevWords = wordsOf(prev), expWords = wordsOf(exp)
-  const words = nowWords && prevWords && expWords ? size >> 2 : 0
+  const useWords = !!(nowWords && prevWords && expWords)
+  const wStart = useWords ? (lo + 3) >> 2 : 0
+  const wEnd = useWords ? hi >> 2 : 0
+  const headEnd = useWords ? Math.min(hi, wStart << 2) : hi
+  const tailStart = useWords ? Math.max(headEnd, wEnd << 2) : hi
   if (!memory) {
     let newlyExplored = false
-    for (let w = 0; w < words; w++) {
+    for (let t = lo; t < headEnd; t++) {
+      const v = visible[t]!
+      if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
+      prev[t] = v
+      if (v && exp[t] === 0) { exp[t] = 1; newlyExplored = true }
+      if (pow2Shift >= 0) digestDirty[((t >> pow2Shift) >> 5) * digestCols + ((t & pow2Mask) >> 5)] = 1
+      else { const ty = (t / width) | 0; digestDirty[(ty >> 5) * digestCols + ((t - ty * width) >> 5)] = 1 }
+    }
+    for (let w = wStart; w < wEnd; w++) {
       const now = nowWords![w]!
       if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) {
-        if (w + 3 < words) {
+        if (w + 3 < wEnd) {
           const n1 = nowWords![w + 1]!, n2 = nowWords![w + 2]!, n3 = nowWords![w + 3]!
           if (n1 === prevWords![w + 1]! && (n1 & ~expWords![w + 1]!) === 0
             && n2 === prevWords![w + 2]! && (n2 & ~expWords![w + 2]!) === 0
             && n3 === prevWords![w + 3]! && (n3 & ~expWords![w + 3]!) === 0) { w += 3; continue }
         }
-        if (w + 1 < words) {
+        if (w + 1 < wEnd) {
           const now2 = nowWords![w + 1]!
           if (now2 === prevWords![w + 1]! && (now2 & ~expWords![w + 1]!) === 0) w++
         }
@@ -106,7 +121,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
         else { const ty = (t / width) | 0; digestDirty[(ty >> 5) * digestCols + ((t - ty * width) >> 5)] = 1 }
       }
     }
-    for (let t = words << 2; t < size; t++) {
+    for (let t = tailStart; t < hi; t++) {
       const v = visible[t]!
       if (v === prev[t]! && (v === 0 || exp[t]! === 1)) continue
       prev[t] = v
@@ -127,16 +142,36 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
   const changedTiles = changedTilesScratch
   let changedCount = 0
   let lost = false, gained = false
-  for (let w = 0; w < words; w++) {
+  for (let t = lo; t < headEnd; t++) {
+    const was = prev[t]!, nowT = visible[t]!
+    if (was === nowT && (nowT === 0 || exp[t]! === 1)) continue
+    if (was !== nowT) {
+      if (was === 1) {
+        lost = true
+        terrain[t] = mapTerrain[t]!
+        elevation[t] = mapElev[t]!
+        const obj = mapObj[t]!
+        object[t] = obj
+        amount[t] = mapObjAmt[t]!
+        age[t] = obj ? Math.max(0, tick - mapObjSince[t]!) : 0
+      }
+      else {
+        gained = true
+        terrain[t] = elevation[t] = object[t] = amount[t] = age[t] = 0
+      }
+    }
+    changedTiles[changedCount++] = t
+  }
+  for (let w = wStart; w < wEnd; w++) {
     const now = nowWords![w]!
     if (now === prevWords![w]! && (now & ~expWords![w]!) === 0) {
-      if (w + 3 < words) {
+      if (w + 3 < wEnd) {
         const n1 = nowWords![w + 1]!, n2 = nowWords![w + 2]!, n3 = nowWords![w + 3]!
         if (n1 === prevWords![w + 1]! && (n1 & ~expWords![w + 1]!) === 0
           && n2 === prevWords![w + 2]! && (n2 & ~expWords![w + 2]!) === 0
           && n3 === prevWords![w + 3]! && (n3 & ~expWords![w + 3]!) === 0) { w += 3; continue }
       }
-      if (w + 1 < words) {
+      if (w + 1 < wEnd) {
         const now2 = nowWords![w + 1]!
         if (now2 === prevWords![w + 1]! && (now2 & ~expWords![w + 1]!) === 0) w++
       }
@@ -163,7 +198,7 @@ export function applyVisibility(ctx: Context, player: Player, visible: Uint8Arra
       changedTiles[changedCount++] = t
     }
   }
-  for (let t = words << 2; t < size; t++) {
+  for (let t = tailStart; t < hi; t++) {
     const was = prev[t]!, nowT = visible[t]!
     if (was === nowT && (nowT === 0 || exp[t]! === 1)) continue
     if (was !== nowT) {
