@@ -29,6 +29,30 @@ type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivit
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
+const PROFESSION_TOOL_SPRITE: Record<string, string> = {
+  builder: 'carry:hammer',
+  digger: 'carry:shovel',
+  pioneer: 'carry:shovel',
+  woodcutter: 'carry:axe',
+  sawyer: 'carry:saw',
+  stonecutter: 'carry:pickaxe',
+  miner: 'carry:pickaxe',
+  'coal-miner': 'carry:pickaxe',
+  'iron-miner': 'carry:pickaxe',
+  'gold-miner': 'carry:pickaxe',
+  farmer: 'carry:scythe',
+  fisherman: 'carry:fishingrod',
+}
+
+export function effectiveSettlerSpriteKey(sprite: string, profession?: string): string {
+  if (!profession) return sprite
+  const toolKey = PROFESSION_TOOL_SPRITE[profession]
+  if (!toolKey) return sprite
+  if (sprite === 'worker') return toolKey
+  if (sprite.endsWith('/worker')) return `${sprite.slice(0, -6)}${toolKey}`
+  return sprite
+}
+
 const rendererSpellCache = new WeakMap<RulesProfile, Map<string, RendererIntervention>>()
 function rendererSpellOf(rules: RulesProfile, id: string): RendererIntervention | undefined {
   const list = rules.religion?.interventions
@@ -193,10 +217,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     waterFeatureIndex = { map, rules, rowData }
     return waterFeatureIndex
   }
-  // Scratch coordinate buckets (x, y pairs) for batched Canvas paths in drawLivingTerrain.
+  // Scratch coordinate buckets for batched Canvas paths in drawLivingTerrain.
   const footBuckets: number[][] = Array.from({ length: 8 }, () => [])
-  const foamBuckets: number[][] = Array.from({ length: 8 }, () => [])
-  const glintBuckets: number[][] = Array.from({ length: 8 }, () => [])
+  const foamBufs: Float32Array[] = Array.from({ length: 8 }, () => new Float32Array(256))
+  const foamLens = new Int32Array(8)
+  const glintBufs: Float32Array[] = Array.from({ length: 8 }, () => new Float32Array(256))
+  const glintLens = new Int32Array(8)
+  const pushFoam = (b: number, px: number, py: number, wave: number): void => {
+    let arr = foamBufs[b]!
+    const n = foamLens[b]!
+    if (n + 3 > arr.length) {
+      const grown = new Float32Array(arr.length * 2)
+      grown.set(arr)
+      foamBufs[b] = arr = grown
+    }
+    arr[n] = px; arr[n + 1] = py; arr[n + 2] = wave
+    foamLens[b] = n + 3
+  }
+  const pushGlint = (b: number, px: number, py: number): void => {
+    let arr = glintBufs[b]!
+    const n = glintLens[b]!
+    if (n + 2 > arr.length) {
+      const grown = new Float32Array(arr.length * 2)
+      grown.set(arr)
+      glintBufs[b] = arr = grown
+    }
+    arr[n] = px; arr[n + 1] = py
+    glintLens[b] = n + 2
+  }
   let cachedPlaceKey = ''
   let cachedPlaceSpots: { x: number, y: number, tile: number, dist: number, effort: number }[] = []
   let cachedPlaceYield: ReturnType<typeof evaluatePlacementYield> = null
@@ -332,7 +380,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const { rowData } = getWaterFeatureIndex(session)
     const fishGoodId = fishGoodIdOf(session.rules)
     const timeSec = frameTime * 0.001
-    for (let b = 0; b < 8; b++) { foamBuckets[b]!.length = 0; glintBuckets[b]!.length = 0 }
+    foamLens.fill(0)
+    glintLens.fill(0)
     let anyFoam = false, anyGlint = false
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
@@ -365,7 +414,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const wave = Math.sin(timeSec * 2.1 + (hash & 63) * 0.25)
           const alpha = (0.14 + 0.1 * wave) * (isVis ? 1 : 0.45)
           const bucket = Math.max(0, Math.min(7, (((alpha - 0.04) / 0.21) * 7) | 0))
-          foamBuckets[bucket]!.push(px, py, wave)
+          pushFoam(bucket, px, py, wave)
           anyFoam = true
         }
         else if ((wf & 2) !== 0) {
@@ -373,7 +422,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (glint > 0.62) {
             const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
             const bucket = Math.max(0, Math.min(7, (((alpha - 0.03) / 0.25) * 7) | 0))
-            glintBuckets[bucket]!.push(px, py)
+            pushGlint(bucket, px, py)
             anyGlint = true
           }
         }
@@ -396,11 +445,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.lineWidth = Math.max(1, 1.1 * z)
       const halfW = 4.5 * z
       for (let b = 0; b < 8; b++) {
-        const list = foamBuckets[b]!
-        if (!list.length) continue
+        const len = foamLens[b]!
+        if (!len) continue
+        const list = foamBufs[b]!
         ctx!.strokeStyle = FOAM_STROKES[b]!
         ctx!.beginPath()
-        for (let j = 0; j < list.length; j += 3) {
+        for (let j = 0; j < len; j += 3) {
           const px = list[j]!, py = list[j + 1]!, wave = list[j + 2]!
           ctx!.moveTo(px - halfW, py + wave * 0.8 * z)
           ctx!.lineTo(px + halfW, py - wave * 0.6 * z)
@@ -412,11 +462,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.lineWidth = Math.max(1, 1.0 * z)
       const halfW = 3 * z
       for (let b = 0; b < 8; b++) {
-        const list = glintBuckets[b]!
-        if (!list.length) continue
+        const len = glintLens[b]!
+        if (!len) continue
+        const list = glintBufs[b]!
         ctx!.strokeStyle = GLINT_STROKES[b]!
         ctx!.beginPath()
-        for (let j = 0; j < list.length; j += 2) {
+        for (let j = 0; j < len; j += 2) {
           const px = list[j]!, py = list[j + 1]!
           ctx!.moveTo(px - halfW, py)
           ctx!.lineTo(px + halfW, py)
@@ -790,6 +841,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
   const frameIndexCache = new Map<string, Map<number, AtlasFrame>>()
   const groupCache = new Map<string, { frames: AtlasFrame[], image: CanvasImageSource } | null>()
+  const directGroupCache = new Map<string, { frames: AtlasFrame[], image: CanvasImageSource } | null>()
   let borderBodyCache: { frame: AtlasFrame, image: CanvasImageSource } | null | undefined
   let borderMaskCache: { frame: AtlasFrame, image: CanvasImageSource } | null | undefined
   let borderTintedCache: ({ canvas: HTMLCanvasElement, ox: number, oy: number, w: number, h: number } | null | undefined)[] = []
@@ -846,11 +898,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
   function lookupDirect(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
     if (!atlas) return null
+    const cached = directGroupCache.get(key)
+    if (cached !== undefined) return cached
     const over = atlas.overlay?.frames.get(key)
-    if (over?.length && atlas.overlay) return { frames: over, image: atlas.overlay.image }
-    const base = atlas.frames.get(key)
-    if (base?.length) return { frames: base, image: atlas.image }
-    return null
+    let hit: { frames: AtlasFrame[], image: CanvasImageSource } | null = null
+    if (over?.length && atlas.overlay) hit = { frames: over, image: atlas.overlay.image }
+    else {
+      const base = atlas.frames.get(key)
+      if (base?.length) hit = { frames: base, image: atlas.image }
+    }
+    directGroupCache.set(key, hit)
+    return hit
   }
   function resolveGroup(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
     const cached = groupCache.get(key)
@@ -938,7 +996,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return scratchMaskHit
   }
   function playerSprite(item: PaintItem, index: number): void {
-    const bodyHit = frameWithSource(item.sprite, index)
+    const spriteKey = effectiveSettlerSpriteKey(item.sprite, item.profession)
+    const bodyHit = frameWithSource(spriteKey, index)
     if (!bodyHit) return
     const body = bodyHit.frame
     const maskHit = body.torso ? frameByNumber(body.torso, body.frame) : null
@@ -1520,8 +1579,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
   let marked: ReadonlySet<number> | null = null, frameTime = 0, frameReduceMotion = false, frameStatusOverlay = false, frameSelected: number | null = null, frameAtmosphere: AtmosphereMode = 'daylight', frameColorblind = false
   function posedIndex(item: PaintItem): number {
-    const per = Math.max(1, Math.floor((resolveGroup(item.sprite)?.frames.length ?? 6) / 6))
-    return item.progress === undefined ? item.frame : item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
+    const spriteKey = item.kind === 'settler' || item.kind === 'shadow'
+      ? effectiveSettlerSpriteKey(item.sprite, item.profession)
+      : item.sprite
+    const per = Math.max(1, Math.floor((resolveGroup(spriteKey)?.frames.length ?? 6) / 6))
+    if (item.progress !== undefined) return item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
+    // Authentic Settlers III idle villager fidget: resting settlers occasionally turn to glance around.
+    if (!frameReduceMotion && item.action === 'idle' && item.kind === 'settler' && per === 12 && item.entity !== undefined) {
+      const bucket = Math.floor((frameTime * 0.00022) + item.entity * 0.37)
+      const mod = ((bucket * 2654435761) >>> 28)
+      if (mod === 0) return ((item.frame + 12) % 72)
+      if (mod === 1) return ((item.frame + 60) % 72)
+    }
+    return item.frame
   }
   // Rows below the canvas are projected in case their land is high enough to
   // reach it. Most are not, and nothing drawn at an anchor extends this far.
@@ -1644,7 +1714,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'shadow': {
-        const bodyHit = frameWithSource(item.sprite, posedIndex(item)), shadowHit = bodyHit?.frame.shadow ? frameByNumber(bodyHit.frame.shadow, bodyHit.frame.frame) : null
+        const spriteKey = effectiveSettlerSpriteKey(item.sprite, item.profession)
+        const bodyHit = frameWithSource(spriteKey, posedIndex(item)), shadowHit = bodyHit?.frame.shadow ? frameByNumber(bodyHit.frame.shadow, bodyHit.frame.frame) : null
         if (shadowHit?.frame.width && shadowHit.frame.height) ctx!.drawImage(shadowHit.image, shadowHit.frame.x, shadowHit.frame.y, shadowHit.frame.width, shadowHit.frame.height, camera.x + (item.view.x + shadowHit.frame.offsetX) * z, camera.y + (item.view.y + shadowHit.frame.offsetY) * z, shadowHit.frame.width * z, shadowHit.frame.height * z)
         return
       }
@@ -1709,7 +1780,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         else if (item.stalled && z >= 0.65) {
           const by = py - 48 * z
-          ctx!.save()
           ctx!.fillStyle = '#1b120ae0'
           ctx!.strokeStyle = '#f4b54a'
           ctx!.lineWidth = Math.max(1, 1.1 * z)
@@ -1718,7 +1788,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           setFont(`700 ${Math.max(7, Math.round(7.5 * z))}px ui-sans-serif, system-ui`)
           ctx!.textAlign = 'center'
           ctx!.fillText('!', px, by + 2.6 * z)
-          ctx!.restore()
         }
         return
       }
@@ -1840,7 +1909,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
         else if (item.stalled && z >= 0.65) {
           const by = py - 48 * z
-          ctx!.save()
           ctx!.fillStyle = '#1b120ae0'
           ctx!.strokeStyle = '#f4b54a'
           ctx!.lineWidth = Math.max(1, 1.1 * z)
@@ -1849,7 +1917,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           setFont(`700 ${Math.max(7, Math.round(7.5 * z))}px ui-sans-serif, system-ui`)
           ctx!.textAlign = 'center'
           ctx!.fillText('!', px, by + 2.6 * z)
-          ctx!.restore()
         }
         return
       }
@@ -1885,7 +1952,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (!frameReduceMotion && item.sprite.includes('strike:') && item.progress !== undefined && item.progress > 0.35 && item.progress < 0.72) {
           const sparkAlpha = 1 - Math.abs(item.progress - 0.53) * 5
           if (sparkAlpha > 0) {
-            ctx!.save()
             ctx!.strokeStyle = `rgba(255, 236, 158, ${Math.min(0.9, sparkAlpha).toFixed(3)})`
             ctx!.lineWidth = Math.max(1, 1.3 * z)
             const sx = px + (item.frame < 3 ? 5 : -5) * z, sy = py - 15 * z
@@ -1893,7 +1959,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.moveTo(sx - 3 * z, sy - 2 * z); ctx!.lineTo(sx + 3 * z, sy + 2 * z)
             ctx!.moveTo(sx + 2 * z, sy - 3 * z); ctx!.lineTo(sx - 2 * z, sy + 3 * z)
             ctx!.stroke()
-            ctx!.restore()
           }
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 2 * z, py - 34 * z, 4 * z, 2 * z) }
@@ -1904,7 +1969,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               : item.profession === 'stonecutter' ? '#ffe082'
                 : item.profession === 'builder' ? '#f5c542'
                   : '#c8a472'
-            ctx!.save()
             ctx!.strokeStyle = arcColor
             ctx!.lineWidth = Math.max(1.2, 1.5 * z)
             ctx!.beginPath()
@@ -1912,7 +1976,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.moveTo(ox - 2 * z, oy + 2 * z)
             ctx!.lineTo(ox + (4 + swing * 4.5) * z, oy - (3 + swing * 5) * z)
             ctx!.stroke()
-            ctx!.restore()
           }
           else {
             ctx!.fillStyle = '#f2df9c'; ctx!.fillRect(px - 0.5 * z, py - 36 * z, z, 3 * z)
@@ -2234,8 +2297,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     popup,
     effect: triggerEffect,
     hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.activePopups > 0 || vfx.shake > 0.05,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; atlas = value; terrain.setAssets(value) },
-    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = [] },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; atlas = value; terrain.setAssets(value) },
+    setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = [] },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; borderTintedCache = []; terrain.clear() },
     setQuality(next: GraphicsQuality) { if (quality !== next) { quality = next; resize() } },
     getQuality: () => quality,
@@ -2244,7 +2307,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     terrainCacheMemory: terrain.cacheMemory,
     terrainFrameMemory: terrain.frameMemory,
     terrainMaterialMemory: terrain.materialMemory,
-    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); groupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; terrain.dispose(); waterFeatureIndex = null; atlas = null },
+    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; terrain.dispose(); waterFeatureIndex = null; atlas = null },
     invalidate() { ownerColors = []; clearTinted(); borderTintedCache = []; terrain.clear() },
     exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
       if (canvas.width <= 0 || canvas.height <= 0) return null

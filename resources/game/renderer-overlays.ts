@@ -1210,6 +1210,28 @@ export function drawGrowthAndWorldDetails(
     fortShields++
     if (offscreen(proj, pt)) continue
     const px = Math.round(pt.x), py = Math.round(pt.y - 42 * z)
+    // Authentic Settlers III fluttering roof pennant on manned forts & castles
+    const poleX = px + Math.round(10 * z)
+    const poleBaseY = py + Math.round(4 * z)
+    const poleTopY = poleBaseY - Math.round(11 * z)
+    ctx.strokeStyle = '#3b2412'
+    ctx.lineWidth = Math.max(1, 1.3 * z)
+    ctx.beginPath()
+    ctx.moveTo(poleX, poleBaseY)
+    ctx.lineTo(poleX, poleTopY)
+    ctx.stroke()
+    if (inside > 0) {
+      const wave = proj.reduceMotion ? 0 : Math.sin(proj.frameTime * 0.008 + b.id * 1.7) * 1.8 * z
+      const flagLen = Math.round((5 + Math.min(4, inside)) * z)
+      const flagH = Math.round(4.5 * z)
+      ctx.fillStyle = b.owner === 1 ? '#dc2626' : b.owner === 2 ? '#2563eb' : b.owner === 3 ? '#16a34a' : '#d97706'
+      ctx.beginPath()
+      ctx.moveTo(poleX, poleTopY)
+      ctx.lineTo(poleX + flagLen, poleTopY + Math.round(flagH * 0.45 + wave))
+      ctx.lineTo(poleX, poleTopY + flagH)
+      ctx.closePath()
+      ctx.fill()
+    }
     const pips = Math.min(cap, 6)
     const w = pips * 4 + 4
     ctx.fillStyle = 'rgba(18, 12, 8, 0.78)'

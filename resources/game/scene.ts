@@ -521,6 +521,9 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const body: SceneItem = { kind: 'settler', sprite, frame: striking ? spriteDirection(s.dir) : frame, view, depth: s.y, tile: t, entity: s.id, owner: s.owner, action: s.action }
     if (striking) body.progress = 1 - s.soldier!.cooldown / soldier!.attackTicks
     if (workProgress !== undefined) { body.workProgress = workProgress; body.profession = s.profession }
+    else if (!soldier && !s.cargo && s.profession !== 'carrier' && s.profession !== priestProfession && s.profession !== 'geologist') {
+      body.profession = s.profession
+    }
     if (s.cargo) body.good = s.cargo
     if (aura) body.aura = aura
     if (exposed) body.health = s.thief!.health / rules.thieves!.health
@@ -528,7 +531,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // The reference adds 20*z_per_y to fragment depth. Its ortho projection
     // maps Z with factor -1/2, placing a shadow 40 map rows behind its body.
     // A separate ordered layer preserves occlusion even on steep terrain.
-    items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
+    items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, ...(body.profession ? { profession: body.profession } : {}), depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
   }
   const prevSiegeMap = state.siege?.length ? indexById(previous?.siege) : null
   for (const eng of state.siege ?? []) {
