@@ -2,7 +2,7 @@
 import { createEditorController, editorChoices, reviewedScenario, stageScenario } from '../game/editor-ui'
 import type { EditorTemplate, EditorViewState } from '../game/editor-ui'
 import { MINUTE } from '../game/editor-mission'
-import { downloadJSON } from '../game/saved-games'
+import { downloadJSON } from '../game/download-json'
 import { publishWorkshopMap, takeWorkshopFork } from '../game/workshop'
 
 const editor = createEditorController()

@@ -106,16 +106,8 @@ export function downloadSaveCopy(copy: SaveCopy): void {
   downloadJSON(`${slug}.settlers.json`, JSON.stringify(copy))
 }
 
-export function downloadJSON(filename: string, text: string): void {
-  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
-  try {
-    const link = document.createElement('a')
-    link.href = url
-    link.download = filename
-    link.click()
-  }
-  finally { setTimeout(() => URL.revokeObjectURL(url), 30000) }
-}
+import { downloadJSON } from './download-json'
+export { downloadJSON }
 
 const key = 'named-settlements'
 interface Archive { version: 1 | 2, saves: StoredCopy[] }

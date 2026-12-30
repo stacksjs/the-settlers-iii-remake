@@ -8,7 +8,7 @@ import { advanceFrameTicks } from './frame-ticks'
 import { bindMapGestures } from './map-gestures'
 import { playerSlotsForContent } from './player-colors'
 import { createRenderer } from './renderer'
-import { downloadJSON } from './saved-games'
+import { downloadJSON } from './download-json'
 
 export async function readReplayFile(file: Pick<File, 'size' | 'text'>, signal: AbortSignal): Promise<Replay> {
   signal.throwIfAborted()

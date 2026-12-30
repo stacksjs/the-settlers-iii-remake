@@ -1,5 +1,5 @@
 import type { Point, RulesProfile, Session } from './engine'
-import { originalScenery, toView } from './engine'
+import { originalScenery, toView } from './engine/runtime'
 import { geologistSurveyImage } from './geologist-images'
 import { surveyMarker } from './survey-signs'
 import { SHADOW_ROW_OFFSET } from './shadow-images'

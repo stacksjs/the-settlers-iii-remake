@@ -1,4 +1,4 @@
-import type { Command, RulesProfile, Session } from './engine'
+import type { Command, RulesProfile, Session } from './engine/runtime'
 import type { SettlerMode, TerritoryMode } from './minimap'
 import type { AudioChannel } from './audio-scheduler'
 import { ambienceAt, AudioScheduler } from './audio-scheduler'
@@ -12,10 +12,12 @@ import { createSkirmishSession, type SkirmishTemplate, type SkirmishVictory } fr
 import {
   AMAZON_ENGINEERING,
   ASIAN_ENGINEERING,
+  EGYPTIAN_ENGINEERING,
+} from './engine/current-profiles'
+import {
   audit,
   createSession,
   describeMap,
-  EGYPTIAN_ENGINEERING,
   record,
   restore,
   ROMAN_ENGINEERING,
@@ -23,7 +25,7 @@ import {
   save,
   stepAI,
   verify,
-} from './engine'
+} from './engine/runtime'
 import { minimapArgbForSession, minimapSize } from './minimap'
 
 const cachedRulesIdentity = new WeakMap<RulesProfile, ReturnType<typeof rulesIdentity>>()

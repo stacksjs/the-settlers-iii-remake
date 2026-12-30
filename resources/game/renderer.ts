@@ -5,7 +5,7 @@ import { colorTorsoPixelsInPlace, DEFAULT_PLAYER_SLOTS, playerCSS } from './play
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
-import { pick, toView } from './engine'
+import { pick, toView } from './engine/runtime'
 import { hasWorkingArea } from './engine/rules'
 import { buildingArt, scene, type SeatMotion } from './scene'
 import { plotTiles } from './engine/site-claim'

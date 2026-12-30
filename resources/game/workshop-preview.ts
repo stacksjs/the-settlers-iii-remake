@@ -1,5 +1,5 @@
 import type { ScenarioDocument } from './editor'
-import { GOLD_ENGINEERING } from './engine'
+import { GOLD_ENGINEERING } from './engine/current-profiles'
 import { RACES } from './engine/faction-names'
 import { generateSkirmishMap, type SkirmishTemplate } from './skirmish-generator'
 

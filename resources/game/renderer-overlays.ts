@@ -1,6 +1,6 @@
 import type { Point, Session } from './engine'
 import { traceBuildingBottleneck } from './bottleneck-tracer'
-import { toView } from './engine'
+import { toView } from './engine/runtime'
 import { perceivedHeight } from './engine/perception'
 import { placementError } from './engine/session'
 import { structuralHealth } from './engine/siege'

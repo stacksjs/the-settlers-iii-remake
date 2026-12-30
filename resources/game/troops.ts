@@ -1,5 +1,5 @@
 import type { Point, Session } from './engine'
-import { distance } from './engine'
+import { distance } from './engine/runtime'
 import { doorOf, pointAt, ruleOf } from './engine/context'
 import { inside } from './engine/geometry'
 import type { Settler } from './engine/state'

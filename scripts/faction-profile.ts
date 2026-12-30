@@ -8,7 +8,7 @@
 // placeholder (class U), because nothing has been observed for either side.
 // Nothing here is a claim about the original game. See qualificationGaps().
 import { resolve } from 'node:path'
-import { archiveFile, packProfiles } from './pack-profiles'
+import { archiveFile, currentProfilesFile, packCurrentProfiles, packProfiles } from './pack-profiles'
 import { COMMON, SPECIFIC } from '../resources/game/engine/faction-names'
 import { DIRECTIONS } from '../resources/game/engine/geometry'
 import { MANUAL_CONSTRUCTION } from '../resources/game/engine/manual-construction'
@@ -307,4 +307,5 @@ if (import.meta.main) {
     console.log(`Wrote ${profile.id} ${profile.version}: ${profile.buildings.length} buildings.`)
   }
   await Bun.write(archiveFile, packProfiles())
+  await Bun.write(currentProfilesFile, packCurrentProfiles())
 }

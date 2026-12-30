@@ -1,33 +1,43 @@
 import type { RulesProfile } from './rules'
 import archive from './profile-archive.json'
+import currentArchive from './current-profiles.json'
+import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING } from './current-profiles'
 import { buildGoldProfile } from './gold-profile'
 import { indexProfiles, publishedVersion, selectProfile, type ProfileSource } from './profile-selection'
 import { ROMAN_ENGINEERING, validateRules } from './rules'
 
-// scripts/pack-profiles.ts interns the frozen snapshots in profiles/. Child
-// values of an object or array are indices into this table. Leaves are literal.
+// scripts/pack-profiles.ts delta-interns historical snapshots on top of
+// current-profiles.json's node table so shared values are never duplicated.
 type Node = string | number | boolean | null | number[] | Record<string, number>
-const nodes = archive.nodes as Node[]
+const baseNodes = currentArchive.nodes as Node[]
+const deltaNodes = archive.nodes as Node[]
+const baseCount = baseNodes.length
+const nodeAt = (id: number): Node => (id < baseCount ? baseNodes[id]! : deltaNodes[id - baseCount]!)
 
 // The archive shares storage only. Materialize a fresh copy at every use so
 // profiles, buildings and inventories never share mutable object references.
 function unpack(id: number): unknown {
-  const node = nodes[id]
+  const node = nodeAt(id)
   if (Array.isArray(node)) return node.map(unpack)
   if (node && typeof node === 'object') return Object.fromEntries(Object.entries(node).map(([key, child]) => [key, unpack(child)]))
   return node
 }
 
 const snapshots: ProfileSource[] = archive.roots.map(root => {
-  const node = nodes[root] as Record<string, number>
-  const id = nodes[node.id!], version = nodes[node.version!]
+  const node = nodeAt(root) as Record<string, number>
+  const id = nodeAt(node.id!), version = nodeAt(node.version!)
   if (typeof id !== 'string' || typeof version !== 'string') throw new Error('Invalid rules archive header')
   return { id, version, load: () => validateRules(unpack(root) as RulesProfile) }
 })
 const base = [
   ...snapshots.filter(p => p.id === ROMAN_ENGINEERING.id),
   { id: ROMAN_ENGINEERING.id, version: ROMAN_ENGINEERING.version, load: () => ROMAN_ENGINEERING },
-  ...snapshots.filter(p => p.id !== ROMAN_ENGINEERING.id),
+  ...snapshots.filter(p => p.id === EGYPTIAN_ENGINEERING.id),
+  { id: EGYPTIAN_ENGINEERING.id, version: EGYPTIAN_ENGINEERING.version, load: () => EGYPTIAN_ENGINEERING },
+  ...snapshots.filter(p => p.id === ASIAN_ENGINEERING.id),
+  { id: ASIAN_ENGINEERING.id, version: ASIAN_ENGINEERING.version, load: () => ASIAN_ENGINEERING },
+  ...snapshots.filter(p => p.id === AMAZON_ENGINEERING.id),
+  { id: AMAZON_ENGINEERING.id, version: AMAZON_ENGINEERING.version, load: () => AMAZON_ENGINEERING },
 ]
 
 // Gold version, Roman version, shared faction version, optional Amazon override.
@@ -73,11 +83,7 @@ export const PUBLISHED_RULES = indexProfiles([
   })),
 ])
 
-const [goldVersion, , factionVersion, amazonVersion = factionVersion] = releases[releases.length - 1]!
-export const EGYPTIAN_ENGINEERING = publishedProfile('egyptian-engineering', factionVersion)
-export const ASIAN_ENGINEERING = publishedProfile('asian-engineering', factionVersion)
-export const AMAZON_ENGINEERING = publishedProfile('amazon-engineering', amazonVersion)
-export const GOLD_ENGINEERING = publishedProfile('gold-engineering', goldVersion)
+export { AMAZON_ENGINEERING, ASIAN_ENGINEERING, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING }
 
 export function rulesFor(identity: { id: string, version: string, digest: string }): RulesProfile | null {
   return selectProfile(PUBLISHED_RULES, identity)

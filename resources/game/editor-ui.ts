@@ -2,13 +2,13 @@ import type { EditorValidationIssue, MapBalanceReport, ScenarioDocument, Scenari
 import { createScenarioEditor, importScenario } from './editor'
 import type { ScenarioEventTrigger, ScenarioGoal } from './editor-mission'
 import { eventTriggerText, goalText, readGoals, scenarioMission } from './editor-mission'
-import { createLocalGame, restoreLocalGame } from './local-game'
 import { paletteRGB } from './player-colors'
 import { RACES } from './engine/faction-names'
 import { generateSkirmishMap, RESOURCE_PRESETS, type SkirmishTemplate } from './skirmish-generator'
 import { goodName } from './good-icons'
-import type { Session } from './engine'
-import { audit, GOLD_ENGINEERING } from './engine'
+import type { Session } from './engine/runtime'
+import { audit, economicAI, restore, save, stepAI } from './engine/runtime'
+import { GOLD_ENGINEERING } from './engine/current-profiles'
 
 // A synchronous write is required before leaving the editor. The reactive
 // storage composable logs quota errors without reporting them to the caller.
@@ -402,13 +402,18 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         session = compileLocalScenario(editor.doc, seed)
         const buildings = session.state.buildings.size
         const settlers = session.state.settlers.size
-        const game = createLocalGame(session)
-        game.advance(40)
-        const restored = restoreLocalGame(game.save())
-        try {
-          if (restored.session.checksum() !== session.checksum()) throw new Error('The opening changed after restoring a save.')
+        const aiDrivers = session.state.players
+          .filter(p => p.controller === 'computer')
+          .map(p => ({ ai: economicAI(p.id), seq: { next: 0 } }))
+        for (let t = 0; t < 40; t++) {
+          for (let i = 0; i < aiDrivers.length; i++) stepAI(session, aiDrivers[i]!.ai, aiDrivers[i]!.seq)
+          session.advance(1)
         }
-        finally { restored.session.dispose() }
+        const restored = restore(JSON.parse(JSON.stringify(save(session))), [GOLD_ENGINEERING])
+        try {
+          if (restored.checksum() !== session.checksum()) throw new Error('The opening changed after restoring a save.')
+        }
+        finally { restored.dispose() }
         const issues = audit(session.context)
         const checksum = session.checksum()
         if (issues.length) {
