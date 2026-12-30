@@ -358,6 +358,10 @@ export function createTerrainView(document: Document) {
     // Between exact zooms the nearest texel depends on where its tile starts, so a
     // partial repaint keeps the tiles of a whole one and only narrows the clip.
     const exact = sampledExactly(zoom, ratio), startX = exact ? x0 : x0 - x0 % tile, startY = exact ? y0 : y0 - y0 % tile
+    const invZoomRatio = scale / (zoom * ratio)
+    const dstScale = (zoom * ratio) / scale
+    const ox = camX * ratio, oy = camY * ratio
+    viewContext.imageSmoothingEnabled = false
     for (let py = startY; py < y1; py += tile) {
       const ph = Math.min(tile, (exact ? y1 : view.height) - py)
       const top = Math.floor((py / ratio - camY) / zoom * scale) - 2
@@ -369,6 +373,8 @@ export function createTerrainView(document: Document) {
       }
       if (!rowGrounds.length) continue
       const clipY0 = py > y0 ? py : y0, clipH = (py + ph < y1 ? py + ph : y1) - clipY0
+      const sy = (clipY0 - oy) * invZoomRatio - top
+      const sh = clipH * invZoomRatio
       for (let px = startX; px < x1; px += tile) {
         const pw = Math.min(tile, (exact ? x1 : view.width) - px)
         const left = Math.floor((px / ratio - camX) / zoom * scale) - 2
@@ -386,14 +392,20 @@ export function createTerrainView(document: Document) {
         }
         if (!drew) continue
         const clipX0 = px > x0 ? px : x0, clipW = (px + pw < x1 ? px + pw : x1) - clipX0
-        viewContext.save()
-        viewContext.beginPath()
-        viewContext.rect(clipX0, clipY0, clipW, clipH); viewContext.clip()
-        viewContext.setTransform(ratio, 0, 0, ratio, 0, 0)
-        // The reference background texture retains its default nearest filter.
-        viewContext.imageSmoothingEnabled = false
-        viewContext.drawImage(staging, 0, 0, right - left, bottom - top, camX + left / scale * zoom, camY + top / scale * zoom, (right - left) / scale * zoom, (bottom - top) / scale * zoom)
-        viewContext.restore()
+        // Direct sub-rect draw from staging avoids per-tile save/beginPath/rect/clip/restore
+        // while keeping exact texel coordinates via dstScale = (zoom * ratio) / scale.
+        const sx = (clipX0 - ox) * invZoomRatio - left
+        const sw = clipW * invZoomRatio
+        if (sx >= 0 && sy >= 0 && sx + sw <= size && sy + sh <= size) {
+          viewContext.drawImage(staging, sx, sy, sw, sh, clipX0, clipY0, clipW, clipH)
+        }
+        else {
+          viewContext.save()
+          viewContext.beginPath()
+          viewContext.rect(clipX0, clipY0, clipW, clipH); viewContext.clip()
+          viewContext.drawImage(staging, 0, 0, right - left, bottom - top, ox + left * dstScale, oy + top * dstScale, (right - left) * dstScale, (bottom - top) * dstScale)
+          viewContext.restore()
+        }
       }
     }
   }

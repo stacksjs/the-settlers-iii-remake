@@ -181,40 +181,37 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
 
       const dark = a.light === 0 && b.light === 0 && c.light === 0
       const useRef = image !== undefined && hasRefImage(image)
-      // Unexplored non-reference triangles are always solid opaque black (all terrain
-      // materials have alpha 255), so skip material lookup and UV/light gradients completely.
-      if (dark && !useRef) {
+      const invDy0 = dy0 !== 0 ? 1 / dy0 : 0
+      const invDy1 = dy1 !== 0 ? 1 / dy1 : 0
+      const invDy2 = dy2 !== 0 ? 1 / dy2 : 0
+      const fillOpaqueDark = (): void => {
         for (let y = minY; y <= maxY; y++) {
           const yc = y + 0.5
           let left = minX, right = maxX
 
           const n0 = dx0 * yc + c0
-          if (dy0 < 0) { const v = Math.ceil(n0 / dy0 - 0.5); if (v > left) left = v }
-          else if (dy0 > 0) { const v = Math.ceil(n0 / dy0 - 0.5) - 1; if (v < right) right = v }
+          if (dy0 < 0) { const v = Math.ceil(n0 * invDy0 - 0.5); if (v > left) left = v }
+          else if (dy0 > 0) { const v = Math.ceil(n0 * invDy0 - 0.5) - 1; if (v < right) right = v }
           else if (n0 < 0 || (n0 === 0 && !inc0)) continue
 
           const n1 = dx1 * yc + c1
-          if (dy1 < 0) { const v = Math.ceil(n1 / dy1 - 0.5); if (v > left) left = v }
-          else if (dy1 > 0) { const v = Math.ceil(n1 / dy1 - 0.5) - 1; if (v < right) right = v }
+          if (dy1 < 0) { const v = Math.ceil(n1 * invDy1 - 0.5); if (v > left) left = v }
+          else if (dy1 > 0) { const v = Math.ceil(n1 * invDy1 - 0.5) - 1; if (v < right) right = v }
           else if (n1 < 0 || (n1 === 0 && !inc1)) continue
 
           const n2 = dx2 * yc + c2
-          if (dy2 < 0) { const v = Math.ceil(n2 / dy2 - 0.5); if (v > left) left = v }
-          else if (dy2 > 0) { const v = Math.ceil(n2 / dy2 - 0.5) - 1; if (v < right) right = v }
+          if (dy2 < 0) { const v = Math.ceil(n2 * invDy2 - 0.5); if (v > left) left = v }
+          else if (dy2 > 0) { const v = Math.ceil(n2 * invDy2 - 0.5) - 1; if (v < right) right = v }
           else if (n2 < 0 || (n2 === 0 && !inc2)) continue
 
           if (left > right) continue
           const index = y * width + left
           data.fill(OPAQUE, index, index + right - left + 1)
         }
-        return
       }
-
-      const ux = (b.u - a.u) * cy0 - (c.u - a.u) * by0, uy = (c.u - a.u) * bx0 - (b.u - a.u) * cx0
-      const vx = (b.v - a.v) * cy0 - (c.v - a.v) * by0, vy = (c.v - a.v) * bx0 - (b.v - a.v) * cx0
-      const u0 = a.u * area - ux * (ax - 0.5) - uy * (ay - 0.5), v0 = a.v * area - vx * (ax - 0.5) - vy * (ay - 0.5)
-      const lx = (b.light - a.light) * cy0 - (c.light - a.light) * by0, ly = (c.light - a.light) * bx0 - (b.light - a.light) * cx0
-      const l0 = a.light * area - lx * (ax - 0.5) - ly * (ay - 0.5)
+      // Unexplored non-reference triangles are always solid opaque black (all terrain
+      // materials have alpha 255), so skip material lookup and UV/light gradients completely.
+      if (dark && !useRef) { fillOpaqueDark(); return }
 
       const ownerGrid = useRef ? ensureOwners() : null
       let lastImage = image ?? -1
@@ -224,8 +221,6 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
       let sw = source.width, sh = source.height, sp = source.pixels
       let maskW = (sw & (sw - 1)) === 0 ? sw - 1 : -1
       let maskH = (sh & (sh - 1)) === 0 ? sh - 1 : -1
-      const flatLight = !dark && lx === 0 && ly === 0 ? Math.max(0, a.light) : -1
-      const flatLut = flatLight >= 0 && flatLight !== 1 ? flatLightLut(flatLight) : null
       // Verify once per triangle whether all UVs stay strictly inside a single
       // ownerGrid material (true for >95% of faces) so the inner loop skips
       // clamping, ownerGrid lookup, and material switching completely.
@@ -246,11 +241,19 @@ export function createTerrainMaterials(document: Document, atlas: Atlas) {
           }
         }
       }
+      // Unexplored reference triangles whose UVs stay inside one opaque atlas cell
+      // are also guaranteed solid opaque black — skip UV/light math completely.
+      if (dark && singleOwner) { fillOpaqueDark(); return }
+
+      const ux = (b.u - a.u) * cy0 - (c.u - a.u) * by0, uy = (c.u - a.u) * bx0 - (b.u - a.u) * cx0
+      const vx = (b.v - a.v) * cy0 - (c.v - a.v) * by0, vy = (c.v - a.v) * bx0 - (b.v - a.v) * cx0
+      const u0 = a.u * area - ux * (ax - 0.5) - uy * (ay - 0.5), v0 = a.v * area - vx * (ax - 0.5) - vy * (ay - 0.5)
+      const lx = (b.light - a.light) * cy0 - (c.light - a.light) * by0, ly = (c.light - a.light) * bx0 - (b.light - a.light) * cx0
+      const l0 = a.light * area - lx * (ax - 0.5) - ly * (ay - 0.5)
+      const flatLight = !dark && lx === 0 && ly === 0 ? Math.max(0, a.light) : -1
+      const flatLut = flatLight >= 0 && flatLight !== 1 ? flatLightLut(flatLight) : null
 
       const invArea = 1 / area
-      const invDy0 = dy0 !== 0 ? 1 / dy0 : 0
-      const invDy1 = dy1 !== 0 ? 1 / dy1 : 0
-      const invDy2 = dy2 !== 0 ? 1 / dy2 : 0
       for (let y = minY; y <= maxY; y++) {
         const yc = y + 0.5
         let left = minX, right = maxX
