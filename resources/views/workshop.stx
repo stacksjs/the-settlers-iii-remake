@@ -243,7 +243,7 @@ onMount(() => { void refresh() })
 
       <div class="flex flex-col gap-3 mb-7 p-4 rounded-2xl s3-ws-card">
         <div class="flex flex-wrap gap-1.5 items-center pb-2 border-b border-amber-700/20 dark:border-amber-500/20" role="tablist" aria-label="Curated Workshop collections">
-          <button :for="col in collections" type="button" role="tab" class="px-3 py-1.5 text-xs font-bold rounded-lg transition s3-ws-filter" :aria-selected="activeCollection() === col.id" :aria-pressed="activeCollection() === col.id" @click="selectCollection(col)">{{ col.label }}</button>
+          <button :for="col in collections" :key="col.id" type="button" role="tab" class="px-3 py-1.5 text-xs font-bold rounded-lg transition s3-ws-filter" :aria-selected="activeCollection() === col.id" :aria-pressed="activeCollection() === col.id" @click="selectCollection(col)">{{ col.label }}</button>
         </div>
         <div class="flex flex-wrap gap-2 items-center">
           <input id="ws-search" type="search" placeholder="Search map title, author, or tag..." aria-label="Search workshop maps" class="flex-1 px-3 py-1.5 min-h-10 min-w-[200px] text-sm text-stone-950 dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="searchQuery()" @input="searchQuery.set($event.target.value)" @keydown.enter="refresh()">
@@ -267,7 +267,7 @@ onMount(() => { void refresh() })
         </div>
         <div class="flex flex-wrap gap-1.5 items-center" role="group" aria-label="Quick tag filters">
           <span class="text-xs font-semibold text-stone-600 dark:text-amber-200/75 mr-1">Tags:</span>
-          <button :for="tag in quickTags" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-full transition s3-ws-filter" :aria-pressed="searchQuery().trim().toLowerCase() === tag" @click="filterByTag(tag)">#{{ tag }}</button>
+          <button :for="tag in quickTags" :key="tag" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-full transition s3-ws-filter" :aria-pressed="searchQuery().trim().toLowerCase() === tag" @click="filterByTag(tag)">#{{ tag }}</button>
         </div>
         <div class="flex flex-wrap gap-2 items-center justify-between text-stone-600 text-xs dark:text-amber-200/75">
           <span>{{ loading() ? 'Scanning cartographer scrolls...' : (maps().length + ' of ' + total() + ' community maps shown') }}</span>
@@ -285,7 +285,7 @@ onMount(() => { void refresh() })
       </div>
 
       <div :if="maps().length" class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-        <article :for="entry in maps()" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :class="highlightedMapId() === entry.id ? 'ring-2 ring-amber-400 shadow-amber-500/30' : ''" :data-workshop-map="entry.id">
+        <article :for="entry in maps()" :key="entry.id" class="flex flex-col gap-3 p-5 rounded-2xl s3-ws-card" :class="highlightedMapId() === entry.id ? 'ring-2 ring-amber-400 shadow-amber-500/30' : ''" :data-workshop-map="entry.id">
           <div :if="entry.preview" class="overflow-hidden relative rounded-xl border border-amber-700/35 dark:border-amber-500/30 bg-stone-950 aspect-[16/10]">
             <img :src="previewToSvgDataUrl(entry.preview)" :alt="entry.title + ' terrain overview'" class="block object-cover w-full h-full">
             <span :if="entry.upvotes >= 3" class="absolute top-1.5 left-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-950 bg-amber-400 rounded">Featured</span>
@@ -311,7 +311,7 @@ onMount(() => { void refresh() })
             <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.playerCount }} {{ entry.playerCount === 1 ? 'player' : 'players' }}</span>
             <span :if="entry.goalCount > 0" class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.goalCount }} {{ entry.goalCount === 1 ? 'goal' : 'goals' }}</span>
             <span class="px-2 py-0.5 rounded s3-ws-pill">{{ entry.plays }} {{ entry.plays === 1 ? 'play' : 'plays' }}</span>
-            <span :for="tag in entry.tags" class="px-2 py-0.5 rounded s3-ws-tag cursor-pointer" @click="filterByTag(tag)">#{{ tag }}</span>
+            <span :for="tag in entry.tags" :key="tag" class="px-2 py-0.5 rounded s3-ws-tag cursor-pointer" @click="filterByTag(tag)">#{{ tag }}</span>
           </div>
           <div class="flex flex-wrap gap-2 pt-2 border-amber-700/20 border-t dark:border-amber-500/20">
             <button type="button" class="flex-1 px-3 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl transition s3-ws-gold" :disabled="busyId() === entry.id" @click="playMap(entry)">{{ busyId() === entry.id ? 'Loading...' : 'Play Solo' }}</button>
@@ -328,7 +328,7 @@ onMount(() => { void refresh() })
             </div>
             <p :if="!(commentsByMap()[entry.id]?.length)" class="m-0 text-stone-600 dark:text-stone-400">No strategy notes yet. Share your opening build or feedback!</p>
             <ul :if="commentsByMap()[entry.id]?.length" class="m-0 p-0 list-none space-y-1.5 max-h-40 overflow-y-auto">
-              <li :for="c in (commentsByMap()[entry.id] ?? [])" class="p-2 rounded-lg bg-amber-900/10 dark:bg-stone-950/60 border border-amber-700/20">
+              <li :for="(c, cIdx) in (commentsByMap()[entry.id] ?? [])" :key="c.id ?? cIdx" class="p-2 rounded-lg bg-amber-900/10 dark:bg-stone-950/60 border border-amber-700/20">
                 <strong class="text-red-900 dark:text-amber-300">{{ c.authorName }}:</strong>
                 <span class="ml-1 text-stone-800 dark:text-stone-200">{{ c.body }}</span>
               </li>

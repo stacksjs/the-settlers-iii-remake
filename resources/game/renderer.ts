@@ -14,9 +14,11 @@ import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
 import { drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
+import { drawPlacementSnapTether, drawPlacementSpotGrid, drawPlacementYieldBadge } from './renderer-placement'
 import { drawAtmosphereLayer, resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
 import type { GraphicsQuality } from './i18n'
 export { resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
+export { nearestPlacementSnapSpot } from './renderer-placement'
 export type { GraphicsQuality } from './i18n'
 
 // Presentation reads the session and the viewing player's sight. It never
@@ -27,22 +29,6 @@ type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivit
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
-export function nearestPlacementSnapSpot<T extends { x: number, y: number, tile: number, dist: number }>(spots: readonly T[], cursor: Point, maxDist = 3): T | null {
-  let best: T | null = null
-  let bestDist = maxDist + 1
-  let bestSq = Infinity
-  for (let i = 0; i < spots.length; i++) {
-    const s = spots[i]!
-    if (s.dist <= 0 || s.dist > maxDist) continue
-    const dx = s.x - cursor.x, dy = s.y - cursor.y
-    const sq = dx * dx + dy * dy
-    if (s.dist < bestDist || (s.dist === bestDist && sq < bestSq)) {
-      best = s; bestDist = s.dist; bestSq = sq
-    }
-  }
-  return best
-}
-
 const rendererSpellCache = new WeakMap<RulesProfile, Map<string, RendererIntervention>>()
 function rendererSpellOf(rules: RulesProfile, id: string): RendererIntervention | undefined {
   const list = rules.religion?.interventions
@@ -137,8 +123,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const FOAM_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(225, 244, 255, ${(0.04 + (i / 7) * 0.21).toFixed(3)})`)
   const GLINT_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(218, 240, 255, ${(0.03 + (i / 7) * 0.25).toFixed(3)})`)
   const RIPPLE_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(232, 248, 255, ${((i + 1) / 8 * 0.42).toFixed(3)})`)
-  const PLACE_FILLS = Array.from({ length: 8 }, (_, d) => `rgba(145, 228, 152, ${Math.max(0.24, 0.72 - d * 0.065).toFixed(3)})`)
-  const PLACE_STROKES = Array.from({ length: 8 }, (_, d) => `rgba(24, 48, 28, ${(Math.max(0.24, 0.72 - d * 0.065) * 0.9).toFixed(3)})`)
   const waterMaskCache = new WeakMap<RulesProfile, Uint8Array>()
   const fishIdCache = new WeakMap<RulesProfile, number>()
   const buildingSlugCache = new Map<string, string>()
@@ -1489,50 +1473,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const rule = session.context.building.get(options.tool)!, allowed = options.placement === null
         // Classic Settlers III buildable-spot markers around the cursor (cached per cursor/nav/tick).
         const spots = activePlacement?.spots ?? []
-        if (spots.length) {
-          const vis = viewer.visible, memElev = viewer.memory?.elevation, elevArr = map.elevation
-          const r = 3.2 * z
-          ctx!.save()
-          ctx!.lineWidth = Math.max(1, 0.9 * z)
-          for (let i = 0; i < spots.length; i++) {
-            const spot = spots[i]!
-            if (spot.x === c.x && spot.y === c.y) continue
-            const el = memElev && vis[spot.tile] === 0 ? memElev[spot.tile]! : elevArr[spot.tile]!
-            const px = camera.x + (spot.x * 16 - spot.y * 8) * z, py = camera.y + (spot.y * 9 - el * 2) * z
-            const dIdx = spot.dist > 7 ? 7 : spot.dist
-            ctx!.fillStyle = PLACE_FILLS[dIdx]!
-            ctx!.strokeStyle = PLACE_STROKES[dIdx]!
-            ctx!.beginPath()
-            ctx!.moveTo(px, py - r); ctx!.lineTo(px + r * 1.35, py); ctx!.lineTo(px, py + r); ctx!.lineTo(px - r * 1.35, py); ctx!.closePath()
-            ctx!.fill(); ctx!.stroke()
-          }
-          ctx!.restore()
-        }
+        drawPlacementSpotGrid(ctx!, session, options.player, c, spots, camera.x, camera.y, z)
         if (hasWorkingArea(rules, rule.workflow)) ring(session, c, rule.workflow.radius)
         outlineFootprint(session, c.x, c.y, rule.footprint, allowed ? '#98e6a0' : '#e4765a', 0.34)
         // Highlight the building's entrance door tile so players see where carriers will deliver materials.
         if (rule.door) outlinePoint(session, c.x + rule.door[0], c.y + rule.door[1], allowed ? '#ffdf78' : '#f09b7d', 0.42)
         if (!allowed && spots.length) {
-          const snap = nearestPlacementSnapSpot(spots, c, 3)
-          if (snap) {
-            const cEl = perceivedHeight(map, viewer, c.y * map.width + c.x)
-            const sEl = perceivedHeight(map, viewer, snap.tile)
-            const fromX = camera.x + (c.x * 16 - c.y * 8) * z, fromY = camera.y + (c.y * 9 - cEl * 2) * z
-            const toX = camera.x + (snap.x * 16 - snap.y * 8) * z, toY = camera.y + (snap.y * 9 - sEl * 2) * z
-            ctx!.save()
-            ctx!.strokeStyle = 'rgba(251, 191, 36, 0.86)'
-            ctx!.lineWidth = Math.max(1.25, 1.6 * z)
-            ctx!.setLineDash([4.5 * z, 3.5 * z])
-            ctx!.lineDashOffset = frameReduceMotion ? 0 : -(frameTime * 0.028)
-            ctx!.beginPath(); ctx!.moveTo(fromX, fromY); ctx!.lineTo(toX, toY); ctx!.stroke()
-            ctx!.setLineDash([])
-            const sr = Math.max(5.5, 5.2 * z)
-            ctx!.fillStyle = 'rgba(251, 191, 36, 0.24)'
-            ctx!.beginPath()
-            ctx!.moveTo(toX, toY - sr); ctx!.lineTo(toX + sr * 1.4, toY); ctx!.lineTo(toX, toY + sr); ctx!.lineTo(toX - sr * 1.4, toY); ctx!.closePath()
-            ctx!.fill(); ctx!.stroke()
-            ctx!.restore()
-          }
+          drawPlacementSnapTether(ctx!, session, options.player, c, spots, camera.x, camera.y, z, frameTime, frameReduceMotion)
         }
         if (allowed) {
           const key = buildingArt('building', viewer.civilization, options.tool)
@@ -1541,22 +1488,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (ghost) drawFrame(ghost.frame, view, 0.58, 1, ghost.image)
           else paintLocalArt(key, 0, options.player, camera.x + view.x * z, camera.y + view.y * z, 1, 0.58)
         }
-        const yieldInfo = activePlacement?.yieldInfo ?? null
-        if (yieldInfo) {
-          const pv = toScreen(toView(c.x, c.y, perceivedHeight(map, viewer, c.y * map.width + c.x)))
-          ctx!.save()
-          ctx!.font = '700 11px system-ui, sans-serif'
-          const tw = ctx!.measureText(yieldInfo.label).width
-          const bx = pv.x + 16, by = pv.y - 26, bw = tw + 14, bh = 20
-          ctx!.fillStyle = 'rgba(18, 12, 8, 0.9)'
-          ctx!.strokeStyle = yieldInfo.rating === 'rich' ? '#4ade80' : yieldInfo.rating === 'fair' ? '#f5c542' : '#f87171'
-          ctx!.lineWidth = 1.25
-          ctx!.beginPath(); ctx!.roundRect(bx, by, bw, bh, 6); ctx!.fill(); ctx!.stroke()
-          ctx!.fillStyle = yieldInfo.rating === 'rich' ? '#bbf7d0' : yieldInfo.rating === 'fair' ? '#fef08a' : '#fecaca'
-          ctx!.textAlign = 'left'; ctx!.textBaseline = 'middle'
-          ctx!.fillText(yieldInfo.label, bx + 7, by + bh / 2)
-          ctx!.restore()
-        }
+        drawPlacementYieldBadge(ctx!, session, options.player, c, activePlacement?.yieldInfo ?? null, toScreen)
       }
       else {
         if (options.tool?.startsWith('spell:')) {

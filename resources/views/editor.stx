@@ -318,17 +318,17 @@ onDestroy(() => editor.dispose())
             <button type="button" id="redo" :disabled="!view().canRedo" @click="sync(editor.redo())">Redo</button>
           </div>
           <nav aria-label="Editing tools" class="grid gap-1 grid-cols-4 tabs">
-            <button type="button" :for="tab in pages()" :aria-pressed="page() === tab" @click="section(tab)">{{ tab }}</button>
+            <button type="button" :for="tab in pages()" :key="tab" :aria-pressed="page() === tab" @click="section(tab)">{{ tab }}</button>
           </nav>
 
           <div :if="page() === 'Land'" class="stack">
             <h2>Terrain</h2>
             <div class="grid gap-1 grid-cols-3 terrain">
-              <button type="button" :for="land in options().terrain.slice(0, 9)" :data-terrain="land" :aria-pressed="view().tool === 'terrain' && view().terrainId === land" @click="sync(editor.setTerrain(land))">{{ land }}</button>
+              <button type="button" :for="land in options().terrain.slice(0, 9)" :key="land" :data-terrain="land" :aria-pressed="view().tool === 'terrain' && view().terrainId === land" @click="sync(editor.setTerrain(land))">{{ land }}</button>
             </div>
             <label>All terrain
               <select id="terrain" :value="view().terrainId" @change="sync(editor.setTerrain($event.target.value))">
-                <option :for="land in options().terrain" :value="land" :selected="view().terrainId === land">{{ land }}</option>
+                <option :for="land in options().terrain" :key="land" :value="land" :selected="view().terrainId === land">{{ land }}</option>
               </select>
             </label>
             <div class="line">
@@ -339,7 +339,7 @@ onDestroy(() => editor.dispose())
               </label>
             </div>
             <div class="line" role="group" aria-label="Quick brush radius">
-              <button type="button" :for="r in [0, 1, 2, 4, 6]" :aria-pressed="view().brushRadius === r" @click="sync(editor.setRadius(r))">{{ r === 0 ? '1×1' : `${r * 2 + 1}×${r * 2 + 1}` }}</button>
+              <button type="button" :for="r in [0, 1, 2, 4, 6]" :key="r" :aria-pressed="view().brushRadius === r" @click="sync(editor.setRadius(r))">{{ r === 0 ? '1×1' : `${r * 2 + 1}×${r * 2 + 1}` }}</button>
               <button type="button" id="flood-fill-tool" :aria-pressed="view().tool === 'fill'" @click="sync(editor.setFloodFill())">Flood fill</button>
               <button type="button" id="river-brush-tool" :aria-pressed="view().tool === 'river'" @click="sync(editor.setRiverTool())">Carve River</button>
               <button type="button" id="heatmap-toggle" :aria-pressed="view().heatmap" @click="sync(editor.toggleHeatmap())">Heatmap</button>
@@ -370,7 +370,7 @@ onDestroy(() => editor.dispose())
               </div>
               <p class="m-0 text-[11px] opacity-85">{{ view().balance.summary }}</p>
               <ul class="m-0 mt-1.5 pl-4 space-y-0.5 text-[11px] opacity-85">
-                <li :for="seat in view().balance.seats">
+                <li :for="seat in view().balance.seats" :key="seat.player">
                   P{{ seat.player }} ({{ seat.name }}): {{ seat.trees }} trees · {{ seat.stones }} stone · {{ seat.ores }} ore<span :if="seat.warnings.length" class="text-amber-300"> · {{ seat.warnings.join(', ') }}</span>
                 </li>
               </ul>
@@ -378,7 +378,7 @@ onDestroy(() => editor.dispose())
             <h2>Objects</h2>
             <div class="line">
               <select id="object" aria-label="Object" :value="view().objectId || 'tree'" @change="sync(editor.setObject($event.target.value))">
-                <option :for="item in options().objects" :value="item">{{ item }}</option>
+                <option :for="item in options().objects" :key="item" :value="item">{{ item }}</option>
               </select>
               <button type="button" id="place-object" @click="sync(editor.setObject(view().objectId || 'tree'))">Place</button>
               <button type="button" @click="sync(editor.setObject(null))">Erase</button>
@@ -397,7 +397,7 @@ onDestroy(() => editor.dispose())
 
           <div :if="page() === 'Players'" class="stack">
             <div class="line">
-              <button type="button" :for="p in view().players" :aria-pressed="view().activePlayer === p.id" @click="sync(editor.setActivePlayer(p.id))">P{{ p.id }}</button>
+              <button type="button" :for="p in view().players" :key="p.id" :aria-pressed="view().activePlayer === p.id" @click="sync(editor.setActivePlayer(p.id))">P{{ p.id }}</button>
             </div>
             <div class="line">
               <img :src="factionPortrait(view().player.civilization)" alt="" width="38" height="38" class="block object-cover h-9.5 w-9.5 rounded-lg ring-1 ring-amber-400/60">
@@ -405,7 +405,7 @@ onDestroy(() => editor.dispose())
             </div>
             <div class="line">
               <select id="race" aria-label="Civilization" :value="view().player.civilization" @change="sync(editor.configurePlayer({ civilization: $event.target.value }))">
-                <option :for="race in options().races" :value="race" :selected="view().player.civilization === race">{{ race }}</option>
+                <option :for="race in options().races" :key="race" :value="race" :selected="view().player.civilization === race">{{ race }}</option>
               </select>
               <label>Team <input id="team" class="qty" type="number" min="1" max="8" :value="view().player.team" @change="sync(editor.configurePlayer({ team: Number($event.target.value) }))"></label>
             </div>
@@ -414,26 +414,26 @@ onDestroy(() => editor.dispose())
             <h2>Construction sites</h2>
             <div class="line">
               <select id="site" aria-label="Building site" :value="site()" @change="site.set($event.target.value)">
-                <option :for="b in view().sites" :value="b.id" :selected="site() === b.id">{{ b.name }}</option>
+                <option :for="b in view().sites" :key="b.id" :value="b.id" :selected="site() === b.id">{{ b.name }}</option>
               </select>
               <button type="button" id="place-site" @click="sync(editor.setBuilding(site()))">Place</button>
               <button type="button" @click="sync(editor.setBuilding(null))">Erase</button>
             </div>
             <p>Place sites near the castle. Builders need time and materials to finish them.</p>
-            <div class="line" :for="b in view().buildings">
+            <div class="line" :for="(b, bIdx) in view().buildings" :key="b.id ?? bIdx">
               <button type="button" @click="focusTile(b.x, b.y)">P{{ b.owner }} · {{ b.type }} ({{ b.x }}, {{ b.y }})</button>
               <button type="button" @click="sync(editor.removeSite(b.x, b.y))">Remove</button>
             </div>
             <h2>Starting supplies</h2>
             <div class="line">
               <select id="good" aria-label="Starting good" :value="good()" @change="good.set($event.target.value)">
-                <option :for="g in options().goods" :value="g.id" :selected="good() === g.id">{{ g.name }}</option>
+                <option :for="g in options().goods" :key="g.id" :value="g.id" :selected="good() === g.id">{{ g.name }}</option>
               </select>
               <input id="stock" class="qty" aria-label="Stock" type="number" min="0" max="9999" :value="view().player.goods[good()] || 0" @change="sync(editor.setStock('goods', good(), Number($event.target.value)))">
             </div>
             <div class="line">
               <select aria-label="Starting profession" :value="profession()" @change="profession.set($event.target.value)">
-                <option :for="job in options().professions" :value="job" :selected="profession() === job">{{ job }}</option>
+                <option :for="job in options().professions" :key="job" :value="job" :selected="profession() === job">{{ job }}</option>
               </select>
               <input class="qty" aria-label="Workers" type="number" min="0" max="1000" :value="view().player.settlers[profession()] || 0" @change="sync(editor.setStock('settlers', profession(), Number($event.target.value)))">
             </div>
@@ -453,14 +453,14 @@ onDestroy(() => editor.dispose())
                 <option value="tile">Claim a tile</option><option value="defeat">Defeat a rival</option><option value="time">Hold out</option>
               </select>
               <select :if="kind() === 'building'" id="goal-building" aria-label="Required building" :value="target()" @change="target.set($event.target.value)">
-                <option :for="b in view().targets" :value="b.id" :selected="target() === b.id">{{ b.name }}</option>
+                <option :for="b in view().targets" :key="b.id" :value="b.id" :selected="target() === b.id">{{ b.name }}</option>
               </select>
               <p :if="kind() === 'produce'">Count goods made here, even after use. Starting supplies and imports do not count.</p>
               <select :if="kind() === 'goods' || kind() === 'produce'" id="goal-good" aria-label="Required good" :value="product()" @change="product.set($event.target.value)">
-                <option :for="g in options().goods" :value="g.id" :selected="product() === g.id">{{ g.name }}</option>
+                <option :for="g in options().goods" :key="g.id" :value="g.id" :selected="product() === g.id">{{ g.name }}</option>
               </select>
               <select :if="kind() === 'defeat'" aria-label="Rival" :value="rival()" @change="rival.set(Number($event.target.value))">
-                <option :for="p in view().players.slice(1)" :value="p.id">{{ p.name }}</option>
+                <option :for="p in view().players.slice(1)" :key="p.id" :value="p.id">{{ p.name }}</option>
               </select>
               <p :if="kind() === 'tile'">Select a point on the map to claim. Current target ({{ x() }}, {{ y() }}).</p>
               <div class="justify-between line">
@@ -470,7 +470,7 @@ onDestroy(() => editor.dispose())
                 <button type="button" id="add-goal" class="gold" @click="objective()">Add goal</button>
               </div>
               <p :if="!view().goals.length">No goals yet. This map is open-ended.</p>
-              <div class="justify-between goal line" :for="goal in view().goals">
+              <div class="justify-between goal line" :for="(goal, gIdx) in view().goals" :key="goal.id ?? gIdx">
                 <span>{{ goal.index + 1 }}. {{ goal.text }}</span>
                 <button type="button" @click="sync(editor.removeGoal(goal.index))">Remove</button>
               </div>
@@ -489,7 +489,7 @@ onDestroy(() => editor.dispose())
               <div class="line">
                 <label :if="triggerWhen() === 'tick'">Minutes <input class="qty" type="number" min="1" max="1440" :value="triggerMinutes()" @input="triggerMinutes.set(Number($event.target.value))"></label>
                 <select :if="triggerWhen() === 'building'" aria-label="Trigger building" :value="triggerBuilding()" @change="triggerBuilding.set($event.target.value)">
-                  <option :for="b in view().targets" :value="b.id">{{ b.name }}</option>
+                  <option :for="b in view().targets" :key="b.id" :value="b.id">{{ b.name }}</option>
                 </select>
                 <label :if="triggerWhen() === 'building'">Count <input class="qty" type="number" min="1" max="50" :value="triggerCount()" @input="triggerCount.set(Number($event.target.value))"></label>
                 <label :if="triggerWhen() === 'manna'">Manna <input class="qty" type="number" min="1" max="2000" :value="triggerAmount()" @input="triggerAmount.set(Number($event.target.value))"></label>
@@ -504,7 +504,7 @@ onDestroy(() => editor.dispose())
                 <label :if="triggerAction() === 'reveal'">Reveal radius <input class="qty" type="number" min="2" max="24" :value="triggerRadius()" @input="triggerRadius.set(Number($event.target.value))"></label>
                 <button type="button" id="add-trigger" class="gold" @click="addVisualTrigger()">Add trigger</button>
               </div>
-              <div class="justify-between goal line" :for="ev in view().events">
+              <div class="justify-between goal line" :for="(ev, eIdx) in view().events" :key="ev.id ?? eIdx">
                 <span>✦ {{ ev.text }}</span>
                 <button type="button" @click="sync(editor.removeEventTrigger(ev.index))">Remove</button>
               </div>
@@ -571,7 +571,7 @@ onDestroy(() => editor.dispose())
         </div>
         <div class="feedback">
           <p role="status">{{ view().status }}</p>
-          <p class="problem" :for="issue in view().issues">{{ issue.message }}</p>
+          <p class="problem" :for="(issue, iIdx) in view().issues" :key="iIdx">{{ issue.message }}</p>
         </div>
       </div>
       <p class="mt-3 text-sm">Check opening tests placement and a save round trip. Review in Play lets you confirm before replacing your settlement. Sign in if prompted.</p>

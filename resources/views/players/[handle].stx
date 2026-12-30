@@ -327,7 +327,7 @@ onMount(() => { void load() })
           </div>
           <p :if="!profile()!.eloHistory.length" class="m-0 text-xs text-stone-600 dark:text-stone-400">No ranked online matches recorded yet. Queue for a 1v1 Ranked Match in Multiplayer to start climbing the ladder.</p>
           <div :if="profile()!.eloHistory.length" class="flex flex-wrap gap-2">
-            <span :for="m in profile()!.eloHistory.slice(0, 8)" class="inline-flex gap-1.5 items-center px-2.5 py-1 rounded-lg text-xs border" :class="m.result === 'win' ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-800 dark:text-emerald-200' : 'bg-red-950/30 border-red-500/35 text-red-800 dark:text-red-200'">
+            <span :for="(m, mIdx) in profile()!.eloHistory.slice(0, 8)" :key="mIdx" class="inline-flex gap-1.5 items-center px-2.5 py-1 rounded-lg text-xs border" :class="m.result === 'win' ? 'bg-emerald-950/35 border-emerald-500/40 text-emerald-800 dark:text-emerald-200' : 'bg-red-950/30 border-red-500/35 text-red-800 dark:text-red-200'">
               <strong>{{ m.delta >= 0 ? '+' + m.delta : m.delta }}</strong>
               <span>vs {{ m.opponentName }}</span>
               <span class="opacity-75">({{ m.eloAfter }})</span>
@@ -338,7 +338,7 @@ onMount(() => { void load() })
         <section :if="profile()!.badges.length" class="p-5 rounded-2xl s3-prof-card" aria-label="Earned badges">
           <h2 class="m-0 mb-3 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Commander Honors</h2>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div :for="b in profile()!.badges" class="p-3.5 rounded-xl border" :data-tier="b.tier" :class="b.tier === 'gold' ? 'bg-amber-400/15 border-amber-500/55' : b.tier === 'silver' ? 'bg-stone-400/15 border-stone-400/45' : 'bg-amber-900/10 border-amber-700/35'">
+            <div :for="b in profile()!.badges" :key="b.label" class="p-3.5 rounded-xl border" :data-tier="b.tier" :class="b.tier === 'gold' ? 'bg-amber-400/15 border-amber-500/55' : b.tier === 'silver' ? 'bg-stone-400/15 border-stone-400/45' : 'bg-amber-900/10 border-amber-700/35'">
               <strong class="block font-serif text-sm text-stone-950 dark:text-amber-100">{{ b.label }}</strong>
               <span class="block mt-0.5 text-xs text-stone-700 dark:text-stone-300">{{ b.detail }}</span>
             </div>
@@ -354,7 +354,7 @@ onMount(() => { void load() })
             <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-400/20 border border-amber-500/45 text-amber-950 dark:text-amber-200">{{ unlockedAchievementsCount() }} / {{ careerAchievements().length }} unlocked</span>
           </div>
           <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-            <article :for="ach in careerAchievements()" class="flex gap-2.5 items-start p-3 rounded-xl border transition" :class="ach.unlocked ? 'bg-amber-400/12 border-amber-500/50' : 'opacity-65 bg-stone-900/5 dark:bg-stone-950/40 border-stone-500/25'">
+            <article :for="ach in careerAchievements()" :key="ach.id" class="flex gap-2.5 items-start p-3 rounded-xl border transition" :class="ach.unlocked ? 'bg-amber-400/12 border-amber-500/50' : 'opacity-65 bg-stone-900/5 dark:bg-stone-950/40 border-stone-500/25'">
               <img :src="achievementMedallionDataUrl(ach.tier, ach.glyph, ach.unlocked)" alt="" width="34" height="34" class="block h-8.5 w-8.5 shrink-0 mt-0.5">
               <div class="min-w-0">
                 <strong class="block font-serif text-xs text-stone-950 dark:text-amber-100 leading-tight">{{ ach.title }}</strong>
@@ -385,7 +385,7 @@ onMount(() => { void load() })
                 </tr>
               </thead>
               <tbody class="divide-amber-700/15 divide-y">
-                <tr :for="entry in profile()!.recentScores">
+                <tr :for="(entry, sIdx) in profile()!.recentScores" :key="entry.id ?? sIdx">
                   <td class="px-4 py-2.5">
                     <span class="inline-flex gap-2 items-center">
                       <img :src="portraitOf(entry.civilization)" alt="" width="22" height="22" class="block h-5.5 w-5.5 rounded object-cover">

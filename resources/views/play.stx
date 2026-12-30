@@ -2901,10 +2901,10 @@ onDestroy(() => {
         </section>
         <div class="original-panel">
           <div class="flex main-menu" role="tablist" :aria-label="label('a11y.controlCenter')">
-            <button :for="name in mains" type="button" role="tab" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-selected="menu().main === name" @click="switchMenu(name)"><img :src="menuImage(name, null, menu().main === name)" width="55" height="55" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
+            <button :for="name in mains" :key="name" type="button" role="tab" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-selected="menu().main === name" @click="switchMenu(name)"><img :src="menuImage(name, null, menu().main === name)" width="55" height="55" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
           </div>
           <div class="flex category-list" :aria-label="label('tab.' + menu().main) + ' menus'">
-            <button :for="name in subs()" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)"><img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
+            <button :for="name in subs()" :key="name" type="button" :aria-label="label('tab.' + name, LABELS[name])" :title="label('tab.' + name, LABELS[name])" :aria-pressed="menu().sub === name" @click="switchMenu(name, true)"><img :src="menuImage(menu().main, name, menu().sub === name)" width="45" height="40" alt=""><span class="sr-only">{{ label('tab.' + name, LABELS[name]) }}</span></button>
           </div>
           <div ref="settlementDetails" class="hud-content" tabindex="0" role="region" :aria-label="label('a11y.details')" @wheel.stop>
             <div class="hud-scroll-inner">

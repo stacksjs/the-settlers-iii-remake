@@ -250,7 +250,7 @@ onMount(() => {
           <label class="inline-flex gap-2 items-center text-stone-700 text-xs font-bold uppercase tracking-wider dark:text-amber-300/80">Chapter
             <select id="hs-chapter" class="px-2.5 py-1.5 min-h-9 font-semibold text-stone-950 text-xs normal-case tracking-normal dark:text-amber-50 bg-amber-50/80 dark:bg-stone-950/70 border border-amber-700/35 rounded-lg dark:border-amber-500/30" :value="chapterFilter()" @change="setChapter($event.target.value)">
               <option value="all">All campaign chapters (fastest victories)</option>
-              <option :for="m in CAMPAIGN_MISSIONS" :value="m.slot">{{ m.title }}</option>
+              <option :for="m in CAMPAIGN_MISSIONS" :key="m.slot" :value="m.slot">{{ m.title }}</option>
             </select>
           </label>
         </div>
@@ -276,7 +276,7 @@ onMount(() => {
       <p :if="error()" role="alert" class="mb-6 p-4 text-red-900 text-sm dark:text-amber-200 bg-red-100 dark:bg-red-950/60 border border-red-400/50 rounded-xl">{{ error() }}</p>
 
       <div :if="!loading() && podium().length" class="grid gap-4 md:grid-cols-3 mb-8" aria-label="Top three commanders">
-        <article :for="entry in podium()" class="overflow-hidden relative p-5 rounded-2xl s3-hs-podium" :data-rank="entry.rank">
+        <article :for="entry in podium()" :key="entry.id" class="overflow-hidden relative p-5 rounded-2xl s3-hs-podium" :data-rank="entry.rank">
           <div class="flex gap-3.5 items-center mb-3">
             <span class="block shrink-0 p-[2px] rounded-xl s3-hs-bezel">
               <img :src="portraitOf(entry.civilization)" alt="" width="48" height="48" class="block object-cover h-12 w-12 rounded-[10px]">
@@ -388,7 +388,7 @@ onMount(() => {
               </tr>
             </thead>
             <tbody class="divide-amber-700/15 divide-y dark:divide-amber-500/15">
-              <tr :for="entry in filteredLocal().slice(0, 10)">
+              <tr :for="(entry, lIdx) in filteredLocal().slice(0, 10)" :key="entry.id ?? lIdx">
                 <td class="px-4 py-2.5 font-bold tabular-nums text-red-900 dark:text-amber-400">#{{ entry.rank }}</td>
                 <td class="px-4 py-2.5">{{ civLabel(entry.civilization) }}</td>
                 <td class="px-4 py-2.5">{{ entry.mapName }} <span class="text-stone-600 text-xs dark:text-stone-400">({{ modeLabel(entry.mode) }})</span></td>

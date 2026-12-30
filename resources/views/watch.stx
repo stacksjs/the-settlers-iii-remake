@@ -162,7 +162,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
     </header>
     <div :if="!casterMinimal() && current()?.seatStats?.length" class="flex-none flex flex-col gap-1.5 px-3 py-1.5 text-xs bg-stone-950/95 border-amber-500/25 border-b" aria-label="Live spectator standings">
       <div class="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-        <button :for="st in (current()?.seatStats ?? [])" type="button" class="flex flex-col gap-1 px-2.5 py-1 text-left rounded-lg bg-stone-900/90 border transition cursor-pointer" :class="current()?.player === st.player ? 'border-amber-300 ring-1 ring-amber-400/50' : 'border-amber-500/30 hover:border-amber-400/60'" :title="'Follow ' + st.name" @click="viewer?.follow(st.player)">
+        <button :for="st in (current()?.seatStats ?? [])" :key="st.player" type="button" class="flex flex-col gap-1 px-2.5 py-1 text-left rounded-lg bg-stone-900/90 border transition cursor-pointer" :class="current()?.player === st.player ? 'border-amber-300 ring-1 ring-amber-400/50' : 'border-amber-500/30 hover:border-amber-400/60'" :title="'Follow ' + st.name" @click="viewer?.follow(st.player)">
           <div class="flex items-center justify-between gap-2 w-full">
             <strong class="inline-flex items-center gap-1 text-amber-200 truncate"><span class="inline-block h-2.5 w-2.5 rounded-full shrink-0" :style="{ backgroundColor: esportsRow(st.player)?.color ?? '#f5c542' }"></span>{{ st.name }}</strong>
             <span class="font-mono text-[10px] text-amber-100/80">Pop {{ st.settlers }} · Army {{ st.soldiers }} · Land {{ st.territory }}</span>
@@ -200,11 +200,11 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       <canvas ref="map" tabindex="0" id="watch-map" :data-turn="current()?.turn" :data-player="current()?.player" aria-label="Shared map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. H centers the camera.">This view needs Canvas 2D.</canvas>
       <aside :if="current()?.events?.length && current()?.map && !problem()" class="hidden sm:flex flex-col gap-1 pointer-events-none absolute left-3 bottom-3 max-w-sm p-2.5 rounded-xl bg-stone-950/85 border border-amber-500/35 text-[11px] text-amber-100/90 shadow-lg" aria-label="Live match broadcast ticker">
         <strong class="text-[10px] tracking-[0.16em] uppercase text-amber-300">Live Broadcast Feed</strong>
-        <div :for="ev in (current()?.events ?? []).slice(-4)" class="leading-snug truncate">• {{ ev.text }}</div>
+        <div :for="(ev, eIdx) in (current()?.events ?? []).slice(-4)" :key="eIdx" class="leading-snug truncate">• {{ ev.text }}</div>
         <div :if="clipNotice()" class="text-emerald-300 font-semibold">{{ clipNotice() }}</div>
       </aside>
       <div :if="reactions().length" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-        <span :for="rx in reactions()" class="watch-reaction-pop" :style="'left:' + rx.left + '%'">{{ rx.glyph }}</span>
+        <span :for="rx in reactions()" :key="rx.id" class="watch-reaction-pop" :style="'left:' + rx.left + '%'">{{ rx.glyph }}</span>
       </div>
       <div :if="!current()?.map || problem()" class="map-notice">
         <img src="/images/banners/spectator-gallery.webp" alt="Marble amphitheater overlooking an archipelago naval battle" width="360" height="202" class="block mx-auto mb-3 rounded-xl border border-amber-500/40 w-full max-w-xs object-cover">
@@ -218,7 +218,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
         <img :if="focus()" :src="factionPortrait(focus()?.civilization)" alt="" width="40" height="40" class="watch-faction">
         <div class="min-w-0">
           <div class="flex flex-wrap gap-2" role="group" aria-label="Shared maps">
-            <button :for="seat in views()" type="button" class="flex gap-2 items-center" :data-follow="seat.player" :aria-pressed="current()?.player === seat.player" :disabled="current()?.status === 'lobby'" @click="viewer?.follow(seat.player)">
+            <button :for="seat in views()" :key="seat.player" type="button" class="flex gap-2 items-center" :data-follow="seat.player" :aria-pressed="current()?.player === seat.player" :disabled="current()?.status === 'lobby'" @click="viewer?.follow(seat.player)">
               <span class="inline-block shrink-0 h-3 w-3 rounded-full" :style="{ backgroundColor: seat.color }"></span>
               <bdi>{{ seat.name }}</bdi>
             </button>
@@ -228,7 +228,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       </div>
       <div class="flex flex-wrap gap-2 items-center" :if="current()?.map">
         <span class="inline-flex flex-wrap gap-1 items-center" role="group" aria-label="Cheer reactions">
-          <button :for="g in ['⚔️', '👑', '🔥', '🏛️']" type="button" :aria-label="'React ' + g" @click="sendReaction(g)">{{ g }}</button>
+          <button :for="g in ['⚔️', '👑', '🔥', '🏛️']" :key="g" type="button" :aria-label="'React ' + g" @click="sendReaction(g)">{{ g }}</button>
         </span>
         <button type="button" aria-label="Zoom out" @click="viewer?.zoom(1 / 1.2)">-</button>
         <button type="button" @click="viewer?.home()">Center</button>

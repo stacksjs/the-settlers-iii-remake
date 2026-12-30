@@ -530,7 +530,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
       </div>
 
       <div :if="!room() && (activeInvites().length || onlineFriends().length)" class="flex flex-col gap-3 mb-6">
-        <div :for="inv in activeInvites()" class="flex flex-wrap gap-3 items-center justify-between p-4 rounded-2xl s3-mp-banner text-amber-50">
+        <div :for="(inv, invIdx) in activeInvites()" :key="inv.id ?? invIdx" class="flex flex-wrap gap-3 items-center justify-between p-4 rounded-2xl s3-mp-banner text-amber-50">
           <div>
             <p class="m-0 text-xs font-bold tracking-widest uppercase text-amber-300">Match Invite from {{ inv.fromName }}</p>
             <p class="m-0 mt-0.5 text-sm text-amber-100/90">Room <strong class="font-mono text-amber-300">{{ inv.roomCode }}</strong><span :if="inv.note"> · {{ inv.note }}</span></p>
@@ -543,7 +543,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
         <div :if="onlineFriends().length" class="flex flex-wrap gap-2 items-center justify-between p-3.5 rounded-2xl s3-mp-card">
           <span class="font-bold text-xs text-amber-900 uppercase tracking-wider dark:text-amber-300">Friends Online</span>
           <div class="flex flex-wrap gap-2 items-center">
-            <div :for="f in onlineFriends().slice(0, 6)" class="inline-flex gap-2 items-center px-2.5 py-1 rounded-xl text-xs s3-mp-seat">
+            <div :for="f in onlineFriends().slice(0, 6)" :key="f.userId" class="inline-flex gap-2 items-center px-2.5 py-1 rounded-xl text-xs s3-mp-seat">
               <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
               <a :href="profileUrl(f.handle)" class="font-semibold no-underline text-stone-950 dark:text-amber-100 hover:underline">{{ f.displayName }}</a>
               <button :if="f.activeRoomCode" type="button" class="px-2 py-0.5 font-bold text-[11px] text-stone-950 rounded-md cursor-pointer s3-mp-gold" @click="joinInvitedRoom(f.activeRoomCode!)">Join {{ f.activeRoomCode }}</button>
@@ -721,7 +721,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             </div>
             <p :if="!publicRooms().length" class="m-0 text-stone-700 text-sm dark:text-stone-300">No public lobbies are open right now. Click <strong>Host a match</strong> above to open one, and anyone browsing this page can join with a single click.</p>
             <ul :if="publicRooms().length" class="grid gap-3 sm:grid-cols-2 m-0 p-0 list-none">
-              <li :for="entry in publicRooms()" class="flex gap-3 items-center justify-between p-3.5 rounded-xl s3-mp-seat" :data-public-room="entry.code">
+              <li :for="entry in publicRooms()" :key="entry.code" class="flex gap-3 items-center justify-between p-3.5 rounded-xl s3-mp-seat" :data-public-room="entry.code">
                 <div class="flex gap-3 items-center min-w-0">
                   <img :src="factionPortrait(entry.hostCivilization)" alt="" width="40" height="40" class="block shrink-0 object-cover h-10 w-10 rounded-lg ring-1 ring-amber-500/50">
                   <div class="min-w-0">
@@ -764,7 +764,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
                 <span class="text-stone-600 dark:text-stone-400">Click a map to ban it</span>
               </div>
               <div class="flex flex-wrap gap-1.5">
-                <button :for="tpl in VETO_POOL" type="button" class="px-2.5 py-1 text-xs rounded-lg border transition cursor-pointer" :class="(room()?.vetoedMaps ?? []).includes(tpl) ? 'line-through opacity-50 border-red-500/40 bg-red-950/30 text-red-300' : 'border-amber-600/35 bg-stone-900/10 dark:bg-stone-950/60 text-stone-900 dark:text-amber-100'" :disabled="busy() || (room()?.vetoedMaps ?? []).includes(tpl) || (room()?.vetoedMaps ?? []).length >= 4" @click="changeSeat({ vetoTemplate: tpl })">{{ tpl }}</button>
+                <button :for="tpl in VETO_POOL" :key="tpl" type="button" class="px-2.5 py-1 text-xs rounded-lg border transition cursor-pointer" :class="(room()?.vetoedMaps ?? []).includes(tpl) ? 'line-through opacity-50 border-red-500/40 bg-red-950/30 text-red-300' : 'border-amber-600/35 bg-stone-900/10 dark:bg-stone-950/60 text-stone-900 dark:text-amber-100'" :disabled="busy() || (room()?.vetoedMaps ?? []).includes(tpl) || (room()?.vetoedMaps ?? []).length >= 4" @click="changeSeat({ vetoTemplate: tpl })">{{ tpl }}</button>
               </div>
             </div>
             <div class="flex flex-wrap gap-4 items-center justify-between mt-5">
@@ -777,7 +777,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
               <img :if="lobbyPreviewUrl()" :src="lobbyPreviewUrl()" alt="Lobby map terrain preview" width="84" height="84" class="block shrink-0 h-21 w-21 rounded-xl border border-amber-500/45 shadow-md">
             </div>
             <ul class="grid gap-3 sm:grid-cols-2 m-0 mt-4 p-0 list-none">
-              <li :for="seat in lobby()" :data-seat="seat.player" :data-team="seat.team" class="flex gap-3 items-center p-3 min-w-0 rounded-xl s3-mp-seat">
+              <li :for="seat in lobby()" :key="seat.player" :data-seat="seat.player" :data-team="seat.team" class="flex gap-3 items-center p-3 min-w-0 rounded-xl s3-mp-seat">
                 <span class="inline-flex items-center justify-center shrink-0 h-7 w-7 font-bold text-black text-xs rounded-full ring-2 ring-stone-950/60" :style="{ backgroundColor: seat.color }">{{ seat.player }}</span>
                 <img :src="factionPortrait(seat.civilization)" alt="" width="40" height="40" class="block shrink-0 object-cover h-10 w-10 rounded-lg ring-1 ring-amber-500/50">
                 <span class="min-w-0 flex-1 break-words">
@@ -835,7 +835,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
             <div :if="social().friends.length && lobby().length < (room()?.maxPlayers ?? 2)" id="invite-friends" class="mt-5 p-4 rounded-xl s3-mp-seat">
               <p class="m-0 mb-2 font-bold text-[10px] text-amber-800 tracking-[0.18em] uppercase dark:text-amber-400/85">Invite Friends Directly</p>
               <div class="flex flex-wrap gap-2">
-                <button :for="f in social().friends.slice(0, 8)" type="button" class="inline-flex gap-2 items-center px-3 py-1.5 min-h-9 text-xs font-semibold rounded-lg border border-amber-700/35 dark:border-amber-500/30 cursor-pointer transition" :disabled="invitedIds().includes(f.userId)" @click="inviteFriendToRoom(f.userId)">
+                <button :for="f in social().friends.slice(0, 8)" :key="f.userId" type="button" class="inline-flex gap-2 items-center px-3 py-1.5 min-h-9 text-xs font-semibold rounded-lg border border-amber-700/35 dark:border-amber-500/30 cursor-pointer transition" :disabled="invitedIds().includes(f.userId)" @click="inviteFriendToRoom(f.userId)">
                   <span :if="f.online" class="h-2 w-2 rounded-full bg-emerald-400"></span>
                   <span>{{ f.displayName }}</span>
                   <span class="text-amber-800 dark:text-amber-300">{{ invitedIds().includes(f.userId) ? 'Invited ✓' : 'Invite' }}</span>
@@ -853,7 +853,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
               </div>
               <div ref="lobbyChatLog" class="flex flex-col gap-1.5 mb-2.5 max-h-40 overflow-y-auto text-sm" role="log" aria-live="polite">
                 <p :if="!lobbyMessages().length" class="m-0 text-xs text-stone-600 dark:text-stone-400">Coordinate factions, teams, or map rules before the host starts.</p>
-                <div :for="msg in lobbyMessages()" class="text-xs leading-relaxed">
+                <div :for="(msg, mIdx) in lobbyMessages()" :key="msg.id ?? mIdx" class="text-xs leading-relaxed">
                   <a :href="profileUrl(msg.handle)" class="font-bold text-red-900 dark:text-amber-300 no-underline hover:underline">{{ msg.name }}</a>:
                   <span>{{ msg.text }}</span>
                 </div>
@@ -908,7 +908,7 @@ onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearIn
           </div>
           <p :if="cupShareNotice()" role="status" class="m-0 mt-2 text-xs font-semibold text-amber-800 dark:text-amber-300">{{ cupShareNotice() }}</p>
           <div class="grid gap-3 mt-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div :for="m in cupBracket().matches" class="p-3 rounded-xl s3-mp-seat text-xs">
+            <div :for="(m, bIdx) in cupBracket().matches" :key="m.id ?? bIdx" class="p-3 rounded-xl s3-mp-seat text-xs">
               <div class="flex items-center justify-between mb-1.5 text-[10px] uppercase tracking-wider text-amber-800 dark:text-amber-300 font-bold">
                 <span>Round {{ m.round }} · {{ m.id }}</span>
                 <span :if="m.winner" class="text-emerald-700 dark:text-emerald-300">Winner: {{ m.winner }}</span>

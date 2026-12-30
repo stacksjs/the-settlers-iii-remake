@@ -51,6 +51,7 @@ import { planBlueprintSites, SUPPLY_BLUEPRINTS } from './supply-blueprints'
 import { buildPlacementHint, buildSelectedUnitCard } from './controller-inspect'
 export type { PlacementHint, SelectedUnitCard } from './controller-inspect'
 import { findIdleUnitLocations, nextAutoPromoteProfession, nextUrgentMissingTool, planFleetRecallOrders } from './controller-tactics'
+import { drawMinimapOverviewOverlays } from './controller-minimap'
 import { buildIdleAlerts, clockTime, goalProgress, missionTip, resultLabel, type IdleAlertChip } from './controller-diagnostics'
 export type { IdleAlertChip } from './controller-diagnostics'
 import { loadOriginalMap } from './maps'
@@ -58,7 +59,6 @@ import { loadingStock, markedRecipient, shipmentOrder, tradeNetwork, type Shipme
 import { forgePanel, workforcePanel, workplaces } from './workplace'
 import { bindMapGestures, type MapRelease } from './map-gestures'
 import { createRenderer } from './renderer'
-import { drawMinimapTacticalBeacons } from './renderer-overlays'
 import { campaignObjective, campaignTitle } from './campaign-briefing'
 import type { AccessibilityPreferences, SupportedLocale } from './i18n'
 import type { ScenarioDocument } from './editor'
@@ -82,7 +82,7 @@ import type { MinimapOptions } from './minimap'
 import { adjustTarget, revealTarget, targetPanel } from './map-target'
 import { fromView } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
-import { fromMinimap, minimapPixelsForSession, minimapSize, settlementHistory, toMinimap, visibleInvaders, visibleInvadersForSession } from './minimap'
+import { fromMinimap, minimapPixelsForSession, minimapSize, settlementHistory, visibleInvaders } from './minimap'
 import { BUILDING_MENU } from './menus'
 import { createTroops, marchBlocked, marchDestination, marchingParty, troopRoster, visibleEnemyForts, visibleFortAt } from './troops'
 import { RIVAL_MISSION } from './skirmish'
@@ -1065,64 +1065,21 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     overviewCtx.drawImage(scratch, 0, 0, overview.width, overview.height)
     // The white frame is the playing area currently on screen.
     const rect = measureCanvas(), sx = overview.width / size.width, sy = overview.height / size.height
-    const savedPlaces = places?.list()
-    if (savedPlaces?.length) {
-      overviewCtx.fillStyle = '#ffdf7a'
-      overviewCtx.strokeStyle = '#17241a'
-      overviewCtx.lineWidth = 2
-      for (let i = 0; i < savedPlaces.length; i++) {
-        const p = toMinimap(savedPlaces[i]!, map.height)
-        overviewCtx.beginPath()
-        overviewCtx.arc(p.x * sx, p.y * sy, 6, 0, Math.PI * 2)
-        overviewCtx.fill()
-        overviewCtx.stroke()
-      }
-    }
-    // Highlight visible enemy intruders and the Barracks Rally Flag on the minimap.
-    const invaders = visibleInvadersForSession(session, me)
-    drawMinimapTacticalBeacons(overviewCtx, map.height, sx, sy, invaders, rallyPoint)
-    // Draw animated radar pulse rings for recent flares & tactical pings on the minimap.
-    if (minimapPulses.length && !accessibility.reduceMotion) {
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now()
-      for (let i = minimapPulses.length - 1; i >= 0; i--) {
-        const pulse = minimapPulses[i]!
-        const age = (now - pulse.started) / 2400
-        if (age >= 1) { minimapPulses.splice(i, 1); continue }
-        const p = toMinimap(pulse, map.height)
-        overviewCtx.save()
-        overviewCtx.globalAlpha = Math.max(0, 1 - age)
-        overviewCtx.strokeStyle = pulse.color
-        overviewCtx.lineWidth = 2.5
-        overviewCtx.beginPath()
-        overviewCtx.arc(p.x * sx, p.y * sy, 5 + age * 22, 0, Math.PI * 2)
-        overviewCtx.stroke()
-        overviewCtx.restore()
-      }
-    }
-    // Highlight the currently selected building on the minimap with a gold diamond.
-    const selectedBuilding = selected !== null ? session.state.buildings.get(selected) : null
-    if (selectedBuilding && selectedBuilding.owner === me) {
-      const sp = toMinimap(selectedBuilding, map.height)
-      const mx = sp.x * sx, my = sp.y * sy
-      overviewCtx.fillStyle = '#fce08b'
-      overviewCtx.strokeStyle = '#181008'
-      overviewCtx.lineWidth = 2
-      overviewCtx.beginPath()
-      overviewCtx.moveTo(mx, my - 5); overviewCtx.lineTo(mx + 5, my); overviewCtx.lineTo(mx, my + 5); overviewCtx.lineTo(mx - 5, my); overviewCtx.closePath()
-      overviewCtx.fill(); overviewCtx.stroke()
-    }
-    // Project off-map corners too. Let the canvas clip the outline at the edge.
-    const corner = (x: number, y: number) => toMinimap(renderer.pick(session!, x, y, rect)
-      ?? fromView((x - camera.x) / camera.zoom, (y - camera.y) / camera.zoom), map.height)
-    const c0 = corner(0, 0), c1 = corner(rect.width, 0), c2 = corner(rect.width, rect.height), c3 = corner(0, rect.height)
-    overviewCtx.beginPath()
-    overviewCtx.moveTo(c0.x * sx, c0.y * sy)
-    overviewCtx.lineTo(c1.x * sx, c1.y * sy)
-    overviewCtx.lineTo(c2.x * sx, c2.y * sy)
-    overviewCtx.lineTo(c3.x * sx, c3.y * sy)
-    overviewCtx.closePath()
-    overviewCtx.strokeStyle = 'rgba(8, 12, 18, 0.82)'; overviewCtx.lineWidth = 3.5; overviewCtx.stroke()
-    overviewCtx.strokeStyle = 'rgba(246, 214, 128, 0.92)'; overviewCtx.lineWidth = 1.6; overviewCtx.stroke()
+    drawMinimapOverviewOverlays({
+      ctx: overviewCtx,
+      session,
+      player: me,
+      sx,
+      sy,
+      savedPlaces: places?.list(),
+      rallyPoint,
+      pulses: minimapPulses,
+      reduceMotion: accessibility.reduceMotion,
+      selectedBuildingId: selected,
+      camera,
+      rect,
+      pick: (x, y) => renderer.pick(session!, x, y, rect),
+    })
   }
   function panOverviewTo(tile: Point): void {
     if (!session || !ready || !assetsReady || viewer) return
