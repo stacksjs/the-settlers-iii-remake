@@ -1,19 +1,80 @@
 import { defineEvents } from '@stacksjs/events'
 
+declare module '@stacksjs/events' {
+  interface AppEvents {
+    'daily:completed': {
+      userId: number
+      dateKey: string
+      score: number
+      streak: number
+      medal: string
+      earnedShield: boolean
+    }
+    'highscore:overtaken': {
+      overtakenUserId: number
+      challengerUserId: number
+      challengerName: string
+      dateKey: string
+      mapName: string
+      score: number
+      previousScore: number
+      delta: number
+      scoreId: number
+    }
+    'season:tier-up': {
+      userId: number
+      seasonKey: string
+      seasonName: string
+      tier: number
+      rewardLabel: string
+      reason: string
+    }
+    'spotlight:featured': {
+      dateKey: string
+      workshopMapId: number
+      mapTitle: string
+      authorUserId: number
+    }
+    'kingdom:raid-incoming': {
+      defenderUserId: number
+      attackerUserId: number
+      attackerName: string
+      kingdomName: string
+      marchId: number
+      minutes: number
+      arrivesAt: string
+    }
+    'kingdom:raid-resolved': {
+      reportId: number
+      attackerUserId: number
+      defenderUserId: number
+      attackerName: string
+      defenderName: string
+      winner: 'attacker' | 'defender'
+      summary: string
+    }
+    'guild:wonder-advanced': {
+      guildTag: string
+      wonderName: string
+      stage: number
+      memberUserIds: number[]
+    }
+  }
+}
+
 /**
  * **Events Configuration**
  *
- * This configuration defines all of your events. Because Stacks is fully-typed, you may
- * hover any of the options below and the definitions will be provided. In case you
- * have any questions, feel free to reach out via Discord or GitHub Discussions.
- *
- * Both halves of every entry are checked. The key must be an event that exists -
- * declare your own on `AppEvents` in `@stacksjs/events` - and each listener must
- * name a file under `app/Listeners/` or `app/Actions/`, or one of the framework
- * defaults behind them.
+ * Maps typed application events to listeners under `app/Listeners/` and `app/Actions/`.
  */
 export default defineEvents({
-  // eventName: ['Listener1', 'Listener2'] -> listeners resolve from ./app/Listeners/*, then ./app/Actions/*
-  'user:registered': ['SendWelcomeEmail'],
+  'user:registered': ['SendWelcomeEmail', 'Engagement/InitializePlayerEngagement'],
   'user:created': ['NotifyUser'],
+  'daily:completed': ['Engagement/HandleDailyCompleted'],
+  'highscore:overtaken': ['Engagement/HandleRivalOvertaken'],
+  'season:tier-up': ['Engagement/HandleSeasonTierUp'],
+  'spotlight:featured': ['Engagement/HandleSpotlightFeatured'],
+  'kingdom:raid-incoming': ['Engagement/HandleKingdomRaidIncoming'],
+  'kingdom:raid-resolved': ['Engagement/HandleKingdomRaidResolved'],
+  'guild:wonder-advanced': ['Engagement/HandleGuildWonderAdvanced'],
 })

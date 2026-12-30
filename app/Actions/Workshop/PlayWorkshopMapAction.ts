@@ -1,4 +1,5 @@
 import { Action } from '@stacksjs/actions'
+import { recordSpotlightPlay } from '../../Engagement/Store'
 import { answer } from '../../Multiplayer/Http'
 import { recordWorkshopPlay } from '../../Workshop/Store'
 
@@ -9,7 +10,12 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const id = Number(request.getParam('id'))
-      return recordWorkshopPlay(id)
+      const result = await recordWorkshopPlay(id)
+      try {
+        recordSpotlightPlay(id)
+      }
+      catch {}
+      return result
     })
   },
 })

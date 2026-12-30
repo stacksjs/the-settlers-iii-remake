@@ -13,6 +13,7 @@ export default {
   driver: 'analyticshq',
   environments: ['production', 'staging'],
   injectHead: true,
+  capturePageviews: true,
 
   drivers: {
     analyticshq: {

@@ -16,10 +16,12 @@ import type {
   RoomInviteItem,
 } from '../../resources/game/social'
 import { computeCommanderBadges, computeCommanderRank, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
+import { readGuildWeeklyRenown, readProfileEngagementExtras, readProfileEngagementExtrasBatch, type ProfileEngagementExtras } from '../Engagement/Store'
 import { RoomError } from '../Multiplayer/Room'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
-const VALID_BANNERS = new Set<BannerStyle>(['imperial', 'nile', 'jade', 'amazon'])
+const BASE_BANNERS = new Set<BannerStyle>(['imperial', 'nile', 'jade', 'amazon'])
+const VALID_BANNERS = new Set<BannerStyle>(['imperial', 'nile', 'jade', 'amazon', 'olympus', 'pharaoh', 'celestial', 'grove', 'obsidian'])
 const VALID_MODES = new Set<ScoreMode>(['campaign', 'skirmish', 'multiplayer', 'original', 'sandbox'])
 const ONLINE_WINDOW_MS = 5 * 60_000
 const DM_MAX_LENGTH = 320
@@ -76,6 +78,8 @@ function ensureSocialTables(): void {
   if (!pNames.has('ranked_wins')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_wins" INTEGER NOT NULL DEFAULT 0').execute()
   if (!pNames.has('ranked_losses')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "ranked_losses" INTEGER NOT NULL DEFAULT 0').execute()
   if (!pNames.has('guild_tag')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "guild_tag" TEXT NOT NULL DEFAULT \'\'').execute()
+  if (!pNames.has('equipped_title')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "equipped_title" TEXT NOT NULL DEFAULT \'\'').execute()
+  if (!pNames.has('equipped_frame')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "equipped_frame" TEXT NOT NULL DEFAULT \'\'').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_user_id" ON "player_profiles" ("user_id")').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_handle" ON "player_profiles" ("handle")').execute()
 
@@ -154,6 +158,8 @@ interface RawProfile {
   ranked_wins?: number
   ranked_losses?: number
   guild_tag?: string
+  equipped_title?: string
+  equipped_frame?: string
   last_seen_at: string
   created_at: string
   updated_at: string
@@ -235,9 +241,14 @@ export function ensurePlayerProfile(player: { id: number, name: string }, touch 
   return created[0]
 }
 
-/** Syncs any existing `users` or `highscores` accounts into `player_profiles` so the directory is never empty. */
-function backfillProfilesFromUsersAndScores(): void {
+let lastBackfillAt = 0
+
+/** Syncs any existing `users` or `highscores` accounts into `player_profiles` at most once per 60s. */
+function backfillProfilesFromUsersAndScores(force = false): void {
   ensureSocialTables()
+  const now = Date.now()
+  if (!force && now - lastBackfillAt < 60_000) return
+  lastBackfillAt = now
   try {
     const users = db.unsafe('SELECT "id", "name" FROM "users" WHERE "id" NOT IN (SELECT "user_id" FROM "player_profiles") LIMIT 200').execute() as unknown as { id: number, name: string | null }[]
     for (const u of users) {
@@ -400,9 +411,13 @@ function isOnline(lastSeenAt: string, activeRoomCode: string | null): boolean {
   return Date.now() - parsed <= ONLINE_WINDOW_MS
 }
 
-function buildSummary(row: RawProfile, viewerId: number | null): PlayerProfileSummary {
+function buildSummary(
+  row: RawProfile,
+  viewerId: number | null,
+  overrides?: { stats?: ReturnType<typeof readUserStats>, extras?: ProfileEngagementExtras },
+): PlayerProfileSummary {
   const userId = Number(row.user_id)
-  const stats = readUserStats(userId)
+  const stats = overrides?.stats ?? readUserStats(userId)
   const friendCount = friendCountOf(userId)
   const rel = relationForViewer(viewerId, userId)
   const canSeeRoom = rel.status === 'self' || rel.status === 'friend'
@@ -412,16 +427,25 @@ function buildSummary(row: RawProfile, viewerId: number | null): PlayerProfileSu
   const eloRating = Number(row.elo_rating ?? 1200) || 1200
   const rankedWins = Number(row.ranked_wins ?? 0) || 0
   const rankedLosses = Number(row.ranked_losses ?? 0) || 0
+  const extras = overrides?.extras ?? readProfileEngagementExtras(userId)
 
   return {
     userId,
     handle: String(row.handle),
     displayName: String(row.display_name || 'Commander'),
     favoriteCiv: (VALID_RACES.has(row.favorite_civ as Race) ? row.favorite_civ : 'roman') as Race,
-    title: computeCommanderRank(stats),
+    title: String(row.equipped_title || '').trim() || computeCommanderRank(stats),
     motto: String(row.motto || ''),
     bannerStyle: (VALID_BANNERS.has(row.banner_style as BannerStyle) ? row.banner_style : 'imperial') as BannerStyle,
+    equippedTitle: String(row.equipped_title || ''),
+    equippedFrame: String(row.equipped_frame || ''),
     guildTag: String(row.guild_tag ?? '').trim().toUpperCase().slice(0, 5),
+    currentStreak: extras.currentStreak,
+    bestStreak: extras.bestStreak,
+    seasonTier: extras.seasonTier,
+    empirePower: extras.empirePower,
+    empireAge: extras.empireAge,
+    empireHonor: extras.empireHonor,
     isPublic: Boolean(row.is_public),
     allowFriendRequests: Boolean(row.allow_friend_requests),
     statusMessage: String(row.status_message || ''),
@@ -482,8 +506,9 @@ export function getPublicProfile(handleOrId: string, viewerId: number | null): P
     throw new RoomError('This commander keeps their profile private to friends.', 403)
   }
 
-  const summary = buildSummary(row, viewerId)
   const stats = readUserStats(targetId)
+  const extras = readProfileEngagementExtras(targetId)
+  const summary = buildSummary(row, viewerId, { stats, extras })
   const badges = computeCommanderBadges({
     bestScore: stats.bestScore,
     victories: stats.victories,
@@ -509,6 +534,8 @@ export function getPublicProfile(handleOrId: string, viewerId: number | null): P
     recentScores: stats.recentScores,
     eloHistory: readEloHistory(targetId),
     mutualFriendsCount: viewerId && viewerId !== targetId ? mutualFriendsCount(viewerId, targetId) : 0,
+    syncedDeeds: extras.syncedDeeds,
+    unlockedCosmetics: extras.unlockedCosmetics,
   }
 }
 
@@ -543,28 +570,80 @@ export function updatePlayerProfile(
     favoriteCiv = civ
   }
 
+  const unlocked = new Set(readProfileEngagementExtras(player.id).unlockedCosmetics)
   let bannerStyle = current.banner_style as BannerStyle
   if (patch.bannerStyle !== undefined) {
     const style = String(patch.bannerStyle).trim().toLowerCase() as BannerStyle
     if (!VALID_BANNERS.has(style)) throw new RoomError('Choose a valid banner style.', 422)
+    if (!BASE_BANNERS.has(style) && !unlocked.has(`banner:${style}`)) {
+      throw new RoomError('Unlock this seasonal banner in the Royal Chronicle before equipping it.', 403)
+    }
     bannerStyle = style
+  }
+
+  let equippedTitle = String(current.equipped_title ?? '')
+  if (patch.equippedTitle !== undefined) {
+    const rawTitle = cleanText(patch.equippedTitle, 48)
+    if (rawTitle) {
+      const slug = rawTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+      const allowedTitles = new Set<string>()
+      if (unlocked.has('title:dawnkeeper')) allowedTitles.add('dawnkeeper')
+      if (unlocked.has('title:master-logistician')) allowedTitles.add('master-logistician')
+      if (unlocked.has('title:frontier-architect')) allowedTitles.add('frontier-architect')
+      if (unlocked.has('title:oracle-chosen')) allowedTitles.add('oracle-of-the-gods')
+      if (unlocked.has('frame:laurel-mythic')) allowedTitles.add('chronicle-imperator')
+      if (!allowedTitles.has(slug)) {
+        throw new RoomError('Unlock this commander title in the Royal Chronicle before equipping it.', 403)
+      }
+    }
+    equippedTitle = rawTitle
+  }
+
+  let equippedFrame = String(current.equipped_frame ?? '')
+  if (patch.equippedFrame !== undefined) {
+    const rawFrame = String(patch.equippedFrame).trim().toLowerCase().replace(/^frame:/, '')
+    if (rawFrame && !unlocked.has(`frame:${rawFrame}`) && !unlocked.has(rawFrame)) {
+      throw new RoomError('Unlock this Laurel Frame in the Royal Chronicle before equipping it.', 403)
+    }
+    equippedFrame = rawFrame
   }
 
   const motto = patch.motto !== undefined ? cleanText(patch.motto, 120) : current.motto
   const bio = patch.bio !== undefined ? cleanText(patch.bio, 400) : current.bio
   const statusMessage = patch.statusMessage !== undefined ? cleanText(patch.statusMessage, 80) : current.status_message
+  const prevGuildTag = String(current.guild_tag ?? '').trim().toUpperCase()
   const guildTag = patch.guildTag !== undefined
     ? String(patch.guildTag).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
-    : String(current.guild_tag ?? '')
+    : prevGuildTag
+  // Prevent mid-raid guild-tag spoofing to gain instant PvP immunity or freeload an enemy's Harvest Festival
+  if (guildTag && guildTag !== prevGuildTag) {
+    try {
+      const incomingFromTag = db.unsafe(
+        `SELECT m."id" FROM "world_marches" m
+         JOIN "player_profiles" p ON p."user_id" = m."user_id"
+         JOIN "kingdoms" k ON k."id" = m."target_kingdom_id"
+         WHERE k."user_id" = ? AND UPPER(p."guild_tag") = ? AND m."status" = 'marching'
+           AND m."kind" IN ('raid', 'revenge_raid', 'rally_attack')
+         LIMIT 1`,
+        [player.id, guildTag],
+      ).execute() as unknown as { id: number }[]
+      if (incomingFromTag[0]) {
+        throw new RoomError('Cannot adopt a guild tag while that alliance has an active raid marching on you.', 409)
+      }
+    }
+    catch (err) {
+      if (err instanceof RoomError) throw err
+    }
+  }
   const isPublic = patch.isPublic !== undefined ? (patch.isPublic ? 1 : 0) : current.is_public
   const allowFriendRequests = patch.allowFriendRequests !== undefined ? (patch.allowFriendRequests ? 1 : 0) : current.allow_friend_requests
   const now = new Date().toISOString()
 
   db.unsafe(
     `UPDATE "player_profiles"
-     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "guild_tag" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
+     SET "handle" = ?, "display_name" = ?, "favorite_civ" = ?, "motto" = ?, "bio" = ?, "banner_style" = ?, "equipped_title" = ?, "equipped_frame" = ?, "guild_tag" = ?, "is_public" = ?, "allow_friend_requests" = ?, "status_message" = ?, "last_seen_at" = ?, "updated_at" = ?
      WHERE "user_id" = ?`,
-    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, guildTag, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
+    [handle, displayName, favoriteCiv, motto, bio, bannerStyle, equippedTitle, equippedFrame, guildTag, isPublic, allowFriendRequests, statusMessage, now, now, player.id],
   ).execute()
 
   return getPublicProfile(handle, player.id)
@@ -601,8 +680,9 @@ export function listPublicPlayers(options: {
     params,
   ).execute() as unknown as RawProfile[]
 
+  const batchExtras = readProfileEngagementExtrasBatch(rows.map(r => Number(r.user_id)))
   const summaries = rows
-    .map(row => buildSummary(row, viewerId))
+    .map(row => buildSummary(row, viewerId, { extras: batchExtras.get(Number(row.user_id)) }))
     .filter(p => p.friendshipStatus !== 'blocked' && p.friendshipStatus !== 'blocked_by')
 
   const sort = options.sort ?? 'score'
@@ -1061,6 +1141,8 @@ export interface GuildStanding {
   members: number
   averageElo: number
   rankedWins: number
+  weeklyRenown: number
+  citadelWonderStage: number
 }
 
 /** Aggregates competitive Guild / Clan leaderboard standings by normalized `[TAG]`. */
@@ -1075,10 +1157,16 @@ export function listGuildStandings(limit = 20): GuildStanding[] {
      LIMIT ?`,
     [Math.max(1, Math.min(50, limit))],
   ).execute() as unknown as { tag: string, members: number, avg_elo: number, wins: number }[]
-  return rows.map(r => ({
-    tag: String(r.tag),
-    members: Number(r.members ?? 0),
-    averageElo: Number(r.avg_elo ?? 1200),
-    rankedWins: Number(r.wins ?? 0),
-  }))
+  return rows.map(r => {
+    const tag = String(r.tag)
+    const extra = readGuildWeeklyRenown(tag)
+    return {
+      tag,
+      members: Number(r.members ?? 0),
+      averageElo: Number(r.avg_elo ?? 1200),
+      rankedWins: Number(r.wins ?? 0),
+      weeklyRenown: extra.weeklyRenown,
+      citadelWonderStage: extra.citadelWonderStage,
+    }
+  })
 }
