@@ -283,7 +283,7 @@ describe('Wave 16 — Slice 5 & 6: Cloud Save Slots, Highlight Clips, Radial Whe
     expect(bar).toContain('openRadialWheel')
 
     const sw = readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')
-    expect(sw).toMatch(/settlers-iii-remake-v[5-9]/)
+    expect(sw).toMatch(/settlers-iii-remake-v([5-9]|[1-9]\d+)/)
     expect(sw).toContain('/images/advisors/roman-herald.webp')
     expect(sw).toContain('/audio/voices/')
   })
