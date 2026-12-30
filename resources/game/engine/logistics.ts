@@ -464,6 +464,7 @@ export function assignDeliveries(ctx: Context): void {
       gList.push(s)
     }
   }
+  const optionsScratch: Stack[] = []
   for (let pi = 0; pi < state.players.length; pi++) {
     const player = state.players[pi]!
     if (player.controller === 'observer') continue
@@ -481,7 +482,8 @@ export function assignDeliveries(ctx: Context): void {
       if (!goodOffers?.length) continue
       const doorX = request.tile % width, doorY = (request.tile - doorX) / width
       // Filter and sort candidate supply piles once per request rather than per unit of need.
-      const options: Stack[] = []
+      optionsScratch.length = 0
+      const options = optionsScratch
       for (let i = 0; i < goodOffers.length; i++) {
         const o = goodOffers[i]!
         if (available(o) > 0 && o.building !== request.building.id
@@ -504,7 +506,7 @@ export function assignDeliveries(ctx: Context): void {
           const offer = options[oi]!
           if (available(offer) <= 0 || !reachable(offer.tile, to)) continue
           const fromX = offer.tile % width, fromY = (offer.tile - fromX) / width
-          // Fast path: check the closest carrier first before sorting the whole pool.
+          // Fast path: check the closest carrier first before scanning for the nearest reachable fallback.
           let minIdx = 0
           const c0 = carriers[0]!
           let minDist = hexDistXY(c0.x, c0.y, fromX, fromY), minId = c0.id
@@ -516,9 +518,18 @@ export function assignDeliveries(ctx: Context): void {
           if (reachable(closest.next >= 0 ? closest.next : closest.y * width + closest.x, offer.tile)) {
             best = offer; carrier = closest; carrierIndex = minIdx; break
           }
-          const nearest = carriers.slice().sort((a, b) => hexDistXY(a.x, a.y, fromX, fromY) - hexDistXY(b.x, b.y, fromX, fromY) || a.id - b.id)
-            .find(s => s !== closest && reachable(s.next >= 0 ? s.next : s.y * width + s.x, offer.tile))
-          if (nearest) { best = offer; carrier = nearest; carrierIndex = carriers.indexOf(nearest); break }
+          // Single-pass nearest reachable carrier (zero slice/sort allocation).
+          let fbIdx = -1, fbDist = Infinity, fbId = Infinity
+          for (let ci = 0; ci < carriers.length; ci++) {
+            if (ci === minIdx) continue
+            const c = carriers[ci]!
+            const d = hexDistXY(c.x, c.y, fromX, fromY)
+            if (d > fbDist || (d === fbDist && c.id >= fbId)) continue
+            if (reachable(c.next >= 0 ? c.next : c.y * width + c.x, offer.tile)) {
+              fbDist = d; fbId = c.id; fbIdx = ci
+            }
+          }
+          if (fbIdx >= 0) { best = offer; carrier = carriers[fbIdx]!; carrierIndex = fbIdx; break }
         }
         if (!best || !carrier) break
         const lastCarrier = carriers.pop()!

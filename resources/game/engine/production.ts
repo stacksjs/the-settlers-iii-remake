@@ -47,15 +47,34 @@ function growthPercentOf(rules: RulesProfile): number {
  */
 function craftChoice(ctx: Context, b: Building, choices: string[]): { good: string, commit: () => void } | null {
   const player = ctx.state.players[b.owner - 1]!
-  const urgent = player.settings.urgentTools.findIndex(t => choices.includes(t) && room(output(ctx, b, t)) > 0)
-  if (urgent >= 0) return { good: player.settings.urgentTools[urgent]!, commit: () => { player.settings.urgentTools.splice(urgent, 1) } }
-  const rotation = choices.flatMap(c => Array.from({ length: Math.max(0, Math.min(10, player.settings.toolWeights[c] ?? 1)) }, () => c))
+  const urgentList = player.settings.urgentTools
+  for (let i = 0; i < urgentList.length; i++) {
+    const t = urgentList[i]!
+    if (choices.includes(t) && room(output(ctx, b, t)) > 0) {
+      return { good: t, commit: () => { urgentList.splice(i, 1) } }
+    }
+  }
+  const weights = player.settings.toolWeights
+  let totalWeight = 0
+  for (let i = 0; i < choices.length; i++) {
+    const raw = weights[choices[i]!] ?? 1
+    totalWeight += raw < 0 ? 0 : raw > 10 ? 10 : raw
+  }
+  if (totalWeight === 0) return null
   const independent = ctx.rules.craftRotation === 'by-workshop'
   const cursor = independent ? player.craftCursors?.[b.type] ?? 0 : player.craftCursor
-  for (let i = 0; i < rotation.length; i++) {
-    const choice = rotation[(cursor + i) % rotation.length]!
+  for (let step = 0; step < totalWeight; step++) {
+    let slot = (cursor + step) % totalWeight
+    let choice = choices[0]!
+    for (let ci = 0; ci < choices.length; ci++) {
+      const c = choices[ci]!
+      const raw = weights[c] ?? 1
+      const w = raw < 0 ? 0 : raw > 10 ? 10 : raw
+      if (slot < w) { choice = c; break }
+      slot -= w
+    }
     if (room(output(ctx, b, choice)) > 0) {
-      const next = (cursor + i + 1) % rotation.length
+      const next = (cursor + step + 1) % totalWeight
       return { good: choice, commit() {
         if (independent) (player.craftCursors ??= {})[b.type] = next
         else player.craftCursor = next
@@ -124,14 +143,35 @@ function plantable(ctx: Context, tile: number, owner: number, allowNonBuildable 
  * planting on that neighbour or the one opposite (reference isWinePlantable).
  */
 function sowable(ctx: Context, tile: number, w: Extract<Workflow, { kind: 'cultivate' }>): boolean {
-  const map = ctx.state.map, x = tile % map.width, y = Math.floor(tile / map.width)
-  if (w.ground && !(w.groundRadius ? area(map, pointAt(ctx, tile), w.groundRadius) : [tile, ...neighbours(map, tile)]).every(t => w.ground!.includes(terrainAt(ctx, t).id))) return false
+  const map = ctx.state.map, { width, height } = map, x = tile % width, y = (tile - x) / width
+  if (w.ground) {
+    const ground = w.ground
+    if (w.groundRadius) {
+      const tiles = area(map, { x, y }, w.groundRadius)
+      for (let i = 0; i < tiles.length; i++) if (!ground.includes(terrainAt(ctx, tiles[i]!).id)) return false
+    }
+    else {
+      if (!ground.includes(terrainAt(ctx, tile).id)) return false
+      for (let d = 0; d < 6; d++) {
+        const nx = x + DIRECTIONS[d]![0], ny = y + DIRECTIONS[d]![1]
+        if (nx >= 0 && ny >= 0 && nx < width && ny < height && !ground.includes(terrainAt(ctx, ny * width + nx).id)) return false
+      }
+    }
+  }
   if (!w.slope) return true
-  const at = (d: number): number | null => { const nx = x + DIRECTIONS[d]![0], ny = y + DIRECTIONS[d]![1]; return nx >= 0 && ny >= 0 && nx < map.width && ny < map.height ? ny * map.width + nx : null }
-  const crop = (t: number | null): boolean => t !== null && [w.plant, w.ripe].includes(objectAt(ctx, t)?.id ?? '')
+  const plant = w.plant, ripe = w.ripe
+  const isCrop = (t: number): boolean => { const id = objectAt(ctx, t)?.id; return id === plant || id === ripe }
+  const elev = map.elevation[tile]!
   for (let d = 0; d < 6; d++) {
-    const n = at(d)
-    if (n !== null && Math.abs(map.elevation[n]! - map.elevation[tile]!) >= w.slope) return !crop(n) && !crop(at((d + 3) % 6))
+    const nx = x + DIRECTIONS[d]![0], ny = y + DIRECTIONS[d]![1]
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+    const n = ny * width + nx
+    if (Math.abs(map.elevation[n]! - elev) >= w.slope) {
+      if (isCrop(n)) return false
+      const od = (d + 3) % 6, ox = x + DIRECTIONS[od]![0], oy = y + DIRECTIONS[od]![1]
+      if (ox >= 0 && oy >= 0 && ox < width && oy < height && isCrop(oy * width + ox)) return false
+      return true
+    }
   }
   return false
 }

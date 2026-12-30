@@ -91,31 +91,58 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
   const goal = pointAt(ctx, target)
   const routing = ctx.rules.specialistDispatch === 'reachable'
   const reachesDuty = (from: number): boolean => !routing || route(ctx, from, target).ok
-  const ready = population(ctx, owner).filter(s => (settler === undefined || s.id === settler) && s.profession === profession && !s.program && !s.inside && !s.aboard && !s.workplace && reachesDuty(tileOf(ctx, s))).sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id)
+  const ready: Settler[] = []
+  const people = population(ctx, owner)
+  for (let i = 0; i < people.length; i++) {
+    const s = people[i]!
+    if ((settler === undefined || s.id === settler) && s.profession === profession && !s.program && !s.inside && !s.aboard && !s.workplace && reachesDuty(tileOf(ctx, s))) ready.push(s)
+  }
+  if (ready.length > 1) ready.sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id)
   const assign = (s: Settler): void => {
     if (muster) start(ctx, s, 'muster', target, [{ op: 'go', tile: target }])
     else start(ctx, s, 'duty', target, duty(ctx, s, target))
     sent++
   }
-  for (const s of ready.slice(0, count)) assign(s)
+  for (let i = 0, n = Math.min(count, ready.length); i < n; i++) assign(ready[i]!)
   if (sent >= count || settler !== undefined) return sent
-  const people = population(ctx, owner)
   for (let i = sent; i < count; i++) {
     const carriers = specialistCandidates(ctx, owner, people)
     if (!carriers.length) break
     if (rule.tool === null) {
-      const s = carriers.sort((a, b) => distance(a, goal) - distance(b, goal) || a.id - b.id).find(s => reachesDuty(tileOf(ctx, s)))
-      if (!s) break
-      changeProfession(ctx, s, profession); assign(s); continue
+      let bestCarrier: Settler | undefined, bestDist = Infinity
+      for (let ci = 0; ci < carriers.length; ci++) {
+        const c = carriers[ci]!
+        const d = distance(c, goal)
+        if (d > bestDist || (d === bestDist && bestCarrier && c.id >= bestCarrier.id)) continue
+        if (reachesDuty(tileOf(ctx, c))) { bestDist = d; bestCarrier = c }
+      }
+      if (!bestCarrier) break
+      changeProfession(ctx, bestCarrier, profession); assign(bestCarrier); continue
     }
     const canEquip = (s: Settler, tile: number): boolean => !routing || route(ctx, tileOf(ctx, s), tile, { territory: owner }).ok
-    const source = [...ctx.state.stacks.values()].filter(s => s.owner === owner && s.good === rule.tool && available(s) > 0 && s.role !== 'input' && s.role !== 'construction').sort((a, b) => distance(pointAt(ctx, a.tile), goal) - distance(pointAt(ctx, b.tile), goal) || a.id - b.id)
-      .find(source => reachesDuty(source.tile) && carriers.some(s => canEquip(s, source.tile)))
+    const toolSources: typeof ctx.state.stacks extends Map<number, infer V> ? V[] : never = []
+    for (const st of ctx.state.stacks.values()) {
+      if (st.owner === owner && st.good === rule.tool && available(st) > 0 && st.role !== 'input' && st.role !== 'construction') toolSources.push(st)
+    }
+    if (toolSources.length > 1) toolSources.sort((a, b) => distance(pointAt(ctx, a.tile), goal) - distance(pointAt(ctx, b.tile), goal) || a.id - b.id)
+    let source: typeof toolSources[number] | undefined
+    for (let si = 0; si < toolSources.length; si++) {
+      const cand = toolSources[si]!
+      if (reachesDuty(cand.tile) && carriers.some(s => canEquip(s, cand.tile))) { source = cand; break }
+    }
     if (!source) { emit(ctx, { player: owner, type: 'shortage', text: `No ${rule.tool} available for a ${profession}` }); break }
-    const from = pointAt(ctx, source.tile), s = carriers.sort((a, b) => distance(a, from) - distance(b, from) || a.id - b.id).find(s => canEquip(s, source.tile))!
-    const job: Job = { id: nextId(ctx), kind: 'equip', owner, tool: rule.tool, source: source.id, settler: s.id, profession, building: 0, picked: false }
+    const from = pointAt(ctx, source.tile)
+    let s: Settler | undefined, sDist = Infinity
+    for (let ci = 0; ci < carriers.length; ci++) {
+      const c = carriers[ci]!
+      const d = distance(c, from)
+      if (d > sDist || (d === sDist && s && c.id >= s.id)) continue
+      if (canEquip(c, source.tile)) { sDist = d; s = c }
+    }
+    const chosen = s!
+    const job: Job = { id: nextId(ctx), kind: 'equip', owner, tool: rule.tool, source: source.id, settler: chosen.id, profession, building: 0, picked: false }
     ctx.state.jobs.set(job.id, job); source.reservedOut++
-    start(ctx, s, 'specialist', job.id, [{ op: 'go', tile: source.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'do', effect: 'arm', args: { job: job.id, target, ...(muster ? { muster: 1 } : {}) } }])
+    start(ctx, chosen, 'specialist', job.id, [{ op: 'go', tile: source.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'do', effect: 'arm', args: { job: job.id, target, ...(muster ? { muster: 1 } : {}) } }])
     sent++
   }
   return sent
