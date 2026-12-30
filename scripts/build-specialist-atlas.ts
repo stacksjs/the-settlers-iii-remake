@@ -84,6 +84,13 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'specialist:pioneer:work', file: 11, gold: 205, select: 'all', playerColored: true },
   { key: 'specialist:thief', file: 11, gold: 232, select: 'walk-72', playerColored: true },
   { key: 'specialist:thief:work', file: 11, gold: 231, select: 'walk-72', playerColored: true },
+  // Additional authentic 1998 Roman indoor/craft & outdoor specialists (DAT 11)
+  { key: 'specialist:waterworker:work', file: 11, gold: 156, select: 'all', playerColored: true },
+  { key: 'specialist:winegrower:work', file: 11, gold: 170, select: 'all', playerColored: true },
+  { key: 'specialist:charcoal', file: 11, gold: 181, select: 'walk-72', playerColored: true },
+  { key: 'specialist:smith:work', file: 11, gold: 47, select: 'all', playerColored: true },
+  { key: 'specialist:baker:work', file: 11, gold: 128, select: 'all', playerColored: true },
+  { key: 'specialist:miner:work', file: 11, gold: 202, select: 'all', playerColored: true },
   // Original 1998 6-direction animated Pack Donkeys (DAT 06: 12 walk frames × 6 dirs)
   { key: 'donkey', file: 6, gold: 17, select: 'walk-72', playerColored: true },
   { key: 'donkey:loaded', file: 6, gold: 15, select: 'walk-72', playerColored: true },

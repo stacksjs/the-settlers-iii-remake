@@ -46,24 +46,49 @@ interface RawEntry {
   key: string
   frame: number
   sprite: Sprite
+  torso?: string | null
 }
 
-const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[] }[] = [
-  // Roman Catapult chassis (6 directions, DAT 12 seq 0)
+const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[], playerColored?: boolean }[] = [
+  // Roman Catapult chassis (6 directions, DAT 12 seq 0) & firing per direction (DAT 12 seq 2..7, 8f sampled)
   { key: 'siege:catapult', file: 12, gold: 0, select: 'all' },
+  { key: 'siege:catapult:fire-0', file: 12, gold: 2, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'siege:catapult:fire-1', file: 12, gold: 3, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'siege:catapult:fire-2', file: 12, gold: 4, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'siege:catapult:fire-3', file: 12, gold: 5, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'siege:catapult:fire-4', file: 12, gold: 6, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'siege:catapult:fire-5', file: 12, gold: 7, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   // Rising fallen-settler ghost (DAT 12 seq 27)
   { key: 'vfx:ghost', file: 12, gold: 27, select: 'all' },
-  // Original animated chimney smoke & building flames (DAT 13 seq 42 & 43)
+  // Original animated chimney smoke, building flames, and demolition dust (DAT 13 seq 38, 42, 43)
   { key: 'vfx:smoke', file: 13, gold: 42, select: 'all' },
   { key: 'vfx:fire', file: 13, gold: 43, select: 'all' },
+  { key: 'vfx:demolish-smoke', file: 13, gold: 38, select: 'all' },
+  // Original waving player-colored building flags (DAT 13 seq 63 door flag, seq 64 roof flag)
+  { key: 'vfx:flag-door', file: 13, gold: 63, select: 'all', playerColored: true },
+  { key: 'vfx:flag-roof', file: 13, gold: 64, select: 'all', playerColored: true },
   // Original animated Roman & Amazon windmill sails (DAT 13:15 & DAT 43:20)
   { key: 'vfx:mill-roman', file: 13, gold: 15, select: 'all' },
   { key: 'vfx:mill-amazon', file: 43, gold: 20, select: 'all' },
-  // Original living animals & water waves (DAT 06 & DAT 01)
+  // Original living animals, beehives, & water waves (DAT 06 & DAT 01)
   { key: 'vfx:pig', file: 6, gold: 0, select: Array.from({ length: 24 }, (_, i) => i * 3) },
   { key: 'vfx:fish', file: 6, gold: 7, select: Array.from({ length: 20 }, (_, i) => i * 3) },
   { key: 'vfx:hive', file: 6, gold: 14, select: 'all' },
   { key: 'vfx:wave', file: 1, gold: 26, select: Array.from({ length: 16 }, (_, i) => i * 2) },
+  // Original 1998 biome natural decorations (DAT 01 seq 27: meadow 0..7, desert 10..14, swamp 27..32)
+  { key: 'vfx:plant', file: 1, gold: 27, select: [0, 1, 2, 3, 4, 5, 6, 7] },
+  { key: 'vfx:desert-deco', file: 1, gold: 27, select: [10, 11, 12, 13, 14] },
+  { key: 'vfx:swamp-deco', file: 1, gold: 27, select: [27, 28, 29, 30, 31, 32] },
+  // Original 1998 rice crops (DAT 01:24), temple mana bowl (DAT 01:46), work-area & site signposts (DAT 01:91..93)
+  { key: 'vfx:rice', file: 1, gold: 24, select: 'all' },
+  { key: 'vfx:manna-bowl', file: 1, gold: 46, select: 'all' },
+  { key: 'vfx:workarea-mark', file: 1, gold: 91, select: 'all' },
+  { key: 'vfx:site-post', file: 1, gold: 92, select: 'all' },
+  { key: 'vfx:site-sign', file: 1, gold: 93, select: 'all' },
+  // Original 1998 move-to beacon (DAT 03:0), construction suitability marks (DAT 04:6), and selection ring (DAT 04:11)
+  { key: 'vfx:move-marker', file: 3, gold: 0, select: 'all' },
+  { key: 'vfx:construct-mark', file: 4, gold: 6, select: 'all' },
+  { key: 'vfx:select-ring', file: 4, gold: 11, select: 'all' },
   // Original 1998 tree-felling animations for all 7 tree species (frames 1..end of each DAT 01 sequence)
   { key: 'tree-fall-0', file: 1, gold: 1, select: 'all' },
   { key: 'tree-fall-1', file: 1, gold: 2, select: 'all' },
@@ -75,6 +100,7 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
 ]
 
 const entries: RawEntry[] = []
+const extras: RawEntry[] = []
 for (const spec of SPECS) {
   const reader = await getDat(spec.file)
   const actual = mappings[spec.file]?.settlersMapping?.[spec.gold] ?? spec.gold
@@ -83,6 +109,8 @@ for (const spec of SPECS) {
   try { starts = reader.frames(actual) }
   catch { continue }
   if (!starts.length) continue
+  const hasTorso = !!spec.playerColored && reader.has(actual, 0x3112)
+  const torsoStarts = hasTorso ? reader.frames(actual, 0x3112) : null
   const indices = spec.select === 'all' ? starts.map((_, i) => i) : spec.select.filter(i => i < starts.length)
   let frame = 0
   for (const srcFrame of indices) {
@@ -90,11 +118,19 @@ for (const spec of SPECS) {
     if (at === undefined) continue
     const sprite = reader.decode(at)
     if (!sprite.width || !sprite.height) continue
-    entries.push({ key: spec.key, frame: frame++, sprite })
+    const torsoAt = torsoStarts?.[srcFrame]
+    const torsoKey = torsoAt !== undefined ? `torso:${spec.key}` : undefined
+    const curFrame = frame++
+    entries.push({ key: spec.key, frame: curFrame, sprite, ...(torsoKey ? { torso: torsoKey } : {}) })
+    if (torsoAt !== undefined && torsoKey) {
+      const ts = reader.decode(torsoAt, 'torso')
+      if (ts.width && ts.height) extras.push({ key: torsoKey, frame: curFrame, sprite: ts })
+    }
   }
 }
+const allEntries = [...entries, ...extras]
 
-const { width, height, positions, pixels } = packSprites(entries.map(e => e.sprite))
+const { width, height, positions, pixels } = packSprites(allEntries.map(e => e.sprite))
 await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.world-vfx.tmp.png')
 const outWebp = resolve(outDir, 'world-vfx.webp')
@@ -103,9 +139,30 @@ const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-m', '6', tmpPng, '-
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for world-vfx.webp')
 
+// Also export the 5 original 1998 Settlers III mouse cursors from DAT 04 (sequences 13..17).
+const cursorDir = resolve(root, 'public/images/cursors')
+await mkdir(cursorDir, { recursive: true })
+const dat04 = await getDat(4)
+const CURSOR_SPECS: readonly [string, number][] = [
+  ['pointer', 13],
+  ['build', 14],
+  ['move', 15],
+  ['attack', 16],
+  ['invalid', 17],
+]
+for (const [name, seq] of CURSOR_SPECS) {
+  if (!dat04.has(seq, 0x106)) continue
+  const starts = dat04.frames(seq, 0x106)
+  if (!starts.length) continue
+  const sp = dat04.decode(starts[0]!)
+  if (sp.width && sp.height) {
+    await Bun.write(resolve(cursorDir, `s3-${name}.png`), png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
+  }
+}
+
 const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()
-for (let i = 0; i < entries.length; i++) {
-  const entry = entries[i]!
+for (let i = 0; i < allEntries.length; i++) {
+  const entry = allEntries[i]!
   const pos = positions[i]!
   let list = byKey.get(entry.key)
   if (!list) { list = []; byKey.set(entry.key, list) }
@@ -115,7 +172,9 @@ for (let i = 0; i < entries.length; i++) {
 const groups: (string | number)[][] = []
 for (const [key, list] of byKey) {
   list.sort((a, b) => a.entry.frame - b.entry.frame)
-  const row: (string | number)[] = [key, 0]
+  const sample = list[0]!.entry
+  const flags = sample.torso ? 1 : 0
+  const row: (string | number)[] = [key, flags]
   for (const item of list) {
     const s = item.entry.sprite
     row.push(item.x, item.y, s.width, s.height, s.offsetX, s.offsetY)
@@ -135,4 +194,4 @@ await Bun.write(outIndex, JSON.stringify({
 
 const webpBytes = (await Bun.file(outWebp).arrayBuffer()).byteLength
 const idxBytes = (await Bun.file(outIndex).arrayBuffer()).byteLength
-console.log(`Built world-vfx overlay atlas: ${entries.length} frames (${byKey.size} groups), ${width}x${height} -> world-vfx.webp ${(webpBytes / 1024).toFixed(1)} KB, world-vfx-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)
+console.log(`Built world-vfx overlay atlas: ${allEntries.length} frames (${byKey.size} groups), ${width}x${height} -> world-vfx.webp ${(webpBytes / 1024).toFixed(1)} KB, world-vfx-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)

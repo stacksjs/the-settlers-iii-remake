@@ -61,8 +61,44 @@ describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () =
     expect(byKey.get('vfx:fish')?.length).toBe(20)
     expect(byKey.get('vfx:hive')?.length).toBeGreaterThan(0)
     expect(byKey.get('vfx:wave')?.length).toBeGreaterThan(4)
+    expect(byKey.get('vfx:flag-roof')?.length).toBe(12)
+    expect(byKey.get('vfx:flag-roof')![0]!.torso).toBe('torso:vfx:flag-roof')
+    expect(byKey.get('torso:vfx:flag-roof')?.length).toBe(12)
+    expect(byKey.get('vfx:flag-door')?.length).toBe(12)
+    expect(byKey.get('torso:vfx:flag-door')?.length).toBe(12)
+    expect(byKey.get('vfx:plant')?.length).toBe(8)
+    expect(byKey.get('vfx:desert-deco')?.length).toBe(5)
+    expect(byKey.get('vfx:swamp-deco')?.length).toBe(6)
+    expect(byKey.get('vfx:rice')?.length).toBe(6)
+    expect(byKey.get('vfx:manna-bowl')?.length).toBe(8)
+    expect(byKey.get('vfx:site-post')?.length).toBe(1)
+    expect(byKey.get('vfx:site-sign')?.length).toBe(1)
+    expect(byKey.get('vfx:demolish-smoke')?.length).toBe(16)
+    for (let d = 0; d < 6; d++) expect(byKey.get(`siege:catapult:fire-${d}`)?.length).toBe(8)
     for (let i = 0; i < 7; i++) {
       expect((byKey.get(`tree-fall-${i}`)?.length ?? 0)).toBeGreaterThanOrEqual(13)
+    }
+
+    // Authentic 1998 DAT 04 mouse cursor PNGs
+    for (const c of ['pointer', 'build', 'move', 'attack', 'invalid']) {
+      expect(await Bun.file(`public/images/cursors/s3-${c}.png`).exists()).toBe(true)
+    }
+  })
+
+  test('specialists-index.packed.json includes Wave 14 craft & outdoor Roman specialists', async () => {
+    const packed = await Bun.file('public/images/atlas/specialists-index.packed.json').json()
+    const sprites = unpackPackedAtlasIndex(packed)
+    const keys = new Set(sprites.map(s => s.key))
+    for (const key of [
+      'specialist:waterworker:work',
+      'specialist:winegrower:work',
+      'specialist:charcoal',
+      'specialist:smith:work',
+      'specialist:baker:work',
+      'specialist:miner:work',
+    ]) {
+      expect(keys.has(key)).toBe(true)
+      expect(keys.has(`torso:${key}`)).toBe(true)
     }
   })
 })

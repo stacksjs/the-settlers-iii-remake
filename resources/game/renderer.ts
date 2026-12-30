@@ -56,6 +56,19 @@ const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   fisherman: 'fisher',
   pioneer: 'pioneer',
   thief: 'thief',
+  waterworker: 'waterworker',
+  winegrower: 'winegrower',
+  winemaker: 'winegrower',
+  'charcoal-maker': 'charcoal',
+  charcoal: 'charcoal',
+  smith: 'smith',
+  weaponsmith: 'smith',
+  toolsmith: 'smith',
+  baker: 'baker',
+  miner: 'miner',
+  'coal-miner': 'miner',
+  'iron-miner': 'miner',
+  'gold-miner': 'miner',
 }
 
 export function effectiveSettlerSpriteKey(sprite: string, profession?: string): string {
@@ -913,6 +926,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
+  function drawPlayerFlag(key: 'vfx:flag-roof' | 'vfx:flag-door', viewX: number, viewY: number, owner: number, seed: number): boolean {
+    const idx = frameReduceMotion ? 0 : Math.floor((frameTime * 0.011 + seed * 3) % 12)
+    const bodyHit = frameWithSource(key, idx)
+    if (!bodyHit?.frame.width) return false
+    const z = camera.zoom
+    const body = bodyHit.frame
+    const maskHit = body.torso ? frameByNumber(body.torso, body.frame) : null
+    if (maskHit && owner > 0) {
+      const slot = playerSlots[owner - 1]
+      if (slot !== undefined) {
+        const source = clothing(maskHit.frame, slot, maskHit.image)
+        if (source) ctx!.drawImage(source, camera.x + (viewX + maskHit.frame.offsetX) * z, camera.y + (viewY + maskHit.frame.offsetY) * z, maskHit.frame.width * z, maskHit.frame.height * z)
+      }
+    }
+    ctx!.drawImage(bodyHit.image, body.x, body.y, body.width, body.height, camera.x + (viewX + body.offsetX) * z, camera.y + (viewY + body.offsetY) * z, body.width * z, body.height * z)
+    return true
+  }
+
   function drawBuildingMotion(item: PaintItem, px: number, py: number, z: number): void {
     if (frameReduceMotion || z < 0.45) return
     const slug = buildingSlugOf(item.sprite)
@@ -965,6 +996,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.restore()
     }
     else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
+      const bowlHit = frameWithSource('vfx:manna-bowl', Math.floor((frameTime * 0.004 + seed * 2) % 8))
+      if (bowlHit?.frame.width) {
+        const bf = bowlHit.frame
+        ctx!.drawImage(bowlHit.image, bf.x, bf.y, bf.width, bf.height, px + (10 + bf.offsetX) * z, py + (6 + bf.offsetY) * z, bf.width * z, bf.height * z)
+      }
       ctx!.fillStyle = '#ffe082'
       for (let i = 0; i < 3; i++) {
         const phase = ((frameTime * 0.0007 + seed + i * 0.33) % 1 + 1) % 1
@@ -1779,16 +1815,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.setLineDash([5 * z, 4 * z])
           ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
           ctx!.setLineDash([])
-          ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.4, 1.8 * z)
-          ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 20 * z); ctx!.stroke()
-          const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.007 + b.id) * 1.8 * z
-          ctx!.fillStyle = '#eab308'
-          ctx!.beginPath()
-          ctx!.moveTo(to.x, to.y - 20 * z)
-          ctx!.lineTo(to.x + 12 * z, to.y - 16 * z + wave)
-          ctx!.lineTo(to.x, to.y - 12 * z)
-          ctx!.closePath()
-          ctx!.fill()
+          const rallyView = toView(b.rally.x, b.rally.y, perceivedHeight(map, viewer, rt))
+          if (!drawPlayerFlag('vfx:flag-door', rallyView.x, rallyView.y, b.owner, b.id)) {
+            ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.4, 1.8 * z)
+            ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 20 * z); ctx!.stroke()
+            const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.007 + b.id) * 1.8 * z
+            ctx!.fillStyle = '#eab308'
+            ctx!.beginPath()
+            ctx!.moveTo(to.x, to.y - 20 * z)
+            ctx!.lineTo(to.x + 12 * z, to.y - 16 * z + wave)
+            ctx!.lineTo(to.x, to.y - 12 * z)
+            ctx!.closePath()
+            ctx!.fill()
+          }
           ctx!.restore()
         }
       }
@@ -1836,17 +1875,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
           ctx!.setLineDash([])
         }
-        // Golden fluttering rally banner
-        ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.5, 2 * z)
-        ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 22 * z); ctx!.stroke()
-        const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.008) * 2 * z
-        ctx!.fillStyle = '#eab308'
-        ctx!.beginPath()
-        ctx!.moveTo(to.x, to.y - 22 * z)
-        ctx!.lineTo(to.x + 13 * z, to.y - 18 * z + wave)
-        ctx!.lineTo(to.x, to.y - 13 * z)
-        ctx!.closePath()
-        ctx!.fill()
+        // Golden fluttering rally banner (prefer authentic 1998 waving player flag)
+        const rpView = toView(rp.x, rp.y, perceivedHeight(map, viewer, rt))
+        if (!drawPlayerFlag('vfx:flag-door', rpView.x, rpView.y, options.player, 1)) {
+          ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.5, 2 * z)
+          ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 22 * z); ctx!.stroke()
+          const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.008) * 2 * z
+          ctx!.fillStyle = '#eab308'
+          ctx!.beginPath()
+          ctx!.moveTo(to.x, to.y - 22 * z)
+          ctx!.lineTo(to.x + 13 * z, to.y - 18 * z + wave)
+          ctx!.lineTo(to.x, to.y - 13 * z)
+          ctx!.closePath()
+          ctx!.fill()
+        }
         ctx!.restore()
       }
     }
@@ -2122,6 +2164,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
           drawBuildingMotion(item, px, py, z)
         }
+        // Authentic 1998 player-colored waving roof flag on completed military strongholds & harbors
+        if (z >= 0.55) {
+          const bSlug = buildingSlugOf(item.sprite)
+          if (bSlug === 'small-tower' || bSlug === 'large-tower' || bSlug === 'castle' || bSlug === 'barracks' || bSlug === 'harbor') {
+            drawPlayerFlag('vfx:flag-roof', item.view.x + 2, item.view.y - 38, item.owner, item.entity ?? 1)
+          }
+        }
         if (item.health !== undefined && item.health < 1) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
@@ -2205,9 +2254,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.moveTo(corners[0]![0], corners[0]![1] - 4 * z)
           for (let i = 1; i < 4; i++) ctx!.lineTo(corners[i]![0], corners[i]![1] - 4 * z)
           ctx!.closePath(); ctx!.stroke()
-          for (const [cx, cy] of corners) {
-            ctx!.fillStyle = '#3b2412'; ctx!.fillRect(cx - 1.5 * z, cy - 7 * z, 3 * z, 8 * z)
-            ctx!.fillStyle = '#d4a15e'; ctx!.fillRect(cx - 0.8 * z, cy - 7 * z, 1.5 * z, 6.5 * z)
+          const postHit = frameWithSource('vfx:site-post', 0)
+          const signHit = frameWithSource('vfx:site-sign', 0)
+          if (postHit?.frame.width) {
+            const pf = postHit.frame
+            for (const [cx, cy] of corners) {
+              ctx!.drawImage(postHit.image, pf.x, pf.y, pf.width, pf.height, cx + pf.offsetX * z, cy + pf.offsetY * z, pf.width * z, pf.height * z)
+            }
+          }
+          else {
+            for (const [cx, cy] of corners) {
+              ctx!.fillStyle = '#3b2412'; ctx!.fillRect(cx - 1.5 * z, cy - 7 * z, 3 * z, 8 * z)
+              ctx!.fillStyle = '#d4a15e'; ctx!.fillRect(cx - 0.8 * z, cy - 7 * z, 1.5 * z, 6.5 * z)
+            }
+          }
+          if (signHit?.frame.width) {
+            const sf = signHit.frame
+            ctx!.drawImage(signHit.image, sf.x, sf.y, sf.width, sf.height, px + (10 + sf.offsetX) * z, py + (6 + sf.offsetY) * z, sf.width * z, sf.height * z)
           }
           // Leveling earth mounds around freshly excavated foundation
           ctx!.fillStyle = '#5c4630'
