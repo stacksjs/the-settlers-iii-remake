@@ -82,6 +82,7 @@ export default {
     agent: {
       entry: 'app/Desktop/Agent.ts',
       views: 'resources/desktop',
+      runtime: 'home',
     },
     macos: {
       category: 'public.app-category.strategy-games',
