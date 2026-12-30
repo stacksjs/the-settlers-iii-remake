@@ -689,7 +689,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   let canvasLeft = 0, canvasTop = 0, canvasW = 0, canvasH = 0, overviewW = 0, overviewH = 0
   let canvasRectDirty = true
-  const canvasBox = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0 } as DOMRect
+  const canvasBox = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() { return this } }
   const markCanvasRectDirty = () => { canvasRectDirty = true }
   const measureCanvas = (): DOMRect => {
     if (canvasRectDirty || canvasW <= 0 || canvasH <= 0) {
@@ -702,7 +702,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     canvasBox.x = canvasLeft; canvasBox.y = canvasTop
     canvasBox.width = canvasW; canvasBox.height = canvasH
     canvasBox.right = canvasLeft + canvasW; canvasBox.bottom = canvasTop + canvasH
-    return canvasBox
+    return canvasBox as DOMRect
   }
   window.addEventListener('scroll', markCanvasRectDirty, { passive: true, signal: lifetime.signal })
   window.addEventListener('resize', markCanvasRectDirty, { passive: true, signal: lifetime.signal })
