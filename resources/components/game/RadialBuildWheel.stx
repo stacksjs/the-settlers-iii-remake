@@ -1,9 +1,9 @@
 <div :if="radialOpen() && view().ready && view().outcome === 'playing'" class="radial-build-backdrop" @click="closeRadialWheel()">
   <div class="radial-build-wheel" role="dialog" aria-label="Quick radial build wheel" :style="'left:' + radialPos().x + 'px;top:' + radialPos().y + 'px'" @click.stop>
     <div class="radial-ring-tabs" role="group" aria-label="Radial build category">
-      <button type="button" :aria-pressed="radialCategory() === 'economy'" @click="radialCategory.set('economy')">Economy</button>
-      <button type="button" :aria-pressed="radialCategory() === 'military'" @click="radialCategory.set('military')">Military</button>
-      <button type="button" :aria-pressed="radialCategory() === 'blueprints'" @click="radialCategory.set('blueprints')">Blueprints</button>
+      <button type="button" :aria-pressed="radialCategory() === 'economy'" @click="radialCategory.set('economy')">{{ label('ui.economy') }}</button>
+      <button type="button" :aria-pressed="radialCategory() === 'military'" @click="radialCategory.set('military')">{{ label('ui.military') }}</button>
+      <button type="button" :aria-pressed="radialCategory() === 'blueprints'" @click="radialCategory.set('blueprints')">{{ label('ui.blueprints') }}</button>
     </div>
     <button type="button" class="radial-center-btn" aria-label="Close radial build wheel" title="Close (Esc / Q)" @click="closeRadialWheel()">✕</button>
     <button :if="radialCategory() !== 'blueprints'" :for="(item, idx) in radialBuildings()" :key="item.id" type="button" class="radial-wedge" :style="radialItemStyle(idx, radialBuildings().length)" :title="item.label" @click="pickRadialBuilding(item.id)">

@@ -13,23 +13,23 @@
   <div :if="battleProgress() !== null" class="grid gap-2">
     <p>Preparing High Meadow · {{ battleProgress() }}%</p>
     <progress class="w-full" aria-label="Preparing High Meadow" max="100" :value="battleProgress()"></progress>
-    <button type="button" class="quiet-button" @click="closeSetup()">Cancel battle</button>
+    <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancelBattle') }}</button>
   </div>
   <div :if="setupTab() === 'quick' && battleProgress() === null">
-    <p>Choose a Roman, Amazon, Egyptian or Asian settlement, play the original T1 tutorial map, or face a computer rival that builds its own economy and army with the same commands you use. Capture all enemy castles and towers to win. Losing your last castle or tower ends the match.</p>
-    <label for="map-seed" class="block mt-3 text-sm">Map seed (optional)</label>
+    <p>{{ label('setup.quickIntro') }}</p>
+    <label for="map-seed" class="block mt-3 text-sm">{{ label('setup.seedLabel') }}</label>
     <div class="flex gap-2 items-center mt-2">
-      <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="px-3 py-2 flex-1 min-w-0 bg-transparent border border-white/20 rounded">
-      <button type="button" class="quiet-button shrink-0" title="Generate a fresh random seed" @click="rollRandomSeed('quick')">🎲 Roll Seed</button>
+      <input id="map-seed" ref="seedInput" x-model.trim="seedDraft" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" :placeholder="label('setup.seedRandom')" autofocus :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-help map-seed-error" class="px-3 py-2 flex-1 min-w-0 bg-transparent border border-white/20 rounded">
+      <button type="button" class="quiet-button shrink-0" title="Generate a fresh random seed" @click="rollRandomSeed('quick')">{{ label('setup.rollSeed') }}</button>
     </div>
-    <p id="map-seed-help" class="guide-note">Reuse a seed for the same generated landscape, Amazon island or rival map. Leave blank for a random map.</p>
+    <p id="map-seed-help" class="guide-note">{{ label('setup.seedHelp') }}</p>
     <div class="setup-quick-grid">
-      <button type="button" class="primary-button setup-choice" @click="restart('generated')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>Generated landscape</span></button>
-      <button type="button" class="primary-button setup-choice" @click="restart('tutorial')"><img src="/images/logo-helm.webp" alt="" width="34" height="34" class="setup-crest"><span>Original tutorial map</span></button>
-      <button type="button" class="primary-button setup-choice" @click="restart('rival')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>Computer rival</span></button>
-      <button type="button" class="primary-button setup-choice" @click="restart('amazons')"><img src="/images/factions/amazons.webp" alt="" width="34" height="34" class="setup-crest"><span>Play the Amazons</span></button>
-      <button type="button" class="primary-button setup-choice" @click="restart('egyptians')"><img src="/images/factions/egyptians.webp" alt="" width="34" height="34" class="setup-crest"><span>Play Egyptians</span></button>
-      <button type="button" class="primary-button setup-choice" @click="restart('asians')"><img src="/images/factions/asians.webp" alt="" width="34" height="34" class="setup-crest"><span>Play Asians</span></button>
+      <button type="button" class="primary-button setup-choice" @click="restart('generated')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>{{ label('setup.generated') }}</span></button>
+      <button type="button" class="primary-button setup-choice" @click="restart('tutorial')"><img src="/images/logo-helm.webp" alt="" width="34" height="34" class="setup-crest"><span>{{ label('setup.tutorial') }}</span></button>
+      <button type="button" class="primary-button setup-choice" @click="restart('rival')"><img src="/images/factions/romans.webp" alt="" width="34" height="34" class="setup-crest"><span>{{ label('setup.rival') }}</span></button>
+      <button type="button" class="primary-button setup-choice" @click="restart('amazons')"><img src="/images/factions/amazons.webp" alt="" width="34" height="34" class="setup-crest"><span>{{ label('setup.playAmazons') }}</span></button>
+      <button type="button" class="primary-button setup-choice" @click="restart('egyptians')"><img src="/images/factions/egyptians.webp" alt="" width="34" height="34" class="setup-crest"><span>{{ label('setup.playEgyptians') }}</span></button>
+      <button type="button" class="primary-button setup-choice" @click="restart('asians')"><img src="/images/factions/asians.webp" alt="" width="34" height="34" class="setup-crest"><span>{{ label('setup.playAsians') }}</span></button>
     </div>
     <section class="mt-3 pt-3 border-t border-white/20">
       <div class="overflow-hidden rounded-xl border border-amber-500/35 mb-2">
@@ -38,13 +38,13 @@
           <p class="m-0 mt-1 text-xs text-amber-50/90">Shared worldwide seed #{{ todayChallenge.seed }} · {{ todayChallenge.civilization }} vs {{ todayChallenge.rivalCiv }} ({{ todayChallenge.rivalPersonality }}) on {{ todayChallenge.template }}.</p>
         </div>
       </div>
-      <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchDailyChallenge()">Play Daily Challenge</button><button type="button" class="quiet-button" @click="navigate('/highscores', { reload: true })">Daily Leaderboard</button></div>
+      <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchDailyChallenge()">{{ label('setup.playDaily') }}</button><button type="button" class="quiet-button" @click="navigate('/highscores', { reload: true })">{{ label('setup.dailyBoard') }}</button></div>
     </section>
     <section class="mt-3 pt-3 border-t border-white/20">
-      <h3>High Meadow · Roman patrol</h3>
-      <p>Take command mid-battle on a fixed map. Send wounded pikeman #58 to the healer before you resume, then capture the Egyptian forts.</p>
-      <p class="guide-note">Group 1 is the patrol. Group 2 covers the retreat. Group 3 calls both.</p>
-      <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchHighMeadow()">Play High Meadow</button><button type="button" class="quiet-button" @click="closeSetup()">Keep playing</button></div>
+      <h3>{{ label('setup.highMeadowTitle') }}</h3>
+      <p>{{ label('setup.highMeadowDesc') }}</p>
+      <p class="guide-note">{{ label('setup.highMeadowHint') }}</p>
+      <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchHighMeadow()">{{ label('setup.playHighMeadow') }}</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.keepPlaying') }}</button></div>
     </section>
   </div>
   <div :if="setupTab() === 'skirmish'" class="flex flex-col gap-2">
@@ -54,37 +54,37 @@
       <img :for="seat in computerSeats()" :key="'crest-' + seat.index" :src="factionPortrait(computerChoices()[seat.index]?.civilization)" alt="" width="36" height="36" class="setup-crest">
     </div>
     <div class="flex justify-center">
-      <button type="button" class="quiet-button text-xs" :aria-pressed="deitySpeaking() ? 'true' : 'false'" @click="previewSkirmishDeity()">{{ deitySpeaking() ? '⏹ Stop Patron Deity' : '🔊 Hear Patron Deity' }}</button>
+      <button type="button" class="quiet-button text-xs" :aria-pressed="deitySpeaking() ? 'true' : 'false'" @click="previewSkirmishDeity()">{{ label(deitySpeaking() ? 'skirmish.stopDeity' : 'skirmish.hearDeity') }}</button>
     </div>
     <div class="grid gap-2 grid-cols-1 sm:grid-cols-2">
-      <label class="text-xs">Your civilization
+      <label class="text-xs">{{ label('skirmish.yourCiv') }}
         <select id="skirmish-civ" x-model="skirmishCiv" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="roman">Romans (Jupiter)</option><option value="egyptian">Egyptians (Horus)</option><option value="asian">Asians (Ch'ih-Yu)</option><option value="amazon">Amazons (Q'nqüra)</option>
+          <option value="roman">{{ label('skirmish.civRomanDeity') }}</option><option value="egyptian">{{ label('skirmish.civEgyptianDeity') }}</option><option value="asian">{{ label('skirmish.civAsianDeity') }}</option><option value="amazon">{{ label('skirmish.civAmazonDeity') }}</option>
         </select>
       </label>
-      <label class="text-xs">Teams
+      <label class="text-xs">{{ label('skirmish.teams') }}
         <select id="skirmish-teams" x-model="skirmishTeams" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="1v1">1 vs 1</option><option value="2v2">2 vs 2</option><option value="1v2">1 vs 2</option><option value="2v1">2 vs 1</option><option value="1v3">1 vs 3</option><option value="ffa3">Free for all (3 players)</option><option value="ffa4">Free for all (4 players)</option>
+          <option value="1v1">1 vs 1</option><option value="2v2">2 vs 2</option><option value="1v2">1 vs 2</option><option value="2v1">2 vs 1</option><option value="1v3">1 vs 3</option><option value="ffa3">{{ label('skirmish.ffa3') }}</option><option value="ffa4">{{ label('skirmish.ffa4') }}</option>
         </select>
       </label>
-      <label class="text-xs">Map template
+      <label class="text-xs">{{ label('skirmish.template') }}
         <select id="skirmish-template" x-model="skirmishTemplate" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="continent">Continent</option><option value="archipelago">Archipelago (naval)</option><option value="riverlands">Riverlands</option><option value="highlands">Highlands</option><option value="mirror">Tournament Mirror (fair 180°)</option><option value="oasis">Desert Oasis</option><option value="twin-fjords">Twin Fjords</option><option value="volcanic-ring">Volcanic Ring</option><option value="king-of-the-hill">King of the Hill (central hoard &amp; moat)</option>
+          <option value="continent">{{ label('skirmish.tplContinent') }}</option><option value="archipelago">{{ label('skirmish.tplArchipelago') }}</option><option value="riverlands">{{ label('skirmish.tplRiverlands') }}</option><option value="highlands">{{ label('skirmish.tplHighlands') }}</option><option value="mirror">{{ label('skirmish.tplMirror') }}</option><option value="oasis">{{ label('skirmish.tplOasis') }}</option><option value="twin-fjords">{{ label('skirmish.tplFjords') }}</option><option value="volcanic-ring">{{ label('skirmish.tplVolcanic') }}</option><option value="king-of-the-hill">{{ label('skirmish.tplKoth') }}</option>
         </select>
       </label>
-      <label class="text-xs">Map size
+      <label class="text-xs">{{ label('skirmish.mapSize') }}
         <select id="skirmish-size" x-model="skirmishSize" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="small">Small (96 × 96)</option><option value="medium">Medium (128 × 128)</option><option value="large">Large (160 × 160)</option>
+          <option value="small">{{ label('skirmish.sizeSmall') }}</option><option value="medium">{{ label('skirmish.sizeMedium') }}</option><option value="large">{{ label('skirmish.sizeLarge') }}</option>
         </select>
       </label>
-      <label class="text-xs">Starting resources
+      <label class="text-xs">{{ label('skirmish.resources') }}
         <select id="skirmish-resources" x-model="skirmishResources" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+          <option value="low">{{ label('skirmish.resLow') }}</option><option value="medium">{{ label('skirmish.resMedium') }}</option><option value="high">{{ label('skirmish.resHigh') }}</option>
         </select>
       </label>
-      <label class="text-xs">Map seed (optional)
+      <label class="text-xs">{{ label('setup.seedLabel') }}
         <span class="flex gap-1.5 items-center mt-1">
-          <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Random" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="px-2 min-h-10 flex-1 min-w-0 bg-stone-900 border border-white/20 rounded">
+          <input id="skirmish-seed" x-model.trim="skirmishSeed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" :placeholder="label('setup.seedRandom')" :aria-invalid="seedError() ? 'true' : 'false'" aria-describedby="map-seed-error" class="px-2 min-h-10 flex-1 min-w-0 bg-stone-900 border border-white/20 rounded">
           <button type="button" class="quiet-button shrink-0" title="Roll a random skirmish seed" @click="rollRandomSeed('skirmish')">🎲</button>
         </span>
       </label>
@@ -92,15 +92,15 @@
     <div :for="seat in computerSeats()" :key="seat.index" class="grid gap-2 grid-cols-2 sm:grid-cols-4 items-end">
       <label class="text-xs">{{ seat.name }} civ
         <select :id="'computer-civ-' + seat.index" :value="computerChoices()[seat.index]?.civilization" @change="configureComputer(seat.index, { civilization: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="roman">Romans</option><option value="egyptian">Egyptians</option><option value="asian">Asians</option><option value="amazon">Amazons</option>
+          <option value="roman">{{ label('civ.roman') }}</option><option value="egyptian">{{ label('civ.egyptian') }}</option><option value="asian">{{ label('civ.asian') }}</option><option value="amazon">{{ label('civ.amazon') }}</option>
         </select>
       </label>
-      <label class="text-xs">Difficulty
+      <label class="text-xs">{{ label('skirmish.difficulty') }}
         <select :id="'computer-difficulty-' + seat.index" :value="computerChoices()[seat.index]?.difficulty" @change="configureComputer(seat.index, { difficulty: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-          <option value="easy">Easy</option><option value="normal">Normal</option><option value="hard">Hard</option>
+          <option value="easy">{{ label('skirmish.diffEasy') }}</option><option value="normal">{{ label('skirmish.diffNormal') }}</option><option value="hard">{{ label('skirmish.diffHard') }}</option>
         </select>
       </label>
-      <label class="text-xs">Style
+      <label class="text-xs">{{ label('skirmish.style') }}
         <select :id="'computer-personality-' + seat.index" :value="computerChoices()[seat.index]?.personality || 'balanced'" @change="configureComputer(seat.index, { personality: $event.target.value })" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
           <option value="balanced">Balanced</option><option value="rusher">Rusher</option><option value="boomer">Boomer</option><option value="mystic">Mystic</option><option value="hothead">Hothead (Egyptians)</option><option value="unyielding">Unyielding (Asians)</option><option value="legion">Legion (Romans)</option><option value="skirmisher">Skirmisher (Amazons)</option>
         </select>
@@ -110,15 +110,15 @@
         <span>Hardcore</span>
       </label>
     </div>
-    <label class="text-xs">Starting army
+    <label class="text-xs">{{ label('skirmish.startingArmy') }}
       <select id="skirmish-army" x-model="skirmishArmy" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-        <option value="none">Workers only</option><option value="patrol">Workers and 7 soldiers per player</option>
+        <option value="none">{{ label('skirmish.armyNone') }}</option><option value="patrol">{{ label('skirmish.armyPatrol') }}</option>
       </select>
     </label>
-    <p :if="skirmishArmy() === 'patrol'" class="guide-note">Each player gets 3 swordsmen, 2 pikemen and 2 bowmen. Open Orders to select troops in the field.</p>
-    <label class="text-xs">Victory condition
+    <p :if="skirmishArmy() === 'patrol'" class="guide-note">{{ label('skirmish.armyHint') }}</p>
+    <label class="text-xs">{{ label('skirmish.victory') }}
       <select id="skirmish-victory" x-model="skirmishVictory" class="block mt-1 px-2 min-h-10 w-full bg-stone-900 border border-white/20 rounded">
-        <option value="elimination">Capture all enemy castles and towers</option><option value="economic-gold">Stockpile 20 gold bars</option><option value="territory">Control 35% of the map</option><option value="timed-score">Timed Score (highest score at 30 min)</option><option value="temple-supremacy">Temple Supremacy (150 divine manna)</option>
+        <option value="elimination">{{ label('skirmish.vicElimination') }}</option><option value="economic-gold">{{ label('skirmish.vicGold') }}</option><option value="territory">{{ label('skirmish.vicTerritory') }}</option><option value="timed-score">{{ label('skirmish.vicScore') }}</option><option value="temple-supremacy">Temple Supremacy (150 divine manna)</option>
       </select>
     </label>
     <label class="text-xs">Fog of War
@@ -153,27 +153,27 @@
     <div :if="skirmishPreviewUrl()" class="flex gap-3 items-center p-2 rounded-lg bg-stone-950/75 border border-amber-500/35">
       <img :src="skirmishPreviewUrl()" alt="Skirmish landscape topographic preview" width="64" height="64" class="block shrink-0 h-16 w-16 rounded-md border border-amber-500/45">
       <div class="min-w-0 text-xs">
-        <strong class="block text-amber-200">Landscape Preview · {{ skirmishTemplate() }}</strong>
-        <span class="block opacity-80">{{ skirmishSeed().trim() ? 'Seed #' + skirmishSeed().trim() : 'Sample layout (random seed on launch)' }}</span>
+        <strong class="block text-amber-200">{{ label('skirmish.preview') }} · {{ skirmishTemplate() }}</strong>
+        <span class="block opacity-80">{{ skirmishSeed().trim() ? 'Seed #' + skirmishSeed().trim() : label('skirmish.previewSample') }}</span>
       </div>
     </div>
-    <p>Victory goes to the whole starting team. Harder opponents act more often and attack with smaller forces.</p>
-    <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">Launch Skirmish</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
+    <p>{{ label('skirmish.victoryNote') }}</p>
+    <div class="flex flex-wrap gap-2 mt-2"><button type="button" class="primary-button" @click="launchSkirmish()">{{ label('skirmish.launch') }}</button><button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button></div>
   </div>
   <div :if="setupTab() === 'campaigns'" class="campaign-wartable">
     <div class="campaign-wartable-left">
       <div class="flex gap-2 items-center justify-between text-xs">
-        <strong class="story-saga-heading">Trial of the Gods · Story Mode</strong>
+        <strong class="story-saga-heading">{{ label('campaign.storyHeading') }}</strong>
         <span class="inline-flex items-center gap-1">{{ t('campaign.summary', locale(), { done: completedCampaignCount(), total: CAMPAIGN_MISSIONS.length }) }}<span :if="activeSlotMedal()" class="inline-flex items-center gap-1 ml-1.5 uppercase font-bold text-amber-300"><img :src="medalCrestDataUrl(activeSlotMedal()!)" alt="" width="16" height="16" class="inline-block h-4 w-4">{{ activeSlotMedal() }}</span><span :if="cloudCampaignSynced()" class="ml-1.5 text-amber-300">· Cloud synced</span></span>
       </div>
       <div class="story-atlas-map relative overflow-hidden rounded-xl border border-amber-500/45" aria-label="Interactive Archipelago Campaign World Map">
         <img src="/images/story/campaign-atlas.webp" alt="Painted archipelago world map of the four realms" width="600" height="338" class="block w-full h-32 sm:h-36 object-cover">
         <div class="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-slate-950/20 pointer-events-none"></div>
-        <button type="button" class="atlas-pin" style="left:24%;top:34%;" :aria-pressed="campaignGroup() === 'base-roman' || campaignGroup() === 'mission-roman'" @click="selectCampaignGroup('base-roman')"><img src="/images/factions/romans.webp" alt="" width="14" height="14">Romans</button>
-        <button type="button" class="atlas-pin" style="left:77%;top:26%;" :aria-pressed="campaignGroup() === 'base-egyptian' || campaignGroup() === 'mission-egyptian'" @click="selectCampaignGroup('base-egyptian')"><img src="/images/factions/egyptians.webp" alt="" width="14" height="14">Egyptians</button>
-        <button type="button" class="atlas-pin" style="left:69%;top:64%;" :aria-pressed="campaignGroup() === 'base-asian' || campaignGroup() === 'mission-asian'" @click="selectCampaignGroup('base-asian')"><img src="/images/factions/asians.webp" alt="" width="14" height="14">Asians</button>
-        <button type="button" class="atlas-pin" style="left:23%;top:72%;" :aria-pressed="campaignGroup() === 'amazons'" @click="selectCampaignGroup('amazons')"><img src="/images/factions/amazons.webp" alt="" width="14" height="14">Amazons</button>
-        <button type="button" class="atlas-pin" style="left:48%;top:44%;" :aria-pressed="campaignGroup() === 'three-gods'" @click="selectCampaignGroup('three-gods')"><img src="/images/logo-heads.webp" alt="" width="14" height="14">Three Gods</button>
+        <button type="button" class="atlas-pin" style="left:24%;top:34%;" :aria-pressed="campaignGroup() === 'base-roman' || campaignGroup() === 'mission-roman'" @click="selectCampaignGroup('base-roman')"><img src="/images/factions/romans.webp" alt="" width="14" height="14">{{ label('civ.roman') }}</button>
+        <button type="button" class="atlas-pin" style="left:77%;top:26%;" :aria-pressed="campaignGroup() === 'base-egyptian' || campaignGroup() === 'mission-egyptian'" @click="selectCampaignGroup('base-egyptian')"><img src="/images/factions/egyptians.webp" alt="" width="14" height="14">{{ label('civ.egyptian') }}</button>
+        <button type="button" class="atlas-pin" style="left:69%;top:64%;" :aria-pressed="campaignGroup() === 'base-asian' || campaignGroup() === 'mission-asian'" @click="selectCampaignGroup('base-asian')"><img src="/images/factions/asians.webp" alt="" width="14" height="14">{{ label('civ.asian') }}</button>
+        <button type="button" class="atlas-pin" style="left:23%;top:72%;" :aria-pressed="campaignGroup() === 'amazons'" @click="selectCampaignGroup('amazons')"><img src="/images/factions/amazons.webp" alt="" width="14" height="14">{{ label('civ.amazon') }}</button>
+        <button type="button" class="atlas-pin" style="left:48%;top:44%;" :aria-pressed="campaignGroup() === 'three-gods'" @click="selectCampaignGroup('three-gods')"><img src="/images/logo-heads.webp" alt="" width="14" height="14">{{ label('campaign.threeGods') }}</button>
       </div>
       <div class="story-arc-strip" role="group" aria-label="Story campaigns">
         <button :for="arcCard in campaignArcCards()" :key="arcCard.id" type="button" class="story-arc-pill" :aria-pressed="arcCard.id === campaignGroup()" @click="selectCampaignGroup(arcCard.id)">
@@ -213,7 +213,7 @@
         </div>
         <blockquote class="story-quote">{{ story().deityQuote }} <cite>{{ story().arc.deity }}</cite></blockquote>
         <p class="story-narrative">{{ story().opening }}</p>
-        <p class="story-counsel"><strong>Herald's counsel:</strong> {{ story().counsel }}</p>
+        <p class="story-counsel"><strong>{{ label('campaign.counsel') }}</strong> {{ story().counsel }}</p>
         <div class="story-ledger">
           <strong class="text-sm">{{ briefing().objective }}</strong>
           <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
@@ -226,13 +226,13 @@
       <div class="campaign-action-bar">
         <button type="button" class="primary-button flex-1" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
         <button type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleDeityBriefing()">{{ deitySpeaking() ? 'Stop ' + story().arc.deityVoice : 'Hear ' + story().arc.deityVoice }}</button>
-        <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">Play original .map ({{ matchedCampaignOriginalMap()?.name }})</button>
+        <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">{{ label('campaign.playOriginalMap') }} ({{ matchedCampaignOriginalMap()?.name }})</button>
         <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
       </div>
     </div>
   </div>
   <div :if="setupTab() === 'custom'" class="flex flex-col gap-2">
-    <label class="text-xs">Load original Settlers III <code>.map</code> / <code>.s3m</code> file from your computer
+    <label class="text-xs">{{ label('custom.uploadMap') }}
       <input id="original-map-file" type="file" accept=".map,.s3m" class="block mt-1 p-1.5 w-full text-xs bg-stone-900 border border-white/20 rounded" @change="onOriginalMapUpload($event)">
     </label>
     <section :if="!originalPreview()" class="demo-library" aria-labelledby="demo-title" :aria-busy="demoStatus().busy">
@@ -257,14 +257,14 @@
     </section>
     <section :if="!originalPreview()" class="original-install-panel" :data-dragover="installDragOver() ? 'true' : 'false'" aria-labelledby="install-title" :aria-busy="installStatus().busy" @dragover.prevent="installDragOver.set(true)" @dragleave="installDragOver.set(false)" @drop="onOriginalFolderDrop($event)">
       <div class="flex flex-wrap gap-2 items-center justify-between">
-        <h3 id="install-title">Original Settlers III Gold / History Edition folder</h3>
+        <h3 id="install-title">{{ label('custom.folderTitle') }}</h3>
         <span :if="installStatus().summary" class="install-edition-pill">{{ installStatus().summary?.edition }}</span>
       </div>
       <p class="guide-note">Just like JSettlers, select or drag-and-drop your local Settlers III folder (with <code>Gfx/</code>, <code>Snd/</code>, <code>Theme/</code> or <code>Music/</code>, and <code>Map/</code>) to unlock original Egyptian &amp; Asian buildings, catalog icons, units, ships, 28 sound effects, CD faction soundtracks, and original campaign maps. Everything stays strictly on your device and is never uploaded.</p>
       <p role="status" :if="installStatus().busy">Decoding your original Settlers III Gfx, Snd, Music, and Map files locally...</p>
       <p role="alert" :if="installStatus().problem">{{ installStatus().problem }}</p>
       <label class="block mt-2 text-xs">
-        Choose or drop your Settlers III folder (Gfx / Snd / Theme / Map)
+        {{ label('custom.folderBtn') }}
         <input type="file" id="original-folder-input" webkitdirectory multiple class="block mt-1 p-1.5 min-h-11 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="installStatus().busy" @change="onOriginalFolderSelected($event)">
       </label>
       <div :if="installStatus().summary" class="install-stats-grid mt-2">
@@ -277,13 +277,13 @@
       </div>
       <div :if="installStatus().maps.length" class="mt-2">
         <div class="flex flex-wrap gap-1 mb-1.5" role="group" aria-label="Filter original maps">
-          <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'all'" @click="installMapFilter.set('all')">All ({{ installStatus().maps.length }})</button>
+          <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'all'" @click="installMapFilter.set('all')">{{ label('custom.filterAll') }} ({{ installStatus().maps.length }})</button>
           <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'mission'" @click="installMapFilter.set('mission')">Mission</button>
           <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'single'" @click="installMapFilter.set('single')">Single</button>
           <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'multi'" @click="installMapFilter.set('multi')">Multi</button>
           <button type="button" class="quiet-button install-filter-btn" :aria-pressed="installMapFilter() === 'tutorial'" @click="installMapFilter.set('tutorial')">Tutorial</button>
         </div>
-        <input :if="installStatus().maps.length > 5" id="install-map-search" type="search" placeholder="Search original maps..." aria-label="Search original maps" class="block mb-1.5 px-2 py-1.5 min-h-9 w-full text-xs bg-stone-900 border border-white/20 rounded" :value="installMapSearch()" @input="installMapSearch.set($event.target.value)">
+        <input :if="installStatus().maps.length > 5" id="install-map-search" type="search" :placeholder="label('custom.searchMaps')" aria-label="Search original maps" class="block mb-1.5 px-2 py-1.5 min-h-9 w-full text-xs bg-stone-900 border border-white/20 rounded" :value="installMapSearch()" @input="installMapSearch.set($event.target.value)">
         <div class="install-map-list">
           <button :for="entry in filteredInstallMaps()" :key="entry.id" type="button" class="demo-choice quiet-button" :data-install-map="entry.id" :disabled="installStatus().busy" @click="reviewInstallMap(entry.id)">
             <strong>{{ entry.name }}</strong>

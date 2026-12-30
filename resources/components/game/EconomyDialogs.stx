@@ -160,26 +160,26 @@
 <Dialog :open="showSaves()" @close="closeSaves()" className="restart-dialog">
   <DialogBackdrop />
   <DialogPanel :flush="true" variant="center" className="restart-panel saves-panel">
-    <DialogTitle as="h2">{{ watching() ? 'Replay viewer' : replayTab() ? 'Replays' : label('hud.savedGames') }}</DialogTitle>
+    <DialogTitle as="h2">{{ watching() ? label('saves.viewerTitle') : replayTab() ? label('saves.replaysTab') : label('hud.savedGames') }}</DialogTitle>
     <div :if="!preview() && !watching()" class="flex flex-wrap gap-2 mt-3" role="group" aria-label="Settlement files">
       <button type="button" class="quiet-button" :aria-pressed="!replayTab()" :disabled="savingCopy()" @click="switchSavedTab(false)">{{ label('hud.savedGames') }}</button>
-      <button type="button" class="quiet-button" :aria-pressed="replayTab()" :disabled="savingCopy()" @click="switchSavedTab(true)">Replays</button>
+      <button type="button" class="quiet-button" :aria-pressed="replayTab()" :disabled="savingCopy()" @click="switchSavedTab(true)">{{ label('saves.replaysTab') }}</button>
     </div>
     <div :if="replayTab() && !watching()" class="recording-panel">
-      <p>Record from this moment, including computer orders. Recording stops when you change settlements. Download the replay before leaving or reloading Play.</p>
-      <p :if="recordingActive()" role="status">Recording is active. Your settlement is paused while this menu is open.</p>
-      <p :if="replaceRecording()" role="alert">Starting again replaces the last recording. Download it first to keep it.</p>
+      <p>{{ label('replay.intro') }}</p>
+      <p :if="recordingActive()" role="status">{{ label('replay.active') }}</p>
+      <p :if="replaceRecording()" role="alert">{{ label('replay.replaceWarn') }}</p>
       <div class="flex flex-wrap gap-2 mt-3">
-        <button :if="!recordingActive()" type="button" class="primary-button" @click="beginRecording()">{{ replaceRecording() ? 'Replace recording' : 'Start recording' }}</button>
-        <button :if="replaceRecording()" type="button" class="quiet-button" @click="replaceRecording.set(false)">Cancel</button>
-        <button :if="recordingActive()" type="button" class="primary-button" @click="stopRecording()">Stop recording</button>
-        <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchRecording()">Watch replay</button>
-        <button :if="recordingAvailable()" type="button" class="quiet-button" @click="exportReplay()">Download replay</button>
+        <button :if="!recordingActive()" type="button" class="primary-button" @click="beginRecording()">{{ label(replaceRecording() ? 'replay.replace' : 'replay.start') }}</button>
+        <button :if="replaceRecording()" type="button" class="quiet-button" @click="replaceRecording.set(false)">{{ label('saves.cancel') }}</button>
+        <button :if="recordingActive()" type="button" class="primary-button" @click="stopRecording()">{{ label('replay.stop') }}</button>
+        <button :if="recordingAvailable()" type="button" class="quiet-button" @click="watchRecording()">{{ label('replay.watch') }}</button>
+        <button :if="recordingAvailable()" type="button" class="quiet-button" @click="exportReplay()">{{ label('replay.download') }}</button>
       </div>
       <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
-      <label for="replay-file" class="block mt-4 text-sm">Watch a replay file</label>
+      <label for="replay-file" class="block mt-4 text-sm">{{ label('replay.openFile') }}</label>
       <input id="replay-file" type="file" accept=".json,application/json" class="block mt-1 p-2 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="savingCopy()" @change="importReplay($event)">
-      <p>Watching a file leaves your live settlement and saved games unchanged.</p>
+      <p>{{ label('replay.openFileNote') }}</p>
     </div>
     <div class="replay-stage" :style="watching() ? '' : 'display:none'">
       <canvas ref="replayCanvas" tabindex="0" aria-label="Replay map. Drag or use arrow keys to pan. Pinch or use plus and minus to zoom. Space pauses or resumes. H centers the map."></canvas>
@@ -191,17 +191,17 @@
         </div>
         <input type="range" aria-label="Replay position" class="w-full" :min="playback()?.start" :max="playback()?.end" :value="playback()?.tick" @change="viewer?.seek(Number($event.target.value))">
         <div class="flex flex-wrap gap-2 replay-buttons">
-          <button type="button" class="quiet-button" @click="viewer?.seek(playback()?.start ?? 0)">Restart</button>
-          <button type="button" class="primary-button" :disabled="playback()?.finished" @click="viewer?.speed(playback()?.speed || playback()?.destination !== null ? 0 : 1)">{{ playback()?.speed || playback()?.destination !== null ? 'Pause' : 'Play' }}</button>
-          <button type="button" class="quiet-button" :disabled="playback()?.finished" @click="viewer?.seek((playback()?.tick ?? 0) + 1)">Step</button>
+          <button type="button" class="quiet-button" @click="viewer?.seek(playback()?.start ?? 0)">{{ label('replay.restart') }}</button>
+          <button type="button" class="primary-button" :disabled="playback()?.finished" @click="viewer?.speed(playback()?.speed || playback()?.destination !== null ? 0 : 1)">{{ label(playback()?.speed || playback()?.destination !== null ? 'replay.pause' : 'replay.play') }}</button>
+          <button type="button" class="quiet-button" :disabled="playback()?.finished" @click="viewer?.seek((playback()?.tick ?? 0) + 1)">{{ label('replay.step') }}</button>
           <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 0.5" @click="viewer?.speed(0.5)">0.5x</button>
           <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 2" @click="viewer?.speed(2)">2x</button>
           <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 4" @click="viewer?.speed(4)">4x</button>
           <button type="button" class="quiet-button" :disabled="playback()?.finished" :aria-pressed="playback()?.speed === 8" @click="viewer?.speed(8)">8x</button>
-          <button type="button" class="quiet-button" @click="viewer?.home()">Center</button>
+          <button type="button" class="quiet-button" @click="viewer?.home()">{{ label('replay.center') }}</button>
           <button type="button" class="quiet-button" aria-label="Zoom out" @click="viewer?.zoom(0.8)">-</button>
           <button type="button" class="quiet-button" aria-label="Zoom in" @click="viewer?.zoom(1.25)">+</button>
-          <button type="button" class="quiet-button" @click="leaveReplay()">Close replay</button>
+          <button type="button" class="quiet-button" @click="leaveReplay()">{{ label('replay.close') }}</button>
         </div>
         <div class="grid gap-1 grid-cols-3 mt-2 replay-navigation" role="group" :aria-label="label('orders.title')">
           <button type="button" class="quiet-button" :disabled="playback()?.previousOrder == null" @click="viewer?.jumpOrder('previous')">{{ label('replay.previous') }}</button>
@@ -209,7 +209,7 @@
           <button type="button" class="quiet-button" :disabled="playback()?.nextOrder == null" @click="viewer?.jumpOrder('next')">{{ label('replay.next') }}</button>
         </div>
         <div :if="(playback()?.players?.length ?? 0) > 1" class="flex flex-wrap gap-1 mt-2" role="group" aria-label="Replay fog perspective">
-          <button type="button" class="px-2 py-1 text-[11px] quiet-button" :aria-pressed="playback()?.perspective === 0" @click="viewer?.perspective(0)">All Map</button>
+          <button type="button" class="px-2 py-1 text-[11px] quiet-button" :aria-pressed="playback()?.perspective === 0" @click="viewer?.perspective(0)">{{ label('replay.allMap') }}</button>
           <button :for="p in (playback()?.players ?? [])" :key="p.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :aria-pressed="playback()?.perspective === p.id" @click="viewer?.perspective(p.id)">{{ p.name }}</button>
         </div>
         <div :if="(playback()?.bookmarks?.length ?? 0) > 1" class="flex flex-wrap gap-1 mt-1.5" role="group" aria-label="Replay highlight chapters">
@@ -221,13 +221,13 @@
       </div>
     </div>
     <div :if="!preview() && !replayTab()">
-      <p>Play is paused. Named copies stay in this browser when you start another settlement. Download a file to keep a backup or play on another device.</p>
+      <p>{{ label('saves.intro') }}</p>
       <div class="flex flex-wrap gap-2 items-center justify-between mt-3 p-2.5 bg-amber-950/30 border border-amber-400/25 rounded-lg">
         <div>
-          <strong class="block text-amber-200 text-xs">Periodic 15-Minute Autosave</strong>
-          <small class="text-[11px] text-stone-400">Automatically saves to Slot 8 every 15m (skips after defeat). Reminds after 30m unsaved.</small>
+          <strong class="block text-amber-200 text-xs">{{ label('saves.autosaveTitle') }}</strong>
+          <small class="text-[11px] text-stone-400">{{ label('saves.autosaveDesc') }}</small>
         </div>
-        <button type="button" class="text-xs quiet-button" :aria-pressed="autoSaveEnabled()" @click="toggleAutoSave()">{{ autoSaveEnabled() ? 'Autosave: On (15m)' : 'Autosave: Off' }}</button>
+        <button type="button" class="text-xs quiet-button" :aria-pressed="autoSaveEnabled()" @click="toggleAutoSave()">{{ label(autoSaveEnabled() ? 'saves.autosaveOn' : 'saves.autosaveOff') }}</button>
       </div>
       <div class="grid gap-2 grid-cols-1 sm:grid-cols-2 mt-3" role="list" aria-label="Eight save slots">
         <div :for="slot in saveSlots()" :key="slot.slot" role="listitem" class="p-2.5 bg-stone-900/80 border border-white/15 rounded-lg">
@@ -235,17 +235,17 @@
             <strong class="text-amber-200 text-xs">{{ slot.label }}</strong>
             <div class="flex gap-1.5 items-center">
               <span :if="cloudSlotFor(slot.slot)" class="px-1.5 py-0.5 text-[9.5px] font-semibold text-emerald-200 bg-emerald-950/80 border border-emerald-400/40 rounded">☁ Cloud</span>
-              <span class="text-[10px] text-stone-400">{{ slot.empty ? 'Empty' : slot.dateLabel }}</span>
+              <span class="text-[10px] text-stone-400">{{ slot.empty ? label('saves.empty') : slot.dateLabel }}</span>
             </div>
           </div>
           <div class="mt-0.5 text-stone-200 text-xs truncate">{{ slot.name }}</div>
           <small class="block text-[10px] text-stone-400 truncate">{{ slot.detail }}</small>
           <div class="flex flex-wrap gap-1.5 mt-2">
-            <button :if="!slot.isAutosave" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy() || !canStore()" @click="saveToSlot(slot.slot)">{{ slot.empty ? 'Save here' : 'Overwrite' }}</button>
-            <button :if="slot.isAutosave" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy() || !canStore()" @click="saveToSlot(slot.slot)">Autosave now</button>
-            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'load')">Load</button>
-            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'download')">Download</button>
-            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'remove')">Clear</button>
+            <button :if="!slot.isAutosave" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy() || !canStore()" @click="saveToSlot(slot.slot)">{{ label(slot.empty ? 'saves.saveHere' : 'saves.overwrite') }}</button>
+            <button :if="slot.isAutosave" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy() || !canStore()" @click="saveToSlot(slot.slot)">{{ label('saves.autosaveNow') }}</button>
+            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'load')">{{ label('saves.load') }}</button>
+            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'download')">{{ label('saves.download') }}</button>
+            <button :if="slot.id" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="selectSavedGame(slot.id!, 'remove')">{{ label('saves.clear') }}</button>
             <button type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" :title="'Upload current settlement to Cloud Slot ' + slot.slot" @click="syncCloudSlot(slot.slot)">☁ Sync</button>
             <button :if="cloudSlotFor(slot.slot)" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="loadCloudSlot(slot.slot)">☁ Load</button>
             <button :if="cloudSlotFor(slot.slot)" type="button" class="px-2 py-1 text-[11px] quiet-button" :disabled="savingCopy()" @click="clearCloudSlot(slot.slot)">☁ Delete</button>
@@ -261,41 +261,41 @@
           <button type="button" class="px-2.5 py-1 text-xs quiet-button" :aria-pressed="cloudAutoSync()" @click="cloudAutoSync.set(!cloudAutoSync())">{{ cloudAutoSync() ? 'Auto-sync: On' : 'Auto-sync: Off' }}</button>
         </div>
       </div>
-      <label for="save-name" class="block mt-3 text-sm">Custom save name</label>
+      <label for="save-name" class="block mt-3 text-sm">{{ label('saves.customName') }}</label>
       <input id="save-name" type="text" maxlength="48" class="mt-1 p-2 w-full text-sm bg-stone-900 border border-white/20 rounded" :placeholder="view().map" :value="saveName()" @input="saveName.set($event.target.value)">
       <div class="flex flex-wrap gap-2 mt-2">
-        <button type="button" class="primary-button" :disabled="savingCopy() || !canStore() || !saveName().trim()" @click="changeCopies(false)">Save a copy</button>
-        <button type="button" class="quiet-button" :disabled="savingCopy()" @click="exportSave()">Download current game</button>
-        <button :if="savedRows().length" type="button" class="quiet-button" :disabled="savingCopy()" @click="exportAllSlots()">Export all slots</button>
+        <button type="button" class="primary-button" :disabled="savingCopy() || !canStore() || !saveName().trim()" @click="changeCopies(false)">{{ label('saves.saveCopy') }}</button>
+        <button type="button" class="quiet-button" :disabled="savingCopy()" @click="exportSave()">{{ label('saves.downloadCurrent') }}</button>
+        <button :if="savedRows().length" type="button" class="quiet-button" :disabled="savingCopy()" @click="exportAllSlots()">{{ label('saves.exportAll') }}</button>
       </div>
       <p :if="saveNotice()" role="status">{{ saveNotice() }}</p>
-      <p :if="savingCopy()" role="status">Reading or saving a settlement...</p>
+      <p :if="savingCopy()" role="status">{{ label('saves.busy') }}</p>
       <ul :if="savedRows().length" class="save-list">
         <li :for="item in savedRows()" :key="item.id">
           <strong>{{ item.name }}</strong>
           <small class="block">{{ item.detail }} · {{ item.date }}</small>
           <div class="flex flex-wrap gap-2 mt-2">
-            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'load')">Load</button>
-            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'download')">Download</button>
-            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'remove')">Remove</button>
+            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'load')">{{ label('saves.load') }}</button>
+            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'download')">{{ label('saves.download') }}</button>
+            <button type="button" class="quiet-button" :disabled="savingCopy()" @click="selectSavedGame(item.id, 'remove')">{{ label('saves.remove') }}</button>
           </div>
         </li>
       </ul>
-      <label for="save-file" class="block mt-4 text-sm">Open a settlement file</label>
+      <label for="save-file" class="block mt-4 text-sm">{{ label('saves.openFile') }}</label>
       <input id="save-file" type="file" accept=".json,application/json" class="block mt-1 p-2 w-full text-xs bg-stone-900 border border-white/20 rounded" :disabled="savingCopy()" @change="importSave($event)">
     </div>
     <div :if="preview()" class="save-preview">
       <h3 class="mt-4 text-base">{{ preview()?.name }}</h3>
       <p>{{ preview()?.detail }} · {{ preview()?.date }}</p>
-      <p :if="saveAction() === 'load'">Loading replaces the current settlement and its autosave. Named copies stay intact. Completed missions in this copy ({{ preview()?.wins }}) will be added to your progress.</p>
-      <p :if="saveAction() === 'remove'">Permanently remove this copy from the browser? Your current settlement and other copies will stay intact.</p>
+      <p :if="saveAction() === 'load'">{{ t('saves.confirmLoad', locale(), { wins: preview()?.wins ?? 0 }) }}</p>
+      <p :if="saveAction() === 'remove'">{{ label('saves.confirmRemove') }}</p>
       <div class="flex flex-wrap gap-2 mt-3">
-        <button type="button" class="quiet-button" :disabled="savingCopy()" @click="clearPreview()">Cancel</button>
-        <button type="button" class="primary-button" :disabled="savingCopy()" @click="confirmCopy()">{{ saveAction() === 'load' ? 'Load settlement' : 'Remove copy' }}</button>
+        <button type="button" class="quiet-button" :disabled="savingCopy()" @click="clearPreview()">{{ label('saves.cancel') }}</button>
+        <button type="button" class="primary-button" :disabled="savingCopy()" @click="confirmCopy()">{{ label(saveAction() === 'load' ? 'saves.loadSettlement' : 'saves.removeCopy') }}</button>
       </div>
     </div>
     <p :if="saveError()" role="alert">{{ saveError() }}</p>
-    <button :if="!preview() && !watching()" type="button" class="mt-4 quiet-button" @click="closeSaves()">Back to game</button>
+    <button :if="!preview() && !watching()" type="button" class="mt-4 quiet-button" @click="closeSaves()">{{ label('saves.backToGame') }}</button>
   </DialogPanel>
 </Dialog>
 
