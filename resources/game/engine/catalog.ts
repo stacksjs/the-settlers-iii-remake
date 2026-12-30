@@ -76,11 +76,18 @@ function fieldOf(root: number, key: string): unknown {
   return undefined
 }
 
-const snapshots: ProfileSource[] = archive.roots.map(root => {
-  const id = fieldOf(root, 'id'), version = fieldOf(root, 'version')
-  if (typeof id !== 'string' || typeof version !== 'string') throw new Error('Invalid rules archive header')
-  return { id, version, load: () => validateRules(unpack(root) as RulesProfile) }
-})
+const archiveHeaders = (archive as unknown as { headers?: readonly (readonly [string, string, number])[] }).headers
+const snapshots: ProfileSource[] = archiveHeaders
+  ? archiveHeaders.map(([id, version, root]) => ({
+      id,
+      version,
+      load: () => validateRules(unpack(root) as RulesProfile),
+    }))
+  : archive.roots.map(root => {
+      const id = fieldOf(root, 'id'), version = fieldOf(root, 'version')
+      if (typeof id !== 'string' || typeof version !== 'string') throw new Error('Invalid rules archive header')
+      return { id, version, load: () => validateRules(unpack(root) as RulesProfile) }
+    })
 const base = [
   ...snapshots.filter(p => p.id === ROMAN_ENGINEERING.id),
   { id: ROMAN_ENGINEERING.id, version: ROMAN_ENGINEERING.version, load: () => ROMAN_ENGINEERING },

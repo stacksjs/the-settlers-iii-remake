@@ -7,9 +7,16 @@ const soundEnabled = state<boolean>(true)
 function playClick(): void {
   if (!soundEnabled()) return
   try {
-    const audio = new Audio('/assets/settlers-original/click.wav')
+    const audio = new Audio('/audio/sfx/click.mp3')
     audio.volume = 0.55
-    void audio.play().catch(() => {})
+    void audio.play().catch(() => {
+      try {
+        const fallback = new Audio('/assets/settlers-original/click.wav')
+        fallback.volume = 0.55
+        void fallback.play().catch(() => {})
+      }
+      catch {}
+    })
   }
   catch {}
 }

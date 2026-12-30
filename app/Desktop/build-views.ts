@@ -53,6 +53,34 @@ function optimizeDesktopBuildingPngs(dir: string): void {
   }
 }
 
+/**
+ * Downscales copied desktop story/banner WebP illustrations in place to crisp
+ * 960x540 (displayed inside <=640px desktop modal cards) without modifying
+ * source files under `public/images/`. Falls back silently if cwebp is absent.
+ */
+function optimizeDesktopIllustrations(dirs: string[]): void {
+  for (const d of dirs) {
+    if (!existsSync(d)) continue
+    for (const name of readdirSync(d)) {
+      if (!name.endsWith('.webp')) continue
+      const full = join(d, name)
+      const tmp = `${full}.opt.webp`
+      const before = statSync(full).size
+      const res = Bun.spawnSync(
+        ['cwebp', '-quiet', '-resize', '960', '540', '-q', '76', '-m', '6', full, '-o', tmp],
+        { stdout: 'ignore', stderr: 'ignore' },
+      )
+      if (res.exitCode === 0 && existsSync(tmp)) {
+        if (statSync(tmp).size < before) renameSync(tmp, full)
+        else rmSync(tmp, { force: true })
+      }
+      else {
+        rmSync(tmp, { force: true })
+      }
+    }
+  }
+}
+
 function stripServerAuthGate(source: string): string {
   return source.replace(/<script\s+server>[\s\S]*?<\/script>\s*/u, '')
 }
@@ -84,12 +112,16 @@ try {
     throw new Error(`Desktop view build failed with exit code ${built.exitCode ?? 1}`)
   }
 
-  // Copy runtime game assets (atlas index, building icons, WAVs, maps),
-  // skipping the 23 MB of build-only manifests, unused legacy `ui/` PNGs
-  // (desktop uses Retina `images/hud-hd/*.webp`), and the 13 MB PNG atlas
-  // whenever the pixel-exact 4.9 MB lossless WebP atlas is present.
+  // Copy runtime game assets (building icons, sounds.json, maps), skipping the
+  // 23 MB of build-only manifests, unused legacy `ui/` PNGs (desktop uses Retina
+  // `images/hud-hd/*.webp`), the 13 MB PNG atlas when lossless WebP is present,
+  // legacy verbose `atlas-index.json` when `atlas-index.packed.json` is present,
+  // and raw PCM `.wav`s when compact `public/audio/sfx/*.mp3` copies are present.
   const sourceWebpAtlasDir = join(root, 'public/images/atlas')
   const hasWebpAtlas = existsSync(sourceWebpAtlasDir)
+  const hasPackedAtlasIndex = existsSync(join(sourceWebpAtlasDir, 'atlas-index.packed.json'))
+  const sourceSfxAudio = join(root, 'public/audio/sfx')
+  const hasCompressedSfx = existsSync(sourceSfxAudio)
   const sourceAssets = join(root, 'public/assets/settlers-original')
   const targetAssets = join(outDir, 'assets/settlers-original')
   if (existsSync(sourceAssets)) {
@@ -101,6 +133,8 @@ try {
         if (EXCLUDED_ASSETS.has(name)) return false
         if (src.endsWith('/ui') || src.includes('/assets/settlers-original/ui/')) return false
         if (hasWebpAtlas && /^sprites\.[a-f0-9]{64}\.png$/u.test(name)) return false
+        if (hasPackedAtlasIndex && name === 'atlas-index.json') return false
+        if (hasCompressedSfx && name.endsWith('.wav')) return false
         return true
       },
     })
@@ -134,11 +168,17 @@ try {
       if (existsSync(file)) cpSync(file, join(dstBanners, banner))
     }
   }
+  optimizeDesktopIllustrations([join(targetImages, 'story'), join(targetImages, 'banners')])
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')
     mkdirSync(targetHeraldAudio, { recursive: true })
     cpSync(sourceHeraldAudio, targetHeraldAudio, { recursive: true })
+  }
+  if (hasCompressedSfx) {
+    const targetSfxAudio = join(outDir, 'audio/sfx')
+    mkdirSync(targetSfxAudio, { recursive: true })
+    cpSync(sourceSfxAudio, targetSfxAudio, { recursive: true })
   }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })

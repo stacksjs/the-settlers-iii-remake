@@ -144,7 +144,8 @@ export function packProfiles(): string {
   for (const p of current) intern(p)
   const baseCount = nodes.length
   const roots = historical.map(intern)
-  return JSON.stringify({ baseCount, roots, nodes: nodes.slice(baseCount) }) + '\n'
+  const headers = historical.map((p, i) => [p.id, p.version, roots[i]!] as const)
+  return JSON.stringify({ baseCount, headers, roots, nodes: nodes.slice(baseCount) }) + '\n'
 }
 
 if (import.meta.main) {

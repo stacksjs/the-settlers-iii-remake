@@ -420,12 +420,15 @@ export function drawLivingWorldEffects(
 
   ctx.save()
 
-  // 1. Rank-3 Champion golden aura, Control-Group brass badges, and Overhead Spell Status Badges
+  // 1. Rank-3 Champion golden aura, Control-Group brass badges, Home-Turf Kampfkraft shield,
+  //    Idle-Specialist status pips, and Overhead Spell Status Badges
   for (const s of settlers.values()) {
     if (s.inside || s.aboard !== undefined) continue
-    const hasSoldierOverlay = s.owner === player && s.soldier && (s.soldier.rank >= 3 || (z >= 0.65 && soldierGroups?.has(s.id)))
+    const isFightingHome = !!(s.owner === player && s.soldier && s.soldier.cooldown > 0 && z >= 0.8 && map.owner[s.y * map.width + s.x] === player)
+    const isDoneGeo = s.owner === player && s.profession === 'geologist' && s.diagnostic === 'duty complete' && z >= 0.72
+    const hasSoldierOverlay = s.owner === player && s.soldier && (s.soldier.rank >= 3 || (z >= 0.65 && soldierGroups?.has(s.id)) || isFightingHome)
     const hasEffects = !!(s.effects && s.effects.length > 0)
-    if (!hasSoldierOverlay && !hasEffects) continue
+    if (!hasSoldierOverlay && !hasEffects && !isDoneGeo) continue
     const tile = s.y * map.width + s.x
     if (tile < 0 || tile >= map.width * map.height) continue
     if (s.owner !== player && !viewer.visible[tile]) continue
@@ -434,7 +437,41 @@ export function drawLivingWorldEffects(
     const pt = proj.toScreen(scratchViewPt)
     const visibleOnScreen = !offscreen(proj, pt)
 
+    if (isDoneGeo && visibleOnScreen) {
+      // Compact finished-survey indicator above idle geologists so players can reassign them
+      const gx = pt.x, gy = pt.y - 24 * z
+      ctx.fillStyle = '#1c1208e6'
+      ctx.strokeStyle = '#fbbf24'
+      ctx.lineWidth = 1.1
+      ctx.beginPath()
+      ctx.arc(gx, gy, Math.max(4.5, 5.2 * z), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      ctx.fillStyle = '#fde68a'
+      ctx.font = `800 ${Math.max(7, Math.round(8 * z))}px ui-sans-serif, system-ui`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText('?', gx, gy + 0.5)
+    }
+
     if (s.owner === player && s.soldier) {
+      if (isFightingHome && visibleOnScreen) {
+        // Subtle golden home-territory Kampfkraft defense shield glint during active duels on own soil
+        const sx = pt.x - 8 * z, sy = pt.y - 16 * z, sr = Math.max(3.2, 3.8 * z)
+        ctx.fillStyle = '#f5c542'
+        ctx.strokeStyle = '#1c1208'
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(sx, sy - sr)
+        ctx.lineTo(sx + sr * 0.85, sy - sr * 0.45)
+        ctx.lineTo(sx + sr * 0.65, sy + sr * 0.6)
+        ctx.lineTo(sx, sy + sr)
+        ctx.lineTo(sx - sr * 0.65, sy + sr * 0.6)
+        ctx.lineTo(sx - sr * 0.85, sy - sr * 0.45)
+        ctx.closePath()
+        ctx.fill()
+        ctx.stroke()
+      }
       if (s.soldier.rank >= 3) {
         championAuras++
         if (visibleOnScreen) {
