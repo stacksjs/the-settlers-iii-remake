@@ -99,6 +99,8 @@ export interface Observation {
   terrainCode?: (tile: number) => number
   elevation: (tile: number) => number | null
   object: (tile: number) => string | null
+  /** Optional zero-allocation object index lookup (0 when unexplored/empty); matches object(tile). */
+  objectCode?: (tile: number) => number
   placement: (type: string, x: number, y: number) => string | null
   /** Whether a worker at a legal proposed site can reach a known own or neutral harvest target. */
   harvestable: (type: string, x: number, y: number) => boolean
@@ -195,12 +197,13 @@ export function observe(session: Session, player: number): Observation {
       const obj = perceivedObject(map, viewer, t)
       return obj ? objects[obj - 1]!.id : null
     },
+    objectCode: t => (viewExplored[t] === 1 ? perceivedObject(map, viewer, t) : 0),
     placement: (type, x, y) => session.placement(player, type, x, y),
     harvestable: (type, x, y) => harvestableSite(session.context, player, type, x, y, explored, knownSurface()),
     workingLand: id => {
       const b = view.buildings.find(b => b.id === id && b.owner === player)
-      return b ? reachableTiles(session.context, b.door, {
-        allowed: tile => explored(tile) && view.owner[tile] === player, surface: knownSurface(),
+      return b && view.owner[b.door] === player ? reachableTiles(session.context, b.door, {
+        territory: player, allowedMask: viewExplored, surface: knownSurface(),
       }) : new Set<number>()
     },
     reachable: id => {
@@ -209,7 +212,17 @@ export function observe(session: Session, player: number): Observation {
       const origin = indexOf(map, soldier.x, soldier.y)
       const known = routes.get(origin)
       if (known) return known
-      const tiles = reachableTiles(session.context, origin, { allowed: explored, surface: knownSurface() })
+      const surf = knownSurface()
+      // Reuse any previously computed component containing this enterable soldier origin.
+      const originTraversable = surf
+        ? (surf.terrain(origin).walkable && !surf.object(origin)?.blocks && !surf.building(origin))
+        : (ctx.index.buildingAt[origin] === 0 && ctx.terrainStepCost[map.terrain[origin]!]! > 0 && ctx.objectBlocks[map.object[origin]!] === 0)
+      if (originTraversable && viewExplored[origin] === 1) {
+        for (const existing of routes.values()) {
+          if (existing.has(origin)) { routes.set(origin, existing); return existing }
+        }
+      }
+      const tiles = reachableTiles(session.context, origin, { allowedMask: viewExplored, surface: surf })
       routes.set(origin, tiles)
       return tiles
     },
@@ -666,23 +679,48 @@ function grainField(o: Observation, farm: PlayerView['buildings'][number]): Poin
   return field
 }
 
+const allResourceAnchors = new WeakSet<Point[]>()
+const objectIdCache = new WeakMap<RulesProfile, Map<string, number>>()
+function objectIdOf(rules: RulesProfile, id: string): number {
+  let map = objectIdCache.get(rules)
+  if (!map) {
+    map = new Map()
+    for (let i = 0; i < rules.objects.length; i++) map.set(rules.objects[i]!.id, i + 1)
+    objectIdCache.set(rules, map)
+  }
+  return map.get(id) ?? 0
+}
+function objectPredicate(o: Observation, id: string): (t: number) => boolean {
+  const oc = o.objectCode
+  if (oc) {
+    const code = objectIdOf(o.rules, id)
+    return t => oc(t) === code
+  }
+  return t => o.object(t) === id
+}
+function findAllHarvestAnchors(o: Observation, id: string): Point[] {
+  const pts = find(o, objectPredicate(o, id), o.width * o.height, { neutral: true, preferOwned: true })
+  allResourceAnchors.add(pts)
+  return pts
+}
+
 /** The declared build policy, in priority order. Engineering choice, not the original AI. */
 const POLICY: Want[] = [
-  { building: 'woodcutter', count: 2, near: o => find(o, t => o.object(t) === 'tree', o.width * o.height, { neutral: true, preferOwned: true }) },
-  { building: 'stonecutter', count: 1, near: o => find(o, t => o.object(t) === 'stone', o.width * o.height, { neutral: true, preferOwned: true }) },
+  { building: 'woodcutter', count: 2, near: o => findAllHarvestAnchors(o, 'tree') },
+  { building: 'stonecutter', count: 1, near: o => findAllHarvestAnchors(o, 'stone') },
   { building: 'sawmill', count: 1, near: home },
-  { building: 'forester', count: 1, near: o => find(o, t => o.object(t) === 'tree'), when: (_o, have) => have('woodcutter') > 0 },
+  { building: 'forester', count: 1, near: o => find(o, objectPredicate(o, 'tree')), when: (_o, have) => have('woodcutter') > 0 },
   { building: 'small-residence', count: 1, near: home, when: (o, have) => have('sawmill') > 0 && (o.view.professions.carrier ?? 0) < 20 },
   { building: 'fisher', count: 1, near: o => find(o, terrainPredicate(o, 'sea')), when: (_o, have) => have('sawmill') > 0 },
   { building: 'waterworks', count: 1, near: o => find(o, terrainPredicate(o, 'river')), when: (_o, have) => have('fisher') > 0 },
   ...BAKING,
   { building: 'coal-mine', count: 1, near: o => signs(o, 'coal'), when: o => !hasProducer(o, 'coal') },
   { building: 'charcoal-maker', count: 1, near: holdings, when: o => !hasProducer(o, 'coal')
-    && o.rules.buildings.some(b => b.id === 'charcoal-maker')
+    && !!ruleById(o.rules, 'charcoal-maker')
     && (shouldBuildCharcoalBackup(o)
       // Burning the bootstrap planks before ore or a coal consumer exists can
       // prevent that mine from ever finishing. Build this route on actual demand.
-      || ((hasProducer(o, 'ironore', 'active') || o.view.buildings.some(b => b.owner === o.player && !b.suspended && (o.rules.buildings.find(rule => rule.id === b.type)?.inputs.coal ?? 0) > 0))
+      || ((hasProducer(o, 'ironore', 'active') || o.view.buildings.some(b => b.owner === o.player && !b.suspended && (ruleById(o.rules, b.type)?.inputs.coal ?? 0) > 0))
         && ['sawmill', 'forester'].every(type => o.view.buildings.some(b => b.owner === o.player && b.type === type && b.phase === 'active' && !b.suspended)))) },
   { building: 'iron-mine', count: 1, near: o => signs(o, 'ironore') },
   { building: 'iron-smelter', count: 1, near: holdings, when: (o, have) => hasProducer(o, 'coal') && have('iron-mine') > 0 },
@@ -1558,7 +1596,7 @@ const NEEDS: Record<string, (o: Observation) => (t: number) => boolean> = {
         && around.some(n => Math.abs((o.elevation(n) ?? height) - height) >= workflow.slope!)
     }
   },
-  woodcutter: o => t => o.object(t) === 'tree', stonecutter: o => t => o.object(t) === 'stone',
+  woodcutter: o => objectPredicate(o, 'tree'), stonecutter: o => objectPredicate(o, 'stone'),
   fisher: o => waterSource(o, 'sea'), waterworks: o => waterSource(o, 'river'),
 }
 
@@ -1753,17 +1791,44 @@ export function mainland(o: Observation): ReadonlySet<number> {
   return joined
 }
 
+const ownedBoundsCache = new WeakMap<Observation['view'], { minX: number, maxX: number, minY: number, maxY: number }>()
+function ownedBoundsOf(o: Observation): { minX: number, maxX: number, minY: number, maxY: number } {
+  let bounds = ownedBoundsCache.get(o.view)
+  if (!bounds) {
+    const { width, height, player } = o, ownerLayer = o.view.owner, size = width * height
+    const ownerWords = wordsOf(ownerLayer)
+    let minX = width, maxX = -1, minY = height, maxY = -1
+    for (let tile = 0; tile < size; tile++) {
+      if (ownerWords && (tile & 3) === 0) {
+        while (tile + 8 <= size && (ownerWords[tile >> 2]! | ownerWords[(tile >> 2) + 1]!) === 0) tile += 8
+        while (tile + 4 <= size && ownerWords[tile >> 2] === 0) tile += 4
+        if (tile >= size) break
+      }
+      if (ownerLayer[tile] !== player) continue
+      const y = (tile / width) | 0, x = tile - y * width
+      if (x < minX) minX = x
+      if (x > maxX) maxX = x
+      if (y < minY) minY = y
+      if (y > maxY) maxY = y
+    }
+    bounds = { minX, maxX, minY, maxY }
+    ownedBoundsCache.set(o.view, bounds)
+  }
+  return bounds
+}
+
 function placeNear(o: Observation, type: string, anchors: Point[]): Point | null {
   if (!anchors.length) return null
+  const building = ruleById(o.rules, type)
+  if (building?.civilizations && o.civilization && !building.civilizations.includes(o.civilization)) return null
   const joined = mainland(o)
-  const { width, height, explored } = o, ownerLayer = o.view.owner, player = o.player, size = width * height
+  const { width, height } = o, ownerLayer = o.view.owner, player = o.player, size = width * height
   // Nearby resource anchors share most candidate tiles. Keep their first
   // occurrence so the same pure placement check runs once per search.
   if (scratchChecked.length < size) { scratchChecked = new Uint32Array(size); scratchCheckedGen = 0 }
   if (++scratchCheckedGen === 0xFFFFFFFF) { scratchChecked.fill(0); scratchCheckedGen = 1 }
   const checked = scratchChecked, checkedGen = scratchCheckedGen
   // Harvesting and extracting buildings must have their resource within their working radius.
-  const building = ruleById(o.rules, type)
   const workflow = building?.workflow
   const mine = workflow?.kind === 'extract' && !!workflow.food
   const forecast = mine ? surveyedMineForecast(o.view, o.rules, type) : null
@@ -1773,6 +1838,7 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const shiftedResources = need && workflow?.kind === 'extract'
     ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), size, { neutral: true }) : null
   if (shiftedResources && !shiftedResources.length) return null
+  let curAnchorX = -1, curAnchorY = -1, curAnchorMatchesNeed = false
   const serves = (x: number, y: number): boolean => {
     if (need && radius) {
       if (shiftedResources) {
@@ -1785,8 +1851,16 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
         }
         if (!near) return false
       }
-      else if (!anyInArea(width, height, x, y, radius, need)) {
-        return false
+      else {
+        let satisfied = false
+        if (curAnchorMatchesNeed) {
+          const dx = x - curAnchorX, dy = y - curAnchorY
+          const d = (dx >= 0) === (dy >= 0)
+            ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+            : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+          if (d <= radius) satisfied = true
+        }
+        if (!satisfied && !anyInArea(width, height, x, y, radius, need)) return false
       }
     }
     return workflow?.kind !== 'harvest' || o.harvestable(type, x, y)
@@ -1810,32 +1884,43 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
     if (forecast && !forecast({ x, y })) return false
     return !o.placement(type, x, y) && serves(x, y)
   }
-  for (let a = 0; a < anchors.length; a++) {
-    const anchor = anchors[a]!, ax = anchor.x, ay = anchor.y
-    if (tryTile(ax, ay)) return { x: ax, y: ay }
-    for (let r = 1; r <= 14; r++) {
-      // Visit the exact square perimeter in row-major order (dy ascending, dx ascending).
-      const topY = ay - r
-      if (topY >= 0 && topY < height) {
-        const x0 = Math.max(0, ax - r), x1 = Math.min(width - 1, ax + r)
-        for (let x = x0; x <= x1; x++) if (tryTile(x, topY)) return { x, y: topY }
-      }
-      const midY0 = Math.max(0, ay - r + 1), midY1 = Math.min(height - 1, ay + r - 1)
-      const leftX = ax - r, rightX = ax + r
-      const hasLeft = leftX >= 0 && leftX < width, hasRight = rightX >= 0 && rightX < width
-      if (hasLeft || hasRight) {
-        for (let y = midY0; y <= midY1; y++) {
-          if (hasLeft && tryTile(leftX, y)) return { x: leftX, y }
-          if (hasRight && tryTile(rightX, y)) return { x: rightX, y }
+  const bounds = ownedBoundsOf(o)
+  if (bounds.maxX >= bounds.minX) {
+    const bMinX = bounds.minX - 14, bMaxX = bounds.maxX + 14, bMinY = bounds.minY - 14, bMaxY = bounds.maxY + 14
+    for (let a = 0; a < anchors.length; a++) {
+      const anchor = anchors[a]!, ax = anchor.x, ay = anchor.y
+      if (ax < bMinX || ax > bMaxX || ay < bMinY || ay > bMaxY) continue
+      curAnchorX = ax; curAnchorY = ay
+      curAnchorMatchesNeed = !!(need && radius && !shiftedResources && ax >= 0 && ay >= 0 && ax < width && ay < height && need(ay * width + ax))
+      if (tryTile(ax, ay)) return { x: ax, y: ay }
+      for (let r = 1; r <= 14; r++) {
+        // Visit the exact square perimeter in row-major order (dy ascending, dx ascending).
+        const topY = ay - r
+        if (topY >= 0 && topY < height) {
+          const x0 = Math.max(0, ax - r), x1 = Math.min(width - 1, ax + r)
+          for (let x = x0; x <= x1; x++) if (tryTile(x, topY)) return { x, y: topY }
         }
-      }
-      const botY = ay + r
-      if (botY >= 0 && botY < height) {
-        const x0 = Math.max(0, ax - r), x1 = Math.min(width - 1, ax + r)
-        for (let x = x0; x <= x1; x++) if (tryTile(x, botY)) return { x, y: botY }
+        const midY0 = Math.max(0, ay - r + 1), midY1 = Math.min(height - 1, ay + r - 1)
+        const leftX = ax - r, rightX = ax + r
+        const hasLeft = leftX >= 0 && leftX < width, hasRight = rightX >= 0 && rightX < width
+        if (hasLeft || hasRight) {
+          for (let y = midY0; y <= midY1; y++) {
+            if (hasLeft && tryTile(leftX, y)) return { x: leftX, y }
+            if (hasRight && tryTile(rightX, y)) return { x: rightX, y }
+          }
+        }
+        const botY = ay + r
+        if (botY >= 0 && botY < height) {
+          const x0 = Math.max(0, ax - r), x1 = Math.min(width - 1, ax + r)
+          for (let x = x0; x <= x1; x++) if (tryTile(x, botY)) return { x, y: botY }
+        }
       }
     }
   }
+  // Every tile outside radius 14 of all own+neutral harvest targets has hexDist >= chebDist >= 15 > radius,
+  // so harvestableSite is mathematically guaranteed false on all remaining distant tiles.
+  if (workflow?.kind === 'harvest' && radius > 0 && radius <= 14 && allResourceAnchors.has(anchors)) return null
+  curAnchorMatchesNeed = false
   // Once the nearby city fills, known owned ground can still have room.
   // Enumerate it once instead of extending the nested ring loops across the
   // whole map. Nearby choices above keep their established preference.

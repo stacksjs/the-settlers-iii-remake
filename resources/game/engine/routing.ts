@@ -6,7 +6,21 @@ import { DIRECTIONS } from './geometry'
 
 export type Route = { ok: true, path: number[], cost: number, expanded: number } | { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }
 /** Read-only prospective knowledge. Actual movement omits this and uses the world. */
-export interface RoutingSurface { height: (tile: number) => number, terrain: (tile: number) => TerrainRule, object: (tile: number) => ObjectRule | null, building: (tile: number) => boolean }
+export interface RoutingSurface {
+  height: (tile: number) => number
+  terrain: (tile: number) => TerrainRule
+  object: (tile: number) => ObjectRule | null
+  building: (tile: number) => boolean
+  /** Optional typed-array backing for zero-closure perceived routing inside tight loops. */
+  raw?: {
+    visible: Uint8Array
+    explored: Uint8Array
+    memTerrain: Uint8Array
+    memElevation: Uint8Array
+    memObject: Uint8Array
+    buildings: Uint8Array
+  }
+}
 export interface RouteOptions {
   /** Owner whose territory restricts the route; 0 allows any land. */
   territory?: number
@@ -14,6 +28,8 @@ export interface RouteOptions {
   avoid?: ReadonlySet<number>
   /** Restrict a prospective route to known tiles without exposing unexplored terrain. */
   allowed?: (tile: number) => boolean
+  /** Fast typed-array equivalent of `allowed` (tile allowed iff `allowedMask[tile] === 1`). */
+  allowedMask?: Uint8Array
   /** Accept any tile adjacent to the goal when the goal itself is blocked (trees, stones). */
   adjacent?: boolean
   /** Stop on any reachable tile within this many steps of the target. */
@@ -241,11 +257,11 @@ export function movementRoute(ctx: Context, from: number, goal: number, territor
 }
 
 /** One bounded component pass through the router's ordinary traversable edges. */
-export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOptions, 'territory' | 'avoid' | 'allowed' | 'surface'> = {}): ReadonlySet<number> {
+export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOptions, 'territory' | 'avoid' | 'allowed' | 'allowedMask' | 'surface'> = {}): ReadonlySet<number> {
   const map = ctx.state.map, { width, height } = map, size = width * height
-  const allowed = options.allowed, avoid = options.avoid, surface = options.surface, territory = options.territory ?? 0
-  if (!Number.isInteger(from) || from < 0 || from >= size || (allowed && !allowed(from))) return EMPTY_TILE_SET
-  const cacheable = !surface && !allowed && !avoid
+  const allowed = options.allowed, allowedMask = options.allowedMask, avoid = options.avoid, surface = options.surface, territory = options.territory ?? 0
+  if (!Number.isInteger(from) || from < 0 || from >= size || (allowedMask && allowedMask[from] !== 1) || (allowed && !allowed(from))) return EMPTY_TILE_SET
+  const cacheable = !surface && !allowed && !allowedMask && !avoid
   let cacheKey = 0
   let fromIsEnterable = false
   let compTable: { ids: Int32Array, sets: (ReadonlySet<number> | undefined)[], nextId: number } | null = null
@@ -344,6 +360,42 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
         }
       }
     }
+    else if (surface?.raw && !avoid) {
+      const raw = surface.raw
+      const rVis = raw.visible, rExp = raw.explored, rMT = raw.memTerrain, rME = raw.memElevation, rMO = raw.memObject, rBld = raw.buildings
+      while (head < tail) {
+        const tile = queue[head++]!
+        const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+        const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
+        const fromH = (rExp[tile] === 1 && rVis[tile] === 0) ? rME[tile]! : elevArr[tile]!
+        const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1
+        for (let d = 0; d < 6; d++) {
+          let next: number
+          if (interior) {
+            next = tile + dirOff[d]!
+          }
+          else {
+            const nx = tx + DX[d]!, ny = ty + DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            next = ny * width + nx
+          }
+          if (mask[next] === 1) continue
+          if (allowedMask && allowedMask[next] !== 1) continue
+          if (allowed && !allowed(next)) continue
+          if (territory && ownerArr[next] !== territory) continue
+          if (rBld[next] !== 0) continue
+          const useMem = rExp[next] === 1 && rVis[next] === 0
+          const tCode = useMem ? rMT[next]! : terrainArr[next]!
+          if (stepCosts[tCode]! === 0) continue
+          const oCode = useMem ? rMO[next]! : objArr[next]!
+          if (objBlocks[oCode]! !== 0) continue
+          const nextH = useMem ? rME[next]! : elevArr[next]!
+          const diff = nextH - fromH
+          if (diff > maxClimb || diff < -maxClimb) continue
+          mask[next] = 1; queue[tail++] = next
+        }
+      }
+    }
     else {
       while (head < tail) {
         const tile = queue[head++]!
@@ -354,6 +406,7 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
           if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
           const next = ny * width + nx
           if (mask[next] === 1) continue
+          if (allowedMask && allowedMask[next] !== 1) continue
           if (allowed && !allowed(next)) continue
           if (avoid && avoid.has(next)) continue
           if (territory && ownerArr[next] !== territory) continue
@@ -397,9 +450,9 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   const map = ctx.state.map, { width, height } = map, size = width * height
   if (!Number.isInteger(from) || !Number.isInteger(goal) || from < 0 || goal < 0 || from >= size || goal >= size) return { ok: false, reason: 'invalid', expanded: 0 }
   const limit = options.limit ?? ctx.rules.movement.searchLimit, territory = options.territory ?? 0
-  const allowed = options.allowed, avoid = options.avoid, surface = options.surface
+  const allowed = options.allowed, allowedMask = options.allowedMask, avoid = options.avoid, surface = options.surface
   const destinationOwner = options.destinationOwner, within = options.within ?? 0
-  if (allowed && !allowed(from)) return { ok: false, reason: 'unreachable', expanded: 0 }
+  if ((allowedMask && allowedMask[from] !== 1) || (allowed && !allowed(from))) return { ok: false, reason: 'unreachable', expanded: 0 }
   const targetX = goal % width, targetY = (goal - targetX) / width
   // Adjacent goal sets hold at most 7 tiles (6 hex neighbours + goal itself).
   let adjCount = -1
@@ -410,7 +463,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       const nx = targetX + DX[d]!, ny = targetY + DY[d]!
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const t = ny * width + nx
-      if ((!allowed || allowed(t)) && (t === from || enterable(ctx, t, territory, -1, surface))) {
+      if ((!allowedMask || allowedMask[t] === 1) && (!allowed || allowed(t)) && (t === from || enterable(ctx, t, territory, -1, surface))) {
         if (adjCount === 0) adj0 = t
         else if (adjCount === 1) adj1 = t
         else if (adjCount === 2) adj2 = t
@@ -420,7 +473,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         adjCount++
       }
     }
-    if (traversable(ctx, goal, surface) && (!allowed || allowed(goal))) {
+    if (traversable(ctx, goal, surface) && (!allowedMask || allowedMask[goal] === 1) && (!allowed || allowed(goal))) {
       if (adjCount === 0) adj0 = goal
       else if (adjCount === 1) adj1 = goal
       else if (adjCount === 2) adj2 = goal
@@ -456,7 +509,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   const pow2Shift = (width & wMinus1) === 0 ? (31 - Math.clz32(width)) : -1
   const pow2Mask = wMinus1
   const dirOff = dirOffsetsFor(width)
-  const simpleMode = !surface && !allowed && !avoid
+  const simpleMode = !surface && !allowed && !allowedMask && !avoid
   const fromY = pow2Shift >= 0 ? from >> pow2Shift : (from / width) | 0
   const fromX = pow2Shift >= 0 ? from & pow2Mask : from - fromY * width
   // Mathematically exact 1-step direct neighbor fast path: by the triangle inequality
@@ -996,7 +1049,10 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
 
       const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
       const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
-      const fromH = surface ? surface.height(tile) : elevArr[tile]!
+      const rawSurf = surface?.raw
+      const fromH = rawSurf
+        ? ((rawSurf.explored[tile] === 1 && rawSurf.visible[tile] === 0) ? rawSurf.memElevation[tile]! : elevArr[tile]!)
+        : (surface ? surface.height(tile) : elevArr[tile]!)
       if (simpleMode) {
         const interior = tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1
         const baseDx = targetX - tx, baseDy = targetY - ty
@@ -1055,11 +1111,23 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         const nx = tx + DX[d]!, ny = ty + DY[d]!
         if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
         const next = ny * width + nx
+        if (allowedMask && allowedMask[next] !== 1) continue
         if (allowed && !allowed(next)) continue
         if (avoid && avoid.has(next)) continue
         if (territory && ownerArr[next] !== territory) continue
         let step: number
-        if (surface) {
+        if (rawSurf) {
+          if (rawSurf.buildings[next] !== 0) continue
+          const useMem = rawSurf.explored[next] === 1 && rawSurf.visible[next] === 0
+          const baseStep = stepCosts[useMem ? rawSurf.memTerrain[next]! : terrainArr[next]!]!
+          if (baseStep === 0) continue
+          if (objBlocks[useMem ? rawSurf.memObject[next]! : objArr[next]!]! !== 0) continue
+          let climb = (useMem ? rawSurf.memElevation[next]! : elevArr[next]!) - fromH
+          if (climb < 0) climb = -climb
+          if (climb > maxClimb) continue
+          step = baseStep + climb * slopeTicks
+        }
+        else if (surface) {
           if (!traversable(ctx, next, surface)) continue
           const climb = Math.abs(surface.height(next) - fromH)
           if (climb > maxClimb) continue

@@ -156,19 +156,82 @@ function reachable(ctx: Context, s: Settler, from: number, tile: number, adjacen
   return route(ctx, from, tile, { adjacent, territory: s.owner, limit: 4000 }).ok
 }
 
+let harvestSiteStamp = new Uint32Array(0)
+let harvestSiteGen = 0
+
 /** A read-only forecast for a legal proposed site, using the worker's router and only explored land. */
 export function harvestableSite(ctx: Context, owner: number, type: string, x: number, y: number, explored: (tile: number) => boolean, surface: RoutingSurface | undefined = perceivedRouting(ctx, ctx.state.players[owner - 1]!)): boolean {
-  const rule = ctx.building.get(type), map = ctx.state.map, work = rule?.workflow
+  const rule = ctx.buildingRecord[type], map = ctx.state.map, work = rule?.workflow
   if (!rule || work?.kind !== 'harvest') return false
-  const tiles = footprint(rule, { x, y }), door = { x: x + rule.door[0], y: y + rule.door[1] }
-  if (![...tiles, door].every(p => inside(map, p.x, p.y) && explored(indexOf(map, p.x, p.y)))) return false
-  const from = indexOf(map, door.x, door.y)
-  if (map.owner[from] !== owner) return false
-  const site = new Set(tiles.map(p => indexOf(map, p.x, p.y)))
-  const allowed = (tile: number): boolean => explored(tile) && !site.has(tile)
-  return area(map, { x, y }, work.radius).some(tile => explored(tile) && (map.owner[tile] === owner || map.owner[tile] === 0) && (surface ? surface.object(tile) : objectAt(ctx, tile))?.id === work.object
-    && neighbours(map, tile).some(next => allowed(next) && enterable(ctx, next, owner, next, surface))
-    && route(ctx, from, tile, { adjacent: true, territory: owner, limit: 4000, allowed, surface }).ok)
+  const { width, height } = map, size = width * height
+  const doorX = x + rule.door[0], doorY = y + rule.door[1]
+  if (doorX < 0 || doorY < 0 || doorX >= width || doorY >= height) return false
+  const from = doorY * width + doorX
+  if (map.owner[from] !== owner || !explored(from)) return false
+  if (harvestSiteStamp.length < size) { harvestSiteStamp = new Uint32Array(size); harvestSiteGen = 0 }
+  if (++harvestSiteGen === 0xFFFFFFFF) { harvestSiteStamp.fill(0); harvestSiteGen = 1 }
+  const gen = harvestSiteGen, stamp = harvestSiteStamp
+  const fp = rule.footprint
+  for (let i = 0; i < fp.length; i++) {
+    const px = x + fp[i]![0], py = y + fp[i]![1]
+    if (px < 0 || py < 0 || px >= width || py >= height) return false
+    const t = py * width + px
+    if (!explored(t)) return false
+    stamp[t] = gen
+  }
+  const objId = ctx.objectIndex.get(work.object) ?? 0
+  if (!objId) return false
+  const ownerArr = map.owner, mapObj = map.object, raw = surface?.raw
+  const rawVis = raw?.visible, rawExp = raw?.explored, rawMemObj = raw?.memObject, rawMemTerr = raw?.memTerrain, rawBld = raw?.buildings
+  const stepCosts = ctx.terrainStepCost, objBlocks = ctx.objectBlocks, bldArr = ctx.index.buildingAt, terrArr = map.terrain
+  const allowed = (tile: number): boolean => stamp[tile] !== gen && explored(tile)
+  const radius = work.radius
+  const y0 = Math.max(0, y - radius), y1 = Math.min(height - 1, y + radius)
+  for (let ty = y0; ty <= y1; ty++) {
+    const dy = ty - y
+    const x0 = Math.max(0, x + (dy >= 0 ? dy - radius : -radius))
+    const x1 = Math.min(width - 1, x + (dy >= 0 ? radius : radius + dy))
+    const row = ty * width
+    for (let tx = x0; tx <= x1; tx++) {
+      const tile = row + tx
+      const to = ownerArr[tile]
+      if (to !== owner && to !== 0) continue
+      if (!explored(tile)) continue
+      if (raw) {
+        const curObj = (rawExp![tile] === 1 && rawVis![tile] === 0) ? rawMemObj![tile]! : mapObj[tile]!
+        if (curObj !== objId) continue
+      }
+      else if (surface) {
+        if (surface.object(tile)?.id !== work.object) continue
+      }
+      else if (mapObj[tile] !== objId) {
+        continue
+      }
+      let hasEnterableAdj = false
+      for (let d = 0; d < 6; d++) {
+        const nx = tx + DIRECTIONS[d]![0], ny = ty + DIRECTIONS[d]![1]
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+        const next = ny * width + nx
+        if (stamp[next] === gen || ownerArr[next] !== owner || !explored(next)) continue
+        if (raw) {
+          if (rawBld![next] !== 0) continue
+          const useMem = rawExp![next] === 1 && rawVis![next] === 0
+          if (stepCosts[useMem ? rawMemTerr![next]! : terrArr[next]!]! === 0) continue
+          if (objBlocks[useMem ? rawMemObj![next]! : mapObj[next]!]! !== 0) continue
+          hasEnterableAdj = true; break
+        }
+        else if (surface) {
+          if (enterable(ctx, next, owner, next, surface)) { hasEnterableAdj = true; break }
+        }
+        else {
+          if (bldArr[next] === 0 && stepCosts[terrArr[next]!]! > 0 && objBlocks[mapObj[next]!] === 0) { hasEnterableAdj = true; break }
+        }
+      }
+      if (!hasEnterableAdj) continue
+      if (route(ctx, from, tile, { adjacent: true, territory: owner, limit: 4000, allowed, surface }).ok) return true
+    }
+  }
+  return false
 }
 
 function plantable(ctx: Context, tile: number, owner: number, allowNonBuildable = false): boolean {

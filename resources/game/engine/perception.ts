@@ -35,13 +35,23 @@ export const perceivedObject = (map: MapState, player: Player, tile: number): nu
 export const perceivedAmount = (map: MapState, player: Player, tile: number): number => remembers(player, tile) ? player.memory!.amount[tile]! : map.objectAmount[tile]!
 export const perceivedAge = (map: MapState, player: Player, tile: number, tick: number): number => remembers(player, tile) ? player.memory!.age[tile]! : Math.max(0, tick - map.objectSince[tile]!)
 
+const perceivedBuildingBuffers = new WeakMap<Player, Uint8Array>()
+
 /** The same router can answer a player query without consulting unseen changes. */
 export function perceivedRouting(ctx: Context, player: Player): RoutingSurface | undefined {
   if (!player.memory) return undefined
   const { map } = ctx.state, width = map.width, size = width * map.height, vis = player.visible
-  const buildings = new Uint8Array(size)
+  let buildings = perceivedBuildingBuffers.get(player)
+  if (!buildings || buildings.length !== size) {
+    buildings = new Uint8Array(size)
+    perceivedBuildingBuffers.set(player, buildings)
+  }
+  else {
+    buildings.fill(0)
+  }
+  const bRec = ctx.buildingRecord
   for (const b of ctx.state.buildings.values()) {
-    const fp = ctx.building.get(b.type)!.footprint
+    const fp = bRec[b.type]!.footprint
     if (b.owner !== player.id) {
       let seen = false
       for (let i = 0; i < fp.length; i++) if (vis[(b.y + fp[i]![1]) * width + b.x + fp[i]![0]]) { seen = true; break }
@@ -51,12 +61,21 @@ export function perceivedRouting(ctx: Context, player: Player): RoutingSurface |
   }
   const memBuildings = player.memory.buildings
   for (let i = 0; i < memBuildings.length; i++) {
-    const b = memBuildings[i]!, fp = ctx.building.get(b.type)!.footprint
+    const b = memBuildings[i]!, fp = bRec[b.type]!.footprint
     for (let j = 0; j < fp.length; j++) buildings[(b.y + fp[j]![1]) * width + b.x + fp[j]![0]] = 1
   }
+  const mem = player.memory
   return {
     height: tile => perceivedHeight(map, player, tile), terrain: tile => ctx.terrain[perceivedTerrain(map, player, tile)]!,
     object: tile => ctx.objects[perceivedObject(map, player, tile) - 1] ?? null, building: tile => buildings[tile] === 1,
+    raw: {
+      visible: vis,
+      explored: player.explored,
+      memTerrain: mem.terrain,
+      memElevation: mem.elevation,
+      memObject: mem.object,
+      buildings,
+    },
   }
 }
 

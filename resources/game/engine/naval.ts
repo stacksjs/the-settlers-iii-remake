@@ -102,62 +102,20 @@ export function waterPassable(ctx: Context, tile: number): boolean {
   return obj === 0 || !ctx.objects[obj - 1]!.blocks
 }
 
-/** Nearest navigable water tile within coastal reach of a point, or null if inland. */
-export function coastalWaterNear(ctx: Context, origin: { x: number, y: number }, radius = 12): number | null {
-  const map = ctx.state.map, { width, height } = map, cx = origin.x, cy = origin.y
-  const y0 = Math.max(0, cy - radius), y1 = Math.min(height - 1, cy + radius)
-  const least = ctx.rules.coastalWater
-  if (!least) {
-    let best = -1, bestDist = 0x7FFFFFFF
-    for (let y = y0; y <= y1; y++) {
-      const dy = y - cy
-      const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
-      const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
-      const row = y * width
-      for (let x = x0; x <= x1; x++) {
-        const t = row + x
-        if (!waterPassable(ctx, t)) continue
-        const d = hexDist(x, y, cx, cy)
-        if (d < bestDist || (d === bestDist && t < best)) { bestDist = d; best = t }
-      }
-    }
-    return best >= 0 ? best : null
-  }
-  coastCandScratch.length = 0
-  coastDistScratch.length = 0
-  for (let y = y0; y <= y1; y++) {
-    const dy = y - cy
-    const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
-    const x1 = Math.min(width - 1, cx + (dy >= 0 ? radius : radius + dy))
-    const row = y * width
-    for (let x = x0; x <= x1; x++) {
-      const t = row + x
-      if (!waterPassable(ctx, t)) continue
-      coastCandScratch.push(t)
-      coastDistScratch.push(hexDist(x, y, cx, cy))
-    }
-  }
-  const candLen = coastCandScratch.length
-  if (!candLen) return null
-  coastOrderScratch.length = candLen
-  for (let i = 0; i < candLen; i++) coastOrderScratch[i] = i
-  coastOrderScratch.sort((a, b) => coastDistScratch[a]! - coastDistScratch[b]! || coastCandScratch[a]! - coastCandScratch[b]!)
-  // A pond is not a coast: the water must be part of a body of at least the profile's size.
-  coastKnownScratch.clear()
-  for (let i = 0; i < candLen; i++) {
-    const t = coastCandScratch[coastOrderScratch[i]!]!
-    if (openWater(ctx, t, least, coastKnownScratch)) return t
-  }
-  return null
-}
+const openWaterCache = new WeakMap<Context, { nav: number, least: number, mask: Uint8Array }>()
 
-/** Whether at least `least` connected water tiles include this one. `known` carries answers between calls of one search. */
-function openWater(ctx: Context, tile: number, least: number, known: Map<number, boolean>): boolean {
-  const cached = known.get(tile)
-  if (cached !== undefined) return cached
-  const map = ctx.state.map, { width, height, terrain: terrainLayer } = map
+function isOpenWater(ctx: Context, tile: number, least: number): boolean {
+  const map = ctx.state.map, { width, height, terrain: terrainLayer } = map, size = width * height
+  let entry = openWaterCache.get(ctx)
+  if (!entry || entry.nav !== ctx.state.navigation || entry.least !== least || entry.mask.length !== size) {
+    entry = { nav: ctx.state.navigation, least, mask: new Uint8Array(size) }
+    openWaterCache.set(ctx, entry)
+  }
+  const mask = entry.mask
+  const cached = mask[tile]!
+  if (cached !== 0) return cached === 2
   const terrainRules = ctx.terrain
-  const gen = ensureOpenBuf(width * height)
+  const gen = ensureOpenBuf(size)
   openSeenStamp[tile] = gen
   openQueue[0] = tile
   let qLen = 1
@@ -169,17 +127,70 @@ function openWater(ctx: Context, tile: number, least: number, known: Map<number,
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const next = ny * width + nx
       if (openSeenStamp[next] === gen || !terrainRules[terrainLayer[next]!]!.water) continue
-      openSeenStamp[next] = gen
-      openQueue[qLen++] = next
-      if (known.get(next)) {
-        for (let k = 0; k < qLen; k++) known.set(openQueue[k]!, true)
+      const knownNext = mask[next]!
+      if (knownNext === 2) {
+        for (let k = 0; k < qLen; k++) mask[openQueue[k]!] = 2
         return true
       }
+      if (knownNext === 1) continue
+      openSeenStamp[next] = gen
+      openQueue[qLen++] = next
     }
   }
-  const open = qLen >= least
-  for (let k = 0; k < qLen; k++) known.set(openQueue[k]!, open)
-  return open
+  const mark = qLen >= least ? 2 : 1
+  for (let k = 0; k < qLen; k++) mask[openQueue[k]!] = mark
+  return mark === 2
+}
+
+/** Nearest navigable water tile within coastal reach of a point, or null if inland. */
+export function coastalWaterNear(ctx: Context, origin: { x: number, y: number }, radius = 12): number | null {
+  const map = ctx.state.map, { width, height } = map, cx = origin.x, cy = origin.y
+  const least = ctx.rules.coastalWater ?? 0
+  const checkTile = (t: number): boolean => waterPassable(ctx, t) && (!least || isOpenWater(ctx, t, least))
+  if (cx >= 0 && cx < width && cy >= 0 && cy < height) {
+    const center = cy * width + cx
+    if (checkTile(center)) return center
+  }
+  // Ring-by-ring scan visits tiles in exact ascending (hexDist, tile) order and exits on first match.
+  for (let d = 1; d <= radius; d++) {
+    const yTop = cy - d
+    if (yTop >= 0 && yTop < height) {
+      const row = yTop * width
+      const x0 = cx - d < 0 ? 0 : cx - d
+      const x1 = cx >= width ? width - 1 : cx
+      for (let x = x0; x <= x1; x++) if (checkTile(row + x)) return row + x
+    }
+    const yUpStart = cy - d + 1 < 0 ? 0 : cy - d + 1
+    const yUpEnd = cy - 1 >= height ? height - 1 : cy - 1
+    for (let y = yUpStart; y <= yUpEnd; y++) {
+      const dy = y - cy, row = y * width
+      const lx = cx - d, rx = cx + d + dy
+      if (lx >= 0 && lx < width && checkTile(row + lx)) return row + lx
+      if (rx >= 0 && rx < width && checkTile(row + rx)) return row + rx
+    }
+    if (cy >= 0 && cy < height) {
+      const row = cy * width
+      const lx = cx - d, rx = cx + d
+      if (lx >= 0 && lx < width && checkTile(row + lx)) return row + lx
+      if (rx >= 0 && rx < width && checkTile(row + rx)) return row + rx
+    }
+    const yLoStart = cy + 1 < 0 ? 0 : cy + 1
+    const yLoEnd = cy + d - 1 >= height ? height - 1 : cy + d - 1
+    for (let y = yLoStart; y <= yLoEnd; y++) {
+      const dy = y - cy, row = y * width
+      const lx = cx + dy - d, rx = cx + d
+      if (lx >= 0 && lx < width && checkTile(row + lx)) return row + lx
+      if (rx >= 0 && rx < width && checkTile(row + rx)) return row + rx
+    }
+    const yBot = cy + d
+    if (yBot >= 0 && yBot < height) {
+      const row = yBot * width
+      const x0 = cx < 0 ? 0 : cx
+      const x1 = cx + d >= width ? width - 1 : cx + d
+      for (let x = x0; x <= x1; x++) if (checkTile(row + x)) return row + x
+    }
+  }
+  return null
 }
 
 /** Nearest walkable shore tile adjacent to or near a water tile. */
