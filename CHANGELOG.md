@@ -1,5 +1,24 @@
 # The Settlers III Remake Changelog
 
+[Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.2.2...v0.2.3)
+
+## 🐛 Bug Fixes
+
+- **assets**: revalidate packed overlay indices and dimension-version WebP URLs to prevent post-deploy cache mismatch ([c06dc69](https://github.com/stacksjs/the-settlers-iii-remake/commit/c06dc69)) _(by Chris)_
+- **ci**: keep optional Pantry binary registry upload non-blocking in release workflow ([6a717f6](https://github.com/stacksjs/the-settlers-iii-remake/commit/6a717f6)) _(by Chris)_
+
+## ✅ Tests
+
+- **browser**: accept authentic 1998 building WebPs in amazons.ts and CD-Audio music playback in audio.ts ([1d935e1](https://github.com/stacksjs/the-settlers-iii-remake/commit/1d935e1)) _(by Chris)_
+
+## 🔧 Chores
+
+- **deps**: upgrade Stacks to 0.76.50 via buddy upgrade ([50e7490](https://github.com/stacksjs/the-settlers-iii-remake/commit/50e7490)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.2.1...v0.2.2)
 
 ## ✨ Features
