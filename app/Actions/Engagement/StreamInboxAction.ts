@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { tryAuthenticateRequest } from '@stacksjs/auth'
+import { Auth, requestToken } from '@stacksjs/auth'
 import { notificationChannel } from '@stacksjs/notifications'
 import { createBroadcastResponse } from '@stacksjs/realtime'
 import { ensureEngagementBroadcastHub } from '../../Engagement/BroadcastHub'
@@ -42,12 +42,15 @@ export default new Action({
       activeSignal.addEventListener('abort', release, { once: true })
 
       // Re-validate bearer/cookie token fresh on every heartbeat/broadcast so revoked sessions close immediately
+      const rawReq = (request as unknown as { nativeRequest?: Request }).nativeRequest
+      const token = requestToken(request) ?? (rawReq ? requestToken(rawReq as never) : null)
       const recheckAuth = async (): Promise<boolean> => {
+        if (!token) {
+          release()
+          return false
+        }
         try {
-          const freshReq = Object.create(Object.getPrototypeOf(request))
-          Object.assign(freshReq, request)
-          delete freshReq._authenticatedUser
-          const freshUser = await tryAuthenticateRequest(freshReq)
+          const freshUser = await Auth.getUserFromToken(token)
           if (!freshUser || Number(freshUser.id) !== player.id) {
             release()
             return false

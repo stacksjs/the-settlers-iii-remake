@@ -311,7 +311,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return coastalWreckIndex
   }
   function drawCoastalWrecks(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
-    if (quality === 'battery' || camera.zoom < 0.55) return
+    if (frameReduceMotion || quality === 'battery' || camera.zoom < 0.55) return
     const { map } = session.state
     if (map.scenery && map.scenery.length > 0) return
     const group = lookupDirect('vfx:shipwreck') ?? lookupDirect('scenery-wreck')
@@ -393,7 +393,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
 
   function drawAmbientFlora(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
-    if (quality === 'battery' || camera.zoom < 0.72) return
+    if (frameReduceMotion || quality === 'battery' || camera.zoom < 0.72) return
     const { map } = session.state
     if (map.scenery && map.scenery.length > 0) return
     const plantGroup = lookupDirect('vfx:plant') ?? lookupDirect('scenery-plant')

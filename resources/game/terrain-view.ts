@@ -434,8 +434,10 @@ export function createTerrainView(document: Document) {
     const intFactor = Math.round(rawFactor)
     const invRaw = scale / (zoom * ratio)
     const invFactor = Math.round(invRaw)
-    if ((intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9)
-      || (invFactor >= 2 && Math.abs(invRaw - invFactor) < 1e-9 && Number.isInteger(scale))) {
+    const oxRaw = camX * ratio, oyRaw = camY * ratio
+    const alignedOrigin = Math.abs(oxRaw - Math.round(oxRaw)) < 1e-6 && Math.abs(oyRaw - Math.round(oyRaw)) < 1e-6
+    if (alignedOrigin && ((intFactor >= 1 && Math.abs(rawFactor - intFactor) < 1e-9)
+      || (invFactor >= 2 && Math.abs(invRaw - invFactor) < 1e-9 && Number.isInteger(scale)))) {
       const vw = view.width, vh = view.height
       const rxStart = (viewRingX + x0) % vw
       const ryStart = (viewRingY + y0) % vh
@@ -807,7 +809,10 @@ export function createTerrainView(document: Document) {
         grounds = nextGrounds
         nextGrounds = prevGrounds
         const at = composed ? { x: composed.x + shiftX / ratio, y: composed.y + shiftY / ratio, zoom } : { x: camX, y: camY, zoom }
-        let whole = !composed
+        const settledX = settled(at.x, zoom, ratio) * ratio
+        const settledY = settled(at.y, zoom, ratio) * ratio
+        const useRingScroll = isExactScale && Math.abs(settledX - Math.round(settledX)) < 1e-6 && Math.abs(settledY - Math.round(settledY)) < 1e-6
+        let whole = !composed || (!useRingScroll && (viewRingX !== 0 || viewRingY !== 0))
         if (!whole) {
           let area = Math.abs(shiftX) * height + Math.abs(shiftY) * width
           for (let i = 0; i < dirty.length; i++) area += (dirty[i]!.right - dirty[i]!.left) * (dirty[i]!.bottom - dirty[i]!.realTop) * (zoom * ratio) ** 2
@@ -816,7 +821,7 @@ export function createTerrainView(document: Document) {
         if (whole) { viewRingX = 0; viewRingY = 0; compose(map, at, ratio, 0, 0, width, height) }
         else {
           if (shiftX || shiftY) {
-            if (isExactScale) {
+            if (useRingScroll) {
               viewRingX = ((viewRingX - shiftX) % width + width) % width
               viewRingY = ((viewRingY - shiftY) % height + height) % height
             }

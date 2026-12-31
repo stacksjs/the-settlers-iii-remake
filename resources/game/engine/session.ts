@@ -6,7 +6,7 @@ import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, prune, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
-import { arm, command as militaryCommand, endTreatment, orderGarrison, orderStance, redraw, seekHealing, wage } from './military'
+import { arm, command as militaryCommand, endTreatment, orderGarrison, orderStance, seekHealing, wage } from './military'
 import { landSiegeShots, maxBuildingHealth, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCancelShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
@@ -544,7 +544,6 @@ function demolish(ctx: Context, b: Building): void {
   templeLost(ctx, b)
   markFootprint(ctx, b, 0)
   ctx.state.buildings.delete(b.id)
-  if (rule.territory && b.phase === 'active') redraw(ctx, b)
   ctx.state.navigation++
   emit(ctx, { player: b.owner, type: 'demolished', text: `${rule.name} demolished`, tile: door })
 }
