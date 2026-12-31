@@ -21,7 +21,15 @@ const stagedPages = join(root, 'resources/.desktop-pages')
 const emptyPublic = join(root, 'storage/framework/desktop/webview/.build/empty-public')
 
 const EXCLUDED_ASSETS = new Set(['manifest.json', 'provenance.json', 'ui-manifest.json'])
-const EXCLUDED_STORY_IMAGES = new Set(['404-lost-island.webp'])
+const EXCLUDED_STORY_IMAGES = new Set([
+  '404-lost-island.webp',
+  // Kingdom-only web chronicle & seasonal era plates (not rendered by offline desktop screens, ~196 KB saved).
+  'ashen-armada.webp',
+  'era-golden-tide.webp',
+  'era-jade-tempest.webp',
+  'era-emerald-awakening.webp',
+  'era-ashen-eclipse.webp',
+])
 const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp', 'daily-challenge.webp'])
 
 /**
@@ -81,6 +89,27 @@ function optimizeDesktopIllustrations(specs: { dir: string, width: number, heigh
     for (const name of readdirSync(dir)) {
       if (!name.endsWith('.webp')) continue
       optimizeDesktopWebp(join(dir, name), width, height, quality)
+    }
+  }
+}
+
+function optimizeDesktopWebpInPlace(dir: string, quality: number): void {
+  if (!existsSync(dir)) return
+  for (const name of readdirSync(dir)) {
+    if (!name.endsWith('.webp')) continue
+    const file = join(dir, name)
+    const tmp = `${file}.opt.webp`
+    const before = statSync(file).size
+    const res = Bun.spawnSync(
+      ['cwebp', '-quiet', '-q', String(quality), '-alpha_q', '95', '-m', '6', file, '-o', tmp],
+      { stdout: 'ignore', stderr: 'ignore' },
+    )
+    if (res.exitCode === 0 && existsSync(tmp)) {
+      if (statSync(tmp).size < before) renameSync(tmp, file)
+      else rmSync(tmp, { force: true })
+    }
+    else {
+      rmSync(tmp, { force: true })
     }
   }
 }
@@ -204,6 +233,8 @@ try {
     { dir: join(targetImages, 'advisors'), width: 256, height: 256, quality: 76 },
     { dir: join(targetImages, 'factions'), width: 320, height: 320, quality: 76 },
   ])
+  optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd'), 82)
+  optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/goods'), 82)
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')
