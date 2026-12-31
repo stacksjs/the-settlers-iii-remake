@@ -1,6 +1,6 @@
 <script client>
 import type { NativeQuickBuilding, NativeRenderStyle, NativeSettlementSnapshot, NativeSimulationSpeed, NativeToolMode } from '../game/native-surface'
-import type { TerritoryMode } from '../game/minimap'
+import type { TerritoryMode } from '@stacksjs/ts-game-engine/rendering/minimap'
 import { captureNativeSettlementPngDataUrl, copyNativeClipboardImage, getSharedNativeSettlement, installNativeLifecycleAutosave, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
 import { heraldForRace, HERALD_STEPS } from '../game/herald-tutorial'
 import { shareSocialPayload } from '../game/social-share'

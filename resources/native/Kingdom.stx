@@ -1,6 +1,6 @@
 <script client>
 import { composeHeraldDispatch } from '../game/empire-story'
-import type { Race } from '../game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import {
   activateKingdomPeaceShield,
   fetchKingdomState,
@@ -19,7 +19,7 @@ import {
   simulateOfflineProduction,
   type KingdomBuildingInstance,
   type KingdomStock,
-} from '../game/kingdom-sim'
+} from '@stacksjs/ts-game-engine/kingdom/kingdom-sim'
 import { triggerNativeHaptic } from '../game/native-surface'
 import { currentSeasonFor } from '../game/seasons'
 

@@ -1,7 +1,7 @@
 <script client>
 import type { NativeCivilization, NativeSettlementSnapshot, NativeSimulationSpeed } from '../game/native-surface'
-import type { SettlerMode, TerritoryMode } from '../game/minimap'
-import type { AudioChannel } from '../game/audio-scheduler'
+import type { SettlerMode, TerritoryMode } from '@stacksjs/ts-game-engine/rendering/minimap'
+import type { AudioChannel } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import pkg from '../../package.json'
 import { deleteMyAccount, exportMyGameData, getNativeAuthToken, nativeSignIn, nativeSignOut } from '../game/engagement-client'
 import { getSharedNativeSettlement, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'

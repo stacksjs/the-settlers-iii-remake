@@ -1,6 +1,6 @@
 <script client>
-import type { AIDifficulty } from '../game/engine/ai-advanced'
-import type { Race } from '../game/engine/faction-names'
+import type { AIDifficulty } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { setEngagementApiBaseUrl } from '../game/engagement-client'
 import { getSharedNativeSettlement, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
 import { shareSocialPayload } from '../game/social-share'
