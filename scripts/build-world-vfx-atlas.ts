@@ -78,10 +78,13 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:fish', file: 6, gold: 7, select: Array.from({ length: 20 }, (_, i) => i * 3) },
   { key: 'vfx:hive', file: 6, gold: 14, select: 'all' },
   { key: 'vfx:wave', file: 1, gold: 26, select: Array.from({ length: 16 }, (_, i) => i * 2) },
-  // Original 1998 biome natural decorations (DAT 01 seq 27: meadow 0..7, desert 10..14, swamp 27..32)
+  // Original 1998 biome natural decorations (DAT 01 seq 27: meadow 0..7, desert 10..14, swamp 27..32),
+  // coastal shipwrecks with skeletons (DAT 01 seq 28, all 6f), & natural rocks/mossy crags (DAT 01 seq 29, 12f sampled)
   { key: 'vfx:plant', file: 1, gold: 27, select: [0, 1, 2, 3, 4, 5, 6, 7] },
   { key: 'vfx:desert-deco', file: 1, gold: 27, select: [10, 11, 12, 13, 14] },
   { key: 'vfx:swamp-deco', file: 1, gold: 27, select: [27, 28, 29, 30, 31, 32] },
+  { key: 'vfx:shipwreck', file: 1, gold: 28, select: 'all' },
+  { key: 'vfx:rock-deco', file: 1, gold: 29, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24] },
   // Original 1998 rice crops (DAT 01:24), temple mana bowl (DAT 01:46), work-area & site signposts (DAT 01:91..93)
   { key: 'vfx:rice', file: 1, gold: 24, select: 'all' },
   { key: 'vfx:manna-bowl', file: 1, gold: 46, select: 'all' },
@@ -93,10 +96,13 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:construct-mark', file: 4, gold: 6, select: 'all' },
   { key: 'vfx:settler-select', file: 4, gold: 7, select: 'all' },
   { key: 'vfx:select-ring', file: 4, gold: 11, select: 'all' },
-  // Original 1998 siege projectiles (DAT 01:86 cannonball, 87 ballista bolt, 88 catapult boulder), water splash (108), ship dock (112), and impact bursts (122 electric, 123 explosion)
+  // Original 1998 siege projectiles (DAT 01:86 cannonball, 87 ballista bolt, 88 catapult boulder), siege ammo piles (DAT 01:109..111), water splash (108), ship dock (112), and impact bursts (122 electric, 123 explosion)
   { key: 'vfx:cannonball', file: 1, gold: 86, select: [0] },
   { key: 'vfx:ballista-bolt', file: 1, gold: 87, select: [0] },
   { key: 'vfx:boulder', file: 1, gold: 88, select: [0] },
+  { key: 'vfx:ammo-cannon', file: 1, gold: 109, select: [0] },
+  { key: 'vfx:ammo-bolt', file: 1, gold: 110, select: [0] },
+  { key: 'vfx:ammo-boulder', file: 1, gold: 111, select: [0] },
   { key: 'vfx:splash', file: 1, gold: 108, select: 'all' },
   { key: 'vfx:dock', file: 1, gold: 112, select: [0] },
   { key: 'vfx:lightning-burst', file: 1, gold: 122, select: [0, 2, 4, 6, 8, 10, 12, 14] },

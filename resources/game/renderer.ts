@@ -238,6 +238,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const MEADOW_FLORA_FRAMES = [0, 1, 2, 3, 4, 5, 15, 16, 17, 18, 19, 20, 21] as const
   const DESERT_FLORA_FRAMES = [10, 11, 12, 13] as const
   const SWAMP_FLORA_FRAMES = [27, 28, 29, 30, 31, 32] as const
+  const ROCK_FLORA_FRAMES = [40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51] as const
   function getCoastalWreckIndex(session: Session): AmbientFloraIndex {
     const { map } = session.state, { rules } = session
     if (coastalWreckIndex && coastalWreckIndex.map === map && coastalWreckIndex.rules === rules) return coastalWreckIndex
@@ -270,7 +271,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (quality === 'battery' || camera.zoom < 0.55) return
     const { map } = session.state
     if (map.scenery && map.scenery.length > 0) return
-    const group = lookupDirect('scenery-wreck')
+    const group = lookupDirect('vfx:shipwreck') ?? lookupDirect('scenery-wreck')
     if (!group?.frames.length) return
     const viewer = session.state.players[player - 1]
     if (!viewer) return
@@ -318,10 +319,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const mapW = map.width, mapH = map.height, terr = map.terrain
     const kindClass = new Uint8Array(rules.terrain.length)
     for (let i = 0; i < rules.terrain.length; i++) {
-      const id = rules.terrain[i]!.id
+      const tRule = rules.terrain[i]!
+      const id = tRule.id
       if (id === 'grass' || id === 'grass-flat') kindClass[i] = 1
       else if (id === 'desert' || id === 'desert-outer') kindClass[i] = 2
       else if (id === 'swamp' || id === 'moor') kindClass[i] = 3
+      else if (id === 'mountain' || id === 'mountain-border' || tRule.landscape?.groups.includes('mountain')) kindClass[i] = 4
     }
     const rowData: (Int32Array | null)[] = new Array(mapH).fill(null)
     const scratch: number[] = []
@@ -333,10 +336,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const kc = kindClass[terr[t]!]!
         if (kc === 0) continue
         const h = ((x * 374761393 + y * 668265263) ^ 0x5bf03635) >>> 0
-        // ~2.3% natural density on open grass, ~1.5% on desert, ~4.5% on swamp
-        const mod = kc === 3 ? 22 : kc === 2 ? 64 : 43
+        // ~2.3% natural density on open grass, ~1.5% on desert, ~4.5% on swamp, ~3.2% mossy boulders on mountains
+        const mod = kc === 3 ? 22 : kc === 4 ? 31 : kc === 2 ? 64 : 43
         if ((h % mod) !== 0) continue
-        const pool = kc === 1 ? MEADOW_FLORA_FRAMES : kc === 2 ? DESERT_FLORA_FRAMES : SWAMP_FLORA_FRAMES
+        const pool = kc === 1 ? MEADOW_FLORA_FRAMES : kc === 2 ? DESERT_FLORA_FRAMES : kc === 3 ? SWAMP_FLORA_FRAMES : ROCK_FLORA_FRAMES
         const frame = pool[(h >>> 8) % pool.length]!
         scratch.push(x, t, frame)
       }
@@ -354,6 +357,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (!plantGroup?.frames.length) return
     const desertGroup = lookupDirect('vfx:desert-deco') ?? plantGroup
     const swampGroup = lookupDirect('vfx:swamp-deco') ?? plantGroup
+    const rockGroup = lookupDirect('vfx:rock-deco')
     const viewer = session.state.players[player - 1]
     if (!viewer) return
     const { rowData } = getAmbientFloraIndex(session)
@@ -382,8 +386,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (exp[t] !== 1 || mapObj[t] !== 0 || bldAt[t] !== 0) continue
         if (trails && (trails[t] ?? 0) > 18) continue
         const rawFrame = entries[i + 2]!
-        const grp = rawFrame >= 27 ? swampGroup : rawFrame >= 10 ? desertGroup : plantGroup
-        const f = grp.frames[rawFrame % grp.frames.length]!
+        const grp = rawFrame >= 40 ? rockGroup : rawFrame >= 27 ? swampGroup : rawFrame >= 10 ? desertGroup : plantGroup
+        if (!grp?.frames.length) continue
+        const f = grp.frames[(rawFrame >= 40 ? rawFrame - 40 : rawFrame) % grp.frames.length]!
         if (!f.width) continue
         const isVis = vis[t] === 1
         const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
@@ -1184,6 +1189,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const rx = px + r * 3.4 * z
           ctx!.beginPath(); ctx!.moveTo(rx, py + 2 * z); ctx!.quadraticCurveTo(rx + 1.2 * z, py - 4 * z, rx, py - 7 * z); ctx!.stroke()
         }
+      }
+    }
+    else if (slug === 'catapult-hall' || slug === 'ballista-hall' || slug === 'cannon-hall' || slug === 'siege-workshop') {
+      // Authentic 1998 stacked siege ammunition pile (DAT 01:109..111) beside the siege hall yard
+      const ammoKey = slug === 'cannon-hall' ? 'vfx:ammo-cannon' : slug === 'ballista-hall' ? 'vfx:ammo-bolt' : 'vfx:ammo-boulder'
+      const ammoHit = frameWithSource(ammoKey, 0)
+      if (ammoHit?.frame.width) {
+        const af = ammoHit.frame
+        ctx!.drawImage(ammoHit.image, af.x, af.y, af.width, af.height, px + (af.offsetX + 14) * z, py + (af.offsetY + 6) * z, af.width * 0.72 * z, af.height * 0.72 * z)
       }
     }
   }
@@ -2692,6 +2706,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z * item.health, 2 * z)
         }
         if (item.ammo !== undefined && item.ammo > 0) {
+          const ammoKey = item.sprite.includes('cannon') ? 'vfx:ammo-cannon' : item.sprite.includes('ballista') ? 'vfx:ammo-bolt' : 'vfx:ammo-boulder'
+          const ammoHit = frameWithSource(ammoKey, 0)
+          if (ammoHit?.frame.width && !item.sprite.includes('war-gong')) {
+            const af = ammoHit.frame
+            ctx!.drawImage(ammoHit.image, af.x, af.y, af.width, af.height, px + 8 * z, py - 6 * z, af.width * 0.45 * z, af.height * 0.45 * z)
+          }
           ctx!.fillStyle = '#f2df9c'
           for (let a = 0; a < Math.min(6, item.ammo); a++) ctx!.fillRect(px - 6 * z + a * 2.4 * z, py - 27 * z, 1.6 * z, 1.6 * z)
         }
