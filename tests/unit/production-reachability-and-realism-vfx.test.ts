@@ -122,7 +122,7 @@ describe('Engine reachability speedup, HUD score/fort parity, selected mine vein
     }
   })
 
-  test('/play decouples editor and replay-viewer from eager static imports and bumps SW to v36', () => {
+  test('/play decouples editor and replay-viewer from eager static imports and keeps SW cache versioned', () => {
     const playSrc = readFileSync(resolve(ROOT, 'resources/views/play.stx'), 'utf8')
     const ctrlSrc = readFileSync(resolve(ROOT, 'resources/game/controller.ts'), 'utf8')
     expect(playSrc).not.toMatch(/import\s+\{[^}]*\}\s+from\s+['"]\.\.\/game\/editor['"]/)
@@ -132,6 +132,6 @@ describe('Engine reachability speedup, HUD score/fort parity, selected mine vein
     expect(ctrlSrc).not.toMatch(/import\s+\{[^}]*\}\s+from\s+['"]\.\/replay-viewer['"]/)
 
     const sw = readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')
-    expect(sw).toContain("const CACHE_NAME = 'settlers-iii-remake-v36'")
+    expect(sw).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v(3[6-9]|[4-9]\d)'/)
   })
 })

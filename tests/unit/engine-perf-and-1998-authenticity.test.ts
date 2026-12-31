@@ -1,0 +1,197 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { unpackPackedAtlasIndex } from '../../resources/game/assets'
+import { fortWindowSlotsFor, smokeAnchorFor } from '../../resources/game/building-anchors'
+import { goodImage, goodName } from '../../resources/game/good-icons'
+import { AudioScheduler, RecordingAudioBackend, sampleViewportAmbience } from '../../resources/game/audio-scheduler'
+import { doorOf } from '../../resources/game/engine/context'
+import { canReach, reachableTiles } from '../../resources/game/engine/routing'
+import { restore, save } from '../../resources/game/engine/save'
+import { rulesIdentity, validateRules } from '../../resources/game/engine/rules'
+import { scene } from '../../resources/game/scene'
+import { anchors, session } from '../fixtures/engine'
+
+const ROOT = resolve(import.meta.dir, '../..')
+
+describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authenticity', () => {
+  test('connected-component reachability, frozen profile validation, and native base64 save round-trip preserve exact state', () => {
+    const s = session({ settlers: { carrier: 10, swordsman: 3 } })
+    try {
+      const castle = [...s.state.buildings.values()].find(b => b.type === 'castle')!
+      const startTile = doorOf(s.context, castle)
+      const reach = reachableTiles(s.context, startTile, { territory: castle.owner })
+      expect(reach.size).toBeGreaterThan(20)
+      for (const tile of [...reach].slice(0, 12)) {
+        expect(canReach(s.context, startTile, tile, castle.owner)).toBe(true)
+      }
+      // Deep water tile is unreachable on foot.
+      const waterTile = anchors.water.y * s.state.map.width + anchors.water.x
+      if (s.context.terrain[s.state.map.terrain[waterTile]!]?.water) {
+        expect(canReach(s.context, startTile, waterTile, castle.owner)).toBe(false)
+      }
+
+      // Published profile validation and identity caching remain deterministic.
+      expect(validateRules(s.rules)).toBe(s.rules)
+      expect(rulesIdentity(s.rules)).toEqual(rulesIdentity(s.rules))
+
+      // Format 3 save/restore with native Uint8Array.fromBase64 preserves exact checksum.
+      const before = s.checksum()
+      const saved = save(s)
+      const restored = restore(saved, s.rules)
+      try {
+        expect(restored.checksum()).toBe(before)
+      }
+      finally {
+        restored.dispose()
+      }
+    }
+    finally {
+      s.dispose()
+    }
+  })
+
+  test('overlay and faction atlases expose 1998 cast shadows, tree felling sequences, ballistic projectiles, and XML anchors', async () => {
+    const worldPacked = await Bun.file(resolve(ROOT, 'public/images/atlas/world-vfx-index.packed.json')).json()
+    const worldFrames = unpackPackedAtlasIndex(worldPacked)
+    const worldCounts = new Map<string, number>()
+    for (const f of worldFrames) worldCounts.set(f.key, (worldCounts.get(f.key) ?? 0) + 1)
+
+    for (let i = 0; i < 7; i++) {
+      expect(worldCounts.get(`shadow:tree-${i}`)).toBeGreaterThanOrEqual(1)
+    }
+    expect(worldCounts.get('shadow:stone')).toBeGreaterThanOrEqual(11)
+    for (let i = 0; i < 4; i++) {
+      expect(worldCounts.get(`tree-change-${i}`)).toBeGreaterThanOrEqual(12)
+    }
+    for (let d = 0; d < 6; d++) {
+      expect(worldCounts.get(`vfx:ballista-bolt-${d}`)).toBeGreaterThanOrEqual(1)
+    }
+    expect(worldCounts.get('vfx:cannonball-spin')).toBe(12)
+    expect(worldCounts.get('vfx:manna-bowl')).toBe(9)
+    for (const civ of ['roman', 'egyptian', 'asian', 'amazon'] as const) {
+      expect(worldCounts.get(`vfx:brazier-${civ}`)).toBeGreaterThanOrEqual(8)
+    }
+    expect(worldCounts.get('shadow:building:castle')).toBeGreaterThanOrEqual(1)
+    expect(worldCounts.get('shadow:building:amazon/castle')).toBeGreaterThanOrEqual(1)
+    expect(worldCounts.get('shadow:ship:cargo')).toBe(6)
+
+    for (const file of ['egyptian-faction-index.packed.json', 'asian-faction-index.packed.json']) {
+      const packed = await Bun.file(resolve(ROOT, 'public/images/atlas', file)).json()
+      const keys = new Set(unpackPackedAtlasIndex(packed).map(f => f.key))
+      expect([...keys].some(k => k.startsWith('shadow:building:'))).toBe(true)
+    }
+
+    for (const civ of ['roman', 'egyptian', 'asian', 'amazon'] as const) {
+      expect(smokeAnchorFor(civ, 'bakery')).not.toBeNull()
+      expect(smokeAnchorFor(civ, 'iron-smelter')).not.toBeNull()
+      expect(fortWindowSlotsFor(civ, 'small-tower')?.length ?? 0).toBeGreaterThan(0)
+      expect(fortWindowSlotsFor(civ, 'castle')?.length ?? 0).toBeGreaterThan(0)
+    }
+  })
+
+  test('scene projects garrisoned fort window infantry and siege movement flags cleanly', () => {
+    const s = session({ settlers: { swordsman: 2, bowman: 1 } })
+    try {
+      const castle = [...s.state.buildings.values()].find(b => b.type === 'castle')!
+      const sw = [...s.state.settlers.values()].find(p => p.owner === 1 && p.profession === 'swordsman')!
+      sw.inside = castle.id
+      if (sw.soldier) sw.soldier.garrison = castle.id
+      const snap = scene(s, { player: 1 })
+      const castleItem = snap.find(it => it.kind === 'building' && it.entity === castle.id)
+      expect(castleItem?.kind === 'building' ? castleItem.windowInfantry?.length : 0).toBeGreaterThanOrEqual(1)
+      expect(castleItem?.kind === 'building' ? castleItem.windowInfantry?.[0]?.civ : '').toBe('roman')
+    }
+    finally {
+      s.dispose()
+    }
+  })
+
+  test('multi-layer spatial ambience tracks forest cover alongside water/meadow and combat foley layers arrows and shield blocks', () => {
+    const s = session()
+    try {
+      const map = s.state.map
+      const player = s.state.players[0]!
+      const center = anchors.castle
+      const treeIdx = s.rules.objects.findIndex(o => o.id === 'tree') + 1
+      const waterIdx = s.context.terrain.findIndex(t => t.water)
+      // Paint a forest cluster on the west and sea bay on the east within the viewport radius.
+      for (let dy = -4; dy <= 4; dy++) {
+        for (let dx = -5; dx <= -1; dx++) {
+          const tile = (center.y + dy) * map.width + (center.x + dx)
+          player.explored[tile] = 1
+          player.visible[tile] = 1
+          map.object[tile] = treeIdx
+        }
+        for (let dx = 1; dx <= 8; dx++) {
+          const tile = (center.y + dy) * map.width + (center.x + dx)
+          player.explored[tile] = 1
+          player.visible[tile] = 1
+          if (waterIdx >= 0) map.terrain[tile] = waterIdx
+        }
+      }
+
+      const mix = sampleViewportAmbience(s, 1, center, 9)
+      expect(mix.layers.forest.weight).toBeGreaterThan(0.14)
+      expect(mix.layers.sea.weight).toBeGreaterThan(0.14)
+      expect(mix.layers.meadow.weight + mix.layers.sea.weight + mix.layers.river.weight + mix.layers.desert.weight + mix.layers.mountain.weight + mix.layers.swamp.weight).toBeCloseTo(1, 1)
+
+      const backend = new RecordingAudioBackend()
+      const scheduler = new AudioScheduler(backend)
+      scheduler.updateBiomeMix(mix, 400)
+      const activeAmbience = [...backend.active].filter(h => h.cue.channel === 'ambience').map(h => h.cue.id)
+      expect(activeAmbience.length).toBeGreaterThanOrEqual(2)
+      expect(activeAmbience).toContain('ambience.forest')
+
+      // Bow volley layers arrow-flight; multi-soldier melee layers shield-block/combat-impact.
+      const bowman = [...s.state.settlers.values()].find(p => p.owner === 1)!
+      const archerA = { ...bowman, id: 5001, profession: 'bowman', soldier: { rank: 1, health: 100, cooldown: 0, order: -1, attack: 0, garrison: 0 } }
+      scheduler.updateBattle([archerA], 1, 0, 10)
+      archerA.soldier.cooldown = 12
+      scheduler.updateBattle([archerA], 1, 0, 11)
+      expect(backend.played.some(c => c.id === 'sfx.arrow-shot')).toBe(true)
+      expect(backend.played.some(c => c.id === 'sfx.arrow-flight')).toBe(true)
+
+      const sw1 = { ...bowman, id: 5002, profession: 'swordsman', soldier: { rank: 1, health: 100, cooldown: 0, order: -1, attack: 0, garrison: 0 } }
+      const sw2 = { ...bowman, id: 5003, profession: 'swordsman', soldier: { rank: 1, health: 100, cooldown: 0, order: -1, attack: 0, garrison: 0 } }
+      scheduler.updateBattle([sw1, sw2], 1, 0, 20)
+      sw1.soldier.cooldown = 10
+      sw2.soldier.cooldown = 10
+      scheduler.updateBattle([sw1, sw2], 1, 0, 21)
+      expect(backend.played.some(c => c.id === 'sfx.shield-block' || c.id === 'sfx.combat-impact')).toBe(true)
+      scheduler.dispose()
+    }
+    finally {
+      s.dispose()
+    }
+  })
+
+  test('good icons resolve gunpowder/beer/rice-wine to real assets and HUD templates wire 1998 plaques and civ icons', () => {
+    for (const [key, expectedFile] of [
+      ['gunpowder', '/images/hud-hd/goods/gunpowder.webp'],
+      ['beer', '/images/hud-hd/goods/keg.webp'],
+      ['rice-wine', '/images/hud-hd/goods/liquor.webp'],
+    ] as const) {
+      expect(goodImage(key)).toBe(expectedFile)
+      expect(existsSync(resolve(ROOT, 'public', expectedFile.slice(1)))).toBe(true)
+    }
+    expect(goodName('rice-wine')).toBe('rice wine')
+
+    const ctrlSrc = readFileSync(resolve(ROOT, 'resources/game/controller.ts'), 'utf8')
+    expect((ctrlSrc.match(/overview\?\.addEventListener\('contextmenu'/g) ?? []).length).toBe(1)
+    expect(ctrlSrc).toContain('audioScheduler.playBuildingSignature(')
+    expect(ctrlSrc).toContain('Under construction ')
+
+    const economySrc = readFileSync(resolve(ROOT, 'resources/components/game/SidebarEconomy.stx'), 'utf8')
+    expect(economySrc).toContain('view().catalog.find(c => c.id === item.type)?.image')
+
+    const overviewSrc = readFileSync(resolve(ROOT, 'resources/components/game/SidebarTrainingAndOverview.stx'), 'utf8')
+    for (const plaque of ['lower-scroll-', 'lower-pots-', 'lower-swords-', 'lower-signpost-']) {
+      expect(overviewSrc).toContain(plaque)
+    }
+
+    const playLines = readFileSync(resolve(ROOT, 'resources/views/play.stx'), 'utf8').split('\n').length
+    expect(playLines).toBeLessThan(2950)
+    expect(readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')).toContain("const CACHE_NAME = 'settlers-iii-remake-v37'")
+  })
+})

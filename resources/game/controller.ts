@@ -27,6 +27,7 @@ import { healing } from './healing'
 import { HIGH_MEADOW, PATROL_TICK, prepareHighMeadow, WOUNDED_PIKEMAN } from './high-meadow'
 import { garrisons, type GuardOrder } from './garrisons'
 import { diplomaticActions, diplomacyKey, hostile, type DiplomaticAction, type Negotiation } from './engine/diplomacy'
+import { maxBuildingHealth } from './engine/siege'
 import { soldierMaxHealthFor } from './engine/hardcore'
 import { createMatchHistory, type HistoryPoint, sampleMatchHistory } from './engine/history'
 import { runSandboxCommand, type SandboxCommandId } from './sandbox-commands'
@@ -1010,9 +1011,32 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const hb = session.state.buildings.get(hoveredId)
         if (hb) {
           const rule = session.context.building.get(hb.type)
-          const bName = rule?.name ?? hb.type
-          const phase = hb.phase === 'active' ? (hb.suspended ? 'Paused' : hb.shortage ? `Needs ${hb.shortage}` : (hb.cycle ?? 0) > 0 ? 'Working' : 'Idle') : hb.phase === 'leveling' ? 'Leveling' : 'Under construction'
-          value.hoverTip = `${bName} · ${phase}`
+          const bName = `${hb.owner !== me ? 'Enemy ' : ''}${rule?.name ?? hb.type}`
+          let phase: string
+          if (hb.phase === 'active') {
+            phase = hb.suspended ? 'Paused' : hb.shortage ? `Needs ${hb.shortage}` : (hb.cycle ?? 0) > 0 ? 'Working' : 'Idle'
+          }
+          else if (hb.phase === 'leveling') {
+            phase = 'Leveling'
+          }
+          else {
+            const totalWork = rule?.buildWork ?? 0
+            const pct = totalWork > 0 ? Math.max(0, Math.min(99, Math.round(((totalWork - hb.workRemaining) / totalWork) * 100))) : 0
+            phase = `Under construction ${pct}%`
+          }
+          const extras: string[] = []
+          const maxHp = hb.phase === 'active' && hb.health !== undefined ? maxBuildingHealth(session.context, hb) : 0
+          if (maxHp > 0 && hb.health !== undefined && hb.health < maxHp) {
+            extras.push(`${Math.max(1, Math.round((hb.health / maxHp) * 100))}% HP`)
+          }
+          if (hb.phase === 'active' && rule?.garrison && (hb.owner === me || session.state.players[me - 1]?.visible[tileIdx] === 1)) {
+            let garrisonCount = 0
+            for (const s of session.state.settlers.values()) {
+              if (s.inside === hb.id && s.soldier) garrisonCount++
+            }
+            extras.push(`${garrisonCount}/${rule.garrison} garrison`)
+          }
+          value.hoverTip = extras.length ? `${bName} · ${phase} · ${extras.join(' · ')}` : `${bName} · ${phase}`
         }
       }
       else {
@@ -1048,6 +1072,14 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
               }
               else {
                 value.hoverTip = `${hoveredSettler.profession}${hoveredSettler.cargo ? ' carrying ' + hoveredSettler.cargo : ''}`
+              }
+            }
+            else if (viewerP.visible[tileIdx] === 1) {
+              for (const st of session.state.stacks.values()) {
+                if (st.tile === tileIdx && st.role === 'ground' && st.amount > 0) {
+                  value.hoverTip = `${st.owner === 0 ? 'Unclaimed ' : st.owner !== me ? 'Enemy ' : ''}${st.amount} ${st.good}`
+                  break
+                }
               }
             }
           }
@@ -1202,7 +1234,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }, { signal: lifetime.signal })
   overview?.addEventListener('contextmenu', event => {
     event.preventDefault()
-    if (!session || !ready) return
+    if (!session || !ready || !assetsReady) return
     const tile = overviewTile(event)
     if (!tile) return
     if (troops.selected().length > 0) {
@@ -1234,14 +1266,6 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     else return
     event.preventDefault()
     visit({ x: Math.max(0, Math.min(x, width - 1)), y: Math.max(0, Math.min(y, height - 1)) })
-  }, { signal: lifetime.signal })
-  // A right click on the overview gives the marked soldiers or thief the same order as on the map.
-  overview?.addEventListener('contextmenu', event => {
-    event.preventDefault()
-    const tile = overviewTile(event)
-    if (!tile || !session || !ready || !assetsReady) return
-    if (thief !== null && session.state.settlers.has(thief)) report(send('thief', { thief, x: tile.x, y: tile.y, steal: event.altKey }) ?? 'Your thief is on his way.')
-    else command(tile, modifiers(event))
   }, { signal: lifetime.signal })
   const report = (text: string): void => { audioFailed = false; message = text; emit() }
   function refusal(type: string, building: unknown, text: string) {

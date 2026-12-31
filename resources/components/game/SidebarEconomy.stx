@@ -154,7 +154,7 @@
   <p class="menu-note">{{ label('shares.info') }}</p>
   <ul>
     <li :for="item in shareRow()?.types" :key="item.type" :data-consumer="item.type">
-      <strong class="inline-flex items-center gap-1.5"><img class="dist-bld-img" :src="'/assets/settlers-original/' + item.type + '.png'" width="20" height="20" alt="" draggable="false">{{ label('building.' + item.type, item.name) }} × {{ item.count }}</strong>
+      <strong class="inline-flex items-center gap-1.5"><img class="dist-bld-img" :src="view().catalog.find(c => c.id === item.type)?.image || ('/assets/settlers-original/' + item.type + '.png')" width="20" height="20" alt="" draggable="false">{{ label('building.' + item.type, item.name) }} × {{ item.count }}</strong>
       <span class="deficit" :if="item.preferred">{{ label('mine.best') }}</span>
       <small :if="item.count">{{ label('site.here') }} {{ item.here }} · {{ label('site.incoming') }} {{ item.incoming }}</small>
       <div class="smith-weight">
