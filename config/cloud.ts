@@ -81,20 +81,33 @@ export const tsCloud: TsCloudConfig = {
   sites: {
     // The Stacks views server: marketing pages, the Stacks sign-in and sign-up
     // pages, and the game behind the stx page gate. Mutating verbs are proxied
-    // to the API site below.
+    // to the API site below. Both sites mount the SAME persistent shared SQLite
+    // & storage directories so deploys never wipe data or split-brain sessions.
     main: {
       root: '.',
       path: '/',
       domain: APP_DOMAIN,
       start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js',
       port: WEB_PORT,
+      stopTimeout: '45s',
+      healthCheck: {
+        path: '/api/readiness',
+      },
+      sharedPaths: [
+        { path: 'database/stacks.sqlite', target: `/var/www/${APP_SLUG}/shared/database/stacks.sqlite` },
+        { path: 'storage', target: `/var/www/${APP_SLUG}/shared/storage` },
+      ],
       preStart: [
         'bun install --frozen-lockfile',
-        'bun node_modules/@stacksjs/buddy/dist/cli.js migrate',
+        'bun node_modules/@stacksjs/buddy/dist/cli.js migrate --force',
       ],
       env: {
         APP_ENV: 'production',
         NODE_ENV: 'production',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: 'database/stacks.sqlite',
+        QUEUE_DRIVER: 'database',
+        QUEUE_ENABLED: 'true',
         STACKS_DEFAULT_ROUTES: 'auth',
         PORT_API: String(API_PORT),
         API_URL: `http://127.0.0.1:${API_PORT}`,
@@ -105,11 +118,27 @@ export const tsCloud: TsCloudConfig = {
       root: '.',
       start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
       port: API_PORT,
+      stopTimeout: '45s',
+      scheduler: true,
+      queues: [
+        { queue: 'default,kingdom,push,emails', tries: 3, timeout: 120 },
+      ],
+      healthCheck: {
+        path: '/api/readiness',
+      },
+      sharedPaths: [
+        { path: 'database/stacks.sqlite', target: `/var/www/${APP_SLUG}/shared/database/stacks.sqlite` },
+        { path: 'storage', target: `/var/www/${APP_SLUG}/shared/storage` },
+      ],
       preStart: ['bun install --frozen-lockfile'],
       env: {
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',
+        DB_CONNECTION: 'sqlite',
+        DB_DATABASE_PATH: 'database/stacks.sqlite',
+        QUEUE_DRIVER: 'database',
+        QUEUE_ENABLED: 'true',
         STACKS_DEFAULT_ROUTES: 'auth',
       },
     },

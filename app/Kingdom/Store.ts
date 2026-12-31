@@ -54,6 +54,7 @@ import {
 import { currentSeasonFor } from '../../resources/game/seasons'
 import { utcIsoWeekKey } from '../../resources/game/daily-contracts'
 import { utcDateKey } from '../../resources/game/daily-challenge'
+import { ensureSqliteTunedSync } from '../Database/SqliteTuning'
 import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
 import { isAllowedWebhookUrl } from '../Engagement/CommunityWebhooks'
 import { isLiveOpsFlagActiveSync } from '../Engagement/Flags'
@@ -101,6 +102,7 @@ export function resetKingdomSchemaCache(): void {
 
 export function ensureKingdomTables(): void {
   if (kingdomSchemaReady) return
+  ensureSqliteTunedSync()
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "world_regions" (
       "id" INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3125,9 +3127,15 @@ export async function resolveWorldMarch(marchId: number, now: Date = new Date())
           await syncContractProgress({ id: atkUid, name: atkNm }, { kingdomRaidsCompleted: 1 }, undefined, { trustedServer: true })
           const deeds: Record<string, string> = { 'first-raid-victory': nowIso }
           if (wasRevenge) deeds['revenge-served'] = nowIso
+          const raidCountRows = db.unsafe('SELECT COALESCE(SUM("raids_won"), 0) AS total FROM "kingdoms" WHERE "user_id" = ?', [atkUid]).execute() as unknown as { total: number }[]
+          if (Number(raidCountRows?.[0]?.total ?? 0) >= 25) deeds['prestige-warlord-25'] = nowIso
           await syncPlayerDeeds({ id: atkUid, name: atkNm }, deeds, 'empire', { trustedServer: true })
           if (atkMeta.guildTag) {
             addGuildWeeklyCampaignPoints(atkMeta.guildTag, isRivalRaid ? 50 : 25, now)
+            if (isRivalRaid && defMeta.guildTag) {
+              const { recordRivalGuildWarClash } = await import('./Endgame')
+              await recordRivalGuildWarClash(atkMeta.guildTag, defMeta.guildTag, 50)
+            }
           }
         })
       }
@@ -3977,7 +3985,16 @@ export async function completeLiveSiegeBattle(
         await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "peace_shield_until" = ?, "honor_points" = MAX(0, "honor_points" - 8), "updated_at" = ? WHERE "id" = ?', [JSON.stringify(defStock), shieldUntil, nowIso, def.id]).execute()
         await db.unsafe('UPDATE "kingdoms" SET "stock_json" = ?, "raids_won" = "raids_won" + 1, "honor_points" = "honor_points" + 35, "updated_at" = ? WHERE "id" = ?', [JSON.stringify(srcStock), nowIso, myK.id]).execute()
         if (atkMeta.guildTag) {
-          addGuildWeeklyCampaignPoints(atkMeta.guildTag, areRivalGuilds(atkMeta.guildTag, defMeta.guildTag) ? 60 : 35, now)
+          const isRivalLive = areRivalGuilds(atkMeta.guildTag, defMeta.guildTag)
+          addGuildWeeklyCampaignPoints(atkMeta.guildTag, isRivalLive ? 60 : 35, now)
+          if (isRivalLive && defMeta.guildTag) {
+            const { recordRivalGuildWarClash } = await import('./Endgame')
+            void recordRivalGuildWarClash(atkMeta.guildTag, defMeta.guildTag, 60).catch(() => {})
+          }
+        }
+        const liveRaidTotal = db.unsafe('SELECT COALESCE(SUM("raids_won"), 0) AS total FROM "kingdoms" WHERE "user_id" = ?', [player.id]).execute() as unknown as { total: number }[]
+        if (Number(liveRaidTotal?.[0]?.total ?? 0) >= 25) {
+          void syncPlayerDeeds(player, { 'prestige-warlord-25': nowIso }, 'empire', { trustedServer: true }).catch(() => {})
         }
       }
       else {

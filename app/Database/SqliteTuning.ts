@@ -16,6 +16,23 @@ function isSqliteDriver(): boolean {
  * WAL journal mode, 5000ms busy_timeout, synchronous=NORMAL, memory temp_store.
  * Safe no-op on non-SQLite drivers (Postgres/MySQL).
  */
+/** Synchronous boot-time SQLite WAL + busy_timeout tuning invoked by every store's first table check. */
+export function ensureSqliteTunedSync(): boolean {
+  if (tuned || !isSqliteDriver()) return tuned
+  try {
+    db.unsafe('PRAGMA journal_mode = WAL').execute()
+    db.unsafe('PRAGMA busy_timeout = 5000').execute()
+    db.unsafe('PRAGMA synchronous = NORMAL').execute()
+    db.unsafe('PRAGMA temp_store = MEMORY').execute()
+    db.unsafe('PRAGMA foreign_keys = ON').execute()
+    tuned = true
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
 export async function ensureSqliteTuned(): Promise<boolean> {
   if (tuned || !isSqliteDriver()) return tuned
   try {

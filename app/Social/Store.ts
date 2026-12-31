@@ -18,6 +18,7 @@ import type {
   RoomInviteItem,
 } from '../../resources/game/social'
 import { computeCommanderBadges, computeCommanderRank, rankDivisionForElo, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
+import { ensureSqliteTunedSync } from '../Database/SqliteTuning'
 import { readGuildWeeklyRenown, readProfileEngagementExtras, readProfileEngagementExtrasBatch, syncPlayerDeeds, type ProfileEngagementExtras } from '../Engagement/Store'
 import { recordRetentionMilestone } from '../Engagement/Telemetry'
 import { RoomError } from '../Multiplayer/Room'
@@ -65,6 +66,7 @@ export function resetSocialSchemaCache(): void {
 
 function ensureSocialTables(): void {
   if (schemaReady) return
+  ensureSqliteTunedSync()
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "player_profiles" (
       "id" INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1388,7 +1390,7 @@ export function recordRankedMatchResult(
       [w.id, primaryLoserId, winOpp, 'win', before, next, next - before, cleanMap, now],
     ).execute()
     if (next >= 1500) {
-      void syncPlayerDeeds(w, { 'prestige-praetor-1500': now }, 'ranked').catch(() => {})
+      void syncPlayerDeeds(w, { 'prestige-praetor-1500': now }, 'ranked', { trustedServer: true }).catch(() => {})
     }
   }
   for (const l of losers) {

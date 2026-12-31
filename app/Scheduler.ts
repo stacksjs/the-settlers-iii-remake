@@ -51,6 +51,13 @@ export default function (): void {
     .withoutOverlapping(30)
     .withErrorHandler(alertOnFailure('Weekly Guild War Settlement'))
 
+  // Nightly offsite database backup at 02:30 UTC (requires DB_BACKUP_DESTINATION in production env)
+  schedule.command('./buddy db:backup')
+    .dailyAt('02:30')
+    .setTimeZone('UTC')
+    .withoutOverlapping(30)
+    .withErrorHandler(alertOnFailure('Database Backup'))
+
   // Nightly database pruning & SQLite WAL/PRAGMA optimization at 03:15 UTC
   schedule.job('PruneExpiredRecordsJob')
     .dailyAt('03:15')

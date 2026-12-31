@@ -71,10 +71,10 @@ const CREATOR_MILESTONES: ReadonlyArray<{
   grantsPrestigeDeed?: boolean
 }> = [
   { key: 'plays-10', metric: 'plays', threshold: 10, renown: 40, label: '10 Community Plays' },
-  { key: 'plays-50', metric: 'plays', threshold: 50, renown: 100, label: '50 Community Plays' },
+  { key: 'plays-50', metric: 'plays', threshold: 50, renown: 100, label: '50 Community Plays', grantsPrestigeDeed: true },
   { key: 'plays-250', metric: 'plays', threshold: 250, renown: 250, label: '250 Community Plays', grantsPrestigeDeed: true },
   { key: 'upvotes-5', metric: 'upvotes', threshold: 5, renown: 40, label: '5 Workshop Upvotes' },
-  { key: 'upvotes-25', metric: 'upvotes', threshold: 25, renown: 100, label: '25 Workshop Upvotes' },
+  { key: 'upvotes-25', metric: 'upvotes', threshold: 25, renown: 100, label: '25 Workshop Upvotes', grantsPrestigeDeed: true },
   { key: 'upvotes-100', metric: 'upvotes', threshold: 100, renown: 250, label: '100 Workshop Upvotes', grantsPrestigeDeed: true },
 ]
 
@@ -127,7 +127,7 @@ export async function checkWorkshopCreatorMilestones(mapId: number): Promise<{ n
       tag: `ws-milestone-${m.key}`,
     }).catch(() => {})
     if (m.grantsPrestigeDeed) {
-      void syncPlayerDeeds({ id: authorId, name: String(owner.author_name || 'Mapmaker') }, { 'prestige-cartographer': now }, 'workshop').catch(() => {})
+      void syncPlayerDeeds({ id: authorId, name: String(owner.author_name || 'Mapmaker') }, { 'prestige-cartographer': now }, 'workshop', { trustedServer: true }).catch(() => {})
     }
   }
 

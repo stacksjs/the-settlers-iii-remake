@@ -38,6 +38,7 @@ import {
   seasonTierForRenown,
 } from '../../resources/game/seasons'
 import { RoomError } from '../Multiplayer/Room'
+import { ensureSqliteTunedSync } from '../Database/SqliteTuning'
 import { ensureEngagementBroadcastHub } from './BroadcastHub'
 import { getAllEngagementFlags, isEngagementFeatureActive, isLiveOpsFlagActiveSync } from './Flags'
 import { encryptPushField, isAllowedWebPushEndpoint } from './PushDispatcher'
@@ -194,6 +195,7 @@ export function resetEngagementSchemaCache(): void {
 
 export function ensureEngagementTables(): void {
   if (schemaReady) return
+  ensureSqliteTunedSync()
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "notification_preferences" (
       "id" INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1654,11 +1656,13 @@ export async function submitDailyTrialRun(player: { id: number, name: string }, 
       relicShards: flame.milestoneHit && nextStreak >= 7 ? 2 : 0,
       hasteMinutes: flame.milestoneHit ? 30 : 15,
     })
-    // Unlock valid Daily Frontier Royal Deeds automatically on verified server wins
+    // Unlock valid Daily Frontier & Prestige Royal Deeds automatically on verified server wins
     const dailyDeeds: Record<string, string> = { 'first-victory': now }
     if (nextStreak >= 3) dailyDeeds['daily-streak-3'] = now
     if (nextStreak >= 7) dailyDeeds['daily-streak-7'] = now
     if (nextStreak >= 30) dailyDeeds['daily-streak-30'] = now
+    if (nextStreak >= 100) dailyDeeds['prestige-centurion-100'] = now
+    if (imperatorMode && medal === 'gold') dailyDeeds['prestige-imperator-gold'] = now
     await syncPlayerDeeds(player, dailyDeeds, 'daily', { trustedServer: true })
     dispatch('daily:completed', {
       userId: player.id,
@@ -2280,6 +2284,9 @@ export function onClassicHighscoreRecorded(player: { id: number, name: string },
         gold: 8,
         hasteMinutes: 15,
       })
+    }
+    if (entry.mode === 'campaign' && entry.campaignSlot && /heroic/i.test(entry.mapName)) {
+      void syncPlayerDeeds(player, { 'prestige-heroic-campaign': now }, 'campaign', { trustedServer: true }).catch(() => {})
     }
     if (entry.campaignSlot && entry.score > 0) {
       const friendIds = getAcceptedFriendIds(player.id)
