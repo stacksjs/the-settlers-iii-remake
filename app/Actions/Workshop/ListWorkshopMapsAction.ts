@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { tryAuthenticateRequest } from '@stacksjs/auth'
 import { answer } from '../../Multiplayer/Http'
+import { ensureStarterWorkshopMaps } from '../../Workshop/StarterMaps'
 import { listWorkshopMaps } from '../../Workshop/Store'
 
 export default new Action({
@@ -9,6 +10,7 @@ export default new Action({
   method: 'GET',
   async handle(request) {
     return answer(async () => {
+      await ensureStarterWorkshopMaps().catch(() => {})
       const user = await tryAuthenticateRequest(request as never).catch(() => null)
       const q = request.get('q')
       const playersRaw = request.get('players')

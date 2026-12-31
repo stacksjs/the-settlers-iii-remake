@@ -37,7 +37,7 @@ export default {
    */
   proxy: {
     prefixes: [],
-    paths: [],
+    paths: ['/.well-known/assetlinks.json'],
   },
 
   /**
@@ -135,5 +135,21 @@ export default {
    */
   security: {
     embeddable: [],
+    csp: {
+      directives: {
+        'default-src': ['\'self\''],
+        'script-src': ['\'self\'', '\'unsafe-inline\'', '\'unsafe-eval\'', 'blob:'],
+        'style-src': ['\'self\'', '\'unsafe-inline\''],
+        'img-src': ['\'self\'', 'data:', 'blob:', 'https:'],
+        'font-src': ['\'self\'', 'data:'],
+        'media-src': ['\'self\'', 'blob:', 'data:'],
+        'worker-src': ['\'self\'', 'blob:'],
+        'connect-src': ['\'self\'', 'https:', 'wss:'],
+        'object-src': ['\'none\''],
+        'base-uri': ['\'self\''],
+        'form-action': ['\'self\''],
+        'frame-ancestors': ['\'self\''],
+      },
+    },
   },
 } satisfies ServerConfig

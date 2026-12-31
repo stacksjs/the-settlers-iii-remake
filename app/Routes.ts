@@ -15,4 +15,5 @@ export default {
   social: { path: 'social', prefix: '/api/social', middleware: ['auth'] },
   engagement: { path: 'engagement', prefix: '/api/engagement' },
   kingdom: { path: 'kingdom', prefix: '/api/kingdom', middleware: ['auth'] },
+  wellKnown: { path: 'well-known', prefix: '/.well-known' },
 }

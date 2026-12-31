@@ -8,6 +8,7 @@ import { utcDateKey } from '../../../resources/game/daily-challenge'
 import { ensureSqliteTuned, readSqliteMetrics } from '../../Database/SqliteTuning'
 import { getPushDecryptFailureCount } from '../../Engagement/PushDispatcher'
 import { rooms } from '../../Multiplayer/Rooms'
+import { ensureStarterWorkshopMaps } from '../../Workshop/StarterMaps'
 
 let cachedVoiceCueCount: number | null = null
 let cachedEmpireProbe: { at: number, overdueMarches: number, todaySpotlightReady: boolean, failingPushDevices: number, failedJobs: number } | null = null
@@ -51,10 +52,17 @@ async function readEmpireReadinessProbe(): Promise<{ overdueMarches: number, tod
     'SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" IN (\'marching\', \'returning\', \'rallying\') AND "arrives_at" <= ?',
     [nowIso],
   )
-  const todaySpotlightReady = (await safeCount(
+  let todaySpotlightReady = (await safeCount(
     'SELECT COUNT(*) as cnt FROM "daily_spotlights" WHERE "date_key" = ?',
     [utcDateKey()],
   )) > 0
+  if (!todaySpotlightReady) {
+    await ensureStarterWorkshopMaps().catch(() => {})
+    todaySpotlightReady = (await safeCount(
+      'SELECT COUNT(*) as cnt FROM "daily_spotlights" WHERE "date_key" = ?',
+      [utcDateKey()],
+    )) > 0
+  }
   const failingPushDevices = await safeCount(
     'SELECT COUNT(*) as cnt FROM "push_devices" WHERE "failed_count" >= 3',
   )

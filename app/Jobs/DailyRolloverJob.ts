@@ -4,6 +4,7 @@ import { currentSeasonFor } from '../../resources/game/seasons'
 import { postDailyRolloverWebhook } from '../Engagement/CommunityWebhooks'
 import { ensureWeekendWorldBoss } from '../Kingdom/Endgame'
 import { archiveAndSoftResetRankedSeason } from '../Social/RankedSeasons'
+import { ensureStarterWorkshopMaps } from '../Workshop/StarterMaps'
 import {
   archiveEndedSeasonEras,
   getCommunityGoalState,
@@ -30,6 +31,7 @@ export default new Job({
       const prevSeason = currentSeasonFor(new Date(Date.now() - 86_400_000))
       rankedArchived = await archiveAndSoftResetRankedSeason(prevSeason.seasonKey, prevSeason.name).catch(() => 0)
     }
+    await ensureStarterWorkshopMaps().catch(() => {})
     const spotlightRolled = rollDailySpotlight(todayKey)
     const worldBoss = await ensureWeekendWorldBoss().catch(() => null)
     getCommunityGoalState()
