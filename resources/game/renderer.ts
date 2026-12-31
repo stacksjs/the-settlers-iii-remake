@@ -211,6 +211,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
   const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-maker'])
+  const CHIMNEY_BUILDINGS = new Set([
+    'iron-smelter', 'gold-smelter', 'bakery', 'charcoal-maker', 'toolsmith', 'weaponsmith',
+    'gunpowder-maker', 'alchemist', 'brewery', 'distillery', 'mead-brewery',
+  ])
   const trackedSites = new Set<number>()
   const trackedLevelingSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
@@ -1150,7 +1154,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       ctx!.globalAlpha = 1
     }
-    else if (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker') {
+    else if (item.working && (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker')) {
       // Authentic 1998 forge smoke column (DAT 13:40) + animated furnace flame jet (DAT 13:36 / DAT 43:39)
       const isAmazon = item.sprite.includes('amazon/')
       const flameHit = frameWithSource(isAmazon ? 'vfx:flame-amazon' : 'vfx:flame-roman', Math.floor((frameTime * 0.011 + seed * 4) % 8))
@@ -1184,7 +1188,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       ctx!.globalAlpha = 1
     }
-    else if (slug === 'stonecutter') {
+    else if (item.working && slug === 'stonecutter') {
       // Flying limestone chips on rhythmic chisel cadence
       const chip = ((frameTime * 0.002 + seed) % 1 + 1) % 1
       if (chip < 0.5) {
@@ -1251,7 +1255,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.fillRect(bx, by, 1.6 * z, 1.2 * z)
       }
     }
-    else if (slug === 'bakery' || slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery') {
+    else if (item.working && (slug === 'bakery' || slug === 'winery' || slug === 'brewery' || slug === 'mead-brewery')) {
       // Authentic 1998 bakery/hearth smoke column (DAT 13:41) + puffing white steam (DAT 13:49)
       const hearthHit = frameWithSource('vfx:smoke-hearth', Math.floor((frameTime * 0.007 + seed * 2) % 12))
       if (hearthHit?.frame.width) {
@@ -2700,12 +2704,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           for (let i = 1; i < group.frames.length; i++) drawFrame(group.frames[i]!, item.view, 1, 1, group.image)
         }
         else drawFallbackBuilding(item, z, px, py, 1)
-        if (item.working && !frameReduceMotion) {
+        if (item.working && !frameReduceMotion && CHIMNEY_BUILDINGS.has(bSlug)) {
           drawChimneySmoke(px, py, z, item.entity ?? item.view.x, frameTime)
+        }
+        if (!item.suspended && !frameReduceMotion) {
           drawBuildingMotion(item, px, py, z)
         }
-        // Authentic 1998 player-colored waving roof flag on completed military strongholds & harbors
+        // Authentic 1998 player-colored door flag (DAT 13:63) beside completed buildings + roof flag on strongholds & harbors
         if (z >= 0.55) {
+          if (item.owner > 0) {
+            drawPlayerFlag('vfx:flag-door', item.view.x + 14, item.view.y + 8, item.owner, item.entity ?? 1, !!item.suspended)
+          }
           if (bSlug === 'small-tower' || bSlug === 'large-tower' || bSlug === 'castle' || bSlug === 'barracks' || bSlug === 'harbor') {
             drawPlayerFlag('vfx:flag-roof', item.view.x + 2, item.view.y - 38, item.owner, item.entity ?? 1)
           }
@@ -2776,7 +2785,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           ctx!.fill()
         }
-        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
+        if (item.suspended) {
+          const pyBadge = py - 34 * z
+          ctx!.fillStyle = 'rgba(20, 15, 11, 0.86)'
+          ctx!.strokeStyle = '#d9b56c'
+          ctx!.lineWidth = Math.max(1, 1.1 * z)
+          ctx!.fillRect(px - 7 * z, pyBadge - 6 * z, 14 * z, 11 * z)
+          ctx!.strokeRect(px - 7 * z, pyBadge - 6 * z, 14 * z, 11 * z)
+          ctx!.fillStyle = '#f5dea0'
+          ctx!.fillRect(px - 3.2 * z, pyBadge - 3.4 * z, 2.1 * z, 6.2 * z)
+          ctx!.fillRect(px + 1.1 * z, pyBadge - 3.4 * z, 2.1 * z, 6.2 * z)
+        }
         else if (item.stalled && z >= 0.65) {
           const by = py - 48 * z
           ctx!.fillStyle = '#1b120ae0'
@@ -2937,7 +2956,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           ctx!.fill()
         }
-        if (item.suspended) { ctx!.fillStyle = '#f0d58ccc'; setFont(`${Math.round(9 * z)}px ui-sans-serif, system-ui`); ctx!.textAlign = 'center'; ctx!.fillText('II', px, py - 30 * z) }
+        if (item.suspended) {
+          const pyBadge = py - 34 * z
+          ctx!.fillStyle = 'rgba(20, 15, 11, 0.86)'
+          ctx!.strokeStyle = '#d9b56c'
+          ctx!.lineWidth = Math.max(1, 1.1 * z)
+          ctx!.fillRect(px - 7 * z, pyBadge - 6 * z, 14 * z, 11 * z)
+          ctx!.strokeRect(px - 7 * z, pyBadge - 6 * z, 14 * z, 11 * z)
+          ctx!.fillStyle = '#f5dea0'
+          ctx!.fillRect(px - 3.2 * z, pyBadge - 3.4 * z, 2.1 * z, 6.2 * z)
+          ctx!.fillRect(px + 1.1 * z, pyBadge - 3.4 * z, 2.1 * z, 6.2 * z)
+        }
         else if (item.stalled && z >= 0.65) {
           const by = py - 48 * z
           ctx!.fillStyle = '#1b120ae0'
@@ -3438,9 +3467,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         return
       }
       case 'crop': {
+        if (item.frame === 0 && z >= 0.65) {
+          // Freshly planted / post-harvest stubble bed before green shoots rise (CORN_DEAD/WINE_DEAD/RICE_DEAD cue).
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          ctx!.fillStyle = item.sprite === 'vfx:rice' ? 'rgba(92, 110, 62, 0.36)' : 'rgba(154, 126, 74, 0.38)'
+          ctx!.beginPath(); ctx!.ellipse(px, py + 0.5 * z, 7.2 * z, 3.4 * z, 0, 0, Math.PI * 2); ctx!.fill()
+        }
         sprite(item.sprite, item.view, item.frame)
-        // Subtle sunlit breeze wave across ripe grain fields & vineyards
-        if (!frameReduceMotion && z >= 0.72 && ((item.sprite === 'crop' && item.frame === 7) || (item.sprite === 'vine' && item.frame === 3))) {
+        // Subtle sunlit breeze wave across ripe grain fields, vineyards & rice paddies
+        if (!frameReduceMotion && z >= 0.72 && ((item.sprite === 'crop' && item.frame === 7) || (item.sprite === 'vine' && item.frame === 3) || (item.sprite === 'vfx:rice' && item.frame === 4))) {
           const wave = Math.sin(frameTime * 0.003 + item.view.x * 0.04 + item.view.y * 0.03)
           if (wave > 0.35) {
             const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
@@ -3450,6 +3485,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.globalAlpha = 1
           }
         }
+        return
+      }
+      case 'stone': {
+        if (item.amount !== undefined && item.amount <= 1 && z >= 0.6) {
+          // Authentic CUT_OFF_STONE low quarried slab dust halo for nearly-exhausted stone blocks.
+          const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+          ctx!.fillStyle = 'rgba(168, 160, 146, 0.28)'
+          ctx!.beginPath(); ctx!.ellipse(px, py + 1 * z, 7.5 * z, 3.6 * z, 0, 0, Math.PI * 2); ctx!.fill()
+        }
+        sprite(item.sprite, item.view, item.frame)
         return
       }
       default: sprite(item.sprite, item.view, item.frame)
@@ -3604,16 +3649,27 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function ring(session: Session, center: Point, radius: number): void {
     const { map } = session.state, { width: mapW, height: mapH, elevation: mapElev } = map, z = camera.zoom, camX = camera.x, camY = camera.y
     const viewer = session.state.players[terrainPlayer - 1]!, exp = viewer.explored, vis = viewer.visible, memElev = viewer.memory?.elevation, dotR = 1.6 * z
+    const stakeGroup = z >= 0.55 ? lookupDirect('vfx:workarea-mark') : null
+    const stakeFrame = stakeGroup?.frames.length ? stakeGroup.frames[Math.min(stakeGroup.frames.length - 1, 1)]! : null
+    const stakeStride = Math.max(2, Math.floor(radius / 2))
+    let stepIdx = 0
     ctx!.fillStyle = '#f2df9c'
     ctx!.beginPath()
     let any = false
+    const stakeCoords: number[] = []
     const plotDot = (x: number, y: number): void => {
       if (x < 0 || y < 0 || x >= mapW || y >= mapH) return
       const tile = y * mapW + x
       const elev = memElev && exp[tile] === 1 && vis[tile] === 0 ? memElev[tile]! : mapElev[tile]!
       const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - elev * 2) * z
-      ctx!.moveTo(px + dotR, py); ctx!.arc(px, py, dotR, 0, Math.PI * 2)
-      any = true
+      if (stakeFrame?.width && (stepIdx % stakeStride === 0)) {
+        stakeCoords.push(px, py)
+      }
+      else {
+        ctx!.moveTo(px + dotR, py); ctx!.arc(px, py, dotR, 0, Math.PI * 2)
+        any = true
+      }
+      stepIdx++
     }
     if (radius <= 0) {
       plotDot(center.x, center.y)
@@ -3629,6 +3685,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     if (any) ctx!.fill()
+    if (stakeCoords.length > 0 && stakeGroup && stakeFrame?.width) {
+      for (let i = 0; i < stakeCoords.length; i += 2) {
+        ctx!.drawImage(stakeGroup.image, stakeFrame.x, stakeFrame.y, stakeFrame.width, stakeFrame.height, stakeCoords[i]! + stakeFrame.offsetX * z, stakeCoords[i + 1]! + stakeFrame.offsetY * z, stakeFrame.width * z, stakeFrame.height * z)
+      }
+    }
   }
 
   resize()

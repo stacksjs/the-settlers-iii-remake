@@ -41,6 +41,9 @@ function findById<T extends { id: number }>(list: readonly T[] | undefined, map:
 const SMOKY_BUILDINGS = new Set([
   'iron-smelter', 'gold-smelter', 'bakery', 'charcoal-maker', 'toolsmith', 'weaponsmith',
   'gunpowder-maker', 'alchemist', 'brewery', 'distillery', 'mead-brewery',
+  'mill', 'windmill', 'sawmill', 'stonecutter', 'waterworks', 'winery', 'slaughterhouse',
+  'pig-farm', 'donkey-farm', 'beekeeper', 'small-temple', 'big-temple', 'large-temple',
+  'shipyard', 'catapult-hall', 'ballista-hall', 'cannon-hall', 'siege-workshop',
 ])
 
 // The scene is everything a player's screen shows, derived only from the
@@ -507,7 +510,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const view = toView(b.x, b.y, remembered ? b.elevation! : elevation[b.y * width + b.x]!)
     const suspended = !remembered && b.owner === options.player && !!b.suspended
     if (b.phase === 'active') {
-      const working = !remembered && !b.suspended && (b.cycle ?? 0) > 0 && SMOKY_BUILDINGS.has(b.type)
+      const working = !remembered && !b.suspended && ((b.cycle ?? 0) > 0 || !!(b as { shipQueue?: unknown[] }).shipQueue?.length || ((b as { siegeQueue?: number }).siegeQueue ?? 0) > 0) && SMOKY_BUILDINGS.has(b.type)
       const stalled = !remembered && b.owner === options.player && !b.suspended && !!(b as { shortage?: string | null }).shortage
       const productivity: SceneItem['productivity'] = !remembered && b.owner === options.player && !b.suspended
         ? (stalled ? 'stalled' : ((b.cycle ?? 0) > 0 || !rule.workflow ? 'active' : 'waiting'))
