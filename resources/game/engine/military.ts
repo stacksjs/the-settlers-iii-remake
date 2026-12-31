@@ -6,7 +6,7 @@ import { combatStrengthBonusFor, soldierMaxHealthFor } from './hardcore'
 import type { Direction, Point } from './geometry'
 import { DIRECTIONS, distance, indexOf, neighbours } from './geometry'
 import { cachedReach, reachableTiles, route } from './routing'
-import { hostile } from './diplomacy'
+import { hostile, inPeacetime } from './diplomacy'
 import { sinkShip } from './naval'
 import { removeDonkey } from './trade'
 import { cancelJob, cancelJobsFor, dropCargo, moveStackGoodsToGround, slot } from './logistics'
@@ -124,10 +124,19 @@ function enlist(ctx: Context): void {
       }
     }
     const orderedRecruits = orders.automatic && orders.ratios
-      ? [...recruitList].sort((a, c) => {
-          const best = nextRecruitClassForRatios(armyCounts, orders.ratios!, [a.profession, c.profession])
-          return best === a.profession ? -1 : best === c.profession ? 1 : 0
-        })
+      ? (() => {
+          const remaining = [...recruitList]
+          const ranked: typeof recruitList = []
+          const simCounts = { ...armyCounts }
+          while (remaining.length) {
+            const pick = nextRecruitClassForRatios(simCounts, orders.ratios!, remaining.map(r => r.profession))
+            const idx = pick ? remaining.findIndex(r => r.profession === pick) : 0
+            const chosen = remaining.splice(idx >= 0 ? idx : 0, 1)[0]!
+            ranked.push(chosen)
+            simCounts[chosen.profession] = (simCounts[chosen.profession] ?? 0) + 1
+          }
+          return ranked
+        })()
       : recruitList
     for (const b of barracks) {
       const inputs = ruleOf(ctx, b).inputs
@@ -472,7 +481,7 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
   const s = ctx.state.settlers.get(value.soldier as number)
   if (!s || s.owner !== player || !s.soldier) return 'Choose one of your own soldiers.'
   if (!fieldSoldier(s)) return 'Choose a soldier in the field, off guard and ferry duty.'
-  if (s.soldier.health >= soldierRule(ctx, s)!.health[s.soldier.rank - 1]!) return 'This soldier is at full health.'
+  if (s.soldier.health >= soldierMaxHealthFor(ctx, s.owner, soldierRule(ctx, s)!.health[s.soldier.rank - 1]!)) return 'This soldier is at full health.'
   if (s.soldier.treatment) return 'This soldier already has a healer.'
   const huts: Building[] = []
   for (const b of ctx.state.buildings.values()) {
@@ -603,6 +612,7 @@ export function leave(ctx: Context, s: Settler): boolean {
 }
 
 function nearestEnemy(ctx: Context, s: Settler, from: { x: number, y: number }, radius: number, pool?: readonly Settler[]): Settler | undefined {
+  if (inPeacetime(ctx.state)) return undefined
   const player = ctx.state.players[s.owner - 1]!
   const visible = player.visible, width = ctx.state.map.width
   const fx = from.x, fy = from.y, owner = s.owner
@@ -656,17 +666,19 @@ export function strength(ctx: Context, owner: number, tile: number): number {
   const wealth = ctx.rules.military?.wealth
   if (!wealth) return 1000
   let stock = 0
+  let gemStock = 0
   const civ = ctx.state.players[owner - 1]?.civilization
   const countGems = !!ctx.state.combatRules?.gemWealth && civ === 'egyptian'
   // Only goods the player can hand out count, as the reference counts offered material.
   for (const st of ctx.state.stacks.values()) {
     if (st.owner !== owner || st.role === 'input' || st.role === 'construction') continue
     if (st.good === wealth.good) stock += st.amount - st.reservedOut
-    else if (countGems && st.good === 'gems') stock += Math.round((st.amount - st.reservedOut) * 1.5)
+    else if (countGems && st.good === 'gems') gemStock += st.amount - st.reservedOut
   }
+  if (gemStock > 0) stock += Math.round(gemStock * 1.5)
   const start = wealth.start[Math.min(wealth.start.length, ctx.state.players.length) - 1]!
   const value = Math.floor((log2Fixed(stock * 100 + start) - log2Fixed(100)) * 1000 / (wealth.doublings * 65536))
-  const base = ctx.state.map.owner[tile] === owner ? Math.max(value, wealth.ownGround) : value
+  const base = tile >= 0 && ctx.state.map.owner[tile] === owner ? Math.max(value, wealth.ownGround) : value
   return base + combatStrengthBonusFor(ctx, owner)
 }
 
@@ -689,7 +701,7 @@ type Vehicle = { kind: 'siege', it: SiegeEngine } | { kind: 'donkey', it: Donkey
  * any enemy, a vehicle must be at war with the soldier's player and in his player's sight.
  */
 function nearestVehicle(ctx: Context, s: Settler, minDist: number, maxDist: number, includeShips: boolean): Vehicle | undefined {
-  if (!ctx.rules.vehicleDamage) return undefined
+  if (!ctx.rules.vehicleDamage || inPeacetime(ctx.state)) return undefined
   const { siege, donkeys, ships } = ctx.state
   if (!siege?.length && !donkeys?.length && (!includeShips || !ships?.length)) return undefined
   const seen = ctx.state.players[s.owner - 1]!.visible, width = ctx.state.map.width
@@ -971,7 +983,7 @@ function act(ctx: Context, s: Settler, combatants: Settler[]): void {
   if (soldier.order >= 0 && !s.program) start(ctx, s, 'march', soldier.order, [{ op: 'go', tile: soldier.order, adjacent: !passable(ctx, soldier.order) }])
 }
 
-const attackable = (ctx: Context, b: Building | undefined, owner: number): b is Building => !!b && hostile(ctx.state, owner, b.owner) && b.phase === 'active' && !!ruleOf(ctx, b).garrison
+const attackable = (ctx: Context, b: Building | undefined, owner: number): b is Building => !inPeacetime(ctx.state) && !!b && hostile(ctx.state, owner, b.owner) && b.phase === 'active' && !!ruleOf(ctx, b).garrison
 
 /** The map controls and command validator must agree even at the edge of the fog. */
 export function visibleAttackTarget(ctx: Context, player: number, id: number): Building | undefined {
@@ -990,13 +1002,14 @@ function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
     if (!s.program) start(ctx, s, 'march', door, [{ op: 'go', tile: door, adjacent: true }])
     return
   }
-  // When gatehouse doors are active, melee attackers must breach the wooden door before defenders emerge.
-  if (ctx.state.combatRules?.gatehouseDoors && !ranged(ctx, s)) {
+  // When gatehouse doors are active, wooden doors must be breached before defenders emerge or forts are captured.
+  if (ctx.state.combatRules?.gatehouseDoors) {
     const maxDoor = gatehouseDoorMax(b.type)
     const curDoor = b.doorHealth ?? maxDoor
     if (curDoor > 0) {
       if (s.soldier!.cooldown <= 0) {
-        const dmg = blow(ctx, s, tileOf(ctx, s), pointAt(ctx, door))
+        const rawDmg = blow(ctx, s, tileOf(ctx, s), pointAt(ctx, door))
+        const dmg = ranged(ctx, s) ? Math.max(1, Math.round(rawDmg * 0.25)) : rawDmg
         const nextDoor = Math.max(0, curDoor - dmg)
         b.doorHealth = nextDoor
         b.doorHitTick = ctx.state.tick
@@ -1042,6 +1055,10 @@ export function capture(ctx: Context, b: Building, conqueror: Settler): void {
   start(ctx, conqueror, 'garrison', b.id, [{ op: 'go', tile: doorOf(ctx, b) }, { op: 'enter', building: b.id }])
   emit(ctx, { player: winner, type: 'capture', text: `You captured a ${rule.name}`, entity: b.id, tile: doorOf(ctx, b) })
   emit(ctx, { player: loser, type: 'captured', text: `Your ${rule.name} was captured`, entity: b.id, tile: doorOf(ctx, b) })
+  const winLedger = ctx.state.ledger[winner]
+  if (winLedger) winLedger.captures = (winLedger.captures ?? 0) + 1
+  const loseLedger = ctx.state.ledger[loser]
+  if (loseLedger) loseLedger.buildingsLost = (loseLedger.buildingsLost ?? 0) + 1
   redraw(ctx, b)
 }
 
@@ -1204,6 +1221,7 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
   if (!soldiers.every(s => s?.owner === player && s.soldier)) return 'Those are not all your soldiers.'
   let building = 0, tile = NO_ORDER
   if (value.type === 'attack') {
+    if (inPeacetime(state)) return 'Peacetime truce is active — hostile attacks are disabled.'
     const b = visibleAttackTarget(ctx, player, value.building as number)
     if (!b) return 'Choose a visible enemy military building.'
     building = b.id
@@ -1215,8 +1233,9 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
   }
   const mode = value.mode ?? 'move', append = value.append ?? false
   if (!['move', 'forced', 'patrol'].includes(mode as string) || typeof append !== 'boolean' || (building && (mode !== 'move' || append))) return 'Unknown kind of move.'
-  let sent = 0, full = 0
+  let sent = 0, full = 0, aboardCount = 0
   for (const s of soldiers as Settler[]) {
+    if (s.aboard) { aboardCount++; continue }
     const soldier = s.soldier!
     if (append && !(ctx.rules.healerOrders && soldier.treatment) && soldier.order >= 0 && !soldier.attack && !soldier.patrol) {
       // A waypoint joins the move in progress, up to four moves in all.
@@ -1236,6 +1255,7 @@ export function command(ctx: Context, player: number, value: Record<string, unkn
     sent++
   }
   if (sent) return null
+  if (aboardCount > 0 && !full) return 'Disembark soldiers from the ferry before ordering them on land.'
   return full ? 'A move has at most three waypoints before its destination.' : 'Each garrison keeps its last soldier.'
 }
 

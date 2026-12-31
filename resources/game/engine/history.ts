@@ -1,5 +1,6 @@
 import type { Session } from './session'
 import { strength } from './military'
+import { computePlayerScore } from './mission'
 
 export type HistoryMetric = 'land' | 'settlers' | 'soldiers' | 'buildings' | 'goodsProduced' | 'combatStrength' | 'manna' | 'score'
 export type HistoryPageId = 'overview' | 'economy' | 'military' | 'goods' | 'society'
@@ -75,27 +76,26 @@ export function sampleMatchHistory(session: Session): HistoryPoint {
   for (const b of state.buildings.values()) {
     if (b.owner > 0 && b.owner <= count && b.phase === 'active') buildings[b.owner]!++
   }
-  const neutralTile = Math.floor(state.map.height / 2) * state.map.width + Math.floor(state.map.width / 2)
-  const captures = new Uint32Array(count + 1)
-  const buildingsLost = new Uint32Array(count + 1)
+  const eventCaptures = new Uint32Array(count + 1)
+  const eventLost = new Uint32Array(count + 1)
   for (let i = 0; i < state.events.length; i++) {
     const ev = state.events[i]!
     if (ev.player <= 0 || ev.player > count) continue
-    if (ev.type === 'capture') captures[ev.player]!++
-    else if (ev.type === 'captured') buildingsLost[ev.player]!++
+    if (ev.type === 'capture') eventCaptures[ev.player]!++
+    else if (ev.type === 'captured') eventLost[ev.player]!++
   }
   const players: PlayerHistorySample[] = state.players.map(p => {
     const pLedger = state.ledger[p.id]
     const prod = pLedger?.produced ?? {}
     let goodsProduced = 0
     for (const k in prod) goodsProduced += prod[k]!
-    const combatStrength = Math.round(strength(context, p.id, neutralTile) / 10)
+    const combatStrength = Math.round(strength(context, p.id, -1) / 10)
     const manna = p.religion?.produced ?? 0
     const l = land[p.id] ?? 0
     const pop = settlers[p.id] ?? 0
     const mil = soldiers[p.id] ?? 0
     const bld = buildings[p.id] ?? 0
-    const score = l * 2 + pop * 10 + mil * 25 + bld * 35 + goodsProduced * 3 + manna * 8
+    const score = computePlayerScore(state, p.id)
     return {
       id: p.id,
       name: p.name,
@@ -109,8 +109,8 @@ export function sampleMatchHistory(session: Session): HistoryPoint {
       manna,
       score,
       deaths: pLedger?.deaths ?? 0,
-      captures: captures[p.id] ?? 0,
-      buildingsLost: buildingsLost[p.id] ?? 0,
+      captures: pLedger?.captures ?? eventCaptures[p.id] ?? 0,
+      buildingsLost: pLedger?.buildingsLost ?? eventLost[p.id] ?? 0,
       producedByGood: { ...prod },
     }
   })

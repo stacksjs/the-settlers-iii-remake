@@ -3,12 +3,12 @@ import type { Point } from './geometry'
 import type { Goods, RulesProfile } from './rules'
 import type { Building, Command, CommandResult, DiplomaticStatus, Donkey, GameEvent, MapState, Player, PlayerSettings, Settler, Ship, SiegeEngine, Stack, State } from './state'
 import { incrementalChecksum } from './digest'
-import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, record, ruleOf, terrainAt, tileOf } from './context'
+import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, prune, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
-import { arm, command as militaryCommand, orderGarrison, orderStance, seekHealing, wage } from './military'
+import { arm, command as militaryCommand, orderGarrison, orderStance, redraw, seekHealing, wage } from './military'
 import { landSiegeShots, maxBuildingHealth, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
-import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
+import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCancelShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
 import { negotiate, sendTribute, setDiplomacy } from './diplomacy'
 import { intervene, interventionCost, orderCast } from './interventions'
@@ -53,6 +53,8 @@ export interface SessionSetup {
   combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean, elevationBonus?: boolean, gemWealth?: boolean, factionSiegeEffects?: boolean }
   /** Optional compound spell cost escalation percentage per cast (0, 10, 25, or 50). */
   spellCostIncrease?: number
+  /** Optional simulation tick until which hostile combat and siege attacks are blocked. */
+  peacetimeUntil?: number
 }
 
 /** Engineering start conditions; original start resources remain unverified (S3-074). */
@@ -80,6 +82,7 @@ export function createState(setup: SessionSetup): State {
     ...(setup.trails ? { trails: new Uint8Array(size) } : {}),
     ...(setup.combatRules ? { combatRules: { ...setup.combatRules } } : {}),
     ...(setup.spellCostIncrease !== undefined ? { spellCostIncrease: setup.spellCostIncrease } : {}),
+    ...(setup.peacetimeUntil !== undefined && setup.peacetimeUntil > 0 ? { peacetimeUntil: Math.floor(setup.peacetimeUntil) } : {}),
   }
 }
 
@@ -495,7 +498,7 @@ function settings(player: Player, value: Record<string, unknown>, rules: RulesPr
   }
   if ('recruitAutomatic' in value || 'rank' in value) {
     if (!rules.military) return 'These rules have no soldiers.'
-    if ('recruitAutomatic' in value) { if (typeof value.recruitAutomatic !== 'boolean') return 'Automatic recruitment is on or off.'; next.recruit = { automatic: value.recruitAutomatic, queue: next.recruit?.queue ?? {} } }
+    if ('recruitAutomatic' in value) { if (typeof value.recruitAutomatic !== 'boolean') return 'Automatic recruitment is on or off.'; next.recruit = { ...next.recruit, automatic: value.recruitAutomatic, queue: next.recruit?.queue ?? {} } }
     if ('rank' in value && rules.religion) return 'Promote soldiers with manna instead.'
     if ('rank' in value) { if (!Number.isInteger(value.rank) || (value.rank as number) < 1 || (value.rank as number) > rules.military.ranks) return `Rank must be 1 to ${rules.military.ranks}.`; next.rank = value.rank as number }
   }
@@ -535,6 +538,7 @@ function demolish(ctx: Context, b: Building): void {
   templeLost(ctx, b)
   markFootprint(ctx, b, 0)
   ctx.state.buildings.delete(b.id)
+  if (rule.territory && b.phase === 'active') redraw(ctx, b)
   ctx.state.navigation++
   emit(ctx, { player: b.owner, type: 'demolished', text: `${rule.name} demolished`, tile: door })
 }
@@ -575,8 +579,9 @@ function execute(ctx: Context, command: Command): CommandResult {
       for (const good of ['plank', 'stone']) {
         for (const st of state.stacks.values()) {
           if (st.owner !== b.owner || st.good !== good || available(st) < 1) continue
+          if (st.role !== 'ground' && st.role !== 'storage' && st.role !== 'output') continue
           st.amount -= 1
-          if (st.amount <= 0) state.stacks.delete(st.id)
+          prune(ctx, st)
           record(ctx, b.owner, 'consumed', good, 1)
           spentGood = good
           break
@@ -817,6 +822,10 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = orderBuildShip(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'cancel-ship': {
+      const error = orderCancelShip(ctx, player.id, command)
+      return error ? result(false, error) : result(true)
+    }
     case 'move-ship': {
       const error = orderMoveShip(ctx, player.id, command)
       return error ? result(false, error) : result(true)
@@ -871,6 +880,17 @@ function execute(ctx: Context, command: Command): CommandResult {
       const error = sendTribute(ctx, player.id, command)
       return error ? result(false, error) : result(true)
     }
+    case 'set-peacetime': {
+      const minutes = command.minutes
+      if (!integer(minutes, 0, 90)) return result(false, 'Peacetime must be between 0 and 90 minutes.')
+      if (minutes === 0) {
+        delete state.peacetimeUntil
+      }
+      else {
+        state.peacetimeUntil = state.tick + minutes * rules.tickRate * 60
+      }
+      return result(true)
+    }
     default: return result(false, 'Unknown command.')
   }
 }
@@ -890,7 +910,7 @@ function offersFor(state: State, player: number): { diplomacyOffers?: { made: Re
   return any ? { diplomacyOffers: { made, received } } : {}
 }
 
-const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'specialize-storage', 'recruit-policy', 'garrison-policy', 'auto-retreat', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute'])
+const COMMAND_TYPES = new Set(['build', 'demolish', 'repair', 'prioritize-site', 'suspend', 'work-area', 'specialize-storage', 'recruit-policy', 'garrison-policy', 'auto-retreat', 'settings', 'urgent-tool', 'change-craft', 'specialists', 'geologist', 'recruit', 'cancel-recruit', 'garrison', 'seek-healing', 'move-soldiers', 'attack', 'set-stance', 'set-rally', 'promote', 'cancel-cast', 'cast', 'thieves', 'thief', 'recall-thief', 'dismiss', 'build-siege', 'cancel-siege', 'halt-siege', 'move-siege', 'attack-siege', 'resupply-siege', 'build-ship', 'cancel-ship', 'move-ship', 'claim-site', 'cancel-claim', 'call-carrier', 'cancel-boarding', 'embark-ship', 'disembark-ship', 'sea-route', 'recall-cargo', 'sink-ship', 'trade-route', 'cancel-donkey', 'diplomacy', 'negotiate', 'send-tribute', 'set-peacetime'])
 
 export interface PlayerView {
   tick: number, player: number, width: number, height: number
@@ -916,6 +936,10 @@ export interface PlayerView {
   diplomacy?: Record<string, DiplomaticStatus>
   /** Offers of peace or alliance this player has made (`made`) or been sent (`received`), by the other player's id. */
   diplomacyOffers?: { made: Record<string, 'peace' | 'ally'>, received: Record<string, 'peace' | 'ally'> }
+  /** Display names of all players indexed by 1-based player id. */
+  playerNames?: Record<number, string>
+  /** Simulation tick until which peacetime truce blocks combat. */
+  peacetimeUntil?: number
   stacks: (Pick<Stack, 'id' | 'owner' | 'tile' | 'building' | 'role' | 'good' | 'amount' | 'capacity'> & { available?: number })[]
   goods: Goods, professions: Record<string, number>, population: number
   signs: Player['signs'], events: GameEvent[], results: CommandResult[]
@@ -1248,6 +1272,8 @@ export function view(ctx: Context, playerId: number): PlayerView {
     ...(donkeys ? { donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: { ...state.diplomacy } } : {}),
     ...(offersFor(state, playerId)),
+    playerNames: Object.fromEntries(state.players.map(p => [p.id, p.name])),
+    ...(state.peacetimeUntil !== undefined ? { peacetimeUntil: state.peacetimeUntil } : {}),
     goods, professions, population: people,
     signs, events, results, religion, mission,
   }

@@ -8,6 +8,9 @@ export interface SkirmishAdvancedRules {
   trails: boolean
   gatehouseDoors: boolean
   pikemanArmor: boolean
+  elevationBonus: boolean
+  gemWealth: boolean
+  factionSiegeEffects: boolean
   spellCostIncrease: number
 }
 
@@ -17,6 +20,9 @@ export const DEFAULT_SKIRMISH_RULES: SkirmishAdvancedRules = {
   trails: true,
   gatehouseDoors: false,
   pikemanArmor: false,
+  elevationBonus: true,
+  gemWealth: true,
+  factionSiegeEffects: true,
   spellCostIncrease: 25,
 }
 

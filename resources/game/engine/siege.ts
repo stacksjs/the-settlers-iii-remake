@@ -5,7 +5,7 @@ import type { Building, SiegeEngine } from './state'
 import { changed, doorOf, emit, footprint, markFootprint, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
 import { area, directionBetween, distance, inside } from './geometry'
 import { terrainIs } from './landscapes'
-import { hostile } from './diplomacy'
+import { hostile, inPeacetime } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
 import { redraw } from './military'
 import { templeLost } from './religion'
@@ -279,6 +279,7 @@ export function orderSiege(ctx: Context, player: number, value: Record<string, u
     return null
   }
   if (value.type === 'attack-siege') {
+    if (inPeacetime(ctx.state)) return 'Peacetime truce is active — siege bombardment is disabled.'
     const b = ctx.state.buildings.get(value.building as number)
     const seen = ctx.state.players[player - 1]!.visible
     // Where relations need consent they also bind siege: only a building of a player at war may be bombarded.
@@ -481,7 +482,10 @@ export function applyFactionSiegeImpact(
     for (const s of ctx.state.settlers.values()) {
       if (!s.soldier || !hostile(ctx.state, owner, s.owner)) continue
       if (s.inside === b.id || distance(s, b) <= 6) {
-        ;(s.effects ??= []).push({ kind: 'fear', until, caster: owner })
+        const effects = (s.effects ??= [])
+        const existing = effects.find(ef => ef.kind === 'fear')
+        if (existing) { existing.until = Math.max(existing.until, until); existing.caster = owner }
+        else if (effects.length < 8) effects.push({ kind: 'fear', until, caster: owner })
         s.soldier.cooldown = Math.max(s.soldier.cooldown, 15)
       }
     }
@@ -526,6 +530,7 @@ export function tickSiege(ctx: Context): void {
     if (e.resupply) { resupplyStep(ctx, e, rule); continue }
 
     if (e.attack) {
+      if (inPeacetime(ctx.state)) { halt(e); continue }
       const b = ctx.state.buildings.get(e.attack)
       if (!b || b.owner === e.owner || (ctx.rules.diplomacyConsent === 'mutual' && !hostile(ctx.state, e.owner, b.owner))) { e.attack = 0; e.path = []; continue }
       if (e.ammo <= 0) {

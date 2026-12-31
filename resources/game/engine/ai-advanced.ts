@@ -149,13 +149,21 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
         const combatSpell = affordable('festering-fear')
           ?? affordable('freeze-foes')
           ?? affordable('conversion')
-          ?? affordable('banning-foes')
+          ?? (foeDist <= 8 ? affordable('banning-foes') : undefined)
           ?? affordable('destroy-arrows')
           ?? (ally ? affordable('strengthen-soldiers') ?? affordable('chih-yus-shield') ?? affordable('motivate-swordsmen') : undefined)
         if (combatSpell) {
           const isFriendlyBuff = combatSpell.id === 'strengthen-soldiers' || combatSpell.id === 'chih-yus-shield' || combatSpell.id === 'motivate-swordsmen'
-          const target = isFriendlyBuff && ally ? ally : foe
-          orders.push({ type: 'cast', priest: freePriest.id, spell: combatSpell.id, x: target.x, y: target.y })
+          if (combatSpell.id === 'banning-foes') {
+            // Banishing teleports foes near the priest to the target tile: aim far toward the opposite map corner.
+            const farX = freePriest.x < o.width / 2 ? Math.max(2, o.width - 6) : 5
+            const farY = freePriest.y < o.height / 2 ? Math.max(2, o.height - 6) : 5
+            orders.push({ type: 'cast', priest: freePriest.id, spell: combatSpell.id, x: farX, y: farY })
+          }
+          else {
+            const target = isFriendlyBuff && ally ? ally : foe
+            orders.push({ type: 'cast', priest: freePriest.id, spell: combatSpell.id, x: target.x, y: target.y })
+          }
         }
       }
       else {
@@ -278,10 +286,19 @@ export function decideTributeDiplomacy(o: Observation): Order[] {
   const received = o.view.diplomacyOffers?.received ?? {}
   const orders: Order[] = []
 
+  const names = o.view.playerNames ?? {}
+  const senderQualified = (other: number): boolean => {
+    const senderName = names[other]
+    if (!senderName) return Object.keys(names).length === 0
+    const stats = summary.bySender[senderName]
+    return !!stats && (stats.goods >= 10 || stats.shipments >= 2)
+  }
+
   // First accept any standing alliance offer from a peaceful partner who sent tribute.
   for (const [idStr, offer] of Object.entries(received)) {
     const other = Number(idStr)
     if (!Number.isInteger(other) || other === o.player || offer !== 'ally') continue
+    if (!senderQualified(other)) continue
     const key = o.player < other ? `${o.player}:${other}` : `${other}:${o.player}`
     if ((diplomacy[key] ?? 'war') === 'peace' && made[idStr] !== 'ally') {
       orders.push({ type: 'diplomacy', target: other, status: 'ally' })
@@ -297,7 +314,7 @@ export function decideTributeDiplomacy(o: Observation): Order[] {
     const a = Number(parts[0])
     const b = Number(parts[1])
     const other = a === o.player ? b : b === o.player ? a : 0
-    if (!other || made[String(other)] === 'ally') continue
+    if (!other || made[String(other)] === 'ally' || !senderQualified(other)) continue
     orders.push({ type: 'diplomacy', target: other, status: 'ally' })
     break
   }

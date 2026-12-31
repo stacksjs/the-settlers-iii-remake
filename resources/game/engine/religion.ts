@@ -35,9 +35,9 @@ completions.push((ctx, b) => {
   if (!r || ruleOf(ctx, b).temple !== 'large') return
   const player = ctx.state.players[b.owner - 1]!
   const religion = religionOf(player)
+  b.nextResident = ctx.state.tick + r.priestTicks
   if (religion.templeLost) return
   religion.manna += r.completionManna; religion.produced += r.completionManna
-  b.nextResident = ctx.state.tick + r.priestTicks
   const deity = DEITY_BY_CIV[player.civilization] ?? 'Jupiter'
   emit(ctx, { player: b.owner, type: 'manna', text: `The large temple pleased ${deity}: ${r.completionManna} manna`, entity: b.id })
 })

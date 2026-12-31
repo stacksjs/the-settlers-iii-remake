@@ -226,6 +226,8 @@ export interface Ledger {
   gained?: Goods, lost?: Goods
   /** People won over from other players and lost to them. */
   joined?: number, left?: number
+  /** Cumulative military buildings captured from and lost to enemies. */
+  captures?: number, buildingsLost?: number
 }
 export interface GameEvent { tick: number, player: number, type: string, text: string, tile?: number, entity?: number }
 
@@ -277,6 +279,8 @@ export interface State {
   combatRules?: { gatehouseDoors?: boolean, pikemanArmor?: boolean, elevationBonus?: boolean, gemWealth?: boolean, factionSiegeEffects?: boolean }
   /** Optional compound spell cost escalation percentage per cast (0, 10, 25, or 50). */
   spellCostIncrease?: number
+  /** Optional simulation tick until which all hostile combat and siege actions are blocked. */
+  peacetimeUntil?: number
   /** Standing offers of peace or alliance keyed by "from>to", where the rules ask for mutual consent. */
   diplomacyOffers?: Record<string, 'peace' | 'ally'>
   /** Increments whenever static traversal changes, so cached paths can be revalidated. */

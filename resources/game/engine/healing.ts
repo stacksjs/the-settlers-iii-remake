@@ -1,5 +1,6 @@
 import type { Session } from './session'
 import { offsetTile } from './context'
+import { soldierMaxHealthFor } from './hardcore'
 import { fieldSoldier, healerStaffed, soldierRule } from './military'
 
 /** The military panel and the selected hut read the same live treatment assignments. */
@@ -18,7 +19,7 @@ export function observeClinic(session: Session | null, player: number) {
   for (const s of state.settlers.values()) {
     if (s.owner !== player || !s.soldier) continue
     const { health, rank, treatment, garrison } = s.soldier
-    const full = soldierRule(context, s)!.health[rank - 1]!
+    const full = soldierMaxHealthFor(context, s.owner, soldierRule(context, s)!.health[rank - 1]!)
     if (health >= full) continue
     wounded.push({
       id: s.id, profession: s.profession, rank, health, full, treatment, garrison,

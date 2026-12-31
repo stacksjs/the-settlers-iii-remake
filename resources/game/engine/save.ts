@@ -217,6 +217,7 @@ function encodeEntities(state: State) {
     ...(state.trails ? { trails: encodeLayer(state.trails, 1) } : {}),
     ...(state.combatRules ? { combatRules: state.combatRules } : {}),
     ...(state.spellCostIncrease !== undefined ? { spellCostIncrease: state.spellCostIncrease } : {}),
+    ...(state.peacetimeUntil !== undefined ? { peacetimeUntil: state.peacetimeUntil } : {}),
   }
 }
 
@@ -477,7 +478,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
       memory = { terrain: mTerrain, elevation: mElev, object: mObj, amount: mAmt, age: mAge, buildings: clone(rememberedBuildings), stacks: clone(rememberedStacks), signs: clone(rememberedSigns) }
     }
     else check(p.memory === undefined, `player ${p.id} memory does not belong to these rules`)
-    return { ...(p.delivered ? { delivered: clone(p.delivered) } : {}), ...(r ? { religion: clone(r) } : {}), ...(memory ? { memory } : {}), id: p.id, name: p.name, civilization: p.civilization, controller: p.controller, settings: clone(s), signs: clone(signs), craftCursor: p.craftCursor, ...(p.craftCursors ? { craftCursors: clone(p.craftCursors) } : {}), explored, visible }
+    return { ...(p.hardcore ? { hardcore: true } : {}), ...(p.delivered ? { delivered: clone(p.delivered) } : {}), ...(r ? { religion: clone(r) } : {}), ...(memory ? { memory } : {}), id: p.id, name: p.name, civilization: p.civilization, controller: p.controller, settings: clone(s), signs: clone(signs), craftCursor: p.craftCursor, ...(p.craftCursors ? { craftCursors: clone(p.craftCursors) } : {}), explored, visible }
   })
   const buildings = list<Building>(e.buildings, 100_000, 'building')
   const buildingIds = new Set<number>()
@@ -551,10 +552,12 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     }
     if (s.soldier !== undefined) {
       const rule = profRule!.soldier, x = s.soldier
-      check(rule && rules.military && isObject(x) && int(x.rank, 1, rules.military.ranks) && int(x.health, 1, rule.health[x.rank - 1] ?? 0) && int(x.cooldown, 0, rule.attackTicks) && int(x.order, -2, size - 1) && int(x.attack, 0, e.nextId) && int(x.garrison, 0, e.nextId) && (x.stance === undefined || x.stance === 'aggressive' || x.stance === 'hold') && s.tool === rule.weapon, `settler ${s.id} soldier state is invalid`)
+      const baseMaxHp = rule?.health[x.rank - 1] ?? 0
+      const maxHp = decodedPlayers[s.owner - 1]?.hardcore ? Math.round(baseMaxHp * 1.2) : baseMaxHp
+      check(rule && rules.military && isObject(x) && int(x.rank, 1, rules.military.ranks) && int(x.health, 1, maxHp) && int(x.cooldown, 0, rule.attackTicks) && int(x.order, -2, size - 1) && int(x.attack, 0, e.nextId) && int(x.garrison, 0, e.nextId) && (x.stance === undefined || x.stance === 'aggressive' || x.stance === 'hold') && s.tool === rule.weapon, `settler ${s.id} soldier state is invalid`)
       if (rules.healerOrders && x.treatment !== undefined) {
         const hut = clinics.get(x.treatment)
-        check(hut?.owner === s.owner && !treating.has(x.treatment) && x.health < rule.health[x.rank - 1]!
+        check(hut?.owner === s.owner && !treating.has(x.treatment) && x.health < maxHp
           && !s.inside && !s.aboard && !x.garrison && !x.attack && !x.route && !x.patrol && x.forced && x.order >= 0
           && distance(hut, { x: x.order % width, y: Math.floor(x.order / width) }) <= 1, `settler ${s.id} treatment is invalid`)
         treating.add(x.treatment)
@@ -623,7 +626,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
   for (const l of Object.values(e.ledger)) {
     for (const kind of ['created', 'produced', 'recovered', 'consumed', 'destroyed', 'equipped'] as const) goodsMap(l[kind], goodSet, 'ledger')
     for (const kind of ['gained', 'lost'] as const) if (l[kind] !== undefined) goodsMap(l[kind], goodSet, 'ledger')
-    check(int(l.births, 0, 1e9) && int(l.deaths, 0, 1e9) && int(l.transitions, 0, 1e9) && (l.joined === undefined || int(l.joined, 0, 1e9)) && (l.left === undefined || int(l.left, 0, 1e9)), 'ledger counters are invalid')
+    check(int(l.births, 0, 1e9) && int(l.deaths, 0, 1e9) && int(l.transitions, 0, 1e9) && (l.joined === undefined || int(l.joined, 0, 1e9)) && (l.left === undefined || int(l.left, 0, 1e9)) && (l.captures === undefined || int(l.captures, 0, 1e9)) && (l.buildingsLost === undefined || int(l.buildingsLost, 0, 1e9)), 'ledger counters are invalid')
   }
   if (unclaimed) {
     const account = e.ledger[0]!
@@ -769,6 +772,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
   const combatRules = e.combatRules && isObject(e.combatRules) ? clone(e.combatRules) : undefined
   const depletion: State['depletion'] = e.depletion === 'normal' || e.depletion === 'rich' || e.depletion === 'infinite' ? e.depletion : undefined
   const spellCostIncrease = typeof e.spellCostIncrease === 'number' && Number.isFinite(e.spellCostIncrease) ? e.spellCostIncrease : undefined
+  const peacetimeUntil = e.peacetimeUntil !== undefined ? (check(int(e.peacetimeUntil, 0, 0xFFFFFFFF), 'peacetime is invalid'), e.peacetimeUntil as number) : undefined
   return {
     mission,
     ...(projectiles ? { projectiles: clone(projectiles) } : {}),
@@ -782,6 +786,7 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     ...(trails ? { trails } : {}),
     ...(combatRules ? { combatRules } : {}),
     ...(spellCostIncrease !== undefined ? { spellCostIncrease } : {}),
+    ...(peacetimeUntil !== undefined ? { peacetimeUntil } : {}),
     schema: 1, tick: e.tick, random: [...e.random] as State['random'], nextId: e.nextId, navigation: e.navigation, map, players: decodedPlayers,
     settlers: settlerMap, buildings: buildingMap, stacks: stackMap, jobs: jobMap,
     claims: new Map(claims), growth: clone(growth), cooldowns: new Map(cooldowns), ledger: clone(e.ledger) as Record<number, Ledger>, events: clone(events), results: clone(results), pending: clone(pending),

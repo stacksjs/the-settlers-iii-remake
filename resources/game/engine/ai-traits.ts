@@ -106,7 +106,7 @@ export const ECONOMIC_TARGET_BUILDINGS = new Set([
   'gold-mine',
   'coal-mine',
   'small-temple',
-  'big-temple',
+  'large-temple',
   'barracks',
 ])
 
@@ -288,9 +288,9 @@ export function shouldBuildCharcoalBackup(o: Observation): boolean {
     else if (b.type === 'woodcutter' && b.phase === 'active') woodcutters++
     else if (b.type === 'coal-mine') coalMines++
     else if (b.type === 'charcoal-maker') charcoalMakers++
-    else if (b.type === 'iron-mine' || b.type === 'iron-smelter' || b.type === 'gold-smelter' || b.type === 'weapon-smith' || b.type === 'tool-smith') metalDemand++
+    else if (b.type === 'iron-mine' || b.type === 'iron-smelter' || b.type === 'gold-smelter' || b.type === 'weaponsmith' || b.type === 'toolsmith') metalDemand++
   }
-  const hasMetalStock = view.stacks.some(st => st.owner === player && (st.good === 'iron-ore' || st.good === 'gold-ore') && st.amount > 0)
+  const hasMetalStock = view.stacks.some(st => st.owner === player && (st.good === 'ironore' || st.good === 'goldore') && st.amount > 0)
   return sawmills > 0 && woodcutters > 0 && coalMines === 0 && charcoalMakers < 2 && (metalDemand > 0 || hasMetalStock)
 }
 
@@ -308,14 +308,19 @@ export function planAmphibiousInvasion(o: Observation): Order[] {
   for (const ferry of ferries) {
     if (ferry.passengers.length >= 4) {
       const target = enemyForts.slice().sort((a, b) => distance(ferry, a) - distance(ferry, b) || a.id - b.id)[0]!
-      orders.push({ type: 'sail', ship: ferry.id, x: target.x, y: target.y })
+      if (distance(ferry, target) <= 8) {
+        orders.push({ type: 'disembark-ship', ship: ferry.id })
+      }
+      else {
+        orders.push({ type: 'move-ship', ship: ferry.id, x: target.x, y: target.y })
+      }
       continue
     }
     const nearbyIdle = view.settlers.filter(s =>
-      s.owner === player && s.rank !== undefined && s.action === 'idle' && !s.inside && s.aboard === undefined && distance(s, ferry) <= 8,
+      s.owner === player && s.rank !== undefined && s.action === 'idle' && !s.inside && s.aboard === undefined && distance(s, ferry) <= 6,
     )
     if (nearbyIdle.length >= 2) {
-      orders.push({ type: 'board', ship: ferry.id, settlers: nearbyIdle.slice(0, 6).map(s => s.id) })
+      orders.push({ type: 'embark-ship', ship: ferry.id, settlers: nearbyIdle.slice(0, 6).map(s => s.id) })
     }
   }
   return orders
@@ -363,7 +368,7 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
       if (!threat) continue
       const cap = garrisonCapacity(buildingRule(fort.type)?.garrison)
       if ((fort.garrison ?? 0) < cap) {
-        orders.push({ type: 'garrison', building: fort.id, action: 'enter' })
+        orders.push({ type: 'garrison', building: fort.id, action: 'call', role: 'infantry' })
       }
       if (idleSoldiers.length > 0) {
         const responders = [...idleSoldiers]
@@ -382,7 +387,7 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
       if (!isGoldGuardedFort(o, fort)) continue
       const cap = garrisonCapacity(buildingRule(fort.type)?.garrison)
       if ((fort.garrison ?? 0) < cap && idleSoldiers.length > 0) {
-        orders.push({ type: 'garrison', building: fort.id, action: 'enter' })
+        orders.push({ type: 'garrison', building: fort.id, action: 'call', role: 'infantry' })
         break
       }
     }
@@ -394,8 +399,11 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
       if (spec.traits.includes('goldGuard') && isGoldGuardedFort(o, fort)) continue
       const nearestEnemy = Math.min(...enemyForts.map(e => distance(fort, e)))
       if (nearestEnemy > 26 && (fort.garrison ?? 0) > 1) {
-        orders.push({ type: 'garrison', building: fort.id, action: 'leave' })
-        break
+        const housed = view.settlers.find(s => s.owner === o.player && s.rank !== undefined && s.inside === fort.id)
+        if (housed) {
+          orders.push({ type: 'garrison', building: fort.id, action: 'release', soldier: housed.id })
+          break
+        }
       }
     }
   }

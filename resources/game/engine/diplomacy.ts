@@ -22,6 +22,7 @@ export function relation(state: Pick<State, 'diplomacy'>, a: number, b: number):
 
 export const allied = (state: State, a: number, b: number): boolean => a === b || relation(state, a, b) === 'ally'
 export const hostile = (state: Pick<State, 'diplomacy'>, a: number, b: number): boolean => a !== b && relation(state, a, b) === 'war'
+export const inPeacetime = (state: Pick<State, 'tick' | 'peacetimeUntil'>): boolean => (state.peacetimeUntil ?? 0) > state.tick
 
 const RANK: Record<DiplomaticStatus, number> = { war: 0, peace: 1, ally: 2 }
 /** The key of one player's standing offer to another. Unlike a relation, an offer has a direction. */

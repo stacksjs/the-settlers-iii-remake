@@ -284,6 +284,19 @@ export function orderBuildShip(ctx: Context, player: number, value: Record<strin
   return null
 }
 
+/** Cancels the most recently queued ship at an active shipyard. */
+export function orderCancelShip(ctx: Context, player: number, value: Record<string, unknown>): string | null {
+  const b = ctx.state.buildings.get(value.building as number)
+  if (!b || b.owner !== player) return 'That building is not yours.'
+  if (!ruleOf(ctx, b).shipyard) return 'This building is not a shipyard.'
+  const queue = b.shipQueue
+  if (!queue?.length) return 'No ships are queued at this shipyard.'
+  const next = queue.slice(0, -1)
+  if (next.length) b.shipQueue = next
+  else delete b.shipQueue
+  return null
+}
+
 /** Orders a ship to navigate across connected water to a water or coastal tile. */
 export function orderMoveShip(ctx: Context, player: number, value: Record<string, unknown>): string | null {
   const ship = ctx.state.ships?.find(s => s.id === value.ship)
@@ -385,7 +398,15 @@ export function orderEmbarkShip(ctx: Context, player: number, value: Record<stri
     // Boarding ends whatever he was doing the way any other interruption would: his job is cancelled with its
     // reservations, his workplace is freed, and a soldier's standing orders are dropped.
     release(ctx, s, 'embarked')
-    if (s.soldier) { s.soldier.order = NO_ORDER; s.soldier.attack = 0; s.soldier.garrison = 0; delete s.soldier.forced }
+    if (s.soldier) {
+      s.soldier.order = NO_ORDER
+      s.soldier.attack = 0
+      s.soldier.garrison = 0
+      delete s.soldier.forced
+      delete s.soldier.route
+      delete s.soldier.patrol
+    }
+    if (s.thief) s.thief.steal = false
     if (ctx.rules.healerOrders && s.soldier) delete s.soldier.treatment
     delete s.cast
     if (s.holding) vacate(ctx, s, tileOf(ctx, s))

@@ -5,6 +5,7 @@ import type { Race } from './engine/faction-names'
 import { createSession, DEFAULT_START, describeMap, ROMAN_ENGINEERING } from './engine/runtime'
 import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING } from './engine/current-profiles'
 import { diplomacyKey } from './engine/diplomacy'
+import { record } from './engine/context'
 import { HARDCORE_START_BONUS } from './engine/hardcore'
 import { dropToGround } from './engine/logistics'
 import { recordObservation } from './engine/perception'
@@ -140,6 +141,7 @@ function playerStarts(dim: number, config: SkirmishConfig): { x: number, y: numb
 /** Starting terrain is shared between skirmish castles and new online duels. */
 export function homelandFeatures(st: { x: number, y: number }, dx: number, dy: number, civilization: Race, victory: SkirmishVictory): MapFeature[] {
   const features: MapFeature[] = []
+  const civOverlays: MapFeature[] = []
   const forest = { x: st.x + dx * 12, y: st.y + dy * 6 }
   const granite = { x: st.x - dx * 9, y: st.y + dy * 9 }
   // Room for a coal mine and an iron mine wherever the first is put: one mine's site is five tiles wide, and
@@ -186,6 +188,7 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   const starts = playerStarts(dim, config)
   const rng = seedRandom(config.seed)
   const features: MapFeature[] = []
+  const civOverlays: MapFeature[] = []
 
   // Template geography.
   if (config.template === 'archipelago') {
@@ -316,7 +319,19 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
   for (const [seat, st] of starts.entries()) {
     const dx = st.x < dim / 2 ? 1 : -1
     const dy = st.y < dim / 2 ? 1 : -1
-    features.push(...homelandFeatures(st, dx, dy, config.players[seat]!.civilization, config.victory))
+    const civ = config.players[seat]!.civilization
+    if (config.template === 'mirror') {
+      // Base geography is identical across seats so 180-degree mirroring preserves fair layout,
+      // while civ-specific veins (gems, sulfur, Roman vineyard) are stamped AFTER mirroring.
+      const mtn = { x: st.x - dy * 5, y: st.y - dy * 15 }
+      features.push(...homelandFeatures(st, dx, dy, 'roman', config.victory).filter(f => f.kind !== 'elevation'))
+      if (civ === 'roman') civOverlays.push({ kind: 'elevation', x: st.x + dy * 6, y: st.y - dy * 17, radius: 3, amount: 8 })
+      if (civ === 'egyptian' || civ === 'amazon') civOverlays.push({ kind: 'resource', id: 'gems', x: mtn.x - 4, y: mtn.y - 3, radius: 2, amount: 12 })
+      if (civ === 'asian' || civ === 'amazon') civOverlays.push({ kind: 'resource', id: 'sulfur', x: mtn.x + 4, y: mtn.y + 3, radius: 2, amount: 12 })
+    }
+    else {
+      features.push(...homelandFeatures(st, dx, dy, civ, config.victory))
+    }
   }
 
   const map = describeMap(rules, { width: dim, height: dim, base: 'grass', seed: config.seed, features })
@@ -338,6 +353,31 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
       map.objectAmount[opp] = map.objectAmount[i]!
       map.resource[opp] = map.resource[i]!
       map.resourceAmount[opp] = map.resourceAmount[i]!
+    }
+    // Re-apply civ-specific veins & vineyard slopes after mirroring so each seat gets its own faction resources.
+    if (civOverlays.length) {
+      const goodIndex = new Map(rules.goods.map((g, i) => [g, i + 1]))
+      const mult = config.depletion === 'rich' ? 2 : 1
+      for (const f of civOverlays) {
+        for (let oy = -f.radius; oy <= f.radius; oy++) {
+          for (let ox = -f.radius; ox <= f.radius; ox++) {
+            if (ox * ox + oy * oy > f.radius * f.radius) continue
+            const px = f.x + ox, py = f.y + oy
+            if (px < 0 || py < 0 || px >= dim || py >= dim) continue
+            const tile = py * dim + px
+            if (f.kind === 'elevation') {
+              map.elevation[tile] = Math.min(255, Math.max(map.elevation[tile]!, f.amount ?? 8))
+            }
+            else if (f.kind === 'resource' && f.id) {
+              const gIdx = goodIndex.get(f.id)
+              if (gIdx) {
+                map.resource[tile] = gIdx
+                map.resourceAmount[tile] = Math.min(65535, (f.amount ?? 12) * mult)
+              }
+            }
+          }
+        }
+      }
     }
   }
   const grassIdx = rules.terrain.findIndex(t => t.id === 'grass')
@@ -483,8 +523,10 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
       for (let i = 0; i < offsets.length && hoardGoods.length > 0; i++) {
         const [ox, oy] = offsets[i]!
         const tile = (mid + oy) * map.width + (mid + ox)
+        if (!rules.terrain[map.terrain[tile]!]?.walkable || map.object[tile] !== 0) continue
         const good = hoardGoods[i % hoardGoods.length]!
-        dropToGround(session.context, 0, tile, good, 6)
+        const placed = 6 - dropToGround(session.context, 0, tile, good, 6)
+        if (placed > 0) record(session.context, 0, 'created', good, placed)
       }
     }
     if (treasureMode !== 'off') {
@@ -500,7 +542,11 @@ export function createSkirmishSession(config: SkirmishConfig, startingGoods: Rea
         const good = pool[randomInt(tRng, pool.length)]!
         const amt = 3 + randomInt(tRng, 5)
         const left = dropToGround(session.context, 0, tile, good, amt)
-        if (left < amt) placed++
+        const dropped = amt - left
+        if (dropped > 0) {
+          record(session.context, 0, 'created', good, dropped)
+          placed++
+        }
       }
     }
   }

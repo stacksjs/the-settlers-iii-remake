@@ -163,8 +163,9 @@ function tickDonkeyFarms(ctx: Context): void {
   if (!farms) return
   if (farms.length > 1) farms.sort((a, c) => a.id - c.id)
   for (const b of farms) {
-    const breed = ruleOf(ctx, b).donkeyBreed!
-    if (b.worker && ctx.state.settlers.get(b.worker)?.inside !== b.id) continue
+    const bRule = ruleOf(ctx, b)
+    const breed = bRule.donkeyBreed!
+    if (bRule.worker && (!b.worker || ctx.state.settlers.get(b.worker)?.inside !== b.id)) continue
     let ownDonkeys = 0
     const donkeys = ctx.state.donkeys
     if (donkeys) {
@@ -292,6 +293,7 @@ export function tickTrade(ctx: Context): void {
     }
 
     if (d.leg === 'idle') {
+      if (ctx.state.tick % Math.max(1, ctx.rules.logistics.assignmentInterval) !== 0) continue
       if (r && !r.paused && r.orders.some(o => o.remaining === -1 || o.remaining > 0)) d.leg = 'to-load'
       else redispatch(ctx, d)
       continue

@@ -187,7 +187,11 @@ function outdoor(ctx: Context, b: Building, s: Settler, w: Workflow): string | n
   if (w.kind === 'harvest' || (w.kind === 'cultivate')) {
     const object = w.kind === 'harvest' ? w.object : w.ripe
     if (room(output(ctx, b, w.output)) < 1) return 'output-full'
-    const target = within(ctx, b, w.radius).find(t => objectAt(ctx, t)?.id === object && !ctx.state.claims.has(t) && reachable(ctx, s, door, t, true))
+    const target = within(ctx, b, w.radius).find((t) => {
+      const tileOwner = ctx.state.map.owner[t]
+      const ownerOk = tileOwner === b.owner || (w.kind === 'harvest' && tileOwner === 0)
+      return ownerOk && objectAt(ctx, t)?.id === object && !ctx.state.claims.has(t) && reachable(ctx, s, door, t, true)
+    })
     if (target !== undefined) { output(ctx, b, w.output).reservedIn++; trip(ctx, b, s, target, true, w.work, 'harvest', { output: w.output }); return null }
     if (w.kind === 'harvest') return 'no-resources'
   }
