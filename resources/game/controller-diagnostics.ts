@@ -1,9 +1,9 @@
-import type { Condition, PlayerView, Session } from './engine'
+import type { Condition, PlayerView, Session } from '@stacksjs/ts-game-engine/simulation'
 import type { SupportedLocale } from './i18n'
 import { armyTip, landBattle } from './campaign-army'
 import { CAMPAIGN_BY_SLOT } from './campaigns'
 import { editorProgress } from './editor-mission'
-import { embarkCandidates } from './ferry'
+import { embarkCandidates } from '@stacksjs/ts-game-engine/command/ferry'
 import { t } from './i18n'
 import { assignments, goldTip } from './prospecting'
 

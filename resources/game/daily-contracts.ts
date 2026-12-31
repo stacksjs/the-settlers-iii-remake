@@ -1,4 +1,4 @@
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { utcDateKey } from './daily-challenge'
 
 export type ContractSlot = 0 | 1 | 2

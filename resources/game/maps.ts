@@ -1,4 +1,4 @@
-import type { OriginalMapInput } from './engine'
+import type { OriginalMapInput } from '@stacksjs/ts-game-engine/simulation'
 
 export interface OriginalMapAsset { input: OriginalMapInput, source: { path: string, sha256: string } }
 

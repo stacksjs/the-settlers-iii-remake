@@ -1,7 +1,7 @@
-import type { Point, Session } from './engine'
-import { constructionCostFor, soldierMaxHealthFor } from './engine/hardcore'
+import type { Point, Session } from '@stacksjs/ts-game-engine/simulation'
+import { constructionCostFor, soldierMaxHealthFor } from '@stacksjs/ts-game-engine/simulation/hardcore'
 import { t } from './i18n'
-import { evaluatePlacementYield } from './placement-yield'
+import { evaluatePlacementYield } from '@stacksjs/ts-game-engine/analysis/placement-yield'
 
 export interface SelectedUnitCard {
   id: number

@@ -1,7 +1,7 @@
 import type { CampaignMissionSpec } from './campaign-catalog'
 import { CAMPAIGN_BY_SLOT } from './campaign-catalog'
 import { buildCampaignMissionDefinition, campaignStart } from './campaigns'
-import { startMission, validateMission } from './engine/mission'
+import { startMission, validateMission } from '@stacksjs/ts-game-engine/simulation/mission'
 import { loadUserS3Map, type LoadedOriginalMap } from './original-map-loader'
 
 export interface OfficialClassicMap {

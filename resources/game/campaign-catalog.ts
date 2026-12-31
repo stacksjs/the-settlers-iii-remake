@@ -1,6 +1,6 @@
-import type { AIDifficulty } from './engine/ai-advanced'
-import type { Race as Civilization } from './engine/faction-names'
-import type { SkirmishResources, SkirmishSize, SkirmishTemplate } from './skirmish-generator'
+import type { AIDifficulty } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import type { Race as Civilization } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import type { SkirmishResources, SkirmishSize, SkirmishTemplate } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export type CampaignId =
   | 'tutorial'

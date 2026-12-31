@@ -1,19 +1,20 @@
-import type { Command, RulesProfile, Session } from './engine/runtime'
-import type { SettlerMode, TerritoryMode } from './minimap'
-import type { AudioChannel } from './audio-scheduler'
-import { ambienceAt, AudioScheduler } from './audio-scheduler'
-import { createWebAudioBackend } from './audio-web'
-import { computeFightingPower, diagnoseSupplyChains } from './analytics'
+import type { Command, RulesProfile, Session } from '@stacksjs/ts-game-engine/simulation/runtime'
+import type { SettlerMode, TerritoryMode } from '@stacksjs/ts-game-engine/rendering/minimap'
+import type { AudioChannel } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
+import { ambienceAt, AudioScheduler } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
+import { createWebAudioBackend } from '@stacksjs/ts-game-engine/audio/audio-web'
+import { computeFightingPower, diagnoseSupplyChains } from '@stacksjs/ts-game-engine/analysis/analytics'
 import { dailyChallengeFor } from './daily-challenge'
-import { createFullAI, type AIDifficulty, type AIPersonality } from './engine/ai-advanced'
-import { hostile } from './engine/diplomacy'
-import { encodeArgbFramebufferToPngDataUrl } from './png-encode'
-import { createSkirmishSession, type SkirmishTemplate, type SkirmishVictory } from './skirmish-generator'
+import { t } from './i18n'
+import { createFullAI, type AIDifficulty, type AIPersonality } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { hostile } from '@stacksjs/ts-game-engine/simulation/diplomacy'
+import { encodeArgbFramebufferToPngDataUrl } from '@stacksjs/ts-game-engine/rendering/png-encode'
+import { createSkirmishSession, type SkirmishTemplate, type SkirmishVictory } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import {
   AMAZON_ENGINEERING,
   ASIAN_ENGINEERING,
   EGYPTIAN_ENGINEERING,
-} from './engine/current-profiles'
+} from '@stacksjs/ts-game-engine/simulation/current-profiles'
 import {
   audit,
   createSession,
@@ -25,8 +26,8 @@ import {
   save,
   stepAI,
   verify,
-} from './engine/runtime'
-import { minimapArgbForSession, minimapSize } from './minimap'
+} from '@stacksjs/ts-game-engine/simulation/runtime'
+import { minimapArgbForSession, minimapSize } from '@stacksjs/ts-game-engine/rendering/minimap'
 
 const cachedRulesIdentity = new WeakMap<RulesProfile, ReturnType<typeof rulesIdentity>>()
 function getRulesIdentity(rules: RulesProfile): ReturnType<typeof rulesIdentity> {
@@ -38,7 +39,7 @@ function getRulesIdentity(rules: RulesProfile): ReturnType<typeof rulesIdentity>
   return cached
 }
 
-import { wordsOf } from './engine/perception'
+import { wordsOf } from '@stacksjs/ts-game-engine/simulation/perception'
 
 const ISO_SHADE_LEVELS = 15 // elevDiff clamped to [-5..+9] -> shade [0.70..1.25]
 const isoTerrainArgbCache = new WeakMap<RulesProfile, Uint32Array>()
@@ -380,7 +381,7 @@ export function createNativeSettlement(options: NativeSettlementOptions = {}) {
   let inspectedTile = 'Tap the map to inspect a tile or place a building'
 
   // Native Craft audio integration (shares AudioScheduler + Craft native AudioContext)
-  const audioBackend = createWebAudioBackend()
+  const audioBackend = createWebAudioBackend({ translate: t })
   const audioScheduler = new AudioScheduler(audioBackend, { locale: 'en', muted: true })
   let soundEnabled = false
   let musicVolume = 60

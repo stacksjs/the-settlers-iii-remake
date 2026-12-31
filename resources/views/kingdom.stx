@@ -62,12 +62,12 @@ import {
   type WorldBossStateResponse,
   type WorldViewportResponse,
 } from '../game/kingdom-client'
-import { encodeBlueprintCode, optimizeCapitalLayout } from '../game/kingdom-blueprints'
+import { encodeBlueprintCode, optimizeCapitalLayout } from '@stacksjs/ts-game-engine/kingdom/kingdom-blueprints'
 import { EMPIRE_STORY_ACTS, INFINITE_WAGER_PROLOGUE } from '../game/empire-story'
 import { connectRoyalHeraldStream, fetchDailyHub, listenHeraldNavigate } from '../game/engagement-client'
 import { copyText } from '../game/multiplayer'
-import type { Race } from '../game/engine/faction-names'
-import { TEMPLE_BLESSINGS, type RaidStance, type TempleBlessingId } from '../game/kingdom-combat'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import { TEMPLE_BLESSINGS, type RaidStance, type TempleBlessingId } from '@stacksjs/ts-game-engine/kingdom/kingdom-combat'
 import {
   buildingAdjacencyMultiplier,
   buildingUpgradePlan,
@@ -84,7 +84,7 @@ import {
   type KingdomBuildingType,
   type KingdomGood,
   type KingdomStock,
-} from '../game/kingdom-sim'
+} from '@stacksjs/ts-game-engine/kingdom/kingdom-sim'
 import { guildCrownDataUrl, peaceShieldBadgeDataUrl } from '../game/rank-crests'
 import { downloadBlobFile, renderBattleChronicleCard, renderEmpireCardPng } from '../game/social-share'
 

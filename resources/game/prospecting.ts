@@ -1,13 +1,13 @@
 import { t, type SupportedLocale } from './i18n'
-import type { Settler } from './engine/state'
-import type { PlayerView, Point, Session } from './engine'
+import type { Settler } from '@stacksjs/ts-game-engine/simulation/state'
+import type { PlayerView, Point, Session } from '@stacksjs/ts-game-engine/simulation'
 import { landBattle } from './campaign-army'
-import { observe } from './engine/runtime'
-import { surveyedMineSite } from './engine/ai'
-import { area, distance, pointOf } from './engine/geometry'
-import { terrainIs } from './engine/landscapes'
-import { perceivedRouting } from './engine/perception'
-import { reachableTiles } from './engine/routing'
+import { observe } from '@stacksjs/ts-game-engine/simulation/runtime'
+import { surveyedMineSite } from '@stacksjs/ts-game-engine/simulation/ai'
+import { area, distance, pointOf } from '@stacksjs/ts-game-engine/simulation/geometry'
+import { terrainIs } from '@stacksjs/ts-game-engine/simulation/landscapes'
+import { perceivedRouting } from '@stacksjs/ts-game-engine/simulation/perception'
+import { reachableTiles } from '@stacksjs/ts-game-engine/simulation/routing'
 
 function surveyTarget(session: Session, s: Settler): Point | null {
   const { program } = s

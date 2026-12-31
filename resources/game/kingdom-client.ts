@@ -3,8 +3,8 @@
  */
 
 import type { EmpireStoryAct, FoundingDeedStep } from './empire-story'
-import type { Race } from './engine/faction-names'
-import type { TempleBlessingId } from './kingdom-combat'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import type { TempleBlessingId } from '@stacksjs/ts-game-engine/kingdom/kingdom-combat'
 import type {
   GarrisonComposition,
   KingdomBuildingInstance,
@@ -13,8 +13,8 @@ import type {
   KingdomGood,
   KingdomStock,
   WonderCatalogEntry,
-} from './kingdom-sim'
-import type { SkirmishConfig } from './skirmish-generator'
+} from '@stacksjs/ts-game-engine/kingdom/kingdom-sim'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import { engagementApi } from './engagement-client'
 
 export interface KingdomBuildingView extends KingdomBuildingInstance {

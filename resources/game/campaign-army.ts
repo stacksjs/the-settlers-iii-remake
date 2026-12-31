@@ -1,10 +1,10 @@
 import { t, type SupportedLocale } from './i18n'
 import type { CampaignMissionSpec } from './campaigns'
-import type { PlayerView, Session } from './engine'
+import type { PlayerView, Session } from '@stacksjs/ts-game-engine/simulation'
 import { CAMPAIGN_BY_SLOT, sessionCampaignSlot } from './campaigns'
-import { observe } from './engine/runtime'
-import { surveyedMineSite } from './engine/ai'
-import { RESOURCE_PRESETS } from './skirmish-generator'
+import { observe } from '@stacksjs/ts-game-engine/simulation/runtime'
+import { surveyedMineSite } from '@stacksjs/ts-game-engine/simulation/ai'
+import { RESOURCE_PRESETS } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export function landBattle(session: Session) {
   const spec = CAMPAIGN_BY_SLOT.get(sessionCampaignSlot(session) ?? '')

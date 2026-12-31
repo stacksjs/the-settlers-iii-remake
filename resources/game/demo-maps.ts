@@ -1,4 +1,4 @@
-import { sha256 } from './engine/hash'
+import { sha256 } from '@stacksjs/ts-game-engine/simulation/hash'
 
 // Only this exact inventory is supported. All positions refer to local ZIP
 // headers in docs/fidelity/amazons-demo-inventory.json's inspected archive.

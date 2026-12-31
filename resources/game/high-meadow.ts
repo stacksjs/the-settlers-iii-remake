@@ -1,11 +1,11 @@
 import type { LocalGame } from './local-game'
-import type { SkirmishConfig } from './skirmish-generator'
-import { createSession } from './engine/runtime'
-import { publishedProfile } from './engine/catalog'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { createSession } from '@stacksjs/ts-game-engine/simulation/runtime'
+import { publishedProfile } from '@stacksjs/ts-game-engine/simulation/catalog'
 import { createLocalGame } from './local-game'
-import { HIGH_MEADOW_START } from './restart-point'
-import { buildSkirmishMission, generateSkirmishMap, RESOURCE_PRESETS, STARTING_PATROL } from './skirmish-generator'
-import { skirmishPlayers } from './skirmish-setup'
+import { HIGH_MEADOW_START } from './high-meadow-start'
+import { buildSkirmishMission, generateSkirmishMap, RESOURCE_PRESETS, STARTING_PATROL } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { skirmishPlayers } from '@stacksjs/ts-game-engine/generation/skirmish-setup'
 
 export const HIGH_MEADOW = HIGH_MEADOW_START.id
 export const PATROL_TICK = HIGH_MEADOW_START.tick

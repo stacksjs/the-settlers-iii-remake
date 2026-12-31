@@ -1,6 +1,6 @@
-import type { Action, Condition, MissionDefinition, PlayerView, Session } from './engine/runtime'
-import { GOLD_ENGINEERING } from './engine/current-profiles'
-import { MISSION_LIMITS } from './engine/mission'
+import type { Action, Condition, MissionDefinition, PlayerView, Session } from '@stacksjs/ts-game-engine/simulation/runtime'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation/current-profiles'
+import { MISSION_LIMITS } from '@stacksjs/ts-game-engine/simulation/mission'
 import { goodName } from './good-icons'
 
 export type ScenarioGoal = Extract<Condition, { kind: 'goods-at-least' | 'goods-produced' | 'buildings-at-least' | 'population-at-least' | 'territory-at-least' | 'tile-owned' | 'player-defeated' | 'tick-at-least' }>

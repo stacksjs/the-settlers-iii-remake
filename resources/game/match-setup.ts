@@ -1,5 +1,5 @@
-import type { Race } from './engine/faction-names'
-import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from './skirmish-generator'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import type { SkirmishArmy, SkirmishFog, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export type MatchSetup = { kind: 'duel' } | { kind: 'restored' } | { kind: 'workshop', mapId: number, title: string } | {
   kind: 'skirmish'

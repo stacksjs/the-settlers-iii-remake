@@ -1,21 +1,9 @@
-import type { Race } from './engine/faction-names'
+import type { ScoreBreakdown } from '@stacksjs/ts-game-engine/analysis/score'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 
 export type ScoreMode = 'campaign' | 'skirmish' | 'multiplayer' | 'original' | 'sandbox'
 
-export interface ScoreBreakdown {
-  total: number
-  settlers: number
-  buildings: number
-  economy: number
-  territory: number
-  victoryBonus: number
-  population: number
-  activeBuildings: number
-  ownedTiles: number
-  goldBars: number
-  soldiers: number
-  durationSeconds: number
-}
+export type { ScoreBreakdown } from '@stacksjs/ts-game-engine/analysis/score'
 
 export interface HighscoreRecord {
   id: number

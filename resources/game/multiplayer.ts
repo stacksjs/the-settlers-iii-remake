@@ -1,8 +1,8 @@
 import { useBroadcastStream } from '@stacksjs/stx/composables'
-import type { Sharing } from './watch-frame'
+import type { Sharing } from '@stacksjs/ts-game-engine/netcode/watch-frame'
 import type { Audience, ChatHistory, ChatPolicy } from './match-chat'
 import type { MatchSetup } from './match-setup'
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import type { MatchLink, MatchTurn } from './controller'
 
 /**

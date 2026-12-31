@@ -9,8 +9,8 @@ import { fetchLiveSpectateMatches, type LiveSpectateMatch } from '../game/engage
 import { recordCanvasHighlightClip } from '../game/highlight-clip'
 import { copyText, spectatorLink } from '../game/multiplayer'
 import { CIVILIZATIONS } from '../game/match-setup'
-import { DEFAULT_PLAYER_SLOTS, playerCSS } from '../game/player-colors'
-import type { WatchFrame } from '../game/watch-frame'
+import { DEFAULT_PLAYER_SLOTS, playerCSS } from '@stacksjs/ts-game-engine/rendering/player-colors'
+import type { WatchFrame } from '@stacksjs/ts-game-engine/netcode/watch-frame'
 
 const FACTION_PORTRAITS: Record<string, string> = {
   roman: '/images/factions/romans.webp',

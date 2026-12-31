@@ -6,7 +6,7 @@
  * 4 Rotating 8-Week Celestial Era Chronicles, and Reactive Herald Morning Dispatches.
  */
 
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { HERALD_PERSONAS } from './herald-tutorial'
 import type { CelestialSeasonSpec } from './seasons'
 

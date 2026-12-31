@@ -1,7 +1,7 @@
-import type { BuildingRule, PlayerView, Point, RulesProfile } from './engine'
-import { hostile } from './engine/diplomacy'
-import { distance } from './engine/geometry'
-import { structuralHealth } from './engine/siege'
+import type { BuildingRule, PlayerView, Point, RulesProfile } from '@stacksjs/ts-game-engine/simulation'
+import { hostile } from '@stacksjs/ts-game-engine/simulation/diplomacy'
+import { distance } from '@stacksjs/ts-game-engine/simulation/geometry'
+import { structuralHealth } from '@stacksjs/ts-game-engine/simulation/siege'
 
 type SiegeRule = NonNullable<BuildingRule['siege']>
 interface SiegeRuleIndex {

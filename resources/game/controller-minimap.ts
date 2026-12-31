@@ -1,7 +1,7 @@
-import type { Point, Session } from './engine'
-import { fromView } from './engine/runtime'
-import { toMinimap, visibleInvadersForSession } from './minimap'
-import { drawMinimapTacticalBeacons } from './renderer-overlays'
+import type { Point, Session } from '@stacksjs/ts-game-engine/simulation'
+import { fromView } from '@stacksjs/ts-game-engine/simulation/runtime'
+import { toMinimap, visibleInvadersForSession } from '@stacksjs/ts-game-engine/rendering/minimap'
+import { drawMinimapTacticalBeacons } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
 
 export interface MinimapPulse {
   x: number

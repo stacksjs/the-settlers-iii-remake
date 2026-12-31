@@ -1,4 +1,4 @@
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 
 export type HeraldMood = 'welcoming' | 'advising' | 'excited' | 'celebrating'
 

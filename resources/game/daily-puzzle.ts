@@ -1,7 +1,7 @@
-import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
-import { RACES, type Race } from './engine/faction-names'
+import type { AIDifficulty, AIPersonality } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { RACES, type Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { utcDateKey } from './daily-challenge'
-import type { SkirmishArmy, SkirmishConfig, SkirmishResources, SkirmishTemplate, SkirmishVictory } from './skirmish-generator'
+import type { SkirmishArmy, SkirmishConfig, SkirmishResources, SkirmishTemplate, SkirmishVictory } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export type DailyPuzzleArchetype = 'holdout-siege' | 'broken-supply-rescue' | 'miracle-ambush' | 'gold-sprint'
 export type PuzzleMedal = 'gold' | 'silver' | 'bronze'

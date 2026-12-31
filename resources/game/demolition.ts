@@ -1,4 +1,4 @@
-import type { Session } from './engine'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
 import { t, type SupportedLocale } from './i18n'
 
 /** Only a completed military building keeps a settlement in play. */

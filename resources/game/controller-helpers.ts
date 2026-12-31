@@ -1,5 +1,5 @@
-import type { Point, Session } from './engine'
-import { groundStackAt } from './engine/logistics'
+import type { Point, Session } from '@stacksjs/ts-game-engine/simulation'
+import { groundStackAt } from '@stacksjs/ts-game-engine/simulation/logistics'
 import { t, type SupportedLocale } from './i18n'
 
 /** How many of each good one shore landing order asks for: one load of the landing dock. */

@@ -1,8 +1,8 @@
-import { loadOriginalAssets } from './assets'
-import { rulesFor } from './engine'
-import { bindMapGestures } from './map-gestures'
-import { createRenderer, type TerrainLayer } from './renderer'
-import { decodeTerrain, type DecodedTerrain, type WatchFrame } from './watch-frame'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import { rulesFor } from '@stacksjs/ts-game-engine/simulation'
+import { bindMapGestures } from '@stacksjs/ts-game-engine/input/map-gestures'
+import { createRenderer, type TerrainLayer } from '@stacksjs/ts-game-engine/rendering/renderer'
+import { decodeTerrain, type DecodedTerrain, type WatchFrame } from '@stacksjs/ts-game-engine/netcode/watch-frame'
 
 /** A viewer owns a camera, never a Session. The server only supplies shared frames. */
 export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () => boolean, update: (frame: WatchFrame) => void, problem: (message: string) => void) {

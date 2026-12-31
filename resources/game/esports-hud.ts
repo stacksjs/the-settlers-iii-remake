@@ -1,4 +1,4 @@
-import { DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
+import { DEFAULT_PLAYER_SLOTS, playerCSS } from '@stacksjs/ts-game-engine/rendering/player-colors'
 
 export interface SpectatorSeatStat {
   player: number

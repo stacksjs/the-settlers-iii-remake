@@ -1,7 +1,7 @@
-import type { Point, RulesProfile, Session } from './engine'
-import { pointAt } from './engine/context'
-import { hostile } from './engine/diplomacy'
-import { availableToLoad } from './engine/logistics'
+import type { Point, RulesProfile, Session } from '@stacksjs/ts-game-engine/simulation'
+import { pointAt } from '@stacksjs/ts-game-engine/simulation/context'
+import { hostile } from '@stacksjs/ts-game-engine/simulation/diplomacy'
+import { availableToLoad } from '@stacksjs/ts-game-engine/simulation/logistics'
 import { t, type SupportedLocale } from './i18n'
 import { goodName } from './good-icons'
 

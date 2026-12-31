@@ -11,20 +11,20 @@ import { factionEnvoySealDataUrl, medalCrestDataUrl } from '../game/rank-crests'
 import { unitIconDataUrl } from '../game/unit-icons'
 import { buildSkirmishSeedPreview, previewToSvgDataUrl } from '../game/workshop-preview'
 import { KEYBIND_ACTIONS, KEYBIND_LABELS, readKeybinds, resetKeybinds, saveKeybinds, type KeybindAction } from '../game/keybinds'
-import type { JukeboxTrack } from '../game/audio-scheduler'
+import type { JukeboxTrack } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { t } from '../game/i18n'
-import { HISTORY_FILTERS, type HistoryFilter } from '../game/minimap'
-import { parseCoordinates, PLACE_LIMIT } from '../game/map-places'
+import { HISTORY_FILTERS, type HistoryFilter } from '@stacksjs/ts-game-engine/rendering/minimap'
+import { parseCoordinates, PLACE_LIMIT } from '@stacksjs/ts-game-engine/command/map-places'
 import { controlLayout } from '../game/control-layout'
 import { chooseMenu, initialMenu, LABELS, menuImage, MENUS, openMenu } from '../game/menus'
 import type { DiplomaticPartner, Game, Landscape } from '../game/controller'
-import { DEFAULT_SKIRMISH_RULES, skirmishPlayers, skirmishSeats, type ComputerChoice, type SkirmishAdvancedRules, type SkirmishTeams } from '../game/skirmish-setup'
-import type { Race } from '../game/engine/faction-names'
-import { RESOURCE_PRESETS, type SkirmishArmy, type SkirmishFog, type SkirmishResources, type SkirmishSize, type SkirmishTemplate, type SkirmishVictory } from '../game/skirmish-generator'
+import { DEFAULT_SKIRMISH_RULES, skirmishPlayers, skirmishSeats, type ComputerChoice, type SkirmishAdvancedRules, type SkirmishTeams } from '@stacksjs/ts-game-engine/generation/skirmish-setup'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import { RESOURCE_PRESETS, type SkirmishArmy, type SkirmishFog, type SkirmishResources, type SkirmishSize, type SkirmishTemplate, type SkirmishVictory } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, CampaignProgress, type CampaignProgressSnapshot } from '../game/campaigns'
 import { campaignBriefing, campaignSelection, missionOptions } from '../game/campaign-briefing'
 import { buildCampaignAtlasLayout } from '../game/campaign-atlas'
-import { RADIAL_ECONOMY, RADIAL_MILITARY, radialItemStyle, SUPPLY_BLUEPRINTS } from '../game/supply-blueprints'
+import { RADIAL_ECONOMY, RADIAL_MILITARY, radialItemStyle, SUPPLY_BLUEPRINTS } from '@stacksjs/ts-game-engine/command/supply-blueprints'
 import { CAMPAIGN_ARCS, campaignMedalPace, campaignStoryFor, type CampaignStoryBeat } from '../game/campaign-story'
 import { evaluateCampaignStoryBeat, parseClockSeconds } from '../game/campaign-runtime'
 import { createDemoLibrary, type DemoLibraryStatus } from '../game/demo-library'
@@ -38,11 +38,11 @@ import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, download
 import { takeScenario } from '../game/scenario-handoff'
 import { downloadReplay, readReplayFile } from '../game/replay-files'
 import type { PlaybackStatus, ReplayViewer } from '../game/replay-viewer'
-import { GOLD_ENGINEERING } from '../game/engine/current-profiles'
-import type { Replay } from '../game/engine/replay'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation/current-profiles'
+import type { Replay } from '@stacksjs/ts-game-engine/simulation/replay'
 import { createMapLaunch, parseMapSeed, readMapFile } from '../game/setup'
 import { newShipment, pointLabel } from '../game/trade-planner'
-import { stockRows, storageFor, storageWarning, type StockPlace } from '../game/inventory'
+import { stockRows, storageFor, storageWarning, type StockPlace } from '@stacksjs/ts-game-engine/analysis/inventory'
 import { goodImage, goodName } from '../game/good-icons'
 import { castlePosition } from '../game/match-setup'
 import { CHAT_LENGTH, chatAudiences, chatText, newerChat, type Audience, type ChatHistory } from '../game/match-chat'
@@ -51,18 +51,18 @@ import { keepMatchSave, matchLink, postChat, readChat, rematchMatch, showMatch, 
 import { fetchDirectMessages, fetchFriendsOverview, profileUrl, sendDirectMessage, sendFriendRequest, type DirectMessage, type FriendItem } from '../game/social'
 import { fetchHighscoreReplay, saveLocalHighscore, submitHighscore } from '../game/highscore'
 import { fetchCloudCampaignProgress, mergeCampaignProgress, pushCloudCampaignProgress } from '../game/campaign-sync'
-import { goldParSparkline, sparklinePoints, topBottleneckFix, type ChainAction } from '../game/analytics'
+import { goldParSparkline, sparklinePoints, topBottleneckFix, type ChainAction } from '@stacksjs/ts-game-engine/analysis/analytics'
 import { evaluateBlueprints } from '../game/blueprints'
-import { ECONOMY_DOCTRINES, evaluateMilestones, type SettlementMilestone } from '../game/doctrines'
+import { ECONOMY_DOCTRINES, evaluateMilestones, type SettlementMilestone } from '@stacksjs/ts-game-engine/command/doctrines'
 import { deedProgressSummary, evaluateDeedUnlocks, loadUnlockedDeeds, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
 import { fetchDailyTrialRun, submitDailyPuzzleRun, submitDailyTrialRun, syncDailyContracts, syncRoyalDeedsCloud, type DailyTrialRunDetail } from '../game/engagement-client'
 import { completeLiveSiege, consumeStagedLiveSiege } from '../game/kingdom-client'
 import { createInfoFeed, formatPerfTelemetry, type InfoFeedItem } from '../game/info-feed'
-import { COMPARE_GOODS, computeMatchAwards, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '../game/engine/history'
+import { COMPARE_GOODS, computeMatchAwards, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '@stacksjs/ts-game-engine/simulation/history'
 import { buildSeedChallengeUrl, renderBattleCardPngBlob } from '../game/battle-card'
 import { buildCommandPaletteItems, type PaletteItem } from '../game/play-palette'
 import { resolvePlayHotkey } from '../game/play-hotkeys'
-import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
+import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '@stacksjs/ts-game-engine/command/clusters'
 import { campaignMedalFor, dailyChallengeFor, interpolateGhostSplit, loadDailyStreak, recordDailyCompletion } from '../game/daily-challenge'
 import { dailyPuzzleFor } from '../game/daily-puzzle'
 import {
@@ -77,7 +77,7 @@ import {
   typewriterSlice,
 } from '../game/herald-tutorial'
 import type { HeraldProgress } from '../game/herald-tutorial'
-import { playStandaloneVoiceCue, preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '../game/voice-pack'
+import { playStandaloneVoiceCue, preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '@stacksjs/ts-game-engine/audio/voice-pack'
 import { buildSocialIntents, challengeSeedUrl } from '../game/social-share'
 import {
   collectHeraldBuildingList,
@@ -497,7 +497,7 @@ async function reviewPendingScenario(): Promise<void> {
   if (json === null) return
   selectSetupTab('custom'); openSetup()
   try {
-    const [{ importScenario }, { readGoals }] = await Promise.all([import('../game/editor'), import('../game/editor-mission')])
+    const [{ importScenario }, { readGoals }] = await Promise.all([import('@stacksjs/ts-game-engine/editor/editor'), import('../game/editor-mission')])
     const doc = importScenario(json, GOLD_ENGINEERING)
     customScenarioText.set(json)
     const { deadline } = readGoals(doc.mission)
@@ -697,7 +697,7 @@ async function launchCustomScenario(): Promise<void> {
   cancelMap()
   try {
     seedError.set('')
-    const { importScenario } = await import('../game/editor')
+    const { importScenario } = await import('@stacksjs/ts-game-engine/editor/editor')
     await localGame().loadScenario(importScenario(customScenarioText(), GOLD_ENGINEERING), 1)
     finishLaunch()
   }

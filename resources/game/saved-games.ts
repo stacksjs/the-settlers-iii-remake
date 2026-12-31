@@ -1,11 +1,11 @@
 import { createBrowserPlatform } from 'craft-native/browser'
-import { browserCheckpointStore, type CheckpointStore } from './checkpoint'
+import { browserCheckpointStore, type CheckpointStore } from '@stacksjs/ts-game-engine/persistence/checkpoint'
 import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
-import { sha256 } from './engine/hash'
-import { MAX_SAVE_BYTES } from './engine/save'
+import { sha256 } from '@stacksjs/ts-game-engine/simulation/hash'
+import { MAX_SAVE_BYTES } from '@stacksjs/ts-game-engine/simulation/save'
 import { restoreLocalGame } from './local-game'
-import { withoutRestartPoint } from './restart-point'
-import { compressSave, decompressSave, storageFull } from './save-compression'
+import { withoutRestartPoint } from '@stacksjs/ts-game-engine/persistence/restart-point'
+import { compressSave, decompressSave, storageFull } from '@stacksjs/ts-game-engine/persistence/save-compression'
 
 /** A self-contained local game, independent of the rotating automatic checkpoint. */
 export interface SaveCopy {

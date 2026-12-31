@@ -4,7 +4,7 @@
 //
 // Used client-side when a player loads their own local Settlers III Gold, History Edition,
 // or Amazons Demo folder (Gfx/, Snd/, Map/) directly in the browser or native app.
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 
 /** [datFile, goldSequence, frameIndex] */
 export type DatFrameRef = readonly [number, number, number]

@@ -1,9 +1,9 @@
-import type { Condition, MissionDefinition } from './engine/mission'
+import type { Condition, MissionDefinition } from '@stacksjs/ts-game-engine/simulation/mission'
 import type { SupportedLocale } from './i18n'
 import { t } from './i18n'
 import type { CampaignMissionSpec, CampaignProgress } from './campaigns'
 import { buildCampaignMissionDefinition, CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS, campaignSupplies, TERRITORY_GROWTH } from './campaigns'
-import { RESOURCE_PRESETS } from './skirmish-generator'
+import { RESOURCE_PRESETS } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 /** Older saves have no preferred group. Fall back to the most recently added outcome. */
 export function campaignSelection(progress: CampaignProgress, group?: string): CampaignMissionSpec {

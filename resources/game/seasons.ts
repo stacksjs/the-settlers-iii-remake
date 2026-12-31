@@ -1,4 +1,4 @@
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 
 export type SeasonalBannerStyle = 'olympus' | 'pharaoh' | 'celestial' | 'grove' | 'obsidian'
 export type LaurelFrameId = 'laurel-bronze' | 'laurel-silver' | 'laurel-gold' | 'laurel-mythic'

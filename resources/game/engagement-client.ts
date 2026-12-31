@@ -6,7 +6,7 @@
 import type { DailyChallenge, DailyStreakState } from './daily-challenge'
 import type { ContractTelemetryInput, DailyContract } from './daily-contracts'
 import type { HeraldDispatch } from './empire-story'
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import type { CelestialSeasonSpec } from './seasons'
 import type { TournamentBracket } from './tournament'
 

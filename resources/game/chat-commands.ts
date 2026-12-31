@@ -1,6 +1,6 @@
 import type { Audience } from './match-chat'
 import { CHAT_LENGTH, chatText } from './match-chat'
-import type { SandboxCommandId } from './sandbox-commands'
+import type { SandboxCommandId } from '@stacksjs/ts-game-engine/command/sandbox-commands'
 
 /**
  * Tactical slash commands, classic Settlers quick-callouts, live settlement sitreps,

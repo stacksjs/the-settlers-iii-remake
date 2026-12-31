@@ -1,6 +1,6 @@
 <script client>
-import type { Atlas } from '../game/assets'
-import type { Replay } from '../game/engine'
+import type { Atlas } from '@stacksjs/ts-game-engine/rendering/assets'
+import type { Replay } from '@stacksjs/ts-game-engine/simulation'
 import { downloadDataUrl } from '../game/download-json'
 import { replaceUrlQueryParam } from '../game/engagement-client'
 import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore-client'
@@ -79,7 +79,7 @@ async function openReplay(replay: Replay, label: string): Promise<void> {
   loading.set(true)
   error.set('')
   try {
-    const [{ loadOriginalAssets }, { mountReplay }] = await Promise.all([import('../game/assets'), loadReplayMod()])
+    const [{ loadOriginalAssets }, { mountReplay }] = await Promise.all([import('@stacksjs/ts-game-engine/rendering/assets'), loadReplayMod()])
     cachedAtlas ??= await loadOriginalAssets()
     currentReplay = replay
     title.set(label)

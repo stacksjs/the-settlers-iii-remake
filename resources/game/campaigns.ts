@@ -1,11 +1,11 @@
-import type { MissionDefinition, Outcome } from './engine/mission'
-import type { Session } from './engine/session'
-import type { SkirmishConfig } from './skirmish-generator'
+import type { MissionDefinition, Outcome } from '@stacksjs/ts-game-engine/simulation/mission'
+import type { Session } from '@stacksjs/ts-game-engine/simulation/session'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import type { CampaignMissionSpec } from './campaign-catalog'
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MEDIA_AVAILABLE, CAMPAIGN_MEDIA_REFERENCES, CAMPAIGN_MISSIONS } from './campaign-catalog'
-import { canonical } from './engine/hash'
-import { startMission, validateMission } from './engine/mission'
-import { createSkirmishSession } from './skirmish-generator'
+import { canonical } from '@stacksjs/ts-game-engine/simulation/hash'
+import { startMission, validateMission } from '@stacksjs/ts-game-engine/simulation/mission'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export type { CampaignArchetype, CampaignGroupMeta, CampaignId, CampaignMediaRefs, CampaignMissionSpec, CampaignOpponentSpec } from './campaign-catalog'
 export { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS, CAMPAIGN_MEDIA_AVAILABLE, CAMPAIGN_MEDIA_REFERENCES, CAMPAIGN_MISSIONS }

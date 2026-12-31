@@ -1,7 +1,7 @@
-import type { ScenarioDocument } from './editor'
-import { GOLD_ENGINEERING } from './engine/current-profiles'
-import { RACES } from './engine/faction-names'
-import { generateSkirmishMap, type SkirmishTemplate } from './skirmish-generator'
+import type { ScenarioDocument } from '@stacksjs/ts-game-engine/editor/editor'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation/current-profiles'
+import { RACES } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import { generateSkirmishMap, type SkirmishTemplate } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export interface WorkshopPreviewStart {
   x: number

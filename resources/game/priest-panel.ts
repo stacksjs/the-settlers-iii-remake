@@ -1,6 +1,6 @@
-import type { PlayerView, RulesProfile } from './engine'
-import type { Effect } from './engine/state'
-import { DEITY_BY_CIV } from './engine/religion'
+import type { PlayerView, RulesProfile } from '@stacksjs/ts-game-engine/simulation'
+import type { Effect } from '@stacksjs/ts-game-engine/simulation/state'
+import { DEITY_BY_CIV } from '@stacksjs/ts-game-engine/simulation/religion'
 
 const timed: Record<Effect['kind'], string> = {
   growth: 'gorgeous-growth', fear: 'festering-fear', morale: 'strengthen-soldiers',

@@ -1,5 +1,5 @@
-import type { Session } from './engine'
-import type { Condition, MissionDefinition } from './engine/mission'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import type { Condition, MissionDefinition } from '@stacksjs/ts-game-engine/simulation/mission'
 import type { SupportedLocale } from './i18n'
 import { DEMO_MAPS } from './demo-maps'
 import { t } from './i18n'

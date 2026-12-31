@@ -26,15 +26,15 @@ const appVersion = `v${pkg.version || '0.1.0'}`
 
 <script client>
 import type { Game, Snapshot } from '../game/controller'
-import { prefetchFactionOverlay } from '../game/assets'
+import { prefetchFactionOverlay } from '@stacksjs/ts-game-engine/rendering/assets'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
 import { isCompactViewport, speakBrowserLine, stopBrowserSpeech } from '../game/engagement-client'
 import { goodImage, goodName } from '../game/good-icons'
 import { typewriterSlice } from '../game/herald-tutorial'
 import { evaluateHomeOnboarding, homeAdvisorForCiv } from '../game/home-onboarding'
-import type { Race } from '../game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore'
-import { getActiveVoiceLevel, playStandaloneVoiceCue, stopActiveVoiceLine } from '../game/voice-pack'
+import { getActiveVoiceLevel, playStandaloneVoiceCue, stopActiveVoiceLine } from '@stacksjs/ts-game-engine/audio/voice-pack'
 
 // The starter kit: the buildings that make the first chain (logs, planks, stone) work.
 const kit = [

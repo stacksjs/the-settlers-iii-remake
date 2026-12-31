@@ -1,11 +1,11 @@
 // Client-side JSettlers-style Original Settlers III Gold / History Edition folder loader.
 // Decodes a player's own local Gfx/*.dat, Snd/Siedler3_00.dat, and Map/**/*.map files
 // entirely on-device (never uploaded to any server) and persists them in IndexedDB on opt-in.
-import type { AtlasFrame, AtlasOverlay } from './assets'
-import type { Race } from './engine/faction-names'
+import type { AtlasFrame, AtlasOverlay } from '@stacksjs/ts-game-engine/rendering/assets'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { ORIGINAL_BUILDINGS, ORIGINAL_FACTION_MOVABLES } from './original-catalog'
 import { datColorFromName, datIndexFromName, decodeSndBank, type DecodedSprite, S3DatBrowser } from './s3-dat-browser'
-import { shadowSequence } from './shadow-images'
+import { shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
 
 export type OriginalMapCategory = 'tutorial' | 'mission' | 'single' | 'multi' | 'user'
 

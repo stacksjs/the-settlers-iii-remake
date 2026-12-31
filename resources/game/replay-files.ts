@@ -1,6 +1,6 @@
-import type { Replay } from './engine/replay'
-import { REPLAY_FORMAT } from './engine/replay'
-import { MAX_SAVE_BYTES } from './engine/save'
+import type { Replay } from '@stacksjs/ts-game-engine/simulation/replay'
+import { REPLAY_FORMAT } from '@stacksjs/ts-game-engine/simulation/replay'
+import { MAX_SAVE_BYTES } from '@stacksjs/ts-game-engine/simulation/save'
 import { downloadJSON } from './download-json'
 
 export async function readReplayFile(file: Pick<File, 'size' | 'text'>, signal: AbortSignal): Promise<Replay> {

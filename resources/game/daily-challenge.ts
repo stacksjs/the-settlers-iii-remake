@@ -1,6 +1,6 @@
-import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
-import { RACES, type Race } from './engine/faction-names'
-import type { SkirmishArmy, SkirmishConfig, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from './skirmish-generator'
+import type { AIDifficulty, AIPersonality } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { RACES, type Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import type { SkirmishArmy, SkirmishConfig, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 export type DailyEdictId =
   | 'standard'

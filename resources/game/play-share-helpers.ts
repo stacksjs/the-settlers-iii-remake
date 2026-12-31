@@ -1,6 +1,6 @@
 import type { Snapshot } from './controller'
 import { formatDailyShareSnippet, copyImageBlobToClipboard, renderSocialBragCard, shareSocialPayload } from './social-share'
-import { playStandaloneVoiceCue } from './voice-pack'
+import { playStandaloneVoiceCue } from '@stacksjs/ts-game-engine/audio/voice-pack'
 
 export type ShareOutcomeMode = 'victory' | 'defeat' | 'chronicle'
 

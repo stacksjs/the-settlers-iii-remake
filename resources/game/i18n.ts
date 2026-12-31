@@ -1,8 +1,9 @@
-import type { AudioChannel } from './audio-scheduler'
+import type { GraphicsQuality } from '@stacksjs/ts-game-engine/rendering/renderer'
+import type { AudioChannel } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { CAMPAIGN_MESSAGES_EN } from './campaign-messages'
 
 export type SupportedLocale = 'en' | 'de' | 'fr' | 'pl'
-export type GraphicsQuality = 'high' | 'balanced' | 'battery'
+export type { GraphicsQuality } from '@stacksjs/ts-game-engine/rendering/renderer'
 
 export interface AccessibilityPreferences {
   locale: SupportedLocale

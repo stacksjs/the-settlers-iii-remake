@@ -1,4 +1,4 @@
-import type { PlayerView, RulesProfile } from './engine'
+import type { PlayerView, RulesProfile } from '@stacksjs/ts-game-engine/simulation'
 
 /** Only the owner sees a thief's destination, disguise and last result. */
 export function thiefPanel(view?: PlayerView, rules?: RulesProfile) {

@@ -1,4 +1,4 @@
-import type { Race } from './engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import type { HighscoreRecord } from './highscore'
 
 export type BannerStyle = 'imperial' | 'nile' | 'jade' | 'amazon' | 'olympus' | 'pharaoh' | 'celestial' | 'grove' | 'obsidian'

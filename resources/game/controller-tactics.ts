@@ -1,5 +1,5 @@
-import type { Point, Session } from './engine'
-import { distance } from './engine/geometry'
+import type { Point, Session } from '@stacksjs/ts-game-engine/simulation'
+import { distance } from '@stacksjs/ts-game-engine/simulation/geometry'
 
 export interface FleetRecallOrder {
   shipId: number

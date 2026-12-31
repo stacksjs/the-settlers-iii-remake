@@ -73,7 +73,7 @@ import {
   type PublicProfileDetail,
   type RivalHeadToHeadItem,
 } from '../../game/social'
-import type { Race } from '../../game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 
 const route = useRoute()
 function readHandleFromLocation(): string {

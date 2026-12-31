@@ -1,13 +1,14 @@
-import type { Command, Session } from './engine'
-import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
+import type { Command, Session } from '@stacksjs/ts-game-engine/simulation'
+import type { AIDifficulty, AIPersonality } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { HIGH_MEADOW_START } from './high-meadow-start'
 import { CAMPAIGN_BY_SLOT, sessionCampaignSlot } from './campaigns'
-import { economicAI, PUBLISHED_RULES, record, restore, save, SaveError, stepAI } from './engine'
-import { createFullAI, DIFFICULTY_PROFILES } from './engine/ai-advanced'
-import { MAX_SAVE_BYTES } from './engine/save'
-import { createMapPlaces } from './map-places'
-import { captureRestartPoint, isOpening, openingText, packRestartPoint, readRestartPoint, type RestartPoint } from './restart-point'
-import { isArmyPreset, isResourcePreset, type SkirmishOpening } from './skirmish-generator'
-import { createTroops, GROUP_COUNT } from './troops'
+import { economicAI, PUBLISHED_RULES, record, restore, save, SaveError, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI, DIFFICULTY_PROFILES } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { MAX_SAVE_BYTES } from '@stacksjs/ts-game-engine/simulation/save'
+import { createMapPlaces } from '@stacksjs/ts-game-engine/command/map-places'
+import { captureRestartPoint, isOpening, openingText, packRestartPoint, readRestartPoint, type RestartPoint } from '@stacksjs/ts-game-engine/persistence/restart-point'
+import { isArmyPreset, isResourcePreset, type SkirmishOpening } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { createTroops, GROUP_COUNT } from '@stacksjs/ts-game-engine/command/troops'
 
 /** The two-player Roman rival has its own scouting and military policy. */
 export const RIVAL_MILITARY = { attackAt: 8, scoutEvery: 1600, scoutParty: 3 }
@@ -77,7 +78,7 @@ function runLocalGame(session: Session, seats: Seat[], groups?: number[][], brie
     session, advance, troops, briefing, places,
     canRestart: () => !!restart,
     async rememberOpening(): Promise<void> {
-      if (restart || !isOpening(session) || sessionCampaignSlot(session)) return
+      if (restart || !isOpening(session, [HIGH_MEADOW_START]) || sessionCampaignSlot(session)) return
       restart = captureRestartPoint(serialize(false))
       await packRestartPoint(restart)
     },
@@ -208,7 +209,7 @@ export async function restartLocalGame(current: LocalGame, signal: AbortSignal):
   signal.throwIfAborted()
   const game = decodeLocalGame(text, point)
   try {
-    if (!isOpening(game.session) || sessionCampaignSlot(game.session)
+    if (!isOpening(game.session, [HIGH_MEADOW_START]) || sessionCampaignSlot(game.session)
       || game.session.identity.rules.digest !== current.session.identity.rules.digest
       || game.session.identity.content.id !== current.session.identity.content.id
       || game.session.identity.content.digest !== current.session.identity.content.digest

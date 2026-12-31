@@ -1,5 +1,5 @@
-import type { DoctrineId } from './doctrines'
-import { ECONOMY_DOCTRINES } from './doctrines'
+import type { DoctrineId } from '@stacksjs/ts-game-engine/command/doctrines'
+import { ECONOMY_DOCTRINES } from '@stacksjs/ts-game-engine/command/doctrines'
 
 export interface PaletteItem {
   key: string
