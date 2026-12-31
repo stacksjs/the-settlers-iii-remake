@@ -862,8 +862,10 @@ and stops at the first difference. **Close replay** returns to the menu.
 
 ## Implementation
 
-`resources/game/engine` is a browser-independent simulation. It advances integer
-ticks from ordered commands with seeded randomness, and offers a player view that
+The engine is a separate package, [`@stacksjs/ts-game-engine`](https://github.com/stacksjs/ts-game-engine).
+This repository holds the game built on it: the campaign, menus, panels, accounts,
+rooms and the original asset import. The engine's simulation runs without a browser.
+It advances integer ticks from ordered commands with seeded randomness, and offers a player view that
 withholds what that player cannot see, versioned saves and replays that report the
 first divergent tick. A goods ledger proves conservation: every good is always in a
 pile or a carrier's hands. Rules are a versioned profile in which every value names
@@ -884,26 +886,22 @@ play, and the castle and large tower radii remain unobserved. Saves and replays
 made with earlier profiles keep the smaller six-sided area.
 
 Building footprints, doors, pile positions and builder spots come from the pinned
-reference remake's Roman definitions (`bun scripts/reference-geometry.ts`). Its
-Egyptian, Asian and Amazon definitions are generated the same way
-(`bun scripts/reference-factions.ts`). The construction ledger at
-`docs/content/faction-construction-ledger.json` compares the reference
+reference remake's Roman definitions. Its Egyptian, Asian and Amazon definitions
+are generated the same way, by scripts in the engine package. The construction
+ledger at `docs/content/faction-construction-ledger.json` compares the reference
 geometry and the preserved manual's costs. The faction profiles include
 Roman wine, Egyptian kegs, Asian liquor and Amazon mead as offerings.
 Mixed matches use a shared engineering profile with civilization-specific
 buildings and offerings. The renderer uses stand-in geometry where sprites
 are missing, including Egyptian and Asian buildings.
 
-The browser loads historical rules from `resources/game/engine/profile-archive.json`.
+The browser loads historical rules from the engine package's profile archive.
 Each identical value is stored once. Starting a game expands the current
 profiles. Opening an older save or replay expands the requested version
-and checks its digest. Run `bun scripts/profile-startup.ts` in a fresh process
-to measure engine startup, save loading and replay opening.
-The frozen JSON files in `profiles/`
-remain the source for old saves and replays. `bun scripts/faction-profile.ts`
-regenerates the archive along with the faction profiles. To rebuild only the
-archive, run `bun scripts/pack-profiles.ts`. The profile tests compare every
-expanded snapshot with its source, including key order.
+and checks its digest. The frozen JSON files, the scripts that generate and pack
+them, and the tests that compare every expanded snapshot with its source live in
+the engine repository. Changing a rule means releasing the engine and raising its
+version here.
 
 The Canvas 2D renderer draws the lattice terrain with elevation shading, fog of war,
 borders and the actual settlers, cargo, piles and construction stages from the

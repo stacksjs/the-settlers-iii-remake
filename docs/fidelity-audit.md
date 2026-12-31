@@ -180,7 +180,7 @@ There is no original Gold executable, installer or save fixture available for co
 
 ## Update: physical economy engine (2026-10-22)
 
-The table below records the 2026-10-21 prototype review and is kept as that record. Since then the browser game runs on `resources/game/engine`, which changes several verdicts:
+The table below records the 2026-10-21 prototype review and is kept as that record. Since then the browser game runs on its own simulation engine (now `@stacksjs/ts-game-engine`), which changes several verdicts:
 
 - **Logistics, workers and construction:** goods live in piles, building slots or a carrier's hands. Deliveries reserve source and destination and change the destination only on arrival. Diggers level real elevation and builders consume delivered material. Workers are individual settlers who fetch a physical tool before taking up a profession. Doorstep backpressure, storage areas, construction-first delivery, the carrier ratio and residences are implemented. A ledger-based oracle checks goods conservation every tick in the engine suites.
 - **Production:** woodcutters, foresters, stonecutters, fishermen, farmers, waterworks, millers, bakers, pig farmers, butchers, miners with preferred meals, smelters and smiths run on physical work cycles with finite trees, stone, fish and deposits.

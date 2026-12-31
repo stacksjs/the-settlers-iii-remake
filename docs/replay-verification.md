@@ -6,7 +6,7 @@ to call it. The existing `verify(replay, rules)` runs the same verifier to
 completion synchronously.
 
 ```ts
-import { createReplayVerifier } from '../resources/game/engine/runtime'
+import { createReplayVerifier } from '@stacksjs/ts-game-engine/simulation/runtime'
 
 const verifier = createReplayVerifier(replay, rules)
 try {
@@ -65,16 +65,16 @@ playback. Their recorded commands already appear in the submission log.
 
 ## Entrypoints
 
-`resources/game/engine/runtime.ts` exports simulation APIs without loading the
+`@stacksjs/ts-game-engine/simulation/runtime` exports simulation APIs without loading the
 historical and faction catalogs. Hosts supplying a selected rules profile can
-use it directly. `resources/game/engine/index.ts` retains the complete interface,
+use it directly. `@stacksjs/ts-game-engine/simulation` retains the complete interface,
 including `PUBLISHED_RULES` and faction profile selection for saved games.
 This split does not change rules, saved profiles or engine behavior.
 
 ## Checks and limits
 
-- `bun test tests/unit/engine-replay.test.ts` checks batching, divergence,
-  pending commands, legacy recordings, input ownership and cancellation.
+- `test/unit/engine-replay.test.ts` in the engine repository checks batching,
+  divergence, pending commands, legacy recordings, input ownership and cancellation.
 - `bun tests/browser/replay.ts` runs the full retained construction/save/replay
   fixture through the installed Stacks browser driver. It uses an isolated
   loopback server and requires the known complete result without browser errors.

@@ -118,7 +118,7 @@ When a client supplies `rulesDigest`, the server refuses incompatible seat
 choices. Joining an existing seat leaves the player's choices intact.
 After a lobby event each browser requests its own updated seat number.
 
-The room runs the authoritative `Session` in `resources/game/engine`.
+The room runs the authoritative `Session` from `@stacksjs/ts-game-engine`.
 Every 250 ms it processes orders and advances five ticks. Room events
 carry the roster and match status. Only the individual player's channel
 receives their map updates. The stream checks membership on every event.
