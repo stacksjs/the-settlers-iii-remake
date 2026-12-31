@@ -1449,6 +1449,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     yMin: 0,
     yMax: 0,
     columns: null as unknown as (y: number) => [number, number],
+    hasAtlasSprites: false,
   }
   function clothing(frame: AtlasFrame, slot: number, sourceImage?: CanvasImageSource): HTMLCanvasElement | null {
     const img = sourceImage ?? atlas?.image

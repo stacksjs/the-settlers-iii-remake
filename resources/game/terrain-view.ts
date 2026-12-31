@@ -711,7 +711,7 @@ export function createTerrainView(document: Document) {
           const ys = nativeSlicesY[yi]!
           for (let xi = 0; xi < xCount; xi++) {
             const xs = nativeSlicesX[xi]!
-            context.drawImage(nativeView, xs.s0, ys.s0, xs.sw, ys.sh, xs.d0, ys.d0, xs.dw, ys.dh)
+            context.drawImage(nativeView, xs.s0, ys.s0, xs.sw, ys.sw, xs.d0, ys.d0, xs.dw, ys.dw)
           }
         }
         context.restore()
