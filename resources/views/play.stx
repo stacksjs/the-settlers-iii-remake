@@ -31,7 +31,7 @@ import { createDemoLibrary, type DemoLibraryStatus } from '../game/demo-library'
 import { DEMO_MAPS, type DemoMapId } from '../game/demo-maps'
 import { createOriginalInstallLibrary, matchOriginalCampaignMap, type InstallFileLike, type OriginalInstallStatus, type OriginalMapCategory } from '../game/original-install'
 import { prepareUserS3Map, StartingSpaceError, type LoadedOriginalMap, type OriginalMapReview } from '../game/original-map-loader'
-import { OFFICIAL_CLASSIC_MAPS } from '../game/official-maps'
+import { OFFICIAL_CLASSIC_MAPS, playOfficialBriefingAudio, stopOfficialBriefingAudio } from '../game/official-maps'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile, type SaveCopy, type SaveInfo, type SaveLibrary } from '../game/saved-games'
 import { deleteCloudSaveSlot, fetchCloudSaveSlot, fetchCloudSaveSlots, type CloudSaveSummary, uploadCloudSaveSlot } from '../game/cloud-saves'
@@ -519,24 +519,29 @@ const campaignAtlas = derived(() => buildCampaignAtlasLayout(groupMissions(), ca
 const deitySpeaking = state(false)
 function stopDeityBriefing(): void {
   deitySpeaking.set(false)
+  stopOfficialBriefingAudio()
   stopActiveVoiceLine()
   if (typeof speechSynthesis !== 'undefined') { try { speechSynthesis.cancel() } catch {} }
 }
 function toggleDeityBriefing(groupOverride?: typeof CAMPAIGN_GROUPS[number]['id']): void {
   if (deitySpeaking()) { stopDeityBriefing(); return }
   const groupId = groupOverride ?? campaignGroup()
+  const slot = activeStory()?.spec.slot ?? campaignSlot()
   const arc = CAMPAIGN_ARCS[groupId]
   deitySpeaking.set(true)
-  void playStandaloneVoiceCue(`prologue.${groupId}`, 0.88, () => deitySpeaking.set(false)).then(played => {
-    if (played || !deitySpeaking()) return
-    if (typeof speechSynthesis === 'undefined' || !arc?.prologue) { deitySpeaking.set(false); return }
-    try {
-      speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(arc.prologue); u.rate = 0.94; u.pitch = 0.92
-      u.onend = () => deitySpeaking.set(false); u.onerror = () => deitySpeaking.set(false)
-      speechSynthesis.speak(u)
-    }
-    catch { deitySpeaking.set(false) }
+  void playOfficialBriefingAudio(slot, 0.92, () => deitySpeaking.set(false)).then(playedOrig => {
+    if (playedOrig || !deitySpeaking()) return
+    void playStandaloneVoiceCue(`prologue.${groupId}`, 0.88, () => deitySpeaking.set(false)).then(played => {
+      if (played || !deitySpeaking()) return
+      if (typeof speechSynthesis === 'undefined' || !arc?.prologue) { deitySpeaking.set(false); return }
+      try {
+        speechSynthesis.cancel()
+        const u = new SpeechSynthesisUtterance(arc.prologue); u.rate = 0.94; u.pitch = 0.92
+        u.onend = () => deitySpeaking.set(false); u.onerror = () => deitySpeaking.set(false)
+        speechSynthesis.speak(u)
+      }
+      catch { deitySpeaking.set(false) }
+    })
   })
 }
 const toggleActiveDeityVoice = (): void => toggleDeityBriefing(activeStory()?.arc.id)

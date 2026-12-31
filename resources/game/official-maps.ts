@@ -34,6 +34,62 @@ export function officialCampaignMapUrl(slot: string): string | null {
   return CAMPAIGN_BY_SLOT.has(slot) ? `/maps/campaign/${slot}.map.gz` : null
 }
 
+/** All 48 canonical campaign slots that ship original 1998/1999 voice-acted briefing MP3s. */
+export const OFFICIAL_BRIEFING_SLOTS: ReadonlySet<string> = new Set([
+  ...Array.from({ length: 8 }, (_, i) => `base-roman-${String(i + 1).padStart(2, '0')}`),
+  ...Array.from({ length: 8 }, (_, i) => `base-egyptian-${String(i + 1).padStart(2, '0')}`),
+  ...Array.from({ length: 8 }, (_, i) => `base-asian-${String(i + 1).padStart(2, '0')}`),
+  ...Array.from({ length: 12 }, (_, i) => `amazons-${String(i + 1).padStart(2, '0')}`),
+  ...Array.from({ length: 12 }, (_, i) => `three-gods-${String(i + 1).padStart(2, '0')}`),
+])
+
+export function officialBriefingAudioUrl(slot: string): string | null {
+  return OFFICIAL_BRIEFING_SLOTS.has(slot) ? `/audio/briefings/${slot}.mp3` : null
+}
+
+let activeBriefingAudio: HTMLAudioElement | null = null
+
+export function stopOfficialBriefingAudio(): void {
+  if (!activeBriefingAudio) return
+  activeBriefingAudio.onended = null
+  activeBriefingAudio.onerror = null
+  try { activeBriefingAudio.pause() }
+  catch { /* ignore */ }
+  try { activeBriefingAudio.removeAttribute('src'); activeBriefingAudio.load() }
+  catch { /* ignore */ }
+  activeBriefingAudio = null
+}
+
+/** Streams the genuine 1998/1999 voice-acted briefing MP3 for a campaign chapter, returning true if started. */
+export function playOfficialBriefingAudio(slot: string, volume = 0.9, onEnd?: () => void): Promise<boolean> {
+  stopOfficialBriefingAudio()
+  const url = officialBriefingAudioUrl(slot)
+  if (!url || typeof Audio === 'undefined') return Promise.resolve(false)
+  return new Promise(resolve => {
+    let settled = false
+    const finish = (ok: boolean) => { if (!settled) { settled = true; resolve(ok) } }
+    try {
+      const el = new Audio(url)
+      el.preload = 'auto'
+      el.volume = Math.max(0, Math.min(1, volume))
+      activeBriefingAudio = el
+      el.onended = () => { if (activeBriefingAudio === el) activeBriefingAudio = null; onEnd?.() }
+      el.onerror = () => { if (activeBriefingAudio === el) activeBriefingAudio = null; finish(false) }
+      const p = el.play()
+      if (p && typeof p.then === 'function') {
+        p.then(() => finish(true)).catch(() => { if (activeBriefingAudio === el) activeBriefingAudio = null; finish(false) })
+      }
+      else {
+        finish(true)
+      }
+    }
+    catch {
+      stopOfficialBriefingAudio()
+      finish(false)
+    }
+  })
+}
+
 export function officialClassicMapBySlug(slug: string): OfficialClassicMap | undefined {
   return OFFICIAL_CLASSIC_MAPS.find(m => m.slug === slug)
 }

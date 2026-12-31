@@ -285,6 +285,15 @@ try {
     }
     optimizeDesktopAudioMp3s(targetMusicAudio, '32k')
   }
+  const sourceBriefings = join(root, 'public/audio/briefings')
+  if (existsSync(sourceBriefings)) {
+    const targetBriefings = join(outDir, 'audio/briefings')
+    mkdirSync(targetBriefings, { recursive: true })
+    for (const slot of ['base-roman-01', 'base-egyptian-01', 'base-asian-01', 'amazons-01', 'three-gods-01']) {
+      const file = join(sourceBriefings, `${slot}.mp3`)
+      if (existsSync(file)) cpSync(file, join(targetBriefings, `${slot}.mp3`))
+    }
+  }
   // Ship compact starter set of authentic 1998 campaign openers + classic skirmish maps offline in desktop .app (~1.5 MB)
   const sourceCampaignMaps = join(root, 'public/maps/campaign')
   if (existsSync(sourceCampaignMaps)) {

@@ -1,3 +1,88 @@
+<script client>
+import { afterSignIn, describeAuthError, isLoginResponse, isTwoFactorChallenge, safeAuthRedirect, useAuth } from '@stacksjs/defaults/functions/auth'
+
+const { login, verifyTwoFactorLogin } = useAuth()
+const searchParams = useSearchParams()
+
+const email = state('')
+const password = state('')
+const remember = state(true)
+const challengeToken = state('')
+const twoFactorCode = state('')
+const isLoading = state(false)
+const error = state('')
+const notice = state(
+  searchParams.get('signed_out') === 'idle'
+    ? 'You were signed out after being inactive. Sign in again to continue.'
+    : searchParams.get('signed_out') === 'lifetime'
+      ? 'Your session expired. Sign in again to continue.'
+      : '',
+)
+
+function targetRedirect(): string {
+  return safeAuthRedirect(searchParams.get('redirect') ?? searchParams.get('next') ?? '/play')
+}
+
+async function handleLogin(): Promise<void> {
+  if (isLoading()) return
+  const trimmedEmail = email().trim()
+  if (!trimmedEmail || !password()) {
+    error.set('Please enter your email address and password.')
+    return
+  }
+  isLoading.set(true)
+  error.set('')
+  let handedOff = false
+  try {
+    const result = await login({ email: trimmedEmail, password: password(), remember: remember() })
+    if (isTwoFactorChallenge(result)) {
+      challengeToken.set(result.challenge_token)
+      return
+    }
+    if (!isLoginResponse(result)) {
+      error.set(describeAuthError(result, 'Invalid email or password.'))
+      return
+    }
+    navigate(afterSignIn(result, targetRedirect()), { replace: true, reload: true })
+    handedOff = true
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Unable to sign in right now. Please try again.')
+  }
+  finally {
+    if (!handedOff) isLoading.set(false)
+  }
+}
+
+async function handleTwoFactor(): Promise<void> {
+  if (isLoading() || !challengeToken()) return
+  const code = twoFactorCode().trim()
+  if (!code) {
+    error.set('Enter your verification code to continue.')
+    return
+  }
+  isLoading.set(true)
+  error.set('')
+  let handedOff = false
+  try {
+    const result = await verifyTwoFactorLogin(challengeToken(), code)
+    if (!isLoginResponse(result)) {
+      const msg = describeAuthError(result, 'Invalid or expired verification code.')
+      if (/expired|challenge|sign in again|restart|too many/i.test(msg)) challengeToken.set('')
+      error.set(msg)
+      return
+    }
+    navigate(afterSignIn(result, targetRedirect()), { replace: true, reload: true })
+    handedOff = true
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Verification failed. Please try again.')
+  }
+  finally {
+    if (!handedOff) isLoading.set(false)
+  }
+}
+</script>
 <!doctype html>
 <html lang="en">
 <head>
@@ -14,9 +99,47 @@
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <SiteShell>
-      <AuthFrame>
-        <LoginDashboard />
-      </AuthFrame>
+    <AuthFrame>
+      <div data-auth-surface class="p-6 rounded-2xl">
+        <div class="mb-5 text-center">
+          <h1 class="m-0 font-bold text-2xl">Sign in to your realm</h1>
+          <p class="m-0 mt-1 text-xs text-stone-700 dark:text-amber-100/75">Continue your campaign, cloud saves, and ranked matches.</p>
+        </div>
+
+        <div :if="notice()" role="status" aria-live="polite" class="mb-4 p-3 text-xs text-emerald-950 dark:text-emerald-100 bg-emerald-500/15 border border-emerald-500/45 rounded-xl">{{ notice() }}</div>
+        <div :if="error()" role="alert" class="mb-4 p-3 text-xs text-red-900 dark:text-amber-200 bg-red-500/15 border border-red-500/45 rounded-xl">{{ error() }}</div>
+
+        <form :if="!challengeToken()" class="space-y-4" @submit.prevent="handleLogin()">
+          <label class="block text-xs font-semibold">Email address
+            <input name="email" type="email" required autocomplete="email" placeholder="commander@example.com" class="block mt-1 px-3 py-2.5 w-full text-sm border rounded-xl" :value="email()" @input="email.set($event.target.value)">
+          </label>
+          <label class="block text-xs font-semibold">Password
+            <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••" class="block mt-1 px-3 py-2.5 w-full text-sm border rounded-xl" :value="password()" @input="password.set($event.target.value)">
+          </label>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" :checked="remember()" @change="remember.set($event.target.checked)">
+              <span>Keep me signed in</span>
+            </label>
+            <a href="/forgot-password" class="font-semibold no-underline hover:underline">Forgot password?</a>
+          </div>
+          <button type="submit" class="w-full py-2.5 px-4 text-sm rounded-xl cursor-pointer disabled:opacity-60" :disabled="isLoading()">{{ isLoading() ? 'Signing in...' : 'Sign in' }}</button>
+        </form>
+
+        <form :if="challengeToken()" class="space-y-4" @submit.prevent="handleTwoFactor()">
+          <p class="m-0 text-xs text-stone-700 dark:text-amber-100/80">Enter the 6-digit authentication code from your authenticator app.</p>
+          <label class="block text-xs font-semibold">Verification code
+            <input name="code" type="text" inputmode="numeric" required autocomplete="one-time-code" placeholder="123456" class="block mt-1 px-3 py-2.5 w-full text-sm border rounded-xl" :value="twoFactorCode()" @input="twoFactorCode.set($event.target.value)">
+          </label>
+          <button type="submit" class="w-full py-2.5 px-4 text-sm rounded-xl cursor-pointer disabled:opacity-60" :disabled="isLoading()">{{ isLoading() ? 'Verifying...' : 'Verify & Sign in' }}</button>
+          <button type="button" class="w-full py-2 px-3 text-xs rounded-xl cursor-pointer" @click="challengeToken.set(''); twoFactorCode.set(''); error.set('')">Back to password sign in</button>
+        </form>
+
+        <p class="m-0 mt-5 text-center text-xs text-stone-700 dark:text-stone-400">
+          New commander? <a href="/register" class="font-semibold no-underline hover:underline">Create a free account</a>
+        </p>
+      </div>
+    </AuthFrame>
   </SiteShell>
 </body>
 </html>
