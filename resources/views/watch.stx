@@ -161,11 +161,16 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
   <link rel="apple-touch-icon" href="/images/app-icon-128.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="description" content="Spectate live deterministic matches of The Settlers III Remake with Auto-Director, real-time standings, and perspective switching.">
+  <link rel="canonical" href="https://settlers-remake.app/watch">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="The Settlers III Remake">
+  <meta property="og:url" content="https://settlers-remake.app/watch">
   <meta property="og:title" content="Live Match Spectator | The Settlers III Remake">
   <meta property="og:description" content="Watch live Settlers III multiplayer matches with Auto-Director, standings bars, and instant perspective switching.">
   <meta property="og:image" content="https://settlers-remake.app/images/banners/spectator-gallery.webp">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Live Match Spectator | The Settlers III Remake">
+  <meta name="twitter:description" content="Watch live Settlers III multiplayer matches with Auto-Director, standings bars, and instant perspective switching.">
   <meta name="twitter:image" content="https://settlers-remake.app/images/banners/spectator-gallery.webp">
   <title>Watch a match | The Settlers III Remake</title>
 </head>

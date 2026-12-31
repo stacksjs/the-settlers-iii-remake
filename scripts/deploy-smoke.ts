@@ -11,6 +11,7 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
   const results: { path: string, status: number }[] = []
   for (const path of [
     '/',
+    '/menu',
     '/api/health',
     '/api/readiness',
     '/api/pulse',
@@ -18,6 +19,9 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     '/audio/herald/herald.roman.timber.mp3',
     '/manifest.webmanifest',
     '/sw.js',
+    '/.well-known/security.txt',
+    '/.well-known/apple-app-site-association',
+    '/.well-known/assetlinks.json',
     '/login',
     '/register',
     '/highscores',
@@ -179,8 +183,26 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
       const text = await result.text()
       if (path === '/robots.txt' && !text.includes('Sitemap:'))
         throw new Error('/robots.txt is missing Sitemap declaration')
-      if (path === '/sitemap.xml' && !text.includes('<urlset'))
-        throw new Error('/sitemap.xml is missing <urlset>')
+      if (path === '/sitemap.xml' && (!text.includes('<urlset') || !text.includes('/menu')))
+        throw new Error('/sitemap.xml is missing <urlset> or /menu entry')
+      continue
+    }
+    if (path === '/.well-known/security.txt') {
+      const text = await result.text()
+      if (!text.includes('Contact:'))
+        throw new Error('/.well-known/security.txt is missing Contact directive')
+      continue
+    }
+    if (path === '/.well-known/apple-app-site-association') {
+      const body = await result.json() as { applinks?: { details?: unknown[] } }
+      if (!Array.isArray(body?.applinks?.details) || body.applinks.details.length === 0)
+        throw new Error('/.well-known/apple-app-site-association is missing applinks details')
+      continue
+    }
+    if (path === '/.well-known/assetlinks.json') {
+      const body = await result.json() as unknown
+      if (!Array.isArray(body))
+        throw new Error('/.well-known/assetlinks.json must return a JSON array')
       continue
     }
     if (path.startsWith('/showcase/') || path.endsWith('.webp')) {
@@ -209,6 +231,8 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
           throw new Error('Home page is missing X-Frame-Options: SAMEORIGIN')
         if (!result.headers.get('referrer-policy'))
           throw new Error('Home page is missing Referrer-Policy header')
+        if (!result.headers.get('content-security-policy'))
+          throw new Error('Home page is missing Content-Security-Policy header')
       }
       if (!html.includes('<title>The Settlers III Remake</title>') || !html.includes('id="demo-map"') || !html.includes('Blue Byte') || !html.includes('Ubisoft') || !html.includes('/credits'))
         throw new Error('Home page identity, guest demo or original-game credit is missing')

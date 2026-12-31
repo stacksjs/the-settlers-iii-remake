@@ -71,6 +71,18 @@ onMount(() => {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>The Settlers III Remake - Main Menu</title>
+    <meta name="description" content="Launch your settlement, Daily Frontier Trial, Eternal Empire, Campaign Chapters, Online Multiplayer, or Map Editor in The Settlers III Remake.">
+    <link rel="canonical" href="https://settlers-remake.app/menu">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="The Settlers III Remake">
+    <meta property="og:url" content="https://settlers-remake.app/menu">
+    <meta property="og:title" content="Main Menu | The Settlers III Remake">
+    <meta property="og:description" content="Classic 1998 Settlers III main menu — jump into Singleplayer, Daily Frontier, Eternal Empire, Online Multiplayer, or Workshop.">
+    <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Main Menu | The Settlers III Remake">
+    <meta name="twitter:description" content="Classic 1998 Settlers III main menu — jump into Singleplayer, Daily Frontier, Eternal Empire, Online Multiplayer, or Workshop.">
+    <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="manifest" href="/manifest.webmanifest">
     <link

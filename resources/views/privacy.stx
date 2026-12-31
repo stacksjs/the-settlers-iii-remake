@@ -8,6 +8,17 @@
   <link rel="apple-touch-icon" href="/images/logo-512.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Privacy Policy | The Settlers III Remake</title>
+  <meta name="description" content="Exactly what data The Settlers III Remake stores, why we keep it, and how you can export or permanently delete your account anytime.">
+  <link rel="canonical" href="https://settlers-remake.app/privacy">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="The Settlers III Remake">
+  <meta property="og:url" content="https://settlers-remake.app/privacy">
+  <meta property="og:title" content="Privacy Policy | The Settlers III Remake">
+  <meta property="og:description" content="Zero ad trackers, strictly opt-in notifications, and one-click GDPR export and permanent account deletion.">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Privacy Policy | The Settlers III Remake">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">
   <LegalPage title="Privacy Policy" summary="Exactly what data this service stores, why we keep it, and how you can export or delete it anytime.">
