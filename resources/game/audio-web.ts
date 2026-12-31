@@ -427,8 +427,11 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.catapult-load': 'catapultLoad',
   'sfx.cannon-shot': 'cannonShot',
   'sfx.cannon-impact': 'cannonImpact',
+  'sfx.war-gong': 'amazonGong',
   'sfx.earth-rumble': 'earthRumble',
   'sfx.siege-impact': 'siege',
+  'sfx.wildlife': 'wildlife',
+  'sfx.tool-missing': 'toolMissing',
   'sfx.demolish': 'demolish',
   'sfx.divine-intervention': 'divine',
   'sfx.temple-chant': 'templeChant',
@@ -451,6 +454,9 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.ui-toggle': 'uiToggle',
   'sfx.ui-adjust-up': 'uiAdjustUp',
   'sfx.ui-adjust-down': 'uiAdjustDown',
+  'sfx.ui-scroll': 'uiScroll',
+  'sfx.ui-scroll-stop': 'uiScrollStop',
+  'sfx.ui-pip': 'uiPip',
   'sfx.ui-place': 'uiPlace',
   'sfx.ui-order': 'objective',
   'sfx.ui-rally': 'towerHorn',
@@ -613,20 +619,34 @@ export function createWebAudioBackend(): WebAudioBackend {
       const files = await response.json() as Record<string, string>
       const wantedBases = new Set(Object.values(DEMO_WAV_MAP))
       const keysToFetch = Object.keys(files).filter(entryKey => wantedBases.has(baseSoundKeyFor(entryKey)))
-      await Promise.allSettled(keysToFetch.map(async key => {
-        if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
-        // Prefer compact compressed MP3 delivery copy, falling back to canonical PCM WAV.
-        for (const url of [`/audio/sfx/${key}.mp3`, `/assets/settlers-original/${files[key]}`]) {
+      // Also prefetch the 2 high-sample-rate (44.1 kHz) Amazon War Gong recordings extracted from Siedler3_01.dat.
+      const extraMp3Keys = ['amazonGong', 'amazonGong__v1']
+      await Promise.allSettled([
+        ...keysToFetch.map(async key => {
+          if (files[key] !== key + '.wav' || prefetchedWavs.has(key)) return
+          // Prefer compact compressed MP3 delivery copy, falling back to canonical PCM WAV.
+          for (const url of [`/audio/sfx/${key}.mp3`, `/assets/settlers-original/${files[key]}`]) {
+            try {
+              const res = await fetch(url, { cache: 'force-cache', signal })
+              if (!res.ok) continue
+              const bytes = await res.arrayBuffer()
+              if (!disposed) prefetchedWavs.set(key, bytes)
+              return
+            }
+            catch { /* fall through to canonical WAV */ }
+          }
+        }),
+        ...extraMp3Keys.map(async key => {
+          if (prefetchedWavs.has(key)) return
           try {
-            const res = await fetch(url, { cache: 'force-cache', signal })
-            if (!res.ok) continue
+            const res = await fetch(`/audio/sfx/${key}.mp3`, { cache: 'force-cache', signal })
+            if (!res.ok) return
             const bytes = await res.arrayBuffer()
             if (!disposed) prefetchedWavs.set(key, bytes)
-            return
           }
-          catch { /* fall through to canonical WAV */ }
-        }
-      }))
+          catch { /* Ignore offline/missing secondary bank clip. */ }
+        }),
+      ])
     }
     catch { /* Ignore offline/missing samples. */ }
   }

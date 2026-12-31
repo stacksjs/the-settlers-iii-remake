@@ -7,10 +7,10 @@ import type { GameEvent, Settler } from './engine/state'
 export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
 export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing'
+export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing' | 'wildlife'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
-export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject' | 'tab' | 'panel' | 'confirm' | 'menu-open' | 'menu-close' | 'adjust-up' | 'adjust-down' | 'work-area'
-export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death' | 'shield-block' | 'combat-impact' | 'arrow-flight' | 'catapult-fire' | 'cannon-fire' | 'catapult-load' | 'cannon-impact' | 'earth-rumble'
+export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject' | 'tab' | 'panel' | 'confirm' | 'menu-open' | 'menu-close' | 'adjust-up' | 'adjust-down' | 'work-area' | 'scroll' | 'scroll-stop' | 'pip'
+export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death' | 'shield-block' | 'combat-impact' | 'arrow-flight' | 'catapult-fire' | 'cannon-fire' | 'catapult-load' | 'cannon-impact' | 'earth-rumble' | 'war-gong'
 
 export interface BiomeSoundLayer {
   weight: number
@@ -50,6 +50,7 @@ const WEAPON_CUE_MAP: Record<WeaponSoundKind, { name: string, priority: number }
   'catapult-load': { name: 'catapult-load', priority: 58 },
   'cannon-impact': { name: 'cannon-impact', priority: 74 },
   'earth-rumble': { name: 'earth-rumble', priority: 70 },
+  'war-gong': { name: 'war-gong', priority: 72 },
 }
 
 export interface SpatialContext {
@@ -427,6 +428,7 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'healer': return effect('healer', 40, tick)
     case 'recruit': return effect('recruit', 45, tick)
     case 'promotion': return effect('promotion', 65, tick)
+    case 'shortage': return effect('tool-missing', 36, tick)
     case 'theft': return effect('thief-steal', 55, tick)
     case 'building': {
       if (/complete/i.test(text)) {
@@ -692,7 +694,8 @@ export class AudioScheduler {
                                               : kind === 'donkey' ? effect(tick % 2 === 0 ? 'donkey-bell' : 'pasture', 14, tick)
                                                 : kind === 'butcher' ? effect('butcher', 14, tick)
                                                   : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
-                                                    : effect('harbor-bell', 15, tick)
+                                                    : kind === 'wildlife' ? effect('wildlife', 12, tick)
+                                                      : effect('harbor-bell', 15, tick)
     return this.trigger({ ...spec, pan, distance })
   }
 
@@ -930,7 +933,7 @@ export class AudioScheduler {
         if (eng.cooldown > 0 && prev !== undefined && nextReady > prev) {
           if (center && (Math.abs(eng.x - center.x) > radius || Math.abs(eng.y - center.y) > radius)) continue
           const pos = spatializeTile(tile, spatial)
-          const cueName = eng.kind === 'cannon' ? 'cannon-shot' : eng.kind === 'ballista' ? 'arrow-shot' : 'catapult'
+          const cueName = eng.kind === 'cannon' ? 'cannon-shot' : eng.kind === 'ballista' ? 'arrow-shot' : eng.kind === 'war-gong' ? 'war-gong' : 'catapult'
           this.trigger({ ...effect(cueName, 72, tick), pan: pos.pan, distance: pos.distance })
         }
       }
@@ -980,6 +983,7 @@ export class AudioScheduler {
     else if (buildingType === 'shipyard' || buildingType === 'harbor') cueName = 'harbor-bell'
     else if (buildingType === 'marketplace' || buildingType === 'donkey-farm') cueName = 'donkey-bell'
     else if (buildingType === 'healers-hut' || buildingType === 'healer') cueName = 'healer'
+    else if (buildingType === 'siege-workshop' || buildingType === 'catapult-workshop') cueName = 'catapult-load'
     else if (buildingType === 'barracks' || buildingType === 'castle' || buildingType.includes('tower')) cueName = 'recruit'
     return this.trigger({
       id: 'sfx.inspect.' + buildingType,
