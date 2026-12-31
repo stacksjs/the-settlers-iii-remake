@@ -52,7 +52,7 @@ async function handleRegister(): Promise<void> {
       terms_version: termsVersion,
     } as Parameters<typeof register>[0])
     if (!isLoginResponse(result)) {
-      error.set(describeAuthError(result, 'Could not create your account. Please check your details.'))
+      error.set(describeAuthError(result as Parameters<typeof describeAuthError>[0], 'Could not create your account. Please check your details.'))
       return
     }
     const dest = safeAuthRedirect(searchParams.get('redirect') ?? searchParams.get('next') ?? '/play')

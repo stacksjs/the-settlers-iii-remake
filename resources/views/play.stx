@@ -526,7 +526,7 @@ function stopDeityBriefing(): void {
 function toggleDeityBriefing(groupOverride?: typeof CAMPAIGN_GROUPS[number]['id']): void {
   if (deitySpeaking()) { stopDeityBriefing(); return }
   const groupId = groupOverride ?? campaignGroup()
-  const slot = activeStory()?.spec.slot ?? campaignSlot()
+  const slot = view().campaignSlot ?? campaignSlot()
   const arc = CAMPAIGN_ARCS[groupId]
   deitySpeaking.set(true)
   void playOfficialBriefingAudio(slot, 0.92, () => deitySpeaking.set(false)).then(playedOrig => {
