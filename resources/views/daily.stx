@@ -13,19 +13,25 @@ import {
   connectRoyalHeraldStream,
   detectBrowserTimezone,
   fetchDailyHub,
+  fetchDailyPuzzle,
   fetchDailyTrialBoard,
   postDailyCheckIn,
   rerollDailyContract,
   type DailyHubResponse,
+  type DailyPuzzleResponse,
   type DailyTrialBoardEntry,
 } from '../game/engagement-client'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak, saveDailyStreakState, utcDateKey } from '../game/daily-challenge'
+import { dailyPuzzleFor } from '../game/daily-puzzle'
 import { formatScoreDuration } from '../game/highscore'
 import { laurelFrameDataUrl, podiumLaurelDataUrl } from '../game/rank-crests'
 import { SEASON_TIERS } from '../game/seasons'
 import { profileUrl } from '../game/social'
 
 const fallbackTrial = dailyChallengeFor()
+const fallbackPuzzle = dailyPuzzleFor()
+const puzzleHub = state<DailyPuzzleResponse | null>(null)
+const activePuzzle = derived(() => puzzleHub()?.puzzle ?? fallbackPuzzle)
 const searchParams = useSearchParams()
 const requestedDateParam = derived(() => {
   const raw = String(searchParams.get('date') ?? '').trim()
@@ -112,7 +118,8 @@ async function loadHub(): Promise<void> {
   loading.set(true)
   error.set('')
   try {
-    const data = await fetchDailyHub()
+    const [data, pz] = await Promise.all([fetchDailyHub(), fetchDailyPuzzle().catch(() => null)])
+    if (pz) puzzleHub.set(pz)
     const prevToday = lastUtcDay
     const queryDate = requestedDateParam()
     const curSelected = queryDate || selectedArchiveDate()
@@ -354,6 +361,31 @@ onDestroy(() => {
                 Eternal Empire →
               </a>
             </div>
+          </div>
+        </section>
+
+        <!-- Daily 5-Minute Tactical Puzzle Card (T7) -->
+        <section class="flex flex-col gap-4 justify-between p-5 sm:flex-row sm:items-center bg-white/85 dark:bg-stone-900/80 border border-amber-500/35 rounded-2xl shadow-sm" aria-label="Daily 5-minute tactical puzzle">
+          <div class="space-y-1 max-w-2xl">
+            <div class="flex flex-wrap gap-2 items-center">
+              <span class="px-2 py-0.5 font-bold text-[10px] text-amber-950 uppercase tracking-wider bg-amber-300 rounded-full">⚡ 5-Min Tactical Puzzle</span>
+              <span class="text-xs font-semibold text-amber-800 dark:text-amber-300">{{ activePuzzle().title }}</span>
+              <span class="text-[11px] text-stone-600 dark:text-amber-200/75">Gold Par ≤ {{ Math.round(activePuzzle().goldParSeconds / 60) }}m · +{{ activePuzzle().rewardRenown }} Renown · +{{ activePuzzle().rewardHasteMinutes }}m Haste</span>
+            </div>
+            <p class="m-0 text-xs text-stone-700 dark:text-amber-100/85">{{ activePuzzle().tagline }}</p>
+            <div :if="(puzzleHub()?.entries?.length ?? 0) > 0" class="flex flex-wrap gap-2 pt-1 text-[11px] text-stone-600 dark:text-amber-200/80">
+              <span :for="entry in (puzzleHub()?.entries ?? []).slice(0, 3)" :key="entry.id" class="px-2 py-0.5 bg-amber-100/80 dark:bg-stone-800 rounded-full">
+                #{{ entry.rank }} {{ entry.playerName }} · {{ formatScoreDuration(entry.durationSeconds) }}
+              </span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center shrink-0">
+            <span :if="puzzleHub()?.myBest" class="px-2.5 py-1 font-bold text-[11px] text-emerald-900 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/35 rounded-lg">
+              Your Best: {{ formatScoreDuration(puzzleHub()!.myBest!.durationSeconds) }} ({{ puzzleHub()!.myBest!.medal.toUpperCase() }})
+            </span>
+            <a href="/play?puzzle=1" class="inline-flex gap-1.5 items-center px-4 py-2.5 font-bold no-underline text-xs text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-xl shadow transition">
+              Play 5-Min Puzzle →
+            </a>
           </div>
         </section>
 

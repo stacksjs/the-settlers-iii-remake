@@ -6,6 +6,7 @@ import { route } from '@stacksjs/router'
  * Mounted under `/api/engagement` via `app/Routes.ts`.
  */
 route.get('/hub', 'Actions/Engagement/ShowDailyHubAction').middleware('throttle:60,1')
+route.get('/daily-puzzle', 'Actions/Engagement/ShowDailyPuzzleAction').middleware('throttle:60,1')
 route.get('/daily-trial/leaderboard', 'Actions/Engagement/DailyTrialLeaderboardAction').middleware('throttle:60,1')
 route.get('/daily-trial/run/:id', 'Actions/Engagement/ShowDailyTrialRunAction').middleware('throttle:60,1')
 route.get('/spotlight', 'Actions/Engagement/ShowDailySpotlightAction').middleware('throttle:60,1')
@@ -18,6 +19,7 @@ route.post('/unsubscribe', 'Actions/Engagement/OneClickUnsubscribeAction').middl
 
 route.group({ middleware: ['auth'] }, () => {
   route.post('/check-in', 'Actions/Engagement/DailyCheckInAction').middleware('throttle:20,1')
+  route.post('/daily-puzzle', 'Actions/Engagement/SubmitDailyPuzzleAction').middleware('throttle:20,1')
   route.post('/daily-trial', 'Actions/Engagement/SubmitDailyTrialAction').middleware('throttle:20,1')
   route.post('/contracts/sync', 'Actions/Engagement/SyncContractsAction').middleware('throttle:60,1')
   route.post('/contracts/claim', 'Actions/Engagement/ClaimContractAction').middleware('throttle:30,1')

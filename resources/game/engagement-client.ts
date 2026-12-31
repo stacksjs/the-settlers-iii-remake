@@ -230,6 +230,66 @@ export const submitDailyTrialRun = (payload: {
 export const syncDailyContracts = (telemetry: ContractTelemetryInput) =>
   engagementApi<{ contracts: DailyHubContractItem[], newlyCompleted: Array<{ slotKey: string, title: string, rewardRenown: number }> }>('POST', '/api/engagement/contracts/sync', { telemetry })
 
+export interface DailyPuzzleBoardItem {
+  rank: number
+  id: number
+  userId: number
+  playerName: string
+  handle: string
+  durationSeconds: number
+  score: number
+  medal: 'gold' | 'silver' | 'bronze'
+  createdAt: string
+}
+
+export interface DailyPuzzleResponse {
+  dateKey: string
+  puzzle: {
+    archetype: string
+    title: string
+    tagline: string
+    objectiveSummary: string
+    template: string
+    victory: string
+    dateKey: string
+    seed: number
+    civilization: string
+    rivalCiv: string
+    mapName: string
+    goldParSeconds: number
+    silverParSeconds: number
+    rewardRenown: number
+    rewardHasteMinutes: number
+  }
+  participantCount: number
+  entries: DailyPuzzleBoardItem[]
+  myBest: DailyPuzzleBoardItem | null
+}
+
+export const fetchDailyPuzzle = (dateKey?: string) =>
+  engagementApi<DailyPuzzleResponse>('GET', dateKey ? `/api/engagement/daily-puzzle?date=${encodeURIComponent(dateKey)}` : '/api/engagement/daily-puzzle')
+
+export const submitDailyPuzzleRun = (payload: { dateKey: string, durationSeconds: number, score: number }) =>
+  engagementApi<{ ok: true, medal: 'gold' | 'silver' | 'bronze', renownAwarded: number, hasteAwarded: number, alreadyRewarded: boolean }>('POST', '/api/engagement/daily-puzzle', payload)
+
+export interface LiveSpectateMatch {
+  code: string
+  hostName: string
+  hostCivilization: string
+  hostElo: number
+  hostRankTier: string
+  seatsFilled: number
+  maxPlayers: number
+  bots: number
+  mapLabel: string
+  modeLabel: string
+  watchUrl: string
+  updatedAt: string
+}
+
+export const fetchLiveSpectateMatches = () =>
+  engagementApi<{ matches: LiveSpectateMatch[], total: number }>('GET', '/api/spectate/live')
+
 export const claimDailyContract = (slotKey: string, periodKey?: string) =>
   engagementApi<{ claimed: boolean, renownAwarded: number, hasteAwarded: number }>('POST', '/api/engagement/contracts/claim', { slotKey, ...(periodKey ? { periodKey } : {}) })
 

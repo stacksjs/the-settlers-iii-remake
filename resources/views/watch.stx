@@ -4,6 +4,8 @@ definePageMeta({ middleware: ['auth'] })
 <script client>
 import { watchMatch } from '../game/watch-match'
 import { computeEsportsComparison } from '../game/esports-hud'
+import { downloadDataUrl } from '../game/download-json'
+import { fetchLiveSpectateMatches, type LiveSpectateMatch } from '../game/engagement-client'
 import { recordCanvasHighlightClip } from '../game/highlight-clip'
 import { copyText, spectatorLink } from '../game/multiplayer'
 import { CIVILIZATIONS } from '../game/match-setup'
@@ -25,6 +27,23 @@ const map = useRef<HTMLCanvasElement>('map')
 const reduced = usePreferredReducedMotion()
 const current = state<WatchFrame | null>(null)
 const problem = state('')
+const liveMatches = state<LiveSpectateMatch[]>([])
+const loadingDirectory = state(false)
+const jumpCode = state('')
+async function refreshDirectory(): Promise<void> {
+  loadingDirectory.set(true)
+  try {
+    const res = await fetchLiveSpectateMatches()
+    liveMatches.set(res.matches)
+  }
+  catch { /* ignore directory load errors */ }
+  finally { loadingDirectory.set(false) }
+}
+function jumpToRoom(): void {
+  const clean = jumpCode().trim().toUpperCase().replace(/[^A-Z2-9]/g, '').slice(0, 5)
+  if (!/^[A-Z2-9]{5}$/.test(clean)) return
+  navigate(`/watch?room=${encodeURIComponent(clean)}`, { reload: true })
+}
 const copiedLink = state(false)
 const autoDirector = state(false)
 const casterMinimal = state(false)
@@ -52,10 +71,7 @@ async function captureWatchClip(): Promise<void> {
   const clip = await recordCanvasHighlightClip(map.current, 6000)
   recordingClip.set(false)
   if (!clip) { clipNotice.set('WebM recording unavailable in this browser.'); return }
-  const link = document.createElement('a')
-  link.href = clip.url
-  link.download = `settlers-iii-match-${code || 'live'}.webm`
-  link.click()
+  downloadDataUrl(`settlers-iii-match-${code || 'live'}.webm`, clip.url)
   setTimeout(() => URL.revokeObjectURL(clip.url), 10000)
   clipNotice.set('Saved 6s WebM highlight clip!')
 }
@@ -113,8 +129,13 @@ const status = derived(() => {
 })
 let viewer: ReturnType<typeof watchMatch> | undefined
 function start(): void {
+  if (!code) {
+    problem.set('')
+    void refreshDirectory()
+    return
+  }
   if (!map.current) return
-  if (!/^[A-Z2-9]{5}$/.test(code)) { problem.set('Enter a match code in the lobby to watch.'); return }
+  if (!/^[A-Z2-9]{5}$/.test(code)) { problem.set('Enter a valid 5-character match code to watch.'); return }
   problem.set('')
   try {
     if (viewer) viewer.retry()
@@ -122,6 +143,9 @@ function start(): void {
   }
   catch (error) { problem.set(error instanceof Error ? error.message : 'Could not open the map.') }
 }
+useInterval(() => {
+  if (!code) void refreshDirectory()
+}, 15_000)
 onMount(start)
 onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 </script>
@@ -148,7 +172,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
     <header class="flex flex-wrap gap-3 items-center justify-between">
       <div class="flex gap-3 items-center">
         <span class="watch-bezel"><img src="/images/logo-helm.webp" alt="" width="36" height="36" class="watch-emblem"></span>
-        <h1 class="m-0 text-xl">Watching <span class="font-mono">{{ code }}</span></h1>
+        <h1 class="m-0 text-xl">{{ code ? 'Watching ' : 'Live Spectator Arena' }}<span :if="code" class="font-mono">{{ code }}</span></h1>
       </div>
       <div id="watch-status" class="flex gap-2 items-center" role="status" :data-state="current()?.status">{{ status() }}</div>
       <div class="flex flex-wrap gap-2 items-center">
@@ -207,7 +231,31 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
       <div :if="reactions().length" class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <span :for="rx in reactions()" :key="rx.id" class="watch-reaction-pop" :style="'left:' + rx.left + '%'">{{ rx.glyph }}</span>
       </div>
-      <div :if="!current()?.map || problem()" class="map-notice">
+      <div :if="!code" class="map-notice" style="max-width: 760px; width: min(94vw, 760px);">
+        <img src="/images/banners/spectator-gallery.webp" alt="Marble amphitheater overlooking an archipelago naval battle" width="360" height="202" class="block mx-auto mb-3 rounded-xl border border-amber-500/40 w-full max-w-xs object-cover">
+        <h2 class="m-0 mb-1 font-serif text-xl text-amber-200">Public Live Spectator Arena</h2>
+        <p class="m-0 mb-3 text-sm text-amber-100/80">Watch live deterministic matches with Auto-Director, tug-of-war standings, and instant perspective switching.</p>
+        <div class="flex flex-wrap gap-2 justify-center items-center mb-4">
+          <input type="text" maxlength="5" placeholder="Room code (e.g. AB2CD)" :value="jumpCode()" @input="jumpCode.set($event.target.value.toUpperCase())" @keydown.enter="jumpToRoom()" class="px-3 py-2 font-mono text-sm text-amber-50 bg-stone-900 border border-amber-500/45 rounded-lg uppercase">
+          <button type="button" @click="jumpToRoom()">Watch Code</button>
+          <button type="button" :disabled="loadingDirectory()" @click="refreshDirectory()">{{ loadingDirectory() ? 'Refreshing...' : 'Refresh Live Matches' }}</button>
+        </div>
+        <div :if="liveMatches().length > 0" class="grid gap-2.5 sm:grid-cols-2 text-left">
+          <div :for="m in liveMatches()" :key="m.code" class="flex items-center justify-between gap-3 p-3 rounded-xl bg-stone-900/90 border border-amber-500/35">
+            <div class="min-w-0">
+              <div class="flex gap-2 items-center">
+                <span class="font-mono font-bold text-amber-300 text-sm">{{ m.code }}</span>
+                <span class="px-1.5 py-0.5 text-[10px] font-bold uppercase text-stone-950 bg-amber-300 rounded">{{ m.hostRankTier }} · {{ m.hostElo }}</span>
+              </div>
+              <div class="text-xs text-amber-100 truncate">{{ m.hostName }} · {{ m.mapLabel }}</div>
+              <div class="text-[11px] text-amber-200/70">{{ m.seatsFilled }}/{{ m.maxPlayers }} seats · {{ m.modeLabel }}</div>
+            </div>
+            <a :href="m.watchUrl" class="inline-flex items-center px-3 py-2 font-bold no-underline text-xs text-stone-950 bg-amber-400 rounded-lg shrink-0">Watch Live</a>
+          </div>
+        </div>
+        <p :if="!loadingDirectory() && liveMatches().length === 0" class="m-0 text-xs text-amber-200/75">No public matches are broadcasting right now. Start a public match in the <a href="/multiplayer" class="text-amber-300">Multiplayer Lobby</a> with Map Sharing enabled to appear here!</p>
+      </div>
+      <div :if="code && (!current()?.map || problem())" class="map-notice">
         <img src="/images/banners/spectator-gallery.webp" alt="Marble amphitheater overlooking an archipelago naval battle" width="360" height="202" class="block mx-auto mb-3 rounded-xl border border-amber-500/40 w-full max-w-xs object-cover">
         <p :if="!problem()">{{ current()?.status === 'lobby' ? 'The map will appear when the host starts the match.' : 'Opening the shared map...' }}</p>
         <p :if="problem()" role="alert">{{ problem() }}</p>

@@ -69,6 +69,7 @@ import { advancePatrols, computeFormationTargets, elevationAdvantage, findDeplet
 import { buildDoctrineSettings, ECONOMY_DOCTRINES, type DoctrineId } from './doctrines'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS, evaluateProductionCaps, planClusterSites, planFrontierGarrisons, type ClusterBlueprintId } from './clusters'
 import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
+import { dailyPuzzleConfig, type DailyPuzzle } from './daily-puzzle'
 import { createWebAudioBackend } from './audio-web'
 import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
 import { compileLocalScenario } from './editor-ui'
@@ -554,6 +555,7 @@ export function mapName(session: Session | null): string {
   const id = session?.identity.content.id
   if (id === HIGH_MEADOW) return 'High Meadow'
   if (id?.startsWith('daily:')) return `Daily Challenge · ${id.slice('daily:'.length)}`
+  if (id?.startsWith('puzzle:')) return `Daily Puzzle · ${id.slice('puzzle:'.length)}`
   if (id?.startsWith('demo:')) return 'Original tutorial map'
   if (id?.startsWith('user-map:')) return 'Imported map'
   if (id === 'custom-scenario') return 'Custom scenario'
@@ -3122,6 +3124,15 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(`Daily Challenge (${challenge.dateKey}) started on ${challenge.template} · seed ${challenge.seed}.`)
       void persist()
     },
+    startDailyPuzzle(puzzle: DailyPuzzle) {
+      requireLocalLaunch()
+      const config = dailyPuzzleConfig(puzzle)
+      const next = createSkirmishSession(config)
+      next.identity.content = { id: `puzzle:${puzzle.dateKey}`, digest: `seed:${puzzle.seed}` }
+      startLocal(createLocalGame(next, config.players))
+      report(`Daily 5-Min Puzzle (${puzzle.title}) started · Gold Par ${Math.round(puzzle.goldParSeconds / 60)}m.`)
+      void persist()
+    },
     startCampaign(slot: string, progress = new CampaignProgress(), opts?: { heroic?: boolean }) {
       requireLocalLaunch()
       const { spec, session: next } = progress.launch(slot, session, opts)
@@ -3959,7 +3970,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         ? (CAMPAIGN_BY_SLOT.get(slot)?.title ?? mapName(session))
         : contentId.startsWith('daily:')
           ? `Daily Challenge ${contentId.slice('daily:'.length)}`
-          : mapName(session)
+          : contentId.startsWith('puzzle:')
+            ? `Daily Puzzle ${contentId.slice('puzzle:'.length)}`
+            : mapName(session)
       let replayJson: string | undefined
       try {
         const rec = localGame?.recording() ?? lastRecording

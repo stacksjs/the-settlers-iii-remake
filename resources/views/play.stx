@@ -78,7 +78,7 @@ import { evaluateBlueprints } from '../game/blueprints'
 import { ECONOMY_DOCTRINES, evaluateMilestones } from '../game/doctrines'
 import type { SettlementMilestone } from '../game/doctrines'
 import { deedProgressSummary, evaluateDeedUnlocks, loadUnlockedDeeds, recordDeedUnlocks, ROYAL_DEEDS } from '../game/achievements'
-import { fetchDailyTrialRun, submitDailyTrialRun, syncDailyContracts, syncRoyalDeedsCloud, type DailyTrialRunDetail } from '../game/engagement-client'
+import { fetchDailyTrialRun, submitDailyPuzzleRun, submitDailyTrialRun, syncDailyContracts, syncRoyalDeedsCloud, type DailyTrialRunDetail } from '../game/engagement-client'
 import { completeLiveSiege, consumeStagedLiveSiege } from '../game/kingdom-client'
 import { createInfoFeed, formatPerfTelemetry, type InfoFeedItem } from '../game/info-feed'
 import { COMPARE_GOODS, computeMatchAwards, goodComparisonChartDataUrl, HISTORY_METRICS, historyChartDataUrl, inspectHistoryAt, type HistoryMetric } from '../game/engine/history'
@@ -88,6 +88,7 @@ import type { PaletteItem } from '../game/play-palette'
 import { resolvePlayHotkey } from '../game/play-hotkeys'
 import { DEFAULT_PRODUCTION_CAPS, ECONOMY_CLUSTERS } from '../game/clusters'
 import { campaignMedalFor, dailyChallengeFor, interpolateGhostSplit, loadDailyStreak, recordDailyCompletion } from '../game/daily-challenge'
+import { dailyPuzzleFor } from '../game/daily-puzzle'
 import {
   evaluateHeraldAlert,
   evaluateHeraldProgress,
@@ -415,9 +416,19 @@ function haptic(ms = 12): void {
   triggerTactileFeedback(ms >= 18 ? 'capture' : ms >= 14 ? 'place' : 'click')
 }
 const activeDailySpec = state(todayChallenge)
+const activePuzzleSpec = state(dailyPuzzleFor())
 const rivalPace = state<DailyTrialRunDetail | null>(null)
 let activeLiveSiege: ReturnType<typeof consumeStagedLiveSiege> = null
 let dailySplits: Array<{ seconds: number, score: number, settlers: number, goldBars: number }> = []
+function launchDailyPuzzle(): void {
+  try {
+    const pz = dailyPuzzleFor()
+    activePuzzleSpec.set(pz)
+    localGame().startDailyPuzzle(pz)
+    finishLaunch()
+  }
+  catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not launch today\'s Daily Puzzle.') }
+}
 function launchDailyChallenge(dateOverride?: string): void {
   try {
     const base = dateOverride ? dailyChallengeFor(dateOverride) : todayChallenge
@@ -818,6 +829,7 @@ const rawDailyQuery = String(useRoute().query.daily ?? '').trim()
 let requestedDaily = !online && (rawDailyQuery === '1' || rawDailyQuery === 'true' || /^\d{4}-\d{2}-\d{2}$/.test(rawDailyQuery))
 let requestedDailyDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDailyQuery) ? rawDailyQuery : ''
 let requestedChallengeId = !online ? Number(useRoute().query.challenge ?? 0) : 0
+let requestedPuzzle = !online && String(useRoute().query.puzzle ?? '') === '1'
 let requestedSiege = !online && String(useRoute().query.siege ?? '') === '1'
 if (REQUESTED_CIV_LANDSCAPE[requestedCiv]) skirmishCiv.set(REQUESTED_CIV_LANDSCAPE[requestedCiv]!.race)
 if (requestedSeed) { seedDraft.set(requestedSeed); skirmishSeed.set(requestedSeed) }
@@ -2208,6 +2220,11 @@ function update(value: Parameters<typeof view.set>[0]): void {
         finishLaunch()
       }
     }
+    else if (requestedPuzzle) {
+      requestedPuzzle = false
+      if (typeof history !== 'undefined') history.replaceState(null, '', '/play')
+      void launchDailyPuzzle()
+    }
     else if (requestedDaily) {
       const archiveDate = requestedDailyDate
       const challengeId = requestedChallengeId
@@ -2295,7 +2312,11 @@ function update(value: Parameters<typeof view.set>[0]): void {
       const stoneStock = value.goods.find(g => g.key === 'stone')?.amount ?? 0
       const hasBreadChain = (value.buildingCounts.farm?.active ?? 0) > 0 && (value.buildingCounts.windmill?.active ?? 0) > 0 && (value.buildingCounts.bakery?.active ?? 0) > 0
       const maxSoldierRank = Math.max(1, ...value.army.soldiers.map(s => s.rank))
-      if (value.map.startsWith('Daily Challenge')) {
+      if (value.map.startsWith('Daily Puzzle')) {
+        const pz = activePuzzleSpec()
+        void submitDailyPuzzleRun({ dateKey: pz.dateKey, durationSeconds: value.score?.durationSeconds ?? 0, score: value.score?.total ?? 0 }).catch(() => {})
+      }
+      else if (value.map.startsWith('Daily Challenge')) {
         if (spec.dateKey === todayChallenge.dateKey) {
           dailyStreak.set(recordDailyCompletion(todayChallenge.dateKey, value.score?.total ?? 0))
           void submitDailyTrialRun({ dateKey: spec.dateKey, seed: spec.seed, score: value.score?.total ?? 0, durationSeconds: value.score?.durationSeconds ?? 0, settlers: value.population, buildings: value.buildings, goldBars: value.score?.goldBars ?? 0, outcome: 'won', checksum: payload?.checksum ?? '', imperatorMode: spec.rivalDifficulty === 'hard', splits: dailySplits }).catch(() => {})
