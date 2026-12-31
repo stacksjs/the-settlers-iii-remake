@@ -30,6 +30,13 @@ const FORT_DAMAGE_HALO_LUT = alphaLut('239, 68, 68')
 const BOTTLENECK_PULSE_LUT = alphaLut('245, 158, 11')
 const MAGIC_EYE_RING_LUT = alphaLut('125, 211, 252')
 const MAGIC_EYE_GOLD_LUT = alphaLut('253, 224, 71')
+const MINE_VEIN_LUTS: Record<string, readonly string[]> = {
+  gold: alphaLut('250, 204, 21'),
+  iron: alphaLut('147, 197, 253'),
+  coal: alphaLut('203, 213, 225'),
+  gems: alphaLut('232, 121, 249'),
+  sulfur: alphaLut('253, 224, 71'),
+}
 const fontStringCache = new Map<number, string>()
 function cachedFont(weight: 700 | 800, px: number): string {
   const key = (weight << 8) | px
@@ -1630,4 +1637,65 @@ export function drawMagicEyeOverlay(
   ctx.setLineDash([])
   ctx.restore()
   return drawn
+}
+
+/**
+ * Highlights surveyed ore-deposit signs matching the selected mine's target mineral
+ * within its active working area so players can immediately inspect remaining veins.
+ */
+export function drawSelectedMineVeinsOverlay(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  selectedId: number | null,
+  proj: ScreenProjector,
+): number {
+  if (!selectedId) return 0
+  const b = session.state.buildings.get(selectedId)
+  if (!b || b.owner !== player) return 0
+  const rule = session.context.buildingRecord[b.type]
+  const work = rule?.workflow
+  if (!work || work.kind !== 'extract' || !work.food) return 0
+  const viewer = session.state.players[player - 1]
+  if (!viewer || !viewer.signs.length) return 0
+  const { map, tick } = session.state
+  const { width } = map
+  const cx = b.workArea.x, cy = b.workArea.y, radius = work.radius
+  const targetRes = work.resource
+  const lutKey = targetRes.includes('gold') ? 'gold' : targetRes.includes('iron') ? 'iron' : targetRes.includes('gem') ? 'gems' : targetRes.includes('sulfur') ? 'sulfur' : 'coal'
+  const lut = MINE_VEIN_LUTS[lutKey] ?? MINE_VEIN_LUTS.coal!
+  const z = proj.zoom
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
+  const hasEllipse = typeof ctx.ellipse === 'function'
+  const pulse = proj.reduceMotion ? 0.72 : (0.55 + 0.35 * Math.sin(proj.frameTime * 0.006))
+  let highlighted = 0
+
+  ctx.save()
+  ctx.strokeStyle = rgbaAt(lut, pulse)
+  ctx.lineWidth = Math.max(1.3, 1.8 * z)
+  for (let i = 0; i < viewer.signs.length; i++) {
+    const sign = viewer.signs[i]!
+    if (!sign.good || sign.amount <= 0 || sign.until <= tick || !viewer.explored[sign.tile]) continue
+    if (sign.good !== targetRes && sign.good.replace('-', '') !== targetRes.replace('-', '')) continue
+    const sx = sign.tile % width, sy = (sign.tile - sx) / width
+    const dx = sx - cx, dy = sy - cy
+    const dist = (dx >= 0) === (dy >= 0) ? Math.max(Math.abs(dx), Math.abs(dy)) : Math.abs(dx) + Math.abs(dy)
+    if (dist > radius) continue
+    const vx = sx * 16 - sy * 8
+    const vy = sy * 9 - perceivedHeight(map, viewer, sign.tile) * 2
+    let px: number, py: number
+    if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+    else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
+    highlighted++
+    if (offscreenXY(proj, px, py)) continue
+    const rx = (8 + (proj.reduceMotion ? 0 : pulse * 2.5)) * z
+    const ry = rx * 0.52
+    ctx.beginPath()
+    if (hasEllipse) ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2)
+    else ctx.arc(px, py, (rx + ry) * 0.5, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  ctx.restore()
+  return highlighted
 }

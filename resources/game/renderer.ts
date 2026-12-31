@@ -15,7 +15,7 @@ import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
-import { alphaLut, drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawMagicEyeOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay, rgbaAt } from './renderer-overlays'
+import { alphaLut, drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawMagicEyeOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSelectedMineVeinsOverlay, drawSupplyChainOverlay, rgbaAt } from './renderer-overlays'
 import { drawPlacementSnapTether, drawPlacementSpotGrid, drawPlacementYieldBadge } from './renderer-placement'
 import { drawAtmosphereLayer, resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
 import type { GraphicsQuality } from './i18n'
@@ -1092,14 +1092,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.globalAlpha = Math.max(0.15, (1 - t) * 1.15)
           const df = deathHit.frame
           const maskHit = df.torso ? frameByNumber(df.torso, df.frame) : null
-          if (maskHit && p.owner && p.owner > 0) {
-            const slot = playerSlots[p.owner - 1]
-            if (slot !== undefined) {
-              const source = clothing(maskHit.frame, slot, maskHit.image)
-              if (source) ctx!.drawImage(source, px + (maskHit.frame.offsetX - df.width * 0.5) * z, py + (maskHit.frame.offsetY - df.height * 0.85) * z, maskHit.frame.width * z, maskHit.frame.height * z)
-            }
+          const slot = p.owner && p.owner > 0 ? playerSlots[p.owner - 1] : undefined
+          const comp = maskHit && slot !== undefined
+            ? composedPlayerSprite(df, deathHit.image, maskHit.frame, maskHit.image, slot)
+            : null
+          if (comp) {
+            ctx!.drawImage(comp.surface, px + comp.ox * z, py + comp.oy * z, comp.w * z, comp.h * z)
           }
-          ctx!.drawImage(deathHit.image, df.x, df.y, df.width, df.height, px - df.width * 0.5 * z, py - df.height * 0.85 * z, df.width * z, df.height * z)
+          else {
+            ctx!.drawImage(deathHit.image, df.x, df.y, df.width, df.height, px + df.offsetX * z, py + df.offsetY * z, df.width * z, df.height * z)
+          }
         }
       }
       else if (p.kind === 'ghost') {
@@ -1254,6 +1256,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.globalAlpha = 0.46 * (1 - phase)
         ctx!.beginPath(); ctx!.arc(ix, iy, (1.4 + phase * 2.1) * z, 0, Math.PI * 2); ctx!.fill()
       }
+      ctx!.globalAlpha = 1
+    }
+    else if (item.working && slug === 'bakery') {
+      // Warm flickering brick-oven hearth glow visible even in daylight (classic 1998 Settlers III bakery warmth)
+      const pulse = 0.62 + 0.38 * Math.sin(frameTime * 0.009 + seed * 2.3)
+      ctx!.fillStyle = '#ff9f38'
+      ctx!.globalAlpha = 0.28 * pulse
+      ctx!.beginPath(); ctx!.ellipse(px + 2 * z, py - 9 * z, 6.2 * z, 3.6 * z, 0, 0, Math.PI * 2); ctx!.fill()
       ctx!.globalAlpha = 1
     }
     else if (item.working && (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker')) {
@@ -2153,6 +2163,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               || ev.type === 'siege-lost'
               || ev.type === 'building-attacked'
               || ev.type === 'capture'
+              || ev.type === 'territory'
             ) {
               const ex = ev.tile % map.width, ey = (ev.tile - ex) / map.width
               const evPos = toView(ex, ey, perceivedHeight(map, viewer, ev.tile))
@@ -2190,6 +2201,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 ping({ x: ex, y: ey }, 'capture')
                 vfx.burst('spark', evPos.x, evPos.y - 14, 16)
                 vfx.addShake(1.8)
+              }
+              else if (ev.type === 'territory') {
+                vfx.burst('spark', evPos.x, evPos.y - 4, 4)
               }
               else {
                 vfx.burst('splash', evPos.x, evPos.y, 10)
@@ -2456,7 +2470,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (quality === 'high' && z >= 0.65) drawAmbientWildlife(ctx!, session, options.player, overlayProj)
     }
     if (z >= 0.65) drawGrowthAndWorldDetails(ctx!, session, options.player, overlayProj)
-    if (options.selected) drawBottleneckTraceOverlay(ctx!, session, options.player, options.selected, overlayProj)
+    if (options.selected) {
+      drawBottleneckTraceOverlay(ctx!, session, options.player, options.selected, overlayProj)
+      drawSelectedMineVeinsOverlay(ctx!, session, options.player, options.selected, overlayProj)
+    }
     if (options.logisticsHeatmap) drawLogisticsHeatmapOverlay(ctx!, session, options.player, overlayProj)
     // Draw golden dashed march & multi-waypoint route lines for currently marked soldiers.
     if (options.marked && options.marked.size > 0) {
@@ -2791,6 +2808,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (comp) {
             const bx = camera.x + (item.view.x + comp.ox) * z, by = camera.y + (item.view.y + comp.oy) * z
             if (bx <= width + 1 && by <= height + 1 && bx + comp.w * z >= -1 && by + comp.h * z >= -1) {
+              if (z >= 0.72) {
+                const sx = camera.x + item.view.x * z, sy = camera.y + item.view.y * z
+                ctx!.fillStyle = 'rgba(12, 10, 8, 0.32)'
+                ctx!.beginPath(); ctx!.ellipse(sx + 1.5 * z, sy + 1 * z, 4.2 * z, 2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+              }
               ctx!.drawImage(comp.canvas, bx, by, comp.w * z, comp.h * z)
             }
             return
@@ -3500,6 +3522,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.strokeStyle = '#daf0ff'
           ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py + 2 * z, wr, wr * 0.42, 0, 0, Math.PI * 2); ctx!.stroke()
+          // Trailing dual-V foam wake ribbon streaming astern while sailing
+          if (item.action === 'sailing') {
+            const sDir = item.frame % 6
+            const bkx = (sDir === 0 ? 10 : sDir === 1 ? 14 : sDir === 2 ? 10 : sDir === 3 ? -10 : sDir === 4 ? -14 : -10) * z
+            const bky = (sDir === 0 ? -6 : sDir === 1 ? 0 : sDir === 2 ? 6 : sDir === 3 ? 6 : sDir === 4 ? 0 : -6) * z
+            const perpx = -bky * 0.55, perpy = bkx * 0.28
+            ctx!.globalAlpha = 0.42 * (1 - phase * 0.5)
+            ctx!.strokeStyle = '#e0f4ff'
+            ctx!.lineWidth = Math.max(1, 1.4 * z)
+            ctx!.beginPath()
+            ctx!.moveTo(px + bkx * 0.45, py + bky * 0.45 + 2 * z)
+            ctx!.lineTo(px + bkx * (1.2 + phase * 0.55) + perpx, py + bky * (1.2 + phase * 0.55) + perpy + 2 * z)
+            ctx!.moveTo(px + bkx * 0.45, py + bky * 0.45 + 2 * z)
+            ctx!.lineTo(px + bkx * (1.2 + phase * 0.55) - perpx, py + bky * (1.2 + phase * 0.55) - perpy + 2 * z)
+            ctx!.stroke()
+          }
           ctx!.globalAlpha = 1
         }
         const hit = frameWithSource(item.sprite, item.frame)
@@ -3813,7 +3851,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.beginPath(); ctx!.moveTo(px - 4 * z, py - 2 * z); ctx!.lineTo(px + 4 * z, py + 2 * z); ctx!.stroke()
           }
         }
-        else sprite(item.sprite, item.view, item.frame)
+        else {
+          if (!frameReduceMotion && item.from && item.to && z >= 0.65) {
+            const dx = item.to.x - item.from.x, dy = item.to.y - item.from.y
+            const len = Math.hypot(dx, dy)
+            if (len > 2) {
+              const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
+              const tail = Math.min(10, len * 0.25) * z
+              ctx!.strokeStyle = 'rgba(255, 244, 200, 0.52)'
+              ctx!.lineWidth = Math.max(1, 1.2 * z)
+              ctx!.beginPath()
+              ctx!.moveTo(px, py)
+              ctx!.lineTo(px - (dx / len) * tail, py - (dy / len) * tail)
+              ctx!.stroke()
+            }
+          }
+          sprite(item.sprite, item.view, item.frame)
+        }
         return
       }
       case 'effect': {
