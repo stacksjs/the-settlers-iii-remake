@@ -227,6 +227,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let activeFootFlags: Uint8Array | null = null
   const activeFootTiles: number[] = []
   let footTrafficTick = -1
+  let footTrafficSession: object | null = null
 
   const FOOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(154, 126, 86, ${((i + 1) / 8 * 0.36).toFixed(3)})`)
   const FOAM_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(225, 244, 255, ${(0.04 + (i / 7) * 0.21).toFixed(3)})`)
@@ -393,7 +394,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   }
 
   function drawAmbientFlora(session: Session, player: number, yMin: number, yMax: number, columns: (y: number) => [number, number]): void {
-    if (frameReduceMotion || quality === 'battery' || camera.zoom < 0.72) return
+    if (frameReduceMotion || quality === 'battery' || camera.zoom < 0.72 || !atlas?.frames.has('terrain-grass')) return
     const { map } = session.state
     if (map.scenery && map.scenery.length > 0) return
     const plantGroup = lookupDirect('vfx:plant') ?? lookupDirect('scenery-plant')
@@ -550,11 +551,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function updateFootTraffic(session: Session, player: number): void {
     const { map, settlers, tick } = session.state
     const len = map.width * map.height
-    if (!footTraffic || footTraffic.length !== len) {
+    if (footTrafficSession !== session || !footTraffic || footTraffic.length !== len) {
       footTraffic = new Uint8Array(len)
       activeFootFlags = new Uint8Array(len)
       activeFootTiles.length = 0
       footTrafficTick = -1
+      footTrafficSession = session
     }
     if (tick === footTrafficTick) return
     footTrafficTick = tick
@@ -1547,11 +1549,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     context.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
     const data = context.getImageData(0, 0, frame.width, frame.height)
     colorTorsoPixelsInPlace(data.data, slot); context.putImageData(data, 0, 0)
-    if (tinted.size >= tintLimit) {
-      const old: Tint = tinted.values().next().value!, siblings = tintsOf.get(old.frame)!
-      old.surface.width = 0; old.surface.height = 0
-      siblings.splice(siblings.indexOf(old), 1)
-      tinted.delete(old)
+    if (tinted.size + composed.size >= tintLimit) {
+      if (tinted.size > 0) {
+        const old: Tint = tinted.values().next().value!, siblings = tintsOf.get(old.frame)!
+        old.surface.width = 0; old.surface.height = 0
+        siblings.splice(siblings.indexOf(old), 1)
+        tinted.delete(old)
+      }
+      else if (composed.size > 0) {
+        const old: ComposedSprite = composed.values().next().value!, siblings = composedOf.get(old.frame)!
+        old.surface.width = 0; old.surface.height = 0
+        siblings.splice(siblings.indexOf(old), 1)
+        composed.delete(old)
+      }
     }
     const tint: Tint = { frame, slot, surface }
     tinted.add(tint)
@@ -1592,11 +1602,19 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     context.putImageData(data, mx, my)
     // The reference gives opaque body pixels precedence over the tinted torso mask.
     context.drawImage(bodyImage, body.x, body.y, body.width, body.height, body.offsetX - ox, body.offsetY - oy, body.width, body.height)
-    if (composed.size >= composedLimit) {
-      const old: ComposedSprite = composed.values().next().value!, siblings = composedOf.get(old.frame)!
-      old.surface.width = 0; old.surface.height = 0
-      siblings.splice(siblings.indexOf(old), 1)
-      composed.delete(old)
+    if (tinted.size + composed.size >= composedLimit) {
+      if (composed.size > 0) {
+        const old: ComposedSprite = composed.values().next().value!, siblings = composedOf.get(old.frame)!
+        old.surface.width = 0; old.surface.height = 0
+        siblings.splice(siblings.indexOf(old), 1)
+        composed.delete(old)
+      }
+      else if (tinted.size > 0) {
+        const old: Tint = tinted.values().next().value!, siblings = tintsOf.get(old.frame)!
+        old.surface.width = 0; old.surface.height = 0
+        siblings.splice(siblings.indexOf(old), 1)
+        tinted.delete(old)
+      }
     }
     const entry: ComposedSprite = { frame: body, slot, surface, ox, oy, w, h }
     composed.add(entry)
@@ -1607,8 +1625,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
 
   function lookupDirect(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
     if (!atlas) return null
-    const cached = directGroupCache.get(key)
-    if (cached !== undefined) return cached
+    const hasOverlays = !!(atlas.overlays?.length || atlas.overlay)
+    if (hasOverlays) {
+      const cached = directGroupCache.get(key)
+      if (cached !== undefined) return cached
+    }
     let hit: { frames: AtlasFrame[], image: CanvasImageSource } | null = null
     if (atlas.overlays?.length) {
       for (let i = atlas.overlays.length - 1; i >= 0; i--) {
@@ -1625,20 +1646,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const base = atlas.frames.get(key)
       if (base?.length) hit = { frames: base, image: atlas.image }
     }
-    directGroupCache.set(key, hit)
+    if (hasOverlays) directGroupCache.set(key, hit)
     return hit
   }
   function resolveGroup(key: string): { frames: AtlasFrame[], image: CanvasImageSource } | null {
-    const cached = groupCache.get(key)
-    if (cached !== undefined) return cached
     const exact = lookupDirect(key)
-    if (exact) { groupCache.set(key, exact); return exact }
+    if (exact) return exact
+    const hasOverlays = !!(atlas?.overlays?.length || atlas?.overlay)
+    if (hasOverlays) {
+      const cached = groupCache.get(key)
+      if (cached !== undefined) return cached
+    }
     let resolved: { frames: AtlasFrame[], image: CanvasImageSource } | null = null
     // Faction-prefixed ships fall back to base ship key if only base ships are loaded.
     if (key.startsWith('ship:')) {
       const stripped = key.replace(/^ship:(?:amazon|egyptian|asian)\//, 'ship:')
       if (stripped !== key) resolved = lookupDirect(stripped)
-      groupCache.set(key, resolved)
+      if (hasOverlays) groupCache.set(key, resolved)
       return resolved
     }
     // Faction-prefixed settlers/warriors gracefully fall back: rank 2/3 -> faction rank 1 -> base Roman key.
@@ -1653,7 +1677,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       if (!resolved) resolved = lookupDirect(rest!)
     }
-    groupCache.set(key, resolved)
+    if (hasOverlays) groupCache.set(key, resolved)
     return resolved
   }
   const scratchFrameHit: { frame: AtlasFrame, image: CanvasImageSource } = { frame: null as unknown as AtlasFrame, image: null as unknown as CanvasImageSource }
@@ -2488,7 +2512,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const per = Math.max(1, Math.floor(len / 6))
     if (item.progress !== undefined) return item.frame * per + Math.min(per - 1, Math.floor(item.progress * per))
     // Authentic Settlers III idle villager fidget: resting settlers occasionally turn to glance around.
-    if (!frameReduceMotion && item.action === 'idle' && item.kind === 'settler' && per === 12 && item.entity !== undefined) {
+    if (!frameReduceMotion && frameTime > 0 && item.action === 'idle' && (item.kind === 'settler' || item.kind === 'shadow') && per === 12 && item.entity !== undefined) {
       const bucket = Math.floor((frameTime * 0.00022) + item.entity * 0.37)
       const mod = ((bucket * 2654435761) >>> 28)
       if (mod === 0) return ((item.frame + 12) % 72)
@@ -3068,7 +3092,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           // Authentic 1998 DAT 04:6 8-step green->red health pip indicator (MapObjectDrawer.java:967) when not in colorblind mode,
           // with crisp bar fallback & Okabe-Ito colorblind-safe palette when active.
           const pipIdx = Math.max(0, Math.min(7, Math.floor((1 - item.health) * 8)))
-          const pipHit = !frameColorblind ? frameWithSource('vfx:construct-mark', pipIdx) : null
+          const pipHit = !frameColorblind && !frameReduceMotion ? frameWithSource('vfx:construct-mark', pipIdx) : null
           if (pipHit?.frame.width) {
             const pf = pipHit.frame
             ctx!.drawImage(pipHit.image, pf.x, pf.y, pf.width, pf.height, px + pf.offsetX * z, py + (pf.offsetY - 37) * z, pf.width * z, pf.height * z)
@@ -3709,7 +3733,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; borderTintedCache = []; terrain.clear() },
     setQuality(next: GraphicsQuality) { if (quality !== next) { quality = next; resize() } },
     getQuality: () => quality,
-    tintedFrameCount: () => tinted.size,
+    tintedFrameCount: () => tinted.size + composed.size,
     /** Retained capacity and summed raster bytes drawn this frame, not RSS/GPU memory. */
     terrainCacheMemory: terrain.cacheMemory,
     terrainFrameMemory: terrain.frameMemory,

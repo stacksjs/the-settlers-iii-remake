@@ -449,7 +449,7 @@ export function drawLivingWorldEffects(
   //    Idle-Specialist status pips, and Overhead Spell Status Badges
   for (const s of settlers.values()) {
     if (s.inside || s.aboard !== undefined) continue
-    const isFightingHome = !!(s.owner === player && s.soldier && s.soldier.cooldown > 0 && z >= 0.8 && map.owner[s.y * map.width + s.x] === player)
+    const isFightingHome = !!(!proj.reduceMotion && s.owner === player && s.soldier && s.soldier.cooldown > 0 && z >= 0.8 && map.owner[s.y * map.width + s.x] === player)
     const isDoneGeo = s.owner === player && s.profession === 'geologist' && s.diagnostic === 'duty complete' && z >= 0.72
     const hasSoldierOverlay = s.owner === player && s.soldier && (s.soldier.rank >= 3 || (z >= 0.65 && soldierGroups?.has(s.id)) || isFightingHome)
     const hasEffects = !!(s.effects && s.effects.length > 0)

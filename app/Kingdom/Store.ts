@@ -4407,17 +4407,33 @@ export async function searchWorldEmpires(query: string, limit = 15) {
   const q = query.trim().toLowerCase()
   if (!q) return { results: [] }
   const like = `%${q.replace(/[\\%_]/g, '\\$&')}%`
+  let hasUsersTable = false
+  try {
+    const tbl = await db.unsafe(`SELECT "name" FROM sqlite_master WHERE type = 'table' AND "name" = 'users' LIMIT 1`).execute() as unknown as Array<{ name: string }>
+    hasUsersTable = tbl.length > 0
+  }
+  catch { hasUsersTable = false }
   const rows = await db.unsafe(
-    `SELECT k."id", k."name", k."civilization", k."age", k."power_score", k."world_x", k."world_y",
-            r."rx", r."ry", r."name" AS region_name,
-            COALESCE(p."display_name", u."name", 'Commander') AS commander_name, p."handle", p."guild_tag"
-     FROM "kingdoms" k
-     JOIN "world_regions" r ON r."id" = k."region_id"
-     LEFT JOIN "player_profiles" p ON p."user_id" = k."user_id"
-     LEFT JOIN "users" u ON u."id" = k."user_id"
-     WHERE LOWER(k."name") LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."handle", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."display_name", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."guild_tag", '')) LIKE ? ESCAPE '\\'
-     ORDER BY k."power_score" DESC
-     LIMIT ?`,
+    hasUsersTable
+      ? `SELECT k."id", k."name", k."civilization", k."age", k."power_score", k."world_x", k."world_y",
+                r."rx", r."ry", r."name" AS region_name,
+                COALESCE(p."display_name", u."name", 'Commander') AS commander_name, p."handle", p."guild_tag"
+         FROM "kingdoms" k
+         JOIN "world_regions" r ON r."id" = k."region_id"
+         LEFT JOIN "player_profiles" p ON p."user_id" = k."user_id"
+         LEFT JOIN "users" u ON u."id" = k."user_id"
+         WHERE LOWER(k."name") LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."handle", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."display_name", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."guild_tag", '')) LIKE ? ESCAPE '\\'
+         ORDER BY k."power_score" DESC
+         LIMIT ?`
+      : `SELECT k."id", k."name", k."civilization", k."age", k."power_score", k."world_x", k."world_y",
+                r."rx", r."ry", r."name" AS region_name,
+                COALESCE(p."display_name", 'Commander') AS commander_name, p."handle", p."guild_tag"
+         FROM "kingdoms" k
+         JOIN "world_regions" r ON r."id" = k."region_id"
+         LEFT JOIN "player_profiles" p ON p."user_id" = k."user_id"
+         WHERE LOWER(k."name") LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."handle", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."display_name", '')) LIKE ? ESCAPE '\\' OR LOWER(COALESCE(p."guild_tag", '')) LIKE ? ESCAPE '\\'
+         ORDER BY k."power_score" DESC
+         LIMIT ?`,
     [like, like, like, like, Math.max(1, Math.min(30, limit))],
   ).execute() as unknown as Array<{
     id: number, name: string, civilization: Race, age: number, power_score: number, world_x: number, world_y: number
