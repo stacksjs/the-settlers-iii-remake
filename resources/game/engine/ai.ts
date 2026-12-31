@@ -614,9 +614,22 @@ function offered(o: Observation, good: string): number {
 }
 
 /** Bootstrap checks use only owned people, available goods and known residence capacity. */
-function recoveryCapacity(o: Observation) {
-  const mine = o.view.buildings.filter(b => b.owner === o.player)
-  const people = o.view.settlers.filter(s => s.owner === o.player)
+function recoveryCapacity(o: Observation, prefilteredMine?: Observation['view']['buildings']) {
+  const mine = prefilteredMine ?? o.view.buildings.filter(b => b.owner === o.player)
+  const people: Observation['view']['settlers'] = []
+  const specialists: Observation['view']['settlers'] = []
+  let carriers = 0, builder = false, geologistHammer = false
+  for (let i = 0; i < o.view.settlers.length; i++) {
+    const s = o.view.settlers[i]!
+    if (s.owner !== o.player) continue
+    people.push(s)
+    if (s.profession === 'carrier') carriers++
+    else if (s.profession === 'builder') builder = true
+    else if (s.profession === 'geologist' || s.profession === 'pioneer') {
+      specialists.push(s)
+      if (s.profession === 'geologist' && s.tool === 'hammer') geologistHammer = true
+    }
+  }
   const births = mine.some(b => b.phase === 'active' && (b.residentsRemaining ?? 0) > 0)
   const staffedSmith = mine.some(b => {
     if (b.phase !== 'active' || !b.worker) return false
@@ -624,17 +637,13 @@ function recoveryCapacity(o: Observation) {
     return work?.kind === 'craft' && work.choices.includes('hammer')
   })
   const smithProfessions = o.rules.buildings.filter(b => b.workflow.kind === 'craft' && b.workflow.choices.includes('hammer') && mine.some(m => m.type === b.id && m.phase === 'active')).map(b => b.worker)
-  const equippedSmith = people.some(s => smithProfessions.includes(s.profession) && s.tool === 'hammer')
-  const specialists = people.filter(s => s.profession === 'geologist' || s.profession === 'pioneer')
+  const equippedSmith = smithProfessions.length > 0 && people.some(s => smithProfessions.includes(s.profession) && s.tool === 'hammer')
   const idle = specialists.filter(s => !s.inside && !s.cargo && s.action !== 'walking' && (!s.busy || s.diagnostic === 'duty complete'))
   const reclaim = idle.find(s => s.tool === 'hammer')
-  let carriers = 0
-  for (let i = 0; i < people.length; i++) if (people[i]!.profession === 'carrier') carriers++
   const carry = carriers > 0 || births || specialists.length > 0
-  const hammer = free(o, 'hammer') > 0 || people.some(s => s.profession === 'geologist' && s.tool === 'hammer')
+  const hammer = free(o, 'hammer') > 0 || geologistHammer
   const forge = staffedSmith || equippedSmith || hammer
   const workforce = people.length > 0 || births
-  const builder = people.some(s => s.profession === 'builder')
   const build = workforce && carry && (builder || forge)
   const food = o.rules.foods.some(g => free(o, g) > 0) || o.rules.buildings.some(rule => Object.keys(rule.outputs).some(g => o.rules.foods.includes(g))
     && (mine.some(b => b.type === rule.id && b.phase === 'active' && b.worker && !b.suspended && !['exhausted', 'no-resources'].includes(b.shortage ?? ''))
@@ -664,7 +673,7 @@ function recoveryCapacity(o: Observation) {
 export function diagnose(o: Observation): Diagnosis[] {
   const found: Diagnosis[] = [], mine = o.view.buildings.filter(b => b.owner === o.player)
   const active = (type: string): boolean => mine.some(b => b.type === type && b.phase === 'active')
-  const capacity = recoveryCapacity(o), hasPeople = capacity.workforce && capacity.carry
+  const capacity = recoveryCapacity(o, mine), hasPeople = capacity.workforce && capacity.carry
   if (!hasPeople) found.push({ kind: 'population', building: 0, detail: 'no carriers, returning specialists or future residents can deliver construction materials', recovery: null, recoverable: false })
   if (hasPeople && !capacity.build) found.push({ kind: 'tool', building: 0, detail: 'no builder, available hammer or equipped tool smith can bootstrap construction', recovery: null, recoverable: false })
   const person = capacity.reclaim

@@ -452,6 +452,10 @@ export function deliveryReach(ctx: Context, owner: number): (from: number, to: n
   return ctx.rules.deliveryRouting ? cachedReach(ctx, owner) : () => true
 }
 
+const carriersByPlayerPool = new Map<number, Settler[]>()
+const offersByPlayerGoodPool = new Map<number, Map<string, Stack[]>>()
+const deliveryOptionsScratch: Stack[] = []
+
 /** One bounded matching pass: requests in priority order take the nearest offer and the nearest idle carrier. */
 export function assignDeliveries(ctx: Context): void {
   const { state } = ctx, width = state.map.width
@@ -460,32 +464,36 @@ export function assignDeliveries(ctx: Context): void {
   }
   const hasCooldowns = state.cooldowns.size > 0
   let budget = ctx.rules.logistics.assignmentsPerPass
-  const carriersByPlayer = new Map<number, Settler[]>()
+  for (const list of carriersByPlayerPool.values()) list.length = 0
+  let anyCarrier = false
   for (const s of state.settlers.values()) {
     if (s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo) {
-      let list = carriersByPlayer.get(s.owner)
-      if (!list) { list = []; carriersByPlayer.set(s.owner, list) }
+      let list = carriersByPlayerPool.get(s.owner)
+      if (!list) { list = []; carriersByPlayerPool.set(s.owner, list) }
       list.push(s)
+      anyCarrier = true
     }
   }
-  if (!carriersByPlayer.size) return
-  const offersByPlayerGood = new Map<number, Map<string, Stack[]>>()
+  if (!anyCarrier) return
+  for (const byGood of offersByPlayerGoodPool.values()) {
+    for (const gList of byGood.values()) gList.length = 0
+  }
   for (const s of state.stacks.values()) {
     if ((s.role === 'output' || s.role === 'ground' || s.role === 'storage') && available(s) > 0) {
-      let byGood = offersByPlayerGood.get(s.owner)
-      if (!byGood) { byGood = new Map(); offersByPlayerGood.set(s.owner, byGood) }
+      let byGood = offersByPlayerGoodPool.get(s.owner)
+      if (!byGood) { byGood = new Map(); offersByPlayerGoodPool.set(s.owner, byGood) }
       let gList = byGood.get(s.good)
       if (!gList) { gList = []; byGood.set(s.good, gList) }
       gList.push(s)
     }
   }
-  const optionsScratch: Stack[] = []
+  const optionsScratch = deliveryOptionsScratch
   for (let pi = 0; pi < state.players.length; pi++) {
     const player = state.players[pi]!
     if (player.controller === 'observer') continue
-    const carriers = carriersByPlayer.get(player.id)
+    const carriers = carriersByPlayerPool.get(player.id)
     if (!carriers?.length) continue
-    const byGood = offersByPlayerGood.get(player.id)
+    const byGood = offersByPlayerGoodPool.get(player.id)
     if (!byGood) continue
     const reachable = deliveryReach(ctx, player.id)
     const reqs = requests(ctx, player.id)

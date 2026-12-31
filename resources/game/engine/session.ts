@@ -978,16 +978,25 @@ export function openSession(
   let disposed = false
   const identity = { rules: prepared?.rulesIdentity ? { ...prepared.rulesIdentity } : rulesIdentity(rules), content: { ...content } }
   const guard = (): void => { if (disposed) throw new Error('This game session has been disposed.') }
+  const dueScratch: Command[] = []
   const tick = (): void => {
-    const due: Command[] = []
-    while (state.pending.length && state.pending[0]!.tick === state.tick) due.push(state.pending.shift()!)
-    for (const command of due) { const outcome = execute(context, command); state.results.push(outcome); if (!outcome.ok) emit(context, { player: command.player, type: 'rejected', text: outcome.reason! }) }
-    if (state.results.length > 128) state.results.splice(0, state.results.length - 128)
+    if (state.pending.length > 0 && state.pending[0]!.tick === state.tick) {
+      dueScratch.length = 0
+      while (state.pending.length && state.pending[0]!.tick === state.tick) dueScratch.push(state.pending.shift()!)
+      for (let i = 0; i < dueScratch.length; i++) {
+        const command = dueScratch[i]!
+        const outcome = execute(context, command)
+        state.results.push(outcome)
+        if (!outcome.ok) emit(context, { player: command.player, type: 'rejected', text: outcome.reason! })
+      }
+      dueScratch.length = 0
+      if (state.results.length > 128) state.results.splice(0, state.results.length - 128)
+    }
     grow(context)
     if (state.tick % rules.logistics.assignmentInterval === 0) { staff(context); assignDeliveries(context) }
     for (const s of state.settlers.values()) tickSettler(context, s)
     sneak(context)
-    landSiegeShots(context)
+    if (state.projectiles?.length) landSiegeShots(context)
     wage(context)
     tickSiege(context)
     tickNaval(context)

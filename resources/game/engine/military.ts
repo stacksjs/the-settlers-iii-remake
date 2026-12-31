@@ -280,35 +280,47 @@ export function orderGarrison(ctx: Context, player: number, value: Record<string
   return 'No spare soldier can reach this garrison by land.'
 }
 
+const stationFortsScratch: Building[] = []
+const stationAssignedByFortPool = new Map<number, Settler[]>()
+const stationFreeByOwnerPool = new Map<number, Settler[]>()
+const stationFreeScratch: Settler[] = []
+
 /** Soldiers without orders walk to their own military buildings with free places, infantry and bowmen separately. */
 function station(ctx: Context): void {
   const { state } = ctx
-  const forts: Building[] = []
+  stationFortsScratch.length = 0
+  const forts = stationFortsScratch
   for (const b of state.buildings.values()) if (b.phase === 'active' && ruleOf(ctx, b).garrison) forts.push(b)
   if (!forts.length) return
-  forts.sort((a, c) => a.id - c.id)
-  const assignedByFort = new Map<number, Settler[]>()
-  const freeByOwner = new Map<number, Settler[]>()
+  if (forts.length > 1) forts.sort((a, c) => a.id - c.id)
+  for (const list of stationAssignedByFortPool.values()) list.length = 0
+  for (const list of stationFreeByOwnerPool.values()) list.length = 0
+  let anyFree = false
   for (const s of state.settlers.values()) {
     const soldier = s.soldier
     if (!soldier) continue
     if (soldier.garrison) {
-      let list = assignedByFort.get(soldier.garrison)
-      if (!list) { list = []; assignedByFort.set(soldier.garrison, list) }
+      let list = stationAssignedByFortPool.get(soldier.garrison)
+      if (!list) { list = []; stationAssignedByFortPool.set(soldier.garrison, list) }
       list.push(s)
     }
     else if (!s.inside && !s.aboard && !s.program && soldier.order === NO_ORDER && !soldier.attack) {
-      let list = freeByOwner.get(s.owner)
-      if (!list) { list = []; freeByOwner.set(s.owner, list) }
+      let list = stationFreeByOwnerPool.get(s.owner)
+      if (!list) { list = []; stationFreeByOwnerPool.set(s.owner, list) }
       list.push(s)
+      anyFree = true
     }
   }
-  if (!freeByOwner.size) return
+  if (!anyFree) return
   // Use the navigation cache without a territorial restriction. A soldier
   // may cross a border but must not reserve a place across open water.
   const reaches = ctx.rules.garrisonOrders ? cachedReach(ctx, 0) : null
-  const orderedForts = [...forts]
-  if (orderedForts.some(f => ctx.state.players[f.owner - 1]?.settings.garrisonPolicy === 'border-first')) {
+  let anyBorderFirst = false
+  for (let i = 0; i < forts.length; i++) {
+    if (ctx.state.players[forts[i]!.owner - 1]?.settings.garrisonPolicy === 'border-first') { anyBorderFirst = true; break }
+  }
+  const orderedForts = forts
+  if (anyBorderFirst) {
     const enemyDistCache = new Map<number, number>()
     const enemyDist = (fort: Building): number => {
       const cached = enemyDistCache.get(fort.id)
@@ -329,12 +341,13 @@ function station(ctx: Context): void {
       return enemyDist(a) - enemyDist(c) || a.id - c.id
     })
   }
-  const free: Settler[] = []
-  for (const b of orderedForts) {
+  const free = stationFreeScratch
+  for (let fi = 0; fi < orderedForts.length; fi++) {
+    const b = orderedForts[fi]!
     if (ctx.state.players[b.owner - 1]?.settings.garrisonPolicy === 'manual') continue
-    const candidates = freeByOwner.get(b.owner)
+    const candidates = stationFreeByOwnerPool.get(b.owner)
     if (!candidates?.length) continue
-    const places = ruleOf(ctx, b).garrison!, there = assignedByFort.get(b.id)
+    const places = ruleOf(ctx, b).garrison!, there = stationAssignedByFortPool.get(b.id)
     const doorTile = doorOf(ctx, b), door = pointAt(ctx, doorTile)
     free.length = 0
     for (let i = 0; i < candidates.length; i++) {
@@ -1070,10 +1083,18 @@ export function capture(ctx: Context, b: Building, conqueror: Settler): void {
  */
 export function redraw(ctx: Context, captured: Building): void {
   const { state } = ctx, map = state.map
-  const holders = [...state.buildings.values()].filter(b => b.phase === 'active' && ruleOf(ctx, b).territory)
+  const holders: Building[] = []
+  for (const b of state.buildings.values()) if (b.phase === 'active' && ruleOf(ctx, b).territory) holders.push(b)
   for (const t of held(ctx, captured)) {
     const p = pointAt(ctx, t)
-    const nearest = holders.filter(b => holds(ruleOf(ctx, b), b, p)).sort((a, c) => distance(a, p) - distance(c, p) || a.id - c.id)[0]
+    let nearest: Building | undefined
+    let bestDist = Infinity
+    for (let i = 0; i < holders.length; i++) {
+      const b = holders[i]!
+      if (!holds(ruleOf(ctx, b), b, p)) continue
+      const d = distance(b, p)
+      if (d < bestDist || (d === bestDist && b.id < nearest!.id)) { bestDist = d; nearest = b }
+    }
     map.owner[t] = nearest?.owner ?? 0
     changed(ctx, t)
   }

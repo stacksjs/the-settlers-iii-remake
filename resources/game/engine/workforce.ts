@@ -383,18 +383,24 @@ export function complete(ctx: Context, b: Building): void {
   for (const hook of completions) hook(ctx, b)
 }
 
+const reassignByOwnerPool = new Map<number, { builder: Settler[], digger: Settler[] }>()
+const staffPendingScratch: Building[] = []
+
 /** Return only surplus unassigned crew, newest first, leaving ongoing work intact. */
 function reassignConstruction(ctx: Context): void {
   if (ctx.rules.constructionReassignment !== 'surplus-idle') return
-  const byOwner = new Map<number, { builder: Settler[], digger: Settler[] }>()
+  for (const bucket of reassignByOwnerPool.values()) { bucket.builder.length = 0; bucket.digger.length = 0 }
+  let anyCrew = false
   for (const s of ctx.state.settlers.values()) {
     if (s.profession !== 'builder' && s.profession !== 'digger') continue
-    let bucket = byOwner.get(s.owner)
-    if (!bucket) { bucket = { builder: [], digger: [] }; byOwner.set(s.owner, bucket) }
+    let bucket = reassignByOwnerPool.get(s.owner)
+    if (!bucket) { bucket = { builder: [], digger: [] }; reassignByOwnerPool.set(s.owner, bucket) }
     bucket[s.profession].push(s)
+    anyCrew = true
   }
+  if (!anyCrew) return
   for (const player of ctx.state.players) {
-    const bucket = byOwner.get(player.id)
+    const bucket = reassignByOwnerPool.get(player.id)
     if (!bucket) continue
     for (const profession of ['builder', 'digger'] as const) {
       const crew = bucket[profession]
@@ -428,7 +434,8 @@ export function staff(ctx: Context): void {
   const { state } = ctx
   reassignConstruction(ctx)
   const hasCooldowns = state.cooldowns.size > 0
-  const pending: Building[] = []
+  staffPendingScratch.length = 0
+  const pending = staffPendingScratch
   let hasSites = false
   for (const b of state.buildings.values()) {
     const rule = ruleOf(ctx, b)
