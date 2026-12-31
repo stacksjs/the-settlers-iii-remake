@@ -254,6 +254,7 @@ onMount(() => {
         <Text class="text-amber-100/80 text-xs">{{ era.name }} · {{ wonder().name }} ({{ civilization() }})</Text>
       </View>
       <View class="flex-row gap-1.5">
+        <button type="button" testID="btn-native-kingdom-sync" class="px-2.5 py-1.5 bg-stone-800 border border-stone-700 rounded-md" :disabled="busy()" @click="syncFromCloud()">Retry Sync</button>
         <button type="button" testID="btn-native-kingdom-daily" class="px-2.5 py-1.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/daily')">Daily</button>
         <button type="button" testID="btn-native-kingdom-play" class="px-2.5 py-1.5 bg-amber-600 rounded-md" @click="navigate('/')">Play</button>
       </View>

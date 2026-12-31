@@ -77,7 +77,7 @@ async function checkLiveServer(): Promise<void> {
   try {
     const [pulseRes, roomsRes] = await Promise.all([
       fetch(`${base}/api/pulse`, { headers: { Accept: 'application/json' } }),
-      fetch(`${base}/api/multiplayer/rooms`, { headers: { Accept: 'application/json' } }).catch(() => null),
+      fetch(`${base}/api/multiplayer/public-rooms`, { headers: { Accept: 'application/json' } }).catch(() => null),
     ])
     const rtt = Math.max(1, Date.now() - started)
     serverPingMs.set(rtt)

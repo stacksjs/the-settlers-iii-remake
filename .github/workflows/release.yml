@@ -236,7 +236,7 @@ jobs:
           install: 'false'
           token: ${{ secrets.PANTRY_TOKEN }}
           release-pantry: 'true'
-          release-pantry-domain: settlers.stacksjs.com
+          release-pantry-domain: settlers-remake.app
           release-pantry-artifact: ${{ steps.package_macos.outputs.dmg }}
           release-pantry-version: ${{ needs.meta.outputs.version }}
           release-pantry-platform: darwin-arm64

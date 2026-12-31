@@ -1,0 +1,22 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "3JJRNQW6B7.org.stacksjs.the-settlers-iii-remake"
+        ],
+        "components": [
+          { "/": "/daily", "comment": "Daily Frontier & Contracts" },
+          { "/": "/kingdom", "comment": "The Eternal Empire" },
+          { "/": "/play", "comment": "Game Playfield" },
+          { "/": "/multiplayer", "comment": "Online Multiplayer & Invites" },
+          { "/": "/watch", "comment": "Live Spectator Arena" },
+          { "/": "/workshop", "comment": "Community Map Workshop" },
+          { "/": "/players/*", "comment": "Commander Profiles" },
+          { "/": "/highscores", "comment": "Hall of Fame" }
+        ]
+      }
+    ]
+  }
+}

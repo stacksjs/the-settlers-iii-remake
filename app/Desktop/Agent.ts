@@ -98,7 +98,8 @@ export default {
       return Response.redirect(new URL('/credits', url.origin), 302)
     }
     if (url.pathname === '/daily' || url.pathname === '/kingdom' || url.pathname === '/workshop' || url.pathname === '/players') {
-      return Response.redirect(new URL('/menu', url.origin), 302)
+      const feature = url.pathname.slice(1)
+      return Response.redirect(new URL(`/multiplayer?feature=${encodeURIComponent(feature)}`, url.origin), 302)
     }
   },
 } satisfies WebviewAgentModule

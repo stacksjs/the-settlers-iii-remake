@@ -128,6 +128,78 @@ export interface NotificationPrefsMatrix {
 }
 
 let nativeApiBaseUrl = ''
+let cachedNativeAuthToken: string | null = null
+const NATIVE_TOKEN_KEY = 'settlers-native-auth-token-v1'
+
+interface CraftSecureStorage {
+  getItem?: (key: string) => Promise<string | null> | string | null
+  setItem?: (key: string, value: string) => Promise<void> | void
+  removeItem?: (key: string) => Promise<void> | void
+}
+
+function craftSecureStorage(): CraftSecureStorage | null {
+  const craft = (globalThis as { craft?: { secureStorage?: CraftSecureStorage } }).craft
+  return craft?.secureStorage ?? null
+}
+
+/** Returns the cached Bearer auth token for Craft native hosts (or reads from storage). */
+export function getNativeAuthToken(): string | null {
+  if (cachedNativeAuthToken) return cachedNativeAuthToken
+  try {
+    const ss = craftSecureStorage()
+    if (ss?.getItem) {
+      const val = ss.getItem(NATIVE_TOKEN_KEY)
+      if (typeof val === 'string' && val.trim()) {
+        cachedNativeAuthToken = val.trim()
+        return cachedNativeAuthToken
+      }
+    }
+    if (typeof localStorage !== 'undefined') {
+      const ls = localStorage.getItem(NATIVE_TOKEN_KEY)
+      if (ls && ls.trim()) {
+        cachedNativeAuthToken = ls.trim()
+        return cachedNativeAuthToken
+      }
+    }
+  }
+  catch { /* ignore storage restrictions */ }
+  return null
+}
+
+/** Asynchronously hydrates the cached native Bearer token from Craft SecureStorage on boot. */
+export async function hydrateNativeAuthToken(): Promise<string | null> {
+  if (cachedNativeAuthToken) return cachedNativeAuthToken
+  try {
+    const ss = craftSecureStorage()
+    if (ss?.getItem) {
+      const val = await Promise.resolve(ss.getItem(NATIVE_TOKEN_KEY))
+      if (typeof val === 'string' && val.trim()) {
+        cachedNativeAuthToken = val.trim()
+        return cachedNativeAuthToken
+      }
+    }
+  }
+  catch { /* ignore */ }
+  return getNativeAuthToken()
+}
+
+/** Persists or clears the Bearer token for Craft native hosts. */
+export function setNativeAuthToken(token: string | null): void {
+  const clean = token?.trim() || null
+  cachedNativeAuthToken = clean
+  try {
+    const ss = craftSecureStorage()
+    if (ss) {
+      if (clean) void Promise.resolve(ss.setItem?.(NATIVE_TOKEN_KEY, clean))
+      else void Promise.resolve(ss.removeItem?.(NATIVE_TOKEN_KEY))
+    }
+    if (typeof localStorage !== 'undefined') {
+      if (clean) localStorage.setItem(NATIVE_TOKEN_KEY, clean)
+      else localStorage.removeItem(NATIVE_TOKEN_KEY)
+    }
+  }
+  catch { /* ignore */ }
+}
 
 /** Configures an explicit HTTPS/localhost API origin for Craft native shells where `window.location` is not the web host. */
 export function setEngagementApiBaseUrl(baseUrl: string): void {
@@ -165,17 +237,21 @@ async function ensureCsrf(force = false): Promise<string> {
 
 export async function engagementApi<T>(method: string, url: string, body?: unknown): Promise<T> {
   const payload = body === undefined ? undefined : JSON.stringify(body)
+  const bearer = getNativeAuthToken()
   const sendReq = async (forceCsrf: boolean): Promise<Response> => {
     const headers: Record<string, string> = { Accept: 'application/json' }
+    if (bearer) headers.Authorization = `Bearer ${bearer}`
     if (method !== 'GET') {
       headers['Content-Type'] = 'application/json'
-      const token = await ensureCsrf(forceCsrf)
-      if (token) headers['X-CSRF-Token'] = token
+      if (!bearer) {
+        const token = await ensureCsrf(forceCsrf)
+        if (token) headers['X-CSRF-Token'] = token
+      }
     }
     return fetch(resolveApiUrl(url), { method, credentials: 'same-origin', headers, body: payload })
   }
   let res = await sendReq(false)
-  if (res.status === 419 && method !== 'GET') res = await sendReq(true)
+  if (res.status === 419 && method !== 'GET' && !bearer) res = await sendReq(true)
   const text = await res.text()
   let data: unknown = null
   try { data = text ? JSON.parse(text) : null } catch { /* ignore */ }
@@ -545,6 +621,40 @@ export const createCommunityTournament = (name: string, players: string[]) =>
 
 export const advanceCommunityTournament = (code: string, matchId: string, winner: string) =>
   engagementApi<PersistedTournamentSummary>('POST', `/api/social/tournaments/${encodeURIComponent(code)}/advance`, { matchId, winner })
+
+export async function nativeSignIn(email: string, password: string): Promise<{ token: string, user?: { id?: number, name?: string, email?: string } }> {
+  const res = await fetch(resolveApiUrl('/api/login'), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email.trim(), password }),
+  })
+  const data = await res.json().catch(() => ({})) as { token?: string, access_token?: string, plainTextToken?: string, user?: { id?: number, name?: string, email?: string }, message?: string }
+  const token = String(data.token ?? data.access_token ?? data.plainTextToken ?? '').trim()
+  if (!res.ok || !token) {
+    throw new Error(data.message || 'Sign-in failed. Verify your email and password.')
+  }
+  setNativeAuthToken(token)
+  return { token, user: data.user }
+}
+
+export async function nativeSignOut(): Promise<void> {
+  try {
+    if (getNativeAuthToken()) await engagementApi('POST', '/api/logout', {})
+  }
+  catch { /* clear local token even if server unreachable */ }
+  finally {
+    setNativeAuthToken(null)
+  }
+}
+
+export const exportMyGameData = () =>
+  engagementApi<Record<string, unknown>>('GET', '/api/social/account/export')
+
+export async function deleteMyAccount(password: string): Promise<{ deleted?: boolean, message?: string }> {
+  const res = await engagementApi<{ deleted?: boolean, message?: string }>('DELETE', '/api/account', { password })
+  setNativeAuthToken(null)
+  return res
+}
 
 export function scrollElementIntoViewById(elementId: string): void {
   try {

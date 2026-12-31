@@ -86,6 +86,7 @@ export const actions = {
   'Actions/Multiplayer/LeaveQuickMatchAction': '../../../app/Actions/Multiplayer/LeaveQuickMatchAction.ts',
   'Actions/Multiplayer/LeaveRoomAction': '../../../app/Actions/Multiplayer/LeaveRoomAction.ts',
   'Actions/Multiplayer/ListLiveMatchesAction': '../../../app/Actions/Multiplayer/ListLiveMatchesAction.ts',
+  'Actions/Multiplayer/ListPublicRoomsAction': '../../../app/Actions/Multiplayer/ListPublicRoomsAction.ts',
   'Actions/Multiplayer/ListRoomsAction': '../../../app/Actions/Multiplayer/ListRoomsAction.ts',
   'Actions/Multiplayer/LobbyChatAction': '../../../app/Actions/Multiplayer/LobbyChatAction.ts',
   'Actions/Multiplayer/MatchChatAction': '../../../app/Actions/Multiplayer/MatchChatAction.ts',

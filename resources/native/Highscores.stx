@@ -55,6 +55,7 @@ onDestroy(() => {
       <Text class="text-amber-200 text-xs">{{ notice() }}</Text>
       <View class="flex-row gap-2 mt-1">
         <button type="button" testID="btn-native-daily" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="playDailyNative()">Play Daily Trial</button>
+        <button type="button" testID="btn-native-replays" class="px-3 py-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/replays')">Replays</button>
         <button type="button" testID="btn-native-share-hof" class="flex-1 p-2.5 bg-stone-800 border border-amber-500/40 rounded-md" @click="shareProgress()">Share Streak</button>
       </View>
     </View>

@@ -413,6 +413,7 @@ onDestroy(() => {
     <ScrollView horizontal showsHorizontalScrollIndicator="false">
       <View class="flex-row gap-1">
         <button type="button" testID="btn-tool-inspect" class="px-2 py-1 bg-stone-800 border border-amber-500/30 rounded" @click="selectTool('inspect')">Inspect</button>
+        <button type="button" testID="btn-open-economy" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="navigate('/economy')">Economy</button>
         <button type="button" testID="btn-render-style" class="px-2 py-1 bg-stone-800 border border-amber-500/40 rounded" @click="toggleRenderStyle()">{{ renderStyle() === 'isometric' ? 'Iso' : 'Map' }}</button>
         <button type="button" testID="btn-skirmish-ai" class="px-2 py-1 bg-amber-700/80 border border-amber-500/40 rounded" @click="launchQuickSkirmish()">{{ skirmishActive() ? 'AI Live' : 'vs AI' }}</button>
         <button type="button" testID="btn-march" class="px-2 py-1 bg-stone-800 border border-stone-700 rounded" @click="marchTroops()">March ({{ soldiers() }})</button>

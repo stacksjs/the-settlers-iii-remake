@@ -3,12 +3,124 @@ import type { NativeCivilization, NativeSettlementSnapshot, NativeSimulationSpee
 import type { SettlerMode, TerritoryMode } from '../game/minimap'
 import type { AudioChannel } from '../game/audio-scheduler'
 import pkg from '../../package.json'
-import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+import { deleteMyAccount, exportMyGameData, getNativeAuthToken, nativeSignIn, nativeSignOut } from '../game/engagement-client'
+import { getSharedNativeSettlement, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
 
 const appVersion = `v${pkg.version || '1.0.0'}`
 
 const settlement = getSharedNativeSettlement()
 const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
+const authSignedIn = state(Boolean(getNativeAuthToken()))
+const authEmail = state('')
+const authPassword = state('')
+const deletePassword = state('')
+const deleteConfirmOpen = state(false)
+const accountBusy = state(false)
+const accountStatus = state(authSignedIn() ? 'Signed in to settlers-remake.app — Daily Frontier & Eternal Empire cloud sync active.' : 'Sign in to sync your Daily Frontier, Eternal Empire, and cloud saves across devices.')
+const updateStatus = state('')
+
+async function handleNativeSignIn(): Promise<void> {
+  if (accountBusy()) return
+  if (!authEmail().trim() || !authPassword()) {
+    accountStatus.set('Enter your commander email and password.')
+    return
+  }
+  accountBusy.set(true)
+  triggerNativeHaptic('medium')
+  try {
+    const res = await nativeSignIn(authEmail(), authPassword())
+    authSignedIn.set(true)
+    authPassword.set('')
+    triggerNativeNotificationHaptic('success')
+    accountStatus.set(`Signed in${res.user?.name ? ` as ${res.user.name}` : ''}. Cloud sync enabled!`)
+  }
+  catch (err) {
+    triggerNativeNotificationHaptic('warning')
+    accountStatus.set(err instanceof Error ? err.message : 'Could not sign in.')
+  }
+  finally {
+    accountBusy.set(false)
+  }
+}
+
+async function handleNativeSignOut(): Promise<void> {
+  if (accountBusy()) return
+  accountBusy.set(true)
+  triggerNativeHaptic('light')
+  try {
+    await nativeSignOut()
+    authSignedIn.set(false)
+    deleteConfirmOpen.set(false)
+    accountStatus.set('Signed out. Offline settlements remain saved locally on this device.')
+  }
+  finally {
+    accountBusy.set(false)
+  }
+}
+
+async function handleNativeExportData(): Promise<void> {
+  if (accountBusy()) return
+  accountBusy.set(true)
+  triggerNativeHaptic('light')
+  try {
+    const data = await exportMyGameData()
+    const keys = Object.keys(data).length
+    accountStatus.set(`Account data export ready (${keys} sections). Full JSON download is also available at settlers-remake.app/account.`)
+  }
+  catch (err) {
+    accountStatus.set(err instanceof Error ? err.message : 'Sign in first to export your account data.')
+  }
+  finally {
+    accountBusy.set(false)
+  }
+}
+
+async function handleNativeDeleteAccount(): Promise<void> {
+  if (accountBusy()) return
+  if (!deletePassword()) {
+    accountStatus.set('Enter your password to permanently delete your account.')
+    return
+  }
+  accountBusy.set(true)
+  triggerNativeHaptic('medium')
+  try {
+    await deleteMyAccount(deletePassword())
+    authSignedIn.set(false)
+    deletePassword.set('')
+    deleteConfirmOpen.set(false)
+    triggerNativeNotificationHaptic('success')
+    accountStatus.set('Your online account and all associated game records have been permanently deleted.')
+  }
+  catch (err) {
+    triggerNativeNotificationHaptic('warning')
+    accountStatus.set(err instanceof Error ? err.message : 'Could not delete account. Verify your password.')
+  }
+  finally {
+    accountBusy.set(false)
+  }
+}
+
+function openExternalUrl(url: string): void {
+  const craft = (globalThis as { craft?: { browser?: { open?: (t: string) => void }, linking?: { openURL?: (t: string) => void } } }).craft
+  try {
+    if (typeof craft?.browser?.open === 'function') { craft.browser.open(url); return }
+    if (typeof craft?.linking?.openURL === 'function') { craft.linking.openURL(url); return }
+    if (typeof location !== 'undefined' && typeof location.assign === 'function') location.assign(url)
+  }
+  catch { /* ignore */ }
+}
+
+async function checkForUpdates(): Promise<void> {
+  updateStatus.set('Checking settlers-remake.app...')
+  try {
+    const res = await fetch('https://settlers-remake.app/api/readiness', { headers: { Accept: 'application/json' } })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    updateStatus.set(`Installed ${appVersion} · Server online and reachable.`)
+  }
+  catch {
+    updateStatus.set(`Installed ${appVersion} · Offline mode (cannot reach release server).`)
+  }
+}
 
 const unsubscribe = settlement.subscribe((next) => {
   const cur = snap()
@@ -168,13 +280,63 @@ onDestroy(() => {
       <Text testID="settings-seed" class="text-stone-400 text-xs">Speed: {{ snap().speed }}x · Seed: {{ snap().seed }} · Map: {{ snap().mapWidth }}x{{ snap().mapHeight }} · Slots: {{ snap().savedSlots.length }}</Text>
     </View>
 
+    <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg" testID="native-account-card">
+      <Text class="font-semibold text-amber-200 text-sm">Online Account &amp; Privacy</Text>
+      <Text testID="native-account-status" class="text-stone-300 text-xs">{{ accountStatus() }}</Text>
+      <View :if="!authSignedIn()" class="gap-1.5">
+        <TextInput
+          testID="input-native-email"
+          placeholder="Commander email"
+          :value="authEmail()"
+          @input="authEmail.set($event.target?.value ?? $event.nativeEvent?.text ?? '')"
+          class="p-2 bg-stone-950 text-amber-100 border border-amber-500/35 rounded-md"
+        />
+        <TextInput
+          testID="input-native-password"
+          placeholder="Password"
+          secureTextEntry="true"
+          :value="authPassword()"
+          @input="authPassword.set($event.target?.value ?? $event.nativeEvent?.text ?? '')"
+          class="p-2 bg-stone-950 text-amber-100 border border-amber-500/35 rounded-md"
+        />
+        <button type="button" testID="btn-native-signin" class="p-2.5 bg-amber-600 rounded-md" :disabled="accountBusy()" @click="handleNativeSignIn()">{{ accountBusy() ? 'Signing in...' : 'Sign In for Cloud Sync' }}</button>
+      </View>
+      <View :if="authSignedIn()" class="gap-2">
+        <View class="flex-row gap-2">
+          <button type="button" testID="btn-native-export" class="flex-1 p-2 bg-stone-800 border border-amber-500/40 rounded-md" :disabled="accountBusy()" @click="handleNativeExportData()">Export My Data</button>
+          <button type="button" testID="btn-native-signout" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" :disabled="accountBusy()" @click="handleNativeSignOut()">Sign Out</button>
+        </View>
+        <button :if="!deleteConfirmOpen()" type="button" testID="btn-native-delete-open" class="p-2 bg-red-950 border border-red-500/45 rounded-md" @click="deleteConfirmOpen.set(true)">Delete Account Permanently...</button>
+        <View :if="deleteConfirmOpen()" class="gap-1.5 p-2.5 bg-red-950/60 border border-red-500/60 rounded-md">
+          <Text class="text-red-200 text-xs">Confirm permanent account &amp; game data erasure:</Text>
+          <TextInput
+            testID="input-native-delete-password"
+            placeholder="Enter password to confirm deletion"
+            secureTextEntry="true"
+            :value="deletePassword()"
+            @input="deletePassword.set($event.target?.value ?? $event.nativeEvent?.text ?? '')"
+            class="p-2 bg-stone-950 text-amber-100 border border-red-500/50 rounded-md"
+          />
+          <View class="flex-row gap-2">
+            <button type="button" testID="btn-native-delete-confirm" class="flex-1 p-2 bg-red-700 rounded-md" :disabled="accountBusy()" @click="handleNativeDeleteAccount()">Confirm Delete</button>
+            <button type="button" class="px-3 py-2 bg-stone-800 rounded-md" @click="deleteConfirmOpen.set(false); deletePassword.set('')">Cancel</button>
+          </View>
+        </View>
+      </View>
+    </View>
+
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">
-      <Text class="font-semibold text-amber-200 text-sm">Diagnostics &amp; Recovery</Text>
+      <Text class="font-semibold text-amber-200 text-sm">Diagnostics, Feedback &amp; Updates</Text>
       <Text class="text-stone-400 text-xs">Renderer: Native Craft (WebView: false) · Bundle: org.stacksjs.the-settlers-iii-remake</Text>
       <View class="flex-row gap-2 pt-1">
         <button type="button" testID="btn-settings-verify" class="flex-1 p-2.5 bg-amber-600 rounded-md" @click="verifyNow()">Verify Save &amp; Replay</button>
         <button type="button" testID="btn-settings-reset" class="flex-1 p-2.5 bg-stone-800 border border-stone-700 rounded-md" @click="resetNow()">Reset Settlement</button>
       </View>
+      <View class="flex-row gap-2">
+        <button type="button" testID="btn-settings-bug" class="flex-1 p-2 bg-stone-800 border border-amber-500/35 rounded-md" @click="openExternalUrl('https://github.com/stacksjs/the-settlers-iii-remake/issues/new')">Report Bug / Feedback</button>
+        <button type="button" testID="btn-settings-updates" class="flex-1 p-2 bg-stone-800 border border-stone-700 rounded-md" @click="checkForUpdates()">Check Updates</button>
+      </View>
+      <Text :if="updateStatus()" class="text-stone-300 text-xs">{{ updateStatus() }}</Text>
       <Text testID="settings-status" class="text-amber-200 text-xs">{{ snap().lastAction }}</Text>
     </View>
   </View>

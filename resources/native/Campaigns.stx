@@ -59,6 +59,7 @@ onDestroy(() => {
         <button type="button" testID="btn-daily-trial" class="flex-1 p-2 bg-amber-600 rounded-md" @click="launchNativeDailyTrial()">Launch Daily Trial</button>
         <button type="button" testID="btn-open-native-daily" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/daily')">Daily Hub</button>
         <button type="button" testID="btn-open-native-kingdom" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/kingdom')">Empire</button>
+        <button type="button" testID="btn-open-native-workshop" class="p-2 bg-stone-800 border border-amber-500/40 rounded-md" @click="navigate('/workshop')">Workshop</button>
       </View>
     </View>
 
