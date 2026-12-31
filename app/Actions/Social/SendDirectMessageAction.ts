@@ -10,7 +10,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const friendId = Number(request.getParam('userId'))
-      const data = sendDirectMessageFor(player, friendId, request.get('body'), request.get('roomCode'))
+      const data = await sendDirectMessageFor(player, friendId, request.get('body'), request.get('roomCode'))
       return Response.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
     })
   },

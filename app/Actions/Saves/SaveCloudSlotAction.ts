@@ -10,7 +10,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const slot = Number(request.getParam('slot') ?? request.get('slot'))
-      const saved = upsertCloudSaveSlot(player.id, {
+      const saved = await upsertCloudSaveSlot(player.id, {
         slot,
         label: typeof request.get('label') === 'string' ? String(request.get('label')) : undefined,
         mapName: typeof request.get('mapName') === 'string' ? String(request.get('mapName')) : undefined,

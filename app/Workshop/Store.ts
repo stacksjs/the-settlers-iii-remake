@@ -65,6 +65,8 @@ function ensureWorkshopTables(): void {
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_comments_map" ON "workshop_comments" ("map_id", "id" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_upvotes" ON "workshop_maps" ("upvotes" DESC, "plays" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_players" ON "workshop_maps" ("player_count", "upvotes" DESC)').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_user_id" ON "workshop_maps" ("user_id")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_workshop_maps_plays" ON "workshop_maps" ("plays" DESC)').execute()
   schemaReady = true
 }
 
@@ -247,10 +249,10 @@ export function getWorkshopMap(id: number, userId?: number | null): WorkshopMapD
   }
 }
 
-export function publishWorkshopMap(
+export async function publishWorkshopMap(
   player: { id: number, name: string },
   fields: Record<string, unknown>,
-): WorkshopMapDetail {
+): Promise<WorkshopMapDetail> {
   ensureWorkshopTables()
   const rawJson = typeof fields.scenarioJson === 'string' ? fields.scenarioJson.trim() : ''
   if (!rawJson) throw new RoomError('Provide exported scenario JSON to publish.', 422)
@@ -278,12 +280,12 @@ export function publishWorkshopMap(
   const now = new Date().toISOString()
 
   if (Number.isInteger(updateMapId) && updateMapId > 0) {
-    const existing = db.unsafe('SELECT * FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [updateMapId]).execute() as unknown as RawMapRow[]
+    const existing = await db.unsafe('SELECT * FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [updateMapId]).execute() as unknown as RawMapRow[]
     const prior = existing[0]
     if (!prior) throw new RoomError('Workshop map to update was not found.', 404)
     if (Number(prior.user_id) !== player.id) throw new RoomError('Only the map author can publish a new version.', 403)
     const nextVer = Math.max(1, Number(prior.version_num ?? 1)) + 1
-    db.unsafe(
+    await db.unsafe(
       `UPDATE "workshop_maps"
        SET "title" = ?, "description" = ?, "width" = ?, "height" = ?, "player_count" = ?, "goal_count" = ?, "tags" = ?, "scenario_json" = ?, "preview_json" = ?, "version_num" = ?, "changelog" = ?, "updated_at" = ?
        WHERE "id" = ?`,
@@ -292,7 +294,7 @@ export function publishWorkshopMap(
     return getWorkshopMap(updateMapId, player.id)
   }
 
-  const inserted = db.unsafe(
+  const inserted = await db.unsafe(
     `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "preview_json", "version_num", "changelog", "upvotes", "plays", "created_at", "updated_at")
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?, ?)
      RETURNING *`,
@@ -307,15 +309,15 @@ export function publishWorkshopMap(
   }
 }
 
-export function upvoteWorkshopMap(id: number, userId: number): { id: number, upvotes: number, upvoted: boolean } {
+export async function upvoteWorkshopMap(id: number, userId: number): Promise<{ id: number, upvotes: number, upvoted: boolean }> {
   ensureWorkshopTables()
   if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
-  const exists = db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { id: number }[]
+  const exists = await db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { id: number }[]
   if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
 
   const now = new Date().toISOString()
   // Atomic toggle without read-then-write duplicate-PK race
-  const ins = db.unsafe(
+  const ins = await db.unsafe(
     'INSERT OR IGNORE INTO "workshop_map_votes" ("map_id", "user_id", "created_at") VALUES (?, ?, ?)',
     [id, userId, now],
   ).execute()
@@ -324,21 +326,21 @@ export function upvoteWorkshopMap(id: number, userId: number): { id: number, upv
     upvoted = true
   }
   else {
-    db.unsafe('DELETE FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ?', [id, userId]).execute()
+    await db.unsafe('DELETE FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ?', [id, userId]).execute()
     upvoted = false
   }
 
-  const countRow = db.unsafe('SELECT COUNT(*) as cnt FROM "workshop_map_votes" WHERE "map_id" = ?', [id]).execute() as unknown as { cnt: number }[]
+  const countRow = await db.unsafe('SELECT COUNT(*) as cnt FROM "workshop_map_votes" WHERE "map_id" = ?', [id]).execute() as unknown as { cnt: number }[]
   const upvotes = Number(countRow[0]?.cnt ?? 0)
-  db.unsafe('UPDATE "workshop_maps" SET "upvotes" = ?, "updated_at" = ? WHERE "id" = ?', [upvotes, now, id]).execute()
+  await db.unsafe('UPDATE "workshop_maps" SET "upvotes" = ?, "updated_at" = ? WHERE "id" = ?', [upvotes, now, id]).execute()
 
   return { id, upvotes, upvoted }
 }
 
-export function recordWorkshopPlay(id: number): { id: number, plays: number } {
+export async function recordWorkshopPlay(id: number): Promise<{ id: number, plays: number }> {
   ensureWorkshopTables()
   if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
-  const updated = db.unsafe(
+  const updated = await db.unsafe(
     'UPDATE "workshop_maps" SET "plays" = "plays" + 1, "updated_at" = ? WHERE "id" = ? RETURNING "plays"',
     [new Date().toISOString(), id],
   ).execute() as unknown as { plays: number }[]
@@ -371,16 +373,16 @@ export function listWorkshopComments(mapId: number, limit = 40): WorkshopComment
   })
 }
 
-export function addWorkshopComment(mapId: number, player: { id: number, name: string }, rawBody: string): WorkshopComment {
+export async function addWorkshopComment(mapId: number, player: { id: number, name: string }, rawBody: string): Promise<WorkshopComment> {
   ensureWorkshopTables()
   if (!Number.isInteger(mapId) || mapId < 1) throw new RoomError('Invalid workshop map ID.', 404)
-  const exists = db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [mapId]).execute() as unknown as { id: number }[]
+  const exists = await db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [mapId]).execute() as unknown as { id: number }[]
   if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
   const body = rawBody.replace(/\r/g, '').trim().slice(0, 400)
   if (body.length < 2) throw new RoomError('Comment must be at least 2 characters long.', 422)
   const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Commander'
   const now = new Date().toISOString()
-  const inserted = db.unsafe(
+  const inserted = await db.unsafe(
     'INSERT INTO "workshop_comments" ("map_id", "user_id", "author_name", "body", "created_at") VALUES (?, ?, ?, ?, ?) RETURNING "id", "map_id", "user_id", "author_name", "body", "created_at"',
     [mapId, player.id, authorName, body, now],
   ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[]

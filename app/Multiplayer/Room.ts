@@ -363,7 +363,7 @@ export class Room {
       this.session = createScenarioEditor(GOLD_ENGINEERING, doc).compileToSession(this.seed)
       this.session.identity.content = { id: `workshop:${setup.mapId}`, digest: `seed:${this.seed}` }
       try {
-        recordWorkshopPlay(setup.mapId)
+        void Promise.resolve(recordWorkshopPlay(setup.mapId)).catch(() => {})
         if (recordSpotlightPlay(setup.mapId)) {
           for (const seat of this.seats) {
             if (!seat.bot && seat.userId > 0) {
@@ -488,6 +488,7 @@ export class Room {
   /** Watching never joins the room, changes activity timers or opens the players' stream. */
   watch(userId: number, player: number): WatchFrame {
     if (this.seatOf(userId)) throw new RoomError('You are seated in this match. Choose Join to play.', 403)
+    if (!this.isPublic) throw new RoomError('Private matches cannot be spectated.', 403)
     if (this.host.sharing !== 'map') throw new RoomError('Spectators are disabled for this match.', 403)
     const views = this.seats.filter(s => s.sharing === 'map').map(s => ({
       name: s.name, player: s.player, team: s.team ?? s.player, civilization: s.civilization ?? 'roman' as const,

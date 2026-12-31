@@ -304,15 +304,35 @@ export function planAmphibiousInvasion(o: Observation): Order[] {
   if (!ferries.length) return []
   const enemyForts = view.buildings.filter(b => b.owner !== player && b.phase === 'active' && isHostile(o, b.owner))
   if (!enemyForts.length) return []
+  const civilianIds = new Set(view.settlers.filter(s => s.owner === player && s.rank === undefined).map(s => s.id))
   const orders: Order[] = []
   for (const ferry of ferries) {
+    // R8: Never hijack a colony ferry carrying pioneers/carriers/civilians
+    if (ferry.passengers.some(id => civilianIds.has(id))) continue
     if (ferry.passengers.length >= 4) {
       const target = enemyForts.slice().sort((a, b) => distance(ferry, a) - distance(ferry, b) || a.id - b.id)[0]!
       if (distance(ferry, target) <= 8) {
         orders.push({ type: 'disembark-ship', ship: ferry.id })
       }
       else {
-        orders.push({ type: 'move-ship', ship: ferry.id, x: target.x, y: target.y })
+        let destX = target.x
+        let destY = target.y
+        // Prefer an actual explored coastal water tile near the target fort when terrain is available
+        if (typeof o.terrain === 'function' && o.rules?.terrain && o.width && o.height) {
+          const waterIds = new Set(o.rules.terrain.filter(r => r.water).map(r => r.id))
+          let bestDist = Infinity
+          const minX = Math.max(0, target.x - 8), maxX = Math.min(o.width - 1, target.x + 8)
+          const minY = Math.max(0, target.y - 8), maxY = Math.min(o.height - 1, target.y + 8)
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              const tid = o.terrain(y * o.width + x)
+              if (!tid || !waterIds.has(tid)) continue
+              const d = distance({ x, y }, target)
+              if (d < bestDist) { bestDist = d; destX = x; destY = y }
+            }
+          }
+        }
+        orders.push({ type: 'move-ship', ship: ferry.id, x: destX, y: destY })
       }
       continue
     }
@@ -458,8 +478,10 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     orders.push(...decideThiefGoldRaid(o))
   }
 
-  // R8: Amphibious ferry piloting is owned exclusively by decideNavalAndColony -> decideInvasion
-  // so colony ferries are never hijacked or sent invalid inland coordinates.
+  // 10. Amphibious ferry coordination strictly for combat ferries outside peacetime (R8)
+  if (!peacetime && (view.ships?.length ?? 0) > 0) {
+    orders.push(...planAmphibiousInvasion(o))
+  }
 
   return orders
 }

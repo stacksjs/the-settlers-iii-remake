@@ -9,7 +9,7 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const player = await playerOf(request)
-      const data = sendGuildChatMessage(player, request.get('body'))
+      const data = await sendGuildChatMessage(player, request.get('body'))
       return Response.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
     })
   },

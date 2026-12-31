@@ -9,7 +9,7 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const player = await playerOf(request)
-      const limit = Number(request.getParam('limit') ?? 50)
+      const limit = Number(request.get('limit') ?? 50)
       const data = listGuildMessages(player, Number.isFinite(limit) ? limit : 50)
       return Response.json(data, { headers: { 'Cache-Control': 'private, no-store' } })
     })

@@ -10,7 +10,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const id = Number(request.getParam('id'))
-      return upvoteWorkshopMap(id, player.id)
+      return await upvoteWorkshopMap(id, player.id)
     })
   },
 })

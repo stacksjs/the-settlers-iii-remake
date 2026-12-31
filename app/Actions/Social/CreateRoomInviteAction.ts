@@ -9,7 +9,7 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const player = await playerOf(request)
-      const invite = createRoomInviteFor(player, Number(request.get('recipientId')), request.get('roomCode'), request.get('note'))
+      const invite = await createRoomInviteFor(player, Number(request.get('recipientId')), request.get('roomCode'), request.get('note'))
       return Response.json({ invite }, { headers: { 'Cache-Control': 'private, no-store' } })
     })
   },

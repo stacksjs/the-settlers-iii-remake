@@ -9,7 +9,7 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const player = await playerOf(request)
-      return saveCampaignProgress(player.id, request.all())
+      return await saveCampaignProgress(player.id, request.all())
     })
   },
 })

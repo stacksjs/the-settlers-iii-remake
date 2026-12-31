@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database'
+import { transaction } from '@stacksjs/orm'
 import { CAMPAIGN_BY_SLOT, CAMPAIGN_GROUPS } from '../../resources/game/campaigns'
 import { RoomError } from '../Multiplayer/Room'
 
@@ -126,10 +127,10 @@ export function getCampaignProgress(userId: number): CloudCampaignProgress {
   }
 }
 
-export function saveCampaignProgress(
+export async function saveCampaignProgress(
   userId: number,
   fields: Record<string, unknown>,
-): CloudCampaignProgress {
+): Promise<CloudCampaignProgress> {
   ensureCampaignSaveTable()
   if (fields.completed !== undefined && !Array.isArray(fields.completed)) {
     throw new RoomError('Completed campaign slots must be an array.', 422)
@@ -139,16 +140,25 @@ export function saveCampaignProgress(
   const now = new Date().toISOString()
   let result: CloudCampaignProgress = { completed: incoming, bestTimes: incomingTimes, lastGroup: null, totalWins: incoming.length, updatedAt: now }
 
-  const runMerge = () => {
-    const existing = getCampaignProgress(userId)
-    // Always union with existing server wins and keep fastest par-time medals across devices.
-    const merged = Array.from(new Set([...existing.completed, ...incoming])).sort()
-    const bestTimes = mergeBestTimes(existing.bestTimes, incomingTimes)
-    const lastGroup = normalizeGroup(fields.lastGroup) ?? existing.lastGroup ?? ''
+  await transaction(async () => {
+    const rows = await db.unsafe(
+      'SELECT "completed_json", "best_times_json", "last_group", "updated_at" FROM "campaign_saves" WHERE "user_id" = ? LIMIT 1',
+      [userId],
+    ).execute() as unknown as { completed_json?: string, best_times_json?: string, last_group?: string, updated_at?: string }[]
+    const existingRow = rows?.[0]
+    let existingCompleted: string[] = []
+    let existingTimes: Record<string, number> = {}
+    if (existingRow) {
+      try { existingCompleted = parseSlots(JSON.parse(existingRow.completed_json || '[]')) } catch {}
+      try { existingTimes = parseBestTimes(JSON.parse(existingRow.best_times_json || '{}')) } catch {}
+    }
+    const merged = Array.from(new Set([...existingCompleted, ...incoming])).sort()
+    const bestTimes = mergeBestTimes(existingTimes, incomingTimes)
+    const lastGroup = normalizeGroup(fields.lastGroup) ?? normalizeGroup(existingRow?.last_group) ?? ''
     const completedJson = JSON.stringify(merged)
     const bestTimesJson = JSON.stringify(bestTimes)
 
-    db.unsafe(
+    await db.unsafe(
       `INSERT INTO "campaign_saves" ("user_id", "completed_json", "best_times_json", "last_group", "total_wins", "created_at", "updated_at")
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT("user_id") DO UPDATE SET
@@ -167,26 +177,6 @@ export function saveCampaignProgress(
       totalWins: merged.length,
       updatedAt: now,
     }
-  }
-  // Keep synchronous return signature while executing atomically inside SQLite transaction when not already in one
-  try {
-    db.unsafe('BEGIN IMMEDIATE').execute()
-    try {
-      runMerge()
-      db.unsafe('COMMIT').execute()
-    }
-    catch (err) {
-      try { db.unsafe('ROLLBACK').execute() } catch {}
-      throw err
-    }
-  }
-  catch (err) {
-    if (String(err).includes('cannot start a transaction within a transaction')) {
-      runMerge()
-    }
-    else {
-      throw err
-    }
-  }
+  })
   return result
 }

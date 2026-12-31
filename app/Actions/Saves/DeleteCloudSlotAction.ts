@@ -10,7 +10,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const slot = Number(request.getParam('slot') ?? request.get('slot'))
-      const deleted = deleteCloudSaveSlot(player.id, slot)
+      const deleted = await deleteCloudSaveSlot(player.id, slot)
       return { deleted, slot }
     })
   },

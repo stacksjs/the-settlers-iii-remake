@@ -9,7 +9,7 @@ export default new Action({
   async handle(request) {
     return answer(async () => {
       const player = await playerOf(request)
-      return publishWorkshopMap(player, request.all())
+      return await publishWorkshopMap(player, request.all())
     })
   },
 })

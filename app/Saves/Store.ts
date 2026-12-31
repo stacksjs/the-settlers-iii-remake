@@ -80,10 +80,10 @@ export function getCloudSaveSlot(userId: number, slot: number): CloudSaveSlotRec
   }
 }
 
-export function upsertCloudSaveSlot(
+export async function upsertCloudSaveSlot(
   userId: number,
   input: { slot: number, label?: string, mapName?: string, civilization?: string, tick?: number, payload: string },
-): CloudSaveSlotSummary {
+): Promise<CloudSaveSlotSummary> {
   const slot = Number(input.slot)
   if (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOT)
     throw new RoomError(`Save slot must be between 1 and ${MAX_SLOT}.`, 422)
@@ -99,7 +99,7 @@ export function upsertCloudSaveSlot(
   const updatedAt = new Date().toISOString()
 
   ensureCloudSaveTable()
-  db.unsafe(
+  await db.unsafe(
     `INSERT INTO "cloud_save_slots" (user_id, slot, label, map_name, civilization, tick, payload, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(user_id, slot) DO UPDATE SET
@@ -114,12 +114,12 @@ export function upsertCloudSaveSlot(
   return { slot, label, mapName, civilization, tick, updatedAt }
 }
 
-export function deleteCloudSaveSlot(userId: number, slot: number): boolean {
+export async function deleteCloudSaveSlot(userId: number, slot: number): Promise<boolean> {
   if (!Number.isInteger(slot) || slot < 1 || slot > MAX_SLOT)
     throw new RoomError(`Save slot must be between 1 and ${MAX_SLOT}.`, 422)
   ensureCloudSaveTable()
   const existing = getCloudSaveSlot(userId, slot)
   if (!existing) return false
-  db.unsafe('DELETE FROM "cloud_save_slots" WHERE user_id = ? AND slot = ?', [userId, slot]).execute()
+  await db.unsafe('DELETE FROM "cloud_save_slots" WHERE user_id = ? AND slot = ?', [userId, slot]).execute()
   return true
 }

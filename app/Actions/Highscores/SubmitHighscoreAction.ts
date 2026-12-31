@@ -11,7 +11,7 @@ export default new Action({
     return answer(async () => {
       const player = await playerOf(request)
       const fields = request.all()
-      const result = recordHighscore(player, fields)
+      const result = await recordHighscore(player, fields)
       if (!result.duplicate) {
         onClassicHighscoreRecorded(player, {
           id: result.entry.id,

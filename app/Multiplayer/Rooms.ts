@@ -228,9 +228,12 @@ export class Rooms {
   create(host: { id: number, name: string }, seed?: number, options?: RoomOptions): Room {
     this.reap()
     let priorLobby: string | undefined
+    let activeMatchesForHost = 0
     for (const existing of this.rooms.values()) {
-      if (existing.status === 'lobby' && existing.host.userId === host.id) { priorLobby = existing.code; break }
+      if (existing.status === 'lobby' && existing.host.userId === host.id) { priorLobby = existing.code }
+      else if ((existing.status === 'running' || existing.status === 'paused') && existing.seatOf(host.id)) { activeMatchesForHost++ }
     }
+    if (activeMatchesForHost >= 2) throw new RoomError('You already have 2 active online matches in progress. Finish one before starting another.', 429)
     if (this.rooms.size >= MAX_ROOMS && !priorLobby) throw new RoomError('The server is full of matches. Try again shortly.', 503)
     let code = ''
     do { code = Array.from(crypto.getRandomValues(new Uint8Array(5)), byte => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join('') } while (this.rooms.has(code))
@@ -366,6 +369,29 @@ export class Rooms {
       room.close()
       throw new RoomError('This match is still held by the server. Rejoin it instead of restoring a save.', 409)
     }
+    if (room.status === 'over') {
+      room.close()
+      throw new RoomError('Completed matches cannot be restored into active play.', 409)
+    }
+    let activeMatchesForUser = 0
+    for (const existing of this.rooms.values()) {
+      if ((existing.status === 'running' || existing.status === 'paused') && existing.seatOf(user.id)) activeMatchesForUser++
+    }
+    if (activeMatchesForUser >= 2) {
+      room.close()
+      throw new RoomError('You already have 2 active online matches in progress.', 429)
+    }
+    try {
+      ensureMatchSettlementTable()
+      const settled = db.unsafe('SELECT "match_id" FROM "match_settlements" WHERE "match_id" = ? LIMIT 1', [room.matchId]).execute() as unknown as { match_id?: string }[]
+      if (Array.isArray(settled) && settled[0]?.match_id) {
+        room.close()
+        throw new RoomError('This match has already concluded and been settled.', 409)
+      }
+    }
+    catch (err) {
+      if (err instanceof RoomError) throw err
+    }
     this.rooms.set(room.code, room)
     this.watch()
     if (room.status === 'running') this.startClock(room)
@@ -399,14 +425,14 @@ export class Rooms {
         if (seat.bot) continue
         this.publish(room.code, 'turn', room.turnFor(seat.userId), undefined, seat.player)
       }
-      if (room.status === 'over') this.finish(room)
+      if (room.status === 'over') void this.finish(room)
       return turn
     }
     catch (error) {
       room.status = 'over'
       room.touched = this.now()
       this.publish(room.code, 'error', { message: error instanceof Error ? error.message : 'The match stopped.' })
-      this.finish(room, true)
+      void this.finish(room, true)
       return null
     }
     finally {
@@ -439,13 +465,12 @@ export class Rooms {
         continue
       }
       if (seat.userId === user.id || seat.userId <= 0) continue
-      try { createRoomInviteFor(user, seat.userId, next.code, `Series Game ${prevGame + 1}/${bestOf} rematch from ${prior.code}`) }
-      catch { /* opponent may not be a friend or may have invites disabled */ }
+      void Promise.resolve(createRoomInviteFor(user, seat.userId, next.code, `Series Game ${prevGame + 1}/${bestOf} rematch from ${prior.code}`)).catch(() => {})
     }
     return next
   }
 
-  private finish(room: Room, aborted = false): void {
+  private async finish(room: Room, aborted = false): Promise<void> {
     this.clearPause(room.code)
     const timer = this.timers.get(room.code)
     if (timer) clearInterval(timer)
@@ -459,11 +484,11 @@ export class Rooms {
     ensureMatchSettlementTable()
     let alreadySettled = false
     try {
-      const claim = db.unsafe(
+      const claim = await db.unsafe(
         'INSERT OR IGNORE INTO "match_settlements" ("match_id", "code", "settled_at") VALUES (?, ?, ?)',
         [room.matchId, room.code, new Date(this.now()).toISOString()],
       ).execute()
-      if (mutationCount(claim as never) <= 0) alreadySettled = true
+      if (mutationCount(claim) <= 0) alreadySettled = true
     }
     catch { /* fall through in pure in-memory unit tests */ }
     if (alreadySettled) {
@@ -498,12 +523,12 @@ export class Rooms {
           let allowCrate = true
           if (hasBots) {
             try {
-              db.unsafe('INSERT OR IGNORE INTO "mp_daily_bot_crates" ("user_id", "date_key", "count") VALUES (?, ?, 0)', [seat.userId, todayKey]).execute()
-              const bump = db.unsafe(
+              await db.unsafe('INSERT OR IGNORE INTO "mp_daily_bot_crates" ("user_id", "date_key", "count") VALUES (?, ?, 0)', [seat.userId, todayKey]).execute()
+              const bump = await db.unsafe(
                 'UPDATE "mp_daily_bot_crates" SET "count" = "count" + 1 WHERE "user_id" = ? AND "date_key" = ? AND "count" < 3',
                 [seat.userId, todayKey],
               ).execute()
-              if (mutationCount(bump as never) <= 0) allowCrate = false
+              if (mutationCount(bump) <= 0) allowCrate = false
             }
             catch { /* allow if table unavailable */ }
           }

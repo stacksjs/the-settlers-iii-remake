@@ -19,6 +19,7 @@ import type {
 } from '../../resources/game/social'
 import { computeCommanderBadges, computeCommanderRank, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
 import { readGuildWeeklyRenown, readProfileEngagementExtras, readProfileEngagementExtrasBatch, type ProfileEngagementExtras } from '../Engagement/Store'
+import { recordRetentionMilestone } from '../Engagement/Telemetry'
 import { RoomError } from '../Multiplayer/Room'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
@@ -31,6 +32,15 @@ const DM_RATE_WINDOW_MS = 10_000
 const DM_RATE_LIMIT = 12
 
 const dmSentWindow = new Map<number, number[]>()
+
+function pruneDmRateWindow(nowMs: number): void {
+  if (dmSentWindow.size <= 250) return
+  for (const [uid, times] of dmSentWindow) {
+    const fresh = times.filter(at => nowMs - at < DM_RATE_WINDOW_MS)
+    if (fresh.length === 0) dmSentWindow.delete(uid)
+    else dmSentWindow.set(uid, fresh)
+  }
+}
 
 let schemaReady = false
 
@@ -85,6 +95,7 @@ function ensureSocialTables(): void {
   if (!pNames.has('equipped_frame')) db.unsafe('ALTER TABLE "player_profiles" ADD COLUMN "equipped_frame" TEXT NOT NULL DEFAULT \'\'').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_user_id" ON "player_profiles" ("user_id")').execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_profiles_handle" ON "player_profiles" ("handle")').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_player_profiles_guild_tag" ON "player_profiles" ("guild_tag")').execute()
 
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "friendships" (
@@ -795,6 +806,7 @@ export function updatePlayerProfile(
     guildTagChangedAt = new Date().toISOString()
     // Sync guild_memberships role roster (O7/K13): first member of a tag becomes founder, others join as member
     syncGuildMembership(player.id, prevGuildTag, guildTag, guildTagChangedAt)
+    if (guildTag) void recordRetentionMilestone(player.id, 'guild_join', { guildTag })
   }
   const isPublic = patch.isPublic !== undefined ? (patch.isPublic ? 1 : 0) : current.is_public
   const allowFriendRequests = patch.allowFriendRequests !== undefined ? (patch.allowFriendRequests ? 1 : 0) : current.allow_friend_requests
@@ -1110,12 +1122,12 @@ function assertFriends(userA: number, userB: number): void {
   }
 }
 
-export function createRoomInviteFor(
+export async function createRoomInviteFor(
   player: { id: number, name: string },
   recipientId: number,
   roomCodeRaw: unknown,
   noteRaw: unknown,
-): RoomInviteItem {
+): Promise<RoomInviteItem> {
   const sender = ensurePlayerProfile(player, true)
   const code = String(roomCodeRaw ?? '').trim().toUpperCase()
   if (!/^[A-Z0-9]{5}$/.test(code)) throw new RoomError('Provide a valid five-character match code.', 422)
@@ -1124,12 +1136,12 @@ export function createRoomInviteFor(
   const now = new Date().toISOString()
 
   // Dismiss older duplicate invites to the same friend for the same room.
-  db.unsafe(
+  await db.unsafe(
     'UPDATE "room_invites" SET "dismissed" = 1 WHERE "sender_id" = ? AND "recipient_id" = ? AND "room_code" = ? AND "dismissed" = 0',
     [player.id, recipientId, code],
   ).execute()
 
-  const inserted = db.unsafe(
+  const inserted = await db.unsafe(
     'INSERT INTO "room_invites" ("room_code", "sender_id", "recipient_id", "note", "dismissed", "created_at") VALUES (?, ?, ?, ?, 0, ?) RETURNING "id", "room_code", "note", "created_at"',
     [code, player.id, recipientId, note, now],
   ).execute() as unknown as { id: number, room_code: string, note: string, created_at: string }[]
@@ -1218,12 +1230,12 @@ export function readDirectMessagesFor(
   }
 }
 
-export function sendDirectMessageFor(
+export async function sendDirectMessageFor(
   player: { id: number, name: string },
   friendUserId: number,
   bodyRaw: unknown,
   roomCodeRaw?: unknown,
-): { message: DirectMessage, messages: DirectMessage[] } {
+): Promise<{ message: DirectMessage, messages: DirectMessage[] }> {
   ensurePlayerProfile(player, true)
   assertFriends(player.id, friendUserId)
 
@@ -1234,6 +1246,7 @@ export function sendDirectMessageFor(
   if (!/[^\p{Cf}\s]/u.test(body)) throw new RoomError('Enter a message.', 422)
 
   const nowMs = Date.now()
+  pruneDmRateWindow(nowMs)
   const recent = (dmSentWindow.get(player.id) ?? []).filter(at => nowMs - at < DM_RATE_WINDOW_MS)
   if (recent.length >= DM_RATE_LIMIT) throw new RoomError('Please wait before sending more messages.', 429)
   dmSentWindow.set(player.id, [...recent, nowMs])
@@ -1243,7 +1256,7 @@ export function sendDirectMessageFor(
     : ''
 
   const now = new Date().toISOString()
-  const ins = db.unsafe(
+  const ins = await db.unsafe(
     'INSERT INTO "direct_messages" ("sender_id", "recipient_id", "body", "room_code", "created_at") VALUES (?, ?, ?, ?, ?) RETURNING "id"',
     [player.id, friendUserId, body, roomCode, now],
   ).execute() as unknown as { id: number }[]
@@ -1466,7 +1479,23 @@ export function getGuildMemberRole(guildTag: string, userId: number): GuildRole 
     'SELECT "user_id" FROM "guild_memberships" WHERE "guild_tag" = ? AND "role" = \'founder\' LIMIT 1',
     [clean],
   ).execute() as unknown as { user_id: number }[]
-  const role: GuildRole = anyFounder[0] ? 'member' : 'founder'
+  // Resolve canonical legacy founder deterministically by earliest player_profiles.id so latecomers cannot hijack founder role
+  let role: GuildRole = 'member'
+  if (!anyFounder[0]) {
+    const earliest = db.unsafe(
+      'SELECT "user_id" FROM "player_profiles" WHERE UPPER(TRIM("guild_tag")) = ? ORDER BY "id" ASC LIMIT 1',
+      [clean],
+    ).execute() as unknown as { user_id: number }[]
+    if (earliest[0] && Number(earliest[0].user_id) === userId) {
+      role = 'founder'
+    }
+    else if (earliest[0]) {
+      db.unsafe(
+        'INSERT OR IGNORE INTO "guild_memberships" ("guild_tag", "user_id", "role", "joined_at") VALUES (?, ?, \'founder\', ?)',
+        [clean, Number(earliest[0].user_id), new Date().toISOString()],
+      ).execute()
+    }
+  }
   db.unsafe(
     'INSERT OR IGNORE INTO "guild_memberships" ("guild_tag", "user_id", "role", "joined_at") VALUES (?, ?, ?, ?)',
     [clean, userId, role, new Date().toISOString()],
@@ -1568,10 +1597,10 @@ export function listGuildMessages(player: { id: number, name: string }, limit = 
   }
 }
 
-export function sendGuildChatMessage(player: { id: number, name: string }, bodyRaw: unknown): GuildChatMessage {
+export async function sendGuildChatMessage(player: { id: number, name: string }, bodyRaw: unknown): Promise<GuildChatMessage> {
   ensureSocialTables()
   ensureGuildGovernanceTables()
-  const prof = db.unsafe('SELECT "guild_tag", "display_name" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as { guild_tag: string, display_name: string }[]
+  const prof = await db.unsafe('SELECT "guild_tag", "display_name" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as { guild_tag: string, display_name: string }[]
   const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
   if (!tag) throw new RoomError('Set a Guild [TAG] on your profile before posting to Guild Chat.', 422)
   if (typeof bodyRaw !== 'string' || bodyRaw.length > DM_MAX_LENGTH) {
@@ -1580,12 +1609,13 @@ export function sendGuildChatMessage(player: { id: number, name: string }, bodyR
   const body = chatText(bodyRaw)
   if (!/[^\p{Cf}\s]/u.test(body)) throw new RoomError('Enter a message.', 422)
   const nowMs = Date.now()
+  pruneDmRateWindow(nowMs)
   const recent = (dmSentWindow.get(player.id) ?? []).filter(at => nowMs - at < DM_RATE_WINDOW_MS)
   if (recent.length >= DM_RATE_LIMIT) throw new RoomError('Please wait before sending more messages.', 429)
   dmSentWindow.set(player.id, [...recent, nowMs])
   const authorName = String(prof[0]?.display_name || player.name || 'Commander').slice(0, 64)
   const now = new Date().toISOString()
-  const inserted = db.unsafe(
+  const inserted = await db.unsafe(
     'INSERT INTO "guild_messages" ("guild_tag", "user_id", "author_name", "kind", "body", "created_at") VALUES (?, ?, ?, \'chat\', ?, ?) RETURNING "id"',
     [tag, player.id, authorName, body, now],
   ).execute() as unknown as { id: number }[]

@@ -49,6 +49,7 @@ function ensureHighscoreTable(): void {
   }
 
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_mode_score" ON "highscores" ("mode", "score" DESC)').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_score_duration" ON "highscores" ("score" DESC, "duration_seconds" ASC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_civ_score" ON "highscores" ("civilization", "score" DESC)').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_user_checksum" ON "highscores" ("user_id", "checksum", "mode")').execute()
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_highscores_campaign_speedrun" ON "highscores" ("campaign_slot", "outcome", "duration_seconds" ASC, "score" DESC)').execute()
@@ -220,10 +221,10 @@ export function getHighscoreReplay(id: number): HighscoreReplayResponse {
   }
 }
 
-export function recordHighscore(
+export async function recordHighscore(
   player: { id: number, name: string },
   fields: Record<string, unknown>,
-): { entry: HighscoreRecord, rank: number, duplicate: boolean } {
+): Promise<{ entry: HighscoreRecord, rank: number, duplicate: boolean }> {
   ensureHighscoreTable()
   const civilization = String(fields.civilization ?? '').trim().toLowerCase() as Race
   if (!VALID_RACES.has(civilization)) throw new RoomError('Choose a valid civilization.', 422)
@@ -265,12 +266,12 @@ export function recordHighscore(
   }
 
   if (checksum) {
-    const existing = db.unsafe(
+    const existing = await db.unsafe(
       `SELECT ${LIST_COLUMNS} FROM "highscores" WHERE "user_id" = ? AND "checksum" = ? AND "mode" = ? LIMIT 1`,
       [player.id, checksum, mode],
     ).execute() as unknown as RawRow[]
     if (existing[0]) {
-      const rankRow = db.unsafe(
+      const rankRow = await db.unsafe(
         'SELECT COUNT(*) as above FROM "highscores" WHERE "score" > ? OR ("score" = ? AND "duration_seconds" < ?)',
         [existing[0].score, existing[0].score, existing[0].duration_seconds],
       ).execute() as unknown as { above: number }[]
@@ -280,7 +281,7 @@ export function recordHighscore(
   }
 
   const now = new Date().toISOString()
-  const inserted = db.unsafe(
+  const inserted = await db.unsafe(
     `INSERT INTO "highscores" ("user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "campaign_slot", "replay_json", "created_at", "updated_at")
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      RETURNING ${LIST_COLUMNS}`,
@@ -290,7 +291,7 @@ export function recordHighscore(
   const row = inserted[0]
   if (!row) throw new Error('Could not save highscore.')
 
-  const rankRow = db.unsafe(
+  const rankRow = await db.unsafe(
     'SELECT COUNT(*) as above FROM "highscores" WHERE "score" > ? OR ("score" = ? AND "duration_seconds" < ?)',
     [row.score, row.score, row.duration_seconds],
   ).execute() as unknown as { above: number }[]
