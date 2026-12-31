@@ -18,6 +18,7 @@ export default defineModel({
 
   indexes: [
     { name: 'idx_dm_pair', columns: ['sender_id', 'recipient_id', 'id'] },
+    { name: 'idx_dm_pair_rev', columns: ['recipient_id', 'sender_id', 'id'] },
     { name: 'idx_dm_unread', columns: ['recipient_id', 'read_at'] },
   ],
 

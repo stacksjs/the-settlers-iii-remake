@@ -126,10 +126,10 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `FormSubmission`, `Friendship`, `GdprRequest`, `GiftCard`, `GuildCitadel`, `GuildDiplomacy`, `GuildMembership` |
 | `auto-imports/models.ts` + ORM proxies | `GuildMessage`, `GuildWarSettlement`, `Highscore`, `Job`, `Kingdom`, `KingdomBuilding`, `KingdomResearch`, `Label` |
 | `auto-imports/models.ts` + ORM proxies | `LicenseActivation`, `LicenseKey`, `LicenseSeat`, `LiveSiegeSession`, `Log`, `LoyaltyPoint`, `LoyaltyReward` |
-| `auto-imports/models.ts` + ORM proxies | `MagicLinkToken`, `MailPreference`, `Manufacturer`, `MatchSettlement`, `Menu`, `MenuItem`, `MpDailyBotCrate` |
-| `auto-imports/models.ts` + ORM proxies | `Notification`, `NotificationDelivery`, `NotificationPreference`, `Order`, `OrderIdempotency`, `OrderItem` |
-| `auto-imports/models.ts` + ORM proxies | `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment`, `PaymentMethod` |
-| `auto-imports/models.ts` + ORM proxies | `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `PlayerDeed` |
+| `auto-imports/models.ts` + ORM proxies | `MagicLinkToken`, `MailPreference`, `Manufacturer`, `MatchSettlement`, `Menu`, `MenuItem`, `ModerationReport` |
+| `auto-imports/models.ts` + ORM proxies | `MpDailyBotCrate`, `Notification`, `NotificationDelivery`, `NotificationPreference`, `Order`, `OrderIdempotency` |
+| `auto-imports/models.ts` + ORM proxies | `OrderItem`, `OutboundWebhookDelivery`, `OutboundWebhookEndpoint`, `Page`, `PageRevision`, `Payment` |
+| `auto-imports/models.ts` + ORM proxies | `PaymentMethod`, `PaymentProduct`, `PaymentTransaction`, `PaymentWebhookEvent`, `PersonalAccessToken`, `PlayerDeed` |
 | `auto-imports/models.ts` + ORM proxies | `PlayerEngagement`, `PlayerProfile`, `Pledge`, `Post`, `PostPurchaseOffer`, `PostPurchaseOfferResponse` |
 | `auto-imports/models.ts` + ORM proxies | `PrintDevice`, `Product`, `ProductUnit`, `ProductVariant`, `PushDevice`, `QuarantinedFile`, `QueryLog` |
 | `auto-imports/models.ts` + ORM proxies | `QueueWorker`, `RaidReport`, `RankedMatchHistory`, `RankedSeasonArchive`, `Receipt`, `Redirect`, `Referral` |
@@ -137,9 +137,9 @@ If boot reports a failed package or barrel, its names are unavailable until it l
 | `auto-imports/models.ts` + ORM proxies | `SeasonProgress`, `SenderDomain`, `ShippingMethod`, `ShippingRate`, `ShippingZone`, `Site`, `SiteDomain` |
 | `auto-imports/models.ts` + ORM proxies | `SmsOptOut`, `SocialAccount`, `SocialPost`, `SpotlightUserPlay`, `StandingTradeRoute`, `StorageItem` |
 | `auto-imports/models.ts` + ORM proxies | `StorageItemTask`, `Subscriber`, `SubscriberEmail`, `Subscription`, `Tag`, `TaxRate`, `Team`, `TeamInvitation` |
-| `auto-imports/models.ts` + ORM proxies | `TeamMember`, `Transaction`, `UsageEvent`, `User`, `WaitlistProduct`, `WaitlistRestaurant`, `Websocket` |
-| `auto-imports/models.ts` + ORM proxies | `WorkshopCollection`, `WorkshopComment`, `WorkshopCreatorMilestone`, `WorkshopMap`, `WorkshopMapVote`, `WorldBoss` |
-| `auto-imports/models.ts` + ORM proxies | `WorldBossContribution`, `WorldLandmark`, `WorldMarch`, `WorldRegion` |
+| `auto-imports/models.ts` + ORM proxies | `TeamMember`, `Transaction`, `UsageEvent`, `User`, `UserSanction`, `WaitlistProduct`, `WaitlistRestaurant` |
+| `auto-imports/models.ts` + ORM proxies | `Websocket`, `WorkshopCollection`, `WorkshopComment`, `WorkshopCreatorMilestone`, `WorkshopMap`, `WorkshopMapVote` |
+| `auto-imports/models.ts` + ORM proxies | `WorldBoss`, `WorldBossContribution`, `WorldLandmark`, `WorldMarch`, `WorldRegion` |
 | `auto-imports/jobs.ts` | `CleanupAbandonedCartsJob`, `DailyRolloverJob`, `DeliverWebhookJob`, `DispatchAbandonedCartRecoveryJob`, `ExampleJob` |
 | `auto-imports/jobs.ts` | `ExampleTwoJob`, `GenerateStoragePreviewJob`, `Inspire`, `KingdomReconcileJob`, `KingdomTimerCompleteJob` |
 | `auto-imports/jobs.ts` | `OptimizeStorageImageJob`, `PruneAnalyticsEventsJob`, `PruneExpiredRecordsJob`, `PruneModelsJob`, `PruneQuarantinedFilesJob` |

@@ -18,6 +18,8 @@ export default defineModel({
   indexes: [
     { name: 'idx_world_marches_status_arrives', columns: ['status', 'arrives_at'] },
     { name: 'idx_world_marches_target_kingdom', columns: ['target_kingdom_id', 'status'] },
+    { name: 'idx_world_marches_source_status', columns: ['source_kingdom_id', 'status'] },
+    { name: 'idx_world_marches_status_updated', columns: ['status', 'updated_at'] },
     { name: 'idx_world_marches_user_status', columns: ['user_id', 'status'] },
     { name: 'idx_world_marches_rally', columns: ['rally_id'] },
   ],

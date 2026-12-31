@@ -753,6 +753,15 @@
               "read_at"
             ],
             "type": "index"
+          },
+          {
+            "name": "idx_dm_pair_rev",
+            "columns": [
+              "recipient_id",
+              "sender_id",
+              "id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -1230,6 +1239,14 @@
               "campaign_slot",
               "outcome",
               "duration_seconds"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "idx_highscores_user_score",
+            "columns": [
+              "user_id",
+              "score"
             ],
             "type": "index"
           }
@@ -2588,6 +2605,22 @@
               "handle"
             ],
             "type": "unique"
+          },
+          {
+            "name": "idx_profiles_public_seen",
+            "columns": [
+              "is_public",
+              "last_seen_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "idx_profiles_public_elo",
+            "columns": [
+              "is_public",
+              "elo_rating"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -2730,6 +2763,13 @@
               "token_hash"
             ],
             "type": "unique"
+          },
+          {
+            "name": "idx_push_devices_failed",
+            "columns": [
+              "failed_count"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -3019,6 +3059,13 @@
             "columns": [
               "attacker_user_id",
               "defender_user_id",
+              "created_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "idx_raid_reports_created",
+            "columns": [
               "created_at"
             ],
             "type": "index"
@@ -3392,6 +3439,13 @@
             "columns": [
               "player_count",
               "upvotes"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "idx_workshop_maps_created",
+            "columns": [
+              "created_at"
             ],
             "type": "index"
           }
@@ -3853,6 +3907,22 @@
               "rally_id"
             ],
             "type": "index"
+          },
+          {
+            "name": "idx_world_marches_source_status",
+            "columns": [
+              "source_kingdom_id",
+              "status"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "idx_world_marches_status_updated",
+            "columns": [
+              "status",
+              "updated_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -4032,7 +4102,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -4040,7 +4110,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -4074,14 +4144,6 @@
             "maxLength": 120
           },
           {
-            "name": "save_json",
-            "type": "string",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": true,
-            "hasDefault": false
-          },
-          {
             "name": "created_at",
             "type": "datetime",
             "isPrimaryKey": false,
@@ -4097,9 +4159,43 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "tick",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "payload",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": ""
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_cloud_save_slots_user_slot",
+            "columns": [
+              "user_id",
+              "slot"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "idx_cloud_save_slots_user",
+            "columns": [
+              "user_id"
+            ],
+            "type": "index"
+          }
+        ]
       },
       {
         "table": "community_tournaments",
@@ -4211,8 +4307,8 @@
             "name": "date_key",
             "type": "string",
             "isPrimaryKey": false,
-            "isUnique": true,
-            "isNullable": true,
+            "isUnique": false,
+            "isNullable": false,
             "hasDefault": false,
             "maxLength": 16
           },
@@ -4221,18 +4317,9 @@
             "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false,
             "maxLength": 64
-          },
-          {
-            "name": "winners_count",
-            "type": "integer",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": true,
-            "hasDefault": true,
-            "defaultValue": 0
           },
           {
             "name": "created_at",
@@ -4250,13 +4337,40 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "rank",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 1
+          },
+          {
+            "name": "renown_awarded",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
           {
-            "name": "daily_podium_settlements_date_key_unique",
+            "name": "idx_daily_podium_settlements_unique",
             "columns": [
-              "date_key"
+              "date_key",
+              "user_id"
             ],
             "type": "unique"
           }
@@ -4388,7 +4502,7 @@
             "isUnique": false,
             "isNullable": false,
             "hasDefault": false,
-            "maxLength": 12
+            "maxLength": 16
           },
           {
             "name": "guild_b",
@@ -4397,55 +4511,48 @@
             "isUnique": false,
             "isNullable": false,
             "hasDefault": false,
-            "maxLength": 12
+            "maxLength": 16
           },
           {
             "name": "stance",
-            "type": "enum",
+            "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": false,
+            "isNullable": true,
             "hasDefault": true,
             "defaultValue": "neutral",
-            "enumValues": [
-              "neutral",
-              "allied",
-              "rival"
-            ]
+            "maxLength": 24
           },
           {
             "name": "updated_by_user_id",
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": false,
+            "isNullable": true,
             "hasDefault": true,
             "defaultValue": 0
           },
           {
-            "name": "pending_from_guild",
-            "type": "string",
+            "name": "created_at",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": true,
-            "defaultValue": "",
-            "maxLength": 12
+            "defaultValue": "UTC_TIMESTAMP"
           },
           {
-            "name": "accepted_at",
-            "type": "string",
+            "name": "updated_at",
+            "type": "datetime",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
-            "hasDefault": true,
-            "defaultValue": "",
-            "maxLength": 64
+            "hasDefault": false
           }
         ],
         "indexes": [
           {
-            "name": "idx_guild_diplomacies_pair",
+            "name": "idx_guild_diplomacy_pair",
             "columns": [
               "guild_a",
               "guild_b"
@@ -4535,14 +4642,14 @@
             "isUnique": false,
             "isNullable": false,
             "hasDefault": false,
-            "maxLength": 12
+            "maxLength": 16
           },
           {
             "name": "user_id",
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": false,
+            "isNullable": true,
             "hasDefault": true,
             "defaultValue": 0
           },
@@ -4557,16 +4664,13 @@
           },
           {
             "name": "kind",
-            "type": "enum",
+            "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": false,
+            "isNullable": true,
             "hasDefault": true,
             "defaultValue": "chat",
-            "enumValues": [
-              "chat",
-              "banner"
-            ]
+            "maxLength": 16
           },
           {
             "name": "body",
@@ -4576,6 +4680,23 @@
             "isNullable": false,
             "hasDefault": false,
             "maxLength": 320
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -4604,8 +4725,8 @@
             "name": "week_key",
             "type": "string",
             "isPrimaryKey": false,
-            "isUnique": true,
-            "isNullable": true,
+            "isUnique": false,
+            "isNullable": false,
             "hasDefault": false,
             "maxLength": 16
           },
@@ -4614,18 +4735,9 @@
             "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false,
             "maxLength": 64
-          },
-          {
-            "name": "guilds_rewarded",
-            "type": "integer",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": true,
-            "hasDefault": true,
-            "defaultValue": 0
           },
           {
             "name": "created_at",
@@ -4643,13 +4755,40 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "guild_tag",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 16
+          },
+          {
+            "name": "user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "rank",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
           {
-            "name": "guild_war_settlements_week_key_unique",
+            "name": "idx_guild_war_settlements_pair",
             "columns": [
-              "week_key"
+              "week_key",
+              "user_id"
             ],
             "type": "unique"
           }
@@ -4673,7 +4812,7 @@
             "isUnique": true,
             "isNullable": false,
             "hasDefault": false,
-            "maxLength": 96
+            "maxLength": 128
           },
           {
             "name": "user_id",
@@ -4684,53 +4823,12 @@
             "hasDefault": false
           },
           {
-            "name": "attacker_kingdom_id",
-            "type": "integer",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": false,
-            "hasDefault": false
-          },
-          {
-            "name": "defender_kingdom_id",
-            "type": "integer",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": true,
-            "hasDefault": true,
-            "defaultValue": 0
-          },
-          {
-            "name": "target_landmark_id",
-            "type": "integer",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": true,
-            "hasDefault": true,
-            "defaultValue": 0
-          },
-          {
             "name": "seed",
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
-            "hasDefault": true,
-            "defaultValue": 1
-          },
-          {
-            "name": "status",
-            "type": "enum",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": false,
-            "hasDefault": true,
-            "defaultValue": "active",
-            "enumValues": [
-              "active",
-              "completed",
-              "expired"
-            ]
+            "hasDefault": false
           },
           {
             "name": "expires_at",
@@ -4740,21 +4838,79 @@
             "isNullable": false,
             "hasDefault": false,
             "maxLength": 64
+          },
+          {
+            "name": "kingdom_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "kingdoms",
+              "column": "id"
+            }
+          },
+          {
+            "name": "target_type",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "target_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "started_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "consumed_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 64
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
           {
-            "name": "idx_live_siege_sessions_token",
-            "columns": [
-              "token"
-            ],
-            "type": "unique"
-          },
-          {
             "name": "idx_live_siege_sessions_user",
             "columns": [
               "user_id",
-              "status"
+              "consumed_at"
             ],
             "type": "index"
           },
@@ -4764,6 +4920,13 @@
               "token"
             ],
             "type": "unique"
+          },
+          {
+            "name": "idx_live_siege_sessions_expires",
+            "columns": [
+              "expires_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -4849,7 +5012,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -4857,7 +5020,7 @@
             "type": "string",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false,
             "maxLength": 16
           },
@@ -4888,7 +5051,16 @@
             "hasDefault": false
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_mp_daily_bot_crates_pair",
+            "columns": [
+              "user_id",
+              "date_key"
+            ],
+            "type": "unique"
+          }
+        ]
       },
       {
         "table": "ranked_match_history",
@@ -5350,20 +5522,11 @@
             "hasDefault": false
           },
           {
-            "name": "date_key",
-            "type": "string",
-            "isPrimaryKey": false,
-            "isUnique": false,
-            "isNullable": true,
-            "hasDefault": false,
-            "maxLength": 16
-          },
-          {
             "name": "user_id",
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -5371,7 +5534,7 @@
             "type": "bigint",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false,
             "references": {
               "table": "workshop_maps",
@@ -5394,9 +5557,27 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "played_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_spotlight_user_plays_pair",
+            "columns": [
+              "user_id",
+              "workshop_map_id"
+            ],
+            "type": "unique"
+          }
+        ]
       },
       {
         "table": "standing_trade_routes",
@@ -5515,7 +5696,16 @@
             "hasDefault": false
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_standing_trade_routes_due",
+            "columns": [
+              "active",
+              "last_dispatched_at"
+            ],
+            "type": "index"
+          }
+        ]
       },
       {
         "table": "workshop_collections",
@@ -5750,7 +5940,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -5758,7 +5948,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -5779,7 +5969,16 @@
             "hasDefault": false
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_workshop_map_votes_pair",
+            "columns": [
+              "map_id",
+              "user_id"
+            ],
+            "type": "unique"
+          }
+        ]
       },
       {
         "table": "world_bosses",
@@ -5899,7 +6098,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -5907,7 +6106,7 @@
             "type": "integer",
             "isPrimaryKey": false,
             "isUnique": false,
-            "isNullable": true,
+            "isNullable": false,
             "hasDefault": false
           },
           {
@@ -5918,7 +6117,7 @@
             "isNullable": true,
             "hasDefault": true,
             "defaultValue": "Commander",
-            "maxLength": 64
+            "maxLength": 80
           },
           {
             "name": "guild_tag",
@@ -5928,7 +6127,7 @@
             "isNullable": true,
             "hasDefault": true,
             "defaultValue": "",
-            "maxLength": 8
+            "maxLength": 16
           },
           {
             "name": "damage_dealt",
@@ -5955,14 +6154,247 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": true,
-            "defaultValue": ""
+            "defaultValue": "",
+            "maxLength": 64
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "idx_wb_contrib_pair",
+            "columns": [
+              "boss_id",
+              "user_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "idx_wb_contrib_boss_dmg",
+            "columns": [
+              "boss_id",
+              "damage_dealt"
+            ],
+            "type": "index"
+          }
+        ]
+      },
+      {
+        "table": "moderation_reports",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "reporter_user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "target_type",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "target_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "target_user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "details",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 500
+          },
+          {
+            "name": "status",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "open",
+            "maxLength": 24
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_moderation_reports_status",
+            "columns": [
+              "status",
+              "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "idx_moderation_reports_reporter",
+            "columns": [
+              "reporter_user_id",
+              "target_type",
+              "target_id"
+            ],
+            "type": "index"
+          }
+        ]
+      },
+      {
+        "table": "user_sanctions",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "kind",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 16
+          },
+          {
+            "name": "reason",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 400
+          },
+          {
+            "name": "expires_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "created_by",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "idx_user_sanctions_user",
+            "columns": [
+              "user_id",
+              "kind"
+            ],
+            "type": "index"
+          }
+        ]
       }
     ]
   },
-  "hash": "e7bb0fda4e99c145a01c39839ae6672d514c5fb92985cd95202b6618bebbcf88",
+  "hash": "5eedd5024c786a13df5b1fbb7c1937287ce577e378d451793a1828e3ee77d329",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-31T01:42:45.709Z"
+  "updatedAt": "2026-12-31T02:09:12.804Z"
 }

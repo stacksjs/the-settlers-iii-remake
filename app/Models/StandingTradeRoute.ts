@@ -6,7 +6,13 @@ export default defineModel({
   table: 'standing_trade_routes',
   primaryKey: 'id',
   autoIncrement: true,
-  traits: { useTimestamps: true },
+  traits: {
+    useTimestamps: true,
+    gdpr: { erasure: 'delete', basis: 'contract', purpose: 'Automated inter-colony sea trade routes' },
+  },
+  indexes: [
+    { name: 'idx_standing_trade_routes_due', columns: ['active', 'last_dispatched_at'] },
+  ],
   attributes: {
     userId: { validation: { rule: schema.number() } },
     sourceKingdomId: { validation: { rule: schema.number() } },

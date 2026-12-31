@@ -18,6 +18,7 @@ export default defineModel({
   indexes: [
     { name: 'idx_workshop_maps_upvotes', columns: ['upvotes', 'plays'] },
     { name: 'idx_workshop_maps_players', columns: ['player_count', 'upvotes'] },
+    { name: 'idx_workshop_maps_created', columns: ['created_at'] },
   ],
 
   attributes: {

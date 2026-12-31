@@ -6,43 +6,18 @@ export default defineModel({
   table: 'guild_messages',
   primaryKey: 'id',
   autoIncrement: true,
-
+  traits: {
+    useTimestamps: true,
+    gdpr: { erasure: 'delete', basis: 'contract', purpose: 'In-game guild chat messages' },
+  },
   indexes: [
     { name: 'idx_guild_messages_tag', columns: ['guild_tag', 'id'] },
   ],
-
   attributes: {
-    guildTag: {
-      required: true,
-      fillable: true,
-      validation: { rule: schema.string().min(2).max(12) },
-      factory: () => 'ROMA',
-    },
-    userId: {
-      required: true,
-      fillable: true,
-      default: 0,
-      validation: { rule: schema.number().integer().min(0) },
-      factory: () => 1,
-    },
-    authorName: {
-      required: true,
-      fillable: true,
-      validation: { rule: schema.string().max(64) },
-      factory: () => 'Commander',
-    },
-    kind: {
-      required: true,
-      fillable: true,
-      default: 'chat',
-      validation: { rule: schema.enum(['chat', 'banner']) },
-      factory: () => 'chat',
-    },
-    body: {
-      required: true,
-      fillable: true,
-      validation: { rule: schema.string().min(1).max(320) },
-      factory: () => 'Rally formed!',
-    },
+    guildTag: { required: true, fillable: true, validation: { rule: schema.string().max(16) } },
+    userId: { default: 0, fillable: true, validation: { rule: schema.number().min(0) } },
+    authorName: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
+    kind: { default: 'chat', fillable: true, validation: { rule: schema.string().max(16) } },
+    body: { required: true, fillable: true, validation: { rule: schema.string().max(320) } },
   },
-} as const)
+})

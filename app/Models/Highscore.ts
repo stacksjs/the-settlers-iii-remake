@@ -18,6 +18,7 @@ export default defineModel({
   indexes: [
     { name: 'idx_highscores_mode_score', columns: ['mode', 'score'] },
     { name: 'idx_highscores_civ_score', columns: ['civilization', 'score'] },
+    { name: 'idx_highscores_user_score', columns: ['user_id', 'score'] },
     { name: 'idx_highscores_user_checksum', columns: ['user_id', 'checksum', 'mode'] },
     { name: 'idx_highscores_campaign_speedrun', columns: ['campaign_slot', 'outcome', 'duration_seconds'] },
   ],

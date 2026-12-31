@@ -15,6 +15,7 @@ export default defineModel({
     { name: 'idx_raid_reports_attacker', columns: ['attacker_user_id', 'id'] },
     { name: 'idx_raid_reports_defender', columns: ['defender_user_id', 'id'] },
     { name: 'idx_raid_reports_pair_time', columns: ['attacker_user_id', 'defender_user_id', 'created_at'] },
+    { name: 'idx_raid_reports_created', columns: ['created_at'] },
   ],
 
   attributes: {

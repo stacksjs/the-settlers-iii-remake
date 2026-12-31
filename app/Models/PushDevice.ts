@@ -18,6 +18,7 @@ export default defineModel({
 
   indexes: [
     { name: 'idx_push_devices_user_hash', columns: ['user_id', 'token_hash'], unique: true },
+    { name: 'idx_push_devices_failed', columns: ['failed_count'] },
   ],
 
   attributes: {

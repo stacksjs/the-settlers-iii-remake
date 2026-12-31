@@ -6,10 +6,18 @@ export default defineModel({
   table: 'guild_war_settlements',
   primaryKey: 'id',
   autoIncrement: true,
-  traits: { useTimestamps: true },
+  traits: {
+    useTimestamps: true,
+    gdpr: { erasure: 'delete', basis: 'contract', purpose: 'Weekly Guild War bracket reward settlement idempotency' },
+  },
+  indexes: [
+    { name: 'idx_guild_war_settlements_pair', columns: ['week_key', 'user_id'], unique: true },
+  ],
   attributes: {
-    weekKey: { unique: true, fillable: true, validation: { rule: schema.string().max(16) } },
-    settledAt: { fillable: true, validation: { rule: schema.string().max(64) } },
-    guildsRewarded: { default: 0, fillable: true, validation: { rule: schema.number().min(0) } },
+    weekKey: { required: true, fillable: true, validation: { rule: schema.string().max(16) } },
+    guildTag: { required: true, fillable: true, validation: { rule: schema.string().max(16) } },
+    userId: { required: true, fillable: true, validation: { rule: schema.number().min(1) } },
+    rank: { default: 0, fillable: true, validation: { rule: schema.number().min(0) } },
+    settledAt: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
   },
 })

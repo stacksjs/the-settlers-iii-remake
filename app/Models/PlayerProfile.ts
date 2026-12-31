@@ -18,6 +18,8 @@ export default defineModel({
   indexes: [
     { name: 'idx_profiles_user_id', columns: ['user_id'], unique: true },
     { name: 'idx_profiles_handle', columns: ['handle'], unique: true },
+    { name: 'idx_profiles_public_seen', columns: ['is_public', 'last_seen_at'] },
+    { name: 'idx_profiles_public_elo', columns: ['is_public', 'elo_rating'] },
   ],
 
   attributes: {
