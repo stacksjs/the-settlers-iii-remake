@@ -1,5 +1,31 @@
 # The Settlers III Remake Changelog
 
+[Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.2.1...v0.2.2)
+
+## ✨ Features
+
+- **art,renderer**: ship 18 Egypt/Asian unit portraits, 4-civ braziers/gates/docks, spell vortex & state.trails footpath sync ([c6d4b0f](https://github.com/stacksjs/the-settlers-iii-remake/commit/c6d4b0f)) _(by Chris)_
+- **auth,audio**: fix production /login & /register forms and ship all 48 original 1998/1999 voice-acted campaign briefings ([6b2ef9f](https://github.com/stacksjs/the-settlers-iii-remake/commit/6b2ef9f)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **views**: fix campaignSlot lookup in play.stx and error narrowing in register.stx ([54669aa](https://github.com/stacksjs/the-settlers-iii-remake/commit/54669aa)) _(by Chris)_
+- **types**: use imported Sprite type and remove invalid stepAI call in Wave 29 test ([7ac4353](https://github.com/stacksjs/the-settlers-iii-remake/commit/7ac4353)) _(by Chris)_
+- **mobile,desktop**: set mobile site URL, guard optional optimizers, and add Windows unzip fallback ([7af0e35](https://github.com/stacksjs/the-settlers-iii-remake/commit/7af0e35)) _(by Chris)_
+
+## ⚡ Performance Improvements
+
+- **atlas,desktop,web**: deduplicate faction atlas carry frames, prune orphan desktop _stx chunks & prefetch official maps/briefings ([db0fe36](https://github.com/stacksjs/the-settlers-iii-remake/commit/db0fe36)) _(by Chris)_
+- **engine,scene**: cache static tile/border layers across interp frames, cache mission definition digest & dedup minimap raster ([450e952](https://github.com/stacksjs/the-settlers-iii-remake/commit/450e952)) _(by Chris)_
+
+## ✅ Tests
+
+- **wave29**: add Wave 29 realism/perf unit suite and bump SW cache to v31 with briefings/maps offline caching ([f50a419](https://github.com/stacksjs/the-settlers-iii-remake/commit/f50a419)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.2.0...v0.2.1)
 
 ## ✨ Features
