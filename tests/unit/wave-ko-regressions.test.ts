@@ -141,8 +141,8 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
     const active = await isEngagementFeatureActive('engagement.daily_hub', 996001)
     expect(active).toBe(true)
 
-    recordRetentionMilestone(996001, 'first_daily', { test: true })
-    const summary = getRetentionFunnelSummary()
+    await recordRetentionMilestone(996001, 'first_daily', { test: true })
+    const summary = await getRetentionFunnelSummary()
     expect(summary.milestones.first_daily).toBeGreaterThanOrEqual(1)
 
     ensureEngagementTables()
@@ -211,7 +211,7 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
     setGuildMemberRole(founder, member.id, 'officer')
     expect(getGuildMemberRole('KO99', member.id)).toBe('officer')
 
-    const msg = sendGuildChatMessage(founder, 'Rally at dawn!')
+    const msg = await sendGuildChatMessage(founder, 'Rally at dawn!')
     expect(msg.guildTag).toBe('KO99')
     const chat = listGuildMessages(member, 10)
     expect(chat.messages.some(m => m.body === 'Rally at dawn!')).toBe(true)

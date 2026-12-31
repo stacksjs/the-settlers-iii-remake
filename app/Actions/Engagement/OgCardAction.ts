@@ -5,6 +5,7 @@ import { getWorkshopMap } from '../../Workshop/Store'
 
 function escapeXml(value: string): string {
   return value
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -60,7 +61,7 @@ export default new Action({
       })
     }
     else if (kind === 'player') {
-      let title = id || 'Commander'
+      let title = 'Commander'
       let subtitle = 'Settlers III Remake · Hall of Commanders'
       let meta = 'Daily Trials · Eternal Empire · Ranked 1v1'
       try {
@@ -72,7 +73,7 @@ export default new Action({
           meta = 'Inspect Royal Deeds, Hall of Eras, and Eternal Empire power'
         }
       }
-      catch { /* private or unknown handle falls back cleanly */ }
+      catch { /* private or unknown handle falls back cleanly without echoing untrusted input */ }
       svg = renderCardSvg({ badge: 'Commander Profile', title, subtitle, meta, accent: '#e0a938' })
     }
     else if (kind === 'workshop') {
@@ -104,6 +105,8 @@ export default new Action({
       status: 200,
       headers: {
         'Content-Type': 'image/svg+xml; charset=utf-8',
+        'Content-Security-Policy': 'default-src \'none\'; sandbox',
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'public, max-age=300, stale-while-revalidate=3600',
       },
     })

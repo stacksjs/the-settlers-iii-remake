@@ -51,10 +51,17 @@ export default function (): void {
     .withoutOverlapping(30)
     .withErrorHandler(alertOnFailure('Weekly Guild War Settlement'))
 
+  // Nightly database pruning & SQLite WAL/PRAGMA optimization at 03:15 UTC
+  schedule.job('PruneExpiredRecordsJob')
+    .dailyAt('03:15')
+    .setTimeZone('UTC')
+    .withoutOverlapping(30)
+    .withErrorHandler(alertOnFailure('Prune Expired Records'))
+
   if (!shutdownHooksRegistered) {
     shutdownHooksRegistered = true
     const shutdown = () => {
-      schedule.gracefulShutdown().then(() => process.exit(0))
+      schedule.gracefulShutdown().then(() => process.exit(0)).catch(() => process.exit(1))
     }
     process.once('SIGINT', shutdown)
     process.once('SIGTERM', shutdown)

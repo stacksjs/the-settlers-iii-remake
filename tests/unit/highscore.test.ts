@@ -96,10 +96,10 @@ describe('settlement highscores', () => {
     expect(ranked[1]?.rank).toBe(2)
   })
 
-  it('records, ranks, filters, and deduplicates scores in SQLite', () => {
+  it('records, ranks, filters, and deduplicates scores in SQLite', async () => {
     cleanupTestScores()
 
-    const first = recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+    const first = await recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
       civilization: 'roman',
       mode: 'campaign',
       mapName: 'Roman I: Shore of Hope',
@@ -116,7 +116,7 @@ describe('settlement highscores', () => {
     expect(first.entry.civilization).toBe('roman')
     expect(first.entry.score).toBe(5400)
 
-    const dup = recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+    const dup = await recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
       civilization: 'roman',
       mode: 'campaign',
       mapName: 'Roman I: Shore of Hope',
@@ -132,7 +132,7 @@ describe('settlement highscores', () => {
     expect(dup.duplicate).toBe(true)
     expect(dup.entry.id).toBe(first.entry.id)
 
-    const higher = recordHighscore({ id: TEST_USER_B, name: 'Penthesilea' }, {
+    const higher = await recordHighscore({ id: TEST_USER_B, name: 'Penthesilea' }, {
       civilization: 'amazon',
       mode: 'skirmish',
       mapName: 'Highlands',
@@ -155,28 +155,28 @@ describe('settlement highscores', () => {
     const personalA = listHighscores({ userId: TEST_USER_A })
     expect(personalA.personal.some(e => e.id === first.entry.id)).toBe(true)
 
-    expect(() => recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+    await expect(recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
       civilization: 'martian',
       mode: 'skirmish',
       mapName: 'Bad Civ',
       score: 1000,
-    })).toThrow()
+    })).rejects.toThrow()
 
-    expect(() => recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+    await expect(recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
       civilization: 'roman',
       mode: 'skirmish',
       mapName: 'Zero Score',
       score: 0,
-    })).toThrow()
+    })).rejects.toThrow()
   })
 
-  it('tracks campaign chapter speedruns and stores/fetches attached replay JSON', () => {
+  it('tracks campaign chapter speedruns and stores/fetches attached replay JSON', async () => {
     cleanupTestScores()
 
     const slot = CAMPAIGN_MISSIONS[0]!.slot
     const replayPayload = JSON.stringify({ version: 1, seed: 42, commands: [{ tick: 10, type: 'place-building' }] })
 
-    const slower = recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
+    const slower = await recordHighscore({ id: TEST_USER_A, name: 'Marcus' }, {
       civilization: 'roman',
       mode: 'campaign',
       campaignSlot: slot,
@@ -192,7 +192,7 @@ describe('settlement highscores', () => {
       replayJson: replayPayload,
     })
 
-    const faster = recordHighscore({ id: TEST_USER_B, name: 'Livia' }, {
+    const faster = await recordHighscore({ id: TEST_USER_B, name: 'Livia' }, {
       civilization: 'roman',
       mode: 'campaign',
       campaignSlot: slot,

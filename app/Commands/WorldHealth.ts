@@ -19,7 +19,7 @@ export default defineCommand({
     if (fixStuck) {
       // Reset marches stuck in 'resolving' for >5 minutes
       const staleIso = new Date(Date.now() - 5 * 60_000).toISOString()
-      db.unsafe(
+      await db.unsafe(
         'UPDATE "world_marches" SET "status" = \'marching\', "updated_at" = ? WHERE "status" = \'resolving\' AND "updated_at" <= ?',
         [nowIso, staleIso],
       ).execute()
@@ -27,24 +27,24 @@ export default defineCommand({
       console.log(`[world:health] Reconciled ${res.marchesResolved} due marches (${res.storageAlerts} storage alerts).`)
     }
 
-    const countOf = (sqlText: string, params: unknown[] = []): number => {
+    const countOf = async (sqlText: string, params: unknown[] = []): Promise<number> => {
       try {
-        const rows = db.unsafe(sqlText, params).execute() as unknown as { cnt: number }[]
-        return Number(rows[0]?.cnt ?? 0)
+        const rows = await db.unsafe(sqlText, params).execute() as unknown as { cnt: number }[]
+        return Number(rows?.[0]?.cnt ?? 0)
       }
       catch {
         return 0
       }
     }
 
-    const kingdoms = countOf('SELECT COUNT(*) as cnt FROM "kingdoms"')
-    const regions = countOf('SELECT COUNT(*) as cnt FROM "world_regions"')
-    const landmarks = countOf('SELECT COUNT(*) as cnt FROM "world_landmarks"')
-    const activeMarches = countOf('SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" IN (\'marching\', \'returning\', \'rallying\')')
-    const overdueMarches = countOf('SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" IN (\'marching\', \'returning\', \'rallying\') AND "arrives_at" <= ?', [nowIso])
-    const stuckResolving = countOf('SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" = \'resolving\'')
-    const failingPush = countOf('SELECT COUNT(*) as cnt FROM "push_devices" WHERE "failed_count" >= 3')
-    const spotlightToday = countOf('SELECT COUNT(*) as cnt FROM "daily_spotlights" WHERE "date_key" = ?', [utcDateKey()])
+    const kingdoms = await countOf('SELECT COUNT(*) as cnt FROM "kingdoms"')
+    const regions = await countOf('SELECT COUNT(*) as cnt FROM "world_regions"')
+    const landmarks = await countOf('SELECT COUNT(*) as cnt FROM "world_landmarks"')
+    const activeMarches = await countOf('SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" IN (\'marching\', \'returning\', \'rallying\')')
+    const overdueMarches = await countOf('SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" IN (\'marching\', \'returning\', \'rallying\') AND "arrives_at" <= ?', [nowIso])
+    const stuckResolving = await countOf('SELECT COUNT(*) as cnt FROM "world_marches" WHERE "status" = \'resolving\'')
+    const failingPush = await countOf('SELECT COUNT(*) as cnt FROM "push_devices" WHERE "failed_count" >= 3')
+    const spotlightToday = await countOf('SELECT COUNT(*) as cnt FROM "daily_spotlights" WHERE "date_key" = ?', [utcDateKey()])
 
     console.log('\n=== Eternal Empire World Health ===')
     console.log(`Kingdoms & Colonies:  ${kingdoms}`)

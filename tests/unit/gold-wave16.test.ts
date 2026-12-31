@@ -167,8 +167,8 @@ describe('Wave 16 — Slice 3: Wounded Auto-Retreat, Charcoal Backup & Amphibiou
     } as unknown as Observation
 
     const commands = planAmphibiousInvasion(mockObs)
-    expect(commands.some(c => c.type === 'board' && c.ship === 201)).toBe(true)
-    expect(commands.some(c => c.type === 'sail' && c.ship === 202)).toBe(true)
+    expect(commands.some(c => c.type === 'embark-ship' && c.ship === 201)).toBe(true)
+    expect(commands.some(c => c.type === 'move-ship' && c.ship === 202)).toBe(true)
   })
 })
 
@@ -243,8 +243,8 @@ describe('Wave 16 — Slice 5 & 6: Cloud Save Slots, Highlight Clips, Radial Whe
   })
   afterAll(() => cleanupCloudSaves())
 
-  test('cloud save store upserts, lists, fetches, isolates users, and validates slot/payload bounds', () => {
-    const saved = upsertCloudSaveSlot(TEST_USER_A, {
+  test('cloud save store upserts, lists, fetches, isolates users, and validates slot/payload bounds', async () => {
+    const saved = await upsertCloudSaveSlot(TEST_USER_A, {
       slot: 1,
       label: 'Roman Riverfront',
       mapName: 'Roman Riverfront',
@@ -264,8 +264,8 @@ describe('Wave 16 — Slice 5 & 6: Cloud Save Slots, Highlight Clips, Radial Whe
     expect(fetched?.payload).toContain('settlers-settlement')
     expect(getCloudSaveSlot(TEST_USER_A, 2)).toBeNull()
 
-    expect(() => upsertCloudSaveSlot(TEST_USER_A, { slot: 9, payload: '{}' })).toThrow()
-    expect(() => upsertCloudSaveSlot(TEST_USER_A, { slot: 1, payload: '' })).toThrow()
+    await expect(upsertCloudSaveSlot(TEST_USER_A, { slot: 9, payload: '{}' })).rejects.toThrow()
+    await expect(upsertCloudSaveSlot(TEST_USER_A, { slot: 1, payload: '' })).rejects.toThrow()
   })
 
   test('highlight clip recorder degrades gracefully in headless environments without MediaRecorder', async () => {

@@ -1,4 +1,5 @@
 import type { CacheConfig } from '@stacksjs/types'
+import process from 'node:process'
 
 /**
  * **Cache Configuration**
@@ -11,7 +12,7 @@ export default {
   /**
    * The cache driver to use ('memory' or 'redis')
    */
-  driver: 'memory',
+  driver: (process.env.CACHE_DRIVER === 'redis' ? 'redis' : 'memory') as 'memory' | 'redis',
 
   /**
    * Key prefix for cache namespacing

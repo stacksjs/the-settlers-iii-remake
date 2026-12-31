@@ -176,7 +176,7 @@ describe('gold wave 5: native isometric, victory modes, fog, tribute, UX, editor
     expect(editor.doc.terrain).toEqual(beforeTerrain)
   })
 
-  it('persists Workshop map comments, records ELO match history sparklines, and pairs Quick-Match 1v1 players', () => {
+  it('persists Workshop map comments, records ELO match history sparklines, and pairs Quick-Match 1v1 players', async () => {
     resetWorkshopSchemaCache()
     resetSocialSchemaCache()
 
@@ -184,13 +184,13 @@ describe('gold wave 5: native isometric, victory modes, fog, tribute, UX, editor
     wsEditor.generate('mirror', 99, 2)
     const doc = wsEditor.doc
     wsEditor.dispose()
-    const published = publishWorkshopMap({ id: 9101, name: 'Cartographer' }, {
+    const published = await publishWorkshopMap({ id: 9101, name: 'Cartographer' }, {
       title: 'Wave 5 Mirror Test',
       description: 'Test scenario for comments',
       tags: '1v1, mirror',
       scenarioJson: JSON.stringify(doc),
     })
-    const comment = addWorkshopComment(published.id, { id: 9102, name: 'Tactician' }, 'Great central gold ridge for fast Roman rushes!')
+    const comment = await addWorkshopComment(published.id, { id: 9102, name: 'Tactician' }, 'Great central gold ridge for fast Roman rushes!')
     expect(comment.body).toContain('central gold ridge')
     const listed = listWorkshopComments(published.id)
     expect(listed.some(c => c.id === comment.id)).toBe(true)

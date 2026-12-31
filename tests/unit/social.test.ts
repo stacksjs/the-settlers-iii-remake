@@ -73,12 +73,12 @@ describe('public profiles, friendships, direct chat, and lobby chat', () => {
     expect(ids).toContain('allies')
   })
 
-  it('creates, edits, searches, and respects privacy on public commander profiles', () => {
+  it('creates, edits, searches, and respects privacy on public commander profiles', async () => {
     const profileA = getMyProfile(USER_A)
     expect(profileA.handle).toBe('gaius')
     expect(profileA.isPublic).toBe(true)
 
-    recordHighscore(USER_A, {
+    await recordHighscore(USER_A, {
       civilization: 'roman',
       mode: 'skirmish',
       mapName: 'Riverlands',
@@ -115,7 +115,7 @@ describe('public profiles, friendships, direct chat, and lobby chat', () => {
     expect(getPublicProfile('imperator-gaius', USER_A.id).handle).toBe('imperator-gaius')
   })
 
-  it('supports friend requests, mutual auto-accept, room invites, direct chat, and blocking', () => {
+  it('supports friend requests, mutual auto-accept, room invites, direct chat, and blocking', async () => {
     const profileA = getMyProfile(USER_A)
     const profileB = getMyProfile(USER_B)
     getMyProfile(USER_C)
@@ -131,8 +131,8 @@ describe('public profiles, friendships, direct chat, and lobby chat', () => {
     expect(mutual.autoAccepted).toBe(true)
 
     // Direct messages work between accepted friends and refuse strangers.
-    expect(() => sendDirectMessageFor(USER_A, USER_C.id, 'Hello stranger')).toThrow('accepted friends')
-    const sent = sendDirectMessageFor(USER_A, USER_B.id, 'Ready for a 2v2?', 'AB23C')
+    await expect(sendDirectMessageFor(USER_A, USER_C.id, 'Hello stranger')).rejects.toThrow('accepted friends')
+    const sent = await sendDirectMessageFor(USER_A, USER_B.id, 'Ready for a 2v2?', 'AB23C')
     expect(sent.message.body).toBe('Ready for a 2v2?')
     expect(sent.message.roomCode).toBe('AB23C')
 
@@ -142,7 +142,7 @@ describe('public profiles, friendships, direct chat, and lobby chat', () => {
     expect(getUnreadSocialCounts(USER_B).unreadMessages).toBe(0)
 
     // Room invites work between friends and can be dismissed.
-    const invite = createRoomInviteFor(USER_A, USER_B.id, 'AB23C', '2v2 vs hard AI')
+    const invite = await createRoomInviteFor(USER_A, USER_B.id, 'AB23C', '2v2 vs hard AI')
     expect(invite.roomCode).toBe('AB23C')
     expect(getFriendsOverview(USER_B).invites).toHaveLength(1)
     dismissRoomInviteFor(USER_B, invite.id)

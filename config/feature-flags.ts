@@ -1,10 +1,11 @@
 import type { FeatureFlagsConfig } from '@stacksjs/types'
+import process from 'node:process'
 import { defineFeatureFlags } from '@stacksjs/config'
 import { env } from '@stacksjs/env'
 
-const defaultDriver = env.FEATURE_FLAGS_DRIVER
-  ? String(env.FEATURE_FLAGS_DRIVER)
-  : (String(env.APP_ENV || env.NODE_ENV || '') === 'production' ? 'database' : 'memory')
+const rawDriver = String(process.env.FEATURE_FLAGS_DRIVER || '').trim()
+const envName = String(env.APP_ENV || process.env.NODE_ENV || '').toLowerCase()
+const defaultDriver = rawDriver || (envName === 'production' ? 'database' : 'memory')
 
 export default defineFeatureFlags({
   default: defaultDriver as 'memory' | 'database',

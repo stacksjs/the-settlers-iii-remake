@@ -46,7 +46,7 @@ describe('wave 3 gold enhancements: minimap ores, ledger, medals, daily, symmetr
     session.dispose()
   })
 
-  it('generates deterministic daily challenges and merges fastest campaign par-time medals', () => {
+  it('generates deterministic daily challenges and merges fastest campaign par-time medals', async () => {
     cleanup()
     const a = dailyChallengeFor('2026-12-26')
     const b = dailyChallengeFor('2026-12-26')
@@ -61,9 +61,9 @@ describe('wave 3 gold enhancements: minimap ores, ledger, medals, daily, symmetr
     expect(campaignMedalFor(slot, true, 500)).toBe('silver')
     expect(campaignMedalFor(slot, true, 2400)).toBe('bronze')
 
-    saveCampaignProgress(U_A, { completed: [slot], bestTimes: { [slot]: 950 } })
-    const faster = saveCampaignProgress(U_A, { completed: [slot], bestTimes: { [slot]: 620 } })
-    const slower = saveCampaignProgress(U_A, { completed: [slot], bestTimes: { [slot]: 1400 } })
+    await saveCampaignProgress(U_A, { completed: [slot], bestTimes: { [slot]: 950 } })
+    const faster = await saveCampaignProgress(U_A, { completed: [slot], bestTimes: { [slot]: 620 } })
+    const slower = await saveCampaignProgress(U_A, { completed: [slot], bestTimes: { [slot]: 1400 } })
     expect(faster.bestTimes[slot]).toBe(620)
     expect(slower.bestTimes[slot]).toBe(620)
   })
@@ -88,10 +88,10 @@ describe('wave 3 gold enhancements: minimap ores, ledger, medals, daily, symmetr
     expect(editor.doc.terrain[12 * 24 + 12]).toBe('grass')
   })
 
-  it('hosts online matches on Workshop maps, computes spectator seatStats, updates ELO, and creates rematches', () => {
+  it('hosts online matches on Workshop maps, computes spectator seatStats, updates ELO, and creates rematches', async () => {
     cleanup()
     const editor = createScenarioEditor(GOLD_ENGINEERING, { width: 48, height: 48, id: 'mp-ws', name: 'Arena 48', author: 'Marcus' })
-    const ws = publishWorkshopMap({ id: U_A, name: 'Marcus' }, {
+    const ws = await publishWorkshopMap({ id: U_A, name: 'Marcus' }, {
       title: 'Arena 48',
       scenarioJson: JSON.stringify(editor.doc),
     })

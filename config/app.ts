@@ -25,7 +25,7 @@ export default {
   // docMode: true, // instead of example.com/docs, deploys example.com as main entry point for docs
   docMode: false,
 
-  timezone: 'America/Los_Angeles',
+  timezone: 'UTC',
   locale: 'en',
   fallbackLocale: 'en',
   cipher: 'aes-256-cbc',

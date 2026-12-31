@@ -152,7 +152,7 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
     })).rejects.toThrow()
 
     // Defender heals wounded settlers cleanly in Healer Sanctuary
-    const defAfter = reconcileKingdomNow(defId, new Date())
+    const defAfter = await reconcileKingdomNow(defId, new Date())
     const woundedTotal = Object.values(JSON.parse(defAfter.kingdom.wounded_json) as Record<string, number>).reduce((s, n) => s + (n || 0), 0)
     if (woundedTotal > 0) {
       const healed = await healWoundedUnits(def, defId)
@@ -244,7 +244,7 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
     await expect(joinGuildRallyMarch(def, rally.marchId, { sourceKingdomId: defId, units: { swordsmen: 2 } })).rejects.toThrow()
 
     // Live Siege launch + single-use sessionToken enforcement (F1)
-    const siege = buildLiveSiegeForTarget(atk, defId, 0)
+    const siege = await buildLiveSiegeForTarget(atk, defId, 0)
     expect(siege.targetId).toBe(defId)
     expect(siege.sessionToken.length).toBeGreaterThan(10)
     await expect(completeLiveSiegeBattle(atk, {

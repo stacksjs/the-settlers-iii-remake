@@ -54,12 +54,12 @@ describe('Wave 17 — Slice 1: Live AI Hooks, 8-Slot Cloud Delete, Responsive 4-
     } as unknown as Observation
 
     const orders = decideTraitOrders(obs, 'legion')
-    expect(orders.some(o => o.type === 'board' && o.ship === 201)).toBe(true)
-    expect(orders.some(o => o.type === 'sail' && o.ship === 202)).toBe(true)
+    expect(orders.some(o => o.type === 'embark-ship' && o.ship === 201)).toBe(true)
+    expect(orders.some(o => o.type === 'move-ship' && o.ship === 202)).toBe(true)
   })
 
-  test('deleteCloudSaveSlot removes a synced slot cleanly and returns false when empty', () => {
-    upsertCloudSaveSlot(TEST_USER, {
+  test('deleteCloudSaveSlot removes a synced slot cleanly and returns false when empty', async () => {
+    await upsertCloudSaveSlot(TEST_USER, {
       slot: 3,
       label: 'Nile Delta',
       mapName: 'Nile Delta',
@@ -68,10 +68,10 @@ describe('Wave 17 — Slice 1: Live AI Hooks, 8-Slot Cloud Delete, Responsive 4-
       payload: '{"format":"settlers-settlement","version":1}',
     })
     expect(getCloudSaveSlot(TEST_USER, 3)).not.toBeNull()
-    expect(deleteCloudSaveSlot(TEST_USER, 3)).toBe(true)
+    expect(await deleteCloudSaveSlot(TEST_USER, 3)).toBe(true)
     expect(getCloudSaveSlot(TEST_USER, 3)).toBeNull()
-    expect(deleteCloudSaveSlot(TEST_USER, 3)).toBe(false)
-    expect(() => deleteCloudSaveSlot(TEST_USER, 0)).toThrow()
+    expect(await deleteCloudSaveSlot(TEST_USER, 3)).toBe(false)
+    await expect(deleteCloudSaveSlot(TEST_USER, 0)).rejects.toThrow()
   })
 
   test('Q hotkey resolves radial-wheel and play.stx/RadialBuildWheel expose 2 rings and touch long-press', () => {

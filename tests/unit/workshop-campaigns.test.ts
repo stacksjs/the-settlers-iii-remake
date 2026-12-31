@@ -37,7 +37,7 @@ function cleanup(): void {
 describe('cloud campaign sync & community map workshop', () => {
   afterAll(() => cleanup())
 
-  it('unions campaign progress across devices and filters invalid slot names', () => {
+  it('unions campaign progress across devices and filters invalid slot names', async () => {
     cleanup()
     expect(getCampaignProgress(TEST_USER_1).completed).toEqual([])
 
@@ -47,7 +47,7 @@ describe('cloud campaign sync & community map workshop', () => {
     const groupA = CAMPAIGN_GROUPS[0]!.id
     const groupB = CAMPAIGN_GROUPS[1]!.id
 
-    const first = saveCampaignProgress(TEST_USER_1, {
+    const first = await saveCampaignProgress(TEST_USER_1, {
       completed: [slotA, 'bogus-slot-99'],
       lastGroup: groupA,
     })
@@ -56,7 +56,7 @@ describe('cloud campaign sync & community map workshop', () => {
     expect(first.totalWins).toBe(1)
 
     // Syncing from a second device with a different completed mission preserves slotA!
-    const second = saveCampaignProgress(TEST_USER_1, {
+    const second = await saveCampaignProgress(TEST_USER_1, {
       completed: [slotB],
       lastGroup: groupB,
     })
@@ -72,7 +72,7 @@ describe('cloud campaign sync & community map workshop', () => {
     expect(merged.lastGroup).toBe(groupA)
   })
 
-  it('validates, publishes, searches, upvotes, and records plays for workshop maps', () => {
+  it('validates, publishes, searches, upvotes, and records plays for workshop maps', async () => {
     cleanup()
 
     const editor = createScenarioEditor(GOLD_ENGINEERING, {
@@ -85,12 +85,12 @@ describe('cloud campaign sync & community map workshop', () => {
     const validJson = JSON.stringify(editor.doc)
 
     // Invalid scenario JSON must be rejected server-side
-    expect(() => publishWorkshopMap({ id: TEST_USER_1, name: 'Marcus' }, {
+    await expect(publishWorkshopMap({ id: TEST_USER_1, name: 'Marcus' }, {
       title: 'Broken Map',
       scenarioJson: '{"not":"a scenario"}',
-    })).toThrow()
+    })).rejects.toThrow()
 
-    const published = publishWorkshopMap({ id: TEST_USER_1, name: 'Marcus' }, {
+    const published = await publishWorkshopMap({ id: TEST_USER_1, name: 'Marcus' }, {
       title: 'Golden Fjords',
       description: 'Two-island timber and iron duel with rich mountain veins.',
       tags: 'naval, duel, gold',
@@ -113,16 +113,16 @@ describe('cloud campaign sync & community map workshop', () => {
     expect(detail.scenarioJson).toBe(validJson)
 
     // Upvote toggles cleanly
-    const up = upvoteWorkshopMap(published.id, TEST_USER_2)
+    const up = await upvoteWorkshopMap(published.id, TEST_USER_2)
     expect(up.upvoted).toBe(true)
     expect(up.upvotes).toBe(1)
 
-    const un = upvoteWorkshopMap(published.id, TEST_USER_2)
+    const un = await upvoteWorkshopMap(published.id, TEST_USER_2)
     expect(un.upvoted).toBe(false)
     expect(un.upvotes).toBe(0)
 
     // Play counter increments
-    const played = recordWorkshopPlay(published.id)
+    const played = await recordWorkshopPlay(published.id)
     expect(played.plays).toBe(1)
   })
 })

@@ -4,10 +4,10 @@ import { env } from '@stacksjs/env'
 export default {
   from: {
     name: env.MAIL_FROM_NAME || 'The Settlers III Remake',
-    address: env.MAIL_FROM_ADDRESS || 'hello@example.com',
+    address: env.MAIL_FROM_ADDRESS || 'hello@settlers-remake.app',
   },
 
-  domain: env.MAIL_DOMAIN || env.APP_DOMAIN || 'example.com',
+  domain: env.MAIL_DOMAIN || env.APP_DOMAIN || 'settlers-remake.app',
   mailboxes: [],
   forwards: {},
   url: env.APP_URL || 'the-settlers-iii-remake.localhost',

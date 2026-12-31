@@ -94,7 +94,7 @@ describe('Wave 8: repair, ridge tactics, artwork, Codex graph, map veto, guilds,
     expect(fix?.id).toBe('tools')
   })
 
-  it('supports Bo3 map veto in multiplayer lobbies, Guild [TAG] standings, river carving, and versioned Workshop updates', () => {
+  it('supports Bo3 map veto in multiplayer lobbies, Guild [TAG] standings, river carving, and versioned Workshop updates', async () => {
     const manager = new Rooms()
     try {
       const room = manager.create({ id: 301, name: 'Marcus' }, 55, { civilization: 'roman', template: 'continent' })
@@ -129,9 +129,9 @@ describe('Wave 8: repair, ridge tactics, artwork, Codex graph, map veto, guilds,
     // Versioned Workshop map update preserves ID & bumps versionNum to 2
     resetWorkshopSchemaCache()
     const raw = createScenarioEditor(GOLD_ENGINEERING, { width: 48, height: 48, id: 'ver-test', name: 'Versioned Valley', author: 'Chris' }).exportScenario()
-    const v1 = publishWorkshopMap({ id: 9801, name: 'CenturionV' }, { title: 'Versioned Valley', description: 'First release', tags: '1v1, mirror', scenarioJson: raw })
+    const v1 = await publishWorkshopMap({ id: 9801, name: 'CenturionV' }, { title: 'Versioned Valley', description: 'First release', tags: '1v1, mirror', scenarioJson: raw })
     expect(v1.versionNum).toBe(1)
-    const v2 = publishWorkshopMap({ id: 9801, name: 'CenturionV' }, { updateMapId: v1.id, title: 'Versioned Valley', description: 'Balanced ore veins', tags: '1v1, mirror', changelog: 'Balanced coal near east spawn', scenarioJson: raw })
+    const v2 = await publishWorkshopMap({ id: 9801, name: 'CenturionV' }, { updateMapId: v1.id, title: 'Versioned Valley', description: 'Balanced ore veins', tags: '1v1, mirror', changelog: 'Balanced coal near east spawn', scenarioJson: raw })
     expect(v2.id).toBe(v1.id)
     expect(v2.versionNum).toBe(2)
     expect(v2.changelog).toBe('Balanced coal near east spawn')
