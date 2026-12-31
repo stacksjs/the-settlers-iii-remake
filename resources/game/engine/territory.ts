@@ -7,7 +7,7 @@ import { allied } from './diplomacy'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finish, finishers, start } from './settlers'
 import { completions, population, specialistCandidates } from './workforce'
-import { canReach, enterable } from './routing'
+import { canReach, enterable, route } from './routing'
 import { applyVisibility } from './perception'
 
 /** Resolve previously unclaimed ground goods once after a border change.

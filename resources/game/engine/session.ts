@@ -1360,12 +1360,12 @@ export function view(ctx: Context, playerId: number): PlayerView {
     const rStacks = new Array<NonNullable<Player['memory']>['stacks'][number]>(ms.length)
     for (let i = 0; i < ms.length; i++) {
       const st = ms[i]!
-      rStacks[i] = { id: st.id, owner: st.owner, tile: st.tile, building: st.building, role: st.role, good: st.good, amount: st.amount, capacity: st.capacity, elevation: st.elevation }
+      rStacks[i] = { id: st.id, owner: st.owner, tile: st.tile, good: st.good, amount: st.amount, elevation: st.elevation }
     }
     const rSigns = new Array<NonNullable<Player['memory']>['signs'][number]>(msi.length)
     for (let i = 0; i < msi.length; i++) {
       const sign = msi[i]!
-      rSigns[i] = { tile: sign.tile, good: sign.good, amount: sign.amount, until: sign.until, elevation: sign.elevation }
+      rSigns[i] = { tile: sign.tile, good: sign.good, amount: sign.amount, elevation: sign.elevation }
     }
     remembered = { buildings: rBuildings, stacks: rStacks, signs: rSigns }
   }
