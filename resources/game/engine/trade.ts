@@ -210,8 +210,9 @@ function moveDonkey(ctx: Context, d: Donkey): void {
     d.x = p.x; d.y = p.y; d.next = -1; d.step = 0; d.stepTicks = 0
   }
   if (!d.path.length) return
-  const width = ctx.state.map.width
+  const width = ctx.state.map.width, size = width * ctx.state.map.height
   const from = d.y * width + d.x, next = d.path[0]!
+  if (next < 0 || next >= size) { d.path = []; return }
   // Donkeys walk across open land outside borders (territory: 0).
   const nx = next % width, ny = (next - nx) / width
   const dx = nx - d.x, dy = ny - d.y
@@ -274,7 +275,7 @@ export function tickTrade(ctx: Context): void {
 
     const market = d.marketplace ? ctx.state.buildings.get(d.marketplace) : undefined
     if (!market || market.owner !== d.owner || market.phase !== 'active') {
-      // Home marketplace demolished or captured: drop carried cargo safely with preserved owner.
+      // Home marketplace demolished or captured: drop carried cargo safely with preserved owner (R4).
       if (d.cargo) {
         const owner = d.cargoOwner ?? d.owner
         const left = dropToGround(ctx, owner, tileOf(ctx, d), d.cargo, 1)
@@ -282,7 +283,10 @@ export function tickTrade(ctx: Context): void {
       }
       d.marketplace = 0; d.leg = 'idle'; d.path = []; delete d.waypointIndex
       const replacement = ctx.rules.donkeyDispatch === 'open-orders' ? marketWithWork(ctx, d) : findMarketplaceFor(ctx, d.owner)
-      if (replacement) { d.marketplace = replacement.id; d.leg = 'to-load' }
+      if (replacement) {
+        d.marketplace = replacement.id
+        d.leg = d.cargo ? 'to-home' : 'to-load'
+      }
       continue
     }
 

@@ -50,6 +50,7 @@ export interface EncodedState {
   trails?: string
   combatRules?: State['combatRules']
   spellCostIncrease?: State['spellCostIncrease']
+  peacetimeUntil?: State['peacetimeUntil']
 }
 export interface SaveEnvelope {
   format: typeof SAVE_FORMAT, version: number
@@ -417,7 +418,11 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     check(Array.isArray(s.stored) && s.stored.every(good) && new Set(s.stored).size === s.stored.length, `player ${p.id} storage settings are invalid`)
     check(isObject(s.toolWeights) && Object.entries(s.toolWeights).every(([t, w]) => craftedSet.has(t) && int(w, 0, 10)), `player ${p.id} tool weights are invalid`)
     check(Array.isArray(s.urgentTools) && s.urgentTools.length <= CRAFT_QUEUE_LIMIT && s.urgentTools.every(t => craftedSet.has(t)), `player ${p.id} urgent tools are invalid`)
-    check(s.recruit === undefined || (isObject(s.recruit) && typeof s.recruit.automatic === 'boolean' && isObject(s.recruit.queue) && Object.entries(s.recruit.queue).every(([k, n]) => !!weapon(k) && int(n, 1, 1000))), `player ${p.id} recruitment is invalid`)
+    check(s.recruit === undefined || (isObject(s.recruit) && typeof s.recruit.automatic === 'boolean' && isObject(s.recruit.queue) && Object.entries(s.recruit.queue).every(([k, n]) => !!weapon(k) && int(n, 1, 1000))
+      && (s.recruit.waitForRank3 === undefined || typeof s.recruit.waitForRank3 === 'boolean')
+      && (s.recruit.ratios === undefined || (isObject(s.recruit.ratios) && int(s.recruit.ratios.swordsman, 0, 100) && int(s.recruit.ratios.pikeman, 0, 100) && int(s.recruit.ratios.bowman, 0, 100)))), `player ${p.id} recruitment is invalid`)
+    check(s.garrisonPolicy === undefined || s.garrisonPolicy === 'balanced' || s.garrisonPolicy === 'border-first' || s.garrisonPolicy === 'manual', `player ${p.id} garrison policy is invalid`)
+    check(s.autoRetreatPercent === undefined || int(s.autoRetreatPercent, 0, 90), `player ${p.id} auto-retreat is invalid`)
     check(s.rank === undefined || int(s.rank, 1, rules.military?.ranks ?? 0), `player ${p.id} rank is invalid`)
     // A dock requests cargo dynamically. Its dispatched deliveries are real
     // counts, but it is not a regular consumer with configurable shares.
@@ -491,6 +496,9 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
     id(b.id, 'building'); buildingIds.add(b.id)
     const rule = buildingById.get(b.type)
     check(rule && owner(b.owner) && int(b.x, 0, width - 1) && int(b.y, 0, height - 1) && ['leveling', 'building', 'active'].includes(b.phase) && typeof b.suspended === 'boolean' && int(b.order, 0, 1e9), `building ${b.id} header is invalid`)
+    check(b.doorHealth === undefined || int(b.doorHealth, 0, 1000), `building ${b.id} doorHealth is invalid`)
+    check(b.doorHitTick === undefined || int(b.doorHitTick, 0, 0xFFFFFFFF), `building ${b.id} doorHitTick is invalid`)
+    check(b.specializedGood === undefined || b.specializedGood === null || good(b.specializedGood), `building ${b.id} specializedGood is invalid`)
     if (rules.healerOrders && rule.heal && b.phase === 'active' && !b.suspended && b.worker) {
       const x = b.x + rule.heal.spot[0], y = b.y + rule.heal.spot[1]
       const spot = x >= 0 && y >= 0 && x < width && y < height ? { x, y } : { x: b.x + rule.door[0], y: b.y + rule.door[1] }
@@ -769,9 +777,18 @@ export function decodeState(envelope: SaveEnvelope, rules: RulesProfile, owned =
   const jobMap = new Map<number, Job>()
   for (let i = 0; i < clonedJobs.length; i++) { const j = clonedJobs[i]!; jobMap.set(j.id, j) }
   const trails = typeof e.trails === 'string' ? decodeLayer(e.trails, size, 1, 'trails') as Uint8Array : undefined
-  const combatRules = e.combatRules && isObject(e.combatRules) ? clone(e.combatRules) : undefined
-  const depletion: State['depletion'] = e.depletion === 'normal' || e.depletion === 'rich' || e.depletion === 'infinite' ? e.depletion : undefined
-  const spellCostIncrease = typeof e.spellCostIncrease === 'number' && Number.isFinite(e.spellCostIncrease) ? e.spellCostIncrease : undefined
+  const VALID_COMBAT_RULE_KEYS = new Set(['gatehouseDoors', 'pikemanArmor', 'elevationBonus', 'gemWealth', 'factionSiegeEffects'])
+  let combatRules: State['combatRules']
+  if (e.combatRules !== undefined) {
+    check(isObject(e.combatRules) && Object.entries(e.combatRules).every(([k, v]) => VALID_COMBAT_RULE_KEYS.has(k) && (v === undefined || typeof v === 'boolean')), 'combatRules are invalid')
+    combatRules = clone(e.combatRules)
+  }
+  const depletion: State['depletion'] = e.depletion === 'scarce' || e.depletion === 'normal' || e.depletion === 'rich' || e.depletion === 'infinite' ? e.depletion : undefined
+  let spellCostIncrease: number | undefined
+  if (e.spellCostIncrease !== undefined) {
+    check(int(e.spellCostIncrease, 0, 500), 'spellCostIncrease is invalid')
+    spellCostIncrease = e.spellCostIncrease as number
+  }
   const peacetimeUntil = e.peacetimeUntil !== undefined ? (check(int(e.peacetimeUntil, 0, 0xFFFFFFFF), 'peacetime is invalid'), e.peacetimeUntil as number) : undefined
   return {
     mission,

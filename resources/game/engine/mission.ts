@@ -3,6 +3,7 @@ import type { RulesProfile } from './rules'
 import type { State } from './state'
 import { area, distance } from './geometry'
 import { changed } from './context'
+import { hostile } from './diplomacy'
 import { recordObservation } from './perception'
 
 const soldierWeaponsCache = new WeakMap<RulesProfile, string[]>()
@@ -254,12 +255,18 @@ function holds(ctx: Context, mission: MissionState, c: Condition): boolean {
       if (state.tick < c.tick) return false
       const alive = state.players.filter(p => !holds(ctx, mission, { kind: 'player-defeated', player: p.id }))
       const pool = alive.length > 0 ? alive : state.players
-      const scores = pool.map(p => ({ id: p.id, score: computePlayerScore(state, p.id) }))
-      let best = scores[0]!
-      for (let i = 1; i < scores.length; i++) {
-        if (scores[i]!.score > best.score) best = scores[i]!
+      // Aggregate allied/team score totals so 2v2 / team Timed Score matches award the winning team cleanly (R11).
+      const teamTotals = new Map<number, number>()
+      for (const p of pool) {
+        let total = 0
+        for (const other of pool) {
+          if (other.id === p.id || !hostile(state, p.id, other.id)) total += computePlayerScore(state, other.id)
+        }
+        teamTotals.set(p.id, total)
       }
-      return best.id === c.player
+      let bestScore = -1
+      for (const v of teamTotals.values()) if (v > bestScore) bestScore = v
+      return (teamTotals.get(c.player) ?? -1) === bestScore && bestScore >= 0
     }
     case 'player-defeated': {
       for (const b of state.buildings.values()) {

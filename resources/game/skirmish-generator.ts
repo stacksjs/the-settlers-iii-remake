@@ -21,12 +21,12 @@ export type SkirmishArmy = 'none' | 'patrol'
 export type SkirmishVictory = 'elimination' | 'economic-gold' | 'territory' | 'timed-score' | 'temple-supremacy'
 export type SkirmishFog = 'shroud' | 'explored' | 'revealed'
 export type SkirmishTreasures = 'off' | 'normal' | 'many'
-export type SkirmishDepletion = 'normal' | 'rich' | 'infinite'
+export type SkirmishDepletion = 'scarce' | 'normal' | 'rich' | 'infinite'
 
 export const SKIRMISH_VICTORIES: readonly SkirmishVictory[] = ['elimination', 'economic-gold', 'territory', 'timed-score', 'temple-supremacy']
 export const SKIRMISH_FOG_MODES: readonly SkirmishFog[] = ['shroud', 'explored', 'revealed']
 export const SKIRMISH_TREASURES: readonly SkirmishTreasures[] = ['off', 'normal', 'many']
-export const SKIRMISH_DEPLETIONS: readonly SkirmishDepletion[] = ['normal', 'rich', 'infinite']
+export const SKIRMISH_DEPLETIONS: readonly SkirmishDepletion[] = ['scarce', 'normal', 'rich', 'infinite']
 
 export interface SkirmishPlayerConfig {
   name: string
@@ -340,6 +340,11 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
       if (map.resourceAmount[i]! > 0) map.resourceAmount[i] = Math.min(65535, map.resourceAmount[i]! * 2)
     }
   }
+  else if (config.depletion === 'scarce') {
+    for (let i = 0; i < map.resourceAmount.length; i++) {
+      if (map.resourceAmount[i]! > 0) map.resourceAmount[i] = Math.max(1, Math.floor(map.resourceAmount[i]! * 0.5))
+    }
+  }
 
   // Enforce exact 180-degree rotational symmetry on Tournament Mirror maps so every side has identical geography & veins.
   if (config.template === 'mirror') {
@@ -357,7 +362,7 @@ export function generateSkirmishMap(rules: RulesProfile, config: SkirmishConfig)
     // Re-apply civ-specific veins & vineyard slopes after mirroring so each seat gets its own faction resources.
     if (civOverlays.length) {
       const goodIndex = new Map(rules.goods.map((g, i) => [g, i + 1]))
-      const mult = config.depletion === 'rich' ? 2 : 1
+      const mult = config.depletion === 'rich' ? 2 : config.depletion === 'scarce' ? 0.5 : 1
       for (const f of civOverlays) {
         for (let oy = -f.radius; oy <= f.radius; oy++) {
           for (let ox = -f.radius; ox <= f.radius; ox++) {

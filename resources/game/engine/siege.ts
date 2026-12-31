@@ -7,7 +7,7 @@ import { area, directionBetween, distance, inside } from './geometry'
 import { terrainIs } from './landscapes'
 import { hostile, inPeacetime } from './diplomacy'
 import { cancelJobsFor, moveStackGoodsToGround, slot } from './logistics'
-import { redraw } from './military'
+import { endTreatment, redraw } from './military'
 import { templeLost } from './religion'
 import { release } from './workforce'
 
@@ -299,6 +299,19 @@ export function orderSiege(ctx: Context, player: number, value: Record<string, u
   return null
 }
 
+/** Clears dangling `e.attack` targets whenever a building is demolished, destroyed, or lost with territory (P3). */
+export function clearSiegeTargetsForBuilding(ctx: Context, buildingId: number): void {
+  const list = ctx.state.siege
+  if (!list?.length) return
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i]!
+    if (e.attack === buildingId) {
+      e.attack = 0
+      e.path = []
+    }
+  }
+}
+
 /** Let the current wheel step finish, then wait at that tile. */
 function halt(e: SiegeEngine): void {
   e.order = NO_ORDER
@@ -326,7 +339,9 @@ function destroyBuildingBySiege(ctx: Context, b: Building, attacker: number): vo
   for (const s of [...ctx.state.settlers.values()]) {
     if (s.workplace === b.id || s.inside === b.id) release(ctx, s, 'building destroyed by siege')
     if (s.soldier?.garrison === b.id) { s.soldier.garrison = 0; if (s.program?.kind === 'garrison') s.program = null }
+    if (s.soldier?.treatment === b.id) endTreatment(s)
   }
+  clearSiegeTargetsForBuilding(ctx, b.id)
   moveStackGoodsToGround(ctx, b, null)
   for (const [t, id] of [...ctx.state.claims]) if (ctx.state.settlers.get(id)?.workplace === b.id) ctx.state.claims.delete(t)
   templeLost(ctx, b)

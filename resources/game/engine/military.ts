@@ -403,7 +403,7 @@ export function fieldSoldier(s: Settler): boolean {
   return !!s.soldier && !s.inside && !s.aboard && !s.soldier.garrison && (!s.program || ['march', 'chase', 'settle'].includes(s.program.kind))
 }
 
-function endTreatment(s: Settler): void {
+export function endTreatment(s: Settler): void {
   if (s.program?.kind === 'march') { s.program = null; s.path = [] }
   stand(s.soldier!, HOLDING)
 }
@@ -469,14 +469,17 @@ export function autoRetreatWounded(ctx: Context): number {
         continue
       }
       if (forts.length && !s.soldier!.forced) {
-        let safeFort = forts[0]!
-        let bestFortDist = distance(s, safeFort)
-        for (let i = 1; i < forts.length; i++) {
+        const reach = cachedReach(ctx, 0)
+        const origin = s.next >= 0 ? s.next : tileOf(ctx, s)
+        let safeFort: Building | undefined
+        let bestFortDist = Infinity
+        for (let i = 0; i < forts.length; i++) {
           const f = forts[i]!
+          if (!reach(origin, doorOf(ctx, f))) continue
           const d = distance(s, f)
-          if (d < bestFortDist || (d === bestFortDist && f.id < safeFort.id)) { bestFortDist = d; safeFort = f }
+          if (d < bestFortDist || (d === bestFortDist && (!safeFort || f.id < safeFort.id))) { bestFortDist = d; safeFort = f }
         }
-        if (bestFortDist > 5) {
+        if (safeFort && bestFortDist > 5) {
           s.program = null; s.path = []
           stand(s.soldier!, doorOf(ctx, safeFort))
           s.soldier!.forced = true
@@ -851,6 +854,16 @@ export function regenerateGatehouseDoors(ctx: Context): void {
     const maxDoor = gatehouseDoorMax(b.type)
     if (b.doorHealth >= maxDoor) { delete b.doorHealth; delete b.doorHitTick; continue }
     if (tick - (b.doorHitTick ?? 0) < 50) continue
+    // Never regenerate a completely breached (0 HP) gatehouse door while hostile soldiers remain near the fort (R6)
+    if (b.doorHealth === 0) {
+      const searchR = military(ctx).searchRadius
+      let hostileNearby = false
+      for (const s of ctx.state.settlers.values()) {
+        if (!s.soldier || s.inside || s.aboard || !hostile(ctx.state, b.owner, s.owner)) continue
+        if (distance(s, b) <= searchR) { hostileNearby = true; break }
+      }
+      if (hostileNearby) continue
+    }
     const next = Math.min(maxDoor, b.doorHealth + Math.max(1, Math.ceil(maxDoor / 30)))
     if (next >= maxDoor) { delete b.doorHealth; delete b.doorHitTick }
     else b.doorHealth = next
@@ -1011,7 +1024,13 @@ function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
   const b = ctx.state.buildings.get(s.soldier!.attack)
   if (!attackable(ctx, b, s.owner)) { s.soldier!.attack = 0; stand(s.soldier!, NO_ORDER); return }
   const door = doorOf(ctx, b)
-  if (distance(s, pointAt(ctx, door)) > military(ctx).defendRadius) {
+  const doorPt = pointAt(ctx, door)
+  const sRule = soldierRule(ctx, s)
+  const isRangedArcher = ranged(ctx, s) && !!sRule?.range && !s.effects?.some(e => e.kind === 'no-arrows' && e.until > ctx.state.tick)
+  const doorIntact = !!ctx.state.combatRules?.gatehouseDoors && (b.doorHealth ?? gatehouseDoorMax(b.type)) > 0
+  const maxArcherRange = sRule?.range ? (Array.isArray(sRule.range) ? sRule.range[1] : sRule.range) : military(ctx).defendRadius
+  const effectiveRange = (isRangedArcher && doorIntact) ? maxArcherRange : military(ctx).defendRadius
+  if (distance(s, doorPt) > effectiveRange) {
     if (!s.program) start(ctx, s, 'march', door, [{ op: 'go', tile: door, adjacent: true }])
     return
   }
@@ -1021,7 +1040,8 @@ function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
     const curDoor = b.doorHealth ?? maxDoor
     if (curDoor > 0) {
       if (s.soldier!.cooldown <= 0) {
-        const rawDmg = blow(ctx, s, tileOf(ctx, s), pointAt(ctx, door))
+        s.action = 'working'; s.step = 0
+        const rawDmg = blow(ctx, s, tileOf(ctx, s), doorPt)
         const dmg = ranged(ctx, s) ? Math.max(1, Math.round(rawDmg * 0.25)) : rawDmg
         const nextDoor = Math.max(0, curDoor - dmg)
         b.doorHealth = nextDoor
@@ -1110,6 +1130,9 @@ export function redraw(ctx: Context, captured: Building): void {
     for (const [t, id] of [...state.claims]) if (state.settlers.get(id)?.workplace === b.id) state.claims.delete(t)
     if (ctx.rules.healerOrders && rule.heal) {
       for (const s of state.settlers.values()) if (s.soldier?.treatment === b.id) endTreatment(s)
+    }
+    if (state.siege?.length) {
+      for (const e of state.siege) if (e.attack === b.id) { e.attack = 0; e.path = [] }
     }
     templeLost(ctx, b)
     markFootprint(ctx, b, 0)

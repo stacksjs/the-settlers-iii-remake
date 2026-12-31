@@ -6,7 +6,7 @@ import { incrementalChecksum } from './digest'
 import { available, changed, createContext, doorOf, emit, footprint, markFootprint, nextId, prune, record, ruleOf, terrainAt, tileOf } from './context'
 import { distance, indexOf, inside } from './geometry'
 import { cancelJob, cancelJobsFor, dropToGround, groundStackAt, moveStackGoodsToGround, assignDeliveries } from './logistics'
-import { arm, command as militaryCommand, orderGarrison, orderStance, redraw, seekHealing, wage } from './military'
+import { arm, command as militaryCommand, endTreatment, orderGarrison, orderStance, redraw, seekHealing, wage } from './military'
 import { landSiegeShots, maxBuildingHealth, orderBuildSiege, orderResupplySiege, orderSiege, tickSiege } from './siege'
 import { coastalWaterNear, launchShip, waterPassable, orderBuildShip, orderCancelShip, orderCarrier, orderDisembarkShip, orderEmbarkShip, orderMoveShip, orderRecallCargo, orderSeaRoute, orderSinkShip, tickNaval } from './naval'
 import { orderCancelDonkey, orderTradeRoute, tickTrade } from './trade'
@@ -45,8 +45,8 @@ export interface SessionSetup {
   piles?: ScenarioPile[]
   /** Declarative mission data, validated before the session starts. */
   mission?: MissionDefinition
-  /** Optional resource depletion mode ('normal' default, 'rich' 2x deposits, 'infinite' inexhaustible deposits). */
-  depletion?: 'normal' | 'rich' | 'infinite'
+  /** Optional resource depletion mode ('normal' default, 'scarce' 0.5x deposits, 'rich' 2x deposits, 'infinite' inexhaustible deposits). */
+  depletion?: 'normal' | 'scarce' | 'rich' | 'infinite'
   /** Optional carrier footpath wear tracking (+20% walking speed on worn trails). */
   trails?: boolean
   /** Optional combat fidelity rules (gatehouse doors & pikeman armor). */
@@ -525,6 +525,12 @@ function demolish(ctx: Context, b: Building): void {
       if (s.program?.kind === 'garrison') { s.program = null; s.path = [] }
     }
   }
+  if (ctx.rules.healerOrders && rule.heal) {
+    for (const s of ctx.state.settlers.values()) if (s.soldier?.treatment === b.id) endTreatment(s)
+  }
+  if (ctx.state.siege?.length) {
+    for (const e of ctx.state.siege) if (e.attack === b.id) { e.attack = 0; e.path = [] }
+  }
   // Stored, doorstep and delivered-but-unused goods stay physical: they move onto nearby ground.
   moveStackGoodsToGround(ctx, b, null)
   // Manual candidate: half of the construction materials become available again.
@@ -883,12 +889,16 @@ function execute(ctx: Context, command: Command): CommandResult {
     case 'set-peacetime': {
       const minutes = command.minutes
       if (!integer(minutes, 0, 90)) return result(false, 'Peacetime must be between 0 and 90 minutes.')
+      const humanCount = state.players.filter(p => p.controller === 'human').length
+      if (state.tick > 0 && humanCount > 1) return result(false, 'Peacetime cannot be changed mid-match in multiplayer.')
+      if (state.tick > 0 && minutes > 0 && !state.peacetimeUntil) return result(false, 'Peacetime can only be configured at match start.')
       if (minutes === 0) {
         delete state.peacetimeUntil
       }
       else {
         state.peacetimeUntil = state.tick + minutes * rules.tickRate * 60
       }
+      emit(ctx, { player: player.id, type: 'diplomacy', text: minutes > 0 ? `Peacetime truce set for ${minutes} minutes` : 'Peacetime truce lifted' })
       return result(true)
     }
     default: return result(false, 'Unknown command.')
@@ -921,7 +931,7 @@ export interface PlayerView {
     thief?: { health: number, detected: boolean, target: number, home: number, stealing: boolean, returning: boolean },
     cast?: Settler['cast'], aboard?: number, effects?: Settler['effects'] })[]
   /** Garrison counts are known for the player's own buildings only. */
-  buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number, siegeQueue?: number, health?: number, rally?: Point })[]
+  buildings: (Pick<Building, 'id' | 'owner' | 'type' | 'x' | 'y' | 'phase' | 'suspended' | 'shortage' | 'worker' | 'levelRemaining' | 'workRemaining' | 'workArea' | 'cycle'> & { door: number, garrison?: number, residentsRemaining?: number, siegeQueue?: number, shipQueue?: ('ferry' | 'cargo')[], health?: number, rally?: Point })[]
   eyes?: { tile: number, until: number }[]
   /** Arrows in flight where the player can see them. */
   projectiles: { from: number, to: number, fired: number, arrives: number }[]
@@ -1141,6 +1151,7 @@ export function view(ctx: Context, playerId: number): PlayerView {
     if (isOwn) {
       if (b.rally) item.rally = { x: b.rally.x, y: b.rally.y }
       if (b.siegeQueue) item.siegeQueue = b.siegeQueue
+      if (b.shipQueue?.length) item.shipQueue = b.shipQueue.slice()
       if (rule.garrison) item.garrison = hasGarrisonCounts ? (garrisonCountsScratch.get(b.id) ?? 0) : 0
       if (rule.residents) item.residentsRemaining = Math.max(0, rule.residents.count - b.residents)
     }

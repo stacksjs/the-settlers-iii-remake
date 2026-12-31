@@ -137,7 +137,8 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
       }
       const affordable = (id: string) => rel.interventions.find(i => i.id === id && i.cost <= budget)
 
-      if (foe) {
+      const peacetime = Boolean(view.peacetimeUntil && view.tick < view.peacetimeUntil)
+      if (foe && !peacetime) {
         let ally: Observation['view']['settlers'][number] | undefined
         let allyDist = Infinity
         for (let i = 0; i < view.settlers.length; i++) {
@@ -146,7 +147,8 @@ export function decideWarfareAndReligion(o: Observation, profile: DifficultyProf
           const d = distance(s, foe)
           if (d < allyDist || (d === allyDist && (!ally || s.id < ally.id))) { allyDist = d; ally = s }
         }
-        const combatSpell = affordable('festering-fear')
+        const foeOnOwnLand = view.owner[foe.y * o.width + foe.x] === o.player
+        const combatSpell = (foeOnOwnLand ? affordable('festering-fear') : undefined)
           ?? affordable('freeze-foes')
           ?? affordable('conversion')
           ?? (foeDist <= 8 ? affordable('banning-foes') : undefined)
@@ -330,32 +332,38 @@ export function findRedundantInteriorFort(o: Observation): Observation['view']['
   const { view, width, height, player } = o
   const rc = rulesCache(o.rules)
   const buildings = view.buildings
-  let fortCount = 0
+  const activeForts: Observation['view']['buildings'][number][] = []
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i]!
-    if (b.owner === player && b.phase === 'active' && rc.buildings.get(b.type)?.garrison) fortCount++
+    if (b.owner === player && b.phase === 'active' && rc.buildings.get(b.type)?.garrison) activeForts.push(b)
   }
-  if (fortCount < 4) return null
-  const radius = 7
-  for (let i = 0; i < buildings.length; i++) {
-    const fort = buildings[i]!
-    if (fort.owner !== player || fort.phase !== 'active' || !rc.buildings.get(fort.type)?.garrison) continue
+  if (activeForts.length < 4) return null
+  for (let i = 0; i < activeForts.length; i++) {
+    const fort = activeForts[i]!
     if (fort.type === 'castle' || fort.type === 'large-tower') continue
-    let enclosed = true
-    for (let dy = -radius; dy <= radius && enclosed; dy += 2) {
-      const y = fort.y + dy
-      if (y < 0 || y >= height) continue
-      for (let dx = -radius; dx <= radius; dx += 2) {
-        const x = fort.x + dx
-        if (x < 0 || x >= width) continue
-        if (dx * dx + dy * dy > radius * radius) continue
-        if (view.owner[y * width + x] !== player) {
-          enclosed = false
+    const fortRule = rc.buildings.get(fort.type)
+    const fortRadius = fortRule?.territory ?? 7
+    // Only mark redundant when OTHER friendly military buildings cover fort's entire territory perimeter (P2)
+    let fullyCoveredByOthers = true
+    const sampleSteps = 12
+    for (let s = 0; s < sampleSteps && fullyCoveredByOthers; s++) {
+      const ang = (s / sampleSteps) * Math.PI * 2
+      const px = Math.max(0, Math.min(width - 1, Math.round(fort.x + Math.cos(ang) * fortRadius)))
+      const py = Math.max(0, Math.min(height - 1, Math.round(fort.y + Math.sin(ang) * fortRadius)))
+      if (view.owner[py * width + px] !== player) continue
+      let coveredByOther = false
+      for (let j = 0; j < activeForts.length; j++) {
+        if (j === i) continue
+        const other = activeForts[j]!
+        const otherR = rc.buildings.get(other.type)?.territory ?? 0
+        if (otherR > 0 && distance(other, { x: px, y: py }) <= otherR) {
+          coveredByOther = true
           break
         }
       }
+      if (!coveredByOther) fullyCoveredByOthers = false
     }
-    if (enclosed) return fort
+    if (fullyCoveredByOthers) return fort
   }
   return null
 }
@@ -611,21 +619,23 @@ export function decideNavalAndColony(o: Observation, profile: DifficultyProfile,
     if (toward) orders.push({ type: 'specialists', profession: 'pioneer', ...toward, count: 1 })
   }
 
-  // 2. Replace lost vessels or build initial ferry + cargo ship when shipyard is active.
+  // 2. Replace lost vessels or build initial ferry + cargo ship when shipyard is active (R7: account for shipQueue).
   if (shipyard && shipyard.phase === 'active' && !shipyard.suspended && shipyard.cycle === 0) {
     const syRule = rc.buildings.get('shipyard')!.shipyard!
+    const queued = shipyard.shipQueue ?? []
+    const queuedFerries = queued.filter(k => k === 'ferry').length
+    const queuedCargo = queued.filter(k => k === 'cargo').length
     const hasGoods = (need: Record<string, number>) => Object.entries(need).every(([g, n]) => (view.goods[g] ?? 0) >= n)
-    // A ferry is queued whether or not the materials are in stock yet: the yard asks for them itself. Waiting for
-    // a full stock meant waiting for ever, since the smiths take the iron first. A yard short of inputs has a ship queued.
-    if (ferries.length < profile.maxFerries) {
-      if (shipyard.shortage !== 'inputs') orders.push({ type: 'build-ship', building: shipyard.id, kind: 'ferry' })
-    }
-    else if (harbors.length >= 2 && cargoShips.length < profile.maxCargoShips && hasGoods(syRule.cargoInputs)) {
-      orders.push({ type: 'build-ship', building: shipyard.id, kind: 'cargo' })
-    }
-    // One dock is enough to supply a shore of one's own. The dock is only built once there is such a shore.
-    else if (harbors.length === 1 && o.rules.seaLanding === 'own-shore' && !cargoShips.length && shipyard.shortage !== 'inputs') {
-      orders.push({ type: 'build-ship', building: shipyard.id, kind: 'cargo' })
+    if (queued.length === 0) {
+      if (ferries.length + queuedFerries < profile.maxFerries) {
+        if (shipyard.shortage !== 'inputs') orders.push({ type: 'build-ship', building: shipyard.id, kind: 'ferry' })
+      }
+      else if (harbors.length >= 2 && cargoShips.length + queuedCargo < profile.maxCargoShips && hasGoods(syRule.cargoInputs)) {
+        orders.push({ type: 'build-ship', building: shipyard.id, kind: 'cargo' })
+      }
+      else if (harbors.length === 1 && o.rules.seaLanding === 'own-shore' && cargoShips.length + queuedCargo === 0 && shipyard.shortage !== 'inputs') {
+        orders.push({ type: 'build-ship', building: shipyard.id, kind: 'cargo' })
+      }
     }
   }
 

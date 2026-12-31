@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { Settler, Stack } from './state'
 import { emit, prune, tileOf, transferGoods } from './context'
-import { hostile } from './diplomacy'
+import { hostile, inPeacetime } from './diplomacy'
 import { route } from './routing'
 import { dropCargo } from './logistics'
 import { changeProfession, finishers, start } from './settlers'
@@ -53,6 +53,7 @@ export function orderThief(ctx: Context, owner: number, value: Record<string, un
   const { x, y } = value
   if (!Number.isInteger(x) || !Number.isInteger(y) || (x as number) < 0 || (y as number) < 0 || (x as number) >= ctx.state.map.width || (y as number) >= ctx.state.map.height) return 'Choose a tile on the map.'
   if (value.steal !== undefined && typeof value.steal !== 'boolean') return 'Malformed thief order.'
+  if (value.steal === true && inPeacetime(ctx.state)) return 'Peacetime truce is active — pilfering enemy supplies is disabled.'
   s.thief!.target = tileOf(ctx, { x: x as number, y: y as number })
   if (!ctx.rules.thiefOrders || ctx.state.map.owner[tileOf(ctx, s)] === owner) s.thief!.home = tileOf(ctx, s)
   if (ctx.rules.thiefOrders) {
@@ -104,8 +105,10 @@ function bestStealable(ctx: Context, s: Settler): Stack | undefined {
   const visible = ctx.state.players[s.owner - 1]!.visible
   const searchRadius = rules(ctx).search, thiefOrders = !!ctx.rules.thiefOrders, settlerVis = ctx.rules.visibility.settler
   let best: Stack | undefined, bestDist = Infinity
+  const peacetime = inPeacetime(ctx.state)
   for (const st of ctx.state.stacks.values()) {
     if (st.owner === s.owner || (st.role !== 'ground' && st.role !== 'output') || st.amount <= st.reservedOut || ownerLayer[st.tile] === s.owner) continue
+    if (peacetime && st.owner !== 0) continue
     const sx = st.tile % width, sy = (st.tile - sx) / width
     const tdx = sx - tx, tdy = sy - ty
     const distTarget = (tdx >= 0) === (tdy >= 0) ? Math.max(Math.abs(tdx), Math.abs(tdy)) : Math.abs(tdx) + Math.abs(tdy)

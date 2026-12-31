@@ -2,7 +2,8 @@ import type { Context } from './context'
 import type { InterventionRule } from './rules'
 import type { Effect, Player, Settler, Stack } from './state'
 import { changed, emit, ledger, objectAt, occupy, passable, pointAt, prune, record, terrainAt, tileOf, vacate } from './context'
-import { hostile } from './diplomacy'
+import { hostile, inPeacetime } from './diplomacy'
+import { soldierMaxHealthFor } from './hardcore'
 import { terrainIs } from './landscapes'
 import { area, distance } from './geometry'
 import { dropToGround, groundStackAt } from './logistics'
@@ -230,8 +231,9 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
   const near = (tiles: number[]): number[] => tiles.sort((a, b) => distance(pointAt(ctx, a), priest) - distance(pointAt(ctx, b), priest) || a - b)
   const people = (test: (s: Settler) => boolean, origin: { x: number, y: number } = target): Settler[] => [...state.settlers.values()].filter(s => !s.inside && !s.aboard && distance(s, origin) <= rule.radius && test(s))
     .sort((a, b) => distance(a, priest) - distance(b, priest) || a.id - b.id).slice(0, rule.limit ?? Infinity)
-  // A truce can take effect while the priest is still walking.
-  const enemy = (owner: number) => ctx.rules.priestOrders ? hostile(state, player.id, owner) : owner !== player.id
+  // A truce or peacetime can take effect while the priest is still walking (R3).
+  const peacetime = inPeacetime(state)
+  const enemy = (owner: number) => !peacetime && (ctx.rules.priestOrders ? hostile(state, player.id, owner) : owner !== player.id)
   function apply(s: Settler, kind: Effect['kind']) {
     const effect = { kind, until: state.tick + seconds, caster: player.id }
     // Status modifiers never stack. Keep the latest expiry and one entry per kind.
@@ -262,6 +264,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
       let n = 0
       for (const t of area(state.map, target, rule.radius)) {
         if (!matches(t)) continue
+        if (rule.id === 'horus-heat' && peacetime && state.map.owner[t] !== 0 && state.map.owner[t] !== player.id) continue
         state.map.terrain[t] = to
         if (rule.id === 'horus-heat') {
           const obj = objectAt(ctx, t)
@@ -390,6 +393,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         if (burned >= rule.limit!) break
         const obj = objectAt(ctx, t)
         if (!obj || (obj.id !== 'tree' && obj.id !== 'sapling')) continue
+        if (peacetime && state.map.owner[t] !== 0 && state.map.owner[t] !== player.id) continue
         state.map.object[t] = 0; state.map.objectAmount[t] = 0; state.map.objectSince[t] = state.tick
         state.growth = state.growth.filter(([, gt]) => gt !== t)
         state.claims.delete(t)
@@ -428,6 +432,7 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         for (const t of near(area(state.map, target, rule.radius))) {
           if (placed.length >= rule.limit!) break
           const p = pointAt(ctx, t)
+          if (peacetime && state.map.owner[t] !== 0 && state.map.owner[t] !== player.id) continue
           if (!passable(ctx, t) || !terrainAt(ctx, t).buildable || state.map.object[t] || ctx.index.settlerAt[t] || ctx.index.protectedAt[t] || groundStackAt(ctx, t)) continue
           if (placed.some(other => distance(other, p) < 2)) continue
           state.map.object[t] = stone; state.map.objectAmount[t] = stoneRule.amount; state.map.objectSince[t] = state.tick
@@ -513,6 +518,11 @@ function cast(ctx: Context, priest: Settler, rule: InterventionRule, tile: numbe
         s.owner = player.id
         s.program = null; halt(s)
         const soldier = s.soldier!
+        const sRule = ctx.profession.get(s.profession)?.soldier
+        if (sRule) {
+          const maxHp = soldierMaxHealthFor(ctx, player.id, sRule.health[soldier.rank - 1]!)
+          if (soldier.health > maxHp) soldier.health = maxHp
+        }
         soldier.order = NO_ORDER; soldier.attack = 0; soldier.garrison = 0
         delete soldier.route; delete soldier.patrol; delete soldier.forced
         if (ctx.rules.healerOrders) delete soldier.treatment

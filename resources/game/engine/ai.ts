@@ -136,7 +136,18 @@ function cloneSettings(s: PlayerSettings): PlayerSettings {
     urgentTools: s.urgentTools.slice(),
     stored: s.stored.slice(),
     ...(distribution ? { distribution } : {}),
-    ...(s.recruit ? { recruit: { automatic: s.recruit.automatic, queue: { ...s.recruit.queue } } } : {}),
+    ...(s.recruit
+      ? {
+          recruit: {
+            automatic: s.recruit.automatic,
+            queue: { ...s.recruit.queue },
+            ...(s.recruit.ratios ? { ratios: { ...s.recruit.ratios } } : {}),
+            ...(s.recruit.waitForRank3 !== undefined ? { waitForRank3: s.recruit.waitForRank3 } : {}),
+          },
+        }
+      : {}),
+    ...(s.garrisonPolicy !== undefined ? { garrisonPolicy: s.garrisonPolicy } : {}),
+    ...(s.autoRetreatPercent !== undefined ? { autoRetreatPercent: s.autoRetreatPercent } : {}),
     ...(s.rank !== undefined ? { rank: s.rank } : {}),
   }
 }

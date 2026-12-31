@@ -291,9 +291,13 @@ export function orderCancelShip(ctx: Context, player: number, value: Record<stri
   if (!ruleOf(ctx, b).shipyard) return 'This building is not a shipyard.'
   const queue = b.shipQueue
   if (!queue?.length) return 'No ships are queued at this shipyard.'
+  if (queue.length === 1 && b.cycle > 0) return 'Work on the last ship has already started.'
   const next = queue.slice(0, -1)
   if (next.length) b.shipQueue = next
-  else delete b.shipQueue
+  else {
+    delete b.shipQueue
+    b.shortage = null
+  }
   return null
 }
 
@@ -625,7 +629,7 @@ function moveShip(ctx: Context, ship: Ship, stepTicks: number): void {
   }
   if (!ship.path.length) return
   const from = tileOf(ctx, ship), next = ship.path[0]!
-  if (!waterPassable(ctx, next)) { ship.path = []; return }
+  if (next < 0 || next >= ctx.state.map.width * ctx.state.map.height || !waterPassable(ctx, next)) { ship.path = []; return }
   ship.path.shift()
   ship.next = next; ship.step = 0; ship.stepTicks = stepTicks
   ship.dir = directionBetween(pointAt(ctx, from), pointAt(ctx, next)) ?? ship.dir

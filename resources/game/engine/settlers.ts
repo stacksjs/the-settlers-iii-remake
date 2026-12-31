@@ -212,8 +212,7 @@ function rest(ctx: Context, s: Settler): void {
       if (bldAt[next] !== 0 || stepCosts[terrainLayer[next]!]! === 0 || objBlocks[objectLayer[next]!] !== 0) continue
       let diff = elevLayer[next]! - fromH
       if (diff < 0) diff = -diff
-      if (diff <= maxClimb) { free = next; fallback = false }
-      break
+      if (diff <= maxClimb) { free = next; fallback = false; break }
     }
     if (fallback) {
       const allowed = reachableTiles(ctx, tile, { territory: owner })

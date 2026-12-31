@@ -416,9 +416,11 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     }
   }
 
+  const peacetime = Boolean(view.peacetimeUntil && view.tick < view.peacetimeUntil)
+
   // 6. Priority target selection for Pincer waves & Strategic raids (exposedTowers / goldRaid / economicTargets)
   const bestTarget = enemyForts.length > 0 ? selectBestAttackTarget(o, enemyForts, spec.traits) : undefined
-  if (!defendingNow && bestTarget && isWaveActive(view.tick, spec.calmTicks, spec.waveTicks)) {
+  if (!peacetime && !defendingNow && bestTarget && isWaveActive(view.tick, spec.calmTicks, spec.waveTicks)) {
     if (spec.traits.includes('pincer') && idleSoldiers.length >= 6) {
       const feintCount = Math.max(2, Math.floor(idleSoldiers.length * 0.35))
       const feint = idleSoldiers.slice(0, feintCount).map(s => s.id)
@@ -451,15 +453,13 @@ export function decideTraitOrders(o: Observation, characterId: AICharacterId): O
     }
   }
 
-  // 9. Targeted thief raids against visible hostile gold/iron/weapon piles
-  if (spec.traits.includes('thiefRaid')) {
+  // 9. Targeted thief raids against visible hostile gold/iron/weapon piles (gated by peacetime)
+  if (!peacetime && spec.traits.includes('thiefRaid')) {
     orders.push(...decideThiefGoldRaid(o))
   }
 
-  // 10. Coordinated multi-ferry amphibious crossings toward visible enemy forts
-  if (!defendingNow && (view.ships?.length ?? 0) > 0 && enemyForts.length > 0) {
-    orders.push(...planAmphibiousInvasion(o))
-  }
+  // R8: Amphibious ferry piloting is owned exclusively by decideNavalAndColony -> decideInvasion
+  // so colony ferries are never hijacked or sent invalid inland coordinates.
 
   return orders
 }

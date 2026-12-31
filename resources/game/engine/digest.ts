@@ -684,7 +684,7 @@ function strOrNull(s: string | null): void {
   else quoted(s)
 }
 
-function intArray(arr: readonly number[]): void {
+function intArray(arr: ArrayLike<number>): void {
   const len = arr.length
   if (len === 0) {
     h = Math.imul(Math.imul(h ^ 0x5B, PRIME_SQUARED) ^ 0x5D, PRIME_SQUARED)
@@ -977,6 +977,8 @@ function visitSettler(s: Settler): void {
 function visitBuilding(b: Building): void {
   asciiText('{"cycle":'); int(b.cycle)
   asciiText(',"cycleGoods":'); visitIntRecord(b.cycleGoods)
+  if (b.doorHealth !== undefined) { asciiText(',"doorHealth":'); int(b.doorHealth) }
+  if (b.doorHitTick !== undefined) { asciiText(',"doorHitTick":'); int(b.doorHitTick) }
   if (b.health !== undefined) { asciiText(',"health":'); int(b.health) }
   asciiText(',"id":'); int(b.id)
   asciiText(',"levelRemaining":'); int(b.levelRemaining)
@@ -1030,6 +1032,8 @@ function visitJob(j: Job): void {
 
 function visitLedgerEntry(l: Ledger): void {
   asciiText('{"births":'); int(l.births)
+  if (l.buildingsLost !== undefined) { asciiText(',"buildingsLost":'); int(l.buildingsLost) }
+  if (l.captures !== undefined) { asciiText(',"captures":'); int(l.captures) }
   asciiText(',"consumed":'); visitIntRecord(l.consumed)
   asciiText(',"created":'); visitIntRecord(l.created)
   asciiText(',"deaths":'); int(l.deaths)
@@ -1075,13 +1079,16 @@ function combine(state: State, hashes: Uint32Array): string {
     first = false
     ascii(0x5B); int(k); ascii(0x2C); int(v); ascii(0x5D)
   }
-  asciiText('],"cooldowns":['); first = true
+  ascii(0x5D)
+  if (state.combatRules) { asciiText(',"combatRules":'); visit(state.combatRules) }
+  asciiText(',"cooldowns":['); first = true
   for (const [k, v] of state.cooldowns) {
     if (!first) ascii(0x2C)
     first = false
     ascii(0x5B); quoted(k); ascii(0x2C); int(v); ascii(0x5D)
   }
   ascii(0x5D)
+  if (state.depletion !== undefined) { asciiText(',"depletion":'); quoted(state.depletion) }
   if (state.diplomacy) { asciiText(',"diplomacy":'); visit(state.diplomacy) }
   if (state.diplomacyOffers) { asciiText(',"diplomacyOffers":'); visit(state.diplomacyOffers) }
   if (state.donkeys) { asciiText(',"donkeys":'); visit(state.donkeys) }
@@ -1113,6 +1120,7 @@ function combine(state: State, hashes: Uint32Array): string {
   else { asciiText(',"mission":'); visit(state.mission); asciiText(',"navigation":') }
   int(state.navigation)
   asciiText(',"nextId":'); int(state.nextId)
+  if (state.peacetimeUntil !== undefined) { asciiText(',"peacetimeUntil":'); int(state.peacetimeUntil) }
   if (state.pending.length === 0) asciiText(',"pending":[],"players":[')
   else { asciiText(',"pending":'); visit(state.pending); asciiText(',"players":[') }
   for (let i = 0; i < state.players.length; i++) { if (i > 0) ascii(0x2C); visitPlayer(state.players[i]!) }
@@ -1137,9 +1145,11 @@ function combine(state: State, hashes: Uint32Array): string {
   ascii(0x5D)
   if (state.ships) { asciiText(',"ships":'); visit(state.ships) }
   if (state.siege) { asciiText(',"siege":'); visit(state.siege) }
+  if (state.spellCostIncrease !== undefined) { asciiText(',"spellCostIncrease":'); int(state.spellCostIncrease) }
   asciiText(',"stacks":['); first = true
   for (const st of state.stacks.values()) { if (!first) ascii(0x2C); first = false; visitStack(st) }
   asciiText('],"tick":'); int(state.tick)
+  if (state.trails) { asciiText(',"trails":'); intArray(state.trails) }
   ascii(0x7D)
   return (h >>> 0).toString(16).padStart(8, '0')
 }
@@ -1159,6 +1169,11 @@ export function entities(state: State) {
     ...(state.donkeys ? { donkeys: state.donkeys } : {}),
     ...(state.diplomacy ? { diplomacy: state.diplomacy } : {}),
     ...(state.diplomacyOffers ? { diplomacyOffers: state.diplomacyOffers } : {}),
+    ...(state.combatRules ? { combatRules: state.combatRules } : {}),
+    ...(state.depletion !== undefined ? { depletion: state.depletion } : {}),
+    ...(state.peacetimeUntil !== undefined ? { peacetimeUntil: state.peacetimeUntil } : {}),
+    ...(state.spellCostIncrease !== undefined ? { spellCostIncrease: state.spellCostIncrease } : {}),
+    ...(state.trails ? { trails: state.trails } : {}),
   }
 }
 

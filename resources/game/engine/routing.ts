@@ -399,7 +399,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       gScoreI[from] = 0
       hK[0] = (h0 * 32768 + h0) * 65536 + from
       while (heapSize > 0) {
-        const key = hK[0]!
+        const key: number = hK[0]!
         const last = --heapSize
         if (last > 0) {
           const lk = hK[last]!
@@ -429,7 +429,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
         }
 
         const fh = Math.floor(key * INV_65536)
-        const tile = key - fh * 65536
+        const tile: number = key - fh * 65536
         const f = Math.floor(fh * INV_32768)
         const h = fh - f * 32768
         const cost = gScoreI[tile]!
@@ -561,7 +561,7 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
       gScoreI[from] = 0
       hFI[0] = h0; hHI[0] = h0; hT[0] = from
       while (heapSize > 0) {
-        const f = hFI[0]!, h = hHI[0]!, tile = hT[0]!
+        const f = hFI[0]!, h = hHI[0]!, tile: number = hT[0]!
         const last = --heapSize
         if (last > 0) {
           const lf = hFI[last]!, lh = hHI[last]!, lt = hT[last]!

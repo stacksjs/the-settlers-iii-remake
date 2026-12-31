@@ -271,8 +271,8 @@ export interface State {
   donkeys?: Donkey[]
   /** Diplomatic relations keyed by "minId:maxId". Absent pairs default to 'war'. */
   diplomacy?: Record<string, DiplomaticStatus>
-  /** Optional resource depletion mode ('normal' default, 'rich' 2x deposits, 'infinite' inexhaustible deposits). */
-  depletion?: 'normal' | 'rich' | 'infinite'
+  /** Optional resource depletion mode ('scarce' 0.5x deposits, 'normal' default, 'rich' 2x deposits, 'infinite' inexhaustible deposits). */
+  depletion?: 'scarce' | 'normal' | 'rich' | 'infinite'
   /** Optional per-tile carrier wear counters; worn tiles (>= 6) grant +20% footpath movement speed. */
   trails?: Uint8Array
   /** Optional combat fidelity rules (gatehouse doors, pikeman 50% armor, high-ground bonus, Egyptian gem wealth, 4-faction siege effects). */
