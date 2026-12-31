@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import process from 'node:process'
 
 /**
@@ -315,6 +316,30 @@ try {
   }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })
+  }
+  // Verify every /_stx/* asset referenced by built desktop HTML exists and prune any orphaned stale _stx chunks.
+  const stxDir = join(outDir, '_stx')
+  if (existsSync(stxDir)) {
+    const referenced = new Set<string>()
+    for (const entry of readdirSync(outDir)) {
+      if (!entry.endsWith('.html') && !entry.endsWith('.html.gz')) continue
+      const full = join(outDir, entry)
+      const html = entry.endsWith('.gz') ? gunzipSync(readFileSync(full)).toString('utf8') : readFileSync(full, 'utf8')
+      for (const match of html.matchAll(/\/_stx\/([A-Za-z0-9._-]+)/gu)) {
+        referenced.add(match[1]!)
+      }
+    }
+    for (const file of referenced) {
+      if (!existsSync(join(stxDir, file)) && !existsSync(join(stxDir, `${file}.gz`))) {
+        throw new Error(`Desktop view integrity error: missing referenced /_stx/${file}`)
+      }
+    }
+    for (const existing of readdirSync(stxDir)) {
+      const base = existing.endsWith('.gz') ? existing.slice(0, -3) : existing
+      if (!referenced.has(existing) && !referenced.has(base)) {
+        rmSync(join(stxDir, existing), { recursive: true, force: true })
+      }
+    }
   }
 }
 finally {

@@ -94,9 +94,40 @@ export function officialClassicMapBySlug(slug: string): OfficialClassicMap | und
   return OFFICIAL_CLASSIC_MAPS.find(m => m.slug === slug)
 }
 
+const prefetchedMapBytes = new Map<string, Promise<Uint8Array | null>>()
+const prefetchedAudioUrls = new Set<string>()
+
+/** Warms an official `.map.gz` archive in the browser cache & memory on button hover/focus so launch is instant. */
+export function prefetchOfficialMap(url: string | null | undefined): void {
+  if (!url || typeof fetch !== 'function' || prefetchedMapBytes.has(url)) return
+  if (prefetchedMapBytes.size >= 8) {
+    const oldest = prefetchedMapBytes.keys().next().value
+    if (oldest) prefetchedMapBytes.delete(oldest)
+  }
+  const pending = fetchOfficialMapBytes(url).catch(() => null)
+  prefetchedMapBytes.set(url, pending)
+}
+
+/** Prefetches both the original 1998 campaign `.map.gz` and voice-acted briefing MP3 on hover/focus. */
+export function prefetchCampaignAssets(slot: string | null | undefined): void {
+  if (!slot) return
+  prefetchOfficialMap(officialCampaignMapUrl(slot))
+  const audioUrl = officialBriefingAudioUrl(slot)
+  if (audioUrl && typeof fetch === 'function' && !prefetchedAudioUrls.has(audioUrl)) {
+    prefetchedAudioUrls.add(audioUrl)
+    void fetch(audioUrl, { cache: 'force-cache' }).catch(() => { prefetchedAudioUrls.delete(audioUrl) })
+  }
+}
+
 /** Fetches an official gzipped `.map.gz` binary and transparently decompresses it via DecompressionStream. */
 export async function fetchOfficialMapBytes(url: string, signal?: AbortSignal): Promise<Uint8Array | null> {
   if (typeof fetch !== 'function') return null
+  const cached = !signal ? prefetchedMapBytes.get(url) : undefined
+  if (cached) {
+    const resolved = await cached
+    if (resolved) return resolved
+    prefetchedMapBytes.delete(url)
+  }
   try {
     const res = await fetch(url, { cache: 'force-cache', signal })
     if (!res.ok) return null

@@ -315,14 +315,17 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
         sprite,
         playerColored: false,
       })
-      // Export base building sprite (frame 0) as individual lossless WebP portrait for HUD / homepage toolbar
-      if (fIdx === 0 && sprite.width > 0 && sprite.height > 0) {
+      // Export base building sprite (frame 0) as individual lossless WebP portrait for HUD / homepage toolbar (skip if already built)
+      const outWebp = resolve(bldDir, `${id}.webp`)
+      if (fIdx === 0 && sprite.width > 0 && sprite.height > 0 && !(await Bun.file(outWebp).exists())) {
         const tmpPng = resolve(bldDir, `.${id}.tmp.png`)
-        const outWebp = resolve(bldDir, `${id}.webp`)
         await Bun.write(tmpPng, png.sync.write({ width: sprite.width, height: sprite.height, data: sprite.data }))
-        const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp])
+        const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp])
         await rm(tmpPng, { force: true })
         if (enc.exitCode !== 0) throw new Error(`cwebp failed for ${civ}/${id}.webp`)
+        bldCount++
+      }
+      else if (fIdx === 0 && sprite.width > 0 && sprite.height > 0) {
         bldCount++
       }
       fIdx++
@@ -357,8 +360,13 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
       : spec.select === 'walk-72'
         ? Array.from({ length: Math.min(72, starts.length) }, (_, i) => i)
         : spec.select.filter(i => i < starts.length)
+    const isCarryWalk = spec.key.includes('/carry:') && spec.select === 'walk-72'
     let frame = 0
-    for (const srcFrame of indices) {
+    for (const rawSrcFrame of indices) {
+      // Secondary carried-good walks preserve standing pose (0) + 6 smooth stride poses/dir (1,3,5,7,9,11)
+      // while emitting all 72 index entries so scene.ts/renderer.ts stay 100% compatible with ~42% less VRAM.
+      const stepInDir = rawSrcFrame % 12
+      const srcFrame = isCarryWalk && stepInDir > 0 && (stepInDir & 1) === 0 ? rawSrcFrame - 1 : rawSrcFrame
       const at = starts[srcFrame]
       if (at === undefined) continue
       entries.push({
@@ -415,7 +423,25 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
   }
   entries.push(...extras)
 
-  const { width, height, positions, pixels } = packSprites(entries.map(e => e.sprite))
+  // Deduplicate identical decoded sprites (aliased sequences like geologist/rice-wine & paired carry sub-frames)
+  // so every group keeps its full frame table while sharing packed atlas rectangles and saving GPU VRAM.
+  const uniqueMap = new Map<string, number>()
+  const uniqueSprites: DecodedSprite[] = []
+  const entryToUnique: number[] = new Array(entries.length)
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i]!
+    const layerTag = e.key.startsWith('torso:') ? 't' : e.key.startsWith('shadow:') ? 's' : 'b'
+    const sig = `${e.file}:${e.seq}:${layerTag}:${e.srcFrame}`
+    let uIdx = uniqueMap.get(sig)
+    if (uIdx === undefined) {
+      uIdx = uniqueSprites.length
+      uniqueMap.set(sig, uIdx)
+      uniqueSprites.push(e.sprite)
+    }
+    entryToUnique[i] = uIdx
+  }
+
+  const { width, height, positions, pixels } = packSprites(uniqueSprites)
   await mkdir(atlasOutDir, { recursive: true })
   const baseName = `${civ}-faction`
   const tmpPng = resolve(atlasOutDir, `.${baseName}.tmp.png`)
@@ -428,7 +454,7 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
   const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i]!
-    const pos = positions[i]!
+    const pos = positions[entryToUnique[i]!]!
     let list = byKey.get(entry.key)
     if (!list) { list = []; byKey.set(entry.key, list) }
     list.push({ entry, x: pos.x, y: pos.y })
@@ -468,7 +494,7 @@ async function buildFaction(civ: 'egyptian' | 'asian', specs: readonly SequenceS
 
   const webpBytes = (await Bun.file(outWebp).arrayBuffer()).byteLength
   const idxBytes = (await Bun.file(outIndex).arrayBuffer()).byteLength
-  console.log(`Built ${baseName}: ${bldCount} buildings + ${entries.length} frames (${byKey.size} groups), ${width}x${height} -> ${baseName}.webp ${(webpBytes / 1024).toFixed(1)} KB, ${baseName}-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)
+  console.log(`Built ${baseName}: ${bldCount} buildings + ${entries.length} frames (${uniqueSprites.length} unique packed, ${byKey.size} groups), ${width}x${height} -> ${baseName}.webp ${(webpBytes / 1024).toFixed(1)} KB, ${baseName}-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)
 }
 
 const only = process.env.ONLY

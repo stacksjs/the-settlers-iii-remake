@@ -231,8 +231,8 @@
         </div>
       </section>
       <div class="campaign-action-bar">
-        <button type="button" class="primary-button flex-1" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
-        <button type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @click="toggleDeityBriefing()">{{ deitySpeaking() ? 'Stop ' + story().arc.deityVoice : 'Hear ' + story().arc.deityVoice }}</button>
+        <button type="button" class="primary-button flex-1" :disabled="!campaignProgress().isUnlocked(campaignSlot())" @pointerenter="prefetchCampaignAssets(campaignSlot())" @focus="prefetchCampaignAssets(campaignSlot())" @click="launchCampaign()">{{ label(briefing().replay ? 'campaign.replay' : 'campaign.start') }}</button>
+        <button type="button" class="quiet-button" :aria-pressed="deitySpeaking()" @pointerenter="prefetchCampaignAssets(campaignSlot())" @click="toggleDeityBriefing()">{{ deitySpeaking() ? 'Stop ' + story().arc.deityVoice : 'Hear ' + story().arc.deityVoice }}</button>
         <button :if="matchedCampaignOriginalMap()" type="button" class="quiet-button" @click="openMatchedCampaignMap()">Play original .map ({{ matchedCampaignOriginalMap()?.name }})</button>
         <button type="button" class="quiet-button" @click="closeSetup()">{{ label('setup.cancel') }}</button>
       </div>
@@ -245,7 +245,7 @@
         <span class="text-[11px] opacity-75">Original Blue Byte `.MAP` archives · 1-click launch</span>
       </div>
       <div class="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-        <button :for="cm in OFFICIAL_CLASSIC_MAPS" :key="cm.slug" type="button" class="quiet-button text-left px-2.5 py-1.5 flex flex-col gap-0.5" :disabled="classicMapLoading() === cm.slug" @click="launchClassicMap(cm.slug)">
+        <button :for="cm in OFFICIAL_CLASSIC_MAPS" :key="cm.slug" type="button" class="quiet-button text-left px-2.5 py-1.5 flex flex-col gap-0.5" :disabled="classicMapLoading() === cm.slug" @pointerenter="prefetchOfficialMap(cm.url)" @focus="prefetchOfficialMap(cm.url)" @click="launchClassicMap(cm.slug)">
           <span class="flex items-center justify-between gap-1 text-xs font-semibold text-amber-100"><span>{{ cm.name }}</span><span class="text-[10px] opacity-75">{{ cm.size }} · {{ cm.players }}P</span></span>
           <small class="text-[11px] opacity-75">{{ classicMapLoading() === cm.slug ? 'Loading 1998 map...' : cm.summary }}</small>
         </button>
