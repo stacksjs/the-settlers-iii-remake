@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Credits &amp; Provenance | The Settlers III Remake">
   <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">

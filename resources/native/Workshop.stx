@@ -31,7 +31,15 @@ function playPreset(preset: NativeWorkshopPreset): void {
   triggerNativeHaptic('medium')
   settlement.setCivilization(preset.civilization)
   settlement.setSeed(preset.seed)
-  status.set(`Loaded "${preset.title}" (${preset.civilization} · Seed #${preset.seed})!`)
+  settlement.startSkirmish({
+    civilization: preset.civilization,
+    opponentCiv: preset.civilization === 'roman' ? 'egyptian' : 'roman',
+    difficulty: 'normal',
+    personality: 'balanced',
+    template: preset.template as 'twin-fjords' | 'oasis' | 'highlands' | 'archipelago',
+    seed: preset.seed,
+  })
+  status.set(`Loaded "${preset.title}" (${preset.template} · Seed #${preset.seed})!`)
   navigate('/')
 }
 

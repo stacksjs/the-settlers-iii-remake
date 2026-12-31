@@ -1,4 +1,4 @@
-const CACHE_NAME = 'settlers-iii-remake-v21'
+const CACHE_NAME = 'settlers-iii-remake-v22'
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
@@ -64,6 +64,7 @@ function isPersonalizedPage(pathname) {
     || pathname === '/players' || pathname.startsWith('/players/')
     || pathname === '/login' || pathname === '/register' || pathname === '/logout'
     || pathname === '/unsubscribe' || pathname === '/multiplayer'
+    || pathname === '/watch' || pathname.startsWith('/watch/')
 }
 
 self.addEventListener('message', event => {

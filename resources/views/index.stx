@@ -509,6 +509,7 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" as="image" type="image/webp" href="/images/logo-heads.webp">
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
   <meta property="og:type" content="website">

@@ -1,6 +1,7 @@
 <script client>
 import type { AIDifficulty } from '../game/engine/ai-advanced'
 import type { Race } from '../game/engine/faction-names'
+import { setEngagementApiBaseUrl } from '../game/engagement-client'
 import { getSharedNativeSettlement, triggerNativeHaptic, triggerNativeNotificationHaptic } from '../game/native-surface'
 import { shareSocialPayload } from '../game/social-share'
 import { advanceBracketMatch, bracketChampion, createBracket, type TournamentBracket } from '../game/tournament'
@@ -64,6 +65,7 @@ function pickDifficulty(diff: AIDifficulty): void {
 function switchServer(url: string): void {
   triggerNativeHaptic('selection')
   serverUrl.set(url)
+  setEngagementApiBaseUrl(url)
   void checkLiveServer()
 }
 
@@ -196,6 +198,16 @@ onMount(() => {
         <button type="button" testID="btn-native-join-code" class="px-3 py-2 bg-amber-700 rounded-md" @click="joinByCode()">Join</button>
       </View>
       <Text testID="native-mp-status" class="text-amber-200 text-xs">{{ lobbyStatus() }}</Text>
+      <View :if="onlineLobbies().length > 0" class="gap-1.5 pt-1 border-t border-amber-500/25">
+        <Text class="font-semibold text-amber-300 text-xs">Open Public Lobbies ({{ onlineLobbies().length }})</Text>
+        <View :for="lob in onlineLobbies()" :key="lob.code" class="flex-row items-center justify-between p-2 bg-stone-950 border border-stone-800 rounded-md">
+          <View class="gap-0.5">
+            <Text class="font-semibold text-amber-100 text-xs">{{ lob.code }} · {{ lob.hostName }}</Text>
+            <Text class="text-stone-400 text-[11px]">{{ lob.seatsFilled }}/{{ lob.maxPlayers }} players · {{ lob.status }}</Text>
+          </View>
+          <button type="button" class="px-3 py-1.5 bg-amber-600 rounded-md" @click="joinByCode(lob.code)">Join</button>
+        </View>
+      </View>
     </View>
 
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/40 rounded-lg">

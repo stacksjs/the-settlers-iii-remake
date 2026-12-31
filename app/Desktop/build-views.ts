@@ -22,7 +22,7 @@ const emptyPublic = join(root, 'storage/framework/desktop/webview/.build/empty-p
 
 const EXCLUDED_ASSETS = new Set(['manifest.json', 'provenance.json', 'ui-manifest.json'])
 const EXCLUDED_STORY_IMAGES = new Set(['404-lost-island.webp'])
-const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp'])
+const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp', 'daily-challenge.webp'])
 
 /**
  * Losslessly/palette-optimizes copied desktop building icon PNGs in place

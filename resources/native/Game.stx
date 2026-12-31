@@ -243,6 +243,7 @@ function resetSettlement() {
     clearInterval(frameTimer)
     frameTimer = null
   }
+  setNativeWakeLock(false)
   running.set(false)
   settlement.reset()
 }

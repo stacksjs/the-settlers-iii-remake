@@ -2,7 +2,10 @@
 import type { NativeCivilization, NativeSettlementSnapshot, NativeSimulationSpeed } from '../game/native-surface'
 import type { SettlerMode, TerritoryMode } from '../game/minimap'
 import type { AudioChannel } from '../game/audio-scheduler'
+import pkg from '../../package.json'
 import { getSharedNativeSettlement, triggerNativeHaptic } from '../game/native-surface'
+
+const appVersion = `v${pkg.version || '1.0.0'}`
 
 const settlement = getSharedNativeSettlement()
 const snap = state<NativeSettlementSnapshot>(settlement.snapshot())
@@ -97,7 +100,7 @@ onDestroy(() => {
         <Text testID="settings-title" class="font-bold text-amber-200 text-lg">Native Engine Settings</Text>
         <Text class="text-amber-100/80 text-xs">Stacks + STX + Craft · Offline Standalone</Text>
       </View>
-      <Text testID="settings-version" class="font-semibold text-amber-300 text-xs">v0.1.0</Text>
+      <Text testID="settings-version" class="font-semibold text-amber-300 text-xs">{{ appVersion }}</Text>
     </View>
 
     <View class="gap-2 p-3 bg-stone-900 border border-amber-500/30 rounded-lg">

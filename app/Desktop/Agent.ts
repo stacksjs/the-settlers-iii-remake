@@ -94,8 +94,11 @@ export default {
     if (url.pathname === '/login' || url.pathname === '/register') {
       return Response.redirect(new URL('/multiplayer', url.origin), 302)
     }
-    if (url.pathname === '/blog/feed.xml') {
-      return Response.redirect(new URL('/blog', url.origin), 302)
+    if (url.pathname === '/blog' || url.pathname === '/blog/feed.xml') {
+      return Response.redirect(new URL('/credits', url.origin), 302)
+    }
+    if (url.pathname === '/daily' || url.pathname === '/kingdom' || url.pathname === '/workshop' || url.pathname === '/players') {
+      return Response.redirect(new URL('/menu', url.origin), 302)
     }
   },
 } satisfies WebviewAgentModule
