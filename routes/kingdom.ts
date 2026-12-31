@@ -40,3 +40,11 @@ route.post('/guild/diplomacy', 'Actions/Kingdom/ManageGuildDiplomacyAction').mid
 route.post('/guild/motd', 'Actions/Kingdom/UpdateGuildMotdAction').middleware('throttle:15,1')
 route.post('/siege/start', 'Actions/Kingdom/StartLiveSiegeAction').middleware('throttle:15,1')
 route.post('/siege/complete', 'Actions/Kingdom/CompleteLiveSiegeAction').middleware('throttle:15,1')
+
+// Wave T Endgame: Weekend World Boss, Standing Sea Trade Routes & City Blueprints
+route.get('/boss', 'Actions/Kingdom/ShowWorldBossAction').middleware('throttle:60,1')
+route.post('/boss/strike', 'Actions/Kingdom/StrikeWorldBossAction').middleware('throttle:15,1')
+route.get('/trade-routes', 'Actions/Kingdom/ListTradeRoutesAction').middleware('throttle:60,1')
+route.post('/trade-routes', 'Actions/Kingdom/CreateTradeRouteAction').middleware('throttle:20,1')
+route.delete('/trade-routes/:id', 'Actions/Kingdom/DeleteTradeRouteAction').middleware('throttle:20,1')
+route.post('/blueprint/apply', 'Actions/Kingdom/ApplyBlueprintAction').middleware('throttle:15,1')

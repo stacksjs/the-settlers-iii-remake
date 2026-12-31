@@ -281,6 +281,42 @@ export const setGuildMemberRoleApi = (targetUserId: number, role: 'officer' | 'm
   engagementApi<{ ok: boolean, guildTag: string, role: 'founder' | 'officer' | 'member' }>('POST', '/api/social/guild/role', { targetUserId, role })
 export const saveGuildCitadelSettings = (fields: { motd?: string, webhookUrl?: string }) =>
   engagementApi<{ ok: boolean, guildCitadel: GuildCitadelView | null }>('POST', '/api/kingdom/guild/motd', fields)
+
+export interface WorldBossStateResponse {
+  active: boolean
+  boss: { id: number, bossKey: string, name: string, maxHp: number, currentHp: number, hpPct: number, status: string, endsAt: string, defeatedAt: string | null } | null
+  leaderboard: Array<{ rank: number, userId: number, playerName: string, guildTag: string, damageDealt: number, strikesCount: number }>
+  guildLeaderboard: Array<{ rank: number, guildTag: string, totalDamage: number, strikers: number }>
+  myContribution: { damageDealt: number, strikesCount: number, lastStrikeAt: string } | null
+}
+
+export interface StandingTradeRouteItem {
+  id: number
+  sourceKingdomId: number
+  targetKingdomId: number
+  sourceName: string
+  targetName: string
+  good: KingdomGood
+  amount: number
+  minReserve: number
+  intervalMinutes: number
+  active: boolean
+  lastDispatchedAt: string | null
+  lastSkipReason: string | null
+}
+
+export const fetchWorldBossState = () =>
+  engagementApi<WorldBossStateResponse>('GET', '/api/kingdom/boss')
+export const strikeWorldBossApi = (kingdomId: number, units: Partial<GarrisonComposition>) =>
+  engagementApi<{ ok: boolean, damageDealt: number, remainingHp: number, defeated: boolean, bossState: WorldBossStateResponse, state: KingdomStateResponse }>('POST', '/api/kingdom/boss/strike', { kingdomId, units })
+export const fetchStandingTradeRoutes = () =>
+  engagementApi<{ routes: StandingTradeRouteItem[] }>('GET', '/api/kingdom/trade-routes')
+export const createStandingTradeRouteApi = (fields: { sourceKingdomId: number, targetKingdomId: number, good: KingdomGood, amount: number, minReserve: number, intervalMinutes: number }) =>
+  engagementApi<{ ok: boolean, routes: StandingTradeRouteItem[] }>('POST', '/api/kingdom/trade-routes', fields)
+export const deleteStandingTradeRouteApi = (id: number) =>
+  engagementApi<{ ok: boolean, routes: StandingTradeRouteItem[] }>('DELETE', `/api/kingdom/trade-routes/${encodeURIComponent(String(id))}`)
+export const applyCapitalBlueprintApi = (kingdomId: number, placements: Array<{ buildingId: number, gridX: number, gridY: number }>) =>
+  engagementApi<KingdomStateResponse>('POST', '/api/kingdom/blueprint/apply', { kingdomId, placements })
 export const trainKingdomUnits = (kingdomId: number, units: Partial<GarrisonComposition>) =>
   engagementApi<KingdomStateResponse>('POST', '/api/kingdom/train', { kingdomId, units })
 export const healKingdomWounded = (kingdomId: number) =>
