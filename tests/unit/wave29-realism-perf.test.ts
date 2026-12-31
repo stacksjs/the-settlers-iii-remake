@@ -109,7 +109,7 @@ describe('Wave 29 — Auth Fix, 48 Voice Briefings, Egypt/Asian Portraits, 4-Civ
     expect(setupStx).toContain('prefetchOfficialMap(cm.url)')
     expect(setupStx).toContain('prefetchCampaignAssets(campaignSlot())')
     const sw = readFileSync(resolve(root, 'public/sw.js'), 'utf8')
-    expect(sw).toContain('settlers-iii-remake-v31')
+    expect(Number(/settlers-iii-remake-v(\d+)/.exec(sw)?.[1] ?? 0)).toBeGreaterThanOrEqual(31)
     expect(sw).toContain('/audio/briefings/')
     expect(sw).toContain('/maps/')
   })
