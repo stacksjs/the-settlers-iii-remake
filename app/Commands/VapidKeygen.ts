@@ -34,10 +34,12 @@ export default defineCommand({
   name: 'push:vapid',
   description: 'Generate RFC 8292 Web Push VAPID keys and print encrypted buddy env:set commands for production',
   options: {
-    '--subject, -s': { description: 'VAPID contact URI (mailto:... or https://...)', default: 'mailto:hello@settlers-remake.app' },
+    '--subject, -s <subject>': { description: 'VAPID contact URI (mailto:... or https://...)', default: 'mailto:hello@settlers-remake.app' },
   },
   handle(options) {
-    const subject = String(options.subject ?? 'mailto:hello@settlers-remake.app').trim()
+    const subject = typeof options.subject === 'string' && options.subject.trim()
+      ? options.subject.trim()
+      : 'mailto:hello@settlers-remake.app'
     const keys = generateVapidKeyPair(subject)
     console.log('\nGenerated RFC 8292 Web Push VAPID keypair (P-256):\n')
     console.log(`VAPID_PUBLIC_KEY=${keys.publicKey}`)

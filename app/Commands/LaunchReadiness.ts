@@ -122,11 +122,11 @@ export default defineCommand({
   name: 'ops:launch-check',
   description: 'Audit local production secrets and (optionally) live deployment security, OG tags, well-known files, and Day-1 spotlight readiness',
   options: {
-    '--url, -u': { description: 'Live HTTPS origin to verify (e.g. https://settlers-remake.app)', default: '' },
+    '--url, -u <url>': { description: 'Live HTTPS origin to verify (e.g. https://settlers-remake.app)', default: '' },
   },
   async handle(options) {
     const report: LaunchAuditItem[] = [...auditLocalLaunchEnv()]
-    const url = String(options.url ?? '').trim()
+    const url = typeof options.url === 'string' ? options.url.trim() : ''
     if (url) {
       report.push(...await auditLiveOrigin(url))
     }
