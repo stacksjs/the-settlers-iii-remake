@@ -15,6 +15,12 @@ export default defineListener({
     // Rate-limit whisper alerts per sender->recipient pair to at most 1 per 2 minutes
     const key = `${payload.senderUserId}:${payload.recipientUserId}`
     const now = Date.now()
+    // W13: Bound in-memory cooldown map to prevent unbounded growth over months of uptime
+    if (lastWhisperAlert.size > 500) {
+      for (const [k, ts] of lastWhisperAlert) {
+        if (now - ts >= 120_000) lastWhisperAlert.delete(k)
+      }
+    }
     const prev = lastWhisperAlert.get(key) ?? 0
     if (now - prev < 120_000) return
     lastWhisperAlert.set(key, now)

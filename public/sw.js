@@ -1,4 +1,6 @@
-const CACHE_NAME = 'settlers-iii-remake-v23'
+const CACHE_NAME = 'settlers-iii-remake-v24'
+// W5: Keep eager install precache ultra-lean (~200 KB shell); multi-MB sprite atlases
+// are lazily cached on-demand via `isStaticAsset()` when a player actually launches `/play`.
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
@@ -7,29 +9,7 @@ const PRECACHE_URLS = [
   '/images/logo-helm.webp',
   '/images/cosmetics/streak-shield.webp',
   '/images/cosmetics/imperial-crate.webp',
-  '/images/hud-hd/panel-768.webp',
-  '/images/hud-hd/minimap-768.webp',
-  '/images/hud-hd/slate-bg.jpg',
   '/images/cursors/s3-pointer.png',
-  '/images/cursors/s3-build.png',
-  '/images/cursors/s3-move.png',
-  '/images/cursors/s3-attack.png',
-  '/images/cursors/s3-invalid.png',
-  '/images/advisors/roman-herald.webp',
-  '/images/advisors/egyptian-herald.webp',
-  '/images/advisors/asian-herald.webp',
-  '/images/advisors/amazon-herald.webp',
-  '/images/atlas/atlas-index.packed.json',
-  '/images/atlas/sprites.a5ad42b28804359ce81f21dc39bada46f61bd55a26944e3f9fa9aa1e15915a83.webp',
-  '/images/atlas/specialists-index.packed.json',
-  '/images/atlas/specialists.webp',
-  '/images/atlas/world-vfx-index.packed.json',
-  '/images/atlas/world-vfx.webp',
-  '/images/atlas/amazon-extras-index.packed.json',
-  '/images/atlas/amazon-extras.webp',
-  '/assets/settlers-original/castle.png',
-  '/assets/settlers-original/woodcutter.png',
-  '/assets/settlers-original/sawmill.png',
 ]
 
 self.addEventListener('install', event => {

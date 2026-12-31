@@ -616,6 +616,23 @@ function defaultPublish(code: string, event: string, data: unknown, team?: numbe
 
 export const rooms = new Rooms()
 
+// W1: Broadcast graceful restart notice & clean timers on SIGTERM/SIGINT so deploys don't silently hang SSE clients
+let roomShutdownHooked = false
+if (!roomShutdownHooked && process.env.NODE_ENV !== 'test') {
+  roomShutdownHooked = true
+  const onDrain = () => {
+    try {
+      for (const pub of rooms.listPublicRooms()) {
+        defaultPublish(pub.code, 'server:restarting', { message: 'Server is restarting briefly — please save or reconnect in a moment.' })
+      }
+      rooms.dispose()
+    }
+    catch { /* best effort on shutdown */ }
+  }
+  process.once('SIGTERM', onDrain)
+  process.once('SIGINT', onDrain)
+}
+
 registerRoomPresenceHooks({
   activeLobbyForUser: userId => rooms.activeLobbyForUser(userId),
   isRoomJoinable: code => rooms.isRoomJoinable(code),

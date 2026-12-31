@@ -628,14 +628,15 @@ function buildSummary(
   }
 }
 
-function resolveProfileRow(handleOrId: string): RawProfile | null {
+function resolveProfileRow(handleOrId: string, allowNumericId = false): RawProfile | null {
   ensureSocialTables()
   backfillProfilesFromUsersAndScores()
   const raw = handleOrId.trim()
   if (!raw) return null
   const byHandle = db.unsafe('SELECT * FROM "player_profiles" WHERE LOWER("handle") = LOWER(?) LIMIT 1', [raw]).execute() as unknown as RawProfile[]
   if (byHandle[0]) return byHandle[0]
-  if (/^\d+$/.test(raw)) {
+  // W11: Only allow numeric user_id lookup for authenticated callers to prevent unauthenticated sequential enumeration
+  if (allowNumericId && /^\d+$/.test(raw)) {
     const byId = db.unsafe('SELECT * FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [Number(raw)]).execute() as unknown as RawProfile[]
     if (byId[0]) return byId[0]
   }
@@ -660,13 +661,13 @@ function mutualFriendsCount(userA: number, userB: number): number {
 }
 
 export function getPublicProfile(handleOrId: string, viewerId: number | null): PublicProfileDetail {
-  const row = resolveProfileRow(handleOrId)
+  const row = resolveProfileRow(handleOrId, viewerId !== null && viewerId > 0)
   if (!row) throw new RoomError('Commander profile not found.', 404)
   const targetId = Number(row.user_id)
   const rel = relationForViewer(viewerId, targetId)
-  if (rel.status === 'blocked_by') throw new RoomError('This profile is unavailable.', 403)
+  if (rel.status === 'blocked_by') throw new RoomError(viewerId ? 'This profile is unavailable.' : 'Commander profile not found.', viewerId ? 403 : 404)
   if (!row.is_public && rel.status !== 'self' && rel.status !== 'friend') {
-    throw new RoomError('This commander keeps their profile private to friends.', 403)
+    throw new RoomError(viewerId ? 'This commander keeps their profile private to friends.' : 'Commander profile not found.', viewerId ? 403 : 404)
   }
 
   const stats = readUserStats(targetId)
@@ -1678,9 +1679,16 @@ export async function sendGuildChatMessage(player: { id: number, name: string },
   }
 }
 
-/** Aggregates competitive Guild / Clan leaderboard standings by normalized `[TAG]`. */
+let guildStandingsCache: { at: number, limit: number, rows: GuildStanding[] } | null = null
+
+/** Aggregates competitive Guild / Clan leaderboard standings by normalized `[TAG]` (cached 60s for W3). */
 export function listGuildStandings(limit = 20): GuildStanding[] {
   ensureSocialTables()
+  const cap = Math.max(1, Math.min(50, limit))
+  const now = Date.now()
+  if (guildStandingsCache && guildStandingsCache.limit >= cap && now - guildStandingsCache.at < 60_000) {
+    return guildStandingsCache.rows.slice(0, cap)
+  }
   const rows = db.unsafe(
     `SELECT UPPER(TRIM("guild_tag")) AS tag, COUNT(*) AS members, ROUND(AVG("elo_rating")) AS avg_elo, SUM("ranked_wins") AS wins
      FROM "player_profiles"
@@ -1688,9 +1696,9 @@ export function listGuildStandings(limit = 20): GuildStanding[] {
      GROUP BY UPPER(TRIM("guild_tag"))
      ORDER BY avg_elo DESC, wins DESC, members DESC
      LIMIT ?`,
-    [Math.max(1, Math.min(50, limit))],
+    [cap],
   ).execute() as unknown as { tag: string, members: number, avg_elo: number, wins: number }[]
-  return rows.map(r => {
+  const result = rows.map(r => {
     const tag = String(r.tag)
     const extra = readGuildWeeklyRenown(tag)
     return {
@@ -1702,4 +1710,6 @@ export function listGuildStandings(limit = 20): GuildStanding[] {
       citadelWonderStage: extra.citadelWonderStage,
     }
   })
+  guildStandingsCache = { at: now, limit: cap, rows: result }
+  return result
 }

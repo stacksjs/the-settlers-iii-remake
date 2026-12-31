@@ -511,6 +511,44 @@ function safeUserMeta(userId: number): { name: string, handle: string, guildTag:
   }
 }
 
+/** W3: Single-query batch user metadata loader eliminating 60–110+ N+1 queries per World Atlas viewport load. */
+function safeUserMetaBatch(userIds: readonly number[]): Map<number, { name: string, handle: string, guildTag: string }> {
+  const out = new Map<number, { name: string, handle: string, guildTag: string }>()
+  const unique = Array.from(new Set(userIds.filter(id => Number.isInteger(id) && id > 0)))
+  if (!unique.length) return out
+  try {
+    const placeholders = unique.map(() => '?').join(',')
+    const rows = db.unsafe(
+      `SELECT "user_id", "display_name", "handle", "guild_tag" FROM "player_profiles" WHERE "user_id" IN (${placeholders})`,
+      unique,
+    ).execute() as unknown as Array<{ user_id: number, display_name?: string, handle?: string, guild_tag?: string }>
+    for (const p of rows ?? []) {
+      const uid = Number(p.user_id)
+      out.set(uid, {
+        name: String(p.display_name || `Commander ${uid}`),
+        handle: String(p.handle || `commander-${uid}`),
+        guildTag: String(p.guild_tag || '').trim().toUpperCase().slice(0, 5),
+      })
+    }
+    const missing = unique.filter(id => !out.has(id))
+    if (missing.length) {
+      const uRows = db.unsafe(
+        `SELECT "id", "name" FROM "users" WHERE "id" IN (${missing.map(() => '?').join(',')})`,
+        missing,
+      ).execute() as unknown as Array<{ id: number, name?: string }>
+      for (const u of uRows ?? []) {
+        const uid = Number(u.id)
+        out.set(uid, { name: String(u.name || `Commander ${uid}`), handle: `commander-${uid}`, guildTag: '' })
+      }
+    }
+  }
+  catch { /* fallback below */ }
+  for (const uid of unique) {
+    if (!out.has(uid)) out.set(uid, { name: `Commander ${uid}`, handle: `commander-${uid}`, guildTag: '' })
+  }
+  return out
+}
+
 function createWorldRegion(spiralIndex: number): RawRegion {
   ensureKingdomTables()
   const existing = db.unsafe('SELECT * FROM "world_regions" WHERE "spiral_index" = ? LIMIT 1', [spiralIndex]).execute() as unknown as RawRegion[]
@@ -3363,8 +3401,8 @@ export async function getWorldViewport(player: { id: number, name: string }, rxP
     const ks = db.unsafe('SELECT * FROM "kingdoms" WHERE "region_id" = ? ORDER BY "power_score" DESC', [region!.id]).execute() as unknown as RawKingdom[]
     const lms = db.unsafe('SELECT * FROM "world_landmarks" WHERE "region_id" = ? ORDER BY "id" ASC', [region!.id]).execute() as unknown as RawLandmark[]
     const neighbors = db.unsafe(
-      'SELECT "rx", "ry", "name", "ring" FROM "world_regions" WHERE ABS("rx" - ?) <= 1 AND ABS("ry" - ?) <= 1 ORDER BY "spiral_index" ASC',
-      [rx, ry],
+      'SELECT "rx", "ry", "name", "ring" FROM "world_regions" WHERE "rx" BETWEEN ? AND ? AND "ry" BETWEEN ? AND ? ORDER BY "spiral_index" ASC',
+      [rx - 1, rx + 1, ry - 1, ry + 1],
     ).execute() as unknown as { rx: number, ry: number, name: string, ring: number }[]
     return { ks, lms, neighbors }
   }
@@ -3379,8 +3417,12 @@ export async function getWorldViewport(player: { id: number, name: string }, rxP
     data = loadRegionStatic()
   }
 
+  const viewportMeta = safeUserMetaBatch([
+    ...data.ks.map(k => Number(k.user_id)),
+    ...data.lms.map(lm => Number(lm.owner_user_id)),
+  ])
   const kingdoms = data.ks.map(k => {
-    const meta = safeUserMeta(k.user_id)
+    const meta = viewportMeta.get(Number(k.user_id)) ?? { name: `Commander ${k.user_id}`, handle: `commander-${k.user_id}`, guildTag: '' }
     const shielded = Boolean((k.peace_shield_until && Date.parse(k.peace_shield_until) > now.getTime())
       || (k.novice_shield_until && Date.parse(k.novice_shield_until) > now.getTime()))
     const elig = myKingdom
@@ -3429,7 +3471,7 @@ export async function getWorldViewport(player: { id: number, name: string }, rxP
     worldX: Number(lm.world_x),
     worldY: Number(lm.world_y),
     ownerUserId: Number(lm.owner_user_id),
-    ownerHandle: lm.owner_user_id > 0 ? safeUserMeta(lm.owner_user_id).handle : null,
+    ownerHandle: lm.owner_user_id > 0 ? (viewportMeta.get(Number(lm.owner_user_id))?.handle ?? null) : null,
     ownerGuildTag: lm.owner_guild_tag || null,
     yieldGood: lm.yield_good,
     yieldPerHour: Number(lm.yield_per_hour),
