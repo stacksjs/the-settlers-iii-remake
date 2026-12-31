@@ -33,7 +33,7 @@ function toDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 
-const AMAZON_PORTRAIT_KEYS = new Set([
+const FACTION_PORTRAIT_KEYS = new Set([
   'swordsman', 'pikeman', 'bowman', 'priest', 'geologist', 'pioneer', 'thief', 'ferry', 'cargo',
 ])
 
@@ -78,8 +78,8 @@ const PROFESSION_PORTRAIT_MAP: Record<string, string> = {
 export function unitIconDataUrl(kind: string, civilization?: string): string {
   const normalized = kind === 'gong' ? 'war-gong' : kind.toLowerCase()
   if (normalized in UNIT_SPECS) {
-    if (civilization === 'amazon' && AMAZON_PORTRAIT_KEYS.has(normalized)) {
-      return `/images/hud-hd/units/amazon-${normalized}.webp`
+    if ((civilization === 'amazon' || civilization === 'egyptian' || civilization === 'asian') && FACTION_PORTRAIT_KEYS.has(normalized)) {
+      return `/images/hud-hd/units/${civilization}-${normalized}.webp`
     }
     return `/images/hud-hd/units/${normalized}.webp`
   }

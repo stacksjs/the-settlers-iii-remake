@@ -612,26 +612,52 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
 
-    // 1. Dynamic worn footpaths along frequent carrier corridors (batched into 8 alpha buckets).
-    if (footTraffic && activeFootTiles.length > 0 && z >= 0.55) {
+    // 1. Dynamic worn footpaths synced directly with real engine `state.trails` (+20% carrier speed roads, persisted across saves)
+    // and blended with local visual `footTraffic` when trails are disabled (batched into 8 alpha buckets).
+    const simTrails = session.state.trails
+    if ((simTrails || (footTraffic && activeFootTiles.length > 0)) && z >= 0.55) {
       for (let b = 0; b < 8; b++) footBuckets[b]!.length = 0
       let anyFoot = false
-      for (let i = 0; i < activeFootTiles.length; i++) {
-        const t = activeFootTiles[i]!
-        if (exp[t] !== 1) continue
-        const wear = footTraffic[t]!
-        if (wear < 12) continue
-        const y = (t / mapW) | 0
-        if (y < rowStart || y > rowEnd) continue
-        const x = t - y * mapW
-        if (x < 1 || x > mapW - 2) continue
-        const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
-        const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
-        if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
-        const alpha = Math.min(0.36, ((wear - 10) / 140) * (vis[t] === 1 ? 0.36 : 0.18))
-        const bucket = Math.max(0, Math.min(7, ((alpha / 0.36) * 7) | 0))
-        footBuckets[bucket]!.push(px, py)
-        anyFoot = true
+      if (simTrails) {
+        for (let y = rowStart; y <= rowEnd; y++) {
+          const [col0, col1] = columns(y)
+          const x0 = Math.max(1, col0), x1 = Math.min(mapW - 2, col1)
+          const rowOff = y * mapW
+          for (let x = x0; x <= x1; x++) {
+            const t = rowOff + x
+            const rawWear = simTrails[t]!
+            const localWear = footTraffic ? footTraffic[t]! : 0
+            // Real trail wear threshold is 6 (+20% carrier speed in settlers.ts:289).
+            const effectiveWear = rawWear >= 4 ? Math.min(255, rawWear * 14) : localWear
+            if (effectiveWear < 12 || exp[t] !== 1) continue
+            const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
+            const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
+            if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
+            const alpha = Math.min(0.38, ((effectiveWear - 10) / 135) * (vis[t] === 1 ? 0.38 : 0.2))
+            const bucket = Math.max(0, Math.min(7, ((alpha / 0.38) * 7) | 0))
+            footBuckets[bucket]!.push(px, py)
+            anyFoot = true
+          }
+        }
+      }
+      else if (footTraffic) {
+        for (let i = 0; i < activeFootTiles.length; i++) {
+          const t = activeFootTiles[i]!
+          if (exp[t] !== 1) continue
+          const wear = footTraffic[t]!
+          if (wear < 12) continue
+          const y = (t / mapW) | 0
+          if (y < rowStart || y > rowEnd) continue
+          const x = t - y * mapW
+          if (x < 1 || x > mapW - 2) continue
+          const el = memElev && vis[t] === 0 ? memElev[t]! : mapElev[t]!
+          const px = camX + (x * 16 - y * 8) * z, py = camY + (y * 9 - el * 2) * z
+          if (px < -12 || px > width + 12 || py < -12 || py > height + 12) continue
+          const alpha = Math.min(0.36, ((wear - 10) / 140) * (vis[t] === 1 ? 0.36 : 0.18))
+          const bucket = Math.max(0, Math.min(7, ((alpha / 0.36) * 7) | 0))
+          footBuckets[bucket]!.push(px, py)
+          anyFoot = true
+        }
       }
       if (anyFoot) {
         const rx = 6.2 * z, ry = 3.2 * z
@@ -1152,8 +1178,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
     }
     else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
-      const isAmazon = item.sprite.includes('amazon/')
-      const brazierHit = frameWithSource(isAmazon ? 'vfx:brazier-amazon' : 'vfx:brazier-roman', Math.floor((frameTime * 0.009 + seed * 3) % 9))
+      const templeCiv = item.sprite.includes('amazon/') ? 'amazon' : item.sprite.includes('egyptian/') ? 'egyptian' : item.sprite.includes('asian/') ? 'asian' : 'roman'
+      const brazierHit = frameWithSource(`vfx:brazier-${templeCiv}`, Math.floor((frameTime * 0.009 + seed * 3) % 9)) ?? frameWithSource('vfx:brazier-roman', Math.floor((frameTime * 0.009 + seed * 3) % 9))
       if (brazierHit?.frame.width) {
         const bf = brazierHit.frame
         ctx!.drawImage(brazierHit.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX - 8) * z, py + (bf.offsetY + 2) * z, bf.width * 0.65 * z, bf.height * 0.65 * z)
@@ -1294,8 +1320,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'shipyard' || slug === 'harbor') {
-      // Authentic 1998 wooden ship dock pier (DAT 01:112) at the slipway edge
-      const dockHit = frameWithSource('vfx:dock', 0)
+      // Authentic 1998 wooden ship dock pier (DAT 01:112) or faction slipway crane (DAT 23:28 / 33:31)
+      const dockKey = item.sprite.includes('egyptian/') ? 'vfx:dock-egyptian' : item.sprite.includes('asian/') ? 'vfx:dock-asian' : 'vfx:dock'
+      const dockHit = frameWithSource(dockKey, dockKey === 'vfx:dock' ? 0 : Math.floor((frameTime * 0.003 + seed) % 4)) ?? frameWithSource('vfx:dock', 0)
       if (dockHit?.frame.width) {
         const df = dockHit.frame
         ctx!.drawImage(dockHit.image, df.x, df.y, df.width, df.height, px + (df.offsetX + 16) * z, py + (df.offsetY + 10) * z, df.width * z, df.height * z)
@@ -2762,17 +2789,28 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             const flagOff = doorFlagAnchorFor(item.sprite, bSlug)
             drawPlayerFlag('vfx:flag-door', item.view.x + flagOff[0], item.view.y + flagOff[1], item.owner, item.entity ?? 1, !!item.suspended)
             if (item.stalled && !item.suspended && z >= 0.65) {
-              const signHit = frameWithSource('vfx:site-sign', 0)
-              if (signHit?.frame.width) {
-                const sf = signHit.frame
-                ctx!.globalAlpha = 0.88
-                ctx!.drawImage(signHit.image, sf.x, sf.y, sf.width, sf.height, camera.x + (item.view.x + flagOff[0] - 10 + sf.offsetX) * z, camera.y + (item.view.y + flagOff[1] + 4 + sf.offsetY) * z, sf.width * z, sf.height * z)
+              const alertHit = frameWithSource('vfx:alert-stalled', 0) ?? frameWithSource('vfx:site-sign', 0)
+              if (alertHit?.frame.width) {
+                const sf = alertHit.frame
+                ctx!.globalAlpha = 0.92
+                ctx!.drawImage(alertHit.image, sf.x, sf.y, sf.width, sf.height, camera.x + (item.view.x + flagOff[0] - 8 + sf.offsetX) * z, camera.y + (item.view.y + flagOff[1] - 18 + sf.offsetY) * z, sf.width * z, sf.height * z)
                 ctx!.globalAlpha = 1
               }
             }
           }
           if (bSlug === 'small-tower' || bSlug === 'large-tower' || bSlug === 'castle' || bSlug === 'barracks' || bSlug === 'harbor') {
             drawPlayerFlag('vfx:flag-roof', item.view.x + 2, item.view.y - 38, item.owner, item.entity ?? 1)
+          }
+          if ((bSlug === 'small-tower' || bSlug === 'large-tower' || bSlug === 'castle') && item.health !== undefined && item.health < 0.95) {
+            const gateCiv = item.sprite.includes('amazon/') ? 'amazon' : item.sprite.includes('egyptian/') ? 'egyptian' : item.sprite.includes('asian/') ? 'asian' : 'roman'
+            const gateFrame = Math.min(5, Math.max(0, Math.floor((1 - item.health) * 6)))
+            const gateHit = frameWithSource(`vfx:gate-${gateCiv}`, gateFrame) ?? frameWithSource(`vfx:gate-${gateCiv}`, 0)
+            if (gateHit?.frame.width) {
+              const gf = gateHit.frame
+              ctx!.globalAlpha = 0.86
+              ctx!.drawImage(gateHit.image, gf.x, gf.y, gf.width, gf.height, camera.x + (item.view.x + gf.offsetX) * z, camera.y + (item.view.y + gf.offsetY) * z, gf.width * z, gf.height * z)
+              ctx!.globalAlpha = 1
+            }
           }
         }
         if (item.health !== undefined && item.health < 1) {

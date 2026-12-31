@@ -11,6 +11,7 @@ import { S3Dat, type Sprite } from './lib/s3-dat'
 
 const root = resolve(import.meta.dir, '..')
 const demoGfx = resolve(root, 'storage/reference/demo/Gfx')
+const gogGfx = resolve(root, 'storage/reference/gog/Gfx')
 const outDir = resolve(root, 'public/images/hud-hd/units')
 const revision = '6ad8c4230a4aa4cd21840f8cb59a38344e41c3e0'
 
@@ -19,17 +20,27 @@ const localMap = Bun.spawnSync(['git', '-C', resolve(root, 'storage/reference/se
 if (localMap.exitCode !== 0) throw new Error('Cached JSettlers reference repo missing at storage/reference/settlers-remake')
 const mappings = JSON.parse(new TextDecoder().decode(localMap.stdout)).datFileMappings as ({ settlersMapping?: number[] } | null)[]
 
-const names = await readdir(demoGfx)
-const dats = new Map<number, S3Dat>()
-async function getDat(file: number): Promise<S3Dat> {
-  let reader = dats.get(file)
-  if (!reader) {
-    const found = names.find(n => n.toLowerCase() === `siedler3_${String(file).padStart(2, '0')}.f8007e01f.dat`)
-    if (!found) throw new Error(`Missing demo DAT file ${file}`)
-    reader = new S3Dat(await readFile(resolve(demoGfx, found)))
-    dats.set(file, reader)
+const demoNames = await readdir(demoGfx)
+let gogNames: string[] = []
+try { gogNames = await readdir(gogGfx) }
+catch { gogNames = [] }
+const dats = new Map<number, { reader: S3Dat, fromGog: boolean }>()
+async function getDat(file: number, preferGog = false): Promise<{ reader: S3Dat, fromGog: boolean }> {
+  const cached = dats.get(file)
+  if (cached) return cached
+  const target = `siedler3_${String(file).padStart(2, '0')}.f8007e01f.dat`
+  const order: readonly [string, string[], boolean][] = preferGog
+    ? [[gogGfx, gogNames, true], [demoGfx, demoNames, false]]
+    : [[demoGfx, demoNames, false], [gogGfx, gogNames, true]]
+  for (const [dir, list, fromGog] of order) {
+    const found = list.find(n => n.toLowerCase() === target)
+    if (found) {
+      const loaded = { reader: new S3Dat(await readFile(resolve(dir, found))), fromGog }
+      dats.set(file, loaded)
+      return loaded
+    }
   }
-  return reader
+  throw new Error(`Missing DAT file ${file}`)
 }
 
 interface PortraitSpec {
@@ -38,6 +49,7 @@ interface PortraitSpec {
   gold: number
   frame: number
   tint: readonly [number, number, number]
+  preferGog?: boolean
 }
 
 // Player tunic tints (Roman crimson, Egyptian azure, Asian jade, Amazon emerald).
@@ -56,11 +68,11 @@ const SPECS: readonly PortraitSpec[] = [
   { id: 'pioneer', file: 11, gold: 204, frame: 0, tint: ROMAN_RED },
   { id: 'thief', file: 11, gold: 232, frame: 0, tint: ROMAN_RED },
   { id: 'catapult', file: 12, gold: 0, frame: 0, tint: ROMAN_RED },
-  { id: 'ballista', file: 12, gold: 2, frame: 0, tint: EGYPT_BLUE },
-  { id: 'cannon', file: 12, gold: 0, frame: 1, tint: ASIAN_TEAL },
+  { id: 'ballista', file: 22, gold: 1, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'cannon', file: 32, gold: 1, frame: 0, tint: ASIAN_TEAL, preferGog: true },
   { id: 'war-gong', file: 42, gold: 7, frame: 0, tint: AMAZON_GREEN },
-  { id: 'ferry', file: 46, gold: 7, frame: 0, tint: ROMAN_RED },
-  { id: 'cargo', file: 46, gold: 3, frame: 0, tint: ROMAN_RED },
+  { id: 'ferry', file: 36, gold: 7, frame: 0, tint: ROMAN_RED, preferGog: true },
+  { id: 'cargo', file: 36, gold: 3, frame: 0, tint: ROMAN_RED, preferGog: true },
   // Civilian professions (authentic 1998 DAT 11)
   { id: 'carrier', file: 11, gold: 2, frame: 0, tint: ROMAN_RED },
   { id: 'digger', file: 11, gold: 13, frame: 0, tint: ROMAN_RED },
@@ -88,6 +100,26 @@ const SPECS: readonly PortraitSpec[] = [
   { id: 'amazon-thief', file: 41, gold: 344, frame: 0, tint: AMAZON_GREEN },
   { id: 'amazon-ferry', file: 46, gold: 7, frame: 0, tint: AMAZON_GREEN },
   { id: 'amazon-cargo', file: 46, gold: 3, frame: 0, tint: AMAZON_GREEN },
+  // Egyptian-specific combat, specialists & ships (authentic 1998 GOG DAT 21, 22, 36)
+  { id: 'egyptian-swordsman', file: 22, gold: 14, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-pikeman', file: 22, gold: 17, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-bowman', file: 22, gold: 20, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-priest', file: 21, gold: 183, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-geologist', file: 21, gold: 37, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-pioneer', file: 21, gold: 192, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-thief', file: 21, gold: 220, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-ferry', file: 36, gold: 15, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  { id: 'egyptian-cargo', file: 36, gold: 11, frame: 0, tint: EGYPT_BLUE, preferGog: true },
+  // Asian-specific combat, specialists & ships (authentic 1998 GOG DAT 31, 32, 36)
+  { id: 'asian-swordsman', file: 32, gold: 9, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-pikeman', file: 32, gold: 15, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-bowman', file: 32, gold: 21, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-priest', file: 31, gold: 201, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-geologist', file: 31, gold: 37, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-pioneer', file: 31, gold: 210, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-thief', file: 31, gold: 238, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-ferry', file: 36, gold: 19, frame: 0, tint: ASIAN_TEAL, preferGog: true },
+  { id: 'asian-cargo', file: 36, gold: 23, frame: 0, tint: ASIAN_TEAL, preferGog: true },
 ]
 
 function compositeBodyAndTorso(body: Sprite, torso: Sprite | null, tint: readonly [number, number, number]): { width: number, height: number, data: Uint8Array } {
@@ -216,8 +248,8 @@ function renderPortraitTile(src: { width: number, height: number, data: Uint8Arr
 await mkdir(outDir, { recursive: true })
 let totalBytes = 0
 for (const spec of SPECS) {
-  const reader = await getDat(spec.file)
-  const actual = mappings[spec.file]?.settlersMapping?.[spec.gold] ?? spec.gold
+  const { reader, fromGog } = await getDat(spec.file, !!spec.preferGog)
+  const actual = fromGog ? spec.gold : (mappings[spec.file]?.settlersMapping?.[spec.gold] ?? spec.gold)
   if (actual < 0) throw new Error(`Missing unit portrait source for ${spec.id}`)
   const bodyAt = reader.frames(actual)[spec.frame]
   if (bodyAt === undefined) throw new Error(`Missing unit portrait frame for ${spec.id}`)
@@ -232,7 +264,7 @@ for (const spec of SPECS) {
   const tmpPng = resolve(outDir, `.${spec.id}.tmp.png`)
   const outWebp = resolve(outDir, `${spec.id}.webp`)
   await Bun.write(tmpPng, png.sync.write({ width: 48, height: 48, data: Buffer.from(pixels) }))
-  const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+  const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
   await rm(tmpPng, { force: true })
   if (enc.exitCode !== 0) throw new Error(`cwebp failed for unit portrait ${spec.id}`)
   totalBytes += Bun.file(outWebp).size
