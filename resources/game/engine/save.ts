@@ -890,7 +890,6 @@ export function restore(raw: unknown, available: RulesProfile | readonly RulesPr
     if (checksumV2(state) !== envelope.checksum) throw damaged('checksum does not match')
     return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
   }
-  const verified = fullChecksumWithDigest(state)
-  if (verified.checksum !== envelope.checksum) throw damaged('checksum does not match')
-  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules, digest: verified.digest })
+  if (checksum(state) !== envelope.checksum) throw damaged('checksum does not match')
+  return openSession(rules, state, { id: envelope.content.id, digest: envelope.content.digest }, { rulesIdentity: envelope.rules })
 }

@@ -1022,12 +1022,11 @@ export function openSession(
   rules: RulesProfile,
   state: State,
   content: { id: string, digest: string },
-  prepared?: { rulesIdentity?: ReturnType<typeof rulesIdentity>, digest?: Context['digest'] },
+  prepared?: { rulesIdentity?: ReturnType<typeof rulesIdentity> },
 ): Session {
   validateRules(rules)
   if (state.players.some(player => !!player.memory !== !!rules.worldMemory)) throw new TypeError('The world observation history does not belong to these rules.')
   const context = createContext(rules, state)
-  if (prepared?.digest) context.digest = prepared.digest
   let disposed = false
   const identity = { rules: prepared?.rulesIdentity ? { ...prepared.rulesIdentity } : rulesIdentity(rules), content: { ...content } }
   const guard = (): void => { if (disposed) throw new Error('This game session has been disposed.') }
