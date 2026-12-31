@@ -26,7 +26,7 @@ export type { GraphicsQuality } from './i18n'
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
-type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number }, roofBowmen?: { sprite: string, dir: number, progress?: number }[] }
+type PaintItem = WatchItem & { entity?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number }, roofBowmen?: { sprite: string, dir: number, progress?: number }[], storedGoods?: { good: string, amount: number }[] }
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
@@ -59,6 +59,11 @@ const FORT_ROOF_SLOTS: Record<string, readonly (readonly [number, number])[]> = 
   'amazon/large-tower': [[-5, -93], [-20, -41], [0, -36]],
   'amazon/castle': [[-59, -57], [22, -3], [18, -70], [48, -50]],
 }
+
+// Isometric interior bay offsets for visible stored stacks inside Storage & Marketplace structures.
+const STORAGE_BAY_SLOTS: readonly (readonly [number, number])[] = [
+  [-18, -4], [0, -9], [16, -2], [-10, 6], [8, 4], [22, 10],
+]
 
 const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   digger: 'digger',
@@ -314,6 +319,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(2, yMin), rowEnd = Math.min(mapH - 3, yMax)
     const frames = group.frames, img = group.image, frameLen = Math.min(5, frames.length)
+    const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
+    const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -398,6 +405,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const bldAt = session.context.index.buildingAt, trails = session.state.trails
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
+    const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
+    const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -633,6 +642,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     foamLens.fill(0)
     glintLens.fill(0)
     let anyFoam = false, anyGlint = false
+    const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
+    const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -668,18 +679,37 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           anyFoam = true
         }
         else if ((wf & 2) !== 0) {
-          const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
-          if (glint > 0.62) {
-            const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
-            const bucket = Math.max(0, Math.min(7, (((alpha - 0.03) / 0.25) * 7) | 0))
-            pushGlint(bucket, px, py)
-            anyGlint = true
+          if (waveGroup && isVis && (hash & 3) === 0) {
+            const wLen = waveGroup.frames.length
+            const wIdx = Math.floor(timeSec * 5.2 + (hash & 255) * 0.37) % wLen
+            const wfFrame = waveGroup.frames[wIdx]!
+            if (wfFrame.width) {
+              ctx!.globalAlpha = 0.62
+              ctx!.drawImage(waveGroup.image, wfFrame.x, wfFrame.y, wfFrame.width, wfFrame.height, px + wfFrame.offsetX * z, py + wfFrame.offsetY * z, wfFrame.width * z, wfFrame.height * z)
+              ctx!.globalAlpha = 1
+            }
+          }
+          else {
+            const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
+            if (glint > 0.62) {
+              const alpha = (glint - 0.62) * 0.72 * (isVis ? 1 : 0.4)
+              const bucket = Math.max(0, Math.min(7, (((alpha - 0.03) / 0.25) * 7) | 0))
+              pushGlint(bucket, px, py)
+              anyGlint = true
+            }
           }
         }
-        // Subtle fish ripples over active fish deposits in sight.
+        // Original 1998 jumping fish (DAT 06:7) and ripples over active fish deposits in sight.
         if ((wf & 4) !== 0 && isVis && mapResource[t] === fishGoodId && mapResourceAmount[t]! > 0) {
           const phase = ((timeSec * 0.45 + (hash & 31) * 0.19) % 1 + 1) % 1
-          if (phase < 0.45) {
+          if (fishGroup && fishGroup.frames.length > 0 && phase < 0.65) {
+            const fIdx = Math.min(fishGroup.frames.length - 1, Math.floor((phase / 0.65) * fishGroup.frames.length))
+            const ff = fishGroup.frames[fIdx]!
+            if (ff.width) {
+              ctx!.drawImage(fishGroup.image, ff.x, ff.y, ff.width, ff.height, px + ff.offsetX * z, py + ff.offsetY * z, ff.width * z, ff.height * z)
+            }
+          }
+          else if (phase < 0.45) {
             const p = phase / 0.45
             const bucket = Math.max(0, Math.min(7, ((1 - p) * 7) | 0))
             ctx!.strokeStyle = RIPPLE_STROKES[bucket]!
@@ -1094,11 +1124,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (brazierHit?.frame.width) {
         const bf = brazierHit.frame
         ctx!.drawImage(brazierHit.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX - 8) * z, py + (bf.offsetY + 2) * z, bf.width * 0.65 * z, bf.height * 0.65 * z)
-      }
-      const bowlHit = frameWithSource('vfx:manna-bowl', Math.floor((frameTime * 0.004 + seed * 2) % 8))
-      if (bowlHit?.frame.width) {
-        const bf = bowlHit.frame
-        ctx!.drawImage(bowlHit.image, bf.x, bf.y, bf.width, bf.height, px + (10 + bf.offsetX) * z, py + (6 + bf.offsetY) * z, bf.width * z, bf.height * z)
       }
       ctx!.fillStyle = '#ffe082'
       for (let i = 0; i < 3; i++) {
@@ -2533,11 +2558,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'building': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         const group = lookupDirect(item.sprite)
+        const bSlug = buildingSlugOf(item.sprite)
         if (group?.frames.length) {
           drawFrame(group.frames[0]!, item.view, 1, 1, group.image)
+          // Authentic 1998 temple wine/mead offering bowl (DAT 01:46) layered inside the colonnade behind frames[1..].
+          if ((bSlug === 'small-temple' || bSlug === 'big-temple' || bSlug === 'large-temple') && z >= 0.45) {
+            const bowlIdx = item.working && !frameReduceMotion
+              ? Math.floor((frameTime * 0.004 + (item.entity ?? 1) * 0.71) % 8)
+              : 0
+            const bowlHit = frameWithSource('vfx:manna-bowl', bowlIdx)
+            if (bowlHit?.frame.width) {
+              const bf = bowlHit.frame
+              ctx!.drawImage(bowlHit.image, bf.x, bf.y, bf.width, bf.height, px + (2 + bf.offsetX) * z, py + (-4 + bf.offsetY) * z, bf.width * z, bf.height * z)
+            }
+          }
+          // Authentic 1998 stored goods piles visibly stocked inside Storage & Marketplace bays behind front eaves.
+          if (item.storedGoods?.length && z >= 0.45) {
+            for (let si = 0; si < item.storedGoods.length && si < STORAGE_BAY_SLOTS.length; si++) {
+              const bay = item.storedGoods[si]!
+              const [ox, oy] = STORAGE_BAY_SLOTS[si]!
+              const sHit = frameWithSource(`stack:${bay.good}`, Math.max(0, Math.min(7, bay.amount - 1)))
+              if (!sHit?.frame.width) continue
+              scratchView.x = item.view.x + ox
+              scratchView.y = item.view.y + oy
+              drawFrame(sHit.frame, scratchView, 1, 1, sHit.image)
+            }
+          }
           // Authentic 1998 rooftop archers standing on tower/castle battlements behind the front stone merlons (frames[1]).
           if (item.roofBowmen?.length && z >= 0.45) {
-            const bSlug = buildingSlugOf(item.sprite)
             const slots = (item.sprite.includes('amazon/') ? FORT_ROOF_SLOTS[`amazon/${bSlug}`] : undefined) ?? FORT_ROOF_SLOTS[bSlug]
             if (slots) {
               const pSlot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
@@ -2579,7 +2627,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         // Authentic 1998 player-colored waving roof flag on completed military strongholds & harbors
         if (z >= 0.55) {
-          const bSlug = buildingSlugOf(item.sprite)
           if (bSlug === 'small-tower' || bSlug === 'large-tower' || bSlug === 'castle' || bSlug === 'barracks' || bSlug === 'harbor') {
             drawPlayerFlag('vfx:flag-roof', item.view.x + 2, item.view.y - 38, item.owner, item.entity ?? 1)
           }

@@ -78,6 +78,8 @@ export interface SceneItem {
   shipBuild?: { kind: 'ferry' | 'cargo', progress: number }
   /** Garrisoned bowmen standing on tower and castle battlements (drawn between back wall and front merlons). */
   roofBowmen?: { sprite: string, dir: number, progress?: number }[]
+  /** Visible stored good stacks inside active storage and marketplace bays. */
+  storedGoods?: { good: string, amount: number }[]
   /** True when an active workshop is mid-production cycle (chimney smoke cue) or a site has crew working. */
   working?: boolean
   /** True when an active own building has an active shortage and is not paused. */
@@ -451,8 +453,19 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     items.push({ kind: 'pile', sprite: stackSprite(st.good), frame: Math.min(8, st.amount) - 1, view, depth: y, tile: st.tile, entity: st.id, owner: st.owner, good: st.good, amount: st.amount })
   }
   const tileMin = yMin * width, tileMax = (yMax + 1) * width - 1
+  let storedByBuilding: Map<number, { good: string, amount: number }[]> | null = null
   for (const st of state.stacks.values()) {
-    if (st.amount < 1 || st.tile < tileMin || st.tile > tileMax) continue
+    if (st.amount < 1) continue
+    if (st.role === 'storage' && st.building > 0) {
+      let bays = storedByBuilding?.get(st.building)
+      if (!bays) {
+        storedByBuilding ??= new Map()
+        bays = []
+        storedByBuilding.set(st.building, bays)
+      }
+      if (bays.length < 6) bays.push({ good: st.good, amount: st.amount })
+    }
+    if (st.tile < tileMin || st.tile > tileMax) continue
     if (seen(st.tile) || (!viewer.memory && st.owner === options.player)) pushStack(st)
   }
   if (viewer.memory) for (const st of viewer.memory.stacks) pushStack(st)
@@ -501,7 +514,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         ? { kind: shipQueue[0]!, progress: Math.max(0.08, Math.min(1, 1 - (b.cycle ?? 0) / Math.max(1, rule.shipyard.buildWork))) }
         : undefined
       const roofBowmen = !remembered && rule.garrison ? roofBowmenByFort?.get(b.id) : undefined
-      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}), ...(roofBowmen?.length ? { roofBowmen } : {}) })
+      const storedGoods = !remembered && (b.type === 'storage' || b.type === 'marketplace') ? storedByBuilding?.get(b.id) : undefined
+      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}), ...(roofBowmen?.length ? { roofBowmen } : {}), ...(storedGoods?.length ? { storedGoods } : {}) })
     }
     else {
       let reveal = 0
