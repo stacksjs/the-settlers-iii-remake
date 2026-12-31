@@ -228,6 +228,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const FOAM_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(225, 244, 255, ${(0.04 + (i / 7) * 0.21).toFixed(3)})`)
   const GLINT_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(218, 240, 255, ${(0.03 + (i / 7) * 0.25).toFixed(3)})`)
   const RIPPLE_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(232, 248, 255, ${((i + 1) / 8 * 0.42).toFixed(3)})`)
+  const waveDrawBuf = new Float64Array(96 * 3)
   const waterMaskCache = new WeakMap<RulesProfile, Uint8Array>()
   const fishIdCache = new WeakMap<RulesProfile, number>()
   const buildingSlugCache = new Map<string, string>()
@@ -320,8 +321,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(2, yMin), rowEnd = Math.min(mapH - 3, yMax)
     const frames = group.frames, img = group.image, frameLen = Math.min(5, frames.length)
-    const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
-    const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -406,8 +405,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const bldAt = session.context.index.buildingAt, trails = session.state.trails
     const z = camera.zoom, camX = camera.x, camY = camera.y
     const rowStart = Math.max(1, yMin), rowEnd = Math.min(mapH - 2, yMax)
-    const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
-    const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -645,6 +642,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     let anyFoam = false, anyGlint = false
     const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
     const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
+    let waveDrawCount = 0
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -680,15 +678,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           anyFoam = true
         }
         else if ((wf & 2) !== 0) {
-          if (waveGroup && isVis && (hash & 3) === 0) {
+          if (waveGroup && isVis && (hash & 15) === 0 && waveDrawCount < 96) {
             const wLen = waveGroup.frames.length
             const wIdx = Math.floor(timeSec * 5.2 + (hash & 255) * 0.37) % wLen
-            const wfFrame = waveGroup.frames[wIdx]!
-            if (wfFrame.width) {
-              ctx!.globalAlpha = 0.62
-              ctx!.drawImage(waveGroup.image, wfFrame.x, wfFrame.y, wfFrame.width, wfFrame.height, px + wfFrame.offsetX * z, py + wfFrame.offsetY * z, wfFrame.width * z, wfFrame.height * z)
-              ctx!.globalAlpha = 1
-            }
+            waveDrawBuf[waveDrawCount * 3] = px
+            waveDrawBuf[waveDrawCount * 3 + 1] = py
+            waveDrawBuf[waveDrawCount * 3 + 2] = wIdx
+            waveDrawCount++
           }
           else {
             const glint = 0.5 + 0.5 * Math.sin(timeSec * 2.6 + (hash & 255) * 0.17)
@@ -738,6 +734,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         ctx!.stroke()
       }
+    }
+    if (waveDrawCount > 0 && waveGroup) {
+      ctx!.globalAlpha = 0.58
+      const wFrames = waveGroup.frames, wImg = waveGroup.image
+      for (let wi = 0; wi < waveDrawCount; wi++) {
+        const px = waveDrawBuf[wi * 3]!, py = waveDrawBuf[wi * 3 + 1]!, wIdx = waveDrawBuf[wi * 3 + 2]!
+        const wfFrame = wFrames[wIdx]!
+        if (!wfFrame.width) continue
+        ctx!.drawImage(wImg, wfFrame.x, wfFrame.y, wfFrame.width, wfFrame.height, px + wfFrame.offsetX * z, py + wfFrame.offsetY * z, wfFrame.width * z, wfFrame.height * z)
+      }
+      ctx!.globalAlpha = 1
     }
     if (anyGlint) {
       ctx!.lineWidth = Math.max(1, 1.0 * z)
