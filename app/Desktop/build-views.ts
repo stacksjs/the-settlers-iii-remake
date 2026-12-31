@@ -89,7 +89,7 @@ function optimizeDesktopIllustrations(specs: { dir: string, width: number, heigh
  * Re-encodes copied desktop herald speech MP3s in place at crisp 32 kbps mono
  * 22 kHz voice bitrate (saving ~500-700 KB in the .app without touching `public/`).
  */
-function optimizeDesktopSpeechMp3s(dir: string): void {
+function optimizeDesktopAudioMp3s(dir: string, bitrate: string): void {
   if (!existsSync(dir)) return
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.mp3')) continue
@@ -97,7 +97,7 @@ function optimizeDesktopSpeechMp3s(dir: string): void {
     const tmp = `${full}.opt.mp3`
     const before = statSync(full).size
     const res = Bun.spawnSync(
-      ['ffmpeg', '-y', '-v', 'error', '-i', full, '-ac', '1', '-ar', '22050', '-b:a', '32k', tmp],
+      ['ffmpeg', '-y', '-v', 'error', '-i', full, '-ac', '1', '-ar', '22050', '-b:a', bitrate, tmp],
       { stdout: 'ignore', stderr: 'ignore' },
     )
     if (res.exitCode === 0 && existsSync(tmp)) {
@@ -209,12 +209,14 @@ try {
     const targetHeraldAudio = join(outDir, 'audio/herald')
     mkdirSync(targetHeraldAudio, { recursive: true })
     cpSync(sourceHeraldAudio, targetHeraldAudio, { recursive: true })
-    optimizeDesktopSpeechMp3s(targetHeraldAudio)
+    optimizeDesktopAudioMp3s(targetHeraldAudio, '32k')
   }
   if (hasCompressedSfx) {
     const targetSfxAudio = join(outDir, 'audio/sfx')
     mkdirSync(targetSfxAudio, { recursive: true })
     cpSync(sourceSfxAudio, targetSfxAudio, { recursive: true })
+    // 1998 Siedler3_00.dat SFX are mono 22 kHz PCM; 40 kbps mono MP3 saves ~600 KB in the desktop .app transparently.
+    optimizeDesktopAudioMp3s(targetSfxAudio, '40k')
   }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })

@@ -20,6 +20,7 @@ let garrisonCountKey = ''
 const heatWarmBuckets: number[][] = Array.from({ length: 8 }, () => [])
 const heatHotBuckets: number[][] = Array.from({ length: 8 }, () => [])
 const scratchViewPt = { x: 0, y: 0 }
+const drawnPatrolPairsScratch = new Set<string>()
 const wildlifeGullCoords: number[] = []
 const wildlifeFishDots: number[] = []
 const wildlifeDeerCoords: number[] = []
@@ -118,44 +119,56 @@ export function drawSupplyChainOverlay(
   if (!viewer) return 0
   const z = proj.zoom
   const dashOffset = proj.reduceMotion ? 0 : -(proj.frameTime * 0.025)
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
 
   ctx.save()
   ctx.lineWidth = Math.max(1.4, 2 * z)
   ctx.setLineDash([6 * z, 5 * z])
   ctx.lineDashOffset = dashOffset
 
-  for (const link of links) {
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i]!
     const ft = link.from.y * map.width + link.from.x
     const tt = link.to.y * map.width + link.to.x
-    const p1 = proj.toScreen(toView(link.from.x, link.from.y, perceivedHeight(map, viewer, ft)))
-    const p2 = proj.toScreen(toView(link.to.x, link.to.y, perceivedHeight(map, viewer, tt)))
-    const mx = (p1.x + p2.x) * 0.5
-    const my = (p1.y + p2.y) * 0.5 - 24 * z
+    let p1x: number, p1y: number, p2x: number, p2y: number
+    const v1x = link.from.x * 16 - link.from.y * 8, v1y = link.from.y * 9 - perceivedHeight(map, viewer, ft) * 2
+    const v2x = link.to.x * 16 - link.to.y * 8, v2y = link.to.y * 9 - perceivedHeight(map, viewer, tt) * 2
+    if (hasDirectCam) {
+      p1x = camX + v1x * z; p1y = camY + v1y * z
+      p2x = camX + v2x * z; p2y = camY + v2y * z
+    }
+    else {
+      scratchViewPt.x = v1x; scratchViewPt.y = v1y; const p1 = proj.toScreen(scratchViewPt); p1x = p1.x; p1y = p1.y
+      scratchViewPt.x = v2x; scratchViewPt.y = v2y; const p2 = proj.toScreen(scratchViewPt); p2x = p2.x; p2y = p2.y
+    }
+    const mx = (p1x + p2x) * 0.5
+    const my = (p1y + p2y) * 0.5 - 24 * z
     const color = link.direction === 'upstream' ? '#74e8a2' : '#80ceff'
     const strokeColor = link.direction === 'upstream' ? 'rgba(116, 232, 162, 0.82)' : 'rgba(128, 206, 255, 0.82)'
 
     ctx.strokeStyle = strokeColor
     ctx.beginPath()
-    ctx.moveTo(p1.x, p1.y)
-    ctx.quadraticCurveTo(mx, my, p2.x, p2.y)
+    ctx.moveTo(p1x, p1y)
+    ctx.quadraticCurveTo(mx, my, p2x, p2y)
     ctx.stroke()
 
     // Directional arrowhead along the quadratic curve's terminal tangent (mx,my -> p2).
-    const angle = Math.atan2(p2.y - my, p2.x - mx)
+    const angle = Math.atan2(p2y - my, p2x - mx)
     const headLen = Math.max(5.5, 7 * z)
     ctx.setLineDash([])
     ctx.fillStyle = color
     ctx.beginPath()
-    ctx.moveTo(p2.x, p2.y)
-    ctx.lineTo(p2.x - headLen * Math.cos(angle - 0.45), p2.y - headLen * Math.sin(angle - 0.45))
-    ctx.lineTo(p2.x - headLen * Math.cos(angle + 0.45), p2.y - headLen * Math.sin(angle + 0.45))
+    ctx.moveTo(p2x, p2y)
+    ctx.lineTo(p2x - headLen * Math.cos(angle - 0.45), p2y - headLen * Math.sin(angle - 0.45))
+    ctx.lineTo(p2x - headLen * Math.cos(angle + 0.45), p2y - headLen * Math.sin(angle + 0.45))
     ctx.closePath()
     ctx.fill()
 
     // Subtle midpoint good pill when zoomed in enough to read cleanly.
     if (z >= 0.72 && link.label) {
-      const lx = 0.25 * p1.x + 0.5 * mx + 0.25 * p2.x
-      const ly = 0.25 * p1.y + 0.5 * my + 0.25 * p2.y
+      const lx = 0.25 * p1x + 0.5 * mx + 0.25 * p2x
+      const ly = 0.25 * p1y + 0.5 * my + 0.25 * p2y
       const text = link.label
       ctx.font = `700 ${Math.max(9, Math.round(9.5 * z))}px ui-sans-serif, system-ui`
       const tw = ctx.measureText(text).width
@@ -195,7 +208,9 @@ export function drawPatrolWaypointOverlay(
   const viewer = session.state.players[player - 1]
   if (!viewer) return 0
   const z = proj.zoom
-  const drawnPairs = new Set<string>()
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
+  drawnPatrolPairsScratch.clear()
   let count = 0
 
   ctx.save()
@@ -209,31 +224,37 @@ export function drawPatrolWaypointOverlay(
     if (!s || s.owner !== player || !patrol || s.inside || s.aboard !== undefined) continue
     const [tileA, tileB] = patrol
     const key = `${tileA}-${tileB}`
-    if (drawnPairs.has(key)) continue
-    drawnPairs.add(key)
+    if (drawnPatrolPairsScratch.has(key)) continue
+    drawnPatrolPairsScratch.add(key)
 
     const ax = tileA % map.width
-    const ay = Math.floor(tileA / map.width)
+    const ay = (tileA - ax) / map.width
     const bx = tileB % map.width
-    const by = Math.floor(tileB / map.width)
-    const pa = proj.toScreen(toView(ax, ay, perceivedHeight(map, viewer, tileA)))
-    const pb = proj.toScreen(toView(bx, by, perceivedHeight(map, viewer, tileB)))
+    const by = (tileB - bx) / map.width
+    let pax: number, pay: number, pbx: number, pby: number
+    const vax = ax * 16 - ay * 8, vay = ay * 9 - perceivedHeight(map, viewer, tileA) * 2
+    const vbx = bx * 16 - by * 8, vby = by * 9 - perceivedHeight(map, viewer, tileB) * 2
+    if (hasDirectCam) {
+      pax = camX + vax * z; pay = camY + vay * z
+      pbx = camX + vbx * z; pby = camY + vby * z
+    }
+    else {
+      scratchViewPt.x = vax; scratchViewPt.y = vay; const pa = proj.toScreen(scratchViewPt); pax = pa.x; pay = pa.y
+      scratchViewPt.x = vbx; scratchViewPt.y = vby; const pb = proj.toScreen(scratchViewPt); pbx = pb.x; pby = pb.y
+    }
 
     ctx.beginPath()
-    ctx.moveTo(pa.x, pa.y)
-    ctx.lineTo(pb.x, pb.y)
+    ctx.moveTo(pax, pay)
+    ctx.lineTo(pbx, pby)
     ctx.stroke()
 
     ctx.setLineDash([])
-    for (const pt of [pa, pb]) {
-      ctx.fillStyle = '#38bdf8'
-      ctx.beginPath()
-      ctx.arc(pt.x, pt.y, Math.max(3, 3.5 * z), 0, Math.PI * 2)
-      ctx.fill()
-      ctx.strokeStyle = '#0c1924'
-      ctx.lineWidth = 1.2
-      ctx.stroke()
-    }
+    const r = Math.max(3, 3.5 * z)
+    ctx.fillStyle = '#38bdf8'
+    ctx.strokeStyle = '#0c1924'
+    ctx.lineWidth = 1.2
+    ctx.beginPath(); ctx.arc(pax, pay, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    ctx.beginPath(); ctx.arc(pbx, pby, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
     ctx.strokeStyle = 'rgba(125, 211, 252, 0.78)'
     ctx.lineWidth = Math.max(1.2, 1.6 * z)
     ctx.setLineDash([4 * z, 4 * z])
@@ -1241,12 +1262,14 @@ export function drawGrowthAndWorldDetails(
     }
     const inside = garrisonCountScratch.get(b.id) ?? 0
     const tile = b.y * width + b.x
-    scratchViewPt.x = b.x * 16 - b.y * 8
-    scratchViewPt.y = b.y * 9 - map.elevation[tile]! * 2
-    const pt = proj.toScreen(scratchViewPt)
+    const vx = b.x * 16 - b.y * 8
+    const vy = b.y * 9 - map.elevation[tile]! * 2
+    let ptx: number, pty: number
+    if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
+    else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); ptx = pt.x; pty = pt.y }
     fortShields++
-    if (offscreen(proj, pt)) continue
-    const px = Math.round(pt.x), py = Math.round(pt.y - 42 * z)
+    if (offscreenXY(proj, ptx, pty)) continue
+    const px = Math.round(ptx), py = Math.round(pty - 42 * z)
     // Authentic Settlers III fluttering roof pennant on manned forts & castles
     const poleX = px + Math.round(10 * z)
     const poleBaseY = py + Math.round(4 * z)
@@ -1297,7 +1320,7 @@ export function drawGrowthAndWorldDetails(
         ctx.strokeStyle = `rgba(239, 68, 68, ${pulse.toFixed(3)})`
         ctx.lineWidth = Math.max(1.5, 2 * z)
         ctx.beginPath()
-        ctx.ellipse(Math.round(pt.x), Math.round(pt.y + 2 * z), 22 * z, 11 * z, 0, 0, Math.PI * 2)
+        ctx.ellipse(Math.round(ptx), Math.round(pty + 2 * z), 22 * z, 11 * z, 0, 0, Math.PI * 2)
         ctx.stroke()
       }
     }
@@ -1314,12 +1337,14 @@ export function drawGrowthAndWorldDetails(
   if (ownSiteCount >= 2 && topOwnSite) {
     const tile = topOwnSite.y * width + topOwnSite.x
     if (viewer.visible[tile] === 1) {
-      scratchViewPt.x = topOwnSite.x * 16 - topOwnSite.y * 8
-      scratchViewPt.y = topOwnSite.y * 9 - map.elevation[tile]! * 2
-      const pt = proj.toScreen(scratchViewPt)
+      const vx = topOwnSite.x * 16 - topOwnSite.y * 8
+      const vy = topOwnSite.y * 9 - map.elevation[tile]! * 2
+      let ptx: number, pty: number
+      if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
+      else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); ptx = pt.x; pty = pt.y }
       priorityStars++
-      if (!offscreen(proj, pt)) {
-        const px = Math.round(pt.x), py = Math.round(pt.y - 32 * z)
+      if (!offscreenXY(proj, ptx, pty)) {
+        const px = Math.round(ptx), py = Math.round(pty - 32 * z)
         ctx.fillStyle = '#fde047'
         ctx.fillRect(px - 2, py - 2, 5, 5)
       }
