@@ -230,10 +230,10 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
     const pve = await launchPeacefulPvESiege(founder, capId)
     expect(pve.reportId).toBeGreaterThan(0)
 
-    const cup = createCommunityTournament(founder, { name: 'Wave O Cup', entrants: ['Marcus', 'Cleo', 'Hiro', 'Penthesilea'] })
+    const cup = await createCommunityTournament(founder, { name: 'Wave O Cup', entrants: ['Marcus', 'Cleo', 'Hiro', 'Penthesilea'] })
     expect(cup.code.startsWith('CUP-')).toBe(true)
-    const advanced = advanceCommunityTournament(founder, cup.code, 'R1M1', 'Marcus')
+    const advanced = await advanceCommunityTournament(founder, cup.code, 'R1M1', 'Marcus')
     expect(advanced.bracket.matches.find(m => m.id === 'R1M1')?.winner).toBe('Marcus')
-    expect(listCommunityTournaments(10).some(t => t.code === cup.code)).toBe(true)
+    expect((await listCommunityTournaments(10)).some(t => t.code === cup.code)).toBe(true)
   })
 })

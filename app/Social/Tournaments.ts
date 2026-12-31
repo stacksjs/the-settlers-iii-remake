@@ -44,7 +44,8 @@ function hydrateTournament(row: {
 }): PersistedTournament {
   let bracket: TournamentBracket
   try {
-    bracket = JSON.parse(row.bracket_json) as TournamentBracket
+    const parsed = JSON.parse(row.bracket_json) as Partial<TournamentBracket>
+    bracket = Array.isArray(parsed?.matches) ? (parsed as TournamentBracket) : createBracket(['Commander A', 'Commander B'], row.name)
   }
   catch {
     bracket = createBracket(['Commander A', 'Commander B'], row.name)
@@ -62,21 +63,21 @@ function hydrateTournament(row: {
   }
 }
 
-export function listCommunityTournaments(limit = 20): PersistedTournament[] {
+export async function listCommunityTournaments(limit = 20): Promise<PersistedTournament[]> {
   ensureTournamentTables()
-  const rows = db.unsafe(
+  const rows = await db.unsafe(
     'SELECT "id", "code", "name", "organizer_user_id", "status", "bracket_json", "created_at", "updated_at" FROM "community_tournaments" ORDER BY "id" DESC LIMIT ?',
     [Math.max(1, Math.min(50, limit))],
   ).execute() as unknown as Array<{
     id: number, code: string, name: string, organizer_user_id: number, status: string, bracket_json: string, created_at: string, updated_at: string
   }>
-  return rows.map(hydrateTournament)
+  return (Array.isArray(rows) ? rows : []).map(hydrateTournament)
 }
 
-export function createCommunityTournament(
+export async function createCommunityTournament(
   organizer: { id: number, name: string },
   fields: { name?: unknown, entrants?: unknown },
-): PersistedTournament {
+): Promise<PersistedTournament> {
   ensureTournamentTables()
   const title = String(fields.name ?? 'Settlers III Community Cup').trim().slice(0, 80) || 'Settlers III Community Cup'
   const rawEntrants = Array.isArray(fields.entrants) ? fields.entrants.map(e => String(e ?? '').trim()).filter(Boolean) : []
@@ -87,12 +88,12 @@ export function createCommunityTournament(
   const code = `CUP-${randomBytes(3).toString('hex').toUpperCase()}`
   const now = new Date().toISOString()
   const status = bracketChampion(bracket) ? 'completed' : 'active'
-  const inserted = db.unsafe(
+  const inserted = await db.unsafe(
     'INSERT INTO "community_tournaments" ("code", "name", "organizer_user_id", "status", "bracket_json", "created_at", "updated_at") VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING "id"',
     [code, title, organizer.id, status, JSON.stringify(bracket), now, now],
   ).execute() as unknown as { id: number }[]
   return {
-    id: Number(inserted[0]?.id ?? 0),
+    id: Number(inserted?.[0]?.id ?? 0),
     code,
     name: title,
     organizerUserId: organizer.id,
@@ -104,21 +105,21 @@ export function createCommunityTournament(
   }
 }
 
-export function advanceCommunityTournament(
+export async function advanceCommunityTournament(
   actor: { id: number, name: string },
   code: string,
   matchId: string,
   winnerName: string,
-): PersistedTournament {
+): Promise<PersistedTournament> {
   ensureTournamentTables()
   const cleanCode = code.trim().toUpperCase()
-  const rows = db.unsafe(
+  const rows = await db.unsafe(
     'SELECT "id", "code", "name", "organizer_user_id", "status", "bracket_json", "created_at", "updated_at" FROM "community_tournaments" WHERE "code" = ? LIMIT 1',
     [cleanCode],
   ).execute() as unknown as Array<{
     id: number, code: string, name: string, organizer_user_id: number, status: string, bracket_json: string, created_at: string, updated_at: string
   }>
-  const row = rows[0]
+  const row = rows?.[0]
   if (!row) throw new RoomError('Community Cup not found.', 404)
   if (Number(row.organizer_user_id) !== actor.id) {
     throw new RoomError('Only the tournament organizer can record bracket match winners.', 403)
@@ -127,7 +128,7 @@ export function advanceCommunityTournament(
   const updatedBracket = advanceBracketMatch(current.bracket, matchId, winnerName)
   const nextStatus = bracketChampion(updatedBracket) ? 'completed' : 'active'
   const now = new Date().toISOString()
-  db.unsafe(
+  await db.unsafe(
     'UPDATE "community_tournaments" SET "status" = ?, "bracket_json" = ?, "updated_at" = ? WHERE "id" = ?',
     [nextStatus, JSON.stringify(updatedBracket), now, current.id],
   ).execute()

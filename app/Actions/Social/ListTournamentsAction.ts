@@ -7,6 +7,6 @@ export default new Action({
   description: 'Lists active and completed SQLite-persisted Settlers III Community Cup brackets',
   method: 'GET',
   async handle() {
-    return answer(async () => ({ tournaments: listCommunityTournaments(20) }))
+    return answer(async () => ({ tournaments: await listCommunityTournaments(20) }))
   },
 })
