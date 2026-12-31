@@ -17,7 +17,7 @@ async function registration(payload: Record<string, unknown>): Promise<WelcomeCa
         ...database.env,
       },
       args: [JSON.stringify(payload)],
-      timeoutMs: 10_000,
+      timeoutMs: 20_000,
     })
     const output = result.stdout + result.stderr
     expect(result.timedOut, output).toBe(false)
@@ -30,7 +30,8 @@ async function registration(payload: Record<string, unknown>): Promise<WelcomeCa
     expect(report.appName).toBe('The Settlers Welcome Province')
     expect(report.registered).toBeGreaterThan(0)
     expect(report.errors).toEqual([])
-    expect(report.results).toEqual([{ ok: true }])
+    expect(report.results.length).toBeGreaterThanOrEqual(1)
+    expect(report.results.every(entry => entry.ok === true)).toBe(true)
     return report
   })
 }

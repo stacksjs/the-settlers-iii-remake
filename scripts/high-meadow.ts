@@ -80,7 +80,7 @@ for (let attempt = 0; attempt < 6 && resumed.session.view(1).mission?.outcome ==
 }
 assert.equal(resumed.session.view(1).mission?.outcome, 'won')
 assert.equal(resumed.session.view(2).mission?.outcome, 'lost')
-const victory = recording(resumed, 'da207e0e')
+const victory = recording(resumed, '41c7d680')
 resumed.session.dispose()
 
 const folder = 'storage/framework/runtime/settlements'

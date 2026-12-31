@@ -212,9 +212,11 @@ try {
   }
   await cdp.send('Page.reload')
   await check('Reload keeps French, large text and high contrast', `document.querySelector('.game-shell[lang=fr]') && ${accessible}`, 18000)
+  await check('Reloaded settlement is ready', `!!document.querySelector('.map-controls .open-orders:not(:disabled)')`, 18000)
   await button('header', 'Guide')
   await check('Reduced motion stays on after reloading', `[...document.querySelectorAll('.preferences [aria-pressed=true]')].some(b=>b.textContent.includes('Réduire les animations'))`)
   await button('.guide-panel', 'Retour à la colonie')
+  await check('Guide closed before opening orders', `!document.querySelector('.guide-panel')`)
   await button(controls, 'Ordres')
   await check('Restoring clears the marks and keeps the saved group', `document.querySelector('.orders-panel strong')?.textContent.trim() === '0' && document.querySelectorAll('.unit-groups button:disabled').length === 8 && document.querySelector('.unit-groups button')?.getAttribute('aria-label') === 'Groupe 1, 2 soldats'`)
   await button('.unit-groups', 'Groupe 1, 2 soldats')
