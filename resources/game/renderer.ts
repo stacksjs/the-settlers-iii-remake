@@ -479,6 +479,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (bordersLand) {
           // Only draw shoreline whitecaps along larger water edges (skip tiny enclosed ponds that clump waves).
           if (waterN >= 2 && (hash & (waterN >= 3 ? 3 : 7)) === 0) f |= 1
+          // Mark steep coastal cliffs bordering water for animated 1998 waterfall cascades (DAT 01:113).
+          const el = map.elevation[t]!
+          const cliffUp = (waterMask[mapTerr[t - mapW]!] !== 1 && map.elevation[t - mapW]! - el >= 4)
+            || (waterMask[mapTerr[t - 1]!] !== 1 && map.elevation[t - 1]! - el >= 4)
+            || (waterMask[mapTerr[t + 1]!] !== 1 && map.elevation[t + 1]! - el >= 4)
+          if (cliffUp && (hash % 11) === 0) f |= 8
         }
         else if ((hash & 7) === 0) {
           f |= 2
@@ -686,7 +692,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     let anyFoam = false, anyGlint = false
     const fishGroup = z >= 0.6 ? lookupDirect('vfx:fish') : null
     const waveGroup = z >= 0.7 ? lookupDirect('vfx:wave') : null
+    const waterfallGroup = z >= 0.65 ? lookupDirect('vfx:waterfall') : null
     let waveDrawCount = 0
+    let waterfallDrawCount = 0
     for (let y = rowStart; y <= rowEnd; y++) {
       const entries = rowData[y]
       if (!entries) continue
@@ -738,6 +746,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               pushGlint(bucket, px, py)
               anyGlint = true
             }
+          }
+        }
+        // Original 1998 animated coastal cliff waterfall cascades (DAT 01:113, 12f).
+        if ((wf & 8) !== 0 && waterfallGroup && waterfallGroup.frames.length > 0 && isVis && waterfallDrawCount < 24) {
+          const wfIdx = Math.floor(timeSec * 8 + (hash & 63)) % waterfallGroup.frames.length
+          const wfFrame = waterfallGroup.frames[wfIdx]!
+          if (wfFrame.width) {
+            ctx!.drawImage(waterfallGroup.image, wfFrame.x, wfFrame.y, wfFrame.width, wfFrame.height, px + wfFrame.offsetX * z, py + (wfFrame.offsetY - 6) * z, wfFrame.width * z, wfFrame.height * z)
+            waterfallDrawCount++
           }
         }
         // Original 1998 jumping fish (DAT 06:7) and ripples over active fish deposits in sight.
@@ -1073,9 +1090,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
       else {
-        ctx!.fillStyle = p.color
-        const r = Math.max(0.8, p.size * (p.kind === 'dust' ? (0.8 + t * 0.9) : (1 - t * 0.4)) * z)
-        ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+        const chipKey = p.kind === 'chip' ? 'vfx:wood-chips' : p.kind === 'spark' ? 'vfx:magic-sparks' : p.kind === 'dust' ? 'vfx:stone-chips' : ''
+        const chipHit = chipKey ? frameWithSource(chipKey, Math.min(11, Math.floor(t * 12))) : null
+        if (chipHit?.frame.width) {
+          const cf = chipHit.frame
+          ctx!.drawImage(chipHit.image, cf.x, cf.y, cf.width, cf.height, px + cf.offsetX * z, py + cf.offsetY * z, cf.width * z, cf.height * z)
+        }
+        else {
+          ctx!.fillStyle = p.color
+          const r = Math.max(0.8, p.size * (p.kind === 'dust' ? (0.8 + t * 0.9) : (1 - t * 0.4)) * z)
+          ctx!.beginPath(); ctx!.arc(px, py, r, 0, Math.PI * 2); ctx!.fill()
+        }
       }
     }
     ctx!.restore()
@@ -1302,7 +1327,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const hf = hearthHit.frame
         ctx!.drawImage(hearthHit.image, hf.x, hf.y, hf.width, hf.height, px + (hf.offsetX - 2) * z, py + (hf.offsetY - 22) * z, hf.width * z, hf.height * z)
       }
-      const steamHit = frameWithSource('vfx:steam-puff', Math.floor((frameTime * 0.005 + seed * 3) % 9))
+      const steamKey = item.sprite.includes('amazon/') ? 'vfx:steam-amazon' : 'vfx:steam-puff'
+      const steamHit = frameWithSource(steamKey, Math.floor((frameTime * 0.005 + seed * 3) % 9)) ?? frameWithSource('vfx:steam-puff', Math.floor((frameTime * 0.005 + seed * 3) % 9))
       if (steamHit?.frame.width) {
         const sf = steamHit.frame
         ctx!.globalAlpha = 0.52
@@ -1484,6 +1510,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const r = p.kind === 'move' ? (26 - age * 18) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
       if (isSpell) {
+        const vortexGroup = lookupDirect('vfx:spell-vortex')
+        if (vortexGroup?.frames.length) {
+          const vf = vortexGroup.frames[Math.min(vortexGroup.frames.length - 1, Math.floor(age * vortexGroup.frames.length))]!
+          if (vf.width) {
+            ctx!.globalAlpha = Math.max(0.18, (1 - age * 0.72) * 0.85)
+            ctx!.drawImage(vortexGroup.image, vf.x, vf.y, vf.width, vf.height, px + vf.offsetX * z, py + vf.offsetY * z, vf.width * z, vf.height * z)
+            ctx!.globalAlpha = 1
+          }
+        }
         const spellKey = p.kind === 'spell-lightning' ? 'vfx:lightning-burst' : p.kind === 'spell-freeze' ? 'vfx:spell-frost' : p.kind === 'spell-curse' ? 'vfx:spell-curse' : 'vfx:spell-gold'
         const spellGroup = lookupDirect(spellKey)
         if (spellGroup?.frames.length) {
@@ -1524,12 +1559,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.stroke()
       }
       else if (isSpell || p.kind === 'flare') {
+        // Zero-allocation layered divine light column (replaces per-frame createLinearGradient).
         const beamH = (p.kind === 'flare' ? 68 : 42 + age * 34) * z
-        const grad = ctx!.createLinearGradient(px, py, px, py - beamH)
-        grad.addColorStop(0, `rgba(${rgb}, ${(alpha * 0.58).toFixed(3)})`)
-        grad.addColorStop(1, `rgba(${rgb}, 0)`)
-        ctx!.fillStyle = grad
-        ctx!.fillRect(px - (10 * (1 - age * 0.5)) * z, py - beamH, (20 * (1 - age * 0.5)) * z, beamH)
+        const bw = (20 * (1 - age * 0.5)) * z
+        ctx!.fillStyle = `rgba(${rgb}, ${(alpha * 0.22).toFixed(3)})`
+        ctx!.fillRect(px - bw * 0.5, py - beamH, bw, beamH)
+        ctx!.fillStyle = `rgba(${rgb}, ${(alpha * 0.34).toFixed(3)})`
+        ctx!.fillRect(px - bw * 0.28, py - beamH * 0.65, bw * 0.56, beamH * 0.65)
       }
       ctx!.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
       ctx!.lineWidth = Math.max(1.5, 2.2 * z)
@@ -1569,6 +1605,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     columns: null as unknown as (y: number) => [number, number],
     hasAtlasSprites: false,
   }
+  // Pooled software-backed scratch canvas (`willReadFrequently: true`) avoids GPU->CPU readback stalls
+  // during torso mask pixel tinting when warming the sprite cache on civ switches or battles.
+  let tintScratch: HTMLCanvasElement | null = null
+  let tintScratchCtx: CanvasRenderingContext2D | null = null
+  function ensureTintScratch(w: number, h: number): CanvasRenderingContext2D | null {
+    if (!tintScratch) {
+      tintScratch = canvas.ownerDocument.createElement('canvas')
+      tintScratch.width = Math.max(64, w)
+      tintScratch.height = Math.max(64, h)
+      tintScratchCtx = tintScratch.getContext('2d', { willReadFrequently: true }) ?? tintScratch.getContext('2d')
+    }
+    else if (tintScratch.width < w || tintScratch.height < h) {
+      tintScratch.width = Math.max(tintScratch.width, w)
+      tintScratch.height = Math.max(tintScratch.height, h)
+    }
+    return tintScratchCtx
+  }
+
   function clothing(frame: AtlasFrame, slot: number, sourceImage?: CanvasImageSource): HTMLCanvasElement | null {
     const img = sourceImage ?? atlas?.image
     if (!img || !frame.width || !frame.height) return null
@@ -1585,9 +1639,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const surface = canvas.ownerDocument.createElement('canvas')
     surface.width = frame.width; surface.height = frame.height
     const context = surface.getContext('2d')!
-    context.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
-    const data = context.getImageData(0, 0, frame.width, frame.height)
-    colorTorsoPixelsInPlace(data.data, slot); context.putImageData(data, 0, 0)
+    const scratchCtx = ensureTintScratch(frame.width, frame.height)
+    if (scratchCtx && tintScratch && typeof scratchCtx.clearRect === 'function') {
+      scratchCtx.clearRect(0, 0, frame.width, frame.height)
+      scratchCtx.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
+      const data = scratchCtx.getImageData(0, 0, frame.width, frame.height)
+      colorTorsoPixelsInPlace(data.data, slot)
+      scratchCtx.putImageData(data, 0, 0)
+      context.drawImage(tintScratch, 0, 0, frame.width, frame.height, 0, 0, frame.width, frame.height)
+    }
+    else {
+      context.drawImage(img, frame.x, frame.y, frame.width, frame.height, 0, 0, frame.width, frame.height)
+      const data = context.getImageData(0, 0, frame.width, frame.height)
+      colorTorsoPixelsInPlace(data.data, slot); context.putImageData(data, 0, 0)
+    }
     if (tinted.size + composed.size >= tintLimit) {
       if (tinted.size > 0) {
         const old: Tint = tinted.values().next().value!, siblings = tintsOf.get(old.frame)!
@@ -1635,10 +1700,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     surface.width = w; surface.height = h
     const context = surface.getContext('2d')!
     const mx = mask.offsetX - ox, my = mask.offsetY - oy
-    context.drawImage(maskImage, mask.x, mask.y, mask.width, mask.height, mx, my, mask.width, mask.height)
-    const data = context.getImageData(mx, my, mask.width, mask.height)
-    colorTorsoPixelsInPlace(data.data, slot)
-    context.putImageData(data, mx, my)
+    const scratchCtx = ensureTintScratch(mask.width, mask.height)
+    if (scratchCtx && tintScratch && typeof scratchCtx.clearRect === 'function') {
+      scratchCtx.clearRect(0, 0, mask.width, mask.height)
+      scratchCtx.drawImage(maskImage, mask.x, mask.y, mask.width, mask.height, 0, 0, mask.width, mask.height)
+      const data = scratchCtx.getImageData(0, 0, mask.width, mask.height)
+      colorTorsoPixelsInPlace(data.data, slot)
+      scratchCtx.putImageData(data, 0, 0)
+      context.drawImage(tintScratch, 0, 0, mask.width, mask.height, mx, my, mask.width, mask.height)
+    }
+    else {
+      context.drawImage(maskImage, mask.x, mask.y, mask.width, mask.height, mx, my, mask.width, mask.height)
+      const data = context.getImageData(mx, my, mask.width, mask.height)
+      colorTorsoPixelsInPlace(data.data, slot)
+      context.putImageData(data, mx, my)
+    }
     // The reference gives opaque body pixels precedence over the tinted torso mask.
     context.drawImage(bodyImage, body.x, body.y, body.width, body.height, body.offsetX - ox, body.offsetY - oy, body.width, body.height)
     if (tinted.size + composed.size >= composedLimit) {
