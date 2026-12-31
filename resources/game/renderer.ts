@@ -27,7 +27,7 @@ export type { GraphicsQuality } from './i18n'
 // changes simulation state. Foreign units require current sight; persistent
 // objects outside sight use the player's retained observations.
 export interface Camera { x: number, y: number, zoom: number }
-type PaintItem = WatchItem & { entity?: number, amount?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number }, roofBowmen?: { sprite: string, dir: number, progress?: number }[], storedGoods?: { good: string, amount: number }[] }
+type PaintItem = WatchItem & { tile?: number, entity?: number, amount?: number, cargoCount?: number, productivity?: 'active' | 'waiting' | 'stalled', aura?: 'bless' | 'curse' | 'frozen', statusBadge?: 'growth' | 'fear' | 'morale' | 'shield' | 'motivate' | 'frozen' | 'no-arrows', diggers?: number, builders?: number, chopProgress?: number, workProgress?: number, profession?: string, deckUnits?: string[], deckCargo?: { good: string, count: number }[], shipBuild?: { kind: 'ferry' | 'cargo', progress: number }, roofBowmen?: { sprite: string, dir: number, progress?: number }[], storedGoods?: { good: string, amount: number }[] }
 export type { TerrainLayer } from './terrain-view'
 
 type RendererIntervention = NonNullable<NonNullable<RulesProfile['religion']>['interventions']>[number]
@@ -3343,6 +3343,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           && item.action === 'walking'
           && (item.sprite.endsWith('carrier') || item.sprite.includes('carrier:'))
           && sessionTrails
+          && item.tile !== undefined
           && (sessionTrails[item.tile] ?? 0) >= 6
         ) {
           const dustPhase = ((frameTime * 0.0032 + (item.entity ?? 0) * 0.41) % 1 + 1) % 1
