@@ -348,6 +348,7 @@ try {
       const file = join(sourceBriefings, `${slot}.mp3`)
       if (existsSync(file)) cpSync(file, join(targetBriefings, `${slot}.mp3`))
     }
+    optimizeDesktopAudioMp3s(targetBriefings, '28k')
   }
   // Ship compact starter set of authentic 1998 campaign openers + classic skirmish maps offline in desktop .app (~1.5 MB)
   const sourceCampaignMaps = join(root, 'public/maps/campaign')

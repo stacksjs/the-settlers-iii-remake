@@ -1,6 +1,6 @@
 import { landscapeId, referenceTerrain } from './landscapes'
 import { DIRECTIONS } from './geometry'
-import { REFERENCE_FACTIONS } from './reference-factions'
+import { REFERENCE_ROMAN_EXTRAS } from './reference-roman-extras'
 import { REFERENCE_GEOMETRY } from './reference-geometry'
 import { digest } from './hash'
 
@@ -588,10 +588,10 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     define({ id: 'large-temple', name: 'Large temple', category: 'Roman', cost: cost(8, 14), worker: null, temple: 'large' }),
     define({ id: 'healers-hut', name: "Healer's hut", category: 'Military', cost: cost(3, 3), worker: 'healer', heal: { radius: 20, spot: [4, 4], ticks: 80 } }),
     defineFrom({ id: 'catapult-hall', name: 'Catapult hall', category: 'Military', cost: cost(5, 7), worker: null, inputs: { plank: 8, iron: 8 }, siege: { kind: 'catapult', buildInputs: { plank: 4, iron: 2 }, buildWork: 160, ammoGood: 'stone', ammoPerGood: 1, maxAmmo: 10, health: 160, damage: 35, range: [4, 14], reloadTicks: 60, stepTicks: 14 } }, workshopSource(['plank', 'iron'])),
-    defineFrom({ id: 'shipyard', name: 'Shipyard', category: 'Misc', cost: cost(3, 5), worker: null, coastal: true, coast: 8, inputs: { plank: 8, iron: 8 }, shipyard: { ferryInputs: { plank: 4, iron: 2 }, cargoInputs: { plank: 6, iron: 2 }, buildWork: 160, ferryCapacity: 15, cargoCapacity: 8, health: 200, stepTicks: 10 } }, REFERENCE_FACTIONS.roman.dockyard as unknown as ReferenceSource),
-    defineFrom({ id: 'harbor', name: 'Landing dock', category: 'Misc', cost: cost(2, 4), worker: null, coastal: true, coast: 8, harbor: { capacity: 8 } }, REFERENCE_FACTIONS.roman.harbor as unknown as ReferenceSource),
-    defineFrom({ id: 'donkey-farm', name: 'Donkey farm', category: 'Food', cost: cost(6, 6), worker: 'donkey-breeder', inputs: { grain: 8, water: 8 }, donkeyBreed: { inputs: { grain: 1, water: 1 }, work: 120 } }, REFERENCE_FACTIONS.roman.donkey_farm as unknown as ReferenceSource),
-    defineFrom({ id: 'marketplace', name: 'Marketplace', category: 'Misc', cost: cost(1, 5), worker: null, door: [2, 1], marketplace: { capacity: 8 } }, REFERENCE_FACTIONS.roman.market_place as unknown as ReferenceSource),
+    defineFrom({ id: 'shipyard', name: 'Shipyard', category: 'Misc', cost: cost(3, 5), worker: null, coastal: true, coast: 8, inputs: { plank: 8, iron: 8 }, shipyard: { ferryInputs: { plank: 4, iron: 2 }, cargoInputs: { plank: 6, iron: 2 }, buildWork: 160, ferryCapacity: 15, cargoCapacity: 8, health: 200, stepTicks: 10 } }, REFERENCE_ROMAN_EXTRAS.dockyard as unknown as ReferenceSource),
+    defineFrom({ id: 'harbor', name: 'Landing dock', category: 'Misc', cost: cost(2, 4), worker: null, coastal: true, coast: 8, harbor: { capacity: 8 } }, REFERENCE_ROMAN_EXTRAS.harbor as unknown as ReferenceSource),
+    defineFrom({ id: 'donkey-farm', name: 'Donkey farm', category: 'Food', cost: cost(6, 6), worker: 'donkey-breeder', inputs: { grain: 8, water: 8 }, donkeyBreed: { inputs: { grain: 1, water: 1 }, work: 120 } }, REFERENCE_ROMAN_EXTRAS.donkey_farm as unknown as ReferenceSource),
+    defineFrom({ id: 'marketplace', name: 'Marketplace', category: 'Misc', cost: cost(1, 5), worker: null, door: [2, 1], marketplace: { capacity: 8 } }, REFERENCE_ROMAN_EXTRAS.market_place as unknown as ReferenceSource),
   ],
   movement: { ticksPerStep: 8, slopeTicks: 1, maxClimb: 4, searchLimit: 40000, waitTicks: 6, retries: 4 },
   logistics: { carrierCapacity: 1, groundPileCapacity: 8, assignmentInterval: 4, assignmentsPerPass: 16 },
@@ -740,7 +740,7 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.catapult-hall.geometry': U('The reference remake omits siege halls; engineering 2x2 workshop geometry is used until observed.', 'S3-062'),
     'buildings.catapult-hall.siege': M(sources.military, 'Catapults are built from delivered goods, fire stone ammunition, cannot cross forests, stone fields or mountains, and destroy enemy buildings; exact build costs, health, damage and timings are engineering placeholders.', 'S3-062'),
     'buildings.shipyard.cost': M(sources.table, 'Roman Shipyard manual construction cost: 3 planks, 5 stone.', 'S3-065'),
-    'buildings.shipyard.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/dockyard.xml (sha256 ${REFERENCE_FACTIONS.roman.dockyard.sha256})`, 'Coastal shipyard footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.shipyard.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/dockyard.xml (sha256 ${REFERENCE_ROMAN_EXTRAS.dockyard.sha256})`, 'Coastal shipyard footprint, door, piles and builder spots from the pinned reference remake.'),
     'diplomacyReplies': U('Replies check the current relation and both offers. Exact negotiation rules are unobserved.', 'S3-069'),
     'healerOrders': U('A wounded field soldier may withdraw to a reachable staffed hut. Automatic treatment respects other duties. Dispatch and interruption priorities are unobserved.', 'S3-055'),
     'garrisonOrders': U('A fort can call reachable infantry or bowmen and release a spare defender to hold ground. The last guard stays inside. Dispatch priorities are unobserved.', 'S3-054'),
@@ -766,11 +766,11 @@ export const ROMAN_ENGINEERING: RulesProfile = validateRules({
     'buildings.harbor.coast': U('Water within 8 tiles, the distance at which ships dock; an engineering value.', 'S3-068'),
     'buildings.shipyard.rules': M(`${MANUAL}/ec_trade/trade.htm`, 'Shipyards stand on coasts and construct ferries and cargo vessels from delivered planks and iron; exact quantities, capacities and timings are engineering placeholders.', 'S3-065'),
     'buildings.harbor.cost': M(sources.table, 'Roman Landing Dock manual construction cost: 2 planks, 4 stone.', 'S3-068'),
-    'buildings.harbor.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/harbor.xml (sha256 ${REFERENCE_FACTIONS.roman.harbor.sha256})`, 'Landing dock footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.harbor.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/harbor.xml (sha256 ${REFERENCE_ROMAN_EXTRAS.harbor.sha256})`, 'Landing dock footprint, door, piles and builder spots from the pinned reference remake.'),
     'buildings.donkey-farm.cost': U('Donkey farm construction cost uses the pig farm manual cost placeholder until observed.', 'S3-067'),
-    'buildings.donkey-farm.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/donkey_farm.xml (sha256 ${REFERENCE_FACTIONS.roman.donkey_farm.sha256})`, 'Donkey farm footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.donkey-farm.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/donkey_farm.xml (sha256 ${REFERENCE_ROMAN_EXTRAS.donkey_farm.sha256})`, 'Donkey farm footprint, door, piles and builder spots from the pinned reference remake.'),
     'buildings.donkey-farm.recipe': M(`${MANUAL}/ec_trade/trade.htm#Goods Transport by Land`, 'Donkey farmers feed grain and water to breed physical transport donkeys that can cross outside borders; cycle timing is an engineering placeholder.', 'S3-067'),
     'buildings.marketplace.cost': M(sources.table, 'Roman Marketplace manual construction cost: 1 plank, 5 stone.', 'S3-067'),
-    'buildings.marketplace.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/market_place.xml (sha256 ${REFERENCE_FACTIONS.roman.market_place.sha256})`, 'Marketplace footprint, door, piles and builder spots from the pinned reference remake.'),
+    'buildings.marketplace.geometry': E(`${sources.reference}/jsettlers.common/src/main/resources/jsettlers/common/buildings/roman/market_place.xml (sha256 ${REFERENCE_ROMAN_EXTRAS.market_place.sha256})`, 'Marketplace footprint, door, piles and builder spots from the pinned reference remake.'),
   },
 })

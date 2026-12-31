@@ -82,7 +82,6 @@ import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveA
 import { prepareFreeSettlement } from './engine/map'
 import { DEITY_BY_CIV } from './engine/religion'
 import { createSkirmishSession, profileForCivilization } from './skirmish-generator'
-import { ORIGINAL_BUILDINGS } from './original-catalog'
 import { buildingArt, ownUnitViews, type SeatMotion } from './scene'
 import type { MinimapOptions } from './minimap'
 import { adjustTarget, revealTarget, targetPanel } from './map-target'
@@ -105,6 +104,18 @@ const LEGACY_SAVE_KEY = 'gold-session'
 const PROTOTYPE_KEY = 'campaign'
 const MAP_SIZE = 96
 
+const SHARED_FACTION_BUILDING_ICONS = [
+  'bakery', 'barracks', 'castle', 'coal-mine', 'donkey-farm', 'fisher', 'forester', 'gold-mine',
+  'gold-smelter', 'grain-farm', 'harbor', 'healers-hut', 'iron-mine', 'iron-smelter', 'large-residence',
+  'large-temple', 'large-tower', 'lookout-tower', 'marketplace', 'medium-residence', 'mill', 'pig-farm',
+  'sawmill', 'shipyard', 'slaughterhouse', 'small-residence', 'small-temple', 'small-tower', 'stonecutter',
+  'storage', 'toolsmith', 'waterworks', 'weaponsmith', 'woodcutter',
+] as const
+const FACTION_WEBP_BUILDING_ICONS: Record<'egyptian' | 'asian', ReadonlySet<string>> = {
+  egyptian: new Set([...SHARED_FACTION_BUILDING_ICONS, 'brewery', 'gem-mine']),
+  asian: new Set([...SHARED_FACTION_BUILDING_ICONS, 'distillery', 'rice-farm', 'sulfur-mine']),
+}
+
 /** Building catalog for the control center, grouped as the manual groups the build menu. */
 export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt?: (sprite: string) => boolean, locale: SupportedLocale = 'en') {
   // Mixed sessions share simulation costs and geometry, but use local temple names.
@@ -117,7 +128,7 @@ export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt
     // The construction catalog shows the same original artwork as the map; a civilization's own is filed under its name.
     // Once the atlas is loaded, a building it has no artwork for is listed without a picture instead of a broken one.
     image: (civilization === 'egyptian' || civilization === 'asian')
-      ? (ORIGINAL_BUILDINGS[civilization]?.[b.id] ? `/images/buildings/${civilization}/${b.id}.webp` : null)
+      ? (FACTION_WEBP_BUILDING_ICONS[civilization].has(b.id) ? `/images/buildings/${civilization}/${b.id}.webp` : null)
       : (hasArt && !hasArt(buildingArt('building', civilization, b.id)) ? null : `/assets/settlers-original/${civilization === 'roman' ? '' : `${civilization}/`}${b.id}.png` as string | null),
   }))
 }
