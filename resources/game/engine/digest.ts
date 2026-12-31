@@ -1199,6 +1199,137 @@ function visitSoldier(s: Soldier): void {
   ascii(0x7D)
 }
 
+function visitEye(e: NonNullable<State['eyes']>[number]): void {
+  asciiText('{"player":'); int(e.player)
+  asciiText(',"radius":'); int(e.radius)
+  asciiText(',"tile":'); int(e.tile)
+  asciiText(',"until":'); int(e.until)
+  ascii(0x7D)
+}
+
+function visitProjectile(p: NonNullable<State['projectiles']>[number]): void {
+  asciiText('{"arrives":'); int(p.arrives)
+  asciiText(',"damage":'); int(p.damage)
+  asciiText(',"fired":'); int(p.fired)
+  asciiText(',"from":'); int(p.from)
+  asciiText(',"id":'); int(p.id)
+  if (p.kind !== undefined) { asciiText(',"kind":'); quoted(p.kind) }
+  asciiText(',"owner":'); int(p.owner)
+  asciiText(',"target":'); int(p.target)
+  asciiText(',"to":'); int(p.to)
+  ascii(0x7D)
+}
+
+function visitSiegeEngine(s: NonNullable<State['siege']>[number]): void {
+  asciiText('{"ammo":'); int(s.ammo)
+  asciiText(',"attack":'); int(s.attack)
+  asciiText(',"cooldown":'); int(s.cooldown)
+  asciiText(',"dir":'); int(s.dir)
+  asciiText(',"health":'); int(s.health)
+  asciiText(',"id":'); int(s.id)
+  asciiText(',"kind":'); quoted(s.kind)
+  asciiText(',"next":'); int(s.next)
+  asciiText(',"order":'); int(s.order)
+  if (s.outOfAmmoReported !== undefined) { asciiText(',"outOfAmmoReported":'); asciiText(s.outOfAmmoReported ? 'true' : 'false') }
+  asciiText(',"owner":'); int(s.owner)
+  asciiText(',"path":'); intArray(s.path)
+  if (s.resupply !== undefined) { asciiText(',"resupply":'); asciiText(s.resupply ? 'true' : 'false') }
+  asciiText(',"step":'); int(s.step)
+  asciiText(',"stepTicks":'); int(s.stepTicks)
+  asciiText(',"x":'); int(s.x)
+  asciiText(',"y":'); int(s.y)
+  ascii(0x7D)
+}
+
+function visitDonkey(d: NonNullable<State['donkeys']>[number]): void {
+  asciiText('{"cargo":'); strOrNull(d.cargo)
+  if (d.cargoOwner !== undefined) { asciiText(',"cargoOwner":'); int(d.cargoOwner) }
+  if (d.counted !== undefined) { asciiText(',"counted":'); asciiText(d.counted ? 'true' : 'false') }
+  asciiText(',"dir":'); int(d.dir)
+  asciiText(',"health":'); int(d.health)
+  asciiText(',"id":'); int(d.id)
+  asciiText(',"leg":'); quoted(d.leg)
+  asciiText(',"marketplace":'); int(d.marketplace)
+  asciiText(',"next":'); int(d.next)
+  asciiText(',"owner":'); int(d.owner)
+  asciiText(',"path":'); intArray(d.path)
+  asciiText(',"step":'); int(d.step)
+  asciiText(',"stepTicks":'); int(d.stepTicks)
+  if (d.waypointIndex !== undefined) { asciiText(',"waypointIndex":'); int(d.waypointIndex) }
+  asciiText(',"x":'); int(d.x)
+  asciiText(',"y":'); int(d.y)
+  ascii(0x7D)
+}
+
+function visitShip(sh: NonNullable<State['ships']>[number]): void {
+  asciiText('{"cargo":[')
+  for (let i = 0; i < sh.cargo.length; i++) {
+    if (i > 0) ascii(0x2C)
+    const c = sh.cargo[i]!
+    if (c.counted !== undefined) { asciiText('{"counted":'); asciiText(c.counted ? 'true' : 'false'); asciiText(',"good":') }
+    else asciiText('{"good":')
+    quoted(c.good)
+    asciiText(',"owner":'); int(c.owner); ascii(0x7D)
+  }
+  asciiText('],"dir":'); int(sh.dir)
+  asciiText(',"health":'); int(sh.health)
+  asciiText(',"id":'); int(sh.id)
+  asciiText(',"kind":'); quoted(sh.kind)
+  asciiText(',"next":'); int(sh.next)
+  asciiText(',"order":'); int(sh.order)
+  asciiText(',"owner":'); int(sh.owner)
+  asciiText(',"passengers":'); intArray(sh.passengers)
+  asciiText(',"path":'); intArray(sh.path)
+  if (sh.route !== undefined) {
+    const r = sh.route
+    asciiText(',"route":{"fromHarbor":'); int(r.fromHarbor)
+    asciiText(',"leg":'); quoted(r.leg)
+    asciiText(',"orders":[')
+    for (let i = 0; i < r.orders.length; i++) {
+      if (i > 0) ascii(0x2C)
+      const o = r.orders[i]!
+      asciiText('{"good":'); quoted(o.good); asciiText(',"remaining":'); int(o.remaining); ascii(0x7D)
+    }
+    ascii(0x5D)
+    if (r.recipient !== undefined) { asciiText(',"recipient":'); int(r.recipient) }
+    asciiText(',"toHarbor":'); int(r.toHarbor)
+    if (r.toTile !== undefined) { asciiText(',"toTile":'); int(r.toTile) }
+    ascii(0x7D)
+  }
+  asciiText(',"step":'); int(sh.step)
+  asciiText(',"stepTicks":'); int(sh.stepTicks)
+  asciiText(',"x":'); int(sh.x)
+  asciiText(',"y":'); int(sh.y)
+  ascii(0x7D)
+}
+
+function visitTradeRoute(r: NonNullable<Building['tradeRoute']>): void {
+  asciiText('{"orders":[')
+  for (let i = 0; i < r.orders.length; i++) {
+    if (i > 0) ascii(0x2C)
+    const o = r.orders[i]!
+    asciiText('{"good":'); quoted(o.good); asciiText(',"remaining":'); int(o.remaining); ascii(0x7D)
+  }
+  ascii(0x5D)
+  if (r.paused !== undefined) { asciiText(',"paused":'); asciiText(r.paused ? 'true' : 'false') }
+  if (r.recipient !== undefined) { asciiText(',"recipient":'); int(r.recipient) }
+  asciiText(',"target":'); int(r.target)
+  if (r.targetBuilding !== undefined) { asciiText(',"targetBuilding":'); int(r.targetBuilding) }
+  if (r.waypoints !== undefined) { asciiText(',"waypoints":'); intArray(r.waypoints) }
+  ascii(0x7D)
+}
+
+function visitCombatRules(c: NonNullable<State['combatRules']>): void {
+  ascii(0x7B)
+  let comma = false
+  if (c.elevationBonus !== undefined) { asciiText('"elevationBonus":'); asciiText(c.elevationBonus ? 'true' : 'false'); comma = true }
+  if (c.factionSiegeEffects !== undefined) { if (comma) ascii(0x2C); asciiText('"factionSiegeEffects":'); asciiText(c.factionSiegeEffects ? 'true' : 'false'); comma = true }
+  if (c.gatehouseDoors !== undefined) { if (comma) ascii(0x2C); asciiText('"gatehouseDoors":'); asciiText(c.gatehouseDoors ? 'true' : 'false'); comma = true }
+  if (c.gemWealth !== undefined) { if (comma) ascii(0x2C); asciiText('"gemWealth":'); asciiText(c.gemWealth ? 'true' : 'false'); comma = true }
+  if (c.pikemanArmor !== undefined) { if (comma) ascii(0x2C); asciiText('"pikemanArmor":'); asciiText(c.pikemanArmor ? 'true' : 'false') }
+  ascii(0x7D)
+}
+
 function visitSettler(s: Settler): void {
   if (s.aboard !== undefined) { asciiText('{"aboard":'); int(s.aboard); asciiText(',"action":') }
   else asciiText('{"action":')
@@ -1226,7 +1357,7 @@ function visitSettler(s: Settler): void {
   asciiText(',"next":'); int(s.next)
   asciiText(',"owner":'); int(s.owner)
   asciiText(',"path":'); intArray(s.path)
-  if (s.plot !== undefined) { asciiText(',"plot":'); visit(s.plot) }
+  if (s.plot !== undefined) { asciiText(',"plot":{"building":'); quoted(s.plot.building); asciiText(',"x":'); int(s.plot.x); asciiText(',"y":'); int(s.plot.y); ascii(0x7D) }
   asciiText(',"profession":'); quoted(s.profession)
   if (s.program === null) asciiText(',"program":null,"retries":')
   else { asciiText(',"program":'); visitProgram(s.program); asciiText(',"retries":') }
@@ -1234,7 +1365,13 @@ function visitSettler(s: Settler): void {
   if (s.soldier !== undefined) { asciiText(',"soldier":'); visitSoldier(s.soldier) }
   asciiText(',"step":'); int(s.step)
   asciiText(',"stepTicks":'); int(s.stepTicks)
-  if (s.thief !== undefined) { asciiText(',"thief":'); visit(s.thief) }
+  if (s.thief !== undefined) {
+    const th = s.thief
+    asciiText(',"thief":{"health":'); int(th.health)
+    asciiText(',"home":'); int(th.home)
+    asciiText(th.steal ? ',"steal":true,"target":' : ',"steal":false,"target":'); int(th.target)
+    asciiText(',"uncovered":'); intArray(th.uncovered); ascii(0x7D)
+  }
   asciiText(',"tool":'); strOrNull(s.tool)
   asciiText(',"waited":'); int(s.waited)
   asciiText(',"workplace":'); int(s.workplace)
@@ -1258,13 +1395,17 @@ function visitBuilding(b: Building): void {
   asciiText(',"phase":'); quoted(b.phase)
   if (b.rally !== undefined) { asciiText(',"rally":{"x":'); int(b.rally.x); asciiText(',"y":'); int(b.rally.y); ascii(0x7D) }
   asciiText(',"residents":'); int(b.residents)
-  if (b.shipQueue !== undefined) { asciiText(',"shipQueue":'); visit(b.shipQueue) }
+  if (b.shipQueue !== undefined) {
+    asciiText(',"shipQueue":[')
+    for (let i = 0; i < b.shipQueue.length; i++) { if (i > 0) ascii(0x2C); quoted(b.shipQueue[i]!) }
+    ascii(0x5D)
+  }
   asciiText(',"shortage":'); strOrNull(b.shortage)
   if (b.siegeQueue !== undefined) { asciiText(',"siegeQueue":'); int(b.siegeQueue) }
   if (b.specializedGood !== undefined) { asciiText(',"specializedGood":'); strOrNull(b.specializedGood) }
   asciiText(',"suspended":'); asciiText(b.suspended ? 'true' : 'false')
   asciiText(',"target":'); int(b.target)
-  if (b.tradeRoute !== undefined) { asciiText(',"tradeRoute":'); visit(b.tradeRoute) }
+  if (b.tradeRoute !== undefined) { asciiText(',"tradeRoute":'); visitTradeRoute(b.tradeRoute) }
   asciiText(',"type":'); quoted(b.type)
   asciiText(',"used":'); visitIntRecord(b.used)
   asciiText(',"workArea":{"x":'); int(b.workArea.x); asciiText(',"y":'); int(b.workArea.y); ascii(0x7D)
@@ -1352,7 +1493,7 @@ function combine(state: State, hashes: Uint32Array): string {
     ascii(0x5B); int(k); ascii(0x2C); int(v); ascii(0x5D)
   }
   ascii(0x5D)
-  if (state.combatRules) { asciiText(',"combatRules":'); visit(state.combatRules) }
+  if (state.combatRules) { asciiText(',"combatRules":'); visitCombatRules(state.combatRules) }
   asciiText(',"cooldowns":['); first = true
   for (const [k, v] of state.cooldowns) {
     if (!first) ascii(0x2C)
@@ -1363,7 +1504,11 @@ function combine(state: State, hashes: Uint32Array): string {
   if (state.depletion !== undefined) { asciiText(',"depletion":'); quoted(state.depletion) }
   if (state.diplomacy) { asciiText(',"diplomacy":'); visit(state.diplomacy) }
   if (state.diplomacyOffers) { asciiText(',"diplomacyOffers":'); visit(state.diplomacyOffers) }
-  if (state.donkeys) { asciiText(',"donkeys":'); visit(state.donkeys) }
+  if (state.donkeys) {
+    asciiText(',"donkeys":[')
+    for (let i = 0; i < state.donkeys.length; i++) { if (i > 0) ascii(0x2C); visitDonkey(state.donkeys[i]!) }
+    ascii(0x5D)
+  }
   asciiText(',"events":['); for (let i = 0; i < state.events.length; i++) {
     if (i > 0) ascii(0x2C)
     const ev = state.events[i]!
@@ -1398,7 +1543,11 @@ function combine(state: State, hashes: Uint32Array): string {
     }
   }
   ascii(0x5D)
-  if (state.eyes) { asciiText(',"eyes":'); visit(state.eyes) }
+  if (state.eyes) {
+    asciiText(',"eyes":[')
+    for (let i = 0; i < state.eyes.length; i++) { if (i > 0) ascii(0x2C); visitEye(state.eyes[i]!) }
+    ascii(0x5D)
+  }
   asciiText(',"growth":['); for (let i = 0; i < state.growth.length; i++) {
     if (i > 0) ascii(0x2C)
     const pair = state.growth[i]!
@@ -1417,7 +1566,11 @@ function combine(state: State, hashes: Uint32Array): string {
   else { asciiText(',"pending":'); visit(state.pending); asciiText(',"players":[') }
   for (let i = 0; i < state.players.length; i++) { if (i > 0) ascii(0x2C); visitPlayer(state.players[i]!) }
   ascii(0x5D)
-  if (state.projectiles) { asciiText(',"projectiles":'); visit(state.projectiles) }
+  if (state.projectiles) {
+    asciiText(',"projectiles":[')
+    for (let i = 0; i < state.projectiles.length; i++) { if (i > 0) ascii(0x2C); visitProjectile(state.projectiles[i]!) }
+    ascii(0x5D)
+  }
   asciiText(',"random":'); intArray(state.random)
   asciiText(',"results":['); for (let i = 0; i < state.results.length; i++) {
     if (i > 0) ascii(0x2C)
@@ -1453,8 +1606,16 @@ function combine(state: State, hashes: Uint32Array): string {
   asciiText(',"settlers":['); first = true
   for (const s of state.settlers.values()) { if (!first) ascii(0x2C); first = false; visitSettler(s) }
   ascii(0x5D)
-  if (state.ships) { asciiText(',"ships":'); visit(state.ships) }
-  if (state.siege) { asciiText(',"siege":'); visit(state.siege) }
+  if (state.ships) {
+    asciiText(',"ships":[')
+    for (let i = 0; i < state.ships.length; i++) { if (i > 0) ascii(0x2C); visitShip(state.ships[i]!) }
+    ascii(0x5D)
+  }
+  if (state.siege) {
+    asciiText(',"siege":[')
+    for (let i = 0; i < state.siege.length; i++) { if (i > 0) ascii(0x2C); visitSiegeEngine(state.siege[i]!) }
+    ascii(0x5D)
+  }
   if (state.spellCostIncrease !== undefined) { asciiText(',"spellCostIncrease":'); int(state.spellCostIncrease) }
   asciiText(',"stacks":['); first = true
   for (const st of state.stacks.values()) { if (!first) ascii(0x2C); first = false; visitStack(st) }

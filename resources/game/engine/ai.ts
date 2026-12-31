@@ -831,6 +831,29 @@ function recoveryCapacity(o: Observation, prefilteredMine?: Observation['view'][
  * the only way left to pay for a sawmill or woodcutter. With no planks, logs or
  * refunds left to build those, the economy is recognised as unrecoverable.
  */
+const aiStaticRulesCache = new WeakMap<RulesProfile, {
+  tools: Map<string, string | null>
+  workers: Map<string, string | null>
+  blockedIds: Set<string>
+  walkableIds: Set<string>
+}>()
+
+function aiStaticRules(rules: RulesProfile) {
+  let c = aiStaticRulesCache.get(rules)
+  if (!c) {
+    c = {
+      tools: new Map(rules.professions.map(p => [p.id, p.tool])),
+      workers: new Map(rules.buildings.map(b => [b.id, b.worker])),
+      blockedIds: new Set(rules.objects.filter(object => object.blocks).map(object => object.id)),
+      walkableIds: new Set(rules.terrain.filter(t => t.walkable).map(t => t.id)),
+    }
+    aiStaticRulesCache.set(rules, c)
+  }
+  return c
+}
+
+let frontierTileScratch = new Int32Array(0)
+
 export function diagnose(o: Observation): Diagnosis[] {
   const found: Diagnosis[] = [], mine = o.view.buildings.filter(b => b.owner === o.player)
   const active = (type: string): boolean => mine.some(b => b.type === type && b.phase === 'active')
@@ -1190,11 +1213,12 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
     // A ray supplies direction only. Its first unseen tile may lie inside a
     // building or beyond impassable ground. March to a known reachable edge
     // so exploration never depends on the hidden destination being usable.
-    const frontier: (Point & { tile: number })[] = []
     const { explored, width: w, height: h } = o, totalTiles = w * h
     const customExp = !defaultExploredFns.has(explored)
     const expLayer = o.view.explored
     const expWords = !customExp ? wordsOf(expLayer) : null
+    if (frontierTileScratch.length < totalTiles) frontierTileScratch = new Int32Array(totalTiles)
+    let frontierLen = 0
     if (!customExp) {
       const wMinus1 = w - 1, hMinus1 = h - 1
       const d0 = DIR_DX[0] + DIR_DY[0] * w, d1 = DIR_DX[1] + DIR_DY[1] * w, d2 = DIR_DX[2] + DIR_DY[2] * w
@@ -1217,40 +1241,41 @@ export function militaryOrders(o: Observation, policy: MilitaryPolicy): Order[] 
             if (nx >= 0 && ny >= 0 && nx < w && ny < h && expLayer[ny * w + nx] === 0) { isEdge = true; break }
           }
         }
-        if (isEdge) frontier.push({ tile, x, y })
+        if (isEdge) frontierTileScratch[frontierLen++] = tile
       }
     }
     else {
       for (let tile = 0; tile < totalTiles; tile++) {
         if (!explored(tile)) continue
-        if (hasMatchingNeighbour(w, h, tile, next => !explored(next))) {
-          const x = tile % w
-          frontier.push({ tile, x, y: (tile - x) / w })
-        }
+        if (hasMatchingNeighbour(w, h, tile, next => !explored(next))) frontierTileScratch[frontierLen++] = tile
       }
     }
     const checked: ReadonlySet<number>[] = []
-    const rayTarget = ray ?? center
+    const rayTarget = ray ?? center, rx = rayTarget.x, ry = rayTarget.y
     for (const candidate of available) {
-      if (!frontier.length || checked.some(region => region.has(at(candidate)))) continue
+      if (!frontierLen || checked.some(region => region.has(at(candidate)))) continue
       const region = o.reachable(candidate.id)
-      const candTile = at(candidate)
-      let target: (Point & { tile: number }) | null = null
-      let bestD1 = Infinity, bestD2 = Infinity, bestTile = Infinity
-      for (let fi = 0; fi < frontier.length; fi++) {
-        const p = frontier[fi]!
-        if (p.tile === candTile || !region.has(p.tile)) continue
-        const d1 = distance(p, rayTarget)
+      const candTile = at(candidate), cx = candidate.x, cy = candidate.y
+      let bestTile = -1
+      let bestD1 = Infinity, bestD2 = Infinity
+      for (let fi = 0; fi < frontierLen; fi++) {
+        const tile = frontierTileScratch[fi]!
+        if (tile === candTile || !region.has(tile)) continue
+        const py = (tile / w) | 0, px = tile - py * w
+        const dx1 = px - rx, dy1 = py - ry
+        const d1 = dx1 * dy1 >= 0 ? Math.max(Math.abs(dx1), Math.abs(dy1)) : Math.abs(dx1) + Math.abs(dy1)
         if (d1 > bestD1) continue
-        const d2 = distance(p, candidate)
-        if (d1 < bestD1 || d2 < bestD2 || (d2 === bestD2 && p.tile < bestTile)) {
-          bestD1 = d1; bestD2 = d2; bestTile = p.tile; target = p
+        const dx2 = px - cx, dy2 = py - cy
+        const d2 = dx2 * dy2 >= 0 ? Math.max(Math.abs(dx2), Math.abs(dy2)) : Math.abs(dx2) + Math.abs(dy2)
+        if (d1 < bestD1 || d2 < bestD2 || (d2 === bestD2 && tile < bestTile)) {
+          bestD1 = d1; bestD2 = d2; bestTile = tile
         }
       }
-      if (target) {
+      if (bestTile >= 0) {
+        const py = (bestTile / w) | 0, px = bestTile - py * w
         const escort = party.filter(s => region.has(at(s)))
         const soldiers = [candidate.id, ...escort.filter(s => s.id !== candidate.id).map(s => s.id)].slice(0, party.length)
-        orders.push({ type: 'move-soldiers', soldiers, x: target.x, y: target.y }); break
+        orders.push({ type: 'move-soldiers', soldiers, x: px, y: py }); break
       }
       checked.push(region)
     }
@@ -1425,15 +1450,22 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       const missing = (gold && (!own(o, 'coal-mine') || !own(o, 'gold-mine')))
         || (!racing && ['coal', 'ironore'].some(good => !o.view.signs.some(sign => sign.good === good && sign.amount > 0)))
       // A hammer a building is waiting for is not taken for a geologist: count unstaffed buildings whose worker uses one.
-      const tools = new Map(o.rules.professions.map(p => [p.id, p.tool])), workers = new Map(o.rules.buildings.map(b => [b.id, b.worker]))
+      const { tools, workers, blockedIds: blocked, walkableIds: walkable } = aiStaticRules(o.rules)
       const awaited = o.view.buildings.filter(b => b.owner === o.player && !b.worker && (b.phase !== 'active' || tools.get(workers.get(b.type) ?? '') === 'hammer')).length
       const surveyReady = racing ? idle || (geologists.length < 2 && offered(o, 'hammer') > awaited)
         : o.view.buildings.some(b => b.owner === o.player && b.type === 'sawmill' && b.phase === 'active') && (geologists.length === 0 ? offered(o, 'hammer') > awaited : idle)
       const idleCarriers = o.view.settlers.filter(s => s.owner === o.player && s.profession === 'carrier' && !s.inside && !s.cargo && !s.busy && (o.spareCarriers === undefined || !s.aboard)).length
       const canTrain = o.spareCarriers === undefined ? idleCarriers - Math.ceil(o.view.population * o.settings.carrierRatio / 100) : Math.min(idleCarriers, o.spareCarriers)
       if (!diagnosis.some(d => d.recovery?.type === 'dismiss' || d.recovery?.type === 'geologist') && (missing || seekWater) && surveyReady && (o.spareCarriers === undefined || idle || canTrain > 0)) {
-        const occupied = new Set(o.view.buildings.flatMap(b => footprint(ruleById(o.rules, b.type)!, b).map(p => indexOf(o, p.x, p.y))))
-        const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
+        const occupied = new Set<number>()
+        for (let bi = 0; bi < o.view.buildings.length; bi++) {
+          const b = o.view.buildings[bi]!
+          const fp = ruleById(o.rules, b.type)!.footprint
+          for (let fi = 0; fi < fp.length; fi++) {
+            const off = fp[fi]!
+            occupied.add((b.y + off[1]) * o.width + b.x + off[0])
+          }
+        }
         // Only on land joined to the castle: a survey ordered across water took a colony's settler and its hammer.
         const mountainTerrain = terrainPredicate(o, 'mountain'), joined = mainland(o)
         const untested = (t: number): boolean => joined.has(t) && mountainTerrain(t) && !surveyedTiles.has(t) && !occupied.has(t) && !blocked.has(o.object(t) ?? '')
@@ -1444,7 +1476,6 @@ export function economicAI(player: number, options: { interval?: number, maxSite
           .map(p => ({ p, count: area(o, p, radius).filter(untested).length }))
           .sort((a, b) => b.count - a.count)[0]?.p
           : find(o, untested, 1, { near: readyGeologist, neutral: true })[0]
-        const walkable = new Set(o.rules.terrain.filter(t => t.walkable).map(t => t.id))
         const edge = find(o, t => joined.has(t) && walkable.has(o.terrain(t) ?? '') && !occupied.has(t) && !blocked.has(o.object(t) ?? '') && neighbours(o, t).some(next => !o.explored(next)), 1, { near: seekWater ? undefined : readyGeologist, neutral: true })[0]
         // Survey nearby mountains first, then reveal new land instead of cycling through distant expired signs.
         // Once the mines run out of meals, uncover the nearest unknown

@@ -273,18 +273,18 @@ function requests(ctx: Context, owner: number): Request[] {
       const accepted = b.specializedGood ? [b.specializedGood] : storedGoods
       if (accepted.length) {
         let storageCount = 0
+        storageByGoodScratch.clear()
         if (bStacks) {
-          for (let i = 0; i < bStacks.length; i++) if (bStacks[i]!.role === 'storage') storageCount++
+          for (let i = 0; i < bStacks.length; i++) {
+            const s = bStacks[i]!
+            if (s.role !== 'storage') continue
+            storageCount++
+            if (room(s) > 0 && !storageByGoodScratch.has(s.good)) storageByGoodScratch.set(s.good, s)
+          }
         }
         for (let gi = 0; gi < accepted.length; gi++) {
           const good = accepted[gi]!
-          let pile: Stack | undefined
-          if (bStacks) {
-            for (let i = 0; i < bStacks.length; i++) {
-              const s = bStacks[i]!
-              if (s.role === 'storage' && s.good === good && room(s) > 0) { pile = s; break }
-            }
-          }
+          const pile = storageByGoodScratch.get(good)
           if (pile) list.push({ building: b, good, need: room(pile), rank: 4000 + (rankRec[good] ?? 1000), tile: door, storage: true })
           else if (storageCount < rule.storage.piles) list.push({ building: b, good, need: rule.storage.capacity, rank: 4000 + (rankRec[good] ?? 1000), tile: door, storage: true })
         }
@@ -468,6 +468,7 @@ export function deliveryReach(ctx: Context, owner: number): (from: number, to: n
   return ctx.rules.deliveryRouting ? cachedReach(ctx, owner) : () => true
 }
 
+const storageByGoodScratch = new Map<string, Stack>()
 const carriersByPlayerPool = new Map<number, Settler[]>()
 const offersByPlayerGoodPool = new Map<number, Map<string, Stack[]>>()
 const deliveryOptionsScratch: Stack[] = []

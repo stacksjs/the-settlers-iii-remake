@@ -41,17 +41,29 @@ function growthPercentOf(rules: RulesProfile): number {
   return pct
 }
 
+const workKeyCache = new Map<number, string>()
+function workCooldownKey(id: number): string {
+  let k = workKeyCache.get(id)
+  if (!k) { k = `work:${id}`; if (workKeyCache.size < 4096) workKeyCache.set(id, k) }
+  return k
+}
+
+const craftResultScratch: { good: string, urgentIdx: number, nextCursor: number } = { good: '', urgentIdx: -1, nextCursor: -1 }
+
 /**
  * Chooses the next crafted good: urgent orders first, then a weighted rotation, skipping full doorsteps.
- * Nothing is consumed until commit() runs, so waiting for inputs never loses an order or a turn.
+ * Returns a reusable scratch descriptor so idle craft ticks allocate zero closures or objects.
  */
-function craftChoice(ctx: Context, b: Building, choices: string[]): { good: string, commit: () => void } | null {
+function pickCraftChoice(ctx: Context, b: Building, choices: string[]): typeof craftResultScratch | null {
   const player = ctx.state.players[b.owner - 1]!
   const urgentList = player.settings.urgentTools
   for (let i = 0; i < urgentList.length; i++) {
     const t = urgentList[i]!
     if (choices.includes(t) && room(output(ctx, b, t)) > 0) {
-      return { good: t, commit: () => { urgentList.splice(i, 1) } }
+      craftResultScratch.good = t
+      craftResultScratch.urgentIdx = i
+      craftResultScratch.nextCursor = -1
+      return craftResultScratch
     }
   }
   const weights = player.settings.toolWeights
@@ -64,24 +76,34 @@ function craftChoice(ctx: Context, b: Building, choices: string[]): { good: stri
   const independent = ctx.rules.craftRotation === 'by-workshop'
   const cursor = independent ? player.craftCursors?.[b.type] ?? 0 : player.craftCursor
   for (let step = 0; step < totalWeight; step++) {
-    let slot = (cursor + step) % totalWeight
+    let slotIdx = (cursor + step) % totalWeight
     let choice = choices[0]!
     for (let ci = 0; ci < choices.length; ci++) {
       const c = choices[ci]!
       const raw = weights[c] ?? 1
       const w = raw < 0 ? 0 : raw > 10 ? 10 : raw
-      if (slot < w) { choice = c; break }
-      slot -= w
+      if (slotIdx < w) { choice = c; break }
+      slotIdx -= w
     }
     if (room(output(ctx, b, choice)) > 0) {
-      const next = (cursor + step + 1) % totalWeight
-      return { good: choice, commit() {
-        if (independent) (player.craftCursors ??= {})[b.type] = next
-        else player.craftCursor = next
-      } }
+      craftResultScratch.good = choice
+      craftResultScratch.urgentIdx = -1
+      craftResultScratch.nextCursor = (cursor + step + 1) % totalWeight
+      return craftResultScratch
     }
   }
   return null
+}
+
+function commitCraftChoice(ctx: Context, b: Building, choice: typeof craftResultScratch): void {
+  const player = ctx.state.players[b.owner - 1]!
+  if (choice.urgentIdx >= 0) {
+    player.settings.urgentTools.splice(choice.urgentIdx, 1)
+  }
+  else if (choice.nextCursor >= 0) {
+    if (ctx.rules.craftRotation === 'by-workshop') (player.craftCursors ??= {})[b.type] = choice.nextCursor
+    else player.craftCursor = choice.nextCursor
+  }
 }
 
 /** Visits tiles within hex `radius` of `b.workArea` in exact ascending `(dist, tile)` order with early stop. */
@@ -369,21 +391,35 @@ function outdoor(ctx: Context, b: Building, s: Settler, w: Workflow): string | n
 function indoor(ctx: Context, b: Building, w: Workflow): string | null {
   if (w.kind === 'process' || w.kind === 'craft') {
     if (b.cycle === 0) {
-      const choice = w.kind === 'craft' ? craftChoice(ctx, b, w.choices) : null
-      const goods = w.kind === 'process' ? w.outputs : choice ? { [choice.good]: 1 } : null
-      if (!goods) {
-        if (ctx.rules.craftRotation && w.kind === 'craft') {
+      const choice = w.kind === 'craft' ? pickCraftChoice(ctx, b, w.choices) : null
+      if (w.kind === 'craft' && !choice) {
+        if (ctx.rules.craftRotation) {
           const settings = ctx.state.players[b.owner - 1]!.settings
-          if (w.choices.every(key => settings.toolWeights[key] === 0 && !settings.urgentTools.includes(key))) return 'weights-off'
+          let allOff = true
+          for (let i = 0; i < w.choices.length; i++) {
+            const key = w.choices[i]!
+            if (settings.toolWeights[key] !== 0 || settings.urgentTools.includes(key)) { allOff = false; break }
+          }
+          if (allOff) return 'weights-off'
         }
         return 'output-full'
       }
-      if (!fits(ctx, b, goods)) return 'output-full'
-      if (!has(ctx, b, w.inputs)) return 'inputs'
-      choice?.commit()
-      consume(ctx, b, w.inputs)
-      b.cycleGoods = goods
-      for (const g in goods) output(ctx, b, g).reservedIn += goods[g]!
+      if (w.kind === 'process') {
+        if (!fits(ctx, b, w.outputs)) return 'output-full'
+        if (!has(ctx, b, w.inputs)) return 'inputs'
+        consume(ctx, b, w.inputs)
+        b.cycleGoods = w.outputs
+        for (const g in w.outputs) output(ctx, b, g).reservedIn += w.outputs[g]!
+      }
+      else {
+        const pickedGood = choice!.good
+        if (room(output(ctx, b, pickedGood)) < 1) return 'output-full'
+        if (!has(ctx, b, w.inputs)) return 'inputs'
+        commitCraftChoice(ctx, b, choice!)
+        consume(ctx, b, w.inputs)
+        b.cycleGoods = { [pickedGood]: 1 }
+        output(ctx, b, pickedGood).reservedIn++
+      }
     }
     if (++b.cycle < workTicksFor(ctx, b.owner, w.work)) return null
     for (const g in b.cycleGoods) output(ctx, b, g).reservedIn -= b.cycleGoods[g]!
@@ -394,7 +430,8 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
   if (w.kind === 'extract' && w.food) {
     if (b.cycle === 0) {
       if (room(output(ctx, b, w.output)) < 1) return 'output-full'
-      const map = ctx.state.map, { width, height, owner: mapOwner, resource: mapRes, resourceAmount: mapResAmt } = map
+      const map = ctx.state.map, { width, height, owner: mapOwner, resource: mapRes, resourceAmount: mapResAmt, terrain: mapTerr } = map
+      const terrList = ctx.terrain
       const resource = ctx.goodIndex.get(w.resource)!
       const shifted = !!ctx.rules.mineOperations && (b.workArea.x !== b.x || b.workArea.y !== b.y)
       const cx = shifted ? b.workArea.x : b.x, cy = shifted ? b.workArea.y : b.y, radius = w.radius
@@ -410,7 +447,7 @@ function indoor(ctx: Context, b: Building, w: Workflow): string | null {
           const amt = mapResAmt[t]!
           if (amt <= 0 || amt < bestAmt || (amt === bestAmt && deposit >= 0 && t >= deposit)) continue
           if (shifted && mapOwner[t] !== b.owner) continue
-          const terr = terrainAt(ctx, t)
+          const terr = terrList[mapTerr[t]!]!
           if (terr.landscape && !holdsResource(terr, w.resource)) continue
           bestAmt = amt; deposit = t
         }
@@ -461,10 +498,10 @@ export function work(ctx: Context): void {
     if (!s || s.inside !== b.id || s.program || w.kind === 'none') continue
     if (b.suspended) { if (b.shortage !== 'suspended') b.shortage = 'suspended'; continue }
     const indoorKinds = w.kind === 'process' || w.kind === 'craft' || (w.kind === 'extract' && !!w.food)
-    if (!indoorKinds && b.shortage && cooldowns.has(`work:${b.id}`)) continue
+    if (!indoorKinds && b.shortage && cooldowns.has(workCooldownKey(b.id))) continue
     const shortage = indoorKinds ? indoor(ctx, b, w) : outdoor(ctx, b, s, w)
     b.shortage = shortage
-    if (shortage && !indoorKinds) cooldowns.set(`work:${b.id}`, ctx.state.tick + 40)
+    if (shortage && !indoorKinds) cooldowns.set(workCooldownKey(b.id), ctx.state.tick + 40)
   }
 }
 
@@ -547,7 +584,7 @@ effects.set('store', (ctx, s, args) => {
 
 finishers.set('work', (ctx, s, program, ok, reason) => {
   if (ok) return
-  for (const [tile, id] of [...ctx.state.claims]) if (id === s.id) ctx.state.claims.delete(tile)
+  for (const [tile, id] of ctx.state.claims) if (id === s.id) ctx.state.claims.delete(tile)
   const b = ctx.state.buildings.get(program.ref)
   if (b) {
     const step = program.steps.find(op => op.op === 'do' && (op.effect === 'harvest' || op.effect === 'extract'))

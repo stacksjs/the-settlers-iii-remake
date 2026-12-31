@@ -103,6 +103,8 @@ const enlistRemaining: { profession: string, weapon: string }[] = []
 const enlistRanked: { profession: string, weapon: string }[] = []
 const enlistProfs: string[] = []
 
+const enlistIdleCarriersScratch: Settler[] = []
+
 /** Barracks turn carriers into soldiers with weapons delivered to them, by queue or automatically. */
 function enlist(ctx: Context): void {
   const { state } = ctx
@@ -125,6 +127,12 @@ function enlist(ctx: Context): void {
     if (!barracks?.length) continue
     const orders = player.settings.recruit!
     if (barracks.length > 1) barracks.sort((a, c) => a.id - c.id)
+    enlistIdleCarriersScratch.length = 0
+    for (const s of state.settlers.values()) {
+      if (s.owner !== player.id) continue
+      if (s.profession === 'carrier' && !s.program && !s.inside && !s.aboard && !s.cargo && !s.workplace) enlistIdleCarriersScratch.push(s)
+    }
+    if (!enlistIdleCarriersScratch.length) continue
     let orderedRecruits = recruitList
     if (orders.automatic && orders.ratios) {
       for (const k in enlistArmyCounts) delete enlistArmyCounts[k]
@@ -153,8 +161,10 @@ function enlist(ctx: Context): void {
       orderedRecruits = enlistRanked
     }
     for (const b of barracks) {
+      if (!enlistIdleCarriersScratch.length) break
       const inputs = ruleOf(ctx, b).inputs
       for (let ri = 0; ri < orderedRecruits.length; ri++) {
+        if (!enlistIdleCarriersScratch.length) break
         const { profession, weapon } = orderedRecruits[ri]!
         if (orders.waitForRank3 && ctx.rules.religion) {
           const curRank = 1 + (player.religion?.levels[profession] ?? 0)
@@ -169,13 +179,16 @@ function enlist(ctx: Context): void {
         // Recruits come from idle carriers and keep the carrier ratio, like any other profession.
         if (carriersToSpare(ctx, player.id) < 1) continue
         const doorTile = doorOf(ctx, b), door = pointAt(ctx, doorTile)
-        let carrier: Settler | undefined, bestDist = Infinity
-        for (const s of state.settlers.values()) {
-          if (s.owner !== player.id || s.profession !== 'carrier' || s.program || s.inside || s.aboard || s.cargo || s.workplace) continue
+        let carrierIdx = -1, bestDist = Infinity, bestId = Infinity
+        for (let ci = 0; ci < enlistIdleCarriersScratch.length; ci++) {
+          const s = enlistIdleCarriersScratch[ci]!
           const d = distance(s, door)
-          if (d < bestDist || (d === bestDist && s.id < carrier!.id)) { bestDist = d; carrier = s }
+          if (d < bestDist || (d === bestDist && s.id < bestId)) { bestDist = d; bestId = s.id; carrierIdx = ci }
         }
-        if (!carrier) continue
+        if (carrierIdx < 0) continue
+        const carrier = enlistIdleCarriersScratch[carrierIdx]!
+        const last = enlistIdleCarriersScratch.pop()!
+        if (carrierIdx < enlistIdleCarriersScratch.length) enlistIdleCarriersScratch[carrierIdx] = last
         const job: Job = { id: nextId(ctx), kind: 'equip', owner: player.id, tool: weapon, source: stack.id, settler: carrier.id, profession, building: b.id, picked: false }
         state.jobs.set(job.id, job)
         stack.reservedOut++
