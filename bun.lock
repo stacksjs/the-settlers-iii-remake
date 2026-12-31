@@ -12,7 +12,7 @@
         "@stacksjs/path": "0.76.50",
         "@stacksjs/storage": "0.76.50",
         "@stacksjs/stx": "0.2.1111",
-        "@stacksjs/ts-game-engine": "^0.1.1",
+        "@stacksjs/ts-game-engine": "^0.1.2",
         "craft-native": "0.0.624",
         "stacks": "0.76.50",
         "ts-pantry": "^0.11.239",
@@ -288,7 +288,7 @@
 
     "@stacksjs/ts-faker": ["@stacksjs/ts-faker@0.1.8", "", { "dependencies": { "@stacksjs/clapp": "^0.2.0" }, "bin": { "@stacksjs/ts-faker": "dist/bin/cli.js", "faker": "dist/bin/cli.js", "fake": "dist/bin/cli.js", "mock": "dist/bin/cli.js" } }, "sha512-YEOIr9mlMeXodcl8FmX3Rq7fqZDcubi7nwdl7lCKr682GIimOQjdN8miQmVEgbBYlpwP1cOn8eO6DhVotMwWnw=="],
 
-    "@stacksjs/ts-game-engine": ["@stacksjs/ts-game-engine@0.1.1", "", {}, "sha512-+Wd67tyr3DPUh8u5e6JwY6BDu4eghggITdrkG4FrSI+cKV3xtu/pZbgq4XiSK+t56lYLwLyL8oTdqHtpTueOAg=="],
+    "@stacksjs/ts-game-engine": ["@stacksjs/ts-game-engine@0.1.2", "", {}, "sha512-Dg0g8GbUx3LaZeNCdmEB98tD1Ta19WqbmTkGllBRLqu87zbtdY2veR23DkpcAqWchDFBsFV0+Oh3tO6reC3M2A=="],
 
     "@stacksjs/ts-heic": ["@stacksjs/ts-heic@0.0.3", "", {}, "sha512-qsvHJRJHmo7v6xtHGUPc2AWZ6Et/SCo1MAirLlsk9vIFL5hAsUiEZih16qSQBJWut0choeUiCp5XwjMLwk8h8w=="],
 
