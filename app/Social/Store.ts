@@ -64,7 +64,7 @@ export function resetSocialSchemaCache(): void {
   dmSentWindow.clear()
 }
 
-function ensureSocialTables(): void {
+export function ensureSocialTables(): void {
   if (schemaReady) return
   ensureSqliteTunedSync()
   db.unsafe(`

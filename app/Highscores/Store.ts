@@ -14,7 +14,7 @@ const MAX_REPLAY_BYTES = 512 * 1024
 
 let schemaReady = false
 
-function ensureHighscoreTable(): void {
+export function ensureHighscoreTable(): void {
   if (schemaReady) return
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "highscores" (

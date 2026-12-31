@@ -625,7 +625,7 @@ export class Room {
     if (this.status === 'running' && !alreadyAway) {
       const used = this.pauseCounts.get(userId) ?? 0
       const last = this.lastPauseAt.get(userId) ?? 0
-      if (used < 2 && (last === 0 || now - last >= 60_000)) {
+      if (used < 3 || now - last >= 60_000) {
         this.pauseCounts.set(userId, used + 1)
         this.lastPauseAt.set(userId, now)
         this.status = 'paused'

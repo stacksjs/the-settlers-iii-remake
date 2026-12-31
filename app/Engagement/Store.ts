@@ -6,6 +6,8 @@ import { db, mutationCount } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
 import { bulkSetPreferences, getNotificationPreferences, useDatabase, type PreferenceChannel } from '@stacksjs/notifications'
 import { transaction } from '@stacksjs/orm'
+import { ensureHighscoreTable } from '../Highscores/Store'
+import { ensureSocialTables } from '../Social/Store'
 import { deedProgressSummary, mergeUnlockedDeeds, ROYAL_DEEDS, SERVER_ONLY_DEED_IDS } from '../../resources/game/achievements'
 import {
   computeDailyStreak,
@@ -1001,6 +1003,8 @@ export function recordSpotlightPlay(workshopMapId: number, dateKey: string = utc
 
 function queryDailyBoardRaw(dateKey: string, limit: number): DailyTrialBoardEntry[] {
   ensureEngagementTables()
+  ensureHighscoreTable()
+  ensureSocialTables()
   const rows = db.unsafe(
     `SELECT r.*, p."handle" AS player_handle,
             CASE WHEN h."replay_json" IS NOT NULL AND LENGTH(h."replay_json") > 10 THEN 1 ELSE 0 END AS has_replay
