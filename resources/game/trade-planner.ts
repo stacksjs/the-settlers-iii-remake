@@ -74,13 +74,55 @@ type RouteCommand = { type: 'sea-route' | 'trade-route', fields: Record<string, 
 export type TradeNetwork = ReturnType<typeof tradeNetwork>
 
 /** Project only visible destinations. Foreign route orders, cargo and stocks stay private. */
-export function tradeNetwork(s: Session, me: number, view = s.view(me), locale: SupportedLocale = 'en') {
+export function tradeNetwork(s: Session, me: number, view?: ReturnType<Session['view']>, locale: SupportedLocale = 'en') {
   const { context, state, rules } = s
-  const label = (key: string) => t('trade.' + key, locale)
+  const capacity = cargoCapacityFor(rules)
   type Terminal = { id: number, own: boolean, sea: boolean, recipient: { id: number, name: string } | undefined, x: number, y: number, label: string }
+  type TradeRouteRow = {
+    origin: number, ship: number, x: number, y: number, complete: boolean, paused: boolean, status: string
+    source: string, recalling: boolean, destination: string, via: string, remaining: string, cargo: string, units: number
+  }
+  type VesselRow = { id: number, free: boolean, stranded: boolean, x: number, y: number, cargo: number }
+  type PlanRow = { building: string, name: string, x: number, y: number, fresh: Shipment['orders'], existing: Shipment['orders'] }
+
+  // Fast O(1) early-exit when no active terminals, donkeys, ships, or pioneer sites exist,
+  // avoiding a full s.view(me) projection when the caller did not pass one.
+  if (!view) {
+    let anyTerminal = false
+    for (const b of state.buildings.values()) {
+      if (b.phase === 'active' && (b.type === 'marketplace' || b.type === 'harbor')) { anyTerminal = true; break }
+    }
+    const anyDonkey = !!(state.donkeys && state.donkeys.length > 0)
+    const anyShip = !!(state.ships && state.ships.length > 0)
+    let anyPlot = false
+    if (!anyTerminal && !anyDonkey && !anyShip && rules.pioneerSites) {
+      for (const p of state.settlers.values()) {
+        if (p.owner === me && p.plot) { anyPlot = true; break }
+      }
+    }
+    if (!anyTerminal && !anyDonkey && !anyShip && !anyPlot) {
+      return {
+        plans: [] as PlanRow[],
+        origins: [] as Terminal[],
+        terminals: [] as Terminal[],
+        routes: [] as TradeRouteRow[],
+        capacity,
+        donkeys: 0,
+        shore: rules.seaLanding === 'own-shore',
+        goods: [...rules.goods],
+        width: state.map.width,
+        height: state.map.height,
+        vessels: [] as VesselRow[],
+        returning: [] as number[],
+      }
+    }
+    view = s.view(me)
+  }
+
+  const label = (key: string) => t('trade.' + key, locale)
   const terminals: Terminal[] = []
   const origins: Terminal[] = []
-  const destinations = new Map<number, string>()
+  let destinations: Map<number, string> | null = null
   for (let i = 0; i < view.buildings.length; i++) {
     const b = view.buildings[i]!
     if (b.phase !== 'active' || (b.type !== 'marketplace' && b.type !== 'harbor')) continue
@@ -92,6 +134,7 @@ export function tradeNetwork(s: Session, me: number, view = s.view(me), locale: 
     const recipient = rules.tradePartners ? { id: b.owner, name: player!.name } : undefined
     const entry: Terminal = { id: b.id, own, sea, recipient, x: b.x, y: b.y, label: `${own ? '' : player!.name + ' · '}${name} #${b.id} ${pointLabel(b)}` }
     terminals.push(entry)
+    destinations ??= new Map()
     destinations.set(b.id, entry.label)
     if (own) origins.push(entry)
   }
@@ -110,11 +153,7 @@ export function tradeNetwork(s: Session, me: number, view = s.view(me), locale: 
       if (d.cargo && !state.buildings.get(d.marketplace)?.tradeRoute) returning.push(d.marketplace)
     }
   }
-  const capacity = cargoCapacityFor(rules)
-  const routes: {
-    origin: number, ship: number, x: number, y: number, complete: boolean, paused: boolean, status: string
-    source: string, recalling: boolean, destination: string, via: string, remaining: string, cargo: string, units: number
-  }[] = []
+  const routes: TradeRouteRow[] = []
   for (let i = 0; i < origins.length; i++) {
     const origin = origins[i]!
     const route = state.buildings.get(origin.id)?.tradeRoute
@@ -137,12 +176,12 @@ export function tradeNetwork(s: Session, me: number, view = s.view(me), locale: 
         : hasOut ? label('out') : hasReturn ? label('return') : label('collect')
     routes.push({
       origin: origin.id, ship: 0, x: origin.x, y: origin.y, complete: !more && !carried.length, paused: !!route.paused, status, source: origin.label, recalling: false,
-      destination: route.targetBuilding ? destinations.get(route.targetBuilding) ?? label('absent') : pointLabel(pointAt(context, route.target)),
+      destination: route.targetBuilding ? destinations?.get(route.targetBuilding) ?? label('absent') : pointLabel(pointAt(context, route.target)),
       via: (route.waypoints ?? []).map(tile => pointLabel(pointAt(context, tile))).join(' → '),
       remaining: orderLabel(route.orders, locale), cargo: carried.join(', '), units: herdLen,
     })
   }
-  const vessels: { id: number, free: boolean, stranded: boolean, x: number, y: number, cargo: number }[] = []
+  const vessels: VesselRow[] = []
   if (state.ships?.length) {
     const leg = { 'load': label('loading'), 'to-dest': label('sailing'), 'unload': label('unloading'), 'to-origin': label('return') }
     for (let i = 0; i < state.ships.length; i++) {
@@ -154,13 +193,13 @@ export function tradeNetwork(s: Session, me: number, view = s.view(me), locale: 
       const recalling = !route.orders.length
       routes.push({
         origin: route.fromHarbor, ship: ship.id, x: ship.x, y: ship.y, complete: false, paused: false, status: leg[route.leg], recalling,
-        source: destinations.get(route.fromHarbor) ?? label('lost'),
-        destination: recalling ? '' : route.toTile !== undefined ? pointLabel(pointAt(context, route.toTile)) : destinations.get(route.toHarbor) ?? label('unseen'),
+        source: destinations?.get(route.fromHarbor) ?? label('lost'),
+        destination: recalling ? '' : route.toTile !== undefined ? pointLabel(pointAt(context, route.toTile)) : destinations?.get(route.toHarbor) ?? label('unseen'),
         via: '', remaining: orderLabel(route.orders, locale), cargo: ship.cargo.map(item => nameOf(item.good, locale)).join(', '), units: ship.cargo.length,
       })
     }
   }
-  const plans: { building: string, name: string, x: number, y: number, fresh: Shipment['orders'], existing: Shipment['orders'] }[] = []
+  const plans: PlanRow[] = []
   if (rules.pioneerSites) {
     for (const p of state.settlers.values()) {
       if (p.owner !== me || !p.plot) continue

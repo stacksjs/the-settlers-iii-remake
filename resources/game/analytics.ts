@@ -1,7 +1,7 @@
 import type { Session } from './engine'
+import type { Building } from './engine/state'
 import { combatStrengthBonusFor } from './engine/hardcore'
 import { strength } from './engine/military'
-import { statistics } from './engine/statistics'
 import { computeSettlementScore } from './highscore'
 
 export interface FightingPower {
@@ -60,16 +60,37 @@ export function computeFightingPower(session: Session, player: number): Fighting
     else if (st.good === 'gems') gemsAvailable += st.amount - st.reservedOut
   }
   const ownerArr = state.map.owner
+  const width = state.map.width
   let ownTile = -1
-  let foreignTile = -1
-  for (let i = 0; i < ownerArr.length; i++) {
-    if (ownTile < 0 && ownerArr[i] === player) ownTile = i
-    else if (foreignTile < 0 && ownerArr[i] !== player) foreignTile = i
+  let foreignTile = ownerArr.length > 0 && ownerArr[0] !== player ? 0 : -1
+  if (foreignTile < 0 && ownerArr.length > 1 && ownerArr[ownerArr.length - 1] !== player) foreignTile = ownerArr.length - 1
+  for (const b of state.buildings.values()) {
+    const bt = b.y * width + b.x
+    const bo = ownerArr[bt]
+    if (ownTile < 0 && bo === player) ownTile = bt
+    else if (foreignTile < 0 && bo !== player) foreignTile = bt
     if (ownTile >= 0 && foreignTile >= 0) break
   }
-  const homeRaw = ownTile >= 0 ? strength(context, player, ownTile) : (wealth?.ownGround ?? 1000)
-  const foreignRaw = foreignTile >= 0 ? strength(context, player, foreignTile) : homeRaw
+  if (ownTile < 0 || foreignTile < 0) {
+    for (let i = 0; i < ownerArr.length; i++) {
+      if (ownTile < 0 && ownerArr[i] === player) ownTile = i
+      else if (foreignTile < 0 && ownerArr[i] !== player) foreignTile = i
+      if (ownTile >= 0 && foreignTile >= 0) break
+    }
+  }
   const priestRaw = combatStrengthBonusFor(context, player)
+  let homeRaw: number
+  let foreignRaw: number
+  if (foreignTile >= 0) {
+    foreignRaw = strength(context, player, foreignTile)
+    homeRaw = ownTile >= 0
+      ? (wealth ? Math.max(foreignRaw - priestRaw, wealth.ownGround) + priestRaw : foreignRaw)
+      : (wealth?.ownGround ?? 1000)
+  }
+  else {
+    homeRaw = ownTile >= 0 ? strength(context, player, ownTile) : (wealth?.ownGround ?? 1000)
+    foreignRaw = homeRaw
+  }
   const homePercent = Math.round(homeRaw / 10)
   const foreignPercent = Math.round(foreignRaw / 10)
   const basePercent = Math.round((wealth?.ownGround ?? 1000) / 10)
@@ -105,141 +126,202 @@ export function computeFightingPower(session: Session, player: number): Fighting
 export function diagnoseSupplyChains(session: Session, player: number): SupplyChainDiagnosis[] {
   const { state, rules, context } = session
   const civ = state.players[player - 1]?.civilization ?? 'roman'
-  const own = [...state.buildings.values()].filter(b => b.owner === player)
-  const byType = (type: string) => own.filter(b => b.type === type)
-  const activeOf = (type: string) => own.filter(b => b.type === type && b.phase === 'active')
-  const stalledOf = (types: string[]) => own.find(b => types.includes(b.type) && b.phase === 'active' && !b.suspended && !!b.shortage)
+  const buildingRecord = context.buildingRecord
   const hasRule = (type: string) => {
-    const r = context.building.get(type)
+    const r = buildingRecord[type]
     return !!r && (!r.civilizations || r.civilizations.includes(civ))
   }
-  const stats = statistics(session, player)
+
+  // Single pass over buildings: count total & active per chain type and capture
+  // the first active non-suspended bottleneck per chain.
+  let woodTotal = 0, woodActive = 0
+  let sawTotal = 0, sawActive = 0
+  let toolsmithTotal = 0, toolsmithActive = 0
+  let smelterTotal = 0
+  let weaponsmithTotal = 0, weaponsmithActive = 0
+  let barracksTotal = 0, barracksActive = 0
+  let farmTotal = 0, millTotal = 0, bakeryTotal = 0
+  let goldSmelterTotal = 0, templeTotal = 0
+
+  let stalledTimber: Building | undefined
+  let stalledTool: Building | undefined
+  let stalledWeapons: Building | undefined
+  let stalledFood: Building | undefined
+  let stalledGold: Building | undefined
+
+  for (const b of state.buildings.values()) {
+    if (b.owner !== player) continue
+    const active = b.phase === 'active'
+    const type = b.type
+    if (type === 'woodcutter') { woodTotal++; if (active) woodActive++ }
+    else if (type === 'sawmill') { sawTotal++; if (active) sawActive++ }
+    else if (type === 'toolsmith') { toolsmithTotal++; if (active) toolsmithActive++ }
+    else if (type === 'iron-smelter') smelterTotal++
+    else if (type === 'weaponsmith') { weaponsmithTotal++; if (active) weaponsmithActive++ }
+    else if (type === 'barracks') { barracksTotal++; if (active) barracksActive++ }
+    else if (type === 'grain-farm') farmTotal++
+    else if (type === 'windmill') millTotal++
+    else if (type === 'bakery') bakeryTotal++
+    else if (type === 'gold-smelter') goldSmelterTotal++
+    else if (type === 'small-temple') templeTotal++
+
+    if (!b.suspended && b.shortage) {
+      if (!stalledTool && b.shortage.startsWith('tool:')) stalledTool = b
+      if (active) {
+        if (!stalledTimber && (type === 'woodcutter' || type === 'sawmill' || type === 'forester')) stalledTimber = b
+        else if (!stalledWeapons && (type === 'iron-mine' || type === 'coal-mine' || type === 'iron-smelter' || type === 'weaponsmith' || type === 'barracks')) stalledWeapons = b
+        else if (!stalledFood && (type === 'grain-farm' || type === 'windmill' || type === 'bakery' || type === 'waterworks' || type === 'fishery')) stalledFood = b
+        else if (!stalledGold && (type === 'gold-mine' || type === 'gold-smelter' || type === 'small-temple' || type === 'big-temple')) stalledGold = b
+      }
+    }
+  }
+
+  // Targeted single-pass stock count for only the 8 goods referenced by the 5 chains
+  // plus any stalled tool's free stock (matches statistics(session, player) exactly
+  // without allocating full stock/occupations/goals records).
+  const neededTool = stalledTool ? stalledTool.shortage!.slice(5) : ''
+  let planks = 0, weapons = 0, bread = 0, meat = 0, fish = 0, gold = 0, freeNeededTool = 0
+  const addGood = (g: string, n: number) => {
+    if (g === 'plank') planks += n
+    else if (g === 'sword' || g === 'spear' || g === 'bow') weapons += n
+    else if (g === 'bread') bread += n
+    else if (g === 'meat') meat += n
+    else if (g === 'fish') fish += n
+    else if (g === 'gold') gold += n
+  }
+  for (const st of state.stacks.values()) {
+    if (st.owner !== player || !st.amount) continue
+    addGood(st.good, st.amount)
+    if (neededTool && st.good === neededTool && (st.role === 'ground' || st.role === 'output' || st.role === 'storage')) {
+      freeNeededTool += st.amount - st.reservedOut
+    }
+  }
+  for (const s of state.settlers.values()) {
+    if (s.owner === player && s.cargo) addGood(s.cargo, 1)
+  }
+  if (state.ships?.length) {
+    for (let i = 0; i < state.ships.length; i++) {
+      const cargo = state.ships[i]!.cargo
+      for (let j = 0; j < cargo.length; j++) {
+        const item = cargo[j]!
+        if (item.owner === player) addGood(item.good, 1)
+      }
+    }
+  }
+  if (state.donkeys?.length) {
+    for (let i = 0; i < state.donkeys.length; i++) {
+      const d = state.donkeys[i]!
+      if (d.cargo && (d.cargoOwner ?? d.owner) === player) addGood(d.cargo, 1)
+    }
+  }
 
   const chains: SupplyChainDiagnosis[] = []
 
   // 1. Timber & Planks
   {
-    const woods = byType('woodcutter')
-    const saws = byType('sawmill')
-    const stalled = stalledOf(['woodcutter', 'sawmill', 'forester'])
-    if (!woods.length) {
+    if (!woodTotal) {
       chains.push({ id: 'timber', title: 'Timber & Planks', status: 'missing', summary: 'No woodcutter yet. Logs are needed for planks.', action: { kind: 'build', building: 'woodcutter', label: 'Build Woodcutter' } })
     }
-    else if (!saws.length) {
+    else if (!sawTotal) {
       chains.push({ id: 'timber', title: 'Timber & Planks', status: 'missing', summary: 'Woodcutters are felling logs, but no sawmill converts them.', action: { kind: 'build', building: 'sawmill', label: 'Build Sawmill' } })
     }
-    else if (stalled) {
+    else if (stalledTimber) {
       chains.push({
         id: 'timber',
         title: 'Timber & Planks',
         status: 'attention',
-        summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage?.replace(/^tool:/, 'needs ') ?? 'stalled'}.`,
-        action: stalled.shortage?.startsWith('tool:')
-          ? { kind: 'craft', good: stalled.shortage.slice(5), label: `Order ${stalled.shortage.slice(5)}` }
-          : { kind: 'locate', buildingId: stalled.id, label: 'Locate' },
+        summary: `${buildingRecord[stalledTimber.type]?.name ?? stalledTimber.type}: ${stalledTimber.shortage?.replace(/^tool:/, 'needs ') ?? 'stalled'}.`,
+        action: stalledTimber.shortage?.startsWith('tool:')
+          ? { kind: 'craft', good: stalledTimber.shortage.slice(5), label: `Order ${stalledTimber.shortage.slice(5)}` }
+          : { kind: 'locate', buildingId: stalledTimber.id, label: 'Locate' },
       })
     }
     else {
-      chains.push({ id: 'timber', title: 'Timber & Planks', status: 'healthy', summary: `${activeOf('woodcutter').length} woodcutter, ${activeOf('sawmill').length} sawmill (${stats.total.plank ?? 0} planks).`, action: null })
+      chains.push({ id: 'timber', title: 'Timber & Planks', status: 'healthy', summary: `${woodActive} woodcutter, ${sawActive} sawmill (${planks} planks).`, action: null })
     }
   }
 
   // 2. Tools & Smiths
   {
-    const shops = byType('toolsmith')
-    const stalled = own.find(b => !b.suspended && b.shortage?.startsWith('tool:'))
-    if (stalled) {
-      const tool = stalled.shortage!.slice(5)
-      const haveTool = (stats.free[tool] ?? 0) > 0
+    if (stalledTool) {
+      const haveTool = freeNeededTool > 0
       chains.push({
         id: 'tools',
         title: 'Tools & Craftsmen',
         status: 'attention',
-        summary: `${context.building.get(stalled.type)?.name ?? stalled.type} needs a ${tool}${haveTool ? ' (carrier en route)' : ''}.`,
-        action: !shops.length && hasRule('toolsmith')
+        summary: `${buildingRecord[stalledTool.type]?.name ?? stalledTool.type} needs a ${neededTool}${haveTool ? ' (carrier en route)' : ''}.`,
+        action: !toolsmithTotal && hasRule('toolsmith')
           ? { kind: 'build', building: 'toolsmith', label: 'Build Toolsmith' }
-          : { kind: 'craft', good: tool, label: `Order ${tool}` },
+          : { kind: 'craft', good: neededTool, label: `Order ${neededTool}` },
       })
     }
-    else if (!shops.length && hasRule('toolsmith')) {
+    else if (!toolsmithTotal && hasRule('toolsmith')) {
       chains.push({ id: 'tools', title: 'Tools & Craftsmen', status: 'missing', summary: 'No toolsmith yet. Build one before starting tools run out.', action: { kind: 'build', building: 'toolsmith', label: 'Build Toolsmith' } })
     }
     else {
-      chains.push({ id: 'tools', title: 'Tools & Craftsmen', status: 'healthy', summary: `${activeOf('toolsmith').length} toolsmith active. All workplaces have tools.`, action: null })
+      chains.push({ id: 'tools', title: 'Tools & Craftsmen', status: 'healthy', summary: `${toolsmithActive} toolsmith active. All workplaces have tools.`, action: null })
     }
   }
 
   // 3. Iron & Weapons
   {
-    const smelter = byType('iron-smelter')
-    const smith = byType('weaponsmith')
-    const barracks = byType('barracks')
-    const stalled = stalledOf(['iron-mine', 'coal-mine', 'iron-smelter', 'weaponsmith', 'barracks'])
-    if (!smelter.length && hasRule('iron-smelter')) {
+    if (!smelterTotal && hasRule('iron-smelter')) {
       chains.push({ id: 'weapons', title: 'Iron & Army', status: 'missing', summary: 'No iron smelter yet. Iron bars fuel both tools and weapons.', action: { kind: 'build', building: 'iron-smelter', label: 'Build Iron Smelter' } })
     }
-    else if (!smith.length && hasRule('weaponsmith')) {
+    else if (!weaponsmithTotal && hasRule('weaponsmith')) {
       chains.push({ id: 'weapons', title: 'Iron & Army', status: 'missing', summary: 'No weaponsmith yet to forge swords, spears, and bows.', action: { kind: 'build', building: 'weaponsmith', label: 'Build Weaponsmith' } })
     }
-    else if (!barracks.length && hasRule('barracks')) {
+    else if (!barracksTotal && hasRule('barracks')) {
       chains.push({ id: 'weapons', title: 'Iron & Army', status: 'missing', summary: 'No barracks yet to recruit trained soldiers.', action: { kind: 'build', building: 'barracks', label: 'Build Barracks' } })
     }
-    else if (stalled) {
+    else if (stalledWeapons) {
       chains.push({
         id: 'weapons',
         title: 'Iron & Army',
         status: 'attention',
-        summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage?.replace(/^tool:/, 'needs ') ?? 'waiting for ore/coal'}.`,
-        action: { kind: 'locate', buildingId: stalled.id, label: 'Locate' },
+        summary: `${buildingRecord[stalledWeapons.type]?.name ?? stalledWeapons.type}: ${stalledWeapons.shortage?.replace(/^tool:/, 'needs ') ?? 'waiting for ore/coal'}.`,
+        action: { kind: 'locate', buildingId: stalledWeapons.id, label: 'Locate' },
       })
     }
     else {
-      const weapons = (stats.total.sword ?? 0) + (stats.total.spear ?? 0) + (stats.total.bow ?? 0)
-      chains.push({ id: 'weapons', title: 'Iron & Army', status: 'healthy', summary: `${activeOf('weaponsmith').length} smith, ${activeOf('barracks').length} barracks (${weapons} weapons ready).`, action: null })
+      chains.push({ id: 'weapons', title: 'Iron & Army', status: 'healthy', summary: `${weaponsmithActive} smith, ${barracksActive} barracks (${weapons} weapons ready).`, action: null })
     }
   }
 
   // 4. Food & Mines
   {
-    const farm = byType('grain-farm')
-    const mill = byType('windmill')
-    const bakery = byType('bakery')
-    const foodTotal = (stats.total.bread ?? 0) + (stats.total.meat ?? 0) + (stats.total.fish ?? 0)
-    const stalled = stalledOf(['grain-farm', 'windmill', 'bakery', 'waterworks', 'fishery'])
-    if (!farm.length && foodTotal < 12 && hasRule('grain-farm')) {
+    const foodTotal = bread + meat + fish
+    if (!farmTotal && foodTotal < 12 && hasRule('grain-farm')) {
       chains.push({ id: 'food', title: 'Bread & Food', status: 'missing', summary: `Food stock is low (${foodTotal}). Miners need steady bread, meat, or fish.`, action: { kind: 'build', building: 'grain-farm', label: 'Build Grain Farm' } })
     }
-    else if (farm.length && !mill.length && hasRule('windmill')) {
+    else if (farmTotal && !millTotal && hasRule('windmill')) {
       chains.push({ id: 'food', title: 'Bread & Food', status: 'missing', summary: 'Grain farm built; add a windmill to grind flour.', action: { kind: 'build', building: 'windmill', label: 'Build Windmill' } })
     }
-    else if (mill.length && !bakery.length && hasRule('bakery')) {
+    else if (millTotal && !bakeryTotal && hasRule('bakery')) {
       chains.push({ id: 'food', title: 'Bread & Food', status: 'missing', summary: 'Windmill grinding flour; add a bakery for bread.', action: { kind: 'build', building: 'bakery', label: 'Build Bakery' } })
     }
-    else if (stalled) {
-      chains.push({ id: 'food', title: 'Bread & Food', status: 'attention', summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage ?? 'stalled'}.`, action: { kind: 'locate', buildingId: stalled.id, label: 'Locate' } })
+    else if (stalledFood) {
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'attention', summary: `${buildingRecord[stalledFood.type]?.name ?? stalledFood.type}: ${stalledFood.shortage ?? 'stalled'}.`, action: { kind: 'locate', buildingId: stalledFood.id, label: 'Locate' } })
     }
     else {
-      chains.push({ id: 'food', title: 'Bread & Food', status: 'healthy', summary: `${foodTotal} rations available (bread ${stats.total.bread ?? 0}, meat ${stats.total.meat ?? 0}, fish ${stats.total.fish ?? 0}).`, action: null })
+      chains.push({ id: 'food', title: 'Bread & Food', status: 'healthy', summary: `${foodTotal} rations available (bread ${bread}, meat ${meat}, fish ${fish}).`, action: null })
     }
   }
 
   // 5. Gold & Temple Faith
   {
     const offering = rules.religion?.offerings?.[civ] ?? rules.religion?.offering ?? 'wine'
-    const temple = byType('small-temple')
-    const goldSmelter = byType('gold-smelter')
-    const stalled = stalledOf(['gold-mine', 'gold-smelter', 'small-temple', 'big-temple'])
-    if (!goldSmelter.length && hasRule('gold-smelter')) {
+    if (!goldSmelterTotal && hasRule('gold-smelter')) {
       chains.push({ id: 'gold', title: 'Gold & Faith', status: 'missing', summary: 'Smelt gold bars to raise fighting power (Kampfkraft) above 100%.', action: { kind: 'build', building: 'gold-smelter', label: 'Build Gold Smelter' } })
     }
-    else if (!temple.length && hasRule('small-temple')) {
+    else if (!templeTotal && hasRule('small-temple')) {
       chains.push({ id: 'gold', title: 'Gold & Faith', status: 'missing', summary: `Build a small temple to offer ${offering} for manna & promotions.`, action: { kind: 'build', building: 'small-temple', label: 'Build Temple' } })
     }
-    else if (stalled) {
-      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'attention', summary: `${context.building.get(stalled.type)?.name ?? stalled.type}: ${stalled.shortage ?? 'waiting'}.`, action: { kind: 'locate', buildingId: stalled.id, label: 'Locate' } })
+    else if (stalledGold) {
+      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'attention', summary: `${buildingRecord[stalledGold.type]?.name ?? stalledGold.type}: ${stalledGold.shortage ?? 'waiting'}.`, action: { kind: 'locate', buildingId: stalledGold.id, label: 'Locate' } })
     }
     else {
-      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'healthy', summary: `${stats.total.gold ?? 0} gold bars · ${state.players[player - 1]?.religion?.manna ?? 0} manna stored.`, action: null })
+      chains.push({ id: 'gold', title: 'Gold & Faith', status: 'healthy', summary: `${gold} gold bars · ${state.players[player - 1]?.religion?.manna ?? 0} manna stored.`, action: null })
     }
   }
 
@@ -359,11 +441,15 @@ const KEY_RATE_GOODS = ['plank', 'stone', 'log', 'coal', 'iron', 'gold', 'bread'
 /** Computes average per-minute net production rates for core economy goods. */
 export function computeEconomyRates(session: Session, player: number): EconomyRateRow[] {
   const minutes = Math.max(1, session.state.tick / (Math.max(1, session.rules.tickRate) * 60))
-  const stats = statistics(session, player)
+  const ledger = session.state.ledger[player]
+  if (!ledger) return []
+  const produced = ledger.produced
+  const consumed = ledger.consumed
   const rows: EconomyRateRow[] = []
-  for (const good of KEY_RATE_GOODS) {
-    const prod = stats.produced[good] ?? 0
-    const cons = stats.consumed[good] ?? 0
+  for (let i = 0; i < KEY_RATE_GOODS.length; i++) {
+    const good = KEY_RATE_GOODS[i]!
+    const prod = produced[good] ?? 0
+    const cons = consumed[good] ?? 0
     if (!prod && !cons) continue
     const producedPerMin = Math.round((prod / minutes) * 10) / 10
     const consumedPerMin = Math.round((cons / minutes) * 10) / 10
