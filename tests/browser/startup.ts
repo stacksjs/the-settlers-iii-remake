@@ -21,15 +21,15 @@ try {
       }
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       const assets = performance.getEntriesByType('resource')
-        .filter(e => e.name.includes('/assets/settlers-original/'))
+        .filter(e => e.name.includes('/assets/settlers-original/') || e.name.includes('/images/atlas/'))
         .map(e => ({ name: new URL(e.name).pathname.split('/').pop(), decoded: e.decodedBodySize, transfer: e.transferSize }))
       return { readyMs: Math.round(performance.now()), assets }
     })()`)
-    const index = result.assets.filter(a => a.name === 'manifest.json' || a.name === 'atlas-index.json')
+    const index = result.assets.filter(a => a.name === 'manifest.json' || a.name === 'atlas-index.json' || a.name === 'atlas-index.packed.json')
     const atlas = result.assets.filter(a => a.name.startsWith('sprites.'))
     if (index.length !== 1 || atlas.length !== 1) throw new Error('Expected a single index and atlas per navigation')
     const sample = { cold, readyMs: result.readyMs, index: index[0], atlas: atlas[0], requests: result.assets.length }
-    if (sample.index?.name !== 'atlas-index.json' || sample.index.decoded > 2_000_000) throw new Error('Unexpected atlas index ' + JSON.stringify(index))
+    if ((sample.index?.name !== 'atlas-index.json' && sample.index?.name !== 'atlas-index.packed.json') || sample.index.decoded > 2_000_000) throw new Error('Unexpected atlas index ' + JSON.stringify(index))
     runs.push(sample)
     console.log(JSON.stringify(sample))
   }

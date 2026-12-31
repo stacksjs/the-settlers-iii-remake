@@ -205,7 +205,7 @@ describe('gold wave 5: native isometric, victory modes, fog, tribute, UX, editor
     expect(history.length).toBeGreaterThan(0)
     expect(history[0]!.result).toBe('win')
     expect(history[0]!.delta).toBe(res.delta)
-    const profile = getPublicProfile(String(9201), null)
+    const profile = getPublicProfile(String(9201), 9201)
     expect(profile.eloHistory.length).toBeGreaterThan(0)
     const points = buildEloSparklinePoints(profile.eloHistory, profile.eloRating)
     expect(points.split(' ').length).toBeGreaterThanOrEqual(2)

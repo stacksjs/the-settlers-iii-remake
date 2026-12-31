@@ -27,6 +27,19 @@ const TEST_UID_B = 998_102
 
 function ensureTestUsers() {
   ensureEngagementTables()
+  try {
+    db.unsafe(`
+      CREATE TABLE IF NOT EXISTS "users" (
+        "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+        "name" TEXT NOT NULL DEFAULT '',
+        "email" TEXT NOT NULL UNIQUE,
+        "password" TEXT NOT NULL DEFAULT '',
+        "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        "updated_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+      )
+    `).execute()
+  }
+  catch { /* ignore */ }
   const now = new Date().toISOString()
   for (const [uid, name, email] of [[TEST_UID_A, 'MarcusTest', 'marcus.test@example.com'], [TEST_UID_B, 'ImhotepTest', 'imhotep.test@example.com']] as const) {
     try {

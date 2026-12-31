@@ -201,6 +201,7 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
     const founder = { id: 996301, name: 'Founder' }
     const member = { id: 996302, name: 'Member' }
     ensureKingdomTables()
+    ensurePlayerProfile(founder)
     // Reset test rows so repeated runs stay 100% deterministic
     db.unsafe('DELETE FROM "guild_memberships" WHERE "guild_tag" = \'KO99\'').execute()
     db.unsafe('DELETE FROM "guild_messages" WHERE "guild_tag" = \'KO99\'').execute()
