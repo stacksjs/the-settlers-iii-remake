@@ -4,6 +4,7 @@ import { createTerrainView, type TerrainLayer } from './terrain-view'
 import { colorTorsoPixelsInPlace, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
 import { loadFactionOverlay, type LazyFactionId } from './assets'
+import { doorFlagAnchorFor } from './building-anchors'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
 import { pick, toView } from './engine/runtime'
@@ -1005,8 +1006,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       else if (p.kind === 'death') {
         const dir = ((p.dir ?? 0) % 6 + 6) % 6
-        const baseKey = p.variant === 'amazon' ? 'vfx:death-amazon' : 'vfx:death-roman'
-        const deathHit = frameWithSource(`${baseKey}-${dir}`, t < 0.45 ? 0 : 1) ?? frameWithSource(baseKey, t < 0.45 ? 0 : 1)
+        const baseKey = p.variant === 'amazon' ? 'vfx:death-amazon' : p.variant === 'egyptian' ? 'vfx:death-egyptian' : p.variant === 'asian' ? 'vfx:death-asian' : 'vfx:death-roman'
+        const deathHit = frameWithSource(`${baseKey}-${dir}`, t < 0.45 ? 0 : 1) ?? frameWithSource(baseKey, t < 0.45 ? 0 : 1) ?? frameWithSource(`vfx:death-roman-${dir}`, t < 0.45 ? 0 : 1)
         if (deathHit?.frame.width) {
           ctx!.globalAlpha = Math.max(0.15, (1 - t) * 1.15)
           const df = deathHit.frame
@@ -1022,7 +1023,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
       else if (p.kind === 'ghost') {
-        const ghostKey = p.variant === 'amazon' ? 'vfx:ghost-amazon' : 'vfx:ghost'
+        const ghostKey = p.variant === 'amazon' ? 'vfx:ghost-amazon' : p.variant === 'egyptian' ? 'vfx:ghost-egyptian' : p.variant === 'asian' ? 'vfx:ghost-asian' : 'vfx:ghost'
         const ghostHit = frameWithSource(ghostKey, Math.floor(t * 22)) ?? frameWithSource('vfx:ghost', Math.floor(t * 22))
         if (ghostHit?.frame.width) {
           ctx!.globalAlpha = alpha * 0.88
@@ -1106,8 +1107,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const slug = buildingSlugOf(item.sprite)
     const seed = (item.entity ?? 1) * 0.73
     if (slug === 'mill' || slug === 'windmill') {
-      const millKey = item.sprite.includes('amazon/') ? 'vfx:mill-amazon' : 'vfx:mill-roman'
-      const millHit = frameWithSource(millKey, Math.floor((frameTime * 0.008 + seed * 3) % 12))
+      const millKey = item.sprite.includes('amazon/') ? 'vfx:mill-amazon' : item.sprite.includes('egyptian/') ? 'vfx:mill-egyptian' : item.sprite.includes('asian/') ? 'vfx:mill-asian' : 'vfx:mill-roman'
+      const millHit = frameWithSource(millKey, Math.floor((frameTime * 0.008 + seed * 3) % 12)) ?? frameWithSource('vfx:mill-roman', Math.floor((frameTime * 0.008 + seed * 3) % 12))
       if (millHit?.frame.width) {
         drawFrame(millHit.frame, item.view, 1, 1, millHit.image)
       }
@@ -1168,15 +1169,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.globalAlpha = 1
     }
     else if (item.working && (slug === 'weaponsmith' || slug === 'toolsmith' || slug === 'iron-smelter' || slug === 'gold-smelter' || slug === 'charcoal-maker')) {
-      // Authentic 1998 forge smoke column (DAT 13:40) + animated furnace flame jet (DAT 13:36 / DAT 43:39)
-      const isAmazon = item.sprite.includes('amazon/')
-      const flameHit = frameWithSource(isAmazon ? 'vfx:flame-amazon' : 'vfx:flame-roman', Math.floor((frameTime * 0.011 + seed * 4) % 8))
+      // Authentic 1998 forge smoke column (DAT 13:40) + animated faction furnace flame jet (DAT 13/23/33/43)
+      const flameCiv = item.sprite.includes('amazon/') ? 'amazon' : item.sprite.includes('egyptian/') ? 'egyptian' : item.sprite.includes('asian/') ? 'asian' : 'roman'
+      const flameHit = frameWithSource(`vfx:flame-${flameCiv}`, Math.floor((frameTime * 0.011 + seed * 4) % 8)) ?? frameWithSource('vfx:flame-roman', Math.floor((frameTime * 0.011 + seed * 4) % 8))
       if (flameHit?.frame.width) {
         const fl = flameHit.frame
         ctx!.drawImage(flameHit.image, fl.x, fl.y, fl.width, fl.height, px + (2 - fl.width * 0.5) * z, py + (-14 - fl.height * 0.7) * z, fl.width * z, fl.height * z)
       }
       if (slug === 'weaponsmith' || slug === 'gold-smelter') {
-        const flame2Hit = frameWithSource(isAmazon ? 'vfx:flame-amazon-2' : 'vfx:flame-roman-2', Math.floor((frameTime * 0.013 + seed * 7) % 8))
+        const flame2Hit = frameWithSource(`vfx:flame-${flameCiv}-2`, Math.floor((frameTime * 0.013 + seed * 7) % 8)) ?? frameWithSource('vfx:flame-roman-2', Math.floor((frameTime * 0.013 + seed * 7) % 8))
         if (flame2Hit?.frame.width) {
           const fl2 = flame2Hit.frame
           ctx!.drawImage(flame2Hit.image, fl2.x, fl2.y, fl2.width, fl2.height, px + (-5 - fl2.width * 0.5) * z, py + (-11 - fl2.height * 0.7) * z, fl2.width * z, fl2.height * z)
@@ -1303,8 +1304,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (item.shipBuild) {
           // Authentic 1998 ship rising under construction in the shipyard slipway (DAT 36/46)
           const civPrefix = item.sprite.includes('amazon/') ? 'amazon/' : item.sprite.includes('egyptian/') ? 'egyptian/' : item.sprite.includes('asian/') ? 'asian/' : ''
-          const hullKey = civPrefix ? `ship:${civPrefix}${item.shipBuild.kind}:hull` : `ship:${item.shipBuild.kind}`
-          const hullHit = frameWithSource(hullKey, 0)
+          const hullKey = `ship:${civPrefix}${item.shipBuild.kind}:hull`
+          const hullHit = frameWithSource(hullKey, 0) ?? frameWithSource(`ship:${civPrefix}${item.shipBuild.kind}`, 0)
           if (hullHit?.frame.width) {
             scratchView.x = item.view.x + 16; scratchView.y = item.view.y + 12
             drawFrame(hullHit.frame, scratchView, 0.95, item.shipBuild.progress, hullHit.image)
@@ -2755,10 +2756,20 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (!item.suspended && !frameReduceMotion) {
           drawBuildingMotion(item, px, py, z)
         }
-        // Authentic 1998 player-colored door flag (DAT 13:63) beside completed buildings + roof flag on strongholds & harbors
+        // Authentic 1998 player-colored door flag (DAT 13:63) anchored at exact JSettlers XML <flag> doorway + roof flag on strongholds & harbors
         if (z >= 0.55) {
           if (item.owner > 0) {
-            drawPlayerFlag('vfx:flag-door', item.view.x + 14, item.view.y + 8, item.owner, item.entity ?? 1, !!item.suspended)
+            const flagOff = doorFlagAnchorFor(item.sprite, bSlug)
+            drawPlayerFlag('vfx:flag-door', item.view.x + flagOff[0], item.view.y + flagOff[1], item.owner, item.entity ?? 1, !!item.suspended)
+            if (item.stalled && !item.suspended && z >= 0.65) {
+              const signHit = frameWithSource('vfx:site-sign', 0)
+              if (signHit?.frame.width) {
+                const sf = signHit.frame
+                ctx!.globalAlpha = 0.88
+                ctx!.drawImage(signHit.image, sf.x, sf.y, sf.width, sf.height, camera.x + (item.view.x + flagOff[0] - 10 + sf.offsetX) * z, camera.y + (item.view.y + flagOff[1] + 4 + sf.offsetY) * z, sf.width * z, sf.height * z)
+                ctx!.globalAlpha = 1
+              }
+            }
           }
           if (bSlug === 'small-tower' || bSlug === 'large-tower' || bSlug === 'castle' || bSlug === 'barracks' || bSlug === 'harbor') {
             drawPlayerFlag('vfx:flag-roof', item.view.x + 2, item.view.y - 38, item.owner, item.entity ?? 1)

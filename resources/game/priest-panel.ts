@@ -28,24 +28,53 @@ function interventionRulesOf(rules?: RulesProfile): Map<string, InterventionRule
 export type SpellElement = 'solar' | 'storm' | 'harvest' | 'shield' | 'frost' | 'curse' | 'gold' | 'vision'
 
 const SPELL_MEDALLION_MAP: Record<string, string> = {
+  // Roman spells (DAT 14)
   'magic-eye': '/images/hud-hd/spells/roman-eye.webp',
   'grassland-galore': '/images/hud-hd/spells/irrigate.webp',
   'gorgeous-growth': '/images/hud-hd/spells/green-thumb.webp',
   'festering-fear': '/images/hud-hd/spells/defeatism.webp',
   'heavenly-presents': '/images/hud-hd/spells/gifts.webp',
+  'midas-touch': '/images/hud-hd/spells/gilding.webp',
   'gilding': '/images/hud-hd/spells/gilding.webp',
+  'vanishing-resources': '/images/hud-hd/spells/curse-mountain.webp',
   'curse-mountain': '/images/hud-hd/spells/curse-mountain.webp',
+  'conversion': '/images/hud-hd/spells/defect.webp',
   'convert-barbarians': '/images/hud-hd/spells/defect.webp',
+  // Egyptian spells (DAT 24)
+  'horus-heat': '/images/hud-hd/spells/horus-heat.webp',
+  'siphon-swamp': '/images/hud-hd/spells/siphon-swamp.webp',
+  'fish-to-meat': '/images/hud-hd/spells/fish-to-meat.webp',
+  'forest-fire': '/images/hud-hd/spells/forest-fire.webp',
+  'strengthen-soldiers': '/images/hud-hd/spells/strengthen-soldiers.webp',
+  'banning-foes': '/images/hud-hd/spells/banning-foes.webp',
+  'bowmen-to-bordermen': '/images/hud-hd/spells/bowmen-to-bordermen.webp',
+  // Asian spells (DAT 34)
+  'melting-snow': '/images/hud-hd/spells/melting-snow.webp',
+  'stone-curse': '/images/hud-hd/spells/stone-curse.webp',
+  'flood-of-fish': '/images/hud-hd/spells/flood-of-fish.webp',
+  'stone-to-iron': '/images/hud-hd/spells/stone-to-iron.webp',
+  'chih-yus-shield': '/images/hud-hd/spells/chih-yus-shield.webp',
+  'motivate-swordsmen': '/images/hud-hd/spells/motivate-swordsmen.webp',
+  'rushed-reinforcements': '/images/hud-hd/spells/rushed-reinforcements.webp',
+  // Amazon spells (DAT 44)
   'disperse-fog': '/images/hud-hd/spells/amazon-eye.webp',
   'forest-favor': '/images/hud-hd/spells/summon-forest.webp',
   'freeze-foes': '/images/hud-hd/spells/freeze-foes.webp',
+  'send-goods': '/images/hud-hd/spells/send-goods.webp',
   'transport-goods': '/images/hud-hd/spells/send-goods.webp',
   'gold-to-stone': '/images/hud-hd/spells/remove-gold.webp',
+  'call-goods': '/images/hud-hd/spells/call-goods.webp',
   'bring-goods': '/images/hud-hd/spells/call-goods.webp',
   'destroy-arrows': '/images/hud-hd/spells/destroy-arrows.webp',
 }
 
 export function spellMedallionUrl(spellId: string, civilization = 'roman'): string {
+  if (spellId === 'heavenly-presents') {
+    if (civilization === 'egyptian') return '/images/hud-hd/spells/egyptian-gifts.webp'
+    if (civilization === 'asian') return '/images/hud-hd/spells/asian-gifts.webp'
+    if (civilization === 'amazon') return '/images/hud-hd/spells/amazon-gifts.webp'
+    return '/images/hud-hd/spells/gifts.webp'
+  }
   const direct = SPELL_MEDALLION_MAP[spellId]
   if (direct) return direct
   const lower = spellId.toLowerCase()

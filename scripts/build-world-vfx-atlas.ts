@@ -21,6 +21,7 @@ import { packSprites } from './lib/atlas-layout'
 
 const root = resolve(import.meta.dir, '..')
 const demoGfx = resolve(root, 'storage/reference/demo/Gfx')
+const gogGfx = resolve(root, 'storage/reference/gog/Gfx')
 const outDir = resolve(root, 'public/images/atlas')
 const revision = '6ad8c4230a4aa4cd21840f8cb59a38344e41c3e0'
 
@@ -29,17 +30,27 @@ const localMap = Bun.spawnSync(['git', '-C', resolve(root, 'storage/reference/se
 if (localMap.exitCode !== 0) throw new Error('Cached JSettlers reference repo missing at storage/reference/settlers-remake')
 const mappings = JSON.parse(new TextDecoder().decode(localMap.stdout)).datFileMappings as ({ settlersMapping?: number[] } | null)[]
 
-const names = await readdir(demoGfx)
-const dats = new Map<number, S3Dat>()
-async function getDat(file: number): Promise<S3Dat> {
-  let reader = dats.get(file)
-  if (!reader) {
-    const found = names.find(n => n.toLowerCase() === `siedler3_${String(file).padStart(2, '0')}.f8007e01f.dat`)
-    if (!found) throw new Error(`Missing demo DAT file ${file}`)
-    reader = new S3Dat(await readFile(resolve(demoGfx, found)))
-    dats.set(file, reader)
+const demoNames = await readdir(demoGfx)
+let gogNames: string[] = []
+try { gogNames = await readdir(gogGfx) }
+catch { gogNames = [] }
+const dats = new Map<number, { reader: S3Dat, fromGog: boolean }>()
+async function getDat(file: number, preferGog = false): Promise<{ reader: S3Dat, fromGog: boolean } | null> {
+  const cached = dats.get(file)
+  if (cached) return cached
+  const target = `siedler3_${String(file).padStart(2, '0')}.f8007e01f.dat`
+  const searchOrder: readonly [string, string[], boolean][] = preferGog
+    ? [[gogGfx, gogNames, true], [demoGfx, demoNames, false]]
+    : [[demoGfx, demoNames, false], [gogGfx, gogNames, true]]
+  for (const [dir, list, fromGog] of searchOrder) {
+    const found = list.find(n => n.toLowerCase() === target)
+    if (found) {
+      const entry = { reader: new S3Dat(await readFile(resolve(dir, found))), fromGog }
+      dats.set(file, entry)
+      return entry
+    }
   }
-  return reader
+  return null
 }
 
 interface RawEntry {
@@ -49,7 +60,24 @@ interface RawEntry {
   torso?: string | null
 }
 
-const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[], playerColored?: boolean }[] = [
+const SPECS: readonly { key: string, file: number, gold: number, select: 'all' | number[], playerColored?: boolean, preferGog?: boolean }[] = [
+  // Original 1998 Roman Cargo Ship & Ferry (GOG DAT 36: body, hull, structures/ramp, player-colored sails)
+  { key: 'ship:cargo', file: 36, gold: 3, select: 'all', preferGog: true },
+  { key: 'ship:cargo:hull', file: 36, gold: 0, select: 'all', preferGog: true },
+  { key: 'ship:cargo:structures', file: 36, gold: 2, select: 'all', preferGog: true },
+  { key: 'ship:cargo:sail', file: 36, gold: 28, select: 'all', playerColored: true, preferGog: true },
+  { key: 'ship:ferry', file: 36, gold: 7, select: 'all', preferGog: true },
+  { key: 'ship:ferry:hull', file: 36, gold: 4, select: 'all', preferGog: true },
+  { key: 'ship:ferry:ramp', file: 36, gold: 6, select: 'all', preferGog: true },
+  { key: 'ship:ferry:sail', file: 36, gold: 29, select: 'all', playerColored: true, preferGog: true },
+  // Missing original 1998 ground good stacks (DAT 01: beer/keg, rice-wine/liquor, rice, gems, sulfur, gunpowder)
+  { key: 'stack:beer', file: 1, gold: 70, select: 'all' },
+  { key: 'stack:liquor', file: 1, gold: 71, select: 'all' },
+  { key: 'stack:rice-wine', file: 1, gold: 71, select: 'all' },
+  { key: 'stack:rice', file: 1, gold: 78, select: 'all' },
+  { key: 'stack:gems', file: 1, gold: 79, select: 'all' },
+  { key: 'stack:sulfur', file: 1, gold: 80, select: 'all' },
+  { key: 'stack:gunpowder', file: 1, gold: 82, select: 'all' },
   // Roman Catapult chassis (6 directions, DAT 12 seq 0), rolling wheels (DAT 12 seq 1: 4 frames × 6 dirs), & firing per direction (DAT 12 seq 2..7, 8f sampled)
   { key: 'siege:catapult', file: 12, gold: 0, select: 'all' },
   { key: 'siege:catapult:wheels', file: 12, gold: 1, select: Array.from({ length: 24 }, (_, i) => Math.floor(i / 4) * 36 + (i % 4) * 9) },
@@ -76,6 +104,23 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:death-amazon-3', file: 42, gold: 29, select: 'all', playerColored: true },
   { key: 'vfx:death-amazon-4', file: 42, gold: 30, select: 'all', playerColored: true },
   { key: 'vfx:death-amazon-5', file: 42, gold: 31, select: 'all', playerColored: true },
+  // Original 1998 Egyptian (DAT 22) & Asian (DAT 32) rising ghosts & 6-direction soldier death falls
+  { key: 'vfx:ghost-egyptian', file: 22, gold: 32, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian', file: 22, gold: 33, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian-0', file: 22, gold: 33, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian-1', file: 22, gold: 34, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian-2', file: 22, gold: 35, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian-3', file: 22, gold: 36, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian-4', file: 22, gold: 37, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-egyptian-5', file: 22, gold: 38, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:ghost-asian', file: 32, gold: 27, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian', file: 32, gold: 28, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian-0', file: 32, gold: 28, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian-1', file: 32, gold: 29, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian-2', file: 32, gold: 30, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian-3', file: 32, gold: 31, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian-4', file: 32, gold: 32, select: 'all', playerColored: true, preferGog: true },
+  { key: 'vfx:death-asian-5', file: 32, gold: 33, select: 'all', playerColored: true, preferGog: true },
   // Original 1998 12-frame tumbling catapult stone projectile (DAT 12:8)
   { key: 'vfx:boulder-spin', file: 12, gold: 8, select: 'all' },
   // Original animated chimney smoke, building flames, and demolition dust (DAT 13 seq 38, 42, 43)
@@ -85,8 +130,10 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   // Original waving player-colored building flags (DAT 13 seq 63 door flag, seq 64 roof flag)
   { key: 'vfx:flag-door', file: 13, gold: 63, select: 'all', playerColored: true },
   { key: 'vfx:flag-roof', file: 13, gold: 64, select: 'all', playerColored: true },
-  // Original animated Roman & Amazon windmill sails (DAT 13:15 & DAT 43:20)
+  // Original animated Roman, Egyptian, Asian & Amazon windmill sails (DAT 13:15, 23:22, 33:21, 43:20)
   { key: 'vfx:mill-roman', file: 13, gold: 15, select: 'all' },
+  { key: 'vfx:mill-egyptian', file: 23, gold: 22, select: 'all', preferGog: true },
+  { key: 'vfx:mill-asian', file: 33, gold: 21, select: 'all', preferGog: true },
   { key: 'vfx:mill-amazon', file: 43, gold: 20, select: 'all' },
   // Original living animals (trotting, eating, resting pigs; grazing farm donkeys), multi-stage beehives, jumping fish, & water waves (DAT 06 & DAT 01)
   { key: 'vfx:pig', file: 6, gold: 0, select: Array.from({ length: 24 }, (_, i) => i * 3) },
@@ -149,6 +196,10 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:flame-roman-2', file: 13, gold: 37, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'vfx:flame-amazon', file: 43, gold: 39, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'vfx:flame-amazon-2', file: 43, gold: 40, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'vfx:flame-egyptian', file: 23, gold: 36, select: [0, 3, 6, 9, 12, 15, 18, 21], preferGog: true },
+  { key: 'vfx:flame-egyptian-2', file: 23, gold: 37, select: [0, 3, 6, 9, 12, 15, 18, 21], preferGog: true },
+  { key: 'vfx:flame-asian', file: 33, gold: 38, select: [0, 3, 6, 9, 12, 15, 18, 21], preferGog: true },
+  { key: 'vfx:flame-asian-2', file: 33, gold: 39, select: [0, 3, 6, 9, 12, 15, 18, 21], preferGog: true },
   { key: 'vfx:brazier-roman', file: 13, gold: 46, select: 'all' },
   { key: 'vfx:brazier-amazon', file: 43, gold: 49, select: 'all' },
   { key: 'vfx:steam-puff', file: 13, gold: 49, select: 'all' },
@@ -167,8 +218,10 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
 const entries: RawEntry[] = []
 const extras: RawEntry[] = []
 for (const spec of SPECS) {
-  const reader = await getDat(spec.file)
-  const actual = mappings[spec.file]?.settlersMapping?.[spec.gold] ?? spec.gold
+  const loaded = await getDat(spec.file, !!spec.preferGog)
+  if (!loaded) continue
+  const { reader, fromGog } = loaded
+  const actual = fromGog ? spec.gold : (mappings[spec.file]?.settlersMapping?.[spec.gold] ?? spec.gold)
   if (actual < 0) continue
   let starts: number[]
   try { starts = reader.frames(actual) }
@@ -200,14 +253,14 @@ await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.world-vfx.tmp.png')
 const outWebp = resolve(outDir, 'world-vfx.webp')
 await Bun.write(tmpPng, png.sync.write({ width, height, data: pixels }))
-const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for world-vfx.webp')
 
 // Also export the 5 original 1998 Settlers III mouse cursors from DAT 04 (sequences 13..17).
 const cursorDir = resolve(root, 'public/images/cursors')
 await mkdir(cursorDir, { recursive: true })
-const dat04 = await getDat(4)
+const dat04 = (await getDat(4))!.reader
 const CURSOR_SPECS: readonly [string, number][] = [
   ['pointer', 13],
   ['build', 14],
@@ -225,10 +278,10 @@ for (const [name, seq] of CURSOR_SPECS) {
   }
 }
 
-// Export the 16 authentic 1998 Roman (DAT 14) & Amazon (DAT 44) divine spell medallions (36x24 GUI sprites -> crisp WebP).
+// Export all 32 authentic 1998/1999 Roman (DAT 14), Egyptian (DAT 24), Asian (DAT 34) & Amazon (DAT 44) divine spell medallions (36x24 GUI sprites -> crisp WebP).
 const spellIconDir = resolve(root, 'public/images/hud-hd/spells')
 await mkdir(spellIconDir, { recursive: true })
-const SPELL_MEDALLIONS: readonly [string, number, number][] = [
+const SPELL_MEDALLIONS: readonly [string, number, number, boolean?][] = [
   ['roman-eye', 14, 246],
   ['irrigate', 14, 249],
   ['green-thumb', 14, 252],
@@ -237,6 +290,22 @@ const SPELL_MEDALLIONS: readonly [string, number, number][] = [
   ['gilding', 14, 261],
   ['curse-mountain', 14, 264],
   ['defect', 14, 267],
+  ['horus-heat', 24, 246, true],
+  ['siphon-swamp', 24, 249, true],
+  ['fish-to-meat', 24, 252, true],
+  ['forest-fire', 24, 255, true],
+  ['egyptian-gifts', 24, 258, true],
+  ['strengthen-soldiers', 24, 261, true],
+  ['banning-foes', 24, 264, true],
+  ['bowmen-to-bordermen', 24, 267, true],
+  ['melting-snow', 34, 255, true],
+  ['stone-curse', 34, 258, true],
+  ['flood-of-fish', 34, 261, true],
+  ['asian-gifts', 34, 264, true],
+  ['stone-to-iron', 34, 267, true],
+  ['chih-yus-shield', 34, 270, true],
+  ['motivate-swordsmen', 34, 273, true],
+  ['rushed-reinforcements', 34, 276, true],
   ['amazon-eye', 44, 249],
   ['summon-forest', 44, 252],
   ['freeze-foes', 44, 255],
@@ -247,9 +316,11 @@ const SPELL_MEDALLIONS: readonly [string, number, number][] = [
   ['destroy-arrows', 44, 270],
 ]
 const guiMaps = JSON.parse(new TextDecoder().decode(localMap.stdout)).datFileMappings as ({ guiMapping?: number[] } | null)[]
-for (const [slug, file, goldGui] of SPELL_MEDALLIONS) {
-  const reader = await getDat(file)
-  const actual = guiMaps[file]?.guiMapping?.[goldGui] ?? goldGui
+for (const [slug, file, goldGui, preferGog] of SPELL_MEDALLIONS) {
+  const loaded = await getDat(file, !!preferGog)
+  if (!loaded) continue
+  const { reader, fromGog } = loaded
+  const actual = fromGog ? goldGui : (guiMaps[file]?.guiMapping?.[goldGui] ?? goldGui)
   if (actual < 0 || !reader.has(actual, 0x11306)) continue
   const starts = reader.frames(actual, 0x11306)
   if (!starts.length) continue
@@ -258,7 +329,7 @@ for (const [slug, file, goldGui] of SPELL_MEDALLIONS) {
   const tmpSpellPng = resolve(spellIconDir, `.${slug}.tmp.png`)
   const outSpellWebp = resolve(spellIconDir, `${slug}.webp`)
   await Bun.write(tmpSpellPng, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
-  Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpSpellPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
+  Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpSpellPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
   await rm(tmpSpellPng, { force: true })
 }
 
