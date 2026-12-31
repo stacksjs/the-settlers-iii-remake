@@ -1,5 +1,5 @@
 import type { Atlas } from './assets'
-import { loadAmazonOverlay } from './assets'
+import { loadFactionOverlay, type LazyFactionId } from './assets'
 import type { Replay, Session } from './engine'
 import { createReplayPlayer, PUBLISHED_RULES, REPLAY_FORMAT } from './engine'
 import { MAX_SAVE_BYTES } from './engine/save'
@@ -220,17 +220,28 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     const initial = timeline.world()
     renderer.setPlayerSlots(playerSlotsForContent(initial.identity.content, initial.state.players.length, atlas.playerSlots))
     renderer.setAssets(atlas)
-    if (initial.state.players.some(p => p.civilization === 'amazon') && !atlas.overlays?.some(ov => ov.frames.has('amazon/soldier:bowman-2') || ov.frames.has('amazon/carrier'))) {
+    const neededFactions: LazyFactionId[] = []
+    for (const civ of ['amazon', 'egyptian', 'asian'] as const) {
+      if (!initial.state.players.some(p => p.civilization === civ)) continue
+      const probeKey = civ === 'amazon' ? 'amazon/soldier:bowman-2' : `building:${civ}/castle`
+      if (!atlas.overlays?.some(ov => ov.frames.has(probeKey))) neededFactions.push(civ)
+    }
+    if (neededFactions.length) {
       canvas.dataset.overlayReady = 'false'
-      void loadAmazonOverlay(signal).then(ov => {
+      void Promise.all(neededFactions.map(civ => loadFactionOverlay(civ, signal))).then(loaded => {
         if (signal.aborted) return
-        if (ov) {
+        let added = false
+        for (const ov of loaded) {
+          if (!ov) continue
           if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
           if (!atlas.overlays.includes(ov)) {
             atlas.overlays.push(ov)
-            renderer.setAssets(atlas)
-            dirty = true
+            added = true
           }
+        }
+        if (added) {
+          renderer.setAssets(atlas)
+          dirty = true
         }
         canvas.dataset.overlayReady = 'true'
       })

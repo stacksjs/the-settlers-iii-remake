@@ -79,6 +79,7 @@ import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveA
 import { prepareFreeSettlement } from './engine/map'
 import { DEITY_BY_CIV } from './engine/religion'
 import { createSkirmishSession, profileForCivilization } from './skirmish-generator'
+import { ORIGINAL_BUILDINGS } from './original-catalog'
 import { buildingArt, ownUnitViews, type SeatMotion } from './scene'
 import type { MinimapOptions } from './minimap'
 import { adjustTarget, revealTarget, targetPanel } from './map-target'
@@ -112,7 +113,9 @@ export function catalogFor(profile: RulesProfile, civilization = 'roman', hasArt
     description: describe(b.id, profile, civilization, locale),
     // The construction catalog shows the same original artwork as the map; a civilization's own is filed under its name.
     // Once the atlas is loaded, a building it has no artwork for is listed without a picture instead of a broken one.
-    image: hasArt && !hasArt(buildingArt('building', civilization, b.id)) ? null : `/assets/settlers-original/${civilization === 'roman' ? '' : `${civilization}/`}${b.id}.png` as string | null,
+    image: (civilization === 'egyptian' || civilization === 'asian')
+      ? (ORIGINAL_BUILDINGS[civilization]?.[b.id] ? `/images/buildings/${civilization}/${b.id}.webp` : null)
+      : (hasArt && !hasArt(buildingArt('building', civilization, b.id)) ? null : `/assets/settlers-original/${civilization === 'roman' ? '' : `${civilization}/`}${b.id}.png` as string | null),
   }))
 }
 export const catalog = catalogFor(rules)

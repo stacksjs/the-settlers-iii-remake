@@ -161,17 +161,35 @@ export const loadSpecialistOverlay = (lifetime?: AbortSignal): Promise<AtlasOver
 export const loadWorldVfxOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> =>
   loadPackedOverlay('/images/atlas/world-vfx-index.packed.json', lifetime)
 
-/** Loaded lazily only when a session includes an Amazon civilization. */
-let cachedAmazonOverlay: Promise<AtlasOverlay | null> | null = null
-export const loadAmazonOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> => {
-  if (!cachedAmazonOverlay) {
-    cachedAmazonOverlay = loadPackedOverlay('/images/atlas/amazon-extras-index.packed.json', lifetime).then(ov => {
-      if (!ov) cachedAmazonOverlay = null
+/** Loaded lazily only when a session includes an Amazon, Egyptian, or Asian civilization. */
+export type LazyFactionId = 'amazon' | 'egyptian' | 'asian'
+const cachedFactionOverlays = new Map<LazyFactionId, Promise<AtlasOverlay | null>>()
+const FACTION_OVERLAY_URLS: Record<LazyFactionId, string> = {
+  amazon: '/images/atlas/amazon-extras-index.packed.json',
+  egyptian: '/images/atlas/egyptian-faction-index.packed.json',
+  asian: '/images/atlas/asian-faction-index.packed.json',
+}
+
+export const loadFactionOverlay = (civ: LazyFactionId, lifetime?: AbortSignal): Promise<AtlasOverlay | null> => {
+  let pending = cachedFactionOverlays.get(civ)
+  if (!pending) {
+    pending = loadPackedOverlay(FACTION_OVERLAY_URLS[civ], lifetime).then(ov => {
+      if (!ov) cachedFactionOverlays.delete(civ)
       return ov
     })
+    cachedFactionOverlays.set(civ, pending)
   }
-  return cachedAmazonOverlay
+  return pending
 }
+
+export const loadAmazonOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> =>
+  loadFactionOverlay('amazon', lifetime)
+
+export const loadEgyptianOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> =>
+  loadFactionOverlay('egyptian', lifetime)
+
+export const loadAsianOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> =>
+  loadFactionOverlay('asian', lifetime)
 
 /** Original data is converted at build time. Missing assets are a visible startup error. */
 export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas> {
