@@ -124,6 +124,7 @@ const status = [
 <script client>
 import type { Game, Snapshot } from '../game/controller'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
+import { isCompactViewport, speakBrowserLine, stopBrowserSpeech } from '../game/engagement-client'
 import { goodImage, goodName } from '../game/good-icons'
 import { typewriterSlice } from '../game/herald-tutorial'
 import { evaluateHomeOnboarding, homeAdvisorForCiv } from '../game/home-onboarding'
@@ -265,7 +266,7 @@ const activeOnboardingIdx = derived(() => {
 const activeOnboardingStep = derived(() => onboarding().steps[activeOnboardingIdx()] ?? onboarding().steps[0]!)
 const heraldElapsedMs = state(0)
 const heraldCelebration = state('')
-const heraldMinimized = state(typeof window !== 'undefined' && window.innerWidth < 640)
+const heraldMinimized = state(isCompactViewport(639))
 const heraldVoiceOn = state(false)
 const heraldPlacing = derived(() => tool().length > 0)
 const heraldToolLabel = derived(() => kit.find(item => item.id === tool())?.label ?? 'building')
@@ -279,21 +280,14 @@ let heraldTimer: ReturnType<typeof setInterval> | undefined
 let heraldCelebrateTimer: ReturnType<typeof setTimeout> | undefined
 
 function speakHomeHerald(text: string, stepId?: string): void {
-  if (!heraldVoiceOn() || typeof window === 'undefined') return
+  if (!heraldVoiceOn()) return
   const civKey = demoCiv()
   const cueAlias: Record<string, string> = { woodcutter: 'timber', sawmill: 'sawmill', 'small-residence': 'residence', thrive: 'won' }
   const mapped = stepId ? (cueAlias[stepId] ?? stepId) : null
   const cueId = mapped ? `herald.${civKey}.${mapped}` : null
   const fallbackSpeak = () => {
-    if (!heraldVoiceOn() || !('speechSynthesis' in window)) return
-    try {
-      window.speechSynthesis.cancel()
-      const utter = new SpeechSynthesisUtterance(text)
-      utter.rate = 1.02
-      utter.pitch = 0.96
-      window.speechSynthesis.speak(utter)
-    }
-    catch {}
+    if (!heraldVoiceOn()) return
+    speakBrowserLine(text, { rate: 1.02, pitch: 0.96 })
   }
   if (cueId) {
     void playStandaloneVoiceCue(cueId, 0.84).then(played => {
@@ -567,10 +561,11 @@ onMount(() => {
 onDestroy(() => {
   demoDestroyed = true
   demoBootToken++
+  stopTrialScene()
   if (heraldTimer) clearInterval(heraldTimer)
   if (voiceLevelTimer) clearInterval(voiceLevelTimer)
   clearTimeout(heraldCelebrateTimer)
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+  stopBrowserSpeech()
   demoObserver?.disconnect()
   demoObserver = null
   demoGame?.dispose()

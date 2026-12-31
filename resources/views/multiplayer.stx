@@ -15,6 +15,7 @@ const localModes = [
 ]
 </script>
 <script client>
+import { getBrowserTabTitle, setBrowserTabTitle } from '../game/engagement-client'
 import { addMatchBot, copyText, createMatch, enterMatch, enterSpectator, forgetMatchSave, inviteLink, joinMatch, joinQuickMatch, keptMatchSave, leaveMatch, leaveQuickMatch, listPublicMatches, removeMatchBot, restoreMatch, spectatorLink, startMatch, updateMatchSeat, watchLobby } from '../game/multiplayer'
 import { recommendBalancedBotTeam } from '../game/esports-hud'
 import type { PublicRoomSummary, QuickMatchResponse, RoomInfo, SealedMatchSave } from '../game/multiplayer'
@@ -251,6 +252,16 @@ async function dismissInviteItem(id: number): Promise<void> {
   await dismissRoomInvite(id)
   void loadSocial()
 }
+const originalTabTitle = getBrowserTabTitle() || 'Multiplayer | The Settlers III Remake'
+let tabTitleAlerted = false
+
+useEventListener('visibilitychange', () => {
+  if (tabTitleAlerted) {
+    setBrowserTabTitle(originalTabTitle)
+    tabTitleAlerted = false
+  }
+})
+
 function watch(code: string): void {
   stop?.()
   stop = watchLobby(
@@ -266,9 +277,8 @@ function watch(code: string): void {
       }
       if (prev && next.seats.length > prev.seats.length) {
         playReadyHorn()
-        if (typeof document !== 'undefined' && document.hidden) {
-          document.title = '[OPPONENT JOINED!] The Settlers III Remake'
-        }
+        tabTitleAlerted = true
+        setBrowserTabTitle('[OPPONENT JOINED!] The Settlers III Remake')
       }
       room.set(next)
     },
@@ -490,7 +500,10 @@ async function cancelQuickMatch(): Promise<void> {
   qmState.set(null)
   await leaveQuickMatch().catch(() => {})
 }
-onDestroy(() => { clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearInterval(lobbyPoll); clearInterval(qmPoll); if (qmSearching()) void leaveQuickMatch().catch(() => {}); stop?.() })
+onDestroy(() => {
+  if (tabTitleAlerted) setBrowserTabTitle(originalTabTitle)
+  clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearInterval(lobbyPoll); clearInterval(qmPoll); if (qmSearching()) void leaveQuickMatch().catch(() => {}); stop?.()
+})
 </script>
 
 <!doctype html>

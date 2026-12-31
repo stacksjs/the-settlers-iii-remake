@@ -1,6 +1,7 @@
 <script client>
 import { getPushPermissionState, subscribeBrowserWebPush } from '../game/engagement-client'
 
+const triggerRef = useRef<HTMLButtonElement>('triggerRef')
 const open = state(false)
 const busy = state(false)
 const permission = state<'unsupported' | 'default' | 'granted' | 'denied'>('default')
@@ -14,11 +15,12 @@ function openModal(): void {
 
 function closeModal(): void {
   open.set(false)
+  triggerRef.current?.focus()
 }
 
 useEventListener('keydown', (e: Event) => {
   const key = (e as KeyboardEvent).key
-  if (key === 'Escape' && open()) open.set(false)
+  if (key === 'Escape' && open()) closeModal()
 })
 
 async function confirmEnable(): Promise<void> {
@@ -48,6 +50,7 @@ onMount(() => {
 
 <div class="inline-flex items-center">
   <button
+    ref="triggerRef"
     type="button"
     class="inline-flex gap-1.5 items-center px-3 py-1.5 font-semibold text-xs text-amber-950 dark:text-amber-100 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-600/35 rounded-lg transition cursor-pointer"
     data-analyticshq-event="push_optin_open"
@@ -63,6 +66,7 @@ onMount(() => {
     role="dialog"
     aria-modal="true"
     aria-label="Enable Royal Herald Push Alerts"
+    @click.self="closeModal()"
   >
     <div class="w-full max-w-md p-6 bg-amber-50 dark:bg-stone-900 border border-amber-600/40 rounded-2xl shadow-2xl">
       <div class="flex items-start justify-between gap-3">

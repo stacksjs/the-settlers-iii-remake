@@ -6,7 +6,7 @@ defineClientPayload({ signedIn })
 </script>
 
 <script client>
-import { signOutSession } from '../game/engagement-client'
+import { connectRoyalHeraldStream, signOutSession } from '../game/engagement-client'
 import { fetchSocialBadge } from '../game/social'
 
 const mobileMenuRef = useRef<HTMLDivElement>('mobileMenuRef')
@@ -14,6 +14,18 @@ const mobileMenuOpen = state(false)
 const route = useRoute()
 const signingOut = state(false)
 const socialBadge = state(0)
+const colorMode = useColorMode()
+let closeBadgeStream: (() => void) | null = null
+
+function refreshSocialBadge(): void {
+  if (!signedIn) return
+  void fetchSocialBadge().then(res => socialBadge.set(res.total)).catch(() => {})
+}
+
+function toggleTheme(): void {
+  const next = colorMode.isDark ? 'light' : 'dark'
+  colorMode.set(next)
+}
 
 useClickOutside(mobileMenuRef, () => {
   if (mobileMenuOpen()) mobileMenuOpen.set(false)
@@ -26,8 +38,13 @@ useEventListener('keydown', (e: Event) => {
 
 onMount(() => {
   if (signedIn) {
-    void fetchSocialBadge().then(res => socialBadge.set(res.total)).catch(() => {})
+    refreshSocialBadge()
+    closeBadgeStream = connectRoyalHeraldStream(() => { refreshSocialBadge() })
   }
+})
+
+onDestroy(() => {
+  closeBadgeStream?.()
 })
 function isActive(prefix: string): boolean {
   const path = route.path || ''
@@ -92,11 +109,19 @@ async function signOut(): Promise<void> {
           @click="signOut()"
         ><span class="inline-block h-3.5 w-3.5 i-hugeicons-logout-01" aria-hidden="true"></span>{{ signingOut() ? 'Signing out...' : 'Sign out' }}</button>
       @endif
+      <button
+        type="button"
+        class="inline-flex items-center justify-center h-9 w-9 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/80 border border-amber-700/30 rounded-lg dark:border-amber-500/25 hover:border-amber-500 transition cursor-pointer"
+        aria-label="Toggle light or dark parchment theme"
+        @click="toggleTheme()"
+      >
+        <span aria-hidden="true">{{ colorMode.isDark ? '☀' : '☾' }}</span>
+      </button>
       <a href="/play" class="flex gap-1 items-center sm:gap-1.5 ml-0.5 px-2.5 py-1.5 sm:ml-1 sm:px-4 font-bold no-underline text-stone-950 text-xs whitespace-nowrap sm:text-sm rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
       <div ref="mobileMenuRef" class="lg:hidden relative ml-0.5 sm:ml-1">
         <button
           type="button"
-          class="flex items-center justify-center h-8 w-8 sm:h-9 sm:w-9 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 rounded-lg dark:border-amber-500/35 cursor-pointer"
+          class="flex items-center justify-center h-10 w-10 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 rounded-lg dark:border-amber-500/35 cursor-pointer"
           aria-label="More navigation links"
           :aria-expanded="mobileMenuOpen()"
           @click="mobileMenuOpen.set(!mobileMenuOpen())"
@@ -111,7 +136,7 @@ async function signOut(): Promise<void> {
           <a href="/daily" class="block px-3 py-2 font-semibold no-underline text-red-900 text-sm dark:text-amber-300 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Daily Chronicle</a>
           <a href="/kingdom" class="block px-3 py-2 font-semibold no-underline text-red-900 text-sm dark:text-amber-300 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Eternal Empire</a>
           <a href="/multiplayer" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Multiplayer</a>
-          <a href="/players" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Players &amp; Friends</a>
+          <a href="/players" class="flex items-center justify-between px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)"><span>Players &amp; Friends</span><span :if="socialBadge()" class="px-1.5 py-0.5 font-bold leading-none text-[10px] text-stone-950 bg-amber-400 rounded-full">{{ socialBadge() }}</span></a>
           <a href="/highscores" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Highscores</a>
           <a href="/replays" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Replays</a>
           <a href="/workshop" class="block px-3 py-2 font-medium no-underline text-sm text-stone-800 dark:text-amber-100 hover:bg-amber-900/10 dark:hover:bg-amber-400/10 rounded-lg" @click="mobileMenuOpen.set(false)">Map Workshop</a>

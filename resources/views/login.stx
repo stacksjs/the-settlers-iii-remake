@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="canonical" href="https://settlers-remake.app/login">
+  <meta name="description" content="Sign in to The Settlers III Remake to sync your Daily Frontier streak, Eternal Empire, cloud saves, and ranked online multiplayer.">
   <title>Sign in | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">

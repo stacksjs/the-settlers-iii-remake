@@ -5,7 +5,7 @@ const signedIn = !!cookies['auth-token']
 const routeHandle = String(useRoute().params?.handle ?? '').trim()
 let ssrTitle = `${routeHandle || 'Commander'} | The Settlers III Remake`
 let ssrDesc = `Public commander profile, career settlement stats, badges, and Hall of Fame entries for ${routeHandle || 'a Settlers III commander'}.`
-let ssrImage = 'https://settlers-remake.app/images/og/home.jpg'
+let ssrImage = 'https://settlers-remake.app/images/og/settlers-home.jpg'
 let ssrCanonical = `https://settlers-remake.app/players/${encodeURIComponent(routeHandle)}`
 let ssrJsonLd = ''
 
@@ -70,7 +70,9 @@ import {
 } from '../../game/social'
 import type { Race } from '../../game/engine/faction-names'
 
-const handleParam = derived(() => String(useRoute().params?.handle ?? '').trim())
+const route = useRoute()
+const handleParam = derived(() => String(route.params?.handle ?? '').trim())
+const EMAIL_ENABLED_CATEGORIES = new Set(['streak_rescue', 'weekly_chronicle', 'win_back'])
 const loading = state(true)
 const error = state('')
 const notice = state('')
@@ -566,7 +568,7 @@ async function disableWebPush(): Promise<void> {
                 type="button" id="save-profile-btn" class="px-5 py-2.5 font-bold text-sm text-stone-950 rounded-xl cursor-pointer s3-prof-gold"
                 :disabled="busy()" @click="saveEdits()"
               >{{ busy() ? 'Saving...' : 'Save changes' }}</button>
-              <button type="button" class="px-4 py-2.5 text-sm border border-amber-700/35 rounded-xl cursor-pointer" @click="editing.set(false)">Cancel</button>
+              <button type="button" class="px-4 py-2.5 text-sm border border-amber-700/35 rounded-xl cursor-pointer" @click="editing.set(false); if (profile()) syncEditor(profile()!)">Cancel</button>
             </div>
           </section>
 
@@ -714,7 +716,7 @@ async function disableWebPush(): Promise<void> {
               </div>
               <div class="flex flex-wrap gap-2 items-center">
                 <PushOptInModal />
-                <button type="button" data-analyticshq-event="profile_push_sync" class="px-3.5 py-2 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" @click="enableWebPush()">Sync Browser Push ({{ prefs()!.pushDevices.length }} active)</button>
+                <span :if="prefs()!.pushDevices.length > 0" class="px-2.5 py-1 font-semibold text-emerald-900 text-xs dark:text-emerald-300 bg-emerald-500/15 border border-emerald-500/35 rounded-lg">{{ prefs()!.pushDevices.length }} device(s) linked</span>
                 <button
                   :if="prefs()!.pushDevices.length > 0" type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs rounded-xl cursor-pointer s3-prof-bronze"
                   :disabled="prefsBusy()" @click="disableWebPush()"
@@ -727,6 +729,8 @@ async function disableWebPush(): Promise<void> {
                 <select class="block mt-1 px-2.5 py-2 w-full text-sm rounded-lg s3-prof-input" :value="prefs()!.locale" @change="setPrefLocale($event.target.value)">
                   <option value="en">English</option>
                   <option value="de">Deutsch</option>
+                  <option value="pl">Polski</option>
+                  <option value="fr">Français</option>
                 </select>
               </label>
               <label class="font-semibold text-stone-700 text-xs dark:text-amber-200/85">Quiet Hours Start
@@ -774,11 +778,13 @@ async function disableWebPush(): Promise<void> {
                     </td>
                     <td class="px-3 py-2 text-center">
                       <input
+                        :if="EMAIL_ENABLED_CATEGORIES.has(cat.key)"
                         type="checkbox"
                         :aria-label="`${cat.label} email alerts`"
                         :checked="Boolean(prefs()!.categories[cat.key]?.email ?? false)" :disabled="prefsBusy()"
                         @change="updatePrefChannel(cat.key, 'email', $event.target.checked)"
                       >
+                      <span :if="!EMAIL_ENABLED_CATEGORIES.has(cat.key)" class="text-[11px] text-stone-400" title="In-app &amp; push only">—</span>
                     </td>
                     <td class="px-3 py-2 text-center">
                       <input

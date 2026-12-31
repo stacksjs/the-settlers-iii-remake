@@ -1,6 +1,8 @@
 <script client>
 import type { Atlas } from '../game/assets'
 import type { Replay } from '../game/engine'
+import { downloadDataUrl } from '../game/download-json'
+import { replaceUrlQueryParam } from '../game/engagement-client'
 import { fetchHighscoreReplay, fetchHighscores, formatScoreDuration, type HighscoreRecord } from '../game/highscore-client'
 import { copyText } from '../game/multiplayer'
 import { podiumLaurelDataUrl } from '../game/rank-crests'
@@ -10,8 +12,10 @@ import { recordCanvasHighlightClip } from '../game/highlight-clip'
 let replayModPromise: Promise<typeof import('../game/replay-viewer')> | null = null
 const loadReplayMod = () => (replayModPromise ??= import('../game/replay-viewer'))
 
-const scoreId = derived(() => Number(useRoute().query.score ?? 0))
-const initialTick = derived(() => Number(useRoute().query.t ?? 0))
+const route = useRoute()
+const scoreId = derived(() => Number(route.query.score ?? 0))
+const initialTick = derived(() => Number(route.query.t ?? 0))
+const activeScoreId = state(0)
 const canvasRef = useRef<HTMLCanvasElement>('canvasRef')
 const reduced = usePreferredReducedMotion()
 const loading = state(false)
@@ -116,6 +120,8 @@ async function loadFromScore(id: number): Promise<void> {
   try {
     const res = await fetchHighscoreReplay(id)
     const parsed = JSON.parse(res.replayJson) as Replay
+    activeScoreId.set(id)
+    replaceUrlQueryParam('score', String(id))
     await openReplay(parsed, `Hall of Fame Replay #${id}`)
   }
   catch (err) {
@@ -172,17 +178,16 @@ async function captureReplayClip(): Promise<void> {
   const clip = await recordCanvasHighlightClip(canvasRef.current, 6000)
   recordingClip.set(false)
   if (!clip) { clipNotice.set('WebM recording unavailable in this browser.'); return }
-  const link = document.createElement('a')
-  link.href = clip.url
-  link.download = `${title().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'settlers-replay'}.webm`
-  link.click()
+  downloadDataUrl(clip.url, `${title().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'settlers-replay'}.webm`)
   setTimeout(() => URL.revokeObjectURL(clip.url), 10000)
   clipNotice.set('Saved 6s WebM highlight clip!')
 }
 
 async function copyShareLink(): Promise<void> {
   clearTimeout(copyTimer)
-  copied.set(await copyText(location.href))
+  const url = new URL(location.href)
+  if (activeScoreId() > 0) url.searchParams.set('score', String(activeScoreId()))
+  copied.set(await copyText(url.toString()))
   if (copied()) copyTimer = setTimeout(() => copied.set(false), 2400)
 }
 
@@ -191,6 +196,7 @@ async function copyMomentLink(): Promise<void> {
   if (!p) return
   clearTimeout(momentTimer)
   const url = new URL(location.href)
+  if (activeScoreId() > 0) url.searchParams.set('score', String(activeScoreId()))
   url.searchParams.set('t', String(p.tick))
   copiedMoment.set(await copyText(url.toString()))
   if (copiedMoment()) momentTimer = setTimeout(() => copiedMoment.set(false), 2400)

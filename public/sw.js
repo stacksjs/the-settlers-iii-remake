@@ -25,6 +25,8 @@ const PRECACHE_URLS = [
   '/images/atlas/specialists.webp',
   '/images/atlas/world-vfx-index.packed.json',
   '/images/atlas/world-vfx.webp',
+  '/images/atlas/amazon-extras-index.packed.json',
+  '/images/atlas/amazon-extras.webp',
   '/assets/settlers-original/castle.png',
   '/assets/settlers-original/woodcutter.png',
   '/assets/settlers-original/sawmill.png',
@@ -79,6 +81,10 @@ self.addEventListener('message', event => {
   }
 })
 
+function isContentHashedAsset(pathname) {
+  return /\.[a-f0-9]{16,}\.[a-z0-9]+$/i.test(pathname)
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request
   if (req.method !== 'GET') return
@@ -88,13 +94,30 @@ self.addEventListener('fetch', event => {
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/broadcast') || url.pathname.startsWith('/_stx')) return
 
   if (isStaticAsset(url.pathname)) {
+    if (isContentHashedAsset(url.pathname)) {
+      // Immutable content-hashed bundles use cache-first
+      event.respondWith(
+        caches.open(CACHE_NAME).then(async cache => {
+          const hit = await cache.match(req)
+          if (hit) return hit
+          const response = await fetch(req)
+          if (response.ok) void cache.put(req, response.clone())
+          return response
+        }),
+      )
+      return
+    }
+    // Unhashed images & manifest use stale-while-revalidate so artwork updates reach players
     event.respondWith(
       caches.open(CACHE_NAME).then(async cache => {
         const hit = await cache.match(req)
-        if (hit) return hit
-        const response = await fetch(req)
-        if (response.ok) void cache.put(req, response.clone())
-        return response
+        const networkPromise = fetch(req)
+          .then(response => {
+            if (response.ok) void cache.put(req, response.clone())
+            return response
+          })
+          .catch(() => hit)
+        return hit || networkPromise
       }),
     )
     return
@@ -155,18 +178,24 @@ self.addEventListener('notificationclick', event => {
   const targetUrl = (event.notification.data && event.notification.data.url) || '/daily'
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clientList => {
-      for (const client of clientList) {
-        if ('focus' in client && new URL(client.url).origin === self.location.origin) {
-          try {
-            client.postMessage({ type: 'HERALD_NAVIGATE', url: targetUrl })
-          }
-          catch {}
-          try {
-            if ('navigate' in client) await client.navigate(targetUrl)
-          }
-          catch {}
-          return client.focus()
+      const sameOrigin = clientList.filter(c => {
+        try { return 'focus' in c && new URL(c.url).origin === self.location.origin }
+        catch { return false }
+      })
+      // Never hijack an active `/play` RTS match tab! Prefer non-`/play` tabs first.
+      const safeTabs = sameOrigin.filter(c => !new URL(c.url).pathname.startsWith('/play'))
+      const targetParsed = new URL(targetUrl, self.location.origin)
+      const exactTab = safeTabs.find(c => {
+        const u = new URL(c.url)
+        return u.pathname === targetParsed.pathname && u.search === targetParsed.search
+      })
+      const chosen = exactTab || safeTabs[0]
+      if (chosen) {
+        try { chosen.postMessage({ type: 'HERALD_NAVIGATE', url: targetUrl }) } catch {}
+        if (!exactTab && 'navigate' in chosen) {
+          try { await chosen.navigate(targetUrl) } catch {}
         }
+        return chosen.focus()
       }
       return self.clients.openWindow(targetUrl)
     }),

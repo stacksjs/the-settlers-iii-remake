@@ -202,6 +202,20 @@ function openWhisper(friend: FriendItem): void {
   dmPoller = setInterval(() => { void refreshThread(false) }, 5000)
 }
 
+async function messagePlayer(userId: number): Promise<void> {
+  let target = overview().friends.find(x => x.userId === userId)
+  if (!target) {
+    await loadFriends()
+    target = overview().friends.find(x => x.userId === userId)
+  }
+  if (target) openWhisper(target)
+  else activeTab.set('friends')
+}
+
+function frontierForGuild(tag: string): GuildLeaderboardEntry | undefined {
+  return guildFrontier().find(g => g.guildTag.toUpperCase() === tag.toUpperCase())
+}
+
 async function submitWhisper(): Promise<void> {
   const friend = activeFriend()
   const body = dmDraft().trim()
@@ -353,13 +367,13 @@ onDestroy(() => { clearInterval(dmPoller) })
       </div>
 
       <div class="flex flex-wrap gap-2 items-center mb-6" role="tablist" aria-label="Community views">
-        <button type="button" role="tab" id="tab-directory" class="px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'directory'" :aria-pressed="activeTab() === 'directory'" @click="activeTab.set('directory')">
+        <button type="button" role="tab" id="tab-directory" class="px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'directory'" @click="activeTab.set('directory')">
           Public Directory ({{ totalPlayers() }})
         </button>
-        <button type="button" role="tab" id="tab-guilds" class="px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'guilds'" :aria-pressed="activeTab() === 'guilds'" @click="activeTab.set('guilds')">
+        <button type="button" role="tab" id="tab-guilds" class="px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'guilds'" @click="activeTab.set('guilds')">
           🚩 Guilds ({{ guildsList().length }})
         </button>
-        <button type="button" role="tab" id="tab-friends" class="inline-flex gap-2 items-center px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'friends'" :aria-pressed="activeTab() === 'friends'" @click="activeTab.set('friends')">
+        <button type="button" role="tab" id="tab-friends" class="inline-flex gap-2 items-center px-4 py-2 min-h-10 font-semibold text-sm rounded-xl transition s3-soc-filter" :aria-selected="activeTab() === 'friends'" @click="activeTab.set('friends')">
           <span>Friends &amp; Whispers</span>
           <span :if="overview().friends.length" class="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-900/20 dark:bg-amber-400/20">{{ overview().friends.length }}</span>
           <span :if="pendingTotal()" class="px-1.5 py-0.5 text-[11px] font-bold text-stone-950 bg-amber-400 rounded-full">{{ pendingTotal() }}</span>
@@ -471,7 +485,7 @@ onDestroy(() => { clearInterval(dmPoller) })
                 <button :if="isSignedIn() && p.friendshipStatus === 'none' && p.allowFriendRequests" type="button" class="px-3 py-1.5 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-soc-gold" :disabled="busyAction()" @click="addFriendTarget({ userId: p.userId })">+ Add friend</button>
                 <span :if="p.friendshipStatus === 'outgoing'" class="px-2.5 py-1 text-xs font-semibold text-amber-900 dark:text-amber-300">Request sent</span>
                 <button :if="p.friendshipStatus === 'incoming' && p.friendshipId" type="button" class="px-3 py-1.5 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-soc-gold" :disabled="busyAction()" @click="acceptReq(p.friendshipId!)">Accept friend</button>
-                <button :if="p.friendshipStatus === 'friend'" type="button" class="px-3 py-1.5 font-semibold text-xs text-amber-100 rounded-lg cursor-pointer s3-soc-bronze" @click="const f = overview().friends.find(x => x.userId === p.userId); if (f) openWhisper(f)">Message</button>
+                <button :if="p.friendshipStatus === 'friend'" type="button" class="px-3 py-1.5 font-semibold text-xs text-amber-100 rounded-lg cursor-pointer s3-soc-bronze" @click="messagePlayer(p.userId)">Message</button>
               </div>
             </div>
           </article>
@@ -495,6 +509,11 @@ onDestroy(() => { clearInterval(dmPoller) })
                 <span class="px-2 py-0.5 text-[10px] font-bold rounded-full s3-soc-badge">{{ g.members }} {{ g.members === 1 ? 'member' : 'members' }}</span>
               </div>
               <p class="m-0 text-xs text-stone-700 dark:text-stone-300">Avg ELO <strong>{{ g.averageElo }}</strong> · Ranked Wins <strong>{{ g.rankedWins }}</strong><span :if="(g.citadelWonderStage ?? 0) > 0"> · Wonder Stage <strong>{{ g.citadelWonderStage }}</strong></span></p>
+              <div :if="frontierForGuild(g.tag)" class="flex flex-wrap gap-1.5 text-[11px] text-amber-900 dark:text-amber-200">
+                <span class="px-2 py-0.5 bg-amber-500/15 border border-amber-500/35 rounded-full">{{ frontierForGuild(g.tag)!.wonderName }}</span>
+                <span class="px-2 py-0.5 bg-amber-500/15 border border-amber-500/35 rounded-full">{{ fmtNum(frontierForGuild(g.tag)!.weeklyPoints) }} War Pts</span>
+                <span :if="frontierForGuild(g.tag)!.festivalActive" class="px-2 py-0.5 font-bold bg-emerald-500/20 text-emerald-900 dark:text-emerald-200 border border-emerald-500/40 rounded-full">Harvest Festival +15%</span>
+              </div>
               <button type="button" class="w-full py-1.5 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-soc-gold" @click="filterByGuildTag(g.tag)">View [{{ g.tag }}] Roster</button>
             </article>
           </div>

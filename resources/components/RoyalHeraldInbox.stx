@@ -10,21 +10,33 @@ import {
 } from '../game/engagement-client'
 
 const rootRef = useRef<HTMLDivElement>('rootRef')
+const triggerRef = useRef<HTMLButtonElement>('triggerRef')
 const open = state(false)
 const loading = state(false)
 const items = state<InboxItem[]>([])
 const unread = state(0)
+const nowTick = state(Date.now())
 
 let closeStream: (() => void) | null = null
 
+function closeDrawer(restoreFocus = false): void {
+  if (!open()) return
+  open.set(false)
+  if (restoreFocus) triggerRef.current?.focus()
+}
+
 useClickOutside(rootRef, () => {
-  if (open()) open.set(false)
+  closeDrawer(false)
 })
 
 useEventListener('keydown', (e: Event) => {
   const key = (e as KeyboardEvent).key
-  if (key === 'Escape' && open()) open.set(false)
+  if (key === 'Escape' && open()) closeDrawer(true)
 })
+
+useInterval(() => {
+  if (open()) nowTick.set(Date.now())
+}, 30_000)
 
 async function refreshInbox(): Promise<void> {
   loading.set(true)
@@ -44,7 +56,10 @@ async function refreshInbox(): Promise<void> {
 function toggleDrawer(): void {
   const next = !open()
   open.set(next)
-  if (next) void refreshInbox()
+  if (next) {
+    nowTick.set(Date.now())
+    void refreshInbox()
+  }
 }
 
 async function openNotice(item: InboxItem): Promise<void> {
@@ -105,8 +120,9 @@ onDestroy(() => {
 
 <div ref="rootRef" class="inline-flex relative items-center">
   <button
+    ref="triggerRef"
     type="button"
-    class="inline-flex relative items-center justify-center h-8 w-8 sm:h-9 sm:w-9 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/35 rounded-lg dark:border-amber-500/30 hover:border-amber-500 transition cursor-pointer"
+    class="inline-flex relative items-center justify-center h-10 w-10 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/35 rounded-lg dark:border-amber-500/30 hover:border-amber-500 transition cursor-pointer"
     aria-label="Royal Herald Inbox"
     :aria-expanded="open()"
     @click="toggleDrawer()"
@@ -140,7 +156,7 @@ onDestroy(() => {
           type="button"
           class="px-2 py-1 font-bold text-stone-600 text-xs dark:text-stone-400 bg-transparent hover:bg-amber-900/10 border-0 rounded-lg cursor-pointer"
           aria-label="Close inbox"
-          @click="open.set(false)"
+          @click="closeDrawer(true)"
         >✕</button>
       </div>
     </div>
@@ -168,7 +184,7 @@ onDestroy(() => {
           <span class="flex-1 min-w-0">
             <span class="flex gap-2 items-baseline justify-between">
               <span class="font-semibold text-stone-950 text-xs truncate dark:text-amber-50">{{ item.data?.title || 'Royal Dispatch' }}</span>
-              <span class="shrink-0 text-[10px] text-stone-500 dark:text-stone-400">{{ formatRelativeTime(item.createdAt) }}</span>
+              <span class="shrink-0 text-[10px] text-stone-500 dark:text-stone-400">{{ formatRelativeTime(item.createdAt, nowTick()) }}</span>
             </span>
             <span class="block mt-0.5 leading-snug text-[11px] text-stone-700 dark:text-stone-300">{{ item.data?.body || '' }}</span>
           </span>

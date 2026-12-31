@@ -13,6 +13,9 @@ const termsVersion = terms?.version ?? '1.0'
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="canonical" href="https://settlers-remake.app/register">
+  <meta name="description" content="Create your free Settlers III Remake commander account to play Daily Trials, build an Eternal Empire, and compete in ranked 1v1 matches.">
   <title>Create account | The Settlers III Remake</title>
 </head>
 <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950 s3-page-body">

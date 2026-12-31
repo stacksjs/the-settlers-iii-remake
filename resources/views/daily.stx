@@ -89,15 +89,27 @@ function beatPaceUrl(row: DailyTrialBoardEntry): string {
   return `${base}&challenge=${encodeURIComponent(String(row.highscoreId || row.id))}`
 }
 
+const imperatorMode = state(false)
+const dailyPlayHref = derived(() => imperatorMode() ? '/play?daily=1&imperator=1' : '/play?daily=1')
+
 async function loadHub(): Promise<void> {
   loading.set(true)
   error.set('')
   try {
     const data = await fetchDailyHub()
+    const prevToday = lastUtcDay
+    const curSelected = selectedArchiveDate()
+    const viewingArchive = Boolean(curSelected && prevToday && curSelected !== prevToday)
     hub.set(data)
     lastUtcDay = data.today.dateKey
-    selectedArchiveDate.set(data.today.dateKey)
-    boardEntries.set(boardScope() === 'friends' ? data.dailyBoard.friends : data.dailyBoard.entries)
+    if (!viewingArchive) {
+      selectedArchiveDate.set(data.today.dateKey)
+      boardEntries.set(boardScope() === 'friends' ? data.dailyBoard.friends : data.dailyBoard.entries)
+    }
+    else {
+      const archiveRes = await fetchDailyTrialBoard(curSelected, boardScope()).catch(() => null)
+      if (archiveRes) boardEntries.set(archiveRes.entries)
+    }
     if (data.streak) {
       localStreak.set(data.streak)
       saveDailyStreakState(data.streak)
@@ -279,15 +291,19 @@ onDestroy(() => {
               </div>
             </div>
 
-            <div class="flex flex-wrap gap-2.5 shrink-0">
+            <div class="flex flex-wrap gap-2.5 items-center shrink-0">
               <a
-                href="/play?daily=1"
+                :href="dailyPlayHref()"
                 data-analyticshq-event="daily_trial_start"
                 class="inline-flex gap-2 items-center px-5 py-3 font-bold no-underline text-sm text-stone-950 bg-amber-400 hover:bg-amber-300 border border-amber-700/50 rounded-xl shadow-lg transition"
               >
                 <span class="h-4 w-4 i-hugeicons-play" aria-hidden="true"></span>
-                Play Today's Trial
+                {{ imperatorMode() ? 'Play Imperator Trial (+25%)' : "Play Today's Trial" }}
               </a>
+              <label class="inline-flex gap-1.5 items-center px-3 py-2 text-amber-100 text-xs bg-black/45 border border-amber-400/35 rounded-xl cursor-pointer">
+                <input type="checkbox" :checked="imperatorMode()" @change="imperatorMode.set($event.target.checked)">
+                <span>Imperator Hard AI (+25% Renown)</span>
+              </label>
               <button
                 :if="isSignedIn()"
                 type="button"
@@ -575,7 +591,13 @@ onDestroy(() => {
                       >
                       <span>{{ row.playerName }}</span>
                     </a>
-                    <span :if="!row.playerHandle">{{ row.playerName }}</span>
+                    <span :if="!row.playerHandle" class="inline-flex gap-2 items-center">
+                      <img
+                        :src="portraitOf(row.civilization)" alt="" width="24"
+                        height="24" class="object-cover h-6 w-6 rounded"
+                      >
+                      <span>{{ row.playerName }}</span>
+                    </span>
                   </td>
                   <td class="px-2 py-2.5 capitalize font-bold text-xs">{{ row.medal }}</td>
                   <td class="px-2 py-2.5 tabular-nums text-right text-xs">{{ formatScoreDuration(row.durationSeconds) }}</td>
@@ -661,6 +683,16 @@ onDestroy(() => {
                   :disabled="busy() === `tier:${tier.tier}`"
                   @click="handleClaimTier(tier.tier)"
                 >Claim Tier {{ tier.tier }}</button>
+              </div>
+            </div>
+          </div>
+          <div :if="hub()?.eraArchives?.length" class="pt-4 border-amber-700/20 border-t dark:border-amber-500/20">
+            <h3 class="m-0 mb-2 font-bold font-serif text-base">Hall of Eras · Archived Celestial Seasons</h3>
+            <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div :for="era in (hub()?.eraArchives ?? [])" :key="era.seasonId" class="p-3 bg-amber-900/5 dark:bg-stone-950/60 border border-amber-500/35 rounded-xl">
+                <p class="m-0 font-bold text-[10px] text-amber-800 dark:text-amber-400 uppercase tracking-wider">{{ era.trophyLabel }}</p>
+                <p class="m-0 mt-0.5 font-bold font-serif text-sm">{{ era.seasonName }}</p>
+                <p class="m-0 mt-1 text-stone-600 text-xs dark:text-stone-400">Tier {{ era.finalTier }} · {{ fmtNum(era.finalRenown) }} Renown · Peak {{ era.peakStreak }}d</p>
               </div>
             </div>
           </div>

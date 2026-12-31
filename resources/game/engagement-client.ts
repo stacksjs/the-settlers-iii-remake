@@ -84,6 +84,15 @@ export interface DailyHubResponse {
     claimedTiers: number[]
     unlockedCosmetics: string[]
   }
+  eraArchives?: Array<{
+    seasonId: string
+    seasonName: string
+    finalTier: number
+    finalRenown: number
+    peakStreak: number
+    trophyLabel: string
+    archivedAt: string
+  }>
   dailyBoard: {
     entries: DailyTrialBoardEntry[]
     friends: DailyTrialBoardEntry[]
@@ -110,11 +119,28 @@ export interface InboxItem {
 export interface NotificationPrefsMatrix {
   categories: Record<string, { database: boolean, push: boolean, email: boolean }>
   timezone: string
-  locale: 'en' | 'de'
+  locale: 'en' | 'de' | 'pl' | 'fr'
   quietHoursStart: string
   quietHoursEnd: string
   urgentRaidBypassQuiet: boolean
   pushDevices: Array<{ id: number, platform: string, driver: string, created_at: string }>
+}
+
+let nativeApiBaseUrl = ''
+
+/** Configures an explicit HTTPS/localhost API origin for Craft native shells where `window.location` is not the web host. */
+export function setEngagementApiBaseUrl(baseUrl: string): void {
+  nativeApiBaseUrl = baseUrl.trim().replace(/\/+$/, '')
+}
+
+function resolveApiUrl(url: string): string {
+  if (!url.startsWith('/')) return url
+  if (nativeApiBaseUrl) return `${nativeApiBaseUrl}${url}`
+  if (typeof window !== 'undefined') {
+    const custom = (window as unknown as { __SETTLERS_API_BASE__?: string }).__SETTLERS_API_BASE__
+    if (typeof custom === 'string' && custom.trim()) return `${custom.trim().replace(/\/+$/, '')}${url}`
+  }
+  return url
 }
 
 function readCookie(name: string): string | null {
@@ -145,7 +171,7 @@ export async function engagementApi<T>(method: string, url: string, body?: unkno
       const token = await ensureCsrf(forceCsrf)
       if (token) headers['X-CSRF-Token'] = token
     }
-    return fetch(url, { method, credentials: 'same-origin', headers, body: payload })
+    return fetch(resolveApiUrl(url), { method, credentials: 'same-origin', headers, body: payload })
   }
   let res = await sendReq(false)
   if (res.status === 419 && method !== 'GET') res = await sendReq(true)
@@ -196,6 +222,7 @@ export const submitDailyTrialRun = (payload: {
   goldBars: number
   checksum: string
   highscoreId?: number
+  imperatorMode?: boolean
   splits?: Array<{ seconds: number, score: number, settlers: number, goldBars: number }>
 }) => engagementApi<{ runId: number, medal: string, firstWinToday: boolean, renownAwarded: number, earnedShield: boolean, streak: DailyStreakState }>('POST', '/api/engagement/daily-trial', payload)
 
@@ -361,6 +388,79 @@ export async function clearSwAuthCache(): Promise<void> {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration()
       reg?.active?.postMessage({ type: 'CLEAR_AUTH_CACHE' })
+    }
+  }
+  catch { /* ignore */ }
+}
+
+/** Shared UI browser helpers kept out of `.stx` templates (URL sync, title alerts, viewport, speech, scroll). */
+export function replaceUrlQueryParam(key: string, value: string | null): void {
+  try {
+    if (typeof window === 'undefined' || typeof history === 'undefined') return
+    const url = new URL(window.location.href)
+    if (value === null || value === '') url.searchParams.delete(key)
+    else url.searchParams.set(key, value)
+    history.replaceState(null, '', url.pathname + url.search + url.hash)
+  }
+  catch { /* ignore */ }
+}
+
+export function setBrowserTabTitle(title: string): void {
+  try {
+    if (typeof document !== 'undefined') document.title = title
+  }
+  catch { /* ignore */ }
+}
+
+export function getBrowserTabTitle(): string {
+  try {
+    return typeof document !== 'undefined' ? document.title : ''
+  }
+  catch {
+    return ''
+  }
+}
+
+export function isCompactViewport(maxWidth = 768): boolean {
+  try {
+    return typeof window !== 'undefined' && window.innerWidth <= maxWidth
+  }
+  catch {
+    return false
+  }
+}
+
+export function stopBrowserSpeech(): void {
+  try {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel()
+    }
+  }
+  catch { /* ignore */ }
+}
+
+export function speakBrowserLine(text: string, opts?: { rate?: number, pitch?: number, onEnd?: () => void }): boolean {
+  try {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return false
+    window.speechSynthesis.cancel()
+    const u = new SpeechSynthesisUtterance(text)
+    if (opts?.rate) u.rate = opts.rate
+    if (opts?.pitch) u.pitch = opts.pitch
+    if (opts?.onEnd) u.onend = opts.onEnd
+    window.speechSynthesis.speak(u)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+export function scrollElementIntoViewById(elementId: string): void {
+  try {
+    if (typeof document === 'undefined') return
+    const el = document.getElementById(elementId)
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
     }
   }
   catch { /* ignore */ }

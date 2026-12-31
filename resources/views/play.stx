@@ -414,7 +414,9 @@ let activeLiveSiege: ReturnType<typeof consumeStagedLiveSiege> = null
 let dailySplits: Array<{ seconds: number, score: number, settlers: number, goldBars: number }> = []
 function launchDailyChallenge(dateOverride?: string): void {
   try {
-    const spec = dateOverride ? dailyChallengeFor(dateOverride) : todayChallenge
+    const base = dateOverride ? dailyChallengeFor(dateOverride) : todayChallenge
+    const imperator = String(useRoute().query.imperator ?? '') === '1'
+    const spec = imperator ? { ...base, rivalDifficulty: 'hard' as const } : base
     activeDailySpec.set(spec)
     dailySplits = []
     localGame().startDailyChallenge(spec)
@@ -2289,7 +2291,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
       if (value.map.startsWith('Daily Challenge')) {
         if (spec.dateKey === todayChallenge.dateKey) {
           dailyStreak.set(recordDailyCompletion(todayChallenge.dateKey, value.score?.total ?? 0))
-          void submitDailyTrialRun({ dateKey: spec.dateKey, seed: spec.seed, score: value.score?.total ?? 0, durationSeconds: value.score?.durationSeconds ?? 0, settlers: value.population, buildings: value.buildings, goldBars: value.score?.goldBars ?? 0, outcome: 'won', checksum: payload?.checksum ?? '', splits: dailySplits }).catch(() => {})
+          void submitDailyTrialRun({ dateKey: spec.dateKey, seed: spec.seed, score: value.score?.total ?? 0, durationSeconds: value.score?.durationSeconds ?? 0, settlers: value.population, buildings: value.buildings, goldBars: value.score?.goldBars ?? 0, outcome: 'won', checksum: payload?.checksum ?? '', imperatorMode: spec.rivalDifficulty === 'hard', splits: dailySplits }).catch(() => {})
         }
         const rival = rivalPace()
         if (rival && (value.score?.total ?? 0) > rival.score) {
