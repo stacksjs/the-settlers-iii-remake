@@ -27,14 +27,51 @@ export interface MinimapOverlayInput {
   now?: number
 }
 
+/** Collects clustered recent combat hotspots (within 40 ticks) visible to `player` for minimap crossed-swords flashes. */
+export function collectMinimapBattleSpots(session: Session, player: number, windowTicks = 40): Point[] {
+  const { events, map, tick, players } = session.state
+  const viewer = players[player - 1]
+  if (!viewer || !events.length) return []
+  const width = map.width, maxTile = width * map.height
+  const spots: Point[] = []
+  const minTick = tick - windowTicks
+  for (let i = events.length - 1; i >= 0; i--) {
+    const ev = events[i]!
+    if (ev.tick < minTick) break
+    if (
+      ev.type !== 'death'
+      && ev.type !== 'combat'
+      && ev.type !== 'siege-hit'
+      && ev.type !== 'siege-destroyed-target'
+      && ev.type !== 'building-attacked'
+      && ev.type !== 'captured'
+      && ev.type !== 'capture'
+    ) continue
+    if (ev.tile === undefined || ev.tile < 0 || ev.tile >= maxTile) continue
+    if (ev.player !== player && viewer.visible[ev.tile] !== 1) continue
+    const x = ev.tile % width, y = (ev.tile - x) / width
+    let merged = false
+    for (let j = 0; j < spots.length; j++) {
+      const s = spots[j]!
+      if (Math.abs(s.x - x) <= 8 && Math.abs(s.y - y) <= 8) { merged = true; break }
+    }
+    if (!merged) {
+      spots.push({ x, y })
+      if (spots.length >= 6) break
+    }
+  }
+  return spots
+}
+
 /**
  * Draws interactive minimap overlays above the cached terrain bitmap:
- * saved places, visible enemy intruders, rally flag, radar flare pulses,
- * selected building diamond, and the active camera viewport trapezoid.
+ * saved places, visible enemy intruders, crossed-swords combat flashes,
+ * rally flag, radar flare pulses, selected building diamond, and camera viewport.
  */
 export function drawMinimapOverviewOverlays(input: MinimapOverlayInput): void {
   const { ctx, session, player, sx, sy, savedPlaces, rallyPoint, pulses, reduceMotion, selectedBuildingId, camera, rect, pick } = input
   const mapHeight = session.state.map.height
+  const now = input.now ?? (typeof performance !== 'undefined' ? performance.now() : Date.now())
 
   if (savedPlaces?.length) {
     ctx.fillStyle = '#ffdf7a'
@@ -49,13 +86,13 @@ export function drawMinimapOverviewOverlays(input: MinimapOverlayInput): void {
     }
   }
 
-  // Highlight visible enemy intruders and the Barracks Rally Flag on the minimap.
+  // Highlight visible enemy intruders, active crossed-swords battlefronts, and the Barracks Rally Flag on the minimap.
   const invaders = visibleInvadersForSession(session, player)
-  drawMinimapTacticalBeacons(ctx, mapHeight, sx, sy, invaders, rallyPoint)
+  const battleSpots = collectMinimapBattleSpots(session, player)
+  drawMinimapTacticalBeacons(ctx, mapHeight, sx, sy, invaders, rallyPoint, battleSpots, reduceMotion ? 0 : now)
 
   // Draw animated radar pulse rings for recent flares & tactical pings on the minimap.
   if (pulses.length && !reduceMotion) {
-    const now = input.now ?? (typeof performance !== 'undefined' ? performance.now() : Date.now())
     for (let i = pulses.length - 1; i >= 0; i--) {
       const pulse = pulses[i]!
       const age = (now - pulse.started) / 2400

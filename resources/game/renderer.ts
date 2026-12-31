@@ -2106,7 +2106,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             const ev = evs[ei]!
             if (ev.tile === undefined || ev.tile < 0 || ev.tile >= map.width * map.height) continue
             if (ev.player !== options.player && viewer.visible[ev.tile] !== 1) continue
-            if (ev.type === 'ship-sunk' || ev.type === 'siege-hit' || ev.type === 'ship-built') {
+            if (
+              ev.type === 'ship-sunk'
+              || ev.type === 'siege-hit'
+              || ev.type === 'ship-built'
+              || ev.type === 'demolished'
+              || ev.type === 'demolish'
+              || ev.type === 'destroyed'
+              || ev.type === 'building-destroyed'
+              || ev.type === 'siege-destroyed-target'
+              || ev.type === 'siege-lost'
+              || ev.type === 'building-attacked'
+            ) {
               const ex = ev.tile % map.width, ey = (ev.tile - ex) / map.width
               const evPos = toView(ex, ey, perceivedHeight(map, viewer, ev.tile))
               if (ev.type === 'ship-sunk') {
@@ -2120,6 +2131,24 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 vfx.burst('dust', evPos.x, evPos.y, 10)
                 vfx.burst('spark', evPos.x, evPos.y, 6)
                 vfx.addShake(2.2)
+              }
+              else if (ev.type === 'demolished' || ev.type === 'demolish') {
+                ping({ x: ex, y: ey }, 'demolish')
+                vfx.burst('dust', evPos.x, evPos.y, 14)
+                vfx.burst('chip', evPos.x, evPos.y, 8)
+                vfx.addShake(2.0)
+              }
+              else if (ev.type === 'destroyed' || ev.type === 'building-destroyed' || ev.type === 'siege-destroyed-target' || ev.type === 'siege-lost') {
+                ping({ x: ex, y: ey }, 'demolish')
+                ping({ x: ex, y: ey }, 'siege-blast')
+                vfx.burst('dust', evPos.x, evPos.y, 14)
+                vfx.burst('chip', evPos.x, evPos.y, 10)
+                vfx.burst('ember', evPos.x, evPos.y, 8)
+                vfx.addShake(2.8)
+              }
+              else if (ev.type === 'building-attacked') {
+                ping({ x: ex, y: ey }, 'attack')
+                vfx.burst('spark', evPos.x, evPos.y, 6)
               }
               else {
                 vfx.burst('splash', evPos.x, evPos.y, 10)
@@ -3302,6 +3331,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
         }
         else paintLocalArt(item.sprite, item.frame, item.owner, px, py)
+        if (!frameReduceMotion && item.progress !== undefined && item.progress > 0) {
+          if (item.sprite === 'siege:war-gong' && item.progress < 0.85) {
+            // Authentic Amazon War Gong concentric golden acoustic shockwave rings
+            const wavePhase = item.progress / 0.85
+            const alpha = Math.max(0, (1 - wavePhase) * 0.82)
+            ctx!.strokeStyle = `rgba(255, 226, 130, ${alpha.toFixed(3)})`
+            ctx!.lineWidth = Math.max(1.2, 2.0 * z)
+            const r1 = (10 + wavePhase * 28) * z
+            ctx!.beginPath(); ctx!.ellipse(px, py - 10 * z, r1, r1 * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
+            if (wavePhase > 0.18) {
+              const r2 = (6 + (wavePhase - 0.18) * 24) * z
+              ctx!.strokeStyle = `rgba(255, 246, 198, ${(alpha * 0.7).toFixed(3)})`
+              ctx!.lineWidth = Math.max(1, 1.3 * z)
+              ctx!.beginPath(); ctx!.ellipse(px, py - 10 * z, r2, r2 * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
+            }
+          }
+          else if (item.sprite === 'siege:cannon' && item.progress < 0.48) {
+            // Authentic Asian Cannon black-powder muzzle flash & rising smoke puff
+            const blast = item.progress / 0.48
+            const dir = item.frame % 6
+            const mx = px + (dir === 0 || dir === 1 || dir === 2 ? -10 : 10) * z
+            const my = py - 12 * z - blast * 7 * z
+            if (blast < 0.35) {
+              ctx!.fillStyle = `rgba(255, 212, 102, ${(0.88 * (1 - blast / 0.35)).toFixed(3)})`
+              ctx!.beginPath(); ctx!.arc(mx, my + 2 * z, (4.5 - blast * 4) * z, 0, Math.PI * 2); ctx!.fill()
+            }
+            ctx!.fillStyle = `rgba(224, 222, 214, ${(0.56 * (1 - blast)).toFixed(3)})`
+            ctx!.beginPath(); ctx!.arc(mx, my, (4 + blast * 9) * z, 0, Math.PI * 2); ctx!.fill()
+          }
+        }
         if (item.health !== undefined) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z, 2 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : '#e4765a'; ctx!.fillRect(px - 7 * z, py - 30 * z, 14 * z * item.health, 2 * z)
@@ -3618,8 +3677,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         else if (item.variant === 'wave') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
-          ctx!.strokeStyle = '#f2df9ccc'; ctx!.lineWidth = Math.max(1.5, 2 * z)
-          ctx!.beginPath(); ctx!.ellipse(px, py, 8 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.strokeStyle = 'rgba(255, 228, 138, 0.85)'; ctx!.lineWidth = Math.max(1.5, 2.1 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py, 9.5 * z, 5.2 * z, 0, 0, Math.PI * 2); ctx!.stroke()
+          ctx!.strokeStyle = 'rgba(255, 248, 210, 0.65)'; ctx!.lineWidth = Math.max(1, 1.3 * z)
+          ctx!.beginPath(); ctx!.ellipse(px, py, 5.2 * z, 2.9 * z, 0, 0, Math.PI * 2); ctx!.stroke()
         }
         else if (item.variant === 'bolt') {
           const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
@@ -3676,6 +3737,32 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.beginPath(); ctx!.ellipse(px, py + 1 * z, 7.5 * z, 3.6 * z, 0, 0, Math.PI * 2); ctx!.fill()
         }
         sprite(item.sprite, item.view, item.frame)
+        return
+      }
+      case 'sign': {
+        sprite(item.sprite, item.view, item.frame)
+        // Authentic 1998 surveyed mountain ore-vein metallic shimmer on gold, gems, iron & sulfur signs
+        if (!frameReduceMotion && z >= 0.55 && item.sprite !== 'sign:empty' && item.sprite !== 'sign:coal') {
+          const phase = ((frameTime * 0.0022 + item.tile * 0.73) % 4 + 4) % 4
+          if (phase < 0.85) {
+            const glint = Math.sin((phase / 0.85) * Math.PI)
+            const px = camera.x + item.view.x * z + 4 * z
+            const py = camera.y + item.view.y * z - 5 * z
+            const r = (2.2 + glint * 2.2) * z
+            ctx!.globalAlpha = glint * 0.88
+            ctx!.fillStyle = item.sprite === 'sign:goldore' ? '#ffe066'
+              : item.sprite === 'sign:gems' ? '#6ee7b7'
+                : item.sprite === 'sign:sulfur' ? '#f0abfc'
+                  : '#bae6fd'
+            ctx!.beginPath()
+            ctx!.moveTo(px, py - r); ctx!.lineTo(px + r * 0.35, py - r * 0.35)
+            ctx!.lineTo(px + r, py); ctx!.lineTo(px + r * 0.35, py + r * 0.35)
+            ctx!.lineTo(px, py + r); ctx!.lineTo(px - r * 0.35, py + r * 0.35)
+            ctx!.lineTo(px - r, py); ctx!.lineTo(px - r * 0.35, py - r * 0.35)
+            ctx!.closePath(); ctx!.fill()
+            ctx!.globalAlpha = 1
+          }
+        }
         return
       }
       default: sprite(item.sprite, item.view, item.frame)

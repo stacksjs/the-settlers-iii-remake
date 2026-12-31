@@ -269,7 +269,8 @@ export function drawPatrolWaypointOverlay(
 }
 
 /**
- * Draws the Barracks Rally Flag and dual-ring crimson intruder alert beacons on the overview minimap.
+ * Draws the Barracks Rally Flag, dual-ring crimson intruder alert beacons,
+ * and pulsing 1998 crossed-swords battleflash markers on the overview minimap.
  */
 export function drawMinimapTacticalBeacons(
   ctx: CanvasRenderingContext2D,
@@ -278,6 +279,8 @@ export function drawMinimapTacticalBeacons(
   sy: number,
   invaders: readonly Point[],
   rallyPoint: Point | null,
+  battleSpots: readonly Point[] = [],
+  nowMs = 0,
 ): void {
   if (invaders.length) {
     ctx.save()
@@ -294,6 +297,35 @@ export function drawMinimapTacticalBeacons(
       ctx.lineWidth = 1.5
       ctx.beginPath()
       ctx.arc(cx, cy, 13, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+  if (battleSpots.length) {
+    const pulse = 0.65 + 0.35 * Math.sin(nowMs * 0.012)
+    ctx.save()
+    for (let i = 0; i < Math.min(6, battleSpots.length); i++) {
+      const p = toMinimap(battleSpots[i]!, mapHeight)
+      const cx = p.x * sx
+      const cy = p.y * sy
+      ctx.globalAlpha = pulse
+      ctx.strokeStyle = 'rgba(248, 113, 113, 0.9)'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(cx, cy, 9 + pulse * 3, 0, Math.PI * 2)
+      ctx.stroke()
+      // Iconic crossed-swords flash (two intersecting steel blades + golden crossguards)
+      ctx.strokeStyle = '#18100a'
+      ctx.lineWidth = 3.8
+      ctx.beginPath()
+      ctx.moveTo(cx - 5.5, cy - 5.5); ctx.lineTo(cx + 5.5, cy + 5.5)
+      ctx.moveTo(cx + 5.5, cy - 5.5); ctx.lineTo(cx - 5.5, cy + 5.5)
+      ctx.stroke()
+      ctx.strokeStyle = '#fef08a'
+      ctx.lineWidth = 1.9
+      ctx.beginPath()
+      ctx.moveTo(cx - 5, cy - 5); ctx.lineTo(cx + 5, cy + 5)
+      ctx.moveTo(cx + 5, cy - 5); ctx.lineTo(cx - 5, cy + 5)
       ctx.stroke()
     }
     ctx.restore()
