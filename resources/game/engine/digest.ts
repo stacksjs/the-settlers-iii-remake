@@ -509,26 +509,48 @@ function text(s: string): void {
   h = hash
 }
 
+function hashAsciiBytes(buf: Uint8Array): void {
+  let hash = h
+  const len = buf.length
+  let i = 0
+  const limit = len - 3
+  while (i < limit) {
+    hash = Math.imul(hash ^ buf[i]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ buf[i + 1]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ buf[i + 2]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ buf[i + 3]!, PRIME_SQUARED)
+    i += 4
+  }
+  while (i < len) {
+    hash = Math.imul(hash ^ buf[i++]!, PRIME_SQUARED)
+  }
+  h = hash
+}
+
+function isSimpleAscii(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c < 0x20 || c === 0x22 || c === 0x5C || c > 0xFF) return false
+  }
+  return true
+}
+
+function encodeAsciiString(s: string): Uint8Array {
+  const len = s.length
+  const buf = new Uint8Array(len)
+  for (let i = 0; i < len; i++) buf[i] = s.charCodeAt(i)
+  return buf
+}
+
+const eventByteCache = new WeakMap<object, Uint8Array | null>()
+const resultByteCache = new WeakMap<object, Uint8Array | null>()
+
 const quotedByteCache = new Map<string, Uint8Array>()
 
 function quoted(s: string): void {
   const cached = quotedByteCache.get(s)
   if (cached) {
-    let hash = h
-    const len = cached.length
-    let i = 0
-    const limit = len - 3
-    while (i < limit) {
-      hash = Math.imul(hash ^ cached[i]!, PRIME_SQUARED)
-      hash = Math.imul(hash ^ cached[i + 1]!, PRIME_SQUARED)
-      hash = Math.imul(hash ^ cached[i + 2]!, PRIME_SQUARED)
-      hash = Math.imul(hash ^ cached[i + 3]!, PRIME_SQUARED)
-      i += 4
-    }
-    while (i < len) {
-      hash = Math.imul(hash ^ cached[i++]!, PRIME_SQUARED)
-    }
-    h = hash
+    hashAsciiBytes(cached)
     return
   }
   const slen = s.length
@@ -574,7 +596,7 @@ function quoted(s: string): void {
   h = Math.imul(hash ^ 0x22, PRIME_SQUARED)
 }
 
-function int(n: number): void {
+function intSlow(n: number): void {
   let hash = h
   let v = n
   if (v < 0) { hash = Math.imul(hash ^ 0x2D, PRIME_SQUARED); v = -v }
@@ -624,6 +646,23 @@ function int(n: number): void {
   }
   for (let i = len - 1; i >= 0; i--) hash = Math.imul(hash ^ DIGIT_BUF[i]!, PRIME_SQUARED)
   h = hash
+}
+
+function int(n: number): void {
+  if (n >= 0 && n < 1000) {
+    let hash = h
+    if (n < 10) { h = Math.imul(hash ^ (0x30 + n), PRIME_SQUARED); return }
+    if (n < 100) {
+      hash = Math.imul(hash ^ DIGIT_TENS[n]!, PRIME_SQUARED)
+      h = Math.imul(hash ^ DIGIT_ONES[n]!, PRIME_SQUARED)
+      return
+    }
+    hash = Math.imul(hash ^ DIGIT_HUNDREDS[n]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[n]!, PRIME_SQUARED)
+    h = Math.imul(hash ^ DIGIT_ONES[n]!, PRIME_SQUARED)
+    return
+  }
+  intSlow(n)
 }
 
 function visit(value: unknown): void {
@@ -698,12 +737,58 @@ function intArray(arr: ArrayLike<number>): void {
     h = Math.imul(Math.imul(h ^ 0x5B, PRIME_SQUARED) ^ 0x5D, PRIME_SQUARED)
     return
   }
-  ascii(0x5B)
-  for (let i = 0; i < len; i++) {
-    if (i > 0) ascii(0x2C)
-    int(arr[i]!)
+  let hash = Math.imul(h ^ 0x5B, PRIME_SQUARED)
+  const v0 = arr[0]!
+  if (v0 >= 0 && v0 < 10) {
+    hash = Math.imul(hash ^ (0x30 + v0), PRIME_SQUARED)
   }
-  ascii(0x5D)
+  else if (v0 >= 10 && v0 < 100) {
+    hash = Math.imul(hash ^ DIGIT_TENS[v0]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_ONES[v0]!, PRIME_SQUARED)
+  }
+  else if (v0 >= 100 && v0 < 1000) {
+    hash = Math.imul(hash ^ DIGIT_HUNDREDS[v0]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_TENS[v0]!, PRIME_SQUARED)
+    hash = Math.imul(hash ^ DIGIT_ONES[v0]!, PRIME_SQUARED)
+  }
+  else {
+    h = hash
+    intSlow(v0)
+    hash = h
+  }
+  let i = 1
+  const limit4 = len - 3
+  while (i < len) {
+    // Fast unrolled path for long runs of zeros (e.g. state.trails Uint8Array(65536)).
+    if (i < limit4 && (arr[i]! | arr[i + 1]! | arr[i + 2]! | arr[i + 3]!) === 0) {
+      hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+      hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+      hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+      hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+      i += 4
+      continue
+    }
+    const v = arr[i++]!
+    hash = Math.imul(hash ^ 0x2C, PRIME_SQUARED)
+    if (v >= 0 && v < 10) {
+      hash = Math.imul(hash ^ (0x30 + v), PRIME_SQUARED)
+    }
+    else if (v >= 10 && v < 100) {
+      hash = Math.imul(hash ^ DIGIT_TENS[v]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_ONES[v]!, PRIME_SQUARED)
+    }
+    else if (v >= 100 && v < 1000) {
+      hash = Math.imul(hash ^ DIGIT_HUNDREDS[v]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_TENS[v]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ DIGIT_ONES[v]!, PRIME_SQUARED)
+    }
+    else {
+      h = hash
+      intSlow(v)
+      hash = h
+    }
+  }
+  h = Math.imul(hash ^ 0x5D, PRIME_SQUARED)
 }
 
 function visitIntRecord(rec: Record<string, number>): void {
@@ -1057,17 +1142,20 @@ function visitLedgerEntry(l: Ledger): void {
   ascii(0x7D)
 }
 
+const ledgerKeysScratch: string[] = []
+
 function visitLedger(ledger: Record<number, Ledger>): void {
-  const keys = Object.keys(ledger)
-  if (keys.length > 1) keys.sort()
+  ledgerKeysScratch.length = 0
+  const rec = ledger as Record<string, Ledger | undefined>
+  for (const k in rec) {
+    if (rec[k] !== undefined) ledgerKeysScratch.push(k)
+  }
+  if (ledgerKeysScratch.length > 1) ledgerKeysScratch.sort()
   ascii(0x7B)
-  let first = true
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i]!, entry = (ledger as Record<string, Ledger | undefined>)[key]
-    if (entry === undefined) continue
-    if (!first) ascii(0x2C)
-    first = false
-    quoted(key); ascii(0x3A); visitLedgerEntry(entry)
+  for (let i = 0; i < ledgerKeysScratch.length; i++) {
+    if (i > 0) ascii(0x2C)
+    const key = ledgerKeysScratch[i]!
+    quoted(key); ascii(0x3A); visitLedgerEntry(rec[key]!)
   }
   ascii(0x7D)
 }
@@ -1103,15 +1191,35 @@ function combine(state: State, hashes: Uint32Array): string {
   asciiText(',"events":['); for (let i = 0; i < state.events.length; i++) {
     if (i > 0) ascii(0x2C)
     const ev = state.events[i]!
-    ascii(0x7B)
-    if (ev.entity !== undefined) { asciiText('"entity":'); int(ev.entity); asciiText(',"player":') }
-    else asciiText('"player":')
-    int(ev.player)
-    asciiText(',"text":'); quoted(ev.text)
-    asciiText(',"tick":'); int(ev.tick)
-    if (ev.tile !== undefined) { asciiText(',"tile":'); int(ev.tile) }
-    asciiText(',"type":'); quoted(ev.type)
-    ascii(0x7D)
+    let cached = eventByteCache.get(ev)
+    if (cached === undefined) {
+      if (isSimpleAscii(ev.text) && isSimpleAscii(ev.type)) {
+        let s = ev.entity !== undefined
+          ? `{"entity":${ev.entity},"player":${ev.player},"text":"${ev.text}","tick":${ev.tick}`
+          : `{"player":${ev.player},"text":"${ev.text}","tick":${ev.tick}`
+        if (ev.tile !== undefined) s += `,"tile":${ev.tile}`
+        s += `,"type":"${ev.type}"}`
+        cached = encodeAsciiString(s)
+      }
+      else {
+        cached = null
+      }
+      eventByteCache.set(ev, cached)
+    }
+    if (cached) {
+      hashAsciiBytes(cached)
+    }
+    else {
+      ascii(0x7B)
+      if (ev.entity !== undefined) { asciiText('"entity":'); int(ev.entity); asciiText(',"player":') }
+      else asciiText('"player":')
+      int(ev.player)
+      asciiText(',"text":'); quoted(ev.text)
+      asciiText(',"tick":'); int(ev.tick)
+      if (ev.tile !== undefined) { asciiText(',"tile":'); int(ev.tile) }
+      asciiText(',"type":'); quoted(ev.type)
+      ascii(0x7D)
+    }
   }
   ascii(0x5D)
   if (state.eyes) { asciiText(',"eyes":'); visit(state.eyes) }
@@ -1138,13 +1246,31 @@ function combine(state: State, hashes: Uint32Array): string {
   asciiText(',"results":['); for (let i = 0; i < state.results.length; i++) {
     if (i > 0) ascii(0x2C)
     const r = state.results[i]!
-    asciiText('{"ok":'); asciiText(r.ok ? 'true' : 'false')
-    asciiText(',"player":'); int(r.player)
-    if (r.reason !== undefined) { asciiText(',"reason":'); quoted(r.reason) }
-    asciiText(',"seq":'); int(r.seq)
-    asciiText(',"tick":'); int(r.tick)
-    asciiText(',"type":'); quoted(r.type)
-    ascii(0x7D)
+    let cached = resultByteCache.get(r)
+    if (cached === undefined) {
+      if ((r.reason === undefined || isSimpleAscii(r.reason)) && isSimpleAscii(r.type)) {
+        let s = `{"ok":${r.ok ? 'true' : 'false'},"player":${r.player}`
+        if (r.reason !== undefined) s += `,"reason":"${r.reason}"`
+        s += `,"seq":${r.seq},"tick":${r.tick},"type":"${r.type}"}`
+        cached = encodeAsciiString(s)
+      }
+      else {
+        cached = null
+      }
+      resultByteCache.set(r, cached)
+    }
+    if (cached) {
+      hashAsciiBytes(cached)
+    }
+    else {
+      asciiText('{"ok":'); asciiText(r.ok ? 'true' : 'false')
+      asciiText(',"player":'); int(r.player)
+      if (r.reason !== undefined) { asciiText(',"reason":'); quoted(r.reason) }
+      asciiText(',"seq":'); int(r.seq)
+      asciiText(',"tick":'); int(r.tick)
+      asciiText(',"type":'); quoted(r.type)
+      ascii(0x7D)
+    }
   }
   ascii(0x5D)
   asciiText(',"schema":'); int(state.schema)

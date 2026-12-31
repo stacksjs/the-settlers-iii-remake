@@ -26,6 +26,10 @@ let siegeCame = new Int32Array(0)
 let siegeHeapCap = 0
 let siegeHeapF = new Int32Array(0)
 let siegeHeapTile = new Int32Array(0)
+const orderedSiegeScratch: SiegeEngine[] = []
+const freeSiegeSeenScratch = new Set<number>()
+const freeSiegeQueueScratch: number[] = []
+const freeSiegeOccupiedScratch = new Set<number>()
 
 function ensureSiegeBuf(size: number): number {
   if (siegeBufSize < size) {
@@ -213,22 +217,25 @@ function findSiegePath(ctx: Context, from: number, limit: number, estimate: (til
 
 function freeSiegeTileNear(ctx: Context, origin: number): number | null {
   const { width, height } = ctx.state.map
-  const seen = new Set([origin]), queue = [origin]
-  let occupied: Set<number> | null = null
+  freeSiegeSeenScratch.clear()
+  freeSiegeSeenScratch.add(origin)
+  freeSiegeQueueScratch.length = 1
+  freeSiegeQueueScratch[0] = origin
   const engines = ctx.state.siege
-  if (engines?.length) {
-    occupied = new Set()
-    for (let i = 0; i < engines.length; i++) occupied.add(tileOf(ctx, engines[i]!))
+  const hasOccupied = Boolean(engines?.length)
+  if (hasOccupied) {
+    freeSiegeOccupiedScratch.clear()
+    for (let i = 0; i < engines!.length; i++) freeSiegeOccupiedScratch.add(tileOf(ctx, engines![i]!))
   }
-  for (let i = 0; i < queue.length && i < 400; i++) {
-    const at = queue[i]!
-    if (siegePassable(ctx, at) && (!occupied || !occupied.has(at))) return at
+  for (let i = 0; i < freeSiegeQueueScratch.length && i < 400; i++) {
+    const at = freeSiegeQueueScratch[i]!
+    if (siegePassable(ctx, at) && (!hasOccupied || !freeSiegeOccupiedScratch.has(at))) return at
     const x = at % width, y = (at - x) / width
     for (let d = 0; d < 6; d++) {
       const nx = x + DIR_DX[d]!, ny = y + DIR_DY[d]!
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
       const n = ny * width + nx
-      if (!seen.has(n)) { seen.add(n); queue.push(n) }
+      if (!freeSiegeSeenScratch.has(n)) { freeSiegeSeenScratch.add(n); freeSiegeQueueScratch.push(n) }
     }
   }
   return null
@@ -532,7 +539,13 @@ export function tickSiege(ctx: Context): void {
   tickSiegeHalls(ctx)
   const list = ctx.state.siege
   if (!list?.length) return
-  const ordered = list.length > 1 ? [...list].sort((a, c) => a.id - c.id) : list
+  let ordered: SiegeEngine[] = list
+  if (list.length > 1) {
+    orderedSiegeScratch.length = list.length
+    for (let i = 0; i < list.length; i++) orderedSiegeScratch[i] = list[i]!
+    orderedSiegeScratch.sort((a, c) => a.id - c.id)
+    ordered = orderedSiegeScratch
+  }
   const { width, height } = ctx.state.map
   for (let i = 0; i < ordered.length; i++) {
     const e = ordered[i]!

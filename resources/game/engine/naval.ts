@@ -32,6 +32,14 @@ let openGen = 0
 let openSeenStamp = new Uint32Array(0)
 let openQueue = new Int32Array(0)
 
+// Reusable scratch containers for coastalWaterNear, tickShipyards, and tickNaval.
+const coastCandScratch: number[] = []
+const coastDistScratch: number[] = []
+const coastOrderScratch: number[] = []
+const coastKnownScratch = new Map<number, boolean>()
+const yardsScratch: Building[] = []
+const orderedShipsScratch: Ship[] = []
+
 function ensureWaterBuf(size: number): number {
   if (waterBufSize < size) {
     waterBufSize = size
@@ -115,8 +123,8 @@ export function coastalWaterNear(ctx: Context, origin: { x: number, y: number },
     }
     return best >= 0 ? best : null
   }
-  const candidates: number[] = []
-  const dists: number[] = []
+  coastCandScratch.length = 0
+  coastDistScratch.length = 0
   for (let y = y0; y <= y1; y++) {
     const dy = y - cy
     const x0 = Math.max(0, cx + (dy >= 0 ? dy - radius : -radius))
@@ -125,18 +133,20 @@ export function coastalWaterNear(ctx: Context, origin: { x: number, y: number },
     for (let x = x0; x <= x1; x++) {
       const t = row + x
       if (!waterPassable(ctx, t)) continue
-      candidates.push(t)
-      dists.push(hexDist(x, y, cx, cy))
+      coastCandScratch.push(t)
+      coastDistScratch.push(hexDist(x, y, cx, cy))
     }
   }
-  if (!candidates.length) return null
-  const order = Array.from({ length: candidates.length }, (_, i) => i)
-    .sort((a, b) => dists[a]! - dists[b]! || candidates[a]! - candidates[b]!)
+  const candLen = coastCandScratch.length
+  if (!candLen) return null
+  coastOrderScratch.length = candLen
+  for (let i = 0; i < candLen; i++) coastOrderScratch[i] = i
+  coastOrderScratch.sort((a, b) => coastDistScratch[a]! - coastDistScratch[b]! || coastCandScratch[a]! - coastCandScratch[b]!)
   // A pond is not a coast: the water must be part of a body of at least the profile's size.
-  const known = new Map<number, boolean>()
-  for (let i = 0; i < order.length; i++) {
-    const t = candidates[order[i]!]!
-    if (openWater(ctx, t, least, known)) return t
+  coastKnownScratch.clear()
+  for (let i = 0; i < candLen; i++) {
+    const t = coastCandScratch[coastOrderScratch[i]!]!
+    if (openWater(ctx, t, least, coastKnownScratch)) return t
   }
   return null
 }
@@ -576,15 +586,15 @@ export function launchShip(ctx: Context, owner: number, kind: Ship['kind'], tile
 }
 
 function tickShipyards(ctx: Context): void {
-  let yards: Building[] | null = null
+  yardsScratch.length = 0
   for (const b of ctx.state.buildings.values()) {
     if (b.phase !== 'active' || b.suspended || !b.shipQueue?.length || !ruleOf(ctx, b).shipyard) continue
-    if (!yards) yards = [b]
-    else yards.push(b)
+    yardsScratch.push(b)
   }
-  if (!yards) return
-  if (yards.length > 1) yards.sort((a, c) => a.id - c.id)
-  for (const b of yards) {
+  if (!yardsScratch.length) return
+  if (yardsScratch.length > 1) yardsScratch.sort((a, c) => a.id - c.id)
+  for (let yi = 0; yi < yardsScratch.length; yi++) {
+    const b = yardsScratch[yi]!
     const yard = ruleOf(ctx, b).shipyard!
     const queue = b.shipQueue!
     const nextKind = queue[0]!
@@ -776,7 +786,13 @@ export function tickNaval(ctx: Context): void {
   const yard = shipyardRuleOf(ctx.rules)
   const stepTicks = yard?.stepTicks ?? 10
   const capacity = yard?.cargoCapacity ?? 8
-  const ordered = list.length > 1 ? [...list].sort((a, c) => a.id - c.id) : list
+  let ordered: Ship[] = list
+  if (list.length > 1) {
+    orderedShipsScratch.length = list.length
+    for (let i = 0; i < list.length; i++) orderedShipsScratch[i] = list[i]!
+    orderedShipsScratch.sort((a, c) => a.id - c.id)
+    ordered = orderedShipsScratch
+  }
   for (let i = 0; i < ordered.length; i++) {
     const ship = ordered[i]!
     moveShip(ctx, ship, stepTicks)
