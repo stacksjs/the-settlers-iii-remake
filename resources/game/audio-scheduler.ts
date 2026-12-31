@@ -7,7 +7,7 @@ import type { GameEvent, Settler } from './engine/state'
 export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
 export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing' | 'wildlife' | 'birds'
+export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing' | 'wildlife' | 'birds' | 'siege-workshop'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject' | 'tab' | 'panel' | 'confirm' | 'menu-open' | 'menu-close' | 'adjust-up' | 'adjust-down' | 'work-area' | 'scroll' | 'scroll-stop' | 'pip'
 export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death' | 'shield-block' | 'combat-impact' | 'arrow-flight' | 'catapult-fire' | 'cannon-fire' | 'catapult-load' | 'cannon-impact' | 'earth-rumble' | 'war-gong'
@@ -123,6 +123,7 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     else if (activeCycle && b.type === 'donkey-farm') { kind = 'donkey'; prio = 2 }
     else if (activeCycle && b.type === 'slaughterhouse') { kind = 'butcher'; prio = 2 }
     else if (activeCycle && b.type === 'fisher') { kind = 'fisher'; prio = 2 }
+    else if (activeCycle && (b.type === 'siege-workshop' || b.type === 'catapult-workshop')) { kind = 'siege-workshop'; prio = 3 }
     else if (b.phase === 'active' && (b.type === 'harbor' || b.type === 'shipyard')) { kind = 'harbor'; prio = 2 }
     if (kind && (prio > bestPriority || (prio === bestPriority && dist < bestDist))) {
       bestKind = kind
@@ -430,17 +431,32 @@ function alertCue(name: string, locale: AudioSettings['locale'], priority: numbe
   return { id: 'voice.' + name, channel: 'voice', locale, asset: 'audio/voice/' + locale + '/' + name, priority, tick }
 }
 
+/** Resolves the distinct 1998 divine spell SFX key from a spell ID or event description. */
+export function spellSoundKeyFor(spellOrText: string): string {
+  const lower = spellOrText.toLowerCase()
+  if (/freeze|frost|ice|snow/.test(lower)) return 'spell-freeze'
+  if (/curse|ban|pest|plague|rot|spoil|weaken/.test(lower)) return 'spell-curse'
+  if (/fog|eye|vision|reveal/.test(lower)) return 'magic-eye'
+  if (/gild|convert|transmut|gold-to-stone|send|call|bring|gift|present/.test(lower)) return 'spell-transform'
+  if (/growth|forest|green|irrigate|grassland/.test(lower)) return 'spell-chime'
+  if (/fear|defeatism|motivate|morale/.test(lower)) return 'spell-resonance'
+  if (/heal|bless|strength|shield|light|mana/.test(lower)) return 'spell-bless'
+  return 'divine-intervention'
+}
+
 /** Prefer the simulation event kind. Only legacy broad categories and the
  * two outcomes sharing a kind need their historical English payload. */
-export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): CueSpec | null {
+export function cueForEvent(event: GameEvent, locale: AudioSettings['locale'], civilization?: Race): CueSpec | null {
   const { type, tick, text } = event
   switch (type) {
     case 'outcome': return alertCue(/^victory\b/i.test(text) ? 'victory' : 'defeat', locale, 100, tick)
     case 'captured': return alertCue('under-attack', locale, 90, tick)
+    case 'building-attacked': return alertCue('raid', locale, 90, tick)
     case 'objective': return alertCue('objective', locale, 85, tick)
     case 'diplomacy': return alertCue('diplomacy', locale, 75, tick)
     case 'rejected':
-    case 'spell-failed': return effect('ui-reject', 30, tick)
+    case 'spell-failed':
+    case 'thief-seen': return effect('ui-reject', 30, tick)
     case 'site': return effect('hammer', 50, tick)
     case 'site-levelled': return effect('site-levelled', 48, tick)
     case 'building-complete': return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple|tower/i.test(text) ? 72 : 54, tick)
@@ -448,6 +464,7 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'demolish': return effect('demolish', 60, tick)
     case 'destroyed':
     case 'building-destroyed': return effect('burning-collapse', 72, tick)
+    case 'exhausted': return effect('earth-rumble', 52, tick)
     case 'prospect':
     case 'geologist':
     case 'deposit-found': return effect('geologist', 45, tick)
@@ -457,7 +474,10 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'recruit': return effect('recruit', 45, tick)
     case 'promotion': return effect('promotion', 65, tick)
     case 'shortage': return effect('tool-missing', 36, tick)
-    case 'theft': return effect('thief-steal', 55, tick)
+    case 'theft':
+    case 'thief-taken':
+    case 'thief-delivered': return effect('thief-steal', 55, tick)
+    case 'territory': return /pioneer/i.test(text) ? effect('pioneer-border', 38, tick) : null
     case 'building': {
       if (/complete/i.test(text)) {
         return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple/i.test(text) ? 72 : 50, tick)
@@ -467,17 +487,27 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     }
     case 'siege-lost': return effect('burning-collapse', 70, tick)
     case 'siege-hit':
-    case 'siege-destroyed-target': return effect('siege-impact', 70, tick)
-    case 'death':
-    case 'capture': return effect('combat-clash', 70, tick)
+    case 'siege-destroyed-target': {
+      if (/cannon/i.test(text)) return effect('cannon-impact', 74, tick)
+      if (/gong/i.test(text)) return effect('war-gong', 72, tick)
+      return effect('siege-impact', 70, tick)
+    }
+    case 'death': return effect(civilization === 'amazon' ? 'death-amazon' : civilization ? 'death-standard' : 'combat-clash', 70, tick)
+    case 'capture': return effect(/captured a /i.test(text) ? 'tower-horn' : 'combat-clash', 70, tick)
     case 'combat': return effect(/siege|destroyed/i.test(text) ? 'siege-impact' : 'combat-clash', 70, tick)
+    case 'cursed': return effect('spell-curse', 76, tick)
     case 'converted': return effect('spell-transform', 78, tick)
-    case 'religion':
-    case 'intervention': return effect('divine-intervention', 80, tick)
+    case 'priest':
+    case 'manna': return effect('temple-chant', 58, tick)
+    case 'religion': return effect('divine-intervention', 80, tick)
+    case 'intervention': return effect(spellSoundKeyFor(text), 80, tick)
     case 'ship-built': return effect('ship-launch', 65, tick)
+    case 'ship-embark':
+    case 'ship-disembark': return effect('harbor-bell', 52, tick)
     case 'ship-sunk': return effect('ship-sink', 65, tick)
     case 'naval': return effect(/sunk/i.test(text) ? 'ship-sink' : 'ship-launch', 65, tick)
     case 'donkey-bred':
+    case 'donkey-lost':
     case 'trade-interrupted':
     case 'trade-blocked':
     case 'trade': return effect('donkey-bell', 40, tick)
@@ -613,15 +643,7 @@ export class AudioScheduler {
 
   /** Plays a distinct per-spell divine audio signature with optional stereo pan. */
   playSpell(spellId: string, tick = 0, pan = 0): AudioPlaybackHandle | null {
-    const lower = spellId.toLowerCase()
-    const key = /freeze|frost|ice|snow/.test(lower) ? 'spell-freeze'
-      : /curse|ban|pest|plague|rot|spoil|weaken/.test(lower) ? 'spell-curse'
-        : /fog|eye|vision|reveal/.test(lower) ? 'magic-eye'
-          : /gild|convert|transmut|gold-to-stone|send|call|bring|gift|present/.test(lower) ? 'spell-transform'
-            : /growth|forest|green|irrigate|grassland/.test(lower) ? 'spell-chime'
-              : /fear|defeatism|motivate|morale/.test(lower) ? 'spell-resonance'
-                : /heal|bless|strength|shield|light|mana/.test(lower) ? 'spell-bless'
-                  : 'divine-intervention'
+    const key = spellSoundKeyFor(spellId)
     return this.trigger({ id: `sfx.${key}`, channel: 'sfx', asset: `audio/sfx/${key}`, priority: 82, tick, pan })
   }
 
@@ -719,15 +741,16 @@ export class AudioScheduler {
                                   : kind === 'miner' ? effect(tick % 2 === 0 ? 'miner' : 'mine-cart', 15, tick)
                                     : kind === 'forester' ? effect('forester', 13, tick)
                                       : kind === 'temple' ? effect('temple-chant', 14, tick)
-                                        : kind === 'farm' ? effect('farmer-harvest', 14, tick)
+                                        : kind === 'farm' ? effect(tick % 3 === 0 ? 'farmer-sow' : tick % 3 === 1 ? 'farmer-action' : 'farmer-harvest', 14, tick)
                                           : kind === 'charcoal' ? effect('charcoal-burner', 15, tick)
                                             : kind === 'pigs' ? effect('pigs', 14, tick)
                                               : kind === 'donkey' ? effect(tick % 2 === 0 ? 'donkey-bell' : 'pasture', 14, tick)
                                                 : kind === 'butcher' ? effect('butcher', 14, tick)
                                                   : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
-                                                    : kind === 'birds' ? effect('forest-birds', 12, tick)
-                                                      : kind === 'wildlife' ? effect('wildlife', 12, tick)
-                                                        : effect('harbor-bell', 15, tick)
+                                                    : kind === 'siege-workshop' ? effect('catapult-load', 15, tick)
+                                                      : kind === 'birds' ? effect('forest-birds', 12, tick)
+                                                        : kind === 'wildlife' ? effect('wildlife', 12, tick)
+                                                          : effect('harbor-bell', 15, tick)
     return this.trigger({ ...spec, pan, distance })
   }
 
@@ -769,7 +792,7 @@ export class AudioScheduler {
     for (let i = start; i < events.length; i++) {
       const ev = events[i]!
       if (ev.player !== player) continue
-      const base = cueForEvent(ev, this.settings.locale)
+      const base = cueForEvent(ev, this.settings.locale, this.currentRace)
       if (!base) continue
       if (base.channel === 'sfx' && ev.tile !== undefined && spatial) {
         const pos = spatializeTile(ev.tile, spatial)
@@ -953,6 +976,20 @@ export class AudioScheduler {
           this.trigger({ ...effect('pioneer-border', 26, tick), pan: pos.pan, distance: pos.distance })
         }
       }
+      else if (s.profession === 'healer') {
+        if (tick - prevStrike >= 22 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('healer', 28, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
+      else if (s.profession === 'priest') {
+        if (tick - prevStrike >= 24 + stagger) {
+          this.lastWorkStrikeBySettler.set(s.id, tick)
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('temple-chant', 26, tick), pan: pos.pan, distance: pos.distance })
+        }
+      }
     }
     if (session.state.siege?.length) {
       const siegeList = session.state.siege
@@ -968,6 +1005,11 @@ export class AudioScheduler {
           const pos = spatializeTile(tile, spatial)
           const cueName = eng.kind === 'cannon' ? 'cannon-shot' : eng.kind === 'ballista' ? 'arrow-shot' : eng.kind === 'war-gong' ? 'war-gong' : 'catapult'
           this.trigger({ ...effect(cueName, 72, tick), pan: pos.pan, distance: pos.distance })
+        }
+        else if (eng.ammo === 0 && eng.cooldown === 0 && tick % 24 === (eng.id % 24)) {
+          if (center && (Math.abs(eng.x - center.x) > radius || Math.abs(eng.y - center.y) > radius)) continue
+          const pos = spatializeTile(tile, spatial)
+          this.trigger({ ...effect('catapult-load', 26, tick), pan: pos.pan, distance: pos.distance })
         }
       }
     }
