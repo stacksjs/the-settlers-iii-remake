@@ -438,32 +438,76 @@ export function placementError(ctx: Context, owner: number, type: string, x: num
   if (maxElev - minElev > ctx.rules.movement.maxClimb * 4) return 'The ground is too steep.'
   const unheld = ctx.index.unheldSettlers
   if (ctx.rules.constructionOccupancy === 'current-and-next' && (!unheld || unheld.size > 0)) {
-    // Walkers vacate the resting index before a step. Their current tile and
-    // committed destination still need room until the step actually finishes.
-    const minX = x + meta.fpMinDx, maxX = x + meta.fpMaxDx, minY = y + meta.fpMinDy, maxY = y + meta.fpMaxDy
-    const minNextTile = minY * width + minX, maxNextTile = maxY * width + maxX
-    const settlersMap = ctx.state.settlers
-    const candidates = unheld ?? settlersMap.values()
-    for (const s of candidates) {
-      if (s.holding) { unheld?.delete(s); continue }
-      if (unheld && !settlersMap.has(s.id)) { unheld.delete(s); continue }
-      if (s.inside) continue
-      if (s.x >= minX && s.x <= maxX && s.y >= minY && s.y <= maxY) {
-        const rel = s.y * width + s.x - baseTile
-        for (let i = 0; i < fpLen; i++) {
-          if (rel === fpOff[i]) return 'Settlers are crossing this site.'
-        }
-      }
-      const next = s.next
-      if (next >= minNextTile && next <= maxNextTile) {
-        const rel = next - baseTile
-        for (let i = 0; i < fpLen; i++) {
-          if (rel === fpOff[i]) return 'Settlers are crossing this site.'
-        }
+    // Walkers vacate the resting index before a step. Cache their current and
+    // committed-destination tiles in a per-tick flat stamp array so AI placement
+    // sweeps stay O(fpLen) instead of O(unheld × fpLen) per candidate tile.
+    const stamps = unheldOccupancyStamps(ctx)
+    const stampArr = stamps.stamps, stampEpoch = stamps.epoch
+    if (stamps.hasAny) {
+      for (let i = 0; i < fpLen; i++) {
+        if (stampArr[baseTile + fpOff[i]!] === stampEpoch) return 'Settlers are crossing this site.'
       }
     }
   }
   return null
+}
+
+interface UnheldStampCache {
+  tick: number
+  navigation: number
+  nextId: number
+  settlersSize: number
+  unheldSize: number
+  epoch: number
+  hasAny: boolean
+  stamps: Uint32Array
+}
+const unheldStampCache = new WeakMap<State, UnheldStampCache>()
+
+function unheldOccupancyStamps(ctx: Context): UnheldStampCache {
+  const { state, index } = ctx, map = state.map, size = map.width * map.height
+  const unheld = index.unheldSettlers
+  const unheldSize = unheld ? unheld.size : -1
+  let entry = unheldStampCache.get(state)
+  if (entry
+    && entry.tick === state.tick
+    && entry.navigation === state.navigation
+    && entry.nextId === state.nextId
+    && entry.settlersSize === state.settlers.size
+    && entry.unheldSize === unheldSize
+    && entry.stamps.length >= size) {
+    return entry
+  }
+  const stamps = entry && entry.stamps.length >= size ? entry.stamps : new Uint32Array(size)
+  let epoch = entry ? entry.epoch + 1 : 1
+  if (epoch === 0xFFFFFFFF) { stamps.fill(0); epoch = 1 }
+  let hasAny = false
+  const width = map.width, settlersMap = state.settlers
+  const candidates = unheld ?? settlersMap.values()
+  for (const s of candidates) {
+    if (s.holding) { unheld?.delete(s); continue }
+    if (unheld && !settlersMap.has(s.id)) { unheld.delete(s); continue }
+    if (s.inside) continue
+    hasAny = true
+    stamps[s.y * width + s.x] = epoch
+    if (s.next >= 0 && s.next < size) stamps[s.next] = epoch
+  }
+  const finalUnheldSize = unheld ? unheld.size : -1
+  if (!entry) {
+    entry = { tick: state.tick, navigation: state.navigation, nextId: state.nextId, settlersSize: settlersMap.size, unheldSize: finalUnheldSize, epoch, hasAny, stamps }
+    unheldStampCache.set(state, entry)
+  }
+  else {
+    entry.tick = state.tick
+    entry.navigation = state.navigation
+    entry.nextId = state.nextId
+    entry.settlersSize = settlersMap.size
+    entry.unheldSize = finalUnheldSize
+    entry.epoch = epoch
+    entry.hasAny = hasAny
+    entry.stamps = stamps
+  }
+  return entry
 }
 
 function settings(player: Player, value: Record<string, unknown>, rules: RulesProfile): string | null {

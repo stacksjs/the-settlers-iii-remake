@@ -1748,8 +1748,24 @@ function placeNear(o: Observation, type: string, anchors: Point[]): Point | null
   const shiftedResources = need && workflow?.kind === 'extract'
     ? find(o, waterSource(o, workflow.resource === 'water' ? 'river' : 'sea', true), size, { neutral: true }) : null
   if (shiftedResources && !shiftedResources.length) return null
-  const serves = (x: number, y: number): boolean => (!need || !radius || (shiftedResources ? shiftedResources.some(p => distance(p, { x, y }) <= workingReach) : anyInArea(width, height, x, y, radius, need)))
-    && (workflow?.kind !== 'harvest' || o.harvestable(type, x, y))
+  const serves = (x: number, y: number): boolean => {
+    if (need && radius) {
+      if (shiftedResources) {
+        let near = false
+        for (let si = 0; si < shiftedResources.length; si++) {
+          const p = shiftedResources[si]!
+          const dx = x - p.x, dy = y - p.y
+          const d = dx * dy >= 0 ? Math.max(dx < 0 ? -dx : dx, dy < 0 ? -dy : dy) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+          if (d <= workingReach) { near = true; break }
+        }
+        if (!near) return false
+      }
+      else if (!anyInArea(width, height, x, y, radius, need)) {
+        return false
+      }
+    }
+    return workflow?.kind !== 'harvest' || o.harvestable(type, x, y)
+  }
   const tc = o.terrainCode
   const groundMask = tc ? (terrainGroupsOf(o.rules).groundMasks.get(type) ?? null) : null
   const expLayer = o.view.explored
