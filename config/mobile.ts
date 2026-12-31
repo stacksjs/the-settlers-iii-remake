@@ -105,7 +105,8 @@ export default {
       localDatabase: true,
       screenCapture: true,
       deepLinks: true,
-      pushNotifications: true,
+      // Opt-in via IOS_PUSH_ENABLED=true once Push Notifications is enabled on the App ID & provisioning profile
+      pushNotifications: envVars.IOS_PUSH_ENABLED === 'true',
     },
     appShortcuts: [
       { id: 'daily-trial', title: 'Daily Trial', subtitle: 'Play today\'s global seed', symbol: 'calendar.badge.clock', url: 'settlers3://daily', phrases: ['Play daily trial in {app}'] },
