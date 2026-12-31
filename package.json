@@ -99,7 +99,7 @@
     "@stacksjs/path": "0.76.51",
     "@stacksjs/storage": "0.76.51",
     "@stacksjs/stx": "0.2.1111",
-    "@stacksjs/ts-game-engine": "^0.1.2",
+    "@stacksjs/ts-game-engine": "^0.1.3",
     "craft-native": "0.0.624",
     "stacks": "0.76.51",
     "ts-pantry": "^0.11.239"
