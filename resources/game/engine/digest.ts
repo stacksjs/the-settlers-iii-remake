@@ -823,11 +823,26 @@ function intArray(arr: ArrayLike<number>): void {
   const words = arr instanceof Uint8Array && len >= 64 ? wordsOfBytes(arr) : null
   const limit4 = len - 3
   const limit8 = len - 7
+  const limit32 = len - 31
   while (i < len) {
-    // Fast 8-byte & 4-byte word zero-run path for sparse typed arrays (e.g. state.trails Uint8Array(65536)).
+    // Fast 32/8/4-byte word zero-run paths for sparse typed arrays (e.g. state.trails Uint8Array(65536)).
     if (words && (i & 3) === 0) {
       const wi = i >>> 2
-      if (i < limit8 && words[wi] === 0 && words[wi + 1] === 0) {
+      if (i < limit32 && (words[wi]! | words[wi + 1]! | words[wi + 2]! | words[wi + 3]! | words[wi + 4]! | words[wi + 5]! | words[wi + 6]! | words[wi + 7]!) === 0) {
+        for (let z = 0; z < 4; z++) {
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+          hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        }
+        i += 32
+        continue
+      }
+      if (i < limit8 && (words[wi]! | words[wi + 1]!) === 0) {
         hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
         hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
         hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)

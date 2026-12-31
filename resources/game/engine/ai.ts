@@ -303,7 +303,7 @@ function holdings(o: Observation): Point[] {
   return out
 }
 /** Known matching tiles, nearest the worker or settlement first. Neutral land is opt-in. */
-function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean } = {}): Point[] {
+function find(o: Observation, test: (t: number) => boolean, limit = 6, options: { near?: Point, neutral?: boolean, preferOwned?: boolean, maxDist?: number } = {}): Point[] {
   const center = options.near ?? home(o)[0]
   if (!center || limit <= 0) return []
   const { width, height, explored } = o, size = width * height, ownerLayer = o.view.owner, expLayer = o.view.explored
@@ -315,6 +315,31 @@ function find(o: Observation, test: (t: number) => boolean, limit = 6, options: 
   const wMask = width - 1
   const wShift = pow2 ? 31 - Math.clz32(width) : 0
   const cx = center.x, cy = center.y
+  const maxDist = options.maxDist
+  if (limit === 1 && maxDist !== undefined) {
+    let bestTile = -1, bestOwned = 2, bestDist = maxDist + 1
+    const y0 = Math.max(0, cy - maxDist), y1 = Math.min(height - 1, cy + maxDist)
+    const x0 = Math.max(0, cx - maxDist), x1 = Math.min(width - 1, cx + maxDist)
+    for (let y = y0; y <= y1; y++) {
+      const row = y * width, dy = cy - y, ady = dy < 0 ? -dy : dy
+      for (let x = x0; x <= x1; x++) {
+        const dx = cx - x, adx = dx < 0 ? -dx : dx
+        const d = (dx >= 0) === (dy >= 0) ? (adx > ady ? adx : ady) : adx + ady
+        if (d > maxDist || d > bestDist) continue
+        const t = row + x
+        if (customExplored ? !explored(t) : expLayer[t] !== 1) continue
+        const ownVal = ownerLayer[t]!
+        if (ownVal !== player && (!neutral || ownVal !== 0)) continue
+        const ownedRank = preferOwned ? (ownVal !== player ? 1 : 0) : 0
+        if (ownedRank > bestOwned || (ownedRank === bestOwned && d >= bestDist)) continue
+        if (!test(t)) continue
+        bestOwned = ownedRank; bestDist = d; bestTile = t
+      }
+    }
+    if (bestTile < 0) return []
+    const bx = pow2 ? (bestTile & wMask) : (bestTile % width)
+    return [{ x: bx, y: pow2 ? (bestTile >> wShift) : ((bestTile - bx) / width) }]
+  }
   if (limit === 1) {
     let bestTile = -1, bestOwned = 2, bestDist = 0x7FFFFFFF
     for (let t = 0; t < size; t++) {
@@ -1306,7 +1331,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
           const planting = ruleById(o.rules, f.type)!.workflow
           return planting.kind === 'plant' ? area(o, f.workArea, planting.radius).filter(stands) : []
         }))
-        const target = find(o, t => grown.has(t) && distance({ x: t % o.width, y: Math.floor(t / o.width) }, b) <= work.radius * 3, 1, { near: b })[0]
+        const target = find(o, t => grown.has(t), 1, { near: b, maxDist: work.radius * 3 })[0]
         if (target) { orders.push({ type: 'work-area', building: b.id, ...target }); turned.add(b.id) }
       }
       const demolishing = new Set<number>()
@@ -1347,7 +1372,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
         if (work?.kind !== 'extract' || work.food || !NEEDS[b.type]) continue
         const matches = waterSource(o, work.resource === 'water' ? 'river' : 'sea', true)
         if (area(o, b.workArea, work.radius).some(matches)) continue
-        const target = find(o, t => matches(t) && distance({ x: t % o.width, y: Math.floor(t / o.width) }, b) <= work.radius * 3, 1, { near: b, neutral: true })[0]
+        const target = find(o, matches, 1, { near: b, neutral: true, maxDist: work.radius * 3 })[0]
         if (target) orders.push({ type: 'work-area', building: b.id, ...target })
       }
       const hungry = diagnosis.some(d => d.kind === 'food'), shortHanded = diagnosis.some(d => d.kind === 'population'), blockedDelivery = diagnosis.some(d => d.kind === 'delivery')
@@ -1369,7 +1394,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       const idleCarriers = o.view.settlers.filter(s => s.owner === o.player && s.profession === 'carrier' && !s.inside && !s.cargo && !s.busy && (o.spareCarriers === undefined || !s.aboard)).length
       const canTrain = o.spareCarriers === undefined ? idleCarriers - Math.ceil(o.view.population * o.settings.carrierRatio / 100) : Math.min(idleCarriers, o.spareCarriers)
       if (!diagnosis.some(d => d.recovery?.type === 'dismiss' || d.recovery?.type === 'geologist') && (missing || seekWater) && surveyReady && (o.spareCarriers === undefined || idle || canTrain > 0)) {
-        const occupied = new Set(o.view.buildings.flatMap(b => footprint(o.rules.buildings.find(rule => rule.id === b.type)!, b).map(p => indexOf(o, p.x, p.y))))
+        const occupied = new Set(o.view.buildings.flatMap(b => footprint(ruleById(o.rules, b.type)!, b).map(p => indexOf(o, p.x, p.y))))
         const blocked = new Set(o.rules.objects.filter(object => object.blocks).map(object => object.id))
         // Only on land joined to the castle: a survey ordered across water took a colony's settler and its hammer.
         const mountainTerrain = terrainPredicate(o, 'mountain'), joined = mainland(o)
@@ -1407,15 +1432,15 @@ export function economicAI(player: number, options: { interval?: number, maxSite
         }
         return orders
       }
-      const stoneRule = o.rules.buildings.find(b => b.id === 'stonecutter')!
+      const stoneRule = ruleById(o.rules, 'stonecutter')!
       const stoneWant = POLICY.find(w => w.building === 'stonecutter')!
-      const stoneBudget = (stoneRule.cost.stone ?? 0) + o.view.buildings.filter(b => b.owner === o.player && b.phase !== 'active').reduce((n, b) => n + (o.rules.buildings.find(rule => rule.id === b.type)?.cost.stone ?? 0), 0)
+      const stoneBudget = (stoneRule.cost.stone ?? 0) + o.view.buildings.filter(b => b.owner === o.player && b.phase !== 'active').reduce((n, b) => n + (ruleById(o.rules, b.type)?.cost.stone ?? 0), 0)
       // Keep the quarry's real budget even before granite is discovered.
       // Free piles can still be committed to existing sites, so conservatively
       // include those costs before promising stone to optional construction.
       const quarry = o.view.buildings.some(b => b.owner === o.player && b.type === 'stonecutter' && !demolishing.has(b.id))
       const canFund = (type: string): boolean => {
-        const cost = o.rules.buildings.find(rule => rule.id === type)?.cost.stone ?? 0
+        const cost = ruleById(o.rules, type)?.cost.stone ?? 0
         return quarry || type === 'stonecutter' || cost === 0 || free(o, 'stone') >= stoneBudget + cost
       }
       const restoreStone = free(o, 'stone') <= stoneBudget && !own(o, 'stonecutter') && o.view.buildings.some(b => b.owner === o.player && b.type === 'sawmill' && b.phase === 'active')
@@ -1424,7 +1449,7 @@ export function economicAI(player: number, options: { interval?: number, maxSite
       // therefore start looking at ticks 240, 480 and 960 respectively.
       if (landOpening(o) && o.view.tick >= 4 * interval && canFund('small-tower') && capacity.build && sites < maxSites) {
         if (o.view.buildings.some(b => b.owner === o.player && b.type === 'small-tower' && b.phase !== 'active' && !b.suspended)) return orders
-        const tower = o.rules.buildings.find(b => b.id === 'small-tower')
+        const tower = ruleById(o.rules, 'small-tower')
         if (tower && Object.entries(tower.cost).every(([good, count]) => offered(o, good) >= count)) {
           const site = landRaceTower(o, tower)
           if (site) return [...orders, { type: 'build', building: tower.id, ...site }]
