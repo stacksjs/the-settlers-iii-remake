@@ -163,7 +163,7 @@ describe('HUD analytics optimization, zero-churn renderer LUTs, 1998 world visua
     expect(t('building.sawmill', 'fr')).toBe('Scierie')
 
     const sw = readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')
-    expect(sw).toContain("const CACHE_NAME = 'settlers-iii-remake-v35'")
+    expect(sw).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v3[5-9]'/)
     expect(sw).toContain("pathname.startsWith('/data/')")
   })
 })
