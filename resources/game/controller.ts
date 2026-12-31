@@ -11,7 +11,7 @@ import { useAnimationFrame } from '@stacksjs/stx/composables'
 import { createBrowserPlatform } from 'craft-native/browser'
 import { loadOriginalAssets, type Atlas, type AtlasOverlay } from './assets'
 import type { Replay } from './engine'
-import { mountReplay, type PlaybackStatus, type ReplayViewer } from './replay-viewer'
+import type { PlaybackStatus, ReplayViewer } from './replay-viewer'
 import type { Checkpoints } from './checkpoint'
 import { browserCheckpointStore, createCheckpoints, SAVE_PROTECTED } from './checkpoint'
 import type { SaveCopy } from './saved-games'
@@ -73,7 +73,6 @@ import { dailyChallengeConfig, type DailyChallenge } from './daily-challenge'
 import { dailyPuzzleConfig, type DailyPuzzle } from './daily-puzzle'
 import { createWebAudioBackend } from './audio-web'
 import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
-import { compileLocalScenario } from './editor-ui'
 import type { LoadedOriginalMap } from './original-map-loader'
 import { loadUserS3Map } from './original-map-loader'
 import { createCampaignSessionFromOriginal, fetchOfficialMapBytes, officialCampaignMapUrl, officialClassicMapBySlug } from './official-maps'
@@ -2740,9 +2739,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       if (!recording) throw new Error('Record a game first.')
       return recording
     },
-    watchReplay(surface: HTMLCanvasElement, recording: Replay, status: (value: PlaybackStatus) => void, failed: (error: unknown) => void) {
+    async watchReplay(surface: HTMLCanvasElement, recording: Replay, status: (value: PlaybackStatus) => void, failed: (error: unknown) => void) {
       requireLocalLaunch()
       if (!atlasForReplay || options.guest) throw new Error('The replay map is unavailable.')
+      const { mountReplay } = await import('./replay-viewer')
+      if (disposed) throw new Error('This game session has been disposed.')
       viewer = mountReplay(surface, atlasForReplay, recording, status)
       viewerFailure = failed
       return viewer
@@ -3287,8 +3288,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(`Loaded classic 1998 map ${meta.name} (${meta.size}×${meta.size}, ${loaded.playerCount} players).`)
       void persist()
     },
-    loadScenario(doc: ScenarioDocument, seed = 1) {
+    async loadScenario(doc: ScenarioDocument, seed = 1) {
       requireLocalLaunch()
+      const { compileLocalScenario } = await import('./editor-ui')
+      if (disposed) return
       const next = compileLocalScenario(doc, seed)
       startLocal(next)
       report(`Custom scenario "${doc.name}" loaded.`)

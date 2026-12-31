@@ -32,13 +32,12 @@ import { DEMO_MAPS, type DemoMapId } from '../game/demo-maps'
 import { createOriginalInstallLibrary, matchOriginalCampaignMap, type InstallFileLike, type OriginalInstallStatus, type OriginalMapCategory } from '../game/original-install'
 import { prepareUserS3Map, StartingSpaceError, type LoadedOriginalMap, type OriginalMapReview } from '../game/original-map-loader'
 import { OFFICIAL_CLASSIC_MAPS, playOfficialBriefingAudio, prefetchCampaignAssets, prefetchOfficialMap, stopOfficialBriefingAudio } from '../game/official-maps'
-import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile, type SaveCopy, type SaveInfo, type SaveLibrary } from '../game/saved-games'
 import { deleteCloudSaveSlot, fetchCloudSaveSlot, fetchCloudSaveSlots, type CloudSaveSummary, uploadCloudSaveSlot } from '../game/cloud-saves'
 import { AUTOSAVE_SLOT, buildSaveSlotsSummary, createAutoSaveScheduler, downloadSaveArchiveBundle, slotNameFor, triggerTactileFeedback, type SaveSlotMeta } from '../game/save-slots'
-import { readGoals } from '../game/editor-mission'
-import { takeScenario } from '../game/editor-ui'
-import { downloadReplay, readReplayFile, type PlaybackStatus, type ReplayViewer } from '../game/replay-viewer'
+import { takeScenario } from '../game/scenario-handoff'
+import { downloadReplay, readReplayFile } from '../game/replay-files'
+import type { PlaybackStatus, ReplayViewer } from '../game/replay-viewer'
 import { GOLD_ENGINEERING } from '../game/engine/current-profiles'
 import type { Replay } from '../game/engine/replay'
 import { createMapLaunch, parseMapSeed, readMapFile } from '../game/setup'
@@ -492,14 +491,13 @@ const nextCampaignSlot = derived(() => {
 })
 const customScenarioText = state('')
 const editorMap = state('')
-function reviewPendingScenario(): void {
+async function reviewPendingScenario(): Promise<void> {
   let json: string | null
-  try { json = takeScenario() }
-  catch { return }
+  try { json = takeScenario() } catch { return }
   if (json === null) return
-  selectSetupTab('custom')
-  openSetup()
+  selectSetupTab('custom'); openSetup()
   try {
+    const [{ importScenario }, { readGoals }] = await Promise.all([import('../game/editor'), import('../game/editor-mission')])
     const doc = importScenario(json, GOLD_ENGINEERING)
     customScenarioText.set(json)
     const { deadline } = readGoals(doc.mission)
@@ -695,12 +693,12 @@ function replayCurrentMission(): void {
   if (active) { launchCampaign(active); return }
   openSetup()
 }
-function launchCustomScenario(): void {
+async function launchCustomScenario(): Promise<void> {
   cancelMap()
   try {
     seedError.set('')
-    const doc = importScenario(customScenarioText(), GOLD_ENGINEERING)
-    localGame().loadScenario(doc, 1)
+    const { importScenario } = await import('../game/editor')
+    await localGame().loadScenario(importScenario(customScenarioText(), GOLD_ENGINEERING), 1)
     finishLaunch()
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Invalid scenario JSON.') }
@@ -1798,7 +1796,7 @@ async function watchRecording(input?: Replay): Promise<void> {
     const canvas = replayCanvas.current
     if (!canvas) throw new Error('The replay canvas is unavailable.')
     const active = localGame()
-    viewer = active.watchReplay(canvas, input ?? active.recording(), value => playback.set(value), replayFailed)
+    viewer = await active.watchReplay(canvas, input ?? active.recording(), value => playback.set(value), replayFailed)
     canvas.focus({ preventScroll: true })
   }
   catch (error) { replayFailed(error) }

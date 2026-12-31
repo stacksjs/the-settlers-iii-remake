@@ -9,27 +9,7 @@ import { goodName } from './good-icons'
 import type { Session } from './engine/runtime'
 import { audit, economicAI, restore, save, stepAI } from './engine/runtime'
 import { GOLD_ENGINEERING } from './engine/current-profiles'
-
-// A synchronous write is required before leaving the editor. The reactive
-// storage composable logs quota errors without reporting them to the caller.
-const pendingScenarioKey = 'settlers-pending-scenario'
-
-export function stageScenario(json: string): void {
-  sessionStorage.setItem(pendingScenarioKey, json)
-  try { sessionStorage.setItem('settlers-last-reviewed', json) }
-  catch { /* The pending scenario has priority when storage is full. */ }
-}
-
-export function reviewedScenario(): string | null {
-  try { return sessionStorage.getItem('settlers-last-reviewed') }
-  catch { return null }
-}
-
-export function takeScenario(): string | null {
-  const json = sessionStorage.getItem(pendingScenarioKey)
-  if (json !== null) sessionStorage.removeItem(pendingScenarioKey)
-  return json
-}
+export { reviewedScenario, stageScenario, takeScenario } from './scenario-handoff'
 
 export function compileLocalScenario(doc: ScenarioDocument, seed = 1): Session {
   if (doc.players[0]?.controller !== 'human' || doc.players.slice(1).some(p => p.controller !== 'computer'))
