@@ -202,13 +202,17 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
     const member = { id: 996302, name: 'Member' }
     ensureKingdomTables()
     ensurePlayerProfile(founder)
-    // Reset test rows so repeated runs stay 100% deterministic
-    db.unsafe('DELETE FROM "guild_memberships" WHERE "guild_tag" = \'KO99\'').execute()
-    db.unsafe('DELETE FROM "guild_messages" WHERE "guild_tag" = \'KO99\'').execute()
-    db.unsafe('DELETE FROM "kingdom_researches" WHERE "user_id" = ?', [founder.id]).execute()
-    db.unsafe('DELETE FROM "kingdom_buildings" WHERE "user_id" = ?', [founder.id]).execute()
-    db.unsafe('DELETE FROM "kingdoms" WHERE "user_id" = ?', [founder.id]).execute()
-    db.unsafe('DELETE FROM "player_profiles" WHERE "user_id" IN (?, ?)', [founder.id, member.id]).execute()
+    // Reset test rows so repeated runs stay 100% deterministic (tables may not exist yet on a fresh CI DB)
+    for (const [sql, params] of [
+      ['DELETE FROM "guild_memberships" WHERE "guild_tag" = \'KO99\'', []],
+      ['DELETE FROM "guild_messages" WHERE "guild_tag" = \'KO99\'', []],
+      ['DELETE FROM "kingdom_researches" WHERE "user_id" = ?', [founder.id]],
+      ['DELETE FROM "kingdom_buildings" WHERE "user_id" = ?', [founder.id]],
+      ['DELETE FROM "kingdoms" WHERE "user_id" = ?', [founder.id]],
+      ['DELETE FROM "player_profiles" WHERE "user_id" IN (?, ?)', [founder.id, member.id]],
+    ] as const) {
+      try { db.unsafe(sql, [...params]).execute() } catch { /* table created on demand below */ }
+    }
     ensurePlayerProfile(founder)
     ensurePlayerProfile(member)
     updatePlayerProfile(founder, { guildTag: 'KO99' })

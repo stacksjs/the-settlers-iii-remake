@@ -162,8 +162,16 @@ export const loadWorldVfxOverlay = (lifetime?: AbortSignal): Promise<AtlasOverla
   loadPackedOverlay('/images/atlas/world-vfx-index.packed.json', lifetime)
 
 /** Loaded lazily only when a session includes an Amazon civilization. */
-export const loadAmazonOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> =>
-  loadPackedOverlay('/images/atlas/amazon-extras-index.packed.json', lifetime)
+let cachedAmazonOverlay: Promise<AtlasOverlay | null> | null = null
+export const loadAmazonOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> => {
+  if (!cachedAmazonOverlay) {
+    cachedAmazonOverlay = loadPackedOverlay('/images/atlas/amazon-extras-index.packed.json', lifetime).then(ov => {
+      if (!ov) cachedAmazonOverlay = null
+      return ov
+    })
+  }
+  return cachedAmazonOverlay
+}
 
 /** Original data is converted at build time. Missing assets are a visible startup error. */
 export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas> {

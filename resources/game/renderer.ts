@@ -1889,12 +1889,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     // Lazily load Amazon rank-2/3, strike, specialist, and carrier extras only when an Amazon seat is present.
     if (!amazonOverlayRequested && state.players.some(p => p.civilization === 'amazon')) {
       amazonOverlayRequested = true
-      void loadAmazonOverlay().then(ov => {
-        if (!ov || !atlas) return
-        if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
-        atlas.overlays.push(ov)
-        clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear()
-      })
+      if (!atlas.overlays?.some(ov => ov.frames.has('amazon/soldier:bowman-2') || ov.frames.has('amazon/carrier'))) {
+        void loadAmazonOverlay().then(ov => {
+          if (!ov || !atlas) return
+          if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
+          if (!atlas.overlays.includes(ov)) atlas.overlays.push(ov)
+          clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear()
+        })
+      }
     }
     const z = camera.zoom
     // Visible tile range for entity culling.

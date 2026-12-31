@@ -1,4 +1,5 @@
 import type { Atlas } from './assets'
+import { loadAmazonOverlay } from './assets'
 import type { Replay, Session } from './engine'
 import { createReplayPlayer, PUBLISHED_RULES, REPLAY_FORMAT } from './engine'
 import { MAX_SAVE_BYTES } from './engine/save'
@@ -219,6 +220,17 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     const initial = timeline.world()
     renderer.setPlayerSlots(playerSlotsForContent(initial.identity.content, initial.state.players.length, atlas.playerSlots))
     renderer.setAssets(atlas)
+    if (initial.state.players.some(p => p.civilization === 'amazon') && !atlas.overlays?.some(ov => ov.frames.has('amazon/soldier:bowman-2') || ov.frames.has('amazon/carrier'))) {
+      void loadAmazonOverlay(signal).then(ov => {
+        if (!ov || signal.aborted) return
+        if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
+        if (!atlas.overlays.includes(ov)) {
+          atlas.overlays.push(ov)
+          renderer.setAssets(atlas)
+          dirty = true
+        }
+      })
+    }
     const camera = renderer.camera
     let dirty = true, previous: Session | null = null
     let viewPlayer = 1
