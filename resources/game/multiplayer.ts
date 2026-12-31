@@ -236,7 +236,7 @@ export function matchLink(code: string, player: number, refreshChat?: () => void
       return next.then(() => {})
     },
     // Sent as the page is hidden or closed, so the request must outlive the page.
-    async away() { await call('POST', `/${id}/disconnect`, undefined, true) },
+    async away() { await call('POST', `/${id}/disconnect`, {}, true) },
     async back(lastSeenTurn) {
       const answer = await reconnectMatch(code, lastSeenTurn)
       if (answer.mode === 'turns') return { turns: answer.turns ?? [] }

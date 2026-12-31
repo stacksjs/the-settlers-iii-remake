@@ -1438,6 +1438,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       // The server holds the match for a player who leaves the page, and hands back what they missed.
       const here = presence = createPresence(link, { seen: () => expected - 1, stage, adopt: (world) => { if (!disposed) adoptWorld(world) }, report: (text) => { if (!disposed) report(text) } })
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') here.hidden(); else void here.shown() }, { signal: lifetime.signal })
+      window.addEventListener('beforeunload', () => here.hidden(), { signal: lifetime.signal })
       window.addEventListener('pagehide', () => here.hidden(), { signal: lifetime.signal })
       // A page that was reloaded or closed told the server it left. This one says it is here, so the match is not
       // held for a player who is already back.

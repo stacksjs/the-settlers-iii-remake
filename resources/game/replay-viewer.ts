@@ -298,6 +298,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     const resize = new ResizeObserver(() => { renderer.resize(); dirty = true })
     resize.observe(canvas)
     signal.addEventListener('abort', () => resize.disconnect(), { once: true })
+    renderer.resize()
     home()
     update(timeline.status())
     return {
