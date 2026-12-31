@@ -1,5 +1,5 @@
-import type { Race } from '../../resources/game/engine/faction-names'
-import { RACES } from '../../resources/game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
+import { RACES } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { ensurePlayerProfile } from '../Social/Store'
 import { rooms, type Rooms } from './Rooms'
 

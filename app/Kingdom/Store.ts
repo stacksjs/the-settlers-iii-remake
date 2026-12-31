@@ -10,7 +10,7 @@ import { useDatabase } from '@stacksjs/notifications'
 import { transaction } from '@stacksjs/orm'
 import { job } from '@stacksjs/queue'
 import { FOUNDING_GOVERNOR_DEEDS, storyActForAge } from '../../resources/game/empire-story'
-import type { Race } from '../../resources/game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import {
   buildLiveSiegeConfig,
   evaluateScoutCounterplay,
@@ -19,7 +19,7 @@ import {
   validateRaidEligibility,
   type RaidStance,
   type TempleBlessingId,
-} from '../../resources/game/kingdom-combat'
+} from '@stacksjs/ts-game-engine/kingdom/kingdom-combat'
 import {
   buildingAdjacencyMultiplier,
   buildingUpgradePlan,
@@ -50,7 +50,7 @@ import {
   type KingdomBuildingType,
   type KingdomGood,
   type KingdomStock,
-} from '../../resources/game/kingdom-sim'
+} from '@stacksjs/ts-game-engine/kingdom/kingdom-sim'
 import { currentSeasonFor } from '../../resources/game/seasons'
 import { utcIsoWeekKey } from '../../resources/game/daily-contracts'
 import { utcDateKey } from '../../resources/game/daily-challenge'

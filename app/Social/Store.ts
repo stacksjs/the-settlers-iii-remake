@@ -1,6 +1,6 @@
 import { db } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
-import type { Race } from '../../resources/game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import type { HighscoreRecord, ScoreMode } from '../../resources/game/highscore'
 import { chatText } from '../../resources/game/match-chat'
 import { SEASON_TITLE_LABELS } from '../../resources/game/seasons'

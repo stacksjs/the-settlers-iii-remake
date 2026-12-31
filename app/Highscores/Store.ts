@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { db } from '@stacksjs/database'
 import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
-import type { Race } from '../../resources/game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import type { HighscoreBoardResponse, HighscoreRecord, HighscoreReplayResponse, ScoreMode } from '../../resources/game/highscore'
 import { RoomError } from '../Multiplayer/Room'
 import { verifySubmittedReplayJson } from '../Security/ReplayVerifier'

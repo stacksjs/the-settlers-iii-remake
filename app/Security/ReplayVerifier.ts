@@ -1,4 +1,4 @@
-import { createReplayVerifier, PUBLISHED_RULES, type Replay } from '../../resources/game/engine'
+import { createReplayVerifier, PUBLISHED_RULES, type Replay } from '@stacksjs/ts-game-engine/simulation'
 
 export interface VerifiedReplayResult {
   ok: boolean

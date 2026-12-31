@@ -1,6 +1,6 @@
 import { db } from '@stacksjs/database'
-import { createScenarioEditor } from '../../resources/game/editor'
-import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { createScenarioEditor } from '@stacksjs/ts-game-engine/editor/editor'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { rollDailySpotlight } from '../Engagement/Store'
 import { ensureWorkshopCollectionTables } from './Collections'
 import { publishWorkshopMap } from './Store'

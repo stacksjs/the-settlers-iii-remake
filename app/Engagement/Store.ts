@@ -30,7 +30,7 @@ import {
   type ContractTelemetryInput,
 } from '../../resources/game/daily-contracts'
 import { composeHeraldDispatch, eraChapterForProgress } from '../../resources/game/empire-story'
-import type { Race } from '../../resources/game/engine/faction-names'
+import type { Race } from '@stacksjs/ts-game-engine/simulation/faction-names'
 import { OUTBOUND_NOTIFICATION_CATEGORIES, type OutboundNotificationCategory } from '../../resources/game/notification-categories'
 import {
   claimableTiersFor,

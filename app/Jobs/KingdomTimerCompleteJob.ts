@@ -1,7 +1,7 @@
 import { db } from '@stacksjs/database'
 import { useDatabase } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
-import { IMPERIAL_TECH_TREE, KINGDOM_BUILDINGS, type KingdomBuildingType } from '../../resources/game/kingdom-sim'
+import { IMPERIAL_TECH_TREE, KINGDOM_BUILDINGS, type KingdomBuildingType } from '@stacksjs/ts-game-engine/kingdom/kingdom-sim'
 import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
 import { dispatchUserPush, updateKingdomLiveActivity } from '../Engagement/PushDispatcher'
 import { engagementTemplates } from '../Engagement/Templates'

@@ -1,7 +1,7 @@
-import type { RulesProfile, Session, Command } from '../../resources/game/engine'
-import type { Building, DiplomaticStatus, Donkey, Eye, GameEvent, Job, Projectile, Settler, Ship, SiegeEngine, Stack } from '../../resources/game/engine/state'
-import type { SeatLayers } from '../../resources/game/seat-frame'
-import { wordsOf } from '../../resources/game/engine/perception'
+import type { RulesProfile, Session, Command } from '@stacksjs/ts-game-engine/simulation'
+import type { Building, DiplomaticStatus, Donkey, Eye, GameEvent, Job, Projectile, Settler, Ship, SiegeEngine, Stack } from '@stacksjs/ts-game-engine/simulation/state'
+import type { SeatLayers } from '@stacksjs/ts-game-engine/netcode/seat-frame'
+import { wordsOf } from '@stacksjs/ts-game-engine/simulation/perception'
 
 const growsLuts = new WeakMap<RulesProfile, Uint8Array>()
 function growsLutFor(rules: RulesProfile): Uint8Array {

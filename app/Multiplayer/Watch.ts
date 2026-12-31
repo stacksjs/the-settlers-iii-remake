@@ -1,6 +1,6 @@
-import type { Session } from '../../resources/game/engine'
-import { scene } from '../../resources/game/scene'
-import type { WatchMap, WatchItem } from '../../resources/game/watch-frame'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
+import type { WatchMap, WatchItem } from '@stacksjs/ts-game-engine/netcode/watch-frame'
 
 /** Project the same painter inputs as the player's map. The world, entity IDs,
  * commands, unrevealed tiles and private player records never cross this seam. */
