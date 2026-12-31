@@ -57,6 +57,7 @@ interface RawEntry {
   key: string
   frame: number
   sprite: Sprite
+  sig: string
   torso?: string | null
 }
 
@@ -211,10 +212,14 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:gate-amazon', file: 43, gold: 17, select: 'all' },
   { key: 'vfx:dock-egyptian', file: 23, gold: 28, select: 'all', preferGog: true },
   { key: 'vfx:dock-asian', file: 33, gold: 31, select: 'all', preferGog: true },
-  // Original 1998 giant divine spell cast vortex (DAT 01:115), waterfall cascade (113), & overhead workshop alert badge (135)
+  // Original 1998 giant divine spell cast vortex (DAT 01:115), waterfall cascade (113), overhead alert badge (135), wood/stone/magic chips (119..121), & Amazon steam (43:52)
   { key: 'vfx:spell-vortex', file: 1, gold: 115, select: [0, 3, 6, 9, 12, 16, 20, 24, 28, 32, 36, 39] },
   { key: 'vfx:waterfall', file: 1, gold: 113, select: 'all' },
   { key: 'vfx:alert-stalled', file: 1, gold: 135, select: [0] },
+  { key: 'vfx:wood-chips', file: 1, gold: 119, select: 'all' },
+  { key: 'vfx:stone-chips', file: 1, gold: 120, select: 'all' },
+  { key: 'vfx:magic-sparks', file: 1, gold: 121, select: 'all' },
+  { key: 'vfx:steam-amazon', file: 43, gold: 52, select: 'all' },
   // Original 1998 tree-felling animations for all 7 tree species (frames 1..end of each DAT 01 sequence)
   { key: 'tree-fall-0', file: 1, gold: 1, select: 'all' },
   { key: 'tree-fall-1', file: 1, gold: 2, select: 'all' },
@@ -249,16 +254,31 @@ for (const spec of SPECS) {
     const torsoAt = torsoStarts?.[srcFrame]
     const torsoKey = torsoAt !== undefined ? `torso:${spec.key}` : undefined
     const curFrame = frame++
-    entries.push({ key: spec.key, frame: curFrame, sprite, ...(torsoKey ? { torso: torsoKey } : {}) })
+    const sigBase = `${spec.file}:${fromGog ? 'g' : 'd'}:${actual}:${srcFrame}`
+    entries.push({ key: spec.key, frame: curFrame, sprite, sig: `b:${sigBase}`, ...(torsoKey ? { torso: torsoKey } : {}) })
     if (torsoAt !== undefined && torsoKey) {
       const ts = reader.decode(torsoAt, 'torso')
-      if (ts.width && ts.height) extras.push({ key: torsoKey, frame: curFrame, sprite: ts })
+      if (ts.width && ts.height) extras.push({ key: torsoKey, frame: curFrame, sprite: ts, sig: `t:${sigBase}` })
     }
   }
 }
 const allEntries = [...entries, ...extras]
 
-const { width, height, positions, pixels } = packSprites(allEntries.map(e => e.sprite))
+const uniqueMap = new Map<string, number>()
+const uniqueSprites: Sprite[] = []
+const entryToUnique: number[] = new Array(allEntries.length)
+for (let i = 0; i < allEntries.length; i++) {
+  const e = allEntries[i]!
+  let uIdx = uniqueMap.get(e.sig)
+  if (uIdx === undefined) {
+    uIdx = uniqueSprites.length
+    uniqueMap.set(e.sig, uIdx)
+    uniqueSprites.push(e.sprite)
+  }
+  entryToUnique[i] = uIdx
+}
+
+const { width, height, positions, pixels } = packSprites(uniqueSprites)
 await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.world-vfx.tmp.png')
 const outWebp = resolve(outDir, 'world-vfx.webp')
@@ -346,7 +366,7 @@ for (const [slug, file, goldGui, preferGog] of SPELL_MEDALLIONS) {
 const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()
 for (let i = 0; i < allEntries.length; i++) {
   const entry = allEntries[i]!
-  const pos = positions[i]!
+  const pos = positions[entryToUnique[i]!]!
   let list = byKey.get(entry.key)
   if (!list) { list = []; byKey.set(entry.key, list) }
   list.push({ entry, x: pos.x, y: pos.y })
@@ -377,4 +397,4 @@ await Bun.write(outIndex, JSON.stringify({
 
 const webpBytes = (await Bun.file(outWebp).arrayBuffer()).byteLength
 const idxBytes = (await Bun.file(outIndex).arrayBuffer()).byteLength
-console.log(`Built world-vfx overlay atlas: ${allEntries.length} frames (${byKey.size} groups), ${width}x${height} -> world-vfx.webp ${(webpBytes / 1024).toFixed(1)} KB, world-vfx-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)
+console.log(`Built world-vfx overlay atlas: ${allEntries.length} frames (${uniqueSprites.length} unique packed, ${byKey.size} groups), ${width}x${height} -> world-vfx.webp ${(webpBytes / 1024).toFixed(1)} KB, world-vfx-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)

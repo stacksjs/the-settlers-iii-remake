@@ -184,8 +184,11 @@ for (const spec of SPECS) {
     : spec.select === 'walk-72'
       ? Array.from({ length: Math.min(72, starts.length) }, (_, i) => i)
       : spec.select.filter(i => i < starts.length)
+  const isCarryWalk = spec.key.includes('/carry:') && spec.select === 'walk-72'
   let frame = 0
-  for (const srcFrame of indices) {
+  for (const rawSrcFrame of indices) {
+    const stepInDir = rawSrcFrame % 12
+    const srcFrame = isCarryWalk && stepInDir > 0 && (stepInDir & 1) === 0 ? rawSrcFrame - 1 : rawSrcFrame
     const at = starts[srcFrame]
     if (at === undefined) continue
     entries.push({
@@ -246,19 +249,35 @@ for (const entry of entries) {
 }
 entries.push(...extras)
 
-const { width, height, positions, pixels } = packSprites(entries.map(e => e.sprite))
+const uniqueMap = new Map<string, number>()
+const uniqueSprites: RawEntry['sprite'][] = []
+const entryToUnique: number[] = new Array(entries.length)
+for (let i = 0; i < entries.length; i++) {
+  const e = entries[i]!
+  const layerTag = e.key.startsWith('torso:') ? 't' : e.key.startsWith('shadow:') ? 's' : 'b'
+  const sig = `${e.file}:${e.actual}:${layerTag}:${e.srcFrame}`
+  let uIdx = uniqueMap.get(sig)
+  if (uIdx === undefined) {
+    uIdx = uniqueSprites.length
+    uniqueMap.set(sig, uIdx)
+    uniqueSprites.push(e.sprite)
+  }
+  entryToUnique[i] = uIdx
+}
+
+const { width, height, positions, pixels } = packSprites(uniqueSprites)
 await mkdir(outDir, { recursive: true })
 const tmpPng = resolve(outDir, '.amazon-extras.tmp.png')
 const outWebp = resolve(outDir, 'amazon-extras.webp')
 await Bun.write(tmpPng, png.sync.write({ width, height, data: pixels }))
-const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
 await rm(tmpPng, { force: true })
 if (enc.exitCode !== 0) throw new Error('cwebp lossless encoding failed for amazon-extras.webp')
 
 const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()
 for (let i = 0; i < entries.length; i++) {
   const entry = entries[i]!
-  const pos = positions[i]!
+  const pos = positions[entryToUnique[i]!]!
   let list = byKey.get(entry.key)
   if (!list) { list = []; byKey.set(entry.key, list) }
   list.push({ entry, x: pos.x, y: pos.y })
@@ -298,4 +317,4 @@ await Bun.write(outIndex, JSON.stringify({
 
 const webpBytes = (await Bun.file(outWebp).arrayBuffer()).byteLength
 const idxBytes = (await Bun.file(outIndex).arrayBuffer()).byteLength
-console.log(`Built amazon-extras overlay atlas: ${entries.length} frames (${byKey.size} groups), ${width}x${height} -> amazon-extras.webp ${(webpBytes / 1024).toFixed(1)} KB, amazon-extras-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)
+console.log(`Built amazon-extras overlay atlas: ${entries.length} frames (${uniqueSprites.length} unique packed, ${byKey.size} groups), ${width}x${height} -> amazon-extras.webp ${(webpBytes / 1024).toFixed(1)} KB, amazon-extras-index.packed.json ${(idxBytes / 1024).toFixed(1)} KB`)
