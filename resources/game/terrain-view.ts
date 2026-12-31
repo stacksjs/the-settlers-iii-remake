@@ -582,8 +582,10 @@ export function createTerrainView(document: Document) {
                   ground = { key, bounds: updated.bounds, inputs: updated.inputs, revision, allUnexplored: updated.allUnexplored }
                 }
               }
-              nextGrounds.set(key, ground)
-              groundList.push(ground)
+              if (ground) {
+                nextGrounds.set(key, ground)
+                groundList.push(ground)
+              }
             }
           }
           const prevGrounds = grounds
@@ -674,8 +676,10 @@ export function createTerrainView(document: Document) {
               }
             }
             if (ground) {
-              nextGrounds.set(key, ground)
-              groundList.push(ground)
+              if (ground) {
+                nextGrounds.set(key, ground)
+                groundList.push(ground)
+              }
             }
           }
         }

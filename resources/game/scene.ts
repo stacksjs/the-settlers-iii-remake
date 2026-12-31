@@ -611,7 +611,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         const ps = state.settlers.get(sh.passengers[pi]!)
         if (!ps) continue
         const pCiv = civilization(ps.owner)
-        deckUnits.push(ps.soldier ? soldierSprite(pCiv, ps.profession, ps.soldier.rank) : settlerArt(pCiv, ps.profession))
+        deckUnits.push(settlerArt(pCiv, ps.soldier ? soldierSprite(false, ps.profession, ps.soldier.rank) : ps.profession))
       }
     }
     let deckCargo: { good: string, count: number }[] | undefined

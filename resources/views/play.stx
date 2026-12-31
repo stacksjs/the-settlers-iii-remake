@@ -101,7 +101,7 @@ import {
   typewriterSlice,
 } from '../game/herald-tutorial'
 import type { HeraldProgress } from '../game/herald-tutorial'
-import { preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '../game/voice-pack'
+import { playStandaloneVoiceCue, preloadVoicePackForRace, setVoicePackVolume, stopActiveVoiceLine, subscribeVoicePlayback } from '../game/voice-pack'
 import { buildSocialIntents, challengeSeedUrl } from '../game/social-share'
 import {
   collectHeraldBuildingList,

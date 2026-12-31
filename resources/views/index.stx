@@ -18,6 +18,7 @@ import {
 
 // The newest post, for the card above the sign-up band.
 const latest = loadPosts().map(post => ({ ...post, when: formatPostDate(post.date) }))[0] ?? null
+const latestRelease = `${repository}/releases/latest`
 </script>
 
 <script client>
