@@ -75,6 +75,7 @@ import {
 import { engagementTemplates } from '../Engagement/Templates'
 import { RoomError } from '../Multiplayer/Room'
 import { assertCleanUgcText } from '../Security/Moderation'
+import { verifySubmittedReplayJson } from '../Security/ReplayVerifier'
 import { getGuildMemberRole, postGuildSystemBanner } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
@@ -1113,16 +1114,26 @@ export async function foundKingdomFor(
   })
 
   await flushRegionCache(regionId)
-  // O14: Companion Supply Crates when a referred neighbor settles in your World Region
+  // O14 + V5: Companion Supply Crates when a referred neighbor settles (capped at 5/month per referrer)
   if (slotIndex === 0 && referrerUserId > 0) {
-    grantEmpireSupplyCrate(referrerUserId, {
-      source: `referral:${player.id}`,
-      label: `Neighbor Companion Crate (${player.name})`,
-      planks: 120,
-      stone: 100,
-      gold: 12,
-      hasteMinutes: 20,
-    })
+    let allowReferrerCrate = true
+    try {
+      const refK = db.unsafe('SELECT "pending_crates_json" FROM "kingdoms" WHERE "user_id" = ? AND "slot_index" = 0 LIMIT 1', [referrerUserId]).execute() as unknown as { pending_crates_json?: string }[]
+      const existingCrates = parseJson<Array<{ source?: string }>>(String(refK?.[0]?.pending_crates_json || '[]'), [])
+      const referralCount = existingCrates.filter(c => String(c.source || '').startsWith('referral:')).length
+      if (referralCount >= 5) allowReferrerCrate = false
+    }
+    catch { /* ignore */ }
+    if (allowReferrerCrate) {
+      grantEmpireSupplyCrate(referrerUserId, {
+        source: `referral:${player.id}`,
+        label: `Neighbor Companion Crate (${player.name})`,
+        planks: 120,
+        stone: 100,
+        gold: 12,
+        hasteMinutes: 20,
+      })
+    }
     grantEmpireSupplyCrate(player.id, {
       source: `referred-welcome:${referrerUserId}`,
       label: 'Frontier Neighbor Welcome Crate',
@@ -3639,6 +3650,7 @@ export async function donateToGuildCitadel(player: { id: number, name: string },
   const currentWeek = utcIsoWeekKey(now)
   let stageCompleted: { stage: number, wonderName: string } | null = null
 
+  let warPtsEarned = 0
   await transaction(async () => {
     const rec = await reconcileKingdomNow(kingdomId, now)
     const nextStock = assertAndDeductCost(rec.sim.exactStock, { [good]: qty })
@@ -3647,12 +3659,13 @@ export async function donateToGuildCitadel(player: { id: number, name: string },
     const citadel = ensureGuildCitadel(meta.guildTag)!
     const rawRow = (await db.unsafe('SELECT "weekly_campaign_week_key", COALESCE("daily_donation_log_json", \'{}\') AS "daily_donation_log_json" FROM "guild_citadels" WHERE "guild_tag" = ? LIMIT 1', [meta.guildTag]).execute() as unknown as { weekly_campaign_week_key?: string, daily_donation_log_json?: string }[])[0]
     const sameWeek = rawRow?.weekly_campaign_week_key === currentWeek
-    // O6: Cap donation War Points at 400 pts/member/day so raids & monuments decide Weekly Guild Wars
+    // O6 + V6: Cap BOTH Guild War Points and Season Renown at 400 weighted pts/member/day
     const todayKey = utcDateKey(now)
     const donLog = parseJson<Record<string, { date: string, pts: number }>>(String(rawRow?.daily_donation_log_json || '{}'), {})
     const uKey = String(player.id)
     const usedToday = donLog[uKey]?.date === todayKey ? Number(donLog[uKey]!.pts || 0) : 0
     const warPtsGranted = Math.max(0, Math.min(weightedPts, 400 - usedToday))
+    warPtsEarned = warPtsGranted
     donLog[uKey] = { date: todayKey, pts: usedToday + warPtsGranted }
 
     const nextProg = { ...citadel.progress }
@@ -3684,7 +3697,8 @@ export async function donateToGuildCitadel(player: { id: number, name: string },
     await awardOnboardingStep(rec.kingdom, 'deed-11-guild')
   })
 
-  const renownEarned = Math.min(60, Math.floor(weightedPts * 0.4))
+  // V6: Tie Season Renown strictly to daily-capped `warPtsEarned` so donations cannot farm infinite Paragon Crates
+  const renownEarned = Math.min(60, Math.floor(warPtsEarned * 0.4))
   if (renownEarned > 0) awardSeasonRenown(player.id, renownEarned, 'guild-donation')
   if (weightedPts >= 25) {
     incrementWeeklyDecreeStep(player.id, 'guild_donations', 1)
@@ -3718,6 +3732,18 @@ export async function buildLiveSiegeForTarget(player: { id: number, name: string
     const lm = (db.unsafe('SELECT * FROM "world_landmarks" WHERE "id" = ? LIMIT 1', [targetLandmarkId]).execute() as unknown as RawLandmark[])[0]
     if (!lm) throw new RoomError('Landmark not found.', 404)
     if (lm.owner_user_id === player.id) throw new RoomError('You already control this landmark.', 422)
+    // V3: Enforce real garrison & Age eligibility on Live Siege landmarks
+    const myGar = parseGarrison(myK.garrison_json)
+    const myTroops = myGar.swordsmen + myGar.archers + myGar.spearmen + myGar.priests + myGar.siege
+    if (myTroops < 5) {
+      throw new RoomError('Muster at least 5 garrison soldiers in your Capital before launching a Live Siege.', 422)
+    }
+    if (lm.owner_user_id > 0 && myK.peaceful_mode === 1) {
+      throw new RoomError('Disable Peaceful Governor Mode before sieging a player-held World Landmark.', 422)
+    }
+    if (lm.tier >= 4 && myK.age + 1 < lm.tier) {
+      throw new RoomError(`Reach Age ${lm.tier - 1} before launching a Live Siege against a Tier ${lm.tier} Monument or World Wonder.`, 422)
+    }
     if (myMeta.guildTag && lm.owner_guild_tag && lm.owner_guild_tag.toUpperCase() === myMeta.guildTag) {
       throw new RoomError('Cannot siege a landmark held by your own guild.', 422)
     }

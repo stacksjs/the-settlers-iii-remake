@@ -4,6 +4,7 @@ import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
 import type { Race } from '../../resources/game/engine/faction-names'
 import type { HighscoreBoardResponse, HighscoreRecord, HighscoreReplayResponse, ScoreMode } from '../../resources/game/highscore'
 import { RoomError } from '../Multiplayer/Room'
+import { verifySubmittedReplayJson } from '../Security/ReplayVerifier'
 import { handleForUser, handlesForUsersBatch } from '../Social/Store'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
@@ -141,7 +142,15 @@ export function listHighscores(options: {
 
   const clauses: string[] = []
   const params: unknown[] = []
-  if (mode) { clauses.push('"mode" = ?'); params.push(mode) }
+  if (mode) {
+    clauses.push('"mode" = ?')
+    params.push(mode)
+  }
+  else {
+    // V2: Exclude sandbox entries from unfiltered global Hall of Fame rankings
+    clauses.push('"mode" != ?')
+    params.push('sandbox')
+  }
   if (civ) { clauses.push('"civilization" = ?'); params.push(civ) }
   if (slot) { clauses.push('"campaign_slot" = ?'); params.push(slot) }
   if (mapName) { clauses.push('"map_name" = ?'); params.push(mapName) }
@@ -256,11 +265,18 @@ export async function recordHighscore(
       try {
         const parsed = JSON.parse(candidate)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          if ((parsed as { format?: unknown }).format === 'settlers-replay' && Array.isArray((parsed as { checksums?: unknown }).checksums)) {
+            const check = verifySubmittedReplayJson(candidate)
+            if (!check.ok) {
+              throw new RoomError(`Replay verification failed: ${check.reason || 'invalid checksum'}`, 422)
+            }
+          }
           replayJson = candidate
         }
       }
-      catch {
-        // Ignore malformed optional replay attachment rather than failing a verified score.
+      catch (err) {
+        if (err instanceof RoomError) throw err
+        // Ignore malformed optional non-replay attachment
       }
     }
   }

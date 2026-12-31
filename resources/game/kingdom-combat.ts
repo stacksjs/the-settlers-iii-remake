@@ -134,8 +134,17 @@ export function validateRaidEligibility(input: RaidEligibilityInput): RaidEligib
   if (!input.isRevengeRaid && input.defenderPeaceShieldUntil && Date.parse(input.defenderPeaceShieldUntil) > nowMs) {
     return { allowed: false, reason: 'This settlement is currently protected by an active Peace Shield.', dropsAttackerShield: false }
   }
-  if (!input.isRevengeRaid && input.attackerAge - input.defenderAge > 2) {
-    return { allowed: false, reason: `Fair bracket rule: Age ${input.attackerAge} empires cannot raid Age ${input.defenderAge} settlements.`, dropsAttackerShield: false }
+  if (!input.isRevengeRaid) {
+    const atkBracket = Math.min(5, input.attackerAge)
+    const defBracket = Math.min(5, input.defenderAge)
+    if (atkBracket - defBracket > 2) {
+      return { allowed: false, reason: `Fair bracket rule: Age ${input.attackerAge} empires cannot raid Age ${input.defenderAge} settlements.`, dropsAttackerShield: false }
+    }
+    const atkPower = Number((input as { attackerPower?: number }).attackerPower ?? 0)
+    const defPower = Number((input as { defenderPower?: number }).defenderPower ?? 0)
+    if (atkPower > 0 && defPower >= 500 && atkPower > defPower * 2.5) {
+      return { allowed: false, reason: 'Fair bracket rule: your Empire Power exceeds 2.5× this defender\'s strength.', dropsAttackerShield: false }
+    }
   }
   if (!input.isRevengeRaid && input.lastRaidByAttackerAt) {
     const elapsedMs = nowMs - Date.parse(input.lastRaidByAttackerAt)
@@ -481,8 +490,11 @@ export function resolveSettlersRaid(input: RaidCombatInput): RaidCombatResult {
     defenderPower: totalDef,
   })
 
+  const atkU = input.attacker.units
+  const atkCombatUnits = (atkU.swordsmen ?? 0) + (atkU.archers ?? 0) + (atkU.spearmen ?? 0) + (atkU.priests ?? 0) + (atkU.siege ?? 0)
   const defCombatUnits = defCombined.swordsmen + defCombined.archers + defCombined.spearmen + defCombined.priests + defCombined.siege
-  const antiWinTradeMult = !input.isPvE && defCombatUnits < 5 ? 0.2 : 1
+  // V12: Symmetric anti-win-trade guard blocks both 0-defender farming and 1-spearman suicide Honor feeding
+  const antiWinTradeMult = !input.isPvE && Math.min(atkCombatUnits, defCombatUnits) < 5 ? 0.2 : 1
   const ageDiff = input.defenderAge - input.attackerAge
   const honorBase = input.isPvE ? 10 : Math.max(3, Math.round(Math.max(8, 25 + ageDiff * 10) * antiWinTradeMult))
   const honorDeltaAttacker = winner === 'attacker' ? honorBase : -Math.round(honorBase * 0.4)
