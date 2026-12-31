@@ -74,6 +74,8 @@ import { createWebAudioBackend } from './audio-web'
 import { CAMPAIGN_BY_SLOT, CampaignProgress, sessionCampaignSlot } from './campaigns'
 import { compileLocalScenario } from './editor-ui'
 import type { LoadedOriginalMap } from './original-map-loader'
+import { loadUserS3Map } from './original-map-loader'
+import { createCampaignSessionFromOriginal, fetchOfficialMapBytes, officialCampaignMapUrl, officialClassicMapBySlug } from './official-maps'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from './local-game'
 import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
 import { prepareFreeSettlement } from './engine/map'
@@ -3186,12 +3188,54 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
     },
     startCampaign(slot: string, progress = new CampaignProgress(), opts?: { heroic?: boolean }) {
       requireLocalLaunch()
-      const { spec, session: next } = progress.launch(slot, session, opts)
+      const spec = CAMPAIGN_BY_SLOT.get(slot)
+      if (!spec) throw new Error('Unknown campaign mission.')
+      if (!progress.isUnlocked(slot) && sessionCampaignSlot(session) !== slot) {
+        const required = spec.unlocksAfter.map(req => CAMPAIGN_BY_SLOT.get(req)!.title)
+        throw new Error(`Complete ${required.join(' and ')} to unlock ${spec.title}.`)
+      }
+      const mapUrl = officialCampaignMapUrl(slot)
+      if (mapUrl && typeof fetch === 'function') {
+        void fetchOfficialMapBytes(mapUrl).then(bytes => {
+          if (disposed) return
+          if (bytes) {
+            try {
+              const loaded = createCampaignSessionFromOriginal(spec, bytes, opts)
+              startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
+              report(`${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''} · Original 1998 map loaded.`)
+              void persist()
+              return
+            }
+            catch { /* Fall through to procedural campaign map below */ }
+          }
+          const { session: fallback } = progress.launch(slot, session, opts)
+          startLocal(fallback)
+          report(t('campaign.started', accessibility.locale, {
+            name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''}`,
+            civ: accessibility.locale === 'en' ? spec.civilization : t('civ.' + spec.civilization, accessibility.locale),
+          }))
+          void persist()
+        })
+        return
+      }
+      const { session: next } = progress.launch(slot, session, opts)
       startLocal(next)
       report(t('campaign.started', accessibility.locale, {
         name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''}`,
         civ: accessibility.locale === 'en' ? spec.civilization : t('civ.' + spec.civilization, accessibility.locale),
       }))
+      void persist()
+    },
+    async startOfficialClassicMap(slug: string, signal?: AbortSignal) {
+      requireLocalLaunch()
+      const meta = officialClassicMapBySlug(slug)
+      if (!meta) throw new Error(`Unknown classic map "${slug}".`)
+      const bytes = await fetchOfficialMapBytes(meta.url, signal)
+      if (!bytes) throw new Error(`Could not load classic map "${meta.name}".`)
+      if (disposed || signal?.aborted) return
+      const loaded = loadUserS3Map(bytes, `${meta.name}.map`, 1)
+      startLocal(createLocalGame(loaded.session, loaded.seats, loaded.briefing))
+      report(`Loaded classic 1998 map ${meta.name} (${meta.size}×${meta.size}, ${loaded.playerCount} players).`)
       void persist()
     },
     loadScenario(doc: ScenarioDocument, seed = 1) {

@@ -274,6 +274,25 @@ try {
     }
     optimizeDesktopAudioMp3s(targetMusicAudio, '32k')
   }
+  // Ship compact starter set of authentic 1998 campaign openers + classic skirmish maps offline in desktop .app (~1.5 MB)
+  const sourceCampaignMaps = join(root, 'public/maps/campaign')
+  if (existsSync(sourceCampaignMaps)) {
+    const targetCampaignMaps = join(outDir, 'maps/campaign')
+    mkdirSync(targetCampaignMaps, { recursive: true })
+    for (const slot of ['tutorial', 'base-roman-01', 'base-egyptian-01', 'base-asian-01', 'amazons-01', 'three-gods-01']) {
+      const file = join(sourceCampaignMaps, `${slot}.map.gz`)
+      if (existsSync(file)) cpSync(file, join(targetCampaignMaps, `${slot}.map.gz`))
+    }
+  }
+  const sourceClassicMaps = join(root, 'public/maps/classic')
+  if (existsSync(sourceClassicMaps)) {
+    const targetClassicMaps = join(outDir, 'maps/classic')
+    mkdirSync(targetClassicMaps, { recursive: true })
+    for (const slug of ['quick-256', 'lakes-384', 'beginner-1']) {
+      const file = join(sourceClassicMaps, `${slug}.map.gz`)
+      if (existsSync(file)) cpSync(file, join(targetClassicMaps, `${slug}.map.gz`))
+    }
+  }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })
   }

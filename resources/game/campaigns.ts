@@ -243,7 +243,7 @@ export function sessionCampaignSlot(session: Session | null): string | null {
   const spec = CAMPAIGN_BY_SLOT.get(definition.id.slice('campaign-'.length))
   if (!spec) return null
   const { id, digest } = session.identity.content
-  if (id === `campaign:${spec.slot}` && digest === `seed:${spec.seed}`) return spec.slot
+  if (id === `campaign:${spec.slot}` && (digest === `seed:${spec.seed}` || digest.startsWith('original-1998:'))) return spec.slot
   if (id !== 'generated' || digest !== 'unverified') return null
   const cached = legacyCampaigns.get(session)
   if (cached !== undefined) return cached

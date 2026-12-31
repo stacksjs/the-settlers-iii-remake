@@ -31,6 +31,7 @@ import { createDemoLibrary, type DemoLibraryStatus } from '../game/demo-library'
 import { DEMO_MAPS, type DemoMapId } from '../game/demo-maps'
 import { createOriginalInstallLibrary, matchOriginalCampaignMap, type InstallFileLike, type OriginalInstallStatus, type OriginalMapCategory } from '../game/original-install'
 import { prepareUserS3Map, StartingSpaceError, type LoadedOriginalMap, type OriginalMapReview } from '../game/original-map-loader'
+import { OFFICIAL_CLASSIC_MAPS } from '../game/official-maps'
 import { importScenario } from '../game/editor'
 import { downloadSaveCopy, openBrowserLibrary, readSaveFile, type SaveCopy, type SaveInfo, type SaveLibrary } from '../game/saved-games'
 import { deleteCloudSaveSlot, fetchCloudSaveSlot, fetchCloudSaveSlots, type CloudSaveSummary, uploadCloudSaveSlot } from '../game/cloud-saves'
@@ -626,6 +627,24 @@ function launchSkirmish(): void {
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start skirmish.') }
 }
 const campaignHeroic = state(false)
+const classicMapLoading = state('')
+async function launchClassicMap(slug: string): Promise<void> {
+  const signal = pendingMap.begin()
+  seedError.set('')
+  classicMapLoading.set(slug)
+  try {
+    await localGame().startOfficialClassicMap(slug, signal)
+    if (signal.aborted) return
+    finishLaunch()
+  }
+  catch (error) {
+    if (signal.aborted) return
+    seedError.set(error instanceof Error ? error.message : 'Could not load classic 1998 map.')
+  }
+  finally {
+    if (classicMapLoading() === slug) classicMapLoading.set('')
+  }
+}
 function launchCampaign(slotOverride?: string): void {
   cancelMap()
   try {
