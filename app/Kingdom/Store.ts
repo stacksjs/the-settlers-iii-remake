@@ -1746,7 +1746,7 @@ export async function launchPeacefulPvESiege(player: { id: number, name: string 
 
     const ins = await db.unsafe(
       `INSERT INTO "raid_reports" ("march_id", "kind", "attacker_user_id", "defender_user_id", "attacker_kingdom_id", "defender_kingdom_id", "attacker_name", "defender_name", "winner", "seed", "rounds_json", "loot_json", "attacker_losses_json", "defender_losses_json", "defender_wounded_json", "honor_delta", "attacker_kampfkraft", "defender_kampfkraft", "read_by_attacker", "created_at", "updated_at")
-       VALUES (0, 'pve_defense', 0, ?, 0, ?, 'Ashen Corsair Armada', ?, ?, ?, ?, '{}', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+       VALUES (0, 'live_siege', 0, ?, 0, ?, 'Ashen Corsair Armada', ?, ?, ?, ?, '{}', ?, ?, ?, ?, ?, ?, 1, ?, ?)
        RETURNING "id"`,
       [
         player.id, k.id, rec.kingdom.name, result.winner, k.id * 919,
@@ -1757,10 +1757,15 @@ export async function launchPeacefulPvESiege(player: { id: number, name: string 
     reportId = Number(ins[0]?.id ?? 0)
   })
 
-  if (resultSummary && (resultSummary as ReturnType<typeof resolveSettlersRaid>).winner === 'defender') {
+  const typedResult = resultSummary as ReturnType<typeof resolveSettlersRaid> | null
+  const won = typedResult?.winner === 'defender'
+  if (won) {
     awardSeasonRenown(player.id, 45, 'pve-defense-victory')
   }
-  return { ok: true, reportId, result: resultSummary, state: await getKingdomStateFor(player) }
+  const summary = won
+    ? 'Walls held against the Ashen Corsair Armada! +45 Renown, +1 Relic Shard & salvaged timber/stone.'
+    : 'Ashen Corsair Siege test completed (zero plunder lost) — heal wounded defenders in your Healer Tent!'
+  return { ok: true, reportId, winner: typedResult?.winner ?? 'defender', summary, result: resultSummary, state: await getKingdomStateFor(player) }
 }
 
 export async function startAcademyResearch(player: { id: number, name: string }, kingdomId: number, techId: string) {

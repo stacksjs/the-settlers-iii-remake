@@ -8,7 +8,7 @@ export default defineModel({
   autoIncrement: true,
 
   indexes: [
-    { name: 'idx_season_era_archives_user_season', columns: ['user_id', 'season_id'], unique: true },
+    { name: 'idx_season_era_archives_user_season', columns: ['user_id', 'season_key'], unique: true },
   ],
 
   attributes: {
@@ -18,13 +18,13 @@ export default defineModel({
       validation: { rule: schema.number().integer().min(1) },
       factory: () => 1,
     },
-    seasonId: {
+    seasonKey: {
       required: true,
       fillable: true,
       validation: { rule: schema.string().max(64) },
       factory: () => 's1-awakening',
     },
-    seasonName: {
+    eraName: {
       required: true,
       fillable: true,
       validation: { rule: schema.string().max(96) },

@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
-import { db } from '@stacksjs/database'
 import { dailyChallengeFor, utcDateKey } from '../../../resources/game/daily-challenge'
+import { getPublicProfile } from '../../Social/Store'
+import { getWorkshopMap } from '../../Workshop/Store'
 
 function escapeXml(value: string): string {
   return value
@@ -63,19 +64,15 @@ export default new Action({
       let subtitle = 'Settlers III Remake · Hall of Commanders'
       let meta = 'Daily Trials · Eternal Empire · Ranked 1v1'
       try {
-        const rows = db.unsafe(
-          'SELECT "display_name", "handle", "favorite_civ", "elo_rating", "guild_tag" FROM "player_profiles" WHERE LOWER("handle") = LOWER(?) AND "is_public" = 1 LIMIT 1',
-          [id],
-        ).execute() as unknown as Array<{ display_name: string, handle: string, favorite_civ: string, elo_rating: number, guild_tag: string }>
-        const p = rows[0]
-        if (p) {
-          const tag = p.guild_tag ? `[${p.guild_tag}] ` : ''
-          title = `${tag}${p.display_name}`
-          subtitle = `@${p.handle} · ${String(p.favorite_civ).toUpperCase()} Commander · ${Number(p.elo_rating || 1200)} ELO`
+        if (id) {
+          const pub = getPublicProfile(id, null)
+          const tag = pub.guildTag ? `[${pub.guildTag}] ` : ''
+          title = `${tag}${pub.displayName}`
+          subtitle = `@${pub.handle} · ${String(pub.favoriteCiv).toUpperCase()} Commander · ${Number(pub.eloRating || 1200)} ELO`
           meta = 'Inspect Royal Deeds, Hall of Eras, and Eternal Empire power'
         }
       }
-      catch { /* fallback to generic card */ }
+      catch { /* private or unknown handle falls back cleanly */ }
       svg = renderCardSvg({ badge: 'Commander Profile', title, subtitle, meta, accent: '#e0a938' })
     }
     else if (kind === 'workshop') {
@@ -85,16 +82,10 @@ export default new Action({
       try {
         const mapId = Number(id)
         if (Number.isInteger(mapId) && mapId > 0) {
-          const rows = db.unsafe(
-            'SELECT "title", "author_name", "template", "size", "plays", "upvotes" FROM "workshop_maps" WHERE "id" = ? LIMIT 1',
-            [mapId],
-          ).execute() as unknown as Array<{ title: string, author_name: string, template: string, size: string, plays: number, upvotes: number }>
-          const m = rows[0]
-          if (m) {
-            title = m.title
-            subtitle = `By ${m.author_name} · ${m.template} (${m.size})`
-            meta = `${Number(m.plays || 0)} plays · ${Number(m.upvotes || 0)} upvotes · Community Workshop`
-          }
+          const m = getWorkshopMap(mapId, null)
+          title = m.title
+          subtitle = `By ${m.authorName} · ${m.width}x${m.height} (${m.playerCount}P)`
+          meta = `${Number(m.plays || 0)} plays · ${Number(m.upvotes || 0)} upvotes · Community Workshop`
         }
       }
       catch { /* fallback */ }

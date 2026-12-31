@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database'
 import { dailyChallengeFor, recentArchiveDates, utcDateKey } from '../../../resources/game/daily-challenge'
+import { listWorkshopMaps } from '../../Workshop/Store'
 
 function escapeXml(value: string): string {
   return value
@@ -30,20 +30,16 @@ export default new Action({
       channelDesc = 'Latest player-created Settlers III scenarios and skirmish maps.'
       channelLink = `${baseUrl}/workshop`
       try {
-        const rows = db.unsafe(
-          'SELECT "id", "title", "author_name", "description", "template", "size", "created_at" FROM "workshop_maps" ORDER BY "id" DESC LIMIT 20',
-        ).execute() as unknown as Array<{
-          id: number, title: string, author_name: string, description: string, template: string, size: string, created_at: string
-        }>
-        for (const r of rows) {
+        const listing = listWorkshopMaps({ sort: 'newest', limit: 20 })
+        for (const r of listing.maps) {
           const link = `${baseUrl}/workshop?map=${r.id}`
-          const pub = new Date(r.created_at || Date.now()).toUTCString()
+          const pub = new Date(r.createdAt || Date.now()).toUTCString()
           items.push(
             `    <item>
       <title>${escapeXml(r.title)}</title>
       <link>${escapeXml(link)}</link>
       <guid isPermaLink="true">${escapeXml(link)}</guid>
-      <description>${escapeXml(`${r.description || 'Custom Settlers III map'} — By ${r.author_name} (${r.template}, ${r.size})`)}</description>
+      <description>${escapeXml(`${r.description || 'Custom Settlers III map'} — By ${r.authorName} (${r.width}x${r.height}, ${r.playerCount}P)`)}</description>
       <pubDate>${escapeXml(pub)}</pubDate>
     </item>`,
           )

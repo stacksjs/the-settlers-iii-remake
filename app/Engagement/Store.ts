@@ -238,8 +238,8 @@ export function ensureEngagementTables(): void {
     CREATE TABLE IF NOT EXISTS "season_era_archives" (
       "id" INTEGER PRIMARY KEY AUTOINCREMENT,
       "user_id" INTEGER NOT NULL,
-      "season_id" TEXT NOT NULL,
-      "season_name" TEXT NOT NULL,
+      "season_key" TEXT NOT NULL,
+      "era_name" TEXT NOT NULL,
       "final_tier" INTEGER NOT NULL DEFAULT 0,
       "final_renown" INTEGER NOT NULL DEFAULT 0,
       "peak_streak" INTEGER NOT NULL DEFAULT 0,
@@ -247,7 +247,11 @@ export function ensureEngagementTables(): void {
       "archived_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).execute()
-  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_season_era_archives_user_season" ON "season_era_archives" ("user_id", "season_id")').execute()
+  const seaCols = db.unsafe('PRAGMA table_info("season_era_archives")').execute() as unknown as { name: string }[]
+  const seaNames = new Set(seaCols.map(c => c.name))
+  if (!seaNames.has('peak_streak')) db.unsafe('ALTER TABLE "season_era_archives" ADD COLUMN "peak_streak" INTEGER NOT NULL DEFAULT 0').execute()
+  if (!seaNames.has('trophy_label')) db.unsafe('ALTER TABLE "season_era_archives" ADD COLUMN "trophy_label" TEXT NOT NULL DEFAULT \'\'').execute()
+  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_season_era_archives_user_season" ON "season_era_archives" ("user_id", "season_key")').execute()
 
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "player_engagements" (
@@ -2373,18 +2377,18 @@ export function listSeasonEraArchives(userId: number): SeasonEraArchiveEntry[] {
   ensureEngagementTables()
   if (!userId || userId <= 0) return []
   const rows = db.unsafe(
-    'SELECT "season_id", "season_name", "final_tier", "final_renown", "peak_streak", "trophy_label", "archived_at" FROM "season_era_archives" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 20',
+    'SELECT "season_key", "era_name", "final_tier", "final_renown", COALESCE("peak_streak", 0) AS "peak_streak", COALESCE("trophy_label", \'\') AS "trophy_label", "archived_at" FROM "season_era_archives" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 20',
     [userId],
   ).execute() as unknown as Array<{
-    season_id: string, season_name: string, final_tier: number, final_renown: number, peak_streak: number, trophy_label: string, archived_at: string
+    season_key: string, era_name: string, final_tier: number, final_renown: number, peak_streak: number, trophy_label: string, archived_at: string
   }>
   return rows.map(r => ({
-    seasonId: String(r.season_id),
-    seasonName: String(r.season_name),
+    seasonId: String(r.season_key),
+    seasonName: String(r.era_name),
     finalTier: Number(r.final_tier ?? 0),
     finalRenown: Number(r.final_renown ?? 0),
     peakStreak: Number(r.peak_streak ?? 0),
-    trophyLabel: String(r.trophy_label ?? ''),
+    trophyLabel: String(r.trophy_label ?? '') || (Number(r.final_tier ?? 0) >= 20 ? 'Chronicle Imperator' : 'Era Veteran'),
     archivedAt: String(r.archived_at ?? ''),
   }))
 }
@@ -2413,7 +2417,7 @@ export function archiveEndedSeasonEras(now: Date = new Date()): number {
           : 'Era Pioneer'
     const res = db.unsafe(
       `INSERT OR IGNORE INTO "season_era_archives"
-       ("user_id", "season_id", "season_name", "final_tier", "final_renown", "peak_streak", "trophy_label", "archived_at")
+       ("user_id", "season_key", "era_name", "final_tier", "final_renown", "peak_streak", "trophy_label", "archived_at")
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [Number(r.user_id), String(r.season_key), `Era ${String(r.season_key)}`, tier, Number(r.renown ?? 0), Number(r.peak_streak ?? 0), trophyLabel, nowIso],
     ).execute()
