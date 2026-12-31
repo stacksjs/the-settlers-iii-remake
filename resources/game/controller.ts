@@ -78,7 +78,7 @@ import type { LoadedOriginalMap } from './original-map-loader'
 import { loadUserS3Map } from './original-map-loader'
 import { createCampaignSessionFromOriginal, fetchOfficialMapBytes, officialCampaignMapUrl, officialClassicMapBySlug } from './official-maps'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from './local-game'
-import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
+import { DEFAULT_ACCESSIBILITY, ensureLocaleLoaded, normalizeAccessibility, readAccessibility, saveAccessibility, t } from './i18n'
 import { prepareFreeSettlement } from './engine/map'
 import { DEITY_BY_CIV } from './engine/religion'
 import { createSkirmishSession, profileForCivilization } from './skirmish-generator'
@@ -746,6 +746,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   let thief: number | null = null
   let minimap: MinimapOptions = { ...DEFAULT_MINIMAP }, sinceMinimap = 0
   let accessibility = readAccessibility()
+  if (accessibility.locale !== 'en') {
+    void ensureLocaleLoaded(accessibility.locale).then((loaded) => {
+      if (loaded && !disposed) emit()
+    })
+  }
   renderer.setQuality(accessibility.graphicsQuality)
   const audio = createWebAudioBackend()
   const audioScheduler = new AudioScheduler(audio, { locale: accessibility.locale, muted: true })
@@ -3188,6 +3193,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         startLoops()
       }
       if (!saveAccessibility(accessibility)) message = t('a11y.sessionOnly', accessibility.locale)
+      if (accessibility.locale !== 'en') {
+        void ensureLocaleLoaded(accessibility.locale).then((loaded) => {
+          if (loaded && !disposed) emit()
+        })
+      }
       emit()
     },
     async startHighMeadow(signal: AbortSignal, progress: (percent: number) => void) {
