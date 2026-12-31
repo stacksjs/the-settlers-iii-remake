@@ -246,7 +246,7 @@ const pileSlots = new Map<number, number>()
 const choppingTrees = new Map<number, number>()
 const borderItemsScratch: SceneItem[] = []
 const staticItemsScratch: SceneItem[] = []
-const staticLayerCache = new WeakMap<Session['state'], { key: string, border: SceneItem[], static: SceneItem[] }>()
+const staticLayerCache = new WeakMap<Session['state'], { key: string, border: SceneItem[], static: SceneItem[], treesByTile: Map<number, SceneItem>, choppedTiles: number[] }>()
 const storedByBuildingScratch = new Map<number, { good: string, amount: number }[]>()
 const roofBowmenScratch = new Map<number, { sprite: string, dir: number, progress?: number }[]>()
 
@@ -344,7 +344,6 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
       continue
     }
-    if (useCachedStatic) continue
     if (s.action !== 'working' || s.profession !== 'woodcutter' || s.aboard !== undefined || !s.program) continue
     const curStep = s.program.steps[s.program.pc]
     if (curStep?.op !== 'work') continue
@@ -360,6 +359,25 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= mapSize) continue
     if (s.owner !== options.player && visible[targetTile] !== 1) continue
     choppingTrees.set(targetTile, Math.max(0, Math.min(1, s.step / Math.max(1, curStep.ticks))))
+  }
+  if (useCachedStatic && cachedStatic) {
+    // Sync woodcutter chop wobble in O(active woodcutters) without re-scanning viewport tiles.
+    if (cachedStatic.choppedTiles.length) {
+      for (let i = 0; i < cachedStatic.choppedTiles.length; i++) {
+        const treeItem = cachedStatic.treesByTile.get(cachedStatic.choppedTiles[i]!)
+        if (treeItem) delete treeItem.chopProgress
+      }
+      cachedStatic.choppedTiles.length = 0
+    }
+    if (choppingTrees.size) {
+      for (const [tile, cp] of choppingTrees) {
+        const treeItem = cachedStatic.treesByTile.get(tile)
+        if (treeItem) {
+          treeItem.chopProgress = cp
+          cachedStatic.choppedTiles.push(tile)
+        }
+      }
+    }
   }
   if (!useCachedStatic) {
     const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
@@ -491,7 +509,18 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
     }
     }
-    if (staticCacheKey) staticLayerCache.set(state, { key: staticCacheKey, border: borderItems, static: staticItems })
+    if (staticCacheKey) {
+      const treesByTile = new Map<number, SceneItem>()
+      const choppedTiles: number[] = []
+      for (let i = 0; i < staticItems.length; i++) {
+        const item = staticItems[i]!
+        if (item.kind === 'tree') {
+          treesByTile.set(item.tile, item)
+          if (item.chopProgress !== undefined) choppedTiles.push(item.tile)
+        }
+      }
+      staticLayerCache.set(state, { key: staticCacheKey, border: borderItems, static: staticItems, treesByTile, choppedTiles })
+    }
   }
   const items = dynamicItems
   pileSlots.clear()

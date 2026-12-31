@@ -474,6 +474,7 @@ export function minimapPixelsForSession(
     const lutFor = (owner: number) => ownerLuts[owner] ?? (ownerLuts[owner] = ownerTerrainLut(palette, rgbFor(owner), false))
     const meLut = lutFor(playerId)
     const visWords = expWords ? new Uint32Array(visible.buffer, visible.byteOffset, visible.byteLength >> 2) : null
+    const ownWords = expWords ? wordsOf(ownerArr) : null
     const terrWords = expWords ? new Uint32Array(mapTerrain.buffer, mapTerrain.byteOffset, mapTerrain.byteLength >> 2) : null
     const memTerrWords = expWords && memTerrain ? new Uint32Array(memTerrain.buffer, memTerrain.byteOffset, memTerrain.byteLength >> 2) : null
     let lastOwner = playerId, lastLut = meLut
@@ -501,12 +502,32 @@ export function minimapPixelsForSession(
                 x += 3
                 continue
               }
+              if (ownWords![wi] === 0) {
+                const p = pixelRow + x
+                const k1 = (tw >>> 8) & 0xFF, k2 = (tw >>> 16) & 0xFF, k3 = tw >>> 24
+                out32[p] = waterByIndex[k0] === 1 ? PACK_SEA_VIS : (k0 < topoLen ? topoVisByIndex[k0]! : PACK_LAND_VIS)
+                out32[p + 1] = waterByIndex[k1] === 1 ? PACK_SEA_VIS : (k1 < topoLen ? topoVisByIndex[k1]! : PACK_LAND_VIS)
+                out32[p + 2] = waterByIndex[k2] === 1 ? PACK_SEA_VIS : (k2 < topoLen ? topoVisByIndex[k2]! : PACK_LAND_VIS)
+                out32[p + 3] = waterByIndex[k3] === 1 ? PACK_SEA_VIS : (k3 < topoLen ? topoVisByIndex[k3]! : PACK_LAND_VIS)
+                x += 3
+                continue
+              }
             }
             else if (vw === 0) {
               const tw = (memTerrWords ?? terrWords)![wi]!, k0 = tw & 0xFF
               if (waterByIndex[k0] === 1 && tw === ((k0 * 0x01010101) >>> 0)) {
                 const p = pixelRow + x
                 out32[p] = PACK_SEA_FOG; out32[p + 1] = PACK_SEA_FOG; out32[p + 2] = PACK_SEA_FOG; out32[p + 3] = PACK_SEA_FOG
+                x += 3
+                continue
+              }
+              if (ownWords![wi] === 0) {
+                const p = pixelRow + x
+                const k1 = (tw >>> 8) & 0xFF, k2 = (tw >>> 16) & 0xFF, k3 = tw >>> 24
+                out32[p] = waterByIndex[k0] === 1 ? PACK_SEA_FOG : (k0 < topoLen ? topoFogByIndex[k0]! : PACK_LAND_FOG)
+                out32[p + 1] = waterByIndex[k1] === 1 ? PACK_SEA_FOG : (k1 < topoLen ? topoFogByIndex[k1]! : PACK_LAND_FOG)
+                out32[p + 2] = waterByIndex[k2] === 1 ? PACK_SEA_FOG : (k2 < topoLen ? topoFogByIndex[k2]! : PACK_LAND_FOG)
+                out32[p + 3] = waterByIndex[k3] === 1 ? PACK_SEA_FOG : (k3 < topoLen ? topoFogByIndex[k3]! : PACK_LAND_FOG)
                 x += 3
                 continue
               }

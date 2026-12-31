@@ -1059,7 +1059,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const drawOverview = (refresh = true): void => {
     if (!scratch || !overview || !overviewCtx || !scratchCtx || !session || !assetsReady) return
     const { map } = session.state, size = minimapSize(map.width, map.height)
-    const overviewKey = `${session.state.tick}:${session.state.navigation}:${me}:${minimap.territory}:${minimap.buildings ? 1 : 0}:${minimap.settlers}:${size.width}x${size.height}`
+    const overviewBucket = Math.floor(session.state.tick / 4)
+    const overviewKey = `${overviewBucket}:${session.state.navigation}:${me}:${minimap.territory}:${minimap.buildings ? 1 : 0}:${minimap.settlers}:${size.width}x${size.height}`
     if (refresh && (lastOverviewSession !== session || !minimapImage || overviewKey !== lastOverviewKey)) {
       if (!minimapImage || minimapImage.width !== size.width || minimapImage.height !== size.height)
         minimapImage = new ImageData(size.width, size.height)
