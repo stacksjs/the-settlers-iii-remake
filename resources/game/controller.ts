@@ -360,7 +360,7 @@ export function snapshot(session: Session | null, selected: number | null, messa
     needs, sites, forts, clinic, selected: selected && detail ? inspect(session, selected, me, locale, detail, forts.find(f => f.id === selected), clinic.huts.find(h => h.id === selected)) : null,
     events: settlementHistory(view, session.rules.tickRate),
     invaders: visibleInvaders(view).length,
-    enemyForts: visibleEnemyForts(session, me).length,
+    enemyForts: visibleEnemyForts(session, me, view).length,
     prototypeKept: false,
     match: null as MatchStatus | null,
     campaignSlot,

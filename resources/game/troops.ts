@@ -22,14 +22,17 @@ export type TroopOrder = { type: 'move-soldiers', soldiers: number[], x: number,
 export const TYPE_RADIUS = 12
 
 /** Center on a targetable tile even when only the far wall has been scouted. */
-export function visibleEnemyForts(session: Session, player: number): (Point & { id: number })[] {
+export function visibleEnemyForts(session: Session, player: number, view?: ReturnType<Session['view']>): (Point & { id: number })[] {
   const { state, context } = session
   const seen = state.players[player - 1]?.visible
   const targets: (Point & { id: number })[] = []
   if (!seen) return targets
   const width = state.map.width
-  for (const b of state.buildings.values()) {
+  const buildingRecord = context.buildingRecord
+  const source = view ? view.buildings : state.buildings.values()
+  for (const b of source) {
     if (b.owner === player || b.phase !== 'active') continue
+    if (!buildingRecord[b.type]?.military) continue
     const fort = visibleAttackTarget(context, player, b.id)
     if (!fort) continue
     const fp = ruleOf(context, fort).footprint
