@@ -199,6 +199,7 @@ onMount(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="canonical" href="https://settlers-remake.app/highscores">
   <meta name="description" content="Hall of Fame and Highscores for The Settlers III Remake across campaigns, skirmishes, Daily Trials, Eternal Empires, and Guild Citadels.">
   <meta property="og:type" content="website">
@@ -611,7 +612,8 @@ onMount(() => {
   color: inherit;
 }
 .s3-hs-filter:hover { border-color: rgba(218, 162, 64, 0.72); }
-.s3-hs-filter[aria-pressed="true"] {
+.s3-hs-filter[aria-pressed="true"],
+.s3-hs-filter[aria-selected="true"] {
   background: linear-gradient(180deg, #f9d571 0%, #e19621 58%, #b96a0d 100%);
   color: #1a1008;
   border-color: rgba(255, 238, 184, 0.75);

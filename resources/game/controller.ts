@@ -3122,12 +3122,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report(`Daily Challenge (${challenge.dateKey}) started on ${challenge.template} · seed ${challenge.seed}.`)
       void persist()
     },
-    startCampaign(slot: string, progress = new CampaignProgress()) {
+    startCampaign(slot: string, progress = new CampaignProgress(), opts?: { heroic?: boolean }) {
       requireLocalLaunch()
-      const { spec, session: next } = progress.launch(slot, session)
+      const { spec, session: next } = progress.launch(slot, session, opts)
       startLocal(next)
       report(t('campaign.started', accessibility.locale, {
-        name: campaignTitle(spec, accessibility.locale),
+        name: `${campaignTitle(spec, accessibility.locale)}${opts?.heroic ? ' (Heroic)' : ''}`,
         civ: accessibility.locale === 'en' ? spec.civilization : t('civ.' + spec.civilization, accessibility.locale),
       }))
       void persist()

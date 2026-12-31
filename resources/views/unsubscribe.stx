@@ -1,8 +1,8 @@
 <script client>
 import { postOneClickUnsubscribe } from '../game/engagement-client'
 
-const route = useRoute()
-const token = derived(() => String(route.query?.token ?? '').trim())
+const searchParams = useSearchParams()
+const token = derived(() => String(searchParams.get('token') ?? '').trim())
 const busy = state(false)
 const done = state(false)
 const error = state('')

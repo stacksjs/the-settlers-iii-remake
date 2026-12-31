@@ -638,12 +638,13 @@ function launchSkirmish(): void {
   }
   catch (error) { seedError.set(error instanceof Error ? error.message : 'Could not start skirmish.') }
 }
+const campaignHeroic = state(false)
 function launchCampaign(slotOverride?: string): void {
   cancelMap()
   try {
     const slot = slotOverride ?? campaignSlot()
     seedError.set('')
-    localGame().startCampaign(slot, campaignProgress())
+    localGame().startCampaign(slot, campaignProgress(), { heroic: campaignHeroic() })
     finishLaunch()
   }
   catch (error) {
@@ -2354,7 +2355,7 @@ function update(value: Parameters<typeof view.set>[0]): void {
     if (active) {
       const spec = CAMPAIGN_BY_SLOT.get(active)!
       const progress = CampaignProgress.restore(campaignProgress().snapshot())
-      progress.recordOutcome(active, value.outcome)
+      progress.recordOutcome(active, value.outcome, { heroic: campaignHeroic() })
       const bestTimes = { ...(savedCampaign()?.bestTimes ?? {}) }
       if (value.outcome === 'won' && value.score?.durationSeconds && value.score.durationSeconds > 0) {
         const secs = value.score.durationSeconds
@@ -2645,7 +2646,7 @@ effect(() => {
   const civ = view().civilization
   if (civ) void preloadVoicePackForRace(civ, locale())
 })
-subscribeVoicePlayback(ev => {
+const unsubVoicePlayback = subscribeVoicePlayback(ev => {
   if (!ev.active) {
     liveVoiceCaption.set('')
     return
@@ -2812,6 +2813,7 @@ effect(() => {
 
 onMount(() => { restartHeraldTypewriter() })
 onDestroy(() => {
+  unsubVoicePlayback()
   void syncWebWakeLock(false)
   if (heraldTypeTimer) clearInterval(heraldTypeTimer)
   clearTimeout(heraldCelebrateTimer)

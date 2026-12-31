@@ -12,9 +12,9 @@ import { recordCanvasHighlightClip } from '../game/highlight-clip'
 let replayModPromise: Promise<typeof import('../game/replay-viewer')> | null = null
 const loadReplayMod = () => (replayModPromise ??= import('../game/replay-viewer'))
 
-const route = useRoute()
-const scoreId = derived(() => Number(route.query.score ?? 0))
-const initialTick = derived(() => Number(route.query.t ?? 0))
+const searchParams = useSearchParams()
+const scoreId = derived(() => Number(searchParams.get('score') ?? 0))
+const initialTick = derived(() => Number(searchParams.get('t') ?? 0))
 const activeScoreId = state(0)
 const canvasRef = useRef<HTMLCanvasElement>('canvasRef')
 const reduced = usePreferredReducedMotion()
@@ -178,7 +178,7 @@ async function captureReplayClip(): Promise<void> {
   const clip = await recordCanvasHighlightClip(canvasRef.current, 6000)
   recordingClip.set(false)
   if (!clip) { clipNotice.set('WebM recording unavailable in this browser.'); return }
-  downloadDataUrl(clip.url, `${title().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'settlers-replay'}.webm`)
+  downloadDataUrl(`${title().toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'settlers-replay'}.webm`, clip.url)
   setTimeout(() => URL.revokeObjectURL(clip.url), 10000)
   clipNotice.set('Saved 6s WebM highlight clip!')
 }
@@ -260,6 +260,7 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="canonical" href="https://settlers-remake.app/replays">
   <meta name="description" content="Full-screen deterministic Replay Theater for The Settlers III Remake with timeline scrubbing, speed controls, and perspective switching.">
   <meta property="og:type" content="website">

@@ -222,8 +222,12 @@
           <div>{{ briefing().player }} · {{ briefing().supplies }}</div>
           <div>{{ t('campaign.enemies', locale(), { names: briefing().enemies }) }}<span :if="briefing().allies"> {{ t('campaign.allies', locale(), { names: briefing().allies }) }}</span></div>
           <div>{{ briefing().opening }}</div>
-          <div class="story-par-row">Medal Par Times · <strong>Gold &lt;= {{ story().parGoldMinutes }}m</strong> · Silver &lt;= {{ story().parSilverMinutes }}m</div>
+          <div class="story-par-row">Medal Par Times · <strong>Gold &lt;= {{ story().parGoldMinutes }}m</strong> · Silver &lt;= {{ story().parSilverMinutes }}m<span :if="campaignProgress().heroicCompleted.has(campaignSlot())" class="ml-2 text-amber-300 font-bold">★ Heroic Mastered</span></div>
           <div>{{ label('campaign.keep') }} {{ briefing().progression }}</div>
+          <label class="inline-flex gap-2 items-center mt-1.5 text-xs text-amber-200 cursor-pointer">
+            <input type="checkbox" :checked="campaignHeroic()" @change="campaignHeroic.set($event.target.checked)">
+            <span><strong>Heroic Mode</strong> (Hard AI, Low Supplies &amp; +50% Renown)</span>
+          </label>
         </div>
       </section>
       <div class="campaign-action-bar">

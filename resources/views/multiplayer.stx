@@ -15,7 +15,14 @@ const localModes = [
 ]
 </script>
 <script client>
-import { getBrowserTabTitle, setBrowserTabTitle } from '../game/engagement-client'
+import {
+  advanceCommunityTournament,
+  createCommunityTournament,
+  fetchCommunityTournaments,
+  getBrowserTabTitle,
+  setBrowserTabTitle,
+  type PersistedTournamentSummary,
+} from '../game/engagement-client'
 import { addMatchBot, copyText, createMatch, enterMatch, enterSpectator, forgetMatchSave, inviteLink, joinMatch, joinQuickMatch, keptMatchSave, leaveMatch, leaveQuickMatch, listPublicMatches, removeMatchBot, restoreMatch, spectatorLink, startMatch, updateMatchSeat, watchLobby } from '../game/multiplayer'
 import { recommendBalancedBotTeam } from '../game/esports-hud'
 import type { PublicRoomSummary, QuickMatchResponse, RoomInfo, SealedMatchSave } from '../game/multiplayer'
@@ -66,25 +73,70 @@ const publicRooms = state<PublicRoomSummary[]>([])
 const loadingRooms = state(false)
 const qmCiv = state<Race>('roman')
 const qmState = state<QuickMatchResponse | null>(null)
+const cupNameInput = state('Trial of the Gods Cup')
 const cupNames = state('Caesar, Cleopatra, Sun Tzu, Penthesilea')
+const persistedCups = state<PersistedTournamentSummary[]>([])
+const activeCupCode = state('')
 const initialCupParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cup') : null
 const cupBracket = state<TournamentBracket>((initialCupParam && decodeBracketParam(initialCupParam)) || createBracket(['Caesar', 'Cleopatra', 'Sun Tzu', 'Penthesilea'], 'Trial of the Gods Cup'))
 const cupChampion = derived(() => bracketChampion(cupBracket()))
 const cupShareNotice = state('')
-function buildCup(): void {
+async function loadPersistedCups(): Promise<void> {
+  try {
+    const res = await fetchCommunityTournaments()
+    persistedCups.set(res.tournaments ?? [])
+    const codeParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('cupCode') : null
+    const found = codeParam ? res.tournaments.find(t => t.code === codeParam) : res.tournaments[0]
+    if (found && !initialCupParam) {
+      activeCupCode.set(found.code)
+      cupBracket.set(found.bracket as TournamentBracket)
+    }
+  }
+  catch { /* keep local fallback */ }
+}
+function selectPersistedCup(cup: PersistedTournamentSummary): void {
+  activeCupCode.set(cup.code)
+  cupBracket.set(cup.bracket as TournamentBracket)
+  cupShareNotice.set(`Loaded persisted Community Cup #${cup.code} (${cup.name}).`)
+}
+async function buildCup(): Promise<void> {
   const list = cupNames().split(/[\n,]+/).map(s => s.trim()).filter(Boolean)
   if (list.length < 2) return
-  cupBracket.set(createBracket(list, 'Trial of the Gods Cup'))
-  cupShareNotice.set('')
+  try {
+    const created = await createCommunityTournament(cupNameInput().trim() || 'Trial of the Gods Cup', list)
+    activeCupCode.set(created.code)
+    cupBracket.set(created.bracket as TournamentBracket)
+    cupShareNotice.set(`Created persisted Community Cup #${created.code}!`)
+    await loadPersistedCups()
+  }
+  catch {
+    activeCupCode.set('')
+    cupBracket.set(createBracket(list, cupNameInput().trim() || 'Trial of the Gods Cup'))
+    cupShareNotice.set('Seeded local bracket (sign in to save to server).')
+  }
 }
-function pickCupWinner(matchId: string, winner: string | null): void {
+async function pickCupWinner(matchId: string, winner: string | null): Promise<void> {
   if (!winner) return
+  const code = activeCupCode()
+  if (code) {
+    try {
+      const updated = await advanceCommunityTournament(code, matchId, winner)
+      cupBracket.set(updated.bracket as TournamentBracket)
+      await loadPersistedCups()
+      return
+    }
+    catch (err) {
+      cupShareNotice.set(err instanceof Error ? err.message : 'Only the cup host can advance persisted matches.')
+      return
+    }
+  }
   cupBracket.set(advanceBracketMatch(cupBracket(), matchId, winner))
 }
 async function copyCupLink(): Promise<void> {
-  const encoded = encodeBracketParam(cupBracket())
   const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
-  const url = `${origin}/multiplayer?cup=${encoded}`
+  const url = activeCupCode()
+    ? `${origin}/multiplayer?cupCode=${encodeURIComponent(activeCupCode())}`
+    : `${origin}/multiplayer?cup=${encodeBracketParam(cupBracket())}`
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(url)
@@ -95,6 +147,7 @@ async function copyCupLink(): Promise<void> {
   catch { /* ignore clipboard errors */ }
   cupShareNotice.set(url)
 }
+onMount(() => { void loadPersistedCups() })
 const qmQueued = derived(() => {
   const s = qmState()
   return s && s.status === 'queued' ? s : null
@@ -501,6 +554,7 @@ async function cancelQuickMatch(): Promise<void> {
   await leaveQuickMatch().catch(() => {})
 }
 onDestroy(() => {
+  cancelCountdown()
   if (tabTitleAlerted) setBrowserTabTitle(originalTabTitle)
   clearTimeout(copyTimer); clearTimeout(copyWatchTimer); clearInterval(lobbyPoll); clearInterval(qmPoll); if (qmSearching()) void leaveQuickMatch().catch(() => {}); stop?.()
 })
@@ -513,6 +567,7 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Online Multiplayer &amp; 2v2 Co-op | The Settlers III Remake">
   <meta property="og:description" content="Play 1v1 Ranked Quick-Match, Bo3 map veto series, 2v2 Co-op vs AI, and Community Cup brackets in The Settlers III Remake.">
@@ -912,11 +967,15 @@ onDestroy(() => {
         </ol>
 
         <details class="mt-2 p-5 rounded-2xl s3-mp-card">
-          <summary class="cursor-pointer font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Community Cup · 4/8-Player Tournament Bracket<span :if="cupChampion()" class="ml-2 text-xs font-sans text-amber-700 dark:text-amber-300">👑 Champion: {{ cupChampion() }}</span></summary>
-          <p class="m-0 mt-2 text-xs text-stone-700 dark:text-stone-300">Seed a 4-player or 8-player single-elimination cup for friends or guilds. Click a player in any matchup to advance them to the next round.</p>
+          <summary class="cursor-pointer font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Community Cup · 4/8-Player Tournament Bracket<span :if="activeCupCode()" class="ml-2 font-mono text-xs text-amber-800 dark:text-amber-300">#{{ activeCupCode() }}</span><span :if="cupChampion()" class="ml-2 text-xs font-sans text-amber-700 dark:text-amber-300">👑 Champion: {{ cupChampion() }}</span></summary>
+          <p class="m-0 mt-2 text-xs text-stone-700 dark:text-stone-300">Host a server-persisted 4-player or 8-player single-elimination cup for friends or guilds. Click a player in any matchup to advance them to the next round.</p>
+          <div :if="persistedCups().length" class="flex flex-wrap gap-1.5 mt-2.5">
+            <button :for="cup in persistedCups().slice(0, 6)" :key="cup.code" type="button" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-amber-600/35 cursor-pointer" :class="activeCupCode() === cup.code ? 'bg-amber-400 text-stone-950' : ''" @click="selectPersistedCup(cup)">#{{ cup.code }} · {{ cup.name }}</button>
+          </div>
           <div class="flex flex-wrap gap-2 mt-3">
-            <input type="text" class="flex-1 min-w-[220px] px-3 py-2 text-xs rounded-lg s3-mp-input" aria-label="Comma-separated tournament players" :value="cupNames()" @input="cupNames.set($event.target.value)" placeholder="Player 1, Player 2, Player 3, Player 4">
-            <button type="button" class="px-4 py-2 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-mp-gold" @click="buildCup()">Seed Bracket</button>
+            <input type="text" maxlength="64" class="px-3 py-2 text-xs rounded-lg s3-mp-input" aria-label="Tournament name" :value="cupNameInput()" @input="cupNameInput.set($event.target.value)" placeholder="Cup title">
+            <input type="text" class="flex-1 min-w-[200px] px-3 py-2 text-xs rounded-lg s3-mp-input" aria-label="Comma-separated tournament players" :value="cupNames()" @input="cupNames.set($event.target.value)" placeholder="Player 1, Player 2, Player 3, Player 4">
+            <button type="button" class="px-4 py-2 font-bold text-xs text-stone-950 rounded-lg cursor-pointer s3-mp-gold" @click="buildCup()">Host Persisted Cup</button>
             <button type="button" class="px-3 py-2 font-bold text-xs rounded-lg border border-amber-500/40 text-amber-800 dark:text-amber-200 cursor-pointer" @click="copyCupLink()">Copy Cup Link</button>
           </div>
           <p :if="cupShareNotice()" role="status" class="m-0 mt-2 text-xs font-semibold text-amber-800 dark:text-amber-300">{{ cupShareNotice() }}</p>

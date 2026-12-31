@@ -100,10 +100,12 @@ export interface WorldMarchItem {
 }
 
 export interface GuildDiplomacyEntry {
-  guildTag: string
+  otherGuild: string
   stance: 'allied' | 'neutral' | 'rival'
-  pendingFrom: string | null
-  acceptedAt: string | null
+  pending: boolean
+  incomingProposal: boolean
+  outgoingProposal: boolean
+  accepted: boolean
 }
 
 export interface GuildCitadelView {
@@ -117,6 +119,7 @@ export interface GuildCitadelView {
   weeklyCampaignPoints: number
   contributors: Record<string, number>
   motd?: string
+  hasWebhook?: boolean
   diplomacy?: GuildDiplomacyEntry[]
 }
 
@@ -276,6 +279,8 @@ export const sendGuildChat = (body: string) =>
   engagementApi<{ id: number, guildTag: string, userId: number, authorName: string, kind: 'chat' | 'banner', body: string, createdAt: string }>('POST', '/api/social/guild/chat', { body })
 export const setGuildMemberRoleApi = (targetUserId: number, role: 'officer' | 'member') =>
   engagementApi<{ ok: boolean, guildTag: string, role: 'founder' | 'officer' | 'member' }>('POST', '/api/social/guild/role', { targetUserId, role })
+export const saveGuildCitadelSettings = (fields: { motd?: string, webhookUrl?: string }) =>
+  engagementApi<{ ok: boolean, guildCitadel: GuildCitadelView | null }>('POST', '/api/kingdom/guild/motd', fields)
 export const trainKingdomUnits = (kingdomId: number, units: Partial<GarrisonComposition>) =>
   engagementApi<KingdomStateResponse>('POST', '/api/kingdom/train', { kingdomId, units })
 export const healKingdomWounded = (kingdomId: number) =>

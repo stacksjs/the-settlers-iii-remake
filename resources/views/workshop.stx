@@ -36,9 +36,9 @@ const collections = [
   { id: 'story', label: 'Story Scenarios', query: 'campaign', players: '' },
 ] as const
 const activeCollection = state<string>('all')
-const route = useRoute()
-const highlightedMapId = derived(() => Number(route.query.map ?? 0))
-const initialQueryParam = String(route.query.q ?? '').trim()
+const searchParams = useSearchParams()
+const highlightedMapId = derived(() => Number(searchParams.get('map') ?? 0))
+const initialQueryParam = String(searchParams.get('q') ?? '').trim()
 if (initialQueryParam) searchQuery.set(initialQueryParam)
 
 function selectCollection(col: typeof collections[number]): void {
@@ -191,7 +191,7 @@ async function downloadMapJson(entry: WorkshopMapSummary): Promise<void> {
   error.set('')
   try {
     const detail = await fetchWorkshopMap(entry.id)
-    downloadJSON(detail.scenarioJson, `${entry.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'workshop-map'}.scenario.json`)
+    downloadJSON(`${entry.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'workshop-map'}.scenario.json`, detail.scenarioJson)
     notice.set(`Downloaded "${entry.title}" (.scenario.json) for offline editing or archival.`)
   }
   catch (err) {
@@ -222,6 +222,8 @@ onMount(() => { void refresh() })
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="alternate" type="application/rss+xml" title="Community Map Workshop RSS" href="/api/feeds/workshop.xml">
   <link rel="canonical" href="https://settlers-remake.app/workshop">
   <meta name="description" content="Community Map and Scenario Workshop for The Settlers III Remake. Browse, upvote, fork in the editor, and play custom player-made landscapes in one click.">
   <meta property="og:type" content="website">
@@ -404,7 +406,8 @@ onMount(() => { void refresh() })
   cursor: pointer;
 }
 .s3-ws-filter:hover { border-color: rgba(218, 162, 64, 0.76); }
-.s3-ws-filter[aria-pressed="true"] {
+.s3-ws-filter[aria-pressed="true"],
+.s3-ws-filter[aria-selected="true"] {
   background: linear-gradient(180deg, #f9d571 0%, #e19621 58%, #b96a0d 100%);
   color: #1a1008;
   border-color: rgba(255, 238, 184, 0.75);

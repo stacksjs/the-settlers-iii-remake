@@ -1,5 +1,8 @@
 <script server>
+import { utcDateKey as ssrUtcDateKey } from '../../resources/game/daily-challenge'
+
 const signedIn = !!cookies['auth-token']
+const ssrTodayKey = ssrUtcDateKey()
 defineClientPayload({ signedIn })
 </script>
 
@@ -23,6 +26,11 @@ import { SEASON_TIERS } from '../game/seasons'
 import { profileUrl } from '../game/social'
 
 const fallbackTrial = dailyChallengeFor()
+const searchParams = useSearchParams()
+const requestedDateParam = derived(() => {
+  const raw = String(searchParams.get('date') ?? '').trim()
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : ''
+})
 const hub = state<DailyHubResponse | null>(null)
 const loading = state(true)
 const error = state('')
@@ -30,9 +38,17 @@ const notice = state('')
 const busy = state('')
 const countdown = state(formatUtcMidnightCountdown())
 const boardScope = state<'global' | 'friends'>('global')
-const selectedArchiveDate = state(fallbackTrial.dateKey)
+const selectedArchiveDate = state(requestedDateParam() || fallbackTrial.dateKey)
 const boardEntries = state<DailyTrialBoardEntry[]>([])
 const localStreak = state(loadDailyStreak(fallbackTrial.dateKey))
+const activeLiveOps = derived(() => {
+  const f = hub()?.flags ?? {}
+  const list: Array<{ id: string, label: string, detail: string }> = []
+  if (f['liveops.double_renown_weekend']) list.push({ id: 'double-renown', label: '2× Renown Weekend', detail: 'All Daily Trials, Contracts & Empire deeds grant double Season Renown!' })
+  if (f['liveops.fast_expeditions']) list.push({ id: 'fast-exp', label: 'Fast Trade Winds (-35%)', detail: 'Harbor Expeditions and Trade Caravans arrive 35% faster.' })
+  if (f['liveops.ashen_armada_boss']) list.push({ id: 'boss', label: 'Ashen Armada World Boss Active', detail: 'Join the Realm siege in the Eternal Empire War Room!' })
+  return list
+})
 let lastUtcDay = fallbackTrial.dateKey
 let closeStream: (() => void) | null = null
 
@@ -98,8 +114,9 @@ async function loadHub(): Promise<void> {
   try {
     const data = await fetchDailyHub()
     const prevToday = lastUtcDay
-    const curSelected = selectedArchiveDate()
-    const viewingArchive = Boolean(curSelected && prevToday && curSelected !== prevToday)
+    const queryDate = requestedDateParam()
+    const curSelected = queryDate || selectedArchiveDate()
+    const viewingArchive = Boolean(curSelected && curSelected !== data.today.dateKey)
     hub.set(data)
     lastUtcDay = data.today.dateKey
     if (!viewingArchive) {
@@ -107,6 +124,7 @@ async function loadHub(): Promise<void> {
       boardEntries.set(boardScope() === 'friends' ? data.dailyBoard.friends : data.dailyBoard.entries)
     }
     else {
+      selectedArchiveDate.set(curSelected)
       const archiveRes = await fetchDailyTrialBoard(curSelected, boardScope()).catch(() => null)
       if (archiveRes) boardEntries.set(archiveRes.entries)
     }
@@ -246,20 +264,31 @@ onDestroy(() => {
     <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/images/app-icon-128.png">
     <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="alternate" type="application/rss+xml" title="Daily Frontier Trials RSS" href="/api/feeds/daily.xml">
     <link rel="canonical" href="https://settlers-remake.app/daily">
     <meta name="description" content="Daily Frontier Hub for The Settlers III Remake: UTC Daily Trial, Streak Shields, 3 Daily Contracts, Weekly Grand Decree, Workshop Spotlight, and Celestial Era Royal Chronicle.">
     <meta property="og:title" content="Daily Frontier &amp; Royal Chronicle | The Settlers III Remake">
     <meta property="og:description" content="Today's worldwide Settlers III Daily Trial seed, Streak Shields, Royal Contracts, and Celestial Era Season Track.">
     <meta property="og:url" content="https://settlers-remake.app/daily">
-    <meta property="og:image" content="https://settlers-remake.app/images/og/daily.jpg">
+    <meta property="og:image" content="https://settlers-remake.app/api/og/daily/{{ ssrTodayKey }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Daily Frontier &amp; Royal Chronicle | The Settlers III Remake">
-    <meta name="twitter:image" content="https://settlers-remake.app/images/og/daily.jpg">
+    <meta name="twitter:image" content="https://settlers-remake.app/api/og/daily/{{ ssrTodayKey }}">
     <title>Daily Frontier &amp; Royal Chronicle | The Settlers III Remake</title>
   </head>
   <body class="m-0 antialiased text-stone-950 dark:text-amber-50 bg-amber-50 dark:bg-stone-950">
     <SiteShell>
       <div class="mx-auto px-4 py-8 space-y-7 sm:px-6 max-w-6xl">
+        <!-- Live-Ops Active Event Strip (S8) -->
+        <div :if="activeLiveOps().length > 0" class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 text-xs text-amber-50 bg-gradient-to-r from-amber-900 via-red-900 to-amber-900 border border-amber-400/55 rounded-2xl shadow-md">
+          <div class="flex flex-wrap gap-3 items-center">
+            <span :for="ev in activeLiveOps()" :key="ev.id" class="inline-flex gap-1.5 items-center">
+              <strong class="px-2 py-0.5 text-[10px] uppercase tracking-wider text-stone-950 bg-amber-300 rounded-full">{{ ev.label }}</strong>
+              <span class="text-amber-100/95">{{ ev.detail }}</span>
+            </span>
+          </div>
+          <a href="/kingdom?tab=war" class="font-bold text-amber-300 no-underline hover:underline">Open Empire →</a>
+        </div>
         <!-- Hero Daily Trial Banner -->
         <section class="overflow-hidden relative text-amber-50 border border-amber-500/50 rounded-3xl shadow-2xl" style="background: linear-gradient(115deg, rgba(22, 13, 8, 0.94) 0%, rgba(42, 24, 12, 0.78) 55%, rgba(16, 11, 8, 0.92) 100%), url('/images/banners/royal-chronicle.webp') center / cover no-repeat;">
           <div class="flex flex-col gap-6 items-start justify-between lg:flex-row lg:items-center p-6 sm:p-8">

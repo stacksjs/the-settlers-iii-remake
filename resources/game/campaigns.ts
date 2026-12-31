@@ -282,14 +282,14 @@ export class CampaignProgress {
   }
 
   /** A valid checkpoint can always be retried, even if local progress was cleared. */
-  launch(slot: string, current: Session | null = null): ReturnType<typeof createCampaignSession> {
+  launch(slot: string, current: Session | null = null, opts?: { heroic?: boolean }): ReturnType<typeof createCampaignSession> {
     const spec = CAMPAIGN_BY_SLOT.get(slot)
     if (!spec) throw new Error('Unknown campaign mission.')
     if (!this.isUnlocked(slot) && sessionCampaignSlot(current) !== slot) {
       const required = spec.unlocksAfter.map(req => CAMPAIGN_BY_SLOT.get(req)!.title)
       throw new Error(`Complete ${required.join(' and ')} to unlock ${spec.title}.`)
     }
-    return createCampaignSession(slot)
+    return createCampaignSession(slot, opts)
   }
 
   nextSlot(slot: string): string | null {

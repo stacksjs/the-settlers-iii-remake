@@ -8,6 +8,7 @@ import type { ContractTelemetryInput, DailyContract } from './daily-contracts'
 import type { HeraldDispatch } from './empire-story'
 import type { Race } from './engine/faction-names'
 import type { CelestialSeasonSpec } from './seasons'
+import type { TournamentBracket } from './tournament'
 
 export interface DailyTrialBoardEntry {
   id: number
@@ -155,7 +156,7 @@ let csrfPromise: Promise<void> | null = null
 async function ensureCsrf(force = false): Promise<string> {
   let token = force ? null : readCookie('X-CSRF-Token')
   if (!token && typeof fetch !== 'undefined') {
-    csrfPromise ??= fetch('/login', { credentials: 'same-origin' }).then(() => {}, () => {}).finally(() => { csrfPromise = null })
+    csrfPromise ??= fetch(resolveApiUrl('/login'), { credentials: 'same-origin' }).then(() => {}, () => {}).finally(() => { csrfPromise = null })
     await csrfPromise
     token = readCookie('X-CSRF-Token')
   }
@@ -454,6 +455,25 @@ export function speakBrowserLine(text: string, opts?: { rate?: number, pitch?: n
     return false
   }
 }
+
+export interface PersistedTournamentSummary {
+  code: string
+  name: string
+  hostUserId: number
+  hostName: string
+  status: string
+  bracket: TournamentBracket
+  createdAt: string
+}
+
+export const fetchCommunityTournaments = () =>
+  engagementApi<{ tournaments: PersistedTournamentSummary[] }>('GET', '/api/tournaments')
+
+export const createCommunityTournament = (name: string, players: string[]) =>
+  engagementApi<PersistedTournamentSummary>('POST', '/api/social/tournaments', { name, players })
+
+export const advanceCommunityTournament = (code: string, matchId: string, winner: string) =>
+  engagementApi<PersistedTournamentSummary>('POST', `/api/social/tournaments/${encodeURIComponent(code)}/advance`, { matchId, winner })
 
 export function scrollElementIntoViewById(elementId: string): void {
   try {

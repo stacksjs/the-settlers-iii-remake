@@ -36,6 +36,7 @@ import {
   recallKingdomMarch,
   relocateKingdomBuilding,
   requestLiveSiege,
+  saveGuildCitadelSettings,
   searchWorldEmpires,
   sendGuildChat,
   setEmpireAudioMuted,
@@ -54,7 +55,8 @@ import {
   type WorldViewportResponse,
 } from '../game/kingdom-client'
 import { EMPIRE_STORY_ACTS, INFINITE_WAGER_PROLOGUE } from '../game/empire-story'
-import { connectRoyalHeraldStream, listenHeraldNavigate } from '../game/engagement-client'
+import { connectRoyalHeraldStream, fetchDailyHub, listenHeraldNavigate } from '../game/engagement-client'
+import { copyText } from '../game/multiplayer'
 import type { Race } from '../game/engine/faction-names'
 import { TEMPLE_BLESSINGS, type RaidStance, type TempleBlessingId } from '../game/kingdom-combat'
 import {
@@ -84,10 +86,21 @@ function resolveTabParam(raw: unknown): EmpireTab {
   return 'capital'
 }
 
-const route = useRoute()
-const activeTab = state<EmpireTab>(resolveTabParam(route.query?.tab))
+const searchParams = useSearchParams()
+const activeTab = state<EmpireTab>(resolveTabParam(searchParams.get('tab')))
+const refHandleParam = derived(() => String(searchParams.get('ref') ?? '').trim().replace(/^@/, '').slice(0, 32))
+const kingdomRedirectParam = derived(() => encodeURIComponent(refHandleParam() ? `/kingdom?ref=${encodeURIComponent(refHandleParam())}` : '/kingdom'))
+const liveOpsFlags = state<Record<string, boolean>>({})
+const motdDraft = state('')
+const webhookDraft = state('')
+const editingMotd = state(false)
 const loading = state(true)
 const busy = state('')
+
+effect(() => {
+  const t = searchParams.get('tab')
+  if (t) activeTab.set(resolveTabParam(t))
+})
 const error = state('')
 const notice = state('')
 const nowMs = state(Date.now())
@@ -104,7 +117,7 @@ const audioMuted = state<boolean>(isEmpireAudioMuted())
 const raidStance = state<RaidStance>('balanced')
 const guildChat = state<GuildChatResponse | null>(null)
 const guildChatDraft = state('')
-const referrerHandle = state(String(route.query?.ref ?? '').trim().replace(/^@/, ''))
+const referrerHandle = state(String(searchParams.get('ref') ?? '').trim().replace(/^@/, ''))
 let replayTimers: ReturnType<typeof setTimeout>[] = []
 const showAllGoods = state(false)
 const showStoryChronicle = state(false)
@@ -984,6 +997,47 @@ async function handleSaveDiplomacy(explicitTag?: string, explicitStance?: 'allie
   }, `Guild diplomacy with [${tag}] updated to ${stance.toUpperCase()}!`, 'horn')
 }
 
+async function handleSaveGuildMotd(): Promise<void> {
+  await runAction('guild-motd', async () => {
+    const payload: { motd?: string, webhookUrl?: string } = { motd: motdDraft() }
+    if (guildChat()?.role === 'founder' && webhookDraft().trim()) payload.webhookUrl = webhookDraft().trim()
+    await saveGuildCitadelSettings(payload)
+    editingMotd.set(false)
+    webhookDraft.set('')
+    empire.set(await fetchKingdomState())
+  }, 'Guild Citadel notice updated!', 'build')
+}
+
+async function handleCopyInviteNeighbor(): Promise<void> {
+  const origin = typeof location !== 'undefined' ? location.origin : 'https://settlers-remake.app'
+  const selfK = world()?.kingdoms?.find(k => k.isSelf)
+  const handle = selfK?.handle || ''
+  const url = handle ? `${origin}/kingdom?ref=${encodeURIComponent(handle)}` : `${origin}/kingdom`
+  const ok = await copyText(url)
+  toast.success(ok ? 'Neighbor invite link copied! Share to spawn friends in your World Region.' : url)
+}
+
+function isLandmarkRegrouping(respawnsAt?: string | null): boolean {
+  return Boolean(respawnsAt && Date.parse(respawnsAt) > nowMs())
+}
+
+function queuedActionLabel(q?: { kind: string, buildingId?: number, techId?: string } | null): string {
+  if (!q) return ''
+  if (q.kind === 'upgrade' && q.buildingId) {
+    const b = colony()?.buildings.find(item => item.id === q.buildingId)
+    return b ? `Upgrade ${b.spec.name} → Lv.${b.level + 1}` : `Upgrade Building #${q.buildingId}`
+  }
+  if (q.kind === 'research' && q.techId) {
+    const t = IMPERIAL_TECH_TREE.find(item => item.id === q.techId)
+    return `Research ${t?.name ?? q.techId}`
+  }
+  return ''
+}
+
+onMount(() => {
+  void fetchDailyHub().then(d => { if (d?.flags) liveOpsFlags.set(d.flags) }).catch(() => {})
+})
+
 async function handleMarkReportRead(rep: RaidReportItem): Promise<void> {
   if (rep.read) return
   try {
@@ -1025,8 +1079,8 @@ async function handleShareChronicle(rep: RaidReportItem): Promise<void> {
 }
 
 effect(() => {
-  const tabRaw = route.query?.tab
-  if (tabRaw) activeTab.set(resolveTabParam(tabRaw))
+  const refRaw = String(searchParams.get('ref') ?? '').trim().replace(/^@/, '')
+  if (refRaw) referrerHandle.set(refRaw)
 })
 
 effect(() => {
@@ -1097,8 +1151,8 @@ onDestroy(() => {
             <h1 class="m-0 font-bold font-serif text-4xl">The Eternal Empire</h1>
             <p class="m-0 leading-relaxed text-amber-100/90 text-sm">{{ INFINITE_WAGER_PROLOGUE.body }}</p>
             <div class="flex flex-wrap gap-3 pt-2">
-              <a href="/login?redirect=/kingdom" class="px-5 py-3 font-bold no-underline text-sm text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-xl">Sign In to Found Your Empire</a>
-              <a href="/register?redirect=/kingdom" class="px-5 py-3 font-semibold no-underline text-amber-100 text-sm bg-stone-900/80 border border-amber-400/45 rounded-xl">Create Commander Account</a>
+              <a :href="`/login?redirect=${kingdomRedirectParam()}`" class="px-5 py-3 font-bold no-underline text-sm text-stone-950 bg-amber-400 hover:bg-amber-300 rounded-xl">Sign In to Found Your Empire</a>
+              <a :href="`/register?redirect=${kingdomRedirectParam()}`" class="px-5 py-3 font-semibold no-underline text-amber-100 text-sm bg-stone-900/80 border border-amber-400/45 rounded-xl">Create Commander Account</a>
             </div>
           </div>
         </section>
@@ -1131,6 +1185,7 @@ onDestroy(() => {
             <div>
               <p class="m-0 font-bold text-amber-800 text-xs tracking-[0.2em] uppercase dark:text-amber-400">Deed 1 of 12 · Plant Your Border Stone</p>
               <h2 class="m-0 mt-1 font-bold font-serif text-2xl">Found Your Eternal Capital</h2>
+              <p :if="refHandleParam()" class="m-0 mt-2 px-3 py-1.5 text-xs font-semibold text-emerald-900 dark:text-emerald-200 bg-emerald-500/15 border border-emerald-500/40 rounded-lg">🤝 Invited by @{{ refHandleParam() }} — your Capital will settle near their World Region with a starter supply bonus!</p>
               <p class="m-0 mt-1 text-stone-600 text-xs dark:text-stone-400">Starts with a 48-hour Novice Shield, starter Storage Vault &amp; Barracks, and offline production chains that grow even while you're away.</p>
             </div>
 
@@ -1173,6 +1228,15 @@ onDestroy(() => {
 
         <!-- Active Eternal Empire Dashboard -->
         <div :if="signedIn && colony()" class="space-y-5">
+          <!-- Live-Ops Active Event Strip (S8) -->
+          <div :if="liveOpsFlags()['liveops.double_renown_weekend'] || liveOpsFlags()['liveops.fast_expeditions'] || liveOpsFlags()['liveops.ashen_armada_boss']" class="flex flex-wrap gap-2 items-center justify-between px-4 py-2 text-xs text-amber-50 bg-gradient-to-r from-amber-900 via-red-900 to-amber-900 border border-amber-400/50 rounded-2xl">
+            <div class="flex flex-wrap gap-2 items-center">
+              <span :if="liveOpsFlags()['liveops.double_renown_weekend']" class="px-2 py-0.5 font-bold text-[10px] uppercase text-stone-950 bg-amber-300 rounded-full">2× Renown Weekend</span>
+              <span :if="liveOpsFlags()['liveops.fast_expeditions']" class="px-2 py-0.5 font-bold text-[10px] uppercase text-stone-950 bg-sky-300 rounded-full">Fast Trade Winds -35%</span>
+              <span :if="liveOpsFlags()['liveops.ashen_armada_boss']" class="px-2 py-0.5 font-bold text-[10px] uppercase text-stone-950 bg-rose-300 rounded-full">Ashen Armada Boss Active</span>
+            </div>
+            <button type="button" class="px-2.5 py-0.5 font-bold text-[11px] text-amber-200 bg-black/30 border border-amber-400/35 rounded-lg cursor-pointer" @click="activeTab.set('war')">War Room →</button>
+          </div>
           <!-- Incoming Raid Siren Banner (I9: assertive live region) -->
           <div :if="(empire()?.marches.incoming.length ?? 0) > 0" role="alert" aria-live="assertive" class="flex flex-wrap gap-3 items-center justify-between p-4 text-amber-50 bg-red-950 border-2 border-red-500 rounded-2xl shadow-xl">
             <div class="flex gap-3 items-center">
@@ -1233,6 +1297,7 @@ onDestroy(() => {
                   @click="handleHarvest()"
                 >Collect Harvest</button>
                 <PushOptInModal />
+                <button type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/35 rounded-xl cursor-pointer" @click="handleCopyInviteNeighbor()">🤝 Invite Neighbor</button>
                 <button type="button" data-analyticshq-event="empire_shield" class="px-3.5 py-2 font-semibold text-sky-100 text-xs bg-sky-950/80 border border-sky-400/40 rounded-xl cursor-pointer" @click="handleRaiseShield()">12h Shield</button>
                 <button type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/35 rounded-xl cursor-pointer" :aria-pressed="audioMuted()" @click="toggleEmpireAudio()">{{ audioMuted() ? '🔇 Muted' : '🔊 SFX' }}</button>
               </div>
@@ -1259,7 +1324,11 @@ onDestroy(() => {
                     <span :if="isGoodStarved(g)" class="font-bold text-[9px] text-red-300 uppercase">LOW</span>
                   </div>
                 </div>
-                <div class="flex gap-3 items-center">
+                <div class="flex flex-wrap gap-3 items-center">
+                  <div :if="colony()!.queuedAction" class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] text-amber-100 bg-amber-500/20 border border-amber-400/45 rounded-lg">
+                    <span>⏳ Next: <strong>{{ queuedActionLabel(colony()!.queuedAction) }}</strong></span>
+                    <button type="button" class="px-1.5 py-0.5 font-bold text-[10px] text-stone-950 bg-amber-300 border-0 rounded cursor-pointer" @click="handleQueueNextAction({ kind: 'clear' })">Cancel</button>
+                  </div>
                   <span class="text-[11px] text-amber-200/80">Cap {{ fmtNum(colony()!.storageCap) }} · Vault {{ fmtNum(colony()!.vaultFloorPerGood) }} safe</span>
                   <button type="button" class="px-2.5 py-1 font-bold text-[10px] text-amber-200 tracking-wider uppercase bg-stone-900/90 border border-amber-400/35 rounded-lg cursor-pointer" @click="showAllGoods.set(!showAllGoods())">{{ showAllGoods() ? 'Core 9 Goods' : 'All 15 Goods' }}</button>
                 </div>
@@ -1864,13 +1933,14 @@ onDestroy(() => {
                         <p class="m-0 text-[11px] text-stone-600 dark:text-stone-400">
                           Tier {{ lm.tier }} · {{ lm.yieldPerHour > 0 ? `+${lm.yieldPerHour} ${lm.yieldGood}/hr` : 'PvE Loot & Relic Shards' }}
                           <span :if="lm.ownerHandle"> · Held by @{{ lm.ownerHandle }}</span>
+                          <span :if="isLandmarkRegrouping(lm.respawnsAt)" class="ml-1 font-bold text-amber-700 dark:text-amber-300">· Regrouping ({{ formatEtaCountdown(lm.respawnsAt!, nowMs()) }})</span>
                         </p>
                       </div>
                     </div>
                     <div class="flex gap-1.5">
                       <button type="button" class="px-2.5 py-1 font-semibold text-[11px] bg-amber-900/10 dark:bg-stone-800 border border-amber-700/25 rounded-lg cursor-pointer" @click="handleMarch({ targetLandmarkId: lm.id, kind: 'scout' }, `Scout dispatched to ${lm.name}!`)">Scout</button>
-                      <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleMarch({ targetLandmarkId: lm.id, kind: 'landmark_capture', units: buildSelectedRaidUnits() }, `Assaulting ${lm.name}!`)">Assault</button>
-                      <button type="button" class="px-2.5 py-1 font-semibold text-[11px] text-amber-200 bg-stone-800 border border-amber-500/35 rounded-lg cursor-pointer" @click="handleLiveSiege({ targetLandmarkId: lm.id })">Live</button>
+                      <button type="button" class="px-2.5 py-1 font-bold text-[11px] text-stone-950 bg-amber-400 border-0 rounded-lg disabled:opacity-45 cursor-pointer" :disabled="isLandmarkRegrouping(lm.respawnsAt)" @click="handleMarch({ targetLandmarkId: lm.id, kind: 'landmark_capture', units: buildSelectedRaidUnits() }, `Assaulting ${lm.name}!`)">{{ isLandmarkRegrouping(lm.respawnsAt) ? 'Respawning' : 'Assault' }}</button>
+                      <button type="button" class="px-2.5 py-1 font-semibold text-[11px] text-amber-200 bg-stone-800 border border-amber-500/35 rounded-lg disabled:opacity-45 cursor-pointer" :disabled="isLandmarkRegrouping(lm.respawnsAt)" @click="handleLiveSiege({ targetLandmarkId: lm.id })">Live</button>
                     </div>
                   </div>
                 </div>
@@ -2083,12 +2153,20 @@ onDestroy(() => {
                   <p class="m-0 mt-1.5 font-semibold text-[11px] text-amber-900 dark:text-amber-300">{{ isTechMaxed(tech.id, tech.maxLevel) ? '✓ Mastery Maxed' : techCostLine(tech.id) }}</p>
                   <p :if="techPrereqMissing(tech.id)" class="m-0 mt-0.5 font-semibold text-[10px] text-red-700 dark:text-red-400">Requires: {{ techPrereqMissing(tech.id) }}</p>
                 </div>
-                <button
-                  type="button"
-                  class="py-2 w-full font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-lg disabled:opacity-45 cursor-pointer"
-                  :disabled="Boolean(empire()?.research.active) || isTechMaxed(tech.id, tech.maxLevel) || Boolean(techPrereqMissing(tech.id))"
-                  @click="handleResearch(tech.id)"
-                >{{ isTechMaxed(tech.id, tech.maxLevel) ? 'Mastered' : `Research (${tech.effectPerLevelLabel})` }}</button>
+                <div class="flex gap-2">
+                  <button
+                    type="button"
+                    class="flex-1 py-2 font-bold text-stone-950 text-xs bg-amber-400 hover:bg-amber-300 border-0 rounded-lg disabled:opacity-45 cursor-pointer"
+                    :disabled="Boolean(empire()?.research.active) || isTechMaxed(tech.id, tech.maxLevel) || Boolean(techPrereqMissing(tech.id))"
+                    @click="handleResearch(tech.id)"
+                  >{{ isTechMaxed(tech.id, tech.maxLevel) ? 'Mastered' : `Research (${tech.effectPerLevelLabel})` }}</button>
+                  <button
+                    :if="Boolean(empire()?.research.active) && !isTechMaxed(tech.id, tech.maxLevel) && !techPrereqMissing(tech.id)"
+                    type="button"
+                    class="px-2.5 py-2 font-bold text-amber-950 dark:text-amber-100 text-[11px] bg-amber-500/20 border border-amber-600/40 rounded-lg cursor-pointer"
+                    @click="handleQueueNextAction({ kind: 'research', techId: tech.id })"
+                  >Queue</button>
+                </div>
               </div>
             </div>
           </section>
@@ -2162,6 +2240,26 @@ onDestroy(() => {
                     <a href="/profile" class="inline-block px-4 py-2 font-bold no-underline text-stone-950 text-xs bg-amber-400 rounded-xl">Set Guild [TAG]</a>
                   </div>
                   <div :if="empire()?.guildCitadel" class="space-y-3">
+                    <!-- Guild MOTD Banner & Founder/Officer Editor (S9 + Q10) -->
+                    <div class="p-2.5 bg-amber-900/10 dark:bg-stone-950/70 border border-amber-700/25 rounded-xl space-y-2 text-xs">
+                      <div class="flex gap-2 items-start justify-between">
+                        <p class="m-0"><strong>📜 Guild Decree:</strong> {{ empire()!.guildCitadel!.motd || 'No Guild MOTD set yet. Founders & Officers can pin rallying orders here.' }}</p>
+                        <button
+                          :if="guildChat()?.role === 'founder' || guildChat()?.role === 'officer'"
+                          type="button"
+                          class="shrink-0 px-2 py-0.5 font-semibold text-[10px] bg-amber-400/20 border border-amber-500/40 rounded cursor-pointer"
+                          @click="motdDraft.set(empire()!.guildCitadel!.motd || ''); editingMotd.set(!editingMotd())"
+                        >{{ editingMotd() ? 'Close' : 'Edit MOTD' }}</button>
+                      </div>
+                      <div :if="editingMotd()" class="space-y-1.5 pt-1 border-t border-amber-700/20">
+                        <input type="text" maxlength="200" placeholder="Guild Message of the Day (rally times, targets, treaties)..." class="w-full px-2.5 py-1.5 text-xs bg-amber-50 dark:bg-stone-900 border border-amber-700/35 rounded-lg" :value="motdDraft()" @input="motdDraft.set($event.target.value)">
+                        <input :if="guildChat()?.role === 'founder'" type="url" placeholder="Optional HTTPS Discord/Slack Rally Horn Webhook URL..." class="w-full px-2.5 py-1.5 text-xs bg-amber-50 dark:bg-stone-900 border border-amber-700/35 rounded-lg" :value="webhookDraft()" @input="webhookDraft.set($event.target.value)">
+                        <div class="flex gap-2 items-center justify-between">
+                          <span :if="empire()!.guildCitadel!.hasWebhook" class="text-[10px] text-emerald-700 dark:text-emerald-300">✓ Rally Webhook linked</span>
+                          <button type="button" class="px-3 py-1 font-bold text-stone-950 text-[11px] bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleSaveGuildMotd()">Save Decree</button>
+                        </div>
+                      </div>
+                    </div>
                     <p :if="empire()!.guildCitadel!.festivalActive" class="m-0 p-2 font-bold text-emerald-800 text-xs dark:text-emerald-300 bg-emerald-500/15 rounded-lg">🎉 Guild Harvest Festival Active (+15% Capital Production)!</p>
                     <div class="grid gap-2 grid-cols-3 text-xs">
                       <div class="p-2.5 bg-amber-900/5 dark:bg-stone-950/60 rounded-xl">Planks: <strong>{{ empire()!.guildCitadel!.progress.planks }}/{{ empire()!.guildCitadel!.targets.planks }}</strong>
@@ -2195,14 +2293,14 @@ onDestroy(() => {
                         <button type="button" class="px-3 py-1.5 font-bold text-stone-950 text-xs bg-amber-400 border-0 rounded-lg cursor-pointer" @click="handleSaveDiplomacy()">Set Stance</button>
                       </div>
                       <div :if="empire()!.guildCitadel!.diplomacy?.length" class="flex flex-wrap gap-1.5 pt-1">
-                        <div :for="dip in (empire()!.guildCitadel!.diplomacy ?? [])" :key="dip.guildTag" class="inline-flex gap-1.5 items-center px-2 py-1 text-[11px] bg-amber-900/10 dark:bg-stone-950/70 border border-amber-700/25 rounded-lg">
-                          <strong class="font-mono">[{{ dip.guildTag }}]</strong>
-                          <span class="uppercase">{{ dip.pendingFrom ? `Pending (${dip.pendingFrom})` : dip.stance }}</span>
+                        <div :for="dip in (empire()!.guildCitadel!.diplomacy ?? [])" :key="dip.otherGuild" class="inline-flex gap-1.5 items-center px-2 py-1 text-[11px] bg-amber-900/10 dark:bg-stone-950/70 border border-amber-700/25 rounded-lg">
+                          <strong class="font-mono">[{{ dip.otherGuild }}]</strong>
+                          <span class="uppercase">{{ dip.pending ? (dip.incomingProposal ? 'Incoming Proposal' : 'Proposal Sent') : dip.stance }}</span>
                           <button
-                            :if="dip.pendingFrom && dip.pendingFrom !== empire()!.guildCitadel!.guildTag"
+                            :if="dip.incomingProposal"
                             type="button"
                             class="px-1.5 py-0.5 font-bold text-[10px] text-stone-950 bg-emerald-400 border-0 rounded cursor-pointer"
-                            @click="handleSaveDiplomacy(dip.guildTag, 'allied')"
+                            @click="handleSaveDiplomacy(dip.otherGuild, 'allied')"
                           >Accept</button>
                         </div>
                       </div>

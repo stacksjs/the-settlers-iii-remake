@@ -16,13 +16,7 @@ if (routeHandle) {
     ssrTitle = `${tagPrefix}${pub.displayName} (@${pub.handle}) | The Settlers III Remake`
     ssrDesc = `${pub.title} · ELO ${pub.eloRating} · ${pub.victories} victories · Best score ${pub.bestScore.toLocaleString('en-US')}${pub.empireAge ? ` · Age ${pub.empireAge} Eternal Empire` : ''}.`
     ssrCanonical = `https://settlers-remake.app/players/${encodeURIComponent(pub.handle)}`
-    const civImgMap: Record<string, string> = {
-      roman: 'https://settlers-remake.app/images/factions/romans.webp',
-      egyptian: 'https://settlers-remake.app/images/factions/egyptians.webp',
-      asian: 'https://settlers-remake.app/images/factions/asians.webp',
-      amazon: 'https://settlers-remake.app/images/factions/amazons.webp',
-    }
-    ssrImage = civImgMap[pub.favoriteCiv] ?? ssrImage
+    ssrImage = `https://settlers-remake.app/api/og/player/${encodeURIComponent(pub.handle)}`
     ssrJsonLd = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'ProfilePage',
@@ -71,7 +65,16 @@ import {
 import type { Race } from '../../game/engine/faction-names'
 
 const route = useRoute()
-const handleParam = derived(() => String(route.params?.handle ?? '').trim())
+function readHandleFromLocation(): string {
+  if (typeof location !== 'undefined') {
+    const m = /^\/players\/([^/?#]+)/.exec(location.pathname)
+    if (m?.[1]) return decodeURIComponent(m[1]).trim()
+  }
+  return String(route.params?.handle ?? '').trim()
+}
+const handleParam = state(readHandleFromLocation())
+useEventListener('popstate', () => { handleParam.set(readHandleFromLocation()) })
+useEventListener('stx:navigate', () => { handleParam.set(readHandleFromLocation()) })
 const EMAIL_ENABLED_CATEGORIES = new Set(['streak_rescue', 'weekly_chronicle', 'win_back'])
 const loading = state(true)
 const error = state('')
@@ -313,7 +316,8 @@ async function updatePrefChannel(category: string, channel: 'database' | 'email'
 }
 
 function setPrefLocale(val: string): void {
-  prefs.update(p => p ? { ...p, locale: val === 'de' ? 'de' : 'en' } : p)
+  const clean = (val === 'de' || val === 'pl' || val === 'fr') ? val : 'en'
+  prefs.update(p => p ? { ...p, locale: clean } : p)
 }
 function setPrefQuietStart(val: string): void {
   prefs.update(p => p ? { ...p, quietHoursStart: val } : p)

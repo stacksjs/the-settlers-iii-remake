@@ -14,7 +14,7 @@ const mobileMenuOpen = state(false)
 const route = useRoute()
 const signingOut = state(false)
 const socialBadge = state(0)
-const colorMode = useColorMode()
+const isDark = useDark()
 let closeBadgeStream: (() => void) | null = null
 
 function refreshSocialBadge(): void {
@@ -23,8 +23,7 @@ function refreshSocialBadge(): void {
 }
 
 function toggleTheme(): void {
-  const next = colorMode.isDark ? 'light' : 'dark'
-  colorMode.set(next)
+  isDark.toggle()
 }
 
 useClickOutside(mobileMenuRef, () => {
@@ -113,12 +112,13 @@ async function signOut(): Promise<void> {
         type="button"
         class="inline-flex items-center justify-center h-9 w-9 text-stone-800 dark:text-amber-100 bg-amber-900/10 dark:bg-stone-900/80 border border-amber-700/30 rounded-lg dark:border-amber-500/25 hover:border-amber-500 transition cursor-pointer"
         aria-label="Toggle light or dark parchment theme"
+        :aria-pressed="isDark()"
         @click="toggleTheme()"
       >
-        <span aria-hidden="true">{{ colorMode.isDark ? '☀' : '☾' }}</span>
+        <span aria-hidden="true">{{ isDark() ? '☀' : '☾' }}</span>
       </button>
       <a href="/play" class="flex gap-1 items-center sm:gap-1.5 ml-0.5 px-2.5 py-1.5 sm:ml-1 sm:px-4 font-bold no-underline text-stone-950 text-xs whitespace-nowrap sm:text-sm rounded-lg transition s3-header-play"><span class="h-3.5 w-3.5 sm:h-4 sm:w-4 i-hugeicons-play" aria-hidden="true"></span>Play</a>
-      <div ref="mobileMenuRef" class="lg:hidden relative ml-0.5 sm:ml-1">
+      <div ref="mobileMenuRef" class="xl:hidden relative ml-0.5 sm:ml-1">
         <button
           type="button"
           class="flex items-center justify-center h-10 w-10 text-stone-900 dark:text-amber-200 bg-amber-900/10 dark:bg-stone-900/90 border border-amber-700/40 rounded-lg dark:border-amber-500/35 cursor-pointer"

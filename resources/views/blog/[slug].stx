@@ -27,11 +27,16 @@ const head = articleHead()
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="canonical" href="https://settlers-remake.app/blog/{{ post?.slug }}">
   <meta name="description" content="{{ post?.description }}">
   <meta property="og:type" content="article">
+  <meta property="og:url" content="https://settlers-remake.app/blog/{{ post?.slug }}">
   <meta property="og:title" content="{{ post?.title }}">
   <meta property="og:description" content="{{ post?.description }}">
-  <meta property="og:image" content="/images/logo-512.png">
+  <meta property="og:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
   <title>{{ post?.title }} | The Settlers III Remake</title>
   {!! head !!}
 </head>
@@ -128,11 +133,4 @@ const head = articleHead()
 .dark .post-body a { color: #f4bf54; }
 .dark .post-body blockquote { color: #d4c3a7; }
 .dark .post-body code { background: rgba(214, 158, 64, 0.16); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .post-body { color: rgba(246, 234, 212, 0.88); }
-  :root:not([data-theme="light"]) .post-body h2, :root:not([data-theme="light"]) .post-body strong { color: #fbe8bd; }
-  :root:not([data-theme="light"]) .post-body a { color: #f4bf54; }
-  :root:not([data-theme="light"]) .post-body blockquote { color: #d4c3a7; }
-  :root:not([data-theme="light"]) .post-body code { background: rgba(214, 158, 64, 0.16); }
-}
 </style>
