@@ -115,6 +115,9 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'amazon/specialist:baker', file: 41, gold: 140, select: 'walk-72', playerColored: true },
   { key: 'amazon/specialist:waterworker', file: 41, gold: 166, select: 'walk-72', playerColored: true },
   { key: 'amazon/specialist:pig-farmer', file: 41, gold: 149, select: 'walk-72', playerColored: true },
+  { key: 'amazon/specialist:pig-farmer:work', file: 41, gold: 152, select: 'all', playerColored: true },
+  { key: 'amazon/specialist:sawyer:work', file: 41, gold: 20, select: 'all', playerColored: true },
+  { key: 'amazon/specialist:geologist:work', file: 41, gold: 39, select: 'all', playerColored: true },
   { key: 'amazon/specialist:priest:cast', file: 41, gold: 203, select: 'all', playerColored: true },
   // Authentic 1998 Amazon ships (DAT 46: 6 directions each for Ferry & Cargo Ship + player-colored billowing sails & construction hulls)
   { key: 'ship:amazon/ferry', file: 46, gold: 7, select: 'all', playerColored: false },

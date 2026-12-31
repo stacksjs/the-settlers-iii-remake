@@ -582,8 +582,15 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (!s.cargo && s.profession === 'geologist' && s.action === 'working' && s.program?.kind === 'duty') {
       const work = s.program.steps[s.program.pc]
       if (work?.op === 'work') {
-        const image = geologistSurveyImage(options.reduceMotion ? 0 : (s.step - 1) / Math.max(1, work.ticks - 1))
-        sprite = image.sprite; frame = image.frame
+        const share = options.reduceMotion ? 0 : (s.step - 1) / Math.max(1, work.ticks - 1)
+        if (civilization(s.owner) === 'amazon') {
+          sprite = 'amazon/specialist:geologist:work'
+          frame = Math.min(30, Math.max(0, Math.floor(share * 31)))
+        }
+        else {
+          const image = geologistSurveyImage(share)
+          sprite = image.sprite; frame = image.frame
+        }
       }
     }
     let aura: SceneItem['aura']
