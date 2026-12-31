@@ -386,7 +386,7 @@ describe('monogameSettlers Wave 2 — Item 9: AI Strategic Traits Wave 2', () =>
 
     // goldGuard refills own under-garrisoned gold fort (#1 has 2/6)
     const unyieldingOrders = decideTraitOrders(obs, 'unyielding')
-    expect(unyieldingOrders.some(o => o.type === 'garrison' && o.building === 1 && o.action === 'enter')).toBe(true)
+    expect(unyieldingOrders.some(o => o.type === 'garrison' && o.building === 1 && o.action === 'call')).toBe(true)
 
     // reinforceThreatened dispatches idle soldiers when an enemy approaches within 16 tiles of own fort #1
     const threatenedObs = makeObs({

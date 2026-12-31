@@ -180,10 +180,11 @@ describe('monogameSettlers parity — Slice 5: Damage Fire/Smoke, Spell Badges, 
 
     const vfx = createVfxPool()
     vfx.spawnGhost(100, 120, '#fde68a')
-    expect(vfx.activeCount).toBe(1)
-    expect(vfx.pool[0]!.kind).toBe('ghost')
+    expect(vfx.activeCount).toBe(2)
+    expect(vfx.pool[0]!.kind).toBe('death')
+    expect(vfx.pool[1]!.kind).toBe('ghost')
     vfx.step(0.5)
-    expect(vfx.pool[0]!.vy).toBeLessThan(120)
+    expect(vfx.pool[1]!.vy).toBeLessThan(120)
   })
 })
 
