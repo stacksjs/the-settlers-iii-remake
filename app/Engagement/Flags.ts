@@ -11,13 +11,16 @@ export const ENGAGEMENT_FLAG_NAMES = [
   'engagement.blitz_weekday',
   'engagement.eternal_empire',
   'engagement.pvp_raids',
+  'liveops.double_renown_weekend',
+  'liveops.ashen_armada_boss',
+  'liveops.fast_expeditions',
 ] as const
 
 export type EngagementFlagName = (typeof ENGAGEMENT_FLAG_NAMES)[number]
 
 let registered = false
 
-/** Registers all engagement & Eternal Empire feature flags once per process. */
+/** Registers all engagement, Eternal Empire, and runtime Live-Ops feature flags once per process. */
 export function ensureEngagementFlagsRegistered(): void {
   if (registered) return
   Feature.define('engagement.daily_hub', true)
@@ -30,6 +33,16 @@ export function ensureEngagementFlagsRegistered(): void {
   Feature.define('engagement.blitz_weekday', true)
   Feature.define('engagement.eternal_empire', true)
   Feature.define('engagement.pvp_raids', true)
+  // Live-Ops seasonal toggles (weekend Fri–Sun defaults active automatically or overridden in DB)
+  Feature.define('liveops.double_renown_weekend', () => {
+    const dow = new Date().getUTCDay()
+    return dow === 0 || dow === 6
+  })
+  Feature.define('liveops.ashen_armada_boss', () => {
+    const dow = new Date().getUTCDay()
+    return dow === 5 || dow === 6 || dow === 0
+  })
+  Feature.define('liveops.fast_expeditions', false)
   registered = true
 }
 

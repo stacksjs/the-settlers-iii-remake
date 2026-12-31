@@ -41,6 +41,7 @@ import { RoomError } from '../Multiplayer/Room'
 import { ensureEngagementBroadcastHub } from './BroadcastHub'
 import { getAllEngagementFlags, isEngagementFeatureActive } from './Flags'
 import { encryptPushField, isAllowedWebPushEndpoint } from './PushDispatcher'
+import { recordRetentionMilestone } from './Telemetry'
 
 export { OUTBOUND_NOTIFICATION_CATEGORIES }
 export type EngagementNotificationCategory = OutboundNotificationCategory
@@ -232,6 +233,21 @@ export function ensureEngagementTables(): void {
     )
   `).execute()
   db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_daily_podium_settlements_unique" ON "daily_podium_settlements" ("date_key", "user_id")').execute()
+
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "season_era_archives" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "user_id" INTEGER NOT NULL,
+      "season_id" TEXT NOT NULL,
+      "season_name" TEXT NOT NULL,
+      "final_tier" INTEGER NOT NULL DEFAULT 0,
+      "final_renown" INTEGER NOT NULL DEFAULT 0,
+      "peak_streak" INTEGER NOT NULL DEFAULT 0,
+      "trophy_label" TEXT NOT NULL DEFAULT '',
+      "archived_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE UNIQUE INDEX IF NOT EXISTS "idx_season_era_archives_user_season" ON "season_era_archives" ("user_id", "season_id")').execute()
 
   db.unsafe(`
     CREATE TABLE IF NOT EXISTS "player_engagements" (
@@ -1369,6 +1385,7 @@ export async function getDailyHubFor(viewer: { id: number, name: string } | null
     communityGoal: getCommunityGoalState(weekKey),
     spotlight: getDailySpotlight(dateKey),
     season: seasonState,
+    eraArchives: viewer ? listSeasonEraArchives(viewer.id) : [],
     dailyBoard: {
       entries: globalBoard.entries,
       friends: friendsBoard,
@@ -1645,6 +1662,7 @@ export async function submitDailyTrialRun(player: { id: number, name: string }, 
       medal,
       earnedShield,
     })
+    recordRetentionMilestone(player.id, 'first_daily', { dateKey, medal, imperatorMode })
   }
 
   // Friend Rival Overtake detection on today's global seed
@@ -2338,6 +2356,70 @@ export function readProfileEngagementExtrasBatch(userIds: readonly number[]): Ma
   }
   catch { /* fallback to empty defaults */ }
   return out
+}
+
+export interface SeasonEraArchiveEntry {
+  seasonId: string
+  seasonName: string
+  finalTier: number
+  finalRenown: number
+  peakStreak: number
+  trophyLabel: string
+  archivedAt: string
+}
+
+/** Lists a commander's permanently archived Hall of Eras season trophies. */
+export function listSeasonEraArchives(userId: number): SeasonEraArchiveEntry[] {
+  ensureEngagementTables()
+  if (!userId || userId <= 0) return []
+  const rows = db.unsafe(
+    'SELECT "season_id", "season_name", "final_tier", "final_renown", "peak_streak", "trophy_label", "archived_at" FROM "season_era_archives" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 20',
+    [userId],
+  ).execute() as unknown as Array<{
+    season_id: string, season_name: string, final_tier: number, final_renown: number, peak_streak: number, trophy_label: string, archived_at: string
+  }>
+  return rows.map(r => ({
+    seasonId: String(r.season_id),
+    seasonName: String(r.season_name),
+    finalTier: Number(r.final_tier ?? 0),
+    finalRenown: Number(r.final_renown ?? 0),
+    peakStreak: Number(r.peak_streak ?? 0),
+    trophyLabel: String(r.trophy_label ?? ''),
+    archivedAt: String(r.archived_at ?? ''),
+  }))
+}
+
+/** Snapshots any ended 8-week Celestial Era season rows into permanent `season_era_archives` trophies (idempotent). */
+export function archiveEndedSeasonEras(now: Date = new Date()): number {
+  ensureEngagementTables()
+  const activeSeason = currentSeasonFor(now)
+  const endedRows = db.unsafe(
+    `SELECT sp."user_id", sp."season_key", sp."tier", sp."renown", COALESCE(pe."best_streak", 0) AS peak_streak
+     FROM "season_progresses" sp
+     LEFT JOIN "player_engagements" pe ON pe."user_id" = sp."user_id"
+     WHERE sp."season_key" != ? AND sp."renown" > 0`,
+    [activeSeason.seasonKey],
+  ).execute() as unknown as Array<{ user_id: number, season_key: string, tier: number, renown: number, peak_streak: number }>
+  let archived = 0
+  const nowIso = now.toISOString()
+  for (const r of endedRows) {
+    const tier = Number(r.tier ?? 0)
+    const trophyLabel = tier >= 20
+      ? 'Chronicle Imperator'
+      : tier >= 12
+        ? 'Era Laurel Commander'
+        : tier >= 5
+          ? 'Frontier Veteran'
+          : 'Era Pioneer'
+    const res = db.unsafe(
+      `INSERT OR IGNORE INTO "season_era_archives"
+       ("user_id", "season_id", "season_name", "final_tier", "final_renown", "peak_streak", "trophy_label", "archived_at")
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [Number(r.user_id), String(r.season_key), `Era ${String(r.season_key)}`, tier, Number(r.renown ?? 0), Number(r.peak_streak ?? 0), trophyLabel, nowIso],
+    ).execute()
+    if (mutationCount(res) > 0) archived++
+  }
+  return archived
 }
 
 /** Lightweight read helper for enriching public commander profiles without circular imports. */

@@ -194,15 +194,16 @@ export function campaignSupplies(spec: CampaignMissionSpec) {
   return undefined
 }
 
-/** Instantiates a playable, deterministic Session for any canonical campaign slot. */
-export function createCampaignSession(slot: string): { spec: CampaignMissionSpec, session: Session } {
+/** Instantiates a playable, deterministic Session for any canonical campaign slot (optional Heroic mode upgrades rival AI to hard). */
+export function createCampaignSession(slot: string, opts?: { heroic?: boolean }): { spec: CampaignMissionSpec, session: Session } {
   const spec = CAMPAIGN_BY_SLOT.get(slot)
-  if (!spec) throw new Error(`Unknown campaign slot: ${slot}`)
+  if (!spec) throw new Error(`Unknown campaign mission slot: ${slot}`)
+  const heroic = Boolean(opts?.heroic)
   const skirmishConfig: SkirmishConfig = {
     seed: spec.seed,
     template: spec.template,
     size: spec.size,
-    resources: spec.resources,
+    resources: heroic && spec.resources === 'high' ? 'medium' : spec.resources,
     // Gold starts need room for both mines and separate deliveries of fish and bread.
     // The campaign replaces the skirmish victory triggers below.
     victory: spec.archetype === 'economy-gold' ? 'economic-gold' : 'elimination',
@@ -213,7 +214,7 @@ export function createCampaignSession(slot: string): { spec: CampaignMissionSpec
         civilization: o.civilization,
         controller: 'computer' as const,
         team: o.team,
-        difficulty: o.difficulty,
+        difficulty: heroic && o.team !== 1 ? 'hard' : o.difficulty,
       })),
     ],
   }
@@ -265,11 +266,13 @@ export interface CampaignProgressSnapshot {
   completed: string[]
   attempted: string[]
   lastOutcomes: Record<string, Outcome>
+  heroicCompleted?: string[]
 }
 
 export class CampaignProgress {
   readonly completed = new Set<string>()
   readonly attempted = new Set<string>()
+  readonly heroicCompleted = new Set<string>()
   readonly lastOutcomes: Record<string, Outcome> = {}
 
   isUnlocked(slot: string): boolean {
@@ -296,11 +299,14 @@ export class CampaignProgress {
     return next && this.isUnlocked(next.slot) ? next.slot : null
   }
 
-  recordOutcome(slot: string, outcome: Outcome): void {
+  recordOutcome(slot: string, outcome: Outcome, opts?: { heroic?: boolean }): void {
     if (!CAMPAIGN_BY_SLOT.has(slot)) throw new Error(`Unknown campaign slot: ${slot}`)
     this.attempted.add(slot)
     this.lastOutcomes[slot] = outcome
-    if (outcome === 'won') this.completed.add(slot)
+    if (outcome === 'won') {
+      this.completed.add(slot)
+      if (opts?.heroic) this.heroicCompleted.add(slot)
+    }
   }
 
   unlockedSlots(): string[] {
@@ -308,12 +314,14 @@ export class CampaignProgress {
   }
 
   snapshot(): CampaignProgressSnapshot {
-    return {
+    const base: CampaignProgressSnapshot = {
       version: 1,
       completed: [...this.completed].sort(),
       attempted: [...this.attempted].sort(),
       lastOutcomes: { ...this.lastOutcomes },
     }
+    if (this.heroicCompleted.size > 0) base.heroicCompleted = [...this.heroicCompleted].sort()
+    return base
   }
 
   static restore(raw: unknown): CampaignProgress {
@@ -330,6 +338,11 @@ export class CampaignProgress {
     for (const slot of data.attempted) {
       if (typeof slot !== 'string' || !CAMPAIGN_BY_SLOT.has(slot)) throw new Error(`Unknown attempted slot: ${String(slot)}`)
       progress.attempted.add(slot)
+    }
+    if (Array.isArray(data.heroicCompleted)) {
+      for (const slot of data.heroicCompleted) {
+        if (typeof slot === 'string' && CAMPAIGN_BY_SLOT.has(slot)) progress.heroicCompleted.add(slot)
+      }
     }
     for (const [slot, outcome] of Object.entries(data.lastOutcomes as Record<string, unknown>)) {
       if (!CAMPAIGN_BY_SLOT.has(slot)) throw new Error(`Unknown outcome slot: ${slot}`)

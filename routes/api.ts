@@ -44,6 +44,11 @@ route.get('/pulse', 'Actions/Social/LivePulseAction')
 // Studio character voice pack manifest (always HTTP 200 so clients never 404 when audio packs are absent).
 route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')
 
+// Dynamic cached OpenGraph SVG cards, RSS 2.0 feeds, and Community Cup brackets
+route.get('/og/:kind/:id', 'Actions/Engagement/OgCardAction')
+route.get('/feeds/:feed', 'Actions/Engagement/FeedRssAction')
+route.get('/tournaments', 'Actions/Social/ListTournamentsAction')
+
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
 // view auto-resolves through stx-serve, so no route registration is

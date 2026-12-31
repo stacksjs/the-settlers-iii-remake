@@ -2,7 +2,17 @@ import type { AIDifficulty, AIPersonality } from './engine/ai-advanced'
 import { RACES, type Race } from './engine/faction-names'
 import type { SkirmishArmy, SkirmishConfig, SkirmishResources, SkirmishSize, SkirmishTemplate, SkirmishVictory } from './skirmish-generator'
 
-export type DailyEdictId = 'standard' | 'gold-rush' | 'swift-frontier' | 'temple-festival' | 'iron-clash'
+export type DailyEdictId =
+  | 'standard'
+  | 'gold-rush'
+  | 'swift-frontier'
+  | 'temple-festival'
+  | 'iron-clash'
+  | 'maritime-armada'
+  | 'timber-baron'
+  | 'priest-crusade'
+  | 'fortress-siege'
+  | 'famine-winter'
 export type DailyFormat = 'blitz' | 'grand'
 
 export interface DailyEdictInfo {
@@ -43,6 +53,36 @@ export const DAILY_EDICTS: Readonly<Record<DailyEdictId, DailyEdictInfo>> = Obje
     tagline: 'High-stakes rivalry on a contested border — secure iron and hold the line.',
     badge: 'Iron Clash',
   },
+  'maritime-armada': {
+    id: 'maritime-armada',
+    title: 'Maritime Armada',
+    tagline: 'Chart the straits — shipyards, ferries, and naval landings rule the archipelago.',
+    badge: 'Armada',
+  },
+  'timber-baron': {
+    id: 'timber-baron',
+    title: 'Timber Baron',
+    tagline: 'Booming forest economy — out-build and out-claim your rival across the frontier.',
+    badge: 'Booming',
+  },
+  'priest-crusade': {
+    id: 'priest-crusade',
+    title: 'Priest Crusade',
+    tagline: 'Brew offerings early — priests and miracles turn the tide of every skirmish.',
+    badge: 'Crusade',
+  },
+  'fortress-siege': {
+    id: 'fortress-siege',
+    title: 'Fortress Siege',
+    tagline: 'Stone bastions and siege engines — breach fortified towers under elevation fire.',
+    badge: 'Siege',
+  },
+  'famine-winter': {
+    id: 'famine-winter',
+    title: 'Winter Scarcity',
+    tagline: 'Lean stockpiles and contested mines — every loaf of bread and iron ingot counts.',
+    badge: 'Hardship',
+  },
 })
 
 export interface DailyChallenge {
@@ -69,7 +109,18 @@ export interface DailyChallenge {
 const DAILY_TEMPLATES: readonly SkirmishTemplate[] = ['mirror', 'oasis', 'twin-fjords', 'volcanic-ring', 'riverlands', 'highlands', 'continent', 'archipelago', 'king-of-the-hill']
 const DAILY_VICTORIES: readonly SkirmishVictory[] = ['elimination', 'economic-gold', 'territory', 'temple-supremacy', 'timed-score']
 const DAILY_PERSONALITIES: readonly AIPersonality[] = ['balanced', 'rusher', 'boomer', 'mystic']
-const DAILY_EDICT_LIST: readonly DailyEdictId[] = ['standard', 'gold-rush', 'swift-frontier', 'temple-festival', 'iron-clash']
+const DAILY_EDICT_LIST: readonly DailyEdictId[] = [
+  'standard',
+  'gold-rush',
+  'swift-frontier',
+  'temple-festival',
+  'iron-clash',
+  'maritime-armada',
+  'timber-baron',
+  'priest-crusade',
+  'fortress-siege',
+  'famine-winter',
+]
 
 function fnv1a(input: string): number {
   let hash = 0x811C9DC5
@@ -157,6 +208,27 @@ export function dailyChallengeFor(dateOrKey: Date | string = new Date()): DailyC
     victory = 'elimination'
     army = 'patrol'
   }
+  else if (edict === 'maritime-armada') {
+    victory = 'elimination'
+    resources = 'high'
+  }
+  else if (edict === 'timber-baron') {
+    victory = 'territory'
+    rivalPersonality = 'boomer'
+  }
+  else if (edict === 'priest-crusade') {
+    victory = 'temple-supremacy'
+    rivalPersonality = 'mystic'
+  }
+  else if (edict === 'fortress-siege') {
+    victory = 'elimination'
+    army = 'patrol'
+    resources = 'high'
+  }
+  else if (edict === 'famine-winter') {
+    resources = 'low'
+    rivalPersonality = 'rusher'
+  }
 
   const parTimes = format === 'grand'
     ? { goldSeconds: 840, silverSeconds: 1320 }
@@ -185,7 +257,7 @@ export function dailyChallengeFor(dateOrKey: Date | string = new Date()): DailyC
   }
 }
 
-export function dailyChallengeConfig(challenge: DailyChallenge): SkirmishConfig {
+export function dailyChallengeConfig(challenge: DailyChallenge, opts?: { imperatorMode?: boolean }): SkirmishConfig {
   const edictMods: Partial<SkirmishConfig> = {}
   if (challenge.edict === 'gold-rush') {
     edictMods.depletion = 'rich'
@@ -207,9 +279,30 @@ export function dailyChallengeConfig(challenge: DailyChallenge): SkirmishConfig 
     edictMods.army = 'patrol'
     edictMods.combatRules = { pikemanArmor: true, elevationBonus: true, factionSiegeEffects: true }
   }
+  else if (challenge.edict === 'maritime-armada') {
+    edictMods.template = 'archipelago'
+    edictMods.resources = 'high'
+  }
+  else if (challenge.edict === 'timber-baron') {
+    edictMods.depletion = 'rich'
+    edictMods.trails = true
+  }
+  else if (challenge.edict === 'priest-crusade') {
+    edictMods.spellCostIncrease = 0
+    edictMods.combatRules = { factionSiegeEffects: true, gemWealth: true }
+  }
+  else if (challenge.edict === 'fortress-siege') {
+    edictMods.army = 'patrol'
+    edictMods.combatRules = { gatehouseDoors: true, elevationBonus: true, factionSiegeEffects: true }
+  }
+  else if (challenge.edict === 'famine-winter') {
+    edictMods.resources = 'low'
+    edictMods.depletion = 'scarce'
+  }
   if (challenge.victory === 'timed-score') {
     edictMods.timeLimitMinutes = challenge.format === 'grand' ? 30 : 18
   }
+  const difficulty: AIDifficulty = opts?.imperatorMode ? 'hard' : challenge.rivalDifficulty
   return {
     seed: challenge.seed,
     template: challenge.template,
@@ -220,12 +313,19 @@ export function dailyChallengeConfig(challenge: DailyChallenge): SkirmishConfig 
     ...edictMods,
     players: [
       { name: 'You', civilization: challenge.civilization, controller: 'human', team: 1 },
-      { name: 'Daily Rival', civilization: challenge.rivalCiv, controller: 'computer', team: 2, difficulty: challenge.rivalDifficulty, personality: challenge.rivalPersonality },
+      { name: opts?.imperatorMode ? 'Imperator Rival' : 'Daily Rival', civilization: challenge.rivalCiv, controller: 'computer', team: 2, difficulty, personality: challenge.rivalPersonality },
     ],
   }
 }
 
 export type CampaignMedal = 'gold' | 'silver' | 'bronze' | null
+export type HeroicCampaignMedal = 'heroic-gold' | 'heroic-silver' | 'heroic-bronze' | null
+
+export function campaignHeroicMedalFor(slot: string, completedHeroic: boolean, bestSeconds?: number): HeroicCampaignMedal {
+  if (!completedHeroic) return null
+  const base = campaignMedalFor(slot, true, bestSeconds)
+  return base ? (`heroic-${base}` as HeroicCampaignMedal) : 'heroic-bronze'
+}
 
 export function campaignParTimes(slot: string): { goldSeconds: number, silverSeconds: number } {
   if (slot === 'tutorial') return { goldSeconds: 360, silverSeconds: 600 }
