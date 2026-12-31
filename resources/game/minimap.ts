@@ -455,17 +455,45 @@ export function minimapPixelsForSession(
     const ownerLuts: ({ fillVis: Uint32Array, borderVis: Uint32Array, fillFog: Uint32Array, borderFog: Uint32Array } | undefined)[] = []
     const lutFor = (owner: number) => ownerLuts[owner] ?? (ownerLuts[owner] = ownerTerrainLut(palette, rgbFor(owner), false))
     const meLut = lutFor(playerId)
+    const visWords = expWords ? new Uint32Array(visible.buffer, visible.byteOffset, visible.byteLength >> 2) : null
+    const terrWords = expWords ? new Uint32Array(mapTerrain.buffer, mapTerrain.byteOffset, mapTerrain.byteLength >> 2) : null
+    const memTerrWords = expWords && memTerrain ? new Uint32Array(memTerrain.buffer, memTerrain.byteOffset, memTerrain.byteLength >> 2) : null
     let lastOwner = playerId, lastLut = meLut
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
       const pixelRow = y * outWidth - (y >> 1) + halfHeight
       const edgeY = y === 0 || y === height - 1
       for (let x = 0; x < width; x++) {
-        if (expWords && (x & 3) === 0 && expWords[(tileRow + x) >> 2] === 0) {
-          const p = pixelRow + x
-          out32[p] = PACK_UNKNOWN; out32[p + 1] = PACK_UNKNOWN; out32[p + 2] = PACK_UNKNOWN; out32[p + 3] = PACK_UNKNOWN
-          x += 3
-          continue
+        if (expWords && (x & 3) === 0) {
+          const wi = (tileRow + x) >> 2
+          const ew = expWords[wi]!
+          if (ew === 0) {
+            const p = pixelRow + x
+            out32[p] = PACK_UNKNOWN; out32[p + 1] = PACK_UNKNOWN; out32[p + 2] = PACK_UNKNOWN; out32[p + 3] = PACK_UNKNOWN
+            x += 3
+            continue
+          }
+          if (ew === 0x01010101) {
+            const vw = visWords![wi]!
+            if (vw === 0x01010101) {
+              const tw = terrWords![wi]!, k0 = tw & 0xFF
+              if (waterByIndex[k0] === 1 && tw === ((k0 * 0x01010101) >>> 0)) {
+                const p = pixelRow + x
+                out32[p] = PACK_SEA_VIS; out32[p + 1] = PACK_SEA_VIS; out32[p + 2] = PACK_SEA_VIS; out32[p + 3] = PACK_SEA_VIS
+                x += 3
+                continue
+              }
+            }
+            else if (vw === 0) {
+              const tw = (memTerrWords ?? terrWords)![wi]!, k0 = tw & 0xFF
+              if (waterByIndex[k0] === 1 && tw === ((k0 * 0x01010101) >>> 0)) {
+                const p = pixelRow + x
+                out32[p] = PACK_SEA_FOG; out32[p + 1] = PACK_SEA_FOG; out32[p + 2] = PACK_SEA_FOG; out32[p + 3] = PACK_SEA_FOG
+                x += 3
+                continue
+              }
+            }
+          }
         }
         const t = tileRow + x
         if (explored[t] !== 1) { out32[pixelRow + x] = PACK_UNKNOWN; continue }

@@ -314,6 +314,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const expWords = !revealAll && aligned4 ? wordsOf(explored) : null
   const ownWords = aligned4 ? wordsOf(ownerArr) : null
   const objWords = aligned4 ? wordsOf(mapObj) : null
+  const memObjWords = aligned4 && memObj ? wordsOf(memObj) : null
   const visWords = aligned4 ? wordsOf(visible) : null
   const rowWords = width >> 2
   const noScenery = !scenery
@@ -334,23 +335,29 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
           x += 3
           continue
         }
-        if (noScenery && objWords![wi] === 0 && (revealAll || visWords![wi] === 0x01010101)) {
+        if (noScenery && objWords![wi] === 0) {
           const ow = ownWords![wi]!
-          if (ow === 0) {
+          if (ow === 0 && (!memObjWords || memObjWords[wi] === 0)) {
             x += 3
             continue
           }
-          // Fast interior-territory skip: if all 4 tiles and their 6-neighbor envelope share the exact same owner,
-          // none of the 4 tiles can be a border post and objWords[wi] === 0 guarantees no trees/stones/crops.
-          if (!sharedSight && innerY && x > 0 && x + 4 < width
-            && (ow === 0x01010101 || ow === 0x02020202 || ow === 0x03030303 || ow === 0x04040404)
-            && ownWords![wi - rowWords] === ow && ownWords![wi + rowWords] === ow) {
-            const ownerByte = ow & 0xFF
-            const t0 = rowOffset + x
-            if (ownerArr[t0 - 1] === ownerByte && ownerArr[t0 + 4] === ownerByte
-              && ownerArr[t0 - width - 1] === ownerByte && ownerArr[t0 + width + 4] === ownerByte) {
+          if (revealAll || visWords![wi] === 0x01010101) {
+            if (ow === 0) {
               x += 3
               continue
+            }
+            // Fast interior-territory skip: if all 4 tiles and their 6-neighbor envelope share the exact same owner,
+            // none of the 4 tiles can be a border post and objWords[wi] === 0 guarantees no trees/stones/crops.
+            if (!sharedSight && innerY && x > 0 && x + 4 < width
+              && (ow === 0x01010101 || ow === 0x02020202 || ow === 0x03030303 || ow === 0x04040404)
+              && ownWords![wi - rowWords] === ow && ownWords![wi + rowWords] === ow) {
+              const ownerByte = ow & 0xFF
+              const t0 = rowOffset + x
+              if (ownerArr[t0 - 1] === ownerByte && ownerArr[t0 + 4] === ownerByte
+                && ownerArr[t0 - width - 1] === ownerByte && ownerArr[t0 + width + 4] === ownerByte) {
+                x += 3
+                continue
+              }
             }
           }
         }

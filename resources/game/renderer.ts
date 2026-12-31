@@ -46,6 +46,10 @@ const PROFESSION_TOOL_SPRITE: Record<string, string> = {
   fisherman: 'carry:fishingrod',
 }
 
+const SHIP_PASSENGER_F = new Int8Array([2, -2, -2, 1, 1, -1, -1])
+const SHIP_PASSENGER_R = new Int8Array([0, 1, -1, -1, 1, 1, -1])
+const SHIP_CARGO_F = new Float32Array([0, 2.5, -2])
+
 const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   digger: 'digger',
   builder: 'builder',
@@ -2810,13 +2814,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           const rgtY = fwdX * 0.45
           const drawDeckLayer = (frontOfSail: boolean): void => {
             if (item.deckUnits?.length) {
-              const pF = [2, -2, -2, 1, 1, -1, -1]
-              const pR = [0, 1, -1, -1, 1, 1, -1]
               const slot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
               for (let pi = 0; pi < item.deckUnits.length && pi < 7; pi++) {
-                const dy = pF[pi]! * fwdY + pR[pi]! * rgtY
+                const dy = SHIP_PASSENGER_F[pi]! * fwdY + SHIP_PASSENGER_R[pi]! * rgtY
                 if ((dy >= 0) !== frontOfSail) continue
-                const dx = pF[pi]! * fwdX + pR[pi]! * rgtX
+                const dx = SHIP_PASSENGER_F[pi]! * fwdX + SHIP_PASSENGER_R[pi]! * rgtX
                 const uHit = frameWithSource(item.deckUnits[pi]!, ((dir + 3) % 6) * 12)
                 if (!uHit?.frame.width) continue
                 const pos = { x: item.view.x + dx, y: item.view.y + dy - 10 }
@@ -2829,11 +2831,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               }
             }
             else if (item.deckCargo?.length) {
-              const cF = [0, 2.5, -2]
               for (let ci = 0; ci < item.deckCargo.length && ci < 3; ci++) {
-                const dy = cF[ci]! * fwdY
+                const dy = SHIP_CARGO_F[ci]! * fwdY
                 if ((dy >= 0) !== frontOfSail) continue
-                const dx = cF[ci]! * fwdX
+                const dx = SHIP_CARGO_F[ci]! * fwdX
                 const cargo = item.deckCargo[ci]!
                 const cHit = frameWithSource(`stack:${cargo.good}`, Math.max(0, Math.min(7, cargo.count - 1)))
                 if (cHit?.frame.width) drawFrame(cHit.frame, { x: item.view.x + dx, y: item.view.y + dy - 12 }, 1, 1, cHit.image)
