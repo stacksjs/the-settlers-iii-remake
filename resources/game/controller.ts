@@ -877,13 +877,17 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   }
   let healerRefusal = ''
   let guardRefusal: { id: number, text: string } | null = null
+  let lastAriaLabel = ''
+  let placementCacheSession: Session | null = null
+  let placementCacheKey = ''
+  let placementCacheValue: string | null = null
   const emit = (): void => {
     drawDirty = true
     if (cursor) {
       const pile = session && unclaimedAt(session, me, cursor, accessibility.locale)
       const instruction = pile ? pile + ' ' + mapInstruction() : mapInstruction()
       const label = t('map.tile', accessibility.locale, { x: cursor.x, y: cursor.y, instruction })
-      if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label)
+      if (lastAriaLabel !== label) { lastAriaLabel = label; canvas.setAttribute('aria-label', label) }
     }
     const dispatch = audioFailed ? t('audio.failed', accessibility.locale) : message || t(ready && assetsReady ? 'play.begin' : 'play.preparing', accessibility.locale)
     const value = snapshot(session, selected, dispatch, speed, tool, sound, ready && assetsReady, troops.selected(), me, accessibility.locale)
@@ -1079,11 +1083,10 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
               }
             }
             else if (viewerP.visible[tileIdx] === 1) {
-              for (const st of session.state.stacks.values()) {
-                if (st.tile === tileIdx && st.role === 'ground' && st.amount > 0) {
-                  value.hoverTip = `${st.owner === 0 ? 'Unclaimed ' : st.owner !== me ? 'Enemy ' : ''}${st.amount} ${st.good}`
-                  break
-                }
+              const stackId = session.context.index.groundStackAt[tileIdx] ?? 0
+              const st = stackId ? session.state.stacks.get(stackId) : undefined
+              if (st && st.amount > 0) {
+                value.hoverTip = `${st.owner === 0 ? 'Unclaimed ' : st.owner !== me ? 'Enemy ' : ''}${st.amount} ${st.good}`
               }
             }
           }
@@ -2376,7 +2379,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnCamX = x; drawnCamY = y; drawnCamZoom = zoom; drawnW = canvas.width; drawnH = canvas.height
       drawnCursorX = cx; drawnCursorY = cy; drawnTool = tool; drawnSelected = selected
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
-      const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
+      let placement: string | null = null
+      if (tool && cursor && session.context.building.has(tool)) {
+        const pKey = `${me}:${tick}:${session.state.navigation}:${tool}:${cursor.x}:${cursor.y}`
+        if (placementCacheSession !== session || placementCacheKey !== pKey) {
+          placementCacheSession = session
+          placementCacheKey = pKey
+          placementCacheValue = session.placement(me, tool, cursor.x, cursor.y)
+        }
+        placement = placementCacheValue
+      }
       if (canvas.style) {
         const retinaCursor = (name: string, hx: number, hy: number, fallback: string): string =>
           `image-set(url('/images/cursors/s3-${name}.png') 1x, url('/images/cursors/s3-${name}@2x.png') 2x) ${hx} ${hy}, ${fallback}`

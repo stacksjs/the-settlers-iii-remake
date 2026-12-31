@@ -63,6 +63,11 @@ export function collectMinimapBattleSpots(session: Session, player: number, wind
   return spots
 }
 
+let beaconCacheSession: Session | null = null
+let beaconCacheKey = ''
+let cachedInvaders: Point[] = []
+let cachedBattleSpots: Point[] = []
+
 /**
  * Draws interactive minimap overlays above the cached terrain bitmap:
  * saved places, visible enemy intruders, crossed-swords combat flashes,
@@ -87,9 +92,14 @@ export function drawMinimapOverviewOverlays(input: MinimapOverlayInput): void {
   }
 
   // Highlight visible enemy intruders, active crossed-swords battlefronts, and the Barracks Rally Flag on the minimap.
-  const invaders = visibleInvadersForSession(session, player)
-  const battleSpots = collectMinimapBattleSpots(session, player)
-  drawMinimapTacticalBeacons(ctx, mapHeight, sx, sy, invaders, rallyPoint, battleSpots, reduceMotion ? 0 : now)
+  const bKey = `${player}:${session.state.tick}:${session.state.events.length}`
+  if (beaconCacheSession !== session || beaconCacheKey !== bKey) {
+    beaconCacheSession = session
+    beaconCacheKey = bKey
+    cachedInvaders = visibleInvadersForSession(session, player)
+    cachedBattleSpots = collectMinimapBattleSpots(session, player)
+  }
+  drawMinimapTacticalBeacons(ctx, mapHeight, sx, sy, cachedInvaders, rallyPoint, cachedBattleSpots, reduceMotion ? 0 : now)
 
   // Draw animated radar pulse rings for recent flares & tactical pings on the minimap.
   if (pulses.length && !reduceMotion) {

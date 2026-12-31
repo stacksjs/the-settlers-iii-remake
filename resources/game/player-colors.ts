@@ -121,18 +121,36 @@ export function colorTorsoPixels(gray: Uint8ClampedArray, slot: number): Uint8Cl
   return pixels
 }
 
+const torsoLutCache = new Map<number, { r: Uint8Array, g: Uint8Array, b: Uint8Array }>()
+function torsoLutFor(slot: number): { r: Uint8Array, g: Uint8Array, b: Uint8Array } {
+  const key = (slot << 1) | (colorblindEnabled ? 1 : 0)
+  let lut = torsoLutCache.get(key)
+  if (!lut) {
+    const rgb = paletteRGB(slot)
+    const r = new Uint8Array(256), g = new Uint8Array(256), b = new Uint8Array(256)
+    const rr = rgb[0], gg = rgb[1], bb = rgb[2]
+    for (let v = 0; v < 256; v++) {
+      r[v] = Math.round(v * rr / 255)
+      g[v] = Math.round(v * gg / 255)
+      b[v] = Math.round(v * bb / 255)
+    }
+    lut = { r, g, b }
+    torsoLutCache.set(key, lut)
+  }
+  return lut
+}
+
 /** In-place variant of colorTorsoPixels for ImageData buffers already owned by the caller. */
 export function colorTorsoPixelsInPlace(pixels: Uint8ClampedArray, slot: number): void {
   if (pixels.length % 4) throw new Error('Invalid torso pixel buffer')
-  const rgb = paletteRGB(slot)
-  const r = rgb[0], g = rgb[1], b = rgb[2]
+  const { r, g, b } = torsoLutFor(slot)
   for (let p = 0; p < pixels.length; p += 4) {
     if (!pixels[p + 3]) continue
     const v = pixels[p]!
     if (v !== pixels[p + 1] || v !== pixels[p + 2]) throw new Error('Torso mask is not grayscale')
-    pixels[p] = Math.round(v * r / 255)
-    pixels[p + 1] = Math.round(v * g / 255)
-    pixels[p + 2] = Math.round(v * b / 255)
+    pixels[p] = r[v]!
+    pixels[p + 1] = g[v]!
+    pixels[p + 2] = b[v]!
   }
 }
 

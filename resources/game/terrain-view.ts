@@ -407,10 +407,13 @@ export function createTerrainView(document: Document) {
     const right = Math.ceil(((sx0 + rw) / ratio - camX) / zoom * scale) + 2
     const bottom = Math.ceil(((sy0 + rh) / ratio - camY) / zoom * scale) + 2
     const ox = camX * ratio + (rx0 - sx0), oy = camY * ratio + (ry0 - sy0)
-    viewContext.save()
-    viewContext.beginPath()
-    viewContext.rect(rx0, ry0, rw, rh)
-    viewContext.clip()
+    const needClip = rx0 !== 0 || ry0 !== 0 || rw !== view.width || rh !== view.height
+    if (needClip) {
+      viewContext.save()
+      viewContext.beginPath()
+      viewContext.rect(rx0, ry0, rw, rh)
+      viewContext.clip()
+    }
     viewContext.imageSmoothingEnabled = false
     if (intFactor === 1 && Math.abs(rawFactor - 1) < 1e-9) {
       for (let gi = 0; gi < groundList.length; gi++) {
@@ -439,7 +442,7 @@ export function createTerrainView(document: Document) {
         )
       }
     }
-    viewContext.restore()
+    if (needClip) viewContext.restore()
   }
 
   function compose(map: TerrainLayer, camera: TerrainCamera, ratio: number, x0: number, y0: number, x1: number, y1: number): void {
@@ -565,10 +568,13 @@ export function createTerrainView(document: Document) {
     nativeContext.fillStyle = '#0d1714'
     nativeContext.fillRect(rx0, ry0, rw, rh)
     const left = wx0 - 2, top = wy0 - 2, right = wx0 + rw + 2, bottom = wy0 + rh + 2
-    nativeContext.save()
-    nativeContext.beginPath()
-    nativeContext.rect(rx0, ry0, rw, rh)
-    nativeContext.clip()
+    const needClip = rx0 !== 0 || ry0 !== 0 || rw !== nativeView.width || rh !== nativeView.height
+    if (needClip) {
+      nativeContext.save()
+      nativeContext.beginPath()
+      nativeContext.rect(rx0, ry0, rw, rh)
+      nativeContext.clip()
+    }
     nativeContext.imageSmoothingEnabled = false
     for (let gi = 0; gi < groundList.length; gi++) {
       const ground = groundList[gi]!
@@ -578,7 +584,7 @@ export function createTerrainView(document: Document) {
       drawnBytes += raster.bytes
       nativeContext.drawImage(raster.canvas, rx0 + (bounds.sLeft - wx0), ry0 + (bounds.sTop - wy0))
     }
-    nativeContext.restore()
+    if (needClip) nativeContext.restore()
   }
 
   /** Paints world-texel rectangle [wx0, wx1) x [wy0, wy1) into toroidal nativeView (zero self-blits on pan). */

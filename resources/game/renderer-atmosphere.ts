@@ -41,7 +41,7 @@ function cachedVerticalGradient(ctx: CanvasRenderingContext2D, mode: 'dusk' | 'm
 /** Draws daylight drifting cloud shadows, dusk gradient, mist banks, or rain streaks cleanly. */
 export function drawAtmosphereLayer(input: AtmosphereRenderInput): void {
   const { ctx, rawMode, width, height, frameTime, reduceMotion, camera, getCloudShadowSprite } = input
-  const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime) : rawMode
+  const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime * 0.001) : rawMode
   if (mode === 'daylight') {
     if (reduceMotion) return
     const sprite = getCloudShadowSprite()

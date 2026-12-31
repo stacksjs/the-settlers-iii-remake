@@ -164,10 +164,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   // Clothing is looked up for every settler and border post on screen, so the key is the frame itself.
   interface Tint { frame: AtlasFrame, slot: number, surface: HTMLCanvasElement }
   interface ComposedSprite { frame: AtlasFrame, slot: number, surface: HTMLCanvasElement, ox: number, oy: number, w: number, h: number }
-  const tinted = new Set<Tint>(), tintLimit = 512
+  const tinted = new Set<Tint>(), tintLimit = 1024
   let tintsOf = new WeakMap<AtlasFrame, Tint[]>()
-  const composed = new Set<ComposedSprite>(), composedLimit = 512
+  const composed = new Set<ComposedSprite>(), composedLimit = 1024
   let composedOf = new WeakMap<AtlasFrame, ComposedSprite[]>()
+  const siteBadgeWidthCache = new Map<string, number>()
+  let borderShadowSprite: HTMLCanvasElement | null | undefined
   const clearTinted = (): void => {
     for (const { surface } of tinted) { surface.width = 0; surface.height = 0 }
     tinted.clear(); tintsOf = new WeakMap()
@@ -1010,7 +1012,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return off
   }
   function drawTorchlight(session: Session, player: number, rawMode: AtmosphereMode): void {
-    const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime) : rawMode
+    const mode = rawMode === 'cycle' ? resolveCycleAtmosphere(frameTime * 0.001) : rawMode
     if (mode !== 'dusk' && mode !== 'rain') return
     const { map } = session.state, viewer = session.state.players[player - 1]
     if (!viewer) return
@@ -1947,7 +1949,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     drawTerrain(map, player)
     if (!atlas) return
     marked = null
-    frameTime = time
+    frameTime = time * 1000
     frameReduceMotion = reduceMotion
     for (const item of items) paint(item, player)
   }
@@ -2015,7 +2017,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const motionKey = options.reduceMotion || !options.motion ? '' : `${options.motion.previous.tick}:${Math.round(options.motion.fraction * 1000)}`
     const visInterval = Math.max(1, session.rules.visibility.interval)
     const visBucket = Math.floor((state.tick - 1) / visInterval)
-    const staticBase = `${options.player}:${visBucket}:${state.navigation}:${state.events.length}:${options.revealAll ? 1 : 0}`
+    const staticBase = `${options.player}:${visBucket}:${state.navigation}:${options.revealAll ? 1 : 0}`
     // Pad the cached static tile band by a modest tile margin so continuous camera
     // panning reuses cached trees/stones/crops/borders for ~15–25 frames per rebuild
     // instead of rescanning the entire viewport on every pan step.
@@ -2090,7 +2092,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     vfx.step(dtVfx)
     const shake = cameraShakeOffset(vfx.shake, options.time, options.reduceMotion)
     if (shake.x !== 0 || shake.y !== 0) { ctx!.save(); ctx!.translate(shake.x, shake.y) }
-    frameTime = options.time
+    frameTime = options.time * 1000
     frameReduceMotion = options.reduceMotion
     frameStatusOverlay = !!options.statusOverlay
     frameSelected = options.selected ?? null
@@ -2718,9 +2720,28 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             const bx = camera.x + (item.view.x + comp.ox) * z, by = camera.y + (item.view.y + comp.oy) * z
             if (bx <= width + 1 && by <= height + 1 && bx + comp.w * z >= -1 && by + comp.h * z >= -1) {
               if (z >= 0.72) {
+                if (borderShadowSprite === undefined) {
+                  try {
+                    const sc = canvas.ownerDocument.createElement('canvas')
+                    sc.width = 16; sc.height = 8
+                    const sg = sc.getContext('2d')
+                    if (sg) {
+                      sg.fillStyle = 'rgba(12, 10, 8, 0.32)'
+                      sg.beginPath(); sg.ellipse(8, 4, 6.5, 3.1, 0, 0, Math.PI * 2); sg.fill()
+                      borderShadowSprite = sc
+                    }
+                    else borderShadowSprite = null
+                  }
+                  catch { borderShadowSprite = null }
+                }
                 const sx = camera.x + item.view.x * z, sy = camera.y + item.view.y * z
-                ctx!.fillStyle = 'rgba(12, 10, 8, 0.32)'
-                ctx!.beginPath(); ctx!.ellipse(sx + 1.5 * z, sy + 1 * z, 4.2 * z, 2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+                if (borderShadowSprite) {
+                  ctx!.drawImage(borderShadowSprite, sx - 3.6 * z, sy - 1.6 * z, 10.4 * z, 5.2 * z)
+                }
+                else {
+                  ctx!.fillStyle = 'rgba(12, 10, 8, 0.32)'
+                  ctx!.beginPath(); ctx!.ellipse(sx + 1.5 * z, sy + 1 * z, 4.2 * z, 2 * z, 0, 0, Math.PI * 2); ctx!.fill()
+                }
               }
               ctx!.drawImage(comp.canvas, bx, by, comp.w * z, comp.h * z)
             }
@@ -3233,9 +3254,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             : (!item.working ? 'Waiting' : pct < 0.5 ? 'Framing' : 'Building')
           const crew = `D:${item.diggers ?? 0} B:${item.builders ?? 0}`
           const badge = `${stage} ${pctLabel} · ${crew}`
-          ctx!.save()
-          setFont(`600 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`)
-          const bw = Math.max(46 * z, ctx!.measureText(badge).width + 8 * z)
+          const fontPx = Math.max(8, Math.round(8.5 * z))
+          setFont(`600 ${fontPx}px ui-sans-serif, system-ui`)
+          const cacheKey = `${fontPx}:${badge}`
+          let textW = siteBadgeWidthCache.get(cacheKey)
+          if (textW === undefined) {
+            textW = ctx!.measureText(badge).width
+            if (siteBadgeWidthCache.size > 512) siteBadgeWidthCache.clear()
+            siteBadgeWidthCache.set(cacheKey, textW)
+          }
+          const bw = Math.max(46 * z, textW + 8 * z)
           const bh = 11 * z
           const by = py + 13 * z
           ctx!.fillStyle = 'rgba(18, 13, 9, 0.82)'
@@ -3246,7 +3274,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = '#f8ecd4'
           ctx!.textAlign = 'center'
           ctx!.fillText(badge, px, by + 8.3 * z)
-          ctx!.restore()
         }
         if (item.owner !== player) { ctx!.fillStyle = ownerColor(item.owner); ctx!.fillRect(px - 3 * z, py - 46 * z, 6 * z, 4 * z) }
         if (frameStatusOverlay && item.owner === player && item.productivity) {
