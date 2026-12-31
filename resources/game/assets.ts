@@ -115,7 +115,7 @@ export async function loadPackedOverlay(indexUrl: string, lifetime?: AbortSignal
   const deadline = AbortSignal.timeout(30000)
   const signal = lifetime ? AbortSignal.any([lifetime, deadline]) : deadline
   try {
-    const idxRes = await fetch(indexUrl, { cache: 'force-cache', signal })
+    const idxRes = await fetch(indexUrl, { cache: 'no-cache', signal })
     if (!idxRes.ok) return null
     const packed = await idxRes.json() as PackedAtlasManifest
     if (packed?.format !== 'columnar-v1' || !Array.isArray(packed.groups) || !packed.width || !packed.height || !packed.atlas) return null
@@ -127,25 +127,32 @@ export async function loadPackedOverlay(indexUrl: string, lifetime?: AbortSignal
       if (!group) { group = []; frames.set(f.key, group) }
       group.push(f)
     }
-    const imgUrl = `/images/atlas/${packed.atlas}`
+    const imgUrl = `/images/atlas/${packed.atlas}?v=${packed.width}x${packed.height}x${packed.groups.length}`
+    const dimsMatch = (img: HTMLImageElement | ImageBitmap): boolean => {
+      const w = 'naturalWidth' in img ? img.naturalWidth : img.width
+      const h = 'naturalHeight' in img ? img.naturalHeight : img.height
+      return w === packed.width && h === packed.height
+    }
     let image: HTMLImageElement | ImageBitmap | null = null
     if (typeof createImageBitmap === 'function') {
-      try {
-        const res = await fetch(imgUrl, { cache: 'force-cache', signal })
-        if (res.ok) {
+      for (const mode of ['force-cache', 'reload'] as const) {
+        try {
+          const res = await fetch(imgUrl, { cache: mode, signal })
+          if (!res.ok) continue
           const bitmap = await createImageBitmap(await res.blob())
           if (signal.aborted) { bitmap.close(); return null }
-          image = bitmap
+          if (dimsMatch(bitmap)) { image = bitmap; break }
+          bitmap.close()
         }
+        catch { image = null }
       }
-      catch { image = null }
     }
     if (!image && typeof Image !== 'undefined') {
       const img = new Image()
       img.src = imgUrl
       await img.decode()
       if (signal.aborted) return null
-      image = img
+      if (dimsMatch(img)) image = img
     }
     if (!image) return null
     return { image, frames }
