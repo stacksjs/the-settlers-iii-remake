@@ -2639,8 +2639,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       case 'siege': {
         const px = camera.x + item.view.x * z, py = camera.y + item.view.y * z
         let hit = null
-        if (!frameReduceMotion && item.sprite === 'siege:catapult' && item.progress !== undefined && item.progress > 0 && item.progress < 0.85) {
-          const fireKey = `siege:catapult:fire-${item.frame % 6}`
+        if (!frameReduceMotion && (item.sprite === 'siege:catapult' || item.sprite === 'siege:war-gong') && item.progress !== undefined && item.progress > 0 && item.progress < 0.85) {
+          const fireKey = `${item.sprite}:fire-${item.frame % 6}`
           const fireGroup = lookupDirect(fireKey)
           if (fireGroup?.frames.length) {
             const fIdx = Math.min(fireGroup.frames.length - 1, Math.floor((item.progress / 0.85) * fireGroup.frames.length))
@@ -2672,7 +2672,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.globalAlpha = 1
         }
         const hit = frameWithSource(item.sprite, item.frame)
-        if (hit) drawFrame(hit.frame, item.view, 1, 1, hit.image)
+        if (hit) {
+          drawFrame(hit.frame, item.view, 1, 1, hit.image)
+          // Overlay authentic 1998 player-colored billowing sail & mast (DAT 46:8..9) onto Amazon ships
+          const sailHit = frameWithSource(`${item.sprite}:sail`, item.frame)
+          if (sailHit?.frame.width) {
+            const sf = sailHit.frame
+            const maskHit = sf.torso ? frameByNumber(sf.torso, sf.frame) : null
+            if (maskHit && item.owner > 0) {
+              const slot = playerSlots[item.owner - 1]
+              if (slot !== undefined) {
+                const source = clothing(maskHit.frame, slot, maskHit.image)
+                if (source) ctx!.drawImage(source, camera.x + (item.view.x + maskHit.frame.offsetX) * z, camera.y + (item.view.y + maskHit.frame.offsetY) * z, maskHit.frame.width * z, maskHit.frame.height * z)
+              }
+            }
+            drawFrame(sf, item.view, 1, 1, sailHit.image)
+          }
+        }
         else {
           // Authentic isometric timber hull, animated oars, and faction-styled billowing sails
           const bob = frameReduceMotion ? 0 : Math.sin(frameTime * 0.0032 + (item.entity ?? 0) * 1.1) * 0.9 * z
