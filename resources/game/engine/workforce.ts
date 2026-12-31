@@ -101,13 +101,16 @@ export function carrierReserve(ctx: Context, owner: number, people?: readonly Se
   let total = 0, remaining = 0
   if (people) {
     total = people.length
-    for (let i = 0; i < total; i++) if (assignedProfession(ctx, people[i]!) === 'carrier') remaining++
+    for (let i = 0; i < total; i++) {
+      const p = people[i]!
+      if (p.profession === 'carrier' && (!p.program || assignedProfession(ctx, p) === 'carrier')) remaining++
+    }
   }
   else {
     for (const person of ctx.state.settlers.values()) {
       if (person.owner !== owner) continue
       total++
-      if (assignedProfession(ctx, person) === 'carrier') remaining++
+      if (person.profession === 'carrier' && (!person.program || assignedProfession(ctx, person) === 'carrier')) remaining++
     }
   }
   const minimum = Math.ceil(total * player.settings.carrierRatio / 100)

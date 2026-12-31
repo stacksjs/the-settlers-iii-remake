@@ -636,9 +636,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   if (viewer.memory) for (const sign of viewer.memory.signs) pushSign(sign)
   // Static tile items and border items are already emitted in exact ascending
   // (depth, tile) scan order, so sort only dynamic entities and merge linearly.
-  const cmp = (a: SceneItem, b: SceneItem): number =>
-    a.depth - b.depth || a.tile - b.tile || (a.kind === 'settler' ? 1 : 0) - (b.kind === 'settler' ? 1 : 0) || a.entity - b.entity
-  if (dynamicItems.length > 1) dynamicItems.sort(cmp)
+  if (dynamicItems.length > 1) dynamicItems.sort(compareSceneItems)
   const bLen = borderItems.length, sLen = staticItems.length, dLen = dynamicItems.length
   if (bLen === 0 && sLen === 0) return dynamicItems
   const merged = new Array<SceneItem>(bLen + sLen + dLen)
@@ -651,10 +649,10 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     else {
       // Tiny test maps (height <= 4): fold borders into dynamicItems so exact sort order holds.
       for (let bi = 0; bi < bLen; bi++) dynamicItems.push(borderItems[bi]!)
-      dynamicItems.sort(cmp)
+      dynamicItems.sort(compareSceneItems)
       const totalD = dynamicItems.length
       while (si < sLen && di < totalD) {
-        merged[out++] = cmp(staticItems[si]!, dynamicItems[di]!) <= 0 ? staticItems[si++]! : dynamicItems[di++]!
+        merged[out++] = compareSceneItems(staticItems[si]!, dynamicItems[di]!) <= 0 ? staticItems[si++]! : dynamicItems[di++]!
       }
       while (si < sLen) merged[out++] = staticItems[si++]!
       while (di < totalD) merged[out++] = dynamicItems[di++]!
@@ -669,4 +667,13 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   while (si < sLen) merged[out++] = staticItems[si++]!
   while (di < dLen) merged[out++] = dynamicItems[di++]!
   return merged
+}
+
+function compareSceneItems(a: SceneItem, b: SceneItem): number {
+  const dd = a.depth - b.depth
+  if (dd !== 0) return dd
+  const dt = a.tile - b.tile
+  if (dt !== 0) return dt
+  const dk = (a.kind === 'settler' ? 1 : 0) - (b.kind === 'settler' ? 1 : 0)
+  return dk !== 0 ? dk : a.entity - b.entity
 }

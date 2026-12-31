@@ -47,6 +47,7 @@ let heapH = new Float64Array(1024)
 let heapFI = new Int32Array(1024)
 let heapHI = new Int32Array(1024)
 let heapT = new Int32Array(1024)
+let heapK = new Float64Array(1024)
 let routeBusy = false
 
 const intStepCostCache = new WeakMap<Context['rules'], boolean>()
@@ -358,9 +359,10 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
   }
 
   const useIntFast = simpleMode && !destinationOwner && !within && adjCount < 0 && hasIntegerStepCosts(ctx)
+  const usePackedFast = useIntFast && size <= 65536 && (width + height) * ticksPerStep < 32768
   const reuse = !routeBusy
   let gStamp: Uint32Array, gScore: Float64Array, gScoreI: Int32Array, parent: Int32Array, stamp: number
-  let hF: Float64Array, hH: Float64Array, hFI: Int32Array, hHI: Int32Array, hT: Int32Array
+  let hF: Float64Array, hH: Float64Array, hFI: Int32Array, hHI: Int32Array, hT: Int32Array, hK: Float64Array
   if (reuse) {
     routeBusy = true
     if (routeGStamp.length < size) {
@@ -368,11 +370,11 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
     }
     if (++routeStamp === 0xffffffff) { routeGStamp.fill(0); routeStamp = 1 }
     gStamp = routeGStamp; gScore = routeGScore; gScoreI = routeGScoreI; parent = routeParent; stamp = routeStamp
-    hF = heapF; hH = heapH; hFI = heapFI; hHI = heapHI; hT = heapT
+    hF = heapF; hH = heapH; hFI = heapFI; hHI = heapHI; hT = heapT; hK = heapK
   }
   else {
     gStamp = new Uint32Array(size); gScore = useIntFast ? routeGScore : new Float64Array(size); gScoreI = useIntFast ? new Int32Array(size) : routeGScoreI; parent = new Int32Array(size); stamp = 1
-    hF = useIntFast ? heapF : new Float64Array(1024); hH = useIntFast ? heapH : new Float64Array(1024); hFI = useIntFast ? new Int32Array(1024) : heapFI; hHI = useIntFast ? new Int32Array(1024) : heapHI; hT = new Int32Array(1024)
+    hF = useIntFast ? heapF : new Float64Array(1024); hH = useIntFast ? heapH : new Float64Array(1024); hFI = useIntFast && !usePackedFast ? new Int32Array(1024) : heapFI; hHI = useIntFast && !usePackedFast ? new Int32Array(1024) : heapHI; hT = usePackedFast ? heapT : new Int32Array(1024); hK = usePackedFast ? new Float64Array(1024) : heapK
   }
 
   try {
@@ -388,7 +390,173 @@ export function route(ctx: Context, from: number, goal: number, options: RouteOp
     let heapSize = 1
     let expanded = 0
 
-    // Fast specialized Int32 4-ary heap A* for the ~95% common case: direct tile goal with integer costs.
+    // Ultra-fast single-key packed Float64 4-ary heap A* for maps <= 65,536 tiles with integer costs.
+    // Packs (f, h, tile) into one exact 47-bit integer Float64: ((f * 32768 + h) * 65536 + tile),
+    // reducing 3 array loads + 3 nested comparisons per heap child down to 1 load + 1 `<` comparison.
+    if (usePackedFast) {
+      const INV_65536 = 1 / 65536
+      const INV_32768 = 1 / 32768
+      gScoreI[from] = 0
+      hK[0] = (h0 * 32768 + h0) * 65536 + from
+      while (heapSize > 0) {
+        const key = hK[0]!
+        const last = --heapSize
+        if (last > 0) {
+          const lk = hK[last]!
+          let i = 0
+          for (;;) {
+            const c0 = (i << 2) + 1
+            if (c0 >= last) break
+            let m = c0, mk = hK[c0]!
+            if (c0 + 3 < last) {
+              const k1 = hK[c0 + 1]!
+              if (k1 < mk) { m = c0 + 1; mk = k1 }
+              const k2 = hK[c0 + 2]!
+              if (k2 < mk) { m = c0 + 2; mk = k2 }
+              const k3 = hK[c0 + 3]!
+              if (k3 < mk) { m = c0 + 3; mk = k3 }
+            }
+            else {
+              for (let c = c0 + 1; c < last; c++) {
+                const ck = hK[c]!
+                if (ck < mk) { m = c; mk = ck }
+              }
+            }
+            if (mk < lk) { hK[i] = mk; i = m }
+            else break
+          }
+          hK[i] = lk
+        }
+
+        const fh = Math.floor(key * INV_65536)
+        const tile = key - fh * 65536
+        const f = Math.floor(fh * INV_32768)
+        const h = fh - f * 32768
+        const cost = gScoreI[tile]!
+        if (f - h > cost) continue
+        if (tile === goal) {
+          const path: number[] = []
+          for (let at = tile; at !== from; at = parent[at]!) path.push(at)
+          return { ok: true, path: path.reverse(), cost, expanded }
+        }
+        if (++expanded > limit) return { ok: false, reason: 'search-limit', expanded }
+
+        const ty = pow2Shift >= 0 ? tile >> pow2Shift : (tile / width) | 0
+        const tx = pow2Shift >= 0 ? tile & pow2Mask : tile - ty * width
+        const fromH = elevArr[tile]!
+        const baseDx = targetX - tx, baseDy = targetY - ty
+        if (tx > 0 && tx < wMinus1 && ty > 0 && ty < hMinus1) {
+          if (territory === 0) {
+            for (let d = 0; d < 6; d++) {
+              const next = tile + dirOff[d]!
+              if (bldArr[next] !== 0) continue
+              const baseStep = stepCosts[terrainArr[next]!]!
+              if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+              let climb = elevArr[next]! - fromH
+              if (climb < 0) climb = -climb
+              if (climb > maxClimb) continue
+              const total = cost + baseStep + climb * slopeTicks
+              if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+                gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+                const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+                const dist = (dx >= 0) === (dy >= 0)
+                  ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                  : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+                const e = dist * ticksPerStep
+                const nk = ((total + e) * 32768 + e) * 65536 + next
+                if (heapSize === hK.length) {
+                  const nkArr = new Float64Array(hK.length * 2)
+                  nkArr.set(hK); hK = nkArr
+                  if (reuse) heapK = nkArr
+                }
+                let hi = heapSize++
+                while (hi > 0) {
+                  const p = (hi - 1) >> 2
+                  const pk = hK[p]!
+                  if (nk < pk) { hK[hi] = pk; hi = p }
+                  else break
+                }
+                hK[hi] = nk
+              }
+            }
+          }
+          else {
+            for (let d = 0; d < 6; d++) {
+              const next = tile + dirOff[d]!
+              if (ownerArr[next] !== territory || bldArr[next] !== 0) continue
+              const baseStep = stepCosts[terrainArr[next]!]!
+              if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+              let climb = elevArr[next]! - fromH
+              if (climb < 0) climb = -climb
+              if (climb > maxClimb) continue
+              const total = cost + baseStep + climb * slopeTicks
+              if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+                gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+                const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+                const dist = (dx >= 0) === (dy >= 0)
+                  ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                  : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+                const e = dist * ticksPerStep
+                const nk = ((total + e) * 32768 + e) * 65536 + next
+                if (heapSize === hK.length) {
+                  const nkArr = new Float64Array(hK.length * 2)
+                  nkArr.set(hK); hK = nkArr
+                  if (reuse) heapK = nkArr
+                }
+                let hi = heapSize++
+                while (hi > 0) {
+                  const p = (hi - 1) >> 2
+                  const pk = hK[p]!
+                  if (nk < pk) { hK[hi] = pk; hi = p }
+                  else break
+                }
+                hK[hi] = nk
+              }
+            }
+          }
+        }
+        else {
+          for (let d = 0; d < 6; d++) {
+            const nx = tx + DX[d]!, ny = ty + DY[d]!
+            if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+            const next = ny * width + nx
+            if (territory !== 0 && ownerArr[next] !== territory) continue
+            if (bldArr[next] !== 0) continue
+            const baseStep = stepCosts[terrainArr[next]!]!
+            if (baseStep === 0 || objBlocks[objArr[next]!] !== 0) continue
+            let climb = elevArr[next]! - fromH
+            if (climb < 0) climb = -climb
+            if (climb > maxClimb) continue
+            const total = cost + baseStep + climb * slopeTicks
+            if (gStamp[next] !== stamp || total < gScoreI[next]!) {
+              gStamp[next] = stamp; gScoreI[next] = total; parent[next] = tile
+              const dx = baseDx - DX[d]!, dy = baseDy - DY[d]!
+              const dist = (dx >= 0) === (dy >= 0)
+                ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy))
+                : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+              const e = dist * ticksPerStep
+              const nk = ((total + e) * 32768 + e) * 65536 + next
+              if (heapSize === hK.length) {
+                const nkArr = new Float64Array(hK.length * 2)
+                nkArr.set(hK); hK = nkArr
+                if (reuse) heapK = nkArr
+              }
+              let hi = heapSize++
+              while (hi > 0) {
+                const p = (hi - 1) >> 2
+                const pk = hK[p]!
+                if (nk < pk) { hK[hi] = pk; hi = p }
+                else break
+              }
+              hK[hi] = nk
+            }
+          }
+        }
+      }
+      return { ok: false, reason: 'unreachable', expanded }
+    }
+
+    // Fast specialized Int32 4-ary heap A* for larger maps (> 65,536 tiles) with integer costs.
     if (useIntFast) {
       gScoreI[from] = 0
       hFI[0] = h0; hHI[0] = h0; hT[0] = from

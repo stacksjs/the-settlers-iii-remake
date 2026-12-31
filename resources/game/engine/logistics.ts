@@ -183,15 +183,15 @@ finishers.set('deliver', (ctx, s, program, ok, reason) => {
   else if (!ok) dropCargo(ctx, s)
 })
 
-const priorityRankCache = new WeakMap<readonly string[], Map<string, number>>()
-function priorityRanksOf(priority: readonly string[]): Map<string, number> {
-  let map = priorityRankCache.get(priority)
-  if (!map) {
-    map = new Map()
-    for (let i = 0; i < priority.length; i++) map.set(priority[i]!, i)
-    priorityRankCache.set(priority, map)
+const priorityRankCache = new WeakMap<readonly string[], Record<string, number>>()
+function priorityRanksOf(priority: readonly string[]): Record<string, number> {
+  let rec = priorityRankCache.get(priority)
+  if (!rec) {
+    rec = Object.create(null) as Record<string, number>
+    for (let i = 0; i < priority.length; i++) rec[priority[i]!] = i
+    priorityRankCache.set(priority, rec)
   }
-  return map
+  return rec
 }
 
 const sortedBuildingsCache = new WeakMap<Context, { nav: number, count: number, byOwner: Map<number, Building[]> }>()
@@ -224,8 +224,7 @@ function requests(ctx: Context, owner: number): Request[] {
   const byBuilding = ctx.index.buildingStacks
   const buildingRecord = ctx.buildingRecord
   const mapWidth = ctx.state.map.width
-  const rankMap = priorityRanksOf(player.settings.transportPriority)
-  const rank = (good: string): number => rankMap.get(good) ?? 1000
+  const rankRec = priorityRanksOf(player.settings.transportPriority)
   const buildings = ownedBuildingsSorted(ctx, owner)
   // Distribution of goods (manual: Goods menu): among consumers of one good, the building type furthest below its share comes first.
   const distSettings = player.settings.distribution, delivered = player.delivered
@@ -256,7 +255,7 @@ function requests(ctx: Context, owner: number): Request[] {
       const stack = slot(ctx, b, 'construction', good, capacity, bStacks)
       if (!bStacks) bStacks = byBuilding.get(b.id)
       const need = room(stack)
-      if (need > 0) list.push({ building: b, good, need, rank: rank(good), tile: door, storage: false })
+      if (need > 0) list.push({ building: b, good, need, rank: rankRec[good] ?? 1000, tile: door, storage: false })
     }
   }
   // Pass 2: active inputs + storage fused (storage never creates stacks via slot()).
@@ -283,8 +282,8 @@ function requests(ctx: Context, owner: number): Request[] {
               if (s.role === 'storage' && s.good === good && room(s) > 0) { pile = s; break }
             }
           }
-          if (pile) list.push({ building: b, good, need: room(pile), rank: 4000 + rank(good), tile: door, storage: true })
-          else if (storageCount < rule.storage.piles) list.push({ building: b, good, need: rule.storage.capacity, rank: 4000 + rank(good), tile: door, storage: true })
+          if (pile) list.push({ building: b, good, need: room(pile), rank: 4000 + (rankRec[good] ?? 1000), tile: door, storage: true })
+          else if (storageCount < rule.storage.piles) list.push({ building: b, good, need: rule.storage.capacity, rank: 4000 + (rankRec[good] ?? 1000), tile: door, storage: true })
         }
       }
     }
@@ -328,7 +327,7 @@ function requests(ctx: Context, owner: number): Request[] {
       if (need > 0) {
         let group = inputsByGood.get(good)
         if (!group) { group = []; inputsByGood.set(good, group) }
-        group.push({ building: b, good, need, rank: 2000 + rank(good), tile: door, storage: false })
+        group.push({ building: b, good, need, rank: 2000 + (rankRec[good] ?? 1000), tile: door, storage: false })
       }
     }
   }
@@ -387,7 +386,7 @@ function requests(ctx: Context, owner: number): Request[] {
         const stack = slot(ctx, b, 'input', good, capacity, bStacks)
         if (!bStacks) bStacks = byBuilding.get(b.id)
         const need = room(stack)
-        if (need > 0) list.push({ building: b, good, need, rank: 3000 + rank(good), tile: door, storage: false })
+        if (need > 0) list.push({ building: b, good, need, rank: 3000 + (rankRec[good] ?? 1000), tile: door, storage: false })
       }
       if (bStacks?.length) {
         let toDrop: Stack[] | null = null
