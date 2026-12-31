@@ -33,7 +33,9 @@ async function confirmUnsubscribe(): Promise<void> {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex, nofollow">
-    <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+    <link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <title>Email Preferences &amp; Unsubscribe | The Settlers III Remake</title>
   </head>

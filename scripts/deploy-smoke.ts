@@ -45,6 +45,12 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     '/sitemap.xml',
     '/showcase/tutorial.webp',
     '/showcase/rival.webp',
+    '/images/logo-heads.webp',
+    '/images/logo-helm.webp',
+    '/images/apple-touch-icon.png',
+    '/images/app-icon-192.png',
+    '/images/icon-maskable-512.png',
+    '/images/favicon-32x32.png',
     '/images/advisors/roman-herald.webp',
     '/images/og/settlers-home.jpg',
     '/play',
@@ -217,6 +223,13 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
       const bytes = new Uint8Array(await result.arrayBuffer())
       if (!result.headers.get('content-type')?.startsWith('image/jpeg') || bytes.length < 1024)
         throw new Error(`${path} is not a valid JPEG image`)
+      continue
+    }
+    if (path.endsWith('.png')) {
+      const bytes = new Uint8Array(await result.arrayBuffer())
+      const isPng = bytes.length >= 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47
+      if (!result.headers.get('content-type')?.startsWith('image/png') || !isPng)
+        throw new Error(`${path} is not a valid PNG image`)
       continue
     }
     const html = await result.text()

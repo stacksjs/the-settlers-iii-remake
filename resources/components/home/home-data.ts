@@ -115,11 +115,11 @@ export const HOME_AUTHENTIC_SPELLS = [
 ]
 
 export const HOME_AUTHENTIC_CURSORS = [
-  { src: '/images/cursors/s3-pointer.png', label: 'Pointer' },
-  { src: '/images/cursors/s3-build.png', label: 'Build' },
-  { src: '/images/cursors/s3-move.png', label: 'March' },
-  { src: '/images/cursors/s3-attack.png', label: 'Attack' },
-  { src: '/images/cursors/s3-invalid.png', label: 'Blocked' },
+  { src: '/images/cursors/s3-pointer.png', src2x: '/images/cursors/s3-pointer@2x.png', label: 'Pointer' },
+  { src: '/images/cursors/s3-build.png', src2x: '/images/cursors/s3-build@2x.png', label: 'Build' },
+  { src: '/images/cursors/s3-move.png', src2x: '/images/cursors/s3-move@2x.png', label: 'March' },
+  { src: '/images/cursors/s3-attack.png', src2x: '/images/cursors/s3-attack@2x.png', label: 'Attack' },
+  { src: '/images/cursors/s3-invalid.png', src2x: '/images/cursors/s3-invalid@2x.png', label: 'Blocked' },
 ]
 
 export const HOME_SOUND_PREVIEWS = [

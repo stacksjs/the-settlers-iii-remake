@@ -83,7 +83,9 @@ onMount(() => {
     <meta name="twitter:title" content="Main Menu | The Settlers III Remake">
     <meta name="twitter:description" content="Classic 1998 Settlers III main menu — jump into Singleplayer, Daily Frontier, Eternal Empire, Online Multiplayer, or Workshop.">
     <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.webmanifest">
     <link
       rel="preload" as="image" type="image/webp"

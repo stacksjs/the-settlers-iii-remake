@@ -13,7 +13,9 @@ const rest = posts.slice(1)
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="description" content="News and notes from the fans rebuilding The Settlers III for the browser: what works, what is next and why the game is still fun.">
   <meta property="og:type" content="website">

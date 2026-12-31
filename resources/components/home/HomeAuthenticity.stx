@@ -49,7 +49,7 @@
             <div class="flex flex-wrap gap-2">
               @foreach (authenticCursors as cur)
                 <span class="inline-flex gap-1.5 items-center px-2.5 py-1 text-[11px] text-amber-100 bg-black/45 border border-amber-500/30 rounded-lg">
-                  <img src="{{ cur.src }}" alt="" width="18" height="18" loading="lazy" decoding="async" class="block h-[18px] w-[18px] s3-game-sprite">
+                  <img src="{{ cur.src }}" srcset="{{ cur.src }} 1x, {{ cur.src2x }} 2x" alt="" width="18" height="18" loading="lazy" decoding="async" class="block h-[18px] w-[18px] s3-game-sprite">
                   <span>{{ cur.label }}</span>
                 </span>
               @endforeach

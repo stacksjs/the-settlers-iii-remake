@@ -6,6 +6,7 @@ const home = '<title>The Settlers III Remake</title><canvas id="demo-map"></canv
 const image = Buffer.from('UklGRhwAAABXRUJQVlA4TA8AAAAvAAAAAAcQ/Y/+hysi+h8A', 'base64')
 
 const jpeg = new Uint8Array(2048)
+const samplePng = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ...new Uint8Array(24)])
 const mp3 = new Uint8Array(64_000)
 const sampleCues = Object.fromEntries(Array.from({ length: 36 }, (_, i) => [`cue.${i}`, { files: { mp3: `cue.${i}.mp3` } }]))
 
@@ -37,6 +38,7 @@ function response(path: string, search = ''): Response {
   if (path === '/api/engagement/daily-puzzle') return Response.json({ dateKey: '2026-01-01', puzzle: { title: 'Sample Puzzle' } })
   if (path.startsWith('/showcase/') || path.endsWith('.webp')) return new Response(image, { headers: { 'content-type': 'image/webp' } })
   if (path.endsWith('.jpg')) return new Response(jpeg, { headers: { 'content-type': 'image/jpeg' } })
+  if (path.endsWith('.png')) return new Response(samplePng, { headers: { 'content-type': 'image/png' } })
   return new Response(path === '/' ? home : '<title>The Settlers III Remake</title>', { headers: { 'content-type': 'text/html' } })
 }
 
@@ -57,6 +59,11 @@ test('deployment smoke checks public pages, health/voices/PWA, showcase images, 
   expect(checked).toContain('/api/voices/manifest')
   expect(checked).toContain('/audio/herald/herald.roman.timber.mp3')
   expect(checked).toContain('/manifest.webmanifest')
+  expect(checked).toContain('/images/logo-heads.webp')
+  expect(checked).toContain('/images/logo-helm.webp')
+  expect(checked).toContain('/images/apple-touch-icon.png')
+  expect(checked).toContain('/images/app-icon-192.png')
+  expect(checked).toContain('/images/icon-maskable-512.png')
   expect(checked).toContain('/sw.js')
   expect(checked).toContain('/play')
   expect(checked).toContain('/multiplayer?join=ABCDE')

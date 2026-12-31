@@ -1,12 +1,21 @@
 <svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
-<!-- Stacks app icon: the S mark in off-white on the brand's cobalt-to-navy plate. -->
+<!-- The Settlers III Remake vector emblem (dark theme): obsidian-bronze plate with gilded castle & numeral III. -->
 <defs>
-<linearGradient id="stacks-plate" x1="200" y1="0" x2="200" y2="400" gradientUnits="userSpaceOnUse">
-<stop stop-color="#0A47B0"/>
-<stop offset="1" stop-color="#00296B"/>
+<linearGradient id="s3-plate-dark" x1="200" y1="0" x2="200" y2="400" gradientUnits="userSpaceOnUse">
+<stop stop-color="#291D12"/>
+<stop offset="1" stop-color="#120C07"/>
+</linearGradient>
+<linearGradient id="s3-gold-stroke" x1="60" y1="40" x2="340" y2="360" gradientUnits="userSpaceOnUse">
+<stop stop-color="#FDE68A"/>
+<stop offset="0.5" stop-color="#E5A128"/>
+<stop offset="1" stop-color="#B45309"/>
 </linearGradient>
 </defs>
-<rect width="400" height="400" rx="88" fill="url(#stacks-plate)"/>
-<path d="M279.057 114.88L314.118 79.96C320.024 74.0775 315.852 64 307.532 64H204.085C204.085 64 148.635 64 112.145 107.943C110.903 109.443 109.684 110.943 108.419 112.396C106.896 114.177 104.271 117.388 101.247 121.887C80.3893 152.823 76.5224 192.008 89.4591 226.998C95.3182 242.794 104.763 261.614 119.223 274.175L135.605 257.559C146.034 246.989 148.143 231.029 141.44 217.788C137.222 209.445 133.918 198.031 134.457 183.079C134.996 168.127 139.87 153.104 149.385 141.316C159.463 128.824 176.712 116.356 205.421 116.684L279.057 114.927V114.88Z" fill="#F4F5F7"/>
-<path d="M120.606 273.12L85.5453 308.039C79.6394 313.922 83.8112 324 92.131 324H195.578C195.578 324 251.028 324 287.518 280.057C288.76 278.557 289.979 277.057 291.244 275.604C292.768 273.823 295.393 270.612 298.416 266.112C319.274 235.177 323.141 195.991 310.204 161.001C304.345 145.205 294.901 126.386 280.44 113.824L264.059 130.44C253.63 141.01 251.52 156.97 258.223 170.212C262.442 178.555 265.746 189.968 265.207 204.921C264.668 219.873 259.793 234.895 250.278 246.684C240.201 259.175 222.951 271.643 194.242 271.315L120.606 273.073V273.12Z" fill="#F4F5F7"/>
+<rect width="400" height="400" rx="88" fill="url(#s3-plate-dark)"/>
+<rect x="18" y="18" width="364" height="364" rx="72" stroke="url(#s3-gold-stroke)" stroke-width="8"/>
+<g transform="translate(88 64) scale(9.35)" fill="none" stroke="url(#s3-gold-stroke)" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.55">
+<path d="M19.146 22L17.393 9.98c-.142-.972-.213-1.457-.06-1.905c.318-.935 1.315-1.291 1.779-2.094c.068-.118.103-.251.17-.518l.567-2.22c.146-.572.22-.858.066-1.05C19.762 2 19.46 2 18.859 2h-1.064c-.67 0-.7.02-.948.629L16.34 3.87c-.249.61-.279.629-.948.629h-.514c-.688 0-.863-.127-1-.804l-.183-.892c-.138-.677-.313-.804-1-.804h-1.39c-.687 0-.862.127-1 .804l-.182.892c-.139.677-.313.804-1.001.804h-.514c-.67 0-.7-.02-.948-.629l-.507-1.24C6.904 2.019 6.874 2 6.205 2H5.141c-.602 0-.903 0-1.056.192c-.153.193-.08.479.066 1.05l.566 2.22c.069.268.103.401.171.52c.464.802 1.461 1.158 1.78 2.093c.152.448.081.933-.06 1.905L4.854 22"/>
+<path d="m9 22l.608-3.039c.143-.718.215-1.076.407-1.342C10.494 16.96 11.262 17 12 17s1.507-.04 1.985.62c.192.264.264.623.407 1.341L15 22M3 22h18M7 8h10m-2 3h2M7 13h2"/>
+</g>
+<text x="200" y="346" text-anchor="middle" fill="#FDE68A" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" letter-spacing="8">III</text>
 </svg>

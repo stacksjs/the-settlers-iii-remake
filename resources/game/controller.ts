@@ -2378,7 +2378,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       drawnPrecise = precise; drawnReduced = reduced; drawnHasBand = !!band; drawnAssets = assetsReady; drawnMarkedSig = markedSig
       const placement = tool && cursor && session.context.building.has(tool) ? session.placement(me, tool, cursor.x, cursor.y) : null
       if (canvas.style) {
-        let nextCursor = `url('/images/cursors/s3-pointer.png') 4 4, default`
+        const retinaCursor = (name: string, hx: number, hy: number, fallback: string): string =>
+          `image-set(url('/images/cursors/s3-${name}.png') 1x, url('/images/cursors/s3-${name}@2x.png') 2x) ${hx} ${hy}, ${fallback}`
+        let nextCursor = retinaCursor('pointer', 4, 4, 'default')
         const map = session.state.map
         const hoverTile = cursor && cursor.x >= 0 && cursor.y >= 0 && cursor.x < map.width && cursor.y < map.height
           ? cursor.y * map.width + cursor.x
@@ -2386,16 +2388,16 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         const hoverTerrain = hoverTile >= 0 ? session.context.terrain[map.terrain[hoverTile]!] : undefined
         if (tool && session.context.building.has(tool)) {
           nextCursor = placement === null
-            ? `url('/images/cursors/s3-build.png') 4 4, crosshair`
-            : `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
+            ? retinaCursor('build', 4, 4, 'crosshair')
+            : retinaCursor('invalid', 16, 16, 'not-allowed')
         }
         else if (tool === 'orders:attack-move' || tool?.startsWith('siege-attack:') || tool?.startsWith('spell:')) {
-          nextCursor = `url('/images/cursors/s3-attack.png') 4 4, crosshair`
+          nextCursor = retinaCursor('attack', 4, 4, 'crosshair')
         }
         else if (tool?.startsWith('ship-move:')) {
           nextCursor = hoverTerrain && !hoverTerrain.water
-            ? `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
-            : `url('/images/cursors/s3-move.png') 16 16, pointer`
+            ? retinaCursor('invalid', 16, 16, 'not-allowed')
+            : retinaCursor('move', 16, 16, 'pointer')
         }
         else if (markedIds.length > 0 && !tool) {
           let hostileHover = false
@@ -2418,19 +2420,19 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             }
           }
           if (hostileHover) {
-            nextCursor = `url('/images/cursors/s3-attack.png') 4 4, crosshair`
+            nextCursor = retinaCursor('attack', 4, 4, 'crosshair')
           }
           else if (hoverTerrain && (!hoverTerrain.walkable || hoverTerrain.water)) {
-            nextCursor = `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
+            nextCursor = retinaCursor('invalid', 16, 16, 'not-allowed')
           }
           else {
-            nextCursor = `url('/images/cursors/s3-move.png') 16 16, pointer`
+            nextCursor = retinaCursor('move', 16, 16, 'pointer')
           }
         }
         else if (tool?.startsWith('work-area:') || tool?.startsWith('rally:') || tool?.startsWith('ship-disembark:') || tool?.startsWith('siege-move:') || tool?.startsWith('orders:') || thief !== null) {
           nextCursor = hoverTerrain && hoverTerrain.water
-            ? `url('/images/cursors/s3-invalid.png') 16 16, not-allowed`
-            : `url('/images/cursors/s3-move.png') 16 16, pointer`
+            ? retinaCursor('invalid', 16, 16, 'not-allowed')
+            : retinaCursor('move', 16, 16, 'pointer')
         }
         if (canvas.style.cursor !== nextCursor) canvas.style.cursor = nextCursor
       }

@@ -194,6 +194,6 @@ describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authen
 
     const playLines = readFileSync(resolve(ROOT, 'resources/views/play.stx'), 'utf8').split('\n').length
     expect(playLines).toBeLessThan(2950)
-    expect(readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')).toContain("const CACHE_NAME = 'settlers-iii-remake-v37'")
+    expect(readFileSync(resolve(ROOT, 'public/sw.js'), 'utf8')).toMatch(/const CACHE_NAME = 'settlers-iii-remake-v(3[7-9]|[4-9]\d|\d{3,})'/)
   })
 })

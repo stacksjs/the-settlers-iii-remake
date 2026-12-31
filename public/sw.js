@@ -1,15 +1,20 @@
-const CACHE_NAME = 'settlers-iii-remake-v37'
-// W5: Keep eager install precache ultra-lean (~200 KB shell); multi-MB sprite atlases
+const CACHE_NAME = 'settlers-iii-remake-v38'
+// W5: Keep eager install precache ultra-lean (~260 KB shell); multi-MB sprite atlases
 // are lazily cached on-demand via `isStaticAsset()` when a player actually launches `/play`.
 const PRECACHE_URLS = [
   '/offline.html',
   '/manifest.webmanifest',
+  '/images/favicon-32x32.png',
   '/images/app-icon-128.png',
+  '/images/apple-touch-icon.png',
+  '/images/app-icon-192.png',
   '/images/logo-512.png',
   '/images/logo-helm.webp',
+  '/images/logo-heads.webp',
   '/images/cosmetics/streak-shield.webp',
   '/images/cosmetics/imperial-crate.webp',
   '/images/cursors/s3-pointer.png',
+  '/images/cursors/s3-pointer@2x.png',
 ]
 
 self.addEventListener('install', event => {

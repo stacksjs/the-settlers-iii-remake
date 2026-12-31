@@ -1,5 +1,5 @@
 /**
- * Generates crisp 48×48 lossless WebP unit portrait medallions in
+ * Generates crisp 96×96 Retina xBR-2× lossless WebP unit portrait medallions in
  * `public/images/hud-hd/units/*.webp` directly from the authentic 1998 Settlers III
  * DAT sprites (compositing player-colored grayscale torsos onto full-color bodies
  * inside a carved 1998 blue-slate bevel frame matching `goods/*.webp`).
@@ -262,10 +262,14 @@ for (const spec of SPECS) {
   const sprite = compositeBodyAndTorso(body, torso, spec.tint)
   const pixels = renderPortraitTile(sprite)
   const tmpPng = resolve(outDir, `.${spec.id}.tmp.png`)
+  const tmp2xPng = resolve(outDir, `.${spec.id}.2x.tmp.png`)
   const outWebp = resolve(outDir, `${spec.id}.webp`)
   await Bun.write(tmpPng, png.sync.write({ width: 48, height: 48, data: Buffer.from(pixels) }))
-  const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+  const up = Bun.spawnSync(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmpPng, '-vf', 'format=rgb24,xbr=2', tmp2xPng], { stdout: 'inherit', stderr: 'inherit' })
   await rm(tmpPng, { force: true })
+  if (up.exitCode !== 0) throw new Error(`ffmpeg xbr=2 failed for unit portrait ${spec.id}`)
+  const enc = Bun.spawnSync(['cwebp', '-quiet', '-q', '90', '-m', '6', '-sharp_yuv', tmp2xPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
+  await rm(tmp2xPng, { force: true })
   if (enc.exitCode !== 0) throw new Error(`cwebp failed for unit portrait ${spec.id}`)
   totalBytes += Bun.file(outWebp).size
 }

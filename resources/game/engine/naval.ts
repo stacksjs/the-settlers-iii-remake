@@ -32,11 +32,7 @@ let openGen = 0
 let openSeenStamp = new Uint32Array(0)
 let openQueue = new Int32Array(0)
 
-// Reusable scratch containers for coastalWaterNear, tickShipyards, and tickNaval.
-const coastCandScratch: number[] = []
-const coastDistScratch: number[] = []
-const coastOrderScratch: number[] = []
-const coastKnownScratch = new Map<number, boolean>()
+// Reusable scratch containers for tickShipyards and tickNaval.
 const yardsScratch: Building[] = []
 const orderedShipsScratch: Ship[] = []
 

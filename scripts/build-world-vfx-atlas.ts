@@ -364,7 +364,7 @@ for (const [race, table, prefix] of [['roman', ROMAN_BUILDING_XML, ''], ['amazon
   }
 }
 
-// Export authentic 1998 gunpowder HUD icon from DAT 01:82 (largest stack frame) to public/images/hud-hd/goods/gunpowder.webp.
+// Export authentic 1998 gunpowder HUD icon from DAT 01:82 (largest stack frame) as a 72×72 xBR-3× Retina carved blue-slate plaque matching all other 33 goods.
 const dat01 = await getDat(1, false)
 if (dat01) {
   const gpActual = dat01.fromGog ? 82 : (mappings[1]?.settlersMapping?.[82] ?? 82)
@@ -376,10 +376,66 @@ if (dat01) {
       if (sp.width && sp.height) {
         const goodsDir = resolve(root, 'public/images/hud-hd/goods')
         await mkdir(goodsDir, { recursive: true })
+        // Composite onto a 24×24 carved blue-slate tile matching the original 1998 goods plaques, then xBR-3× to 72×72.
+        const TILE = 24
+        const tile = new Uint8Array(TILE * TILE * 4)
+        for (let y = 0; y < TILE; y++) {
+          for (let x = 0; x < TILE; x++) {
+            const i = (y * TILE + x) * 4
+            const border = x === 0 || y === 0 || x === TILE - 1 || y === TILE - 1
+            if (border) {
+              const hi = x === 0 || y === 0
+              tile[i] = hi ? 132 : 34
+              tile[i + 1] = hi ? 148 : 44
+              tile[i + 2] = hi ? 166 : 56
+              tile[i + 3] = 255
+            }
+            else {
+              const t = y / TILE
+              tile[i] = Math.round(76 - t * 24)
+              tile[i + 1] = Math.round(98 - t * 28)
+              tile[i + 2] = Math.round(122 - t * 30)
+              tile[i + 3] = 255
+            }
+          }
+        }
+        const maxDim = TILE - 4
+        const scale = Math.min(maxDim / sp.width, maxDim / sp.height)
+        const dstW = Math.max(1, Math.round(sp.width * scale))
+        const dstH = Math.max(1, Math.round(sp.height * scale))
+        const offX = Math.floor((TILE - dstW) / 2)
+        const offY = Math.floor((TILE - dstH) / 2)
+        for (let dy = 0; dy < dstH; dy++) {
+          const sy0 = Math.floor((dy / dstH) * sp.height)
+          const sy1 = Math.max(sy0 + 1, Math.floor(((dy + 1) / dstH) * sp.height))
+          for (let dx = 0; dx < dstW; dx++) {
+            const sx0 = Math.floor((dx / dstW) * sp.width)
+            const sx1 = Math.max(sx0 + 1, Math.floor(((dx + 1) / dstW) * sp.width))
+            let r = 0, g = 0, b = 0, a = 0, hits = 0, total = 0
+            for (let sy = sy0; sy < sy1 && sy < sp.height; sy++) {
+              for (let sx = sx0; sx < sx1 && sx < sp.width; sx++) {
+                const si = (sy * sp.width + sx) * 4
+                total++
+                const sa = sp.data[si + 3]!
+                if (sa > 0) { r += sp.data[si]!; g += sp.data[si + 1]!; b += sp.data[si + 2]!; a += sa; hits++ }
+              }
+            }
+            if (!hits) continue
+            const alpha = (a / Math.max(1, total)) / 255
+            const di = ((dy + offY) * TILE + (dx + offX)) * 4
+            tile[di] = Math.round((r / hits) * alpha + tile[di]! * (1 - alpha))
+            tile[di + 1] = Math.round((g / hits) * alpha + tile[di + 1]! * (1 - alpha))
+            tile[di + 2] = Math.round((b / hits) * alpha + tile[di + 2]! * (1 - alpha))
+            tile[di + 3] = 255
+          }
+        }
         const tmpGp = resolve(goodsDir, '.gunpowder.tmp.png')
-        await Bun.write(tmpGp, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
-        Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpGp, '-o', resolve(goodsDir, 'gunpowder.webp')], { stdout: 'ignore', stderr: 'ignore' })
+        const tmpGp3x = resolve(goodsDir, '.gunpowder.3x.tmp.png')
+        await Bun.write(tmpGp, png.sync.write({ width: TILE, height: TILE, data: Buffer.from(tile) }))
+        Bun.spawnSync(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmpGp, '-vf', 'format=rgb24,xbr=3', tmpGp3x], { stdout: 'ignore', stderr: 'ignore' })
+        Bun.spawnSync(['cwebp', '-quiet', '-q', '90', '-m', '6', '-sharp_yuv', tmpGp3x, '-o', resolve(goodsDir, 'gunpowder.webp')], { stdout: 'ignore', stderr: 'ignore' })
         await rm(tmpGp, { force: true })
+        await rm(tmpGp3x, { force: true })
       }
     }
   }
@@ -426,7 +482,14 @@ for (const [name, seq] of CURSOR_SPECS) {
   if (!starts.length) continue
   const sp = dat04.decode(starts[0]!)
   if (sp.width && sp.height) {
-    await Bun.write(resolve(cursorDir, `s3-${name}.png`), png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
+    const cursor1x = resolve(cursorDir, `s3-${name}.png`)
+    const cursor2x = resolve(cursorDir, `s3-${name}@2x.png`)
+    await Bun.write(cursor1x, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
+    Bun.spawnSync([
+      'ffmpeg', '-y', '-loglevel', 'error', '-i', cursor1x,
+      '-filter_complex', '[0:v]split[rgb][a];[rgb]format=rgb24,xbr=2[rgb2];[a]alphaextract,format=rgb24,xbr=2,format=gray[a2];[rgb2][a2]alphamerge',
+      '-pix_fmt', 'rgba', '-compression_level', '9', cursor2x,
+    ], { stdout: 'ignore', stderr: 'ignore' })
   }
 }
 
@@ -479,10 +542,13 @@ for (const [slug, file, goldGui, preferGog] of SPELL_MEDALLIONS) {
   const sp = reader.decode(starts[0]!, '565', 'gui')
   if (!sp.width || !sp.height) continue
   const tmpSpellPng = resolve(spellIconDir, `.${slug}.tmp.png`)
+  const tmpSpell3xPng = resolve(spellIconDir, `.${slug}.3x.tmp.png`)
   const outSpellWebp = resolve(spellIconDir, `${slug}.webp`)
   await Bun.write(tmpSpellPng, png.sync.write({ width: sp.width, height: sp.height, data: sp.data }))
-  Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '6', tmpSpellPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
+  Bun.spawnSync(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmpSpellPng, '-vf', 'format=rgb24,xbr=3', tmpSpell3xPng], { stdout: 'ignore', stderr: 'ignore' })
+  Bun.spawnSync(['cwebp', '-quiet', '-q', '90', '-m', '6', '-sharp_yuv', tmpSpell3xPng, '-o', outSpellWebp], { stdout: 'ignore', stderr: 'ignore' })
   await rm(tmpSpellPng, { force: true })
+  await rm(tmpSpell3xPng, { force: true })
 }
 
 const byKey = new Map<string, { entry: RawEntry, x: number, y: number }[]>()

@@ -5,7 +5,7 @@ import { residenceCapacityFor } from './hardcore'
 import { DIRECTIONS, distance, neighbours } from './geometry'
 import { cancelJob, dropCargo, dropToGround, invalidateSortedBuildings } from './logistics'
 import { changeProfession, effects, finishers, halt, spawn, start } from './settlers'
-import { canReach, route } from './routing'
+import { canReach } from './routing'
 
 const SITE_CREW = { digger: 2, builder: 2 }
 
