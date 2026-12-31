@@ -227,13 +227,13 @@ export function ownUnitViews(session: Session, player: number, motion?: SeatMoti
     if (s.soldier) soldiers.push({ id: s.id, view })
     if (s.thief) thieves.push({ id: s.id, view })
   }
-  const prevSiegeMap = indexById(previous?.siege)
+  const prevSiegeMap = indexByIdInto(previous?.siege, prevSiegeScratch)
   for (const eng of state.siege ?? []) {
     if (eng.owner !== player) continue
     const prior = findById(previous?.siege, prevSiegeMap, eng.id)
     vehicles.push({ id: eng.id, kind: 'siege', view: resolveView(eng, prior, true, true) })
   }
-  const prevShipMap = indexById(previous?.ships)
+  const prevShipMap = indexByIdInto(previous?.ships, prevShipScratch)
   for (const sh of state.ships ?? []) {
     if (sh.owner !== player) continue
     const prior = findById(previous?.ships, prevShipMap, sh.id)
