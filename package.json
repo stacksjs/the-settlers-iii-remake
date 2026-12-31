@@ -89,15 +89,15 @@
     "env:verify:production": "bun scripts/verify-production-env.ts"
   },
   "dependencies": {
-    "@stacksjs/actions": "0.76.34",
-    "@stacksjs/config": "0.76.34",
-    "@stacksjs/env": "0.76.34",
-    "@stacksjs/http": "0.76.34",
-    "@stacksjs/path": "0.76.34",
-    "@stacksjs/storage": "0.76.34",
-    "@stacksjs/stx": "0.2.1099",
-    "craft-native": "0.0.617",
-    "stacks": "0.76.34",
+    "@stacksjs/actions": "0.76.49",
+    "@stacksjs/config": "0.76.49",
+    "@stacksjs/env": "0.76.49",
+    "@stacksjs/http": "0.76.49",
+    "@stacksjs/path": "0.76.49",
+    "@stacksjs/storage": "0.76.49",
+    "@stacksjs/stx": "0.2.1111",
+    "craft-native": "0.0.624",
+    "stacks": "0.76.49",
     "ts-pantry": "^0.11.239"
   },
   "workspaces": [
@@ -114,12 +114,12 @@
     "commit-msg": "bun x gitlint --edit \"$1\""
   },
   "devDependencies": {
-    "@stacksjs/components": "0.2.1099",
-    "@stacksjs/testing": "0.76.34",
+    "@stacksjs/components": "0.2.1111",
+    "@stacksjs/testing": "0.76.49",
     "@stacksjs/ts-png": "0.1.10",
     "@stacksjs/ts-webp": "0.1.7",
     "better-dx": "^0.2.38",
-    "bun-plugin-stx": "0.2.1099"
+    "bun-plugin-stx": "0.2.1111"
   },
   "author": "Chris <chris@stacksjs.com>",
   "repository": {
@@ -131,11 +131,11 @@
     "url": "https://github.com/stacksjs/the-settlers-iii-remake/issues"
   },
   "overrides": {
-    "@stacksjs/stx": "0.2.1099",
-    "bun-plugin-stx": "0.2.1099",
-    "stx-router": "0.2.1099",
-    "@stacksjs/sanitizer": "0.2.1099",
-    "@stacksjs/components": "0.2.1099",
-    "@stacksjs/desktop": "0.2.1099"
+    "@stacksjs/stx": "0.2.1111",
+    "bun-plugin-stx": "0.2.1111",
+    "stx-router": "0.2.1111",
+    "@stacksjs/sanitizer": "0.2.1111",
+    "@stacksjs/components": "0.2.1111",
+    "@stacksjs/desktop": "0.2.1111"
   }
 }

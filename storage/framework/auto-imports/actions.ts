@@ -141,6 +141,7 @@ export const actions = {
   'Actions/Social/UnblockPlayerAction': '../../../app/Actions/Social/UnblockPlayerAction.ts',
   'Actions/Social/UnreadSocialAction': '../../../app/Actions/Social/UnreadSocialAction.ts',
   'Actions/Social/UpdateProfileAction': '../../../app/Actions/Social/UpdateProfileAction.ts',
+  'Actions/WellKnown/AndroidAssetLinksAction': '../../../app/Actions/WellKnown/AndroidAssetLinksAction.ts',
   'Actions/Workshop/CreateWorkshopCommentAction': '../../../app/Actions/Workshop/CreateWorkshopCommentAction.ts',
   'Actions/Workshop/DeleteWorkshopCommentAction': '../../../app/Actions/Workshop/DeleteWorkshopCommentAction.ts',
   'Actions/Workshop/DeleteWorkshopMapAction': '../../../app/Actions/Workshop/DeleteWorkshopMapAction.ts',

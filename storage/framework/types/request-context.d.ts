@@ -28,7 +28,7 @@ declare global {
    * value rather than throwing. Only those two servers install it: in a
    * process that started neither, `requestContext` is undefined.
    */
-  const requestContext: import('../core/config/src/request-context').StacksRequestContext
+  const requestContext: import('@stacksjs/config').StacksRequestContext
 
   /**
    * Query parameters injected onto the render context by the serve path.
@@ -46,6 +46,9 @@ declare global {
    */
   const query: Record<string, string>
 
+  /** Path parameters for the current STX route, e.g. a file named [section].stx. */
+  const params: Record<string, string | undefined>
+
   /**
    * Cookies injected onto the render context by the serve path.
    *
@@ -54,4 +57,15 @@ declare global {
    * with null.
    */
   const cookies: Record<string, string>
+
+  /**
+   * Raw per-request serve snapshot injected by `bun-plugin-stx`'s serve path
+   * (`injectServeRequestContext`) and scoped per request by
+   * `scopeStxServeContext`.
+   *
+   * Undefined during standalone renders (SSG or `processDirectives` without an
+   * active HTTP request), so server scripts should guard reads (for example
+   * `__stxServeContext?.request`).
+   */
+  const __stxServeContext: import('bun-plugin-stx/serve').ServeRequestContext | undefined
 }

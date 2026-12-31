@@ -435,6 +435,19 @@ declare module '@stacksjs/database' {
       cap: number
       sampled_at: string
     }
+    cloud_save_slots: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      slot: number
+      label: string
+      map_name: string
+      civilization: string
+      tick: number
+      payload: string
+    }
     commentables: {
       // columns
       id: number
@@ -481,6 +494,31 @@ declare module '@stacksjs/database' {
       suppressed_at: string
       lifted_at: string
       team_id: number
+    }
+    community_goals: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      week_key: string
+      goal_id: string
+      title: string
+      metric: string
+      current_value: number
+      target_value: number
+      completed_at: string
+      participants_count: number
+    }
+    community_tournaments: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      code: string
+      name: string
+      organizer_user_id: number
+      status: "open" | "active" | "completed"
+      bracket_json: string
     }
     consent_events: {
       // columns
@@ -568,6 +606,84 @@ declare module '@stacksjs/database' {
       last_order: string
       status: "Active" | "Inactive"
       avatar: string
+      user_id: number
+    }
+    daily_contract_progresses: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      period_type: "daily" | "weekly"
+      period_key: string
+      slot_key: string
+      contract_id: string
+      reroll_version: number
+      progress: number
+      target: number
+      completed_at: string
+      claimed_at: string
+      reward_renown: number
+      user_id: number
+    }
+    daily_podium_settlements: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      date_key: string
+      user_id: number
+      rank: number
+      renown_awarded: number
+      settled_at: string
+    }
+    daily_puzzle_runs: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      date_key: string
+      user_id: number
+      player_name: string
+      archetype: string
+      seed: number
+      duration_seconds: number
+      score: number
+      medal: string
+      reward_claimed: number
+    }
+    daily_spotlights: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      date_key: string
+      workshop_map_id: number
+      map_title: string
+      author_user_id: number
+      author_name: string
+      plays_during_spotlight: number
+    }
+    daily_trial_runs: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      date_key: string
+      player_name: string
+      seed: number
+      civilization: "roman" | "egyptian" | "asian" | "amazon"
+      edict: string
+      format: "blitz" | "grand"
+      outcome: "won" | "attempted"
+      score: number
+      duration_seconds: number
+      medal: "gold" | "silver" | "bronze" | "none"
+      settlers: number
+      buildings: number
+      gold_bars: number
+      splits_json: string
+      checksum: string
+      highscore_id: number
       user_id: number
     }
     dashboard_preferences: {
@@ -769,7 +885,7 @@ declare module '@stacksjs/database' {
       id: number
       created_at: string
       updated_at: string | null
-      provider: "mailgun" | "postmark" | "ses" | "sendgrid"
+      provider: "mailgun" | "postmark" | "ses" | "sendgrid" | "postshiba" | "commshq"
       event_id: string
       processed_at: string
     }
@@ -903,6 +1019,68 @@ declare module '@stacksjs/database' {
       template_id: string
       customer_id: number
     }
+    guild_citadels: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      guild_tag: string
+      region_id: number
+      world_x: number
+      world_y: number
+      wonder_name: string
+      wonder_stage: number
+      progress_json: string
+      festival_ends_at: string
+      weekly_campaign_points: number
+      weekly_campaign_week_key: string
+      contributors_json: string
+      motd: string
+      daily_donation_log_json: string
+      last_monument_tick_at: string
+    }
+    guild_diplomacies: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      guild_a: string
+      guild_b: string
+      stance: string
+      updated_by_user_id: number
+    }
+    guild_memberships: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      guild_tag: string
+      user_id: number
+      role: "founder" | "officer" | "member"
+      joined_at: string
+    }
+    guild_messages: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      guild_tag: string
+      user_id: number
+      author_name: string
+      kind: string
+      body: string
+    }
+    guild_war_settlements: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      week_key: string
+      guild_tag: string
+      user_id: number
+      rank: number
+      settled_at: string
+    }
     highscores: {
       // columns
       id: number
@@ -968,6 +1146,74 @@ declare module '@stacksjs/database' {
       available_at: number
       reserved_at: number
     }
+    kingdom_buildings: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      kingdom_id: number
+      building_type: string
+      level: number
+      grid_x: number
+      grid_y: number
+      status: "active" | "constructing" | "upgrading"
+      started_at: string
+      completes_at: string
+      damaged_until: string
+      live_activity_token: string
+      user_id: number
+    }
+    kingdom_researches: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      tech_id: string
+      level: number
+      status: "idle" | "researching"
+      started_at: string
+      completes_at: string
+      user_id: number
+    }
+    kingdoms: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      slot_index: number
+      region_id: number
+      world_x: number
+      world_y: number
+      name: string
+      civilization: "roman" | "egyptian" | "asian" | "amazon"
+      age: number
+      ascension_level: number
+      grid_size: number
+      builder_slots: number
+      stock_json: string
+      garrison_json: string
+      wounded_json: string
+      onboarding_json: string
+      active_blessing: string
+      blessing_expires_at: string
+      peace_shield_until: string
+      novice_shield_until: string
+      peaceful_mode: number
+      peaceful_toggle_at: string
+      honor_points: number
+      raids_won: number
+      raids_defended: number
+      power_score: number
+      haste_minutes_bank: number
+      pending_crates_json: string
+      last_simulated_at: string
+      last_storage_alert_at: string
+      veteran_rank: number
+      last_storage_checked_at: string
+      queued_action_json: string
+      last_pve_siege_date: string
+      user_id: number
+    }
     labels: {
       // columns
       id: number
@@ -1030,6 +1276,21 @@ declare module '@stacksjs/database' {
       license_key_id: number
       team_member_id: number
       user_id: number
+    }
+    live_siege_sessions: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      token: string
+      user_id: number
+      kingdom_id: number
+      target_type: string
+      target_id: number
+      seed: number
+      started_at: string
+      expires_at: string
+      consumed_at: string
     }
     logs: {
       // columns
@@ -1128,6 +1389,15 @@ declare module '@stacksjs/database' {
       country: string
       featured: number
     }
+    match_settlements: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      match_id: string
+      code: string
+      settled_at: string
+    }
     menu_items: {
       // columns
       id: number
@@ -1151,6 +1421,28 @@ declare module '@stacksjs/database' {
       name: string
       site_id: number
     }
+    moderation_reports: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      reporter_user_id: number
+      target_type: string
+      target_id: string
+      target_user_id: number
+      reason: string
+      details: string
+      status: string
+    }
+    mp_daily_bot_crates: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      date_key: string
+      count: number
+    }
     notification_deliveries: {
       // columns
       id: number
@@ -1165,6 +1457,16 @@ declare module '@stacksjs/database' {
       error: string
       metadata: string
       sent_at: string
+    }
+    notification_preferences: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      channel: "email" | "sms" | "chat" | "database" | "push" | "broadcast"
+      enabled: number
+      category: string
+      user_id: number
     }
     notifications: {
       // columns
@@ -1391,6 +1693,51 @@ declare module '@stacksjs/database' {
       created_at: string | null
       updated_at: string | null
     }
+    player_deeds: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      deed_id: string
+      unlocked_at: string
+      points: number
+      source_mode: string
+      user_id: number
+    }
+    player_engagements: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      current_streak: number
+      best_streak: number
+      activity_streak: number
+      best_activity_streak: number
+      streak_shields: number
+      completed_dates_json: string
+      shielded_dates_json: string
+      last_completed_date: string
+      last_check_in_date: string
+      total_daily_wins: number
+      total_contracts_claimed: number
+      daily_reroll_date: string
+      daily_reroll_count: number
+      timezone: string
+      locale: "en" | "de"
+      quiet_hours_start: string
+      quiet_hours_end: string
+      urgent_raid_bypass_quiet: number
+      win_back_stage: number
+      win_back_next_at: string
+      last_active_at: string
+      last_streak_rescue_date: string
+      pending_crates_json: string
+      classic_crates_date: string
+      classic_crates_count: number
+      last_weekly_digest_week: string
+      last_comeback_at: string
+      user_id: number
+    }
     player_profiles: {
       // columns
       id: number
@@ -1401,7 +1748,14 @@ declare module '@stacksjs/database' {
       favorite_civ: "roman" | "egyptian" | "asian" | "amazon"
       motto: string
       bio: string
-      banner_style: "imperial" | "nile" | "jade" | "amazon"
+      banner_style: "imperial" | "nile" | "jade" | "amazon" | "olympus" | "pharaoh" | "celestial" | "grove" | "obsidian"
+      equipped_title: string
+      equipped_frame: string
+      guild_tag: string
+      guild_tag_changed_at: string
+      elo_rating: number
+      ranked_wins: number
+      ranked_losses: number
       is_public: number
       allow_friend_requests: number
       status_message: string
@@ -1549,6 +1903,22 @@ declare module '@stacksjs/database' {
       category_id: number
       manufacturer_id: number
     }
+    push_devices: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      platform: "web" | "ios" | "android" | "macos"
+      driver: "web-push" | "apns" | "fcm" | "expo"
+      token_hash: string
+      endpoint_or_token: string
+      p256dh: string
+      auth_secret: string
+      user_agent: string
+      last_delivered_at: string
+      failed_count: number
+      user_id: number
+    }
     quarantined_files: {
       // columns
       id: number
@@ -1614,6 +1984,65 @@ declare module '@stacksjs/database' {
       worker_id: string
       snapshot: string
       heartbeat_at: number | bigint
+    }
+    raid_reports: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      march_id: number
+      kind: "scout" | "raid" | "revenge_raid" | "rally_attack" | "landmark_capture" | "live_siege"
+      attacker_user_id: number
+      defender_user_id: number
+      attacker_kingdom_id: number
+      defender_kingdom_id: number
+      target_landmark_id: number
+      attacker_name: string
+      defender_name: string
+      winner: "attacker" | "defender"
+      seed: number
+      rounds_json: string
+      loot_json: string
+      attacker_losses_json: string
+      defender_losses_json: string
+      defender_wounded_json: string
+      honor_delta: number
+      shield_granted_until: string
+      revenge_expires_at: string
+      revenge_used: number
+      read_by_attacker: number
+      read_by_defender: number
+      scout_intel_json: string
+      attacker_kampfkraft: number
+      defender_kampfkraft: number
+    }
+    ranked_match_history: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      opponent_user_id: number
+      opponent_name: string
+      result: string
+      elo_before: number
+      elo_after: number
+      delta: number
+      map_name: string
+    }
+    ranked_season_archives: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      season_key: string
+      season_name: string
+      user_id: number
+      final_elo: number
+      division_label: string
+      wins: number
+      losses: number
+      archived_at: string
     }
     receipts: {
       // columns
@@ -1689,6 +2118,16 @@ declare module '@stacksjs/database' {
       user_agent: string
       error_message: string
     }
+    retention_funnel_events: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      milestone: string
+      meta_json: string
+      occurred_at: string
+    }
     reviews: {
       // columns
       id: number
@@ -1708,6 +2147,18 @@ declare module '@stacksjs/database' {
       product_id: number
       customer_id: number
       order_id: number
+    }
+    rival_guild_wars: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      week_key: string
+      guild_a: string
+      guild_b: string
+      points_a: number
+      points_b: number
+      settled: number
     }
     role_permissions: {
       // columns
@@ -1734,6 +2185,35 @@ declare module '@stacksjs/database' {
       dismissed: number
       sender_id: number
       recipient_id: number
+    }
+    season_era_archives: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      season_key: string
+      era_name: string
+      final_tier: number
+      final_renown: number
+      peak_streak: number
+      trophy_label: string
+      archived_at: string
+    }
+    season_progresses: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      season_key: string
+      renown: number
+      tier: number
+      claimed_tiers_json: string
+      unlocked_cosmetics_json: string
+      guild_tag_snapshot: string
+      weekly_guild_renown: number
+      weekly_guild_week_key: string
+      user_id: number
     }
     sender_domains: {
       // columns
@@ -1847,6 +2327,31 @@ declare module '@stacksjs/database' {
       image_url: string
       external_id: string
       user_id: number
+    }
+    spotlight_user_plays: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      workshop_map_id: number
+      played_at: string
+    }
+    standing_trade_routes: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      source_kingdom_id: number
+      target_kingdom_id: number
+      good: string
+      amount: number
+      min_reserve: number
+      interval_minutes: number
+      active: number
+      last_dispatched_at: string
+      last_skip_reason: string
     }
     storage_item_tasks: {
       // columns
@@ -2046,6 +2551,17 @@ declare module '@stacksjs/database' {
       role_id: number
       created_at: string | null
     }
+    user_sanctions: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      kind: string
+      reason: string
+      expires_at: string
+      created_by: number
+    }
     users: {
       // columns
       id: number
@@ -2117,6 +2633,46 @@ declare module '@stacksjs/database' {
       details: string
       time: number
     }
+    workshop_collections: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      slug: string
+      title: string
+      description: string
+      filter_tag: string
+      filter_players: number
+      sort_order: number
+    }
+    workshop_comments: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      map_id: number
+      user_id: number
+      author_name: string
+      body: string
+    }
+    workshop_creator_milestones: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      user_id: number
+      milestone_key: string
+      renown_awarded: number
+      claimed_at: string
+    }
+    workshop_map_votes: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      map_id: number
+      user_id: number
+    }
     workshop_maps: {
       // columns
       id: number
@@ -2134,6 +2690,96 @@ declare module '@stacksjs/database' {
       upvotes: number
       plays: number
       user_id: number
+    }
+    world_boss_contributions: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      boss_id: number
+      user_id: number
+      player_name: string
+      guild_tag: string
+      damage_dealt: number
+      strikes_count: number
+      last_strike_at: string
+    }
+    world_bosses: {
+      // columns
+      id: number
+      boss_key: string
+      name: string
+      max_hp: number
+      current_hp: number
+      status: string
+      milestones_paid_json: string
+      spawned_at: string
+      ends_at: string
+      defeated_at: string
+    }
+    world_landmarks: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      region_id: number
+      world_x: number
+      world_y: number
+      kind: "oasis" | "barbarian_camp" | "ancient_tower" | "regional_monument" | "world_wonder"
+      tier: number
+      name: string
+      seed: number
+      owner_user_id: number
+      owner_kingdom_id: number
+      owner_guild_tag: string
+      garrison_json: string
+      yield_good: string
+      yield_per_hour: number
+      shield_until: string
+      respawns_at: string
+    }
+    world_marches: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      source_kingdom_id: number
+      target_kingdom_id: number
+      target_landmark_id: number
+      target_x: number
+      target_y: number
+      kind: "scout" | "raid" | "revenge_raid" | "reinforce" | "rally_attack" | "trade_caravan" | "naval_expedition" | "naval_transfer" | "colonize" | "landmark_capture" | "return"
+      route_id: string
+      units_json: string
+      cargo_json: string
+      blessing_id: string
+      rally_id: string
+      departs_at: string
+      arrives_at: string
+      status: "rallying" | "marching" | "stationed" | "returning" | "resolved" | "cancelled"
+      revenge_for_report_id: number
+      live_activity_token: string
+      rally_contributions_json: string
+      rally_closes_at: string
+      stance: "balanced" | "phalanx" | "volley-screen" | "siege-breach"
+      user_id: number
+    }
+    world_regions: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      spiral_index: number
+      rx: number
+      ry: number
+      ring: number
+      name: string
+      biome: string
+      seed: number
+      settlement_count: number
+      max_settlements: number
+      monument_owner_guild_tag: string
+      monument_captured_at: string
     }
   }
 }
