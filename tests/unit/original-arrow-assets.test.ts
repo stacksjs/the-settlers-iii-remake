@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { png } from '@stacksjs/ts-png'
-import { createSession, restore, save, toView } from '../../resources/game/engine'
-import { scene } from '../../resources/game/scene'
+import { createSession, restore, save, toView } from '@stacksjs/ts-game-engine/simulation'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 import { anchors, landscape, order, rules, until } from '../fixtures/engine'
 import { referenceFrames, referenceImage } from '../fixtures/reference-dat'
-import { shadowSequence } from '../../resources/game/shadow-images'
+import { shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
 
 const directions = [
   { name: 'north-east', dx: 0, dy: -1, sequence: 103 },

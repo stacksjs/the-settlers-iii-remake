@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import { adjustTarget, cameraShift, targetPanel } from '../../resources/game/map-target'
-import { neighbours } from '../../resources/game/engine/geometry'
+import { adjustTarget, cameraShift, targetPanel } from '@stacksjs/ts-game-engine/input/map-target'
+import { neighbours } from '@stacksjs/ts-game-engine/simulation/geometry'
 import { ridgeSurvey } from '../fixtures/ridge'
-import { createMapPlaces, parseCoordinates } from '../../resources/game/map-places'
+import { createMapPlaces, parseCoordinates } from '@stacksjs/ts-game-engine/command/map-places'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 import { newSession } from '../../resources/game/controller'
 

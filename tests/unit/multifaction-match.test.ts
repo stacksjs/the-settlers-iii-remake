@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { catalogFor, snapshot } from '../../resources/game/controller'
-import { audit, findBuildingSite, GOLD_ENGINEERING, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { audit, findBuildingSite, GOLD_ENGINEERING, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 describe('mixed-civilization 4-faction Gold match on a single map (Romans vs Egyptians vs Asians vs Amazons)', () => {
   test('every civilization gets its own exclusive buildings, 8 deity interventions, offerings, and save/restore parity on one shared map', () => {

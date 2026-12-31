@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { projectSeat } from '../../app/Multiplayer/SeatView'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
-import { stepAI } from '../../resources/game/engine'
-import { audit } from '../../resources/game/engine/audit'
-import { restore, save } from '../../resources/game/engine/save'
-import { scene } from '../../resources/game/scene'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { audit } from '@stacksjs/ts-game-engine/simulation/audit'
+import { restore, save } from '@stacksjs/ts-game-engine/simulation/save'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 describe('large-world simulation, checksum, scene culling, and save performance budgets (S3-104)', () => {
   test('160x160 4-player skirmish meets bounded simulation tick, incremental checksum, scene projection, and save/restore budgets', () => {

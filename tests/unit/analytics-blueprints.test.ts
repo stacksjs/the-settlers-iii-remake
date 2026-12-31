@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { computeFightingPower, diagnoseSupplyChains, EconomyTimeline, sparklinePoints } from '../../resources/game/analytics'
+import { computeFightingPower, diagnoseSupplyChains, EconomyTimeline, sparklinePoints } from '@stacksjs/ts-game-engine/analysis/analytics'
 import { evaluateBlueprints } from '../../resources/game/blueprints'
 import { catalog, newSession } from '../../resources/game/controller'
 

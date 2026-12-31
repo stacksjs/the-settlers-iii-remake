@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { createCampaignSession } from '../../resources/game/campaigns'
 import { snapshot, suggestedSite } from '../../resources/game/controller'
-import { audit, PUBLISHED_RULES, restore, save, stepAI } from '../../resources/game/engine'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
+import { audit, PUBLISHED_RULES, restore, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
 
 // Public site suggestions and player commands exercise a complete generated tutorial.
 // Browser input and the original tutorial map have separate coverage.

@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
 import { Room } from '../../app/Multiplayer/Room'
-import { SeatReader } from '../../resources/game/seat-frame'
+import { SeatReader } from '@stacksjs/ts-game-engine/netcode/seat-frame'
 import { createCampaignSession } from '../../resources/game/campaigns'
 import { prepareDemolition } from '../../resources/game/demolition'
-import type { Session } from '../../resources/game/engine'
-import { audit, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import { audit, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, conserved, order, place, session, site, until } from '../fixtures/engine'
 
 test('a completed workplace remains intact until its one-use confirmation is accepted', () => {

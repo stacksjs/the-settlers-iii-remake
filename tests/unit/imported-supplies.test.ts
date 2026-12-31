@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { expect, test } from 'bun:test'
 import { unclaimedAt } from '../../resources/game/controller'
-import { audit, PUBLISHED_RULES, restore, save, verify } from '../../resources/game/engine'
+import { audit, PUBLISHED_RULES, restore, save, verify } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 import { loadUserS3Map } from '../../resources/game/original-map-loader'
 import { decodeOriginalMap } from '../../scripts/lib/s3-map'

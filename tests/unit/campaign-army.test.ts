@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { campaignBriefing } from '../../resources/game/campaign-briefing'
 import { CampaignProgress, createCampaignSession } from '../../resources/game/campaigns'
 import { snapshot, suggestedSite, suggestedSurvey } from '../../resources/game/controller'
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame } from '../../resources/game/local-game'
 
 test('low-stock land expeditions supply a pickaxe for each mine and the quarry, on both sides', () => {

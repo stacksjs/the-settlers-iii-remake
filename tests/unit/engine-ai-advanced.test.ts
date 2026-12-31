@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { audit, createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
-import { stepAI } from '../../resources/game/engine/ai'
-import { createFullAI, DIFFICULTY_PROFILES } from '../../resources/game/engine/ai-advanced'
-import { neighbours } from '../../resources/game/engine/geometry'
+import { audit, createSession, describeMap, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
+import { stepAI } from '@stacksjs/ts-game-engine/simulation/ai'
+import { createFullAI, DIFFICULTY_PROFILES } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { neighbours } from '@stacksjs/ts-game-engine/simulation/geometry'
 import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import { conserved, order, run, site } from '../fixtures/engine'
 
 describe('military, religious, siege, and naval AI using only legal commands and allowed visibility (S3-072, S3-073)', () => {

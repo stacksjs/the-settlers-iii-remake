@@ -2,11 +2,11 @@ import { expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { S3Dat } from '../../scripts/lib/s3-dat'
-import { isPlayerSprite } from '../../resources/game/player-colors'
-import { shadowSequence } from '../../resources/game/shadow-images'
+import { isPlayerSprite } from '@stacksjs/ts-game-engine/rendering/player-colors'
+import { shadowSequence } from '@stacksjs/ts-game-engine/rendering/shadow-images'
 import { referenceFrames, referenceImage } from '../fixtures/reference-dat'
 import { png } from '@stacksjs/ts-png'
-import type { AtlasFrame } from '../../resources/game/assets'
+import type { AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
 
 test('every imported movable resolves and decodes original shadows independently from its body and torso', async () => {
   const root = resolve(import.meta.dir, '../..'), directory = resolve(root, 'storage/reference/demo/Gfx'), names = await readdir(directory)

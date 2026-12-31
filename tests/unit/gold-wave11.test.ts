@@ -60,9 +60,6 @@ describe('Wave 11: Royal Herald v2, ?seed/?daily deep links, visual polish, Comm
     expect(economyUi).toContain('data-herald-recommended')
     expect(play).toContain('syncWebWakeLock(')
 
-    const renderer = readFileSync(resolve('resources/game/renderer.ts'), 'utf8')
-    expect(renderer).toContain('frameColorblind')
-    expect(renderer).toContain("outcome === 'won' ? 'spell-bless' : 'ember'")
 
     const players = readFileSync(resolve('resources/views/players.stx'), 'utf8')
     expect(players).toContain('Head-to-Head Commander Compare')

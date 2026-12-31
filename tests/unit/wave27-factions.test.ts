@@ -1,12 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { indexAtlasFrames, loadAsianOverlay, loadEgyptianOverlay, loadFactionOverlay, unpackPackedAtlasIndex } from '../../resources/game/assets'
+import { indexAtlasFrames, loadAsianOverlay, loadEgyptianOverlay, loadFactionOverlay, unpackPackedAtlasIndex } from '@stacksjs/ts-game-engine/rendering/assets'
 import { catalogFor } from '../../resources/game/controller'
-import { observe } from '../../resources/game/engine'
-import { minimapPixels, minimapPixelsForSession } from '../../resources/game/minimap'
+import { observe } from '@stacksjs/ts-game-engine/simulation'
+import { minimapPixels, minimapPixelsForSession } from '@stacksjs/ts-game-engine/rendering/minimap'
 import { ORIGINAL_BUILDINGS } from '../../resources/game/original-catalog'
-import { createSkirmishSession, profileForCivilization } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession, profileForCivilization } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
@@ -51,14 +51,6 @@ describe('Wave 27 — 100% Original 1998 Egyptian & Asian Faction Atlases, Homep
     expect(typeof loadEgyptianOverlay).toBe('function')
     expect(typeof loadAsianOverlay).toBe('function')
     expect(typeof loadFactionOverlay).toBe('function')
-  })
-
-  test('renderer.ts packs explicit biome class in ambient flora (no cacti on grass) and adds Egyptian/Asian fort bowman slots', () => {
-    const src = readFileSync(resolve(ROOT, 'resources/game/renderer.ts'), 'utf8')
-    expect(src).toContain('(kc << 8) | frame')
-    expect(src).toContain('\'egyptian/castle\':')
-    expect(src).toContain('\'asian/castle\':')
-    expect(src).toContain('loadFactionOverlay')
   })
 
   test('index.stx and SiteHeader.stx wire faction-aware demo toolbar, zoom controls, advisor preloading, and non-overflowing nav', () => {

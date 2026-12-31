@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { unpackPackedAtlasIndex } from '../../resources/game/assets'
+import { unpackPackedAtlasIndex } from '@stacksjs/ts-game-engine/rendering/assets'
 
 describe('Wave 13 original 1998 Amazon extras & World VFX overlay atlases', () => {
   test('amazon-extras-index.packed.json unpacks Amazon rank-2/3 soldiers, 9 strikes, 9 specialists, and 22 carriers with torsos & shadows', async () => {

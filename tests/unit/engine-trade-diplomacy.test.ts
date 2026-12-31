@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { audit, checksum, createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
-import { relation } from '../../resources/game/engine/diplomacy'
+import { audit, checksum, createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
+import { relation } from '@stacksjs/ts-game-engine/simulation/diplomacy'
 import { newShipment, shipmentOrder, tradeNetwork } from '../../resources/game/trade-planner'
 import { conserved, order, present, run, site, until } from '../fixtures/engine'
 

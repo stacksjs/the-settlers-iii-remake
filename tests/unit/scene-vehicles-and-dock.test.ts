@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
-import { indexOf } from '../../resources/game/engine/geometry'
-import { ownUnitViews, scene } from '../../resources/game/scene'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
+import { indexOf } from '@stacksjs/ts-game-engine/simulation/geometry'
+import { ownUnitViews, scene } from '@stacksjs/ts-game-engine/rendering/scene'
 
 describe('vehicle health ratio, smooth interpolation, and landing dock orders (S3-086, S3-068)', () => {
   test('ship health bars divide by the rules shipyard health (200) and ships/donkeys interpolate between tiles', () => {

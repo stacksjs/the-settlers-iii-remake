@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, audit, checksum, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING, PUBLISHED_RULES, record, restore, save, verify } from '../../resources/game/engine'
+import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, audit, checksum, EGYPTIAN_ENGINEERING, GOLD_ENGINEERING, ROMAN_ENGINEERING, PUBLISHED_RULES, record, restore, save, verify } from '@stacksjs/ts-game-engine/simulation'
 import { snapshot } from '../../resources/game/controller'
 import { order } from '../fixtures/engine'
 import { smithies } from '../fixtures/smithies'

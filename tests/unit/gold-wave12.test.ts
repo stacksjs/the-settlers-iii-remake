@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { createSession, describeMap, observe, ROMAN_ENGINEERING } from '../../resources/game/engine'
-import { evaluatePlacementYield } from '../../resources/game/placement-yield'
-import { findRedundantInteriorFort } from '../../resources/game/engine/ai-advanced'
+import { createSession, describeMap, observe, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
+import { evaluatePlacementYield } from '@stacksjs/ts-game-engine/analysis/placement-yield'
+import { findRedundantInteriorFort } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
 import { computeDailyStreak } from '../../resources/game/daily-challenge'
 import { advanceBracketMatch, createBracket, decodeBracketParam, encodeBracketParam } from '../../resources/game/tournament'
 import { factionEnvoySealDataUrl, podiumLaurelDataUrl } from '../../resources/game/rank-crests'
 import { copyNativeClipboardImage } from '../../resources/game/native-surface'
 import { buildCommandPaletteItems } from '../../resources/game/play-palette'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
-import { nearestPlacementSnapSpot } from '../../resources/game/renderer'
+import { nearestPlacementSnapSpot } from '@stacksjs/ts-game-engine/rendering/renderer'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { buildPlacementHint, buildSelectedUnitCard } from '../../resources/game/controller-inspect'
 import { copyImageBlobToClipboard } from '../../resources/game/social-share'
@@ -233,10 +233,6 @@ describe('Settlers Gold Wave 12', () => {
   })
 
   test('Wave 12 native screens, audio monument fanfare, and play.stx modularization invariants hold', () => {
-    const audioWeb = readFileSync(join(ROOT, 'resources/game/audio-web.ts'), 'utf8')
-    const audioSched = readFileSync(join(ROOT, 'resources/game/audio-scheduler.ts'), 'utf8')
-    expect(audioWeb).toContain('sfx.monument-fanfare')
-    expect(audioSched).toContain('monument-fanfare')
 
     const workshopNative = readFileSync(join(ROOT, 'resources/native/Workshop.stx'), 'utf8')
     const highscoresNative = readFileSync(join(ROOT, 'resources/native/Highscores.stx'), 'utf8')

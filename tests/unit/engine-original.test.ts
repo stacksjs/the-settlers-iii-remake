@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
-import { audit, checksum, createSession, PUBLISHED_RULES, restore, save, worldFromOriginal } from '../../resources/game/engine'
+import { audit, checksum, createSession, PUBLISHED_RULES, restore, save, worldFromOriginal } from '@stacksjs/ts-game-engine/simulation'
 import { decodeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, loadDemoMaps } from '../../scripts/maps'
 import { conserved, rules, run } from '../fixtures/engine'

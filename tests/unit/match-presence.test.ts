@@ -1,6 +1,6 @@
 import type { CaughtUp } from '../../resources/game/match-presence'
 import { describe, expect, test } from 'bun:test'
-import { SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
+import { SeatReader, type SeatPacket } from '@stacksjs/ts-game-engine/netcode/seat-frame'
 import { Room, RoomError } from '../../app/Multiplayer/Room'
 import { createPresence } from '../../resources/game/match-presence'
 

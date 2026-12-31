@@ -1,11 +1,11 @@
-import type { CheckpointStore } from '../../resources/game/checkpoint'
+import type { CheckpointStore } from '@stacksjs/ts-game-engine/persistence/checkpoint'
 import { existsSync } from 'node:fs'
 import { describe, expect, test } from 'bun:test'
-import { createCheckpoints } from '../../resources/game/checkpoint'
-import { MAX_SAVE_BYTES } from '../../resources/game/engine/save'
+import { createCheckpoints } from '@stacksjs/ts-game-engine/persistence/checkpoint'
+import { MAX_SAVE_BYTES } from '@stacksjs/ts-game-engine/simulation/save'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 import { loadUserS3Map } from '../../resources/game/original-map-loader'
-import { audit, checksum } from '../../resources/game/engine'
+import { audit, checksum } from '@stacksjs/ts-game-engine/simulation'
 import { DEMO_ARCHIVE, type DemoMap, loadDemoMaps } from '../../scripts/maps'
 
 /** Conditional commits model the public Storage contract; scheduling and failures are controlled. */

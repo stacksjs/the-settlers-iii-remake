@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '../../resources/game/i18n'
 import { catalogFor, snapshot } from '../../resources/game/controller'
-import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, describeMap, EGYPTIAN_ENGINEERING, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { AMAZON_ENGINEERING, ASIAN_ENGINEERING, createSession, describeMap, EGYPTIAN_ENGINEERING, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 
 describe('complete building descriptions, faction temple offerings, and fleet/diplomacy inspection panels (S3-049, S3-083, S3-084)', () => {
   test('every placeable building across all four civilizations has a specific, accurate description', () => {

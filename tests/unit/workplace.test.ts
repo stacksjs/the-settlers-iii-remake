@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { audit, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { audit, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, conserved, order, place, session, until } from '../fixtures/engine'
 
 test('the inspector separates tool collection, commuting, site crews, deliveries and actual construction', () => {

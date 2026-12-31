@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, diagnose, economicAI, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save, stepAI } from '../../resources/game/engine'
+import { audit, createSession, describeMap, diagnose, economicAI, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
 import { RIVAL_MILITARY } from '../../resources/game/controller'
 async function captured() {
   const bytes=await Bun.file(new URL('../fixtures/ai-duplicate-demolition.json',import.meta.url)).arrayBuffer()

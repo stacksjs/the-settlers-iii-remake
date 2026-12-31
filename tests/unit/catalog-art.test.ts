@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { AMAZON_ENGINEERING, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { AMAZON_ENGINEERING, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { catalogFor } from '../../resources/game/controller'
 
 // A catalog entry shows a building's original artwork only where the imported atlas has it.

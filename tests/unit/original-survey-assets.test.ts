@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
-import type { AtlasFrame } from '../../resources/game/assets'
+import type { AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
 import fixture from '../fixtures/original-survey-frames.json'
 
 const directory = resolve(import.meta.dir, '../../public/assets/settlers-original')

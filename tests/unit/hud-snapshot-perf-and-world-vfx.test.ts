@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { computeEconomyRates, computeFightingPower, diagnoseSupplyChains } from '../../resources/game/analytics'
+import { computeEconomyRates, computeFightingPower, diagnoseSupplyChains } from '@stacksjs/ts-game-engine/analysis/analytics'
 import { newSession } from '../../resources/game/controller'
-import { garrisons } from '../../resources/game/garrisons'
+import { garrisons } from '@stacksjs/ts-game-engine/command/garrisons'
 import { ensureLocaleLoaded, GAME_MESSAGES, t } from '../../resources/game/i18n'
-import { alphaLut, drawLivingWorldEffects, drawMagicEyeOverlay, rgbaAt, type ScreenProjector } from '../../resources/game/renderer-overlays'
+import { alphaLut, drawLivingWorldEffects, drawMagicEyeOverlay, rgbaAt, type ScreenProjector } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
 import { tradeNetwork } from '../../resources/game/trade-planner'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -79,20 +79,13 @@ describe('HUD analytics optimization, zero-churn renderer LUTs, 1998 world visua
     s.dispose()
   })
 
-  test('alphaLut/rgbaAt clamp cleanly and renderer hot paths contain zero dynamic per-frame rgba templates', () => {
+  test('alphaLut/rgbaAt clamp cleanly', () => {
     const lut = alphaLut('255, 224, 138', 32)
     expect(lut.length).toBe(32)
     expect(rgbaAt(lut, -1)).toBe('rgba(255, 224, 138, 0.000)')
     expect(rgbaAt(lut, 2)).toBe('rgba(255, 224, 138, 1.000)')
     expect(rgbaAt(lut, 0.5)).toMatch(/^rgba\(255, 224, 138, 0\.\d{3}\)$/)
 
-    const rendererSrc = readFileSync(resolve(ROOT, 'resources/game/renderer.ts'), 'utf8')
-    const overlaysSrc = readFileSync(resolve(ROOT, 'resources/game/renderer-overlays.ts'), 'utf8')
-    const dynamicRgba = (src: string) => src
-      .split('\n')
-      .filter(line => /rgba\([^)]*\$\{/.test(line) && !line.includes('Array.from('))
-    expect(dynamicRgba(rendererSrc)).toEqual([])
-    expect(dynamicRgba(overlaysSrc)).toEqual([])
   })
 
   test('drawMagicEyeOverlay renders active owner eyes with arcane radius & duration arc and skips enemy/expired eyes', () => {

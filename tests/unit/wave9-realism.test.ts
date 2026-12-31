@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { newSession } from '../../resources/game/controller'
-import { effectiveSettlerSpriteKey } from '../../resources/game/renderer'
-import { sampleWorkshopAmbience, workshopAmbienceAt } from '../../resources/game/audio-scheduler'
+import { effectiveSettlerSpriteKey } from '@stacksjs/ts-game-engine/rendering/renderer'
+import { sampleWorkshopAmbience, workshopAmbienceAt } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 
 const ROOT = join(import.meta.dir, '../..')
 

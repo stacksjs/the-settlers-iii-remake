@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { png } from '@stacksjs/ts-png'
-import type { AtlasFrame } from '../../resources/game/assets'
-import { isPlayerSprite } from '../../resources/game/player-colors'
+import type { AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
+import { isPlayerSprite } from '@stacksjs/ts-game-engine/rendering/player-colors'
 import { referenceFrames, referenceImage } from '../fixtures/reference-dat'
 
 test('every player body and grayscale clothing frame preserves independent original pixels and anchors', async () => {

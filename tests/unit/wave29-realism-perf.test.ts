@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fullChecksum } from '../../resources/game/engine/digest'
+import { fullChecksum } from '@stacksjs/ts-game-engine/simulation/digest'
 import { OFFICIAL_BRIEFING_SLOTS, officialBriefingAudioUrl, prefetchCampaignAssets, prefetchOfficialMap } from '../../resources/game/official-maps'
-import { scene } from '../../resources/game/scene'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import { unitIconDataUrl } from '../../resources/game/unit-icons'
 
 const root = resolve(import.meta.dir, '../..')
@@ -65,11 +65,6 @@ describe('Wave 29 — Auth Fix, 48 Voice Briefings, Egypt/Asian Portraits, 4-Civ
     ]) {
       expect(keys.has(required)).toBe(true)
     }
-    const rendererSrc = readFileSync(resolve(root, 'resources/game/renderer.ts'), 'utf8')
-    expect(rendererSrc).toContain('state.trails')
-    expect(rendererSrc).toContain('vfx:gate-')
-    expect(rendererSrc).toContain('vfx:dock-egyptian')
-    expect(rendererSrc).toContain('vfx:alert-stalled')
   })
 
   test('scene() staticCacheKey matches uncached scene bit-for-bit and digest mission/trails optimization preserves exact checksum 6182d613', () => {

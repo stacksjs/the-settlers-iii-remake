@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 import { Room } from '../../app/Multiplayer/Room'
 import { suggestedSite } from '../../resources/game/controller'
-import { SeatReader } from '../../resources/game/seat-frame'
+import { SeatReader } from '@stacksjs/ts-game-engine/netcode/seat-frame'
 import { DEFAULT_ACCESSIBILITY, normalizeAccessibility, readAccessibility, saveAccessibility } from '../../resources/game/i18n'
-import { ambienceAt, AudioScheduler, cueForEvent, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
+import { ambienceAt, AudioScheduler, cueForEvent, RecordingAudioBackend } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { anchors, place, session, until } from '../fixtures/engine'
 
 test('the soundscape reads explored terrain without revealing a hidden coast', () => {

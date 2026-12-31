@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
-import { ashore, embarkCandidates, ferryRallyOrder } from '../../resources/game/ferry'
-import { createTroops, marchingParty, troopRoster } from '../../resources/game/troops'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
+import { ashore, embarkCandidates, ferryRallyOrder } from '@stacksjs/ts-game-engine/command/ferry'
+import { createTroops, marchingParty, troopRoster } from '@stacksjs/ts-game-engine/command/troops'
 import { order, until } from '../fixtures/engine'
 
 function coast() {

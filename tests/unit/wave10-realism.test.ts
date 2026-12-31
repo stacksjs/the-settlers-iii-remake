@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { AudioScheduler, cueForEvent, RecordingAudioBackend } from '../../resources/game/audio-scheduler'
-import { baseSoundKeyFor, selectVariantIndex } from '../../resources/game/audio-web'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { AudioScheduler, cueForEvent, RecordingAudioBackend } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
+import { baseSoundKeyFor, selectVariantIndex } from '@stacksjs/ts-game-engine/audio/audio-web'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 describe('Wave 10 realism and spatial audio', () => {
   test('updateWorkerSounds triggers spatialized geologist tap cues when prospecting near camera', () => {

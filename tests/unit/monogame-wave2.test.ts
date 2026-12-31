@@ -1,16 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
-import { findBuildingSite } from '../../resources/game/engine'
-import { gatehouseDoorMax, regenerateGatehouseDoors } from '../../resources/game/engine/military'
-import { interventionCost } from '../../resources/game/engine/interventions'
-import { religionOf } from '../../resources/game/engine/religion'
-import { drawLevellingEffortDots, drawLivingWorldEffects } from '../../resources/game/renderer-overlays'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { findBuildingSite } from '@stacksjs/ts-game-engine/simulation'
+import { gatehouseDoorMax, regenerateGatehouseDoors } from '@stacksjs/ts-game-engine/simulation/military'
+import { interventionCost } from '@stacksjs/ts-game-engine/simulation/interventions'
+import { religionOf } from '@stacksjs/ts-game-engine/simulation/religion'
+import { drawLevellingEffortDots, drawLivingWorldEffects } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
 import { createInfoFeed, formatPerfTelemetry } from '../../resources/game/info-feed'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
-import { createMatchHistory, goodComparisonChartDataUrl, HISTORY_PAGES, inspectHistoryAt } from '../../resources/game/engine/history'
+import { createMatchHistory, goodComparisonChartDataUrl, HISTORY_PAGES, inspectHistoryAt } from '@stacksjs/ts-game-engine/simulation/history'
 import { parseSmartChatInput } from '../../resources/game/chat-commands'
-import { runSandboxCommand } from '../../resources/game/sandbox-commands'
+import { runSandboxCommand } from '@stacksjs/ts-game-engine/command/sandbox-commands'
 import {
   AUTOSAVE_SLOT,
   buildSaveSlotsSummary,
@@ -21,22 +21,22 @@ import {
 } from '../../resources/game/save-slots'
 import { createSaveCopy, createSaveLibrary } from '../../resources/game/saved-games'
 import { CampaignProgress } from '../../resources/game/campaigns'
-import type { CheckpointStore } from '../../resources/game/checkpoint'
+import type { CheckpointStore } from '@stacksjs/ts-game-engine/persistence/checkpoint'
 import {
   AI_CHARACTERS,
   decideTraitOrders,
   isGoldGuardedFort,
   scoreAttackTarget,
   selectBestAttackTarget,
-} from '../../resources/game/engine/ai-traits'
-import type { Observation } from '../../resources/game/engine/ai'
+} from '@stacksjs/ts-game-engine/simulation/ai-traits'
+import type { Observation } from '@stacksjs/ts-game-engine/simulation/ai'
 import {
   AudioScheduler,
   deathCueFor,
   RecordingAudioBackend,
   sampleViewportAmbience,
   weaponCueFor,
-} from '../../resources/game/audio-scheduler'
+} from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 
 describe('monogameSettlers Wave 2 — Items 1 & 2: Gatehouse Doors, Pikeman Armor & Spell Cost Escalation', () => {
   test('gatehouse doors absorb blows before defenders emerge and regenerate after 5s out of combat', () => {

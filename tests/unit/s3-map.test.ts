@@ -2,8 +2,8 @@ import type { EncodedMapPart, MapDecodeErrorCode } from '../../scripts/lib/s3-ma
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { expect, test } from 'bun:test'
-import { ROMAN_ENGINEERING } from '../../resources/game/engine'
-import { originalObjectGraphic } from '../../resources/game/engine/original-objects'
+import { ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
+import { originalObjectGraphic } from '@stacksjs/ts-game-engine/simulation/original-objects'
 import { buildingGround, cryptMapPart, decodeOriginalMap, encodeOriginalMap, MAP_PART, MapDecodeError, mapChecksum, objectCensus, summarizeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, DEMO_INVENTORY, inspectDemoMap, loadDemoMaps, mapReceipt, sha256 } from '../../scripts/maps'
 

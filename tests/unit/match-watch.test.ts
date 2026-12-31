@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from 'bun:test'
 import { Room, roomOptions, seatOptions, sessionFromSnapshot } from '../../app/Multiplayer/Room'
 import { Rooms } from '../../app/Multiplayer/Rooms'
-import { borderPostAt } from '../../resources/game/border-posts'
-import { ROMAN_ENGINEERING, describeMap } from '../../resources/game/engine'
-import { decodeTerrain } from '../../resources/game/watch-frame'
+import { borderPostAt } from '@stacksjs/ts-game-engine/rendering/border-posts'
+import { ROMAN_ENGINEERING, describeMap } from '@stacksjs/ts-game-engine/simulation'
+import { decodeTerrain } from '@stacksjs/ts-game-engine/netcode/watch-frame'
 
 const rooms = new Rooms(() => {})
 const host = { id: 101, name: 'Oak' }

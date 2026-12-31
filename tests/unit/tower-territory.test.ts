@@ -1,7 +1,7 @@
-import type { RulesProfile } from '../../resources/game/engine'
+import type { RulesProfile } from '@stacksjs/ts-game-engine/simulation'
 import { existsSync } from 'node:fs'
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, validateRules, worldFromOriginal } from '../../resources/game/engine'
+import { audit, createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, validateRules, worldFromOriginal } from '@stacksjs/ts-game-engine/simulation'
 import { decodeOriginalMap } from '../../scripts/lib/s3-map'
 import { DEMO_ARCHIVE, loadDemoMaps } from '../../scripts/maps'
 

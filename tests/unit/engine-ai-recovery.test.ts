@@ -1,7 +1,7 @@
-import type { MapFeature } from '../../resources/game/engine/map'
-import type { Session } from '../../resources/game/engine'
+import type { MapFeature } from '@stacksjs/ts-game-engine/simulation/map'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
 import { describe, expect, test } from 'bun:test'
-import { audit, checksum, restore, save, createSession, describeMap, diagnose, economicAI, findStart, generateMap, observe, PUBLISHED_RULES, stepAI } from '../../resources/game/engine'
+import { audit, checksum, restore, save, createSession, describeMap, diagnose, economicAI, findStart, generateMap, observe, PUBLISHED_RULES, stepAI } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, order, place, rules } from '../fixtures/engine'
 import { RIVAL_MILITARY } from '../../resources/game/controller'
 

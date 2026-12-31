@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, PUBLISHED_RULES, record, restore, save, verify } from '../../resources/game/engine'
+import { audit, PUBLISHED_RULES, record, restore, save, verify } from '@stacksjs/ts-game-engine/simulation'
 import { loadingStock, newShipment, shipmentOrder, tradeNetwork } from '../../resources/game/trade-planner'
 import { conserved, order, until } from '../fixtures/engine'
 import { tradingWorld } from '../fixtures/trade-network'

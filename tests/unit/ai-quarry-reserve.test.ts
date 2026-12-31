@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, ROMAN_ENGINEERING as rules, economicAI, observe, PUBLISHED_RULES, restore, save, stepAI } from '../../resources/game/engine'
+import { audit, createSession, describeMap, ROMAN_ENGINEERING as rules, economicAI, observe, PUBLISHED_RULES, restore, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
 import { RIVAL_MILITARY } from '../../resources/game/controller'
 
 // Public decisions and ordinary session execution catch budget loss and recovery.

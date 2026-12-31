@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { BOARDING_REACH, embarkCandidates, snapshot } from '../../resources/game/controller'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
 import { order } from '../fixtures/engine'
 
 /** Grass with a sea across x = 34..42, a ferry at its west edge and soldiers placed by the caller. */

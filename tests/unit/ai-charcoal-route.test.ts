@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, economicAI, observe, PUBLISHED_RULES, restore, save, stepAI } from '../../resources/game/engine'
+import { audit, economicAI, observe, PUBLISHED_RULES, restore, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
 import { RIVAL_MILITARY } from '../../resources/game/controller'
 
 // Public policy/session commands prove an actual alternative coal chain.

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { Session } from '../../resources/game/engine'
-import { audit, createSession, describeMap, economicAI, findBuildingSite, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, rulesIdentity, save, stepAI, validateRules, verify } from '../../resources/game/engine'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import { audit, createSession, describeMap, economicAI, findBuildingSite, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, rulesIdentity, save, stepAI, validateRules, verify } from '@stacksjs/ts-game-engine/simulation'
 import { rivalSession, RIVAL_MILITARY, snapshot } from '../../resources/game/controller'
 import { anchors, order, place, session, until } from '../fixtures/engine'
 

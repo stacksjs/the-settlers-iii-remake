@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, findBuildingSite, observe, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { audit, findBuildingSite, observe, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { rivalSession } from '../../resources/game/controller'
 
 // Public keyboard-site planning catches barren suggestions on ordinary maps.

@@ -9,18 +9,18 @@ import {
   evaluateProductionCaps,
   planClusterSites,
   planFrontierGarrisons,
-} from '../../resources/game/clusters'
+} from '@stacksjs/ts-game-engine/command/clusters'
 import { readGoals, scenarioMission } from '../../resources/game/editor-mission'
 import { createEditorController } from '../../resources/game/editor-ui'
 import { createNativeSettlement } from '../../resources/game/native-surface'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import {
   achievementMedallionDataUrl,
   evaluateCareerAchievements,
   unitIconDataUrl,
   unitLabel,
 } from '../../resources/game/unit-icons'
-import { createVfxPool } from '../../resources/game/vfx'
+import { createVfxPool } from '@stacksjs/ts-game-engine/rendering/vfx'
 
 describe('Wave 7: visuals, living world, RTS tactics, multiplayer & editor', () => {
   it('ships all 4 bespoke Wave 7 WebP paintings and wires Three Gods finale plate', () => {

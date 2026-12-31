@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
-import { checksum, createSession, describeMap, observe, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, save, validateRules, verify } from '../../resources/game/engine'
+import { checksum, createSession, describeMap, observe, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, save, validateRules, verify } from '@stacksjs/ts-game-engine/simulation'
 import { watchMap } from '../../app/Multiplayer/Watch'
-import { decodeTerrain } from '../../resources/game/watch-frame'
+import { decodeTerrain } from '@stacksjs/ts-game-engine/netcode/watch-frame'
 import { order, place, until } from '../fixtures/engine'
-import { scene } from '../../resources/game/scene'
-import { minimapPixels, minimapSize, toMinimap } from '../../resources/game/minimap'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
+import { minimapPixels, minimapSize, toMinimap } from '@stacksjs/ts-game-engine/rendering/minimap'
 
 test('a rival intervention cannot update the terrain known by an absent scout', () => {
   const session = createSession({ rules, seed: 1, map: describeMap(rules, { width: 96, height: 96, base: 'grass', features: [{ kind: 'terrain', id: 'desert', x: 40, y: 40, radius: 2 }] }), players: [

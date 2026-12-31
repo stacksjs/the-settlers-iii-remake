@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { mapName, newSession, PLAYER, RIVAL_MILITARY, rivalSession, snapshot, status } from '../../resources/game/controller'
-import { audit, createSession, economicAI, describeMap, PUBLISHED_RULES, restore, stepAI } from '../../resources/game/engine'
-import { save } from '../../resources/game/engine'
+import { audit, createSession, economicAI, describeMap, PUBLISHED_RULES, restore, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { save } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, order, place, rules, session as fixtureSession, until } from '../fixtures/engine'
 import formatOne from '../fixtures/save-format-1.json'
 

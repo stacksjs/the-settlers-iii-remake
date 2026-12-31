@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, diagnose, economicAI, observe, PUBLISHED_RULES, record, restore, save, stepAI, verify } from '../../resources/game/engine'
+import { audit, createSession, describeMap, diagnose, economicAI, observe, PUBLISHED_RULES, record, restore, save, stepAI, verify } from '@stacksjs/ts-game-engine/simulation'
 import { surveyTeam } from '../../resources/game/prospecting'
-import { publishedProfile } from '../../resources/game/engine/catalog'
+import { publishedProfile } from '@stacksjs/ts-game-engine/simulation/catalog'
 import { anchors, conserved, landscape, order, rules, until } from '../fixtures/engine'
 
 test('the computer calls back a distant geologist to recover its only hammer', () => {

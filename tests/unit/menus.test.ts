@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { catalog, snapshot } from '../../resources/game/controller'
-import { checksum, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { checksum, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { BUILDING_MENU, chooseMenu, initialMenu, MENUS, openMenu } from '../../resources/game/menus'
 import { anchors, order, place, present, rules, session, until } from '../fixtures/engine'
 

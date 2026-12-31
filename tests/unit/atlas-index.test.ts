@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { resolve } from 'node:path'
-import type { AtlasFrame } from '../../resources/game/assets'
-import { indexAtlasFrames, unpackPackedAtlasIndex } from '../../resources/game/assets'
+import type { AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
+import { indexAtlasFrames, unpackPackedAtlasIndex } from '@stacksjs/ts-game-engine/rendering/assets'
 import { packAtlasIndex } from '../../scripts/pack-atlas-index'
 
 const root = resolve(import.meta.dir, '../../public/assets/settlers-original')

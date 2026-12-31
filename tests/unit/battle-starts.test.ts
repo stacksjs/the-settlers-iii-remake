@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test'
-import { audit } from '../../resources/game/engine'
-import { healing } from '../../resources/game/healing'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
+import { healing } from '@stacksjs/ts-game-engine/command/healing'
 import { prepareHighMeadow } from '../../resources/game/high-meadow'
-import { playerSlotsForContent } from '../../resources/game/player-colors'
+import { playerSlotsForContent } from '@stacksjs/ts-game-engine/rendering/player-colors'
 import { mapName, snapshot } from '../../resources/game/controller'
 import { restartLocalGame, restoreLocalGame } from '../../resources/game/local-game'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
-import type { SkirmishConfig } from '../../resources/game/skirmish-generator'
-import { skirmishPlayers } from '../../resources/game/skirmish-setup'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { skirmishPlayers } from '@stacksjs/ts-game-engine/generation/skirmish-setup'
 
 const config: SkirmishConfig = {
   seed: 12047, template: 'continent', size: 'small', resources: 'high', victory: 'elimination',

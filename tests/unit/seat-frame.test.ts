@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from 'bun:test'
 import { Rooms } from '../../app/Multiplayer/Rooms'
 import { Room, sessionFromSnapshot } from '../../app/Multiplayer/Room'
-import { SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
-import { playerSlotsForContent } from '../../resources/game/player-colors'
+import { SeatReader, type SeatPacket } from '@stacksjs/ts-game-engine/netcode/seat-frame'
+import { playerSlotsForContent } from '@stacksjs/ts-game-engine/rendering/player-colors'
 import { snapshot } from '../../resources/game/controller'
-import { scene } from '../../resources/game/scene'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 
 const host = { id: 111, name: 'West' }, guest = { id: 222, name: 'East' }
 const turns: { data: SeatPacket, team?: number, seat?: number }[] = []

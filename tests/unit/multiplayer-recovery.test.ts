@@ -1,4 +1,4 @@
-import { SeatReader } from '../../resources/game/seat-frame'
+import { SeatReader } from '@stacksjs/ts-game-engine/netcode/seat-frame'
 import { describe, expect, test } from 'bun:test'
 import { Room, RoomError, sessionFromSnapshot } from '../../app/Multiplayer/Room'
 

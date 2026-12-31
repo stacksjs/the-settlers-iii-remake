@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { advanceFrameTicks } from '../../resources/game/frame-ticks'
-import { effectiveSimSpeed, frameTickBudget, MAX_SIM_SCALE, parseSimScale } from '../../resources/game/sim-scale'
+import { advanceFrameTicks } from '@stacksjs/ts-game-engine/timing/frame-ticks'
+import { effectiveSimSpeed, frameTickBudget, MAX_SIM_SCALE, parseSimScale } from '@stacksjs/ts-game-engine/timing/sim-scale'
 import { BROWSER_SHARDS, CI_BROWSER_EXPECTED_COUNT, listAllBrowserTests } from '../../scripts/run-ci-browser-shard'
 import { playUrl } from '../browser/session'
 

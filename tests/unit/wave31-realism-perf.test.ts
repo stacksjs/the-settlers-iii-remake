@@ -1,19 +1,19 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { computeFightingPower } from '../../resources/game/analytics'
-import { cueForEvent, spellSoundKeyFor } from '../../resources/game/audio-scheduler'
+import { computeFightingPower } from '@stacksjs/ts-game-engine/analysis/analytics'
+import { cueForEvent, spellSoundKeyFor } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { collectMinimapBattleSpots } from '../../resources/game/controller-minimap'
 import { describeRestartLandscape } from '../../resources/game/controller-saves'
-import { GOLD_ENGINEERING, stepAI } from '../../resources/game/engine'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
-import { materialKey } from '../../resources/game/engine/landscapes'
+import { GOLD_ENGINEERING, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { materialKey } from '@stacksjs/ts-game-engine/simulation/landscapes'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
-import { REFERENCE_TERRAIN } from '../../resources/game/reference-terrain'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
-import { createTerrainMaterials } from '../../resources/game/terrain-materials'
-import { paintTriangle } from '../../resources/game/terrain-raster'
+import { REFERENCE_TERRAIN } from '@stacksjs/ts-game-engine/rendering/reference-terrain'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { createTerrainMaterials } from '@stacksjs/ts-game-engine/rendering/terrain-materials'
+import { paintTriangle } from '@stacksjs/ts-game-engine/rendering/terrain-raster'
 
 const root = resolve(import.meta.dir, '../..')
 
@@ -178,11 +178,6 @@ describe('Wave 31 — Desktop Gzip Integrity, Terrain Raster & Logistics Speedup
     const buildViews = readFileSync(resolve(root, 'app/Desktop/build-views.ts'), 'utf8')
     expect(buildViews).toContain('gzipDesktopTextAssets')
     expect(buildViews).toContain('assertNoDuplicateGzipPairs')
-    const renderer = readFileSync(resolve(root, 'resources/game/renderer.ts'), 'utf8')
-    expect(renderer).toContain("case 'sign':")
-    expect(renderer).toContain("item.sprite === 'siege:war-gong'")
-    expect(renderer).toContain("item.sprite === 'siege:cannon'")
-    expect(renderer).toContain("ev.type === 'demolished'")
     const sw = readFileSync(resolve(root, 'public/sw.js'), 'utf8')
     expect(Number(/settlers-iii-remake-v(\d+)/.exec(sw)?.[1] ?? 0)).toBeGreaterThanOrEqual(33)
   })

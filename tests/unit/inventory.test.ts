@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { nextStockLocation, stockRows } from '../../resources/game/inventory'
-import { audit, createSession, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { nextStockLocation, stockRows } from '@stacksjs/ts-game-engine/analysis/inventory'
+import { audit, createSession, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, place, rules, session, until } from '../fixtures/engine'
 import { loadedRoutes } from '../fixtures/trade-network'
 

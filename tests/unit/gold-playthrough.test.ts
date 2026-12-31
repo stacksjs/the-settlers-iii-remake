@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { CAMPAIGN_MISSIONS, createCampaignSession } from '../../resources/game/campaigns'
 import { snapshot, suggestedSite, suggestedSurvey } from '../../resources/game/controller'
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 
 // The HUD and ordinary orders cover the generated missions. Browser input is tested separately.

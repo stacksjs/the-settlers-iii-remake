@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { createCampaignSession } from '../../resources/game/campaigns'
-import { createReplayPlayer, PUBLISHED_RULES, verify } from '../../resources/game/engine'
+import { createReplayPlayer, PUBLISHED_RULES, verify } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 import { createTimeline, readReplayFile } from '../../resources/game/replay-viewer'
 import { playEconomy } from '../fixtures/campaign-economy'

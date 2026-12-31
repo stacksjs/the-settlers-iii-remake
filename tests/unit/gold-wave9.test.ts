@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { AudioScheduler, type AudioBackend, type AudioCue } from '../../resources/game/audio-scheduler'
-import { createScenarioEditor } from '../../resources/game/editor'
-import { GOLD_ENGINEERING, restore, save } from '../../resources/game/engine'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
-import { computeFormationTargets, nextGeologistSite, nextPioneerFrontier } from '../../resources/game/tactics'
+import { AudioScheduler, type AudioBackend, type AudioCue } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
+import { createScenarioEditor } from '@stacksjs/ts-game-engine/editor/editor'
+import { GOLD_ENGINEERING, restore, save } from '@stacksjs/ts-game-engine/simulation'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { computeFormationTargets, nextGeologistSite, nextPioneerFrontier } from '@stacksjs/ts-game-engine/command/tactics'
 import { advanceBracketMatch, bracketChampion, createBracket } from '../../resources/game/tournament'
 
 describe('Wave 9: rally flags, stances, formations, paintings, sculptor, cups, native parity & perf budget', () => {

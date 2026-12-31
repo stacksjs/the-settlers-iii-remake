@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, PUBLISHED_RULES, record, ROMAN_ENGINEERING, verify } from '../../resources/game/engine'
+import { audit, createSession, describeMap, PUBLISHED_RULES, record, ROMAN_ENGINEERING, verify } from '@stacksjs/ts-game-engine/simulation'
 import { workplaces } from '../../resources/game/workplace'
 import { conserved, place } from '../fixtures/engine'
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { audit, checksum, createSession, economicAI, findStart, generateMap, observe, restore, save, stepAI } from '../../resources/game/engine'
-import type { Session } from '../../resources/game/engine'
+import { audit, checksum, createSession, economicAI, findStart, generateMap, observe, restore, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, rules } from '../fixtures/engine'
 import { rivalSession, RIVAL_MILITARY } from '../../resources/game/controller'
 

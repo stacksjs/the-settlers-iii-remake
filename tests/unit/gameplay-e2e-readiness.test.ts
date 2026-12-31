@@ -4,11 +4,11 @@ import { resolve } from 'node:path'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
 import { Rooms } from '../../app/Multiplayer/Rooms'
-import { audit, restore, save, stepAI } from '../../resources/game/engine'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
+import { audit, restore, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
 import { createNativeSettlement } from '../../resources/game/native-surface'
-import { SeatReader } from '../../resources/game/seat-frame'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { SeatReader } from '@stacksjs/ts-game-engine/netcode/seat-frame'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const ROOT = resolve(import.meta.dir, '../..')
 

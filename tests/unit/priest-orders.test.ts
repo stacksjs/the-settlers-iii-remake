@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { decideWarfareAndReligion, DIFFICULTY_PROFILES } from '../../resources/game/engine/ai-advanced'
-import { audit, observe, createSession, describeMap, GOLD_ENGINEERING, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { decideWarfareAndReligion, DIFFICULTY_PROFILES } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { audit, observe, createSession, describeMap, GOLD_ENGINEERING, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { t } from '../../resources/game/i18n'
 import { order } from '../fixtures/engine'
 

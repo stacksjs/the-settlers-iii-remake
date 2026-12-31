@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { Room, RoomError, sessionFromSnapshot } from '../../app/Multiplayer/Room'
 import { Rooms } from '../../app/Multiplayer/Rooms'
-import { GOLD_ENGINEERING, ROMAN_ENGINEERING, rulesIdentity } from '../../resources/game/engine'
-import { relation } from '../../resources/game/engine/diplomacy'
+import { GOLD_ENGINEERING, ROMAN_ENGINEERING, rulesIdentity } from '@stacksjs/ts-game-engine/simulation'
+import { relation } from '@stacksjs/ts-game-engine/simulation/diplomacy'
 
 const host = { id: 51, name: 'Birch' }
 const guest = { id: 72, name: 'Maple' }

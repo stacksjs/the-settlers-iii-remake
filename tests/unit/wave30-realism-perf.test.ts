@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { fullChecksum } from '../../resources/game/engine/digest'
-import { economicAI, findBuildingSite, stepAI } from '../../resources/game/engine/runtime'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { fullChecksum } from '@stacksjs/ts-game-engine/simulation/digest'
+import { economicAI, findBuildingSite, stepAI } from '@stacksjs/ts-game-engine/simulation/runtime'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const root = resolve(import.meta.dir, '../..')
 
@@ -69,24 +69,10 @@ describe('Wave 30 — AI/Placement Speedup, Deduplicated Atlases, 1998 Chips/Wat
     expect(spec.groups.length).toBeGreaterThanOrEqual(130)
   })
 
-  test('renderer wires waterfalls, spell vortex, chip sprites, 4-civ death/ghosts, rank-up sparkles & pooled software tinting', () => {
-    const src = readFileSync(resolve(root, 'resources/game/renderer.ts'), 'utf8')
-    expect(src).toContain("lookupDirect('vfx:waterfall')")
-    expect(src).toContain("lookupDirect('vfx:spell-vortex')")
-    expect(src).toContain("'vfx:wood-chips'")
-    expect(src).toContain("'vfx:stone-chips'")
-    expect(src).toContain("'vfx:magic-sparks'")
-    expect(src).toContain("'vfx:steam-amazon'")
-    expect(src).toContain('willReadFrequently: true')
-    expect(src).toContain('lastSoldierRank')
-    expect(src).toContain("state.players[pos.owner - 1]?.civilization ?? 'roman'")
-    expect(src).not.toContain('ctx!.createLinearGradient(px, py, px, py - beamH)')
-  })
-
   test('play.stx uses direct current-profiles import, PlayShellStyles themes all 4 civs & SW is v32', () => {
     const playStx = readFileSync(resolve(root, 'resources/views/play.stx'), 'utf8')
-    expect(playStx).toContain("from '../game/engine/current-profiles'")
-    expect(playStx).not.toContain("from '../game/engine'")
+    expect(playStx).toContain("from '@stacksjs/ts-game-engine/simulation/current-profiles'")
+    expect(playStx).not.toMatch(/from '@stacksjs\/ts-game-engine(?:\/simulation)?'/)
     const styles = readFileSync(resolve(root, 'resources/components/game/PlayShellStyles.stx'), 'utf8')
     expect(styles).toContain('.game-shell[data-civ="egyptian"] .advisor')
     expect(styles).toContain('.game-shell[data-civ="asian"] .map-controls')

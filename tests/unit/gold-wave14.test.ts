@@ -5,12 +5,12 @@ import { deedProgressSummary, evaluateDeedUnlocks, ROYAL_DEEDS } from '../../res
 import { buildSeedChallengeUrl, renderBattleCardSvg } from '../../resources/game/battle-card'
 import { clockTime } from '../../resources/game/controller-diagnostics'
 import { nextUrgentMissingTool } from '../../resources/game/controller-tactics'
-import { createSession, findStart, generateMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { createSession, findStart, generateMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { captureNativeSettlementPngDataUrl, createNativeSettlement, installNativeLifecycleAutosave } from '../../resources/game/native-surface'
-import { evaluatePlacementYield } from '../../resources/game/placement-yield'
+import { evaluatePlacementYield } from '@stacksjs/ts-game-engine/analysis/placement-yield'
 import { buildCommandPaletteItems } from '../../resources/game/play-palette'
-import { encodeArgbFramebufferToPng, encodeArgbFramebufferToPngDataUrl } from '../../resources/game/png-encode'
-import { drawLivingWorldEffects, drawPlacementWorkingAreaRing } from '../../resources/game/renderer-overlays'
+import { encodeArgbFramebufferToPng, encodeArgbFramebufferToPngDataUrl } from '@stacksjs/ts-game-engine/rendering/png-encode'
+import { drawLivingWorldEffects, drawPlacementWorkingAreaRing } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
 
 const ROOT = join(import.meta.dir, '../..')
 

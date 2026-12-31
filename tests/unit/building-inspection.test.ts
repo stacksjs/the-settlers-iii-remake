@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { inspectBuildingAt, snapshot } from '../../resources/game/controller'
-import { audit, createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
+import { audit, createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
 import { order, until } from '../fixtures/engine'
 
 // The public controller selects an actual session building. Browser input

@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
-import type { SkirmishConfig } from '../../resources/game/skirmish-generator'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import { snapshot, suggestedSite, suggestedSurvey } from '../../resources/game/controller'
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame } from '../../resources/game/local-game'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 function race(victory: SkirmishConfig['victory']) {
   const config: SkirmishConfig = {

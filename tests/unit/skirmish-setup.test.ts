@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
-import { skirmishPlayers } from '../../resources/game/skirmish-setup'
+import { PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { skirmishPlayers } from '@stacksjs/ts-game-engine/generation/skirmish-setup'
 
 test('the skirmish HUD keeps the map seed after simulation and restore', () => {
   for (const seed of [0, 4294967295]) {

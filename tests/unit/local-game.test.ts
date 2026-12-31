@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test'
-import type { SkirmishConfig } from '../../resources/game/skirmish-generator'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 import { createCampaignSession } from '../../resources/game/campaigns'
 import { rivalSession } from '../../resources/game/controller'
-import { audit, PUBLISHED_RULES, restore, save } from '../../resources/game/engine'
+import { audit, PUBLISHED_RULES, restore, save } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restartLocalGame, restoreLocalGame } from '../../resources/game/local-game'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const config: SkirmishConfig = {
   seed: 33, template: 'archipelago', size: 'small', resources: 'high', victory: 'elimination',

@@ -29,8 +29,8 @@ import { advanceCommunityTournament, createCommunityTournament, listCommunityTou
 import { CampaignProgress, createCampaignSession } from '../../resources/game/campaigns'
 import { DAILY_EDICTS, dailyChallengeConfig, dailyChallengeFor, utcDateKey } from '../../resources/game/daily-challenge'
 import { evaluateContractProgress } from '../../resources/game/daily-contracts'
-import { buildLiveSiegeConfig, resolveSettlersRaid } from '../../resources/game/kingdom-combat'
-import { EMPTY_STOCK, simulateOfflineProduction } from '../../resources/game/kingdom-sim'
+import { buildLiveSiegeConfig, resolveSettlersRaid } from '@stacksjs/ts-game-engine/kingdom/kingdom-combat'
+import { EMPTY_STOCK, simulateOfflineProduction } from '@stacksjs/ts-game-engine/kingdom/kingdom-sim'
 
 describe('Waves K–O Regressions & Endgame Systems', () => {
   it('supports all 10 Daily Edicts, Imperator Hard Mode, and Heroic Campaigns (O9)', () => {

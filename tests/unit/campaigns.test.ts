@@ -14,13 +14,13 @@ import {
   validateCampaignInventory,
 } from '../../resources/game/campaigns'
 import { snapshot } from '../../resources/game/controller'
-import { createScenarioEditor } from '../../resources/game/editor'
-import { PUBLISHED_RULES, ROMAN_ENGINEERING } from '../../resources/game/engine'
-import { stepAI } from '../../resources/game/engine/ai'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
-import { audit } from '../../resources/game/engine/audit'
-import { restore, save } from '../../resources/game/engine/save'
-import { playerSlotsForContent } from '../../resources/game/player-colors'
+import { createScenarioEditor } from '@stacksjs/ts-game-engine/editor/editor'
+import { PUBLISHED_RULES, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
+import { stepAI } from '@stacksjs/ts-game-engine/simulation/ai'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { audit } from '@stacksjs/ts-game-engine/simulation/audit'
+import { restore, save } from '@stacksjs/ts-game-engine/simulation/save'
+import { playerSlotsForContent } from '@stacksjs/ts-game-engine/rendering/player-colors'
 
 describe('Settlers III Gold campaign catalog, mission progression, and inventory validation (S3-076..S3-080, S3-082)', () => {
   test('catalog covers all 73 canonical Gold slots with acyclic unlock progression, and reports the media it lacks', () => {

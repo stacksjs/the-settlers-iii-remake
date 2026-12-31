@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { newSession } from '../../resources/game/controller'
-import { drawPlacementSnapTether, drawPlacementSpotGrid, drawPlacementYieldBadge, nearestPlacementSnapSpot } from '../../resources/game/renderer-placement'
+import { drawPlacementSnapTether, drawPlacementSpotGrid, drawPlacementYieldBadge, nearestPlacementSnapSpot } from '@stacksjs/ts-game-engine/rendering/renderer-placement'
 import { drawMinimapOverviewOverlays, type MinimapPulse } from '../../resources/game/controller-minimap'
 import { createTimeline } from '../../resources/game/replay-viewer'
-import { record } from '../../resources/game/engine/replay'
+import { record } from '@stacksjs/ts-game-engine/simulation/replay'
 
 function stubCanvas2d() {
   const ops: string[] = []

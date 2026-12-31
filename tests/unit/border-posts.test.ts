@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { createSession, describeMap, restore, ROMAN_ENGINEERING as rules, save, toView } from '../../resources/game/engine'
-import { scene } from '../../resources/game/scene'
+import { createSession, describeMap, restore, ROMAN_ENGINEERING as rules, save, toView } from '@stacksjs/ts-game-engine/simulation'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 import { png } from '@stacksjs/ts-png'
 import { referenceCompose, referenceFrames, referenceImage } from '../fixtures/reference-dat'
 

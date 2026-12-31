@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
-import { planBattleFormation } from '../../resources/game/formations'
-import { planBlueprintSites, SUPPLY_BLUEPRINTS } from '../../resources/game/supply-blueprints'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { planBattleFormation } from '@stacksjs/ts-game-engine/command/formations'
+import { planBlueprintSites, SUPPLY_BLUEPRINTS } from '@stacksjs/ts-game-engine/command/supply-blueprints'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
-import { symmetryPoints } from '../../resources/game/editor'
-import { resolveCycleAtmosphere } from '../../resources/game/renderer-atmosphere'
+import { symmetryPoints } from '@stacksjs/ts-game-engine/editor/editor'
+import { resolveCycleAtmosphere } from '@stacksjs/ts-game-engine/rendering/renderer-atmosphere'
 import { SHORE_LANDING_AMOUNT, tradeRouteOrder } from '../../resources/game/controller-helpers'
 
 const ROOT = resolve(import.meta.dir, '../..')

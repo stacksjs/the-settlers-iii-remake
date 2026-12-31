@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import { CAMPAIGN_MISSIONS, createCampaignSession } from '../../resources/game/campaigns'
 import { suggestedSite } from '../../resources/game/controller'
-import { audit } from '../../resources/game/engine'
-import { embarkCandidates, ferryRallyOrder } from '../../resources/game/ferry'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
+import { embarkCandidates, ferryRallyOrder } from '@stacksjs/ts-game-engine/command/ferry'
 import { createLocalGame } from '../../resources/game/local-game'
 
 // Keep the low-stock islands and the mixed-civilization series in the same

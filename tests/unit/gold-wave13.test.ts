@@ -5,13 +5,13 @@ import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
 import { findIdleUnitLocations, nextAutoPromoteProfession, planFleetRecallOrders } from '../../resources/game/controller-tactics'
 import { formatUtcMidnightCountdown, msUntilUtcMidnight } from '../../resources/game/daily-challenge'
-import { createSession, findStart, generateMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
-import type { Observation } from '../../resources/game/engine/ai'
-import { decideTributeDiplomacy, evaluateTributeGoodwill } from '../../resources/game/engine/ai-advanced'
+import { createSession, findStart, generateMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
+import type { Observation } from '@stacksjs/ts-game-engine/simulation/ai'
+import { decideTributeDiplomacy, evaluateTributeGoodwill } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
 import { DEFAULT_KEYBINDS } from '../../resources/game/keybinds'
 import { triggerNativeNotificationHaptic } from '../../resources/game/native-surface'
 import { resolvePlayHotkey } from '../../resources/game/play-hotkeys'
-import { drawMinimapTacticalBeacons, drawPatrolWaypointOverlay, drawSupplyChainOverlay } from '../../resources/game/renderer-overlays'
+import { drawMinimapTacticalBeacons, drawPatrolWaypointOverlay, drawSupplyChainOverlay } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
 
 const ROOT = join(import.meta.dir, '../..')
 

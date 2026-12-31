@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, economicAI, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
-import { neighbours } from '../../resources/game/engine/geometry'
+import { audit, createSession, describeMap, economicAI, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
+import { neighbours } from '@stacksjs/ts-game-engine/simulation/geometry'
 import { RIVAL_MILITARY } from '../../resources/game/controller'
 
 // Public observation and ordinary movement prove useful scouting and restore.
@@ -149,7 +149,7 @@ test('a failed ray march resumes at an observed reachable frontier without repea
 })
 
 test('a marching party keeps its heading past the first edge and reveals more than one that waits for the next turn', async () => {
-  const { stepAI } = await import('../../resources/game/engine')
+  const { stepAI } = await import('@stacksjs/ts-game-engine/simulation')
   const play = async (march: boolean, untilAfield = false) => {
     const s = await captured(), ai = economicAI(1, { military: { ...RIVAL_MILITARY, march } })
     const sequence = { next: 1 + Math.max(-1, ...s.state.results.filter(r => r.player === 1).map(r => r.seq), ...s.state.pending.filter(r => r.player === 1).map(r => r.seq)) }

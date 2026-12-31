@@ -1,26 +1,23 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { observe, stepAI } from '../../resources/game/engine'
-import { createFullAI } from '../../resources/game/engine/ai-advanced'
-import { REFERENCE_FACTIONS } from '../../resources/game/engine/reference-factions'
-import { REFERENCE_ROMAN_EXTRAS } from '../../resources/game/engine/reference-roman-extras'
-import { minimapPixels, minimapPixelsForSession } from '../../resources/game/minimap'
-import { drawPatrolWaypointOverlay } from '../../resources/game/renderer-overlays'
-import { scene } from '../../resources/game/scene'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { observe, stepAI } from '@stacksjs/ts-game-engine/simulation'
+import { createFullAI } from '@stacksjs/ts-game-engine/simulation/ai-advanced'
+import { REFERENCE_FACTIONS } from '@stacksjs/ts-game-engine/simulation/reference-factions'
+import { REFERENCE_ROMAN_EXTRAS } from '@stacksjs/ts-game-engine/simulation/reference-roman-extras'
+import { minimapPixels, minimapPixelsForSession } from '@stacksjs/ts-game-engine/rendering/minimap'
+import { drawPatrolWaypointOverlay } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const root = resolve(import.meta.dir, '../..')
 
 describe('Static scene caching, bundle trimming, minimap word-skipping, 1998 sprites, and tactical march paths', () => {
-  test('reference-roman-extras matches reference-factions bit-for-bit and rules.ts drops the 160 KB table', () => {
+  test('reference-roman-extras matches reference-factions bit-for-bit', () => {
     expect(REFERENCE_ROMAN_EXTRAS.dockyard).toEqual(REFERENCE_FACTIONS.roman.dockyard)
     expect(REFERENCE_ROMAN_EXTRAS.harbor).toEqual(REFERENCE_FACTIONS.roman.harbor)
     expect(REFERENCE_ROMAN_EXTRAS.donkey_farm).toEqual(REFERENCE_FACTIONS.roman.donkey_farm)
     expect(REFERENCE_ROMAN_EXTRAS.market_place).toEqual(REFERENCE_FACTIONS.roman.market_place)
-    const rulesSrc = readFileSync(resolve(root, 'resources/game/engine/rules.ts'), 'utf8')
-    expect(rulesSrc).toContain("from './reference-roman-extras'")
-    expect(rulesSrc).not.toContain("from './reference-factions'")
     const ctrlSrc = readFileSync(resolve(root, 'resources/game/controller.ts'), 'utf8')
     expect(ctrlSrc).not.toContain("from './original-catalog'")
   })
@@ -126,10 +123,6 @@ describe('Static scene caching, bundle trimming, minimap word-skipping, 1998 spr
   })
 
   test('idle carriers, cargo structures, zero-gradient fallback, briefings compression, and SW v34 are wired', () => {
-    const ren = readFileSync(resolve(root, 'resources/game/renderer.ts'), 'utf8')
-    expect(ren).toContain('isIdleCarrier')
-    expect(ren).toContain('${item.sprite}:structures')
-    expect(ren).not.toContain('ctx!.createRadialGradient')
     const inspector = readFileSync(resolve(root, 'resources/components/game/SidebarInspector.stx'), 'utf8')
     expect(inspector).toContain('demolishRefund')
     const buildViews = readFileSync(resolve(root, 'app/Desktop/build-views.ts'), 'utf8')

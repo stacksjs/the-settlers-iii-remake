@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { record } from '../../resources/game/engine'
+import { record } from '@stacksjs/ts-game-engine/simulation'
 import { createTimeline } from '../../resources/game/replay-viewer'
 import { anchors, session } from '../fixtures/engine'
 

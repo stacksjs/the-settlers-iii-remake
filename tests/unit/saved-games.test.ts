@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { CampaignProgress, createCampaignSession } from '../../resources/game/campaigns'
-import { duelSession } from '../../resources/game/duel'
-import { MAX_SAVE_BYTES } from '../../resources/game/engine/save'
+import { duelSession } from '@stacksjs/ts-game-engine/command/duel'
+import { MAX_SAVE_BYTES } from '@stacksjs/ts-game-engine/simulation/save'
 import { createLocalGame } from '../../resources/game/local-game'
 import { createSaveCopy, createSaveLibrary, openSaveCopy, readSaveFile } from '../../resources/game/saved-games'
 

@@ -50,7 +50,7 @@ describe('the blog', () => {
   })
 
   test('the Amazon post states the counts the data has', async () => {
-    const { AMAZON_ENGINEERING, ASIAN_ENGINEERING, EGYPTIAN_ENGINEERING } = await import('../../resources/game/engine')
+    const { AMAZON_ENGINEERING, ASIAN_ENGINEERING, EGYPTIAN_ENGINEERING } = await import('@stacksjs/ts-game-engine/simulation')
     const ledger = JSON.parse(readFileSync(join(import.meta.dir, '../../docs/content/faction-construction-ledger.json'), 'utf8')) as { agrees: boolean | null }[]
     const body = loadPost('the-amazons-are-playable')!.body
     expect(body).toContain(`${AMAZON_ENGINEERING.buildings.length} Amazon building types`)
@@ -61,7 +61,7 @@ describe('the blog', () => {
   })
 
   test('states only counts the simulation actually has', async () => {
-    const { ROMAN_ENGINEERING } = await import('../../resources/game/engine')
+    const { ROMAN_ENGINEERING } = await import('@stacksjs/ts-game-engine/simulation')
     const body = loadPost('we-grew-up-with-this-game')!.body
     expect(body).toContain(`${ROMAN_ENGINEERING.buildings.length} Roman building types and ${ROMAN_ENGINEERING.goods.length} goods`)
   })

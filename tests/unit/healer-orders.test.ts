@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING, save, verify } from '../../resources/game/engine'
+import { audit, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING, save, verify } from '@stacksjs/ts-game-engine/simulation'
 import { snapshot } from '../../resources/game/controller'
 import { order, until } from '../fixtures/engine'
 import { fieldHospital } from '../fixtures/field-hospital'

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import vm from 'node:vm'
 import { compileSharedScreenBundle } from '@stacksjs/stx/native'
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createNativeSettlement, NATIVE_PRESETS } from '../../resources/game/native-surface'
 
 interface NativeNode {

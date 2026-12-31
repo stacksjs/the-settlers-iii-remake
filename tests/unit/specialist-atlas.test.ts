@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { unpackPackedAtlasIndex } from '../../resources/game/assets'
+import { unpackPackedAtlasIndex } from '@stacksjs/ts-game-engine/rendering/assets'
 
 describe('Wave 12 original 1998 specialist, donkey, and ship overlay atlas', () => {
   test('specialists-index.packed.json unpacks cleanly with walk/work animations, torsos, shadows, donkeys, and ships', async () => {

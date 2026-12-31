@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { audit, checksum, PUBLISHED_RULES, record, restore, save, verify } from '../../resources/game/engine'
+import { audit, checksum, PUBLISHED_RULES, record, restore, save, verify } from '@stacksjs/ts-game-engine/simulation'
 import { order, until } from '../fixtures/engine'
 import { miners, shaft, vein } from '../fixtures/miners'
 

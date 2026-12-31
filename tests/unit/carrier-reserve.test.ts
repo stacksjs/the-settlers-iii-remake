@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { audit, economicAI, observe, PUBLISHED_RULES, record, restore, save, verify } from '../../resources/game/engine'
-import { carriersToSpare } from '../../resources/game/engine/workforce'
+import { audit, economicAI, observe, PUBLISHED_RULES, record, restore, save, verify } from '@stacksjs/ts-game-engine/simulation'
+import { carriersToSpare } from '@stacksjs/ts-game-engine/simulation/workforce'
 import { order, until } from '../fixtures/engine'
 import { workforceScenario } from '../fixtures/workforce'
 

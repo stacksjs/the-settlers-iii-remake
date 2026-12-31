@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { footprint, ruleOf, tileOf } from '../../resources/game/engine/context'
-import { visibleEnemyForts, visibleFortAt } from '../../resources/game/troops'
+import { footprint, ruleOf, tileOf } from '@stacksjs/ts-game-engine/simulation/context'
+import { visibleEnemyForts, visibleFortAt } from '@stacksjs/ts-game-engine/command/troops'
 import { siegeField } from '../fixtures/siege'
 
 test('the army finder cycles only forts a player can attack, including a partially visible wall', () => {

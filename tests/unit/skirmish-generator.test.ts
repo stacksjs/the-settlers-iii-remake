@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { newSession } from '../../resources/game/controller'
-import type { Session } from '../../resources/game/engine'
-import { audit, checksum, createSession, describeMap, findBuildingSite, GOLD_ENGINEERING, restore, save } from '../../resources/game/engine'
-import { relation } from '../../resources/game/engine/diplomacy'
-import { area, neighbours, pointOf } from '../../resources/game/engine/geometry'
-import { buildSkirmishMission, createSkirmishSession, RESOURCE_PRESETS, validateSkirmishConfig } from '../../resources/game/skirmish-generator'
-import type { SkirmishConfig } from '../../resources/game/skirmish-generator'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import { audit, checksum, createSession, describeMap, findBuildingSite, GOLD_ENGINEERING, restore, save } from '@stacksjs/ts-game-engine/simulation'
+import { relation } from '@stacksjs/ts-game-engine/simulation/diplomacy'
+import { area, neighbours, pointOf } from '@stacksjs/ts-game-engine/simulation/geometry'
+import { buildSkirmishMission, createSkirmishSession, RESOURCE_PRESETS, validateSkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 const goldMatch: SkirmishConfig = {
   seed: 77, template: 'continent', size: 'small', resources: 'low', victory: 'economic-gold',

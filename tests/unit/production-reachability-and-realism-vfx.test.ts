@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { cueForEvent } from '../../resources/game/audio-scheduler'
+import { cueForEvent } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { newSession } from '../../resources/game/controller'
-import { createSession, generateMap } from '../../resources/game/engine'
+import { createSession, generateMap } from '@stacksjs/ts-game-engine/simulation'
 import { computeSettlementScore } from '../../resources/game/highscore'
 import { createLocalGame } from '../../resources/game/local-game'
-import { drawSelectedMineVeinsOverlay, type ScreenProjector } from '../../resources/game/renderer-overlays'
-import { visibleEnemyForts } from '../../resources/game/troops'
+import { drawSelectedMineVeinsOverlay, type ScreenProjector } from '@stacksjs/ts-game-engine/rendering/renderer-overlays'
+import { visibleEnemyForts } from '@stacksjs/ts-game-engine/command/troops'
 
 const ROOT = resolve(import.meta.dir, '../..')
 

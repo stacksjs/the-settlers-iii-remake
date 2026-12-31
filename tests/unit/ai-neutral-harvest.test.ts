@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { audit, createSession, describeMap, distance, economicAI, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save, stepAI } from '../../resources/game/engine'
+import { audit, createSession, describeMap, distance, economicAI, observe, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save, stepAI } from '@stacksjs/ts-game-engine/simulation'
 import { RIVAL_MILITARY } from '../../resources/game/controller'
 
 /** Public AI/session commands prove real recovery. Scenario queries separately test known, neutral and unreachable ground. */

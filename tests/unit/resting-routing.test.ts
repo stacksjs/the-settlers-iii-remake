@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { audit, economicAI, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, save, stepAI, validateRules, verify } from '../../resources/game/engine'
-import { route } from '../../resources/game/engine/routing'
+import { audit, economicAI, openSession, PUBLISHED_RULES, record, restore, ROMAN_ENGINEERING as rules, save, stepAI, validateRules, verify } from '@stacksjs/ts-game-engine/simulation'
+import { route } from '@stacksjs/ts-game-engine/simulation/routing'
 import { rivalSession, RIVAL_MILITARY } from '../../resources/game/controller'
 
 // Public sessions/saved movement programs catch impossible resting orders.

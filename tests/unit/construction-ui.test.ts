@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { snapshot } from '../../resources/game/controller'
-import { scene } from '../../resources/game/scene'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 import { workplaces } from '../../resources/game/workplace'
 import { anchors, place, session, until } from '../fixtures/engine'
 

@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import type { SkirmishConfig } from '../../resources/game/skirmish-generator'
-import { audit } from '../../resources/game/engine'
+import type { SkirmishConfig } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame } from '../../resources/game/local-game'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 test('an island rival recruits, ferries soldiers and takes the opposing castle with ordinary orders', () => {
   const config: SkirmishConfig = {

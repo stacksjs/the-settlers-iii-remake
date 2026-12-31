@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { RoomError } from '../../app/Multiplayer/Room'
 import { Rooms } from '../../app/Multiplayer/Rooms'
-import { ROMAN_ENGINEERING, rulesIdentity } from '../../resources/game/engine'
+import { ROMAN_ENGINEERING, rulesIdentity } from '@stacksjs/ts-game-engine/simulation'
 
 describe('multiplayer content negotiation, multi-faction lobbies, disconnect/reconnect clocks, and network save registry (S3-093..S3-096)', () => {
   test('negotiates rules digests on create/join and rejects mismatched clients with 409', () => {

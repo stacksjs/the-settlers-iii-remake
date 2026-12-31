@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { compileLocalScenario, createEditorController } from '../../resources/game/editor-ui'
-import { audit, type MissionDefinition, GOLD_ENGINEERING, PUBLISHED_RULES, verify } from '../../resources/game/engine'
+import { audit, type MissionDefinition, GOLD_ENGINEERING, PUBLISHED_RULES, verify } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 import { snapshot } from '../../resources/game/controller'
 

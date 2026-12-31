@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { Room, RoomError } from '../../app/Multiplayer/Room'
-import { importScenario } from '../../resources/game/editor'
-import { createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, validateMission, validateRules } from '../../resources/game/engine'
+import { importScenario } from '@stacksjs/ts-game-engine/editor/editor'
+import { createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING, save, validateMission, validateRules } from '@stacksjs/ts-game-engine/simulation'
 import { decodeOriginalMap, encodeOriginalMap } from '../../scripts/lib/s3-map'
 
 /** Deterministic xorshift32 PRNG for reproducible fuzz corpora. */

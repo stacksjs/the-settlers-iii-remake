@@ -10,8 +10,8 @@ import {
 } from '../../app/Workshop/Store'
 import { mergeCampaignProgress } from '../../resources/game/campaign-sync'
 import { CAMPAIGN_GROUPS, CAMPAIGN_MISSIONS } from '../../resources/game/campaigns'
-import { createScenarioEditor } from '../../resources/game/editor'
-import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { createScenarioEditor } from '@stacksjs/ts-game-engine/editor/editor'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 
 const TEST_USER_1 = 991_001
 const TEST_USER_2 = 991_002

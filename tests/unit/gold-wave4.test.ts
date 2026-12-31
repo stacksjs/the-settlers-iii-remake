@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { AudioScheduler, RecordingAudioBackend, spatializeTile } from '../../resources/game/audio-scheduler'
+import { AudioScheduler, RecordingAudioBackend, spatializeTile } from '@stacksjs/ts-game-engine/audio/audio-scheduler'
 import { CODEX_CHAINS, CODEX_SPELLS, filterCodex } from '../../resources/game/codex'
-import { createSession, describeMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { createNativeSettlement } from '../../resources/game/native-surface'
-import { advancePatrols, findDepletedMines, findWoundedFieldSoldiers, formatClock, truceRemainingSeconds } from '../../resources/game/tactics'
-import { cameraShakeOffset, createVfxPool, supplyChainLinks } from '../../resources/game/vfx'
+import { advancePatrols, findDepletedMines, findWoundedFieldSoldiers, formatClock, truceRemainingSeconds } from '@stacksjs/ts-game-engine/command/tactics'
+import { cameraShakeOffset, createVfxPool, supplyChainLinks } from '@stacksjs/ts-game-engine/rendering/vfx'
 
 describe('gold wave 4: spatial audio, native surface gestures, VFX pool, tactics, and Codex', () => {
   test('computes 2D stereo panning, distance rolloff, weather ambience, UI sounds, and spell cues', () => {

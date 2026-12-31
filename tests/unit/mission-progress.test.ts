@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createCampaignSession } from '../../resources/game/campaigns'
 import { snapshot } from '../../resources/game/controller'
-import { createSkirmishSession } from '../../resources/game/skirmish-generator'
+import { createSkirmishSession } from '@stacksjs/ts-game-engine/generation/skirmish-generator'
 
 test('the gold race shows only the local stockpile, including gold in hand', () => {
   const game = createSkirmishSession({

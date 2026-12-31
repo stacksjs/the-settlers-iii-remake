@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { createCampaignSession } from '../../resources/game/campaigns'
-import { PUBLISHED_RULES, verify } from '../../resources/game/engine'
-import { advanceFrameTicks } from '../../resources/game/frame-ticks'
+import { PUBLISHED_RULES, verify } from '@stacksjs/ts-game-engine/simulation'
+import { advanceFrameTicks } from '@stacksjs/ts-game-engine/timing/frame-ticks'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 
 test('a slow simulation yields after a complete tick, even during fast forward', () => {

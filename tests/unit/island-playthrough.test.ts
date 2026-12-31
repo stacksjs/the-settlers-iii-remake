@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { campaignBriefing } from '../../resources/game/campaign-briefing'
 import { CampaignProgress, createCampaignSession } from '../../resources/game/campaigns'
 import { embarkCandidates, snapshot, suggestedSite } from '../../resources/game/controller'
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 
 // Exercise the opening via player orders. Separate browser checks cover the HUD.
