@@ -501,9 +501,31 @@ function text(s: string): void {
   h = hash
 }
 
+const quotedByteCache = new Map<string, Uint8Array>()
+
 function quoted(s: string): void {
+  const cached = quotedByteCache.get(s)
+  if (cached) {
+    let hash = h
+    const len = cached.length
+    let i = 0
+    const limit = len - 3
+    while (i < limit) {
+      hash = Math.imul(hash ^ cached[i]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ cached[i + 1]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ cached[i + 2]!, PRIME_SQUARED)
+      hash = Math.imul(hash ^ cached[i + 3]!, PRIME_SQUARED)
+      i += 4
+    }
+    while (i < len) {
+      hash = Math.imul(hash ^ cached[i++]!, PRIME_SQUARED)
+    }
+    h = hash
+    return
+  }
   const slen = s.length
   let hash = Math.imul(h ^ 0x22, PRIME_SQUARED)
+  let simpleAscii = slen <= 48 && quotedByteCache.size < 512
   let i = 0
   const limit = slen - 3
   while (i < limit) {
@@ -511,7 +533,10 @@ function quoted(s: string): void {
     if (c0 < 0x20 || c0 === 0x22 || c0 === 0x5C || c0 > 0xFF
       || c1 < 0x20 || c1 === 0x22 || c1 === 0x5C || c1 > 0xFF
       || c2 < 0x20 || c2 === 0x22 || c2 === 0x5C || c2 > 0xFF
-      || c3 < 0x20 || c3 === 0x22 || c3 === 0x5C || c3 > 0xFF) break
+      || c3 < 0x20 || c3 === 0x22 || c3 === 0x5C || c3 > 0xFF) {
+      simpleAscii = false
+      break
+    }
     hash = Math.imul(hash ^ c0, PRIME_SQUARED)
     hash = Math.imul(hash ^ c1, PRIME_SQUARED)
     hash = Math.imul(hash ^ c2, PRIME_SQUARED)
@@ -526,9 +551,17 @@ function quoted(s: string): void {
     }
     if (c <= 255) hash = Math.imul(hash ^ c, PRIME_SQUARED)
     else {
+      simpleAscii = false
       hash = Math.imul(hash ^ (c & 255), PRIME)
       hash = Math.imul(hash ^ (c >>> 8), PRIME)
     }
+  }
+  if (simpleAscii) {
+    const buf = new Uint8Array(slen + 2)
+    buf[0] = 0x22
+    for (let j = 0; j < slen; j++) buf[j + 1] = s.charCodeAt(j)
+    buf[slen + 1] = 0x22
+    quotedByteCache.set(s, buf)
   }
   h = Math.imul(hash ^ 0x22, PRIME_SQUARED)
 }

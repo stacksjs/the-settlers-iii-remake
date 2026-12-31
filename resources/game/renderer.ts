@@ -695,20 +695,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (frameReduceMotion || camera.zoom < 0.55) return
     const { map } = session.state, viewer = session.state.players[player - 1]
     if (!viewer) return
-    const z = camera.zoom, t = frameTime * 0.001
-    ctx!.save()
-    ctx!.strokeStyle = 'rgba(34, 26, 20, 0.52)'
-    ctx!.lineWidth = Math.max(1, 1.15 * z)
+    const z = camera.zoom, t = frameTime * 0.001, mapW = map.width, mapH = map.height
+    let birdsConfigured = false
     for (let i = 0; i < 4; i++) {
-      const fx = ((t * (1.8 + i * 0.35) + i * 29) % map.width + map.width) % map.width
-      const fy = ((t * (0.9 + (i % 2) * 0.4) + i * 23) % map.height + map.height) % map.height
-      const tx = Math.floor(fx), ty = Math.floor(fy)
-      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue
-      const tile = ty * map.width + tx
-      if (viewer.visible[tile] !== 1) continue
+      const fx = ((t * (1.8 + i * 0.35) + i * 29) % mapW + mapW) % mapW
+      const fy = ((t * (0.9 + (i % 2) * 0.4) + i * 23) % mapH + mapH) % mapH
       const px = camera.x + (fx * 16 - fy * 8) * z
+      if (px < -20 || px > width + 20) continue
       const py = camera.y + (fy * 9 - 22) * z
-      if (px < -20 || py < -20 || px > width + 20 || py > height + 20) continue
+      if (py < -20 || py > height + 20) continue
+      const tx = fx | 0, ty = fy | 0
+      if (tx < 0 || ty < 0 || tx >= mapW || ty >= mapH) continue
+      if (viewer.visible[ty * mapW + tx] !== 1) continue
+      if (!birdsConfigured) {
+        ctx!.strokeStyle = 'rgba(34, 26, 20, 0.52)'
+        ctx!.lineWidth = Math.max(1, 1.15 * z)
+        birdsConfigured = true
+      }
       const flap = Math.sin(t * 7.5 + i * 2.1) * 2.4 * z
       ctx!.beginPath()
       ctx!.moveTo(px - 4.5 * z, py + flap)
@@ -719,15 +722,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     // Subtle sunlit water glints across visible ocean and river tiles.
     if (z >= 0.65) {
       for (let i = 0; i < 10; i++) {
-        const seedX = ((Math.floor(t * 0.35 + i * 7) * 37 + i * 53) % map.width + map.width) % map.width
-        const seedY = ((Math.floor(t * 0.25 + i * 11) * 41 + i * 29) % map.height + map.height) % map.height
-        const tile = seedY * map.width + seedX
+        const seedX = ((Math.floor(t * 0.35 + i * 7) * 37 + i * 53) % mapW + mapW) % mapW
+        const seedY = ((Math.floor(t * 0.25 + i * 11) * 41 + i * 29) % mapH + mapH) % mapH
+        const px = camera.x + (seedX * 16 - seedY * 8) * z
+        if (px < -16 || px > width + 16) continue
+        const py = camera.y + (seedY * 9) * z
+        if (py < -16 || py > height + 16) continue
+        const tile = seedY * mapW + seedX
         if (viewer.visible[tile] !== 1) continue
         const terrain = session.context.terrain[map.terrain[tile]!]
         if (!terrain || (!terrain.water && terrain.id !== 'river-1')) continue
-        const px = camera.x + (seedX * 16 - seedY * 8) * z
-        const py = camera.y + (seedY * 9) * z
-        if (px < -16 || py < -16 || px > width + 16 || py > height + 16) continue
         const shimmerIdx = Math.min(15, (Math.abs(Math.sin(t * 2.6 + i * 1.3)) * 15) | 0)
         ctx!.fillStyle = WATER_GLINT_FILLS[shimmerIdx]!
         ctx!.fillRect(px - 3.5 * z, py - 0.6 * z, 7 * z, 1.2 * z)
@@ -735,17 +739,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     // Subtle ambient meadow butterflies & desert dust motes over currently visible terrain.
     for (let i = 0; i < 6; i++) {
-      const fx = ((t * (0.45 + (i % 3) * 0.16) + i * 19.7 + Math.sin(t * 1.4 + i) * 1.6) % map.width + map.width) % map.width
-      const fy = ((t * (0.32 + (i % 2) * 0.21) + i * 17.3 + Math.cos(t * 1.1 + i) * 1.4) % map.height + map.height) % map.height
-      const tx = Math.floor(fx), ty = Math.floor(fy)
-      if (tx < 0 || ty < 0 || tx >= map.width || ty >= map.height) continue
-      const tile = ty * map.width + tx
+      const fx = ((t * (0.45 + (i % 3) * 0.16) + i * 19.7 + Math.sin(t * 1.4 + i) * 1.6) % mapW + mapW) % mapW
+      const fy = ((t * (0.32 + (i % 2) * 0.21) + i * 17.3 + Math.cos(t * 1.1 + i) * 1.4) % mapH + mapH) % mapH
+      const px = camera.x + (fx * 16 - fy * 8) * z
+      if (px < -12 || px > width + 12) continue
+      const tx = fx | 0, ty = fy | 0
+      if (tx < 0 || ty < 0 || tx >= mapW || ty >= mapH) continue
+      const tile = ty * mapW + tx
       if (viewer.visible[tile] !== 1) continue
+      const py = camera.y + (fy * 9 - (map.elevation[tile] ?? 0) * 2 - 4) * z
+      if (py < -12 || py > height + 12) continue
       const terrain = session.context.terrain[map.terrain[tile]!]
       if (!terrain || terrain.water) continue
-      const px = camera.x + (fx * 16 - fy * 8) * z
-      const py = camera.y + (fy * 9 - (map.elevation[tile] ?? 0) * 2 - 4) * z
-      if (px < -12 || py < -12 || px > width + 12 || py > height + 12) continue
       if (terrain.id === 'desert' || terrain.id === 'sand') {
         ctx!.fillStyle = 'rgba(232, 206, 152, 0.32)'
         ctx!.beginPath()
@@ -773,7 +778,6 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.fillRect(px + 0.4 * z, py - 1 * z, wing, 1.4 * z)
       }
     }
-    ctx!.restore()
   }
   let cloudShadowSprite: HTMLCanvasElement | null | undefined
   function getCloudShadowSprite(): HTMLCanvasElement | null {
