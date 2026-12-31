@@ -60,7 +60,12 @@ const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   winegrower: 'winegrower',
   winemaker: 'winegrower',
   'charcoal-maker': 'charcoal',
+  'charcoal-burner': 'charcoal',
   charcoal: 'charcoal',
+  sawyer: 'sawyer',
+  sawmiller: 'sawyer',
+  butcher: 'butcher',
+  slaughterer: 'butcher',
   smith: 'smith',
   weaponsmith: 'smith',
   toolsmith: 'smith',
@@ -76,7 +81,9 @@ const SPECIALIST_OVERLAY_NAME: Record<string, string> = {
   miller: 'miller',
   healer: 'healer',
   'pig-farmer': 'pig-farmer',
+  pigfarmer: 'pig-farmer',
   'donkey-farmer': 'pig-farmer',
+  'donkey-breeder': 'pig-farmer',
   rancher: 'pig-farmer',
   alchemist: 'alchemist',
   beekeeper: 'beekeeper',
@@ -1516,6 +1523,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return scratchMaskHit
   }
   function resolveSettlerSpriteKey(item: PaintItem): string {
+    if (atlas && !frameReduceMotion && item.action === 'idle' && item.entity !== undefined && (item.sprite === 'carrier' || item.sprite === 'amazon/carrier')) {
+      const cycle = Math.floor(frameTime * 0.00018 + item.entity * 0.43)
+      const mood = ((cycle * 2654435761) >>> 28)
+      if (mood === 2 || mood === 3) {
+        const idleKey = item.sprite === 'amazon/carrier'
+          ? (mood === 2 ? 'amazon/carrier:idle-kick' : 'amazon/carrier:idle-sigh')
+          : (mood === 2 ? 'carrier:idle-kick' : 'carrier:idle-sigh')
+        if (lookupDirect(idleKey)) return idleKey
+      }
+    }
     if (atlas && item.sprite.endsWith('priest') && (item.action === 'working' || item.workProgress !== undefined)) {
       const castKey = item.sprite.startsWith('amazon/') ? 'amazon/specialist:priest:cast' : 'specialist:priest:cast'
       if (lookupDirect(castKey)) return castKey
@@ -1538,6 +1555,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
         const walkKey = `specialist:${spec}`
         if (lookupDirect(walkKey)) return walkKey
+        if (spec === 'winegrower' && lookupDirect('specialist:farmer')) return 'specialist:farmer'
       }
     }
     return effectiveSettlerSpriteKey(item.sprite, item.profession)
@@ -2168,6 +2186,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ? resolveSettlerSpriteKey(item)
       : item.sprite
     const len = resolveGroup(spriteKey)?.frames.length ?? 6
+    if (spriteKey.endsWith(':idle-kick') || spriteKey.endsWith(':idle-sigh')) {
+      return Math.floor(frameTime * 0.008 + (item.entity ?? 0) * 3) % len
+    }
     if (spriteKey.endsWith(':work')) {
       const wp = item.workProgress ?? (frameReduceMotion ? 0 : ((frameTime * 0.0012 + (item.entity ?? 0) * 0.19) % 1))
       if (len === 72) {

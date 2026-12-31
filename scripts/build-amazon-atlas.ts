@@ -154,6 +154,9 @@ const SPECS: readonly SequenceSpec[] = [
   { key: 'amazon/carry:sword', file: 40, gold: 24, select: 'walk-72', playerColored: true },
   { key: 'amazon/carry:axe', file: 40, gold: 35, select: 'walk-72', playerColored: true },
   { key: 'amazon/carry:pig', file: 40, gold: 3, select: 'walk-72', playerColored: true },
+  // Iconic 1998 Amazon idle carrier animations: sighing (DAT 40:36) & pebble-kicking (DAT 40:42)
+  { key: 'amazon/carrier:idle-sigh', file: 40, gold: 36, select: 'all', playerColored: true },
+  { key: 'amazon/carrier:idle-kick', file: 40, gold: 42, select: 'all', playerColored: true },
 ]
 
 const entries: RawEntry[] = []
