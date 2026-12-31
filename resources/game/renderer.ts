@@ -3743,7 +3743,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         sprite(item.sprite, item.view, item.frame)
         // Authentic 1998 surveyed mountain ore-vein metallic shimmer on gold, gems, iron & sulfur signs
         if (!frameReduceMotion && z >= 0.55 && item.sprite !== 'sign:empty' && item.sprite !== 'sign:coal') {
-          const phase = ((frameTime * 0.0022 + item.tile * 0.73) % 4 + 4) % 4
+          const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.73) % 4 + 4) % 4
           if (phase < 0.85) {
             const glint = Math.sin((phase / 0.85) * Math.PI)
             const px = camera.x + item.view.x * z + 4 * z
