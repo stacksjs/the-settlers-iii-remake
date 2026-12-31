@@ -23,14 +23,16 @@ const emptyPublic = join(root, 'storage/framework/desktop/webview/.build/empty-p
 const EXCLUDED_ASSETS = new Set(['manifest.json', 'provenance.json', 'ui-manifest.json'])
 const EXCLUDED_STORY_IMAGES = new Set([
   '404-lost-island.webp',
-  // Kingdom-only web chronicle & seasonal era plates (not rendered by offline desktop screens, ~196 KB saved).
+  // Kingdom-only web chronicle & seasonal era plates (not rendered by offline desktop screens).
   'ashen-armada.webp',
   'era-golden-tide.webp',
   'era-jade-tempest.webp',
   'era-emerald-awakening.webp',
   'era-ashen-eclipse.webp',
+  'infinite-wager-prologue.webp',
 ])
-const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp', 'daily-challenge.webp'])
+const DESKTOP_BANNERS = new Set(['cartography-desk.webp', 'replay-theater.webp', 'hall-of-fame.webp', 'credits-chronicle.webp', 'daily-challenge.webp', 'grand-codex.webp'])
+const DESKTOP_COSMETICS = new Set(['imperial-crate.webp', 'streak-shield.webp'])
 
 /**
  * Losslessly/palette-optimizes copied desktop building icon PNGs in place
@@ -213,7 +215,11 @@ try {
     if (existsSync(srcDir)) {
       cpSync(srcDir, join(targetImages, dir), {
         recursive: true,
-        filter: dir === 'story' ? (src) => !EXCLUDED_STORY_IMAGES.has(src.slice(src.lastIndexOf('/') + 1)) : undefined,
+        filter: dir === 'story'
+          ? (src) => !EXCLUDED_STORY_IMAGES.has(src.slice(src.lastIndexOf('/') + 1))
+          : dir === 'cosmetics'
+            ? (src) => src === srcDir || DESKTOP_COSMETICS.has(src.slice(src.lastIndexOf('/') + 1))
+            : undefined,
       })
     }
   }
@@ -232,9 +238,12 @@ try {
     { dir: join(targetImages, 'banners'), width: 768, height: 432, quality: 70 },
     { dir: join(targetImages, 'advisors'), width: 256, height: 256, quality: 76 },
     { dir: join(targetImages, 'factions'), width: 320, height: 320, quality: 76 },
+    { dir: join(targetImages, 'cosmetics'), width: 128, height: 128, quality: 80 },
   ])
   optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd'), 82)
   optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/goods'), 82)
+  optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/units'), 82)
+  optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/spells'), 84)
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')
@@ -250,8 +259,8 @@ try {
     const targetSfxAudio = join(outDir, 'audio/sfx')
     mkdirSync(targetSfxAudio, { recursive: true })
     cpSync(sourceSfxAudio, targetSfxAudio, { recursive: true })
-    // 1998 Siedler3_00.dat SFX are mono 22 kHz PCM; 40 kbps mono MP3 saves ~600 KB in the desktop .app transparently.
-    optimizeDesktopAudioMp3s(targetSfxAudio, '40k')
+    // 1998 Siedler3_00.dat SFX are mono 22 kHz PCM; 32 kbps mono MP3 saves ~850 KB in the desktop .app cleanly.
+    optimizeDesktopAudioMp3s(targetSfxAudio, '32k')
   }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })
