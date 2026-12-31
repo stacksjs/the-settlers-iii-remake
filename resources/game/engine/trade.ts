@@ -1,6 +1,6 @@
 import type { Context } from './context'
 import type { Building, Donkey, Stack, TradeRoute } from './state'
-import { doorOf, emit, nextId, passable, pointAt, prune, record, ruleOf, tileOf, transferGoods } from './context'
+import { doorOf, emit, nextId, passable, pointAt, prune, record, ruleOf, specialBuildings, tileOf, transferGoods } from './context'
 import { directionBetween, distance, inside } from './geometry'
 import { hostile } from './diplomacy'
 import { availableToLoad, dropToGround, slot } from './logistics'
@@ -154,9 +154,12 @@ export function orderCancelDonkey(ctx: Context, player: number, value: Record<st
 
 /** Breeds physical donkeys at active donkey farms from delivered grain and water. */
 function tickDonkeyFarms(ctx: Context): void {
+  const allFarms = specialBuildings(ctx).donkeyFarms
+  if (!allFarms.length) return
   let farms: Building[] | null = null
-  for (const b of ctx.state.buildings.values()) {
-    if (b.phase !== 'active' || b.suspended || !ruleOf(ctx, b).donkeyBreed) continue
+  for (let i = 0; i < allFarms.length; i++) {
+    const b = allFarms[i]!
+    if (b.phase !== 'active' || b.suspended) continue
     if (!farms) farms = [b]
     else farms.push(b)
   }

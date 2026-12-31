@@ -85,10 +85,88 @@ export function enterable(ctx: Context, tile: number, territory = 0, goal = -1, 
   return ctx.index.buildingAt[tile] === 0 && ctx.terrainStepCost[map.terrain[tile]!]! > 0 && ctx.objectBlocks[map.object[tile]!] === 0
 }
 
+const componentIdPool: Int32Array[] = []
+
 function landPathCache(ctx: Context): NonNullable<Context['landPaths']> {
-  if (ctx.landPaths?.navigation !== ctx.state.navigation)
+  const prev = ctx.landPaths
+  if (prev?.navigation !== ctx.state.navigation) {
+    if (prev?.components) {
+      for (const entry of prev.components.values()) {
+        if (componentIdPool.length < 8) componentIdPool.push(entry.ids)
+      }
+    }
     ctx.landPaths = { navigation: ctx.state.navigation, players: new Map(), failedMoves: new Map() }
-  return ctx.landPaths
+  }
+  return ctx.landPaths!
+}
+
+function componentTableFor(ctx: Context, territory: number, size: number) {
+  const cache = landPathCache(ctx)
+  let comps = cache.components
+  if (!comps) {
+    comps = new Map()
+    cache.components = comps
+  }
+  let table = comps.get(territory)
+  if (!table) {
+    let ids: Int32Array | undefined
+    while (componentIdPool.length > 0) {
+      const candidate = componentIdPool.pop()!
+      if (candidate.length === size) { candidate.fill(0); ids = candidate; break }
+    }
+    table = { ids: ids ?? new Int32Array(size), sets: [undefined], nextId: 0 }
+    comps.set(territory, table)
+  }
+  return table
+}
+
+/**
+ * Fast reachability check backed passively by any already-computed per-territory
+ * connected component (zero unsolicited full-map BFS), falling back to A*.
+ */
+export function canReach(ctx: Context, from: number, to: number, territory = 0, adjacent = false): boolean {
+  const map = ctx.state.map, { width, height } = map, size = width * height
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= size || to >= size) return false
+  if (!adjacent) {
+    if (from === to) return true
+    if (!enterable(ctx, to, territory)) return false
+    const comp = ctx.landPaths?.navigation === ctx.state.navigation ? ctx.landPaths.components?.get(territory) : undefined
+    if (comp) {
+      const cf = comp.ids[from]!
+      if (cf !== 0) {
+        if (comp.ids[to] !== cf) return false
+        const compSet = comp.sets[cf]
+        if (compSet && compSet.size <= ctx.rules.movement.searchLimit) return true
+      }
+    }
+    return route(ctx, from, to, { territory }).ok
+  }
+  if (from === to && traversable(ctx, to)) return true
+  const tx = to % width, ty = (to - tx) / width
+  for (let d = 0; d < 6; d++) {
+    const nx = tx + DX[d]!, ny = ty + DY[d]!
+    if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+    if (ny * width + nx === from) return true
+  }
+  const comp = ctx.landPaths?.navigation === ctx.state.navigation ? ctx.landPaths.components?.get(territory) : undefined
+  if (comp) {
+    const cf = comp.ids[from]!
+    if (cf !== 0) {
+      let anyInComp = traversable(ctx, to) && (!territory || map.owner[to] === territory) && comp.ids[to] === cf
+      if (!anyInComp) {
+        for (let d = 0; d < 6; d++) {
+          const nx = tx + DX[d]!, ny = ty + DY[d]!
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue
+          const n = ny * width + nx
+          if (comp.ids[n] === cf) { anyInComp = true; break }
+        }
+      }
+      if (!anyInComp) return false
+      const compSet = comp.sets[cf]
+      if (compSet && compSet.size <= ctx.rules.movement.searchLimit) return true
+    }
+  }
+  return route(ctx, from, to, { territory, adjacent: true }).ok
 }
 
 // Navigation changes on terrain, buildings and capture. Border expansion
@@ -101,7 +179,18 @@ export function cachedReach(ctx: Context, owner: number): (from: number, to: num
     cache.players.set(owner, paths)
   }
   const mapLen = state.map.owner.length
+  const limit = ctx.rules.movement.searchLimit
   return (from, to) => {
+    if (from === to) return true
+    const comp = cache.components?.get(owner)
+    if (comp) {
+      const cf = comp.ids[from]!
+      if (cf !== 0) {
+        if (comp.ids[to] !== cf) return false
+        const compSet = comp.sets[cf]
+        if (compSet && compSet.size <= limit) return true
+      }
+    }
     const key = from * mapLen + to
     const known = paths.get(key)
     if (known !== undefined) return known
@@ -117,7 +206,7 @@ export function cachedReach(ctx: Context, owner: number): (from: number, to: num
  * territory changes. Never persisted so cold restores produce identical ticks.
  */
 export function movementRoute(ctx: Context, from: number, goal: number, territory = 0, adjacent = false, within?: number): Route {
-  const { failedMoves } = landPathCache(ctx)
+  const cache = landPathCache(ctx), { failedMoves } = cache
   const w = within ?? 0
   let key: string | number
   const mapLen = ctx.state.map.owner.length
@@ -130,6 +219,18 @@ export function movementRoute(ctx: Context, from: number, goal: number, territor
   if (failedMoves.size > 0) {
     const failed = failedMoves.get(key)
     if (failed) return failed
+  }
+  if (!adjacent && !w && from !== goal && from >= 0 && goal >= 0 && from < mapLen && goal < mapLen) {
+    const comp = cache.components?.get(territory)
+    if (comp) {
+      const cf = comp.ids[from]!, cg = comp.ids[goal]!
+      if (cf !== 0 && cg !== 0 && cf !== cg) {
+        const fastFail = { ok: false as const, reason: 'unreachable' as const, expanded: 0 }
+        if (failedMoves.size >= 4096) failedMoves.clear()
+        failedMoves.set(key, fastFail)
+        return fastFail
+      }
+    }
   }
   const result = route(ctx, from, goal, { territory, adjacent, within })
   if (!result.ok) {
@@ -146,11 +247,24 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
   if (!Number.isInteger(from) || from < 0 || from >= size || (allowed && !allowed(from))) return EMPTY_TILE_SET
   const cacheable = !surface && !allowed && !avoid
   let cacheKey = 0
+  let fromIsEnterable = false
+  let compTable: { ids: Int32Array, sets: (ReadonlySet<number> | undefined)[], nextId: number } | null = null
   if (cacheable) {
-    const cache = landPathCache(ctx)
-    cacheKey = territory * size + from
-    const hit = cache.reachable?.get(cacheKey)
-    if (hit) return hit
+    fromIsEnterable = enterable(ctx, from, territory)
+    if (fromIsEnterable) {
+      compTable = componentTableFor(ctx, territory, size)
+      const cid = compTable.ids[from]!
+      if (cid !== 0) {
+        const hit = compTable.sets[cid]
+        if (hit) return hit
+      }
+    }
+    else {
+      const cache = landPathCache(ctx)
+      cacheKey = territory * size + from
+      const hit = cache.reachable?.get(cacheKey)
+      if (hit) return hit
+    }
   }
   const reuse = !reachBusy
   let queue: Int32Array
@@ -258,10 +372,18 @@ export function reachableTiles(ctx: Context, from: number, options: Pick<RouteOp
     }
     const result = new TileBitSet(mask, queue.slice(0, tail), tail)
     if (cacheable) {
-      const cache = landPathCache(ctx)
-      const mapCache = cache.reachable ??= new Map()
-      if (mapCache.size >= 64) mapCache.clear()
-      mapCache.set(cacheKey, result)
+      if (fromIsEnterable && compTable) {
+        const cid = ++compTable.nextId
+        const ids = compTable.ids
+        for (let i = 0; i < tail; i++) ids[queue[i]!] = cid
+        compTable.sets[cid] = result
+      }
+      else {
+        const cache = landPathCache(ctx)
+        const mapCache = cache.reachable ??= new Map()
+        if (mapCache.size >= 64) mapCache.clear()
+        mapCache.set(cacheKey, result)
+      }
     }
     return result
   }

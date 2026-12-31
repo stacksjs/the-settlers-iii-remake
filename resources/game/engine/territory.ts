@@ -7,7 +7,7 @@ import { allied } from './diplomacy'
 import { cancelJob, dropCargo, dropToGround } from './logistics'
 import { changeProfession, effects, finish, finishers, start } from './settlers'
 import { completions, population, specialistCandidates } from './workforce'
-import { enterable, route } from './routing'
+import { canReach, enterable } from './routing'
 import { applyVisibility } from './perception'
 
 /** Resolve previously unclaimed ground goods once after a border change.
@@ -90,7 +90,7 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
   let sent = 0
   const goal = pointAt(ctx, target)
   const routing = ctx.rules.specialistDispatch === 'reachable'
-  const reachesDuty = (from: number): boolean => !routing || route(ctx, from, target).ok
+  const reachesDuty = (from: number): boolean => !routing || canReach(ctx, from, target, 0, false)
   const ready: Settler[] = []
   const people = population(ctx, owner)
   for (let i = 0; i < people.length; i++) {
@@ -119,7 +119,7 @@ export function dispatch(ctx: Context, owner: number, profession: 'geologist' | 
       if (!bestCarrier) break
       changeProfession(ctx, bestCarrier, profession); assign(bestCarrier); continue
     }
-    const canEquip = (s: Settler, tile: number): boolean => !routing || route(ctx, tileOf(ctx, s), tile, { territory: owner }).ok
+    const canEquip = (s: Settler, tile: number): boolean => !routing || canReach(ctx, tileOf(ctx, s), tile, owner, false)
     const toolSources: typeof ctx.state.stacks extends Map<number, infer V> ? V[] : never = []
     for (const st of ctx.state.stacks.values()) {
       if (st.owner === owner && st.good === rule.tool && available(st) > 0 && st.role !== 'input' && st.role !== 'construction') toolSources.push(st)
@@ -370,7 +370,7 @@ finishers.set('duty', (ctx, s, program, ok) => {
   let next: number | undefined
   for (let i = 0; i < count; i++) {
     const t = dutyCandTiles[i]!
-    if (!checkReach || (enterable(ctx, t, 0, t) && route(ctx, fromTile, t).ok)) { next = t; break }
+    if (!checkReach || (enterable(ctx, t, 0, t) && canReach(ctx, fromTile, t, 0, false))) { next = t; break }
   }
   if (next === undefined) { s.diagnostic = 'duty complete'; return }
   start(ctx, s, 'duty', program.ref, [{ op: 'go', tile: next }, { op: 'work', ticks: isGeo ? ctx.rules.survey.work : ctx.rules.territory.pioneerWork }, { op: 'do', effect: isGeo ? 'survey' : 'pioneer', args: { center: program.ref } }])
@@ -382,6 +382,8 @@ let visionOriginGen = 0
 
 interface StaticBuildingVisionEntry {
   allyMask: number
+  sig: number
+  version: number
   mask: Uint8Array
   covered: Uint8Array
   minY: number
@@ -389,13 +391,13 @@ interface StaticBuildingVisionEntry {
 }
 interface StaticBuildingVisionCache {
   size: number
-  key: number
   layers: Map<number, StaticBuildingVisionEntry>
 }
 interface PlayerVisionMemo {
   minY: number
   maxY: number
   entry: StaticBuildingVisionEntry | null
+  entryVersion: number
   allyMask: number
   fullReveal: boolean
   dynCount: number
@@ -405,15 +407,8 @@ interface PlayerVisionMemo {
 }
 const buildingVisionCache = new WeakMap<Context, StaticBuildingVisionCache>()
 const playerVisionRows = new WeakMap<Context, Map<number, PlayerVisionMemo>>()
-
-function buildingVisionSignature(ctx: Context): number {
-  let h = 0x811C9DC5 | 0
-  for (const b of ctx.state.buildings.values()) {
-    h = Math.imul(h ^ b.id, 0x01000193)
-    h = Math.imul(h ^ ((b.owner << 2) | (b.phase === 'active' ? 1 : 0)), 0x01000193)
-  }
-  return h
-}
+const visBuildingsByOwner = new Map<number, Building[]>()
+const visSettlersByOwner = new Map<number, Settler[]>()
 
 let dynamicVisionX = new Int32Array(256)
 let dynamicVisionY = new Int32Array(256)
@@ -439,21 +434,35 @@ export function updateVisibility(ctx: Context): void {
       if (x0 <= x1) dst.fill(1, y * width + x0, y * width + x1 + 1)
     }
   }
-  const sig = buildingVisionSignature(ctx)
   let cache = buildingVisionCache.get(ctx)
-  if (!cache || cache.size !== size || cache.key !== sig) {
-    cache = { size, key: sig, layers: new Map() }
+  if (!cache || cache.size !== size) {
+    cache = { size, layers: new Map() }
     buildingVisionCache.set(ctx, cache)
   }
   let prevRowsMap = playerVisionRows.get(ctx)
   if (!prevRowsMap) { prevRowsMap = new Map(); playerVisionRows.set(ctx, prevRowsMap) }
+
+  // Bucket buildings and settlers by owner once instead of scanning all entities per player.
+  for (const list of visBuildingsByOwner.values()) list.length = 0
+  for (const b of ctx.state.buildings.values()) {
+    let list = visBuildingsByOwner.get(b.owner)
+    if (!list) { list = []; visBuildingsByOwner.set(b.owner, list) }
+    list.push(b)
+  }
+  for (const list of visSettlersByOwner.values()) list.length = 0
+  for (const s of ctx.state.settlers.values()) {
+    if (s.aboard) continue
+    let list = visSettlersByOwner.get(s.owner)
+    if (!list) { list = []; visSettlersByOwner.set(s.owner, list) }
+    list.push(s)
+  }
 
   for (const player of ctx.state.players) {
     if (player.controller === 'observer') {
       const prevObs = prevRowsMap.get(player.id)
       if (!prevObs || !prevObs.fullReveal || prevObs.entry !== null) {
         visible.fill(1)
-        prevRowsMap.set(player.id, { minY: 0, maxY: height - 1, entry: null, allyMask: 0, fullReveal: true, dynCount: 0, dynX: new Int32Array(0), dynY: new Int32Array(0), dynR: new Int32Array(0) })
+        prevRowsMap.set(player.id, { minY: 0, maxY: height - 1, entry: null, entryVersion: 0, allyMask: 0, fullReveal: true, dynCount: 0, dynX: new Int32Array(0), dynY: new Int32Array(0), dynR: new Int32Array(0) })
         applyVisibility(ctx, player, visible)
       }
       continue
@@ -462,25 +471,52 @@ export function updateVisibility(ctx: Context): void {
     const gen = visionOriginGen
     let allyMask = 1 << player.id
     for (const other of ctx.state.players) if (other.id !== player.id && allied(ctx.state, player.id, other.id)) allyMask |= 1 << other.id
+
+    // Per-player building vision signature (phase transitions do not alter rule.vision).
+    let sig = 0x811C9DC5 | 0
+    for (let pi = 0; pi < ctx.state.players.length; pi++) {
+      const oid = ctx.state.players[pi]!.id
+      if ((allyMask & (1 << oid)) === 0) continue
+      const bList = visBuildingsByOwner.get(oid)
+      if (!bList) continue
+      for (let bi = 0; bi < bList.length; bi++) {
+        const b = bList[bi]!
+        sig = Math.imul(sig ^ b.id, 0x01000193)
+        sig = Math.imul(sig ^ ((b.x << 16) ^ (b.y << 6) ^ ruleOf(ctx, b).vision), 0x01000193)
+      }
+    }
+
     let entry = cache.layers.get(player.id)
-    if (!entry || entry.allyMask !== allyMask) {
-      const mask = new Uint8Array(size)
-      const covered = new Uint8Array(size)
+    if (!entry) {
+      entry = { allyMask: -1, sig: sig ^ 1, version: 0, mask: new Uint8Array(size), covered: new Uint8Array(size), minY: height, maxY: -1 }
+      cache.layers.set(player.id, entry)
+    }
+    if (entry.allyMask !== allyMask || entry.sig !== sig) {
+      entry.mask.fill(0)
+      entry.covered.fill(0)
       let bMinY = height, bMaxY = -1
-      for (const b of ctx.state.buildings.values()) {
-        if ((allyMask & (1 << b.owner)) !== 0) {
+      for (let pi = 0; pi < ctx.state.players.length; pi++) {
+        const oid = ctx.state.players[pi]!.id
+        if ((allyMask & (1 << oid)) === 0) continue
+        const bList = visBuildingsByOwner.get(oid)
+        if (!bList) continue
+        for (let bi = 0; bi < bList.length; bi++) {
+          const b = bList[bi]!
           const v = ruleOf(ctx, b).vision
           const y0 = Math.max(0, b.y - v), y1 = Math.min(height - 1, b.y + v)
           if (y0 < bMinY) bMinY = y0
           if (y1 > bMaxY) bMaxY = y1
-          markInto(mask, b.x, b.y, v)
+          markInto(entry.mask, b.x, b.y, v)
           // Any settler standing within (v - settlerVision) of a building has its entire
           // vision disk contained inside `mask` by the hex triangle inequality.
-          if (v >= settlerVision) markInto(covered, b.x, b.y, v - settlerVision)
+          if (v >= settlerVision) markInto(entry.covered, b.x, b.y, v - settlerVision)
         }
       }
-      entry = { allyMask, mask, covered, minY: bMinY, maxY: bMaxY }
-      cache.layers.set(player.id, entry)
+      entry.allyMask = allyMask
+      entry.sig = sig
+      entry.minY = bMinY
+      entry.maxY = bMaxY
+      entry.version++
     }
 
     // Collect uncovered dynamic vision sources first so we know the exact active row span
@@ -506,13 +542,19 @@ export function updateVisibility(ctx: Context): void {
     }
 
     const covered = entry.covered
-    for (const s of ctx.state.settlers.values()) {
-      if (s.aboard || (allyMask & (1 << s.owner)) === 0) continue
-      const t = s.y * width + s.x
-      if (covered[t] === 1) continue
-      if (visionOriginStamp[t] === gen) continue
-      visionOriginStamp[t] = gen
-      pushDyn(s.x, s.y, settlerVision)
+    for (let pi = 0; pi < ctx.state.players.length; pi++) {
+      const oid = ctx.state.players[pi]!.id
+      if ((allyMask & (1 << oid)) === 0) continue
+      const sList = visSettlersByOwner.get(oid)
+      if (!sList) continue
+      for (let si = 0; si < sList.length; si++) {
+        const s = sList[si]!
+        const t = s.y * width + s.x
+        if (covered[t] === 1) continue
+        if (visionOriginStamp[t] === gen) continue
+        visionOriginStamp[t] = gen
+        pushDyn(s.x, s.y, settlerVision)
+      }
     }
     const siegeList = ctx.state.siege
     if (siegeList) {
@@ -560,7 +602,7 @@ export function updateVisibility(ctx: Context): void {
     }
 
     const prevRange = prevRowsMap.get(player.id)
-    if (prevRange && prevRange.entry === entry && prevRange.allyMask === allyMask && prevRange.fullReveal === fullReveal && prevRange.dynCount === dynCount) {
+    if (prevRange && prevRange.entry === entry && prevRange.entryVersion === entry.version && prevRange.allyMask === allyMask && prevRange.fullReveal === fullReveal && prevRange.dynCount === dynCount) {
       let same = true
       if (!fullReveal && dynCount > 0) {
         const px = prevRange.dynX, py = prevRange.dynY, pr = prevRange.dynR
@@ -577,6 +619,7 @@ export function updateVisibility(ctx: Context): void {
       prevRange.minY = curMinY
       prevRange.maxY = curMaxY
       prevRange.entry = entry
+      prevRange.entryVersion = entry.version
       prevRange.allyMask = allyMask
       prevRange.fullReveal = fullReveal
       prevRange.dynCount = dynCount
@@ -600,7 +643,7 @@ export function updateVisibility(ctx: Context): void {
         dynY.set(dynamicVisionY.subarray(0, dynCount))
         dynR.set(dynamicVisionR.subarray(0, dynCount))
       }
-      prevRowsMap.set(player.id, { minY: curMinY, maxY: curMaxY, entry, allyMask, fullReveal, dynCount, dynX, dynY, dynR })
+      prevRowsMap.set(player.id, { minY: curMinY, maxY: curMaxY, entry, entryVersion: entry.version, allyMask, fullReveal, dynCount, dynX, dynY, dynR })
     }
 
     if (spanMinY > spanMaxY) continue

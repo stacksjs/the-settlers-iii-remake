@@ -5,7 +5,7 @@ import { residenceCapacityFor } from './hardcore'
 import { DIRECTIONS, distance, neighbours } from './geometry'
 import { cancelJob, dropCargo, dropToGround, invalidateSortedBuildings } from './logistics'
 import { changeProfession, effects, finishers, halt, spawn, start } from './settlers'
-import { route } from './routing'
+import { canReach, route } from './routing'
 
 const SITE_CREW = { digger: 2, builder: 2 }
 
@@ -143,7 +143,7 @@ export function recruit(ctx: Context, b: Building, profession: string, steps: (s
   const owner = b.owner, at = pointAt(ctx, doorOf(ctx, b))
   const byDistance = (a: Settler, c: Settler): number => distance(a, at) - distance(c, at) || a.id - c.id
   const routing = ctx.rules.staffingRouting === 'reachable'
-  const reaches = (from: number, to: number, adjacent = false): boolean => route(ctx, from, to, { territory: owner, adjacent }).ok
+  const reaches = (from: number, to: number, adjacent = false): boolean => canReach(ctx, from, to, owner, adjacent)
   // Commutes and site work both begin with the ordinary go operation. Inspect
   // its actual destination rather than assuming every building uses its door.
   const reachesWork = (s: Settler, from = tileOf(ctx, s)): boolean => {

@@ -2,7 +2,7 @@ import type { Context } from './context'
 import type { Direction, Point } from './geometry'
 import type { SiegeRule } from './rules'
 import type { Building, SiegeEngine } from './state'
-import { changed, doorOf, emit, footprint, markFootprint, nextId, pointAt, prune, record, ruleOf, tileOf } from './context'
+import { changed, doorOf, emit, footprint, markFootprint, nextId, pointAt, prune, record, ruleOf, specialBuildings, tileOf } from './context'
 import { area, directionBetween, distance, inside } from './geometry'
 import { terrainIs } from './landscapes'
 import { hostile, inPeacetime } from './diplomacy'
@@ -362,9 +362,12 @@ function destroyBuildingBySiege(ctx: Context, b: Building, attacker: number): vo
 }
 
 function tickSiegeHalls(ctx: Context): void {
+  const allHalls = specialBuildings(ctx).siegeHalls
+  if (!allHalls.length) return
   let halls: Building[] | null = null
-  for (const b of ctx.state.buildings.values()) {
-    if (b.phase !== 'active' || b.suspended || !(b.siegeQueue ?? 0) || !ruleOf(ctx, b).siege) continue
+  for (let i = 0; i < allHalls.length; i++) {
+    const b = allHalls[i]!
+    if (b.phase !== 'active' || b.suspended || !(b.siegeQueue ?? 0)) continue
     if (!halls) halls = [b]
     else halls.push(b)
   }

@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { RulesProfile, SoldierRule } from './rules'
 import type { Building, Donkey, Job, Projectile, Settler, Ship, SiegeEngine } from './state'
-import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, tileOf, transferGoods, vacate } from './context'
+import { changed, doorOf, emit, ledger, markFootprint, nextId, occupy, offsetTile, passable, pointAt, record, ruleOf, specialBuildings, tileOf, transferGoods, vacate } from './context'
 import { combatStrengthBonusFor, soldierMaxHealthFor } from './hardcore'
 import type { Direction, Point } from './geometry'
 import { DIRECTIONS, distance, indexOf, neighbours } from './geometry'
@@ -548,11 +548,11 @@ export function seekHealing(ctx: Context, player: number, value: Record<string, 
  */
 function treat(ctx: Context, soldiers: readonly Settler[], anyTreatment: boolean): void {
   const { state } = ctx
+  const allHealers = specialBuildings(ctx).healers
   let huts: Building[] | null = null
-  let hasAnyHealBuilding = false
-  for (const b of state.buildings.values()) {
-    if (!ruleOf(ctx, b).heal) continue
-    hasAnyHealBuilding = true
+  const hasAnyHealBuilding = allHealers.length > 0
+  for (let i = 0; i < allHealers.length; i++) {
+    const b = allHealers[i]!
     if (healerStaffed(ctx, b)) {
       huts ??= []
       huts.push(b)
@@ -695,6 +695,7 @@ function addCombatantToGrid(index: number, s: Settler): void {
 
 // Per-wage() cached wealth totals so combat strikes never rescan all stacks repeatedly.
 let strengthCacheActive = false
+let strengthCacheInWage = false
 let strengthCacheCtx: Context | null = null
 let strengthCacheTick = -1
 let strengthGoldByOwner = new Int32Array(32)
@@ -816,6 +817,7 @@ export function strength(ctx: Context, owner: number, tile: number): number {
   let gemStock = 0
   const civ = ctx.state.players[owner - 1]?.civilization
   const countGems = !!ctx.state.combatRules?.gemWealth && civ === 'egyptian'
+  if (strengthCacheInWage && !strengthCacheActive) buildStrengthCache(ctx)
   if (strengthCacheActive && strengthCacheCtx === ctx && strengthCacheTick === ctx.state.tick && owner > 0 && owner < strengthGoldByOwner.length) {
     stock = strengthGoldByOwner[owner]!
     if (countGems) gemStock = strengthGemByOwner[owner]!
@@ -1378,7 +1380,7 @@ export function wage(ctx: Context): void {
   treat(ctx, wageSoldiers, anyTreatment)
   combatGridActive = false
   if (wageCombatants.length >= 24) resetCombatGrid(ctx.state.map.width, ctx.state.map.height, wageCombatants)
-  buildStrengthCache(ctx)
+  strengthCacheInWage = true
   try {
     if (wageArchersByFort.size > 0) walls(ctx, wageCombatants, wageArchersByFort)
     // Who is outside is asked at each soldier's turn: an assault earlier in this
@@ -1392,6 +1394,7 @@ export function wage(ctx: Context): void {
   }
   finally {
     combatGridActive = false
+    strengthCacheInWage = false
     invalidateStrengthCache()
   }
 }

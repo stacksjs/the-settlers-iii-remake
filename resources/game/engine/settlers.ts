@@ -2,7 +2,7 @@ import type { Context } from './context'
 import type { Direction } from './geometry'
 import type { Op, Program, Settler } from './state'
 import { ledger, nextId, occupy, passable, pointAt, tileOf, vacate } from './context'
-import { enterable, movementRoute, reachableTiles, stepCost } from './routing'
+import { movementRoute, reachableTiles } from './routing'
 
 export type Effect = (ctx: Context, s: Settler, args: Record<string, number | string>) => boolean
 export type Finish = (ctx: Context, s: Settler, program: Program, ok: boolean, reason: string | null) => void
@@ -19,9 +19,7 @@ let freeSeen = new Uint32Array(0)
 let freeQueue = new Int32Array(400)
 let freeBusy = false
 
-function dirBetweenTiles(from: number, to: number, width: number, fallback: Direction): Direction {
-  const fx = from % width, fy = (from - fx) / width
-  const tx = to % width, ty = (to - tx) / width
+function dirBetweenXY(fx: number, fy: number, tx: number, ty: number, fallback: Direction): Direction {
   const dx = tx - fx, dy = ty - fy
   if (dx === 0 && dy === -1) return 0
   if (dx === 1 && dy === 0) return 1
@@ -126,7 +124,7 @@ export function finish(ctx: Context, s: Settler, ok: boolean, reason: string | n
   finishers.get(program.kind)?.(ctx, s, program, ok, reason)
 }
 
-const civilian = (ctx: Context, s: Settler): boolean => !ctx.profession.get(s.profession)?.specialist
+const civilian = (ctx: Context, s: Settler): boolean => !ctx.professionRecord[s.profession]?.specialist
 
 function castingRange(ctx: Context, s: Settler): number | undefined {
   if (ctx.rules.priestOrders && s.program?.kind === 'pilgrimage') return ctx.rules.religion?.castDistance
@@ -185,7 +183,7 @@ export function tickSettler(ctx: Context, s: Settler): void {
     }
     s.action = 'idle'; s.next = -1; s.step = 0; s.stepTicks = 0
   }
-  runProgram(ctx, s)
+  if (s.program !== null) runProgram(ctx, s)
   // Resolve the raid on this tile before resting placement moves a thief
   // away from a pile occupied by another settler.
   if (ctx.rules.thiefOrders && s.thief?.steal) return
@@ -270,9 +268,19 @@ function runProgram(ctx: Context, s: Settler): void {
 }
 
 function walk(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): void {
-  const width = ctx.state.map.width
+  const map = ctx.state.map, width = map.width
   const from = s.y * width + s.x, next = s.path[0]!
-  const cost = enterable(ctx, next, civilian(ctx, s) ? s.owner : 0, op.tile) ? stepCost(ctx, from, next) : Infinity
+  const territory = civilian(ctx, s) ? s.owner : 0
+  let cost = Infinity
+  if ((!territory || map.owner[next] === territory) && ctx.index.buildingAt[next] === 0 && ctx.objectBlocks[map.object[next]!] === 0) {
+    const baseStep = ctx.terrainStepCost[map.terrain[next]!]!
+    if (baseStep > 0) {
+      let climb = map.elevation[next]! - map.elevation[from]!
+      if (climb < 0) climb = -climb
+      const { maxClimb, slopeTicks } = ctx.rules.movement
+      if (climb <= maxClimb) cost = baseStep + climb * slopeTicks
+    }
+  }
   if (cost === Infinity) {
     // The world changed under a cached path: plan again from here rather than walking through it.
     s.path = []
@@ -290,5 +298,6 @@ function walk(ctx: Context, s: Settler, op: Extract<Op, { op: 'go' }>): void {
     if (s.cargo && wear < 255) ctx.state.trails[next] = wear + 1
   }
   s.stepTicks = ticks
-  s.dir = dirBetweenTiles(from, next, width, s.dir)
+  const nx = next % width, ny = (next - nx) / width
+  s.dir = dirBetweenXY(s.x, s.y, nx, ny, s.dir)
 }

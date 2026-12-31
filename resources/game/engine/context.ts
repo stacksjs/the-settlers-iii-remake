@@ -27,6 +27,17 @@ export interface Context {
     players: Map<number, Map<number, boolean>>
     failedMoves: Map<string | number, { ok: false, reason: 'unreachable' | 'search-limit' | 'invalid', expanded: number }>
     reachable?: Map<number, ReadonlySet<number>>
+    components?: Map<number, { ids: Int32Array, sets: (ReadonlySet<number> | undefined)[], nextId: number }>
+  }
+  /** Derived special-building lists keyed by (navigation, buildings.size); never persisted. */
+  specialBuildingsCache?: {
+    navigation: number
+    count: number
+    healers: Building[]
+    temples: Building[]
+    donkeyFarms: Building[]
+    siegeHalls: Building[]
+    shipyards: Building[]
   }
   /** Monotonic per-player exploration revision counter (incremented when explored flips 0 -> 1); derived, never persisted. */
   exploredVersion?: Uint32Array
@@ -118,6 +129,37 @@ export const tileOf = (ctx: Context, p: Point): number => indexOf(ctx.state.map,
 export const pointAt = (ctx: Context, tile: number): Point => pointOf(ctx.state.map, tile)
 export const ruleOf = (ctx: Context, b: Building): BuildingRule => ctx.buildingRecord[b.type]!
 export const terrainAt = (ctx: Context, tile: number): TerrainRule => ctx.terrain[ctx.state.map.terrain[tile]!]!
+
+/** Cached special-role building buckets refreshed only when buildings are added, removed, or navigation changes. */
+export function specialBuildings(ctx: Context): NonNullable<Context['specialBuildingsCache']> {
+  const nav = ctx.state.navigation
+  const count = ctx.state.buildings.size
+  let cache = ctx.specialBuildingsCache
+  if (cache && cache.navigation === nav && cache.count === count) return cache
+  if (!cache) {
+    cache = { navigation: nav, count, healers: [], temples: [], donkeyFarms: [], siegeHalls: [], shipyards: [] }
+    ctx.specialBuildingsCache = cache
+  }
+  else {
+    cache.navigation = nav
+    cache.count = count
+    cache.healers.length = 0
+    cache.temples.length = 0
+    cache.donkeyFarms.length = 0
+    cache.siegeHalls.length = 0
+    cache.shipyards.length = 0
+  }
+  for (const b of ctx.state.buildings.values()) {
+    const r = ctx.buildingRecord[b.type]
+    if (!r) continue
+    if (r.heal) cache.healers.push(b)
+    if (r.temple) cache.temples.push(b)
+    if (r.donkeyBreed) cache.donkeyFarms.push(b)
+    if (r.siege) cache.siegeHalls.push(b)
+    if (r.shipyard) cache.shipyards.push(b)
+  }
+  return cache
+}
 export const objectAt = (ctx: Context, tile: number): ObjectRule | null => { const i = ctx.state.map.object[tile]!; return i ? ctx.objects[i - 1]! : null }
 export const footprint = (rule: BuildingRule, at: Point): Point[] => rule.footprint.map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
 export const doorOf = (ctx: Context, b: Building): number => { const rule = ruleOf(ctx, b); return indexOf(ctx.state.map, b.x + rule.door[0], b.y + rule.door[1]) }

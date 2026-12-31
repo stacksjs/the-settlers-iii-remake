@@ -475,10 +475,13 @@ const deliveryOptionsScratch: Stack[] = []
 /** One bounded matching pass: requests in priority order take the nearest offer and the nearest idle carrier. */
 export function assignDeliveries(ctx: Context): void {
   const { state } = ctx, width = state.map.width
+  let hasDeliveryCooldown = false
   if (state.cooldowns.size) {
-    for (const [key, until] of state.cooldowns) if (until <= state.tick) state.cooldowns.delete(key)
+    for (const [key, until] of state.cooldowns) {
+      if (until <= state.tick) state.cooldowns.delete(key)
+      else if (!hasDeliveryCooldown && key.startsWith('deliver')) hasDeliveryCooldown = true
+    }
   }
-  const hasCooldowns = state.cooldowns.size > 0
   let budget = ctx.rules.logistics.assignmentsPerPass
   for (const list of carriersByPlayerPool.values()) list.length = 0
   let anyCarrier = false
@@ -516,7 +519,7 @@ export function assignDeliveries(ctx: Context): void {
     for (let ri = 0; ri < reqs.length; ri++) {
       const request = reqs[ri]!
       let need = request.need
-      if (hasCooldowns && state.cooldowns.has(`deliver-to:${request.building.id}:${request.good}`)) continue
+      if (hasDeliveryCooldown && state.cooldowns.has(`deliver-to:${request.building.id}:${request.good}`)) continue
       const goodOffers = byGood.get(request.good)
       if (!goodOffers?.length) continue
       const doorX = request.tile % width, doorY = (request.tile - doorX) / width
@@ -527,7 +530,7 @@ export function assignDeliveries(ctx: Context): void {
         const o = goodOffers[i]!
         if (available(o) > 0 && o.building !== request.building.id
           && !(request.storage && o.role === 'storage')
-          && (!hasCooldowns || !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`))) options.push(o)
+          && (!hasDeliveryCooldown || !state.cooldowns.has(`deliver:${o.id}:${request.building.id}`))) options.push(o)
       }
       if (!options.length) continue
       if (options.length > 1) {

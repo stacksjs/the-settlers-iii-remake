@@ -1047,15 +1047,21 @@ export function openSession(
     }
     grow(context)
     if (state.tick % rules.logistics.assignmentInterval === 0) { staff(context); assignDeliveries(context) }
-    for (const s of state.settlers.values()) tickSettler(context, s)
-    sneak(context)
+    let anyThief = false
+    let anyEffectOrCast = false
+    for (const s of state.settlers.values()) {
+      tickSettler(context, s)
+      if (s.thief) anyThief = true
+      if (s.effects || s.cast) anyEffectOrCast = true
+    }
+    if (anyThief) sneak(context)
     if (state.projectiles?.length) landSiegeShots(context)
     wage(context)
     tickSiege(context)
     tickNaval(context)
     tickTrade(context)
     worship(context)
-    intervene(context)
+    if (anyEffectOrCast || state.eyes?.length) intervene(context)
     work(context)
     advanceMission(context)
     if (state.tick % rules.visibility.interval === 0) updateVisibility(context)

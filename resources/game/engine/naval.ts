@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { BuildingRule, RulesProfile } from './rules'
 import type { Building, Settler, Ship, Stack } from './state'
-import { doorOf, emit, ledger, nextId, occupy, passable, pointAt, prune, record, ruleOf, terrainAt, tileOf, transferGoods, vacate } from './context'
+import { doorOf, emit, ledger, nextId, occupy, passable, pointAt, prune, record, ruleOf, specialBuildings, terrainAt, tileOf, transferGoods, vacate } from './context'
 import { area, directionBetween, distance, inside } from './geometry'
 import { hostile } from './diplomacy'
 import { availableToLoad, dropCargo, dropToGround, slot } from './logistics'
@@ -586,9 +586,12 @@ export function launchShip(ctx: Context, owner: number, kind: Ship['kind'], tile
 }
 
 function tickShipyards(ctx: Context): void {
+  const allYards = specialBuildings(ctx).shipyards
+  if (!allYards.length) return
   yardsScratch.length = 0
-  for (const b of ctx.state.buildings.values()) {
-    if (b.phase !== 'active' || b.suspended || !b.shipQueue?.length || !ruleOf(ctx, b).shipyard) continue
+  for (let i = 0; i < allYards.length; i++) {
+    const b = allYards[i]!
+    if (b.phase !== 'active' || b.suspended || !b.shipQueue?.length) continue
     yardsScratch.push(b)
   }
   if (!yardsScratch.length) return

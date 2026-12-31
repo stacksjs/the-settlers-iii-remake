@@ -1,7 +1,7 @@
 import type { Context } from './context'
 import type { RulesProfile } from './rules'
 import type { Building, Player, Religion } from './state'
-import { doorOf, emit, record, ruleOf } from './context'
+import { doorOf, emit, record, ruleOf, specialBuildings } from './context'
 import { slot } from './logistics'
 import { spawn } from './settlers'
 import { completions } from './workforce'
@@ -53,10 +53,13 @@ const worshipTemplesScratch: Building[] = []
 export function worship(ctx: Context): void {
   const r = ctx.rules.religion
   if (!r) return
+  const allTemples = specialBuildings(ctx).temples
+  if (!allTemples.length) return
   const temples = worshipTemplesScratch
   temples.length = 0
-  for (const b of ctx.state.buildings.values()) {
-    if (b.phase !== 'active' || b.suspended || !ruleOf(ctx, b).temple) continue
+  for (let i = 0; i < allTemples.length; i++) {
+    const b = allTemples[i]!
+    if (b.phase !== 'active' || b.suspended) continue
     temples.push(b)
   }
   if (!temples.length) return
