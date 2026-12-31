@@ -102,12 +102,13 @@ describe('Launch Hardening — Starter Workshop, CSP, AssetLinks, VAPID & SEO', 
   })
 
   test('public views carry canonical, OpenGraph, and Twitter card metadata', () => {
-    for (const [file, path] of [
+    const pages: readonly (readonly [string, string])[] = [
       ['resources/views/menu.stx', '/menu'],
       ['resources/views/privacy.stx', '/privacy'],
       ['resources/views/terms.stx', '/terms'],
       ['resources/views/watch.stx', '/watch'],
-    ]) {
+    ]
+    for (const [file, path] of pages) {
       const html = readFileSync(resolve(process.cwd(), file), 'utf8')
       expect(html).toContain(`rel="canonical" href="https://settlers-remake.app${path}"`)
       expect(html).toContain('property="og:title"')
