@@ -1,4 +1,6 @@
+import type { MissionState } from './mission'
 import type { Building, Job, Ledger, Op, Player, Program, Settler, Soldier, Stack, State } from './state'
+import { canonical } from './hash'
 import { playerEntities } from './perception'
 
 // The state checksum (save format 3 onward). Map and fog layers are hashed in
@@ -544,6 +546,67 @@ function encodeAsciiString(s: string): Uint8Array {
 
 const eventByteCache = new WeakMap<object, Uint8Array | null>()
 const resultByteCache = new WeakMap<object, Uint8Array | null>()
+const missionDefByteCache = new WeakMap<object, Uint8Array | null>()
+const uint8WordsCache = new WeakMap<Uint8Array, Uint32Array | null>()
+
+function wordsOfBytes(arr: Uint8Array): Uint32Array | null {
+  let hit = uint8WordsCache.get(arr)
+  if (hit === undefined) {
+    hit = (arr.byteOffset & 3) === 0 && (arr.byteLength & 3) === 0
+      ? new Uint32Array(arr.buffer, arr.byteOffset, arr.byteLength >>> 2)
+      : null
+    uint8WordsCache.set(arr, hit)
+  }
+  return hit
+}
+
+function isLatin1(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) > 0xFF) return false
+  }
+  return true
+}
+
+function visitStringRecord(rec: Record<string, string>): void {
+  const keys = Object.keys(rec)
+  if (keys.length === 0) { ascii(0x7B); ascii(0x7D); return }
+  if (keys.length > 1) keys.sort()
+  ascii(0x7B)
+  let first = true
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i]!, member = rec[key]
+    if (member === undefined) continue
+    if (!first) ascii(0x2C)
+    first = false
+    quoted(key)
+    ascii(0x3A)
+    quoted(member)
+  }
+  ascii(0x7D)
+}
+
+function visitMission(m: MissionState): void {
+  asciiText('{"definition":')
+  let cached = missionDefByteCache.get(m.definition)
+  if (cached === undefined) {
+    const raw = canonical(m.definition)
+    cached = isLatin1(raw) ? encodeAsciiString(raw) : null
+    missionDefByteCache.set(m.definition, cached)
+  }
+  if (cached) hashAsciiBytes(cached)
+  else visit(m.definition)
+  asciiText(',"fired":[')
+  const fired = m.fired
+  for (let i = 0; i < fired.length; i++) {
+    if (i > 0) ascii(0x2C)
+    quoted(fired[i]!)
+  }
+  asciiText('],"objectives":')
+  visitStringRecord(m.objectives)
+  asciiText(',"outcome":')
+  visitStringRecord(m.outcome)
+  ascii(0x7D)
+}
 
 const quotedByteCache = new Map<string, Uint8Array>()
 
@@ -757,10 +820,35 @@ function intArray(arr: ArrayLike<number>): void {
     hash = h
   }
   let i = 1
+  const words = arr instanceof Uint8Array && len >= 64 ? wordsOfBytes(arr) : null
   const limit4 = len - 3
+  const limit8 = len - 7
   while (i < len) {
-    // Fast unrolled path for long runs of zeros (e.g. state.trails Uint8Array(65536)).
-    if (i < limit4 && (arr[i]! | arr[i + 1]! | arr[i + 2]! | arr[i + 3]!) === 0) {
+    // Fast 8-byte & 4-byte word zero-run path for sparse typed arrays (e.g. state.trails Uint8Array(65536)).
+    if (words && (i & 3) === 0) {
+      const wi = i >>> 2
+      if (i < limit8 && words[wi] === 0 && words[wi + 1] === 0) {
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        i += 8
+        continue
+      }
+      if (i < limit4 && words[wi] === 0) {
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
+        i += 4
+        continue
+      }
+    }
+    else if (i < limit4 && (arr[i]! | arr[i + 1]! | arr[i + 2]! | arr[i + 3]!) === 0) {
       hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
       hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
       hash = Math.imul(Math.imul(hash ^ 0x2C, PRIME_SQUARED) ^ 0x30, PRIME_SQUARED)
@@ -1233,7 +1321,7 @@ function combine(state: State, hashes: Uint32Array): string {
   for (const j of state.jobs.values()) { if (!first) ascii(0x2C); first = false; visitJob(j) }
   asciiText('],"ledger":'); visitLedger(state.ledger)
   if (state.mission === null) asciiText(',"mission":null,"navigation":')
-  else { asciiText(',"mission":'); visit(state.mission); asciiText(',"navigation":') }
+  else { asciiText(',"mission":'); visitMission(state.mission); asciiText(',"navigation":') }
   int(state.navigation)
   asciiText(',"nextId":'); int(state.nextId)
   if (state.peacetimeUntil !== undefined) { asciiText(',"peacetimeUntil":'); int(state.peacetimeUntil) }

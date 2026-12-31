@@ -103,7 +103,7 @@ export interface SceneItem {
   from?: Point, to?: Point
 }
 export interface SeatMotion { previous: Session['state'], fraction: number }
-export interface SceneOptions { player: number, revealAll?: boolean, motion?: SeatMotion, shared?: boolean, rows?: [number, number], columns?: (y: number) => [number, number], reduceMotion?: boolean }
+export interface SceneOptions { player: number, revealAll?: boolean, motion?: SeatMotion, shared?: boolean, rows?: [number, number], columns?: (y: number) => [number, number], reduceMotion?: boolean, staticCacheKey?: string }
 
 /**
  * Original settler sequences hold twelve frames per direction in the order south-west, west,
@@ -246,6 +246,7 @@ const pileSlots = new Map<number, number>()
 const choppingTrees = new Map<number, number>()
 const borderItemsScratch: SceneItem[] = []
 const staticItemsScratch: SceneItem[] = []
+const staticLayerCache = new WeakMap<Session['state'], { key: string, border: SceneItem[], static: SceneItem[] }>()
 const storedByBuildingScratch = new Map<number, { good: string, amount: number }[]>()
 const roofBowmenScratch = new Map<number, { sprite: string, dir: number, progress?: number }[]>()
 
@@ -257,10 +258,25 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const buildingAt = context.index.buildingAt, scenery = map.scenery
   const professionMap = context.profession
   const seen = (t: number): boolean => !!options.revealAll || visible[t] === 1
-  borderItemsScratch.length = 0
-  staticItemsScratch.length = 0
-  const borderItems = borderItemsScratch
-  const staticItems = staticItemsScratch
+  const staticCacheKey = options.staticCacheKey
+  const cachedStatic = staticCacheKey ? staticLayerCache.get(state) : undefined
+  const useCachedStatic = !!(cachedStatic && cachedStatic.key === staticCacheKey)
+  let borderItems: SceneItem[]
+  let staticItems: SceneItem[]
+  if (useCachedStatic) {
+    borderItems = cachedStatic!.border
+    staticItems = cachedStatic!.static
+  }
+  else if (staticCacheKey) {
+    borderItems = []
+    staticItems = []
+  }
+  else {
+    borderItemsScratch.length = 0
+    staticItemsScratch.length = 0
+    borderItems = borderItemsScratch
+    staticItems = staticItemsScratch
+  }
   const dynamicItems: SceneItem[] = []
   // Only move bodies present in the new observation. Never extrapolate an
   // order or keep a sprite on screen once its tile is hidden.
@@ -328,6 +344,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
       continue
     }
+    if (useCachedStatic) continue
     if (s.action !== 'working' || s.profession !== 'woodcutter' || s.aboard !== undefined || !s.program) continue
     const curStep = s.program.steps[s.program.pc]
     if (curStep?.op !== 'work') continue
@@ -344,22 +361,23 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     if (s.owner !== options.player && visible[targetTile] !== 1) continue
     choppingTrees.set(targetTile, Math.max(0, Math.min(1, s.step / Math.max(1, curStep.ticks))))
   }
-  const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
-  const revealAll = !!options.revealAll
-  const rulesObjects = rules.objects
-  const mapTerrain = map.terrain
-  const walkableMask = walkableMaskOf(rules)
-  const columnsFn = options.columns
-  const maxW = width - 1, maxH = height - 1
-  const aligned4 = (width & 3) === 0
-  const expWords = !revealAll && aligned4 ? wordsOf(explored) : null
-  const ownWords = aligned4 ? wordsOf(ownerArr) : null
-  const objWords = aligned4 ? wordsOf(mapObj) : null
-  const memObjWords = aligned4 && memObj ? wordsOf(memObj) : null
-  const visWords = aligned4 ? wordsOf(visible) : null
-  const rowWords = width >> 2
-  const noScenery = !scenery
-  for (let y = rowStart; y <= rowEnd; y++) {
+  if (!useCachedStatic) {
+    const rowStart = Math.max(0, yMin), rowEnd = Math.min(height - 1, yMax)
+    const revealAll = !!options.revealAll
+    const rulesObjects = rules.objects
+    const mapTerrain = map.terrain
+    const walkableMask = walkableMaskOf(rules)
+    const columnsFn = options.columns
+    const maxW = width - 1, maxH = height - 1
+    const aligned4 = (width & 3) === 0
+    const expWords = !revealAll && aligned4 ? wordsOf(explored) : null
+    const ownWords = aligned4 ? wordsOf(ownerArr) : null
+    const objWords = aligned4 ? wordsOf(mapObj) : null
+    const memObjWords = aligned4 && memObj ? wordsOf(memObj) : null
+    const visWords = aligned4 ? wordsOf(visible) : null
+    const rowWords = width >> 2
+    const noScenery = !scenery
+    for (let y = rowStart; y <= rowEnd; y++) {
     let colStart = 0, colEnd = maxW
     if (columnsFn) {
       const range = columnsFn(y)
@@ -472,6 +490,8 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         else if (rule.id === 'rice-field') staticItems.push({ view, depth: y, tile: t, entity: t, owner: 0, kind: 'crop', sprite: 'vfx:rice', frame: Math.floor(growth * 5) })
       }
     }
+    }
+    if (staticCacheKey) staticLayerCache.set(state, { key: staticCacheKey, border: borderItems, static: staticItems })
   }
   const items = dynamicItems
   pileSlots.clear()
@@ -765,8 +785,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
       }
       while (si < sLen) merged[out++] = staticItems[si++]!
       while (di < totalD) merged[out++] = dynamicItems[di++]!
-      borderItems.length = 0
-      staticItems.length = 0
+      if (!staticCacheKey) { borderItemsScratch.length = 0; staticItemsScratch.length = 0 }
       return merged
     }
   }
@@ -777,8 +796,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   }
   while (si < sLen) merged[out++] = staticItems[si++]!
   while (di < dLen) merged[out++] = dynamicItems[di++]!
-  borderItems.length = 0
-  staticItems.length = 0
+  if (!staticCacheKey) { borderItemsScratch.length = 0; staticItemsScratch.length = 0 }
   return merged
 }
 

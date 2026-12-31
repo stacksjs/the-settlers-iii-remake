@@ -1053,10 +1053,13 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
   const scratchCtx = scratch?.getContext('2d') ?? null
   let minimapImage: ImageData | null = null
   let lastX = NaN, lastY = NaN, lastZoom = NaN, overviewTick = -1
+  let lastOverviewKey = ''
+  let lastOverviewSession: Session | null = null
   const drawOverview = (refresh = true): void => {
     if (!scratch || !overview || !overviewCtx || !scratchCtx || !session || !assetsReady) return
     const { map } = session.state, size = minimapSize(map.width, map.height)
-    if (refresh) {
+    const overviewKey = `${session.state.tick}:${session.state.navigation}:${me}:${minimap.territory}:${minimap.buildings ? 1 : 0}:${minimap.settlers}:${size.width}x${size.height}`
+    if (refresh && (lastOverviewSession !== session || !minimapImage || overviewKey !== lastOverviewKey)) {
       if (!minimapImage || minimapImage.width !== size.width || minimapImage.height !== size.height)
         minimapImage = new ImageData(size.width, size.height)
       minimapPixelsForSession(session, me, minimap, playerSlots, minimapImage.data as Uint8ClampedArray<ArrayBuffer>)
@@ -1065,6 +1068,8 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       }
       scratchCtx.putImageData(minimapImage, 0, 0)
       overviewTick = session.state.tick
+      lastOverviewKey = overviewKey
+      lastOverviewSession = session
     }
     const camera = renderer.camera
     lastX = camera.x; lastY = camera.y; lastZoom = camera.zoom

@@ -1956,13 +1956,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const x0TopSaved = x0Top, x1TopSaved = x1Top
     const [x0Bot, x1Bot] = columns(yMax)
     const motionKey = options.reduceMotion || !options.motion ? '' : `${options.motion.previous.tick}:${Math.round(options.motion.fraction * 1000)}`
-    const sceneKey = `${options.player}:${state.tick}:${state.navigation}:${state.nextId}:${options.revealAll ? 1 : 0}:${options.reduceMotion ? 1 : 0}:${yMin}:${yMax}:${x0TopSaved}:${x1TopSaved}:${x0Bot}:${x1Bot}:${motionKey}`
+    const staticSceneKey = `${options.player}:${state.tick}:${state.navigation}:${state.nextId}:${state.events.length}:${options.revealAll ? 1 : 0}:${yMin}:${yMax}:${x0TopSaved}:${x1TopSaved}:${x0Bot}:${x1Bot}`
+    const sceneKey = `${staticSceneKey}:${options.reduceMotion ? 1 : 0}:${motionKey}`
     let items: ReturnType<typeof scene>
     if (cachedSceneSession === session && cachedSceneKey === sceneKey) {
       items = cachedSceneItems
     }
     else {
-      items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion })
+      items = scene(session, { player: options.player, revealAll: options.revealAll, rows: [yMin, yMax], columns, motion: options.motion, reduceMotion: options.reduceMotion, staticCacheKey: staticSceneKey })
       cachedSceneSession = session
       cachedSceneKey = sceneKey
       cachedSceneItems = items
