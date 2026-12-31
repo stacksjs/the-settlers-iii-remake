@@ -73,7 +73,7 @@ export function watchMatch(canvas: HTMLCanvasElement, code: string, reduced: () 
     request = read
     const timeout = AbortSignal.any([read.signal, AbortSignal.timeout(10000)])
     try {
-      const response = await fetch(`/api/multiplayer/rooms/${encodeURIComponent(code)}/watch/${player}`, { signal: timeout, credentials: 'same-origin', cache: 'no-store' })
+      const response = await fetch(`/api/spectate/rooms/${encodeURIComponent(code)}/watch/${player}`, { signal: timeout, credentials: 'same-origin', cache: 'no-store' })
       if (read.signal.aborted) return
       if (!response.ok && response.status >= 500) throw new Error('Match temporarily unavailable.')
       if (!response.ok || response.redirected) {

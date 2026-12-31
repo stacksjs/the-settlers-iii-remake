@@ -51,6 +51,7 @@ route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')
 route.get('/og/:kind/:id', 'Actions/Engagement/OgCardAction').middleware('throttle:60,1')
 route.get('/feeds/:feed', 'Actions/Engagement/FeedRssAction').middleware('throttle:30,1')
 route.get('/spectate/live', 'Actions/Multiplayer/ListLiveMatchesAction').middleware('throttle:60,1')
+route.get('/spectate/rooms/:code/watch/:player', 'Actions/Multiplayer/PublicWatchRoomAction').middleware('throttle:60,1')
 route.get('/tournaments', 'Actions/Social/ListTournamentsAction').middleware('throttle:60,1')
 
 // `/coming-soon` is served as an STX view from

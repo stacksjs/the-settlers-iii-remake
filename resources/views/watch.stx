@@ -1,5 +1,5 @@
 <script server>
-definePageMeta({ middleware: ['auth'] })
+// Public Spectator Arena — viewable without authentication; private rooms are still gated server-side.
 </script>
 <script client>
 import { watchMatch } from '../game/watch-match'
@@ -154,9 +154,11 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#140e0a">
   <link rel="icon" type="image/png" href="/images/app-icon-128.png">
+  <link rel="apple-touch-icon" href="/images/app-icon-128.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="description" content="Spectate live deterministic matches of The Settlers III Remake with Auto-Director, real-time standings, and perspective switching.">
   <meta property="og:type" content="website">
@@ -288,7 +290,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 </body>
 </html>
 <style>
-.watch-shell { --gold:#f0c464; --line:rgba(222,168,72,.34); display:flex; flex-direction:column; height:100dvh; background:#0d0907; color:#f7ebd2; font:16px/1.4 system-ui,sans-serif; }
+.watch-shell { --gold:#f0c464; --line:rgba(222,168,72,.34); display:flex; flex-direction:column; height:100dvh; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); box-sizing:border-box; background:#0d0907; color:#f7ebd2; font:16px/1.4 system-ui,sans-serif; }
 .watch-shell header,.watch-shell footer { flex:none; padding:12px clamp(12px,3vw,32px); background:linear-gradient(180deg,#23170e 0%,#140d08 100%); }
 .watch-shell h1 { font-family:Georgia,serif; color:var(--gold); }
 .watch-bezel { display:block; padding:2px; border-radius:10px; background:linear-gradient(145deg,#fce28b 0%,#c8831c 48%,#6e3508 100%); box-shadow:0 3px 10px rgba(0,0,0,.6); }
@@ -304,7 +306,7 @@ onDestroy(() => { clearTimeout(copyTimer); viewer?.dispose() })
 .watch-shell .map-area { position:relative; flex:1 1 auto; min-height:180px; background:#090705; }
 #watch-map { display:block; width:100%; height:100%; position:absolute; inset:0; touch-action:none; cursor:grab; }
 #watch-map:active { cursor:grabbing; }
-.map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:18px; border:1px solid var(--line); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
+.map-notice { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(85%,420px); max-height:calc(100% - 24px); overflow-y:auto; text-align:center; background:linear-gradient(180deg,rgba(35,24,16,.97) 0%,rgba(19,13,9,.98) 100%); padding:18px; border:1px solid var(--line); border-radius:12px; box-shadow:0 20px 50px rgba(0,0,0,.78); }
 #watch-status { color:var(--gold); font-weight:600; }
 #watch-status[data-state=running] { color:#9ae6b4; }
 .watch-reaction-pop { position:absolute; bottom:18px; font-size:28px; animation:watch-float 1.8s ease-out forwards; filter:drop-shadow(0 4px 10px rgba(0,0,0,0.75)); }
