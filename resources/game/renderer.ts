@@ -3,7 +3,7 @@ import { createSiegeArt } from './siege-art'
 import { createTerrainView, type TerrainLayer } from './terrain-view'
 import { colorTorsoPixelsInPlace, DEFAULT_PLAYER_SLOTS, playerCSS } from './player-colors'
 import type { Atlas, AtlasFrame, AtlasOverlay } from './assets'
-import { loadAmazonOverlay } from './assets'
+import { loadFactionOverlay, type LazyFactionId } from './assets'
 import type { Point, Session, RulesProfile } from './engine'
 import type { WatchItem } from './watch-frame'
 import { pick, toView } from './engine/runtime'
@@ -58,6 +58,12 @@ const FORT_ROOF_SLOTS: Record<string, readonly (readonly [number, number])[]> = 
   'amazon/small-tower': [[-7, -60], [13, -60]],
   'amazon/large-tower': [[-5, -93], [-20, -41], [0, -36]],
   'amazon/castle': [[-59, -57], [22, -3], [18, -70], [48, -50]],
+  'egyptian/small-tower': [[-12, -52], [10, -52]],
+  'egyptian/large-tower': [[-29, -39], [-6, -22], [-1, -78]],
+  'egyptian/castle': [[45, -30], [-50, -36], [31, -47], [57, -28]],
+  'asian/small-tower': [[-10, -54], [12, -54]],
+  'asian/large-tower': [[-24, -36], [22, -36], [0, -72]],
+  'asian/castle': [[8, -3], [-64, -53], [76, -64], [61, -74]],
 }
 
 // Isometric interior bay offsets for visible stored stacks inside Storage & Marketplace structures.
@@ -145,7 +151,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const siegeArt = createSiegeArt(canvas.ownerDocument)
   const settlementArt = createSettlementArt(canvas.ownerDocument)
   let atlas: Atlas | null = null, width = 0, height = 0, pixelRatio = 1
-  let amazonOverlayRequested = false
+  const factionOverlayRequested = new Set<LazyFactionId>()
   // The pinned reference's ScreenPosition starts at 100%, preserving original sprite pixels.
   const camera: Camera = { x: 0, y: 0, zoom: 1 }
   const terrain = createTerrainView(canvas.ownerDocument)
@@ -385,7 +391,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if ((h % mod) !== 0) continue
         const pool = kc === 1 ? MEADOW_FLORA_FRAMES : kc === 2 ? DESERT_FLORA_FRAMES : kc === 3 ? SWAMP_FLORA_FRAMES : ROCK_FLORA_FRAMES
         const frame = pool[(h >>> 8) % pool.length]!
-        scratch.push(x, t, frame)
+        // Pack biome class in high byte so meadow frames >= 10 (flowers/shrubs) never misroute to desert cacti.
+        scratch.push(x, t, (kc << 8) | frame)
       }
       if (scratch.length > 0) rowData[y] = Int32Array.from(scratch)
     }
@@ -429,10 +436,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const t = entries[i + 1]!
         if (exp[t] !== 1 || mapObj[t] !== 0 || bldAt[t] !== 0) continue
         if (trails && (trails[t] ?? 0) > 18) continue
-        const rawFrame = entries[i + 2]!
-        const grp = rawFrame >= 40 ? rockGroup : rawFrame >= 27 ? swampGroup : rawFrame >= 10 ? desertGroup : plantGroup
+        const packed = entries[i + 2]!
+        const kc = packed >>> 8
+        const rawFrame = packed & 0xFF
+        const grp = kc === 4 ? rockGroup : kc === 3 ? swampGroup : kc === 2 ? desertGroup : plantGroup
         if (!grp?.frames.length) continue
-        const f = grp.frames[(rawFrame >= 40 ? rawFrame - 40 : rawFrame) % grp.frames.length]!
+        const f = grp.frames[(kc === 4 && rawFrame >= 40 ? rawFrame - 40 : rawFrame) % grp.frames.length]!
         if (!f.width) continue
         const isVis = vis[t] === 1
         const el = memElev && !isVis ? memElev[t]! : mapElev[t]!
@@ -462,16 +471,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const t = row + x
         if (waterMask[mapTerr[t]!] !== 1) continue
         const hash = ((x * 374761393 + y * 668265263) >>> 0)
-        const bordersLand = waterMask[mapTerr[t - 1]!] !== 1 || waterMask[mapTerr[t + 1]!] !== 1
-          || waterMask[mapTerr[t - mapW]!] !== 1 || waterMask[mapTerr[t + mapW]!] !== 1
+        const waterN = (waterMask[mapTerr[t - 1]!] === 1 ? 1 : 0) + (waterMask[mapTerr[t + 1]!] === 1 ? 1 : 0)
+          + (waterMask[mapTerr[t - mapW]!] === 1 ? 1 : 0) + (waterMask[mapTerr[t + mapW]!] === 1 ? 1 : 0)
+        const bordersLand = waterN < 4
         let f = 0
         if (bordersLand) {
-          if ((hash & 1) === 0) f |= 1
+          // Only draw shoreline whitecaps along larger water edges (skip tiny enclosed ponds that clump waves).
+          if (waterN >= 2 && (hash & (waterN >= 3 ? 3 : 7)) === 0) f |= 1
         }
         else if ((hash & 7) === 0) {
           f |= 2
         }
-        if (fishGoodId > 0 && mapResource[t] === fishGoodId && (hash & 3) === 0) f |= 4
+        if (fishGoodId > 0 && mapResource[t] === fishGoodId && ((x + y) & 1) === 0 && (hash % 7) === 0) f |= 4
         if (f !== 0) scratch.push(x, t, f, hash | 0)
       }
       if (scratch.length > 0) rowData[y] = Int32Array.from(scratch)
@@ -1290,9 +1301,9 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       if (slug === 'shipyard') {
         if (item.shipBuild) {
-          // Authentic 1998 ship rising under construction in the shipyard slipway (DAT 46:2/4 for Amazons)
-          const isAmazon = item.sprite.includes('amazon/')
-          const hullKey = isAmazon ? `ship:amazon/${item.shipBuild.kind}:hull` : `ship:${item.shipBuild.kind}`
+          // Authentic 1998 ship rising under construction in the shipyard slipway (DAT 36/46)
+          const civPrefix = item.sprite.includes('amazon/') ? 'amazon/' : item.sprite.includes('egyptian/') ? 'egyptian/' : item.sprite.includes('asian/') ? 'asian/' : ''
+          const hullKey = civPrefix ? `ship:${civPrefix}${item.shipBuild.kind}:hull` : `ship:${item.shipBuild.kind}`
           const hullHit = frameWithSource(hullKey, 0)
           if (hullHit?.frame.width) {
             scratchView.x = item.view.x + 16; scratchView.y = item.view.y + 12
@@ -1738,35 +1749,40 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     return scratchMaskHit
   }
   function resolveSettlerSpriteKey(item: PaintItem): string {
-    if (atlas && !frameReduceMotion && item.action === 'idle' && item.entity !== undefined && (item.sprite === 'carrier' || item.sprite === 'amazon/carrier')) {
+    const civPrefix = item.sprite.startsWith('amazon/')
+      ? 'amazon/'
+      : item.sprite.startsWith('egyptian/')
+        ? 'egyptian/'
+        : item.sprite.startsWith('asian/')
+          ? 'asian/'
+          : ''
+    if (atlas && !frameReduceMotion && item.action === 'idle' && item.entity !== undefined && (item.sprite === 'carrier' || item.sprite === `${civPrefix}carrier`)) {
       const cycle = Math.floor(frameTime * 0.00018 + item.entity * 0.43)
       const mood = ((cycle * 2654435761) >>> 28)
       if (mood === 2 || mood === 3) {
-        const idleKey = item.sprite === 'amazon/carrier'
-          ? (mood === 2 ? 'amazon/carrier:idle-kick' : 'amazon/carrier:idle-sigh')
-          : (mood === 2 ? 'carrier:idle-kick' : 'carrier:idle-sigh')
+        const idleKey = `${civPrefix}carrier:${mood === 2 ? 'idle-kick' : 'idle-sigh'}`
         if (lookupDirect(idleKey)) return idleKey
       }
     }
     if (atlas && item.sprite.endsWith('priest') && (item.action === 'working' || item.workProgress !== undefined)) {
-      const castKey = item.sprite.startsWith('amazon/') ? 'amazon/specialist:priest:cast' : 'specialist:priest:cast'
+      const castKey = `${civPrefix}specialist:priest:cast`
       if (lookupDirect(castKey)) return castKey
+      if (civPrefix && lookupDirect('specialist:priest:cast')) return 'specialist:priest:cast'
     }
     if (item.profession && (item.sprite === 'worker' || item.sprite.endsWith('/worker'))) {
       const spec = SPECIALIST_OVERLAY_NAME[item.profession]
       if (spec && atlas) {
-        const isAmazon = item.sprite.startsWith('amazon/')
         if (item.workProgress !== undefined || item.action === 'working') {
-          if (isAmazon) {
-            const amWork = `amazon/specialist:${spec}:work`
-            if (lookupDirect(amWork)) return amWork
+          if (civPrefix) {
+            const civWork = `${civPrefix}specialist:${spec}:work`
+            if (lookupDirect(civWork)) return civWork
           }
           const workKey = `specialist:${spec}:work`
           if (lookupDirect(workKey)) return workKey
         }
-        if (isAmazon) {
-          const amWalk = `amazon/specialist:${spec}`
-          if (lookupDirect(amWalk)) return amWalk
+        if (civPrefix) {
+          const civWalk = `${civPrefix}specialist:${spec}`
+          if (lookupDirect(civWalk)) return civWalk
         }
         const walkKey = `specialist:${spec}`
         if (lookupDirect(walkKey)) return walkKey
@@ -1886,11 +1902,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       kindAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.terrain[tile]! : terr[tile]!) : tile => terr[tile]!,
     }, options.player)
     if (!atlas) return
-    // Lazily load Amazon rank-2/3, strike, specialist, and carrier extras only when an Amazon seat is present.
-    if (!amazonOverlayRequested && state.players.some(p => p.civilization === 'amazon')) {
-      amazonOverlayRequested = true
-      if (!atlas.overlays?.some(ov => ov.frames.has('amazon/soldier:bowman-2') || ov.frames.has('amazon/carrier'))) {
-        void loadAmazonOverlay().then(ov => {
+    // Lazily load Amazon, Egyptian, and Asian 1998 faction overlay atlases only when those civilizations are present.
+    for (const civ of ['amazon', 'egyptian', 'asian'] as const) {
+      if (factionOverlayRequested.has(civ) || !state.players.some(p => p.civilization === civ)) continue
+      factionOverlayRequested.add(civ)
+      const probeKey = civ === 'amazon' ? 'amazon/soldier:bowman-2' : `building:${civ}/castle`
+      if (!atlas.overlays?.some(ov => ov.frames.has(probeKey))) {
+        void loadFactionOverlay(civ).then(ov => {
           if (!ov || !atlas) return
           if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
           if (!atlas.overlays.includes(ov)) atlas.overlays.push(ov)
@@ -2695,7 +2713,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           // Authentic 1998 rooftop archers standing on tower/castle battlements behind the front stone merlons (frames[1]).
           if (item.roofBowmen?.length && z >= 0.45) {
-            const slots = (item.sprite.includes('amazon/') ? FORT_ROOF_SLOTS[`amazon/${bSlug}`] : undefined) ?? FORT_ROOF_SLOTS[bSlug]
+            const fortCiv = item.sprite.includes('amazon/') ? 'amazon/' : item.sprite.includes('egyptian/') ? 'egyptian/' : item.sprite.includes('asian/') ? 'asian/' : ''
+            const slots = (fortCiv ? FORT_ROOF_SLOTS[`${fortCiv}${bSlug}`] : undefined) ?? FORT_ROOF_SLOTS[bSlug]
             if (slots) {
               const pSlot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
               for (let bi = 0; bi < item.roofBowmen.length && bi < slots.length; bi++) {
@@ -3730,7 +3749,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     popup,
     effect: triggerEffect,
     hasActivePings: () => pings.length > 0 || vfx.activeCount > 0 || vfx.activePopups > 0 || vfx.shake > 0.05,
-    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; amazonOverlayRequested = false; atlas = value; terrain.setAssets(value) },
+    setAssets(value: Atlas) { siegeArt.dispose(); settlementArt.dispose(); clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; factionOverlayRequested.clear(); atlas = value; terrain.setAssets(value) },
     setOverlay(overlay: AtlasOverlay | null) { if (atlas) atlas.overlay = overlay; clearTinted(); overlayIcons.clear(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = [] },
     setPlayerSlots(slots: readonly number[]) { playerSlots = slots; ownerColors = []; borderTintedCache = []; terrain.clear() },
     setQuality(next: GraphicsQuality) { if (quality !== next) { quality = next; resize() } },

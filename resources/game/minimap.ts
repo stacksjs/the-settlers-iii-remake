@@ -385,6 +385,12 @@ export function minimapPixels(o: Observation, options: MinimapOptions, slots: re
   return pixels
 }
 
+interface MinimapTerrainCache {
+  key: string
+  buf: Uint32Array
+}
+const minimapTerrainCaches = new WeakMap<Session, MinimapTerrainCache>()
+
 /** Direct session minimap projection matching minimapPixels(observe(session, player), ...) bit-for-bit without cloning PlayerView. */
 export function minimapPixelsForSession(
   session: Session,
@@ -398,10 +404,10 @@ export function minimapPixelsForSession(
   const width = map.width, height = map.height
   const halfHeight = Math.ceil(height / 2)
   const outWidth = width + halfHeight
-  const byteLen = outWidth * height * 4
+  const pixelCount = outWidth * height
+  const byteLen = pixelCount * 4
   const pixels = reuse && reuse.length === byteLen ? reuse : new Uint8ClampedArray(byteLen)
-  const out32 = new Uint32Array(pixels.buffer, pixels.byteOffset, outWidth * height)
-  if (reuse && reuse.length === byteLen) out32.fill(0)
+  const out32 = new Uint32Array(pixels.buffer, pixels.byteOffset, pixelCount)
   const { waterByIndex, topoRgbByIndex, topoVisByIndex, topoFogByIndex } = terrainPalette(rules)
   const explored = viewer.explored, visible = viewer.visible, ownerArr = map.owner
   const mapTerrain = map.terrain, memTerrain = viewer.memory?.terrain
@@ -426,8 +432,20 @@ export function minimapPixelsForSession(
   }
   if (isPlayers) opaqueFor(playerId)
 
-  const expWords = (width & 3) === 0 ? wordsOf(explored) : null
-  if (isTopo) {
+  // Cache the static terrain + fog + ownership layer on live reuse redraws between
+  // visibility/navigation revisions so moving units/buildings stamp via one memcpy.
+  const useCache = Boolean(reuse && reuse.length === byteLen)
+  const visBucket = Math.floor((state.tick - 1) / rules.visibility.interval)
+  const slotsKey = isPlayers ? slots.join(',') : ''
+  const terrainKey = useCache ? `${playerId}:${options.territory}:${state.navigation}:${visBucket}:${slotsKey}` : ''
+  const cached = useCache ? minimapTerrainCaches.get(session) : undefined
+  if (useCache && cached && cached.key === terrainKey && cached.buf.length === pixelCount) {
+    out32.set(cached.buf)
+  }
+  else {
+    if (reuse && reuse.length === byteLen) out32.fill(0)
+    const expWords = (width & 3) === 0 ? wordsOf(explored) : null
+    if (isTopo) {
     const topoLen = topoVisByIndex.length
     for (let y = 0; y < height; y++) {
       const tileRow = y * width
@@ -540,6 +558,16 @@ export function minimapPixelsForSession(
         out32[pixelRow + x] = waterByIndex[kind] === 1
           ? (vis ? PACK_SEA_VIS : PACK_SEA_FOG)
           : (vis ? PACK_LAND_VIS : PACK_LAND_FOG)
+      }
+    }
+  }
+    if (useCache) {
+      if (cached && cached.buf.length === pixelCount) {
+        cached.key = terrainKey
+        cached.buf.set(out32)
+      }
+      else {
+        minimapTerrainCaches.set(session, { key: terrainKey, buf: out32.slice() })
       }
     }
   }

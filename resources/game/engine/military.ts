@@ -97,6 +97,11 @@ export function nextRecruitClassForRatios(
 }
 
 const enlistBarracksPool = new Map<number, Building[]>()
+const enlistArmyCounts: Record<string, number> = Object.create(null)
+const enlistSimCounts: Record<string, number> = Object.create(null)
+const enlistRemaining: { profession: string, weapon: string }[] = []
+const enlistRanked: { profession: string, weapon: string }[] = []
+const enlistProfs: string[] = []
 
 /** Barracks turn carriers into soldiers with weapons delivered to them, by queue or automatically. */
 function enlist(ctx: Context): void {
@@ -120,27 +125,33 @@ function enlist(ctx: Context): void {
     if (!barracks?.length) continue
     const orders = player.settings.recruit!
     if (barracks.length > 1) barracks.sort((a, c) => a.id - c.id)
-    const armyCounts: Record<string, number> = {}
+    let orderedRecruits = recruitList
     if (orders.automatic && orders.ratios) {
+      for (const k in enlistArmyCounts) delete enlistArmyCounts[k]
+      for (const k in enlistSimCounts) delete enlistSimCounts[k]
       for (const s of state.settlers.values()) {
-        if (s.owner === player.id && s.soldier) armyCounts[s.profession] = (armyCounts[s.profession] ?? 0) + 1
+        if (s.owner === player.id && s.soldier) enlistArmyCounts[s.profession] = (enlistArmyCounts[s.profession] ?? 0) + 1
       }
-    }
-    const orderedRecruits = orders.automatic && orders.ratios
-      ? (() => {
-          const remaining = [...recruitList]
-          const ranked: typeof recruitList = []
-          const simCounts = { ...armyCounts }
-          while (remaining.length) {
-            const pick = nextRecruitClassForRatios(simCounts, orders.ratios!, remaining.map(r => r.profession))
-            const idx = pick ? remaining.findIndex(r => r.profession === pick) : 0
-            const chosen = remaining.splice(idx >= 0 ? idx : 0, 1)[0]!
-            ranked.push(chosen)
-            simCounts[chosen.profession] = (simCounts[chosen.profession] ?? 0) + 1
+      for (const k in enlistArmyCounts) enlistSimCounts[k] = enlistArmyCounts[k]!
+      enlistRemaining.length = 0
+      enlistRanked.length = 0
+      for (let i = 0; i < recruitList.length; i++) enlistRemaining.push(recruitList[i]!)
+      while (enlistRemaining.length) {
+        enlistProfs.length = 0
+        for (let i = 0; i < enlistRemaining.length; i++) enlistProfs.push(enlistRemaining[i]!.profession)
+        const pick = nextRecruitClassForRatios(enlistSimCounts, orders.ratios, enlistProfs)
+        let idx = 0
+        if (pick) {
+          for (let i = 0; i < enlistRemaining.length; i++) {
+            if (enlistRemaining[i]!.profession === pick) { idx = i; break }
           }
-          return ranked
-        })()
-      : recruitList
+        }
+        const chosen = enlistRemaining.splice(idx, 1)[0]!
+        enlistRanked.push(chosen)
+        enlistSimCounts[chosen.profession] = (enlistSimCounts[chosen.profession] ?? 0) + 1
+      }
+      orderedRecruits = enlistRanked
+    }
     for (const b of barracks) {
       const inputs = ruleOf(ctx, b).inputs
       for (let ri = 0; ri < orderedRecruits.length; ri++) {
