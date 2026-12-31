@@ -661,14 +661,17 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const soldier = s.soldier ? professionMap.get(s.profession)?.soldier : undefined
     // A soldier between blows plays its rank's strike sequence; its direction faces the target.
     const striking = !!soldier && s.action === 'working' && s.soldier!.cooldown > 0
+    const civ = civilization(s.owner)
     const baseSprite = soldier ? soldierSprite(striking, s.profession, s.soldier!.rank) : s.cargo ? carrySprite(s.cargo) : s.profession === priestProfession ? 'priest' : s.profession === 'geologist' ? 'geologist' : 'worker'
-    let sprite = baseSprite === 'geologist' ? baseSprite : settlerArt(civilization(s.owner), baseSprite)
+    let sprite = baseSprite === 'geologist'
+      ? (civ === 'egyptian' || civ === 'asian' ? `${civ}/geologist` : 'geologist')
+      : settlerArt(civ, baseSprite)
     if (!s.cargo && s.profession === 'geologist' && s.action === 'working' && s.program?.kind === 'duty') {
       const work = s.program.steps[s.program.pc]
       if (work?.op === 'work') {
         const share = options.reduceMotion ? 0 : (s.step - 1) / Math.max(1, work.ticks - 1)
-        if (civilization(s.owner) === 'amazon') {
-          sprite = 'amazon/specialist:geologist:work'
+        if (civ === 'amazon' || civ === 'egyptian' || civ === 'asian') {
+          sprite = `${civ}/specialist:geologist:work`
           frame = Math.min(30, Math.max(0, Math.floor(share * 31)))
         }
         else {

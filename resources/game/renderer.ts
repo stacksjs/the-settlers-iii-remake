@@ -1861,7 +1861,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         : item.sprite.startsWith('asian/')
           ? 'asian/'
           : ''
-    if (atlas && !frameReduceMotion && item.action === 'idle' && item.entity !== undefined && (item.sprite === 'carrier' || item.sprite === `${civPrefix}carrier`)) {
+    const isIdleCarrier = !item.profession && (
+      item.sprite === 'worker' || item.sprite === `${civPrefix}worker`
+      || item.sprite === 'carrier' || item.sprite === `${civPrefix}carrier`
+    )
+    if (atlas && !frameReduceMotion && item.action === 'idle' && item.entity !== undefined && isIdleCarrier) {
       const cycle = Math.floor(frameTime * 0.00018 + item.entity * 0.43)
       const mood = ((cycle * 2654435761) >>> 28)
       if (mood === 2 || mood === 3) {
@@ -3438,6 +3442,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           if (item.sprite.includes('ferry') && item.action !== 'sailing') {
             const rampHit = frameWithSource(`${item.sprite}:ramp`, item.frame)
             if (rampHit?.frame.width) drawFrame(rampHit.frame, item.view, 1, 1, rampHit.image)
+          }
+          // Draw authentic 1998 cargo vessel deck superstructure (DAT 46:2) behind front cargo/sail
+          if (item.sprite.includes('cargo')) {
+            const structHit = frameWithSource(`${item.sprite}:structures`, item.frame)
+            if (structHit?.frame.width) drawFrame(structHit.frame, item.view, 1, 1, structHit.image)
           }
           // Overlay authentic 1998 player-colored billowing sail & mast (DAT 46:8..9) onto Amazon ships
           const sailHit = frameWithSource(`${item.sprite}:sail`, item.frame)
