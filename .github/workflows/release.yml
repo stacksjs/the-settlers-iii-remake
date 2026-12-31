@@ -229,6 +229,7 @@ jobs:
 
       - name: Publish signed macOS app to Pantry binary registry
         if: steps.flags.outputs.has_dev_id == 'true' && steps.flags.outputs.has_asc == 'true' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
+        continue-on-error: true
         uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
           version: '0.11.240'
@@ -659,6 +660,7 @@ jobs:
 
       - name: Publish Windows desktop app to Pantry binary registry
         if: steps.package_windows.outputs.zip != '' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
+        continue-on-error: true
         uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
           version: '0.11.240'
@@ -752,6 +754,7 @@ jobs:
 
       - name: Publish Linux desktop app to Pantry binary registry
         if: steps.package_linux.outputs.tar != '' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
+        continue-on-error: true
         uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
           version: '0.11.240'
