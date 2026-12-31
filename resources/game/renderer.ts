@@ -1059,8 +1059,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     }
     ctx!.restore()
   }
-  function drawPlayerFlag(key: 'vfx:flag-roof' | 'vfx:flag-door', viewX: number, viewY: number, owner: number, seed: number): boolean {
-    const idx = frameReduceMotion ? 0 : Math.floor((frameTime * 0.011 + seed * 3) % 12)
+  function drawPlayerFlag(key: 'vfx:flag-roof' | 'vfx:flag-door', viewX: number, viewY: number, owner: number, seed: number, still = false): boolean {
+    const idx = frameReduceMotion || still ? 0 : Math.floor((frameTime * 0.011 + seed * 3) % 12)
     const bodyHit = frameWithSource(key, idx)
     if (!bodyHit?.frame.width) return false
     const z = camera.zoom
@@ -1069,8 +1069,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     if (maskHit && owner > 0) {
       const slot = playerSlots[owner - 1]
       if (slot !== undefined) {
-        const source = clothing(maskHit.frame, slot, maskHit.image)
-        if (source) ctx!.drawImage(source, camera.x + (viewX + maskHit.frame.offsetX) * z, camera.y + (viewY + maskHit.frame.offsetY) * z, maskHit.frame.width * z, maskHit.frame.height * z)
+        const comp = composedPlayerSprite(body, bodyHit.image, maskHit.frame, maskHit.image, slot)
+        if (comp) {
+          const dx = camera.x + (viewX + comp.ox) * z, dy = camera.y + (viewY + comp.oy) * z
+          const dw = comp.w * z, dh = comp.h * z
+          if (dx <= width + 1 && dy <= height + 1 && dx + dw >= -1 && dy + dh >= -1) {
+            ctx!.drawImage(comp.surface, dx, dy, dw, dh)
+          }
+          return true
+        }
       }
     }
     ctx!.drawImage(bodyHit.image, body.x, body.y, body.width, body.height, camera.x + (viewX + body.offsetX) * z, camera.y + (viewY + body.offsetY) * z, body.width * z, body.height * z)
@@ -1202,14 +1209,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const drawScale = slug === 'donkey-farm' ? 0.85 : 0.7
         const pSlot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
         const mask = slug === 'donkey-farm' && pf.torso && pSlot !== undefined ? frameByNumber(pf.torso, pf.frame) : null
-        const maskSrc = mask && pSlot !== undefined ? clothing(mask.frame, pSlot, mask.image) : null
+        const compDonkey = mask && pSlot !== undefined ? composedPlayerSprite(pf, livestockHit.image, mask.frame, mask.image, pSlot) : null
         for (let i = 0; i < 2; i++) {
           const lx = px + Math.sin(trot + i * 2.4) * amp * z
           const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * (slug === 'donkey-farm' || pigPhase === 0 ? 2.8 : 1.4)) * z
-          if (maskSrc && mask) {
-            ctx!.drawImage(maskSrc, lx + mask.frame.offsetX * z * drawScale, ly + mask.frame.offsetY * z * drawScale, mask.frame.width * z * drawScale, mask.frame.height * z * drawScale)
+          if (compDonkey) {
+            ctx!.drawImage(compDonkey.surface, lx + compDonkey.ox * z * drawScale, ly + compDonkey.oy * z * drawScale, compDonkey.w * z * drawScale, compDonkey.h * z * drawScale)
           }
-          ctx!.drawImage(livestockHit.image, pf.x, pf.y, pf.width, pf.height, lx + pf.offsetX * z * drawScale, ly + pf.offsetY * z * drawScale, pf.width * z * drawScale, pf.height * z * drawScale)
+          else {
+            ctx!.drawImage(livestockHit.image, pf.x, pf.y, pf.width, pf.height, lx + pf.offsetX * z * drawScale, ly + pf.offsetY * z * drawScale, pf.width * z * drawScale, pf.height * z * drawScale)
+          }
         }
       }
       else {
@@ -3289,10 +3298,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           const maskHit = body.torso ? frameByNumber(body.torso, body.frame) : null
           if (maskHit && item.owner > 0) {
-            const source = clothing(maskHit.frame, playerSlots[item.owner - 1]!, maskHit.image)
-            if (source) ctx!.drawImage(source, camera.x + (item.view.x + maskHit.frame.offsetX) * z, camera.y + (item.view.y + maskHit.frame.offsetY) * z, maskHit.frame.width * z, maskHit.frame.height * z)
+            const comp = composedPlayerSprite(body, hit.image, maskHit.frame, maskHit.image, playerSlots[item.owner - 1]!)
+            if (comp) {
+              const dx = camera.x + (item.view.x + comp.ox) * z, dy = camera.y + (item.view.y + comp.oy) * z
+              const dw = comp.w * z, dh = comp.h * z
+              if (dx <= width + 1 && dy <= height + 1 && dx + dw >= -1 && dy + dh >= -1) {
+                ctx!.drawImage(comp.surface, dx, dy, dw, dh)
+              }
+            }
+            else {
+              drawFrame(body, item.view, 1, 1, hit.image)
+            }
           }
-          drawFrame(body, item.view, 1, 1, hit.image)
+          else {
+            drawFrame(body, item.view, 1, 1, hit.image)
+          }
           if (item.good) {
             const cargoHit = frameWithSource(`stack:${item.good}`, 0)
             if (cargoHit?.frame.width) {

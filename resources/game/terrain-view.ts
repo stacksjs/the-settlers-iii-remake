@@ -98,14 +98,48 @@ export function createTerrainView(document: Document) {
     while (rasters.size && rasterBytes + bytes > CACHE_BYTES) retire(rasters.keys().next().value!)
   }
 
+  // Push a single union bounds when old & new chunk bounds match or overlap,
+  // avoiding composing the exact same dirty chunk rectangle twice on fog updates.
+  function pushDirtyUnion(dirty: Bounds[], a: Bounds, b: Bounds): void {
+    if (a.left === b.left && a.right === b.right && a.realTop === b.realTop && a.bottom === b.bottom) {
+      dirty.push(b)
+      return
+    }
+    dirty.push({
+      x0: Math.min(a.x0, b.x0),
+      y0: Math.min(a.y0, b.y0),
+      x1: Math.max(a.x1, b.x1),
+      y1: Math.max(a.y1, b.y1),
+      left: Math.min(a.left, b.left),
+      right: Math.max(a.right, b.right),
+      realTop: Math.min(a.realTop, b.realTop),
+      bottom: Math.max(a.bottom, b.bottom),
+      sLeft: Math.min(a.sLeft, b.sLeft),
+      sRight: Math.max(a.sRight, b.sRight),
+      sTop: Math.min(a.sTop, b.sTop),
+      sBottom: Math.max(a.sBottom, b.sBottom),
+    })
+  }
+
   // Fused single-pass bounds + inputs computation (avoids reading 289 chunk
   // heights twice on every visibility or navigation revision). When `previous`
   // is supplied and every byte matches, returns `null` (zero allocations).
-  function boundsAndInputsOf(map: TerrainLayer, cx: number, cy: number, previous?: Uint8Array, hasExistingBounds = false): { bounds: Bounds, inputs: Uint8Array, allUnexplored: boolean } | null {
+  function boundsAndInputsOf(map: TerrainLayer, cx: number, cy: number, previous?: Uint8Array, hasExistingBounds = false, wasAllUnexplored = false): { bounds: Bounds, inputs: Uint8Array, allUnexplored: boolean } | null {
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(map.width - 1, x0 + CHUNK), y1 = Math.min(map.height - 1, y0 + CHUNK)
     const haloY0 = Math.max(0, y0 - 1), columns = x1 - x0 + 1
     const length = columns * (y1 - haloY0 + 1) * 3
     const { width, explored, visible, kindAt, heightAt, rawTerrain, rawElevation, memTerrain, memElevation } = map
+    // Fast-skip completely dark chunks when explored stays 0 across the chunk + 1-row halo.
+    if (wasAllUnexplored && hasExistingBounds && previous?.length === length) {
+      let stillDark = true
+      for (let y = haloY0; y <= y1; y++) {
+        for (let t = y * width + x0, end = y * width + x1; t <= end; t++) {
+          if (explored[t] !== 0) { stillDark = false; break }
+        }
+        if (!stillDark) break
+      }
+      if (stillDark) return null
+    }
     let value: Uint8Array | null = previous?.length === length ? null : new Uint8Array(length)
     let minY = Infinity, maxY = -Infinity
     let anyExplored = false
@@ -647,7 +681,7 @@ export function createTerrainView(document: Document) {
               const key = cy * 4096 + cx
               let ground = grounds.get(key)
               if (!ground || ground.revision !== revision) {
-                const updated = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs, !!ground)
+                const updated = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs, !!ground, !!ground?.allUnexplored)
                 if (!updated) {
                   ground!.revision = revision
                 }
@@ -655,7 +689,7 @@ export function createTerrainView(document: Document) {
                   ground.revision = revision
                 }
                 else {
-                  if (ground) dirty.push(ground.bounds, updated.bounds)
+                  if (ground) pushDirtyUnion(dirty, ground.bounds, updated.bounds)
                   ground = { key, bounds: updated.bounds, inputs: updated.inputs, revision, allUnexplored: updated.allUnexplored }
                 }
               }
@@ -671,7 +705,7 @@ export function createTerrainView(document: Document) {
           let whole = !nativeComposed
           if (!whole) {
             let area = Math.abs(dx) * nH + Math.abs(dy) * nW
-            for (let i = 0; i < dirty.length; i += 2) area += (dirty[i + 1]!.sRight - dirty[i + 1]!.sLeft) * (dirty[i + 1]!.sBottom - dirty[i + 1]!.sTop)
+            for (let i = 0; i < dirty.length; i++) area += (dirty[i]!.sRight - dirty[i]!.sLeft) * (dirty[i]!.sBottom - dirty[i]!.sTop)
             whole = area > nW * nH * 0.7
           }
           if (whole) composeNativeWorld(map, originX, originY, originX + nW, originY + nH)
@@ -749,7 +783,7 @@ export function createTerrainView(document: Document) {
             const key = cy * 4096 + cx
             let ground = grounds.get(key)
             if (!ground || ground.revision !== revision) {
-              const updated = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs, !!ground)
+              const updated = boundsAndInputsOf(map, cx, cy, ground?.inputs ?? rasters.get(key)?.inputs, !!ground, !!ground?.allUnexplored)
               if (!updated) {
                 ground!.revision = revision
               }
@@ -757,7 +791,7 @@ export function createTerrainView(document: Document) {
                 ground.revision = revision
               }
               else {
-                if (ground) dirty.push(ground.bounds, updated.bounds)
+                if (ground) pushDirtyUnion(dirty, ground.bounds, updated.bounds)
                 ground = { key, bounds: updated.bounds, inputs: updated.inputs, revision, allUnexplored: updated.allUnexplored }
               }
             }
@@ -776,7 +810,7 @@ export function createTerrainView(document: Document) {
         let whole = !composed
         if (!whole) {
           let area = Math.abs(shiftX) * height + Math.abs(shiftY) * width
-          for (let i = 0; i < dirty.length; i += 2) area += (dirty[i + 1]!.right - dirty[i + 1]!.left) * (dirty[i + 1]!.bottom - dirty[i + 1]!.realTop) * (zoom * ratio) ** 2
+          for (let i = 0; i < dirty.length; i++) area += (dirty[i]!.right - dirty[i]!.left) * (dirty[i]!.bottom - dirty[i]!.realTop) * (zoom * ratio) ** 2
           whole = area > width * height * 0.7
         }
         if (whole) { viewRingX = 0; viewRingY = 0; compose(map, at, ratio, 0, 0, width, height) }
