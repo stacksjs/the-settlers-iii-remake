@@ -140,6 +140,7 @@ export type Outcome = 'playing' | 'won' | 'lost'
 export interface NetworkSaveEnvelope {
   publicSeed?: boolean
   version: 1
+  matchId?: string
   code: string
   seed: number
   turn: number
@@ -170,8 +171,12 @@ export class Room {
   readonly seats: Seat[] = []
   readonly maxPlayers: number
   readonly options: RoomOptions
+  readonly matchId: string
   private readonly pinned = new Map<number, string>()
   private readonly vetoed: SkirmishTemplate[] = []
+  private readonly vetoedByUser = new Set<number>()
+  private readonly pauseCounts = new Map<number, number>()
+  private readonly lastPauseAt = new Map<number, number>()
   private restoredSetup?: MatchSetup
   status: RoomStatus = 'lobby'
   private session: Session | null = null
@@ -187,8 +192,9 @@ export class Room {
   private n = 0
   touched = Date.now()
 
-  constructor(readonly code: string, host: { id: number, name: string }, readonly seed: number, options: RoomOptions = {}, private readonly publicSeed = true) {
+  constructor(readonly code: string, host: { id: number, name: string }, readonly seed: number, options: RoomOptions = {}, private readonly publicSeed = true, matchId?: string) {
     if (!Number.isSafeInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) throw new RoomError('Invalid map seed.', 422)
+    this.matchId = matchId && matchId.trim() ? matchId.trim().slice(0, 64) : crypto.randomUUID()
     this.options = roomOptions(options)
     this.maxPlayers = this.options.maxPlayers ?? 2
     this.seats.push({ sharing: this.options.sharing ?? 'off', userId: host.id, name: host.name, player: 1, civilization: options.civilization ?? 'roman', team: options.team ?? 1 })
@@ -271,7 +277,8 @@ export class Room {
     this.checkRules(this.seats.map(s => s === seat ? next : s), choice.rulesDigest)
     if (choice.rulesDigest) this.pinned.set(userId, choice.rulesDigest)
     Object.assign(seat, next)
-    if (choice.vetoTemplate && !this.vetoed.includes(choice.vetoTemplate) && this.vetoed.length < 4) {
+    if (choice.vetoTemplate && !this.vetoedByUser.has(userId) && !this.vetoed.includes(choice.vetoTemplate) && this.vetoed.length < 4) {
+      this.vetoedByUser.add(userId)
       this.vetoed.push(choice.vetoTemplate)
       if ((this.options.template ?? 'continent') === choice.vetoTemplate) {
         const remaining = SKIRMISH_TEMPLATES.find(t => !this.vetoed.includes(t))
@@ -603,13 +610,23 @@ export class Room {
     return this.history.filter(turn => turn.n > after)
   }
 
-  /** Marks a seated player disconnected/backgrounded, pausing an active match safely until reconnect. */
+  /** Marks a seated player disconnected/backgrounded, pausing an active match safely within per-player pause budget (max 2 pauses, 60s cooldown). */
   markDisconnected(userId: number): void {
     const seat = this.seatOf(userId)
     if (!seat) throw new RoomError('You are not in this match.', 403)
+    const now = Date.now()
+    const alreadyAway = this.disconnected.has(userId)
     this.disconnected.add(userId)
-    if (this.status === 'running') this.status = 'paused'
-    this.touched = Date.now()
+    if (this.status === 'running' && !alreadyAway) {
+      const used = this.pauseCounts.get(userId) ?? 0
+      const last = this.lastPauseAt.get(userId) ?? 0
+      if (used < 2 && (last === 0 || now - last >= 60_000)) {
+        this.pauseCounts.set(userId, used + 1)
+        this.lastPauseAt.set(userId, now)
+        this.status = 'paused'
+      }
+    }
+    this.touched = now
   }
 
   /** Reconnects a seated player, resuming if everyone is back and returning incremental turns or a fresh snapshot. */
@@ -643,6 +660,7 @@ export class Room {
     if (!this.session) throw new RoomError('The match has not started.', 409)
     return {
       version: 1,
+      matchId: this.matchId,
       code: this.code,
       seed: this.seed,
       turn: this.n,
@@ -677,7 +695,8 @@ export class Room {
     if (maxPlayers < seats.length || new Set(seats.map(s => s.userId)).size !== seats.length) throw new RoomError('Network save seats are invalid.', 422)
     const setup = data.setup as MatchSetup | undefined
     const settings = setup?.kind === 'skirmish' ? roomOptions(setup) : {}
-    const room = new Room(data.code, { id: seats[0]!.userId, name: seats[0]!.name }, data.seed as number, { ...settings, maxPlayers, chat: choice(data.chat, ['all', 'team', 'off'] as const, 'chat policy') }, data.publicSeed === true)
+    const savedMatchId = typeof data.matchId === 'string' && data.matchId.trim() ? data.matchId.trim().slice(0, 64) : `legacy-${data.code}-${data.seed}`
+    const room = new Room(data.code, { id: seats[0]!.userId, name: seats[0]!.name }, data.seed as number, { ...settings, maxPlayers, chat: choice(data.chat, ['all', 'team', 'off'] as const, 'chat policy') }, data.publicSeed === true, savedMatchId)
     let session: Session
     try { session = sessionFromSnapshot(data.envelope) }
     catch { throw new RoomError('Network save simulation state is damaged.', 422) }

@@ -1,6 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import process from 'node:process'
+import { config } from '@stacksjs/config'
+import { db, mutationCount } from '@stacksjs/database'
 import { createBroadcastHub, emit, getServer } from '@stacksjs/realtime'
+import { utcDateKey } from '../../resources/game/daily-challenge'
 import { CHAT_LENGTH, chatText } from '../../resources/game/match-chat'
 import type { LobbyChatMessage } from '../../resources/game/social'
 import { awardSeasonRenown, grantOrBankEmpireCrate, incrementCommunityGoal, syncContractProgress } from '../Engagement/Store'
@@ -28,7 +31,35 @@ const MAX_SEALED_CHARS = 24 * 1024 * 1024
  * made up. Without an APP_KEY the key lasts for this process only.
  */
 export interface SealedNetworkSave { version: 1, code: string, turn: number, sealed: string }
-const SEAL_KEY = createHash('sha256').update('settlers:network-save:').update(process.env.APP_KEY || randomBytes(32)).digest()
+const RAW_SEAL_SECRET = String(config.app?.key || process.env.APP_KEY || '').trim()
+if (!RAW_SEAL_SECRET && String(process.env.NODE_ENV || process.env.APP_ENV || '').toLowerCase() === 'production') {
+  throw new Error('APP_KEY is required in production to seal multiplayer network saves.')
+}
+const SEAL_KEY = createHash('sha256').update('settlers:network-save:').update(RAW_SEAL_SECRET || randomBytes(32)).digest()
+
+let settlementTableReady = false
+function ensureMatchSettlementTable(): void {
+  if (settlementTableReady) return
+  try {
+    db.unsafe(`
+      CREATE TABLE IF NOT EXISTS "match_settlements" (
+        "match_id" TEXT PRIMARY KEY,
+        "code" TEXT NOT NULL,
+        "settled_at" TEXT NOT NULL
+      )
+    `).execute()
+    db.unsafe(`
+      CREATE TABLE IF NOT EXISTS "mp_daily_bot_crates" (
+        "user_id" INTEGER NOT NULL,
+        "date_key" TEXT NOT NULL,
+        "count" INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY ("user_id", "date_key")
+      )
+    `).execute()
+    settlementTableReady = true
+  }
+  catch { /* allow in-memory tests if DB not initialized */ }
+}
 
 function seal(save: unknown): string {
   const iv = randomBytes(12), cipher = createCipheriv('aes-256-gcm', SEAL_KEY, iv)
@@ -375,7 +406,7 @@ export class Rooms {
       room.status = 'over'
       room.touched = this.now()
       this.publish(room.code, 'error', { message: error instanceof Error ? error.message : 'The match stopped.' })
-      this.finish(room)
+      this.finish(room, true)
       return null
     }
     finally {
@@ -414,48 +445,89 @@ export class Rooms {
     return next
   }
 
-  private finish(room: Room): void {
+  private finish(room: Room, aborted = false): void {
     this.clearPause(room.code)
     const timer = this.timers.get(room.code)
     if (timer) clearInterval(timer)
     this.timers.delete(room.code)
     const desc = room.describe()
+    if (aborted) {
+      this.publish(room.code, 'over', desc)
+      return
+    }
+    // Persist match_id settlement so sealed-save replays can NEVER re-award ELO, Renown, or Supply Crates
+    ensureMatchSettlementTable()
+    let alreadySettled = false
+    try {
+      const claim = db.unsafe(
+        'INSERT OR IGNORE INTO "match_settlements" ("match_id", "code", "settled_at") VALUES (?, ?, ?)',
+        [room.matchId, room.code, new Date(this.now()).toISOString()],
+      ).execute()
+      if (mutationCount(claim as never) <= 0) alreadySettled = true
+    }
+    catch { /* fall through in pure in-memory unit tests */ }
+    if (alreadySettled) {
+      this.publish(room.code, 'over', desc)
+      return
+    }
+
     const humanWinners = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'won').map(s => ({ id: s.userId, name: s.name }))
     const humanLosers = room.seats.filter(s => !s.bot && s.userId > 0 && desc.outcome[s.player] === 'lost').map(s => ({ id: s.userId, name: s.name }))
-    if (humanWinners.length && humanLosers.length) {
+    // Restrict ranked ELO to standard (non-workshop) rulesets with real play time (>= 60 turns = ~15s+)
+    const isRankedEligible = desc.setup.kind !== 'workshop' && room.turn >= 60
+    if (isRankedEligible && humanWinners.length && humanLosers.length) {
       try { recordRankedMatchResult(humanWinners, humanLosers) }
       catch { /* never block match completion */ }
     }
-    // H8: Award Eternal Empire Supply Crates, Season Renown, Community Goal & multiplayer contract credit
-    // to all human finishers (including 2v2 Co-op vs AI!)
+    // Award Eternal Empire Supply Crates, Season Renown, Community Goal & multiplayer contract credit
+    // only for legitimate non-trivial matches (turn >= 12) and cap bot-match crates at 3/day per player.
     const matchTitle = desc.setup.kind === 'workshop' ? desc.setup.title : `Online Match ${room.code}`
-    const isCoopVsAi = room.seats.some(s => !!s.bot) && humanWinners.length > 0 && humanLosers.length === 0
+    const hasBots = room.seats.some(s => !!s.bot)
+    const isCoopVsAi = hasBots && humanWinners.length > 0 && humanLosers.length === 0
+    const rewardsEligible = room.turn >= 12
+    const todayKey = utcDateKey(new Date(this.now()))
     for (const seat of room.seats) {
       if (seat.bot || seat.userId <= 0) continue
       const outcome = desc.outcome[seat.player]
       if (outcome !== 'won' && outcome !== 'lost') continue
       const won = outcome === 'won'
       try {
-        awardSeasonRenown(seat.userId, won ? 60 : 20, won ? 'multiplayer_victory' : 'multiplayer_match')
-        if (won) incrementCommunityGoal('daily_wins', 1)
-        grantOrBankEmpireCrate(seat.userId, {
-          source: isCoopVsAi ? 'coop-match' : 'online-multiplayer',
-          label: won
-            ? (isCoopVsAi ? `Co-op Victory Crate (${matchTitle})` : `Multiplayer Victory Crate (${matchTitle})`)
-            : `Multiplayer Spoils Crate (${matchTitle})`,
-          planks: won ? 110 : 45,
-          stone: won ? 85 : 35,
-          gold: won ? 35 : 12,
-          manna: won ? 20 : 8,
-          relicShards: won ? 15 : 5,
-          hasteMinutes: won ? 20 : 5,
-        })
+        if (rewardsEligible) {
+          awardSeasonRenown(seat.userId, won ? 60 : 20, won ? 'multiplayer_victory' : 'multiplayer_match')
+          if (won) incrementCommunityGoal('daily_wins', 1)
+          let allowCrate = true
+          if (hasBots) {
+            try {
+              db.unsafe('INSERT OR IGNORE INTO "mp_daily_bot_crates" ("user_id", "date_key", "count") VALUES (?, ?, 0)', [seat.userId, todayKey]).execute()
+              const bump = db.unsafe(
+                'UPDATE "mp_daily_bot_crates" SET "count" = "count" + 1 WHERE "user_id" = ? AND "date_key" = ? AND "count" < 3',
+                [seat.userId, todayKey],
+              ).execute()
+              if (mutationCount(bump as never) <= 0) allowCrate = false
+            }
+            catch { /* allow if table unavailable */ }
+          }
+          if (allowCrate) {
+            grantOrBankEmpireCrate(seat.userId, {
+              source: `mp:${room.matchId}:${seat.userId}`,
+              label: won
+                ? (isCoopVsAi ? `Co-op Victory Crate (${matchTitle})` : `Multiplayer Victory Crate (${matchTitle})`)
+                : `Multiplayer Spoils Crate (${matchTitle})`,
+              planks: won ? 110 : 45,
+              stone: won ? 85 : 35,
+              gold: won ? 35 : 12,
+              manna: won ? 20 : 8,
+              relicShards: won ? 15 : 5,
+              hasteMinutes: won ? 20 : 5,
+            })
+          }
+        }
         void syncContractProgress(
           { id: seat.userId, name: seat.name },
           {
             isMultiplayer: true,
+            outcome: won ? 'won' : 'lost',
             civilization: seat.civilization ?? 'roman',
-            ...(won ? { isSkirmishWin: true } : {}),
           },
           undefined,
           { trustedServer: true },

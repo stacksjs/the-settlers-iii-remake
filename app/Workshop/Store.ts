@@ -1,4 +1,5 @@
-import { db } from '@stacksjs/database'
+import { Buffer } from 'node:buffer'
+import { db, mutationCount } from '@stacksjs/database'
 import { GOLD_ENGINEERING } from '../../resources/game/engine'
 import { importScenario } from '../../resources/game/editor'
 import { buildWorkshopPreview, type WorkshopPreview } from '../../resources/game/workshop-preview'
@@ -169,8 +170,9 @@ export function listWorkshopMaps(options: {
 
   const q = (options.q ?? '').trim().toLowerCase()
   if (q) {
-    const pattern = `%${q}%`
-    clauses.push('(LOWER("title") LIKE ? OR LOWER("description") LIKE ? OR LOWER("author_name") LIKE ? OR LOWER("tags") LIKE ?)')
+    const escaped = q.replace(/[\\%_]/g, '\\$&')
+    const pattern = `%${escaped}%`
+    clauses.push('(LOWER("title") LIKE ? ESCAPE \'\\\' OR LOWER("description") LIKE ? ESCAPE \'\\\' OR LOWER("author_name") LIKE ? ESCAPE \'\\\' OR LOWER("tags") LIKE ? ESCAPE \'\\\')')
     params.push(pattern, pattern, pattern, pattern)
   }
   if (options.players && Number.isInteger(options.players) && options.players >= 1 && options.players <= 8) {
@@ -252,7 +254,7 @@ export function publishWorkshopMap(
   ensureWorkshopTables()
   const rawJson = typeof fields.scenarioJson === 'string' ? fields.scenarioJson.trim() : ''
   if (!rawJson) throw new RoomError('Provide exported scenario JSON to publish.', 422)
-  if (rawJson.length > MAX_SCENARIO_BYTES) throw new RoomError('Scenario exceeds the 2 MB Workshop size limit.', 422)
+  if (Buffer.byteLength(rawJson, 'utf8') > MAX_SCENARIO_BYTES) throw new RoomError('Scenario exceeds the 2 MB Workshop size limit.', 422)
 
   // Validate against the live Settlers III engine schema before storing.
   let doc: ReturnType<typeof importScenario>
@@ -290,15 +292,11 @@ export function publishWorkshopMap(
     return getWorkshopMap(updateMapId, player.id)
   }
 
-  db.unsafe(
-    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "preview_json", "version_num", "changelog", "upvotes", "plays", "created_at", "updated_at")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?, ?)`,
-    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, previewJson, changelog, now, now],
-  ).execute()
-
   const inserted = db.unsafe(
-    'SELECT * FROM "workshop_maps" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1',
-    [player.id],
+    `INSERT INTO "workshop_maps" ("user_id", "author_name", "title", "description", "width", "height", "player_count", "goal_count", "tags", "scenario_json", "preview_json", "version_num", "changelog", "upvotes", "plays", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, 0, ?, ?)
+     RETURNING *`,
+    [player.id, authorName, title, description, doc.width, doc.height, doc.players.length, goalCount, tags, rawJson, previewJson, changelog, now, now],
   ).execute() as unknown as RawMapRow[]
   const row = inserted[0]
   if (!row) throw new Error('Could not save workshop map.')
@@ -315,24 +313,24 @@ export function upvoteWorkshopMap(id: number, userId: number): { id: number, upv
   const exists = db.unsafe('SELECT "id" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { id: number }[]
   if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
 
-  const existingVote = db.unsafe(
-    'SELECT "map_id" FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ? LIMIT 1',
-    [id, userId],
-  ).execute() as unknown as { map_id: number }[]
-
+  const now = new Date().toISOString()
+  // Atomic toggle without read-then-write duplicate-PK race
+  const ins = db.unsafe(
+    'INSERT OR IGNORE INTO "workshop_map_votes" ("map_id", "user_id", "created_at") VALUES (?, ?, ?)',
+    [id, userId, now],
+  ).execute()
   let upvoted: boolean
-  if (existingVote[0]) {
-    db.unsafe('DELETE FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ?', [id, userId]).execute()
-    upvoted = false
+  if (mutationCount(ins) > 0) {
+    upvoted = true
   }
   else {
-    db.unsafe('INSERT INTO "workshop_map_votes" ("map_id", "user_id", "created_at") VALUES (?, ?, ?)', [id, userId, new Date().toISOString()]).execute()
-    upvoted = true
+    db.unsafe('DELETE FROM "workshop_map_votes" WHERE "map_id" = ? AND "user_id" = ?', [id, userId]).execute()
+    upvoted = false
   }
 
   const countRow = db.unsafe('SELECT COUNT(*) as cnt FROM "workshop_map_votes" WHERE "map_id" = ?', [id]).execute() as unknown as { cnt: number }[]
   const upvotes = Number(countRow[0]?.cnt ?? 0)
-  db.unsafe('UPDATE "workshop_maps" SET "upvotes" = ?, "updated_at" = ? WHERE "id" = ?', [upvotes, new Date().toISOString(), id]).execute()
+  db.unsafe('UPDATE "workshop_maps" SET "upvotes" = ?, "updated_at" = ? WHERE "id" = ?', [upvotes, now, id]).execute()
 
   return { id, upvotes, upvoted }
 }
@@ -340,12 +338,12 @@ export function upvoteWorkshopMap(id: number, userId: number): { id: number, upv
 export function recordWorkshopPlay(id: number): { id: number, plays: number } {
   ensureWorkshopTables()
   if (!Number.isInteger(id) || id < 1) throw new RoomError('Invalid workshop map ID.', 404)
-  const exists = db.unsafe('SELECT "plays" FROM "workshop_maps" WHERE "id" = ? LIMIT 1', [id]).execute() as unknown as { plays: number }[]
-  if (!exists[0]) throw new RoomError('Workshop map not found.', 404)
-
-  const plays = (Number(exists[0].plays) || 0) + 1
-  db.unsafe('UPDATE "workshop_maps" SET "plays" = ?, "updated_at" = ? WHERE "id" = ?', [plays, new Date().toISOString(), id]).execute()
-  return { id, plays }
+  const updated = db.unsafe(
+    'UPDATE "workshop_maps" SET "plays" = "plays" + 1, "updated_at" = ? WHERE "id" = ? RETURNING "plays"',
+    [new Date().toISOString(), id],
+  ).execute() as unknown as { plays: number }[]
+  if (!updated[0]) throw new RoomError('Workshop map not found.', 404)
+  return { id, plays: Number(updated[0].plays) || 0 }
 }
 
 export function listWorkshopComments(mapId: number, limit = 40): WorkshopComment[] {
@@ -382,13 +380,9 @@ export function addWorkshopComment(mapId: number, player: { id: number, name: st
   if (body.length < 2) throw new RoomError('Comment must be at least 2 characters long.', 422)
   const authorName = player.name.replace(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || 'Commander'
   const now = new Date().toISOString()
-  db.unsafe(
-    'INSERT INTO "workshop_comments" ("map_id", "user_id", "author_name", "body", "created_at") VALUES (?, ?, ?, ?, ?)',
-    [mapId, player.id, authorName, body, now],
-  ).execute()
   const inserted = db.unsafe(
-    'SELECT "id", "map_id", "user_id", "author_name", "body", "created_at" FROM "workshop_comments" WHERE "map_id" = ? AND "user_id" = ? ORDER BY "id" DESC LIMIT 1',
-    [mapId, player.id],
+    'INSERT INTO "workshop_comments" ("map_id", "user_id", "author_name", "body", "created_at") VALUES (?, ?, ?, ?, ?) RETURNING "id", "map_id", "user_id", "author_name", "body", "created_at"',
+    [mapId, player.id, authorName, body, now],
   ).execute() as unknown as { id: number, map_id: number, user_id: number, author_name: string, body: string, created_at: string }[]
   const row = inserted[0]!
   return {

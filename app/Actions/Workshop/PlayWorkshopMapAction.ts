@@ -15,7 +15,7 @@ export default new Action({
       const result = await recordWorkshopPlay(id)
       let spotlightCredited = false
       try {
-        spotlightCredited = recordSpotlightPlay(id)
+        spotlightCredited = recordSpotlightPlay(id, undefined, user ? Number(user.id) : undefined)
         if (spotlightCredited && user) {
           await syncContractProgress(
             { id: Number(user.id), name: String((user as { name?: unknown }).name ?? 'Commander') },

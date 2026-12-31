@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { db } from '@stacksjs/database'
 import { CAMPAIGN_BY_SLOT } from '../../resources/game/campaigns'
 import type { Race } from '../../resources/game/engine/faction-names'
@@ -250,7 +251,7 @@ export function recordHighscore(
   let replayJson = ''
   if (typeof fields.replayJson === 'string' && fields.replayJson.trim()) {
     const candidate = fields.replayJson.trim()
-    if (candidate.length <= MAX_REPLAY_BYTES) {
+    if (Buffer.byteLength(candidate, 'utf8') <= MAX_REPLAY_BYTES) {
       try {
         const parsed = JSON.parse(candidate)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -279,15 +280,11 @@ export function recordHighscore(
   }
 
   const now = new Date().toISOString()
-  db.unsafe(
-    `INSERT INTO "highscores" ("user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "campaign_slot", "replay_json", "created_at", "updated_at")
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [player.id, playerName, civilization, mode, mapName, outcome, score, settlers, buildings, territory, goldBars, durationSeconds, checksum, campaignSlot, replayJson, now, now],
-  ).execute()
-
   const inserted = db.unsafe(
-    `SELECT ${LIST_COLUMNS} FROM "highscores" WHERE "user_id" = ? ORDER BY "id" DESC LIMIT 1`,
-    [player.id],
+    `INSERT INTO "highscores" ("user_id", "player_name", "civilization", "mode", "map_name", "outcome", "score", "settlers", "buildings", "territory", "gold_bars", "duration_seconds", "checksum", "campaign_slot", "replay_json", "created_at", "updated_at")
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     RETURNING ${LIST_COLUMNS}`,
+    [player.id, playerName, civilization, mode, mapName, outcome, score, settlers, buildings, territory, goldBars, durationSeconds, checksum, campaignSlot, replayJson, now, now],
   ).execute() as unknown as RawRow[]
 
   const row = inserted[0]

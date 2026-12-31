@@ -1,7 +1,9 @@
 import { db } from '@stacksjs/database'
+import { dispatch } from '@stacksjs/events'
 import type { Race } from '../../resources/game/engine/faction-names'
 import type { HighscoreRecord, ScoreMode } from '../../resources/game/highscore'
 import { chatText } from '../../resources/game/match-chat'
+import { SEASON_TITLE_LABELS } from '../../resources/game/seasons'
 import type {
   BannerStyle,
   BlockedPlayerItem,
@@ -512,10 +514,17 @@ function friendCountOf(userId: number): number {
   return Number(rows[0]?.cnt ?? 0)
 }
 
+function escapeSqlLike(input: string): string {
+  return input.replace(/[\\%_]/g, '\\$&')
+}
+
 function findRelation(a: number, b: number): RawFriendship | null {
   const rows = db.unsafe(
-    'SELECT * FROM "friendships" WHERE ("requester_id" = ? AND "addressee_id" = ?) OR ("requester_id" = ? AND "addressee_id" = ?) LIMIT 1',
-    [a, b, b, a],
+    `SELECT * FROM "friendships"
+     WHERE ("requester_id" = ? AND "addressee_id" = ?) OR ("requester_id" = ? AND "addressee_id" = ?)
+     ORDER BY CASE WHEN "status" = 'blocked' THEN 0 ELSE 1 END, CASE WHEN "requester_id" = ? THEN 0 ELSE 1 END
+     LIMIT 1`,
+    [a, b, b, a, a],
   ).execute() as unknown as RawFriendship[]
   return rows[0] ?? null
 }
@@ -716,20 +725,26 @@ export function updatePlayerProfile(
 
   let equippedTitle = String(current.equipped_title ?? '')
   if (patch.equippedTitle !== undefined) {
-    const rawTitle = cleanText(patch.equippedTitle, 48)
+    // K10: Normalize against SEASON_TITLE_LABELS (handles 'Dawnkeeper', 'Title · Dawnkeeper', 'Title: Dawnkeeper', 'Chronicle Imperator')
+    const rawTitle = cleanText(patch.equippedTitle, 48).replace(/^Title\s*[·:]\s*/i, '').trim()
     if (rawTitle) {
       const slug = rawTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-      const allowedTitles = new Set<string>()
-      if (unlocked.has('title:dawnkeeper')) allowedTitles.add('dawnkeeper')
-      if (unlocked.has('title:master-logistician')) allowedTitles.add('master-logistician')
-      if (unlocked.has('title:frontier-architect')) allowedTitles.add('frontier-architect')
-      if (unlocked.has('title:oracle-chosen')) allowedTitles.add('oracle-of-the-gods')
-      if (unlocked.has('frame:laurel-mythic')) allowedTitles.add('chronicle-imperator')
-      if (!allowedTitles.has(slug)) {
+      const allowedBySlug = new Map<string, string>()
+      for (const [rewardId, canonicalLabel] of Object.entries(SEASON_TITLE_LABELS)) {
+        if (unlocked.has(rewardId)) {
+          const canonSlug = canonicalLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+          allowedBySlug.set(canonSlug, canonicalLabel)
+        }
+      }
+      const matched = allowedBySlug.get(slug)
+      if (!matched) {
         throw new RoomError('Unlock this commander title in the Royal Chronicle before equipping it.', 403)
       }
+      equippedTitle = matched
     }
-    equippedTitle = rawTitle
+    else {
+      equippedTitle = ''
+    }
   }
 
   let equippedFrame = String(current.equipped_frame ?? '')
@@ -749,9 +764,9 @@ export function updatePlayerProfile(
     ? String(patch.guildTag).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5)
     : prevGuildTag
   let guildTagChangedAt = String(current.guild_tag_changed_at ?? '')
-  // Prevent mid-raid guild-tag spoofing & rapid guild-hopping (24h switch cooldown)
+  // K13: Prevent guild-tag spoofing & clearing-to-bypass 24h cooldown (enforce whenever joining/switching within 24h of last change)
   if (guildTag !== prevGuildTag) {
-    if (prevGuildTag && guildTag && guildTagChangedAt) {
+    if (guildTag && guildTagChangedAt) {
       const lastChangedMs = Date.parse(guildTagChangedAt)
       if (Number.isFinite(lastChangedMs) && Date.now() - lastChangedMs < 24 * 3_600_000) {
         const hoursLeft = Math.ceil((24 * 3_600_000 - (Date.now() - lastChangedMs)) / 3_600_000)
@@ -778,6 +793,8 @@ export function updatePlayerProfile(
       }
     }
     guildTagChangedAt = new Date().toISOString()
+    // Sync guild_memberships role roster (O7/K13): first member of a tag becomes founder, others join as member
+    syncGuildMembership(player.id, prevGuildTag, guildTag, guildTagChangedAt)
   }
   const isPublic = patch.isPublic !== undefined ? (patch.isPublic ? 1 : 0) : current.is_public
   const allowFriendRequests = patch.allowFriendRequests !== undefined ? (patch.allowFriendRequests ? 1 : 0) : current.allow_friend_requests
@@ -820,9 +837,9 @@ export function listPublicPlayers(options: {
     params.push(guild)
   }
   if (q) {
-    clauses.push('(LOWER("display_name") LIKE ? OR LOWER("handle") LIKE ? OR LOWER("motto") LIKE ? OR UPPER("guild_tag") LIKE ?)')
-    const like = `%${q}%`
-    params.push(like, like, like, `%${q.toUpperCase()}%`)
+    clauses.push('(LOWER("display_name") LIKE ? ESCAPE \'\\\' OR LOWER("handle") LIKE ? ESCAPE \'\\\' OR LOWER("motto") LIKE ? ESCAPE \'\\\' OR UPPER("guild_tag") LIKE ? ESCAPE \'\\\')')
+    const like = `%${escapeSqlLike(q)}%`
+    params.push(like, like, like, `%${escapeSqlLike(q.toUpperCase())}%`)
   }
 
   const rows = db.unsafe(
@@ -901,11 +918,22 @@ export function sendFriendRequestFor(
   }
 
   db.unsafe(
-    'INSERT INTO "friendships" ("requester_id", "addressee_id", "status", "created_at", "updated_at") VALUES (?, ?, \'pending\', ?, ?)',
+    'INSERT OR IGNORE INTO "friendships" ("requester_id", "addressee_id", "status", "created_at", "updated_at") VALUES (?, ?, \'pending\', ?, ?)',
     [player.id, targetId, now, now],
   ).execute()
   const inserted = findRelation(player.id, targetId)
   if (!inserted) throw new Error('Could not save friend request.')
+  // O1: Real-time Herald inbox + push notification for incoming friend request
+  try {
+    dispatch('social:friend-request', {
+      recipientUserId: targetId,
+      senderUserId: player.id,
+      senderName: player.name,
+      senderHandle: handleForUser(player.id, player.name),
+      friendshipId: Number(inserted.id),
+    })
+  }
+  catch { /* non-blocking */ }
   return { status: 'outgoing', friendshipId: Number(inserted.id), autoAccepted: false }
 }
 
@@ -938,12 +966,13 @@ export function blockUserFor(player: { id: number, name: string }, targetUserId:
   if (!Number.isInteger(targetUserId) || targetUserId < 1) throw new RoomError('Invalid player.', 422)
   if (targetUserId === player.id) throw new RoomError('You cannot block yourself.', 422)
   const now = new Date().toISOString()
+  // L2: Directional block — never delete the other user's own 'blocked' row against us!
   db.unsafe(
-    'DELETE FROM "friendships" WHERE ("requester_id" = ? AND "addressee_id" = ?) OR ("requester_id" = ? AND "addressee_id" = ?)',
+    'DELETE FROM "friendships" WHERE ("requester_id" = ? AND "addressee_id" = ?) OR ("requester_id" = ? AND "addressee_id" = ? AND "status" != \'blocked\')',
     [player.id, targetUserId, targetUserId, player.id],
   ).execute()
   db.unsafe(
-    'INSERT INTO "friendships" ("requester_id", "addressee_id", "status", "created_at", "updated_at") VALUES (?, ?, \'blocked\', ?, ?)',
+    'INSERT OR REPLACE INTO "friendships" ("requester_id", "addressee_id", "status", "created_at", "updated_at") VALUES (?, ?, \'blocked\', ?, ?)',
     [player.id, targetUserId, now, now],
   ).execute()
   db.unsafe('UPDATE "room_invites" SET "dismissed" = 1 WHERE "sender_id" = ? AND "recipient_id" = ?', [targetUserId, player.id]).execute()
@@ -969,9 +998,28 @@ export function getFriendsOverview(player: { id: number, name: string }): Friend
   const outgoing: FriendRequestItem[] = []
   const blocked: BlockedPlayerItem[] = []
 
+  // L14: Batch profile, engagement, stats, friend-count, and unread DM lookups instead of N+1 per-friend queries
+  const otherIds = [...new Set(rows.map(rel => (Number(rel.requester_id) === player.id ? Number(rel.addressee_id) : Number(rel.requester_id))))].filter(n => n > 0)
+  const profileByUserId = new Map<number, RawProfile>()
+  const unreadBySender = new Map<number, number>()
+  if (otherIds.length) {
+    const ph = otherIds.map(() => '?').join(',')
+    const pRows = db.unsafe(`SELECT * FROM "player_profiles" WHERE "user_id" IN (${ph})`, otherIds).execute() as unknown as RawProfile[]
+    for (const p of pRows) profileByUserId.set(Number(p.user_id), p)
+    const uRows = db.unsafe(
+      `SELECT "sender_id", COUNT(*) AS cnt FROM "direct_messages" WHERE "recipient_id" = ? AND "read_at" IS NULL AND "sender_id" IN (${ph}) GROUP BY "sender_id"`,
+      [player.id, ...otherIds],
+    ).execute() as unknown as { sender_id: number, cnt: number }[]
+    for (const u of uRows) unreadBySender.set(Number(u.sender_id), Number(u.cnt ?? 0))
+  }
+  const batchExtras = readProfileEngagementExtrasBatch(otherIds)
+  const batchStats = readUserStatsBatch(otherIds)
+  const batchFriends = friendCountsBatch(otherIds)
+  const batchRelations = relationsForViewerBatch(player.id, otherIds)
+
   for (const rel of rows) {
     const otherId = Number(rel.requester_id) === player.id ? Number(rel.addressee_id) : Number(rel.requester_id)
-    const profileRow = resolveProfileRow(String(otherId))
+    const profileRow = profileByUserId.get(otherId) ?? resolveProfileRow(String(otherId))
     if (!profileRow) continue
 
     if (rel.status === 'blocked') {
@@ -987,12 +1035,13 @@ export function getFriendsOverview(player: { id: number, name: string }): Friend
       continue
     }
 
-    const summary = buildSummary(profileRow, player.id)
+    const summary = buildSummary(profileRow, player.id, {
+      stats: batchStats.get(otherId),
+      extras: batchExtras.get(otherId),
+      friendCount: batchFriends.get(otherId) ?? 0,
+      rel: batchRelations.get(otherId),
+    })
     if (rel.status === 'accepted') {
-      const unreadRow = db.unsafe(
-        'SELECT COUNT(*) as cnt FROM "direct_messages" WHERE "sender_id" = ? AND "recipient_id" = ? AND "read_at" IS NULL',
-        [otherId, player.id],
-      ).execute() as unknown as { cnt: number }[]
       friends.push({
         friendshipId: Number(rel.id),
         userId: otherId,
@@ -1006,7 +1055,7 @@ export function getFriendsOverview(player: { id: number, name: string }): Friend
         victories: summary.victories,
         online: summary.online,
         activeRoomCode: summary.activeRoomCode,
-        unreadMessages: Number(unreadRow[0]?.cnt ?? 0),
+        unreadMessages: unreadBySender.get(otherId) ?? 0,
         since: String(rel.updated_at || rel.created_at),
       })
     }
@@ -1080,15 +1129,23 @@ export function createRoomInviteFor(
     [player.id, recipientId, code],
   ).execute()
 
-  db.unsafe(
-    'INSERT INTO "room_invites" ("room_code", "sender_id", "recipient_id", "note", "dismissed", "created_at") VALUES (?, ?, ?, ?, 0, ?)',
-    [code, player.id, recipientId, note, now],
-  ).execute()
-
   const inserted = db.unsafe(
-    'SELECT * FROM "room_invites" WHERE "sender_id" = ? AND "recipient_id" = ? ORDER BY "id" DESC LIMIT 1',
-    [player.id, recipientId],
+    'INSERT INTO "room_invites" ("room_code", "sender_id", "recipient_id", "note", "dismissed", "created_at") VALUES (?, ?, ?, ?, 0, ?) RETURNING "id", "room_code", "note", "created_at"',
+    [code, player.id, recipientId, note, now],
   ).execute() as unknown as { id: number, room_code: string, note: string, created_at: string }[]
+
+  // O1: Real-time Herald inbox + push alert for Multiplayer Lobby Invite
+  try {
+    dispatch('social:room-invite', {
+      recipientUserId: recipientId,
+      senderUserId: player.id,
+      senderName: sender.display_name,
+      senderHandle: sender.handle,
+      roomCode: code,
+      note,
+    })
+  }
+  catch { /* non-blocking */ }
 
   return {
     id: Number(inserted[0]?.id ?? 0),
@@ -1186,10 +1243,24 @@ export function sendDirectMessageFor(
     : ''
 
   const now = new Date().toISOString()
-  db.unsafe(
-    'INSERT INTO "direct_messages" ("sender_id", "recipient_id", "body", "room_code", "created_at") VALUES (?, ?, ?, ?, ?)',
+  const ins = db.unsafe(
+    'INSERT INTO "direct_messages" ("sender_id", "recipient_id", "body", "room_code", "created_at") VALUES (?, ?, ?, ?, ?) RETURNING "id"',
     [player.id, friendUserId, body, roomCode, now],
-  ).execute()
+  ).execute() as unknown as { id: number }[]
+
+  // O1: Rate-limited real-time Herald alert for Direct Whispers
+  try {
+    dispatch('social:direct-message', {
+      recipientUserId: friendUserId,
+      senderUserId: player.id,
+      senderName: player.name,
+      senderHandle: handleForUser(player.id, player.name),
+      messageId: Number(ins[0]?.id ?? 0),
+      preview: body.slice(0, 90),
+      roomCode: roomCode || undefined,
+    })
+  }
+  catch { /* non-blocking */ }
 
   const { messages } = readDirectMessagesFor(player, friendUserId)
   const latest = messages.at(-1)
@@ -1311,6 +1382,222 @@ export interface GuildStanding {
   rankedWins: number
   weeklyRenown: number
   citadelWonderStage: number
+}
+
+export type GuildRole = 'founder' | 'officer' | 'member'
+
+function ensureGuildGovernanceTables(): void {
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "guild_memberships" (
+      "guild_tag" TEXT NOT NULL,
+      "user_id" INTEGER NOT NULL,
+      "role" TEXT NOT NULL DEFAULT 'member',
+      "joined_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY ("guild_tag", "user_id")
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_guild_memberships_user" ON "guild_memberships" ("user_id")').execute()
+  db.unsafe(`
+    CREATE TABLE IF NOT EXISTS "guild_messages" (
+      "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+      "guild_tag" TEXT NOT NULL,
+      "user_id" INTEGER NOT NULL DEFAULT 0,
+      "author_name" TEXT NOT NULL,
+      "kind" TEXT NOT NULL DEFAULT 'chat',
+      "body" TEXT NOT NULL,
+      "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )
+  `).execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_guild_messages_tag" ON "guild_messages" ("guild_tag", "id" DESC)').execute()
+}
+
+export function syncGuildMembership(userId: number, prevTag: string, nextTag: string, nowIso = new Date().toISOString()): void {
+  ensureGuildGovernanceTables()
+  if (prevTag && prevTag !== nextTag) {
+    db.unsafe('DELETE FROM "guild_memberships" WHERE "guild_tag" = ? AND "user_id" = ?', [prevTag, userId]).execute()
+    // Promote longest-standing officer/member to founder if the founder left
+    const founders = db.unsafe(
+      'SELECT "user_id" FROM "guild_memberships" WHERE "guild_tag" = ? AND "role" = \'founder\' LIMIT 1',
+      [prevTag],
+    ).execute() as unknown as { user_id: number }[]
+    if (!founders[0]) {
+      const heir = db.unsafe(
+        'SELECT "user_id" FROM "guild_memberships" WHERE "guild_tag" = ? ORDER BY CASE WHEN "role" = \'officer\' THEN 0 ELSE 1 END, "joined_at" ASC LIMIT 1',
+        [prevTag],
+      ).execute() as unknown as { user_id: number }[]
+      if (heir[0]) {
+        db.unsafe('UPDATE "guild_memberships" SET "role" = \'founder\' WHERE "guild_tag" = ? AND "user_id" = ?', [prevTag, heir[0].user_id]).execute()
+      }
+    }
+  }
+  if (nextTag) {
+    const existing = db.unsafe(
+      'SELECT COUNT(*) AS cnt FROM "guild_memberships" WHERE "guild_tag" = ?',
+      [nextTag],
+    ).execute() as unknown as { cnt: number }[]
+    const role: GuildRole = Number(existing[0]?.cnt ?? 0) === 0 ? 'founder' : 'member'
+    db.unsafe(
+      'INSERT OR IGNORE INTO "guild_memberships" ("guild_tag", "user_id", "role", "joined_at") VALUES (?, ?, ?, ?)',
+      [nextTag, userId, role, nowIso],
+    ).execute()
+  }
+}
+
+/** Returns the commander's authoritative role in `guildTag` (auto-backfilling legacy members cleanly). */
+export function getGuildMemberRole(guildTag: string, userId: number): GuildRole | null {
+  ensureSocialTables()
+  ensureGuildGovernanceTables()
+  const clean = guildTag.trim().toUpperCase()
+  if (!clean) return null
+  const rows = db.unsafe(
+    'SELECT "role" FROM "guild_memberships" WHERE "guild_tag" = ? AND "user_id" = ? LIMIT 1',
+    [clean, userId],
+  ).execute() as unknown as { role: string }[]
+  if (rows[0]?.role) {
+    return rows[0].role === 'founder' ? 'founder' : rows[0].role === 'officer' ? 'officer' : 'member'
+  }
+  // Backfill from player_profiles if the member predates guild_memberships
+  const prof = db.unsafe(
+    'SELECT "user_id" FROM "player_profiles" WHERE "user_id" = ? AND UPPER(TRIM("guild_tag")) = ? LIMIT 1',
+    [userId, clean],
+  ).execute() as unknown as { user_id: number }[]
+  if (!prof[0]) return null
+  const anyFounder = db.unsafe(
+    'SELECT "user_id" FROM "guild_memberships" WHERE "guild_tag" = ? AND "role" = \'founder\' LIMIT 1',
+    [clean],
+  ).execute() as unknown as { user_id: number }[]
+  const role: GuildRole = anyFounder[0] ? 'member' : 'founder'
+  db.unsafe(
+    'INSERT OR IGNORE INTO "guild_memberships" ("guild_tag", "user_id", "role", "joined_at") VALUES (?, ?, ?, ?)',
+    [clean, userId, role, new Date().toISOString()],
+  ).execute()
+  return role
+}
+
+export function listGuildRoster(guildTag: string): Array<{ userId: number, handle: string, displayName: string, role: GuildRole, joinedAt: string }> {
+  ensureSocialTables()
+  ensureGuildGovernanceTables()
+  const clean = guildTag.trim().toUpperCase()
+  if (!clean) return []
+  const profiles = db.unsafe(
+    'SELECT "user_id", "handle", "display_name", "created_at" FROM "player_profiles" WHERE UPPER(TRIM("guild_tag")) = ? ORDER BY "id" ASC LIMIT 100',
+    [clean],
+  ).execute() as unknown as { user_id: number, handle: string, display_name: string, created_at: string }[]
+  const roleRows = db.unsafe(
+    'SELECT "user_id", "role", "joined_at" FROM "guild_memberships" WHERE "guild_tag" = ?',
+    [clean],
+  ).execute() as unknown as { user_id: number, role: string, joined_at: string }[]
+  const roleMap = new Map(roleRows.map(r => [Number(r.user_id), { role: r.role as GuildRole, joinedAt: r.joined_at }]))
+  return profiles.map((p, idx) => {
+    const uid = Number(p.user_id)
+    const entry = roleMap.get(uid)
+    const role: GuildRole = entry?.role ?? (idx === 0 && roleMap.size === 0 ? 'founder' : 'member')
+    return {
+      userId: uid,
+      handle: String(p.handle),
+      displayName: String(p.display_name),
+      role,
+      joinedAt: entry?.joinedAt || String(p.created_at || ''),
+    }
+  })
+}
+
+export function setGuildMemberRole(actor: { id: number, name: string }, targetUserId: number, nextRole: 'officer' | 'member'): { ok: true, guildTag: string, role: GuildRole } {
+  ensureSocialTables()
+  ensureGuildGovernanceTables()
+  const prof = db.unsafe('SELECT "guild_tag" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [actor.id]).execute() as unknown as { guild_tag: string }[]
+  const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
+  if (!tag) throw new RoomError('Join a guild first.', 422)
+  const actorRole = getGuildMemberRole(tag, actor.id)
+  if (actorRole !== 'founder') throw new RoomError('Only the Guild Founder can promote or demote officers.', 403)
+  if (targetUserId === actor.id) throw new RoomError('Cannot change your own founder role here.', 422)
+  const targetRole = getGuildMemberRole(tag, targetUserId)
+  if (!targetRole) throw new RoomError('Target commander is not in your guild.', 404)
+  db.unsafe(
+    'UPDATE "guild_memberships" SET "role" = ? WHERE "guild_tag" = ? AND "user_id" = ?',
+    [nextRole, tag, targetUserId],
+  ).execute()
+  return { ok: true, guildTag: tag, role: nextRole }
+}
+
+export interface GuildChatMessage {
+  id: number
+  guildTag: string
+  userId: number
+  authorName: string
+  kind: 'chat' | 'banner'
+  body: string
+  createdAt: string
+}
+
+export function postGuildSystemBanner(guildTag: string, body: string): void {
+  const clean = guildTag.trim().toUpperCase()
+  if (!clean) return
+  ensureGuildGovernanceTables()
+  const now = new Date().toISOString()
+  db.unsafe(
+    'INSERT INTO "guild_messages" ("guild_tag", "user_id", "author_name", "kind", "body", "created_at") VALUES (?, 0, \'Royal Herald\', \'banner\', ?, ?)',
+    [clean, body.slice(0, 320), now],
+  ).execute()
+}
+
+export function listGuildMessages(player: { id: number, name: string }, limit = 50): { guildTag: string, role: GuildRole, messages: GuildChatMessage[], roster: ReturnType<typeof listGuildRoster> } {
+  ensureSocialTables()
+  ensureGuildGovernanceTables()
+  const prof = db.unsafe('SELECT "guild_tag" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as { guild_tag: string }[]
+  const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
+  if (!tag) throw new RoomError('Set a Guild [TAG] on your profile to enter Guild Chat.', 422)
+  const role = getGuildMemberRole(tag, player.id) ?? 'member'
+  const rows = db.unsafe(
+    'SELECT "id", "guild_tag", "user_id", "author_name", "kind", "body", "created_at" FROM "guild_messages" WHERE "guild_tag" = ? ORDER BY "id" DESC LIMIT ?',
+    [tag, Math.max(1, Math.min(100, limit))],
+  ).execute() as unknown as Array<{ id: number, guild_tag: string, user_id: number, author_name: string, kind: string, body: string, created_at: string }>
+  return {
+    guildTag: tag,
+    role,
+    roster: listGuildRoster(tag),
+    messages: rows.reverse().map(r => ({
+      id: Number(r.id),
+      guildTag: String(r.guild_tag),
+      userId: Number(r.user_id),
+      authorName: String(r.author_name),
+      kind: r.kind === 'banner' ? 'banner' : 'chat',
+      body: String(r.body),
+      createdAt: String(r.created_at),
+    })),
+  }
+}
+
+export function sendGuildChatMessage(player: { id: number, name: string }, bodyRaw: unknown): GuildChatMessage {
+  ensureSocialTables()
+  ensureGuildGovernanceTables()
+  const prof = db.unsafe('SELECT "guild_tag", "display_name" FROM "player_profiles" WHERE "user_id" = ? LIMIT 1', [player.id]).execute() as unknown as { guild_tag: string, display_name: string }[]
+  const tag = String(prof[0]?.guild_tag ?? '').trim().toUpperCase()
+  if (!tag) throw new RoomError('Set a Guild [TAG] on your profile before posting to Guild Chat.', 422)
+  if (typeof bodyRaw !== 'string' || bodyRaw.length > DM_MAX_LENGTH) {
+    throw new RoomError(`Enter up to ${DM_MAX_LENGTH} characters.`, 422)
+  }
+  const body = chatText(bodyRaw)
+  if (!/[^\p{Cf}\s]/u.test(body)) throw new RoomError('Enter a message.', 422)
+  const nowMs = Date.now()
+  const recent = (dmSentWindow.get(player.id) ?? []).filter(at => nowMs - at < DM_RATE_WINDOW_MS)
+  if (recent.length >= DM_RATE_LIMIT) throw new RoomError('Please wait before sending more messages.', 429)
+  dmSentWindow.set(player.id, [...recent, nowMs])
+  const authorName = String(prof[0]?.display_name || player.name || 'Commander').slice(0, 64)
+  const now = new Date().toISOString()
+  const inserted = db.unsafe(
+    'INSERT INTO "guild_messages" ("guild_tag", "user_id", "author_name", "kind", "body", "created_at") VALUES (?, ?, ?, \'chat\', ?, ?) RETURNING "id"',
+    [tag, player.id, authorName, body, now],
+  ).execute() as unknown as { id: number }[]
+  return {
+    id: Number(inserted[0]?.id ?? 0),
+    guildTag: tag,
+    userId: player.id,
+    authorName,
+    kind: 'chat',
+    body,
+    createdAt: now,
+  }
 }
 
 /** Aggregates competitive Guild / Clan leaderboard standings by normalized `[TAG]`. */

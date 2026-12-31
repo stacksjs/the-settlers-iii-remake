@@ -1,5 +1,5 @@
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database'
+import { db, mutationCount } from '@stacksjs/database'
 import { filterChannelsByPreferences, notificationUnsubscribeLinks, notify, useDatabase } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
 import { dailyChallengeFor, utcDateKey } from '../../resources/game/daily-challenge'
@@ -72,8 +72,8 @@ export default new Job({
       const claim = await db.unsafe(
         'UPDATE "player_engagements" SET "win_back_stage" = ?, "win_back_next_at" = ?, "updated_at" = ? WHERE "user_id" = ? AND "win_back_stage" = ? AND "last_active_at" = ?',
         [nextStage, nextAt, now.toISOString(), row.user_id, row.win_back_stage, row.last_active_at],
-      ).execute() as unknown as { changes?: number, numUpdatedRows?: number | bigint }
-      if (Number(claim?.changes ?? claim?.numUpdatedRows ?? 0) <= 0) continue
+      ).execute()
+      if (mutationCount(claim) <= 0) continue
 
       for (const item of adv.run) {
         if (item.step.type !== 'win_back_day3' && item.step.type !== 'win_back_day10') continue

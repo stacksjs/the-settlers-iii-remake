@@ -1,7 +1,7 @@
 import { db, mutationCount } from '@stacksjs/database'
 import { filterChannelsByPreferences, useDatabase } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
-import { dailyChallengeFor, msUntilUtcMidnight, previousUtcDateKey, utcDateKey } from '../../resources/game/daily-challenge'
+import { computeDailyStreak, dailyChallengeFor, msUntilUtcMidnight, utcDateKey } from '../../resources/game/daily-challenge'
 import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
 import { dispatchUserPush } from '../Engagement/PushDispatcher'
 import { isInPlayerQuietHours } from '../Engagement/Sequences'
@@ -13,6 +13,8 @@ interface AtRiskRow {
   user_id: number
   current_streak: number
   last_completed_date: string
+  completed_dates_json: string
+  shielded_dates_json: string
   last_streak_rescue_date: string
   timezone: string
   locale: string
@@ -20,9 +22,19 @@ interface AtRiskRow {
   quiet_hours_end: string
 }
 
+function parseJsonStringArray(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw || '[]')
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  }
+  catch {
+    return []
+  }
+}
+
 export default new Job({
   name: 'StreakRescueJob',
-  description: 'Hourly quiet-hours-respecting streak rescue alert (at most once per UTC day) for players with an active streak >= 2',
+  description: 'Hourly quiet-hours-respecting streak rescue alert (at most once per UTC day) for players with an active streak >= 2 (including shield-rescued streaks)',
   queue: 'default',
   tries: 3,
   backoff: [60, 300, 900],
@@ -31,23 +43,29 @@ export default new Job({
     ensureEngagementBroadcastHub()
     const now = payload?.nowIso ? new Date(payload.nowIso) : new Date()
     const todayKey = utcDateKey(now)
-    const yesterdayKey = previousUtcDateKey(todayKey)
     const msLeft = msUntilUtcMidnight(now)
     const hoursLeft = Math.max(1, Math.ceil(msLeft / 3_600_000))
     if (hoursLeft > 6) return { skipped: 'too-early', hoursLeft, alerted: 0 }
 
     const today = dailyChallengeFor(todayKey)
-    // Only alert truly active streaks whose last win was yesterday and who haven't been alerted today
+    // Include shield-rescued streaks whose last_completed_date was 2 days ago (yesterday was shielded)
     const rows = await db.unsafe(
-      `SELECT "user_id", "current_streak", "last_completed_date", COALESCE("last_streak_rescue_date", '') AS "last_streak_rescue_date",
+      `SELECT "user_id", "current_streak", "last_completed_date",
+              COALESCE("completed_dates_json", '[]') AS "completed_dates_json",
+              COALESCE("shielded_dates_json", '[]') AS "shielded_dates_json",
+              COALESCE("last_streak_rescue_date", '') AS "last_streak_rescue_date",
               "timezone", "locale", "quiet_hours_start", "quiet_hours_end"
        FROM "player_engagements"
-       WHERE "current_streak" >= 2 AND "last_completed_date" = ? AND COALESCE("last_streak_rescue_date", '') != ?`,
-      [yesterdayKey, todayKey],
+       WHERE "current_streak" >= 2 AND COALESCE("last_completed_date", '') != ? AND COALESCE("last_streak_rescue_date", '') != ?`,
+      [todayKey, todayKey],
     ).execute() as unknown as AtRiskRow[]
 
     let alerted = 0
     for (const row of rows) {
+      const completed = parseJsonStringArray(row.completed_dates_json)
+      const shielded = parseJsonStringArray(row.shielded_dates_json)
+      const computed = computeDailyStreak(completed, todayKey, shielded)
+      if (computed.currentStreak < 2 || computed.completedToday) continue
       if (isInPlayerQuietHours(now, row.quiet_hours_start, row.quiet_hours_end, row.timezone)) continue
 
       // Atomic daily claim so concurrent workers/retries never send twice
@@ -57,9 +75,10 @@ export default new Job({
       ).execute()
       if (mutationCount(claimRes) === 0) continue
 
+      const activeStreak = computed.currentStreak
       const locale = row.locale === 'de' ? 'de' : 'en'
       const rendered = engagementTemplates.render('streak_at_risk', {
-        streak: row.current_streak,
+        streak: activeStreak,
         hoursLeft,
         edict: today.edictTitle,
         civ: today.civilization,
@@ -72,7 +91,7 @@ export default new Job({
         await useDatabase().send({
           userId: row.user_id,
           type: 'streak.at_risk',
-          data: { title: rendered.subject, body: rendered.body, url: '/play?daily=1', streak: row.current_streak, hoursLeft },
+          data: { title: rendered.subject, body: rendered.body, url: '/play?daily=1', streak: activeStreak, hoursLeft },
           idempotencyKey: `streak-rescue:${row.user_id}:${todayKey}`,
         })
       }
@@ -94,7 +113,7 @@ export default new Job({
               userId: row.user_id,
               email: users[0].email,
               playerName: users[0].name || 'Governor',
-              streak: row.current_streak,
+              streak: activeStreak,
               hoursLeft,
               edictTitle: today.edictTitle,
               seed: today.seed,

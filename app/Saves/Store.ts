@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { db } from '@stacksjs/database'
 import { RoomError } from '../Multiplayer/Room'
 
@@ -88,7 +89,7 @@ export function upsertCloudSaveSlot(
     throw new RoomError(`Save slot must be between 1 and ${MAX_SLOT}.`, 422)
   if (typeof input.payload !== 'string' || !input.payload.trim())
     throw new RoomError('Save payload is required.', 422)
-  if (input.payload.length > MAX_PAYLOAD_BYTES)
+  if (Buffer.byteLength(input.payload, 'utf8') > MAX_PAYLOAD_BYTES)
     throw new RoomError('Save payload exceeds the 1.5 MB cloud slot limit.', 413)
   const label = String(input.label ?? `Slot ${slot}`).trim().slice(0, 80) || `Slot ${slot}`
   const mapName = String(input.mapName ?? 'Settlement').trim().slice(0, 80) || 'Settlement'

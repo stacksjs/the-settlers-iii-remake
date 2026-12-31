@@ -2,6 +2,7 @@ import { db } from '@stacksjs/database'
 import { defineListener } from '@stacksjs/events'
 import { useDatabase } from '@stacksjs/notifications'
 import { ensureEngagementBroadcastHub } from '../../Engagement/BroadcastHub'
+import { dispatchUserPush } from '../../Engagement/PushDispatcher'
 import { engagementTemplates } from '../../Engagement/Templates'
 
 export default defineListener({
@@ -23,6 +24,12 @@ export default defineListener({
           type: 'guild.wonder_stage',
           data: { title: rendered.subject, body: rendered.body, url: '/kingdom?tab=wonder', guildTag: payload.guildTag, stage: payload.stage },
           idempotencyKey: `guild-wonder:${payload.guildTag}:${payload.stage}:${userId}`,
+        })
+        await dispatchUserPush(userId, 'guild_events', {
+          title: rendered.subject,
+          body: rendered.body,
+          url: '/kingdom?tab=wonder',
+          tag: `guild-wonder-${payload.guildTag}-${payload.stage}`,
         })
       }
       catch { /* non-fatal */ }

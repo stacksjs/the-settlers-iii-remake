@@ -63,6 +63,7 @@ export default new Action({
       try {
         const res = await createBroadcastResponse({
           channels: [notificationChannel(player.id)],
+          heartbeatMs: 4000,
           authorize: recheckAuth,
           signal: activeSignal,
           onClose: release,

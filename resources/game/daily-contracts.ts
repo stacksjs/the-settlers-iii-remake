@@ -34,6 +34,7 @@ export interface ContractTelemetryInput {
   isMultiplayer?: boolean
   isSpotlight?: boolean
   kingdomPlanksHarvested?: number
+  kingdomStoneHarvested?: number
   kingdomExpeditionsCompleted?: number
   kingdomRaidsCompleted?: number
   guildDonations?: number
@@ -472,7 +473,11 @@ export function evaluateContractProgress(contract: DailyContract, t: ContractTel
       )
       break
     case 'econ-stone-30':
-      raw = Math.max(0, Math.floor(t.stoneStock ?? 0))
+      raw = Math.max(
+        0,
+        Math.floor(t.stoneStock ?? 0),
+        Math.floor((t.kingdomStoneHarvested ?? 0) / 10),
+      )
       break
     case 'econ-roman-vintner':
       raw = (t.civilization === 'roman' && ((t.population ?? 0) >= 60 || (t.goldBars ?? 0) >= 5)) ? 1 : 0
@@ -491,8 +496,10 @@ export function evaluateContractProgress(contract: DailyContract, t: ContractTel
       raw = Math.max(0, Math.floor(t.maxSoldierRank ?? 0))
       break
     case 'faith-manna-50':
-    case 'faith-temple-devotion':
       raw = Math.max(0, Math.floor(t.manna ?? 0))
+      break
+    case 'faith-temple-devotion':
+      raw = t.hasTemple ? Math.max(0, Math.floor(t.manna ?? 0)) : 0
       break
     case 'mil-empire-raid':
       raw = Math.max(0, Math.floor(t.kingdomRaidsCompleted ?? 0))

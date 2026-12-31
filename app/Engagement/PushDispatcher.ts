@@ -42,12 +42,11 @@ export interface SendPushOptions {
 }
 
 const ALLOWED_WEB_PUSH_HOST_SUFFIXES = [
-  '.googleapis.com',
   'fcm.googleapis.com',
+  'android.googleapis.com',
   'updates.push.services.mozilla.com',
   '.push.apple.com',
   '.notify.windows.com',
-  'push.example.test',
 ]
 
 /** Validates a Web Push subscription endpoint against SSRF (HTTPS, port 443, public push service host). */
@@ -59,6 +58,10 @@ export function isAllowedWebPushEndpoint(rawUrl: string): boolean {
     if (parsed.port && parsed.port !== '443') return false
     const host = parsed.hostname.toLowerCase()
     if (!host || host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.includes(':')) return false
+    if (host === 'push.example.test') {
+      const envName = String(process.env.NODE_ENV || process.env.APP_ENV || '').toLowerCase()
+      return envName === 'test'
+    }
     return ALLOWED_WEB_PUSH_HOST_SUFFIXES.some(suffix =>
       suffix.startsWith('.') ? host.endsWith(suffix) : host === suffix,
     )
@@ -191,7 +194,7 @@ export async function sendUserPush(
     ).execute() as unknown as { timezone?: string, quiet_hours_start?: string, quiet_hours_end?: string, urgent_raid_bypass_quiet?: number }[]
     const eng = engRows[0]
     if (eng) {
-      const canBypass = Boolean(opts.bypassQuietHours) && Number(eng.urgent_raid_bypass_quiet ?? 1) === 1
+      const canBypass = Boolean(opts.bypassQuietHours) && Number(eng.urgent_raid_bypass_quiet ?? 0) === 1
       if (!canBypass && isInPlayerQuietHours(opts.now ?? new Date(), eng.quiet_hours_start || '22:00', eng.quiet_hours_end || '08:00', eng.timezone || 'UTC')) {
         return { attempted: 0, delivered: 0, pruned: 0 }
       }
@@ -348,7 +351,9 @@ export async function updateKingdomLiveActivity(
   event: 'update' | 'end',
   state: { status: string, detail: string, progress: number, trailingText?: string },
 ): Promise<{ delivered: boolean, unregistered: boolean }> {
-  const token = String(activityToken || '').trim()
+  const dec = decryptPushField(String(activityToken || '').trim())
+  if (dec.decryptFailed) return { delivered: false, unregistered: false }
+  const token = dec.value.trim()
   if (!token) return { delivered: false, unregistered: false }
   try {
     const res = await sendLiveActivity(token, {

@@ -1,11 +1,11 @@
-import { db } from '@stacksjs/database'
+import { db, mutationCount } from '@stacksjs/database'
 import { filterChannelsByPreferences } from '@stacksjs/notifications'
 import { Job } from '@stacksjs/queue'
 import { utcDateKey } from '../../resources/game/daily-challenge'
 import { utcIsoWeekKey, weeklyDecreeFor } from '../../resources/game/daily-contracts'
 import { currentSeasonFor } from '../../resources/game/seasons'
 import { isInPlayerQuietHours } from '../Engagement/Sequences'
-import { ensureEngagementTables, getDailySpotlight } from '../Engagement/Store'
+import { ensureEngagementTables, ensurePlayerEngagement, getDailySpotlight } from '../Engagement/Store'
 import { sendWeeklyChronicleEmail } from '../Mail/WeeklyChronicleMail'
 
 export default new Job({
@@ -37,23 +37,29 @@ export default new Job({
       const email = users[0]?.email
       if (!email) continue
 
-      const engRows = await db.unsafe(
+      let engRows = await db.unsafe(
         'SELECT "current_streak", "locale", "timezone", "quiet_hours_start", "quiet_hours_end", "last_weekly_digest_week" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1',
         [userId],
       ).execute() as unknown as { current_streak: number, locale: string, timezone: string, quiet_hours_start: string, quiet_hours_end: string, last_weekly_digest_week?: string }[]
-      const eng = engRows[0]
-      if (eng?.last_weekly_digest_week === weekKey) continue
-      if (eng && isInPlayerQuietHours(now, eng.quiet_hours_start, eng.quiet_hours_end, eng.timezone)) continue
-
-      // Atomic per-week idempotency claim before sending outbound email (safe across hourly Sun/Mon ticks & job retries)
-      if (eng) {
-        const claim = await db.unsafe(
-          'UPDATE "player_engagements" SET "last_weekly_digest_week" = ?, "updated_at" = ? WHERE "user_id" = ? AND COALESCE("last_weekly_digest_week", \'\') != ?',
-          [weekKey, now.toISOString(), userId, weekKey],
-        ).execute() as unknown as { changes?: number, numUpdatedRows?: number | bigint }
-        const changed = Number(claim?.changes ?? claim?.numUpdatedRows ?? 0)
-        if (changed <= 0) continue
+      if (!engRows[0]) {
+        // Ensure an engagement row exists so the per-week idempotency CAS is never skipped
+        ensurePlayerEngagement({ id: userId, name: users[0]?.name || 'Governor' }, { touchActive: false, now })
+        engRows = await db.unsafe(
+          'SELECT "current_streak", "locale", "timezone", "quiet_hours_start", "quiet_hours_end", "last_weekly_digest_week" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1',
+          [userId],
+        ).execute() as unknown as { current_streak: number, locale: string, timezone: string, quiet_hours_start: string, quiet_hours_end: string, last_weekly_digest_week?: string }[]
       }
+      const eng = engRows[0]
+      if (!eng) continue
+      if (eng.last_weekly_digest_week === weekKey) continue
+      if (isInPlayerQuietHours(now, eng.quiet_hours_start, eng.quiet_hours_end, eng.timezone)) continue
+
+      // Atomic per-week idempotency claim before sending outbound email (safe across SQLite/Postgres/MySQL)
+      const claim = await db.unsafe(
+        'UPDATE "player_engagements" SET "last_weekly_digest_week" = ?, "updated_at" = ? WHERE "user_id" = ? AND COALESCE("last_weekly_digest_week", \'\') != ?',
+        [weekKey, now.toISOString(), userId, weekKey],
+      ).execute()
+      if (mutationCount(claim) <= 0) continue
 
       // Read existing season row without fabricating rows for inactive players
       const sRows = await db.unsafe(
@@ -74,13 +80,13 @@ export default new Job({
           email,
           playerName: users[0]?.name || 'Governor',
           weekKey,
-          streak: Number(eng?.current_streak ?? 0),
+          streak: Number(eng.current_streak ?? 0),
           renown: Number(sRows[0]?.renown ?? 0),
           seasonName: season.name,
           contracts: Number(weekContracts[0]?.cnt ?? 0),
           spotlightTitle: spotlight?.title || 'Community Frontier',
           decreeTitle: decree.title,
-          locale: eng?.locale === 'de' ? 'de' : 'en',
+          locale: eng.locale === 'de' ? 'de' : 'en',
         })
         sent++
       }

@@ -59,6 +59,38 @@ declare module '@stacksjs/events' {
       stage: number
       memberUserIds: number[]
     }
+    'guild:rally-forming': {
+      guildTag: string
+      leaderUserId: number
+      leaderName: string
+      targetName: string
+      marchId: number
+      memberUserIds: number[]
+    }
+    'social:friend-request': {
+      recipientUserId: number
+      senderUserId: number
+      senderName: string
+      senderHandle: string
+      friendshipId: number
+    }
+    'social:room-invite': {
+      recipientUserId: number
+      senderUserId: number
+      senderName: string
+      senderHandle: string
+      roomCode: string
+      note: string
+    }
+    'social:direct-message': {
+      recipientUserId: number
+      senderUserId: number
+      senderName: string
+      senderHandle: string
+      messageId: number
+      preview: string
+      roomCode?: string
+    }
   }
 }
 
@@ -77,4 +109,8 @@ export default defineEvents({
   'kingdom:raid-incoming': ['Engagement/HandleKingdomRaidIncoming'],
   'kingdom:raid-resolved': ['Engagement/HandleKingdomRaidResolved'],
   'guild:wonder-advanced': ['Engagement/HandleGuildWonderAdvanced'],
+  'guild:rally-forming': ['Engagement/HandleGuildRallyForming'],
+  'social:friend-request': ['Engagement/HandleSocialFriendRequest'],
+  'social:room-invite': ['Engagement/HandleSocialRoomInvite'],
+  'social:direct-message': ['Engagement/HandleSocialDirectMessage'],
 })

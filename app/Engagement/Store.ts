@@ -574,6 +574,7 @@ export async function ensurePlayerEngagement(userId: number, todayKey: string = 
   const yesterday = previousUtcDateKey(todayKey)
   const twoDaysAgo = previousUtcDateKey(yesterday)
   const shieldsEnabled = await isEngagementFeatureActive('engagement.streak_shields', userId)
+  let shieldFired = false
   if (
     shieldsEnabled
     && row.streak_shields > 0
@@ -592,6 +593,7 @@ export async function ensurePlayerEngagement(userId: number, todayKey: string = 
       [nextShields, JSON.stringify(nextShielded), recomputed.currentStreak, Math.max(row.best_streak, recomputed.bestStreak), nowIso, userId, row.streak_shields, row.shielded_dates_json],
     ).execute()
     if (mutationCount(claim) > 0) {
+      shieldFired = true
       row.streak_shields = nextShields
       row.shielded_dates_json = JSON.stringify(nextShielded)
       row.current_streak = recomputed.currentStreak
@@ -615,66 +617,67 @@ export async function ensurePlayerEngagement(userId: number, todayKey: string = 
       catch { /* non-fatal inbox write */ }
     }
   }
-  else {
-    const recomputed = computeDailyStreak(completed, todayKey, shielded)
-    const wasDormant = touchActive && Number(row.win_back_stage ?? 0) >= 1
-    if (recomputed.currentStreak !== row.current_streak || touchActive) {
-      await db.unsafe(
-        `UPDATE "player_engagements"
-         SET "current_streak" = ?, "best_streak" = ?, "last_active_at" = ?, "win_back_stage" = ?, "win_back_next_at" = ?, "updated_at" = ?
-         WHERE "user_id" = ?`,
-        [
-          recomputed.currentStreak,
-          Math.max(row.best_streak, recomputed.bestStreak),
-          touchActive ? nowIso : row.last_active_at,
-          touchActive ? 0 : row.win_back_stage,
-          touchActive ? '' : row.win_back_next_at,
-          nowIso,
-          userId,
-        ],
-      ).execute()
-      row.current_streak = recomputed.currentStreak
-      row.best_streak = Math.max(row.best_streak, recomputed.bestStreak)
-      if (touchActive) {
-        row.last_active_at = nowIso
-        row.win_back_stage = 0
-        row.win_back_next_at = ''
-      }
-      // Governor's Return Chest: reward lapsed players returning after >= 72h (capped once per 14 days)
-      if (wasDormant) {
-        try {
-          const cbRows = await db.unsafe('SELECT "last_comeback_at" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as { last_comeback_at?: string }[]
-          const lastCb = cbRows[0]?.last_comeback_at ? Date.parse(cbRows[0].last_comeback_at) : 0
-          if (!lastCb || Date.now() - lastCb > 14 * 86_400_000) {
-            const cbClaim = await db.unsafe(
-              'UPDATE "player_engagements" SET "last_comeback_at" = ? WHERE "user_id" = ? AND COALESCE("last_comeback_at", \'\') = ?',
-              [nowIso, userId, cbRows[0]?.last_comeback_at || ''],
-            ).execute()
-            if (mutationCount(cbClaim) > 0) {
-              grantOrBankEmpireCrate(userId, {
-                source: `comeback:${todayKey}`,
-                label: 'Governor\'s Return Chest',
-                planks: 180,
-                stone: 140,
-                gold: 18,
-                hasteMinutes: 45,
-              })
-              ensureEngagementBroadcastHub()
-              await useDatabase().send({
-                userId,
-                type: 'engagement.comeback',
-                data: {
-                  title: 'Welcome Back, Governor! Return Chest Delivered',
-                  body: 'Your settlers prepared a Governor\'s Return Chest (+180 planks, +140 stone, +18 gold, +45m Haste) in your Eternal Capital.',
-                  url: '/kingdom',
-                },
-                idempotencyKey: `comeback:${userId}:${todayKey}`,
-              })
-            }
+
+  // Always reconcile touchActive, win_back_stage reset, and Return Chest — even when a Streak Shield just fired!
+  const latestShielded = parseJsonArray<string>(row.shielded_dates_json)
+  const recomputed = computeDailyStreak(completed, todayKey, latestShielded)
+  const wasDormant = touchActive && Number(row.win_back_stage ?? 0) >= 1
+  if ((!shieldFired && recomputed.currentStreak !== row.current_streak) || touchActive) {
+    await db.unsafe(
+      `UPDATE "player_engagements"
+       SET "current_streak" = ?, "best_streak" = ?, "last_active_at" = ?, "win_back_stage" = ?, "win_back_next_at" = ?, "updated_at" = ?
+       WHERE "user_id" = ?`,
+      [
+        recomputed.currentStreak,
+        Math.max(row.best_streak, recomputed.bestStreak),
+        touchActive ? nowIso : row.last_active_at,
+        touchActive ? 0 : row.win_back_stage,
+        touchActive ? '' : row.win_back_next_at,
+        nowIso,
+        userId,
+      ],
+    ).execute()
+    row.current_streak = recomputed.currentStreak
+    row.best_streak = Math.max(row.best_streak, recomputed.bestStreak)
+    if (touchActive) {
+      row.last_active_at = nowIso
+      row.win_back_stage = 0
+      row.win_back_next_at = ''
+    }
+    // Governor's Return Chest: reward lapsed players returning after >= 72h (capped once per 14 days)
+    if (wasDormant) {
+      try {
+        const cbRows = await db.unsafe('SELECT "last_comeback_at" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as { last_comeback_at?: string }[]
+        const lastCb = cbRows[0]?.last_comeback_at ? Date.parse(cbRows[0].last_comeback_at) : 0
+        if (!lastCb || Date.now() - lastCb > 14 * 86_400_000) {
+          const cbClaim = await db.unsafe(
+            'UPDATE "player_engagements" SET "last_comeback_at" = ? WHERE "user_id" = ? AND COALESCE("last_comeback_at", \'\') = ?',
+            [nowIso, userId, cbRows[0]?.last_comeback_at || ''],
+          ).execute()
+          if (mutationCount(cbClaim) > 0) {
+            grantOrBankEmpireCrate(userId, {
+              source: `comeback:${todayKey}`,
+              label: 'Governor\'s Return Chest',
+              planks: 180,
+              stone: 140,
+              gold: 18,
+              hasteMinutes: 45,
+            })
+            ensureEngagementBroadcastHub()
+            await useDatabase().send({
+              userId,
+              type: 'engagement.comeback',
+              data: {
+                title: 'Welcome Back, Governor! Return Chest Delivered',
+                body: 'Your settlers prepared a Governor\'s Return Chest (+180 planks, +140 stone, +18 gold, +45m Haste) in your Eternal Capital.',
+                url: '/kingdom',
+              },
+              idempotencyKey: `comeback:${userId}:${todayKey}`,
+            })
           }
         }
-        catch { /* non-fatal comeback chest */ }
       }
+      catch { /* non-fatal comeback chest */ }
     }
   }
   return row
@@ -751,16 +754,29 @@ export function awardSeasonRenown(userId: number, amount: number, reason: string
     [delta, guildTag, weekKey, delta, delta, weekKey, now, row.id],
   ).execute()
 
-  const refreshed = db.unsafe('SELECT "renown", "tier" FROM "season_progresses" WHERE "id" = ? LIMIT 1', [row.id]).execute() as unknown as { renown: number, tier: number }[]
+  const refreshed = db.unsafe('SELECT "renown", "tier", "weekly_guild_renown" FROM "season_progresses" WHERE "id" = ? LIMIT 1', [row.id]).execute() as unknown as { renown: number, tier: number, weekly_guild_renown?: number }[]
   const nextRenown = Number(refreshed[0]?.renown ?? (row.renown + delta))
   const prevTier = Number(refreshed[0]?.tier ?? row.tier)
+  const weeklyGuildRenown = Number(refreshed[0]?.weekly_guild_renown ?? 0)
   const { tier: nextTier } = seasonTierForRenown(nextRenown)
-  if (nextTier !== prevTier) {
-    db.unsafe('UPDATE "season_progresses" SET "tier" = ?, "updated_at" = ? WHERE "id" = ?', [nextTier, now, row.id]).execute()
+  let tierClaimed = false
+  if (nextTier > prevTier) {
+    const tierRes = db.unsafe(
+      'UPDATE "season_progresses" SET "tier" = ?, "updated_at" = ? WHERE "id" = ? AND "tier" = ?',
+      [nextTier, now, row.id, prevTier],
+    ).execute()
+    tierClaimed = mutationCount(tierRes as never) > 0
+  }
+
+  // K11: Award server-only 'guild-champion' Royal Deed once commander contributes >= 500 weekly guild renown
+  if (guildTag && weeklyGuildRenown >= 500) {
+    void syncPlayerDeeds({ id: userId, name: 'Commander' }, { 'guild-champion': now }, 'guild', { trustedServer: true }).catch(() => {})
   }
 
   const newTiers: number[] = []
-  for (let t = prevTier + 1; t <= nextTier; t++) newTiers.push(t)
+  if (tierClaimed) {
+    for (let t = prevTier + 1; t <= nextTier; t++) newTiers.push(t)
+  }
   if (newTiers.length) {
     const topNew = newTiers[newTiers.length - 1]!
     const spec = SEASON_TIERS.find(s => s.tier === topNew)
@@ -921,14 +937,38 @@ export function rollDailySpotlight(dateKey: string = utcDateKey()): boolean {
   }
 }
 
-export function recordSpotlightPlay(workshopMapId: number, dateKey: string = utcDateKey()): boolean {
+export function recordSpotlightPlay(workshopMapId: number, dateKey: string = utcDateKey(), userId?: number): boolean {
   ensureEngagementTables()
   try {
     const res = db.unsafe(
       'UPDATE "daily_spotlights" SET "plays_during_spotlight" = "plays_during_spotlight" + 1 WHERE "date_key" = ? AND "workshop_map_id" = ?',
       [dateKey, workshopMapId],
     ).execute()
-    return mutationCount(res) > 0
+    const credited = mutationCount(res) > 0
+    // K11: Track distinct Spotlight map plays per player & award 'workshop-explorer' Royal Deed at 3 distinct maps
+    if (credited && userId && userId > 0) {
+      db.unsafe(`
+        CREATE TABLE IF NOT EXISTS "spotlight_user_plays" (
+          "user_id" INTEGER NOT NULL,
+          "workshop_map_id" INTEGER NOT NULL,
+          "played_at" TEXT NOT NULL,
+          PRIMARY KEY ("user_id", "workshop_map_id")
+        )
+      `).execute()
+      const now = new Date().toISOString()
+      db.unsafe(
+        'INSERT OR IGNORE INTO "spotlight_user_plays" ("user_id", "workshop_map_id", "played_at") VALUES (?, ?, ?)',
+        [userId, workshopMapId, now],
+      ).execute()
+      const cntRows = db.unsafe(
+        'SELECT COUNT(*) AS cnt FROM "spotlight_user_plays" WHERE "user_id" = ?',
+        [userId],
+      ).execute() as unknown as { cnt: number }[]
+      if (Number(cntRows[0]?.cnt ?? 0) >= 3) {
+        void syncPlayerDeeds({ id: userId, name: 'Commander' }, { 'workshop-explorer': now }, 'workshop', { trustedServer: true }).catch(() => {})
+      }
+    }
+    return credited
   }
   catch {
     return false
@@ -1019,12 +1059,16 @@ export async function listDailyTrialLeaderboard(options: {
     const friendIds = getAcceptedFriendIds(options.viewerId)
     const ids = [...new Set([options.viewerId, ...friendIds])]
     const rows = db.unsafe(
-      `SELECT * FROM "daily_trial_runs"
-       WHERE "date_key" = ? AND "outcome" = 'won' AND "user_id" IN (${ids.map(() => '?').join(',')})
-       ORDER BY "score" DESC, "duration_seconds" ASC, "id" ASC
+      `SELECT r.*, p."handle" AS player_handle,
+              CASE WHEN h."replay_json" IS NOT NULL AND LENGTH(h."replay_json") > 10 THEN 1 ELSE 0 END AS has_replay
+       FROM "daily_trial_runs" r
+       LEFT JOIN "player_profiles" p ON p."user_id" = r."user_id"
+       LEFT JOIN "highscores" h ON h."id" = r."highscore_id"
+       WHERE r."date_key" = ? AND r."outcome" = 'won' AND r."user_id" IN (${ids.map(() => '?').join(',')})
+       ORDER BY r."score" DESC, r."duration_seconds" ASC, r."id" ASC
        LIMIT ?`,
       [dateKey, ...ids, limit],
-    ).execute() as unknown as RawTrialRunRow[]
+    ).execute() as unknown as Array<RawTrialRunRow & { player_handle?: string, has_replay?: number }>
     return {
       dateKey,
       entries: rows.map((r, i) => ({
@@ -1032,7 +1076,7 @@ export async function listDailyTrialLeaderboard(options: {
         rank: i + 1,
         userId: Number(r.user_id),
         playerName: String(r.player_name || 'Commander'),
-        playerHandle: safeHandleFor(Number(r.user_id)),
+        playerHandle: r.player_handle ? String(r.player_handle) : undefined,
         civilization: (r.civilization as Race) || 'roman',
         score: Number(r.score) || 0,
         durationSeconds: Number(r.duration_seconds) || 0,
@@ -1040,6 +1084,7 @@ export async function listDailyTrialLeaderboard(options: {
         settlers: Number(r.settlers) || 0,
         goldBars: Number(r.gold_bars) || 0,
         highscoreId: Number(r.highscore_id) || 0,
+        hasReplay: Boolean(r.has_replay),
         createdAt: String(r.created_at || ''),
       })),
       participantCount,
@@ -1266,12 +1311,19 @@ export async function getDailyHubFor(viewer: { id: number, name: string } | null
     catch { /* ignore */ }
     try {
       const kRows = db.unsafe(
-        'SELECT "stock_json" FROM "kingdoms" WHERE "user_id" = ? AND "slot_index" = 0 LIMIT 1',
+        'SELECT "id", "last_simulated_at" FROM "kingdoms" WHERE "user_id" = ? AND "slot_index" = 0 LIMIT 1',
         [viewer.id],
-      ).execute() as unknown as { stock_json?: string }[]
-      if (kRows[0]?.stock_json) {
-        const st = JSON.parse(kRows[0].stock_json) as { planks?: number }
-        overnightPlanks = Math.max(0, Math.floor(Number(st.planks ?? 0)))
+      ).execute() as unknown as { id?: number, last_simulated_at?: string }[]
+      if (kRows[0]?.id && kRows[0]?.last_simulated_at) {
+        const elapsedHours = Math.max(0, Math.min(24, (Date.now() - Date.parse(kRows[0].last_simulated_at)) / 3_600_000))
+        if (elapsedHours >= 0.25) {
+          const sawRows = db.unsafe(
+            'SELECT COALESCE(SUM("level"), 0) AS lv FROM "kingdom_buildings" WHERE "kingdom_id" = ? AND "building_type" IN (\'sawmill\', \'woodcutter\') AND "status" = \'active\'',
+            [kRows[0].id],
+          ).execute() as unknown as { lv?: number }[]
+          const sawLevels = Number(sawRows[0]?.lv ?? 0)
+          overnightPlanks = Math.max(0, Math.floor(elapsedHours * Math.max(4, sawLevels * 7)))
+        }
       }
     }
     catch { /* ignore */ }
@@ -1335,11 +1387,11 @@ export async function recordDailyCheckIn(player: { id: number, name: string }, o
 
   let completed = parseJsonArray<string>(eng.completed_dates_json)
   let shielded = parseJsonArray<string>(eng.shielded_dates_json)
-  // Only accept bounded guest-to-account streak migration on first check-in (<=7 recent dates <= today)
+  // L5: Bounded guest-to-account streak migration on first check-in: strictly <= 3 past days (never todayKey)
   if (completed.length === 0 && !eng.last_check_in_date && options.localStreak?.completedDates?.length) {
-    const allowedWindow = new Set([todayKey, ...recentArchiveDates(todayKey, 7)])
+    const allowedWindow = new Set(recentArchiveDates(todayKey, 3))
     const safeLocal = {
-      completedDates: options.localStreak.completedDates.filter(d => allowedWindow.has(d)).slice(0, 7),
+      completedDates: options.localStreak.completedDates.filter(d => allowedWindow.has(d) && d !== todayKey).slice(0, 3),
       shieldedDates: [],
     }
     const merged = mergeDailyStreakStates(safeLocal, toStreakState(eng, todayKey), todayKey)
@@ -1430,14 +1482,26 @@ export async function submitDailyTrialRun(player: { id: number, name: string }, 
   const outcome = fields.outcome === 'attempted' ? 'attempted' : 'won'
   const score = Math.max(0, Math.min(250_000, Math.round(Number(fields.score ?? 0))))
   const durationSeconds = Math.max(0, Math.min(864_000, Math.round(Number(fields.durationSeconds ?? 0))))
-  if (outcome === 'won' && durationSeconds > 0 && durationSeconds < 30) {
+  if (outcome === 'won' && durationSeconds < 30) {
     throw new RoomError('Daily Trial win duration is below minimum plausible settlement time.', 422)
   }
   const settlers = Math.max(0, Math.min(50_000, Math.round(Number(fields.settlers ?? 0))))
   const buildings = Math.max(0, Math.min(5_000, Math.round(Number(fields.buildings ?? 0))))
   const goldBars = Math.max(0, Math.min(5_000, Math.round(Number(fields.goldBars ?? 0))))
   const checksum = String(fields.checksum ?? '').replace(/[^a-f0-9]/gi, '').slice(0, 64)
-  const highscoreId = Math.max(0, Math.round(Number(fields.highscoreId ?? 0)))
+  let highscoreId = Math.max(0, Math.round(Number(fields.highscoreId ?? 0)))
+  if (highscoreId > 0) {
+    // K16: Verify highscore ownership before linking to prevent cross-account replay hijacking
+    try {
+      const hRows = db.unsafe(
+        'SELECT "id" FROM "highscores" WHERE "id" = ? AND "user_id" = ? LIMIT 1',
+        [highscoreId, player.id],
+      ).execute() as unknown as { id: number }[]
+      if (!hRows[0]) highscoreId = 0
+    }
+    catch { highscoreId = 0 }
+  }
+  const imperatorMode = Boolean(fields.imperatorMode)
   const medal = dailyTrialMedalFor(challenge, outcome, durationSeconds)
   const cleanSplits = Array.isArray(fields.splits)
     ? fields.splits.slice(0, 12).map((s: unknown) => {
@@ -1545,8 +1609,9 @@ export async function submitDailyTrialRun(player: { id: number, name: string }, 
   let renownAwarded = 0
   if (firstWinToday) {
     const baseRenown = medal === 'gold' ? 180 : medal === 'silver' ? 165 : 150
+    const imperatorMult = imperatorMode ? 1.25 : 1
     const flame = streakFlameTier(nextStreak)
-    renownAwarded = Math.round(baseRenown * (1 + flame.bonusPct / 100))
+    renownAwarded = Math.round(baseRenown * imperatorMult * (1 + flame.bonusPct / 100))
     awardSeasonRenown(player.id, renownAwarded, 'daily-trial-win')
     incrementWeeklyDecreeStep(player.id, 'daily_wins', 1)
     incrementCommunityGoal('daily_wins', 1)
@@ -1631,7 +1696,7 @@ export async function syncContractProgress(
   if (!(await isEngagementFeatureActive('engagement.daily_contracts', player.id))) {
     return { contracts: [], newlyCompleted: [] }
   }
-  // Strip server-authoritative fields when called from untrusted client HTTP payloads
+  // Strip server-authoritative fields (including isMultiplayer!) when called from untrusted client HTTP payloads
   const safeTelemetry: ContractTelemetryInput = opts.trustedServer
     ? telemetry
     : {
@@ -1646,7 +1711,6 @@ export async function syncContractProgress(
         hasTemple: telemetry.hasTemple,
         outcome: telemetry.outcome,
         isCampaign: telemetry.isCampaign,
-        isMultiplayer: telemetry.isMultiplayer,
         civilization: telemetry.civilization,
       }
   const current = getUserContractsState(player.id, dateKey)
@@ -1720,6 +1784,8 @@ export async function claimContractReward(player: { id: number, name: string }, 
       relicShards: 2,
       hasteMinutes: 30,
     })
+    // K11: Grant server-only 'weekly-decree' Royal Deed
+    await syncPlayerDeeds(player, { 'weekly-decree': now }, 'weekly', { trustedServer: true })
     return { claimed: true, renownAwarded: weekly.rewardRenown, hasteAwarded: 30, season }
   }
 
@@ -2153,7 +2219,7 @@ export function removePushDevice(userId: number, endpointOrToken: string): { ok:
 
 /** Called from SubmitHighscoreAction to reward classic wins with daily-capped Empire Supply Crates & friend overtakes. */
 export function onClassicHighscoreRecorded(player: { id: number, name: string }, entry: { id: number, mode: string, mapName: string, outcome: string, score: number, durationSeconds: number, campaignSlot?: string }): void {
-  if (entry.outcome !== 'won') return
+  if (entry.outcome !== 'won' || entry.mode === 'sandbox') return
   try {
     ensureEngagementTables()
     const today = utcDateKey()
@@ -2162,18 +2228,18 @@ export function onClassicHighscoreRecorded(player: { id: number, name: string },
       'INSERT OR IGNORE INTO "player_engagements" ("user_id", "streak_shields", "last_active_at", "created_at", "updated_at") VALUES (?, 1, ?, ?, ?)',
       [player.id, now, now, now],
     ).execute()
-    const capRows = db.unsafe(
-      'SELECT "classic_crates_date", "classic_crates_count" FROM "player_engagements" WHERE "user_id" = ? LIMIT 1',
-      [player.id],
-    ).execute() as unknown as { classic_crates_date?: string, classic_crates_count?: number }[]
-    const curCount = capRows[0]?.classic_crates_date === today ? Number(capRows[0]?.classic_crates_count ?? 0) : 0
-    if (curCount < 3) {
-      db.unsafe(
-        'UPDATE "player_engagements" SET "classic_crates_date" = ?, "classic_crates_count" = ?, "updated_at" = ? WHERE "user_id" = ?',
-        [today, curCount + 1, now, player.id],
-      ).execute()
+    // Atomic CAS daily classic crate cap (< 3/day) so concurrent submissions cannot exceed 3 crates
+    const bump = db.unsafe(
+      `UPDATE "player_engagements"
+       SET "classic_crates_count" = CASE WHEN "classic_crates_date" = ? THEN "classic_crates_count" + 1 ELSE 1 END,
+           "classic_crates_date" = ?,
+           "updated_at" = ?
+       WHERE "user_id" = ? AND (COALESCE("classic_crates_date", '') != ? OR COALESCE("classic_crates_count", 0) < 3)`,
+      [today, today, now, player.id, today],
+    ).execute()
+    if (mutationCount(bump as never) > 0) {
       grantOrBankEmpireCrate(player.id, {
-        source: `classic:${today}:${curCount + 1}:${entry.id}`,
+        source: `classic:${today}:${entry.id}`,
         label: `${entry.mode.toUpperCase()} Victory Supply Crate`,
         planks: 90,
         stone: 70,

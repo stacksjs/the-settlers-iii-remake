@@ -57,11 +57,13 @@ export default new Job({
 
     if (payload.kind === 'research') {
       const rows = await db.unsafe(
-        'SELECT "id", "tech_id", "level", "status" FROM "kingdom_researches" WHERE "id" = ? AND "user_id" = ? LIMIT 1',
+        'SELECT "id", "tech_id", "level", "status", "completes_at" FROM "kingdom_researches" WHERE "id" = ? AND "user_id" = ? LIMIT 1',
         [payload.entityId, payload.userId],
-      ).execute() as unknown as { id: number, tech_id: string, level: number, status: string }[]
+      ).execute() as unknown as { id: number, tech_id: string, level: number, status: string, completes_at?: string }[]
       const res = rows[0]
       if (!res || res.status !== 'idle') return { completed: false }
+      if (payload.expectedLevel !== undefined && res.level !== payload.expectedLevel) return { completed: false, stale: true }
+      if (payload.expectedCompletesAt && res.completes_at && res.completes_at !== payload.expectedCompletesAt) return { completed: false, stale: true }
       const tech = IMPERIAL_TECH_TREE.find(t => t.id === res.tech_id)
       const rendered = engagementTemplates.render('kingdom_research_done', {
         techName: tech?.name ?? res.tech_id,
