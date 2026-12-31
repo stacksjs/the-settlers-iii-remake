@@ -179,7 +179,7 @@ function enlist(ctx: Context): void {
         const job: Job = { id: nextId(ctx), kind: 'equip', owner: player.id, tool: weapon, source: stack.id, settler: carrier.id, profession, building: b.id, picked: false }
         state.jobs.set(job.id, job)
         stack.reservedOut++
-        armyCounts[profession] = (armyCounts[profession] ?? 0) + 1
+        enlistArmyCounts[profession] = (enlistArmyCounts[profession] ?? 0) + 1
         if (!orders.automatic) { orders.queue[profession] = wanted - 1; if (!orders.queue[profession]) delete orders.queue[profession] }
         start(ctx, carrier, 'enlist', job.id, [{ op: 'go', tile: stack.tile }, { op: 'do', effect: 'pickup', args: { job: job.id } }, { op: 'go', tile: doorTile }, { op: 'work', ticks: military(ctx).recruitWork }, { op: 'do', effect: 'enlist', args: { job: job.id, profession } }])
       }
