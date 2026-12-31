@@ -47,6 +47,14 @@ for (let i = 0; i < 1000; i++) {
   DIGIT_ONES[i] = 0x30 + (i % 10)
 }
 
+const chunkExploredScratch: Uint8Array[] = []
+const chunkVisibleScratch: Uint8Array[] = []
+const chunkMemTerrainScratch: (Uint8Array | null)[] = []
+const chunkMemElevScratch: (Uint8Array | null)[] = []
+const chunkMemObjScratch: (Uint8Array | null)[] = []
+const chunkMemAmtScratch: (Uint16Array | null)[] = []
+const chunkMemAgeScratch: (Uint32Array | null)[] = []
+
 function chunkHash(state: State, players: Player[], chunk: number, columns: number): number {
   const map = state.map, width = map.width, height = map.height
   const cx = (chunk % columns) * CHUNK, cy = Math.floor(chunk / columns) * CHUNK
@@ -207,13 +215,13 @@ function chunkHash(state: State, players: Player[], chunk: number, columns: numb
       return h
     }
   }
-  const pExplored = new Array<Uint8Array>(pCount)
-  const pVisible = new Array<Uint8Array>(pCount)
-  const pMemTerrain = new Array<Uint8Array | null>(pCount)
-  const pMemElev = new Array<Uint8Array | null>(pCount)
-  const pMemObj = new Array<Uint8Array | null>(pCount)
-  const pMemAmt = new Array<Uint16Array | null>(pCount)
-  const pMemAge = new Array<Uint32Array | null>(pCount)
+  const pExplored = chunkExploredScratch
+  const pVisible = chunkVisibleScratch
+  const pMemTerrain = chunkMemTerrainScratch
+  const pMemElev = chunkMemElevScratch
+  const pMemObj = chunkMemObjScratch
+  const pMemAmt = chunkMemAmtScratch
+  const pMemAge = chunkMemAgeScratch
   let anyMemory = false
   for (let pi = 0; pi < pCount; pi++) {
     const p = players[pi]!

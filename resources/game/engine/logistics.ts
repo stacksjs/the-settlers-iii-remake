@@ -218,6 +218,9 @@ function ownedBuildingsSorted(ctx: Context, owner: number): Building[] {
 }
 
 const inputsByGoodScratch = new Map<string, Request[]>()
+const orderedGoodsScratch: Request[][] = []
+const plannedScratch = new Map<string, number>()
+const harborWantedScratch = new Map<string, number>()
 
 function requests(ctx: Context, owner: number): Request[] {
   const list: Request[] = [], player = ctx.state.players[owner - 1]!
@@ -335,7 +338,10 @@ function requests(ctx: Context, owner: number): Request[] {
   // spreads a good between consumers instead of filling the first in line.
   // Different goods carry distinct transport ranks, so each good's consumers only compete with each other.
   if (inputsByGood.size) {
-    const orderedGoods = [...inputsByGood.values()].sort((a, b) => a[0]!.rank - b[0]!.rank)
+    const orderedGoods = orderedGoodsScratch
+    orderedGoods.length = 0
+    for (const grp of inputsByGood.values()) orderedGoods.push(grp)
+    if (orderedGoods.length > 1) orderedGoods.sort((a, b) => a[0]!.rank - b[0]!.rank)
     for (let gi = 0; gi < orderedGoods.length; gi++) {
       const group = orderedGoods[gi]!
       if (group.length === 1) {
@@ -343,7 +349,8 @@ function requests(ctx: Context, owner: number): Request[] {
         for (let i = 0; i < only.need; i++) list.push({ building: only.building, good: only.good, need: 1, rank: only.rank, tile: only.tile, storage: false })
         continue
       }
-      const planned = new Map<string, number>()
+      const planned = plannedScratch
+      planned.clear()
       for (;;) {
         let next: Request | null = null, nextShare = 0
         for (let i = 0; i < group.length; i++) {
@@ -367,7 +374,8 @@ function requests(ctx: Context, owner: number): Request[] {
       if (b.phase !== 'active') continue
       const rule = buildingRecord[b.type]!
       if (!rule.harbor) continue
-      const wanted = new Map<string, number>()
+      const wanted = harborWantedScratch
+      wanted.clear()
       const ships = ctx.state.ships
       if (ships) {
         for (let si = 0; si < ships.length; si++) {

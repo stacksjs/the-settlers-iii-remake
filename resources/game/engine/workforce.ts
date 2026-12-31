@@ -274,6 +274,9 @@ finishers.set('commute', (ctx, s, _program, ok, reason) => {
   if (!ok) { ctx.state.cooldowns.set(`staff:${s.workplace}`, ctx.state.tick + 200); release(ctx, s, reason ?? 'could not reach workplace') }
 })
 
+const workSpotTilesScratch = new Set<number>()
+const workSpotOutScratch = new Set<number>()
+
 /** Work spots around a site: free passable tiles bordering the footprint, in stable order. */
 export function workSpots(ctx: Context, b: Building): number[] {
   const rule = ruleOf(ctx, b), owners = ctx.state.map.owner
@@ -284,9 +287,11 @@ export function workSpots(ctx: Context, b: Building): number[] {
   }
   if (defined.length) return defined
   const fp = footprint(rule, b)
-  const tiles = new Set<number>()
+  const tiles = workSpotTilesScratch
+  tiles.clear()
   for (let i = 0; i < fp.length; i++) tiles.add(tileOf(ctx, fp[i]!))
-  const spots = new Set<number>()
+  const spots = workSpotOutScratch
+  spots.clear()
   for (const t of tiles) {
     const around = neighbours(ctx.state.map, t)
     for (let i = 0; i < around.length; i++) {
@@ -384,6 +389,7 @@ export function complete(ctx: Context, b: Building): void {
 }
 
 const reassignByOwnerPool = new Map<number, { builder: Settler[], digger: Settler[] }>()
+const reassignIdleScratch: Settler[] = []
 const staffPendingScratch: Building[] = []
 
 /** Return only surplus unassigned crew, newest first, leaving ongoing work intact. */
@@ -407,8 +413,15 @@ function reassignConstruction(ctx: Context): void {
       const limit = profession === 'builder' ? player.settings.builderLimit : player.settings.diggerLimit
       let surplus = crew.length - limit
       if (surplus <= 0) continue
-      const idle = crew.filter(s => freeForWork(s) && s.action !== 'walking' && s.next < 0).sort((a, b) => b.id - a.id)
-      for (const s of idle) {
+      const idle = reassignIdleScratch
+      idle.length = 0
+      for (let ci = 0; ci < crew.length; ci++) {
+        const s = crew[ci]!
+        if (freeForWork(s) && s.action !== 'walking' && s.next < 0) idle.push(s)
+      }
+      if (idle.length > 1) idle.sort((a, b) => b.id - a.id)
+      for (let ii = 0; ii < idle.length; ii++) {
+        const s = idle[ii]!
         if (surplus <= 0) break
         if (s.tool) {
           const tool = s.tool
