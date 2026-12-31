@@ -1,5 +1,66 @@
 # The Settlers III Remake Changelog
 
+[Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.2.0...v0.2.1)
+
+## ✨ Features
+
+- **maps,campaign**: ship all 73 authentic 1998 campaign maps & 12 classic skirmish maps with 1-click launch ([f08833a](https://github.com/stacksjs/the-settlers-iii-remake/commit/f08833a)) _(by Chris)_
+- **art,renderer**: ship 1998 Roman ships, 4-civ mills/deaths/flames, missing stacks, 32 spell medallions & XML flag anchors ([14e7595](https://github.com/stacksjs/the-settlers-iii-remake/commit/14e7595)) _(by Chris)_
+- **audio**: stream all 13 original 1998 CD-Audio soundtrack tracks and wire reject/collapse cues ([6a27275](https://github.com/stacksjs/the-settlers-iii-remake/commit/6a27275)) _(by Chris)_
+- **seo,ops,test**: complete OG/canonical metadata, add VAPID keygen & launch-check CLIs, and harden deploy smoke ([8d0850a](https://github.com/stacksjs/the-settlers-iii-remake/commit/8d0850a)) _(by Chris)_
+- **workshop,security,well-known**: auto-seed Day-1 starter maps & spotlight, enable page CSP, and serve dynamic Android assetlinks.json ([c948edd](https://github.com/stacksjs/the-settlers-iii-remake/commit/c948edd)) _(by Chris)_
+- **marketing,nav**: fix 1440px navbar overflow, upgrade homepage live demo with 4-civ 1998 building icons and zoom controls, and bump SW v29 ([629cba7](https://github.com/stacksjs/the-settlers-iii-remake/commit/629cba7)) _(by Chris)_
+- **assets,renderer**: add 100% original 1998 Egyptian and Asian lossless WebP faction atlases and 73 building portraits ([d78dc9f](https://github.com/stacksjs/the-settlers-iii-remake/commit/d78dc9f)) _(by Chris)_
+- **marketing**: polish homepage authenticity showcase, above-the-fold macOS link, and CTA hierarchy ([da9914b](https://github.com/stacksjs/the-settlers-iii-remake/commit/da9914b)) _(by Chris)_
+- **audio**: wire Amazon beekeeper bee-buzz, ocean sea surf vs river, and woodland birds/wildlife ([4f740d0](https://github.com/stacksjs/the-settlers-iii-remake/commit/4f740d0)) _(by Chris)_
+- **renderer,scene**: unlock 1998 building motions, door flags, workarea stakes, and crop/quarry details ([1d1c3b7](https://github.com/stacksjs/the-settlers-iii-remake/commit/1d1c3b7)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **native,desktop**: configure Android, Windows, and Linux builds ([ff0f0a8](https://github.com/stacksjs/the-settlers-iii-remake/commit/ff0f0a8)) _(by Chris)_
+- **cli**: declare value placeholders on ops:launch-check and push:vapid string options ([7c29aa5](https://github.com/stacksjs/the-settlers-iii-remake/commit/7c29aa5)) _(by Chris)_
+- **replay**: always repaint replay canvas after lazy faction overlay loads and mark overlayReady post-draw ([25ec34d](https://github.com/stacksjs/the-settlers-iii-remake/commit/25ec34d)) _(by Chris)_
+- **test**: type public view SEO tuple explicitly for tsconfig.tools ([5d7be69](https://github.com/stacksjs/the-settlers-iii-remake/commit/5d7be69)) _(by Chris)_
+- **engine**: use pooled enlistArmyCounts inside military enlist loop ([26e84ca](https://github.com/stacksjs/the-settlers-iii-remake/commit/26e84ca)) _(by Chris)_
+- **marketing,assets**: fix homepage canvas topbar overlap, keep demo toolbar single-row, and track Asian distillery portrait ([40415cf](https://github.com/stacksjs/the-settlers-iii-remake/commit/40415cf)) _(by Chris)_
+- **renderer,perf**: fix green-meadow cacti and pond wave clumping, add Egyptian/Asian fort bowman slots, pool military enlist, and cache minimap terrain ([f4dcfd8](https://github.com/stacksjs/the-settlers-iii-remake/commit/f4dcfd8)) _(by Chris)_
+- **play,multiplayer,replay**: drop mismatched sprites image preload, dispatch disconnect on beforeunload with JSON body, and resize replay canvas synchronously on mount ([ac5297b](https://github.com/stacksjs/the-settlers-iii-remake/commit/ac5297b)) _(by Chris)_
+- **engagement,pwa,replay**: await SQLite write queue in concurrent deed/season sync, propagate SW offline errors, and sync replay overlay readiness ([9b8f9f3](https://github.com/stacksjs/the-settlers-iii-remake/commit/9b8f9f3)) _(by Chris)_
+- **assets,multiplayer,test**: surface atlas network errors immediately, dispatch pagehide keepalive synchronously, and intercept packed WebP atlas in recovery checks ([7d66eca](https://github.com/stacksjs/the-settlers-iii-remake/commit/7d66eca)) _(by Chris)_
+- **replay,hud,test**: preload Amazon overlay on replay mount, anchor milestone toast above advisor, and guard fresh-DB cleanup ([9f46ded](https://github.com/stacksjs/the-settlers-iii-remake/commit/9f46ded)) _(by Chris)_
+- **multiplayer,engagement,hud**: allow 3 disconnect pauses before cooldown, ensure daily board tables, and keep milestone toast clear of minimap corner ([08c5b29](https://github.com/stacksjs/the-settlers-iii-remake/commit/08c5b29)) _(by Chris)_
+- **kingdom,renderer**: guard users join in search, unify tint cache limit, and fix frame-0 fidget, atlas cache, and reduceMotion overlays ([355ebe0](https://github.com/stacksjs/the-settlers-iii-remake/commit/355ebe0)) _(by Chris)_
+- **engagement,engine,renderer**: fix SSE token re-auth, self-demolish territory preservation, and terrain seams ([13f8131](https://github.com/stacksjs/the-settlers-iii-remake/commit/13f8131)) _(by Chris)_
+- **marketing,assets**: normalize Egyptian and Asian faction helmet scale to match Roman and Amazon crests ([8b03af4](https://github.com/stacksjs/the-settlers-iii-remake/commit/8b03af4)) _(by Chris)_
+- **renderer**: declare optional amount on PaintItem ([df70f9f](https://github.com/stacksjs/the-settlers-iii-remake/commit/df70f9f)) _(by Chris)_
+
+## ⚡ Performance Improvements
+
+- **engine,scene,assets**: add 8x8 spatial combat grid, per-tick strength cache, single-pass scene & civ hover-prefetch ([4ddc0dd](https://github.com/stacksjs/the-settlers-iii-remake/commit/4ddc0dd)) _(by Chris)_
+- **desktop,sw**: exclude web-only cosmetic banners, optimize hud-hd units/spells, add grand-codex banner, and bump SW v27 ([d1fc508](https://github.com/stacksjs/the-settlers-iii-remake/commit/d1fc508)) _(by Chris)_
+- **renderer,terrain**: union dirty fog rects, fast-skip dark chunks, and pre-composite flags/donkeys ([e3e52e5](https://github.com/stacksjs/the-settlers-iii-remake/commit/e3e52e5)) _(by Chris)_
+- **engine**: SIMD base64 save layers, word-level fog decode, and scene/view pooling ([d82a7a8](https://github.com/stacksjs/the-settlers-iii-remake/commit/d82a7a8)) _(by Chris)_
+
+## ✅ Tests
+
+- **ci**: align audio MP3 bank, startup packed atlas, and fresh-DB unit fixtures ([96d2202](https://github.com/stacksjs/the-settlers-iii-remake/commit/96d2202)) _(by Chris)_
+- **ci**: fix offline-render atlas routes, HUD WebP assertions, replay rAF sync, High Meadow checksum, and unit mocks ([88a62c5](https://github.com/stacksjs/the-settlers-iii-remake/commit/88a62c5)) _(by Chris)_
+- **ci**: align welcome-email listeners, Retina WebP HUD checks, High Meadow checksum, and terrain atlas server ([82c1b62](https://github.com/stacksjs/the-settlers-iii-remake/commit/82c1b62)) _(by Chris)_
+
+## 🔧 Chores
+
+- **deps**: upgrade Stacks, stx, and Craft via buddy upgrade ([caf1aac](https://github.com/stacksjs/the-settlers-iii-remake/commit/caf1aac)) _(by Chris)_
+- **ci,release**: build all 5 platforms and attach changelog via Pantry ([1668c1c](https://github.com/stacksjs/the-settlers-iii-remake/commit/1668c1c)) _(by Chris)_
+- **seo,security**: add /menu to sitemap.xml and publish RFC 9116 security.txt ([0484eb8](https://github.com/stacksjs/the-settlers-iii-remake/commit/0484eb8)) _(by Chris)_
+
+## 🎉 Miscellaneous
+
+- test,pwa(wave28): add Wave 28 authenticity/perf tests and bump SW cache to v30 ([65f7406](https://github.com/stacksjs/the-settlers-iii-remake/commit/65f7406)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/stacksjs/the-settlers-iii-remake/compare/v0.0.2...v0.1.0)
 
 ## ✨ Features
