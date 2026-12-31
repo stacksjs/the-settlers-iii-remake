@@ -262,6 +262,18 @@ try {
     // 1998 Siedler3_00.dat SFX are mono 22 kHz PCM; 32 kbps mono MP3 saves ~850 KB in the desktop .app cleanly.
     optimizeDesktopAudioMp3s(targetSfxAudio, '32k')
   }
+  const sourceMusicAudio = join(root, 'public/audio/music')
+  if (existsSync(sourceMusicAudio)) {
+    const targetMusicAudio = join(outDir, 'audio/music')
+    mkdirSync(targetMusicAudio, { recursive: true })
+    // Ship one authentic 1998 orchestral theme per civilization + title theme offline in the desktop .app
+    // (~2.8 MB total at 32k), while the web app streams all 13 full CD-Audio tracks on demand.
+    for (const track of ['roman-1.mp3', 'egyptian-1.mp3', 'asian-1.mp3', 'amazon-1.mp3', 'title-1.mp3']) {
+      const file = join(sourceMusicAudio, track)
+      if (existsSync(file)) cpSync(file, join(targetMusicAudio, track))
+    }
+    optimizeDesktopAudioMp3s(targetMusicAudio, '32k')
+  }
   for (const generated of ['sitemap.xml', 'robots.txt', '_stx/images', 'assets/images']) {
     rmSync(join(outDir, generated), { recursive: true, force: true })
   }

@@ -1718,6 +1718,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
         // A paused game may have no further update after the dispatch.
         if (!link) selected = [...session.state.buildings.values()].find(b => b.owner === me && b.x === x && b.y === y && b.type === building)?.id ?? null
       }
+      else if (sound) {
+        audioScheduler.playUi('reject', session.state.tick)
+      }
       report(error ?? t('play.placed', accessibility.locale, { name: accessibility.locale === 'en' ? name : t('building.' + building, accessibility.locale) }))
       return
     }

@@ -446,6 +446,8 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
     case 'building-complete': return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple|tower/i.test(text) ? 72 : 54, tick)
     case 'demolished':
     case 'demolish': return effect('demolish', 60, tick)
+    case 'destroyed':
+    case 'building-destroyed': return effect('burning-collapse', 72, tick)
     case 'prospect':
     case 'geologist':
     case 'deposit-found': return effect('geologist', 45, tick)
@@ -460,6 +462,7 @@ export function cueForEvent(event: GameEvent, locale: AudioSettings['locale']): 
       if (/complete/i.test(text)) {
         return effect(/castle|large temple|tower/i.test(text) ? 'monument-fanfare' : 'building-complete', /castle|large temple/i.test(text) ? 72 : 50, tick)
       }
+      if (/destroyed|razed|collapsed|burned/i.test(text)) return effect('burning-collapse', 72, tick)
       return effect(/demolish/i.test(text) ? 'demolish' : 'hammer', 50, tick)
     }
     case 'siege-lost': return effect('burning-collapse', 70, tick)

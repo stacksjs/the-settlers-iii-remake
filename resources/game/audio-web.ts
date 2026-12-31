@@ -71,7 +71,17 @@ const FOLEY_RECIPES: Record<string, FoleyRecipe> = {
   },
 }
 
-/** Modal plucked-instrument background scales per civilization (Hz). */
+/** Canonical 1998/1999 Settlers III Ultimate Collection orchestrated soundtrack tracks per faction. */
+export const OFFICIAL_MUSIC_TRACKS: Record<Race | 'battle' | 'title', readonly string[]> = {
+  roman: ['/audio/music/roman-1.mp3', '/audio/music/roman-2.mp3', '/audio/music/roman-3.mp3'],
+  egyptian: ['/audio/music/egyptian-1.mp3', '/audio/music/egyptian-2.mp3', '/audio/music/egyptian-3.mp3'],
+  asian: ['/audio/music/asian-1.mp3', '/audio/music/asian-2.mp3', '/audio/music/asian-3.mp3'],
+  amazon: ['/audio/music/amazon-1.mp3', '/audio/music/amazon-2.mp3', '/audio/music/amazon-3.mp3'],
+  battle: ['/audio/music/title-1.mp3'],
+  title: ['/audio/music/title-1.mp3'],
+}
+
+/** Modal plucked-instrument background scales per civilization (Hz) — emergency offline fallback. */
 export const FACTION_SCALES: Record<Race, readonly number[]> = {
   // Roman: warm pastoral D Dorian / Lydian lute motif
   roman: [293.66, 329.63, 369.99, 440.0, 493.88, 440.0, 369.99, 329.63],
@@ -131,6 +141,7 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.shield-block': 'shieldBlock',
   'sfx.fire-burn': 'fireBurn',
   'sfx.burning-collapse': 'burningCollapse',
+  'sfx.building-destroyed': 'burningCollapse',
   'sfx.combat-clash': 'swordsmanStrike',
   'sfx.combat-impact': 'combatImpact',
   'sfx.weapon-spear': 'pikemanThrust',
@@ -606,8 +617,9 @@ export function createWebAudioBackend(): WebAudioBackend {
 
     if (cue.channel === 'music') {
       const battleMode = cue.id.startsWith('music.battle.')
+      const titleMode = cue.id === 'music.title'
       const race = ((battleMode ? cue.id.slice('music.battle.'.length) : cue.id.slice(6)) as Race) || 'roman'
-      const raceTracks = !battleMode ? customMusic.get(race) : undefined
+      const raceTracks = !battleMode && !titleMode ? customMusic.get(race) : undefined
       if (raceTracks?.length) {
         let trackIdx = 0
         const playNextTrack = () => {
@@ -632,56 +644,179 @@ export function createWebAudioBackend(): WebAudioBackend {
         playNextTrack()
         return handle
       }
-      const scale = FACTION_SCALES[race] ?? FACTION_SCALES.roman
-      const phrases: Record<Race, readonly number[]> = {
-        roman: [0, 2, 4, 3, 2, 4, 5, 4, 3, 2, 1, 2, 0, 4, 2, 1],
-        egyptian: [0, 1, 2, 4, 5, 4, 2, 1, 0, 2, 3, 2, 1, 0, 4, 1],
-        asian: [0, 2, 4, 5, 4, 2, 3, 2, 0, 4, 5, 6, 5, 4, 2, 0],
-        amazon: [0, 1, 3, 4, 5, 3, 2, 1, 0, 3, 4, 6, 5, 4, 2, 1],
-      }
-      const pattern = phrases[race] ?? phrases.roman
-      let step = 0
-      const note = (frequency: number, bass: boolean, harmonic = false, when = ctx.currentTime) => {
-        const osc = ctx.createOscillator()
-        osc.type = bass ? 'sine' : harmonic ? 'sine' : 'triangle'
-        osc.frequency.value = frequency
-        const level = ctx.createGain()
-        const peak = bass ? 0.044 : harmonic ? 0.025 : 0.064
-        const attack = bass ? 0.1 : 0.028
-        const decay = bass ? 1.65 : harmonic ? 1.15 : 0.82
-        level.gain.setValueAtTime(0.0001, when)
-        level.gain.linearRampToValueAtTime(peak, when + attack)
-        level.gain.exponentialRampToValueAtTime(0.0001, when + decay)
-        start(osc, level, decay + 0.04, Math.max(0, when - ctx.currentTime))
-      }
-      const drum = (accent: boolean, when = ctx.currentTime) => {
-        const osc = ctx.createOscillator()
-        osc.type = 'triangle'
-        const level = ctx.createGain()
-        osc.frequency.setValueAtTime(accent ? 124 : 96, when)
-        osc.frequency.exponentialRampToValueAtTime(42, when + 0.2)
-        level.gain.setValueAtTime(0.0001, when)
-        level.gain.linearRampToValueAtTime(accent ? 0.095 : 0.06, when + 0.012)
-        level.gain.exponentialRampToValueAtTime(0.0001, when + 0.24)
-        start(osc, level, 0.26, Math.max(0, when - ctx.currentTime))
-      }
-      // Schedule beats ahead on AudioContext.currentTime so rhythm never drifts under render load.
-      const beatSec = battleMode ? 0.5 : 0.86
-      let nextBeatAt = ctx.currentTime
-      const scheduleLookahead = () => {
-        const horizon = ctx.currentTime + 0.18
-        if (nextBeatAt < ctx.currentTime - beatSec) nextBeatAt = ctx.currentTime
-        while (nextBeatAt <= horizon) {
-          const degree = pattern[step % pattern.length]! % scale.length
-          note(scale[degree]!, false, false, nextBeatAt)
-          if (battleMode && step % 2 === 0) drum(step % 4 === 0, nextBeatAt)
-          if (step % 4 === 0) note(scale[0]! / 2, true, false, nextBeatAt)
-          else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true, nextBeatAt)
-          step++
-          nextBeatAt += beatSec
+
+      const startSynthMusic = () => {
+        if (handle.stopped || disposed) return
+        const scale = FACTION_SCALES[race] ?? FACTION_SCALES.roman
+        const phrases: Record<Race, readonly number[]> = {
+          roman: [0, 2, 4, 3, 2, 4, 5, 4, 3, 2, 1, 2, 0, 4, 2, 1],
+          egyptian: [0, 1, 2, 4, 5, 4, 2, 1, 0, 2, 3, 2, 1, 0, 4, 1],
+          asian: [0, 2, 4, 5, 4, 2, 3, 2, 0, 4, 5, 6, 5, 4, 2, 0],
+          amazon: [0, 1, 3, 4, 5, 3, 2, 1, 0, 3, 4, 6, 5, 4, 2, 1],
         }
+        const pattern = phrases[race] ?? phrases.roman
+        let step = 0
+        const note = (frequency: number, bass: boolean, harmonic = false, when = ctx.currentTime) => {
+          const osc = ctx.createOscillator()
+          osc.type = bass ? 'sine' : harmonic ? 'sine' : 'triangle'
+          osc.frequency.value = frequency
+          const level = ctx.createGain()
+          const peak = bass ? 0.044 : harmonic ? 0.025 : 0.064
+          const attack = bass ? 0.1 : 0.028
+          const decay = bass ? 1.65 : harmonic ? 1.15 : 0.82
+          level.gain.setValueAtTime(0.0001, when)
+          level.gain.linearRampToValueAtTime(peak, when + attack)
+          level.gain.exponentialRampToValueAtTime(0.0001, when + decay)
+          start(osc, level, decay + 0.04, Math.max(0, when - ctx.currentTime))
+        }
+        const drum = (accent: boolean, when = ctx.currentTime) => {
+          const osc = ctx.createOscillator()
+          osc.type = 'triangle'
+          const level = ctx.createGain()
+          osc.frequency.setValueAtTime(accent ? 124 : 96, when)
+          osc.frequency.exponentialRampToValueAtTime(42, when + 0.2)
+          level.gain.setValueAtTime(0.0001, when)
+          level.gain.linearRampToValueAtTime(accent ? 0.095 : 0.06, when + 0.012)
+          level.gain.exponentialRampToValueAtTime(0.0001, when + 0.24)
+          start(osc, level, 0.26, Math.max(0, when - ctx.currentTime))
+        }
+        const beatSec = battleMode ? 0.5 : 0.86
+        let nextBeatAt = ctx.currentTime
+        const scheduleLookahead = () => {
+          const horizon = ctx.currentTime + 0.18
+          if (nextBeatAt < ctx.currentTime - beatSec) nextBeatAt = ctx.currentTime
+          while (nextBeatAt <= horizon) {
+            const degree = pattern[step % pattern.length]! % scale.length
+            note(scale[degree]!, false, false, nextBeatAt)
+            if (battleMode && step % 2 === 0) drum(step % 4 === 0, nextBeatAt)
+            if (step % 4 === 0) note(scale[0]! / 2, true, false, nextBeatAt)
+            else if (step % 4 === 2) note(scale[(degree + 2) % scale.length]! * 0.5, false, true, nextBeatAt)
+            step++
+            nextBeatAt += beatSec
+          }
+        }
+        repeat(scheduleLookahead, 120)
       }
-      repeat(scheduleLookahead, 120)
+
+      // Stream genuine 1998/1999 CD-Audio faction soundtrack on demand via HTMLAudioElement
+      // (zero PCM decode spike, works offline in desktop .app and streamed over HTTP/2 on web).
+      const trackUrls = titleMode
+        ? OFFICIAL_MUSIC_TRACKS.title
+        : battleMode
+          ? OFFICIAL_MUSIC_TRACKS.battle
+          : (OFFICIAL_MUSIC_TRACKS[race] ?? OFFICIAL_MUSIC_TRACKS.roman)
+      if (typeof Audio !== 'undefined' && trackUrls.length > 0) {
+        let trackIdx = 0
+        let consecutiveErrors = 0
+        let musicEl: HTMLAudioElement | null = null
+        let musicGain = Math.max(0, Math.min(1, cue.gain * 0.72))
+        let fadeTimer: ReturnType<typeof setInterval> | null = null
+
+        const releaseEl = () => {
+          if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null }
+          if (!musicEl) return
+          musicEl.onended = null
+          musicEl.onerror = null
+          try { musicEl.pause() }
+          catch { /* ignore */ }
+          try { musicEl.removeAttribute('src'); musicEl.load() }
+          catch { /* ignore */ }
+          musicEl = null
+        }
+
+        cleanup.push(releaseEl)
+        const baseSetGain = handle.setGain
+        handle.setGain = (gain: number) => {
+          musicGain = Math.max(0, Math.min(1, gain * 0.72))
+          if (musicEl) {
+            try { musicEl.volume = musicGain }
+            catch { /* ignore */ }
+          }
+          baseSetGain?.(gain)
+        }
+        const baseSuspend = handle.suspend
+        handle.suspend = () => {
+          baseSuspend()
+          if (musicEl) {
+            try { musicEl.pause() }
+            catch { /* ignore */ }
+          }
+        }
+        const baseResume = handle.resume
+        handle.resume = () => {
+          baseResume()
+          if (musicEl && !handle.stopped && !disposed) {
+            void musicEl.play().catch(() => {})
+          }
+        }
+        const baseFadeOut = handle.fadeOut
+        handle.fadeOut = (seconds: number) => {
+          if (!musicEl) { baseFadeOut?.(seconds); return }
+          if (handle.stopped) return
+          handle.stopped = true
+          active.delete(handle)
+          const el = musicEl
+          const startVol = el.volume
+          const steps = Math.max(4, Math.round(Math.max(0.1, seconds) * 20))
+          let i = 0
+          if (fadeTimer) clearInterval(fadeTimer)
+          fadeTimer = setInterval(() => {
+            i++
+            if (i >= steps) {
+              for (const release of cleanup.splice(0)) release()
+            }
+            else {
+              try { el.volume = Math.max(0, startVol * (1 - i / steps)) }
+              catch { /* ignore */ }
+            }
+          }, Math.max(20, Math.round((Math.max(0.1, seconds) * 1000) / steps)))
+        }
+
+        const playStreamIndex = () => {
+          if (handle.stopped || disposed) return
+          releaseEl()
+          const url = trackUrls[trackIdx % trackUrls.length]!
+          trackIdx++
+          try {
+            const el = new Audio(url)
+            el.preload = 'auto'
+            el.volume = musicGain
+            musicEl = el
+            el.onended = () => {
+              consecutiveErrors = 0
+              if (!handle.stopped && !disposed && !handle.suspended) playStreamIndex()
+            }
+            el.onerror = () => {
+              consecutiveErrors++
+              if (handle.stopped || disposed) return
+              if (consecutiveErrors < trackUrls.length) {
+                playStreamIndex()
+              }
+              else {
+                releaseEl()
+                startSynthMusic()
+              }
+            }
+            const p = el.play()
+            if (p && typeof p.catch === 'function') {
+              p.catch(() => {
+                if (handle.stopped || disposed) return
+                consecutiveErrors++
+                if (consecutiveErrors < trackUrls.length) playStreamIndex()
+                else { releaseEl(); startSynthMusic() }
+              })
+            }
+          }
+          catch {
+            releaseEl()
+            startSynthMusic()
+          }
+        }
+        playStreamIndex()
+        return handle
+      }
+
+      startSynthMusic()
       return handle
     }
 
