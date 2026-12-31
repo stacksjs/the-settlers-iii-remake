@@ -320,7 +320,7 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
           centeredOrder = focus.tick
         }
         lastCamX = camera.x; lastCamY = camera.y; lastCamZoom = camera.zoom
-        renderer.draw(world, { player: Math.max(1, viewPlayer), revealAll: viewPlayer === 0, cursor: null, selected: null, tool: null, placement: null, time: tick / world.rules.tickRate, reduceMotion })
+        renderer.draw(world, { player: Math.max(1, viewPlayer), revealAll: viewPlayer === 0, cursor: null, selected: null, tool: null, placement: null, time: (tick / world.rules.tickRate) * 1000, reduceMotion })
         previous = world
         dirty = false
         update(status)

@@ -75,7 +75,8 @@ export function resolvePlayHotkey(
   const fMatch = /^F([1-4])$/.exec(event.key)
   if (fMatch && !event.repeat && ctx.ready) {
     const slot = Number(fMatch[1]) as 1 | 2 | 3 | 4
-    return { kind: 'bookmark', slot, save: event.ctrlKey || event.metaKey || event.shiftKey }
+    if (event.ctrlKey || event.metaKey) return { kind: 'bookmark', slot, save: true }
+    if (event.altKey || slot === 4) return { kind: 'bookmark', slot, save: false }
   }
   const lower = event.key.toLowerCase()
   if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && !event.repeat) {

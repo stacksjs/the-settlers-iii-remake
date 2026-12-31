@@ -9,7 +9,7 @@ export interface FleetRecallOrder {
 
 export interface IdleUnitLocation {
   id: number
-  kind: 'geologist' | 'pioneer' | 'thief' | 'priest' | 'ship' | 'donkey'
+  kind: 'geologist' | 'pioneer' | 'thief' | 'priest' | 'ship' | 'donkey' | 'siege'
   label: string
   x: number
   y: number
@@ -131,6 +131,12 @@ export function findIdleUnitLocations(session: Session, player: number): IdleUni
     result.push({ id: d.id, kind: 'donkey', label: `Donkey #${d.id}`, x: d.x, y: d.y })
   }
 
+  for (const eng of session.state.siege ?? []) {
+    if (eng.owner !== player) continue
+    if (eng.path?.length || eng.attack) continue
+    result.push({ id: eng.id, kind: 'siege', label: `${eng.kind} #${eng.id}`, x: eng.x, y: eng.y })
+  }
+
   const order: Record<IdleUnitLocation['kind'], number> = {
     geologist: 0,
     pioneer: 1,
@@ -138,6 +144,7 @@ export function findIdleUnitLocations(session: Session, player: number): IdleUni
     priest: 3,
     ship: 4,
     donkey: 5,
+    siege: 6,
   }
   result.sort((a, b) => order[a.kind] - order[b.kind] || a.id - b.id)
   return result

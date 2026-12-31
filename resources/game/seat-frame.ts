@@ -372,6 +372,7 @@ function presentation(
     index: {
       buildingAt: buildings.buildingAt, protectedAt: buildings.protectedAt, settlerAt,
       groundStackAt: stacks.groundStackAt, doorAt: buildings.doorAt, buildingStacks: stacks.buildingStacks,
+      unheldSettlers: new Set(),
     },
     building: rc.building, buildingRecord: rc.buildingRecord, profession: rc.profession, professionRecord: rc.professionRecord,
     terrain: rules.terrain, objects: rules.objects, objectIndex: rc.objectIndex, goodIndex: rc.goodIndex,

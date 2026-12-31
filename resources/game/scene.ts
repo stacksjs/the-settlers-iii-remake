@@ -591,7 +591,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const prior = findById(previous?.siege, prevSiegeMap, eng.id)
     const view = resolveView(eng, prior, true, true)
     const sRule = siegeRuleFor(context, eng.kind)
-    const fireProgress = eng.cooldown > 0 ? Math.max(0, Math.min(1, 1 - eng.cooldown / Math.max(1, sRule?.fireTicks ?? 24))) : undefined
+    const fireProgress = eng.cooldown > 0 ? Math.max(0, Math.min(1, 1 - eng.cooldown / Math.max(1, sRule?.reloadTicks ?? 60))) : undefined
     items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (sRule?.health ?? 100))), ammo: eng.ammo, variant: eng.kind, ...(fireProgress !== undefined ? { progress: fireProgress } : {}) })
   }
   const shipMaxHealth = rules.buildings.find(b => b.shipyard)?.shipyard?.health ?? 200

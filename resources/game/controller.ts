@@ -2009,9 +2009,9 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       return
     }
     const digit = /^Digit([1-9])$/.exec(event.code)
-    if (digit && ready && !event.ctrlKey && !event.metaKey) {
+    if (digit && ready && !event.metaKey && !event.shiftKey) {
       event.preventDefault()
-      useGroup(Number(digit[1]), event.altKey)
+      useGroup(Number(digit[1]), event.ctrlKey || event.altKey)
       return
     }
     if (event.code === 'Digit0' && ready && !hasMod) {
@@ -2088,7 +2088,7 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
       report('Camera zoom reset to 100%.')
       return
     }
-    if (!hasMod && (key === 'b' || key === 'B')) {
+    if (event.altKey && !event.ctrlKey && !event.metaKey && (key === 'b' || key === 'B')) {
       event.preventDefault()
       const ownBuildings = [...session.state.buildings.values()].filter(b => b.owner === me).sort((a, b) => a.id - b.id)
       if (ownBuildings.length) {

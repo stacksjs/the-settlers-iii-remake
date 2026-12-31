@@ -42,6 +42,7 @@ const PROFESSION_TOOL_SPRITE: Record<string, string> = {
   'iron-miner': 'carry:pickaxe',
   'gold-miner': 'carry:pickaxe',
   farmer: 'carry:scythe',
+  fisher: 'carry:fishingrod',
   fisherman: 'carry:fishingrod',
 }
 
@@ -181,7 +182,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   const vfx = createVfxPool(320)
   let lastVfxTime: number | null = null
-  const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-burner'])
+  const FORGE_BUILDINGS = new Set(['iron-smelter', 'gold-smelter', 'weaponsmith', 'toolsmith', 'bakery', 'charcoal-maker'])
   const trackedSites = new Set<number>()
   const trackedLevelingSites = new Set<number>()
   const lastSoldierHp = new Map<number, number>()
@@ -889,6 +890,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   function drawSupplyChainArcs(session: Session, player: number, selectedId: number | null): void {
     drawSupplyChainOverlay(ctx!, session, player, selectedId, {
       toScreen,
+      camX: camera.x,
+      camY: camera.y,
       zoom: camera.zoom,
       frameTime,
       reduceMotion: frameReduceMotion,
@@ -1666,12 +1669,22 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     for (const item of items) paint(item, player)
   }
 
+  let revealMask: Uint8Array | null = null
   function draw(session: Session, options: DrawOptions): void {
     const { state, rules } = session, { map } = state, viewer = state.players[options.player - 1]!
-    const mem = viewer.memory, vis = viewer.visible, exp = viewer.explored, elev = map.elevation, terr = map.terrain
+    const revealAll = !!options.revealAll
+    const mapSize = map.width * map.height
+    if (revealAll && (!revealMask || revealMask.length !== mapSize)) {
+      revealMask = new Uint8Array(mapSize)
+      revealMask.fill(1)
+    }
+    const mem = revealAll ? undefined : viewer.memory
+    const vis = revealAll ? revealMask! : viewer.visible
+    const exp = revealAll ? revealMask! : viewer.explored
+    const elev = map.elevation, terr = map.terrain
     drawTerrain({
       // Sight changes during the tick that is a multiple of the interval, so it is new from the tick after.
-      source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor((state.tick - 1) / rules.visibility.interval)}`, rules,
+      source: options.terrainSource ?? session, revision: `${state.navigation}:${Math.floor((state.tick - 1) / rules.visibility.interval)}:${revealAll ? 1 : 0}`, rules,
       width: map.width, height: map.height, visible: vis, explored: exp,
       rawTerrain: terr, rawElevation: elev, memTerrain: mem?.terrain, memElevation: mem?.elevation,
       heightAt: mem ? tile => (exp[tile] === 1 && vis[tile] === 0 ? mem.elevation[tile]! : elev[tile]!) : tile => elev[tile]!,
@@ -3301,7 +3314,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     terrainCacheMemory: terrain.cacheMemory,
     terrainFrameMemory: terrain.frameMemory,
     terrainMaterialMemory: terrain.materialMemory,
-    dispose() { vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted(); frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear(); borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []; terrain.dispose(); waterFeatureIndex = null; ambientFloraIndex = null; atlas = null },
+    dispose() {
+      vfx.clear(); siegeArt.dispose(); settlementArt.dispose(); clearTinted()
+      frameIndexCache.clear(); groupCache.clear(); directGroupCache.clear()
+      borderBodyCache = undefined; borderMaskCache = undefined; borderTintedCache = []
+      terrain.dispose(); waterFeatureIndex = null; ambientFloraIndex = null; coastalWreckIndex = null
+      if (cloudShadowSprite) { cloudShadowSprite.width = 0; cloudShadowSprite.height = 0 }
+      if (duskTorchSprite) { duskTorchSprite.width = 0; duskTorchSprite.height = 0 }
+      if (rainTorchSprite) { rainTorchSprite.width = 0; rainTorchSprite.height = 0 }
+      cloudShadowSprite = undefined; duskTorchSprite = undefined; rainTorchSprite = undefined
+      revealMask = null; atlas = null
+    },
     invalidate() { ownerColors = []; clearTinted(); borderTintedCache = []; terrain.clear() },
     exportPostcardDataUrl(meta: { title: string, civilization: string, time: string, population: number, score?: number }): string | null {
       if (canvas.width <= 0 || canvas.height <= 0) return null

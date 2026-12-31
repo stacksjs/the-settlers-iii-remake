@@ -472,13 +472,14 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
       const dep = d.deposits.find(p => p.x === x && p.y === y)
       const start = d.players.find(p => p.start.x === x && p.start.y === y)
       const site = d.buildings.find(p => p.x === x && p.y === y)
-      return [d.terrain[i], `height ${d.elevation[i]}`, d.objects[i], dep && `${dep.good} × ${dep.amount}`, start && `P${start.id} castle`, site && `P${site.owner} ${site.type}`].filter(Boolean).join(' · ')
+      const unit = d.units?.find(u => u.x === x && u.y === y)
+      return [d.terrain[i], `height ${d.elevation[i]}`, d.objects[i], dep && `${dep.good} × ${dep.amount}`, start && `P${start.id} castle`, site && `P${site.owner} ${site.type}`, unit && `P${unit.owner} ${unit.profession}`].filter(Boolean).join(' · ')
     },
 
     renderPreview(canvas: HTMLCanvasElement, cursor?: { x: number, y: number }): void {
       const ctx = canvas.getContext('2d')
       if (!ctx) return
-      const { width, height, terrain, elevation, objects, deposits, players, buildings } = editor.doc
+      const { width, height, terrain, elevation, objects, deposits, players, buildings, units } = editor.doc
       // Keep whole pixels for each brush mark, even on a 256-tile map.
       // CSS scales the square preview to the available space.
       const side = Math.max(width, height)
@@ -527,7 +528,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
           }
         }
         for (const dep of deposits) {
-          setFill(dep.good === 'goldore' ? '#f0c43c' : dep.good === 'ironore' ? '#d4795a' : '#262626')
+          setFill(dep.good === 'goldore' ? '#f0c43c' : dep.good === 'ironore' ? '#d4795a' : dep.good === 'gems' ? '#38bdf8' : dep.good === 'sulfur' ? '#d4e157' : '#262626')
           target.fillRect(dep.x * cell, dep.y * cell, cell, cell)
         }
         const plot = (name: string, owner: number, x: number, y: number) => {
@@ -550,6 +551,22 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
         }
         for (const p of players) plot('castle', p.id, p.start.x, p.start.y)
         for (const b of buildings) plot(b.type, b.owner, b.x, b.y)
+        for (const u of units ?? []) {
+          const rgb = paletteRGB(u.owner - 1).join(',')
+          const cx = (u.x + 0.5) * cell, cy = (u.y + 0.5) * cell
+          const r = Math.max(5, Math.min(12, cell * 0.7))
+          target.beginPath(); target.arc(cx, cy, r, 0, Math.PI * 2)
+          setFill(`rgb(${rgb})`)
+          target.fill()
+          target.lineWidth = 2
+          target.strokeStyle = '#142b23'
+          target.stroke()
+          target.font = `bold ${Math.round(r * 1.1)}px sans-serif`
+          target.textAlign = 'center'
+          target.textBaseline = 'middle'
+          setFill('#fff7da')
+          target.fillText((u.profession[0] ?? 'U').toUpperCase(), cx, cy + 0.5)
+        }
       }
 
       if (typeof document !== 'undefined') {
@@ -587,7 +604,7 @@ export function createEditorController(initial?: Partial<Pick<ScenarioDocument, 
           }
         }
         for (const dep of deposits) {
-          ctx.fillStyle = dep.good === 'goldore' ? 'rgba(250, 204, 21, 0.42)' : dep.good === 'ironore' ? 'rgba(56, 189, 248, 0.38)' : 'rgba(251, 146, 60, 0.36)'
+          ctx.fillStyle = dep.good === 'goldore' ? 'rgba(250, 204, 21, 0.42)' : dep.good === 'ironore' ? 'rgba(248, 113, 113, 0.38)' : dep.good === 'gems' ? 'rgba(56, 189, 248, 0.42)' : dep.good === 'sulfur' ? 'rgba(212, 225, 87, 0.42)' : 'rgba(251, 146, 60, 0.36)'
           ctx.beginPath(); ctx.arc((dep.x + 0.5) * cell, (dep.y + 0.5) * cell, cell * 2.1, 0, Math.PI * 2); ctx.fill()
         }
         ctx.restore()

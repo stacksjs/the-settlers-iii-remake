@@ -923,8 +923,9 @@ export class AudioScheduler {
       }
     }
     if (session.state.siege?.length) {
-      for (let i = 0; i < session.state.siege.length; i++) {
-        const eng = session.state.siege[i]!
+      const siegeList = session.state.siege
+      for (let i = 0; i < siegeList.length; i++) {
+        const eng = siegeList[i]!
         const tile = eng.y * width + eng.x
         if (eng.owner !== player && visible?.[tile] !== 1) continue
         const prev = this.siegeReadyAt.get(eng.id)

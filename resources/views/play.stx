@@ -2510,6 +2510,9 @@ let turboPrevSpeed: number | null = null
 useEventListener('keyup', (event: KeyboardEvent) => {
   if (event.key === 'F12' && turboPrevSpeed !== null) { game?.speed(turboPrevSpeed); turboPrevSpeed = null }
 })
+useEventListener('blur', () => {
+  if (turboPrevSpeed !== null) { game?.speed(turboPrevSpeed); turboPrevSpeed = null }
+})
 const pendingBoot = createMapLaunch()
 const retryButton = useRef<HTMLButtonElement>('retryButton')
 async function startPlay(): Promise<void> {
