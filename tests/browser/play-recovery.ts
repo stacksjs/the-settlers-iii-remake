@@ -31,9 +31,9 @@ try {
   if (!await navigate(cdp, new URL('login', base).href)) throw new Error('Login did not open')
   const saved = `localStorage.getItem(${JSON.stringify(key)})`
   await cdp.evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(checkpoint)}); true`)
-  const stop = await cdp.intercept(['atlas-index.json', 'sprites.*.png'].map(file =>
-    ({ urlPattern: '*/assets/settlers-original/' + file, requestStage: 'Request' as const })), async request => {
-    const asset = request.request.url.endsWith('.png') ? 'atlas' : 'index'
+  const stop = await cdp.intercept(['atlas-index.packed.json', 'sprites.*.webp'].map(file =>
+    ({ urlPattern: '*/images/atlas/' + file, requestStage: 'Request' as const })), async request => {
+    const asset = request.request.url.endsWith('.webp') ? 'atlas' : 'index'
     const fail = ++requests[asset] === 1
     await cdp.send(fail ? 'Fetch.failRequest' : 'Fetch.continueRequest', {
       requestId: request.requestId, ...(fail ? { errorReason: 'InternetDisconnected' } : {}),

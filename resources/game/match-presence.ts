@@ -33,13 +33,13 @@ export interface Presence<T extends Turn = Turn> {
  */
 export function createPresence<T extends Turn>(link: PresenceLink<T>, hooks: PresenceHooks<T>): Presence<T> {
   const pending = new Map<number, T>()
-  let away = false, leaving: Promise<void> = Promise.resolve(), returning = false, again = false
+  let away = false, leaving: Promise<void> | null = null, returning = false, again = false
   const comeBack = async (): Promise<void> => {
     if (!link.back) return
     if (returning) { again = true; return }
     returning = true
     try {
-      await leaving
+      if (leaving) await leaving
       const caught = await link.back(hooks.seen())
       if ('turns' in caught) for (const turn of [...caught.turns].sort((a, b) => a.n - b.n)) hooks.stage(turn)
       else hooks.adopt(caught)
@@ -67,7 +67,17 @@ export function createPresence<T extends Turn>(link: PresenceLink<T>, hooks: Pre
       if (away || !link.away) return
       away = true
       const call = link.away
-      leaving = leaving.then(() => call()).catch(() => {})
+      // Start the keepalive disconnect request synchronously when idle so it dispatches inside pagehide before unload.
+      let next: Promise<void>
+      if (leaving) {
+        next = leaving.then(() => call()).catch(() => {})
+      }
+      else {
+        try { next = Promise.resolve(call()).catch(() => {}) }
+        catch { next = Promise.resolve() }
+      }
+      const tracked = next.finally(() => { if (leaving === tracked) leaving = null })
+      leaving = tracked
     },
     shown: () => away ? comeBack() : Promise.resolve(),
     reconnected: comeBack,

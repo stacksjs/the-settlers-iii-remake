@@ -74,8 +74,8 @@ try {
   // Only the first request fails; the retry must fetch the real assets and run
   // the real engine. No page signals, module functions or saved world are injected.
   for (const [label, pattern] of [
-    ['atlas index', '*/assets/settlers-original/atlas-index.json'],
-    ['atlas', '*/assets/settlers-original/sprites.*.png'],
+    ['atlas index', '*/images/atlas/atlas-index.packed.json'],
+    ['atlas', '*/images/atlas/sprites.*.webp'],
   ]) {
     const errorsBefore = cdp.errors.length
     let requests = 0

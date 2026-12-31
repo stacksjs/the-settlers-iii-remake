@@ -181,15 +181,10 @@ export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas>
   const worldVfxPromise = loadWorldVfxOverlay(lifetime).catch(() => null)
   let manifest: { version: number, format?: string, atlas: string, width: number, height: number, sprites?: AtlasFrame[], groups?: (string | number)[][], playerSlots: unknown } | null = null
   for (const url of ['/images/atlas/atlas-index.packed.json', '/assets/settlers-original/atlas-index.json']) {
-    try {
-      const response = await fetch(url, { cache: url.includes('packed') ? 'force-cache' : 'no-cache', signal })
-      if (!response.ok) continue
-      manifest = await response.json()
-      break
-    }
-    catch (err) {
-      if (signal.aborted) throw err
-    }
+    const response = await fetch(url, { cache: url.includes('packed') ? 'force-cache' : 'no-cache', signal })
+    if (!response.ok) continue
+    manifest = await response.json()
+    break
   }
   if (!manifest) throw new Error('Original game assets are missing. Run bun run assets:import before starting the game.')
   const sprites = manifest.format === 'columnar-v1' && Array.isArray(manifest.groups)
@@ -207,9 +202,9 @@ export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas>
   let decodedHeight = 0
   if (typeof createImageBitmap === 'function') {
     for (const candidateUrl of [webpAtlasUrl, atlasUrl]) {
+      const imgResponse = await fetch(candidateUrl, { cache: 'force-cache', signal })
+      if (!imgResponse.ok) continue
       try {
-        const imgResponse = await fetch(candidateUrl, { cache: 'force-cache', signal })
-        if (!imgResponse.ok) continue
         const blob = await imgResponse.blob()
         signal.throwIfAborted()
         const bitmap = await createImageBitmap(blob)
