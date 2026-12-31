@@ -578,13 +578,13 @@ export async function ensurePlayerEngagement(userId: number, todayKey: string = 
   const nowIso = new Date().toISOString()
   let rows = db.unsafe('SELECT * FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as RawEngagementRow[]
   if (!rows[0]) {
-    db.unsafe(
+    await db.unsafe(
       `INSERT OR IGNORE INTO "player_engagements" ("user_id", "streak_shields", "last_active_at", "created_at", "updated_at")
        VALUES (?, 1, ?, ?, ?)`,
       [userId, nowIso, nowIso, nowIso],
     ).execute()
     await seedOptInNotificationPreferences(userId)
-    rows = db.unsafe('SELECT * FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as RawEngagementRow[]
+    rows = await db.unsafe('SELECT * FROM "player_engagements" WHERE "user_id" = ? LIMIT 1', [userId]).execute() as unknown as RawEngagementRow[]
   }
   const row = rows[0]!
   const completed = parseJsonArray<string>(row.completed_dates_json)
@@ -720,6 +720,29 @@ function toStreakState(row: RawEngagementRow, todayKey: string): DailyStreakStat
   }
 }
 
+export async function ensureSeasonRowAsync(userId: number, seasonKey = currentSeasonFor().seasonKey): Promise<RawSeasonRow> {
+  ensureEngagementTables()
+  const now = new Date().toISOString()
+  const guildTag = safeGuildTagFor(userId)
+  const weekKey = utcIsoWeekKey()
+  let rows = await db.unsafe(
+    'SELECT * FROM "season_progresses" WHERE "user_id" = ? AND "season_key" = ? LIMIT 1',
+    [userId, seasonKey],
+  ).execute() as unknown as RawSeasonRow[]
+  if (!rows[0]) {
+    await db.unsafe(
+      `INSERT OR IGNORE INTO "season_progresses" ("user_id", "season_key", "renown", "tier", "claimed_tiers_json", "unlocked_cosmetics_json", "guild_tag_snapshot", "weekly_guild_renown", "weekly_guild_week_key", "created_at", "updated_at")
+       VALUES (?, ?, 0, 0, '[]', '[]', ?, 0, ?, ?, ?)`,
+      [userId, seasonKey, guildTag, weekKey, now, now],
+    ).execute()
+    rows = await db.unsafe(
+      'SELECT * FROM "season_progresses" WHERE "user_id" = ? AND "season_key" = ? LIMIT 1',
+      [userId, seasonKey],
+    ).execute() as unknown as RawSeasonRow[]
+  }
+  return rows[0]!
+}
+
 export function ensureSeasonRow(userId: number, seasonKey = currentSeasonFor().seasonKey): RawSeasonRow {
   ensureEngagementTables()
   const now = new Date().toISOString()
@@ -743,11 +766,87 @@ export function ensureSeasonRow(userId: number, seasonKey = currentSeasonFor().s
   return rows[0]!
 }
 
+/** Async version of `awardSeasonRenown` that awaits SQLite write-queue serialization safely under concurrent transactions. */
+export async function awardSeasonRenownAsync(userId: number, amount: number, reason: string): Promise<{ renown: number, tier: number, tieredUp: boolean, newTiers: number[] }> {
+  const rawDelta = Math.max(0, Math.round(amount))
+  const season = currentSeasonFor()
+  const row = await ensureSeasonRowAsync(userId, season.seasonKey)
+  if (!row || rawDelta <= 0) return { renown: row?.renown ?? 0, tier: row?.tier ?? 0, tieredUp: false, newTiers: [] }
+
+  let mult = 1
+  try {
+    if (getCommunityGoalState().festivalActive) mult *= 1.25
+  }
+  catch { /* ignore */ }
+  if (isLiveOpsFlagActiveSync('liveops.double_renown_weekend')) {
+    mult *= 2
+  }
+  if (season.daysRemaining <= 14 && Number(row.tier ?? 0) < 20) {
+    mult *= 1.5
+  }
+  const delta = Math.max(1, Math.round(rawDelta * Math.min(2.5, mult)))
+
+  const weekKey = utcIsoWeekKey()
+  const guildTag = safeGuildTagFor(userId)
+  const now = new Date().toISOString()
+
+  await db.unsafe(
+    `UPDATE "season_progresses"
+     SET "renown" = "renown" + ?,
+         "guild_tag_snapshot" = ?,
+         "weekly_guild_renown" = CASE WHEN "weekly_guild_week_key" = ? THEN "weekly_guild_renown" + ? ELSE ? END,
+         "weekly_guild_week_key" = ?,
+         "updated_at" = ?
+     WHERE "id" = ?`,
+    [delta, guildTag, weekKey, delta, delta, weekKey, now, row.id],
+  ).execute()
+
+  const refreshed = await db.unsafe('SELECT "renown", "tier", "weekly_guild_renown" FROM "season_progresses" WHERE "id" = ? LIMIT 1', [row.id]).execute() as unknown as { renown: number, tier: number, weekly_guild_renown?: number }[]
+  const nextRenown = Number(refreshed[0]?.renown ?? (row.renown + delta))
+  const prevTier = Number(refreshed[0]?.tier ?? row.tier)
+  const weeklyGuildRenown = Number(refreshed[0]?.weekly_guild_renown ?? 0)
+  const { tier: nextTier } = seasonTierForRenown(nextRenown)
+  let tierClaimed = false
+  if (nextTier > prevTier) {
+    const tierRes = await db.unsafe(
+      'UPDATE "season_progresses" SET "tier" = ?, "updated_at" = ? WHERE "id" = ? AND "tier" = ?',
+      [nextTier, now, row.id, prevTier],
+    ).execute()
+    tierClaimed = mutationCount(tierRes as never) > 0
+  }
+
+  if (guildTag && weeklyGuildRenown >= 500) {
+    void syncPlayerDeeds({ id: userId, name: 'Commander' }, { 'guild-champion': now }, 'guild', { trustedServer: true }).catch(() => {})
+  }
+
+  const newTiers: number[] = []
+  if (tierClaimed) {
+    for (let t = prevTier + 1; t <= nextTier; t++) newTiers.push(t)
+  }
+  if (newTiers.length) {
+    const topNew = newTiers[newTiers.length - 1]!
+    const spec = SEASON_TIERS.find(s => s.tier === topNew)
+    dispatch('season:tier-up', {
+      userId,
+      seasonKey: season.seasonKey,
+      seasonName: season.name,
+      tier: topNew,
+      rewardLabel: spec?.label ?? `Paragon Supply Crate (Tier ${topNew})`,
+      reason,
+    })
+  }
+  return { renown: nextRenown, tier: nextTier, tieredUp: newTiers.length > 0, newTiers }
+}
+
 /** Awards Season Renown (applying the +25% Community Festival bonus when active) and dispatches `season:tier-up`. */
 export function awardSeasonRenown(userId: number, amount: number, reason: string): { renown: number, tier: number, tieredUp: boolean, newTiers: number[] } {
   const rawDelta = Math.max(0, Math.round(amount))
   const season = currentSeasonFor()
   const row = ensureSeasonRow(userId, season.seasonKey)
+  if (!row) {
+    if (rawDelta > 0) void awardSeasonRenownAsync(userId, rawDelta, reason).catch(() => {})
+    return { renown: rawDelta, tier: seasonTierForRenown(rawDelta).tier, tieredUp: false, newTiers: [] }
+  }
   if (rawDelta <= 0) return { renown: row.renown, tier: row.tier, tieredUp: false, newTiers: [] }
 
   let mult = 1
@@ -1956,7 +2055,7 @@ export async function syncPlayerDeeds(
   })
 
   if (newlySynced > 0) {
-    awardSeasonRenown(player.id, newlySynced * 20, 'deeds-unlocked')
+    await awardSeasonRenownAsync(player.id, newlySynced * 20, 'deeds-unlocked')
   }
   const totalUnlocked = Object.keys(merged).length
   if (totalUnlocked >= 10) void recordRetentionMilestone(player.id, 'deed_10', { totalUnlocked })
@@ -1987,7 +2086,7 @@ export async function claimSeasonTierReward(player: { id: number, name: string }
     label: `Paragon Supply Crate (Tier ${cleanTier})`,
     detail: 'Repeatable endgame Paragon Chest with timber, stone, iron, gold, manna, and Relic Shards.',
   }
-  ensureSeasonRow(player.id, season.seasonKey)
+  await ensureSeasonRowAsync(player.id, season.seasonKey)
   if (spec.kind === 'shield') await ensurePlayerEngagement(player.id)
   const now = new Date().toISOString()
 

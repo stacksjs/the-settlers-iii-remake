@@ -221,15 +221,22 @@ export function mountReplay(canvas: HTMLCanvasElement, atlas: Atlas, input: Repl
     renderer.setPlayerSlots(playerSlotsForContent(initial.identity.content, initial.state.players.length, atlas.playerSlots))
     renderer.setAssets(atlas)
     if (initial.state.players.some(p => p.civilization === 'amazon') && !atlas.overlays?.some(ov => ov.frames.has('amazon/soldier:bowman-2') || ov.frames.has('amazon/carrier'))) {
+      canvas.dataset.overlayReady = 'false'
       void loadAmazonOverlay(signal).then(ov => {
-        if (!ov || signal.aborted) return
-        if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
-        if (!atlas.overlays.includes(ov)) {
-          atlas.overlays.push(ov)
-          renderer.setAssets(atlas)
-          dirty = true
+        if (signal.aborted) return
+        if (ov) {
+          if (!atlas.overlays) atlas.overlays = atlas.overlay ? [atlas.overlay] : []
+          if (!atlas.overlays.includes(ov)) {
+            atlas.overlays.push(ov)
+            renderer.setAssets(atlas)
+            dirty = true
+          }
         }
+        canvas.dataset.overlayReady = 'true'
       })
+    }
+    else {
+      canvas.dataset.overlayReady = 'true'
     }
     const camera = renderer.camera
     let dirty = true, previous: Session | null = null

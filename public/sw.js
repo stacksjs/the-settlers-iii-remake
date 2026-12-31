@@ -97,7 +97,10 @@ self.addEventListener('fetch', event => {
             if (response.ok) void cache.put(req, response.clone())
             return response
           })
-          .catch(() => hit)
+          .catch(err => {
+            if (hit) return hit
+            throw err
+          })
         return hit || networkPromise
       }),
     )

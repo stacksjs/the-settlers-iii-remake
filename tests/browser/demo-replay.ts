@@ -52,6 +52,8 @@ try {
   })`)
   await button(controls, 'Next order')
   await check('Follow centers the visible attack', attack)
+  await check('Replay overlays ready', "document.querySelector('.replay-stage canvas')?.dataset.overlayReady === 'true'", 15000)
+  await cdp.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
   await shot('attack')
   const view = await frame()
   const point = await cdp.evaluate<{ x: number, y: number }>(`(() => {

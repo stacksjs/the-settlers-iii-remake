@@ -81,6 +81,7 @@ try {
     let requests = 0
     const requestCount = (): number => requests
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+    await cdp.send('Network.setBypassServiceWorker', { bypass: true })
     const stop = await cdp.intercept([{ urlPattern: pattern, requestStage: 'Request' }], async request => {
       requests++
       await cdp.send(requests === 1 ? 'Fetch.failRequest' : 'Fetch.continueRequest', {
@@ -107,6 +108,7 @@ try {
     }
     finally { await stop() }
   }
+  await cdp.send('Network.setBypassServiceWorker', { bypass: false })
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: false })
 
   // 1. A signed-out visitor plays the guest demo.

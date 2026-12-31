@@ -28,6 +28,7 @@ try {
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, mobile: true, deviceScaleFactor: 1 })
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 3 })
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+  await cdp.send('Network.setBypassServiceWorker', { bypass: true })
   if (!await navigate(cdp, new URL('login', base).href)) throw new Error('Login did not open')
   const saved = `localStorage.getItem(${JSON.stringify(key)})`
   await cdp.evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(checkpoint)}); true`)
@@ -63,7 +64,10 @@ try {
     await check('The map takes focus after recovery', "document.activeElement?.classList.contains('island-map')")
     if (requests.index !== 3 || requests.atlas !== 2) throw new Error('Duplicate launch or unexpected asset requests')
   }
-  finally { await stop() }
+  finally {
+    await stop()
+    await cdp.send('Network.setBypassServiceWorker', { bypass: false })
+  }
   await button('.map-controls', 'Pause')
   await button('.main-menu', 'Settlers')
   await button('.category-list', 'Occupations')
