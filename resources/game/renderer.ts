@@ -202,6 +202,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const lastSoldierHp = new Map<number, number>()
   const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number }>()
   const seenSoldiers = new Set<number>()
+  const drawnTargetsScratch = new Set<number>()
+  const scratchView: Point = { x: 0, y: 0 }
   let trackedSession: object | null = null
   let footTraffic: Uint8Array | null = null
   let activeFootFlags: Uint8Array | null = null
@@ -878,8 +880,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (b.phase !== 'active') continue
       const tile = b.y * map.width + b.x
       if (b.owner !== player && viewer.visible[tile] !== 1) continue
-      const v = toView(b.x, b.y, perceivedHeight(map, viewer, tile))
-      const px = camera.x + v.x * z, py = camera.y + (v.y - 12) * z
+      const elev = perceivedHeight(map, viewer, tile)
+      const px = camera.x + (b.x * 16 - b.y * 8) * z, py = camera.y + (b.y * 9 - elev * 2 - 12) * z
       if (px < -60 || py < -60 || px > width + 60 || py > height + 60) continue
       const r = (mode === 'dusk' ? 38 : 26) * z * flicker
       if (glowSprite) {
@@ -1288,8 +1290,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
       const tile = p.y * map.width + p.x
       const elev = viewer.explored[tile] ? perceivedHeight(map, viewer, tile) : 0
-      const v = toView(p.x, p.y, elev)
-      const px = camera.x + v.x * z, py = camera.y + v.y * z
+      const px = camera.x + (p.x * 16 - p.y * 8) * z, py = camera.y + (p.y * 9 - elev * 2) * z
       if (p.kind === 'siege-blast') {
         const blastGroup = lookupDirect('vfx:explosion')
         if (blastGroup?.frames.length) {
@@ -2016,30 +2017,43 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.strokeStyle = 'rgba(246, 209, 114, 0.72)'
       ctx!.lineWidth = Math.max(1.1, 1.4 * z)
       ctx!.setLineDash([4 * z, 3.5 * z])
-      const drawnTargets = new Set<number>()
+      drawnTargetsScratch.clear()
+      const mapLimit = map.width * map.height
       for (const id of options.marked) {
         const s = state.settlers.get(id)
         if (!s || s.owner !== options.player || !s.soldier || s.inside || s.aboard !== undefined) continue
         const orderTile = s.soldier.order
-        if (orderTile < 0 || orderTile >= map.width * map.height) continue
-        const waypoints = [orderTile, ...(s.soldier.route ?? [])].filter(t => t >= 0 && t < map.width * map.height)
-        if (!waypoints.length) continue
-        let cur = toScreen(toView(s.x, s.y, perceivedHeight(map, viewer, s.y * map.width + s.x)))
+        if (orderTile < 0 || orderTile >= mapLimit) continue
+        const route = s.soldier.route
+        const sEl = perceivedHeight(map, viewer, s.y * map.width + s.x)
+        let curX = camera.x + (s.x * 16 - s.y * 8) * z
+        let curY = camera.y + (s.y * 9 - sEl * 2) * z
         ctx!.beginPath()
-        ctx!.moveTo(cur.x, cur.y)
-        for (const wt of waypoints) {
-          const wx = wt % map.width, wy = Math.floor(wt / map.width)
-          const pt = toScreen(toView(wx, wy, perceivedHeight(map, viewer, wt)))
-          ctx!.lineTo(pt.x, pt.y)
-          cur = pt
+        ctx!.moveTo(curX, curY)
+        const ox = orderTile % map.width, oy = (orderTile - ox) / map.width
+        const oEl = perceivedHeight(map, viewer, orderTile)
+        curX = camera.x + (ox * 16 - oy * 8) * z
+        curY = camera.y + (oy * 9 - oEl * 2) * z
+        ctx!.lineTo(curX, curY)
+        let finalTile = orderTile
+        if (route) {
+          for (let ri = 0; ri < route.length; ri++) {
+            const wt = route[ri]!
+            if (wt < 0 || wt >= mapLimit) continue
+            const wx = wt % map.width, wy = (wt - wx) / map.width
+            const wEl = perceivedHeight(map, viewer, wt)
+            curX = camera.x + (wx * 16 - wy * 8) * z
+            curY = camera.y + (wy * 9 - wEl * 2) * z
+            ctx!.lineTo(curX, curY)
+            finalTile = wt
+          }
         }
         ctx!.stroke()
-        const finalTile = waypoints[waypoints.length - 1]!
-        if (!drawnTargets.has(finalTile)) {
-          drawnTargets.add(finalTile)
+        if (!drawnTargetsScratch.has(finalTile)) {
+          drawnTargetsScratch.add(finalTile)
           ctx!.setLineDash([])
           ctx!.fillStyle = '#f5c542'
-          ctx!.beginPath(); ctx!.arc(cur.x, cur.y, 3.2 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.arc(curX, curY, 3.2 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.setLineDash([4 * z, 3.5 * z])
         }
       }
@@ -2051,24 +2065,26 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       if (b.rally) {
         const rt = b.rally.y * map.width + b.rally.x
         if (rt >= 0 && rt < map.width * map.height) {
-          const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
-          const to = toScreen(toView(b.rally.x, b.rally.y, perceivedHeight(map, viewer, rt)))
+          const bEl = perceivedHeight(map, viewer, b.y * map.width + b.x)
+          const rEl = perceivedHeight(map, viewer, rt)
+          const fromX = camera.x + (b.x * 16 - b.y * 8) * z, fromY = camera.y + (b.y * 9 - bEl * 2) * z
+          const rvX = b.rally.x * 16 - b.rally.y * 8, rvY = b.rally.y * 9 - rEl * 2
+          const toX = camera.x + rvX * z, toY = camera.y + rvY * z
           ctx!.save()
           ctx!.strokeStyle = options.selected === b.id ? 'rgba(250, 218, 122, 0.85)' : 'rgba(245, 212, 118, 0.42)'
           ctx!.lineWidth = Math.max(1.1, 1.5 * z)
           ctx!.setLineDash([5 * z, 4 * z])
-          ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
+          ctx!.beginPath(); ctx!.moveTo(fromX, fromY); ctx!.lineTo(toX, toY); ctx!.stroke()
           ctx!.setLineDash([])
-          const rallyView = toView(b.rally.x, b.rally.y, perceivedHeight(map, viewer, rt))
-          if (!drawPlayerFlag('vfx:flag-door', rallyView.x, rallyView.y, b.owner, b.id)) {
+          if (!drawPlayerFlag('vfx:flag-door', rvX, rvY, b.owner, b.id)) {
             ctx!.strokeStyle = '#f5d476'; ctx!.lineWidth = Math.max(1.4, 1.8 * z)
-            ctx!.beginPath(); ctx!.moveTo(to.x, to.y); ctx!.lineTo(to.x, to.y - 20 * z); ctx!.stroke()
+            ctx!.beginPath(); ctx!.moveTo(toX, toY); ctx!.lineTo(toX, toY - 20 * z); ctx!.stroke()
             const wave = frameReduceMotion ? 0 : Math.sin(frameTime * 0.007 + b.id) * 1.8 * z
             ctx!.fillStyle = '#eab308'
             ctx!.beginPath()
-            ctx!.moveTo(to.x, to.y - 20 * z)
-            ctx!.lineTo(to.x + 12 * z, to.y - 16 * z + wave)
-            ctx!.lineTo(to.x, to.y - 12 * z)
+            ctx!.moveTo(toX, toY - 20 * z)
+            ctx!.lineTo(toX + 12 * z, toY - 16 * z + wave)
+            ctx!.lineTo(toX, toY - 12 * z)
             ctx!.closePath()
             ctx!.fill()
           }
@@ -2080,25 +2096,41 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const b = state.buildings.get(options.selected)
       if (b && b.owner === options.player && b.phase === 'active' && b.tradeRoute) {
         const tr = b.tradeRoute
-        const nodes = [...(tr.waypoints ?? []), tr.target].filter(t => t >= 0 && t < map.width * map.height)
-        if (nodes.length) {
-          let cur = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
+        const mapLimit = map.width * map.height
+        const wps = tr.waypoints
+        let hasNode = tr.target >= 0 && tr.target < mapLimit
+        if (!hasNode && wps) {
+          for (let wi = 0; wi < wps.length; wi++) if (wps[wi]! >= 0 && wps[wi]! < mapLimit) { hasNode = true; break }
+        }
+        if (hasNode) {
+          const bEl = perceivedHeight(map, viewer, b.y * map.width + b.x)
+          let curX = camera.x + (b.x * 16 - b.y * 8) * z, curY = camera.y + (b.y * 9 - bEl * 2) * z
           ctx!.save()
           ctx!.strokeStyle = tr.paused ? 'rgba(203, 213, 225, 0.55)' : 'rgba(94, 234, 212, 0.82)'
           ctx!.lineWidth = Math.max(1.4, 1.8 * z)
           ctx!.setLineDash([6 * z, 4 * z])
           ctx!.beginPath()
-          ctx!.moveTo(cur.x, cur.y)
-          for (const nt of nodes) {
-            const nx = nt % map.width, ny = Math.floor(nt / map.width)
-            const pt = toScreen(toView(nx, ny, perceivedHeight(map, viewer, nt)))
-            ctx!.lineTo(pt.x, pt.y)
-            cur = pt
+          ctx!.moveTo(curX, curY)
+          if (wps) {
+            for (let wi = 0; wi < wps.length; wi++) {
+              const nt = wps[wi]!
+              if (nt < 0 || nt >= mapLimit) continue
+              const nx = nt % map.width, ny = (nt - nx) / map.width
+              const nEl = perceivedHeight(map, viewer, nt)
+              curX = camera.x + (nx * 16 - ny * 8) * z; curY = camera.y + (ny * 9 - nEl * 2) * z
+              ctx!.lineTo(curX, curY)
+            }
+          }
+          if (tr.target >= 0 && tr.target < mapLimit) {
+            const tx = tr.target % map.width, ty = (tr.target - tx) / map.width
+            const tEl = perceivedHeight(map, viewer, tr.target)
+            curX = camera.x + (tx * 16 - ty * 8) * z; curY = camera.y + (ty * 9 - tEl * 2) * z
+            ctx!.lineTo(curX, curY)
           }
           ctx!.stroke()
           ctx!.setLineDash([])
           ctx!.fillStyle = tr.paused ? '#cbd5e1' : '#5eead4'
-          ctx!.beginPath(); ctx!.arc(cur.x, cur.y, 4 * z, 0, Math.PI * 2); ctx!.fill()
+          ctx!.beginPath(); ctx!.arc(curX, curY, 4 * z, 0, Math.PI * 2); ctx!.fill()
           ctx!.restore()
         }
       }
@@ -2422,13 +2454,14 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                   : bow.dir * per
                 const bHit = frameWithSource(bow.sprite, bFrame)
                 if (!bHit?.frame.width) continue
-                const bPos = { x: item.view.x + ox, y: item.view.y + oy }
+                scratchView.x = item.view.x + ox
+                scratchView.y = item.view.y + oy
                 const bMask = bHit.frame.torso && pSlot !== undefined ? frameByNumber(bHit.frame.torso, bHit.frame.frame) : null
                 if (bMask && pSlot !== undefined) {
                   const src = clothing(bMask.frame, pSlot, bMask.image)
-                  if (src) ctx!.drawImage(src, camera.x + (bPos.x + bMask.frame.offsetX) * z, camera.y + (bPos.y + bMask.frame.offsetY) * z, bMask.frame.width * z, bMask.frame.height * z)
+                  if (src) ctx!.drawImage(src, camera.x + (scratchView.x + bMask.frame.offsetX) * z, camera.y + (scratchView.y + bMask.frame.offsetY) * z, bMask.frame.width * z, bMask.frame.height * z)
                 }
-                drawFrame(bHit.frame, bPos, 1, 1, bHit.image)
+                drawFrame(bHit.frame, scratchView, 1, 1, bHit.image)
               }
             }
           }

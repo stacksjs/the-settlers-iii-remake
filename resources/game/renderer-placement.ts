@@ -57,6 +57,7 @@ export function drawPlacementSpotGrid(
     const img = markSprite!.image
     const fLen = frames!.length
     ctx.save()
+    let lastAlpha = -1
     for (let i = 0; i < spots.length; i++) {
       const spot = spots[i]!
       if (spot.x === cursor.x && spot.y === cursor.y) continue
@@ -64,7 +65,8 @@ export function drawPlacementSpotGrid(
       const px = camX + (spot.x * 16 - spot.y * 8) * zoom, py = camY + (spot.y * 9 - el * 2) * zoom
       const f = frames![Math.min(fLen - 1, spot.dist)]!
       if (!f.width) continue
-      ctx.globalAlpha = Math.max(0.38, 0.92 - spot.dist * 0.07)
+      const alpha = Math.max(0.38, 0.92 - spot.dist * 0.07)
+      if (alpha !== lastAlpha) { ctx.globalAlpha = alpha; lastAlpha = alpha }
       ctx.drawImage(img, f.x, f.y, f.width, f.height, px + f.offsetX * zoom, py + f.offsetY * zoom, f.width * zoom, f.height * zoom)
     }
     ctx.restore()
@@ -73,14 +75,18 @@ export function drawPlacementSpotGrid(
   const r = 3.2 * zoom
   ctx.save()
   ctx.lineWidth = Math.max(1, 0.9 * zoom)
+  let lastDist = -1
   for (let i = 0; i < spots.length; i++) {
     const spot = spots[i]!
     if (spot.x === cursor.x && spot.y === cursor.y) continue
     const el = memElev && vis[spot.tile] === 0 ? memElev[spot.tile]! : elevArr[spot.tile]!
     const px = camX + (spot.x * 16 - spot.y * 8) * zoom, py = camY + (spot.y * 9 - el * 2) * zoom
     const dIdx = spot.dist > 7 ? 7 : spot.dist
-    ctx.fillStyle = PLACE_FILLS[dIdx]!
-    ctx.strokeStyle = PLACE_STROKES[dIdx]!
+    if (dIdx !== lastDist) {
+      ctx.fillStyle = PLACE_FILLS[dIdx]!
+      ctx.strokeStyle = PLACE_STROKES[dIdx]!
+      lastDist = dIdx
+    }
     ctx.beginPath()
     ctx.moveTo(px, py - r); ctx.lineTo(px + r * 1.35, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r * 1.35, py); ctx.closePath()
     ctx.fill(); ctx.stroke()
