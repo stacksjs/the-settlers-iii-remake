@@ -28,6 +28,8 @@ const HEAT_WARM_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(250, 204, 21, 
 const HEAT_HOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(249, 115, 22, ${(0.22 + (i / 7) * 0.34).toFixed(3)})`)
 const FORT_DAMAGE_HALO_LUT = alphaLut('239, 68, 68')
 const BOTTLENECK_PULSE_LUT = alphaLut('245, 158, 11')
+const MAGIC_EYE_RING_LUT = alphaLut('125, 211, 252')
+const MAGIC_EYE_GOLD_LUT = alphaLut('253, 224, 71')
 const fontStringCache = new Map<number, string>()
 function cachedFont(weight: 700 | 800, px: number): string {
   const key = (weight << 8) | px
@@ -757,22 +759,29 @@ export function drawLivingWorldEffects(
       if (visibleOnScreen && !proj.hasAtlasSprites) {
         const ratio = b.health! / maxHp
         const smokeLift = proj.reduceMotion ? 14 * z : (10 + ((proj.frameTime * 0.018 + b.id * 11) % 18)) * z
-        const smokeR = (ratio < 0.5 ? 6.5 : 4.8) * z
-        ctx.fillStyle = ratio < 0.5 ? 'rgba(40, 34, 30, 0.58)' : 'rgba(110, 102, 94, 0.45)'
+        const smokeR = (ratio < 0.2 ? 7.4 : ratio < 0.45 ? 6.2 : 4.5) * z
+        ctx.fillStyle = ratio < 0.45 ? 'rgba(40, 34, 30, 0.62)' : 'rgba(128, 120, 112, 0.44)'
         ctx.beginPath()
         ctx.arc(ptx + 4 * z, pty - smokeLift - 10 * z, smokeR, 0, Math.PI * 2)
         ctx.fill()
-        if (ratio < 0.5) {
+        if (ratio < 0.45) {
           const flicker = proj.reduceMotion ? 1 : 0.8 + 0.3 * Math.sin(phase * 3.1 + b.id * 5)
-          const flameH = (ratio < 0.25 ? 11 : 7.5) * z * flicker
-          ctx.fillStyle = ratio < 0.25 ? 'rgba(249, 115, 22, 0.88)' : 'rgba(251, 146, 60, 0.8)'
+          const flameH = (ratio < 0.2 ? 12 : 7.8) * z * flicker
+          ctx.fillStyle = ratio < 0.2 ? 'rgba(249, 115, 22, 0.9)' : 'rgba(251, 146, 60, 0.82)'
           ctx.beginPath()
           ctx.arc(ptx - 3 * z, pty - 10 * z, flameH * 0.55, 0, Math.PI * 2)
           ctx.fill()
-          ctx.fillStyle = 'rgba(254, 240, 138, 0.9)'
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.92)'
           ctx.beginPath()
           ctx.arc(ptx - 3 * z, pty - 11 * z, flameH * 0.28, 0, Math.PI * 2)
           ctx.fill()
+          if (ratio < 0.2) {
+            const flicker2 = proj.reduceMotion ? 1 : 0.8 + 0.3 * Math.sin(phase * 3.7 + b.id * 9 + 2)
+            ctx.fillStyle = 'rgba(249, 115, 22, 0.86)'
+            ctx.beginPath()
+            ctx.arc(ptx + 6 * z, pty - 8 * z, 5.2 * z * flicker2, 0, Math.PI * 2)
+            ctx.fill()
+          }
         }
       }
     }
@@ -1552,4 +1561,73 @@ export function drawBottleneckTraceOverlay(
   ctx.stroke()
   ctx.restore()
   return true
+}
+
+/**
+ * Draws the true rotating arcane vision perimeter ring and remaining-duration arc
+ * around each active Priest Magic Eye belonging to `player`.
+ */
+export function drawMagicEyeOverlay(
+  ctx: CanvasRenderingContext2D,
+  session: Session,
+  player: number,
+  proj: ScreenProjector,
+): number {
+  const eyes = session.state.eyes
+  if (!eyes?.length) return 0
+  const { map, tick } = session.state
+  const viewer = session.state.players[player - 1]
+  if (!viewer) return 0
+  const z = proj.zoom
+  const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
+  const camX = proj.camX ?? 0, camY = proj.camY ?? 0
+  const magicRule = session.rules.religion?.interventions?.find(i => i.id === 'magic-eye')
+  const totalTicks = Math.max(1, (magicRule?.seconds ?? 45) * Math.max(1, session.rules.tickRate))
+  const hasEllipse = typeof ctx.ellipse === 'function'
+  let drawn = 0
+
+  ctx.save()
+  for (let i = 0; i < eyes.length; i++) {
+    const eye = eyes[i]!
+    if (eye.player !== player || eye.until <= tick) continue
+    if (eye.tile < 0 || eye.tile >= map.width * map.height) continue
+    const ex = eye.tile % map.width
+    const ey = (eye.tile - ex) / map.width
+    const vx = ex * 16 - ey * 8
+    const vy = ey * 9 - perceivedHeight(map, viewer, eye.tile) * 2
+    let px: number, py: number
+    if (hasDirectCam) { px = camX + vx * z; py = camY + vy * z }
+    else { scratchViewPt.x = vx; scratchViewPt.y = vy; const pt = proj.toScreen(scratchViewPt); px = pt.x; py = pt.y }
+    drawn++
+
+    const remain = Math.max(0, Math.min(1, (eye.until - tick) / totalTicks))
+    const rx = Math.max(18, eye.radius * 16) * z
+    const ry = Math.max(10, eye.radius * 9) * z
+    if (proj.width !== undefined && proj.height !== undefined) {
+      if (px + rx < -16 || py + ry < -16 || px - rx > proj.width + 16 || py - ry > proj.height + 16) continue
+    }
+    const pulse = proj.reduceMotion ? 0.72 : (0.58 + 0.24 * Math.sin(proj.frameTime * 0.005 + i))
+
+    // Rotating dashed arcane vision perimeter ring
+    ctx.strokeStyle = rgbaAt(MAGIC_EYE_RING_LUT, pulse)
+    ctx.lineWidth = Math.max(1.2, 1.7 * z)
+    ctx.setLineDash([7 * z, 5 * z])
+    ctx.lineDashOffset = proj.reduceMotion ? 0 : -(proj.frameTime * 0.022)
+    ctx.beginPath()
+    if (hasEllipse) ctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2)
+    else ctx.arc(px, py, (rx + ry) * 0.5, 0, Math.PI * 2)
+    ctx.stroke()
+
+    // Remaining-duration golden arc around the center eye sigil
+    ctx.setLineDash([])
+    const arcR = Math.max(10, 14 * z)
+    ctx.strokeStyle = rgbaAt(MAGIC_EYE_GOLD_LUT, 0.88)
+    ctx.lineWidth = Math.max(1.6, 2.2 * z)
+    ctx.beginPath()
+    ctx.arc(px, py, arcR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * remain)
+    ctx.stroke()
+  }
+  ctx.setLineDash([])
+  ctx.restore()
+  return drawn
 }

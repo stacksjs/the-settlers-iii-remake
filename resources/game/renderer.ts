@@ -15,7 +15,7 @@ import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
-import { alphaLut, drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay, rgbaAt } from './renderer-overlays'
+import { alphaLut, drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawMagicEyeOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay, rgbaAt } from './renderer-overlays'
 import { drawPlacementSnapTether, drawPlacementSpotGrid, drawPlacementYieldBadge } from './renderer-placement'
 import { drawAtmosphereLayer, resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
 import type { GraphicsQuality } from './i18n'
@@ -212,7 +212,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     overlayIcons.set(key, url)
     return url
   }
-  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast' | 'tree-burn' | 'ship-sink'
+  type PingKind = 'gold' | 'move' | 'attack' | 'alert' | 'spell' | 'spell-lightning' | 'spell-freeze' | 'spell-curse' | 'spell-nature' | 'flare' | 'demolish' | 'siege-blast' | 'tree-burn' | 'ship-sink' | 'capture'
   const pings: { x: number, y: number, age: number, kind: PingKind }[] = []
   let lastEventRef: object | null = null
   const vfx = createVfxPool(320)
@@ -227,10 +227,12 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const lastSoldierHp = new Map<number, number>()
   const lastSoldierRank = new Map<number, number>()
   const lastSoldierPos = new Map<number, { vx: number, vy: number, owner: number, dir: number }>()
+  const lastBuildingHp = new Map<number, number>()
   const seenSoldiers = new Set<number>()
   const drawnTargetsScratch = new Set<number>()
   const scratchView: Point = { x: 0, y: 0 }
   let trackedSession: object | null = null
+  let sessionTrails: Uint8Array | undefined
   let footTraffic: Uint8Array | null = null
   let activeFootFlags: Uint8Array | null = null
   const activeFootTiles: number[] = []
@@ -250,9 +252,11 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const LUT_WOODCHIP = alphaLut('232, 196, 128')
   const LUT_FALL_LEAF = alphaLut('116, 178, 86')
   const LUT_FALL_DUST = alphaLut('202, 186, 152')
+  const LUT_SMOKE_LIGHT = alphaLut('132, 124, 114')
   const LUT_SMOKE_DARK = alphaLut('38, 30, 26')
   const LUT_FIRE_ORANGE = alphaLut('255, 138, 42')
   const LUT_FIRE_CORE = alphaLut('255, 224, 118')
+  const LUT_TRAIL_DUST = alphaLut('212, 186, 142')
   const LUT_LEVEL_DUST = alphaLut('196, 168, 126')
   const LUT_BUILD_SPARK = alphaLut('255, 228, 142')
   const LUT_BLESS_MOTE = alphaLut('255, 238, 168')
@@ -271,6 +275,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     'spell-nature': alphaLut('118, 232, 148'),
     spell: alphaLut('255, 224, 128'),
     flare: alphaLut('110, 228, 255'),
+    capture: alphaLut('252, 211, 77'),
     gold: alphaLut('248, 212, 112'),
   }
   const waveDrawBuf = new Float64Array(96 * 3)
@@ -1450,7 +1455,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       const p = pings[i]!
       p.age += dtSec
       const isSpell = p.kind === 'spell' || p.kind === 'spell-lightning' || p.kind === 'spell-freeze' || p.kind === 'spell-curse' || p.kind === 'spell-nature'
-      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'siege-blast' ? 0.85 : p.kind === 'demolish' ? 1.15 : p.kind === 'ship-sink' ? 1.35 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
+      const duration = p.kind === 'move' || p.kind === 'attack' ? 0.95 : p.kind === 'siege-blast' ? 0.85 : p.kind === 'demolish' ? 1.15 : p.kind === 'ship-sink' ? 1.35 : p.kind === 'capture' ? 1.65 : isSpell ? 1.85 : p.kind === 'flare' ? 2.4 : 1.4
       const age = p.age / duration
       if (age >= 1) { pings.splice(i, 1); continue }
       if (p.x < 0 || p.y < 0 || p.x >= map.width || p.y >= map.height) continue
@@ -1530,7 +1535,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       const alpha = (1 - age) * 0.88
       const pingLut = PING_LUTS[p.kind] ?? PING_LUTS.gold!
-      const r = p.kind === 'move' ? (26 - age * 18) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
+      const r = p.kind === 'move' ? (26 - age * 18) * z : p.kind === 'capture' ? (14 + age * 48) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
       if (isSpell) {
         const vortexGroup = lookupDirect('vfx:spell-vortex')
@@ -1593,10 +1598,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ctx!.strokeStyle = rgbaAt(pingLut, alpha)
       ctx!.lineWidth = Math.max(1.5, 2.2 * z)
       ctx!.beginPath(); ctx!.ellipse(px, py, Math.max(3, r), Math.max(1.6, r * 0.54), 0, 0, Math.PI * 2); ctx!.stroke()
-      if (p.kind === 'attack' || p.kind === 'alert' || isSpell) {
-        const inner = Math.max(2, (6 + age * (isSpell ? 28 : 16)) * z)
-        ctx!.strokeStyle = rgbaAt(pingLut, isSpell ? alpha * 0.78 : alpha * 0.65)
-        ctx!.lineWidth = Math.max(1.2, 1.5 * z)
+      if (p.kind === 'attack' || p.kind === 'alert' || p.kind === 'capture' || isSpell) {
+        const inner = Math.max(2, (6 + age * (isSpell || p.kind === 'capture' ? 30 : 16)) * z)
+        ctx!.strokeStyle = p.kind === 'capture' ? rgbaAt(LUT_GONG_INNER, alpha * 0.85) : rgbaAt(pingLut, isSpell ? alpha * 0.78 : alpha * 0.65)
+        ctx!.lineWidth = Math.max(1.2, (p.kind === 'capture' ? 2.0 : 1.5) * z)
         ctx!.beginPath(); ctx!.ellipse(px, py, inner, inner * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
       }
       ctx!.restore()
@@ -2086,6 +2091,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       lastSoldierHp.clear()
       lastSoldierRank.clear()
       lastSoldierPos.clear()
+      lastBuildingHp.clear()
       lastCombatScanTick = -1
       lastEventRef = state.events.length ? state.events[state.events.length - 1]! : null
       pings.length = 0
@@ -2114,6 +2120,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     frameSelected = options.selected ?? null
     frameAtmosphere = options.atmosphere ?? 'daylight'
     frameColorblind = !!options.colorblind
+    sessionTrails = state.trails
     // Emit crisp floating damage popups and live ship/siege impact VFX (only when simulation tick advances).
     if (dtVfx > 0 && !frameReduceMotion) {
       if (state.tick !== lastCombatScanTick) {
@@ -2145,6 +2152,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               || ev.type === 'siege-destroyed-target'
               || ev.type === 'siege-lost'
               || ev.type === 'building-attacked'
+              || ev.type === 'capture'
             ) {
               const ex = ev.tile % map.width, ey = (ev.tile - ex) / map.width
               const evPos = toView(ex, ey, perceivedHeight(map, viewer, ev.tile))
@@ -2178,12 +2186,34 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 ping({ x: ex, y: ey }, 'attack')
                 vfx.burst('spark', evPos.x, evPos.y, 6)
               }
+              else if (ev.type === 'capture') {
+                ping({ x: ex, y: ey }, 'capture')
+                vfx.burst('spark', evPos.x, evPos.y - 14, 16)
+                vfx.addShake(1.8)
+              }
               else {
                 vfx.burst('splash', evPos.x, evPos.y, 10)
               }
             }
           }
           lastEventRef = evs[evs.length - 1]!
+        }
+        // Detect structural fort repairs and emit golden hammer sparks + repair gleam
+        for (const b of state.buildings.values()) {
+          if (b.phase !== 'active' || b.health === undefined) continue
+          const prevHp = lastBuildingHp.get(b.id)
+          if (prevHp !== undefined && b.health > prevHp) {
+            const bTile = b.y * map.width + b.x
+            if (b.owner === options.player || viewer.visible[bTile] === 1) {
+              const bv = toView(b.x, b.y, perceivedHeight(map, viewer, bTile))
+              vfx.burst('spark', bv.x, bv.y - 16, 8)
+              vfx.popup(bv.x, bv.y - 26, `+${b.health - prevHp}`, '#86efac', 1.05)
+            }
+          }
+          lastBuildingHp.set(b.id, b.health)
+        }
+        for (const id of lastBuildingHp.keys()) {
+          if (!state.buildings.has(id)) lastBuildingHp.delete(id)
         }
         seenSoldiers.clear()
         for (const s of state.settlers.values()) {
@@ -2306,32 +2336,36 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const focus = options.tool === `work-area:${b.id}` && options.cursor ? options.cursor : b.workArea
         ring(session, focus, rule.workflow.radius)
         const to = toScreen(toView(focus.x, focus.y, perceivedHeight(map, viewer, focus.y * map.width + focus.x)))
+        // Crisp dashed isometric perimeter connecting the working-area stakes for instant visual legibility
+        ctx!.save()
+        ctx!.strokeStyle = 'rgba(245, 212, 120, 0.52)'
+        ctx!.lineWidth = Math.max(1.1, 1.5 * z)
+        ctx!.setLineDash([5 * z, 4 * z])
+        ctx!.beginPath()
+        ctx!.ellipse(to.x, to.y, rule.workflow.radius * 16 * z, rule.workflow.radius * 9 * z, 0, 0, Math.PI * 2)
+        ctx!.stroke()
+        ctx!.setLineDash([])
         const waHit = frameWithSource('vfx:workarea-mark', frameReduceMotion ? 0 : Math.floor((frameTime * 0.004) % 4))
         if (focus.x !== b.x || focus.y !== b.y) {
           const from = toScreen(toView(b.x, b.y, perceivedHeight(map, viewer, b.y * map.width + b.x)))
-          ctx!.save()
           ctx!.strokeStyle = 'rgba(245, 212, 120, 0.72)'
           ctx!.lineWidth = Math.max(1.2, 1.6 * z)
           ctx!.setLineDash([5 * z, 4 * z])
           ctx!.beginPath(); ctx!.moveTo(from.x, from.y); ctx!.lineTo(to.x, to.y); ctx!.stroke()
           ctx!.setLineDash([])
-          if (waHit?.frame.width) {
-            const wf = waHit.frame
-            ctx!.drawImage(waHit.image, wf.x, wf.y, wf.width, wf.height, to.x + wf.offsetX * z, to.y + wf.offsetY * z, wf.width * z, wf.height * z)
-          }
-          else {
-            ctx!.fillStyle = '#fce08b'
-            const pr = 3.5 * z
-            ctx!.beginPath()
-            ctx!.moveTo(to.x, to.y - pr); ctx!.lineTo(to.x + pr, to.y); ctx!.lineTo(to.x, to.y + pr); ctx!.lineTo(to.x - pr, to.y); ctx!.closePath()
-            ctx!.fill()
-          }
-          ctx!.restore()
         }
-        else if (waHit?.frame.width) {
+        if (waHit?.frame.width) {
           const wf = waHit.frame
           ctx!.drawImage(waHit.image, wf.x, wf.y, wf.width, wf.height, to.x + wf.offsetX * z, to.y + wf.offsetY * z, wf.width * z, wf.height * z)
         }
+        else {
+          ctx!.fillStyle = '#fce08b'
+          const pr = 3.5 * z
+          ctx!.beginPath()
+          ctx!.moveTo(to.x, to.y - pr); ctx!.lineTo(to.x + pr, to.y); ctx!.lineTo(to.x, to.y + pr); ctx!.lineTo(to.x - pr, to.y); ctx!.closePath()
+          ctx!.fill()
+        }
+        ctx!.restore()
       }
     }
     let drewSelected = false
@@ -2414,6 +2448,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       ? getCachedPlacement(session, options.player, options.tool, options.cursor)
       : null
     drawPatrolWaypointOverlay(ctx!, session, options.player, options.marked, overlayProj)
+    if (state.eyes?.length) drawMagicEyeOverlay(ctx!, session, options.player, overlayProj)
     drawLevellingEffortDots(ctx!, session, options.player, options.tool, options.cursor, overlayProj, 4, activePlacement?.spots)
     drawPlacementWorkingAreaRing(ctx!, session, options.player, options.tool, options.cursor, overlayProj, activePlacement?.yieldInfo)
     if (quality !== 'battery') {
@@ -2961,41 +2996,76 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.fillStyle = '#1d1a14cc'; ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z, 3 * z)
           ctx!.fillStyle = item.health > 0.5 ? '#9fd27a' : item.health > 0.25 ? '#e8c35a' : '#e4765a'
           ctx!.fillRect(px - 14 * z, py - 44 * z, 28 * z * item.health, 3 * z)
-          // Battle-damage flames and smoke plumes when structure integrity drops below 65%
-          if (item.health < 0.65 && !frameReduceMotion && z >= 0.5) {
+          // 3-tier progressive battle-damage smoke & flames (<75% light smoke, <45% fire + dark smoke, <20% dual inferno + tall plume)
+          if (item.health < 0.75 && !frameReduceMotion && z >= 0.5) {
             const dmgSeed = (item.entity ?? 1) * 0.61
-            const fireHit = frameWithSource('vfx:fire', Math.floor((frameTime * 0.012 + dmgSeed * 8) % 32))
-            if (fireHit?.frame.width) {
-              const ff = fireHit.frame
-              ctx!.drawImage(fireHit.image, ff.x, ff.y, ff.width, ff.height, px + (ff.offsetX - 2) * z, py + (ff.offsetY - 18) * z, ff.width * z, ff.height * z)
-              if (item.health < 0.35) {
-                const blaze2 = frameWithSource('vfx:fire', Math.floor((frameTime * 0.014 + dmgSeed * 13 + 11) % 32))
-                if (blaze2?.frame.width) {
-                  const bf = blaze2.frame
-                  ctx!.drawImage(blaze2.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX + 9) * z, py + (bf.offsetY - 11) * z, bf.width * z, bf.height * z)
-                }
-                const smokeHit = frameWithSource('vfx:smoke-tall', Math.floor((frameTime * 0.008 + dmgSeed * 5) % 12))
-                if (smokeHit?.frame.width) {
-                  const sf = smokeHit.frame
-                  ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 2) * z, py + (sf.offsetY - 28) * z, sf.width * z, sf.height * z)
+            if (item.health >= 0.45) {
+              // Tier 1 (<75% HP): light grey-amber damage smoke wisp
+              const lightSmoke = frameWithSource('vfx:smoke', Math.floor((frameTime * 0.008 + dmgSeed * 6) % 12))
+              if (lightSmoke?.frame.width) {
+                const sf = lightSmoke.frame
+                ctx!.globalAlpha = 0.72
+                ctx!.drawImage(lightSmoke.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 1) * z, py + (sf.offsetY - 22) * z, sf.width * z, sf.height * z)
+                ctx!.globalAlpha = 1
+              }
+              else {
+                for (let i = 0; i < 2; i++) {
+                  const phase = ((frameTime * 0.00075 + dmgSeed + i * 0.5) % 1 + 1) % 1
+                  const sx = px + Math.sin(phase * 5 + i * 2) * 4 * z
+                  const sy = py - 20 * z - phase * 18 * z
+                  ctx!.fillStyle = rgbaAt(LUT_SMOKE_LIGHT, 0.44 * (1 - phase))
+                  ctx!.beginPath(); ctx!.arc(sx, sy, (2.2 + phase * 3.2) * z, 0, Math.PI * 2); ctx!.fill()
                 }
               }
             }
             else {
-              ctx!.save()
-              for (let i = 0; i < 3; i++) {
-                const phase = ((frameTime * 0.85 + dmgSeed + i * 0.33) % 1 + 1) % 1
-                const sx = px + Math.sin(phase * 6 + i * 2) * 5 * z
-                const sy = py - 22 * z - phase * 22 * z
-                ctx!.fillStyle = rgbaAt(LUT_SMOKE_DARK, 0.52 * (1 - phase))
-                ctx!.beginPath(); ctx!.arc(sx, sy, (2.6 + phase * 3.8) * z, 0, Math.PI * 2); ctx!.fill()
+              // Tier 2 (<45% HP) and Tier 3 (<20% HP): active flames, dark rising smoke, and roaring second blaze
+              const fireHit = frameWithSource('vfx:fire', Math.floor((frameTime * 0.012 + dmgSeed * 8) % 32))
+              if (fireHit?.frame.width) {
+                const ff = fireHit.frame
+                ctx!.drawImage(fireHit.image, ff.x, ff.y, ff.width, ff.height, px + (ff.offsetX - 2) * z, py + (ff.offsetY - 18) * z, ff.width * z, ff.height * z)
+                if (item.health < 0.2) {
+                  const blaze2 = frameWithSource('vfx:fire', Math.floor((frameTime * 0.014 + dmgSeed * 13 + 11) % 32))
+                  if (blaze2?.frame.width) {
+                    const bf = blaze2.frame
+                    ctx!.drawImage(blaze2.image, bf.x, bf.y, bf.width, bf.height, px + (bf.offsetX + 9) * z, py + (bf.offsetY - 11) * z, bf.width * z, bf.height * z)
+                  }
+                  const smokeHit = frameWithSource('vfx:smoke-tall', Math.floor((frameTime * 0.008 + dmgSeed * 5) % 12))
+                  if (smokeHit?.frame.width) {
+                    const sf = smokeHit.frame
+                    ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 2) * z, py + (sf.offsetY - 28) * z, sf.width * z, sf.height * z)
+                  }
+                }
+                else {
+                  const smokeHit = frameWithSource('vfx:smoke', Math.floor((frameTime * 0.009 + dmgSeed * 5) % 12))
+                  if (smokeHit?.frame.width) {
+                    const sf = smokeHit.frame
+                    ctx!.drawImage(smokeHit.image, sf.x, sf.y, sf.width, sf.height, px + (sf.offsetX + 3) * z, py + (sf.offsetY - 24) * z, sf.width * z, sf.height * z)
+                  }
+                }
               }
-              const flicker = 0.65 + 0.35 * Math.sin(frameTime * 12 + dmgSeed)
-              ctx!.fillStyle = rgbaAt(LUT_FIRE_ORANGE, 0.82 * flicker)
-              ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 24 * z, 3.4 * z * flicker, 0, Math.PI * 2); ctx!.fill()
-              ctx!.fillStyle = rgbaAt(LUT_FIRE_CORE, 0.9 * flicker)
-              ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 25 * z, 1.8 * z * flicker, 0, Math.PI * 2); ctx!.fill()
-              ctx!.restore()
+              else {
+                const puffs = item.health < 0.2 ? 4 : 3
+                for (let i = 0; i < puffs; i++) {
+                  const phase = ((frameTime * 0.00085 + dmgSeed + i / puffs) % 1 + 1) % 1
+                  const sx = px + Math.sin(phase * 6 + i * 2) * 5 * z
+                  const sy = py - 22 * z - phase * 22 * z
+                  ctx!.fillStyle = rgbaAt(LUT_SMOKE_DARK, 0.56 * (1 - phase))
+                  ctx!.beginPath(); ctx!.arc(sx, sy, (2.6 + phase * 3.8) * z, 0, Math.PI * 2); ctx!.fill()
+                }
+                const flicker = 0.65 + 0.35 * Math.sin(frameTime * 0.012 + dmgSeed)
+                ctx!.fillStyle = rgbaAt(LUT_FIRE_ORANGE, 0.84 * flicker)
+                ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 24 * z, (item.health < 0.2 ? 4.4 : 3.4) * z * flicker, 0, Math.PI * 2); ctx!.fill()
+                ctx!.fillStyle = rgbaAt(LUT_FIRE_CORE, 0.92 * flicker)
+                ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 25 * z, (item.health < 0.2 ? 2.3 : 1.8) * z * flicker, 0, Math.PI * 2); ctx!.fill()
+                if (item.health < 0.2) {
+                  const flicker2 = 0.65 + 0.35 * Math.sin(frameTime * 0.015 + dmgSeed * 1.9 + 2)
+                  ctx!.fillStyle = rgbaAt(LUT_FIRE_ORANGE, 0.82 * flicker2)
+                  ctx!.beginPath(); ctx!.arc(px + 7 * z, py - 18 * z, 3.6 * z * flicker2, 0, Math.PI * 2); ctx!.fill()
+                  ctx!.fillStyle = rgbaAt(LUT_FIRE_CORE, 0.88 * flicker2)
+                  ctx!.beginPath(); ctx!.arc(px + 7 * z, py - 19 * z, 1.8 * z * flicker2, 0, Math.PI * 2); ctx!.fill()
+                }
+              }
             }
           }
         }
@@ -3265,6 +3335,21 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             ctx!.fillStyle = rgbaAt(LUT_BLESS_MOTE, 0.85 * (1 - mote))
             ctx!.beginPath(); ctx!.arc(px + Math.sin(mote * 8) * 4 * z, py - (6 + mote * 18) * z, 1.3 * z, 0, Math.PI * 2); ctx!.fill()
           }
+        }
+        // Subtle earthen dust puffs under carriers sprinting (+20%) along established beaten footpaths
+        if (
+          !frameReduceMotion
+          && z >= 0.72
+          && item.action === 'walking'
+          && (item.sprite.endsWith('carrier') || item.sprite.includes('carrier:'))
+          && sessionTrails
+          && (sessionTrails[item.tile] ?? 0) >= 6
+        ) {
+          const dustPhase = ((frameTime * 0.0032 + (item.entity ?? 0) * 0.41) % 1 + 1) % 1
+          ctx!.fillStyle = rgbaAt(LUT_TRAIL_DUST, 0.42 * (1 - dustPhase))
+          ctx!.beginPath()
+          ctx!.arc(px - 2 * z - dustPhase * 3.5 * z, py + 1.2 * z - dustPhase * 2.2 * z, (1.2 + dustPhase * 1.4) * z, 0, Math.PI * 2)
+          ctx!.fill()
         }
         // Strike sequences hold equal runs per direction. Body and clothing
         // resolve the same actual frame before either layer is painted.
@@ -3738,6 +3823,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           ctx!.beginPath(); ctx!.ellipse(px, py, 26 * z * pulse, 14 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
           ctx!.strokeStyle = '#a7e2f599'; ctx!.lineWidth = Math.max(1, 1.2 * z)
           ctx!.beginPath(); ctx!.ellipse(px, py, 16 * z * pulse, 8.5 * z * pulse, 0, 0, Math.PI * 2); ctx!.stroke()
+          // Glowing mystic iris pupil + remaining duration countdown arc
+          ctx!.fillStyle = '#38bdf8cc'
+          ctx!.beginPath(); ctx!.arc(px, py, Math.max(2.2, 3 * z), 0, Math.PI * 2); ctx!.fill()
+          if (item.progress !== undefined && item.progress > 0) {
+            ctx!.strokeStyle = '#fde047dd'; ctx!.lineWidth = Math.max(1.4, 2 * z)
+            ctx!.beginPath()
+            ctx!.arc(px, py, Math.max(9, 12 * z), -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * Math.max(0, Math.min(1, item.progress)))
+            ctx!.stroke()
+          }
         }
         return
       }
