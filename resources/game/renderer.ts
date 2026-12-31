@@ -1089,6 +1089,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const fl = flameHit.frame
         ctx!.drawImage(flameHit.image, fl.x, fl.y, fl.width, fl.height, px + (2 - fl.width * 0.5) * z, py + (-14 - fl.height * 0.7) * z, fl.width * z, fl.height * z)
       }
+      if (slug === 'weaponsmith' || slug === 'gold-smelter') {
+        const flame2Hit = frameWithSource(isAmazon ? 'vfx:flame-amazon-2' : 'vfx:flame-roman-2', Math.floor((frameTime * 0.013 + seed * 7) % 8))
+        if (flame2Hit?.frame.width) {
+          const fl2 = flame2Hit.frame
+          ctx!.drawImage(flame2Hit.image, fl2.x, fl2.y, fl2.width, fl2.height, px + (-5 - fl2.width * 0.5) * z, py + (-11 - fl2.height * 0.7) * z, fl2.width * z, fl2.height * z)
+        }
+      }
       const forgeHit = frameWithSource('vfx:smoke-forge', Math.floor((frameTime * 0.008 + seed * 3) % 12))
       if (forgeHit?.frame.width) {
         const ff = forgeHit.frame
@@ -1121,14 +1128,18 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'pig-farm' || slug === 'donkey-farm') {
-      // Animated original 1998 pigs (DAT 06) or livestock trotting gently inside the farm pen
+      // Animated original 1998 pigs (DAT 06:0 trotting, 06:1 rooting/eating, 06:3 resting) or livestock inside the pen
       const trot = frameTime * 0.0014 + seed
-      const pigHit = slug === 'pig-farm' ? frameWithSource('vfx:pig', Math.floor((frameTime * 0.006 + seed * 5) % 24)) : null
+      const pigPhase = Math.floor(frameTime * 0.00025 + seed * 3) % 3
+      const pigHit = slug === 'pig-farm'
+        ? frameWithSource(pigPhase === 0 ? 'vfx:pig' : pigPhase === 1 ? 'vfx:pig-eat' : 'vfx:pig-rest', Math.floor((frameTime * 0.006 + seed * 5) % (pigPhase === 0 ? 24 : 8)))
+        : null
       if (pigHit?.frame.width) {
         const pf = pigHit.frame
+        const amp = pigPhase === 0 ? 7.5 : 3.2
         for (let i = 0; i < 2; i++) {
-          const lx = px + Math.sin(trot + i * 2.4) * 7.5 * z
-          const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * 2.8) * z
+          const lx = px + Math.sin(trot + i * 2.4) * amp * z
+          const ly = py + (3.5 + Math.cos(trot * 0.8 + i * 2.1) * (pigPhase === 0 ? 2.8 : 1.4)) * z
           ctx!.drawImage(pigHit.image, pf.x, pf.y, pf.width, pf.height, lx + pf.offsetX * z * 0.7, ly + pf.offsetY * z * 0.7, pf.width * z * 0.7, pf.height * z * 0.7)
         }
       }
@@ -1143,11 +1154,16 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
     }
     else if (slug === 'beekeeper') {
-      // Original 1998 Amazon beehive (DAT 06) + orbiting golden bees buzzing around hives
+      // Original 1998 multi-stage Amazon beehives (DAT 06:8 empty, 06:10 growing, 06:14 harvestable) + orbiting golden bees
       const hiveHit = frameWithSource('vfx:hive', Math.floor((frameTime * 0.004 + seed) % 8))
       if (hiveHit?.frame.width) {
         const hf = hiveHit.frame
         ctx!.drawImage(hiveHit.image, hf.x, hf.y, hf.width, hf.height, px + (8 + hf.offsetX) * z, py + (2 + hf.offsetY) * z, hf.width * z, hf.height * z)
+      }
+      const growHive = frameWithSource(item.working ? 'vfx:hive-grow' : 'vfx:hive-empty', Math.floor((frameTime * 0.004 + seed * 2) % 8))
+      if (growHive?.frame.width) {
+        const gf = growHive.frame
+        ctx!.drawImage(growHive.image, gf.x, gf.y, gf.width, gf.height, px + (-10 + gf.offsetX) * z, py + (4 + gf.offsetY) * z, gf.width * 0.82 * z, gf.height * 0.82 * z)
       }
       ctx!.fillStyle = '#ffd95e'
       for (let i = 0; i < 4; i++) {
@@ -1223,7 +1239,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const idx = Math.max(0, Math.min(map.width * map.height - 1, tile.y * map.width + tile.x))
     const v = toView(tile.x, tile.y, map.elevation[idx] ?? 0)
     if (kind === 'siege') { ping(tile, 'siege-blast'); vfx.burst('dust', v.x, v.y, 14); vfx.burst('spark', v.x, v.y, 10); vfx.addShake(3.6) }
-    else if (kind === 'demolish') { vfx.burst('dust', v.x, v.y, 16); vfx.burst('chip', v.x, v.y, 8); vfx.addShake(2.6) }
+    else if (kind === 'demolish') { ping(tile, 'demolish'); vfx.burst('dust', v.x, v.y, 16); vfx.burst('chip', v.x, v.y, 8); vfx.addShake(2.6) }
     else if (kind === 'combat') { vfx.burst('spark', v.x, v.y, 6) }
     else if (kind === 'flare') { ping(tile, 'flare'); vfx.burst('spell-bless', v.x, v.y, 10) }
     else { vfx.burst(kind as ParticleKind, v.x, v.y, 16) }

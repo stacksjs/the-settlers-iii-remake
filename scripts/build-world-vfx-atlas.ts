@@ -73,9 +73,13 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   // Original animated Roman & Amazon windmill sails (DAT 13:15 & DAT 43:20)
   { key: 'vfx:mill-roman', file: 13, gold: 15, select: 'all' },
   { key: 'vfx:mill-amazon', file: 43, gold: 20, select: 'all' },
-  // Original living animals, beehives, & water waves (DAT 06 & DAT 01)
+  // Original living animals (trotting, eating, resting pigs), multi-stage beehives, jumping fish, & water waves (DAT 06 & DAT 01)
   { key: 'vfx:pig', file: 6, gold: 0, select: Array.from({ length: 24 }, (_, i) => i * 3) },
+  { key: 'vfx:pig-eat', file: 6, gold: 1, select: 'all' },
+  { key: 'vfx:pig-rest', file: 6, gold: 3, select: 'all' },
   { key: 'vfx:fish', file: 6, gold: 7, select: Array.from({ length: 20 }, (_, i) => i * 3) },
+  { key: 'vfx:hive-empty', file: 6, gold: 8, select: 'all' },
+  { key: 'vfx:hive-grow', file: 6, gold: 10, select: [0, 4, 8, 12, 16, 20, 24, 28] },
   { key: 'vfx:hive', file: 6, gold: 14, select: 'all' },
   { key: 'vfx:wave', file: 1, gold: 26, select: Array.from({ length: 16 }, (_, i) => i * 2) },
   // Original 1998 biome natural decorations (DAT 01 seq 27: meadow 0..7, desert 10..14, swamp 27..32),
@@ -124,9 +128,11 @@ const SPECS: readonly { key: string, file: number, gold: number, select: 'all' |
   { key: 'vfx:smoke-tall', file: 13, gold: 39, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
   { key: 'vfx:smoke-forge', file: 13, gold: 40, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
   { key: 'vfx:smoke-hearth', file: 13, gold: 41, select: [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22] },
-  // Original 1998 Roman & Amazon working-building overlays: furnace flames, temple braziers, steam puffs & gatehouse doors (DAT 13 & DAT 43)
+  // Original 1998 Roman & Amazon working-building overlays: primary & secondary furnace flames, temple braziers, steam puffs & gatehouse doors (DAT 13 & DAT 43)
   { key: 'vfx:flame-roman', file: 13, gold: 36, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'vfx:flame-roman-2', file: 13, gold: 37, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'vfx:flame-amazon', file: 43, gold: 39, select: [0, 3, 6, 9, 12, 15, 18, 21] },
+  { key: 'vfx:flame-amazon-2', file: 43, gold: 40, select: [0, 3, 6, 9, 12, 15, 18, 21] },
   { key: 'vfx:brazier-roman', file: 13, gold: 46, select: 'all' },
   { key: 'vfx:brazier-amazon', file: 43, gold: 49, select: 'all' },
   { key: 'vfx:steam-puff', file: 13, gold: 49, select: 'all' },
