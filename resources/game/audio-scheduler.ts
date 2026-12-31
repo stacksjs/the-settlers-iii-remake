@@ -7,7 +7,7 @@ import type { GameEvent, Settler } from './engine/state'
 export type AmbienceBiome = 'meadow' | 'coast' | 'sea' | 'mountain' | 'desert' | 'swamp'
 export type AmbienceLayerKind = 'sea' | 'river' | 'desert' | 'mountain' | 'swamp' | 'meadow' | 'apiary'
 export type WeatherAmbience = 'daylight' | 'dusk' | 'mist' | 'rain'
-export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing' | 'wildlife'
+export type WorkshopAmbience = 'smithy' | 'weaponsmith' | 'smelter' | 'melter' | 'charcoal' | 'mill' | 'bakery' | 'waterworks' | 'winery' | 'miner' | 'forester' | 'temple' | 'farm' | 'pigs' | 'donkey' | 'butcher' | 'fisher' | 'construction' | 'harbor' | 'sawmill' | 'woodcutter' | 'stonecutter' | 'leveling' | 'burning' | 'sailing' | 'wildlife' | 'birds'
 export type JukeboxTrack = 'auto' | 'roman' | 'egyptian' | 'asian' | 'amazon' | 'battle'
 export type UiSoundKind = 'click' | 'place' | 'select' | 'order' | 'rally' | 'flare' | 'milestone' | 'ready' | 'reject' | 'tab' | 'panel' | 'confirm' | 'menu-open' | 'menu-close' | 'adjust-up' | 'adjust-down' | 'work-area' | 'scroll' | 'scroll-stop' | 'pip'
 export type WeaponSoundKind = 'sword' | 'spear' | 'bow' | 'egyptian-bow' | 'siege-hit' | 'amazon-death' | 'standard-death' | 'shield-block' | 'combat-impact' | 'arrow-flight' | 'catapult-fire' | 'cannon-fire' | 'catapult-load' | 'cannon-impact' | 'earth-rumble' | 'war-gong'
@@ -110,7 +110,7 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
     else if (activeCycle && b.type === 'sawmill') { kind = 'sawmill'; prio = 4 }
     else if (activeCycle && b.type === 'woodcutter') { kind = 'woodcutter'; prio = 3 }
     else if (activeCycle && b.type === 'stonecutter') { kind = 'stonecutter'; prio = 3 }
-    else if (activeCycle && b.type === 'mill') { kind = 'mill'; prio = 3 }
+    else if (activeCycle && (b.type === 'mill' || b.type === 'windmill')) { kind = 'mill'; prio = 3 }
     else if (activeCycle && b.type === 'bakery') { kind = 'bakery'; prio = 3 }
     else if (activeCycle && b.type === 'waterworks') { kind = 'waterworks'; prio = 3 }
     else if (activeCycle && (b.type === 'winery' || b.type === 'brewery' || b.type === 'mead-brewery')) { kind = 'winery'; prio = 3 }
@@ -142,6 +142,32 @@ export function sampleWorkshopAmbience(session: Session, player: number, center:
         bestKind = 'sailing'
         bestDist = dist
         bestTile = sh.y * width + sh.x
+      }
+    }
+  }
+  if (!bestKind) {
+    // Authentic 1998 BackgroundSound.java woodland birds (grp 69/70) & wildlife (grp 74) when panning over forests.
+    const { map, players } = session.state
+    const viewer = players[player - 1]
+    const treeId = session.rules.objects.findIndex(o => o.id === 'tree') + 1
+    if (viewer && treeId > 0) {
+      const minY = Math.max(0, center.y - 6), maxY = Math.min(map.height - 1, center.y + 6)
+      const minX = Math.max(0, center.x - 6), maxX = Math.min(map.width - 1, center.x + 6)
+      let treeCount = 0
+      let sampleTile = -1
+      for (let y = minY; y <= maxY; y += 2) {
+        const row = y * map.width
+        for (let x = minX; x <= maxX; x += 2) {
+          const t = row + x
+          if (viewer.explored[t] === 1 && map.object[t] === treeId) {
+            treeCount++
+            if (sampleTile < 0) sampleTile = t
+          }
+        }
+      }
+      if (treeCount >= 3 && sampleTile >= 0) {
+        bestKind = (session.state.tick % 3 === 0) ? 'wildlife' : 'birds'
+        bestTile = sampleTile
       }
     }
   }
@@ -260,7 +286,7 @@ export function sampleViewportAmbience(
   }
 
   for (const b of session.state.buildings.values()) {
-    if (b.phase !== 'active' || b.suspended || b.type !== 'apiary') continue
+    if (b.phase !== 'active' || b.suspended || (b.type !== 'apiary' && b.type !== 'beekeeper')) continue
     if (Math.abs(b.x - center.x) > radius || Math.abs(b.y - center.y) > radius) continue
     if (explored[b.y * mapW + b.x] !== 1) continue
     let pan = ((b.x - center.x) - (b.y - center.y)) * 0.72 * invPanSpan
@@ -288,7 +314,7 @@ export function sampleViewportAmbience(
 
   const waterWeight = mix.layers.sea.weight + mix.layers.river.weight
   if (waterWeight >= 0.16 && waterWeight >= mix.layers.mountain.weight && waterWeight >= mix.layers.desert.weight && waterWeight >= mix.layers.swamp.weight) {
-    mix.dominant = 'coast'
+    mix.dominant = mix.layers.sea.weight > mix.layers.river.weight ? 'sea' : 'coast'
   }
   else if (mix.layers.swamp.weight >= 0.22 && mix.layers.swamp.weight >= mix.layers.mountain.weight && mix.layers.swamp.weight >= mix.layers.desert.weight) {
     mix.dominant = 'swamp'
@@ -630,8 +656,10 @@ export class AudioScheduler {
 
   /** Applies a viewport-sampled biome ambience mix with stereo panning and capped apiary bee buzz. */
   updateBiomeMix(mix: BiomeSoundMix, tick = 0): AudioPlaybackHandle | null {
-    const pan = mix.dominant === 'coast'
-      ? (mix.layers.sea.weight >= mix.layers.river.weight ? mix.layers.sea.pan : mix.layers.river.pan)
+    const pan = mix.dominant === 'sea'
+      ? mix.layers.sea.pan
+      : mix.dominant === 'coast'
+        ? (mix.layers.sea.weight >= mix.layers.river.weight ? mix.layers.sea.pan : mix.layers.river.pan)
       : mix.dominant === 'swamp'
         ? mix.layers.swamp.pan
         : mix.dominant === 'mountain'
@@ -694,8 +722,9 @@ export class AudioScheduler {
                                               : kind === 'donkey' ? effect(tick % 2 === 0 ? 'donkey-bell' : 'pasture', 14, tick)
                                                 : kind === 'butcher' ? effect('butcher', 14, tick)
                                                   : kind === 'fisher' ? effect((tick % 3 === 0 ? 'fisherman-cast' : tick % 3 === 1 ? 'fisherman' : 'fisherman-catch'), 14, tick)
-                                                    : kind === 'wildlife' ? effect('wildlife', 12, tick)
-                                                      : effect('harbor-bell', 15, tick)
+                                                    : kind === 'birds' ? effect('forest-birds', 12, tick)
+                                                      : kind === 'wildlife' ? effect('wildlife', 12, tick)
+                                                        : effect('harbor-bell', 15, tick)
     return this.trigger({ ...spec, pan, distance })
   }
 

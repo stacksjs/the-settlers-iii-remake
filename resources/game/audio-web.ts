@@ -147,6 +147,7 @@ export const DEMO_WAV_MAP: Record<string, string> = {
   'sfx.earth-rumble': 'earthRumble',
   'sfx.siege-impact': 'siege',
   'sfx.wildlife': 'wildlife',
+  'sfx.forest-birds': 'birds',
   'sfx.tool-missing': 'toolMissing',
   'sfx.demolish': 'demolish',
   'sfx.divine-intervention': 'divine',
