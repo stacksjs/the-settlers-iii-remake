@@ -26,6 +26,7 @@ const tabs = [
 ]
 
 export default {
+  url: envVars.MOBILE_URL || 'https://settlers-remake.app',
   nativeAssets: {
     'images/app-icon-128.png': 'public/images/app-icon-128.png',
     'images/logo-512.png': 'public/images/logo-512.png',

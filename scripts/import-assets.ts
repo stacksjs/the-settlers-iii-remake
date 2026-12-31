@@ -57,8 +57,20 @@ await importContentBundle({ directory: outputDirectory, sourceDirectory: resolve
   console.log(offline ? 'Verifying the cached original demo...' : 'Verifying the original Amazons demo, downloading it if needed...')
   // A failed or recovered acquisition leaves its bounded receipt beside the other run diagnostics.
   await verifiedDownload(archivePath, download, sha256, { offline, receiptPath: resolve(root, 'storage/framework/runtime/original-acquisition-receipt.json') })
-  const extraction = Bun.spawnSync(['unzip', '-q', '-o', archivePath, 'Gfx/*', 'Snd/*', 'Map/TUTORIAL/T1.MAP', 'Readme.txt', '-d', source], { stdout: 'inherit', stderr: 'inherit' })
-  if (extraction.exitCode !== 0) throw new Error('Could not extract the demo data')
+  const extractCommands: string[][] = [
+    ...(Bun.which('unzip') ? [['unzip', '-q', '-o', archivePath, 'Gfx/*', 'Snd/*', 'Map/TUTORIAL/T1.MAP', 'Readme.txt', '-d', source]] : []),
+    ...(Bun.which('7z') ? [['7z', 'x', '-y', `-o${source}`, archivePath, 'Gfx/*', 'Snd/*', 'Map/TUTORIAL/T1.MAP', 'Readme.txt']] : []),
+    ...(Bun.which('tar') ? [['tar', '-xf', archivePath, '-C', source, 'Gfx', 'Snd', 'Map/TUTORIAL/T1.MAP', 'Readme.txt']] : []),
+  ]
+  let extracted = false
+  for (const cmd of extractCommands) {
+    const extraction = Bun.spawnSync(cmd, { stdout: 'inherit', stderr: 'inherit' })
+    if (extraction.exitCode === 0) {
+      extracted = true
+      break
+    }
+  }
+  if (!extracted) throw new Error('Could not extract the demo data (tried unzip, 7z, tar)')
   addInput('demo:Readme.txt', 'original-file', 'Readme.txt', await readFile(resolve(source, 'Readme.txt')))
   const getReference = async (path: string): Promise<string> => {
     const url = `https://raw.githubusercontent.com/paulwedeck/settlers-remake/${revision}/${path}`

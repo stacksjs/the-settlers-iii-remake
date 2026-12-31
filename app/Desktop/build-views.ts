@@ -40,6 +40,7 @@ const DESKTOP_COSMETICS = new Set(['imperial-crate.webp', 'streak-shield.webp'])
  * `public/assets/settlers-original/`). Falls back silently if ffmpeg is absent.
  */
 function optimizeDesktopBuildingPngs(dir: string): void {
+  if (!Bun.which('ffmpeg')) return
   const dirs = [dir, join(dir, 'amazon')]
   for (const d of dirs) {
     if (!existsSync(d)) continue
@@ -69,7 +70,7 @@ function optimizeDesktopBuildingPngs(dir: string): void {
  * if cwebp is absent.
  */
 function optimizeDesktopWebp(file: string, width: number, height: number, quality: number): void {
-  if (!existsSync(file) || !file.endsWith('.webp')) return
+  if (!Bun.which('cwebp') || !existsSync(file) || !file.endsWith('.webp')) return
   const tmp = `${file}.opt.webp`
   const before = statSync(file).size
   const res = Bun.spawnSync(
@@ -96,7 +97,7 @@ function optimizeDesktopIllustrations(specs: { dir: string, width: number, heigh
 }
 
 function optimizeDesktopWebpInPlace(dir: string, quality: number): void {
-  if (!existsSync(dir)) return
+  if (!Bun.which('cwebp') || !existsSync(dir)) return
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.webp')) continue
     const file = join(dir, name)
@@ -121,7 +122,7 @@ function optimizeDesktopWebpInPlace(dir: string, quality: number): void {
  * 22 kHz voice bitrate (saving ~500-700 KB in the .app without touching `public/`).
  */
 function optimizeDesktopAudioMp3s(dir: string, bitrate: string): void {
-  if (!existsSync(dir)) return
+  if (!Bun.which('ffmpeg') || !existsSync(dir)) return
   for (const name of readdirSync(dir)) {
     if (!name.endsWith('.mp3')) continue
     const full = join(dir, name)
