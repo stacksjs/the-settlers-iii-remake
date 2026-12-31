@@ -7,11 +7,15 @@
 export const listeners = {
   'Console': '../../../app/Listeners/Console.ts',
   'Engagement/HandleDailyCompleted': '../../../app/Listeners/Engagement/HandleDailyCompleted.ts',
+  'Engagement/HandleGuildRallyForming': '../../../app/Listeners/Engagement/HandleGuildRallyForming.ts',
   'Engagement/HandleGuildWonderAdvanced': '../../../app/Listeners/Engagement/HandleGuildWonderAdvanced.ts',
   'Engagement/HandleKingdomRaidIncoming': '../../../app/Listeners/Engagement/HandleKingdomRaidIncoming.ts',
   'Engagement/HandleKingdomRaidResolved': '../../../app/Listeners/Engagement/HandleKingdomRaidResolved.ts',
   'Engagement/HandleRivalOvertaken': '../../../app/Listeners/Engagement/HandleRivalOvertaken.ts',
   'Engagement/HandleSeasonTierUp': '../../../app/Listeners/Engagement/HandleSeasonTierUp.ts',
+  'Engagement/HandleSocialDirectMessage': '../../../app/Listeners/Engagement/HandleSocialDirectMessage.ts',
+  'Engagement/HandleSocialFriendRequest': '../../../app/Listeners/Engagement/HandleSocialFriendRequest.ts',
+  'Engagement/HandleSocialRoomInvite': '../../../app/Listeners/Engagement/HandleSocialRoomInvite.ts',
   'Engagement/HandleSpotlightFeatured': '../../../app/Listeners/Engagement/HandleSpotlightFeatured.ts',
   'Engagement/InitializePlayerEngagement': '../../../app/Listeners/Engagement/InitializePlayerEngagement.ts',
 } as const
