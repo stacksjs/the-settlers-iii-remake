@@ -17,10 +17,11 @@ import type {
   RankedMatchEntry,
   RoomInviteItem,
 } from '../../resources/game/social'
-import { computeCommanderBadges, computeCommanderRank, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
-import { readGuildWeeklyRenown, readProfileEngagementExtras, readProfileEngagementExtrasBatch, type ProfileEngagementExtras } from '../Engagement/Store'
+import { computeCommanderBadges, computeCommanderRank, rankDivisionForElo, rankTierForElo, sanitizeHandle } from '../../resources/game/social'
+import { readGuildWeeklyRenown, readProfileEngagementExtras, readProfileEngagementExtrasBatch, syncPlayerDeeds, type ProfileEngagementExtras } from '../Engagement/Store'
 import { recordRetentionMilestone } from '../Engagement/Telemetry'
 import { RoomError } from '../Multiplayer/Room'
+import { listRankedSeasonArchives } from './RankedSeasons'
 
 const VALID_RACES = new Set<Race>(['roman', 'egyptian', 'asian', 'amazon'])
 const BASE_BANNERS = new Set<BannerStyle>(['imperial', 'nile', 'jade', 'amazon'])
@@ -142,6 +143,7 @@ function ensureSocialTables(): void {
     CREATE TABLE IF NOT EXISTS "ranked_match_history" (
       "id" INTEGER PRIMARY KEY AUTOINCREMENT,
       "user_id" INTEGER NOT NULL,
+      "opponent_user_id" INTEGER NOT NULL DEFAULT 0,
       "opponent_name" TEXT NOT NULL DEFAULT 'Rival',
       "result" TEXT NOT NULL,
       "elo_before" INTEGER NOT NULL,
@@ -151,7 +153,12 @@ function ensureSocialTables(): void {
       "created_at" TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
   `).execute()
+  const rCols = db.unsafe('PRAGMA table_info("ranked_match_history")').execute() as unknown as { name: string }[]
+  if (!rCols.some(c => c.name === 'opponent_user_id')) {
+    db.unsafe('ALTER TABLE "ranked_match_history" ADD COLUMN "opponent_user_id" INTEGER NOT NULL DEFAULT 0').execute()
+  }
   db.unsafe('CREATE INDEX IF NOT EXISTS "idx_ranked_history_user" ON "ranked_match_history" ("user_id", "id" DESC)').execute()
+  db.unsafe('CREATE INDEX IF NOT EXISTS "idx_ranked_history_h2h" ON "ranked_match_history" ("user_id", "opponent_user_id")').execute()
 
   schemaReady = true
 }
@@ -686,6 +693,8 @@ export function getPublicProfile(handleOrId: string, viewerId: number | null): P
     fastestWinSeconds: stats.fastestWinSeconds,
     recentScores: stats.recentScores,
     eloHistory: readEloHistory(targetId),
+    rankedDivision: rankDivisionForElo(summary.eloRating, summary.rankedWins + summary.rankedLosses),
+    rankedSeasonArchives: listRankedSeasonArchives(targetId),
     mutualFriendsCount: viewerId && viewerId !== targetId ? mutualFriendsCount(viewerId, targetId) : 0,
     syncedDeeds: extras.syncedDeeds,
     unlockedCosmetics: extras.unlockedCosmetics,
@@ -1361,6 +1370,9 @@ export function recordRankedMatchResult(
   const loseOpp = winners.map(w => w.name).join(', ').slice(0, 64) || 'Rival'
   const cleanMap = mapName.trim().slice(0, 80) || 'Ranked Match'
 
+  const primaryLoserId = losers.length === 1 ? losers[0]!.id : 0
+  const primaryWinnerId = winners.length === 1 ? winners[0]!.id : 0
+
   for (const w of winners) {
     const before = readElo(w)
     const next = Math.min(3000, before + delta)
@@ -1369,9 +1381,12 @@ export function recordRankedMatchResult(
       [next, now, w.id],
     ).execute()
     db.unsafe(
-      'INSERT INTO "ranked_match_history" ("user_id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [w.id, winOpp, 'win', before, next, next - before, cleanMap, now],
+      'INSERT INTO "ranked_match_history" ("user_id", "opponent_user_id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [w.id, primaryLoserId, winOpp, 'win', before, next, next - before, cleanMap, now],
     ).execute()
+    if (next >= 1500) {
+      void syncPlayerDeeds(w, { 'prestige-praetor-1500': now }, 'ranked').catch(() => {})
+    }
   }
   for (const l of losers) {
     const before = readElo(l)
@@ -1381,8 +1396,8 @@ export function recordRankedMatchResult(
       [next, now, l.id],
     ).execute()
     db.unsafe(
-      'INSERT INTO "ranked_match_history" ("user_id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at") VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [l.id, loseOpp, 'loss', before, next, next - before, cleanMap, now],
+      'INSERT INTO "ranked_match_history" ("user_id", "opponent_user_id", "opponent_name", "result", "elo_before", "elo_after", "delta", "map_name", "created_at") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [l.id, primaryWinnerId, loseOpp, 'loss', before, next, next - before, cleanMap, now],
     ).execute()
   }
   return { delta }

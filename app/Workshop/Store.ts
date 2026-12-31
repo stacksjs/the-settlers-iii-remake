@@ -7,6 +7,7 @@ import type { WorkshopComment, WorkshopListResponse, WorkshopMapDetail, Workshop
 import { getDailySpotlight } from '../Engagement/Store'
 import { RoomError } from '../Multiplayer/Room'
 import { handleForUser, handlesForUsersBatch } from '../Social/Store'
+import { checkWorkshopCreatorMilestones } from './Collections'
 
 const MAX_SCENARIO_BYTES = 2 * 1024 * 1024
 
@@ -333,6 +334,7 @@ export async function upvoteWorkshopMap(id: number, userId: number): Promise<{ i
   const countRow = await db.unsafe('SELECT COUNT(*) as cnt FROM "workshop_map_votes" WHERE "map_id" = ?', [id]).execute() as unknown as { cnt: number }[]
   const upvotes = Number(countRow[0]?.cnt ?? 0)
   await db.unsafe('UPDATE "workshop_maps" SET "upvotes" = ?, "updated_at" = ? WHERE "id" = ?', [upvotes, now, id]).execute()
+  if (upvoted) void checkWorkshopCreatorMilestones(id).catch(() => {})
 
   return { id, upvotes, upvoted }
 }
@@ -345,6 +347,7 @@ export async function recordWorkshopPlay(id: number): Promise<{ id: number, play
     [new Date().toISOString(), id],
   ).execute() as unknown as { plays: number }[]
   if (!updated[0]) throw new RoomError('Workshop map not found.', 404)
+  void checkWorkshopCreatorMilestones(id).catch(() => {})
   return { id, plays: Number(updated[0].plays) || 0 }
 }
 

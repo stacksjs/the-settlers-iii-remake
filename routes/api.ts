@@ -27,6 +27,7 @@ route.put('/saves/slots/:slot', 'Actions/Saves/SaveCloudSlotAction').middleware(
 route.delete('/saves/slots/:slot', 'Actions/Saves/DeleteCloudSlotAction').middleware(['auth', 'throttle:30,1'])
 
 // Community Map & Scenario Workshop.
+route.get('/workshop/collections', 'Actions/Workshop/ListWorkshopCollectionsAction').middleware('throttle:60,1')
 route.get('/workshop/maps', 'Actions/Workshop/ListWorkshopMapsAction')
 route.get('/workshop/maps/:id', 'Actions/Workshop/ShowWorkshopMapAction')
 route.post('/workshop/maps', 'Actions/Workshop/PublishWorkshopMapAction').middleware(['auth', 'throttle:10,1'])
@@ -44,9 +45,10 @@ route.get('/pulse', 'Actions/Social/LivePulseAction')
 // Studio character voice pack manifest (always HTTP 200 so clients never 404 when audio packs are absent).
 route.get('/voices/manifest', 'Actions/Audio/VoicePackManifestAction')
 
-// Dynamic cached OpenGraph SVG cards, RSS 2.0 feeds, and Community Cup brackets
+// Dynamic cached OpenGraph SVG cards, RSS 2.0 feeds, live spectator hub, and Community Cup brackets
 route.get('/og/:kind/:id', 'Actions/Engagement/OgCardAction').middleware('throttle:60,1')
 route.get('/feeds/:feed', 'Actions/Engagement/FeedRssAction').middleware('throttle:30,1')
+route.get('/spectate/live', 'Actions/Multiplayer/ListLiveMatchesAction').middleware('throttle:60,1')
 route.get('/tournaments', 'Actions/Social/ListTournamentsAction').middleware('throttle:60,1')
 
 // `/coming-soon` is served as an STX view from

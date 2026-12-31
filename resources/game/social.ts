@@ -57,6 +57,37 @@ export interface RankedMatchEntry {
   createdAt: string
 }
 
+export interface RankedDivisionInfo {
+  tier: 'Provisional' | 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Imperial'
+  division: 'I' | 'II' | 'III' | ''
+  label: string
+  provisional: boolean
+  placementsRemaining: number
+}
+
+export interface RankedSeasonArchiveItem {
+  id: number
+  seasonKey: string
+  seasonName: string
+  finalElo: number
+  divisionLabel: string
+  wins: number
+  losses: number
+  archivedAt: string
+}
+
+export interface RivalHeadToHeadItem {
+  viewerId: number
+  targetUserId: number
+  rankedWins: number
+  rankedLosses: number
+  raidWins: number
+  raidLosses: number
+  totalWins: number
+  totalLosses: number
+  lastEncounterAt: string | null
+}
+
 export interface PublicProfileDetail extends PlayerProfileSummary {
   bio: string
   joinedAt: string
@@ -68,6 +99,8 @@ export interface PublicProfileDetail extends PlayerProfileSummary {
   fastestWinSeconds: number | null
   recentScores: HighscoreRecord[]
   eloHistory: RankedMatchEntry[]
+  rankedDivision?: RankedDivisionInfo
+  rankedSeasonArchives?: RankedSeasonArchiveItem[]
   mutualFriendsCount: number
   syncedDeeds?: Record<string, string>
   unlockedCosmetics?: string[]
@@ -186,6 +219,42 @@ export function rankTierForElo(elo: number): string {
   if (elo >= 1300) return 'Tribune'
   if (elo >= 1150) return 'Centurion'
   return 'Recruit'
+}
+
+/** Computes seasonal Ranked Division (I–III) with a 5-match Provisional placement window. */
+export function rankDivisionForElo(elo: number, gamesPlayed: number): RankedDivisionInfo {
+  const games = Math.max(0, Math.round(gamesPlayed))
+  if (games < 5) {
+    return {
+      tier: 'Provisional',
+      division: '',
+      label: `Provisional (${games}/5)`,
+      provisional: true,
+      placementsRemaining: 5 - games,
+    }
+  }
+  const rating = Math.round(elo)
+  let tier: RankedDivisionInfo['tier'] = 'Bronze'
+  let min = 900
+  let span = 250
+  if (rating >= 1750) { tier = 'Imperial'; min = 1750; span = 300 }
+  else if (rating >= 1500) { tier = 'Platinum'; min = 1500; span = 250 }
+  else if (rating >= 1300) { tier = 'Gold'; min = 1300; span = 200 }
+  else if (rating >= 1150) { tier = 'Silver'; min = 1150; span = 150 }
+  const pct = Math.max(0, Math.min(0.999, (rating - min) / Math.max(1, span)))
+  const division: 'I' | 'II' | 'III' = pct >= 0.66 ? 'I' : pct >= 0.33 ? 'II' : 'III'
+  return {
+    tier,
+    division,
+    label: `${tier} ${division}`,
+    provisional: false,
+    placementsRemaining: 0,
+  }
+}
+
+/** Soft-compresses Ranked ELO toward 1200 at each 8-week Celestial Era boundary. */
+export function softResetElo(elo: number): number {
+  return Math.max(800, Math.min(2400, 1200 + Math.round(0.6 * (elo - 1200))))
 }
 
 export function computeCommanderRank(stats: Pick<CommanderStatsInput, 'bestScore' | 'victories' | 'matchesRecorded'>): string {
@@ -408,3 +477,9 @@ export const readLobbyChat = (code: string): Promise<{ messages: LobbyChatMessag
 
 export const postLobbyChat = (code: string, text: string): Promise<{ messages: LobbyChatMessage[] }> =>
   apiCall('POST', `/api/multiplayer/rooms/${encodeURIComponent(code)}/lobby-chat`, { text })
+
+export const fetchRivalHeadToHead = (targetUserId: number): Promise<RivalHeadToHeadItem> =>
+  apiCall('GET', `/api/social/h2h/${encodeURIComponent(String(targetUserId))}`)
+
+export const createRivalRematchChallenge = (targetUserId: number, note?: string): Promise<{ ok: true, code: string, joinUrl: string, watchUrl: string }> =>
+  apiCall('POST', '/api/social/challenge-rematch', { targetUserId, ...(note ? { note } : {}) })

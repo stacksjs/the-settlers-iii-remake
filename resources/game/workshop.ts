@@ -63,6 +63,22 @@ export function takeWorkshopFork(): string | null {
   }
 }
 
+export interface WorkshopCollectionItem {
+  slug: string
+  title: string
+  description: string
+  filterTag: string
+  filterPlayers: number
+  maps: WorkshopMapSummary[]
+}
+
+export async function fetchWorkshopCollections(): Promise<WorkshopCollectionItem[]> {
+  const res = await fetch('/api/workshop/collections', { credentials: 'same-origin' })
+  if (!res.ok) return []
+  const data = await res.json().catch(() => ({})) as { collections?: WorkshopCollectionItem[] }
+  return Array.isArray(data.collections) ? data.collections : []
+}
+
 export async function fetchWorkshopMaps(params: {
   q?: string
   players?: number | ''

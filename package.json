@@ -51,6 +51,7 @@
     "types:check": "bun run typecheck",
     "types:fix": "./buddy types:fix",
     "test": "./buddy test",
+    "test:smoke": "bun scripts/e2e-smoke.ts",
     "test:browser": "bun tests/browser/campaign.ts",
     "test:campaigns": "bun scripts/campaign-playthrough.ts",
     "test:ui": "./buddy test:ui",

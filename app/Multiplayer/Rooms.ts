@@ -8,6 +8,7 @@ import { CHAT_LENGTH, chatText } from '../../resources/game/match-chat'
 import type { LobbyChatMessage } from '../../resources/game/social'
 import { awardSeasonRenown, grantOrBankEmpireCrate, incrementCommunityGoal, syncContractProgress } from '../Engagement/Store'
 import { createRoomInviteFor, handleForUser, recordRankedMatchResult, registerRoomPresenceHooks } from '../Social/Store'
+import { autoAdvanceTournamentByRoom } from '../Social/Tournaments'
 import type { BotOptions, JoinOptions, ReconnectPayload, RoomOptions, Turn } from './Room'
 import { Chat } from './Chat'
 import { Room, RoomError, TURN_TICKS } from './Room'
@@ -503,6 +504,9 @@ export class Rooms {
     if (isRankedEligible && humanWinners.length && humanLosers.length) {
       try { recordRankedMatchResult(humanWinners, humanLosers) }
       catch { /* never block match completion */ }
+    }
+    if (humanWinners.length > 0 && room.turn >= 12) {
+      void autoAdvanceTournamentByRoom(room.code, humanWinners[0]!.name).catch(() => {})
     }
     // Award Eternal Empire Supply Crates, Season Renown, Community Goal & multiplayer contract credit
     // only for legitimate non-trivial matches (turn >= 12) and cap bot-match crates at 3/day per player.

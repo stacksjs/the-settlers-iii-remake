@@ -22,6 +22,11 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
     '/register',
     '/highscores',
     '/api/highscores',
+    '/api/og/daily/2026-01-01',
+    '/api/feeds/daily.xml',
+    '/api/spectate/live',
+    '/api/workshop/collections',
+    '/api/engagement/daily-puzzle',
     '/replays',
     '/api/guilds?limit=1',
     '/workshop',
@@ -137,6 +142,37 @@ export async function verifyDeployment(base: string): Promise<{ path: string, st
       const body = await result.json() as { maps?: unknown[], total?: number }
       if (!Array.isArray(body.maps) || typeof body.total !== 'number')
         throw new Error('/api/workshop/maps did not return a valid workshop payload')
+      continue
+    }
+    if (path.startsWith('/api/og/')) {
+      const svg = await result.text()
+      const csp = result.headers.get('content-security-policy') ?? ''
+      if (!svg.includes('<svg') || !csp.includes('sandbox'))
+        throw new Error(`${path} must serve sandboxed SVG`)
+      continue
+    }
+    if (path.startsWith('/api/feeds/')) {
+      const xml = await result.text()
+      if (!xml.includes('<rss version="2.0">'))
+        throw new Error(`${path} must serve valid RSS 2.0 XML`)
+      continue
+    }
+    if (path === '/api/spectate/live') {
+      const body = await result.json() as { matches?: unknown[], total?: number }
+      if (!Array.isArray(body.matches) || typeof body.total !== 'number')
+        throw new Error('/api/spectate/live did not return a valid live matches payload')
+      continue
+    }
+    if (path === '/api/workshop/collections') {
+      const body = await result.json() as { collections?: unknown[] }
+      if (!Array.isArray(body.collections) || body.collections.length === 0)
+        throw new Error('/api/workshop/collections did not return curated collections')
+      continue
+    }
+    if (path === '/api/engagement/daily-puzzle') {
+      const body = await result.json() as { dateKey?: string, puzzle?: { title?: string } }
+      if (!body.dateKey || !body.puzzle?.title)
+        throw new Error('/api/engagement/daily-puzzle did not return a valid daily puzzle')
       continue
     }
     if (path === '/robots.txt' || path === '/sitemap.xml') {

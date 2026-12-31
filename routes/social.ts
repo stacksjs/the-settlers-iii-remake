@@ -23,3 +23,6 @@ route.post('/guild/chat', 'Actions/Social/SendGuildChatAction').middleware('thro
 route.post('/guild/role', 'Actions/Social/SetGuildRoleAction').middleware('throttle:15,1')
 route.post('/tournaments', 'Actions/Social/CreateTournamentAction').middleware('throttle:10,1')
 route.post('/tournaments/:code/advance', 'Actions/Social/AdvanceTournamentAction').middleware('throttle:30,1')
+route.post('/tournaments/:code/matches/:matchId/launch', 'Actions/Social/LaunchTournamentMatchAction').middleware('throttle:15,1')
+route.get('/h2h/:userId', 'Actions/Social/RivalHeadToHeadAction').middleware('throttle:60,1')
+route.post('/challenge-rematch', 'Actions/Social/CreateRivalChallengeAction').middleware('throttle:15,1')

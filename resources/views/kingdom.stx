@@ -86,7 +86,7 @@ import {
   type KingdomStock,
 } from '../game/kingdom-sim'
 import { guildCrownDataUrl, peaceShieldBadgeDataUrl } from '../game/rank-crests'
-import { downloadBlobFile, renderBattleChronicleCard } from '../game/social-share'
+import { downloadBlobFile, renderBattleChronicleCard, renderEmpireCardPng } from '../game/social-share'
 
 type EmpireTab = 'capital' | 'world' | 'war' | 'academy' | 'wonder'
 
@@ -1129,6 +1129,42 @@ async function handleMarkReportRead(rep: RaidReportItem): Promise<void> {
   catch { /* ignore */ }
 }
 
+async function handleShareEmpireCard(): Promise<void> {
+  const c = colony()
+  if (!c) return
+  try {
+    const miniGrid: Array<string | null> = Array.from({ length: 25 }, (_, i) => {
+      const gx = i % 5
+      const gy = Math.floor(i / 5)
+      const b = c.buildings.find(x => x.gridX === gx && x.gridY === gy)
+      return b ? b.buildingType : null
+    })
+    const blob = await renderEmpireCardPng({
+      colonyName: c.name,
+      commanderName: empire()?.guildCitadel?.guildTag ? `[${empire()!.guildCitadel!.guildTag}] ${c.name}` : c.name,
+      guildTag: empire()?.guildCitadel?.guildTag || '',
+      civilization: c.civilization,
+      age: c.age,
+      ascensionLevel: c.ascensionLevel,
+      powerScore: c.powerScore,
+      kampfkraftPct: Math.round(100 + Math.min(35, c.stock.gold / 25)),
+      honor: c.honorPoints,
+      wonderStage: empire()?.guildCitadel?.wonderStage ?? Math.min(5, c.age),
+      biomeLabel: world()?.region?.biome || '',
+      miniGrid,
+    })
+    if (!blob) {
+      toast.error('Empire Showcase card is unavailable on this device.')
+      return
+    }
+    downloadBlobFile(blob, `settlers-empire-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'capital'}.png`)
+    toast.success('Eternal Empire Showcase PNG downloaded!')
+  }
+  catch {
+    toast.error('Could not generate Eternal Empire Showcase card.')
+  }
+}
+
 async function handleShareChronicle(rep: RaidReportItem): Promise<void> {
   try {
     const blob = await renderBattleChronicleCard({
@@ -1379,6 +1415,7 @@ onDestroy(() => {
                   @click="handleHarvest()"
                 >Collect Harvest</button>
                 <PushOptInModal />
+                <button type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/35 rounded-xl cursor-pointer" @click="handleShareEmpireCard()">🖼️ Share Empire Card</button>
                 <button type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/35 rounded-xl cursor-pointer" @click="handleCopyInviteNeighbor()">🤝 Invite Neighbor</button>
                 <button type="button" data-analyticshq-event="empire_shield" class="px-3.5 py-2 font-semibold text-sky-100 text-xs bg-sky-950/80 border border-sky-400/40 rounded-xl cursor-pointer" @click="handleRaiseShield()">12h Shield</button>
                 <button type="button" class="px-3 py-2 font-semibold text-amber-100 text-xs bg-stone-900/85 border border-amber-400/35 rounded-xl cursor-pointer" :aria-pressed="audioMuted()" @click="toggleEmpireAudio()">{{ audioMuted() ? '🔇 Muted' : '🔊 SFX' }}</button>

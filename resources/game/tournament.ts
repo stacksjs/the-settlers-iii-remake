@@ -5,6 +5,7 @@ export interface BracketMatch {
   playerA: string | null
   playerB: string | null
   winner: string | null
+  roomCode?: string | null
   nextMatchId: string | null
   nextSlot: 'A' | 'B' | null
 }

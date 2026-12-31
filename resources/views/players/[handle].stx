@@ -2,6 +2,7 @@
 import { getPublicProfile } from '../../../app/Social/Store'
 
 const signedIn = !!cookies['auth-token']
+defineClientPayload({ signedIn })
 const routeHandle = String(useRoute().params?.handle ?? '').trim()
 let ssrTitle = `${routeHandle || 'Commander'} | The Settlers III Remake`
 let ssrDesc = `Public commander profile, career settlement stats, badges, and Hall of Fame entries for ${routeHandle || 'a Settlers III commander'}.`
@@ -49,18 +50,22 @@ import { formatScoreDuration } from '../../game/highscore'
 import { copyText } from '../../game/multiplayer'
 import { laurelFrameDataUrl, rankCrestDataUrl } from '../../game/rank-crests'
 import { SEASON_TIERS } from '../../game/seasons'
+import { ROYAL_DEEDS } from '../../game/achievements'
 import { achievementMedallionDataUrl, evaluateCareerAchievements } from '../../game/unit-icons'
 import {
   acceptFriendRequest,
   blockPlayer,
   buildEloSparklinePoints,
+  createRivalRematchChallenge,
   declineFriendRequest,
   fetchPublicProfile,
+  fetchRivalHeadToHead,
   removeFriend,
   sendFriendRequest,
   updateMyProfile,
   type BannerStyle,
   type PublicProfileDetail,
+  type RivalHeadToHeadItem,
 } from '../../game/social'
 import type { Race } from '../../game/engine/faction-names'
 
@@ -83,6 +88,15 @@ const busy = state(false)
 const copied = state(false)
 const editing = state(false)
 const profile = state<PublicProfileDetail | null>(null)
+const h2h = state<RivalHeadToHeadItem | null>(null)
+const challengingRematch = state(false)
+const prestigeDeeds = derived(() => {
+  const synced = profile()?.syncedDeeds ?? {}
+  return ROYAL_DEEDS
+    .filter(d => d.category === 'prestige')
+    .map(d => ({ ...d, unlockedAt: synced[d.id] || null }))
+})
+const unlockedPrestigeCount = derived(() => prestigeDeeds().filter(d => Boolean(d.unlockedAt)).length)
 const careerAchievements = derived(() => {
   const p = profile()
   if (!p) return []
@@ -185,6 +199,12 @@ async function load(explicitTarget?: string): Promise<void> {
     const res = await fetchPublicProfile(target)
     if (myToken !== loadToken) return
     profile.set(res.profile)
+    h2h.set(null)
+    if (res.profile.friendshipStatus !== 'self' && signedIn) {
+      void fetchRivalHeadToHead(res.profile.userId)
+        .then((ledger) => { if (myToken === loadToken) h2h.set(ledger) })
+        .catch(() => {})
+    }
     if (res.profile.friendshipStatus === 'self') {
       syncEditor(res.profile)
       void fetchNotificationPrefs()
@@ -206,6 +226,25 @@ async function load(explicitTarget?: string): Promise<void> {
   }
   finally {
     if (myToken === loadToken) loading.set(false)
+  }
+}
+
+async function handleChallengeRematch(): Promise<void> {
+  const p = profile()
+  if (!p || challengingRematch()) return
+  challengingRematch.set(true)
+  error.set('')
+  try {
+    const res = await createRivalRematchChallenge(p.userId)
+    notice.set(`1v1 Rematch Lobby ${res.code} created! Direct invite dispatched to ${p.displayName}.`)
+    toast.success(`Rematch lobby ${res.code} ready!`)
+    navigate(res.joinUrl, { reload: true })
+  }
+  catch (err) {
+    error.set(err instanceof Error ? err.message : 'Could not create rematch challenge.')
+  }
+  finally {
+    challengingRematch.set(false)
   }
 }
 
@@ -441,7 +480,7 @@ async function disableWebPush(): Promise<void> {
                       :src="rankCrestDataUrl(profile()!.rankTier)" alt="" width="24"
                       height="24" class="block shrink-0 h-6 w-6"
                     >
-                    <span class="px-2.5 py-0.5 font-bold text-[10px] text-stone-950 tracking-[0.18em] uppercase bg-amber-300 rounded-full">{{ profile()!.equippedTitle || profile()!.title }} · {{ profile()!.rankTier }} ({{ profile()!.eloRating }} ELO)</span>
+                    <span class="px-2.5 py-0.5 font-bold text-[10px] text-stone-950 tracking-[0.18em] uppercase bg-amber-300 rounded-full">{{ profile()!.equippedTitle || profile()!.title }} · {{ profile()!.rankedDivision?.label || profile()!.rankTier }} ({{ profile()!.eloRating }} ELO)</span>
                     <span class="text-amber-200/80 text-xs">{{ civLabel(profile()!.favoriteCiv) }}</span>
                     <span :if="(profile()!.currentStreak ?? 0) > 0" class="px-2 py-0.5 font-bold text-[10px] text-amber-200 bg-black/45 border border-amber-400/40 rounded-full">🔥 {{ profile()!.currentStreak }}d Streak</span>
                     <span :if="(profile()!.seasonTier ?? 0) > 0" class="px-2 py-0.5 font-bold text-[10px] text-sky-200 bg-black/45 border border-sky-400/40 rounded-full">👑 Season T{{ profile()!.seasonTier }}</span>
@@ -462,6 +501,10 @@ async function disableWebPush(): Promise<void> {
                 >{{ editing() ? 'Close editor' : 'Edit profile' }}</button>
                 <a :if="profile()!.friendshipStatus === 'self'" href="#alerts" class="inline-flex items-center px-3.5 py-2 min-h-10 font-semibold no-underline text-amber-100 text-xs rounded-xl s3-prof-bronze">Alert Settings</a>
                 @if (signedIn)
+                  <button
+                    :if="profile()!.friendshipStatus !== 'self'" type="button"
+                    class="px-3.5 py-2 min-h-10 font-bold text-amber-50 text-xs bg-red-800/90 hover:bg-red-700 border border-amber-400/50 rounded-xl cursor-pointer" :disabled="challengingRematch()" @click="handleChallengeRematch()"
+                  >{{ challengingRematch() ? 'Spawning Duel...' : '⚔️ Challenge 1v1 Rematch' }}</button>
                   <button
                     :if="profile()!.friendshipStatus === 'none' && profile()!.allowFriendRequests" type="button" id="profile-add-friend"
                     class="px-4 py-2 min-h-10 font-bold text-stone-950 text-xs rounded-xl cursor-pointer s3-prof-gold" :disabled="busy()" @click="handleFriendAction('add')"
@@ -598,11 +641,24 @@ async function disableWebPush(): Promise<void> {
             </div>
           </dl>
 
+          <!-- Rival Head-to-Head Ledger (T10) -->
+          <section :if="h2h() && (h2h()!.totalWins + h2h()!.totalLosses > 0)" class="flex flex-wrap gap-4 items-center justify-between p-4 rounded-2xl bg-gradient-to-r from-red-950/90 via-stone-900 to-amber-950/85 border border-amber-500/40 text-amber-50" aria-label="Rival head-to-head ledger">
+            <div>
+              <h2 class="m-0 font-bold font-serif text-base text-amber-300">⚔️ Rivalry Ledger vs {{ profile()!.displayName }}</h2>
+              <p class="m-0 mt-0.5 text-xs text-amber-100/85">
+                Overall <strong>{{ h2h()!.totalWins }}W – {{ h2h()!.totalLosses }}L</strong>
+                · Ranked 1v1: {{ h2h()!.rankedWins }}–{{ h2h()!.rankedLosses }}
+                · Empire Raids: {{ h2h()!.raidWins }}–{{ h2h()!.raidLosses }}
+              </p>
+            </div>
+            <button type="button" class="px-4 py-2 font-bold text-xs text-stone-950 bg-amber-400 hover:bg-amber-300 border-0 rounded-xl cursor-pointer" :disabled="challengingRematch()" @click="handleChallengeRematch()">{{ challengingRematch() ? 'Launching...' : 'Launch 1v1 Rematch' }}</button>
+          </section>
+
           <section class="p-5 rounded-2xl s3-prof-card" aria-label="Ranked ladder progression">
             <div class="flex flex-wrap gap-3 items-center justify-between mb-3">
               <div>
                 <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">Ranked Ladder &amp; ELO History</h2>
-                <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">{{ profile()!.rankTier }} · {{ profile()!.eloRating }} ELO · {{ profile()!.rankedWins }}W – {{ profile()!.rankedLosses }}L</p>
+                <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">{{ profile()!.rankedDivision?.label || profile()!.rankTier }} · {{ profile()!.eloRating }} ELO · {{ profile()!.rankedWins }}W – {{ profile()!.rankedLosses }}L</p>
               </div>
               <svg
                 width="240" height="56" viewBox="0 0 240 56"
@@ -624,6 +680,37 @@ async function disableWebPush(): Promise<void> {
                 <span>vs {{ m.opponentName }}</span>
                 <span class="opacity-75">({{ m.eloAfter }})</span>
               </span>
+            </div>
+            <div :if="(profile()!.rankedSeasonArchives?.length ?? 0) > 0" class="mt-4 pt-3 border-t border-amber-700/20">
+              <p class="m-0 mb-2 font-bold text-[11px] uppercase tracking-wider text-amber-800 dark:text-amber-300">Era Division Trophy Shelf</p>
+              <div class="flex flex-wrap gap-2">
+                <span :for="arc in (profile()!.rankedSeasonArchives ?? [])" :key="arc.seasonKey" class="px-2.5 py-1 text-xs rounded-lg bg-amber-400/15 border border-amber-500/40">
+                  🏆 <strong>{{ arc.seasonName }}</strong> · {{ arc.divisionLabel }} ({{ arc.finalElo }} ELO · {{ arc.wins }}W-{{ arc.losses }}L)
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Heroic & Pantheon Prestige Royal Deeds Showcase (T5) -->
+          <section class="p-5 rounded-2xl s3-prof-card border border-amber-500/45" aria-label="Pantheon Prestige Royal Deeds">
+            <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
+              <div>
+                <h2 class="m-0 font-bold font-serif text-lg text-stone-950 dark:text-amber-100">🏛️ Pantheon &amp; Heroic Prestige Deeds</h2>
+                <p class="m-0 mt-0.5 text-stone-600 text-xs dark:text-amber-200/75">Server-verified endgame honors across Ascension, Heroic Campaigns, World Bosses, and Ranked 1v1.</p>
+              </div>
+              <span class="px-2.5 py-1 font-bold text-amber-950 text-xs dark:text-amber-200 bg-amber-400/25 border border-amber-500/55 rounded-full">{{ unlockedPrestigeCount() }} / {{ prestigeDeeds().length }} gilded</span>
+            </div>
+            <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+              <article
+                :for="deed in prestigeDeeds()" :key="deed.id" class="p-3 border rounded-xl transition"
+                :class="deed.unlockedAt ? 'bg-gradient-to-br from-amber-400/20 to-amber-700/10 border-amber-500/65 shadow-sm' : 'opacity-60 bg-stone-900/5 dark:bg-stone-950/40 border-stone-500/25'"
+              >
+                <div class="flex items-center justify-between gap-1">
+                  <strong class="font-serif text-xs text-stone-950 dark:text-amber-100">{{ deed.title }}</strong>
+                  <span class="text-xs">{{ deed.unlockedAt ? '🏅' : '🔒' }}</span>
+                </div>
+                <p class="m-0 mt-1 text-[11px] leading-snug text-stone-700 dark:text-stone-300">{{ deed.description }}</p>
+              </article>
             </div>
           </section>
 

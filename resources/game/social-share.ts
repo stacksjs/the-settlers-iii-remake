@@ -374,6 +374,130 @@ export async function renderBattleChronicleCard(options: BattleChronicleCardOpti
   return await new Promise<Blob | null>(resolve => out.toBlob(b => resolve(b), 'image/png'))
 }
 
+export interface EmpireShowcaseCardOptions {
+  colonyName: string
+  commanderName: string
+  guildTag?: string
+  civilization: string
+  age: number
+  ascensionLevel: number
+  powerScore: number
+  kampfkraftPct: number
+  honor: number
+  wonderStage: number
+  biomeLabel?: string
+  /** Optional 5x5 grid cells (`buildingId` or null) to render a stylized mini-city preview. */
+  miniGrid?: ReadonlyArray<string | null>
+}
+
+/**
+ * Renders a 1200x630 gilded parchment PNG showcase card for an Eternal Empire
+ * featuring a stylized mini-grid preview, Great Wonder stage, Ascension Stars,
+ * Power Score, Kampfkraft %, and Guild [TAG].
+ */
+export async function renderEmpireCardPng(options: EmpireShowcaseCardOptions): Promise<Blob | null> {
+  if (typeof document === 'undefined') return null
+  const W = 1200
+  const H = 630
+  const out = document.createElement('canvas')
+  out.width = W
+  out.height = H
+  const ctx = out.getContext('2d')
+  if (!ctx) return null
+
+  const bg = ctx.createLinearGradient(0, 0, W, H)
+  bg.addColorStop(0, '#1e130b')
+  bg.addColorStop(0.5, '#130c08')
+  bg.addColorStop(1, '#2b190d')
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, W, H)
+
+  ctx.strokeStyle = '#d99a32'
+  ctx.lineWidth = 3
+  ctx.strokeRect(18, 18, W - 36, H - 36)
+  ctx.strokeStyle = 'rgba(245, 212, 122, 0.35)'
+  ctx.lineWidth = 1.5
+  ctx.strokeRect(30, 30, W - 60, H - 60)
+
+  const tagPrefix = options.guildTag ? `[${options.guildTag}] ` : ''
+  const stars = options.ascensionLevel > 0 ? `  ${'★'.repeat(Math.min(5, options.ascensionLevel))}` : ''
+  ctx.fillStyle = '#f5c542'
+  ctx.font = 'bold 16px system-ui, -apple-system, sans-serif'
+  ctx.fillText(`THE ETERNAL EMPIRE  ·  AGE ${options.age}  ·  ${options.civilization.toUpperCase()}${options.biomeLabel ? `  ·  ${options.biomeLabel.toUpperCase()}` : ''}`, 56, 78)
+
+  ctx.fillStyle = '#fff3d6'
+  ctx.font = 'bold 46px Georgia, serif'
+  ctx.fillText(`${tagPrefix}${options.colonyName}${stars}`.slice(0, 36), 56, 138)
+
+  ctx.fillStyle = '#e7cfa0'
+  ctx.font = '600 22px system-ui, sans-serif'
+  ctx.fillText(`Ruled by ${options.commanderName}`, 56, 178)
+
+  // Stat tiles
+  const stats = [
+    { label: 'EMPIRE POWER', value: options.powerScore.toLocaleString('en-US'), color: '#fbbf24' },
+    { label: 'KAMPFKRAFT', value: `${options.kampfkraftPct}%`, color: '#f87171' },
+    { label: 'HONOR', value: options.honor.toLocaleString('en-US'), color: '#38bdf8' },
+    { label: 'GREAT WONDER', value: `Stage ${options.wonderStage}/5`, color: '#34d399' },
+  ]
+  stats.forEach((st, idx) => {
+    const col = idx % 2
+    const row = Math.floor(idx / 2)
+    const x = 56 + col * 320
+    const y = 224 + row * 124
+    ctx.fillStyle = 'rgba(38, 24, 14, 0.88)'
+    ctx.fillRect(x, y, 296, 102)
+    ctx.strokeStyle = 'rgba(222, 168, 72, 0.4)'
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(x, y, 296, 102)
+    ctx.fillStyle = '#c8b08a'
+    ctx.font = 'bold 12px system-ui, sans-serif'
+    ctx.fillText(st.label, x + 20, y + 32)
+    ctx.fillStyle = st.color
+    ctx.font = 'bold 34px Georgia, serif'
+    ctx.fillText(st.value, x + 20, y + 78)
+  })
+
+  // Stylized 5x5 Capital Mini-Grid preview on the right
+  const gridX = 740
+  const gridY = 128
+  const cellSize = 72
+  const gap = 8
+  ctx.fillStyle = 'rgba(28, 17, 10, 0.92)'
+  ctx.fillRect(gridX - 18, gridY - 40, 412, 434)
+  ctx.strokeStyle = 'rgba(245, 197, 66, 0.45)'
+  ctx.strokeRect(gridX - 18, gridY - 40, 412, 434)
+  ctx.fillStyle = '#f5c542'
+  ctx.font = 'bold 13px system-ui, sans-serif'
+  ctx.fillText('CAPITAL CITADEL LAYOUT', gridX, gridY - 14)
+
+  const grid = options.miniGrid ?? []
+  for (let i = 0; i < 25; i++) {
+    const gx = i % 5
+    const gy = Math.floor(i / 5)
+    const cx = gridX + gx * (cellSize + gap)
+    const cy = gridY + gy * (cellSize + gap)
+    const id = grid[i] ?? null
+    const isKeep = i === 12
+    ctx.fillStyle = isKeep ? '#92400e' : id ? '#3f2a17' : 'rgba(255, 240, 210, 0.05)'
+    ctx.fillRect(cx, cy, cellSize, cellSize)
+    ctx.strokeStyle = isKeep ? '#fbbf24' : id ? 'rgba(245, 197, 66, 0.55)' : 'rgba(255, 255, 255, 0.08)'
+    ctx.lineWidth = isKeep ? 2 : 1
+    ctx.strokeRect(cx, cy, cellSize, cellSize)
+    if (id || isKeep) {
+      ctx.fillStyle = '#fef3c7'
+      ctx.font = 'bold 11px system-ui, sans-serif'
+      ctx.fillText((isKeep ? 'KEEP' : String(id)).slice(0, 8).toUpperCase(), cx + 8, cy + 40)
+    }
+  }
+
+  ctx.fillStyle = '#d9b984'
+  ctx.font = '600 18px system-ui, sans-serif'
+  ctx.fillText('The Settlers III Remake  ·  settlers-remake.app/kingdom', 56, 574)
+
+  return await new Promise<Blob | null>(resolve => out.toBlob(b => resolve(b), 'image/png'))
+}
+
 /** Triggers a browser PNG download for a rendered card Blob (isolated outside .stx templates). */
 export function downloadBlobFile(blob: Blob, filename: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined') return

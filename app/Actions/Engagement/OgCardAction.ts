@@ -92,6 +92,22 @@ export default new Action({
       catch { /* fallback */ }
       svg = renderCardSvg({ badge: 'Workshop Scenario', title, subtitle, meta, accent: '#4ea86d' })
     }
+    else if (kind === 'empire') {
+      let title = 'The Eternal Empire'
+      let subtitle = 'Persistent City Builder & Infinite World Atlas Conquest'
+      let meta = 'Build districts, forge Wonders, raid rivals & conquer the Ashen Armada'
+      try {
+        if (id) {
+          const pub = getPublicProfile(id, null)
+          const tag = pub.guildTag ? `[${pub.guildTag}] ` : ''
+          title = `${tag}${pub.displayName}'s Empire`
+          subtitle = `Age ${Number(pub.empireAge || 1)} · ${Number(pub.empirePower || 0).toLocaleString('en-US')} Power · ${Number(pub.empireHonor || 1000)} Honor`
+          meta = `${String(pub.favoriteCiv).toUpperCase()} Sovereign · @${pub.handle} · settlers-remake.app/kingdom`
+        }
+      }
+      catch { /* private or unknown handle falls back cleanly */ }
+      svg = renderCardSvg({ badge: 'Eternal Empire Showcase', title, subtitle, meta, accent: '#d97706' })
+    }
     else {
       svg = renderCardSvg({
         badge: 'The Settlers III Remake',
