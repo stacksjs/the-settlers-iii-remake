@@ -1,4 +1,4 @@
-import { describeMap } from '../../resources/game/engine'
+import { describeMap } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, order, rules, session } from './engine'
 
 /** A pair of swordsmen east of the castle, and a lone bowman to the west. */

@@ -1,4 +1,4 @@
-import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { encodeOriginalMap, MAP_PART, REFERENCE_NAMES } from '../../scripts/lib/s3-map'
 
 export const teamPresets = [

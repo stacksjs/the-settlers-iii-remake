@@ -1,5 +1,5 @@
-import type { MissionDefinition } from '../../resources/game/engine'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
+import type { MissionDefinition } from '@stacksjs/ts-game-engine/simulation'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
 import { order, site, until } from './engine'
 
 /** Launch a cargo vessel and breed pack animals through the ordinary production chains. */

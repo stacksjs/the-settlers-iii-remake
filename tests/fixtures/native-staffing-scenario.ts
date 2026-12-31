@@ -1,4 +1,4 @@
-import { createSession, describeMap, ROMAN_ENGINEERING } from '../../resources/game/engine/runtime'
+import { createSession, describeMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation/runtime'
 
 /** Same full construction scenario for one-shot and retained native hosting. */
 export function nativeStaffingScenario() {

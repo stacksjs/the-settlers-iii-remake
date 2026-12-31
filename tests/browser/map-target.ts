@@ -2,7 +2,7 @@ import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { newSession } from '../../resources/game/controller'
-import { audit, save } from '../../resources/game/engine'
+import { audit, save } from '@stacksjs/ts-game-engine/simulation'
 import { restoreLocalGame } from '../../resources/game/local-game'
 import { touchControls } from './touch-controls'
 import { playUrl, signInCookie } from './session'

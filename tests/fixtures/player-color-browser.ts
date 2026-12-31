@@ -1,10 +1,10 @@
-import type { Atlas, AtlasFrame } from '../../resources/game/assets'
-import { loadOriginalAssets } from '../../resources/game/assets'
-import { createSession, describeMap, distance, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
-import { playerSlotsForContent, validatePlayerSlotCatalog } from '../../resources/game/player-colors'
-import { createRenderer } from '../../resources/game/renderer'
+import type { Atlas, AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, distance, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
+import { playerSlotsForContent, validatePlayerSlotCatalog } from '@stacksjs/ts-game-engine/rendering/player-colors'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
 import { mountGame } from '../../resources/game/controller'
-import { createCheckpoints } from '../../resources/game/checkpoint'
+import { createCheckpoints } from '@stacksjs/ts-game-engine/persistence/checkpoint'
 import { createBrowserPlatform } from 'craft-native/browser'
 
 // Authored production-renderer fixture, not a human-input playthrough. Public

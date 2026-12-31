@@ -1,11 +1,11 @@
 import { closeSharedBrowsers, launch } from '@stacksjs/testing/browser'
 import { resolve } from 'node:path'
-import { GOLD_ENGINEERING } from '../../resources/game/engine'
+import { GOLD_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 
 const keys = ['egyptian', 'asian'].flatMap(civ => GOLD_ENGINEERING.buildings
   .filter(b => !b.id.endsWith('-hall') && (!b.civilizations || b.civilizations.includes(civ)))
   .map(b => civ + '/' + b.id))
-const build = await Bun.build({ entrypoints: [resolve('resources/game/settlement-art.ts')], target: 'browser', format: 'esm' })
+const build = await Bun.build({ entrypoints: [Bun.resolveSync('@stacksjs/ts-game-engine/rendering/settlement-art', process.cwd())], target: 'browser', format: 'esm' })
 if (!build.success) throw new AggregateError(build.logs, 'Cannot bundle building art')
 const source = await build.outputs[0]!.text()
 const { cdp, close } = await launch()

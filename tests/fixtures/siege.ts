@@ -1,4 +1,4 @@
-import { createSession, describeMap, ROMAN_ENGINEERING as roman } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING as roman } from '@stacksjs/ts-game-engine/simulation'
 
 /** An active workshop, actual loose goods, one scout and two enemy forts, one beyond sight. */
 export function siegeField(rules = roman) {

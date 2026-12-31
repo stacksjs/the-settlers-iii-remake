@@ -1,9 +1,9 @@
 import { order, until } from './engine'
 import goldens from './terrain-transition-cases.json'
-import type { MapFeature } from '../../resources/game/engine/map'
-import type { Atlas } from '../../resources/game/assets'
-import { createSession, describeMap, restore, save, ROMAN_ENGINEERING as rules, worldFromOriginal } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
+import type { MapFeature } from '@stacksjs/ts-game-engine/simulation/map'
+import type { Atlas } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, restore, save, ROMAN_ENGINEERING as rules, worldFromOriginal } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
 
 /** A literal source face, independent of the production material resolver. */
 function checkLiteralTransition(canvas: HTMLCanvasElement, atlas: Atlas) {

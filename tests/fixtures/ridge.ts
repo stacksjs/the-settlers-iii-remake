@@ -1,4 +1,4 @@
-import { createSession } from '../../resources/game/engine'
+import { createSession } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, order, rules, until } from './engine'
 
 /** An equipped surveyor outside the border, a spare hammer and an explored coal ridge. */

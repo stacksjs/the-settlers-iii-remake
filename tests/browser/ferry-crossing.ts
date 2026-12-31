@@ -1,9 +1,9 @@
-import type { RulesProfile } from '../../resources/game/engine'
+import type { RulesProfile } from '@stacksjs/ts-game-engine/simulation'
 import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
 import { playUrl, signInCookie } from './session'
 
 // A ferry and a party beside it take a long game to reach, so this check starts from a settlement that has them,

@@ -1,4 +1,4 @@
-import { audit, createSession, describeMap, ROMAN_ENGINEERING, record, verify, save, restore } from '../../resources/game/engine'
+import { audit, createSession, describeMap, ROMAN_ENGINEERING, record, verify, save, restore } from '@stacksjs/ts-game-engine/simulation'
 const rules = ROMAN_ENGINEERING
 function checkpoint(recorder: ReturnType<typeof record>) {
   const session = recorder.session, restored = restore(JSON.parse(JSON.stringify(save(session))), rules)

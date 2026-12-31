@@ -1,4 +1,4 @@
-import { createSession, describeMap, GOLD_ENGINEERING, type RulesProfile } from '../../resources/game/engine'
+import { createSession, describeMap, GOLD_ENGINEERING, type RulesProfile } from '@stacksjs/ts-game-engine/simulation'
 
 export function workforceScenario(task: 'staff' | 'deliver' | 'house' | 'survey' = 'staff', rules: RulesProfile = GOLD_ENGINEERING) {
   const start = { x: 40, y: 40 }

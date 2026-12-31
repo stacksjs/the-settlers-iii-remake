@@ -1,4 +1,4 @@
-import { createSession, describeMap, GOLD_ENGINEERING, type RulesProfile } from '../../resources/game/engine'
+import { createSession, describeMap, GOLD_ENGINEERING, type RulesProfile } from '@stacksjs/ts-game-engine/simulation'
 
 export const shaft = { x: 33, y: 40 }
 export const vein = { x: 38, y: 40 }

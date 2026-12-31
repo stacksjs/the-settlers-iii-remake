@@ -1,9 +1,9 @@
-import type { Atlas, AtlasFrame } from '../../resources/game/assets'
-import { loadOriginalAssets } from '../../resources/game/assets'
-import { createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
-import type { Session } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
-import { scene } from '../../resources/game/scene'
+import type { Atlas, AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, PUBLISHED_RULES, restore, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 
 // Authored public-session engineering fixture. Original masks stay unchanged;
 // flat ground isolates their source pixels from unrelated terrain textures.

@@ -1,7 +1,7 @@
 import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { Point } from '../../resources/game/engine'
+import type { Point } from '@stacksjs/ts-game-engine/simulation'
 import { signInCookie } from './session'
 
 const base = Bun.argv[2] ?? 'http://127.0.0.1:3450/'

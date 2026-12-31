@@ -1,4 +1,4 @@
-import { createSession, describeMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { order, until } from './engine'
 
 /** A patrol exchanges blows and pulls back. Both wounds come from combat. */

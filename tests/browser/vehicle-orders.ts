@@ -1,9 +1,9 @@
-import type { RulesProfile, Session } from '../../resources/game/engine'
+import type { RulesProfile, Session } from '@stacksjs/ts-game-engine/simulation'
 import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
 import { order, site } from '../fixtures/engine'
 import { playUrl, signInCookie } from './session'
 

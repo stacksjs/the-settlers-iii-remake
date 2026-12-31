@@ -1,6 +1,6 @@
-import type { Atlas } from '../../resources/game/assets'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules, worldFromOriginal } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
+import type { Atlas } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules, worldFromOriginal } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
 
 /** Literal source selectors, not values read back from the production material resolver. */
 const cases = [

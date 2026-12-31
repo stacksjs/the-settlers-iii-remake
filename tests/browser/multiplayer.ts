@@ -2,7 +2,7 @@ import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { SeatReader, type SeatPacket } from '../../resources/game/seat-frame'
+import { SeatReader, type SeatPacket } from '@stacksjs/ts-game-engine/netcode/seat-frame'
 import { signInCookie } from './session'
 
 // Two signed-in players, two real browsers, one match over Stacks realtime:

@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
 import process from 'node:process'
 import { referenceCompose, referenceFrames, referenceImage } from '../fixtures/reference-dat'
-import { PLAYER_PALETTE } from '../../resources/game/player-colors'
+import { PLAYER_PALETTE } from '@stacksjs/ts-game-engine/rendering/player-colors'
 
 const root = resolve(import.meta.dir, '../..'), shots = resolve(root, 'storage/framework/runtime/shots')
 await mkdir(shots, { recursive: true })

@@ -1,4 +1,4 @@
-import { createSession, describeMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 import { order, site, until } from './engine'
 
 /** A human port with a yard, a dock and no possessions east of the strait.

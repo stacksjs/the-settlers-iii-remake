@@ -1,12 +1,12 @@
 import { checkRememberedTerrain } from './fog-memory-browser'
 import { checkSourceLandscapes } from './landscape-browser'
 import { checkSourceTransitions } from './terrain-transitions-browser'
-import type { Atlas, AtlasFrame } from '../../resources/game/assets'
-import { loadOriginalAssets } from '../../resources/game/assets'
-import type { MapFeature } from '../../resources/game/engine/map'
-import type { Session } from '../../resources/game/engine'
-import { createSession, describeMap, rulesFor, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
+import type { Atlas, AtlasFrame } from '@stacksjs/ts-game-engine/rendering/assets'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import type { MapFeature } from '@stacksjs/ts-game-engine/simulation/map'
+import type { Session } from '@stacksjs/ts-game-engine/simulation'
+import { createSession, describeMap, rulesFor, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
 import { landscape, order, place, session as engineeringSession, until } from './engine'
 
 const result = document.querySelector('#result')!

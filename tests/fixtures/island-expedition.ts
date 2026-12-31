@@ -1,7 +1,7 @@
 import type { CampaignMissionSpec } from '../../resources/game/campaigns'
 import type { LocalGame } from '../../resources/game/local-game'
 import { suggestedSite } from '../../resources/game/controller'
-import { embarkCandidates, ferryRallyOrder } from '../../resources/game/ferry'
+import { embarkCandidates, ferryRallyOrder } from '@stacksjs/ts-game-engine/command/ferry'
 
 /** Ordinary orders on generated two-island campaigns. Only attack visible forts. */
 export function playIsland(game: LocalGame, spec: CampaignMissionSpec): void {

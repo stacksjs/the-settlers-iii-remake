@@ -1,7 +1,7 @@
-import { loadOriginalAssets } from '../../resources/game/assets'
-import { createSession, describeMap, restore, ROMAN_ENGINEERING as rules, save, toView } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
-import { scene } from '../../resources/game/scene'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, restore, ROMAN_ENGINEERING as rules, save, toView } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 
 interface Sample { x: number, y: number, rgb: number[] }
 interface Expected { variants: { slots: number[], posts: { x: number, y: number, samples: Sample[] }[] }[], occlusion: Sample[] }

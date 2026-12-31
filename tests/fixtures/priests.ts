@@ -1,4 +1,4 @@
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, place, session, until } from './engine'
 
 /** Complete both temples with carriers and builders. All manna comes from construction and wine deliveries. */

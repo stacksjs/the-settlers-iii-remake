@@ -1,4 +1,4 @@
-import { createSession, describeMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import { createSession, describeMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 
 export function frontier({ island = false, rules = ROMAN_ENGINEERING, opponent = true, islandGuard = false } = {}) {
   const map = describeMap(rules, { width: 96, height: 96, base: 'grass', seed: 7, features: [] })

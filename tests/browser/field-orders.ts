@@ -1,7 +1,7 @@
 import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { audit, save, type Point } from '../../resources/game/engine'
+import { audit, save, type Point } from '@stacksjs/ts-game-engine/simulation'
 import { restoreLocalGame } from '../../resources/game/local-game'
 import { fieldOrders } from '../fixtures/field-orders'
 import { playUrl, signInCookie } from './session'

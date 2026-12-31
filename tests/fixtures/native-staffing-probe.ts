@@ -1,4 +1,4 @@
-import { audit, ROMAN_ENGINEERING, record, verify, save, restore } from '../../resources/game/engine'
+import { audit, ROMAN_ENGINEERING, record, verify, save, restore } from '@stacksjs/ts-game-engine/simulation'
 import { nativeStaffingScenario } from './native-staffing-scenario'
 const rules = ROMAN_ENGINEERING
 function checkpoint(recorder: ReturnType<typeof record>) {

@@ -1,5 +1,5 @@
-import { audit, createReplayVerifier, record, ROMAN_ENGINEERING, restore, save } from '../../resources/game/engine/runtime'
-import type { ReplayVerifier } from '../../resources/game/engine/runtime'
+import { audit, createReplayVerifier, record, ROMAN_ENGINEERING, restore, save } from '@stacksjs/ts-game-engine/simulation/runtime'
+import type { ReplayVerifier } from '@stacksjs/ts-game-engine/simulation/runtime'
 import { nativeStaffingScenario } from './native-staffing-scenario'
 
 // Evaluated once. Every later invocation enters the same retained closure,

@@ -12,7 +12,7 @@ const defaults = dirname(Bun.resolveSync('@stacksjs/defaults/package.json', proc
 const driver = resolve(defaults, 'ai/skills/stacks-browse/scripts/browse.ts')
 const entry = join(directory, 'fixture.ts')
 await writeFile(entry, `
-import { createCheckpoints } from ${JSON.stringify(resolve('resources/game/checkpoint.ts'))}
+import { createCheckpoints } from ${JSON.stringify(Bun.resolveSync('@stacksjs/ts-game-engine/persistence/checkpoint', process.cwd()))}
 import { createBrowserPlatform } from ${JSON.stringify(Bun.resolveSync('craft-native/browser', process.cwd()))}
 const host = await createBrowserPlatform({ namespace: ${JSON.stringify(`checkpoint-browser-${crypto.randomUUID()}`)} })
 const checkpoints = createCheckpoints({

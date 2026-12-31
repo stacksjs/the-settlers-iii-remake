@@ -1,7 +1,7 @@
 import type { launch } from '@stacksjs/testing/browser'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import type { Point } from '../../resources/game/engine'
+import type { Point } from '@stacksjs/ts-game-engine/simulation'
 
 export function touchControls(cdp: Awaited<ReturnType<typeof launch>>['cdp'], shots: string, suite: string, steps: string[]) {
   async function check(label: string, expression: string, ms = 5000) {

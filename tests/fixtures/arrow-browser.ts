@@ -1,8 +1,8 @@
-import type { SceneItem } from '../../resources/game/scene'
-import { loadOriginalAssets } from '../../resources/game/assets'
-import { createSession, describeMap, restore, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
-import { scene } from '../../resources/game/scene'
+import type { SceneItem } from '@stacksjs/ts-game-engine/rendering/scene'
+import { loadOriginalAssets } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, restore, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
+import { scene } from '@stacksjs/ts-game-engine/rendering/scene'
 
 interface OriginalImage { width: number, height: number, offsetX: number, offsetY: number, data: number[] }
 interface Pose { sprite: string, frame: number, body: OriginalImage, shadow: OriginalImage }

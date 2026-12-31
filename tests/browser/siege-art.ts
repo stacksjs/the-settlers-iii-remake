@@ -2,7 +2,7 @@ import { closeSharedBrowsers, launch } from '@stacksjs/testing/browser'
 import { mkdir } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-const build = await Bun.build({ entrypoints: [resolve('resources/game/siege-art.ts')], target: 'browser', format: 'esm' })
+const build = await Bun.build({ entrypoints: [Bun.resolveSync('@stacksjs/ts-game-engine/rendering/siege-art', process.cwd())], target: 'browser', format: 'esm' })
 if (!build.success || build.outputs.length !== 1) throw new AggregateError(build.logs, 'Cannot bundle siege art')
 const source = await build.outputs[0]!.text()
 const { cdp, close } = await launch()

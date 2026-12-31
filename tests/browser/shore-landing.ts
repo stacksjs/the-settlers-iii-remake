@@ -1,10 +1,10 @@
-import type { RulesProfile, Session } from '../../resources/game/engine'
+import type { RulesProfile, Session } from '@stacksjs/ts-game-engine/simulation'
 import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import process from 'node:process'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules, save } from '../../resources/game/engine'
-import { tileOf } from '../../resources/game/engine/context'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules, save } from '@stacksjs/ts-game-engine/simulation'
+import { tileOf } from '@stacksjs/ts-game-engine/simulation/context'
 import { order, site, until } from '../fixtures/engine'
 import { playUrl, signInCookie } from './session'
 

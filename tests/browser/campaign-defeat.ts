@@ -2,7 +2,7 @@ import { closeSharedBrowsers, launch, navigate } from '@stacksjs/testing/browser
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { CampaignProgress, createCampaignSession } from '../../resources/game/campaigns'
-import { audit } from '../../resources/game/engine'
+import { audit } from '@stacksjs/ts-game-engine/simulation'
 import { createLocalGame, restoreLocalGame } from '../../resources/game/local-game'
 import { site } from '../fixtures/engine'
 import { playUrl, signInCookie } from './session'

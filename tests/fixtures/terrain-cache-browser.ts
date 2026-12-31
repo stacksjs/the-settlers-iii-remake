@@ -1,6 +1,6 @@
-import type { Atlas } from '../../resources/game/assets'
-import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '../../resources/game/engine'
-import { createRenderer } from '../../resources/game/renderer'
+import type { Atlas } from '@stacksjs/ts-game-engine/rendering/assets'
+import { createSession, describeMap, ROMAN_ENGINEERING as rules } from '@stacksjs/ts-game-engine/simulation'
+import { createRenderer } from '@stacksjs/ts-game-engine/rendering/renderer'
 
 const result = document.querySelector('#result')!
 try {

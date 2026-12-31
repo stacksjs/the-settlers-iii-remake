@@ -1,4 +1,4 @@
-import { createSession, describeMap, GOLD_ENGINEERING, type RulesProfile } from '../../resources/game/engine'
+import { createSession, describeMap, GOLD_ENGINEERING, type RulesProfile } from '@stacksjs/ts-game-engine/simulation'
 
 export function smithies(rules: RulesProfile = GOLD_ENGINEERING, supplied = true, civilization = 'roman') {
   const map = describeMap(rules, { width: 96, height: 96, seed: 23, base: 'grass', features: [] })

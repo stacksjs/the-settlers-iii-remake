@@ -1,7 +1,7 @@
-import type { Command, MapState, Session, SessionSetup } from '../../resources/game/engine'
-import type { MapFeature } from '../../resources/game/engine/map'
-import type { Goods } from '../../resources/game/engine/rules'
-import { createSession, describeMap, ROMAN_ENGINEERING } from '../../resources/game/engine'
+import type { Command, MapState, Session, SessionSetup } from '@stacksjs/ts-game-engine/simulation'
+import type { MapFeature } from '@stacksjs/ts-game-engine/simulation/map'
+import type { Goods } from '@stacksjs/ts-game-engine/simulation/rules'
+import { createSession, describeMap, ROMAN_ENGINEERING } from '@stacksjs/ts-game-engine/simulation'
 
 export const rules = ROMAN_ENGINEERING
 

@@ -1,5 +1,5 @@
-import type { RulesProfile } from '../../resources/game/engine/rules'
-import { createSession } from '../../resources/game/engine'
+import type { RulesProfile } from '@stacksjs/ts-game-engine/simulation/rules'
+import { createSession } from '@stacksjs/ts-game-engine/simulation'
 import { anchors, landscape, rules } from './engine'
 
 export const stash = { x: 74, y: 46 }
