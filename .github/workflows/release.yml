@@ -1,8 +1,7 @@
 name: Release
 
-# Unified macOS desktop, iOS mobile, Pantry binary registry, App Store Connect
-# & TestFlight, and GitHub Release pipeline powered by Stacks Buddy and Pantry
-# (pantry-pm/pantry/packages/action).
+# Unified macOS, iOS, Android, Windows, and Linux release pipeline powered by
+# Stacks Buddy, Craft, and Pantry (pantry-pm/pantry/packages/action).
 on:
   push:
     tags:
@@ -10,16 +9,16 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag (e.g. v0.1.0 or v0.1.0-build.1)
+        description: Release tag (e.g. v0.2.1 or v0.2.1-build.1)
         required: true
         type: string
       upload-stores:
-        description: Upload signed macOS .pkg and iOS .ipa to App Store Connect & TestFlight
+        description: Upload signed macOS .pkg, iOS .ipa, and Android .aab to App Store Connect, TestFlight, and Google Play
         required: false
         default: true
         type: boolean
       publish-pantry:
-        description: Publish signed macOS desktop bundle to the Pantry binary registry
+        description: Publish macOS, Windows, and Linux desktop bundles to the Pantry binary registry
         required: false
         default: true
         type: boolean
@@ -90,11 +89,11 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
-          packages: bun.com@1.4.4 git-scm.org@2.53.0 sqlite.org@3.54.1
+          packages: bun.com@1.4.4 git-scm.org@2.56.0 sqlite.org@3.54.1
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile
@@ -103,7 +102,7 @@ jobs:
         run: |
           bun run security:check
           bun run typecheck
-          bun test tests/unit/native-settlement.test.ts tests/unit/cloud-config.test.ts tests/unit/production-env.test.ts tests/unit/stacks-release-adoption.test.ts
+          bun test tests/unit/native-settlement.test.ts tests/unit/cloud-config.test.ts tests/unit/production-env.test.ts tests/unit/stacks-release-adoption.test.ts tests/unit/cross-platform-release.test.ts
 
       - name: Verify bundled content provenance for GitHub release
         run: |
@@ -152,9 +151,9 @@ jobs:
 
       - name: Setup Pantry and Developer ID signing
         id: pantry_dev
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_dev_id }}
           apple-signing-application-certificate: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
@@ -230,9 +229,9 @@ jobs:
 
       - name: Publish signed macOS app to Pantry binary registry
         if: steps.flags.outputs.has_dev_id == 'true' && steps.flags.outputs.has_asc == 'true' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
           token: ${{ secrets.PANTRY_TOKEN }}
           release-pantry: 'true'
@@ -244,9 +243,9 @@ jobs:
       - name: Setup Mac App Store signing via Pantry
         id: pantry_mas
         if: steps.flags.outputs.has_store_signing == 'true'
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
           apple-signing: 'true'
           apple-signing-application-certificate: ${{ secrets.APPLE_APP_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
@@ -280,9 +279,9 @@ jobs:
 
       - name: Deliver macOS .pkg to App Store Connect & TestFlight via Pantry
         if: steps.mas_pkg.outputs.pkg != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
           release-app-store: 'true'
           release-app-store-platform: macos
@@ -342,9 +341,9 @@ jobs:
 
       - name: Setup Pantry and iOS signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
           apple-signing-application-certificate: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
@@ -432,9 +431,9 @@ jobs:
 
       - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
         if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
         with:
-          version: '0.11.239'
+          version: '0.11.240'
           install: 'false'
           release-app-store: 'true'
           release-app-store-platform: ios
@@ -458,9 +457,323 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  android:
+    name: Android Native (.apk + .aab + Google Play)
+    needs: [meta, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect Android signing and Google Play capabilities
+        id: flags
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PLAY_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -n "$KEYSTORE" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "has_signing=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_signing=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$PLAY_JSON" ]; then
+            echo "has_play=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_play=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
+          install: 'false'
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build native Android APK and signed AAB
+        id: build_android
+        env:
+          CRAFT_ANDROID_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/android/src/index.js
+          ANDROID_APP_VERSION: ${{ needs.meta.outputs.version }}
+          ANDROID_VERSION_CODE: ${{ needs.meta.outputs.build_number }}
+          HAS_SIGNING: ${{ steps.flags.outputs.has_signing }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CRAFT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CRAFT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          BUILD_NUM: ${{ needs.meta.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-android
+          keystore_path=""
+          cleanup() {
+            if [ -n "$keystore_path" ] && [ -f "$keystore_path" ]; then
+              rm -f "$keystore_path"
+            fi
+          }
+          trap cleanup EXIT
+
+          if [ "$HAS_SIGNING" = "true" ]; then
+            keystore_path="$RUNNER_TEMP/settlers-release.keystore"
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$keystore_path"
+            chmod 600 "$keystore_path"
+            export CRAFT_ANDROID_KEYSTORE="$keystore_path"
+            NODE_ENV=production ./buddy build:android
+          else
+            # Without a release keystore, build a debug-signed APK so it can be
+            # installed and played immediately on Android devices and emulators.
+            NODE_ENV=development ./buddy build:android
+          fi
+          apk=$(find storage/framework/mobile/android/app/build/outputs/apk -type f -name '*.apk' | sort | head -n 1)
+          if [ -z "$apk" ]; then
+            echo "Android APK output not found after ./buddy build:android" >&2
+            exit 1
+          fi
+          apk_dest="release-android/TheSettlersIIIRemake-${VERSION}-android.apk"
+          cp "$apk" "$apk_dest"
+          echo "apk=$apk_dest" >> "$GITHUB_OUTPUT"
+
+          if [ "$HAS_SIGNING" = "true" ]; then
+            ./buddy build:android --bundle
+            aab=$(find storage/framework/mobile/android/app/build/outputs/bundle -type f -name '*.aab' | sort | head -n 1)
+            if [ -n "$aab" ]; then
+              aab_dest="release-android/TheSettlersIIIRemake-${VERSION}-build.${BUILD_NUM}-android.aab"
+              cp "$aab" "$aab_dest"
+              echo "aab=$aab_dest" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Deliver Android AAB to Google Play via Pantry
+        if: steps.build_android.outputs.aab != '' && steps.flags.outputs.has_play == 'true' && needs.meta.outputs.upload_stores == 'true'
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
+          install: 'false'
+          release-google-play: 'true'
+          release-google-play-bundle: ${{ steps.build_android.outputs.aab }}
+          release-google-play-package-name: org.stacksjs.the_settlers_iii_remake
+          release-google-play-track: internal
+          release-google-play-status: completed
+          release-google-play-service-account: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+
+      - name: Stage Android release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release-android/*
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    name: Windows Desktop (.msi + .zip + Pantry Registry)
+    needs: [meta, verify]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect Windows registry capabilities
+        id: flags
+        shell: bash
+        env:
+          PANTRY_TOKEN: ${{ secrets.PANTRY_TOKEN }}
+        run: |
+          if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
+          install: 'false'
+
+      - name: Ensure WiX Toolset is installed
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v candle.exe >/dev/null 2>&1 && ! command -v wix.exe >/dev/null 2>&1 && ! command -v wix >/dev/null 2>&1; then
+            dotnet tool install --global wix --version 5.0.2 || dotnet tool update --global wix
+          fi
+          if command -v cygpath >/dev/null 2>&1; then
+            cygpath -w "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+          else
+            printf '%s\\.dotnet\\tools\n' "$USERPROFILE" >> "$GITHUB_PATH"
+          fi
+
+      - name: Install Dependencies
+        shell: bash
+        run: bun install --frozen-lockfile
+
+      - name: Import verified assets
+        shell: bash
+        run: bun run assets:import
+
+      - name: Build and package Windows desktop app
+        id: package_windows
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          DESKTOP_APP_VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-windows
+          ./buddy build:desktop --target win32-x64 --package
+          pkg_dir="storage/framework/desktop/webview/win32-x64/packages"
+          msi=$(find "$pkg_dir" -maxdepth 1 -name '*.msi' | head -n 1)
+          zip_file=$(find "$pkg_dir" -maxdepth 1 -name '*.zip' | head -n 1)
+          if [ -n "$msi" ]; then
+            msi_out="release-windows/TheSettlersIIIRemake-${VERSION}-win32-x64.msi"
+            cp "$msi" "$msi_out"
+            echo "msi=$msi_out" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$zip_file" ]; then
+            zip_out="release-windows/TheSettlersIIIRemake-${VERSION}-win32-x64.zip"
+            cp "$zip_file" "$zip_out"
+            echo "zip=$zip_out" >> "$GITHUB_OUTPUT"
+          fi
+          ls -la release-windows
+
+      - name: Publish Windows desktop app to Pantry binary registry
+        if: steps.package_windows.outputs.zip != '' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
+          install: 'false'
+          token: ${{ secrets.PANTRY_TOKEN }}
+          release-pantry: 'true'
+          release-pantry-domain: settlers-remake.app
+          release-pantry-artifact: ${{ steps.package_windows.outputs.zip }}
+          release-pantry-version: ${{ needs.meta.outputs.version }}
+          release-pantry-platform: win32-x64
+
+      - name: Stage Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-windows/*
+          if-no-files-found: error
+          retention-days: 7
+
+  linux:
+    name: Linux Desktop (.AppImage + .deb + .rpm + Pantry Registry)
+    needs: [meta, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect Linux registry capabilities
+        id: flags
+        env:
+          PANTRY_TOKEN: ${{ secrets.PANTRY_TOKEN }}
+        run: |
+          if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Install Linux packaging tools (rpm, appimagetool)
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y rpm file
+          curl -fsSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" -o "$RUNNER_TEMP/appimagetool"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          sudo mv "$RUNNER_TEMP/appimagetool" /usr/local/bin/appimagetool
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
+          install: 'false'
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Import verified assets
+        run: bun run assets:import
+
+      - name: Build and package Linux desktop app
+        id: package_linux
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          DESKTOP_APP_VERSION: ${{ needs.meta.outputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p release-linux
+          ./buddy build:desktop --target linux-x64 --package
+          out_dir="storage/framework/desktop/webview/linux-x64"
+          pkg_dir="$out_dir/packages"
+          appimage=$(find "$pkg_dir" -maxdepth 1 -name '*.AppImage' | head -n 1)
+          deb=$(find "$pkg_dir" -maxdepth 1 -name '*.deb' | head -n 1)
+          rpm=$(find "$pkg_dir" -maxdepth 1 -name '*.rpm' | head -n 1)
+          if [ -n "$appimage" ]; then
+            cp "$appimage" "release-linux/TheSettlersIIIRemake-${VERSION}-linux-x64.AppImage"
+          fi
+          if [ -n "$deb" ]; then
+            cp "$deb" "release-linux/TheSettlersIIIRemake-${VERSION}-linux-amd64.deb"
+          fi
+          if [ -n "$rpm" ]; then
+            cp "$rpm" "release-linux/TheSettlersIIIRemake-${VERSION}-linux-x86_64.rpm"
+          fi
+          tar_out="release-linux/TheSettlersIIIRemake-${VERSION}-linux-x64.tar.gz"
+          tar -czf "$tar_out" -C "$out_dir" the-settlers-iii-remake
+          echo "tar=$tar_out" >> "$GITHUB_OUTPUT"
+          ls -la release-linux
+
+      - name: Publish Linux desktop app to Pantry binary registry
+        if: steps.package_linux.outputs.tar != '' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
+          install: 'false'
+          token: ${{ secrets.PANTRY_TOKEN }}
+          release-pantry: 'true'
+          release-pantry-domain: settlers-remake.app
+          release-pantry-artifact: ${{ steps.package_linux.outputs.tar }}
+          release-pantry-version: ${{ needs.meta.outputs.version }}
+          release-pantry-platform: linux-x64
+
+      - name: Stage Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux
+          path: release-linux/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Publish GitHub Release via Pantry
-    needs: [meta, verify, macos, ios]
+    needs: [meta, verify, macos, ios, android, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -481,15 +794,38 @@ jobs:
           path: release-artifacts
         continue-on-error: true
 
-      - name: Publish GitHub Release via Pantry
-        uses: pantry-pm/pantry/packages/action@ef9d492ee366febb53b100ae6b69af84a805c7a0 # v0.11.239
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
         with:
-          version: '0.11.239'
+          name: release-android
+          path: release-artifacts
+        continue-on-error: true
+
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-windows
+          path: release-artifacts
+        continue-on-error: true
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-linux
+          path: release-artifacts
+        continue-on-error: true
+
+      - name: Publish GitHub Release via Pantry
+        uses: pantry-pm/pantry/packages/action@e9b3c9baf80a75c2650f0bb5dbf509158d874811 # v0.11.240
+        with:
+          version: '0.11.240'
           install: 'false'
           release: 'true'
           release-tag: ${{ needs.meta.outputs.tag }}
           release-files: |
             release-artifacts/*
-          release-checksums: 'true'
+          release-checksums: 'sha256'
           release-changelog: auto
+          release-attach-changelog: 'both'
+          release-updater-manifest: 'auto'
           release-token: ${{ secrets.GITHUB_TOKEN }}
