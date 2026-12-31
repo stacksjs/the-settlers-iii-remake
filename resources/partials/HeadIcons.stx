@@ -1,0 +1,6 @@
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f6ecd6">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#120d09">
+<link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
+<link rel="icon" type="image/png" sizes="64x64" href="/images/favicon-64x64.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">

@@ -16,6 +16,8 @@ If you want to overwrite the default `favicon.ico` file, you can do this by putt
 
 If you want to make sure that a file is not publicly accessible, you can put it in the `storage/private` folder. This folder is not accessible by the web server.
 
-The castle in `favicon.svg` and `favicon.ico` reuses the existing header's
-`hugeicons:castle-01` glyph from the installed Iconify catalog. Its MIT notice
-is retained in `favicon-LICENSE.txt`. The icon contains no original game artwork.
+`favicon.svg`, `favicon.ico`, and the PNG icon suite (`favicon-32x32.png`,
+`favicon-64x64.png`, `app-icon-128.png`, `apple-touch-icon.png`,
+`app-icon-192.png`, `logo-512.png`, `icon-maskable-512.png`, `app-icon.png`,
+and `macos-app-icon.png`) share the unified Roman centurion crest artwork created
+for this fan remake. None of these brand icons contain original game artwork.

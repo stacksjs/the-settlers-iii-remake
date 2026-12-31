@@ -27,6 +27,7 @@ export async function heraldMailFrame(userId: number, category: HeraldEmail, rea
     variables: {
       lang: locale,
       appName: config.app?.name || 'The Settlers III Remake',
+      logoUrl: `${baseUrl}/images/app-icon-128.png`,
       unsubscribeUrl: unsub.url,
       preferencesUrl: unsub.preferencesUrl || `${baseUrl}/profile#alerts`,
       notice: t(`email.${category}.notice`),

@@ -51,7 +51,11 @@ export default {
     },
     assets: {
       'app-icon-128.png': 'public/images/app-icon-128.png',
+      'app-icon-192.png': 'public/images/app-icon-192.png',
+      'apple-touch-icon.png': 'public/images/apple-touch-icon.png',
       'logo-512.png': 'public/images/logo-512.png',
+      'logo-helm.webp': 'public/images/logo-helm.webp',
+      'logo-heads.webp': 'public/images/logo-heads.webp',
     },
     minimumSystemVersion: '13.0',
     category: 'public.app-category.strategy-games',

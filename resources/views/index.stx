@@ -135,10 +135,10 @@ function selectDemoCiv(civ: Race): void {
   if (heraldVoiceOn()) speakHomeHerald(activeOnboardingStep().subtitle, activeOnboardingStep().id)
 }
 const GALLERY_ORDER = ['settlement', 'tutorial', 'rival', 'olympus', 'triumph', 'roman', 'egyptian', 'asian', 'amazon', 'arena'] as const
-const GALLERY_SHOTS: Record<string, { src: string, alt: string, title: string }> = {
-  settlement: { src: '/showcase/settlement.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
-  tutorial: { src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo.', title: 'The original tutorial map' },
-  rival: { src: '/showcase/rival.webp', alt: 'Skirmish against a computer rival in The Settlers III Remake.', title: 'Skirmish against a computer rival' },
+const GALLERY_SHOTS: Record<string, { src: string, src2x?: string, alt: string, title: string }> = {
+  settlement: { src: '/showcase/settlement.webp', src2x: '/showcase/settlement@2x.webp', alt: 'A thriving Roman settlement inside the carved-bronze game HUD.', title: 'A living Roman supply chain' },
+  tutorial: { src: '/showcase/tutorial.webp', src2x: '/showcase/tutorial@2x.webp', alt: 'The original tutorial map from the Amazons demo.', title: 'The original tutorial map' },
+  rival: { src: '/showcase/rival.webp', src2x: '/showcase/rival@2x.webp', alt: 'Skirmish against a computer rival in The Settlers III Remake.', title: 'Skirmish against a computer rival' },
   olympus: { src: '/images/story/olympus-trial.webp', alt: 'The Trial of the Gods marble war table flanked by Roman, Egyptian, Asian, and Amazon relics.', title: 'Story Mode: Trial of the Gods' },
   triumph: { src: '/images/story/victory-triumph.webp', alt: 'A golden-hour triumphant coastal settlement with harbor, citadel, and wheat fields.', title: 'Chapter Victory Chronicle' },
   roman: { src: '/images/story/roman-saga.webp', alt: 'Jupiter\'s Roman island harbor with terracotta villas, waterwheel sawmill, and terraced vineyards.', title: 'Roman Saga · Jupiter\'s Wager' },
@@ -529,9 +529,7 @@ onDestroy(() => {
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
-  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  @include('../partials/HeadIcons')
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preload" as="image" type="image/webp" href="/images/logo-heads.webp">
   <meta name="description" content="A free web, macOS, and iOS remake of The Settlers III. Play a Roman settlement right on the page, or sign in for the full game: every settler, tool and good is a real object in a deterministic simulation.">
@@ -930,11 +928,11 @@ onDestroy(() => {
         <p class="m-0 max-w-md text-sm text-stone-700 dark:text-stone-300">Captured directly from the live browser build with the original stone control frame and rebuilt simulation.</p>
       </div>
       <div class="mb-6">
-        <ShowcaseFigure id="{{ featuredCapture.id }}" src="{{ featuredCapture.src }}" alt="{{ featuredCapture.alt }}" title="{{ featuredCapture.title }}" badge="{{ featuredCapture.badge }}" caption="{{ featuredCapture.caption }}" />
+        <ShowcaseFigure id="{{ featuredCapture.id }}" src="{{ featuredCapture.src }}" src2x="{{ featuredCapture.src2x }}" alt="{{ featuredCapture.alt }}" title="{{ featuredCapture.title }}" badge="{{ featuredCapture.badge }}" caption="{{ featuredCapture.caption }}" />
       </div>
       <div class="grid gap-6 lg:grid-cols-2">
         @foreach (modes as shot)
-          <ShowcaseFigure id="{{ shot.id }}" src="{{ shot.src }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" />
+          <ShowcaseFigure id="{{ shot.id }}" src="{{ shot.src }}" src2x="{{ shot.src2x }}" alt="{{ shot.alt }}" title="{{ shot.title }}" badge="{{ shot.badge }}" caption="{{ shot.caption }}" />
         @endforeach
       </div>
       <div :if="lightbox()" role="dialog" aria-modal="true" :aria-label="lightbox()?.title" class="flex fixed inset-0 z-50 flex-col gap-3 items-center justify-center p-4 sm:p-8 bg-black/90" @click="closeLightbox()">
@@ -950,7 +948,7 @@ onDestroy(() => {
           </div>
         </div>
         <div class="overflow-hidden max-w-6xl w-full bg-stone-950 border-2 border-amber-500/55 rounded-xl shadow-2xl" @click.stop>
-          <img :src="lightbox()?.src" :alt="lightbox()?.alt" width="1440" height="900" class="block object-contain h-auto max-h-[82vh] w-full">
+          <img :src="lightbox()?.src" :srcset="lightbox()?.src2x ? lightbox()!.src + ' 1x, ' + lightbox()!.src2x + ' 2x' : undefined" :alt="lightbox()?.alt" width="1440" height="900" class="block object-contain h-auto max-h-[82vh] w-full">
         </div>
       </div>
     </section>

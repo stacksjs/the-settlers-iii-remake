@@ -69,23 +69,30 @@ try {
   unchanged.getContext('2d')!.drawImage(authored.image, 0, 0)
   if ([...unchanged.getContext('2d')!.getImageData(1, 0, 1, 1).data].join() !== '255,255,255,255') throw new Error('Tinting modified the source mask')
 
-  // Twenty actual public-session actors surveying together produce more than
-  // 512 distinct palette/frame pairs without mutating session internals.
+  // Twenty actual public-session actors surveying across two valid palette sets
+  // produce more than 1024 distinct palette/frame pairs without mutating session internals.
   const points = [{ x: 16, y: 16 }]
   for (let y = 13; y <= 19; y++) for (let x = 13; x <= 19; x++) if ((x !== 16 || y !== 16) && distance({ x, y }, { x: 16, y: 16 }) <= 3) points.push({ x, y })
   const stress = createSession({ rules, seed: 1, map: describeMap(rules, { width: 32, height: 32, base: 'grass', features: [{ kind: 'terrain', id: 'mountain', x: 16, y: 16, radius: 4 }] }), players: points.slice(0, 20).map((at, index) => ({ name: `Player ${index + 1}`, civilization: 'roman', start: at, scenario: { buildings: [], settlers: [{ profession: 'geologist', ...at }] } })) })
-  renderer.setAssets(atlas); renderer.setPlayerSlots(Array.from({ length: 20 }, (_, index) => index))
+  renderer.setAssets(atlas)
+  const slotSets = [
+    Array.from({ length: 20 }, (_, index) => index),
+    Array.from({ length: 20 }, (_, index) => index + 12),
+  ]
   for (let player = 1; player <= 20; player++) stress.enqueue({ tick: 0, player, seq: 0, type: 'specialists', profession: 'geologist', ...points[player - 1]!, count: 1 })
   let maximum = 0
   for (let tick = 0; tick < rules.survey.work + 5; tick++) {
     stress.advance(1)
     const checksum = stress.checksum()
-    renderer.draw(stress, { ...drawOptions, reduceMotion: false })
-    if (stress.checksum() !== checksum) throw new Error('Cache work changed the simulation')
-    maximum = Math.max(maximum, renderer.tintedFrameCount())
-    if (maximum > 512) throw new Error('Clothing cache exceeded its frame budget')
+    for (const slots of slotSets) {
+      renderer.setPlayerSlots(slots)
+      renderer.draw(stress, { ...drawOptions, reduceMotion: false })
+      if (stress.checksum() !== checksum) throw new Error('Cache work changed the simulation')
+      maximum = Math.max(maximum, renderer.tintedFrameCount())
+      if (maximum > 1024) throw new Error('Clothing cache exceeded its frame budget')
+    }
   }
-  if (maximum !== 512) throw new Error('The cache stress did not reach its declared bound')
+  if (maximum !== 1024) throw new Error(`The cache stress did not reach its declared bound (got ${maximum})`)
   renderer.setAssets(atlas)
   if (renderer.tintedFrameCount() !== 0) throw new Error('Asset replacement retained old colored textures')
   renderer.dispose()

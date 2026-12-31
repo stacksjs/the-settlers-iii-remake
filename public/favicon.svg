@@ -1,5 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-<!-- Hugeicons castle-01, copyright (c) 2025 Hugeicons, MIT. See favicon-LICENSE.txt. Same glyph as SiteHeader. -->
-<rect width="32" height="32" rx="8" fill="#b45309"/>
-<g transform="translate(5 4) scale(.92)"><g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path d="M19.146 22L17.393 9.98c-.142-.972-.213-1.457-.06-1.905c.318-.935 1.315-1.291 1.779-2.094c.068-.118.103-.251.17-.518l.567-2.22c.146-.572.22-.858.066-1.05C19.762 2 19.46 2 18.859 2h-1.064c-.67 0-.7.02-.948.629L16.34 3.87c-.249.61-.279.629-.948.629h-.514c-.688 0-.863-.127-1-.804l-.183-.892c-.138-.677-.313-.804-1-.804h-1.39c-.687 0-.862.127-1 .804l-.182.892c-.139.677-.313.804-1.001.804h-.514c-.67 0-.7-.02-.948-.629l-.507-1.24C6.904 2.019 6.874 2 6.205 2H5.141c-.602 0-.903 0-1.056.192c-.153.193-.08.479.066 1.05l.566 2.22c.069.268.103.401.171.52c.464.802 1.461 1.158 1.78 2.093c.152.448.081.933-.06 1.905L4.854 22"/><path d="m9 22l.608-3.039c.143-.718.215-1.076.407-1.342C10.494 16.96 11.262 17 12 17s1.507-.04 1.985.62c.192.264.264.623.407 1.341L15 22M3 22h18M7 8h10m-2 3h2M7 13h2"/></g></g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<!-- The Settlers III Remake unified Roman centurion crest vector favicon (no original game artwork). -->
+<defs>
+  <linearGradient id="s3-bg" x1="32" y1="0" x2="32" y2="64" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#2b1d11"/>
+    <stop offset="1" stop-color="#120c07"/>
+  </linearGradient>
+  <linearGradient id="s3-gold" x1="16" y1="14" x2="48" y2="54" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#fef08a"/>
+    <stop offset="0.45" stop-color="#e5a128"/>
+    <stop offset="1" stop-color="#9a550c"/>
+  </linearGradient>
+  <linearGradient id="s3-plume" x1="14" y1="8" x2="48" y2="28" gradientUnits="userSpaceOnUse">
+    <stop stop-color="#ef4444"/>
+    <stop offset="0.55" stop-color="#b91c1c"/>
+    <stop offset="1" stop-color="#7f1d1d"/>
+  </linearGradient>
+</defs>
+<rect width="64" height="64" rx="14" fill="url(#s3-bg)"/>
+<rect x="2.5" y="2.5" width="59" height="59" rx="11.5" stroke="url(#s3-gold)" stroke-width="2.5"/>
+<!-- Crimson horsehair crest plume -->
+<path d="M16 42C12 31 15 17 25 11.5C32 7.8 40.5 8.5 47 13L42.5 22C37.5 18.8 31.5 18.5 26.8 22.5C22.4 26.2 21 33 21.5 39.5L16 42Z" fill="url(#s3-plume)"/>
+<!-- Golden crest ridge -->
+<path d="M23 27.5C25.5 20.5 32.8 17.5 40 20L38.2 24.5C33.2 22.8 28.4 24.8 26.5 29.2L23 27.5Z" fill="url(#s3-gold)"/>
+<!-- Helmet dome & brow -->
+<path d="M21 34.5C21 26.4 27.2 21.5 35.5 22C42.2 22.4 47 27 47.6 33.8L46.5 36.2L21.5 38.2L21 34.5Z" fill="url(#s3-gold)"/>
+<!-- Cheek guards & nose guard -->
+<path d="M22.5 36.5L32.8 35.8L35 45.2L37.5 52.8L29.2 49.6L24.2 43.2L22.5 36.5Z" fill="url(#s3-gold)"/>
+<path d="M46.8 35.5L41.8 36.2L40.5 45L42.2 51.8L45.6 48.2L47.2 41L46.8 35.5Z" fill="url(#s3-gold)"/>
+<path d="M35.2 35.2L39.6 34.9L38.8 43.6L36.8 45.2L35.4 43.4L35.2 35.2Z" fill="url(#s3-gold)"/>
+<!-- Neck guard & laurel highlight -->
+<path d="M21.5 38.2L17.2 44.8L24.2 44.4L25 38.5L21.5 38.2Z" fill="url(#s3-gold)"/>
+<path d="M24 32.8L45.2 31.2" stroke="#5c2d06" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M25.5 29.8C30 27.2 36.5 26.8 42.5 28.6" stroke="#fef9c3" stroke-width="1.2" stroke-linecap="round" opacity="0.85"/>
 </svg>

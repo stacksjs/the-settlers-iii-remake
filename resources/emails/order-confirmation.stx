@@ -1,5 +1,6 @@
 <script server>
-const appName = props.appName || 'Stacks'
+const appName = props.appName || 'The Settlers III Remake'
+const logoUrl = props.logoUrl || 'https://settlers-remake.app/images/app-icon-128.png'
 const customerName = props.customerName || 'there'
 const orderId = props.orderId || ''
 const orderUrl = props.orderUrl || '#'
@@ -28,8 +29,9 @@ const year = new Date().getFullYear()
         <table role="presentation" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto;">
 
           <tr>
-            <td style="text-align: center; padding-bottom: 32px;">
-              <h1 style="color: #ececec; font-size: 28px; font-weight: 600; margin: 0;">{{ appName }}</h1>
+            <td style="text-align: center; padding-bottom: 28px;">
+              <img src="{{ logoUrl }}" alt="{{ appName }}" width="52" height="52" style="display: inline-block; width: 52px; height: 52px; border-radius: 12px; border: 1px solid #d4a64a; margin-bottom: 12px;">
+              <h1 style="color: #fff4dc; font-family: Georgia, 'Palatino Linotype', serif; font-size: 26px; font-weight: 700; margin: 0;">{{ appName }}</h1>
             </td>
           </tr>
 

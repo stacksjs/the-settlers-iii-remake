@@ -26,7 +26,17 @@ const year = new Date().getFullYear()
             </tr>
             <tr>
               <td style="padding:30px 32px;">
-                <p style="margin:0 0 6px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ props.eyebrow }}</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
+                  <tr>
+                    <td style="vertical-align:middle;padding-right:12px;">
+                      <img src="{{ props.logoUrl || 'https://settlers-remake.app/images/app-icon-128.png' }}" alt="{{ props.appName }}" width="44" height="44" style="display:block;width:44px;height:44px;border-radius:10px;border:1px solid #d4a64a;">
+                    </td>
+                    <td style="vertical-align:middle;">
+                      <p style="margin:0 0 2px;font-family:-apple-system,Segoe UI,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:#f2c768;">{{ props.eyebrow }}</p>
+                      <p style="margin:0;font-family:Georgia,'Palatino Linotype',serif;font-size:15px;font-weight:700;color:#fff4dc;">{{ props.appName }}</p>
+                    </td>
+                  </tr>
+                </table>
                 <h1 style="margin:0 0 14px;font-size:24px;color:#fff4dc;">{{ props.heading }}</h1>
                 <table
                   role="presentation" cellpadding="0" cellspacing="0"

@@ -26,9 +26,7 @@ const head = articleHead()
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
-  <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+  @include('../../partials/HeadIcons')
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="canonical" href="https://settlers-remake.app/blog/{{ post?.slug }}">
   <meta name="description" content="{{ post?.description }}">

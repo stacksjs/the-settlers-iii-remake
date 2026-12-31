@@ -77,7 +77,7 @@ describe('Retina Classic Settlers III HUD, Upscaled Art & Sidebar Usability', ()
 
     expect(existsSync(resolve(ROOT, 'public/images/macos-app-icon.png'))).toBe(true)
     expect(existsSync(resolve(ROOT, 'public/images/start-screen-bg.webp'))).toBe(true)
-    expect(existsSync(resolve(ROOT, 'public/images/hud-hd/slate-bg.jpg'))).toBe(true)
+    expect(existsSync(resolve(ROOT, 'public/images/hud-hd/slate-bg.webp'))).toBe(true)
     expect(existsSync(resolve(ROOT, 'resources/views/menu.stx'))).toBe(true)
     const desktopCfg = readFileSync(resolve(ROOT, 'config/desktop.ts'), 'utf8')
     expect(desktopCfg).toContain('public/images/macos-app-icon.png')
@@ -96,6 +96,10 @@ describe('Retina Classic Settlers III HUD, Upscaled Art & Sidebar Usability', ()
     // 2. Full true-color (non-indexed: RGB=2 or RGBA=6) PNG app icons across iOS, Android, macOS, PWA, and favicons
     const expectedPngs: Array<[string, number, number, number]> = [
       ['public/images/app-icon.png', 1024, 1024, 2],
+      ['public/images/desktop-app-icon.png', 1024, 1024, 2],
+      ['public/images/app-icon-dark.png', 1024, 1024, 2],
+      ['public/images/app-icon-tinted.png', 1024, 1024, 2],
+      ['public/images/app-icon-foreground.png', 1024, 1024, 6],
       ['public/images/macos-app-icon.png', 1024, 1024, 6],
       ['public/images/logo-512.png', 512, 512, 2],
       ['public/images/icon-maskable-512.png', 512, 512, 2],
@@ -160,11 +164,40 @@ describe('Retina Classic Settlers III HUD, Upscaled Art & Sidebar Usability', ()
       expect(c2.height).toBe(c1.height * 2)
     }
 
-    // 8. Marketing page index.stx uses 180x180 apple-touch-icon and Retina srcset on cursors
+    // 8. Shared HeadIcons partial, unified vector favicon, Windows multi-size ICO, emails, and 2x Retina showcase captures
+    const headIcons = readFileSync(resolve(ROOT, 'resources/partials/HeadIcons.stx'), 'utf8')
+    expect(headIcons).toContain('media="(prefers-color-scheme: light)"')
+    expect(headIcons).toContain('media="(prefers-color-scheme: dark)"')
+    expect(headIcons).toContain('href="/images/favicon-64x64.png"')
+    expect(headIcons).toContain('href="/images/apple-touch-icon.png"')
+    expect(headIcons).toContain('sizes="180x180"')
+
     const indexHtml = readFileSync(resolve(ROOT, 'resources/views/index.stx'), 'utf8')
-    expect(indexHtml).toContain('href="/images/apple-touch-icon.png"')
-    expect(indexHtml).toContain('sizes="180x180"')
+    expect(indexHtml).toContain("@include('../partials/HeadIcons')")
     const authHtml = readFileSync(resolve(ROOT, 'resources/components/home/HomeAuthenticity.stx'), 'utf8')
     expect(authHtml).toContain('srcset="{{ cur.src }} 1x, {{ cur.src2x }} 2x"')
+
+    const favSvg = readFileSync(resolve(ROOT, 'public/favicon.svg'), 'utf8')
+    expect(favSvg).toContain('Roman centurion crest')
+
+    const winIco = readFileSync(resolve(ROOT, 'public/images/windows-app-icon.ico'))
+    expect(winIco.readUInt16LE(2)).toBe(1)
+    expect(winIco.readUInt16LE(4)).toBeGreaterThanOrEqual(7)
+
+    for (const emailFile of ['streak-rescue.stx', 'weekly-chronicle.stx', 'win-back.stx', 'order-confirmation.stx']) {
+      const tpl = readFileSync(resolve(ROOT, 'resources/emails', emailFile), 'utf8')
+      expect(tpl).toContain('app-icon-128.png')
+    }
+
+    for (const shot of ['settlement', 'tutorial', 'rival']) {
+      const img2x = decodeWebp(new Uint8Array(readFileSync(resolve(ROOT, `public/showcase/${shot}@2x.webp`))))
+      expect(img2x.width).toBeGreaterThanOrEqual(2880)
+      expect(img2x.height).toBeGreaterThanOrEqual(1800)
+    }
+
+    const desktopCfg = readFileSync(resolve(ROOT, 'config/desktop.ts'), 'utf8')
+    const mobileCfg = readFileSync(resolve(ROOT, 'config/mobile.ts'), 'utf8')
+    expect(desktopCfg).toContain('public/images/logo-helm.webp')
+    expect(mobileCfg).toContain('public/images/logo-helm.webp')
   })
 })

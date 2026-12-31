@@ -75,6 +75,7 @@ export const HOME_CIVILIZATIONS = [
 export const HOME_FEATURED_CAPTURE = {
   id: 'settlement',
   src: '/showcase/settlement.webp',
+  src2x: '/showcase/settlement@2x.webp',
   alt: 'A thriving Roman settlement with woodcutters, foresters, stonecutters, a sawmill, and settlers carrying planks and stone inside the carved-bronze game HUD.',
   title: 'A living Roman supply chain',
   badge: 'Full Game HUD',
@@ -82,8 +83,8 @@ export const HOME_FEATURED_CAPTURE = {
 }
 
 export const HOME_MODES = [
-  { id: 'tutorial', src: '/showcase/tutorial.webp', alt: 'The original tutorial map from the Amazons demo, with a guard tower, goods on the ground and many soldiers standing around.', title: 'The original tutorial map', badge: 'Amazons Demo Map', caption: 'Decoded from the free Amazons demo, with its own terrain, tower, tools and starting goods.' },
-  { id: 'rival', src: '/showcase/rival.webp', alt: 'A Roman castle with a sawmill and other workshops among trees, with the objectives panel open.', title: 'Skirmish against a computer rival', badge: 'AI Skirmish', caption: 'The rival expands, builds and fights through the same commands you use. Capture every enemy castle and tower to win.' },
+  { id: 'tutorial', src: '/showcase/tutorial.webp', src2x: '/showcase/tutorial@2x.webp', alt: 'The original tutorial map from the Amazons demo, with a guard tower, goods on the ground and many soldiers standing around.', title: 'The original tutorial map', badge: 'Amazons Demo Map', caption: 'Decoded from the free Amazons demo, with its own terrain, tower, tools and starting goods.' },
+  { id: 'rival', src: '/showcase/rival.webp', src2x: '/showcase/rival@2x.webp', alt: 'A Roman castle with a sawmill and other workshops among trees, with the objectives panel open.', title: 'Skirmish against a computer rival', badge: 'AI Skirmish', caption: 'The rival expands, builds and fights through the same commands you use. Capture every enemy castle and tower to win.' },
 ]
 
 // Every figure here is empirically verified against the packed atlases, audio bank, and campaign catalog.

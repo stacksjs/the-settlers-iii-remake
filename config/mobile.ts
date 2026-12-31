@@ -29,7 +29,11 @@ export default {
   url: envVars.MOBILE_URL || 'https://settlers-remake.app',
   nativeAssets: {
     'images/app-icon-128.png': 'public/images/app-icon-128.png',
+    'images/app-icon-192.png': 'public/images/app-icon-192.png',
+    'images/apple-touch-icon.png': 'public/images/apple-touch-icon.png',
     'images/logo-512.png': 'public/images/logo-512.png',
+    'images/logo-helm.webp': 'public/images/logo-helm.webp',
+    'images/logo-heads.webp': 'public/images/logo-heads.webp',
   },
   ios: {
     appName: 'The Settlers III Remake',

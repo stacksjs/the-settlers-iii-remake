@@ -2,6 +2,7 @@
 interface ShowcaseFigureProps {
   id: string
   src: string
+  src2x?: string
   alt: string
   title: string
   caption: string
@@ -9,7 +10,7 @@ interface ShowcaseFigureProps {
   priority?: boolean
 }
 
-const { id, src, alt, title, caption, badge = 'In-game capture', priority = true } = defineProps<ShowcaseFigureProps>()
+const { id, src, src2x = '', alt, title, caption, badge = 'In-game capture', priority = true } = defineProps<ShowcaseFigureProps>()
 </script>
 <figure class="overflow-hidden m-0 rounded-2xl s3-gallery-frame">
   <div class="flex gap-2 items-center justify-between px-4 py-2.5 text-amber-200/95 text-xs s3-gallery-header">
@@ -20,7 +21,7 @@ const { id, src, alt, title, caption, badge = 'In-game capture', priority = true
     <span class="px-2 py-0.5 font-bold text-[10px] text-amber-200/90 tracking-[0.16em] uppercase bg-black/40 border border-amber-500/35 rounded-md">{{ badge }}</span>
   </div>
   <button type="button" data-preview="{{ id }}" aria-label="Inspect full-size screenshot: {{ title }}" class="block aspect-[16/10] overflow-hidden relative p-0 w-full bg-stone-950 border-0 border-amber-500/30 border-y cursor-zoom-in group">
-    <img src="{{ src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full transition duration-500 group-hover:scale-[1.02]">
+    <img src="{{ src }}" srcset="{{ src2x ? src + ' 1x, ' + src2x + ' 2x' : src }}" alt="{{ alt }}" width="1440" height="900" loading="{{ priority ? 'eager' : 'lazy' }}" decoding="async" class="block object-cover h-full w-full transition duration-500 group-hover:scale-[1.02]">
     <div class="pointer-events-none absolute inset-0 s3-gallery-vignette" aria-hidden="true"></div>
     <span class="pointer-events-none absolute bottom-3 right-3 inline-flex gap-1.5 items-center px-2.5 py-1 font-semibold text-[11px] text-amber-100 rounded-md opacity-85 group-hover:opacity-100 transition s3-gallery-zoom" aria-hidden="true"><span class="h-3.5 w-3.5 i-hugeicons-maximize-02"></span>Expand</span>
   </button>

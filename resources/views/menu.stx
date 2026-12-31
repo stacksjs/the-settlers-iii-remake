@@ -83,17 +83,15 @@ onMount(() => {
     <meta name="twitter:title" content="Main Menu | The Settlers III Remake">
     <meta name="twitter:description" content="Classic 1998 Settlers III main menu — jump into Singleplayer, Daily Frontier, Eternal Empire, Online Multiplayer, or Workshop.">
     <meta name="twitter:image" content="https://settlers-remake.app/images/og/settlers-home.jpg">
-    <link rel="icon" type="image/png" sizes="128x128" href="/images/app-icon-128.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="/images/favicon-32x32.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="/images/apple-touch-icon.png">
+    @include('../partials/HeadIcons')
     <link rel="manifest" href="/manifest.webmanifest">
     <link
       rel="preload" as="image" type="image/webp"
       href="/images/start-screen-bg.webp"
     >
     <link
-      rel="preload" as="image" type="image/jpeg"
-      href="/images/hud-hd/slate-bg.jpg"
+      rel="preload" as="image" type="image/webp"
+      href="/images/hud-hd/slate-bg.webp"
     >
     <style>
     :root {
@@ -143,7 +141,7 @@ onMount(() => {
       border-radius: 10px;
       background:
         linear-gradient(180deg, rgba(28, 41, 54, 0.92) 0%, rgba(13, 21, 30, 0.96) 100%),
-        url('/images/hud-hd/slate-bg.jpg') center / 180px 180px repeat;
+        url('/images/hud-hd/slate-bg.webp') center / 180px 180px repeat;
       border: 2px solid #d4a64a;
       box-shadow:
         0 14px 40px rgba(0, 0, 0, 0.72),
@@ -205,7 +203,7 @@ onMount(() => {
       border-radius: 10px;
       background:
         linear-gradient(180deg, rgba(24, 36, 48, 0.9) 0%, rgba(12, 19, 27, 0.95) 100%),
-        url('/images/hud-hd/slate-bg.jpg') center / 180px 180px repeat;
+        url('/images/hud-hd/slate-bg.webp') center / 180px 180px repeat;
       border: 2px solid #c99a3e;
       box-shadow:
         0 24px 64px rgba(0, 0, 0, 0.78),
@@ -224,7 +222,7 @@ onMount(() => {
       border-radius: 7px;
       background:
         linear-gradient(180deg, rgba(38, 54, 70, 0.94) 0%, rgba(19, 29, 40, 0.97) 100%),
-        url('/images/hud-hd/slate-bg.jpg') center / 160px 160px repeat;
+        url('/images/hud-hd/slate-bg.webp') center / 160px 160px repeat;
       border: 1px solid rgba(218, 176, 88, 0.48);
       box-shadow:
         inset 0 1px 0 rgba(208, 230, 250, 0.2),
@@ -280,7 +278,7 @@ onMount(() => {
       border-radius: 10px;
       background:
         linear-gradient(180deg, rgba(24, 36, 48, 0.92) 0%, rgba(12, 19, 27, 0.96) 100%),
-        url('/images/hud-hd/slate-bg.jpg') center / 180px 180px repeat;
+        url('/images/hud-hd/slate-bg.webp') center / 180px 180px repeat;
       border: 2px solid #d4a64a;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 236, 178, 0.3);
       display: flex;

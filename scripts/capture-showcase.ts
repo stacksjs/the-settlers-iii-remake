@@ -13,7 +13,7 @@ const base = process.argv[2] ?? 'http://127.0.0.1:3450/'
 const out = resolve(process.argv[3] ?? 'public/showcase')
 await mkdir(out, { recursive: true })
 
-const { cdp, close } = await launch({ viewport: { width: 1440, height: 900, deviceScaleFactor: 1 } })
+const { cdp, close } = await launch({ viewport: { width: 1440, height: 900, deviceScaleFactor: 2 } })
 const session = await signInCookie(base)
 await cdp.send('Network.setCookie', { name: session.name, value: session.value, url: base, httpOnly: true })
 const wait = (ms: number) => Bun.sleep(ms)
@@ -27,9 +27,17 @@ const click = async (selector: string) => {
   for (const type of ['mousePressed', 'mouseReleased']) await cdp.send('Input.dispatchMouseEvent', { type, ...p, button: 'left', clickCount: 1 })
 }
 const shot = async (name: string) => {
-  const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 86 }) as { data: string }
-  await writeFile(resolve(out, `${name}.webp`), Buffer.from(data, 'base64'))
-  console.log('captured', name)
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'webp', quality: 88 }) as { data: string }
+  const out2x = resolve(out, `${name}@2x.webp`)
+  const out1x = resolve(out, `${name}.webp`)
+  await writeFile(out2x, Buffer.from(data, 'base64'))
+  const tmp1x = resolve(out, `.${name}.1x.tmp.png`)
+  const down = Bun.spawnSync(['ffmpeg', '-y', '-loglevel', 'error', '-i', out2x, '-vf', 'scale=1440:900:flags=lanczos+accurate_rnd+full_chroma_int', '-pix_fmt', 'rgb24', tmp1x])
+  if (down.exitCode === 0) {
+    Bun.spawnSync(['cwebp', '-quiet', '-q', '86', '-m', '6', '-sharp_yuv', tmp1x, '-o', out1x])
+    Bun.spawnSync(['rm', '-f', tmp1x])
+  }
+  console.log('captured', name, '(1x + 2x Retina)')
 }
 const choose = (name: string) => js<boolean>(`(() => { const el = [...document.querySelectorAll('.building-choice')].find(el => el.textContent.includes(${JSON.stringify(name)})); if (!el || el.disabled) return false; el.click(); return true })()`)
 const place = async (name: string, times = 1) => {
@@ -40,12 +48,25 @@ const place = async (name: string, times = 1) => {
     await wait(250)
   }
 }
-const speed = async (label: string) => { await js(`[...document.querySelectorAll('.speed button, [aria-label*="speed" i] button, button')].find(b => b.textContent.trim() === ${JSON.stringify(label)})?.click()`) }
+const speed = async (label: string) => { await js(`[...document.querySelectorAll('.speed button, [aria-label*="speed" i] button, .map-button, button')].find(b => b.textContent.trim() === ${JSON.stringify(label)})?.click()`) }
 const reset = async (choice: string) => {
   await click('.new-island')
-  await wait(500)
-  await js(`[...document.querySelectorAll('.restart-dialog button')].find(b => b.textContent.includes(${JSON.stringify(choice)}))?.click()`)
-  await wait(4000)
+  for (let i = 0; i < 30; i++) {
+    const clicked = await js<boolean>(`(() => {
+      const btn = [...document.querySelectorAll('.restart-panel button, .restart-dialog button')].find(b => b.textContent?.includes(${JSON.stringify(choice)}))
+      if (!btn || btn.disabled) return false
+      btn.click()
+      return true
+    })()`)
+    if (clicked) break
+    await wait(250)
+  }
+  for (let i = 0; i < 60; i++) {
+    const open = await js<boolean>(`!!document.querySelector('.restart-panel, .restart-dialog')`)
+    if (!open) break
+    await wait(250)
+  }
+  await wait(3000)
 }
 
 try {
