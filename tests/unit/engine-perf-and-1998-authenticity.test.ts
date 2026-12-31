@@ -181,6 +181,8 @@ describe('Engine optimizations, cast shadows, 1998 spatial audio, and HUD authen
     expect((ctrlSrc.match(/overview\?\.addEventListener\('contextmenu'/g) ?? []).length).toBe(1)
     expect(ctrlSrc).toContain('audioScheduler.playBuildingSignature(')
     expect(ctrlSrc).toContain('Under construction ')
+    expect(ctrlSrc).toContain('rule.garrison.infantry + rule.garrison.bowmen')
+    expect(ctrlSrc).not.toContain('${garrisonCount}/${rule.garrison}')
 
     const economySrc = readFileSync(resolve(ROOT, 'resources/components/game/SidebarEconomy.stx'), 'utf8')
     expect(economySrc).toContain('view().catalog.find(c => c.id === item.type)?.image')

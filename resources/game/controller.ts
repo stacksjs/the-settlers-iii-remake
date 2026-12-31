@@ -1020,8 +1020,11 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             phase = 'Leveling'
           }
           else {
-            const totalWork = rule?.buildWork ?? 0
-            const pct = totalWork > 0 ? Math.max(0, Math.min(99, Math.round(((totalWork - hb.workRemaining) / totalWork) * 100))) : 0
+            let totalCost = 0
+            if (rule?.cost) {
+              for (const k in rule.cost) totalCost += rule.cost[k]!
+            }
+            const pct = totalCost > 0 ? Math.max(0, Math.min(99, Math.round(((totalCost - hb.workRemaining) / totalCost) * 100))) : 0
             phase = `Under construction ${pct}%`
           }
           const extras: string[] = []
@@ -1030,11 +1033,12 @@ export function mountGame(canvas: HTMLCanvasElement, update: (value: Snapshot) =
             extras.push(`${Math.max(1, Math.round((hb.health / maxHp) * 100))}% HP`)
           }
           if (hb.phase === 'active' && rule?.garrison && (hb.owner === me || session.state.players[me - 1]?.visible[tileIdx] === 1)) {
+            const cap = rule.garrison.infantry + rule.garrison.bowmen
             let garrisonCount = 0
             for (const s of session.state.settlers.values()) {
               if (s.inside === hb.id && s.soldier) garrisonCount++
             }
-            extras.push(`${garrisonCount}/${rule.garrison} garrison`)
+            extras.push(`${garrisonCount}/${cap} garrison`)
           }
           value.hoverTip = extras.length ? `${bName} · ${phase} · ${extras.join(' · ')}` : `${bName} · ${phase}`
         }
