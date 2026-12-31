@@ -49,7 +49,7 @@ describe('Wave 8 modular renderer-placement, controller-minimap, and replay stan
     drawPlacementSpotGrid(ctx, session, 1, cursor, spots, 0, 0, 1)
     const snapped = drawPlacementSnapTether(ctx, session, 1, cursor, spots, 0, 0, 1, 500, false)
     expect(snapped?.dist).toBe(1)
-    drawPlacementYieldBadge(ctx, session, 1, cursor, { rating: 'rich', label: '14 trees · Rich', resourceCount: 14 }, v => v)
+    drawPlacementYieldBadge(ctx, session, 1, cursor, { count: 14, rating: 'rich', grade: 'S', radius: 10, label: '14 trees · Rich' }, v => v)
     expect(ops).toContain('text:14 trees · Rich')
     expect(ops.filter(o => o === 'stroke').length).toBeGreaterThanOrEqual(4)
     session.dispose()

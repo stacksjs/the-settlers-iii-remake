@@ -2,6 +2,11 @@ import { defineEvents } from '@stacksjs/events'
 
 declare module '@stacksjs/events' {
   interface AppEvents {
+    'user:created': {
+      id?: number
+      name?: string
+      email?: string
+    }
     'daily:completed': {
       userId: number
       dateKey: string

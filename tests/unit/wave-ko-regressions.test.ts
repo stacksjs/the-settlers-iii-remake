@@ -54,22 +54,32 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
   it('credits stone harvest & enforces temple check in daily contracts (K17)', () => {
     const stoneContract = {
       id: 'econ-stone-30',
+      slot: 0 as const,
       category: 'economy' as const,
       title: 'Quarry',
       description: 'Harvest stone',
+      icon: 'stone',
       target: 30,
       rewardRenown: 60,
+      rewardHasteMinutes: 15,
+      ctaLabel: 'Open Empire',
+      ctaUrl: '/kingdom',
       minValue: 1,
     }
     expect(evaluateContractProgress(stoneContract, { kingdomStoneHarvested: 25 }).progress).toBeGreaterThan(0)
 
     const templeContract = {
       id: 'faith-temple-devotion',
-      category: 'faith' as const,
+      slot: 1 as const,
+      category: 'military_faith' as const,
       title: 'Temple',
       description: 'Temple devotion',
+      icon: 'temple',
       target: 1,
       rewardRenown: 60,
+      rewardHasteMinutes: 15,
+      ctaLabel: 'Open Empire',
+      ctaUrl: '/kingdom',
       minValue: 1,
     }
     expect(evaluateContractProgress(templeContract, { manna: 50, hasTemple: false }).progress).toBe(0)
@@ -81,10 +91,10 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
       { id: 1, buildingType: 'castle' as const, level: 1, gridX: 4, gridY: 4, status: 'active' as const, startedAt: '', completesAt: '' },
       { id: 2, buildingType: 'woodcutter' as const, level: 2, gridX: 3, gridY: 4, status: 'active' as const, startedAt: '', completesAt: '' },
     ]
-    const base = simulateOfflineProduction({ buildings, stock: EMPTY_STOCK, elapsedSeconds: 3600, techLevels: {}, ascensionLevel: 0 })
+    const base = simulateOfflineProduction({ buildings, stock: EMPTY_STOCK(), elapsedSeconds: 3600, techLevels: {}, ascensionLevel: 0 })
     const ascended = simulateOfflineProduction({
       buildings,
-      stock: EMPTY_STOCK,
+      stock: EMPTY_STOCK(),
       elapsedSeconds: 3600,
       techLevels: {},
       ascensionLevel: 2,
@@ -97,7 +107,6 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
   it('applies Settlers III combat stances and garrison-backed Live Siege configs (O8)', () => {
     const siegeCfg = buildLiveSiegeConfig({
       seed: 12345,
-      attackerName: 'Marcus',
       attackerCiv: 'roman',
       defenderName: 'Cleo',
       defenderCiv: 'egyptian',
@@ -112,21 +121,19 @@ describe('Waves K–O Regressions & Endgame Systems', () => {
     const phalanx = resolveSettlersRaid({
       seed: 99,
       attacker: {
-        name: 'Marcus',
         civilization: 'roman',
         units: { swordsmen: 10, archers: 10, spearmen: 20, priests: 0, siege: 0, donkeys: 2, ships: 0 },
         stance: 'phalanx',
         goldBars: 10,
       },
       defender: {
-        name: 'Cleo',
         civilization: 'roman',
         units: { swordsmen: 10, archers: 10, spearmen: 10, priests: 0, siege: 0, donkeys: 0, ships: 0 },
-        watchtowerLevel: 1,
+        watchtowerLevels: 1,
         healerTentLevel: 1,
         goldBars: 10,
       },
-      defenderStock: { ...EMPTY_STOCK, planks: 300 },
+      defenderStock: { ...EMPTY_STOCK(), planks: 300 },
       defenderVaultFloor: 100,
       attackerAge: 2,
       defenderAge: 2,

@@ -254,6 +254,7 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
       outcome: 'won',
       durationSeconds: 380,
       score: 6400,
+      checksum: 'live-siege-missing-token',
     })).rejects.toThrow()
     db.unsafe('UPDATE "live_siege_sessions" SET "started_at" = ? WHERE "token" = ?', [pastIso, siege.sessionToken]).execute()
     const outcome = await completeLiveSiegeBattle(atk, {
@@ -278,6 +279,7 @@ describe('Eternal Empire Store — Infinite World, Offline Chains, Raiding, Shie
       outcome: 'won',
       durationSeconds: 380,
       score: 6400,
+      checksum: 'live-siege-replay',
       sessionToken: siege.sessionToken,
     })).rejects.toThrow()
 

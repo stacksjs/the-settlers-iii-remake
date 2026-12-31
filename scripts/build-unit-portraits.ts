@@ -231,7 +231,7 @@ for (const spec of SPECS) {
   const pixels = renderPortraitTile(sprite)
   const tmpPng = resolve(outDir, `.${spec.id}.tmp.png`)
   const outWebp = resolve(outDir, `${spec.id}.webp`)
-  await Bun.write(tmpPng, png.sync.write({ width: 48, height: 48, data: pixels }))
+  await Bun.write(tmpPng, png.sync.write({ width: 48, height: 48, data: Buffer.from(pixels) }))
   const enc = Bun.spawnSync(['cwebp', '-quiet', '-lossless', '-z', '9', tmpPng, '-o', outWebp], { stdout: 'inherit', stderr: 'inherit' })
   await rm(tmpPng, { force: true })
   if (enc.exitCode !== 0) throw new Error(`cwebp failed for unit portrait ${spec.id}`)

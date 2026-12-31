@@ -92,11 +92,11 @@ describe('Wave P–T End-to-End Regressions', () => {
 
     // T4: Blueprint optimizer & shareable code round-trip
     const sampleBuildings = [
-      { id: 1, buildingType: 'castle' as const, level: 3, gridX: 2, gridY: 2, status: 'active' as const, finishesAt: null },
-      { id: 2, buildingType: 'woodcutter' as const, level: 2, gridX: 0, gridY: 0, status: 'active' as const, finishesAt: null },
-      { id: 3, buildingType: 'sawmill' as const, level: 2, gridX: 4, gridY: 4, status: 'active' as const, finishesAt: null },
-      { id: 4, buildingType: 'forester' as const, level: 2, gridX: 0, gridY: 4, status: 'active' as const, finishesAt: null },
-      { id: 5, buildingType: 'storage-area' as const, level: 2, gridX: 4, gridY: 0, status: 'active' as const, finishesAt: null },
+      { id: 1, buildingType: 'castle' as const, level: 3, gridX: 2, gridY: 2, status: 'active' as const, startedAt: '', completesAt: '' },
+      { id: 2, buildingType: 'woodcutter' as const, level: 2, gridX: 0, gridY: 0, status: 'active' as const, startedAt: '', completesAt: '' },
+      { id: 3, buildingType: 'sawmill' as const, level: 2, gridX: 4, gridY: 4, status: 'active' as const, startedAt: '', completesAt: '' },
+      { id: 4, buildingType: 'forester' as const, level: 2, gridX: 0, gridY: 4, status: 'active' as const, startedAt: '', completesAt: '' },
+      { id: 5, buildingType: 'storage-area' as const, level: 2, gridX: 4, gridY: 0, status: 'active' as const, startedAt: '', completesAt: '' },
     ]
     const plan = optimizeCapitalLayout(sampleBuildings, 5)
     expect(plan.afterBonusPct).toBeGreaterThanOrEqual(plan.beforeBonusPct)
@@ -106,7 +106,7 @@ describe('Wave P–T End-to-End Regressions', () => {
       gridY: plan.placements[i]?.gridY ?? b.gridY,
     })))
     const decoded = decodeBlueprintCode(code)
-    expect(decoded.length).toBe(sampleBuildings.length)
+    expect(decoded?.length).toBe(sampleBuildings.length)
 
     // T5: 10 Prestige Royal Deeds
     const prestige = ROYAL_DEEDS.filter(d => d.category === 'prestige')

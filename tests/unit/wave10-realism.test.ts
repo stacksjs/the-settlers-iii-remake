@@ -170,10 +170,11 @@ describe('Wave 10 realism and spatial audio', () => {
     const castle = [...session.state.buildings.values()].find(b => b.owner === 1)!
     const siegeBackend = new RecordingAudioBackend()
     const siegeScheduler = new AudioScheduler(siegeBackend, { muted: false })
-    session.state.siege = [{ id: 901, owner: 1, kind: 'catapult', x: castle.x + 3, y: castle.y, next: -1, step: 0, stepTicks: 10, dir: 0, path: [], health: 100, ammo: 5, cooldown: 0, target: 0, resupply: false }]
+    const siegeList = [{ id: 901, owner: 1, kind: 'catapult' as const, x: castle.x + 3, y: castle.y, next: -1, step: 0, stepTicks: 10, dir: 0 as const, path: [] as number[], health: 100, ammo: 5, cooldown: 0, order: -1, attack: 0, resupply: false }]
+    session.state.siege = siegeList
     session.state.tick = 10
     siegeScheduler.updateWorkerSounds(session, 1, { center: { x: castle.x, y: castle.y }, mapWidth: session.state.map.width, radius: 16 })
-    session.state.siege[0]!.cooldown = 25
+    siegeList[0]!.cooldown = 25
     session.state.tick = 12
     siegeScheduler.updateWorkerSounds(session, 1, { center: { x: castle.x, y: castle.y }, mapWidth: session.state.map.width, radius: 16 })
     const fired = siegeBackend.played.filter(c => c.id === 'sfx.catapult')

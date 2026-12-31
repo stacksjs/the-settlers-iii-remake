@@ -95,22 +95,22 @@ describe('Engagement & Eternal Empire artwork, wiring, and scheduled jobs', () =
     expect(typeof KingdomReconcileJob.handle).toBe('function')
 
     if (typeof DailyRolloverJob.handle === 'function') {
-      const rollover = await DailyRolloverJob.handle() as { todayKey: string }
+      const rollover = await DailyRolloverJob.handle({}) as { todayKey: string }
       expect(rollover.todayKey).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     }
 
     if (typeof StreakRescueJob.handle === 'function') {
-      const rescue = await StreakRescueJob.handle() as { alerted: number }
+      const rescue = await StreakRescueJob.handle({}) as { alerted: number }
       expect(typeof rescue.alerted).toBe('number')
     }
 
     if (typeof WinBackSequenceJob.handle === 'function') {
-      const winback = await WinBackSequenceJob.handle() as { evaluated: number }
+      const winback = await WinBackSequenceJob.handle({}) as { evaluated: number }
       expect(typeof winback.evaluated).toBe('number')
     }
 
     if (typeof KingdomReconcileJob.handle === 'function') {
-      const reconcile = await KingdomReconcileJob.handle() as { marchesResolved: number }
+      const reconcile = await KingdomReconcileJob.handle({}) as { marchesResolved: number }
       expect(typeof reconcile.marchesResolved).toBe('number')
     }
   })

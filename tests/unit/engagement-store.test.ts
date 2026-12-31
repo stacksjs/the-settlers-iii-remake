@@ -146,10 +146,7 @@ describe('Engagement Store, Preferences, Quiet-Hours Sequences & Unsubscribe', (
         hasBreadChain: true,
         planksStock: 90,
         stoneStock: 90,
-        weaponsStock: 30,
-        ironStock: 30,
         manna: 120,
-        territoryPercent: 45,
       })
     }
     const claimRes = await claimContractReward(playerA, 'daily:0', todayKey)
@@ -177,8 +174,8 @@ describe('Engagement Store, Preferences, Quiet-Hours Sequences & Unsubscribe', (
     const streakBefore = (await getDailyHubFor(playerA, todayKey)).streak
     await getDailyHubFor(playerA, '2099-01-01')
     const streakAfter = (await getDailyHubFor(playerA, todayKey)).streak
-    expect(streakAfter.currentStreak).toBe(streakBefore.currentStreak)
-    expect(streakAfter.streakShields).toBe(streakBefore.streakShields)
+    expect(streakAfter?.currentStreak).toBe(streakBefore?.currentStreak)
+    expect(streakAfter?.streakShields).toBe(streakBefore?.streakShields)
 
     const tierClaim = await claimSeasonTierReward(playerA, 1)
     expect(tierClaim.claimed).toBe(true)
@@ -267,9 +264,9 @@ describe('Engagement Store, Preferences, Quiet-Hours Sequences & Unsubscribe', (
     })).rejects.toThrow()
 
     // Client-side syncContractProgress strips server-owned fields (wonMatch, skirmishWins, raidsWon)
-    await syncContractProgress(playerA, { wonMatch: true, skirmishWins: 99, raidsWon: 50, wonDailyTrial: true })
+    await syncContractProgress(playerA, { wonMatch: true, skirmishWins: 99, raidsWon: 50, wonDailyTrial: true } as unknown as Parameters<typeof syncContractProgress>[1])
     const hub = await getDailyHubFor(playerA, todayKey)
-    const weeklyWins = hub.contracts.find(c => c.slot === 'weekly:0')
+    const weeklyWins = hub.contracts.find(c => c.slotKey === 'weekly:0')
     expect(weeklyWins?.progress ?? 0).toBe(0)
 
     // Submitting a real trial run with splits exposes public Rival Pace lookup via getDailyTrialRunById
