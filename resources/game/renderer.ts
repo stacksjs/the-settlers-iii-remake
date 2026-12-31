@@ -1189,6 +1189,15 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         ctx!.drawImage(dockHit.image, df.x, df.y, df.width, df.height, px + (df.offsetX + 16) * z, py + (df.offsetY + 10) * z, df.width * z, df.height * z)
       }
       if (slug === 'shipyard') {
+        if (item.shipBuild) {
+          // Authentic 1998 ship rising under construction in the shipyard slipway (DAT 46:2/4 for Amazons)
+          const isAmazon = item.sprite.includes('amazon/')
+          const hullKey = isAmazon ? `ship:amazon/${item.shipBuild.kind}:hull` : `ship:${item.shipBuild.kind}`
+          const hullHit = frameWithSource(hullKey, 0)
+          if (hullHit?.frame.width) {
+            drawFrame(hullHit.frame, { x: item.view.x + 16, y: item.view.y + 12 }, 0.95, item.shipBuild.progress, hullHit.image)
+          }
+        }
         // Timber hull ribs gently framing up in the slipway
         ctx!.strokeStyle = '#7b4f2a'
         ctx!.lineWidth = Math.max(1, 1.3 * z)
@@ -2762,6 +2771,47 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const hit = frameWithSource(item.sprite, item.frame)
         if (hit) {
           drawFrame(hit.frame, item.view, 1, 1, hit.image)
+          // Match MapObjectDrawer.drawShip(): draw soldiers on ferry decks & cargo stacks on cargo decks
+          // depth-sorted behind the sail (yShift < 0) and in front of the sail (yShift >= 0).
+          const dir = item.frame % 6
+          // Isometric forward/right deck basis per sprite direction (SW, W, NW, NE, E, SE)
+          const fwdX = dir === 0 ? -4 : dir === 1 ? -5.5 : dir === 2 ? -4 : dir === 3 ? 4 : dir === 4 ? 5.5 : 4
+          const fwdY = dir === 0 ? 2.8 : dir === 1 ? 0 : dir === 2 ? -2.8 : dir === 3 ? -2.8 : dir === 4 ? 0 : 2.8
+          const rgtX = -fwdY * 1.15
+          const rgtY = fwdX * 0.45
+          const drawDeckLayer = (frontOfSail: boolean): void => {
+            if (item.deckUnits?.length) {
+              const pF = [2, -2, -2, 1, 1, -1, -1]
+              const pR = [0, 1, -1, -1, 1, 1, -1]
+              const slot = item.owner > 0 ? playerSlots[item.owner - 1] : undefined
+              for (let pi = 0; pi < item.deckUnits.length && pi < 7; pi++) {
+                const dy = pF[pi]! * fwdY + pR[pi]! * rgtY
+                if ((dy >= 0) !== frontOfSail) continue
+                const dx = pF[pi]! * fwdX + pR[pi]! * rgtX
+                const uHit = frameWithSource(item.deckUnits[pi]!, ((dir + 3) % 6) * 12)
+                if (!uHit?.frame.width) continue
+                const pos = { x: item.view.x + dx, y: item.view.y + dy - 10 }
+                const uMask = uHit.frame.torso && slot !== undefined ? frameByNumber(uHit.frame.torso, uHit.frame.frame) : null
+                if (uMask && slot !== undefined) {
+                  const src = clothing(uMask.frame, slot, uMask.image)
+                  if (src) ctx!.drawImage(src, camera.x + (pos.x + uMask.frame.offsetX) * z, camera.y + (pos.y + uMask.frame.offsetY) * z, uMask.frame.width * z, uMask.frame.height * z)
+                }
+                drawFrame(uHit.frame, pos, 1, 1, uHit.image)
+              }
+            }
+            else if (item.deckCargo?.length) {
+              const cF = [0, 2.5, -2]
+              for (let ci = 0; ci < item.deckCargo.length && ci < 3; ci++) {
+                const dy = cF[ci]! * fwdY
+                if ((dy >= 0) !== frontOfSail) continue
+                const dx = cF[ci]! * fwdX
+                const cargo = item.deckCargo[ci]!
+                const cHit = frameWithSource(`stack:${cargo.good}`, Math.max(0, Math.min(7, cargo.count - 1)))
+                if (cHit?.frame.width) drawFrame(cHit.frame, { x: item.view.x + dx, y: item.view.y + dy - 12 }, 1, 1, cHit.image)
+              }
+            }
+          }
+          drawDeckLayer(false)
           // Overlay authentic 1998 player-colored billowing sail & mast (DAT 46:8..9) onto Amazon ships
           const sailHit = frameWithSource(`${item.sprite}:sail`, item.frame)
           if (sailHit?.frame.width) {
@@ -2776,6 +2826,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             }
             drawFrame(sf, item.view, 1, 1, sailHit.image)
           }
+          drawDeckLayer(true)
         }
         else {
           // Authentic isometric timber hull, animated oars, and faction-styled billowing sails
@@ -2896,10 +2947,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           drawFrame(body, item.view, 1, 1, hit.image)
           if (item.good) {
-            ctx!.fillStyle = '#fce08b'
-            ctx!.strokeStyle = '#1b120a'
-            ctx!.lineWidth = Math.max(0.8, 0.9 * z)
-            ctx!.beginPath(); ctx!.arc(px, py - 14 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill(); ctx!.stroke()
+            const cargoHit = frameWithSource(`stack:${item.good}`, 0)
+            if (cargoHit?.frame.width) {
+              const cf = cargoHit.frame
+              ctx!.drawImage(cargoHit.image, cf.x, cf.y, cf.width, cf.height, px - cf.width * 0.35 * z, py - (11 + cf.height * 0.5) * z, cf.width * 0.7 * z, cf.height * 0.7 * z)
+            }
+            else {
+              ctx!.fillStyle = '#fce08b'
+              ctx!.strokeStyle = '#1b120a'
+              ctx!.lineWidth = Math.max(0.8, 0.9 * z)
+              ctx!.beginPath(); ctx!.arc(px, py - 14 * z, 2.2 * z, 0, Math.PI * 2); ctx!.fill(); ctx!.stroke()
+            }
           }
         }
         else {

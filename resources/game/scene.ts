@@ -71,6 +71,11 @@ export interface SceneItem {
   rank?: number, health?: number
   /** Siege/ship/donkey metadata for presentation and verification. */
   ammo?: number, passengers?: number, cargoCount?: number, variant?: string
+  /** Visible sprite keys for soldiers standing on ferry decks & grouped cargo stacks on cargo ship decks. */
+  deckUnits?: string[]
+  deckCargo?: { good: string, count: number }[]
+  /** Active ship construction state at a shipyard slipway. */
+  shipBuild?: { kind: 'ferry' | 'cargo', progress: number }
   /** True when an active workshop is mid-production cycle (chimney smoke cue) or a site has crew working. */
   working?: boolean
   /** True when an active own building has an active shortage and is not paused. */
@@ -457,7 +462,11 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         ? (stalled ? 'stalled' : ((b.cycle ?? 0) > 0 || !rule.workflow ? 'active' : 'waiting'))
         : undefined
       const health = !remembered && b.health !== undefined ? Math.max(0, Math.min(1, b.health / maxBuildingHealth(context, b as Parameters<typeof maxBuildingHealth>[1]))) : undefined
-      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}) })
+      const shipQueue = (b as { shipQueue?: ('ferry' | 'cargo')[] }).shipQueue
+      const shipBuild = !remembered && rule.shipyard && shipQueue?.length && (b.cycle ?? 0) > 0
+        ? { kind: shipQueue[0]!, progress: Math.max(0.08, Math.min(1, 1 - (b.cycle ?? 0) / Math.max(1, rule.shipyard.buildWork))) }
+        : undefined
+      items.push({ kind: 'building', sprite: buildingArt('building', civilization(b.owner), b.type), frame: 0, view, depth: b.y, tile: b.y * width + b.x, entity: b.id, owner: b.owner, phase: b.phase, suspended, ...(working ? { working } : {}), ...(stalled ? { stalled } : {}), ...(productivity ? { productivity } : {}), ...(health !== undefined ? { health } : {}), ...(shipBuild ? { shipBuild } : {}) })
     }
     else {
       let reveal = 0
@@ -594,7 +603,28 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     const prior = findById(previous?.ships, prevShipMap, sh.id)
     const view = resolveView(sh, prior, true, true)
     const cargoCount = sh.cargo.length
-    items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind })
+    let deckUnits: string[] | undefined
+    if (sh.kind === 'ferry' && sh.passengers.length > 0) {
+      deckUnits = []
+      const lim = Math.min(7, sh.passengers.length)
+      for (let pi = 0; pi < lim; pi++) {
+        const ps = state.settlers.get(sh.passengers[pi]!)
+        if (!ps) continue
+        const pCiv = civilization(ps.owner)
+        deckUnits.push(ps.soldier ? soldierSprite(pCiv, ps.profession, ps.soldier.rank) : settlerArt(pCiv, ps.profession))
+      }
+    }
+    let deckCargo: { good: string, count: number }[] | undefined
+    if (sh.kind === 'cargo' && cargoCount > 0) {
+      deckCargo = []
+      for (let ci = 0; ci < cargoCount; ci++) {
+        const g = sh.cargo[ci]!.good
+        const existing = deckCargo.find(slot => slot.good === g && slot.count < 8)
+        if (existing) existing.count++
+        else if (deckCargo.length < 3) deckCargo.push({ good: g, count: 1 })
+      }
+    }
+    items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind, ...(deckUnits?.length ? { deckUnits } : {}), ...(deckCargo?.length ? { deckCargo } : {}) })
   }
   const prevDonkeyMap = state.donkeys?.length ? indexById(previous?.donkeys) : null
   for (const d of state.donkeys ?? []) {
