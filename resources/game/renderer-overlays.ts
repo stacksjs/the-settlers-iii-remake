@@ -8,12 +8,36 @@ import { toMinimap } from './minimap'
 import { evaluatePlacementYield } from './placement-yield'
 import { supplyChainLinks } from './vfx'
 
+/** Builds a precomputed alpha-quantized `rgba()` lookup table to avoid per-frame template allocations. */
+export function alphaLut(rgb: string, steps = 32): readonly string[] {
+  return Array.from({ length: steps }, (_, i) => `rgba(${rgb}, ${(i / (steps - 1)).toFixed(3)})`)
+}
+
+/** Resolves an alpha in `[0, 1]` to a precomputed `rgba()` string with zero allocations. */
+export function rgbaAt(lut: readonly string[], alpha: number): string {
+  const last = lut.length - 1
+  const idx = alpha <= 0 ? 0 : alpha >= 1 ? last : Math.round(alpha * last)
+  return lut[idx]!
+}
+
 const SWAMP_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(190, 242, 100, ${((i + 1) / 16 * 0.58).toFixed(2)})`)
 const GLINT_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(224, 247, 255, ${((i + 1) / 16 * 0.52).toFixed(2)})`)
 const WAKE_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(224, 242, 254, ${(0.41 + (i / 7) * 0.14).toFixed(2)})`)
 const FISH_RIPPLE_STROKES = Array.from({ length: 16 }, (_, i) => `rgba(215, 244, 255, ${((i + 1) / 16 * 0.55).toFixed(3)})`)
 const HEAT_WARM_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(250, 204, 21, ${(0.16 + (i / 7) * 0.28).toFixed(3)})`)
 const HEAT_HOT_FILLS = Array.from({ length: 8 }, (_, i) => `rgba(249, 115, 22, ${(0.22 + (i / 7) * 0.34).toFixed(3)})`)
+const FORT_DAMAGE_HALO_LUT = alphaLut('239, 68, 68')
+const BOTTLENECK_PULSE_LUT = alphaLut('245, 158, 11')
+const fontStringCache = new Map<number, string>()
+function cachedFont(weight: 700 | 800, px: number): string {
+  const key = (weight << 8) | px
+  let f = fontStringCache.get(key)
+  if (!f) {
+    f = `${weight} ${px}px ui-sans-serif, system-ui`
+    fontStringCache.set(key, f)
+  }
+  return f
+}
 const garrisonCountScratch = new Map<number, number>()
 let garrisonCountSession: Session | null = null
 let garrisonCountKey = ''
@@ -125,6 +149,7 @@ export function drawSupplyChainOverlay(
   const camX = proj.camX ?? 0, camY = proj.camY ?? 0
 
   ctx.save()
+  let lastFont = ''
   ctx.lineWidth = Math.max(1.4, 2 * z)
   ctx.setLineDash([6 * z, 5 * z])
   ctx.lineDashOffset = dashOffset
@@ -172,7 +197,8 @@ export function drawSupplyChainOverlay(
       const lx = 0.25 * p1x + 0.5 * mx + 0.25 * p2x
       const ly = 0.25 * p1y + 0.5 * my + 0.25 * p2y
       const text = link.label
-      ctx.font = `700 ${Math.max(9, Math.round(9.5 * z))}px ui-sans-serif, system-ui`
+      const pillFont = cachedFont(700, Math.max(9, Math.round(9.5 * z)))
+      if (lastFont !== pillFont) { ctx.font = pillFont; lastFont = pillFont }
       const tw = ctx.measureText(text).width
       const pw = tw + 8
       const ph = Math.max(13, 13 * z)
@@ -479,7 +505,7 @@ export function drawPlacementWorkingAreaRing(
 
   // Crisp grade badge right above the cursor tile
   const badge = `${yieldInfo.grade} · ${yieldInfo.label}`
-  ctx.font = `700 ${Math.max(10, Math.round(10.5 * z))}px ui-sans-serif, system-ui`
+  ctx.font = cachedFont(700, Math.max(10, Math.round(10.5 * z)))
   const tw = ctx.measureText(badge).width
   const pw = tw + 12
   const ph = Math.max(16, 17 * z)
@@ -554,11 +580,23 @@ export function drawLivingWorldEffects(
   let oceanGlints = 0
 
   ctx.save()
+  let lastFont = ''
+  const setFont = (font: string): void => {
+    if (lastFont !== font) { ctx.font = font; lastFont = font }
+  }
+  const geoFont = cachedFont(800, Math.max(7, Math.round(8 * z)))
+  const groupFont = cachedFont(800, Math.max(8, Math.round(8.5 * z)))
+  const spellFont = cachedFont(700, Math.max(8, Math.round(8.5 * z)))
+  const healerFont = cachedFont(800, Math.max(10, Math.round(11 * z)))
+  const hasRowBounds = proj.yMin !== undefined && proj.yMax !== undefined
+  const yLo = hasRowBounds ? proj.yMin! - 4 : 0
+  const yHi = hasRowBounds ? proj.yMax! + 4 : map.height - 1
 
   // 1. Rank-3 Champion golden aura, Control-Group brass badges, Home-Turf Kampfkraft shield,
   //    Idle-Specialist status pips, and Overhead Spell Status Badges
   for (const s of settlers.values()) {
     if (s.inside || s.aboard !== undefined) continue
+    if (hasRowBounds && (s.y < yLo || s.y > yHi)) continue
     const isFightingHome = !!(!proj.reduceMotion && s.owner === player && s.soldier && s.soldier.cooldown > 0 && z >= 0.8 && map.owner[s.y * map.width + s.x] === player)
     const isDoneGeo = s.owner === player && s.profession === 'geologist' && s.diagnostic === 'duty complete' && z >= 0.72
     const hasSoldierOverlay = s.owner === player && s.soldier && (s.soldier.rank >= 3 || (z >= 0.65 && soldierGroups?.has(s.id)) || isFightingHome)
@@ -585,7 +623,7 @@ export function drawLivingWorldEffects(
       ctx.fill()
       ctx.stroke()
       ctx.fillStyle = '#fde68a'
-      ctx.font = `800 ${Math.max(7, Math.round(8 * z))}px ui-sans-serif, system-ui`
+      setFont(geoFont)
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       ctx.fillText('?', gx, gy + 0.5)
@@ -636,7 +674,7 @@ export function drawLivingWorldEffects(
           ctx.fill()
           ctx.stroke()
           ctx.fillStyle = '#fef08a'
-          ctx.font = `800 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
+          setFont(groupFont)
           ctx.textAlign = 'center'
           ctx.textBaseline = 'middle'
           ctx.fillText(String(groupNum), gx, gy + 0.5)
@@ -658,6 +696,9 @@ export function drawLivingWorldEffects(
           const startX = ptx - ((liveCount - 1) * spacing) / 2
           const by = pty - 24 * z
           let drawnIdx = 0
+          setFont(spellFont)
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
           for (let ei = 0; ei < effects.length; ei++) {
             const ef = effects[ei]!
             if (ef.until <= tick) continue
@@ -673,9 +714,6 @@ export function drawLivingWorldEffects(
             ctx.fill()
             ctx.stroke()
             ctx.fillStyle = meta.color
-            ctx.font = `700 ${Math.max(8, Math.round(8.5 * z))}px ui-sans-serif, system-ui`
-            ctx.textAlign = 'center'
-            ctx.textBaseline = 'middle'
             ctx.fillText(meta.glyph, bx, by + 0.5)
           }
         }
@@ -686,8 +724,9 @@ export function drawLivingWorldEffects(
   // 2. Active Healer's Hut +HP pulses AND Damaged Military Building Fire/Smoke
   for (const b of buildings.values()) {
     if (b.phase !== 'active') continue
+    if (hasRowBounds && (b.y < yLo || b.y > yHi)) continue
     const isActiveHealer = b.owner === player && !b.suspended && b.type === 'healer' && b.cycle && b.cycle > 0
-    const bRule = b.health !== undefined ? session.context.building.get(b.type) : undefined
+    const bRule = b.health !== undefined ? session.context.buildingRecord[b.type] : undefined
     const maxHp = bRule ? structuralHealth(bRule) : 0
     const isDamaged = maxHp > 0 && b.health !== undefined && b.health < maxHp && (b.health / maxHp) < 0.75
     if (!isActiveHealer && !isDamaged) continue
@@ -706,7 +745,7 @@ export function drawLivingWorldEffects(
       if (visibleOnScreen) {
         const lift = proj.reduceMotion ? 16 * z : (12 + ((proj.frameTime * 0.02 + b.id * 7) % 14)) * z
         ctx.fillStyle = '#4ade80'
-        ctx.font = `800 ${Math.max(10, Math.round(11 * z))}px ui-sans-serif, system-ui`
+        setFont(healerFont)
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
         ctx.fillText('+HP', ptx, pty - lift)
@@ -1299,12 +1338,16 @@ export function drawGrowthAndWorldDetails(
   // 1. Multi-stage sapling & crop sprouts on visible scheduled growth tiles
   const hasDirectCam = proj.camX !== undefined && proj.camY !== undefined
   const camX = proj.camX ?? 0, camY = proj.camY ?? 0
+  const hasRowBounds = proj.yMin !== undefined && proj.yMax !== undefined
+  const yLo = hasRowBounds ? proj.yMin! - 4 : 0
+  const yHi = hasRowBounds ? proj.yMax! + 4 : map.height - 1
   if (growth.length > 0 && z >= 0.55) {
     const cap = Math.min(growth.length, 64)
     for (let i = 0; i < cap; i++) {
       const [readyTick, tile] = growth[i]!
       if (tile < 0 || tile >= map.width * map.height || viewer.visible[tile] !== 1) continue
       const gx = tile % width, gy = (tile - gx) / width
+      if (hasRowBounds && (gy < yLo || gy > yHi)) continue
       const vx = gx * 16 - gy * 8, vy = gy * 9 - map.elevation[tile]! * 2
       let ptx: number, pty: number
       if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
@@ -1332,6 +1375,7 @@ export function drawGrowthAndWorldDetails(
       const sign = viewer.signs[i]!
       if (!sign.good || sign.amount <= 0 || !viewer.explored[sign.tile]) continue
       const sx = sign.tile % width, sy = (sign.tile - sx) / width
+      if (hasRowBounds && (sy < yLo || sy > yHi)) continue
       const vx = sx * 16 - sy * 8, vy = sy * 9 - perceivedHeight(map, viewer, sign.tile) * 2
       let ptx: number, pty: number
       if (hasDirectCam) { ptx = camX + vx * z; pty = camY + vy * z }
@@ -1362,7 +1406,8 @@ export function drawGrowthAndWorldDetails(
       continue
     }
     if (b.phase !== 'active' || z < 0.72) continue
-    const rule = session.context.building.get(b.type)
+    if (hasRowBounds && (b.y < yLo || b.y > yHi)) continue
+    const rule = session.context.buildingRecord[b.type]
     const garrison = rule?.garrison
     if (!garrison) continue
     const cap = typeof garrison === 'number' ? garrison : (garrison.infantry + garrison.bowmen)
@@ -1433,7 +1478,7 @@ export function drawGrowthAndWorldDetails(
       const maxHp = b.type === 'castle' ? 300 : b.type === 'large-tower' ? 180 : 100
       if (b.health < maxHp) {
         const pulse = proj.reduceMotion ? 0.65 : 0.45 + 0.4 * Math.sin(proj.frameTime * 0.011 + b.id)
-        ctx.strokeStyle = `rgba(239, 68, 68, ${pulse.toFixed(3)})`
+        ctx.strokeStyle = rgbaAt(FORT_DAMAGE_HALO_LUT, pulse)
         ctx.lineWidth = Math.max(1.5, 2 * z)
         ctx.beginPath()
         ctx.ellipse(Math.round(ptx), Math.round(pty + 2 * z), 22 * z, 11 * z, 0, 0, Math.PI * 2)
@@ -1501,7 +1546,7 @@ export function drawBottleneckTraceOverlay(
   ctx.stroke()
   ctx.setLineDash([])
   const pulse = proj.reduceMotion ? 0.5 : (0.5 + 0.5 * Math.sin(proj.frameTime * 0.007))
-  ctx.strokeStyle = `rgba(245, 158, 11, ${(0.55 + 0.4 * pulse).toFixed(3)})`
+  ctx.strokeStyle = rgbaAt(BOTTLENECK_PULSE_LUT, 0.55 + 0.4 * pulse)
   ctx.beginPath()
   ctx.ellipse(Math.round(b.x), Math.round(b.y), (14 + pulse * 5) * proj.zoom, (7.5 + pulse * 2.5) * proj.zoom, 0, 0, Math.PI * 2)
   ctx.stroke()

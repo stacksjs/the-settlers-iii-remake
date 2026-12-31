@@ -15,7 +15,7 @@ import { pointOf } from './engine/geometry'
 import { perceivedHeight } from './engine/perception'
 import { createVfxPool, cameraShakeOffset, type ParticleKind } from './vfx'
 import { evaluatePlacementYield } from './placement-yield'
-import { drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay } from './renderer-overlays'
+import { alphaLut, drawAmbientWildlife, drawBottleneckTraceOverlay, drawGrowthAndWorldDetails, drawLevellingEffortDots, drawLivingWorldEffects, drawLogisticsHeatmapOverlay, drawPatrolWaypointOverlay, drawPlacementWorkingAreaRing, drawSupplyChainOverlay, rgbaAt } from './renderer-overlays'
 import { drawPlacementSnapTether, drawPlacementSpotGrid, drawPlacementYieldBadge } from './renderer-placement'
 import { drawAtmosphereLayer, resolveCycleAtmosphere, type AtmosphereMode } from './renderer-atmosphere'
 import type { GraphicsQuality } from './i18n'
@@ -241,6 +241,38 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const FOAM_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(225, 244, 255, ${(0.04 + (i / 7) * 0.21).toFixed(3)})`)
   const GLINT_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(218, 240, 255, ${(0.03 + (i / 7) * 0.25).toFixed(3)})`)
   const RIPPLE_STROKES = Array.from({ length: 8 }, (_, i) => `rgba(232, 248, 255, ${((i + 1) / 8 * 0.42).toFixed(3)})`)
+  const LUT_WINDOW_GLEAM = alphaLut('255, 224, 138')
+  const LUT_WATER_SPLASH = alphaLut('216, 242, 255')
+  const LUT_SHIP_WAKE = alphaLut('218, 242, 255')
+  const LUT_LIGHTNING_BOLT = alphaLut('255, 252, 214')
+  const LUT_FROST_CRYSTAL = alphaLut('176, 238, 255')
+  const LUT_TUTORIAL_GOLD = alphaLut('250, 204, 21')
+  const LUT_WOODCHIP = alphaLut('232, 196, 128')
+  const LUT_FALL_LEAF = alphaLut('116, 178, 86')
+  const LUT_FALL_DUST = alphaLut('202, 186, 152')
+  const LUT_SMOKE_DARK = alphaLut('38, 30, 26')
+  const LUT_FIRE_ORANGE = alphaLut('255, 138, 42')
+  const LUT_FIRE_CORE = alphaLut('255, 224, 118')
+  const LUT_LEVEL_DUST = alphaLut('196, 168, 126')
+  const LUT_BUILD_SPARK = alphaLut('255, 228, 142')
+  const LUT_BLESS_MOTE = alphaLut('255, 238, 168')
+  const LUT_STRIKE_SPARK = alphaLut('255, 236, 158')
+  const LUT_GONG_RING = alphaLut('255, 226, 130')
+  const LUT_GONG_INNER = alphaLut('255, 246, 198')
+  const LUT_CANNON_FLASH = alphaLut('255, 212, 102')
+  const LUT_CANNON_SMOKE = alphaLut('224, 222, 214')
+  const PING_LUTS: Record<string, readonly string[]> = {
+    move: alphaLut('122, 232, 152'),
+    attack: alphaLut('248, 114, 96'),
+    alert: alphaLut('255, 178, 72'),
+    'spell-lightning': alphaLut('255, 245, 168'),
+    'spell-freeze': alphaLut('138, 224, 255'),
+    'spell-curse': alphaLut('224, 96, 176'),
+    'spell-nature': alphaLut('118, 232, 148'),
+    spell: alphaLut('255, 224, 128'),
+    flare: alphaLut('110, 228, 255'),
+    gold: alphaLut('248, 212, 112'),
+  }
   const waveDrawBuf = new Float64Array(96 * 3)
   const waterMaskCache = new WeakMap<RulesProfile, Uint8Array>()
   const fishIdCache = new WeakMap<RulesProfile, number>()
@@ -980,7 +1012,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
     const z = camera.zoom
     if (z < 0.45) return
     const flicker = frameReduceMotion ? 1 : 0.92 + 0.08 * Math.sin(frameTime * 0.008)
-    const windowGleamStyle = z >= 0.65 ? `rgba(255, 224, 138, ${(0.55 * flicker).toFixed(3)})` : ''
+    const windowGleamStyle = z >= 0.65 ? rgbaAt(LUT_WINDOW_GLEAM, 0.55 * flicker) : ''
     const glowSprite = getTorchSprite(mode)
     ctx!.save()
     ctx!.globalCompositeOperation = 'lighter'
@@ -1199,7 +1231,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       ctx!.restore()
       const splash = ((frameTime * 0.002 + seed) % 1 + 1) % 1
-      ctx!.fillStyle = `rgba(216, 242, 255, ${(0.55 * (1 - splash)).toFixed(3)})`
+      ctx!.fillStyle = rgbaAt(LUT_WATER_SPLASH, 0.55 * (1 - splash))
       ctx!.beginPath(); ctx!.arc(cx + Math.sin(splash * 8) * 3 * z, cy + r + 1 * z - splash * 3 * z, 1.4 * z, 0, Math.PI * 2); ctx!.fill()
     }
     else if (slug === 'small-temple' || slug === 'big-temple' || slug === 'large-temple') {
@@ -1465,7 +1497,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           ctx!.globalAlpha = 1
         }
-        ctx!.strokeStyle = `rgba(218, 242, 255, ${(0.65 * (1 - age)).toFixed(3)})`
+        ctx!.strokeStyle = rgbaAt(LUT_SHIP_WAKE, 0.65 * (1 - age))
         ctx!.lineWidth = Math.max(1.1, 1.4 * z)
         ctx!.beginPath()
         ctx!.ellipse(px, py, (8 + age * 28) * z, (4 + age * 14) * z, 0, 0, Math.PI * 2)
@@ -1497,16 +1529,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         }
       }
       const alpha = (1 - age) * 0.88
-      const rgb = p.kind === 'move' ? '122, 232, 152'
-        : p.kind === 'attack' ? '248, 114, 96'
-        : p.kind === 'alert' ? '255, 178, 72'
-        : p.kind === 'spell-lightning' ? '255, 245, 168'
-        : p.kind === 'spell-freeze' ? '138, 224, 255'
-        : p.kind === 'spell-curse' ? '224, 96, 176'
-        : p.kind === 'spell-nature' ? '118, 232, 148'
-        : p.kind === 'spell' ? '255, 224, 128'
-        : p.kind === 'flare' ? '110, 228, 255'
-        : '248, 212, 112'
+      const pingLut = PING_LUTS[p.kind] ?? PING_LUTS.gold!
       const r = p.kind === 'move' ? (26 - age * 18) * z : isSpell || p.kind === 'flare' ? (12 + age * 52) * z : (10 + age * 34) * z
       ctx!.save()
       if (isSpell) {
@@ -1534,7 +1557,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         // Jagged Jupiter lightning bolt from sky to target + brief scorch flash
         if (age < 0.42) {
           const boltAlpha = Math.max(0, 1 - age / 0.42)
-          ctx!.strokeStyle = `rgba(255, 252, 214, ${boltAlpha.toFixed(3)})`
+          ctx!.strokeStyle = rgbaAt(LUT_LIGHTNING_BOLT, boltAlpha)
           ctx!.lineWidth = Math.max(1.8, 2.8 * z)
           ctx!.beginPath()
           ctx!.moveTo(px + 8 * z, py - 95 * z)
@@ -1547,7 +1570,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       }
       else if (p.kind === 'spell-freeze') {
         // Hexagonal frost crystal burst radiating outward
-        ctx!.strokeStyle = `rgba(176, 238, 255, ${alpha.toFixed(3)})`
+        ctx!.strokeStyle = rgbaAt(LUT_FROST_CRYSTAL, alpha)
         ctx!.lineWidth = Math.max(1.2, 1.8 * z)
         const rad = (8 + age * 30) * z
         ctx!.beginPath()
@@ -1562,17 +1585,17 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         // Zero-allocation layered divine light column (replaces per-frame createLinearGradient).
         const beamH = (p.kind === 'flare' ? 68 : 42 + age * 34) * z
         const bw = (20 * (1 - age * 0.5)) * z
-        ctx!.fillStyle = `rgba(${rgb}, ${(alpha * 0.22).toFixed(3)})`
+        ctx!.fillStyle = rgbaAt(pingLut, alpha * 0.22)
         ctx!.fillRect(px - bw * 0.5, py - beamH, bw, beamH)
-        ctx!.fillStyle = `rgba(${rgb}, ${(alpha * 0.34).toFixed(3)})`
+        ctx!.fillStyle = rgbaAt(pingLut, alpha * 0.34)
         ctx!.fillRect(px - bw * 0.28, py - beamH * 0.65, bw * 0.56, beamH * 0.65)
       }
-      ctx!.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`
+      ctx!.strokeStyle = rgbaAt(pingLut, alpha)
       ctx!.lineWidth = Math.max(1.5, 2.2 * z)
       ctx!.beginPath(); ctx!.ellipse(px, py, Math.max(3, r), Math.max(1.6, r * 0.54), 0, 0, Math.PI * 2); ctx!.stroke()
       if (p.kind === 'attack' || p.kind === 'alert' || isSpell) {
         const inner = Math.max(2, (6 + age * (isSpell ? 28 : 16)) * z)
-        ctx!.strokeStyle = isSpell ? `rgba(${rgb}, ${(alpha * 0.78).toFixed(3)})` : `rgba(${rgb}, ${(alpha * 0.65).toFixed(3)})`
+        ctx!.strokeStyle = rgbaAt(pingLut, isSpell ? alpha * 0.78 : alpha * 0.65)
         ctx!.lineWidth = Math.max(1.2, 1.5 * z)
         ctx!.beginPath(); ctx!.ellipse(px, py, inner, inner * 0.54, 0, 0, Math.PI * 2); ctx!.stroke()
       }
@@ -2573,7 +2596,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         const pt = toScreen(toView(tb.x, tb.y, perceivedHeight(map, viewer, ti)))
         const pulse = frameReduceMotion ? 0.5 : (0.5 + 0.5 * Math.sin(frameTime * 0.006))
         ctx!.save()
-        ctx!.strokeStyle = `rgba(250, 204, 21, ${(0.55 + 0.4 * pulse).toFixed(3)})`
+        ctx!.strokeStyle = rgbaAt(LUT_TUTORIAL_GOLD, 0.55 + 0.4 * pulse)
         ctx!.lineWidth = Math.max(1.8, 2.2 * z)
         ctx!.beginPath()
         ctx!.ellipse(pt.x, pt.y, (16 + pulse * 6) * z, (8.5 + pulse * 3) * z, 0, 0, Math.PI * 2)
@@ -2785,7 +2808,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             const burst = (chop * 8) % 1
             if (burst < 0.45) {
               const t = burst / 0.45
-              ctx!.fillStyle = `rgba(232, 196, 128, ${(0.95 * (1 - t)).toFixed(3)})`
+              ctx!.fillStyle = rgbaAt(LUT_WOODCHIP, 0.95 * (1 - t))
               for (let c = 0; c < 4; c++) {
                 const dir = c % 2 === 0 ? 1 : -1
                 const cx = px + dir * (3 + t * (8 + c * 2.5)) * z
@@ -2796,7 +2819,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           else {
             const ft = Math.min(1, (chop - 0.74) / 0.26)
-            ctx!.fillStyle = `rgba(116, 178, 86, ${(0.8 * (1 - ft)).toFixed(3)})`
+            ctx!.fillStyle = rgbaAt(LUT_FALL_LEAF, 0.8 * (1 - ft))
             for (let l = 0; l < 5; l++) {
               const lx = px + (8 + ft * 24 + l * 4) * z
               const ly = py - (18 * (1 - ft) + Math.sin(ft * 6 + l) * 4) * z
@@ -2804,7 +2827,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             }
             if (ft > 0.65) {
               const dust = (ft - 0.65) / 0.35
-              ctx!.fillStyle = `rgba(202, 186, 152, ${(0.45 * (1 - dust)).toFixed(3)})`
+              ctx!.fillStyle = rgbaAt(LUT_FALL_DUST, 0.45 * (1 - dust))
               ctx!.beginPath(); ctx!.ellipse(px + 20 * z, py + 1 * z, (6 + dust * 10) * z, (2.5 + dust * 4) * z, 0, 0, Math.PI * 2); ctx!.fill()
             }
           }
@@ -2964,13 +2987,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
                 const phase = ((frameTime * 0.85 + dmgSeed + i * 0.33) % 1 + 1) % 1
                 const sx = px + Math.sin(phase * 6 + i * 2) * 5 * z
                 const sy = py - 22 * z - phase * 22 * z
-                ctx!.fillStyle = `rgba(38, 30, 26, ${(0.52 * (1 - phase)).toFixed(3)})`
+                ctx!.fillStyle = rgbaAt(LUT_SMOKE_DARK, 0.52 * (1 - phase))
                 ctx!.beginPath(); ctx!.arc(sx, sy, (2.6 + phase * 3.8) * z, 0, Math.PI * 2); ctx!.fill()
               }
               const flicker = 0.65 + 0.35 * Math.sin(frameTime * 12 + dmgSeed)
-              ctx!.fillStyle = `rgba(255, 138, 42, ${(0.82 * flicker).toFixed(3)})`
+              ctx!.fillStyle = rgbaAt(LUT_FIRE_ORANGE, 0.82 * flicker)
               ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 24 * z, 3.4 * z * flicker, 0, Math.PI * 2); ctx!.fill()
-              ctx!.fillStyle = `rgba(255, 224, 118, ${(0.9 * flicker).toFixed(3)})`
+              ctx!.fillStyle = rgbaAt(LUT_FIRE_CORE, 0.9 * flicker)
               ctx!.beginPath(); ctx!.arc(px - 3 * z, py - 25 * z, 1.8 * z * flicker, 0, Math.PI * 2); ctx!.fill()
               ctx!.restore()
             }
@@ -3073,7 +3096,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               const phase = ((frameTime * 0.0012 + (item.entity ?? 0) * 0.31 + i * 0.5) % 1 + 1) % 1
               const dx = (i === 0 ? -6 : 6) * z + Math.sin(phase * 6) * 3 * z
               const dy = -phase * 9 * z
-              ctx!.fillStyle = `rgba(196, 168, 126, ${(0.55 * (1 - phase)).toFixed(3)})`
+              ctx!.fillStyle = rgbaAt(LUT_LEVEL_DUST, 0.55 * (1 - phase))
               ctx!.beginPath(); ctx!.arc(px + dx, py + dy, (1.8 + phase * 2.4) * z, 0, Math.PI * 2); ctx!.fill()
             }
           }
@@ -3113,7 +3136,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
               const phase = ((frameTime * 0.0022 + (item.entity ?? 0) * 0.19) % 1 + 1) % 1
               if (phase < 0.55) {
                 const sa = (1 - phase / 0.55) * 0.85
-                ctx!.fillStyle = `rgba(255, 228, 142, ${sa.toFixed(3)})`
+                ctx!.fillStyle = rgbaAt(LUT_BUILD_SPARK, sa)
                 ctx!.fillRect(px + (Math.sin(phase * 14) * 5) * z, py - sh - phase * 6 * z, 2 * z, 2 * z)
                 ctx!.fillRect(px - (Math.cos(phase * 11) * 4) * z, py - sh - phase * 8 * z, 1.6 * z, 1.6 * z)
               }
@@ -3239,7 +3262,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
           }
           if (item.aura === 'bless' && !frameReduceMotion) {
             const mote = ((frameTime * 0.0018 + (item.entity ?? 0) * 0.37) % 1 + 1) % 1
-            ctx!.fillStyle = `rgba(255, 238, 168, ${(0.85 * (1 - mote)).toFixed(3)})`
+            ctx!.fillStyle = rgbaAt(LUT_BLESS_MOTE, 0.85 * (1 - mote))
             ctx!.beginPath(); ctx!.arc(px + Math.sin(mote * 8) * 4 * z, py - (6 + mote * 18) * z, 1.3 * z, 0, Math.PI * 2); ctx!.fill()
           }
         }
@@ -3250,7 +3273,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
         if (!frameReduceMotion && item.sprite.includes('strike:') && item.progress !== undefined && item.progress > 0.35 && item.progress < 0.72) {
           const sparkAlpha = 1 - Math.abs(item.progress - 0.53) * 5
           if (sparkAlpha > 0) {
-            ctx!.strokeStyle = `rgba(255, 236, 158, ${Math.min(0.9, sparkAlpha).toFixed(3)})`
+            ctx!.strokeStyle = rgbaAt(LUT_STRIKE_SPARK, Math.min(0.9, sparkAlpha))
             ctx!.lineWidth = Math.max(1, 1.3 * z)
             const sx = px + (item.frame < 3 ? 5 : -5) * z, sy = py - 15 * z
             ctx!.beginPath()
@@ -3341,13 +3364,13 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             // Authentic Amazon War Gong concentric golden acoustic shockwave rings
             const wavePhase = item.progress / 0.85
             const alpha = Math.max(0, (1 - wavePhase) * 0.82)
-            ctx!.strokeStyle = `rgba(255, 226, 130, ${alpha.toFixed(3)})`
+            ctx!.strokeStyle = rgbaAt(LUT_GONG_RING, alpha)
             ctx!.lineWidth = Math.max(1.2, 2.0 * z)
             const r1 = (10 + wavePhase * 28) * z
             ctx!.beginPath(); ctx!.ellipse(px, py - 10 * z, r1, r1 * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
             if (wavePhase > 0.18) {
               const r2 = (6 + (wavePhase - 0.18) * 24) * z
-              ctx!.strokeStyle = `rgba(255, 246, 198, ${(alpha * 0.7).toFixed(3)})`
+              ctx!.strokeStyle = rgbaAt(LUT_GONG_INNER, alpha * 0.7)
               ctx!.lineWidth = Math.max(1, 1.3 * z)
               ctx!.beginPath(); ctx!.ellipse(px, py - 10 * z, r2, r2 * 0.52, 0, 0, Math.PI * 2); ctx!.stroke()
             }
@@ -3359,10 +3382,10 @@ export function createRenderer(canvas: HTMLCanvasElement) {
             const mx = px + (dir === 0 || dir === 1 || dir === 2 ? -10 : 10) * z
             const my = py - 12 * z - blast * 7 * z
             if (blast < 0.35) {
-              ctx!.fillStyle = `rgba(255, 212, 102, ${(0.88 * (1 - blast / 0.35)).toFixed(3)})`
+              ctx!.fillStyle = rgbaAt(LUT_CANNON_FLASH, 0.88 * (1 - blast / 0.35))
               ctx!.beginPath(); ctx!.arc(mx, my + 2 * z, (4.5 - blast * 4) * z, 0, Math.PI * 2); ctx!.fill()
             }
-            ctx!.fillStyle = `rgba(224, 222, 214, ${(0.56 * (1 - blast)).toFixed(3)})`
+            ctx!.fillStyle = rgbaAt(LUT_CANNON_SMOKE, 0.56 * (1 - blast))
             ctx!.beginPath(); ctx!.arc(mx, my, (4 + blast * 9) * z, 0, Math.PI * 2); ctx!.fill()
           }
         }
