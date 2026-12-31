@@ -1,6 +1,7 @@
 import { Job } from '@stacksjs/queue'
 import { dailyChallengeFor, previousUtcDateKey, utcDateKey } from '../../resources/game/daily-challenge'
 import { postDailyRolloverWebhook } from '../Engagement/CommunityWebhooks'
+import { ensureWeekendWorldBoss } from '../Kingdom/Endgame'
 import {
   archiveEndedSeasonEras,
   getCommunityGoalState,
@@ -23,6 +24,7 @@ export default new Job({
     const settled = await settleYesterdayDailyTrial(yesterdayKey)
     const archivedSeasons = archiveEndedSeasonEras()
     const spotlightRolled = rollDailySpotlight(todayKey)
+    const worldBoss = await ensureWeekendWorldBoss().catch(() => null)
     getCommunityGoalState()
     await invalidateDailyBoardCache(yesterdayKey)
     await invalidateDailyBoardCache(todayKey)
@@ -48,6 +50,6 @@ export default new Job({
       spotlightTitle: spotlight?.title,
       podiumSummary,
     })
-    return { todayKey, yesterdayKey, settled, archivedSeasons, spotlightRolled }
+    return { todayKey, yesterdayKey, settled, archivedSeasons, spotlightRolled, worldBossActive: Boolean(worldBoss) }
   },
 })

@@ -5,6 +5,7 @@ import { utcIsoWeekKey } from '../../resources/game/daily-contracts'
 import { ensureEngagementBroadcastHub } from '../Engagement/BroadcastHub'
 import { dispatchUserPush } from '../Engagement/PushDispatcher'
 import { ensureEngagementTables, grantOrBankEmpireCrate } from '../Engagement/Store'
+import { settleEndedRivalGuildWars } from '../Kingdom/Endgame'
 import { ensureKingdomTables } from '../Kingdom/Store'
 
 /**
@@ -111,6 +112,7 @@ export default new Job({
         if (members.length < 100) break
       }
     }
-    return { weekKey, guildsSettled: guilds.length, rewardedMembers }
+    const rivalWarsSettled = await settleEndedRivalGuildWars(weekKey).catch(() => 0)
+    return { weekKey, guildsSettled: guilds.length, rewardedMembers, rivalWarsSettled }
   },
 })

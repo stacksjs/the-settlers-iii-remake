@@ -1087,6 +1087,73 @@ function productionLevelScale(level: number): number {
  * - Processors consume newly gathered raw materials before final `storageCap` clamping.
  * - `ratesPerHour` reflects true effective flow and flags starved goods.
  */
+export interface RegionBiomeBonus {
+  biome: string
+  label: string
+  summary: string
+  /** Targeted goods boosted by this region's geography (+12% to +15%). */
+  boostedGoods: readonly KingdomGood[]
+  multiplier: number
+}
+
+export const REGION_BIOME_BONUSES: Readonly<Record<string, RegionBiomeBonus>> = Object.freeze({
+  'emerald-valley': {
+    biome: 'emerald-valley',
+    label: 'Emerald Valley',
+    summary: '+12% Logs, Planks & Grain output',
+    boostedGoods: ['logs', 'planks', 'grain'],
+    multiplier: 1.12,
+  },
+  'nile-delta': {
+    biome: 'nile-delta',
+    label: 'Nile Delta',
+    summary: '+15% Grain, Bread & Gold Smelting',
+    boostedGoods: ['grain', 'bread', 'gold'],
+    multiplier: 1.15,
+  },
+  'jade-highlands': {
+    biome: 'jade-highlands',
+    label: 'Jade Highlands',
+    summary: '+15% Coal, Iron Ore & Weapons',
+    boostedGoods: ['coal', 'ironOre', 'weapons'],
+    multiplier: 1.15,
+  },
+  'volcanic-frontier': {
+    biome: 'volcanic-frontier',
+    label: 'Volcanic Frontier',
+    summary: '+15% Iron, Gold Ore & Stone',
+    boostedGoods: ['iron', 'goldOre', 'stone'],
+    multiplier: 1.15,
+  },
+  'obsidian-crags': {
+    biome: 'obsidian-crags',
+    label: 'Obsidian Crags',
+    summary: '+15% Stone, Coal & Gold Bars',
+    boostedGoods: ['stone', 'coal', 'gold'],
+    multiplier: 1.15,
+  },
+  'sunlit-archipelago': {
+    biome: 'sunlit-archipelago',
+    label: 'Sunlit Archipelago',
+    summary: '+15% Sacred Drink, Manna & Planks',
+    boostedGoods: ['sacredDrink', 'manna', 'planks'],
+    multiplier: 1.15,
+  },
+})
+
+export function ringTierBonusFor(ring: number): { ring: number, label: string, oasisMultiplier: number, relicChanceBonusPct: number } {
+  const r = Math.max(0, Math.floor(ring || 0))
+  if (r === 0) return { ring: 0, label: 'Heartland Ring 0', oasisMultiplier: 1.0, relicChanceBonusPct: 0 }
+  if (r === 1) return { ring: 1, label: 'Inner Frontier Ring 1 (+15% Oasis)', oasisMultiplier: 1.15, relicChanceBonusPct: 10 }
+  if (r === 2) return { ring: 2, label: 'Outer March Ring 2 (+35% Oasis)', oasisMultiplier: 1.35, relicChanceBonusPct: 25 }
+  return { ring: r, label: `Deep Wilds Ring ${r} (+60% Oasis)`, oasisMultiplier: 1.6, relicChanceBonusPct: 40 }
+}
+
+export function allianceTerritoryBonus(monumentsHeld: number): number {
+  const count = Math.max(0, Math.floor(monumentsHeld || 0))
+  return 1 + Math.min(0.15, count * 0.05)
+}
+
 export function simulateOfflineProduction(params: {
   stock: Partial<KingdomStock>
   buildings: readonly KingdomBuildingInstance[]
@@ -1094,6 +1161,9 @@ export function simulateOfflineProduction(params: {
   techLevels?: Readonly<Record<string, number>>
   festivalActive?: boolean
   monumentBonus?: boolean
+  allianceMonumentsHeld?: number
+  regionBiome?: string
+  regionRing?: number
   pantheonColonyFactions?: number
   pantheonCharterCivs?: readonly Race[]
   ascensionLevel?: number
@@ -1121,9 +1191,15 @@ export function simulateOfflineProduction(params: {
   const distinctCivs = Math.max(params.pantheonColonyFactions ?? 1, charterSet.size)
   const pantheonMult = 1 + Math.max(0, Math.min(3, distinctCivs - 1)) * 0.04
   const ascensionMult = 1 + ascension * 0.05
+  const allianceAura = allianceTerritoryBonus(params.allianceMonumentsHeld ?? 0)
+  const biomeSpec = params.regionBiome ? REGION_BIOME_BONUSES[params.regionBiome] : undefined
+  const biomeBoosted = new Set<KingdomGood>(biomeSpec?.boostedGoods ?? [])
+  const biomeGoodMult = (good: KingdomGood): number => (biomeSpec && biomeBoosted.has(good) ? biomeSpec.multiplier : 1)
+  const ringBonus = ringTierBonusFor(params.regionRing ?? 0)
   const globalMult = (1 + (tech['carrier-roads'] ?? 0) * 0.05 + (tech['eternal-logistics'] ?? 0) * 0.01 + wonderStageBonus)
     * (params.festivalActive ? 1.15 : 1)
     * (params.monumentBonus ? 1.1 : 1)
+    * allianceAura
     * pantheonMult
     * ascensionMult
 
@@ -1180,8 +1256,8 @@ export function simulateOfflineProduction(params: {
         const adjMult = adjCache.get(b.id) ?? 1
         const lvlScale = productionLevelScale(b.level)
         const faithMult = type === 'large-temple' ? 1 + (tech['divine-liturgy'] ?? 0) * 0.08 : 1
-        const maxOutRate = spec.converts.perHour * lvlScale * adjMult * globalMult * faithMult * buildingCivMult(type)
         const outGood = spec.converts.output
+        const maxOutRate = spec.converts.perHour * lvlScale * adjMult * globalMult * faithMult * buildingCivMult(type) * biomeGoodMult(outGood)
         const goodCap = storageCapForGood(storageCap, outGood)
         const desiredOut = maxOutRate * dtHours
         const headroom = Math.max(0, goodCap - cur[outGood])
@@ -1223,10 +1299,10 @@ export function simulateOfflineProduction(params: {
   for (let s = 0; s < slices; s++) {
     const isLast = s === slices - 1
 
-    // 1. Oases & Food Gatherers -> Windmill -> Bakery (so fresh bread feeds mines!)
+    // 1. Oases (scaled by Spiral Ring Tier) & Food Gatherers -> Windmill -> Bakery (so fresh bread feeds mines!)
     for (const oasis of params.oasisYields ?? []) {
       if (oasis.good in cur && oasis.perHour > 0) {
-        const rate = oasis.perHour * globalMult
+        const rate = oasis.perHour * globalMult * ringBonus.oasisMultiplier
         if (isLast) rates[oasis.good] += rate
         cur[oasis.good] += rate * sliceHours
       }
@@ -1234,7 +1310,7 @@ export function simulateOfflineProduction(params: {
     for (const b of foodGatherers) {
       const spec = KINGDOM_BUILDINGS[b.buildingType]
       if (!spec?.produces) continue
-      const rate = spec.produces.perHour * productionLevelScale(b.level) * (adjCache.get(b.id) ?? 1) * globalMult
+      const rate = spec.produces.perHour * productionLevelScale(b.level) * (adjCache.get(b.id) ?? 1) * globalMult * biomeGoodMult(spec.produces.good)
       if (isLast) rates[spec.produces.good] += rate
       cur[spec.produces.good] += rate * sliceHours
     }
@@ -1245,7 +1321,7 @@ export function simulateOfflineProduction(params: {
       const spec = KINGDOM_BUILDINGS[b.buildingType]
       if (!spec?.produces) continue
       const lvlScale = productionLevelScale(b.level)
-      let rate = spec.produces.perHour * lvlScale * (adjCache.get(b.id) ?? 1) * globalMult * buildingCivMult(b.buildingType)
+      let rate = spec.produces.perHour * lvlScale * (adjCache.get(b.id) ?? 1) * globalMult * buildingCivMult(b.buildingType) * biomeGoodMult(spec.produces.good)
       if (sliceHours > 0) {
         const breadNeeded = 8 * lvlScale * sliceHours
         if (cur.bread >= breadNeeded && breadNeeded > 0) {
@@ -1267,7 +1343,7 @@ export function simulateOfflineProduction(params: {
     for (const b of otherGatherers) {
       const spec = KINGDOM_BUILDINGS[b.buildingType]
       if (!spec?.produces) continue
-      const rate = spec.produces.perHour * productionLevelScale(b.level) * (adjCache.get(b.id) ?? 1) * globalMult * buildingCivMult(b.buildingType)
+      const rate = spec.produces.perHour * productionLevelScale(b.level) * (adjCache.get(b.id) ?? 1) * globalMult * buildingCivMult(b.buildingType) * biomeGoodMult(spec.produces.good)
       if (isLast) rates[spec.produces.good] += rate
       cur[spec.produces.good] += rate * sliceHours
       // Age II Small Temple passive manna trickle so defenders can invoke blessings & shields before Age III Large Temple

@@ -12,14 +12,18 @@ export type RoyalDeedId
     | 'workshop-explorer' | 'rival-reclaimed' | 'guild-champion' | 'season-apex'
     | 'founding-governor' | 'first-raid-victory' | 'impregnable-fortress' | 'revenge-served'
     | 'master-scout' | 'oasis-lord' | 'wonder-architect' | 'four-faction-emperor'
+    | 'prestige-ascension-1' | 'prestige-ascension-3' | 'prestige-imperator-gold'
+    | 'prestige-heroic-campaign' | 'prestige-armada-slayer' | 'prestige-centurion-100'
+    | 'prestige-praetor-1500' | 'prestige-masterwork-15' | 'prestige-cartographer' | 'prestige-warlord-25'
 
 export interface RoyalDeed {
   id: RoyalDeedId
   title: string
-  category: 'economy' | 'military' | 'faith' | 'exploration' | 'mastery' | 'empire'
+  category: 'economy' | 'military' | 'faith' | 'exploration' | 'mastery' | 'empire' | 'prestige'
   icon: string
   description: string
   points: number
+  prestige?: boolean
 }
 
 /** Deeds that can only be awarded by authoritative server transitions (never forged via POST /deeds/sync). */
@@ -40,6 +44,16 @@ export const SERVER_ONLY_DEED_IDS: ReadonlySet<string> = new Set<RoyalDeedId>([
   'oasis-lord',
   'wonder-architect',
   'four-faction-emperor',
+  'prestige-ascension-1',
+  'prestige-ascension-3',
+  'prestige-imperator-gold',
+  'prestige-heroic-campaign',
+  'prestige-armada-slayer',
+  'prestige-centurion-100',
+  'prestige-praetor-1500',
+  'prestige-masterwork-15',
+  'prestige-cartographer',
+  'prestige-warlord-25',
 ])
 
 export interface DeedEvaluationInput {
@@ -113,6 +127,18 @@ export const ROYAL_DEEDS: readonly RoyalDeed[] = Object.freeze([
   { id: 'oasis-lord', title: 'Lord of the Oasis', category: 'empire', icon: '🌴', description: 'Capture and hold a contested World Resource Oasis or Monument.', points: 45 },
   { id: 'wonder-architect', title: 'Wonder Architect', category: 'empire', icon: '🗿', description: 'Complete Stage 1 of your Civilization\'s Great Wonder.', points: 75 },
   { id: 'four-faction-emperor', title: 'Four-Faction Emperor', category: 'empire', icon: '🌍', description: 'Charter Overseas Colonies uniting all 4 civilizations.', points: 100 },
+
+  // Heroic & Pantheon Prestige Royal Deeds (10 server-verified endgame honors — T5)
+  { id: 'prestige-ascension-1', title: 'Pantheon Ascendant I', category: 'prestige', icon: '✦', description: 'Enact your first Pantheon Ascension in The Eternal Empire.', points: 120, prestige: true },
+  { id: 'prestige-ascension-3', title: 'Pantheon Sovereign III', category: 'prestige', icon: '✧', description: 'Reach Pantheon Ascension Tier III across your Homeland.', points: 200, prestige: true },
+  { id: 'prestige-imperator-gold', title: 'Imperator of Gold', category: 'prestige', icon: '🥇', description: 'Earn a Gold Medal on a Hard-mode Imperator Daily Trial.', points: 120, prestige: true },
+  { id: 'prestige-heroic-campaign', title: 'Heroic Chronicler', category: 'prestige', icon: '⚔️', description: 'Conquer a Story Mode chapter on Heroic difficulty.', points: 110, prestige: true },
+  { id: 'prestige-armada-slayer', title: 'Ashen Armada Slayer', category: 'prestige', icon: '⚓', description: 'Help vanquish the weekend Ashen Armada Dreadnought World Boss.', points: 130, prestige: true },
+  { id: 'prestige-centurion-100', title: 'Centurion of the Flame', category: 'prestige', icon: '🔥', description: 'Sustain a 100-day UTC Daily Frontier streak.', points: 250, prestige: true },
+  { id: 'prestige-praetor-1500', title: 'Praetor of the Ladder', category: 'prestige', icon: '🦅', description: 'Reach 1,500+ Ranked 1v1 ELO in competitive multiplayer.', points: 150, prestige: true },
+  { id: 'prestige-masterwork-15', title: 'Masterwork Architect', category: 'prestige', icon: '🏗', description: 'Upgrade any Eternal Capital building to Level 15.', points: 125, prestige: true },
+  { id: 'prestige-cartographer', title: 'Grand Cartographer', category: 'prestige', icon: '🗺', description: 'Publish a Workshop map played 50+ times by the community.', points: 140, prestige: true },
+  { id: 'prestige-warlord-25', title: 'Eternal Warlord', category: 'prestige', icon: '🛡', description: 'Achieve 25 combined Raid & Live Siege victories on the World Atlas.', points: 160, prestige: true },
 ])
 
 const DEEDS_STORAGE_KEY = 'settlers-royal-deeds-v1'

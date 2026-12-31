@@ -699,12 +699,24 @@ export async function reconcileKingdomNow(kingdomId: number, now: Date = new Dat
   const meta = safeUserMeta(k.user_id)
   const festivalActive = await isGuildFestivalActive(meta.guildTag, now.getTime())
   let monumentBonus = false
-  if (meta.guildTag) {
-    const regMon = await db.unsafe(
-      'SELECT "monument_owner_guild_tag" FROM "world_regions" WHERE "id" = ? LIMIT 1',
-      [k.region_id],
-    ).execute() as unknown as { monument_owner_guild_tag?: string }[]
-    monumentBonus = String(regMon?.[0]?.monument_owner_guild_tag || '').toUpperCase() === meta.guildTag
+  let allianceMonumentsHeld = 0
+  let regionBiome = ''
+  let regionRing = 0
+  const regRows = await db.unsafe(
+    'SELECT "monument_owner_guild_tag", "biome", "ring" FROM "world_regions" WHERE "id" = ? LIMIT 1',
+    [k.region_id],
+  ).execute() as unknown as { monument_owner_guild_tag?: string, biome?: string, ring?: number }[]
+  if (regRows?.[0]) {
+    regionBiome = String(regRows[0].biome || '')
+    regionRing = Number(regRows[0].ring || 0)
+    if (meta.guildTag) {
+      monumentBonus = String(regRows[0].monument_owner_guild_tag || '').toUpperCase() === meta.guildTag
+      const monCnt = await db.unsafe(
+        'SELECT COUNT(*) AS cnt FROM "world_regions" WHERE UPPER("monument_owner_guild_tag") = ?',
+        [meta.guildTag],
+      ).execute() as unknown as { cnt: number }[]
+      allianceMonumentsHeld = Number(monCnt?.[0]?.cnt ?? 0)
+    }
   }
 
   // Conquered oasis yields owned by this kingdom
@@ -730,6 +742,9 @@ export async function reconcileKingdomNow(kingdomId: number, now: Date = new Dat
     techLevels,
     festivalActive,
     monumentBonus,
+    allianceMonumentsHeld,
+    regionBiome,
+    regionRing,
     pantheonColonyFactions: pantheonCharterCivs.length,
     pantheonCharterCivs,
     ascensionLevel: homeAscension,
@@ -758,9 +773,12 @@ export async function reconcileKingdomNow(kingdomId: number, now: Date = new Dat
     }
   }
 
-  // K11: Award server-only 'wonder-architect' Royal Deed on Great Wonder Stage 1+ completion
+  // K11 + T5: Award server-only 'wonder-architect' & 'prestige-masterwork-15' Royal Deeds
   if (wonder && wonder.level >= 1) {
     void syncPlayerDeeds({ id: k.user_id, name: meta.name }, { 'wonder-architect': nowIso }, 'empire', { trustedServer: true }).catch(() => {})
+  }
+  if (buildings.some(b => b.status === 'active' && b.level >= 15)) {
+    void syncPlayerDeeds({ id: k.user_id, name: meta.name }, { 'prestige-masterwork-15': nowIso }, 'empire', { trustedServer: true }).catch(() => {})
   }
 
   const nextGrid = gridSizeForAge(nextAge)
@@ -1723,7 +1741,12 @@ export async function ascendEmpireFor(player: { id: number, name: string }, king
 
   await flushRegionCache(k.region_id)
   awardSeasonRenown(player.id, 300, `pantheon-ascension:${nextAscension}`)
-  if (nextAscension >= 1) void recordRetentionMilestone(player.id, 'ascension_1', { ascensionLevel: nextAscension })
+  if (nextAscension >= 1) {
+    void recordRetentionMilestone(player.id, 'ascension_1', { ascensionLevel: nextAscension })
+    const ascDeeds: Record<string, string> = { 'prestige-ascension-1': nowIso }
+    if (nextAscension >= 3) ascDeeds['prestige-ascension-3'] = nowIso
+    void syncPlayerDeeds(player, ascDeeds, 'empire', { trustedServer: true }).catch(() => {})
+  }
   return { ascended: true, ascensionLevel: nextAscension, state: await getKingdomStateFor(player) }
 }
 
@@ -2403,7 +2426,8 @@ export async function dispatchWorldMarch(
           sendUnits.swordsmen = 0; sendUnits.archers = 0; sendUnits.spearmen = 0; sendUnits.priests = 0; sendUnits.siege = 0; sendUnits.donkeys = 0
           const shipsUsed = Math.max(1, Math.min(garrison.ships, sendUnits.ships || 1))
           sendUnits.ships = shipsUsed
-          const maxCargo = Math.round(shipsUsed * 400 * adjMult)
+          const allyBonus = alliedGuilds && target.user_id !== player.id ? 1.15 : 1
+          const maxCargo = Math.round(shipsUsed * 400 * adjMult * allyBonus)
           const rawCargo = (fields.cargo && typeof fields.cargo === 'object' ? fields.cargo : {}) as Record<string, unknown>
           const sanitizedCargo: Partial<KingdomStock> = {}
           let totalCargo = 0
@@ -2427,7 +2451,8 @@ export async function dispatchWorldMarch(
           sendUnits.swordsmen = 0; sendUnits.archers = 0; sendUnits.spearmen = 0; sendUnits.priests = 0; sendUnits.siege = 0; sendUnits.ships = 0
           const donkeysUsed = Math.max(1, Math.min(garrison.donkeys, sendUnits.donkeys || 1))
           sendUnits.donkeys = donkeysUsed
-          const maxCargo = Math.round(donkeysUsed * 120 * adjMult)
+          const allyBonus = alliedGuilds && target.user_id !== player.id ? 1.15 : 1
+          const maxCargo = Math.round(donkeysUsed * 120 * adjMult * allyBonus)
           const rawCargo = (fields.cargo && typeof fields.cargo === 'object' ? fields.cargo : {}) as Record<string, unknown>
           const sanitizedCargo: Partial<KingdomStock> = {}
           let totalCargo = 0
@@ -4007,7 +4032,17 @@ export async function joinGuildRallyMarch(
     const mRows = await db.unsafe('SELECT * FROM "world_marches" WHERE "id" = ? AND "kind" = \'rally_attack\' AND "status" = \'rallying\' LIMIT 1', [marchId]).execute() as unknown as Array<RawMarch & { rally_contributions_json?: string, rally_closes_at?: string }>
     const march = mRows[0]
     if (!march) throw new RoomError('Guild Rally not found or already departed.', 404)
-    if (safeUserMeta(march.user_id).guildTag !== myTag) throw new RoomError('This rally belongs to another guild.', 403)
+    const rallyOwnerTag = safeUserMeta(march.user_id).guildTag
+    let alliedRally = rallyOwnerTag === myTag
+    if (!alliedRally && rallyOwnerTag && myTag) {
+      const [ga, gb] = [myTag, rallyOwnerTag].sort()
+      const dipRows = await db.unsafe(
+        'SELECT "stance", "accepted_at" FROM "guild_diplomacies" WHERE "guild_a" = ? AND "guild_b" = ? LIMIT 1',
+        [ga, gb],
+      ).execute() as unknown as { stance?: string, accepted_at?: string }[]
+      alliedRally = dipRows?.[0]?.stance === 'allied' && Boolean(dipRows[0].accepted_at)
+    }
+    if (!alliedRally) throw new RoomError('This rally belongs to another guild (sign an Allied Pact to join joint rallies).', 403)
     const closesAt = march.rally_closes_at ? Date.parse(march.rally_closes_at) : (Date.parse(march.departs_at) + 300_000)
     if (Date.parse(march.arrives_at) <= now.getTime() || (Number.isFinite(closesAt) && closesAt <= now.getTime())) {
       throw new RoomError('Rally horn window has already closed.', 409)
