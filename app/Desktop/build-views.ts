@@ -244,6 +244,9 @@ try {
   optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/goods'), 82)
   optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/units'), 82)
   optimizeDesktopWebpInPlace(join(targetImages, 'hud-hd/spells'), 84)
+  optimizeDesktopWebpInPlace(join(targetImages, 'buildings/egyptian'), 84)
+  optimizeDesktopWebpInPlace(join(targetImages, 'buildings/asian'), 84)
+  optimizeDesktopWebpInPlace(join(targetImages, 'buildings/amazon'), 84)
   const sourceHeraldAudio = join(root, 'public/audio/herald')
   if (existsSync(sourceHeraldAudio)) {
     const targetHeraldAudio = join(outDir, 'audio/herald')

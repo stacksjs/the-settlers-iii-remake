@@ -191,6 +191,13 @@ export const loadEgyptianOverlay = (lifetime?: AbortSignal): Promise<AtlasOverla
 export const loadAsianOverlay = (lifetime?: AbortSignal): Promise<AtlasOverlay | null> =>
   loadFactionOverlay('asian', lifetime)
 
+/** Warms HTTP cache & off-main-thread createImageBitmap() decode on button hover/focus for 0 ms civ switches. */
+export function prefetchFactionOverlay(civ: string): void {
+  if (civ === 'egyptian' || civ === 'asian' || civ === 'amazon') {
+    void loadFactionOverlay(civ).catch(() => null)
+  }
+}
+
 /** Original data is converted at build time. Missing assets are a visible startup error. */
 export async function loadOriginalAssets(lifetime?: AbortSignal): Promise<Atlas> {
   const deadline = AbortSignal.timeout(60000)

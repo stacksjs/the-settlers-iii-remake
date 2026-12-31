@@ -650,6 +650,86 @@ export function leave(ctx: Context, s: Settler): boolean {
   return true
 }
 
+// Zero-allocation 8×8 spatial combatant grid used during wage() when battles grow large (>=24 combatants).
+const COMBAT_CELL_SHIFT = 3
+let combatGridActive = false
+let combatGridCols = 0
+let combatGridRows = 0
+let combatGridHead = new Int32Array(0)
+let combatGridNext = new Int32Array(0)
+let combatGridCount = 0
+
+function resetCombatGrid(width: number, height: number, combatants: readonly Settler[]): void {
+  const cols = (width + 7) >> COMBAT_CELL_SHIFT
+  const rows = (height + 7) >> COMBAT_CELL_SHIFT
+  const cells = cols * rows
+  combatGridCols = cols
+  combatGridRows = rows
+  if (combatGridHead.length < cells) combatGridHead = new Int32Array(cells)
+  combatGridHead.fill(-1, 0, cells)
+  const cap = Math.max(64, combatants.length + 32)
+  if (combatGridNext.length < cap) combatGridNext = new Int32Array(cap)
+  combatGridCount = 0
+  for (let i = 0; i < combatants.length; i++) {
+    const c = combatants[i]!
+    const cell = (c.y >> COMBAT_CELL_SHIFT) * cols + (c.x >> COMBAT_CELL_SHIFT)
+    combatGridNext[i] = combatGridHead[cell]!
+    combatGridHead[cell] = i
+  }
+  combatGridCount = combatants.length
+  combatGridActive = true
+}
+
+function addCombatantToGrid(index: number, s: Settler): void {
+  if (!combatGridActive) return
+  if (index >= combatGridNext.length) {
+    const next = new Int32Array(Math.max(index + 32, combatGridNext.length * 2))
+    next.set(combatGridNext)
+    combatGridNext = next
+  }
+  const cell = (s.y >> COMBAT_CELL_SHIFT) * combatGridCols + (s.x >> COMBAT_CELL_SHIFT)
+  combatGridNext[index] = combatGridHead[cell]!
+  combatGridHead[cell] = index
+  combatGridCount = index + 1
+}
+
+// Per-wage() cached wealth totals so combat strikes never rescan all stacks repeatedly.
+let strengthCacheActive = false
+let strengthCacheCtx: Context | null = null
+let strengthCacheTick = -1
+let strengthGoldByOwner = new Int32Array(32)
+let strengthGemByOwner = new Int32Array(32)
+
+function buildStrengthCache(ctx: Context): void {
+  const wealth = ctx.rules.military?.wealth
+  if (!wealth) { strengthCacheActive = false; return }
+  const maxPlayers = ctx.state.players.length + 1
+  if (strengthGoldByOwner.length < maxPlayers) {
+    strengthGoldByOwner = new Int32Array(maxPlayers)
+    strengthGemByOwner = new Int32Array(maxPlayers)
+  }
+  strengthGoldByOwner.fill(0, 0, maxPlayers)
+  strengthGemByOwner.fill(0, 0, maxPlayers)
+  const good = wealth.good
+  const gemWealth = !!ctx.state.combatRules?.gemWealth
+  for (const st of ctx.state.stacks.values()) {
+    if (st.role === 'input' || st.role === 'construction') continue
+    const o = st.owner
+    if (o <= 0 || o >= maxPlayers) continue
+    if (st.good === good) strengthGoldByOwner[o] = strengthGoldByOwner[o]! + (st.amount - st.reservedOut)
+    else if (gemWealth && st.good === 'gems') strengthGemByOwner[o] = strengthGemByOwner[o]! + (st.amount - st.reservedOut)
+  }
+  strengthCacheCtx = ctx
+  strengthCacheTick = ctx.state.tick
+  strengthCacheActive = true
+}
+
+function invalidateStrengthCache(): void {
+  strengthCacheActive = false
+  strengthCacheCtx = null
+  strengthCacheTick = -1
+}
+
 function nearestEnemy(ctx: Context, s: Settler, from: { x: number, y: number }, radius: number, pool?: readonly Settler[]): Settler | undefined {
   if (inPeacetime(ctx.state)) return undefined
   const player = ctx.state.players[s.owner - 1]!
@@ -658,6 +738,34 @@ function nearestEnemy(ctx: Context, s: Settler, from: { x: number, y: number }, 
   const settlers = ctx.state.settlers
   let best: Settler | undefined, bestDist = radius + 1, bestId = Infinity
   if (pool) {
+    if (combatGridActive && pool === wageCombatants && pool.length === combatGridCount) {
+      const minCX = Math.max(0, (fx - radius) >> COMBAT_CELL_SHIFT)
+      const maxCX = Math.min(combatGridCols - 1, (fx + radius) >> COMBAT_CELL_SHIFT)
+      const minCY = Math.max(0, (fy - radius) >> COMBAT_CELL_SHIFT)
+      const maxCY = Math.min(combatGridRows - 1, (fy + radius) >> COMBAT_CELL_SHIFT)
+      for (let cy = minCY; cy <= maxCY; cy++) {
+        const rowOff = cy * combatGridCols
+        for (let cx = minCX; cx <= maxCX; cx++) {
+          let idx = combatGridHead[rowOff + cx]!
+          while (idx >= 0) {
+            const other = pool[idx]!
+            idx = combatGridNext[idx]!
+            if (other.owner === owner || other.inside || other.aboard) continue
+            if (!other.soldier && !other.thief) continue
+            const dx = other.x - fx, dy = other.y - fy
+            if (dx > radius || dx < -radius || dy > radius || dy < -radius) continue
+            const d = (dx >= 0) === (dy >= 0) ? (dx < 0 ? (-dx > -dy ? -dx : -dy) : (dx > dy ? dx : dy)) : (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy)
+            if (d > radius || d > bestDist || (d === bestDist && other.id >= bestId)) continue
+            if (!other.soldier && !other.thief!.uncovered.includes(owner)) continue
+            if (!hostile(ctx.state, owner, other.owner)) continue
+            if (visible[other.y * width + other.x] !== 1) continue
+            if (!settlers.has(other.id)) continue
+            best = other; bestDist = d; bestId = other.id
+          }
+        }
+      }
+      return best
+    }
     for (let i = 0, len = pool.length; i < len; i++) {
       const other = pool[i]!
       if (other.owner === owner || other.inside || other.aboard) continue
@@ -708,11 +816,17 @@ export function strength(ctx: Context, owner: number, tile: number): number {
   let gemStock = 0
   const civ = ctx.state.players[owner - 1]?.civilization
   const countGems = !!ctx.state.combatRules?.gemWealth && civ === 'egyptian'
-  // Only goods the player can hand out count, as the reference counts offered material.
-  for (const st of ctx.state.stacks.values()) {
-    if (st.owner !== owner || st.role === 'input' || st.role === 'construction') continue
-    if (st.good === wealth.good) stock += st.amount - st.reservedOut
-    else if (countGems && st.good === 'gems') gemStock += st.amount - st.reservedOut
+  if (strengthCacheActive && strengthCacheCtx === ctx && strengthCacheTick === ctx.state.tick && owner > 0 && owner < strengthGoldByOwner.length) {
+    stock = strengthGoldByOwner[owner]!
+    if (countGems) gemStock = strengthGemByOwner[owner]!
+  }
+  else {
+    // Only goods the player can hand out count, as the reference counts offered material.
+    for (const st of ctx.state.stacks.values()) {
+      if (st.owner !== owner || st.role === 'input' || st.role === 'construction') continue
+      if (st.good === wealth.good) stock += st.amount - st.reservedOut
+      else if (countGems && st.good === 'gems') gemStock += st.amount - st.reservedOut
+    }
   }
   if (gemStock > 0) stock += Math.round(gemStock * 1.5)
   const start = wealth.start[Math.min(wealth.start.length, ctx.state.players.length) - 1]!
@@ -1082,7 +1196,9 @@ function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
     const p = pointAt(ctx, freeTileNear(ctx, door) ?? door)
     defender.x = p.x; defender.y = p.y; defender.action = 'idle'; defender.program = null
     occupy(ctx, defender, tileOf(ctx, defender))
+    const newIdx = combatants.length
     combatants.push(defender)
+    if (combatants === wageCombatants) addCombatantToGrid(newIdx, defender)
     return
   }
   capture(ctx, b, s)
@@ -1091,6 +1207,7 @@ function assault(ctx: Context, s: Settler, combatants: Settler[]): void {
 /** The building, its goods and the land it holds pass to the attacker's player. */
 export function capture(ctx: Context, b: Building, conqueror: Settler): void {
   const loser = b.owner, winner = conqueror.owner, rule = ruleOf(ctx, b)
+  invalidateStrengthCache()
   cancelJobsFor(ctx, b, 'building captured')
   for (const s of [...ctx.state.settlers.values()]) {
     if (s.owner !== loser) continue
@@ -1259,15 +1376,24 @@ export function wage(ctx: Context): void {
   }
   const startSettlerCount = settlersMap.size
   treat(ctx, wageSoldiers, anyTreatment)
-  if (wageArchersByFort.size > 0) walls(ctx, wageCombatants, wageArchersByFort)
-  // Who is outside is asked at each soldier's turn: an assault earlier in this
-  // pass can bring a defender out, and one with a higher id still acts this tick.
-  if (!sorted && wageSoldiers.length > 1) wageSoldiers.sort((a, c) => a.id - c.id)
-  for (let i = 0; i < wageSoldiers.length; i++) {
-    const s = wageSoldiers[i]!
-    if (s.soldier && !s.inside && !s.aboard && (settlersMap.size === startSettlerCount || settlersMap.has(s.id))) act(ctx, s, wageCombatants)
+  combatGridActive = false
+  if (wageCombatants.length >= 24) resetCombatGrid(ctx.state.map.width, ctx.state.map.height, wageCombatants)
+  buildStrengthCache(ctx)
+  try {
+    if (wageArchersByFort.size > 0) walls(ctx, wageCombatants, wageArchersByFort)
+    // Who is outside is asked at each soldier's turn: an assault earlier in this
+    // pass can bring a defender out, and one with a higher id still acts this tick.
+    if (!sorted && wageSoldiers.length > 1) wageSoldiers.sort((a, c) => a.id - c.id)
+    for (let i = 0; i < wageSoldiers.length; i++) {
+      const s = wageSoldiers[i]!
+      if (s.soldier && !s.inside && !s.aboard && (settlersMap.size === startSettlerCount || settlersMap.has(s.id))) act(ctx, s, wageCombatants)
+    }
+    regroup(ctx, wageCombatants, wageSoldiers, startSettlerCount)
   }
-  regroup(ctx, wageCombatants, wageSoldiers, startSettlerCount)
+  finally {
+    combatGridActive = false
+    invalidateStrengthCache()
+  }
 }
 
 /** Most moves one order may hold: three waypoints plus the final destination (manual: "Setting Waypoints"). */

@@ -18,14 +18,18 @@ function magicEyeSecondsOf(rules: RulesProfile): number {
   return secs
 }
 
-function indexById<T extends { id: number }>(list: readonly T[] | undefined): Map<number, T> | null {
+const prevSiegeScratch = new Map<number, any>()
+const prevShipScratch = new Map<number, any>()
+const prevDonkeyScratch = new Map<number, any>()
+
+function indexByIdInto<T extends { id: number }>(list: readonly T[] | undefined, scratch: Map<number, T>): Map<number, T> | null {
   if (!list || list.length <= 2) return null
-  const map = new Map<number, T>()
+  scratch.clear()
   for (let i = 0; i < list.length; i++) {
     const item = list[i]!
-    map.set(item.id, item)
+    scratch.set(item.id, item)
   }
-  return map
+  return scratch
 }
 
 function findById<T extends { id: number }>(list: readonly T[] | undefined, map: Map<number, T> | null, id: number): T | undefined {
@@ -299,10 +303,32 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   const memObj = mem?.object, memElev = mem?.elevation, memAmt = mem?.amount, memAge = mem?.age
   const mapObj = map.object, mapObjAmt = map.objectAmount, mapObjSince = map.objectSince
   const tick = state.tick
-  // Index trees currently being chopped by visible woodcutters so the renderer can animate trunk shudder, chips, and felling.
+  // Single pre-pass over settlers indexes both chopping trees and garrisoned parapet bowmen (cuts settler scans per frame by 33%).
   choppingTrees.clear()
+  roofBowmenScratch.clear()
+  const mapSize = width * height
   for (const s of state.settlers.values()) {
-    if (s.action !== 'working' || s.profession !== 'woodcutter' || s.inside || s.aboard !== undefined || !s.program) continue
+    if (s.inside) {
+      if (s.soldier) {
+        const sRule = professionMap.get(s.profession)?.soldier
+        if (sRule?.ranged) {
+          let list = roofBowmenScratch.get(s.inside)
+          if (!list) {
+            list = []
+            roofBowmenScratch.set(s.inside, list)
+          }
+          if (list.length < 6) {
+            const striking = s.soldier.cooldown > 0
+            const civ = state.players[s.owner - 1]?.civilization ?? 'roman'
+            const spr = settlerArt(civ, soldierSprite(striking, s.profession, s.soldier.rank))
+            const progress = striking && !options.reduceMotion ? Math.max(0, Math.min(1, 1 - s.soldier.cooldown / Math.max(1, sRule.attackTicks))) : undefined
+            list.push({ sprite: spr, dir: spriteDirection(s.dir), ...(progress !== undefined ? { progress } : {}) })
+          }
+        }
+      }
+      continue
+    }
+    if (s.action !== 'working' || s.profession !== 'woodcutter' || s.aboard !== undefined || !s.program) continue
     const curStep = s.program.steps[s.program.pc]
     if (curStep?.op !== 'work') continue
     let targetTile = Number.NaN
@@ -314,7 +340,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
         break
       }
     }
-    if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= width * height) continue
+    if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= mapSize) continue
     if (s.owner !== options.player && visible[targetTile] !== 1) continue
     choppingTrees.set(targetTile, Math.max(0, Math.min(1, s.step / Math.max(1, curStep.ticks))))
   }
@@ -480,24 +506,6 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
 
   const buildingRecord = context.buildingRecord
   const civilization = (owner: number): string => state.players[owner - 1]?.civilization ?? 'roman'
-  // Index garrisoned bowmen standing on tower & castle parapets (matching MapObjectDrawer roof layers).
-  roofBowmenScratch.clear()
-  const professionMapForRoof = context.profession
-  for (const s of state.settlers.values()) {
-    if (!s.inside || !s.soldier) continue
-    const sRule = professionMapForRoof.get(s.profession)?.soldier
-    if (!sRule?.ranged) continue
-    let list = roofBowmenScratch.get(s.inside)
-    if (!list) {
-      list = []
-      roofBowmenScratch.set(s.inside, list)
-    }
-    if (list.length >= 6) continue
-    const striking = s.soldier.cooldown > 0
-    const spr = settlerArt(civilization(s.owner), soldierSprite(striking, s.profession, s.soldier.rank))
-    const progress = striking && !options.reduceMotion ? Math.max(0, Math.min(1, 1 - s.soldier.cooldown / Math.max(1, sRule.attackTicks))) : undefined
-    list.push({ sprite: spr, dir: spriteDirection(s.dir), ...(progress !== undefined ? { progress } : {}) })
-  }
   const pushBuilding = (b: { id: number, owner: number, type: string, x: number, y: number, phase: string, workRemaining: number, elevation?: number, suspended?: boolean, cycle?: number, health?: number }, remembered: boolean): void => {
     if (b.y < yMin - 10 || b.y > yMax + 10) return
     const rule = buildingRecord[b.type]!
@@ -648,7 +656,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     // A separate ordered layer preserves occlusion even on steep terrain.
     items.push({ kind: 'shadow', sprite: body.sprite, frame: body.frame, view: body.view, progress: body.progress, action: body.action, ...(body.workProgress !== undefined ? { workProgress: body.workProgress } : {}), ...(body.profession ? { profession: body.profession } : {}), depth: s.y - SHADOW_ROW_OFFSET, tile: t, entity: s.id, owner: s.owner }, body)
   }
-  const prevSiegeMap = state.siege?.length ? indexById(previous?.siege) : null
+  const prevSiegeMap = state.siege?.length ? indexByIdInto(previous?.siege, prevSiegeScratch) : null
   for (const eng of state.siege ?? []) {
     if (eng.y < yMin - 1 || eng.y > yMax + 1) continue
     const t = eng.y * width + eng.x
@@ -660,7 +668,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     items.push({ kind: 'siege', sprite: `siege:${eng.kind}`, frame: spriteDirection(eng.dir), view, depth: eng.y, tile: t, entity: eng.id, owner: eng.owner, health: Math.max(0, Math.min(1, eng.health / (sRule?.health ?? 100))), ammo: eng.ammo, variant: eng.kind, ...(fireProgress !== undefined ? { progress: fireProgress } : {}) })
   }
   const shipMaxHealth = rules.buildings.find(b => b.shipyard)?.shipyard?.health ?? 200
-  const prevShipMap = state.ships?.length ? indexById(previous?.ships) : null
+  const prevShipMap = state.ships?.length ? indexByIdInto(previous?.ships, prevShipScratch) : null
   for (const sh of state.ships ?? []) {
     if (sh.y < yMin - 2 || sh.y > yMax + 2) continue
     const t = sh.y * width + sh.x
@@ -691,7 +699,7 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
     }
     items.push({ kind: 'ship', sprite: shipArt(civilization(sh.owner), sh.kind), frame: spriteDirection(sh.dir), view, depth: sh.y, tile: t, entity: sh.id, owner: sh.owner, health: Math.max(0, Math.min(1, sh.health / shipMaxHealth)), passengers: sh.owner === options.player ? sh.passengers.length : undefined, cargoCount: sh.owner === options.player ? cargoCount : undefined, variant: sh.kind, ...(deckUnits?.length ? { deckUnits } : {}), ...(deckCargo?.length ? { deckCargo } : {}) })
   }
-  const prevDonkeyMap = state.donkeys?.length ? indexById(previous?.donkeys) : null
+  const prevDonkeyMap = state.donkeys?.length ? indexByIdInto(previous?.donkeys, prevDonkeyScratch) : null
   for (const d of state.donkeys ?? []) {
     if (d.y < yMin - 1 || d.y > yMax + 1) continue
     const t = d.y * width + d.x
@@ -730,8 +738,14 @@ export function scene(session: Session, options: SceneOptions): SceneItem[] {
   for (const sign of viewer.signs) if (sign.until > state.tick && (!viewer.memory || seen(sign.tile))) pushSign(sign)
   if (viewer.memory) for (const sign of viewer.memory.signs) pushSign(sign)
   // Static tile items and border items are already emitted in exact ascending
-  // (depth, tile) scan order, so sort only dynamic entities and merge linearly.
-  if (dynamicItems.length > 1) dynamicItems.sort(compareSceneItems)
+  // (depth, tile) scan order, so sort dynamic entities only if out of order and merge linearly.
+  if (dynamicItems.length > 1) {
+    let unsorted = false
+    for (let i = 1; i < dynamicItems.length; i++) {
+      if (compareSceneItems(dynamicItems[i - 1]!, dynamicItems[i]!) > 0) { unsorted = true; break }
+    }
+    if (unsorted) dynamicItems.sort(compareSceneItems)
+  }
   const bLen = borderItems.length, sLen = staticItems.length, dLen = dynamicItems.length
   if (bLen === 0 && sLen === 0) return dynamicItems
   const merged = new Array<SceneItem>(bLen + sLen + dLen)

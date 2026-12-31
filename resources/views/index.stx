@@ -26,6 +26,7 @@ const appVersion = `v${pkg.version || '0.1.0'}`
 
 <script client>
 import type { Game, Snapshot } from '../game/controller'
+import { prefetchFactionOverlay } from '../game/assets'
 import { dailyChallengeFor, formatUtcMidnightCountdown, loadDailyStreak } from '../game/daily-challenge'
 import { isCompactViewport, speakBrowserLine, stopBrowserSpeech } from '../game/engagement-client'
 import { goodImage, goodName } from '../game/good-icons'
@@ -121,6 +122,9 @@ const demoCiv = state<Race>('roman')
 const activeAdvisor = derived(() => homeAdvisorForCiv(demoCiv()))
 const livePulse = state<{ openRooms: number, activeMatches: number, spectatable: number } | null>(null)
 const homeVoiceLevel = state(0)
+function prefetchDemoCiv(civ: Race): void {
+  prefetchFactionOverlay(civ)
+}
 function selectDemoCiv(civ: Race): void {
   if (demoCiv() === civ) return
   demoCiv.set(civ)
@@ -622,7 +626,7 @@ onDestroy(() => {
                     <span class="inline-flex gap-1 items-center px-1.5 py-0.5 font-bold font-sans text-[9.5px] text-emerald-200 tracking-wider uppercase bg-emerald-950/90 border border-emerald-400/45 rounded-full"><span class="h-1.5 w-1.5 bg-emerald-400 rounded-full" aria-hidden="true"></span>Live</span>
                   </div>
                   <div class="hidden md:inline-flex gap-0.5 items-center p-0.5 rounded-lg s3-field-speed" role="group" aria-label="Demo civilization">
-                    <button :for="c in DEMO_CIVS" :key="c.id" type="button" class="px-1.5 py-1 font-semibold text-[10px] rounded-md disabled:opacity-40 transition" :class="demoCiv() === c.id ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demoCiv() === c.id" :disabled="!demo().ready" @click="selectDemoCiv(c.id)">{{ c.label }}</button>
+                    <button :for="c in DEMO_CIVS" :key="c.id" type="button" class="px-1.5 py-1 font-semibold text-[10px] rounded-md disabled:opacity-40 transition" :class="demoCiv() === c.id ? 's3-speed-active text-stone-950' : 'text-amber-100/85 hover:text-amber-50 hover:bg-amber-400/15'" :aria-pressed="demoCiv() === c.id" :disabled="!demo().ready" @pointerenter="prefetchDemoCiv(c.id)" @focus="prefetchDemoCiv(c.id)" @click="selectDemoCiv(c.id)">{{ c.label }}</button>
                   </div>
                 </div>
                 <div class="flex gap-1.5 items-center">
